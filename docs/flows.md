@@ -1025,12 +1025,14 @@ answers the ask itself with that option, as `yard` and marked as taken by defaul
 told as it is of any answer, in the words `<bead> ask <n> "<question>" was taken by default: 2 (label)`,
 and the ask reads `taken by default at 15:04: 2 (label)`, never as a pick of the yard's. The person
 may change the pick after, as any pick is changed, while the bead is open; once it is closed the
-default stands and a pick is refused. An answer drawn from a card that was read before the yard took
-the default (the web's revision, or a card's turn) is refused as stale, and the person reads the card
-again and sees it taken: exactly one of the two writes is recorded, whichever came first, and neither
-is recorded over or under the other's name. An ask put aside when its time comes is answered too: the
-aside does not hold work. It is the daemon's pass that takes it, the one that fires timers, so it
-needs no other clock.
+default the yard took stands and a pick is refused. The yard takes a default only while its bead is
+open, so closing the bead drops the defaults of its asks: an ask the yard had not taken is a plain
+ask from then on, and takes a pick as any ask of a closed bead does. An answer drawn from a card
+that was read before the yard took the default (the web's revision, or a card's turn) is refused as
+stale, and the person reads the card again and sees it taken: exactly one of the two writes is
+recorded, whichever came first, and neither is recorded over or under the other's name. An ask put
+aside when its time comes is answered too: the aside does not hold work. It is the daemon's pass
+that takes it, the one that fires timers, so it needs no other clock.
 
 `--by` is a span from now (`4h`, `1d`) or a time (`15:04`, or RFC 3339), at least `ask_default_min`
 ahead (1h unless set) and at most 30 days. A default is for a question that costs no more to undo

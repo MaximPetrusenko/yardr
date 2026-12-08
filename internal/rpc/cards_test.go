@@ -175,8 +175,9 @@ func TestCardsReadsAsksMovesAndPreviews(t *testing.T) {
 // and time, whose pick is Change: offered while the bead is open, where a pick
 // drawn at the turn of the open card is stale, and not offered once it is
 // closed, since the default stands, so that ActCard refuses it as the card does
-// not offer it and the store's refusal is never reached. No other test drives
-// the card of a default.
+// not offer it and the store's refusal is never reached. An ask the yard had not
+// taken when its bead closed is a plain card from then on: no default, a Pick
+// that the store takes. No other test drives the card of a default.
 func TestCardOfAnAskWithADefault(t *testing.T) {
 	y := newCardYard(t)
 	ctx := context.Background()
@@ -198,6 +199,7 @@ func TestCardOfAnAskWithADefault(t *testing.T) {
 		return fmt.Sprintf("ask:%s:%d", y.bead, seq)
 	}
 	changed, closed, waits := ask("Name the flag?", soon), ask("Name the release?", soon), ask("Name the tool?", later)
+	left := ask("Name the cable?", later.Add(time.Hour))
 	card := func(id string) *cards.Card {
 		t.Helper()
 		c, err := getCard(y.c, id, "jo")
@@ -273,6 +275,9 @@ func TestCardOfAnAskWithADefault(t *testing.T) {
 	// Closed, the bead keeps the default: the card offers no pick, and a pick sent
 	// anyway is refused as not offered, with the ask as it was.
 	taken := card(closed)
+	if c = card(left); !slices.Equal(c.Default, []int{2}) || c.DefaultAt == nil || c.State != "open" {
+		t.Fatalf("the card of the ask the yard will take, before the close = %+v", c)
+	}
 	_, err = y.st.CloseBead(ctx, y.bead, "done", store.Expect{}, "yardmaster")
 	must(err)
 	c = card(closed)
@@ -285,6 +290,19 @@ func TestCardOfAnAskWithADefault(t *testing.T) {
 	}
 	if after := card(closed); after.Turn != c.Turn || !after.Decision.ByDefault {
 		t.Errorf("the ask after the refused pick = %+v with %+v", after, after.Decision)
+	}
+
+	// The ask the yard had not taken is a plain one: the close dropped its
+	// default, so its card says none and offers Pick, not Change, and the store
+	// takes the pick as a person's.
+	if c = card(left); c.State != "open" || c.Default != nil || c.DefaultAt != nil || pickLabel(c) != "Pick" {
+		t.Errorf("the card of an ask the yard had not taken, on a closed bead = %+v offering %v", c, actions(c))
+	}
+	if _, err := actCard(y.c, cards.CardAction{ID: left, Action: "pick", Turn: intp(c.Turn), Option: 1}, "jo"); err != nil {
+		t.Errorf("a pick on the card of an ask the yard had not taken, on a closed bead = %v", err)
+	}
+	if c = card(left); c.State != "answered" || c.Decision == nil || c.Decision.ByDefault || c.Decision.Option != 1 {
+		t.Errorf("the card after that pick = %+v with %+v", c, c.Decision)
 	}
 }
 

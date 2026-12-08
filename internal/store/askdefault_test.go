@@ -138,7 +138,7 @@ func TestAskDefaultRefusals(t *testing.T) {
 			if _, err := y.CloseBead(y.ctx, y.bead, "done", Expect{}, "yardmaster"); err != nil {
 				t.Fatal(err)
 			}
-		}, want: []string{"is closed", "could never be answered"}},
+		}, want: []string{"is closed", "default would never be taken"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			set(AskDefaultsSetting, "on")
@@ -252,7 +252,9 @@ func TestAskDefaultBounds(t *testing.T) {
 // read as taken by default and never as a pick of the yard's, and carried to
 // the clients with what was taken and when. Next names the earliest default,
 // or the earliest timer when that is sooner. The person may change the pick
-// while the bead is open, and once it is closed the default stands.
+// while the bead is open. Once it is closed the default the yard took stands,
+// and the close drops the default of an ask the yard had not taken, which is a
+// plain ask from then on.
 func TestAskDefaultTakenAtItsTime(t *testing.T) {
 	// Sequential: the package's fake clock.
 	y := defaultYard(t)
@@ -376,43 +378,149 @@ func TestAskDefaultTakenAtItsTime(t *testing.T) {
 		}
 	}
 
-	// Once the bead is closed the default stands: a pick is refused, with the
-	// bead and why, whether the yard has taken it or the time has not come. An
-	// ask with no default takes a pick as it did.
+	// The yard takes a default only while its bead is open, so the close drops the
+	// rows of the bead's asks in its own write, and an ask that has not been taken
+	// is a plain one from then on, whether its time has come or not. Where the
+	// yard took the default and nobody changed it, it stands: a pick is refused,
+	// with the bead and why. Here that is first, taken now. A pick the person made
+	// over the yard's is theirs, and late is still open.
+	late := y.ask(t, y.withDefault(2*time.Hour), "yardmaster")
+	kept, err := y.UserAsks(y.ctx, "mckean", "mckean")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := slices.IndexFunc(kept.Open, func(a OpenAsk) bool { return a.Ask == late }); i < 0 || len(kept.Open[i].Default) != 1 || kept.Open[i].DefaultAt == nil {
+		t.Fatalf("the queue before the close is %+v, want late with the default the yard will take", kept.Open)
+	}
+	y.tick(30 * time.Minute)
+	if pass = y.fire(t); pass.Fired != 1 || pass.Dropped != 0 || pass.Next == nil || !pass.Next.Equal(later) {
+		t.Fatalf("at the time of the first: %+v next %v, want it taken and the timer next", pass, pass.Next)
+	}
 	plain := y.ask(t, linksAsk(), "yardmaster")
 	if _, err := y.CloseBead(y.ctx, y.bead, "done", Expect{}, "yardmaster"); err != nil {
 		t.Fatal(err)
 	}
-	for _, seq := range []uint64{taken, first} {
-		err := y.AddAnswer(y.ctx, y.bead, Answer{Ask: seq, Option: 1}, "mckean")
-		if err == nil || !strings.Contains(err.Error(), "bead "+y.bead+" is closed: the default stands") {
+	if rows := y.defaultRows(t); len(rows) != 0 {
+		t.Fatalf("the close left the index holding %+v", rows)
+	}
+	// Read again, late is a plain ask, as the queue's kept answer is not served for
+	// the head the close moved. The ask the yard took keeps what it names.
+	after, err := y.UserAsks(y.ctx, "mckean", "mckean")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := slices.IndexFunc(after.Open, func(a OpenAsk) bool { return a.Ask == late }); i < 0 || len(after.Open[i].Default) != 0 || after.Open[i].DefaultAt != nil {
+		t.Errorf("the queue after the close is %+v, want late as a plain ask", after.Open)
+	}
+	if view, err = y.Bead(y.ctx, y.bead, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range view.Asks {
+		switch a.Ask {
+		case late:
+			if a.State != "open" || len(a.Default) != 0 || a.DefaultAt != nil {
+				t.Errorf("the ask that was not taken is %+v, want a plain open ask", a)
+			}
+		case first:
+			if !a.ByDefault || len(a.Default) != 1 || a.DefaultAt == nil {
+				t.Errorf("the ask the yard took is %+v, want it still taken by default", a)
+			}
+		}
+	}
+	err = y.AddAnswer(y.ctx, y.bead, Answer{Ask: first, Option: 1}, "mckean")
+	if err == nil || !strings.Contains(err.Error(), "bead "+y.bead+" is closed: the default stands") {
+		t.Errorf("a pick over the default the yard took, on a closed bead = %v", err)
+	}
+	for _, seq := range []uint64{taken, plain} {
+		if err := y.AddAnswer(y.ctx, y.bead, Answer{Ask: seq, Option: 1}, "mckean"); err != nil {
 			t.Errorf("a pick on ask %d of a closed bead = %v", seq, err)
 		}
 	}
-	if err := y.AddAnswer(y.ctx, y.bead, Answer{Ask: first, Later: true}, "mckean"); err != nil {
+	if err := y.AddAnswer(y.ctx, y.bead, Answer{Ask: late, Later: true}, "mckean"); err != nil {
 		t.Errorf("putting aside an ask of a closed bead = %v", err)
 	}
-	if err := y.AddAnswer(y.ctx, y.bead, Answer{Ask: plain, Option: 1}, "mckean"); err != nil {
-		t.Errorf("a pick on an ask with no default of a closed bead = %v", err)
-	}
 	// A person who may not answer is told so, not the state of the bead.
-	if err := y.AddAnswer(y.ctx, y.bead, Answer{Ask: first, Option: 1}, "ada"); err == nil || strings.Contains(err.Error(), "closed") {
+	if err := y.AddAnswer(y.ctx, y.bead, Answer{Ask: late, Option: 1}, "ada"); err == nil || strings.Contains(err.Error(), "closed") {
 		t.Errorf("another person's pick on a closed bead = %v", err)
 	}
 
-	// The pass takes nothing for the closed bead: its row goes, its ask stays open.
+	// The time passes, and the pass takes nothing for the closed bead and has no
+	// row to drop: late is still the person's to pick.
 	y.tick(3 * time.Hour)
 	pass = y.fire(t)
 	// The timer set for three hours fires in the same pass, which is how Fired
 	// counts a default too: it is the only one.
-	if pass.Fired != 1 || pass.Dropped != 1 || pass.Next != nil {
-		t.Fatalf("at the second time: %+v next %v, want the timer fired and the row dropped", pass, pass.Next)
+	if pass.Fired != 1 || pass.Dropped != 0 || pass.Next != nil {
+		t.Fatalf("at the second time: %+v next %v, want only the timer fired", pass, pass.Next)
 	}
-	if r := y.one(t, first); r.State != AskAside || answeredByTheYard(r) {
+	if r := y.one(t, late); r.State != AskAside || answeredByTheYard(r) {
 		t.Errorf("the ask of a closed bead is %v: %+v", r.State, r.Answers)
 	}
+	if err := y.AddAnswer(y.ctx, y.bead, Answer{Ask: late, Option: 1}, "mckean"); err != nil {
+		t.Errorf("a pick on ask %d of a closed bead after its time = %v", late, err)
+	}
+	if r := y.one(t, late); r.State != AskAnswered || r.Current.Answer.Default || r.Current.Answer.Option != 1 || r.Current.Note.Author != "mckean" {
+		t.Errorf("the pick after the time is %v: %+v", r.State, r.Answers)
+	}
+}
+
+// A bead that closes by a move into a terminal stage drops the rows of its asks
+// as one closed by hand does: that is how a bead lands, and the move does not go
+// through closeBead.
+func TestAskDefaultDroppedWhenAMoveClosesTheBead(t *testing.T) {
+	// Sequential: the package's fake clock.
+	y := defaultYard(t)
+	flow, err := ParseFlow("new -> done\ndone terminal\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	flow.Name = "ending"
+	if _, err := y.PutFlow(y.ctx, *flow, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := y.CreateBead(y.ctx, NewBead{Title: "ends by a move", Stage: "new", Metadata: map[string]any{"flow": "ending"}}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y.AddAsk(y.ctx, b.ID, y.withDefault(2*time.Hour), "yardmaster"); err != nil {
+		t.Fatal(err)
+	}
+	rows := y.defaultRows(t)
+	if len(rows) != 1 {
+		t.Fatalf("the index before the move: %+v", rows)
+	}
+	legacy := rows[0]
+	if got, err := y.Advance(y.ctx, b.ID, "done", Expect{}, "yardmaster"); err != nil || got.Status != "closed" {
+		t.Fatalf("the move into the terminal stage = %+v, %v, want the bead closed", got, err)
+	}
 	if rows := y.defaultRows(t); len(rows) != 0 {
-		t.Errorf("the index still holds %+v", rows)
+		t.Errorf("the move that closed the bead left the index holding %+v", rows)
+	}
+	// A row left by an older close can be dropped by a repeated close that
+	// writes no event, so clear the cached queue when that happens too.
+	if err := y.write(func(w *wtx) error {
+		return put(w.Tx, bAskDefaults, askDefaultKey(legacy.By, legacy.Bead, legacy.Ask), legacy)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	y.asksCache.clear()
+	y.waitsCache.clear()
+	before, err := y.UserAsks(y.ctx, "mckean", "mckean")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := slices.IndexFunc(before.Open, func(a OpenAsk) bool { return a.Ask == legacy.Ask }); i < 0 || len(before.Open[i].Default) != 1 {
+		t.Fatalf("the queue with the older row is %+v, want its default", before.Open)
+	}
+	if _, err := y.CloseBead(y.ctx, b.ID, "done", Expect{}, "yardmaster"); err != nil {
+		t.Fatal(err)
+	}
+	after, err := y.UserAsks(y.ctx, "mckean", "mckean")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := slices.IndexFunc(after.Open, func(a OpenAsk) bool { return a.Ask == legacy.Ask }); i < 0 || len(after.Open[i].Default) != 0 || after.Open[i].DefaultAt != nil {
+		t.Errorf("the queue after re-closing is %+v, want the ask as plain", after.Open)
 	}
 }
 

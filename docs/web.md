@@ -1338,8 +1338,8 @@ the web draws it quieter.
   line does not say it waits for the person for an ask the yard will take the default of. That is
   the store's word, not the page's: the ask's `default` is there while the yard will take it, and
   is gone once the operator has switched `ask_defaults` off and the yard has dropped the default
-  when its time came, so the card is then a plain one, with no line and no mark, and the bead
-  says it waits.
+  when its time came, or once its bead has closed, so the card is then a plain one, with no line
+  and no mark, and the bead says it waits.
 - **A card taken by default** is the card the page keeps for it: the head says `asked you`, and
   where the answer's row stood the card says `Taken by default at 15:04: 2 · After Friday`, the time
   being the answer's own (`answered_at`), which is later than the ask's time where the yard was not

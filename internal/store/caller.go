@@ -367,6 +367,23 @@ func beadAgent(tx *bolt.Tx, ctx context.Context) (*Session, error) {
 	return sess, nil
 }
 
+// checkCloseOwn refuses closing b to a bead's agent (beadAgent) whose
+// session does not own b. A closed blocker holds nothing, so an agent that
+// could close another bead could close the weakness the security stage
+// filed against its own and land it past the wait. check alone lets a pane
+// write any bead no session owns, which a filed weakness is. The agent
+// writes a note on the bead instead, and a person or the line closes it.
+// Moving a bead into a terminal stage closes it too, and is held the same
+// way (advance).
+func (w *wtx) checkCloseOwn(ctx context.Context, b *beadRow) error {
+	sess, err := beadAgent(w.Tx, ctx)
+	if err != nil || sess == nil || sess.Bead == b.UUID {
+		return err
+	}
+	return fmt.Errorf("bead %s: the session %s of a bead's agent may close only its own bead %s, whatever actor the command names; write a note on it instead, so a person or the line closes it: yardr bead note %s - with the words on stdin (why it can close)",
+		b.ID, sess.ID, handlesIn(w.Tx).of(sess.Bead), b.ID)
+}
+
 // sessionCaller is the kind of a call from the session sess: its exec
 // command's, or its agent's.
 func sessionCaller(sess *Session) CallerKind {

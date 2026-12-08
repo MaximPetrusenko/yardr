@@ -2182,23 +2182,6 @@ func (s *Store) CloseBead(ctx context.Context, id, reason string, exp Expect, ac
 	return b, s.refused(ctx, id, "yardr bead close "+id, exp, actor, err)
 }
 
-// checkCloseOwn refuses closing b to a bead's agent (beadAgent) whose
-// session does not own b. A closed blocker holds nothing, so an agent that
-// could close another bead could close the weakness the security stage
-// filed against its own and land it past the wait. check alone lets a pane
-// write any bead no session owns, which a filed weakness is. The agent
-// writes a note on the bead instead, and a person or the line closes it.
-// Moving a bead into a terminal stage closes it too, and is held the same
-// way (advance).
-func (w *wtx) checkCloseOwn(ctx context.Context, b *beadRow) error {
-	sess, err := beadAgent(w.Tx, ctx)
-	if err != nil || sess == nil || sess.Bead == b.UUID {
-		return err
-	}
-	return fmt.Errorf("bead %s: the session %s of a bead's agent may close only its own bead %s, whatever actor the command names; write a note on it instead, so a person or the line closes it: yardr bead note %s - with the words on stdin (why it can close)",
-		b.ID, sess.ID, handlesIn(w.Tx).of(sess.Bead), b.ID)
-}
-
 // checkFlowChange refuses a bead's agent (beadAgent) a patch that changes
 // b's type or depot, on any bead. The depot's pointers choose the flow a bead
 // goes by per type (resolveFlow), so either would let the agent move its own
@@ -2387,6 +2370,10 @@ func closeWith(reason string) func(*wtx, *beadRow) (string, map[string]any, erro
 		}
 		// A bead closed while it was at another yard: its stay is over.
 		if err := takenBack(w.Tx, b.UUID); err != nil {
+			return "", nil, err
+		}
+		// The yard takes a default only while its bead is open.
+		if err := w.dropAskDefaults(b.UUID); err != nil {
 			return "", nil, err
 		}
 		if b.Status != "closed" {

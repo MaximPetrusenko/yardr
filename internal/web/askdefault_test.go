@@ -230,10 +230,12 @@ func TestCardTakenByDefaultChange(t *testing.T) {
 
 // On a closed bead there is no Change: the card says the default stands and
 // draws no form, and a post that makes a pick anyway is refused, with the ask
-// as it was.
+// as it was. An ask the yard had not taken when its bead closed is a plain card
+// there: no default, and an answer form whose pick goes through.
 func TestCardTakenByDefaultClosedBead(t *testing.T) {
 	t.Parallel()
 	f, _, b, seq, by := defaultYard(t, pickAsk())
+	left, leftSeq, _ := defaultBead(t, f, "another door", pickAsk(), 5*time.Hour)
 	fireAt(t, f, by.Add(time.Minute), 1)
 	posted := formPosted(t, answerForm(t, f.get("/beads/"+b.ID).body), nil, "1", nil)
 	ctx := context.Background()
@@ -263,6 +265,27 @@ func TestCardTakenByDefaultClosedBead(t *testing.T) {
 	must(t, err)
 	if a := v.Asks[0]; a.Ask != seq || a.Option != 2 || !a.ByDefault {
 		t.Errorf("the refused pick changed the ask to %+v", a)
+	}
+
+	// The close dropped the default of the ask the yard had not taken: its card
+	// says none, has no Change, and its pick is the person's.
+	_, err = f.st.CloseBead(ctx, left.ID, "done", store.Expect{}, "jo")
+	must(t, err)
+	page := f.get("/beads/" + left.ID).body
+	plain := oneCard(t, page)
+	for _, not := range []string{"No answer by", "Taken by default", ">Change<", defaultTag} {
+		if strings.Contains(plain, not) {
+			t.Errorf("the plain card of a closed bead has %q:\n%s", not, plain)
+		}
+	}
+	posted = formPosted(t, answerForm(t, page), nil, "1", nil)
+	if got := f.postForm("/beads/"+left.ID, posted, "Origin", f.ts.URL); got.status != http.StatusSeeOther {
+		t.Fatalf("the pick on the plain card of a closed bead: status %d, want 303:\n%s", got.status, got.body)
+	}
+	v, err = f.st.Bead(ctx, left.ID, "jo")
+	must(t, err)
+	if a := v.Asks[0]; a.Ask != leftSeq || a.State != "answered" || a.Option != 1 || a.ByDefault {
+		t.Errorf("the pick on the plain card made the ask %+v, want answered with 1 by the person", a)
 	}
 }
 

@@ -197,7 +197,7 @@ func (w *wtx) tellAsk(ask Ask, row *beadRow, seq uint64) error {
 			"It answers such an ask itself when its time comes and tells nobody of it, so the operator turns that on: yardr settings set %s on",
 			AskDefaultsSetting, AskDefaultsSetting)
 	case row.Status == "closed":
-		return fmt.Errorf("bead %s is closed: the yard takes a default while its bead is open, and a pick on a closed bead is refused, so this ask could never be answered", row.ID)
+		return fmt.Errorf("bead %s is closed: the yard takes a default only while its bead is open, so this ask's default would never be taken", row.ID)
 	case !by.After(at):
 		return fmt.Errorf("--by %s is not in the future", Clock(by, at))
 	case by.Before(at.Add(soonest - askDefaultSlack)):
@@ -233,11 +233,14 @@ func yardStamp(ctx context.Context, ans Answer) Answer {
 }
 
 // answerGate is the check an answer by actor to the ask it names meets: whether
-// the policy lets actor answer an ask put to to (ActAnswerAsk), and then, for an
-// ask with a default, the rule that a pick on a closed bead is refused: the
-// default stands, as a stage ask's pick on a closed bead is refused. The
-// yard's own default meets no policy gate, as a stage card's yard-written moves
-// do not, but the write checks the bead stayed open since openDefault read it.
+// the policy lets actor answer an ask put to to (ActAnswerAsk), and then, on a
+// closed bead, the rule that a pick over the yard's default is refused: the
+// default stands, as a stage ask's pick on a closed bead is refused. The answer
+// that stands decides, and not the default the ask names, which a close drops
+// (dropAskDefaults): any other ask of a closed bead takes a pick as a plain ask
+// does. The yard's own default meets no policy gate, as a stage card's
+// yard-written moves do not, but the write checks the bead stayed open since
+// openDefault read it.
 func (w *wtx) answerGate(ctx context.Context, row *beadRow, notes []Note, ans Answer, actor string) func(to string) error {
 	return func(to string) error {
 		if yardTaking(ctx) {
@@ -252,16 +255,37 @@ func (w *wtx) answerGate(ctx context.Context, row *beadRow, notes []Note, ans An
 		if row.Status != "closed" || ans.Option == 0 {
 			return nil
 		}
-		for _, n := range notes {
-			if n.Seq != ans.Ask || n.Kind != NoteAsk {
-				continue
-			}
-			if ask, err := ParseAsk(n); err == nil && ask.defaulted() {
+		if r, err := findAsk(row.ID, notes, ans.Ask, now()); err == nil {
+			if stands, _ := r.standing(); stands.Default {
 				return fmt.Errorf("bead %s is closed: the default stands", row.ID)
 			}
 		}
 		return nil
 	}
+}
+
+// dropAskDefaults drops the index rows of the asks of the bead uuid, in the
+// write that closes it: the yard takes a default only while its bead is open
+// (openDefault), so a row left would say the yard will take an ask that it never
+// will (resolveAsksIn). The asks stay as they are, plain from then on.
+func (w *wtx) dropAskDefaults(uuid string) error {
+	var drop []string
+	err := each(w.Tx, bAskDefaults, "", func(k []byte, r *askDefaultRow) error {
+		if r.Bead == uuid {
+			drop = append(drop, string(k))
+		}
+		return nil
+	})
+	for _, k := range drop {
+		if err == nil {
+			err = w.Bucket(bAskDefaults).Delete([]byte(k))
+		}
+	}
+	if err == nil && len(drop) > 0 && w.store != nil {
+		w.store.asksCache.clear()
+		w.store.waitsCache.clear()
+	}
+	return err
 }
 
 // standing is the answer the ask's state comes from, with when its note was
@@ -300,8 +324,9 @@ func (s *Store) resolveAsks(ctx context.Context, ref string, at time.Time) (note
 // store's reads draw them. An ask that is waiting on its default is no wait
 // while the yard will take it, and the yard will take it while its row in the
 // index stands: the row is dropped when the pass meets it with ask_defaults off
-// (takeDefaults), which leaves the ask a plain wait again, and is left where the
-// daemon was down past the time, so the ask stays quiet until the yard takes it.
+// (takeDefaults), which leaves the ask a plain wait again, and when its bead
+// closes (dropAskDefaults), and is left where the daemon was down past the time,
+// so the ask stays quiet until the yard takes it.
 // An ask whose row is gone is drawn as a plain ask: it names no default, so
 // that `default` and `default_at`, the "no answer by" line and whether it
 // waits all follow this one check. The row is read in tx, the transaction that
