@@ -257,8 +257,59 @@ func strongText(w []store.AskWeight) string {
 		"from a connection away from that machine it would rest on this typed number alone."
 }
 
+// fileWords is a file as the words name it: by its name, or by its kind where
+// it has none, which a paste has not (store.CheckBlobName allows it), so no
+// line reads "(with: )". The kind is the one the bytes say, as a card draws
+// it: a PNG or a JPEG is a picture, plain UTF-8 is a text, and anything else,
+// a page included, is a file.
+func fileWords(f store.BlobRef) string {
+	switch {
+	case f.Name != "":
+		return f.Name
+	case f.Kind() == "image":
+		return "a picture"
+	case f.IsText():
+		return "a text"
+	}
+	return "a file"
+}
+
+// withFiles is what came with some words, in the one form a note, a letter and
+// an ask all use: "(with: a.png, a text)". "" for none.
+func withFiles(files []store.BlobRef) string {
+	if len(files) == 0 {
+		return ""
+	}
+	words := make([]string, len(files))
+	for i, f := range files {
+		words[i] = fileWords(f)
+	}
+	return "(with: " + strings.Join(words, ", ") + ")"
+}
+
+// fileObject is a file in the structured part: what it is called, where it has
+// a name, and the type and size the yard read from its bytes, which is what a
+// client needs to say what came with a question. The hash is left out, as the
+// words leave it: the tools serve no bytes to fetch by it.
+func fileObject(f store.BlobRef) map[string]any {
+	o := map[string]any{"type": f.Type, "bytes": f.Bytes}
+	if f.Name != "" {
+		o["name"] = f.Name
+	}
+	return o
+}
+
+// fileObjects are files as the structured part has them, in their order.
+func fileObjects(files []store.BlobRef) []map[string]any {
+	out := make([]map[string]any, len(files))
+	for i, f := range files {
+		out[i] = fileObject(f)
+	}
+	return out
+}
+
 // questionText is one waiting question in plain words: the question,
-// what it is about, its choices with their numbers, and what kind of
+// what it is about, its files, its choices with their numbers, and what kind of
 // answer it takes. beadTitle names the piece of work it stands on,
 // which the queue row knows and the card does not.
 func questionText(a store.BeadAsk, beadTitle string, now time.Time) string {
@@ -276,6 +327,9 @@ func questionText(a store.BeadAsk, beadTitle string, now time.Time) string {
 	for _, line := range a.Context {
 		b.WriteString(line + "\n")
 	}
+	if with := withFiles(a.Files); with != "" {
+		b.WriteString(with + "\n")
+	}
 	switch {
 	case a.Secret != nil:
 		b.WriteString("This one asks for a secret. Secrets are never given here; its answer below says where it is given.\n")
@@ -292,7 +346,11 @@ func questionText(a store.BeadAsk, beadTitle string, now time.Time) string {
 	case len(a.Options) > 0:
 		b.WriteString("Choices:\n")
 		for i, o := range a.Options {
-			fmt.Fprintf(&b, "  %d. %s: %s\n", i+1, o.Label, o.Consequence)
+			fmt.Fprintf(&b, "  %d. %s: %s", i+1, o.Label, o.Consequence)
+			if o.File != nil {
+				b.WriteString(" " + withFiles([]store.BlobRef{*o.File}))
+			}
+			b.WriteString("\n")
 		}
 		if a.Several {
 			b.WriteString("This one takes one or more choices: answer with their numbers as picks.\n")
@@ -315,14 +373,19 @@ func questionText(a store.BeadAsk, beadTitle string, now time.Time) string {
 
 // choices is a card's choices as the structured part carries them,
 // numbered as the answer tool takes them: none where the card is
-// answered by an approval, a secret or words, as questionText says.
+// answered by an approval, a secret or words, as questionText says. A
+// choice that has a file carries it, and one that has none has no key for it.
 func choices(a store.BeadAsk) []map[string]any {
 	out := []map[string]any{}
 	if a.Secret != nil || a.Run != nil || a.DepotPush != nil {
 		return out
 	}
 	for i, o := range a.Options {
-		out = append(out, map[string]any{"number": i + 1, "label": o.Label, "consequence": o.Consequence})
+		c := map[string]any{"number": i + 1, "label": o.Label, "consequence": o.Consequence}
+		if o.File != nil {
+			c["file"] = fileObject(*o.File)
+		}
+		out = append(out, c)
 	}
 	return out
 }

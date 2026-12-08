@@ -153,6 +153,27 @@ func (y *yard) ask(t *testing.T, bead string, ask store.Ask) uint64 {
 	return seq
 }
 
+// The first bytes that make a blob a PNG, a JPEG and a PDF, as the yard reads
+// them: the kinds the words that name a file tell apart, a picture twice and a
+// file, beside any other bytes, which are a text.
+const (
+	pngHead  = "\x89PNG\r\n\x1a\n"
+	jpegHead = "\xff\xd8\xff\xe0"
+	pdfHead  = "%PDF-1.4 "
+)
+
+// blob puts the bytes in the yard and answers the ref it holds for them: the
+// type the bytes say and no name, which whoever writes the ask, note or mail
+// gives beside the hash.
+func (y *yard) blob(t *testing.T, data string) store.BlobRef {
+	t.Helper()
+	ref, err := y.st.PutBlob(y.ctx, []byte(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return *ref
+}
+
 // linkNorth links the peer north, receiving mail and exposing ada, and
 // answers the key the intake is signed with.
 func (y *yard) linkNorth(t *testing.T) string {
@@ -691,7 +712,16 @@ func TestWhatIsHappening(t *testing.T) {
 	if heads, _ := accountSection(res.Text, changed); heads != nil || strings.Contains(res.Text, "Old report") || !strings.Contains(res.Text, "Write the report") {
 		t.Errorf("a window that ends before the work was touched is\n%s", res.Text)
 	}
-	// One piece in full, with its notes.
+	// One piece in full, with its notes. A note's files are told under it, each
+	// by its name or, where it has none (a paste), by its kind: a picture, a text,
+	// or a file for any other.
+	scan, photo := y.blob(t, pngHead+"the scan"), y.blob(t, pngHead+"the photo")
+	figures, offer := y.blob(t, "the figures, in words"), y.blob(t, pdfHead+"the offer")
+	if err := y.st.AddNote(y.ctx, mine, "the scan and the offer", "bob",
+		store.BlobFile{Hash: scan.Hash, Name: "scan.png"}, store.BlobFile{Hash: photo.Hash},
+		store.BlobFile{Hash: figures.Hash}, store.BlobFile{Hash: offer.Hash}); err != nil {
+		t.Fatal(err)
+	}
 	res, err = s.WhatIsHappening(y.ctx, mine, "", false)
 	if err != nil {
 		t.Fatal(err)
@@ -699,6 +729,10 @@ func TestWhatIsHappening(t *testing.T) {
 	plain(t, res.Text)
 	if !strings.Contains(res.Text, "the figures arrived") || res.Structured["work"] != mine {
 		t.Fatalf("the one piece:\n%s\n%+v", res.Text, res.Structured)
+	}
+	// The one line is the note with files'; the note without says nothing of them.
+	if want := "\n  the scan and the offer\n  (with: scan.png, a picture, a text, a file)"; !strings.Contains(res.Text, want) || strings.Count(res.Text, "(with:") != 1 {
+		t.Errorf("the notes' files are told as\n%s\nwant the one line %q", res.Text, want)
 	}
 	// Asked for by name, each piece is told in the state the account tells
 	// it in, in the account's sentence ("It is <state> (<detail>)"), and its
@@ -1393,6 +1427,28 @@ func TestWhatWaitsForMe(t *testing.T) {
 	if _, ok := qs[0]["several"]; ok {
 		t.Errorf("a question that takes one choice says it takes several: %+v", qs[0])
 	}
+	// An ask without files reads exactly as it did before an ask could carry
+	// any: nothing in its words says "with", and the structured part has no
+	// files on the question and no file on a choice.
+	wantWords := fmt.Sprintf("Question %d, on \"Move the links\" (asked by yardmaster, <when>)\n"+
+		"Move the links now?\n"+
+		"The links still point at the old place.\n"+
+		"Choices:\n"+
+		"  1. Move them now: all links point at the new place tonight\n"+
+		"  2. After Friday: the old place stays until the release is out\n"+
+		"  3. You decide: leave it to yardmaster\n"+
+		"Recommended: 1, the test passed.", seq)
+	if got := whenWords.ReplaceAllString(q["text"].(string), "<when>"); got != wantWords {
+		t.Errorf("the ask without files reads\n%s\nwant\n%s", got, wantWords)
+	}
+	if _, ok := q["files"]; ok {
+		t.Errorf("an ask without files serves files: %+v", q)
+	}
+	for _, c := range choices {
+		if _, ok := c["file"]; ok {
+			t.Errorf("a choice of an ask without files serves a file: %+v", c)
+		}
+	}
 
 	// A question that takes several says so, in its words and as data, with
 	// every recommended choice, so a client answers it with picks.
@@ -1490,6 +1546,86 @@ func TestWhatWaitsForMe(t *testing.T) {
 	if _, ok := q["default"]; q == nil || ok || q["default_at"] != nil {
 		t.Errorf("the structured question whose default was dropped = %+v", q)
 	}
+
+	// An ask that carries files names them in its words and its structured part:
+	// the question's own under its context, each option's at the end of its line,
+	// every one by its name or, where it has none (a paste), by its kind, and an
+	// option with no file with nothing. The hash stands nowhere: the tools do not
+	// serve the bytes.
+	beadF := y.work(t, "Paint the shed", "yardr", "ada")
+	before, draft := y.blob(t, pngHead+"the shed before"), y.blob(t, "the plan, in words")
+	green, grey, quote := y.blob(t, pngHead+"green"), y.blob(t, jpegHead+"grey"), y.blob(t, pdfHead+"the quote")
+	seqF := y.ask(t, beadF, store.Ask{
+		Question: "Which colour for the shed?",
+		To:       "ada",
+		Context:  []string{"The shed needs a coat."},
+		Files:    []store.BlobRef{{Hash: before.Hash, Name: "before.png"}, {Hash: draft.Hash}},
+		Options: []store.AskOption{
+			{Label: "Green", Consequence: "it matches the gate", File: &store.BlobRef{Hash: green.Hash, Name: "green.png"}},
+			{Label: "Grey", Consequence: "it matches the roof", File: &store.BlobRef{Hash: grey.Hash}},
+			{Label: "Blue", Consequence: "it matches the sky", File: &store.BlobRef{Hash: quote.Hash}},
+			{Label: "White", Consequence: "it needs no choosing"},
+		},
+	})
+	res, err = svc(y, "").WhatWaitsForMe(y.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain(t, res.Text)
+	qs, _ = res.Structured["questions"].([]map[string]any)
+	i = slices.IndexFunc(qs, func(q map[string]any) bool { return q["question"] == seqF && q["work"] == beadF })
+	if i < 0 {
+		t.Fatalf("the structured questions lack the ask with files: %+v", qs)
+	}
+	wantWords = fmt.Sprintf("Question %d, on \"Paint the shed\" (asked by yardmaster, <when>)\n"+
+		"Which colour for the shed?\n"+
+		"The shed needs a coat.\n"+
+		"(with: before.png, a text)\n"+
+		"Choices:\n"+
+		"  1. Green: it matches the gate (with: green.png)\n"+
+		"  2. Grey: it matches the roof (with: a picture)\n"+
+		"  3. Blue: it matches the sky (with: a file)\n"+
+		"  4. White: it needs no choosing\n"+
+		"  5. You decide: leave it to yardmaster", seqF)
+	if got := whenWords.ReplaceAllString(qs[i]["text"].(string), "<when>"); got != wantWords {
+		t.Errorf("the ask with files reads\n%s\nwant\n%s", got, wantWords)
+	}
+	if !strings.Contains(res.Text, qs[i]["text"].(string)) {
+		t.Errorf("the waiting list does not tell the ask with files as its structured part does:\n%s", res.Text)
+	}
+	asJSON := func(v any) string {
+		t.Helper()
+		raw, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	// A file is its name where it has one, its type and its size; keys sort in
+	// what a marshalled map says.
+	file := func(ref store.BlobRef, name string) string {
+		if name == "" {
+			return fmt.Sprintf(`{"bytes":%d,"type":%q}`, ref.Bytes, ref.Type)
+		}
+		return fmt.Sprintf(`{"bytes":%d,"name":%q,"type":%q}`, ref.Bytes, name, ref.Type)
+	}
+	if got, want := asJSON(qs[i]["files"]), "["+file(before, "before.png")+","+file(draft, "")+"]"; got != want {
+		t.Errorf("the question's files are %s, want %s", got, want)
+	}
+	choices, _ = qs[i]["choices"].([]map[string]any)
+	wantFiles := []string{file(green, "green.png"), file(grey, ""), file(quote, ""), "", ""}
+	if len(choices) != len(wantFiles) {
+		t.Fatalf("the structured choices = %+v, want %d", choices, len(wantFiles))
+	}
+	for n, want := range wantFiles {
+		got, has := choices[n]["file"]
+		if has != (want != "") || (has && asJSON(got) != want) {
+			t.Errorf("choice %d's file is %v (%v), want %q", n+1, asJSON(got), has, want)
+		}
+	}
+	if raw := asJSON(qs[i]); strings.Contains(raw, "hash") || strings.Contains(raw, before.Hash) || strings.Contains(raw, grey.Hash) {
+		t.Errorf("the structured question serves a hash: %s", raw)
+	}
 }
 
 func TestReadMyMailAcksThroughWhatItShowed(t *testing.T) {
@@ -1517,6 +1653,9 @@ func TestReadMyMailAcksThroughWhatItShowed(t *testing.T) {
 	if !strings.Contains(res.Text, "first note") || !strings.Contains(res.Text, "second note") {
 		t.Fatalf("the unread mail:\n%s", res.Text)
 	}
+	if strings.Contains(res.Text, "(with:") {
+		t.Errorf("mail without files says something of them:\n%s", res.Text)
+	}
 	// Each message carries its number both ways: "Mail <seq>" on the
 	// From line and seq in the structured message.
 	for _, want := range []string{
@@ -1542,15 +1681,19 @@ func TestReadMyMailAcksThroughWhatItShowed(t *testing.T) {
 	if err != nil || !strings.Contains(res.Text, "no unread mail") {
 		t.Fatalf("the second read: %v\n%s", err, res.Text)
 	}
-	// What arrives after is the next call's, unacknowledged until then.
-	if err := y.st.Mail(y.ctx, "ada", "third note", "yardmaster"); err != nil {
+	// What arrives after is the next call's, unacknowledged until then. Its files
+	// are told under its words as a note's are, each by its name or, where it has
+	// none, by its kind.
+	notes, shed := y.blob(t, "the notes, in words"), y.blob(t, jpegHead+"the shed")
+	if err := y.st.Mail(y.ctx, "ada", "third note", "yardmaster",
+		store.BlobFile{Hash: notes.Hash, Name: "notes.txt"}, store.BlobFile{Hash: shed.Hash}); err != nil {
 		t.Fatal(err)
 	}
 	if n, _ := s.UnreadCount(y.ctx); n != 1 {
 		t.Fatalf("unread = %d, want the new one", n)
 	}
 	res, err = s.ReadMyMail(y.ctx, 0, 0)
-	if err != nil || !strings.Contains(res.Text, "third note") || strings.Contains(res.Text, "first note") {
+	if err != nil || !strings.Contains(res.Text, "third note\n(with: notes.txt, a picture)") || strings.Contains(res.Text, "first note") {
 		t.Fatalf("the third read: %v\n%s", err, res.Text)
 	}
 }

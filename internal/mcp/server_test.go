@@ -172,6 +172,66 @@ func TestModernClientListsAndCallsTheContract(t *testing.T) {
 		if err := json.Unmarshal(schema, &out); err != nil || out.Properties["text"] == nil || len(out.Required) != 1 || out.Required[0] != "text" {
 			t.Errorf("%s's output schema = %s, want text required", tool.Name, schema)
 		}
+		// what_waits_for_me's file fields describe every supported file kind
+		// and keep the hash out of the model-facing schema.
+		if tool.Name == mcp.ToolWhatWaitsForMe {
+			var questionSchema struct {
+				Properties struct {
+					Questions struct {
+						Items struct {
+							Properties map[string]json.RawMessage `json:"properties"`
+						} `json:"items"`
+					} `json:"questions"`
+				} `json:"properties"`
+			}
+			if err := json.Unmarshal(schema, &questionSchema); err != nil {
+				t.Fatalf("%s's output schema: %v", tool.Name, err)
+			}
+			props := questionSchema.Properties.Questions.Items.Properties
+			var files struct {
+				Type        string `json:"type"`
+				Description string `json:"description"`
+				Items       struct {
+					Type       string                     `json:"type"`
+					Properties map[string]json.RawMessage `json:"properties"`
+				} `json:"items"`
+			}
+			if err := json.Unmarshal(props["files"], &files); err != nil || files.Type != "array" || files.Items.Type != "object" {
+				t.Errorf("question files schema = %s, want an array of file objects", props["files"])
+			}
+			var choices struct {
+				Items struct {
+					Properties map[string]json.RawMessage `json:"properties"`
+				} `json:"items"`
+			}
+			if err := json.Unmarshal(props["choices"], &choices); err != nil {
+				t.Fatalf("question choices schema: %v", err)
+			}
+			var choiceFile struct {
+				Type        string                     `json:"type"`
+				Description string                     `json:"description"`
+				Properties  map[string]json.RawMessage `json:"properties"`
+			}
+			if err := json.Unmarshal(choices.Items.Properties["file"], &choiceFile); err != nil || choiceFile.Type != "object" {
+				t.Errorf("choice file schema = %s, want a file object", choices.Items.Properties["file"])
+			}
+			for label, fileProps := range map[string]map[string]json.RawMessage{
+				"question file": files.Items.Properties,
+				"choice file":   choiceFile.Properties,
+			} {
+				for _, name := range []string{"name", "type", "bytes"} {
+					if fileProps[name] == nil {
+						t.Errorf("%s schema lacks %q: %+v", label, name, fileProps)
+					}
+				}
+				if fileProps["hash"] != nil {
+					t.Errorf("%s schema exposes a hash: %+v", label, fileProps)
+				}
+			}
+			if !strings.Contains(files.Description, "files that come with the question") || !strings.Contains(choiceFile.Description, "file that comes with this choice") {
+				t.Errorf("file descriptions omit the whole file case: files %q, choice %q", files.Description, choiceFile.Description)
+			}
+		}
 		// ask_the_yardmaster's wait is an optional boolean, and its
 		// description says when to pass it.
 		if tool.Name == mcp.ToolAskTheYardmaster {

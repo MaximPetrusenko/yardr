@@ -1007,9 +1007,14 @@ image (PNG, JPEG) and plain UTF-8 text are shown on the web card, any other file
 included, as a link ([web.md](web.md#the-ask-card)). prime, review and `yardr bead show` end
 an option's line with its file's name, `(file: dark.png)`, the first 8 of its hash where it
 has none, and give every file's path on a marked line under the ask, so an agent can read it
-with what it reads any file with; `yardr chat` names the file on the option's line. The label
-must still say what the option is, since a client that does not know the field (footplate,
-the phones, the local and the hosted MCP) shows the label and the line alone.
+with what it reads any file with; `yardr chat` names the file on the option's line. The local
+MCP (`yardr mcp`, and the channel's push of a question) names the files in words, as it names a
+note's or a letter's: `(with: before.png, a text)` under the question's context and `(with:
+dark.png)` at the end of an option's line, a file with no name by its kind, `a picture`, `a
+text` or `a file`. `what_waits_for_me` carries them as `files` on the question and `file` on a
+choice, each with its `name` (where it has one), `type` and `bytes`, and never the bytes. The
+label must still say what the option is, since a client that does not know the field
+(footplate, the phones, the hosted MCP) shows the label and the line alone.
 
 Files are refused on a secret, run or depot-push ask, with `--move` (the card of moves at
 decide quotes the question in words and would lose them, so an ask with files is never taken

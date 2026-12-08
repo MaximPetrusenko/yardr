@@ -320,12 +320,8 @@ func (s *Service) onePiece(ctx context.Context, work string, now time.Time) (*Re
 				fmt.Fprintf(&out, " %s", outsideLine(n.Author))
 			}
 			fmt.Fprintf(&out, "\n  %s", n.Text)
-			if len(n.Files) > 0 {
-				names := make([]string, len(n.Files))
-				for i, f := range n.Files {
-					names[i] = f.Name
-				}
-				fmt.Fprintf(&out, "\n  (with: %s)", strings.Join(names, ", "))
+			if with := withFiles(n.Files); with != "" {
+				fmt.Fprintf(&out, "\n  %s", with)
 			}
 		}
 	}
@@ -472,6 +468,9 @@ func (s *Service) waitingQuestion(ctx context.Context, open store.OpenAsk, now t
 		q["asked_by"], _ = authorMark(card.Asker)
 		q["asked_at"] = card.Since.UTC().Format(time.RFC3339)
 		q["choices"] = choices(*card)
+		if len(card.Files) > 0 {
+			q["files"] = fileObjects(card.Files)
+		}
 		if card.Recommend >= 1 && card.Recommend <= len(card.Options) {
 			q["recommended"] = card.Recommend
 		}
@@ -908,12 +907,8 @@ func renderLetter(b *strings.Builder, l store.Letter, now time.Time, marked bool
 		fmt.Fprintf(b, " %s", outsideLine(l.From))
 	}
 	fmt.Fprintf(b, "\n%s", l.Text)
-	if len(l.Files) > 0 {
-		names := make([]string, len(l.Files))
-		for i, f := range l.Files {
-			names[i] = f.Name
-		}
-		fmt.Fprintf(b, "\n(with: %s)", strings.Join(names, ", "))
+	if with := withFiles(l.Files); with != "" {
+		fmt.Fprintf(b, "\n%s", with)
 	}
 	messageText := l.Text
 	if outside {

@@ -373,6 +373,25 @@ func TestChannelTellsMailAQuestionAndFinishedWork(t *testing.T) {
 		"Note for the assistant: "+askRule,
 		map[string]string{"kind": "question", "work": shed, "question": q})
 
+	// A question with files is pushed in the words the tool has for it: the files
+	// named under the context and beside the option they belong to.
+	gate := y.work(t, "Mend the gate", "yardr", "ada")
+	house, oak := y.blob(t, pngHead+"the house"), y.blob(t, jpegHead+"oak")
+	seq = y.ask(t, gate, store.Ask{
+		To: "ada", Question: "Which gate?", Context: []string{"The old one sags."},
+		Files: []store.BlobRef{{Hash: house.Hash, Name: "house.png"}},
+		Options: []store.AskOption{
+			{Label: "Oak", Consequence: "it lasts longest", File: &store.BlobRef{Hash: oak.Hash}},
+			{Label: "Pine", Consequence: "it costs least"},
+		},
+	})
+	q = strconv.FormatUint(seq, 10)
+	c.exactly("A question is waiting for you:\n\n"+
+		"Question "+q+", on \"Mend the gate\" (asked by yardmaster, <when>)\nWhich gate?\nThe old one sags.\n(with: house.png)\n"+
+		"Choices:\n  1. Oak: it lasts longest (with: a picture)\n  2. Pine: it costs least\n  3. You decide: leave it to yardmaster\n\n"+
+		"Note for the assistant: "+askRule,
+		map[string]string{"kind": "question", "work": gate, "question": q})
+
 	if _, err := y.st.CloseBead(y.ctx, shed, "done", store.Expect{}, "yardmaster"); err != nil {
 		t.Fatal(err)
 	}

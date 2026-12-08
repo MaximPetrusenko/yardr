@@ -206,9 +206,11 @@ func Tools() []ToolDef {
 						"text": {"type": "string", "description": "the question whole in plain words, as the person is shown it"},
 						"asked_by": {"type": "string"},
 						"asked_at": {"type": "string", "description": "when it was asked, as 2026-11-01T09:00:00Z"},
+						"files": {"type": "array", "description": "the files that come with the question as a whole; absent where it has none", "items": {"type": "object", ` + fileProperties + `}},
 						"choices": {"type": "array", "description": "its choices; none where it wants words or an approval", "items": {
 							"type": "object",
-							"properties": {"number": {"type": "integer"}, "label": {"type": "string"}, "consequence": {"type": "string"}}
+							"properties": {"number": {"type": "integer"}, "label": {"type": "string"}, "consequence": {"type": "string"},
+								"file": {"type": "object", "description": "the file that comes with this choice; absent on a choice with none", ` + fileProperties + `}}
 						}},
 						"recommended": {"type": "integer", "description": "the recommended choice's number, where one is"},
 						"several": {"type": "boolean", "description": "true where the question takes one or more choices: answer with picks"},
@@ -386,6 +388,15 @@ func Tools() []ToolDef {
 		},
 	}
 }
+
+// fileProperties are the properties of a file in a question's structured part
+// (fileObject), shared by the question's files and a choice's file. It names the
+// file and says what it is; the bytes are not served here.
+const fileProperties = `"properties": {
+	"name": {"type": "string", "description": "what the file is called; absent on a file with no name, as a pasted text has none"},
+	"type": {"type": "string", "description": "what the file is, as its bytes say: image/png and image/jpeg are pictures, text/plain; charset=utf-8 is a text, anything else is a file"},
+	"bytes": {"type": "integer", "description": "its size in bytes"}
+}`
 
 // schema keeps a ToolDef's input schema readable beside its
 // description; the bytes are the contract, so they are written once,
