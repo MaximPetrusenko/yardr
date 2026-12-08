@@ -98,8 +98,14 @@ type FlowsStage struct {
 
 // FlowBead is one bead of the flows view: the bead with its Arrivals row.
 type FlowBead struct {
-	Bead     string `json:"bead"`
-	Title    string `json:"title"`
+	Bead  string `json:"bead"`
+	Title string `json:"title"`
+	// Type is the bead's type as the bead has it: "task" for a bead made
+	// with none, TypeTrain for a train, TypeWagon for a wagon.
+	Type string `json:"type,omitempty"`
+	// Train is the handle of the train the bead is a child of, as a listing
+	// sets it (Bead.Train); absent for none, a train's own row included.
+	Train    string `json:"train,omitempty"`
 	Expected string `json:"expected"`
 	Remark   string `json:"remark"`
 	Tone     string `json:"tone"`

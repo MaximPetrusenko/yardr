@@ -245,6 +245,10 @@ func TestFlowsBoardReusedWhileHeadStands(t *testing.T) {
 	for _, bead := range outside.Beads {
 		if bead.Bead == "outside-lamp" {
 			foundOutsideBead = true
+			// A row stands whole in the cache, its bead's type with it.
+			if bead.Type != "task" {
+				t.Errorf("outside-lamp row type = %q, want task, the type of a bead made with none", bead.Type)
+			}
 		}
 	}
 	if !foundOutsideBead {

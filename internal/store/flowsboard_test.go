@@ -200,6 +200,64 @@ func TestFlowsServesDepotsFlowsStagesBeads(t *testing.T) {
 		t.Errorf("the plain bead's row = %+v, want no remark", r)
 	}
 	t.Run("landings", testFlowsLandings)
+	t.Run("trains", testFlowsTrains)
+}
+
+// testFlowsTrains pins what a row says of the bead's type and train: a wagon
+// names the train it is a child of and the train names none, each serving its
+// type as the bead has it, and a bead made with no type serves task. A row
+// with no train serves no train key at all.
+func testFlowsTrains(t *testing.T) {
+	// Sequential: the package's fake clock and process environment (via newArrivalsTest).
+	y := newArrivalsTest(t)
+	ctx := context.Background()
+	y.flowDepot(t, "shop", "code", "new", "review")
+	for _, nb := range []store.NewBead{
+		{ID: "shop-train", Title: "train", Type: store.TypeTrain, Depot: "shop"},
+		{ID: "shop-wagon", Title: "wagon", Type: store.TypeWagon, Depot: "shop"},
+		{ID: "loose", Title: "loose", Stage: "new"},
+	} {
+		if _, err := y.CreateBead(ctx, nb, "me"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := y.AddDep(ctx, "shop-train", "shop-wagon", store.DepParent, "", "", "me"); err != nil {
+		t.Fatal(err)
+	}
+	board, err := y.Flows(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := map[string]store.FlowBead{}
+	for _, s := range board.Depots[0].Flows[0].Stages {
+		for _, b := range s.Beads {
+			rows[b.Bead] = b
+		}
+	}
+	for _, b := range board.Unassigned {
+		rows[b.Bead] = b
+	}
+	for _, c := range []struct{ bead, typ, train string }{
+		{"shop-wagon", store.TypeWagon, "shop-train"},
+		{"shop-train", store.TypeTrain, ""},
+		{"loose", "task", ""},
+	} {
+		row, ok := rows[c.bead]
+		if !ok {
+			t.Errorf("%s has no row, rows = %v", c.bead, rows)
+			continue
+		}
+		if row.Type != c.typ || row.Train != c.train {
+			t.Errorf("%s row says type %q and train %q, want %q and %q", c.bead, row.Type, row.Train, c.typ, c.train)
+		}
+		raw, err := json.Marshal(row)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if has := strings.Contains(string(raw), `"train":`); has != (c.train != "") {
+			t.Errorf("%s served as %s, want train present = %v", c.bead, raw, c.train != "")
+		}
+	}
 }
 
 // testFlowsLandings pins the landings each flow serves: the beads that

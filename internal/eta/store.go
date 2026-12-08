@@ -567,7 +567,7 @@ func flowsViaStore(ctx context.Context, st store.API, viewer string, now time.Ti
 	}
 	row := func(b store.Bead) store.FlowBead {
 		r := rows[b.ID]
-		fb := store.FlowBead{Bead: b.ID, Title: b.Title, Expected: r.Expected,
+		fb := store.FlowBead{Bead: b.ID, Title: b.Title, Type: b.Type, Train: b.Train, Expected: r.Expected,
 			Remark: r.Remark, Tone: r.Tone, HeldBy: r.HeldBy, Working: b.Session != nil && !manual[*b.Session]}
 		// Who works the bead and when it entered its stage, where a live
 		// session claimed it. A manual group's claim names no worker, but

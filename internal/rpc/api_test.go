@@ -246,6 +246,8 @@ func flowBead(prefix string) []field {
 	return []field{
 		{prefix + "bead", "string", "the bead's handle"},
 		{prefix + "title", "string", "the bead's title"},
+		{prefix + "type", "string?", "the bead's type as the bead has it: `task` for a bead made with no type, `train` for a train, `wagon` for a wagon, another name where its maker gave one; absent where the bead has none"},
+		{prefix + "train", "string?", "the handle of the train the bead is a child of: the train a wagon travels with; absent where the bead is no train's child, a train's own row included, since a train is never a child"},
 		{prefix + "expected", "string", "the expected arrival as the yard prints it: the usual range, one span when both ends agree, `—` where the yard serves none, or the bead is blocked by an open bead"},
 		{prefix + "remark", "string", "held (`held by <name>` where the yard knows who holds the bead), stalled, blocked by an open bead, waits for a person, late (`late by 40m`: how far past its usual time, in the yard's span format; plain `late` where the yard cannot tell by how much), in that order; `\"\"` when there is none"},
 		{prefix + "tone", "string", "`red` for a hold and a stall, `amber` for a block, a wait and a late mark, `none` with no remark"},
@@ -818,7 +820,7 @@ var apiCalls = []apiCall{
 	},
 	{
 		method:   "Flows",
-		says:     "The flows view: the yard's depots as lines, each with its travelling total, its flows, each flow its stages in travel order with the open beads on each and its lamp, each flow its landings of the trailing 24 hours, and its Elsewhere rows; the beads travelling with no line; and the yard-wide travelling total. A device's board holds only beads its user may see and the totals count those beads; the yard itself sees every bead. It is what footplate's timetable draws: the yard computes the view once so the readers draw without computing. Each bead's row is its Arrivals row, with whether it is worked; each stage's lamp is the panel's: none while a bead is worked with no fault of its own, fault where a session waits on a prompt or a bead lacks what its route needs, turn where only a held bead or a person's turn does (an open ask the yard will take the default of is no one's turn), none otherwise. A stage whose group is [a siding](groups.md#a-siding) says its `fold`, how many waiting beads fill one; the field is absent on every other stage. A flow's landings are the beads that entered merged in the trailing 24 hours, newest first, at most 30: what landed under its landed station.",
+		says:     "The flows view: the yard's depots as lines, each with its travelling total, its flows, each flow its stages in travel order with the open beads on each and its lamp, each flow its landings of the trailing 24 hours, and its Elsewhere rows; the beads travelling with no line; and the yard-wide travelling total. A device's board holds only beads its user may see and the totals count those beads; the yard itself sees every bead. It is what footplate's timetable draws: the yard computes the view once so the readers draw without computing. Each bead's row is its Arrivals row, with whether it is worked, its type and the train it is a child of, so that a client draws a train and its wagons from this call alone; each stage's lamp is the panel's: none while a bead is worked with no fault of its own, fault where a session waits on a prompt or a bead lacks what its route needs, turn where only a held bead or a person's turn does (an open ask the yard will take the default of is no one's turn), none otherwise. A stage whose group is [a siding](groups.md#a-siding) says its `fold`, how many waiting beads fill one; the field is absent on every other stage. A flow's landings are the beads that entered merged in the trailing 24 hours, newest first, at most 30: what landed under its landed station.",
 		args:     []field{{"viewer", "string", "who reads the board: it holds no row they may not see; a device's viewer is its user; left out, the yard itself"}},
 		requests: []string{`{"viewer":"jo"}`, `{}`},
 		fields: slices.Concat([]field{
@@ -3171,6 +3173,34 @@ func apiBlockedByFixture(t *testing.T, st *store.Store) {
 	}
 }
 
+// apiTrainFixture puts trains with wagons where the flows view draws a bead,
+// after the examples before it have read the yard, so that each of its three
+// lists has a wagon that names its train: on the yard depot's stage, off its
+// line (a wagon that pins a flow of its own stands there) and with no depot,
+// where its train has none either. Sam files them, so that jo's OwnBeads,
+// read below, keeps its example; the examples before the flows view keep their
+// beads and sequence numbers.
+func apiTrainFixture(t *testing.T, st *store.Store) {
+	t.Helper()
+	ctx := context.Background()
+	for _, nb := range []store.NewBead{
+		{Title: "Autumn timetable", ID: "yd-timetable", Type: store.TypeTrain, Depot: "yard"},
+		{Title: "Print the timetable", ID: "yd-print", Type: store.TypeWagon, Depot: "yard"},
+		{Title: "Proof the timetable", ID: "yd-proof", Type: store.TypeWagon, Depot: "yard", Metadata: map[string]any{"flow": "default"}},
+		{Title: "Night convoy", ID: "yd-convoy", Type: store.TypeTrain},
+		{Title: "Light the lamps", ID: "yd-lamps", Type: store.TypeWagon},
+	} {
+		if _, err := st.CreateBead(ctx, nb, "sam"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, edge := range [][2]string{{"yd-timetable", "yd-print"}, {"yd-timetable", "yd-proof"}, {"yd-convoy", "yd-lamps"}} {
+		if err := st.AddDep(ctx, edge[0], edge[1], store.DepParent, "", "", "sam"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // apiCopyFixtures sets the yard for the CopyRepoFlows example whose request
 // is number i. The first copies a git depot's own flow (apiLineFixtures made
 // it). The second copies a directory depot's own flow and its release type's
@@ -3709,6 +3739,9 @@ func runAPI(t *testing.T, network bool) *apiRun {
 			}
 			if c.method == "Limits" && i == 0 {
 				apiLimitsFixtures(t, st)
+			}
+			if c.method == "Flows" && i == 0 {
+				apiTrainFixture(t, st)
 			}
 			if c.method == "OwnBeads" && i == 0 {
 				apiBlockedByFixture(t, st)

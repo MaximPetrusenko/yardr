@@ -393,13 +393,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 342,
+  "seq": 355,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 340
+    "through": 353
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -421,13 +421,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 341,
+  "seq": 354,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 340
+    "through": 353
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -5744,7 +5744,7 @@ Read it again on every event that carries a bead, and on the events without one 
 
 ### `Flows`
 
-The flows view: the yard's depots as lines, each with its travelling total, its flows, each flow its stages in travel order with the open beads on each and its lamp, each flow its landings of the trailing 24 hours, and its Elsewhere rows; the beads travelling with no line; and the yard-wide travelling total. A device's board holds only beads its user may see and the totals count those beads; the yard itself sees every bead. It is what footplate's timetable draws: the yard computes the view once so the readers draw without computing. Each bead's row is its Arrivals row, with whether it is worked; each stage's lamp is the panel's: none while a bead is worked with no fault of its own, fault where a session waits on a prompt or a bead lacks what its route needs, turn where only a held bead or a person's turn does (an open ask the yard will take the default of is no one's turn), none otherwise. A stage whose group is [a siding](groups.md#a-siding) says its `fold`, how many waiting beads fill one; the field is absent on every other stage. A flow's landings are the beads that entered merged in the trailing 24 hours, newest first, at most 30: what landed under its landed station.
+The flows view: the yard's depots as lines, each with its travelling total, its flows, each flow its stages in travel order with the open beads on each and its lamp, each flow its landings of the trailing 24 hours, and its Elsewhere rows; the beads travelling with no line; and the yard-wide travelling total. A device's board holds only beads its user may see and the totals count those beads; the yard itself sees every bead. It is what footplate's timetable draws: the yard computes the view once so the readers draw without computing. Each bead's row is its Arrivals row, with whether it is worked, its type and the train it is a child of, so that a client draws a train and its wagons from this call alone; each stage's lamp is the panel's: none while a bead is worked with no fault of its own, fault where a session waits on a prompt or a bead lacks what its route needs, turn where only a held bead or a person's turn does (an open ask the yard will take the default of is no one's turn), none otherwise. A stage whose group is [a siding](groups.md#a-siding) says its `fold`, how many waiting beads fill one; the field is absent on every other stage. A flow's landings are the beads that entered merged in the trailing 24 hours, newest first, at most 30: what landed under its landed station.
 
 | argument | type | |
 |---|---|---|
@@ -5756,7 +5756,7 @@ POST /call/Flows
 
 {
   "result": {
-    "travelling": 8,
+    "travelling": 13,
     "depots": [
       {
         "name": "drafts",
@@ -5767,6 +5767,7 @@ POST /call/Flows
           {
             "bead": "yd-greet",
             "title": "The greeting",
+            "type": "task",
             "expected": "—",
             "remark": "",
             "tone": "none",
@@ -5835,7 +5836,7 @@ POST /call/Flows
       {
         "name": "yard",
         "kind": "git",
-        "travelling": 3,
+        "travelling": 6,
         "flows": [
           {
             "name": "default",
@@ -5852,8 +5853,28 @@ POST /call/Flows
                 "taken": 3,
                 "beads": [
                   {
+                    "bead": "yd-timetable",
+                    "title": "Autumn timetable",
+                    "type": "train",
+                    "expected": "—",
+                    "remark": "blocked by yd-print",
+                    "tone": "amber",
+                    "working": false
+                  },
+                  {
+                    "bead": "yd-print",
+                    "title": "Print the timetable",
+                    "type": "wagon",
+                    "train": "yd-timetable",
+                    "expected": "—",
+                    "remark": "",
+                    "tone": "none",
+                    "working": false
+                  },
+                  {
                     "bead": "yd-gate",
                     "title": "Mend the gate",
+                    "type": "task",
                     "expected": "—",
                     "remark": "held by jo",
                     "tone": "red",
@@ -5863,6 +5884,7 @@ POST /call/Flows
                   {
                     "bead": "yd-train",
                     "title": "Release train",
+                    "type": "task",
                     "expected": "—",
                     "remark": "",
                     "tone": "none",
@@ -5905,8 +5927,19 @@ POST /call/Flows
         ],
         "elsewhere": [
           {
+            "bead": "yd-proof",
+            "title": "Proof the timetable",
+            "type": "wagon",
+            "train": "yd-timetable",
+            "expected": "—",
+            "remark": "",
+            "tone": "none",
+            "working": false
+          },
+          {
             "bead": "yd-fence",
             "title": "Paint the fence",
+            "type": "task",
             "expected": "—",
             "remark": "held by yardmaster",
             "tone": "red",
@@ -5918,8 +5951,28 @@ POST /call/Flows
     ],
     "unassigned": [
       {
+        "bead": "yd-convoy",
+        "title": "Night convoy",
+        "type": "train",
+        "expected": "—",
+        "remark": "blocked by yd-lamps",
+        "tone": "amber",
+        "working": false
+      },
+      {
+        "bead": "yd-lamps",
+        "title": "Light the lamps",
+        "type": "wagon",
+        "train": "yd-convoy",
+        "expected": "—",
+        "remark": "",
+        "tone": "none",
+        "working": false
+      },
+      {
         "bead": "yd-links",
         "title": "Move the links",
+        "type": "task",
         "expected": "—",
         "remark": "",
         "tone": "none",
@@ -5933,6 +5986,7 @@ POST /call/Flows
       {
         "bead": "yd-crm",
         "title": "Read the CRM",
+        "type": "task",
         "expected": "—",
         "remark": "",
         "tone": "none",
@@ -5941,6 +5995,7 @@ POST /call/Flows
       {
         "bead": "yd-siding",
         "title": "Clear the siding",
+        "type": "task",
         "expected": "—",
         "remark": "held by yard",
         "tone": "red",
@@ -5950,6 +6005,7 @@ POST /call/Flows
       {
         "bead": "yd-shed",
         "title": "Paint the shed",
+        "type": "task",
         "expected": "—",
         "remark": "",
         "tone": "none",
@@ -5966,7 +6022,7 @@ POST /call/Flows
 
 {
   "result": {
-    "travelling": 8,
+    "travelling": 13,
     "depots": [
       {
         "name": "drafts",
@@ -5977,6 +6033,7 @@ POST /call/Flows
           {
             "bead": "yd-greet",
             "title": "The greeting",
+            "type": "task",
             "expected": "—",
             "remark": "",
             "tone": "none",
@@ -6045,7 +6102,7 @@ POST /call/Flows
       {
         "name": "yard",
         "kind": "git",
-        "travelling": 3,
+        "travelling": 6,
         "flows": [
           {
             "name": "default",
@@ -6062,8 +6119,28 @@ POST /call/Flows
                 "taken": 3,
                 "beads": [
                   {
+                    "bead": "yd-timetable",
+                    "title": "Autumn timetable",
+                    "type": "train",
+                    "expected": "—",
+                    "remark": "blocked by yd-print",
+                    "tone": "amber",
+                    "working": false
+                  },
+                  {
+                    "bead": "yd-print",
+                    "title": "Print the timetable",
+                    "type": "wagon",
+                    "train": "yd-timetable",
+                    "expected": "—",
+                    "remark": "",
+                    "tone": "none",
+                    "working": false
+                  },
+                  {
                     "bead": "yd-gate",
                     "title": "Mend the gate",
+                    "type": "task",
                     "expected": "—",
                     "remark": "held by jo",
                     "tone": "red",
@@ -6073,6 +6150,7 @@ POST /call/Flows
                   {
                     "bead": "yd-train",
                     "title": "Release train",
+                    "type": "task",
                     "expected": "—",
                     "remark": "",
                     "tone": "none",
@@ -6115,8 +6193,19 @@ POST /call/Flows
         ],
         "elsewhere": [
           {
+            "bead": "yd-proof",
+            "title": "Proof the timetable",
+            "type": "wagon",
+            "train": "yd-timetable",
+            "expected": "—",
+            "remark": "",
+            "tone": "none",
+            "working": false
+          },
+          {
             "bead": "yd-fence",
             "title": "Paint the fence",
+            "type": "task",
             "expected": "—",
             "remark": "held by yardmaster",
             "tone": "red",
@@ -6128,8 +6217,28 @@ POST /call/Flows
     ],
     "unassigned": [
       {
+        "bead": "yd-convoy",
+        "title": "Night convoy",
+        "type": "train",
+        "expected": "—",
+        "remark": "blocked by yd-lamps",
+        "tone": "amber",
+        "working": false
+      },
+      {
+        "bead": "yd-lamps",
+        "title": "Light the lamps",
+        "type": "wagon",
+        "train": "yd-convoy",
+        "expected": "—",
+        "remark": "",
+        "tone": "none",
+        "working": false
+      },
+      {
         "bead": "yd-links",
         "title": "Move the links",
+        "type": "task",
         "expected": "—",
         "remark": "",
         "tone": "none",
@@ -6143,6 +6252,7 @@ POST /call/Flows
       {
         "bead": "yd-crm",
         "title": "Read the CRM",
+        "type": "task",
         "expected": "—",
         "remark": "",
         "tone": "none",
@@ -6151,6 +6261,7 @@ POST /call/Flows
       {
         "bead": "yd-siding",
         "title": "Clear the siding",
+        "type": "task",
         "expected": "—",
         "remark": "held by yard",
         "tone": "red",
@@ -6160,6 +6271,7 @@ POST /call/Flows
       {
         "bead": "yd-shed",
         "title": "Paint the shed",
+        "type": "task",
         "expected": "—",
         "remark": "",
         "tone": "none",
@@ -6188,6 +6300,8 @@ POST /call/Flows
 | `depots[].flows[].stages[].taken` | number, may be absent | how many of the routed group's seats live sessions hold across the whole yard, the same number on every stage routed to the group; absent where no route matches |
 | `depots[].flows[].stages[].beads[].bead` | string | the bead's handle |
 | `depots[].flows[].stages[].beads[].title` | string | the bead's title |
+| `depots[].flows[].stages[].beads[].type` | string, may be absent | the bead's type as the bead has it: `task` for a bead made with no type, `train` for a train, `wagon` for a wagon, another name where its maker gave one; absent where the bead has none |
+| `depots[].flows[].stages[].beads[].train` | string, may be absent | the handle of the train the bead is a child of: the train a wagon travels with; absent where the bead is no train's child, a train's own row included, since a train is never a child |
 | `depots[].flows[].stages[].beads[].expected` | string | the expected arrival as the yard prints it: the usual range, one span when both ends agree, `—` where the yard serves none, or the bead is blocked by an open bead |
 | `depots[].flows[].stages[].beads[].remark` | string | held (`held by <name>` where the yard knows who holds the bead), stalled, blocked by an open bead, waits for a person, late (`late by 40m`: how far past its usual time, in the yard's span format; plain `late` where the yard cannot tell by how much), in that order; `""` when there is none |
 | `depots[].flows[].stages[].beads[].tone` | string | `red` for a hold and a stall, `amber` for a block, a wait and a late mark, `none` with no remark |
@@ -6203,6 +6317,8 @@ POST /call/Flows
 | `depots[].flows[].landings[].landed_at` | time | when the bead entered merged, as an RFC 3339 time |
 | `depots[].elsewhere[].bead` | string | the bead's handle |
 | `depots[].elsewhere[].title` | string | the bead's title |
+| `depots[].elsewhere[].type` | string, may be absent | the bead's type as the bead has it: `task` for a bead made with no type, `train` for a train, `wagon` for a wagon, another name where its maker gave one; absent where the bead has none |
+| `depots[].elsewhere[].train` | string, may be absent | the handle of the train the bead is a child of: the train a wagon travels with; absent where the bead is no train's child, a train's own row included, since a train is never a child |
 | `depots[].elsewhere[].expected` | string | the expected arrival as the yard prints it: the usual range, one span when both ends agree, `—` where the yard serves none, or the bead is blocked by an open bead |
 | `depots[].elsewhere[].remark` | string | held (`held by <name>` where the yard knows who holds the bead), stalled, blocked by an open bead, waits for a person, late (`late by 40m`: how far past its usual time, in the yard's span format; plain `late` where the yard cannot tell by how much), in that order; `""` when there is none |
 | `depots[].elsewhere[].tone` | string | `red` for a hold and a stall, `amber` for a block, a wait and a late mark, `none` with no remark |
@@ -6216,6 +6332,8 @@ POST /call/Flows
 | `depots[].error` | string, may be absent | why the depot's flows could not be read; its beads are then all in Elsewhere; absent when they read |
 | `unassigned[].bead` | string | the bead's handle |
 | `unassigned[].title` | string | the bead's title |
+| `unassigned[].type` | string, may be absent | the bead's type as the bead has it: `task` for a bead made with no type, `train` for a train, `wagon` for a wagon, another name where its maker gave one; absent where the bead has none |
+| `unassigned[].train` | string, may be absent | the handle of the train the bead is a child of: the train a wagon travels with; absent where the bead is no train's child, a train's own row included, since a train is never a child |
 | `unassigned[].expected` | string | the expected arrival as the yard prints it: the usual range, one span when both ends agree, `—` where the yard serves none, or the bead is blocked by an open bead |
 | `unassigned[].remark` | string | held (`held by <name>` where the yard knows who holds the bead), stalled, blocked by an open bead, waits for a person, late (`late by 40m`: how far past its usual time, in the yard's span format; plain `late` where the yard cannot tell by how much), in that order; `""` when there is none |
 | `unassigned[].tone` | string | `red` for a hold and a stall, `amber` for a block, a wait and a late mark, `none` with no remark |
@@ -7258,7 +7376,7 @@ POST /call/MailExchange
         ]
       },
       {
-        "seq": 252,
+        "seq": 265,
         "at": "2026-10-08T09:30:00Z",
         "from": "jo",
         "to": "yardmaster",
@@ -8406,7 +8524,7 @@ POST /call/Line
               "limit": 5
             },
             "other_routes": [],
-            "open": 4,
+            "open": 6,
             "stage_file": {
               "path": "/home/jo/.yardr/flows/default/new.md",
               "text": "Build it.\n\n## Ask\nkind: choice\nquestion: Accept it?\ncontext:\n- Why.\ndone: Go.\nbacklog: No.\n",
@@ -10396,7 +10514,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 338
+    "head": 351
   }
 }
 ```
@@ -10444,7 +10562,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 338
+    "head": 351
   }
 }
 ```
@@ -10487,7 +10605,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 338
+    "head": 351
   }
 }
 ```
