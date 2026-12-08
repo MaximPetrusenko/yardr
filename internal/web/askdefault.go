@@ -2,7 +2,6 @@ package web
 
 import (
 	"cmp"
-	"context"
 	"slices"
 	"strconv"
 	"strings"
@@ -109,37 +108,29 @@ type cardTaken struct {
 }
 
 // taken is the Taken of the card of a, an ask the yard took by default: the
-// options it took, and when, which the answer's own note says (the page reads
-// the notes already) and not the time the ask named, which is later than the
-// answer when the yard was not running at it.
+// options it took, and when, which the store says in answered_at: the answer's
+// own time, and not the time the ask named, which is later than the answer
+// when the yard was not running at it.
 func (p BeadPage) taken(a store.BeadAsk) *cardTaken {
 	t := &cardTaken{Picks: a.Picks, Open: p.Bead.Status == "open"}
 	if len(t.Picks) == 0 && a.Option != 0 {
 		t.Picks = []int{a.Option}
 	}
 	t.Picks = slices.DeleteFunc(slices.Clone(t.Picks), func(n int) bool { return n < 1 || n > len(a.Options) })
-	if at, ok := p.AskNotes.defaulted[a.Ask]; ok {
-		t.At = store.Clock(at, time.Now())
+	if a.AnsweredAt != nil {
+		t.At = store.Clock(*a.AnsweredAt, time.Now())
 	}
 	return t
 }
 
-// tookDefault is when the yard took the default of r, and whether it did: the
-// answer that stands is the yard's, which a person's later pick replaces.
-func tookDefault(r store.ResolvedAsk) (time.Time, bool) {
-	if r.AskErr != nil || r.State != store.AskAnswered || r.Current == nil || !r.Current.Answer.Default {
-		return time.Time{}, false
-	}
-	return r.Current.Note.At, true
-}
-
-// splitDefaulting separates the open asks that name a default and a time from
-// the rest, by bead.
+// splitDefaulting separates the open asks the yard will take the default of
+// from the rest, by bead: a reason names a default only while it will, as the
+// store's queue says (store.DefaultAsked).
 func splitDefaulting(asks map[string][]Reason) (plain, quiet map[string][]Reason) {
 	plain, quiet = map[string][]Reason{}, map[string][]Reason{}
 	for id, rs := range asks {
 		for _, r := range rs {
-			if len(r.Default) > 0 && r.By != nil {
+			if len(r.Default) > 0 {
 				quiet[id] = append(quiet[id], r)
 			} else {
 				plain[id] = append(plain[id], r)
@@ -164,41 +155,18 @@ func sortDefaulting(asks []DefaultAsk) {
 
 // defaultedAsks are the asks the yard took by default in the last defaultedDays,
 // newest first, from the person's decided asks as the queue gives them (newest
-// decision first). The queue does not say when an answer was written, so the
-// bead's notes are read for the rows that are in the window, and the walk ends
-// at the first that is not (a note's seq counts up across the yard, so the
-// newest decision is the newest time): it costs what the group shows. A row whose ask a
-// person has answered since is no longer the yard's, and is left out. A bead
-// whose notes cannot be read is left out and logged, as a bead of a queue that
-// cannot be read is everywhere.
-func (s *Server) defaultedAsks(ctx context.Context, rows []store.DecidedAsk, now time.Time) ([]DefaultAsk, error) {
+// decision first), each at the time the store says it was answered
+// (DecidedAsk.AnsweredAt), so the walk ends at the first that is not in the
+// window: it costs what the group shows. A row whose ask a person has answered
+// since is no longer the yard's, and is not among them (ByDefault).
+func defaultedAsks(rows []store.DecidedAsk, now time.Time) []DefaultAsk {
 	out := []DefaultAsk{}
 	cutoff := now.AddDate(0, 0, -defaultedDays)
-	taken := map[string]map[uint64]time.Time{}
 	for _, d := range rows {
-		at, ok := taken[d.Bead]
-		if !ok {
-			notes, err := s.st.Notes(ctx, d.Bead)
-			if err != nil {
-				if ctx.Err() != nil {
-					return nil, err
-				}
-				s.log.Error("web: bead notes for asks taken by default", "bead", d.Bead, "err", err)
-				continue
-			}
-			at = map[uint64]time.Time{}
-			for _, r := range store.ResolveAsks(notes, now) {
-				if when, ok := tookDefault(r); ok {
-					at[r.Note.Seq] = when
-				}
-			}
-			taken[d.Bead] = at
-		}
-		when, ok := at[d.Ask]
-		if !ok {
+		if !d.ByDefault || d.AnsweredAt == nil {
 			continue
 		}
-		if when.Before(cutoff) {
+		if d.AnsweredAt.Before(cutoff) {
 			break
 		}
 		picks := d.Picks
@@ -214,9 +182,9 @@ func (s *Server) defaultedAsks(ctx context.Context, rows []store.DecidedAsk, now
 			labels[i] = store.OneLine(l)
 		}
 		out = append(out, DefaultAsk{Bead: d.Bead, Title: d.BeadTitle, Ask: d.Ask, Question: store.WithoutWeightMark(store.OneLine(d.Question)),
-			Asker: d.Asker, Picks: picks, Labels: labels, At: when})
+			Asker: d.Asker, Picks: picks, Labels: labels, At: *d.AnsweredAt})
 	}
-	return out, nil
+	return out
 }
 
 // defaultSections are Decide's two groups of asks that name a default, which

@@ -19,9 +19,9 @@ import (
 
 // PicksAsked is what a client draws of an ask's picks: whether it takes several,
 // the picks that answered it, and the default the yard takes where nobody
-// answers (askdefault.go). DecidedAsk and BeadAsk embed it, so the fields
-// stand beside Option in their JSON. A client that does not know them draws the
-// ask as a plain one and answers it with one pick, which is valid.
+// answers (askdefault.go), and when it did. DecidedAsk and BeadAsk embed it, so
+// the fields stand beside Option in their JSON. A client that does not know them
+// draws the ask as a plain one and answers it with one pick, which is valid.
 type PicksAsked struct {
 	// Several says the ask takes one or more picks: a client draws a
 	// checkbox for each option, and answers with Picks.
@@ -33,21 +33,26 @@ type PicksAsked struct {
 	// Picks is every pick of the current answer, in card order, when there are
 	// two or more; Option is the first. Absent for one pick, and for no answer.
 	Picks []int `json:"picks,omitempty"`
-	// Default is the option the yard takes where nobody answers by DefaultAt,
-	// every one on an ask that takes several; the ask's, whether or not it has
-	// been taken. ByDefault says the current answer is that: the yard's pick
-	// at that time, not a person's. Both absent on an ask with no default. The
-	// key by is who took an ask back on a DecidedAsk and a BeadAsk, so the
-	// time is DefaultAt here.
-	Default   []int      `json:"default,omitempty"`
-	DefaultAt *time.Time `json:"default_at,omitempty"`
-	ByDefault bool       `json:"by_default,omitempty"`
+	// DefaultAsked is the option the yard takes where nobody answers by
+	// DefaultAt: on an ask that has been answered the ask's own, taken or not;
+	// on one that has not, only while the yard will take it (DefaultAsked).
+	// ByDefault says the current answer is that: the yard's pick at that time,
+	// not a person's, and AnsweredAt when the yard took it: the answer note's
+	// time, later than DefaultAt where the daemon was not running at it. Both
+	// absent on an answer that is a person's, which is a pick like any other.
+	DefaultAsked
+	ByDefault  bool       `json:"by_default,omitempty"`
+	AnsweredAt *time.Time `json:"answered_at,omitempty"`
 }
 
 // picksAsked is the picks fields of the ask a with its current answer ans, the
-// zero Answer for an ask with none.
-func (a Ask) picksAsked(ans Answer) PicksAsked {
-	return PicksAsked{Several: a.Several, Recommended: a.Recommended, Picks: ans.Picks, Default: a.Default, DefaultAt: a.By, ByDefault: ans.Default}
+// zero Answer for an ask with none, and the time of the note that holds it.
+func (a Ask) picksAsked(ans Answer, at time.Time) PicksAsked {
+	p := PicksAsked{Several: a.Several, Recommended: a.Recommended, Picks: ans.Picks, DefaultAsked: a.drawn(), ByDefault: ans.Default}
+	if ans.Default {
+		p.AnsweredAt = &at
+	}
+	return p
 }
 
 // askSeveralShape checks what newAsk is given of Several and of the

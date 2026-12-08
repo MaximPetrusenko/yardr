@@ -1037,6 +1037,48 @@ func checkWhatIsHappeningFiledByMe(t *testing.T) {
 	if _, titles := listed(unknown, false); len(titles) != 3 {
 		t.Errorf("the account without the flag of pieces with no filer on record lists %v, want all three of hers", titles)
 	}
+
+	// A question the yard will take the default of waits for no one: its piece
+	// does not say a question waits, in the account or asked for alone, until the
+	// pass drops the default with the setting switched off, when it waits as any
+	// other question does.
+	if err := y.st.SetSetting(y.ctx, store.AskDefaultsSetting, "on", "ada"); err != nil {
+		t.Fatal(err)
+	}
+	flag := y.work(t, "Rename the flag", "yardr", "ada")
+	by := time.Now().Add(2 * time.Hour)
+	named := choicesAsk("ada")
+	named.AskDefault = store.AskDefault{Default: []int{2}, By: &by}
+	seq := y.ask(t, flag, named)
+	says := func() (alone, account map[string]any) {
+		t.Helper()
+		res, err := s.WhatIsHappening(y.ctx, flag, "", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, _ := s.WhatIsHappening(y.ctx, "", "", false)
+		items, _ := list.Structured["work_list"].([]map[string]any)
+		i := slices.IndexFunc(items, func(item map[string]any) bool { return item["work"] == flag })
+		if i < 0 {
+			t.Fatalf("the account lacks the piece: %+v", list.Structured)
+		}
+		return res.Structured, items[i]
+	}
+	alone, account := says()
+	if alone["waiting_questions"] != nil || account["waiting_questions"] != nil || strings.Contains(alone["detail"].(string)+account["detail"].(string), "waits for you") {
+		t.Errorf("a question the yard will take the default of waits for the person: %+v and %+v", alone, account)
+	}
+	if err := y.st.SetSetting(y.ctx, store.AskDefaultsSetting, "off", "ada"); err != nil {
+		t.Fatal(err)
+	}
+	if pass, err := y.owned.FireTimers(y.ctx, by.Add(time.Minute)); err != nil || pass.Dropped != 1 {
+		t.Fatalf("FireTimers with the setting off = %+v, %v, want the default dropped", pass, err)
+	}
+	alone, account = says()
+	want := fmt.Sprintf("[%d]", seq)
+	if fmt.Sprint(alone["waiting_questions"]) != want || fmt.Sprint(account["waiting_questions"]) != want || !strings.Contains(account["detail"].(string), fmt.Sprintf("question %d waits for you", seq)) {
+		t.Errorf("a question whose default was dropped does not wait as the others do: %+v and %+v", alone, account)
+	}
 }
 
 func choicesAsk(to string) store.Ask {
@@ -1399,6 +1441,60 @@ func TestWhatWaitsForMe(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), `"recommended_choices":[]`) {
 		t.Errorf("the several question that recommends nothing, marshalled = %s, want recommended_choices as an empty list", raw)
+	}
+
+	// A question that names a default waits for no one while the yard will take
+	// it: it is no part of the count of what waits, and stands under it with what
+	// the yard takes and when, its object in the structured part carrying both
+	// beside the others'. The operator switching the setting off before its time
+	// leaves it a question like the rest, once the pass has dropped the default.
+	if err := y.st.SetSetting(y.ctx, store.AskDefaultsSetting, "on", "ada"); err != nil {
+		t.Fatal(err)
+	}
+	beadD := y.work(t, "Rename the flag", "yardr", "ada")
+	by := time.Now().Add(2 * time.Hour).UTC().Truncate(time.Second)
+	named := choicesAsk("ada")
+	named.AskDefault = store.AskDefault{Default: []int{2}, By: &by}
+	seqD := y.ask(t, beadD, named)
+	read := func() (text string, qs []map[string]any, q map[string]any) {
+		t.Helper()
+		res, err := svc(y, "").WhatWaitsForMe(y.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plain(t, res.Text)
+		qs, _ = res.Structured["questions"].([]map[string]any)
+		if i := slices.IndexFunc(qs, func(q map[string]any) bool { return q["question"] == seqD && q["work"] == beadD }); i >= 0 {
+			q = qs[i]
+		}
+		return res.Text, qs, q
+	}
+	text, qs, q := read()
+	waits, takes, _ := strings.Cut(text, "\n\n1 will take their default:")
+	line := fmt.Sprintf("\n- Question %d, on %q: takes 2 · After Friday, if nobody answers by ", seqD, "Rename the flag")
+	if !strings.HasPrefix(waits, "3 questions waiting for you:") || strings.Contains(waits, "Rename the flag") || !strings.HasPrefix(takes, line) {
+		t.Errorf("the question the yard will take is counted among those that wait, or has no line of its own:\n%s", text)
+	}
+	if q == nil || !slices.Equal(q["default"].([]int), []int{2}) || q["default_at"] != by.Format(time.RFC3339) || q["asked_by"] != "yardmaster" {
+		t.Errorf("the structured question the yard will take = %+v", q)
+	}
+	for _, other := range qs {
+		if _, ok := other["default"]; ok != (other["question"] == seqD) {
+			t.Errorf("a question carries a default, or lacks the one it names: %+v", other)
+		}
+	}
+	if err := y.st.SetSetting(y.ctx, store.AskDefaultsSetting, "off", "ada"); err != nil {
+		t.Fatal(err)
+	}
+	if pass, err := y.owned.FireTimers(y.ctx, by.Add(time.Minute)); err != nil || pass.Dropped != 1 {
+		t.Fatalf("FireTimers with the setting off = %+v, %v, want the default dropped", pass, err)
+	}
+	text, _, q = read()
+	if !strings.HasPrefix(text, "4 questions waiting for you:") || !strings.Contains(text, "Rename the flag") || strings.Contains(text, "will take their default") {
+		t.Errorf("a question whose default was dropped does not wait as the others do:\n%s", text)
+	}
+	if _, ok := q["default"]; q == nil || ok || q["default_at"] != nil {
+		t.Errorf("the structured question whose default was dropped = %+v", q)
 	}
 }
 

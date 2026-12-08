@@ -192,10 +192,12 @@ func Tools() []ToolDef {
 			Name: ToolWhatWaitsForMe,
 			Description: "List the questions this yard is waiting for this person to answer, oldest first, each in plain words with its choices. " +
 				"Each question carries a work name and a question number; the answer tool takes both. " +
+				"A question that names a default is not waiting for them: the yard takes that choice at its time if nobody has answered, and it is listed apart as one that will take its default, " +
+				"which the person may still answer. " +
 				questionRule,
 			InputSchema: schema(`{"type": "object", "properties": {}, "additionalProperties": false}`),
 			OutputSchema: output(`
-				"questions": {"type": "array", "description": "the waiting questions, oldest first", "items": {
+				"questions": {"type": "array", "description": "the open questions, oldest first; one that carries default and default_at is not waiting for the person: the yard takes that choice at that time if nobody has answered", "items": {
 					"type": "object",
 					"properties": {
 						"work": {"type": "string", "description": "the work name, for the answer tool"},
@@ -210,7 +212,9 @@ func Tools() []ToolDef {
 						}},
 						"recommended": {"type": "integer", "description": "the recommended choice's number, where one is"},
 						"several": {"type": "boolean", "description": "true where the question takes one or more choices: answer with picks"},
-						"recommended_choices": {"type": "array", "items": {"type": "integer"}, "description": "every recommended choice's number, where the question takes several"}
+						"recommended_choices": {"type": "array", "items": {"type": "integer"}, "description": "every recommended choice's number, where the question takes several"},
+						"default": {"type": "array", "items": {"type": "integer"}, "description": "the choice, or every choice where the question takes several, that the yard takes if nobody answers by default_at; only on a question the yard will take it of"},
+						"default_at": {"type": "string", "description": "when the yard takes the default, as 2026-11-01T09:00:00Z; present with default"}
 					}
 				}}`),
 		},

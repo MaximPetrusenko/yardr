@@ -70,7 +70,11 @@ func (s *Service) WhatIsHappening(ctx context.Context, work, sinceText string, f
 	}
 	waiting := map[string][]uint64{}
 	for _, open := range queue.Open {
-		waiting[open.Bead] = append(waiting[open.Bead], open.Ask)
+		// An ask the yard will take the default of waits for no one (default
+		// is set on a row only while it will).
+		if len(open.Default) == 0 {
+			waiting[open.Bead] = append(waiting[open.Bead], open.Ask)
+		}
 	}
 	own := func(b store.Bead) bool {
 		originator := b.Originator
@@ -287,7 +291,7 @@ func (s *Service) onePiece(ctx context.Context, work string, now time.Time) (*Re
 	}
 	var asks []uint64
 	for _, a := range view.Asks {
-		if a.To == s.User && a.State == "open" {
+		if a.To == s.User && a.State == "open" && len(a.Default) == 0 {
 			asks = append(asks, a.Ask)
 		}
 	}
@@ -416,7 +420,10 @@ func oneLine(s string) string {
 // WhatWaitsForMe is what_waits_for_me: the questions the yard is
 // waiting for this person to answer, each in plain words with its
 // choices. The queue rows carry no choices, so each question's card is
-// read with it, as a person's page reads it.
+// read with it, as a person's page reads it. A question the yard will take
+// the default of waits for no one: it is no part of what waits, and has a line
+// of its own under it (defaults.go), while its object stands among the
+// others in the structured part, with its default and the time.
 func (s *Service) WhatWaitsForMe(ctx context.Context) (*Result, error) {
 	if err := s.requireUser(); err != nil {
 		return nil, err
@@ -426,66 +433,68 @@ func (s *Service) WhatWaitsForMe(ctx context.Context) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(queue.Open) == 0 {
-		return &Result{
-			Text:       "Nothing is waiting for you.",
-			Structured: map[string]any{"questions": []map[string]any{}},
-		}, nil
-	}
 	now := s.now()
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s waiting for you:", countWords(len(queue.Open), "question"))
 	questions := make([]map[string]any, 0, len(queue.Open))
+	var waits, takes []string
 	for _, open := range queue.Open {
-		b.WriteString("\n\n")
-		// Each question's object carries what the card gives a person
-		// (its words whole, under any outside mark, its choices, who
-		// asked and when), since a client may show its model only this.
-		q := map[string]any{"work": open.Bead, "question": open.Ask, "title": open.BeadTitle}
-		var card *store.BeadAsk
-		if view, err := s.Yard.Bead(ctx, open.Bead, s.User); err == nil {
-			for i := range view.Asks {
-				if view.Asks[i].Ask == open.Ask {
-					card = &view.Asks[i]
-					q["title"] = view.Title
-				}
-			}
-		}
-		var text string
-		if card != nil {
-			text = questionText(*card, q["title"].(string), now)
-			q["asked_by"], _ = authorMark(card.Asker)
-			q["asked_at"] = card.Since.UTC().Format(time.RFC3339)
-			q["choices"] = choices(*card)
-			if card.Recommend >= 1 && card.Recommend <= len(card.Options) {
-				q["recommended"] = card.Recommend
-			}
-			if card.Several {
-				q["several"], q["recommended_choices"] = true, recommendedChoices(*card)
-			}
-		} else {
-			// The row alone, where the card cannot be read: the
-			// question and who asked it, in the row's words.
-			var row strings.Builder
-			asker, outside := authorMark(open.Asker)
-			fmt.Fprintf(&row, "Question %d, on %q (asked by %s, %s)\n", open.Ask, open.BeadTitle, asker, when(open.Since, now))
-			if outside {
-				row.WriteString(outsideLine(open.Asker) + "\n")
-			}
-			row.WriteString(open.Question)
-			text = row.String()
-			q["asked_by"] = asker
-			q["asked_at"] = open.Since.UTC().Format(time.RFC3339)
-			q["choices"] = []map[string]any{}
-		}
-		q["text"] = text
-		b.WriteString(text)
+		q, text, card := s.waitingQuestion(ctx, open, now)
 		questions = append(questions, q)
+		if len(open.Default) == 0 {
+			waits = append(waits, text)
+			continue
+		}
+		takes = append(takes, defaultLine(open, card, q, now))
 	}
 	return &Result{
-		Text:       b.String(),
+		Text:       waitsText(waits, takes),
 		Structured: map[string]any{"questions": questions},
 	}, nil
+}
+
+// waitingQuestion is one open question as the account tells it: its words and
+// its object in the structured part, and the card they were read from, nil
+// where it cannot be read.
+func (s *Service) waitingQuestion(ctx context.Context, open store.OpenAsk, now time.Time) (q map[string]any, text string, card *store.BeadAsk) {
+	// Each question's object carries what the card gives a person
+	// (its words whole, under any outside mark, its choices, who
+	// asked and when), since a client may show its model only this.
+	q = map[string]any{"work": open.Bead, "question": open.Ask, "title": open.BeadTitle}
+	if view, err := s.Yard.Bead(ctx, open.Bead, s.User); err == nil {
+		for i := range view.Asks {
+			if view.Asks[i].Ask == open.Ask {
+				card = &view.Asks[i]
+				q["title"] = view.Title
+			}
+		}
+	}
+	if card != nil {
+		text = questionText(*card, q["title"].(string), now)
+		q["asked_by"], _ = authorMark(card.Asker)
+		q["asked_at"] = card.Since.UTC().Format(time.RFC3339)
+		q["choices"] = choices(*card)
+		if card.Recommend >= 1 && card.Recommend <= len(card.Options) {
+			q["recommended"] = card.Recommend
+		}
+		if card.Several {
+			q["several"], q["recommended_choices"] = true, recommendedChoices(*card)
+		}
+	} else {
+		// The row alone, where the card cannot be read: the
+		// question and who asked it, in the row's words.
+		var row strings.Builder
+		asker, outside := authorMark(open.Asker)
+		fmt.Fprintf(&row, "Question %d, on %q (asked by %s, %s)\n", open.Ask, open.BeadTitle, asker, when(open.Since, now))
+		if outside {
+			row.WriteString(outsideLine(open.Asker) + "\n")
+		}
+		row.WriteString(open.Question)
+		text = row.String()
+		q["asked_by"] = asker
+		q["asked_at"] = open.Since.UTC().Format(time.RFC3339)
+		q["choices"] = []map[string]any{}
+	}
+	q["text"] = text
+	return q, text, card
 }
 
 // AnswerInput is one answer, in the person's forms: a pick, words, an

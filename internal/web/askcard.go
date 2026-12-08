@@ -64,7 +64,7 @@ type AskCard struct {
 	Several     bool
 	Recommended []int
 	// Default are the options the yard takes where nobody answers by DefaultBy
-	// (store.Ask.Default), in card order, and DefaultBy that time as a person
+	// (store.DefaultAsked), in card order, and DefaultBy that time as a person
 	// reads it: the card says both above its answer row (DefaultLine) and marks
 	// the rows. Both absent on an ask that names none.
 	Default   []int

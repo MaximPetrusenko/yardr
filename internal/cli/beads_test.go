@@ -1498,7 +1498,7 @@ func testBeadShowPrintsWhatIsNoAskAsStored(t *testing.T) {
 		{Bead: "yd-1", Seq: 5, Kind: store.NoteAnswer, Author: "ada", At: at, Text: `{"ask":4,"words":"to what is no ask"}`},
 	}
 	var out bytes.Buffer
-	printNotes(&out, notes, "/y", nil)
+	printNotes(&out, notes, store.ResolveAsks(notes, time.Now()), "/y", nil)
 	for _, n := range notes {
 		want := fmt.Sprintf("  %s %s (note %d)\n    %s\n", n.Author, n.At.Local().Format("2006-01-02 15:04:05"), n.Seq, n.Text)
 		if !strings.Contains(out.String(), want) {

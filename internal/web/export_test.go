@@ -134,7 +134,7 @@ func (s *Server) AgeFreshPending(d time.Duration) {
 // ReadAsks is readAsks: a bead's notes read as the page and the history say
 // their asks, for a test that needs notes no call of the store writes.
 func ReadAsks(notes []store.Note, now time.Time, marks map[string]string) askNotes {
-	return readAsks(notes, now, marks)
+	return readAsks(store.ResolveAsks(notes, now), marks)
 }
 
 // Of is what the note says where a line has room for its words alone.
@@ -149,6 +149,6 @@ func ElementID(kind string, parts ...string) string { return elementID(kind, par
 
 // DefaultedAsks is defaultedAsks at now, for a test of the window that moves
 // the clock the asks taken by default are read against.
-func (s *Server) DefaultedAsks(ctx context.Context, rows []store.DecidedAsk, now time.Time) ([]DefaultAsk, error) {
-	return s.defaultedAsks(ctx, rows, now)
+func DefaultedAsks(rows []store.DecidedAsk, now time.Time) []DefaultAsk {
+	return defaultedAsks(rows, now)
 }

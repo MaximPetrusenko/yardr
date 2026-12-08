@@ -57,6 +57,31 @@ type AskDefault struct {
 // defaulted reports whether the ask names a default for the yard to take.
 func (d AskDefault) defaulted() bool { return len(d.Default) > 0 && d.By != nil }
 
+// DefaultAsked is what a client draws of an ask's default: the option the yard
+// takes where nobody answers by DefaultAt, every one on an ask that takes
+// several, in card order. Both or neither. PicksAsked and OpenAsk embed it, so
+// the keys stand beside the row's own. The key is default_at, not by: by is who
+// took an ask back on a DecidedAsk and a BeadAsk.
+//
+// On an ask nobody has answered it is the yard's word that it will take the
+// default: absent where the ask names none, and where it names one that the
+// yard no longer takes, its row in the index dropped (resolveAsks). A client
+// draws such an ask as it draws a plain one, and needs no rule of its own. On
+// an ask that was answered it is what the ask named, taken or not.
+type DefaultAsked struct {
+	Default   []int      `json:"default,omitempty"`
+	DefaultAt *time.Time `json:"default_at,omitempty"`
+}
+
+// drawn is the default as a client draws it: both fields or none, so that a
+// client that has one has the other.
+func (d AskDefault) drawn() DefaultAsked {
+	if !d.defaulted() {
+		return DefaultAsked{}
+	}
+	return DefaultAsked{Default: d.Default, DefaultAt: d.By}
+}
+
 // named reports whether the ask carries either field, for what takes none: an
 // ask another yard sends is no ask if it does.
 func (d AskDefault) named() bool { return d.Default != nil || d.By != nil }
@@ -239,20 +264,96 @@ func (w *wtx) answerGate(ctx context.Context, row *beadRow, notes []Note, ans An
 	}
 }
 
-// standing is the answer the ask's state comes from, the zero Answer for an ask
-// that has none.
-func (r ResolvedAsk) standing() Answer {
+// standing is the answer the ask's state comes from, with when its note was
+// written: the zero Answer and time for an ask that has none.
+func (r ResolvedAsk) standing() (Answer, time.Time) {
 	if r.Current == nil {
-		return Answer{}
+		return Answer{}, time.Time{}
 	}
-	return r.Current.Answer
+	return r.Current.Answer, r.Current.Note.At
+}
+
+// awaitsDefault reports whether the yard may yet take the default of r: it names
+// one and nobody has answered it, open or put aside, since the aside does not
+// hold work.
+func (r ResolvedAsk) awaitsDefault() bool {
+	return r.AskErr == nil && r.Ask.defaulted() && (r.State == AskOpen || r.State == AskAside)
+}
+
+// resolveAsks reads the notes of the bead ref and its asks as at, the asks as
+// the store's reads draw them. An ask that is waiting on its default is no wait
+// while the yard will take it, and the yard will take it while its row in the
+// index stands: the row is dropped when the pass meets it with ask_defaults off
+// (takeDefaults), which leaves the ask a plain wait again, and is left where the
+// daemon was down past the time, so the ask stays quiet until the yard takes it.
+// An ask whose row is gone is drawn as a plain ask: it names no default, so
+// that `default` and `default_at`, the "no answer by" line and whether it
+// waits all follow this one check. The row is read in the transaction that
+// reads the notes, so the two agree. An ask that was answered, declined or
+// taken back keeps the default it names.
+func (s *Store) resolveAsks(ctx context.Context, ref string, at time.Time) ([]Note, []ResolvedAsk, error) {
+	var (
+		notes []Note
+		asks  []ResolvedAsk
+	)
+	err := s.read(func(tx *bolt.Tx) error {
+		row, err := loadBead(tx, ref)
+		if err != nil {
+			return err
+		}
+		if notes, err = beadNotes(tx, row.UUID); err != nil {
+			return err
+		}
+		asks = ResolveAsks(notes, at)
+		for i, r := range asks {
+			if r.awaitsDefault() && tx.Bucket(bAskDefaults).Get([]byte(askDefaultKey(*r.Ask.By, row.UUID, r.Note.Seq))) == nil {
+				asks[i].Ask.AskDefault = AskDefault{}
+			}
+		}
+		return nil
+	})
+	return notes, asks, err
+}
+
+// BeadReader is what DrawnAsks reads a bead with: the socket's Bead, which API
+// has.
+type BeadReader interface {
+	Bead(ctx context.Context, id string, viewer ...string) (*BeadView, error)
+}
+
+// DrawnAsks resolves the asks among the notes of the bead id as the store's
+// reads draw them (resolveAsks), for a client that reads the notes itself:
+// ResolveAsks reads nothing else, and cannot tell that the yard no longer takes
+// an ask's default. A bead with an ask waiting on one is read with Bead, whose
+// ask carries `default` only while the yard takes it, so that the ask the yard
+// does not take is a plain one here too. Where the bead cannot be read the asks
+// stand as the notes name them.
+func DrawnAsks(ctx context.Context, st BeadReader, id string, notes []Note, at time.Time) []ResolvedAsk {
+	asks := ResolveAsks(notes, at)
+	var view *BeadView
+	for i, r := range asks {
+		if !r.awaitsDefault() {
+			continue
+		}
+		if view == nil {
+			v, err := st.Bead(ctx, id)
+			if err != nil {
+				return asks
+			}
+			view = v
+		}
+		if j := slices.IndexFunc(view.Asks, func(a BeadAsk) bool { return a.Ask == r.Note.Seq }); j >= 0 && len(view.Asks[j].Default) == 0 {
+			asks[i].Ask.AskDefault = AskDefault{}
+		}
+	}
+	return asks
 }
 
 // optionLines are the options as the views number them, and under them, for an
 // ask that has not been answered, when the yard takes its default.
 func (r ResolvedAsk) optionLines() []string {
 	out := r.Ask.optionLines()
-	if r.Ask.defaulted() && (r.State == AskOpen || r.State == AskAside) {
+	if r.awaitsDefault() {
 		out = append(out, fmt.Sprintf("  no answer by %s: takes %s", Clock(*r.Ask.By, r.now), r.Ask.pickWords(r.Ask.Default)))
 	}
 	return out
@@ -321,6 +422,10 @@ func (s *Store) takeDefaults(ctx context.Context, at time.Time) (taken, dropped 
 			taken++
 		} else {
 			dropped++
+			// A row dropped writes no event, so no head moves, and the ask it
+			// stood for is a plain wait from now (resolveAsks): the queue UserAsks
+			// kept at the head it was read at would still say the yard takes it.
+			s.asksCache.clear()
 		}
 	}
 	return taken, dropped, next, failed
@@ -353,7 +458,7 @@ func (s *Store) openDefault(row askDefaultRow) (id string, open *ResolvedAsk, er
 			return err
 		}
 		for _, r := range ResolveAsks(notes, now()) {
-			if r.Note.Seq == row.Ask && r.AskErr == nil && r.Ask.defaulted() && (r.State == AskOpen || r.State == AskAside) {
+			if r.Note.Seq == row.Ask && r.awaitsDefault() {
 				id, open = b.ID, &r
 			}
 		}

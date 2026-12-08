@@ -209,6 +209,31 @@ func TestBeadAsk(t *testing.T) {
 		withCard.Card != fmt.Sprintf("https://edge.example.net/y/mac/beads/%s/asks/%d", id, withCard.Ask) {
 		t.Errorf("ask --json to the operator = %q (%v)", out, err)
 	}
+
+	// bead show draws "no answer by" under an ask while the yard will take its
+	// default. The operator switches the setting off, and once the pass meets the
+	// rows the asks are plain waits again: the notes still name the defaults, but
+	// the yard takes none, so bead show says nothing of them.
+	defaultLines := func() int {
+		t.Helper()
+		out, err := run(t, a.beadCmd(), "show", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Count(out, "no answer by ")
+	}
+	if n := defaultLines(); n != 2 {
+		t.Errorf("bead show has %d lines of the yard's default before the pass, want the two asks'", n)
+	}
+	if err := st.SetSetting(context.Background(), store.AskDefaultsSetting, "off", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if pass, err := st.FireTimers(context.Background(), time.Now().Add(5*time.Hour)); err != nil || pass.Dropped != 2 {
+		t.Fatalf("FireTimers with the setting off = %+v, %v, want the two defaults dropped", pass, err)
+	}
+	if n := defaultLines(); n != 0 {
+		t.Errorf("bead show has %d lines of the yard's default after the pass, want none", n)
+	}
 	t.Run("stdin", testBeadAskStdin)
 	t.Run("moves", func(t *testing.T) {
 		t.Parallel()

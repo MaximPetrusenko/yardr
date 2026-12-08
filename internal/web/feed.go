@@ -274,7 +274,7 @@ func (r *reader) asksOf(ctx context.Context, bead string) askNotes {
 				r.marks = store.TrustedAs(peers)
 			}
 		}
-		a = readAsks(r.beadNotes(ctx, bead), time.Now(), r.marks)
+		a = readAsks(store.DrawnAsks(ctx, r.st, bead, r.beadNotes(ctx, bead), time.Now()), r.marks)
 		r.asks[bead] = a
 	}
 	return a

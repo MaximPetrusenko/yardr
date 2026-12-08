@@ -128,9 +128,10 @@ type Reason struct {
 	Several     bool  `json:"-"`
 	Recommended []int `json:"-"`
 	// Default are the options the yard takes where nobody answers by By, and By
-	// that time; both absent on an ask that names none. HTML-only, as the
-	// recommendation is: waits sets such an ask apart from the rest, in a group
-	// of its own (splitDefaulting).
+	// that time, as the queue's row says them (store.DefaultAsked); both absent
+	// on an ask that names none and on one the yard no longer takes. HTML-only,
+	// as the recommendation is: waits sets such an ask apart from the rest, in a
+	// group of its own (splitDefaulting).
 	Default []int      `json:"-"`
 	By      *time.Time `json:"-"`
 	// Files are an ask's context files as refs; an option's own is on the
@@ -492,9 +493,7 @@ func (s *Server) waits(ctx context.Context, y *yard, l *Line) error {
 	}
 	sortDefaulting(defaulting)
 	l.Waits, l.Parked, l.Defaulting = waits, parked, defaulting
-	if l.Defaulted, err = s.defaultedAsks(ctx, defaulted, time.Now()); err != nil {
-		return err
-	}
+	l.Defaulted = defaultedAsks(defaulted, time.Now())
 	return nil
 }
 
@@ -620,6 +619,9 @@ func (s *Server) openAsks(ctx context.Context, y *yard) (map[string][]Reason, ma
 				continue
 			}
 			reason := askReason(r)
+			// The default is the queue row's, which says it only while the yard
+			// will take it: an ask whose default was dropped is a plain wait.
+			reason.Default, reason.By = o.Default, o.DefaultAt
 			// The code is read as the viewer, never as the operator the
 			// list falls back to for a view that acts as nobody.
 			if reason.ShowsCode {
@@ -653,7 +655,7 @@ func askReason(r store.ResolvedAsk) Reason {
 	out := Reason{Kind: "ask", Text: store.WithoutWeightMark(store.OneLine(r.Ask.Question)), Note: short(strings.Join(context, "\n")),
 		Context: context, Ask: r.Note.Seq, Asker: r.Note.Author, Since: r.Note.At, To: r.Ask.To,
 		Options: r.Ask.Options, Weight: r.Ask.Weight, Identity: r.Ask.Identity, ShowsCode: r.Ask.ShowsCode,
-		Several: r.Ask.Several, Recommended: r.Ask.Recommended, Files: r.Ask.Files, Default: r.Ask.Default, By: r.Ask.By}
+		Several: r.Ask.Several, Recommended: r.Ask.Recommended, Files: r.Ask.Files}
 	switch {
 	case r.Ask.Run != nil:
 		// The yard's own, and never shortened: the command as it would run.

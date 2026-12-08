@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -216,6 +217,17 @@ func TestAskDefaultIsStoredIndexedAndShown(t *testing.T) {
 	if text = strings.Join(y.one(t, y.ask(t, linksAsk(), "yardmaster")).Lines(testCatalogue()), "\n"); strings.Contains(text, "no answer by") {
 		t.Errorf("an ask with no default says when the yard takes it:\n%s", text)
 	}
+
+	// A client is told a default as a pair: the option and its time, or neither,
+	// so that one that has the option has the time.
+	for _, half := range []AskDefault{{Default: []int{2}}, {By: y.byIn(time.Hour)}, {}} {
+		if got := half.drawn(); got.Default != nil || got.DefaultAt != nil {
+			t.Errorf("%+v is drawn as %+v, want neither", half, got)
+		}
+	}
+	if got := r.Ask.AskDefault.drawn(); !slices.Equal(got.Default, r.Ask.Default) || got.DefaultAt == nil || got.DefaultAt != r.Ask.By {
+		t.Errorf("the default of an ask that names both is drawn as %+v", got)
+	}
 }
 
 // The soonest and the furthest the yard allows are allowed.
@@ -262,11 +274,14 @@ func TestAskDefaultTakenAtItsTime(t *testing.T) {
 		t.Fatal("the yard answered before its time")
 	}
 
-	y.tick(time.Hour)
+	// The pass runs late, as it does where the daemon was down: the yard answers
+	// at 13:40 the ask it was to take at 13:30.
+	y.tick(70 * time.Minute)
 	pass = y.fire(t)
 	if pass.Fired != 1 || pass.Dropped != 0 || pass.Next == nil || !pass.Next.Equal(askNow.Add(2*time.Hour)) {
 		t.Fatalf("at the first time: %+v next %v, want one taken and the next default", pass, pass.Next)
 	}
+	answeredAt := y.now
 	if rows := y.defaultRows(t); len(rows) != 1 || rows[0].Ask != first {
 		t.Fatalf("the index after it: %+v", rows)
 	}
@@ -296,8 +311,9 @@ func TestAskDefaultTakenAtItsTime(t *testing.T) {
 		t.Errorf("the answer's event is the %s's", e.Actor)
 	}
 
-	// What a client reads: the ask's default and its time, and whether the
-	// answer that stands is the yard's.
+	// What a client reads: the ask's default and its time, whether the answer
+	// that stands is the yard's, and when it answered, which is the answer note's
+	// time and not the time the ask named.
 	view, err := y.Bead(y.ctx, y.bead, "mckean")
 	if err != nil {
 		t.Fatal(err)
@@ -305,11 +321,12 @@ func TestAskDefaultTakenAtItsTime(t *testing.T) {
 	for _, a := range view.Asks {
 		switch a.Ask {
 		case taken:
-			if !a.ByDefault || a.Option != 1 || len(a.Default) != 1 || a.Default[0] != 1 || a.DefaultAt == nil || !a.DefaultAt.Equal(askNow.Add(90*time.Minute)) {
-				t.Errorf("the ask taken by default is %+v", a)
+			if !a.ByDefault || a.Option != 1 || len(a.Default) != 1 || a.Default[0] != 1 || a.DefaultAt == nil || !a.DefaultAt.Equal(askNow.Add(90*time.Minute)) ||
+				a.AnsweredAt == nil || !a.AnsweredAt.Equal(answeredAt) || a.AnsweredAt.Equal(*a.DefaultAt) {
+				t.Errorf("the ask taken by default is %+v, answered at %v", a, a.AnsweredAt)
 			}
 		case first:
-			if a.ByDefault || a.State != "open" || len(a.Default) != 1 || a.Default[0] != 2 || a.DefaultAt == nil {
+			if a.ByDefault || a.AnsweredAt != nil || a.State != "open" || len(a.Default) != 1 || a.Default[0] != 2 || a.DefaultAt == nil {
 				t.Errorf("the ask that waits is %+v", a)
 			}
 		}
@@ -319,8 +336,20 @@ func TestAskDefaultTakenAtItsTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(queue.Decided) != 1 || queue.Decided[0].Ask != taken || !queue.Decided[0].ByDefault || queue.Decided[0].Option != 1 ||
-		len(queue.Decided[0].Default) != 1 || queue.Decided[0].DefaultAt == nil {
+		len(queue.Decided[0].Default) != 1 || queue.Decided[0].DefaultAt == nil ||
+		queue.Decided[0].AnsweredAt == nil || !queue.Decided[0].AnsweredAt.Equal(answeredAt) || queue.Decided[0].AnsweredAt.Equal(*queue.Decided[0].DefaultAt) {
 		t.Errorf("the decided asks are %+v", queue.Decided)
+	}
+	// The ask that waits stands in the queue with its default and its time, as
+	// UserOpenAsks reads it too.
+	open, err := y.UserOpenAsks(y.ctx, "mckean", "mckean")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rows := range [][]OpenAsk{queue.Open, open.Open} {
+		if len(rows) != 1 || rows[0].Ask != first || len(rows[0].Default) != 1 || rows[0].Default[0] != 2 || rows[0].DefaultAt == nil || !rows[0].DefaultAt.Equal(askNow.Add(2*time.Hour)) {
+			t.Errorf("the open asks are %+v, want the one that waits with its default", rows)
+		}
 	}
 
 	// The person changes the pick, while the bead is open: it is theirs now.
@@ -342,7 +371,7 @@ func TestAskDefaultTakenAtItsTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, a := range view.Asks {
-		if a.Ask == taken && (a.ByDefault || a.Option != 2 || a.PicksBefore != 1) {
+		if a.Ask == taken && (a.ByDefault || a.AnsweredAt != nil || a.Option != 2 || a.PicksBefore != 1) {
 			t.Errorf("the changed ask is %+v", a)
 		}
 	}
@@ -462,6 +491,159 @@ func TestAskDefaultDropsWhatAnswersNothing(t *testing.T) {
 	}
 	if ra, rb := y2.one(t, a), y2.one(t, b); answeredByTheYard(ra) || !answeredByTheYard(rb) || ra.Current.Answer.Option != 1 || rb.Current.Answer.Option != 2 {
 		t.Errorf("the answers: %+v and %+v", ra.Answers, rb.Answers)
+	}
+}
+
+// An ask is no wait while the yard will take its default, and the reads say it
+// through the row's own fields: `default` and `default_at` on the open row of
+// UserAsks and UserOpenAsks, on the bead's ask and on the row of a put-aside
+// ask, and a bead whose only open ask is such an ask lights no lamp
+// (OpenAskBeads). The yard will take it while its row in the index stands, a
+// daemon that was down past the time included. The pass drops the row when it
+// meets it with ask_defaults off, and from then on the ask is a plain wait
+// everywhere: its row carries no default, its bead is lit, and a client reading
+// the notes draws no "no answer by" line (DrawnAsks). The drop writes no event,
+// so the queue UserAsks kept at the head it was read at is not served after it.
+func TestAskDefaultIsNoWaitWhileTheYardWillTakeIt(t *testing.T) {
+	// Sequential: the package's fake clock.
+	y := defaultYard(t)
+	quiet, both := y.bead, y.makeBead(t, NewBead{Title: "Both kinds of ask"})
+	only := y.ask(t, y.withDefault(2*time.Hour), "yardmaster")
+	aside := y.ask(t, y.withDefault(2*time.Hour), "yardmaster")
+	y.answer(t, Answer{Ask: aside, Later: true}, "mckean")
+	beside := y.askOn(t, both, y.withDefault(2*time.Hour), "yardmaster")
+	plain := y.askOn(t, both, linksAsk(), "yardmaster")
+	by := askNow.Add(2 * time.Hour)
+
+	// reads says what each read says of the three asks that are not decided and
+	// of the bead the lamps are read for: whether each names a default as it
+	// stands, the queue's open rows and the put-aside one among the decided.
+	type said struct{ only, beside, plain, aside bool }
+	reads := func(t *testing.T) (queue, open, bead said, lit []string) {
+		t.Helper()
+		q, err := y.UserAsks(y.ctx, "mckean", "mckean")
+		if err != nil {
+			t.Fatal(err)
+		}
+		oq, err := y.UserOpenAsks(y.ctx, "mckean", "mckean")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, rows := range []struct {
+			open []OpenAsk
+			into *said
+		}{{q.Open, &queue}, {oq.Open, &open}} {
+			for _, o := range rows.open {
+				has := len(o.Default) == 1 && o.Default[0] == 2 && o.DefaultAt != nil && o.DefaultAt.Equal(by)
+				if !has && (o.Default != nil || o.DefaultAt != nil) {
+					t.Errorf("the open row of ask %d names %v by %v", o.Ask, o.Default, o.DefaultAt)
+				}
+				switch o.Ask {
+				case only:
+					rows.into.only = has
+				case beside:
+					rows.into.beside = has
+				case plain:
+					rows.into.plain = has
+				}
+			}
+		}
+		for _, d := range q.Decided {
+			if d.Ask == aside {
+				queue.aside = d.State == "put aside" && len(d.Default) == 1 && d.DefaultAt != nil
+			}
+		}
+		for _, id := range []string{quiet, both} {
+			v, err := y.Bead(y.ctx, id, "mckean")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, a := range v.Asks {
+				has := len(a.Default) == 1 && a.DefaultAt != nil && a.DefaultAt.Equal(by)
+				switch a.Ask {
+				case only:
+					bead.only = has
+				case beside:
+					bead.beside = has
+				case plain:
+					bead.plain = has
+				case aside:
+					bead.aside = has
+				}
+			}
+		}
+		lit, err = y.OpenAskBeads(y.ctx, "mckean", "mckean", []string{quiet, both})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return queue, open, bead, lit
+	}
+	// The line a client that reads the notes draws under the options.
+	drawn := func(id string, seq uint64) string {
+		t.Helper()
+		notes, err := y.Notes(y.ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range DrawnAsks(y.ctx, y.Store, id, notes, y.now) {
+			if r.Note.Seq == seq {
+				return strings.Join(r.Lines(testCatalogue()), "\n")
+			}
+		}
+		t.Fatalf("no ask %d on %s", seq, id)
+		return ""
+	}
+
+	// While the yard will take them: the asks that name a default say so, the
+	// plain one beside one does not, the bead with only the first is no lamp and
+	// the bead with a plain ask beside is.
+	standing := said{only: true, beside: true, aside: true}
+	queue, open, bead, lit := reads(t)
+	// The queue's says the put-aside ask too, which stands among the decided.
+	if want := (said{only: true, beside: true}); open != want || queue != standing {
+		t.Errorf("the queue says %+v and its open section %+v, want %+v and %+v", queue, open, standing, want)
+	}
+	if bead != standing {
+		t.Errorf("the beads' asks say %+v, want the three that name a default", bead)
+	}
+	if !slices.Equal(lit, []string{both}) {
+		t.Errorf("the lamps are lit for %v, want only %s, which has a plain ask", lit, both)
+	}
+	if text := drawn(quiet, only); !strings.Contains(text, "no answer by "+Clock(by, y.now)+": takes 2") {
+		t.Errorf("the notes' ask is drawn as:\n%s", text)
+	}
+
+	// The operator switches it off before the time. The rows stand until the
+	// pass meets them, and so does a time that has passed with no pass: the yard
+	// takes the ask when it runs, and the ask stays quiet till then. The queue is
+	// read at the head the drop will leave, which it writes no event to move.
+	if err := y.SetSetting(y.ctx, AskDefaultsSetting, "off", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	reads(t)
+	y.tick(3 * time.Hour)
+	if _, _, bead, lit = reads(t); bead != standing || !slices.Equal(lit, []string{both}) {
+		t.Errorf("past the time with no pass the asks say %+v and the lamps %v, want them as they were", bead, lit)
+	}
+	if pass := y.fire(t); pass.Fired != 0 || pass.Dropped != 3 {
+		t.Fatalf("with the setting off: %+v, want the three rows dropped", pass)
+	}
+
+	// From the drop on every ask is a plain wait.
+	queue, open, bead, lit = reads(t)
+	if want := (said{}); queue != want || open != want || bead != want {
+		t.Errorf("after the drop the open rows say %+v and %+v and the beads' asks %+v, want none naming a default", queue, open, bead)
+	}
+	if !slices.Equal(lit, []string{quiet, both}) {
+		t.Errorf("after the drop the lamps are lit for %v, want both beads", lit)
+	}
+	if text := drawn(quiet, only); strings.Contains(text, "no answer by") {
+		t.Errorf("a client reading the notes draws the dropped ask as:\n%s", text)
+	}
+	// An ask the yard never took and that names its default stays as it was
+	// asked where it is read as asked: the notes name it, the reads do not.
+	if r := y.one(t, only); !r.Ask.defaulted() || r.State != AskOpen {
+		t.Errorf("the ask as the notes name it is %v with %+v", r.State, r.Ask.AskDefault)
 	}
 }
 

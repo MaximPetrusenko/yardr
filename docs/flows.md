@@ -1041,7 +1041,8 @@ yard ships, and with it off both flags are refused, saying so. `yardr settings s
 accepts that an agent's ask may be answered by the yard itself, with nobody told of it. Both
 `ask_defaults` and `ask_default_min` are the operator's alone: an agent cannot propose them as a run
 ask. Turning `ask_defaults` off stops the yard taking defaults: an ask whose time comes while it is
-off is not answered, its default is dropped, and it stays open for the person.
+off is not answered, its default is dropped, and it stays open for the person, a plain wait from then
+on.
 
 An ask with a default is told to nobody: it stands in the person's queue and is pushed to no source,
 no phone and no MCP client, and no copy goes to a linked yard by reach. The person finds it where
@@ -1051,8 +1052,14 @@ the secret flags and `--depot-push`, with `--to <person>@<peer>` (the yard that 
 and on a closed bead, where no pick would be taken either. A stage's own `## Ask` card has none, and
 an ask another yard sends that names a default is refused as no ask. prime, review, `yardr chat` and
 `yardr bead show` read a line under the options of an ask that waits: `no answer by Tue 9 Dec 15:04:
-takes 2 (label)`, and the socket's `Bead` and `UserAsks` carry the ask's `default`, `default_at` and
-whether the answer that stands is the yard's, `by_default` ([api.md](api.md)).
+takes 2 (label)`, and the socket's `Bead` and `UserAsks` carry the ask's `default`, `default_at`, whether
+the answer that stands is the yard's, `by_default`, and when it took it, `answered_at` ([api.md](api.md)).
+An ask that waits is no wait while the yard will take its default, which is while the ask names one and the
+yard has not dropped it, and every read says so through the same fields: the open row of `UserAsks` and
+`UserOpenAsks`, the ask of `Bead` and the card carry `default` and `default_at` only then, so a client draws
+such an ask apart from the waits with no rule of its own, and an ask whose default was dropped is counted and
+drawn as any plain wait, with no line of it in `yardr bead show`. A bead whose only open asks are
+such ones lights no lamp on the flows board.
 
 A bead's agent that sends its bead to decide with a question of options says,
 with `yardr bead ask --move <name>` beside each `--option`, where picking that

@@ -16,10 +16,13 @@ import (
 type AskStore interface {
 	ListBeads(ctx context.Context, f store.BeadFilter) ([]store.Bead, error)
 	Notes(ctx context.Context, id string) ([]store.Note, error)
+	store.BeadReader
 }
 
 // AsksFor loads the asks addressed to the user me on the yard's open
-// beads, oldest first, each with its answers and its state.
+// beads, oldest first, each with its answers and its state. An ask the yard
+// will not take the default of, though its note names one, is drawn as the
+// plain ask it is (store.DrawnAsks).
 func AsksFor(ctx context.Context, st AskStore, me string) ([]store.ResolvedAsk, error) {
 	beads, err := st.ListBeads(ctx, store.BeadFilter{Viewer: me})
 	if err != nil {
@@ -32,7 +35,7 @@ func AsksFor(ctx context.Context, st AskStore, me string) ([]store.ResolvedAsk, 
 		if err != nil {
 			return nil, err
 		}
-		for _, r := range store.ResolveAsks(notes, now) {
+		for _, r := range store.DrawnAsks(ctx, st, b.ID, notes, now) {
 			if r.AskErr == nil && r.Ask.To == me {
 				out = append(out, r)
 			}

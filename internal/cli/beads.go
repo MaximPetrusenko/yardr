@@ -503,7 +503,7 @@ same as the eta and late objects, absent likewise.`,
 			}
 			// An author from another yard says whose word the note is, as
 			// mail does; with no grants when the trusts cannot be read.
-			printNotes(c.OutOrStdout(), notes, a.mailHome(), trustMarks(c.ErrOrStderr(), c.Context(), st))
+			printNotes(c.OutOrStdout(), notes, store.DrawnAsks(c.Context(), st, b.ID, notes, time.Now()), a.mailHome(), trustMarks(c.ErrOrStderr(), c.Context(), st))
 			return nil
 		},
 	}

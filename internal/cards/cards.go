@@ -103,6 +103,11 @@ type Card struct {
 	DepotPush   *store.DepotPushAsked `json:"depot_push,omitempty"`
 	Identity    *store.IdentityAsked  `json:"identity,omitempty"`
 	Decision    *CardDecision         `json:"decision,omitempty"`
+	// DefaultAsked is the option the yard takes where nobody answers by its time
+	// (store.DefaultAsked), on an ask open or decided: on an open ask only while
+	// the yard will take it, so a client draws such a card quietly, and one whose
+	// default was dropped as any other.
+	store.DefaultAsked
 
 	Moves         []store.Move   `json:"moves,omitempty"`
 	Group         string         `json:"group,omitempty"`
@@ -158,6 +163,12 @@ type CardDecision struct {
 	PickLabels []string `json:"pick_labels,omitempty"`
 	Given      []string `json:"given,omitempty"`
 	Delivered  []uint64 `json:"delivered,omitempty"`
+	// ByDefault says the answer that stands is the yard's, taken at its default's
+	// time and no person's, and AnsweredAt when it was: the answer's own time,
+	// later than default_at where the yard was not running at it. Both absent on
+	// any other answer.
+	ByDefault  bool       `json:"by_default,omitempty"`
+	AnsweredAt *time.Time `json:"answered_at,omitempty"`
 }
 
 // CardAction is one write on a card, ActCard's req. Turn (an ask's), Held (a

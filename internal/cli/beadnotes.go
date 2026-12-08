@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"time"
 
 	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/store"
@@ -17,10 +16,12 @@ import (
 //
 // An ask's text is JSON, so an ask is drawn as the question it is, with its
 // numbered options, its state and the answers it took in, as prime and
-// review draw it, and those answers print no note of their own. An ask that
-// does not parse, and an answer that names no ask, print their text as
-// stored: bead show is the view that keeps the raw form, where prime and
-// review say "not a question any more".
+// review draw it, and those answers print no note of their own. The asks are
+// resolved from the notes as the store's reads draw them (store.DrawnAsks), so
+// that an ask whose default the yard no longer takes says no "no answer by".
+// An ask that does not parse, and an answer that names no ask, print their
+// text as stored: bead show is the view that keeps the raw form, where prime
+// and review say "not a question any more".
 //
 // A note's text may come from another yard, or from a device on the
 // listener, and says nothing of who wrote it: the line of author and time
@@ -33,7 +34,7 @@ import (
 // foreign line otherwise. A nil as marks with no grants: when the trusts
 // cannot be read, every name of another yard carries the foreign line
 // and nobody reads (as <user>).
-func printNotes(w io.Writer, notes []store.Note, home string, as map[string]string) {
+func printNotes(w io.Writer, notes []store.Note, resolved []store.ResolvedAsk, home string, as map[string]string) {
 	if len(notes) == 0 {
 		return
 	}
@@ -42,7 +43,7 @@ func printNotes(w io.Writer, notes []store.Note, home string, as map[string]stri
 	}
 	asks := map[uint64]store.ResolvedAsk{}
 	claimed := map[uint64]bool{}
-	for _, r := range store.ResolveAsks(notes, time.Now()) {
+	for _, r := range resolved {
 		asks[r.Note.Seq] = r
 		for _, a := range r.Answers {
 			claimed[a.Note.Seq] = true

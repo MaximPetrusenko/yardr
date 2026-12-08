@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -437,5 +438,40 @@ func TestAsksFor(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(got[0].Lines(agents.Catalogue()), "\n"), "Move the links now?") {
 		t.Fatalf("ask lines: %+v", got[0].Lines(agents.Catalogue()))
+	}
+
+	// An ask that names a default says when the yard takes it, and what, while
+	// the yard will; once the operator has switched the setting off and the pass
+	// has dropped the default, it is the plain ask it is and says nothing of it.
+	must(t, st.SetSetting(ctx, store.OperatorSetting, me, "jo"))
+	must(t, st.SetSetting(ctx, store.AskDefaultsSetting, "on", me))
+	by := time.Now().Add(2 * time.Hour).UTC().Truncate(time.Second)
+	flag, err := st.CreateBead(ctx, store.NewBead{Title: "the flag"}, "yardmaster")
+	must(t, err)
+	defaulted, err := st.AddAsk(ctx, flag.ID, store.Ask{Question: "Name the flag?", To: me, Context: []string{"both read well."},
+		Options:    []store.AskOption{{Label: "keep", Consequence: "as the others"}, {Label: "retain", Consequence: "as the docs"}},
+		AskDefault: store.AskDefault{Default: []int{2}, By: &by}}, "chief")
+	must(t, err)
+	named := func() string {
+		t.Helper()
+		asks, err := AsksFor(ctx, st, me)
+		must(t, err)
+		for _, r := range asks {
+			if r.Note.Seq == defaulted {
+				return strings.Join(r.Lines(agents.Catalogue()), "\n")
+			}
+		}
+		t.Fatalf("no ask %d among %+v", defaulted, asks)
+		return ""
+	}
+	if text := named(); !strings.Contains(text, "no answer by "+store.Clock(by, time.Now())+": takes 2 (retain)") {
+		t.Errorf("an ask the yard will take the default of is drawn as:\n%s", text)
+	}
+	must(t, st.SetSetting(ctx, store.AskDefaultsSetting, "off", me))
+	if pass, err := st.FireTimers(ctx, by.Add(time.Minute)); err != nil || pass.Dropped != 1 {
+		t.Fatalf("FireTimers with the setting off = %+v, %v, want the default dropped", pass, err)
+	}
+	if text := named(); strings.Contains(text, "no answer by") {
+		t.Errorf("an ask whose default was dropped is drawn as:\n%s", text)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"yardr.dev/yardr/internal/cards"
 	"yardr.dev/yardr/internal/peer"
@@ -165,6 +166,125 @@ func TestCardsReadsAsksMovesAndPreviews(t *testing.T) {
 		if err := bad.call(); err == nil || strings.Contains(err.Error(), "hunter2") {
 			t.Errorf("a read of what is no card = %v, want refused without echoing it", err)
 		}
+	}
+}
+
+// An ask that names a default is a card like any ask, with the default and its
+// time while the yard will take it (and without them once the pass dropped
+// them), and once the yard took it a card of the decided with the answer's mark
+// and time, whose pick is Change: offered while the bead is open, where a pick
+// drawn at the turn of the open card is stale, and not offered once it is
+// closed, since the default stands, so that ActCard refuses it as the card does
+// not offer it and the store's refusal is never reached. No other test drives
+// the card of a default.
+func TestCardOfAnAskWithADefault(t *testing.T) {
+	y := newCardYard(t)
+	ctx := context.Background()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(y.st.SetSetting(ctx, store.AskDefaultsSetting, "on", "jo"))
+	soon := time.Now().Add(2 * time.Hour).UTC().Truncate(time.Second)
+	later := soon.Add(3 * time.Hour)
+	ask := func(question string, by time.Time) string {
+		t.Helper()
+		seq, err := y.st.AddAsk(ctx, y.bead, store.Ask{Question: question, To: "jo", Context: []string{"the flag."},
+			Options:    []store.AskOption{{Label: "keep", Consequence: "as the others"}, {Label: "retain", Consequence: "as the docs"}},
+			AskDefault: store.AskDefault{Default: []int{2}, By: &by}}, "yardmaster")
+		must(err)
+		return fmt.Sprintf("ask:%s:%d", y.bead, seq)
+	}
+	changed, closed, waits := ask("Name the flag?", soon), ask("Name the release?", soon), ask("Name the tool?", later)
+	card := func(id string) *cards.Card {
+		t.Helper()
+		c, err := getCard(y.c, id, "jo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	pickLabel := func(c *cards.Card) string {
+		for _, a := range c.Actions {
+			if a.Action == "pick" {
+				return a.Label
+			}
+		}
+		return ""
+	}
+
+	// Open, the card says what the yard takes and when, as the other reads do.
+	list, err := getCards(y.c, "jo", "open", []string{"ask"}, 0)
+	must(err)
+	for _, id := range []string{changed, waits} {
+		i := slices.IndexFunc(list, func(c cards.Card) bool { return c.ID == id })
+		if i < 0 || !slices.Equal(list[i].Default, []int{2}) || list[i].DefaultAt == nil || list[i].State != "open" || pickLabel(&list[i]) != "Pick" {
+			t.Errorf("the open card %s = %+v", id, list)
+		}
+	}
+	if c := card(waits); c.DefaultAt == nil || !c.DefaultAt.Equal(later) || c.Decision != nil {
+		t.Errorf("the open card names %v by %v with %+v", c.Default, c.DefaultAt, c.Decision)
+	}
+
+	// The yard takes the two that are due, and the card is a decided one: the
+	// answer is the yard's, with its own time, and the pick is Change.
+	if pass, err := y.st.FireTimers(ctx, soon.Add(time.Minute)); err != nil || pass.Fired != 2 {
+		t.Fatalf("FireTimers = %+v, %v, want the two asks taken", pass, err)
+	}
+	c := card(changed)
+	if c.State != "answered" || c.Decision == nil || !c.Decision.ByDefault || c.Decision.Option != 2 || c.Decision.AnsweredAt == nil ||
+		time.Since(*c.Decision.AnsweredAt) > time.Minute || !slices.Equal(c.Default, []int{2}) || c.DefaultAt == nil || !c.DefaultAt.Equal(soon) {
+		t.Fatalf("the card taken by default = %+v with %+v", c, c.Decision)
+	}
+	if got := actions(c); !slices.Equal(got, []string{"pick"}) || pickLabel(c) != "Change" {
+		t.Errorf("the card taken by default offers %v, labelled %q, want Change", got, pickLabel(c))
+	}
+	decided, err := getCards(y.c, "jo", "decided", []string{"ask"}, 0)
+	must(err)
+	// Newest decision first: the pass took them in the order they were asked.
+	if got := ids(decided); !slices.Equal(got, []string{closed, changed}) {
+		t.Errorf("the decided cards are %v, want the two the yard took, newest first", got)
+	}
+	// A pick drawn at the turn of the open card is stale, and refused as such.
+	if _, err := actCard(y.c, cards.CardAction{ID: changed, Action: "pick", Turn: intp(0), Option: 1}, "jo"); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("a pick from before the yard took the default = %v, want it stale", err)
+	}
+	// Change, from the turn the card stands at: the pick is the person's, and the
+	// card says so, with no mark of the yard's and no time.
+	if _, err := actCard(y.c, cards.CardAction{ID: changed, Action: "pick", Turn: intp(c.Turn), Option: 1}, "jo"); err != nil {
+		t.Fatalf("Change = %v", err)
+	}
+	if c = card(changed); c.Decision == nil || c.Decision.ByDefault || c.Decision.AnsweredAt != nil || c.Decision.Option != 1 || pickLabel(c) != "Pick" {
+		t.Errorf("the card after the change = %+v with %+v, labelled %q", c, c.Decision, pickLabel(c))
+	}
+
+	// The operator switches the setting off, and the pass drops the default of
+	// the ask still waiting when its time comes: the card is a plain one.
+	must(y.st.SetSetting(ctx, store.AskDefaultsSetting, "off", "jo"))
+	if pass, err := y.st.FireTimers(ctx, later.Add(time.Minute)); err != nil || pass.Dropped != 1 {
+		t.Fatalf("FireTimers with the setting off = %+v, %v, want the default dropped", pass, err)
+	}
+	if c = card(waits); c.State != "open" || c.Default != nil || c.DefaultAt != nil || pickLabel(c) != "Pick" {
+		t.Errorf("the card whose default was dropped = %+v", c)
+	}
+
+	// Closed, the bead keeps the default: the card offers no pick, and a pick sent
+	// anyway is refused as not offered, with the ask as it was.
+	taken := card(closed)
+	_, err = y.st.CloseBead(ctx, y.bead, "done", store.Expect{}, "yardmaster")
+	must(err)
+	c = card(closed)
+	if c.State != "answered" || !c.Decision.ByDefault || len(c.Actions) != 0 || c.Turn != taken.Turn {
+		t.Errorf("the card taken by default of a closed bead = %+v offering %v", c, actions(c))
+	}
+	_, err = actCard(y.c, cards.CardAction{ID: closed, Action: "pick", Turn: intp(c.Turn), Option: 1}, "jo")
+	if err == nil || strings.Contains(err.Error(), "the default stands") || !strings.Contains(err.Error(), closed) {
+		t.Errorf("a pick on the card of a closed bead = %v, want the card's own refusal, before the store's", err)
+	}
+	if after := card(closed); after.Turn != c.Turn || !after.Decision.ByDefault {
+		t.Errorf("the ask after the refused pick = %+v with %+v", after, after.Decision)
 	}
 }
 

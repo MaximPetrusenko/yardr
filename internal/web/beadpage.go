@@ -339,7 +339,7 @@ func (s *Server) beadPage(ctx context.Context, id, hostport string) (*BeadPage, 
 	// the notes log draws the words the store reads from the stored notes,
 	// not from the letters above. A view that acts has the card above and
 	// one that does not has these words alone, so both read them here.
-	d.AskNotes = readAsks(notes, time.Now(), d.Marks)
+	d.AskNotes = readAsks(store.DrawnAsks(ctx, s.st, b.ID, notes, time.Now()), d.Marks)
 	// The page draws each note's files below its words: an image, a page's
 	// links, a file's download link; one the yard no longer holds is a
 	// line saying so, never a broken icon or link. The board above the

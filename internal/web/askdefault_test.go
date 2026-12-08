@@ -296,7 +296,7 @@ func TestOpenCardAnsweredAfterTheDefault(t *testing.T) {
 // their own and not among the waits.
 func TestDecideListDefaultGroups(t *testing.T) {
 	t.Parallel()
-	f, srv, soon, _, soonBy := defaultYard(t, pickAsk())
+	f, _, soon, _, soonBy := defaultYard(t, pickAsk())
 	ctx := context.Background()
 	// A plain ask, which waits; two defaults due first, one of which the person
 	// changes, so that it stands in no group; and one due last.
@@ -402,10 +402,46 @@ func TestDecideListDefaultGroups(t *testing.T) {
 	if len(byDefault) != 1 {
 		t.Fatalf("the queue has %d decided asks taken by default, want one", len(byDefault))
 	}
-	if got, err := srv.DefaultedAsks(ctx, byDefault, time.Now()); err != nil || len(got) != 1 {
-		t.Errorf("the ask taken now is %+v (%v), want it listed", got, err)
+	if got := web.DefaultedAsks(byDefault, time.Now()); len(got) != 1 || byDefault[0].AnsweredAt == nil || !got[0].At.Equal(*byDefault[0].AnsweredAt) {
+		t.Errorf("the ask taken now is %+v, want it listed at the time the store says it was answered", got)
 	}
-	if got, err := srv.DefaultedAsks(ctx, byDefault, time.Now().AddDate(0, 0, 5)); err != nil || len(got) != 0 {
-		t.Errorf("five days on it is %+v (%v), want none: the group is the last days", got, err)
+	if got := web.DefaultedAsks(byDefault, time.Now().AddDate(0, 0, 5)); len(got) != 0 {
+		t.Errorf("five days on it is %+v, want none: the group is the last days", got)
+	}
+
+	// The operator switches the setting off, and the pass drops the three
+	// defaults still to come: each ask is a plain wait from then on, listed with
+	// the waits and in no group of its own, with no default line on its card,
+	// though its note still names the default.
+	must(t, f.st.SetSetting(ctx, store.AskDefaultsSetting, "off", "jo"))
+	pass, err := f.own.FireTimers(ctx, laterBy.Add(time.Minute))
+	must(t, err)
+	if pass.Dropped != 3 || pass.Fired != 0 {
+		t.Fatalf("the pass with the setting off = %+v, want the three defaults dropped", pass)
+	}
+	secs = listSections(t, f.get("/").body)
+	titles = nil
+	for _, sec := range secs {
+		titles = append(titles, sec.title)
+	}
+	if want := []string{"Waits for you", "Taken by default", "Depots"}; !slices.Equal(titles, want) {
+		t.Fatalf("the list's sections after the drop are %q, want %q", titles, want)
+	}
+	var waiting []string
+	for _, row := range section2(t, secs, "Waits for you").rows {
+		waiting = append(waiting, row.href)
+	}
+	want := []string{"/beads/" + laterBead.ID, "/beads/" + memory.ID, "/beads/" + plain.ID, "/beads/" + soon.ID}
+	slices.Sort(waiting)
+	slices.Sort(want)
+	if !slices.Equal(waiting, want) {
+		t.Errorf("what waits after the drop is %v, want the plain ask and the three whose defaults were dropped: %v", waiting, want)
+	}
+	must(t, json.Unmarshal([]byte(f.get("/line", "Accept", "application/json").body), &l))
+	if len(l.Waits) != 4 || len(l.Defaulting) != 0 {
+		t.Errorf("the line after the drop has %d waits and %+v defaulting, want four and none", len(l.Waits), l.Defaulting)
+	}
+	if card := oneCard(t, f.get("/beads/"+laterBead.ID).body); strings.Contains(card, "No answer by") || strings.Contains(card, defaultTag) {
+		t.Errorf("the card of an ask whose default was dropped still says it:\n%s", card)
 	}
 }

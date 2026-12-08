@@ -301,7 +301,7 @@ func (r *reader) askCard(bead string, seq uint64) (*Card, error) {
 		ID: "ask:" + v.ID + ":" + strconv.FormatUint(seq, 10), Kind: askKind(a, r.storedAsk(v.ID, seq)), State: a.State, Turn: a.Turn,
 		Bead: v.ID, BeadTitle: v.Title, Topic: v.Topic, Stage: v.Stage,
 		Ask: seq, To: a.To, Asker: a.Asker, Since: a.Since, Title: a.Question, Context: a.Context,
-		Weight: a.Weight, Options: a.Options, Files: a.Files, Recommend: a.Recommend, Why: a.Why, Several: a.Several, Recommended: a.Recommended, About: a.About,
+		Weight: a.Weight, Options: a.Options, Files: a.Files, Recommend: a.Recommend, Why: a.Why, Several: a.Several, Recommended: a.Recommended, DefaultAsked: a.DefaultAsked, About: a.About,
 		Secret: a.Secret, Concealed: a.Concealed, Run: a.Run, Ran: a.Ran,
 		DepotPush: a.DepotPush, Identity: a.Identity,
 	}
@@ -319,7 +319,7 @@ func (r *reader) askCard(bead string, seq uint64) (*Card, error) {
 	}
 	if a.State != store.AskOpen.String() {
 		c.Decision = &CardDecision{Option: a.Option, Picks: a.Picks, Words: a.Words, By: a.By, ReturnAt: a.ReturnAt,
-			PicksBefore: a.PicksBefore, Given: a.Given, Delivered: a.Delivered}
+			PicksBefore: a.PicksBefore, Given: a.Given, Delivered: a.Delivered, ByDefault: a.ByDefault, AnsweredAt: a.AnsweredAt}
 		if a.Option >= 1 && a.Option <= len(a.Options) {
 			c.Decision.OptionLabel = a.Options[a.Option-1].Label
 		}
@@ -398,8 +398,18 @@ func (r *reader) askActions(c *Card) []CardActionSpec {
 				out = r.offer(out, *approve)
 			}
 		case len(c.Options) > 0:
-			out = r.offer(out, CardActionSpec{Action: "pick", Label: "Pick", Options: cardOptions(c),
-				RequiresWeighed: identity && weighed, OperatorOnly: identity})
+			pick := CardActionSpec{Action: "pick", Label: "Pick", Options: cardOptions(c),
+				RequiresWeighed: identity && weighed, OperatorOnly: identity}
+			// A pick on an ask the yard took by default changes it, while the bead is
+			// open; once it is closed the default stands, as the store refuses a pick
+			// there, so the card offers none.
+			taken := c.Decision != nil && c.Decision.ByDefault
+			if taken {
+				pick.Label = "Change"
+			}
+			if !taken || !r.closed(c.Bead) {
+				out = r.offer(out, pick)
+			}
 		case !answered:
 			out = r.offer(out, CardActionSpec{Action: "words", Label: "Answer", RequiresWords: true})
 		}
@@ -414,6 +424,13 @@ func (r *reader) askActions(c *Card) []CardActionSpec {
 		out = r.offer(out, CardActionSpec{Action: "take_back", Label: "Take back", RequiresWords: true})
 	}
 	return out
+}
+
+// closed reports whether the bead is closed: a bead that cannot be read is not
+// said to be, and its card offers what the store then refuses in its own words.
+func (r *reader) closed(bead string) bool {
+	b, err := r.Store.GetBead(r.ctx, bead)
+	return err == nil && b.Status == "closed"
 }
 
 // mayAnswerStage is the stage write's rule (store.ActAnswerStageAsk) as a

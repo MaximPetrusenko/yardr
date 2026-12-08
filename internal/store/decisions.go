@@ -31,8 +31,8 @@ import (
 
 // OpenAsk is one open ask as a row of a person's queue: the question in
 // plain words, whose it is and how long it waits, with the bead it stands
-// on. What the card shows beyond the row (context, options,
-// recommendation) is read with Bead.
+// on, and the default the yard takes where it will (DefaultAsked). What the
+// card shows beyond the row (context, options, recommendation) is in Bead.
 type OpenAsk struct {
 	Bead      string `json:"bead"`
 	BeadTitle string `json:"bead_title"`
@@ -65,6 +65,7 @@ type OpenAsk struct {
 	Weight []AskWeight `json:"weight,omitempty"`
 	// ShowsCode marks a code card, whose code LoginCode reads (Ask.ShowsCode).
 	ShowsCode bool `json:"shows_code,omitempty"`
+	DefaultAsked
 }
 
 // DecidedAsk is one ask the person answered, declined or put aside, or its
@@ -266,12 +267,12 @@ func (s *Store) userAsks(ctx context.Context, name, viewer string) (*AskQueue, t
 	q := &AskQueue{Open: []OpenAsk{}, Decided: []DecidedAsk{}}
 	var decided []decidedByAnswer
 	for _, b := range beads {
-		notes, err := s.Notes(ctx, b.ID)
+		_, asks, err := s.resolveAsks(ctx, b.ID, now)
 		if err != nil {
 			return nil, time.Time{}, err
 		}
 		topic := topicOf(b)
-		for _, r := range ResolveAsks(notes, now) {
+		for _, r := range asks {
 			if r.AskErr != nil || r.Ask.To != name {
 				continue
 			}
@@ -279,7 +280,7 @@ func (s *Store) userAsks(ctx context.Context, name, viewer string) (*AskQueue, t
 				q.Open = append(q.Open, OpenAsk{
 					Bead: b.ID, BeadTitle: b.Title, Topic: topic,
 					Ask: r.Note.Seq, Question: r.Ask.Question, Turn: r.Turn(),
-					Asker: r.Note.Author, Since: r.Note.At, Secret: r.Ask.asked(s.cat), Concealed: r.Ask.concealed(), Run: r.Ask.proposed(), Identity: r.Ask.identityAsked(), DepotPush: r.Ask.depotPushAsked(), Weight: r.Ask.Weight, ShowsCode: r.Ask.ShowsCode,
+					Asker: r.Note.Author, Since: r.Note.At, Secret: r.Ask.asked(s.cat), Concealed: r.Ask.concealed(), Run: r.Ask.proposed(), Identity: r.Ask.identityAsked(), DepotPush: r.Ask.depotPushAsked(), Weight: r.Ask.Weight, ShowsCode: r.Ask.ShowsCode, DefaultAsked: r.Ask.drawn(),
 				})
 				continue
 			}
@@ -334,12 +335,12 @@ const flowsBoardHeld = "the flows board could not be read; why is an operator's 
 // user name, in the order ids gives them: the lamp dots of the flows
 // view, which reads only the open beads it draws. It is UserAsks' open
 // section cut to the beads asked about, without the rows: a bead with
-// several open asks to the user stands once, and one with none, or with
-// asks answered, put aside, declined or taken back, stands nowhere. Only
-// the user reads it, and an operator any user's (mayReadInbox); actor is
-// who reads, and left out is the user. A name that is no user of the
-// yard is refused, as UserAsks refuses it; who may not read them is
-// refused in the board's words (flowsBoardHeld), not the inbox sentence.
+// several open asks to the user stands once, and one with none, with asks
+// answered, put aside, declined or taken back, or with only asks the yard
+// will take the default of (no wait), stands nowhere. Only the user reads
+// it, and an operator any user's (mayReadInbox); actor is who reads, and
+// left out is the user. A name that is no user of the yard is refused as
+// UserAsks refuses it, who may not read them in the board's words (flowsBoardHeld).
 func (s *Store) OpenAskBeads(ctx context.Context, name, actor string, ids []string) ([]string, error) {
 	if err := s.read(func(tx *bolt.Tx) error {
 		if _, err := getUser(tx, name); err != nil {
@@ -355,15 +356,15 @@ func (s *Store) OpenAskBeads(ctx context.Context, name, actor string, ids []stri
 	now := now()
 	out := []string{}
 	for _, id := range ids {
-		notes, err := s.Notes(ctx, id)
+		_, asks, err := s.resolveAsks(ctx, id, now)
 		if err != nil {
 			return nil, err
 		}
-		for _, r := range ResolveAsks(notes, now) {
+		for _, r := range asks {
 			if r.AskErr != nil || r.Ask.To != name {
 				continue
 			}
-			if r.State == AskOpen {
+			if r.State == AskOpen && !r.Ask.defaulted() {
 				out = append(out, id)
 				break
 			}
@@ -380,7 +381,7 @@ func (d *DecidedAsk) decidedBy(r ResolvedAsk) {
 	if d.Option >= 1 && d.Option <= len(r.Ask.Options) {
 		d.OptionLabel = r.Ask.Options[d.Option-1].Label
 	}
-	d.PicksAsked, d.PickLabels = r.Ask.picksAsked(c.Answer), r.Ask.pickLabelList(c.Answer.Picks)
+	d.PicksAsked, d.PickLabels = r.Ask.picksAsked(c.Answer, c.Note.At), r.Ask.pickLabelList(c.Answer.Picks)
 	d.Words, d.Given, d.Ran, d.Delivered = c.Answer.Words, c.Answer.Given, c.Answer.Ran, c.Answer.Delivered
 	if r.State == AskTakenBack {
 		d.By = c.Note.Author
@@ -701,7 +702,7 @@ func (s *Store) Bead(ctx context.Context, id string, viewer ...string) (*BeadVie
 	if err := s.mayRead(ctx, who, ActSee, Object{Kind: KindBead, Name: b.ID}); err != nil {
 		return nil, fmt.Errorf("bead %s: %w", id, ErrNotFound)
 	}
-	notes, err := s.Notes(ctx, b.ID)
+	notes, asks, err := s.resolveAsks(ctx, b.ID, now())
 	if err != nil {
 		return nil, err
 	}
@@ -720,7 +721,7 @@ func (s *Store) Bead(ctx context.Context, id string, viewer ...string) (*BeadVie
 		}
 		v.Notes = append(v.Notes, BeadNote{Seq: n.Seq, Kind: kind, Author: n.Author, Text: n.Text, At: n.At, Via: n.Via, Files: n.Files})
 	}
-	for _, r := range ResolveAsks(notes, now()) {
+	for _, r := range asks {
 		if r.AskErr != nil {
 			continue
 		}
@@ -935,7 +936,7 @@ func (s *Store) foreignBead(ctx context.Context, bead, peer, viewer string) (*Be
 		a := BeadAsk{
 			Ask: rec.Seq, To: rec.To, Asker: asker, Since: rec.Since,
 			Question: rec.Ask.Question, Context: rec.Ask.Context, Options: rec.Ask.Options,
-			Recommend: rec.Ask.Recommend, Why: rec.Ask.Why, PicksAsked: rec.Ask.picksAsked(Answer{}),
+			Recommend: rec.Ask.Recommend, Why: rec.Ask.Why, PicksAsked: rec.Ask.picksAsked(Answer{}, time.Time{}),
 		}
 		if a.Options == nil {
 			a.Options = []AskOption{}
