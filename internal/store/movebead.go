@@ -36,12 +36,12 @@ type MovedBead struct {
 // this call, though the store refuses no move for a held bead by Done or
 // AdvanceNote: release the hold, or mend the flow (yardr review offers a
 // stranded bead its move to the first stage), read BeadMoves again, and
-// then move. One that carries an open ask to the actor, and one the actor
-// has answered with another member left are likewise not offered: the
-// first is answered, and the second is the other member's to move. A bead
-// at its flow's first stage is moved as any other where the person is a
-// member of its stage's manual group; it is only left out of the Waiting
-// list.
+// then move. One that carries an open ask to the actor that waits (not one
+// the yard will take the default of), and one the actor has answered with
+// another member left are likewise not offered: the first is answered, and
+// the second is the other member's to move. A bead at its flow's first stage
+// is moved as any other where the person is a member of its stage's manual
+// group; it is only left out of the Waiting list.
 func (s *Store) MoveBead(ctx context.Context, bead, outcome, to, note, revision, actor string) (*MovedBead, error) {
 	switch {
 	case outcome != "" && to != "":

@@ -1059,7 +1059,8 @@ yard has not dropped it, and every read says so through the same fields: the ope
 `UserOpenAsks`, the ask of `Bead` and the card carry `default` and `default_at` only then, so a client draws
 such an ask apart from the waits with no rule of its own, and an ask whose default was dropped is counted and
 drawn as any plain wait, with no line of it in `yardr bead show`. A bead whose only open asks are
-such ones lights no lamp on the flows board.
+such ones lights no lamp on the flows board, and it keeps its row and its moves in the person's
+`Waiting` and `BeadMoves`. A bead with an ask that waits has none.
 
 A bead's agent that sends its bead to decide with a question of options says,
 with `yardr bead ask --move <name>` beside each `--option`, where picking that

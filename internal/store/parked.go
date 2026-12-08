@@ -12,8 +12,8 @@ import (
 
 // WaitingBead is one row of a person's parked queue: a bead standing in a
 // manual stage of theirs, with the moves they may make of it. A bead that
-// carries an open ask to the person is not a row: it stands among their
-// decisions (UserAsks), where answering the ask moves it or not.
+// carries an open ask to the person that waits is not a row: it stands among
+// their decisions (UserAsks), where answering the ask moves it or not.
 type WaitingBead struct {
 	Bead  string `json:"bead"`
 	Title string `json:"title"`
@@ -58,13 +58,13 @@ type repoRead struct {
 //   - nothing is the matter with it: a held bead, and one in a stage its flow
 //     lacks, are faults to mend and not moves to make, and stand among the
 //     web's waits and never its parked beads, which this call keeps to;
-//   - no ask to the person stands open on it, which would be among their
-//     decisions;
+//   - no ask to the person that waits stands open on it, which would be among
+//     their decisions: one the yard will take the default of is no wait;
 //   - and the person's part in it is not in (PartIn): with another member
-//     left in a group of several, a bead the person answered, declined or
-//     put aside an ask to them on is the other member's to move. An ask its
-//     asker took back is nobody's answer, and takes the bead from no one's
-//     queue.
+//     left in a group of several, and no ask to them open, a bead the person
+//     answered, declined or put aside an ask to them on is the other member's
+//     to move. An ask its asker took back is nobody's answer, and takes the
+//     bead from no one's queue.
 //
 // Each flow is resolved once for the call, and each depot's repository once
 // (between two reads of the store, since git must not run inside one), not
@@ -119,8 +119,8 @@ func (s *Store) waiting(ctx context.Context, name, actor, viewer string) ([]Wait
 // BeadMoves reads one bead's moves for the person name: the same row Waiting
 // would give, with a flow's first stage served too. It answers nil where the
 // bead has no row for the person (closed, held, non-work, stranded, not in a
-// manual stage of theirs, carrying an open ask to them, answered with another
-// member left, missing, or hidden from viewer). Only the bead's own depot
+// manual stage of theirs, carrying an open ask to them that waits, answered with
+// another member left, missing, or hidden from viewer). Only the bead's own depot
 // repository is read, between store reads as Waiting does. The gate is the
 // same: only the user reads their own, and an operator any user's.
 func (s *Store) BeadMoves(ctx context.Context, bead, name, actor string, viewer ...string) (*WaitingBead, error) {
@@ -236,8 +236,8 @@ func (s *Store) parkedBead(ctx context.Context, p *parkedPass, b *beadRow) (row 
 	if err != nil {
 		return nil, "", time.Time{}, err
 	}
-	asked, tookPart, back := asksOf(notes, p.name, p.at)
-	if asked || PartIn(g, p.name, tookPart) {
+	waits, open, tookPart, back := asksOf(resolveAsksIn(p.tx, b.UUID, notes, p.at), p.name)
+	if waits || !open && PartIn(g, p.name, tookPart) {
 		return nil, "", back, nil
 	}
 	w := WaitingBead{Bead: b.ID, Title: b.Title, Stage: b.Stage, Group: g.Name,
@@ -310,16 +310,18 @@ func (s *Store) parked(ctx context.Context, name, actor, viewer string, repos ma
 	return rows, missing, until, err
 }
 
-// asksOf says, from a bead's notes, whether an ask to the person stands open
-// on it, whether they took part in one (partStates), and when the earliest
-// put-aside ask to them comes back (zero where none stands aside).
-func asksOf(notes []Note, name string, at time.Time) (open, tookPart bool, back time.Time) {
-	for _, r := range ResolveAsks(notes, at) {
+// asksOf says, from a bead's asks as resolveAsksIn draws them, whether an ask to
+// the person waits (it stands open and the yard will not take its default),
+// whether any stands open, whether they took part in one (partStates), and when
+// the earliest put-aside ask to them comes back (zero where none stands aside).
+func asksOf(asks []ResolvedAsk, name string) (waits, open, tookPart bool, back time.Time) {
+	for _, r := range asks {
 		if r.AskErr != nil || r.Ask.To != name {
 			continue
 		}
 		if r.State == AskOpen {
 			open = true
+			waits = waits || !r.Ask.defaulted()
 		} else if r.State.tookPart() {
 			tookPart = true
 		}
@@ -327,7 +329,7 @@ func asksOf(notes []Note, name string, at time.Time) (open, tookPart bool, back 
 			back = r.ReturnAt
 		}
 	}
-	return open, tookPart, back
+	return waits, open, tookPart, back
 }
 
 // partStates are the states in which an ask stands for a part the person it
@@ -355,8 +357,9 @@ func (d DecidedAsk) TookPart() bool {
 // ask to them on it (asksOf, DecidedAsk.TookPart). It says nothing of an ask
 // open to the person: while one stands the bead is theirs to answer, and each
 // caller deals with that its own way (Waiting leaves the bead among their
-// decisions, the web's waits shows the ask with the wait). Both ask PartIn
-// the rest, so that Home, /line and the call count the same beads.
+// decisions, or in its list where the yard will take the ask's default; the
+// web's waits shows the ask with the wait). Both ask PartIn the rest, so that
+// Home, /line and the call count the same beads.
 func PartIn(g Group, name string, tookPart bool) bool {
 	return tookPart && len(g.Members) > 1 && slices.Contains(g.Members, name)
 }

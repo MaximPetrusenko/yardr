@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	bolt "go.etcd.io/bbolt"
 
@@ -253,18 +254,24 @@ func TestWaitingBeadWithNoFlow(t *testing.T) {
 // person's own answer, decline or putting an ask aside takes it from their
 // queue; an ask its asker took back is nobody's answer and takes it from no
 // one's. A sole member still moves it themselves, and an ask put aside
-// leaves it standing.
+// leaves it standing. An ask the yard will take the default of is no wait: its
+// bead keeps its row and its moves beside it, until the yard drops the default,
+// and while one stands open the person's earlier part in the bead is not in.
 func TestWaitingAnAskedBeadStandsAmongDecisionsAlone(t *testing.T) {
 	t.Parallel()
-	s, _, ctx := parkedYard(t)
-	ask := func(bead, to, asker string) uint64 {
+	s, own, ctx := parkedYard(t)
+	askBy := func(bead, to, asker string, d store.AskDefault) uint64 {
 		t.Helper()
 		seq, err := s.AddAsk(ctx, bead, store.Ask{Question: "Is it ready to go?", To: to, Context: []string{"the proofs are in."},
-			Options: []store.AskOption{{Label: "Yes", Consequence: "it goes"}}}, asker)
+			Options: []store.AskOption{{Label: "Yes", Consequence: "it goes"}}, AskDefault: d}, asker)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return seq
+	}
+	ask := func(bead, to, asker string) uint64 {
+		t.Helper()
+		return askBy(bead, to, asker, store.AskDefault{})
 	}
 	answer := func(bead string, a store.Answer, who string) {
 		t.Helper()
@@ -341,6 +348,90 @@ func TestWaitingAnAskedBeadStandsAmongDecisionsAlone(t *testing.T) {
 		if !inQueue("ada", bead) {
 			t.Errorf("%s: ada, who was asked nothing, lost the bead from her queue", c.way)
 		}
+	}
+
+	// An ask the yard will take the default of is no wait: the bead keeps its
+	// row, with its moves, beside it, as the web's waits lists it, where a plain
+	// ask beside it still takes the bead out and one taken back leaves it in.
+	if err := s.SetSetting(ctx, store.AskDefaultsSetting, "on", "ada"); err != nil {
+		t.Fatal(err)
+	}
+	by := time.Now().Add(2 * time.Hour).UTC().Truncate(time.Second)
+	due := store.AskDefault{Default: []int{1}, By: &by}
+	moves := []store.Move{{Kind: store.MoveDone, Label: "done: move to review", Outcome: "done", To: "review"}}
+	// hal's row of the bead, from Waiting and from BeadMoves, which give the same.
+	rowOf := func(bead string) (listed, one *store.WaitingBead) {
+		t.Helper()
+		rows, err := s.Waiting(ctx, "hal", "hal")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i := slices.IndexFunc(rows, func(r store.WaitingBead) bool { return r.Bead == bead }); i >= 0 {
+			listed = &rows[i]
+		}
+		if one, err = s.BeadMoves(ctx, bead, "hal", "hal", "hal"); err != nil {
+			t.Fatal(err)
+		}
+		return listed, one
+	}
+	wantRow := func(bead, when string) {
+		t.Helper()
+		listed, one := rowOf(bead)
+		if listed == nil || one == nil || !slices.Equal(listed.Actions, moves) || !slices.Equal(one.Actions, moves) {
+			t.Errorf("%s: hal's row of %s is %+v and BeadMoves has %+v, want the row with %+v", when, bead, listed, one, moves)
+		}
+	}
+	wantNone := func(bead, when string) {
+		t.Helper()
+		if listed, one := rowOf(bead); listed != nil || one != nil {
+			t.Errorf("%s: hal's row of %s is %+v and BeadMoves has %+v, want none", when, bead, listed, one)
+		}
+	}
+	if _, err := s.CreateBead(ctx, store.NewBead{ID: "pk-quiet", Title: "One quiet ask", Depot: "shop", Stage: "ready"}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	askBy("pk-quiet", "hal", "eve", due)
+	wantRow("pk-quiet", "with the yard to take the default")
+	if !inQueue("ada", "pk-quiet") {
+		t.Error("ada, who was asked nothing, lost the bead with the quiet ask from her queue")
+	}
+	plain := ask("pk-quiet", "hal", "eve")
+	wantNone("pk-quiet", "with a plain ask beside it")
+	if err := s.TakeBackAsk(ctx, "pk-quiet", plain, "asked in error", "eve"); err != nil {
+		t.Fatal(err)
+	}
+	wantRow("pk-quiet", "with the plain ask taken back")
+
+	// While an ask stands open the bead is theirs to answer, so the part hal took
+	// in an earlier ask is not in, as the web's waits has it. With ada the other
+	// member left, his answer takes the bead from him, a quiet ask after it brings
+	// it back, and his answer to that takes it from him again.
+	if _, err := s.CreateBead(ctx, store.NewBead{ID: "pk-part", Title: "One answered, one quiet", Depot: "shop", Stage: "ready"}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	answer("pk-part", store.Answer{Ask: ask("pk-part", "hal", "eve"), Option: 1}, "hal")
+	wantNone("pk-part", "with his answer in")
+	again := askBy("pk-part", "hal", "eve", due)
+	wantRow("pk-part", "with a quiet ask open after his answer")
+	answer("pk-part", store.Answer{Ask: again, Option: 1}, "hal")
+	wantNone("pk-part", "with that answered too")
+
+	// The operator turns defaults off, and the pass drops them when their time
+	// comes, which makes the ask a plain wait. The drop writes no event, so the
+	// rows Waiting kept at the head it leaves, read here before the drop as a
+	// client holds them, must go with it. The pass drops a second row too, the
+	// one of the ask hal answered, which answers nothing.
+	if err := s.SetSetting(ctx, store.AskDefaultsSetting, "off", "ada"); err != nil {
+		t.Fatal(err)
+	}
+	wantRow("pk-quiet", "with the setting off before the time")
+	pass, err := own.FireTimers(ctx, by.Add(time.Minute))
+	if err != nil || pass.Dropped != 2 {
+		t.Fatalf("FireTimers with the setting off = %+v, %v, want the two rows dropped", pass, err)
+	}
+	wantNone("pk-quiet", "after the default was dropped")
+	if !inQueue("ada", "pk-quiet") {
+		t.Error("ada, who was asked nothing, lost the bead whose default was dropped from her queue")
 	}
 }
 

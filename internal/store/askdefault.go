@@ -280,23 +280,9 @@ func (r ResolvedAsk) awaitsDefault() bool {
 	return r.AskErr == nil && r.Ask.defaulted() && (r.State == AskOpen || r.State == AskAside)
 }
 
-// resolveAsks reads the notes of the bead ref and its asks as at, the asks as
-// the store's reads draw them. An ask that is waiting on its default is no wait
-// while the yard will take it, and the yard will take it while its row in the
-// index stands: the row is dropped when the pass meets it with ask_defaults off
-// (takeDefaults), which leaves the ask a plain wait again, and is left where the
-// daemon was down past the time, so the ask stays quiet until the yard takes it.
-// An ask whose row is gone is drawn as a plain ask: it names no default, so
-// that `default` and `default_at`, the "no answer by" line and whether it
-// waits all follow this one check. The row is read in the transaction that
-// reads the notes, so the two agree. An ask that was answered, declined or
-// taken back keeps the default it names.
-func (s *Store) resolveAsks(ctx context.Context, ref string, at time.Time) ([]Note, []ResolvedAsk, error) {
-	var (
-		notes []Note
-		asks  []ResolvedAsk
-	)
-	err := s.read(func(tx *bolt.Tx) error {
+// resolveAsks reads the notes of the bead ref and its asks as at, drawn as resolveAsksIn does.
+func (s *Store) resolveAsks(ctx context.Context, ref string, at time.Time) (notes []Note, asks []ResolvedAsk, err error) {
+	err = s.read(func(tx *bolt.Tx) error {
 		row, err := loadBead(tx, ref)
 		if err != nil {
 			return err
@@ -304,15 +290,31 @@ func (s *Store) resolveAsks(ctx context.Context, ref string, at time.Time) ([]No
 		if notes, err = beadNotes(tx, row.UUID); err != nil {
 			return err
 		}
-		asks = ResolveAsks(notes, at)
-		for i, r := range asks {
-			if r.awaitsDefault() && tx.Bucket(bAskDefaults).Get([]byte(askDefaultKey(*r.Ask.By, row.UUID, r.Note.Seq))) == nil {
-				asks[i].Ask.AskDefault = AskDefault{}
-			}
-		}
+		asks = resolveAsksIn(tx, row.UUID, notes, at)
 		return nil
 	})
 	return notes, asks, err
+}
+
+// resolveAsksIn is ResolveAsks of the notes of the bead uuid, the asks as the
+// store's reads draw them. An ask that is waiting on its default is no wait
+// while the yard will take it, and the yard will take it while its row in the
+// index stands: the row is dropped when the pass meets it with ask_defaults off
+// (takeDefaults), which leaves the ask a plain wait again, and is left where the
+// daemon was down past the time, so the ask stays quiet until the yard takes it.
+// An ask whose row is gone is drawn as a plain ask: it names no default, so
+// that `default` and `default_at`, the "no answer by" line and whether it
+// waits all follow this one check. The row is read in tx, the transaction that
+// read the notes, so the two agree. An ask that was answered, declined or
+// taken back keeps the default it names.
+func resolveAsksIn(tx *bolt.Tx, uuid string, notes []Note, at time.Time) []ResolvedAsk {
+	asks := ResolveAsks(notes, at)
+	for i, r := range asks {
+		if r.awaitsDefault() && tx.Bucket(bAskDefaults).Get([]byte(askDefaultKey(*r.Ask.By, uuid, r.Note.Seq))) == nil {
+			asks[i].Ask.AskDefault = AskDefault{}
+		}
+	}
+	return asks
 }
 
 // BeadReader is what DrawnAsks reads a bead with: the socket's Bead, which API
@@ -422,10 +424,12 @@ func (s *Store) takeDefaults(ctx context.Context, at time.Time) (taken, dropped 
 			taken++
 		} else {
 			dropped++
-			// A row dropped writes no event, so no head moves, and the ask it
-			// stood for is a plain wait from now (resolveAsks): the queue UserAsks
-			// kept at the head it was read at would still say the yard takes it.
+			// A row dropped writes no event, so no head moves, and the ask it stood
+			// for is a plain wait from now (resolveAsksIn): the queue UserAsks and
+			// the rows Waiting kept at the head they were read at would still say
+			// the yard takes it.
 			s.asksCache.clear()
+			s.waitsCache.clear()
 		}
 	}
 	return taken, dropped, next, failed

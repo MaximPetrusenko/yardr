@@ -33,7 +33,7 @@ type headCache[K comparable, V any] struct {
 
 // clear drops every kept answer and marks in-flight computations stale so
 // they do not repopulate the cache: for a write that changes what a board
-// reads without advancing the event head (RemoveBead).
+// reads without advancing the event head (RemoveBead, takeDefaults).
 func (c *headCache[K, V]) clear() {
 	c.mu.Lock()
 	c.gen++
