@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -1082,6 +1083,17 @@ func TestMailWithABadNameArrivesNameless(t *testing.T) {
 // sequence their unseals alone hold the package's race budget.
 func TestMaxFileCrossesSealed(t *testing.T) {
 	ctx := context.Background()
+	// What a sealed push makes of a 32 MiB file (its JSON, its base64, the
+	// seal, the unseal) is some twenty buffers of 32 to 67 MiB, each garbage
+	// as soon as its step is over, and with the four legs at once the heap
+	// grows well past what is live before a collection comes. Under -race the
+	// process holds about three times the highest the heap ever reached, and
+	// the race detector's share of that is never given back. Letting the heap
+	// grow by a quarter between collections, not double, takes about a third
+	// off that peak for a few percent more time: the buffers have no
+	// pointers, so a collection is cheap.
+	gcPercent := debug.SetGCPercent(25)
+	t.Cleanup(func() { debug.SetGCPercent(gcPercent) })
 	// A repeated block, copied as bytes are: a Go loop over 32 MiB costs
 	// seconds under -race for no more byte-identical proof.
 	block := make([]byte, 4096)
