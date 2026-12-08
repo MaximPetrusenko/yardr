@@ -4306,7 +4306,7 @@ Over the network `actor` is the device's user: left out it is filled in, and one
 
 ### `Bead`
 
-One bead whole: body, stage, labels, notes, its asks with their options, recommendation and state, its stage moves, who works it now, and for each about-bead its id, title and stage. On a `bead@peer` ref, a question another yard asked, the view is synthesized from what that yard carried: its title, stage, topic and labels, its body under one first line saying the bead lives in the other yard and at which stage, no notes, the asks whole with their state as this yard knows it, and the about-beads as carried.
+One bead whole: body, stage, status, labels, notes, its asks with their options, recommendation and state, its stage moves, who works it now, and for each about-bead its id, title and stage. On a `bead@peer` ref, a question another yard asked, the view is synthesized from what that yard carried: its title, stage, topic and labels, its body under one first line saying the bead lives in the other yard and at which stage, no notes, the asks whole with their state as this yard knows it, and the about-beads as carried.
 
 | argument | type | |
 |---|---|---|
@@ -4323,6 +4323,7 @@ POST /call/Bead
     "title": "Move the links",
     "body": "The links file declares the new source.",
     "stage": "review",
+    "status": "open",
     "topic": "topic:linear-out",
     "labels": ["topic:linear-out"],
     "notes": [
@@ -4745,6 +4746,7 @@ POST /call/Bead
     "title": "Read the CRM",
     "body": "",
     "stage": "new",
+    "status": "open",
     "topic": "",
     "labels": [],
     "notes": [],
@@ -5442,6 +5444,7 @@ POST /call/Bead
     "title": "A message reached talk from U111 in channel C1. Who is this?",
     "body": "",
     "stage": "new",
+    "status": "closed",
     "topic": "",
     "labels": [],
     "notes": [],
@@ -5519,6 +5522,7 @@ POST /call/Bead
 | `title` | string | the bead's title |
 | `body` | string | the bead's body; on a `bead@peer`, one first line saying the bead lives in the other yard and at which stage, then the body as carried |
 | `stage` | string | the bead's stage |
+| `status` | string, may be absent | the bead's status: `open` or `closed`. A pick changes the default the yard took only while the bead is `open`: once it is `closed` the default stands and the yard refuses the pick, so a client offers no `Change` on an ask taken by default, as [`Cards`](#cards) offers none. Absent on a `bead@peer`, whose bead's status this yard is not told |
 | `topic` | string | the bead's topic: its first `topic:` label, `""` when it has none |
 | `labels` | array of string | the bead's labels |
 | `rounds` | object, may be absent | the stages the bead has reached, each with the rounds counted for it: how many times an outcome brought the bead back to a stage it had been in (a reviewer's `changes`, a failed landing), a same-stage outcome included. A stage reached for the first time reads `0`, and a move by hand (`yardr bead advance --to`) adds none. Absent on a bead from before the record, and on a `bead@peer` |

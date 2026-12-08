@@ -200,17 +200,16 @@ func (s *Store) WriterAsks(ctx context.Context, writer string, viewer ...string)
 
 // UserAsks reads the person's queue: every open ask addressed to them, on
 // beads the viewer may see in any stage and of any type (a crew journal
-// holds the yard's own asks) and from the linked yards, oldest first, with
-// what they have dealt with beside it. Only the user reads
-// their queue, and an operator any user's (mayReadInbox); actor is who
-// reads, and left out is the user. An omitted viewer is the yard itself.
-// A foreign ask stands as
-// bead@peer, asked by name@peer, with since as sent; it is placed by the
-// time this yard took it, never by the sender's clock, and the local asks
-// keep their note-seq order. One the person answered, put aside or
-// declined here is among the decided from then on, by what this yard knows
-// of it (foreignAsk), placed by when they did. A name that is no user of
-// the yard is refused, as UserInbox refuses it.
+// holds the yard's own asks) and from the linked yards, oldest first,
+// with what they have dealt with beside it. Only the user reads their
+// queue, and an operator any user's (mayReadInbox); actor is who reads,
+// and left out is the user. An omitted viewer is the yard itself. A
+// foreign ask stands as bead@peer, asked by name@peer, with since as
+// sent; it is placed by the time this yard took it, never by the sender's
+// clock, and the local asks keep their note-seq order. One the person
+// answered, put aside or declined here is among the decided from then on,
+// by what this yard knows of it (foreignAsk), placed by when they did. A
+// name that is no user of the yard is refused, as UserInbox refuses it.
 //
 // The gate above runs on every call; only the queue below it is reused,
 // per viewer at the head it was computed at (headCache), since a device
@@ -602,13 +601,14 @@ type BeadAsk struct {
 	ShowsCode bool `json:"shows_code,omitempty"`
 }
 
-// BeadView is one bead whole: body, stage, labels, notes, its asks, and
-// for each about-bead its id, title and stage.
+// BeadView is one bead whole: body, stage, status, labels, notes, its asks,
+// and for each about-bead its id, title and stage.
 type BeadView struct {
 	ID     string     `json:"id"`
 	Title  string     `json:"title"`
 	Body   string     `json:"body"`
 	Stage  string     `json:"stage"`
+	Status string     `json:"status,omitempty"` // Status is omitted on peer views because the other yard does not carry it.
 	Topic  string     `json:"topic"`
 	Labels []string   `json:"labels"`
 	Notes  []BeadNote `json:"notes"`
@@ -707,7 +707,7 @@ func (s *Store) Bead(ctx context.Context, id string, viewer ...string) (*BeadVie
 		return nil, err
 	}
 	v := &BeadView{
-		ID: b.ID, Title: b.Title, Body: b.Body, Stage: b.Stage, Topic: topicOf(*b), Labels: b.Labels,
+		ID: b.ID, Title: b.Title, Body: b.Body, Stage: b.Stage, Status: b.Status, Topic: topicOf(*b), Labels: b.Labels,
 		Notes: []BeadNote{}, Asks: []BeadAsk{}, Rounds: b.Rounds, Visited: b.Visited,
 	}
 	for _, n := range notes {

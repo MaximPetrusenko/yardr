@@ -586,10 +586,10 @@ func TestStageCardQuestionQuote(t *testing.T) {
 	}
 }
 
-// Bead reads one bead whole: body, stage, labels, notes, its asks with
-// their options, recommendation and state, and for each about-bead its
-// id, title and stage. Answers fold into their asks; nobody reads the raw
-// form.
+// Bead reads one bead whole: body, stage, status, labels, notes, its asks
+// with their options, recommendation and state, and for each about-bead
+// its id, title and stage. Answers fold into their asks; nobody reads the
+// raw form.
 func TestBeadWhole(t *testing.T) {
 	// Sequential: the package's fake clock.
 	pinClockFixed(t, askNow)
@@ -631,7 +631,7 @@ func TestBeadWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 	if v.ID != links || v.Title != "Move the links" || v.Body != "The links file declares the new source." ||
-		v.Stage == "" || len(v.Labels) != 1 || v.Labels[0] != "topic:linear-out" {
+		v.Stage == "" || v.Status != "open" || len(v.Labels) != 1 || v.Labels[0] != "topic:linear-out" {
 		t.Fatalf("bead = %+v", v)
 	}
 	if len(v.Notes) != 1 || v.Notes[0].Kind != NoteNote || v.Notes[0].Author != "yardmaster" ||
@@ -737,6 +737,15 @@ func TestBeadWhole(t *testing.T) {
 
 	if _, err := y.Store.Bead(y.ctx, "nope"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Bead(nope) = %v, want not found", err)
+	}
+
+	// A closed bead says so, which is how a client that reads the bead alone
+	// knows that the default the yard took on one of its cards stands.
+	if _, err := y.Store.CloseBead(y.ctx, train, "done", Expect{}, "yardmaster"); err != nil {
+		t.Fatal(err)
+	}
+	if shut, err := y.Store.Bead(y.ctx, train); err != nil || shut.Status != "closed" {
+		t.Fatalf("Bead(train) after CloseBead = %+v, %v, want status closed", shut, err)
 	}
 
 	// A manual claim can outlive the event log: unlike a running agent, a

@@ -89,6 +89,11 @@ func TestBeadForeign(t *testing.T) {
 	if v.Moves != nil || v.Now != nil {
 		t.Fatalf("moves and now = %+v %+v, want neither on one of another yard's", v.Moves, v.Now)
 	}
+	// The other yard's bead status is not carried, so the key is left out, as
+	// moves and now are, and not told as an empty one.
+	if raw := mustJSON(t, v); v.Status != "" || strings.Contains(string(raw), `"status":`) {
+		t.Fatalf("status = %q in %s, want none on one of another yard's", v.Status, raw)
+	}
 
 	// Answered here, the state is this yard's: a newer pick stands, and
 	// the view says how many came before it.

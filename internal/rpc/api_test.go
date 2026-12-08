@@ -688,7 +688,7 @@ var apiCalls = []apiCall{
 	},
 	{
 		method:   "Bead",
-		says:     "One bead whole: body, stage, labels, notes, its asks with their options, recommendation and state, its stage moves, who works it now, and for each about-bead its id, title and stage. On a `bead@peer` ref, a question another yard asked, the view is synthesized from what that yard carried: its title, stage, topic and labels, its body under one first line saying the bead lives in the other yard and at which stage, no notes, the asks whole with their state as this yard knows it, and the about-beads as carried.",
+		says:     "One bead whole: body, stage, status, labels, notes, its asks with their options, recommendation and state, its stage moves, who works it now, and for each about-bead its id, title and stage. On a `bead@peer` ref, a question another yard asked, the view is synthesized from what that yard carried: its title, stage, topic and labels, its body under one first line saying the bead lives in the other yard and at which stage, no notes, the asks whole with their state as this yard knows it, and the about-beads as carried.",
 		args:     []field{{"bead", "string", "the bead: a handle, or `bead@peer` for a question another yard asked"}, {"viewer", "string", "who reads it: what they may not see reads as missing; left out, the yard itself, which sees every bead"}},
 		requests: []string{`{"bead":"yd-links","viewer":"jo"}`, `{"bead":"yd-ledger@north"}`, `{"bead":"yd-crm"}`, `{"bead":"%s","viewer":"jo"}`},
 		fields: []field{
@@ -696,6 +696,7 @@ var apiCalls = []apiCall{
 			{"title", "string", "the bead's title"},
 			{"body", "string", "the bead's body; on a `bead@peer`, one first line saying the bead lives in the other yard and at which stage, then the body as carried"},
 			{"stage", "string", "the bead's stage"},
+			{"status", "string?", "the bead's status: `open` or `closed`. A pick changes the default the yard took only while the bead is `open`: once it is `closed` the default stands and the yard refuses the pick, so a client offers no `Change` on an ask taken by default, as [`Cards`](#cards) offers none. Absent on a `bead@peer`, whose bead's status this yard is not told"},
 			{"topic", "string", "the bead's topic: its first `topic:` label, `\"\"` when it has none"},
 			{"labels", "array of string", "the bead's labels"},
 			{"rounds", "object?", "the stages the bead has reached, each with the rounds counted for it: how many times an outcome brought the bead back to a stage it had been in (a reviewer's `changes`, a failed landing), a same-stage outcome included. A stage reached for the first time reads `0`, and a move by hand (`yardr bead advance --to`) adds none. Absent on a bead from before the record, and on a `bead@peer`"},
