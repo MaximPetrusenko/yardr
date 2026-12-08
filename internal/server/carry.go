@@ -671,6 +671,24 @@ func sameSources(a, b []store.AskSource) bool {
 	return true
 }
 
+// planObjectKeys keys each object of a depot plan by its kind, its name and
+// its place among the plan's objects of that kind and name. A line's own group
+// and another of its groups that the yard's group of that name takes are two
+// `group decisions`, and two line groups that one yard group takes are two
+// takes of it, so the kind and name alone would hold one to the other. The
+// planner builds a card's plan and any later one the same way from the same
+// line and flags, so an object has the same key in each.
+func planObjectKeys(objects []store.AskPlanObject) []string {
+	places := map[[2]string]int{}
+	keys := make([]string, len(objects))
+	for i, o := range objects {
+		kindName := [2]string{o.Kind, o.Name}
+		keys[i] = fmt.Sprintf("%s\x00%s\x00%d", o.Kind, o.Name, places[kindName])
+		places[kindName]++
+	}
+	return keys
+}
+
 // holdDepotObjects holds a rebuilt depot plan to the carded one, an
 // object at a time (3.7): each carded create or change (including a file
 // replaced by --replace) must rebuild identical or unchanged — the planner
@@ -684,12 +702,12 @@ func holdDepotObjects(carded, rebuilt *store.AskPlan) error {
 		}
 	}
 	byKey := map[string]store.AskPlanObject{}
-	for _, o := range rebuilt.Objects {
-		byKey[o.Kind+"\x00"+o.Name] = o
+	for i, key := range planObjectKeys(rebuilt.Objects) {
+		byKey[key] = rebuilt.Objects[i]
 	}
 	cardedKeys := make(map[string]bool, len(carded.Objects))
-	for _, obj := range carded.Objects {
-		key := obj.Kind + "\x00" + obj.Name
+	for i, key := range planObjectKeys(carded.Objects) {
+		obj := carded.Objects[i]
 		cardedKeys[key] = true
 		rb, ok := byKey[key]
 		if !ok {
@@ -746,12 +764,12 @@ func holdDepotObjects(carded, rebuilt *store.AskPlan) error {
 // still reads dropped (no prune was asked for).
 func verifyDepotObjects(carded, after *store.AskPlan) error {
 	byKey := map[string]store.AskPlanObject{}
-	for _, o := range after.Objects {
-		byKey[o.Kind+"\x00"+o.Name] = o
+	for i, key := range planObjectKeys(after.Objects) {
+		byKey[key] = after.Objects[i]
 	}
 	cardedKeys := make(map[string]bool, len(carded.Objects))
-	for _, obj := range carded.Objects {
-		key := obj.Kind + "\x00" + obj.Name
+	for i, key := range planObjectKeys(carded.Objects) {
+		obj := carded.Objects[i]
 		cardedKeys[key] = true
 		rb, ok := byKey[key]
 		if !ok {

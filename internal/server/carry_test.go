@@ -1012,6 +1012,7 @@ func TestCarryDepotPack(t *testing.T) {
 	}
 
 	t.Run("first install with mappings", carryFirstInstallWithMappings)
+	t.Run("a yard group takes one of the line's beside the line's own", carryTakenBesideOwn)
 	t.Run("files the pack does not carry", carryStrayFiles)
 	t.Run("differing role and flow left alone", carryDiffersLeftAlone)
 	t.Run("script and role replaced with --replace", carryReplaced)
@@ -1381,6 +1382,57 @@ func carryFirstInstallWithMappings(t *testing.T) {
 	}
 }
 
+// carryTakenBesideOwn checks the carrier on a plan with two objects of one
+// kind and name: the yard's decisions takes the starter's backlog (--group
+// backlog=decisions) beside the starter's own decisions, which the yard has
+// too. The planner puts the pair in the card and in each plan the carrier
+// rebuilds, in one order, and each object is held to the one in its place.
+func carryTakenBesideOwn(t *testing.T) {
+	ctx := context.Background()
+	st, home, bead := carryYard(t)
+	if err := st.PutDepot(ctx, store.Depot{Name: "web", Path: t.TempDir()}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutGroup(ctx, store.Group{Name: "decisions", Runner: "manual"}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	mappings := store.Mappings{
+		Groups: map[string]string{"backlog": "decisions"},
+		Binds:  []string{"builders=claude:opus", "reviewers=claude:opus"},
+	}
+	reading, err := st.ReadPack(ctx, "starter", "web", mappings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reading.Plan == nil || len(reading.Plan.Missing) != 0 || len(reading.Plan.Asks) != 0 {
+		t.Fatalf("the reading still asks: %+v", reading.Plan)
+	}
+	var actions []string
+	for _, o := range reading.Plan.Objects {
+		if o.Kind == "group" && o.Name == "decisions" {
+			actions = append(actions, o.Action)
+		}
+	}
+	if want := []string{"takes", "unchanged"}; !slices.Equal(actions, want) {
+		t.Fatalf("the card's group decisions objects = %v, want %v", actions, want)
+	}
+	run := &store.AskRun{Argv: []string{"pack", "apply", "starter"},
+		Pack:    &store.AskPack{Name: reading.Name, Kind: reading.Kind, Depot: reading.Depot, Mappings: mappings, Label: reading.Label, Plan: reading.Plan, Digest: reading.Digest},
+		Carried: reading.Sources,
+		Seen:    map[string]string{"pack starter build": reading.Build}}
+	if _, _, failure := testCarrier(st, home, "boot-one").carryPackApply(ctx, &store.Carry{Bead: bead, Ask: 42, Actor: "mckean"}, run); failure != "" {
+		t.Fatalf("the install failed: %s", failure)
+	}
+	recs, err := st.Packs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(recs, func(r store.PackImport) bool { return r.Pack == "starter" && r.Depot == "web" })
+	if i < 0 || recs[i].Groups["backlog"] != "decisions" || recs[i].Groups["decisions"] != "decisions" {
+		t.Fatalf("the import records = %+v, want starter in depot web with backlog and decisions both on the yard's decisions", recs)
+	}
+}
+
 // A depot pack's first install runs whole from its ask: the ask's words
 // reach the server's reading, the card weighs strong, and the approval,
 // here a paired device's, imports what the terminal's command would, into
@@ -1558,5 +1610,48 @@ func TestDepotPlanHolding(t *testing.T) {
 	}
 	if err := verifyDepotObjects(diffPlan, diffPlan); err != nil {
 		t.Fatalf("differing plan verified: %v", err)
+	}
+
+	// Two objects of one kind and name: a line's own group beside another of
+	// its groups that the yard's group of that name takes (--group
+	// maintainers=decisions), or two line groups that one yard group takes.
+	// Each is held to the object in its own place among them, never to
+	// whichever of the two a map by kind and name kept.
+	takes := store.AskPlanObject{Kind: "group", Name: "decisions", Action: "takes"}
+	unchanged := store.AskPlanObject{Kind: "group", Name: "decisions", Action: "unchanged"}
+	keepsLimit := store.AskPlanObject{Kind: "group", Name: "decisions", Action: "takes", Keeps: []string{"limit 2: the group is the yard's, and the line's limit 1 is not set on it"}}
+	keepsPrompt := store.AskPlanObject{Kind: "group", Name: "decisions", Action: "takes", Keeps: []string{"prompt (none): the group is the yard's, and the line's role scribe is not set on it"}}
+	plan := func(objects ...store.AskPlanObject) *store.AskPlan { return &store.AskPlan{Objects: objects} }
+	for _, tc := range []struct {
+		name          string
+		card, rebuilt *store.AskPlan
+		hold, verify  string // the words the refusal carries; empty where it holds
+	}{
+		{"takes then unchanged", plan(takes, unchanged), plan(takes, unchanged), "", ""},
+		{"unchanged then takes", plan(unchanged, takes), plan(unchanged, takes), "", ""},
+		{"the pair swapped", plan(takes, unchanged), plan(unchanged, takes), "group decisions", "group decisions"},
+		{"the first missing", plan(takes, unchanged), plan(unchanged), "group decisions", "group decisions"},
+		{"the second missing", plan(takes, unchanged), plan(takes), "group decisions", "group decisions"},
+		{"one more than the card", plan(takes), plan(takes, unchanged), "group decisions was not on the card", "group decisions was not on the card"},
+		{"two takes", plan(keepsLimit, keepsPrompt), plan(keepsLimit, keepsPrompt), "", ""},
+		{"two takes swapped", plan(keepsLimit, keepsPrompt), plan(keepsPrompt, keepsLimit), "group decisions keeps or shadows", "group decisions keeps or shadows"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, step := range []struct {
+				name string
+				err  error
+				want string
+			}{
+				{"holding", holdDepotObjects(tc.card, tc.rebuilt), tc.hold},
+				{"verifying", verifyDepotObjects(tc.card, tc.rebuilt), tc.verify},
+			} {
+				switch {
+				case step.want == "" && step.err != nil:
+					t.Errorf("%s refused: %v", step.name, step.err)
+				case step.want != "" && (step.err == nil || !strings.Contains(step.err.Error(), step.want)):
+					t.Errorf("%s did not refuse with %q: %v", step.name, step.want, step.err)
+				}
+			}
+		})
 	}
 }
