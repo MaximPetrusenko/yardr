@@ -268,7 +268,9 @@ func TestHomeFeedKeeps(t *testing.T) {
 
 // A move stands on home when it goes into or out of a manual stage, or
 // back on failed or changes; every other move is agents doing their jobs.
-// A close by hand, a release, a reopen and a firing timer stand.
+// A close by hand, a release, a reopen and a firing timer stand. A landing
+// stands once, with its move out of a manual stage hidden beside it, and so
+// does one with the yard's quiet noted between its move and its close.
 func TestHomeFeedMoves(t *testing.T) {
 	t.Parallel()
 	f, own := ownedFixture(t, "")
@@ -317,6 +319,14 @@ func TestHomeFeedMoves(t *testing.T) {
 	must(t, err)
 	must(t, own.LogEvent(ctx, b.ID, "timer", "yard",
 		map[string]any{"by": "yard", "to": "me", "text": "timer: stand up"}))
+	// A landing by hand out of the stage a person works, with the yard's quiet
+	// noted between its move and its close: the order is the point, so the
+	// events are written by hand.
+	hatch, err := f.st.CreateBead(ctx, store.NewBead{Title: "a hatch", Stage: "new", Depot: "line"}, "me")
+	must(t, err)
+	must(t, own.LogEvent(ctx, hatch.ID, "advanced", "me", map[string]any{"from": "decide", "to": "merged"}))
+	must(t, own.LogEvent(ctx, hatch.ID, "noted", "yard", map[string]any{"ask": 1}))
+	must(t, own.LogEvent(ctx, hatch.ID, "closed", "me", map[string]any{"reason": "merged"}))
 
 	entries := feedEntries(t, f.get("/").body)
 	got := said(entries)
@@ -347,8 +357,27 @@ func TestHomeFeedMoves(t *testing.T) {
 			}
 		}
 	}
-	if n := len(entries); n != 9 {
-		t.Errorf("the feed shows %d entries, want the 9 kept", n)
+	if n := len(entries); n != 10 {
+		t.Errorf("the feed shows %d entries, want the 10 kept", n)
+	}
+	// The landing with the quiet note is one entry on home: neither its move out
+	// of the stage a person works nor the note has a row. The full feed keeps
+	// them as they are, the note an empty row, and the landing is still one.
+	of := func(entries []feedEntry) []string {
+		var out []string
+		for _, e := range entries {
+			if e.title == "a hatch" {
+				out = append(out, e.tone+"|"+e.what)
+			}
+		}
+		return out
+	}
+	if got, want := of(entries), []string{"landed|landed in merged"}; !slices.Equal(got, want) {
+		t.Errorf("home shows a landing with a quiet note as %q, want %q", got, want)
+	}
+	all := []string{"landed|landed in merged", "|noted", "|moved from decide to merged", "|created"}
+	if got := of(feedEntries(t, f.get("/?all=1").body)); !slices.Equal(got, all) {
+		t.Errorf("the full feed shows a landing with a quiet note as %q, want %q", got, all)
 	}
 }
 
@@ -439,6 +468,8 @@ func TestHomeStream(t *testing.T) {
 		map[string]any{"from": "new", "to": "review"}))
 	must(t, own.LogEvent(ctx, c.ID, "advanced", "assembly",
 		map[string]any{"from": "review", "to": "merged"}))
+	// The yard's quiet noted between the landing's move and its close.
+	must(t, own.LogEvent(ctx, c.ID, "noted", "yard", map[string]any{"ask": 1}))
 	must(t, own.LogEvent(ctx, c.ID, "closed", "assembly", map[string]any{"reason": "merged"}))
 
 	// A fragment is the head of its hour and the entry under it: the stream
@@ -463,6 +494,9 @@ func TestHomeStream(t *testing.T) {
 	if fr := s.next(t); fr.data != "" {
 		t.Errorf("the landing's move came as %q, want its id alone", fr.data)
 	}
+	if fr := s.next(t); fr.data != "" {
+		t.Errorf("the quiet note came as %q, want its id alone", fr.data)
+	}
 	if fr := s.next(t); !strings.Contains(fr.data, `<li class="wv-entry wv-entry--landed"`) ||
 		!strings.Contains(fr.data, `<span class="wv-entry__what">landed in merged</span>`) {
 		t.Errorf("the landing came as %q, want its fragment", fr.data)
@@ -470,9 +504,10 @@ func TestHomeStream(t *testing.T) {
 	s.quiet(t)
 }
 
-// Home's feed leaves out a note by the bead's own agent or the landing and
-// keeps one by a user or a crew member. ?all=1, the JSON and the bead's own
-// page keep every note, as today.
+// Home's feed leaves out a note by the bead's own agent or the landing, and
+// the yard's quiet noted, which has no note in it, and keeps one by a user, a
+// crew member or the yard. ?all=1, the JSON and the bead's own page keep every
+// note, as today, the quiet noted an empty row.
 func TestHomeFeedNotes(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -488,23 +523,29 @@ func TestHomeFeedNotes(t *testing.T) {
 	must(t, f.st.AddNote(ctx, user.ID, "a user line", "me"))
 	crew := bead(t, f.st, "the crews bead")
 	must(t, f.st.AddNote(ctx, crew.ID, "a crew line", "yardmaster"))
+	// The yard's own noted tells clients to read the queue again and carries no
+	// note; one that carries a note is words, as any other.
+	quiet := bead(t, f.st, "the quiet bead")
+	must(t, f.own.LogEvent(ctx, quiet.ID, "noted", "yard", map[string]any{"ask": 1}))
+	yard := bead(t, f.st, "the yards bead")
+	must(t, f.st.AddNote(ctx, yard.ID, "a yard line", "yard"))
 
 	s := feedSection(t, f.get("/").body)
-	if n := len(feedEntries(t, f.get("/").body)); n != 2 {
-		t.Errorf("the feed shows %d entries, want the user and crew notes", n)
+	if n := len(feedEntries(t, f.get("/").body)); n != 3 {
+		t.Errorf("the feed shows %d entries, want the user, crew and yard notes", n)
 	}
-	for _, id := range []string{user.ID, crew.ID} {
+	for _, id := range []string{user.ID, crew.ID, yard.ID} {
 		if !strings.Contains(s, `<span class="wv-id">`+id+`</span>`) {
 			t.Errorf("the feed lacks the note on %s", id)
 		}
 	}
-	for _, id := range []string{agent.ID, landed.ID} {
+	for _, id := range []string{agent.ID, landed.ID, quiet.ID} {
 		if strings.Contains(s, `/beads/`+id) {
 			t.Errorf("the feed shows the note on %s", id)
 		}
 	}
 	if !strings.Contains(feedBlock(t, f.get("/").body), `href="/?all=1">All activity</a>`) {
-		t.Error("the feed names no All activity behind its two")
+		t.Error("the feed names no All activity behind its three")
 	}
 
 	noted := 0
@@ -513,7 +554,7 @@ func TestHomeFeedNotes(t *testing.T) {
 			noted++
 		}
 	}
-	if noted != 4 {
+	if noted != 6 {
 		t.Errorf("the full feed shows %d notes, want every one", noted)
 	}
 	h := homeJSON(t, f, "/")
@@ -523,7 +564,7 @@ func TestHomeFeedNotes(t *testing.T) {
 			kinds++
 		}
 	}
-	if kinds != 4 {
+	if kinds != 6 {
 		t.Errorf("the JSON holds %d notes, want every one", kinds)
 	}
 	for _, c := range []struct{ id, note string }{

@@ -81,7 +81,9 @@ func TestHomeKeepsKinds(t *testing.T) {
 }
 
 // Home's feed keeps a note by a user or a crew member and leaves out one by
-// the bead's own agent (<bead>-<stage>). A script group's (the landing's)
+// the bead's own agent (<bead>-<stage>), and the yard's quiet note: its noted
+// with no note in it, which only tells clients to read the queue again. A
+// note-less noted of anyone else stands. A script group's (the landing's)
 // needs the groups, so it is tried over HTTP (homefeed_test.go).
 func TestHomeKeepsNotes(t *testing.T) {
 	t.Parallel()
@@ -90,16 +92,69 @@ func TestHomeKeepsNotes(t *testing.T) {
 	bead := "b-1"
 	for _, c := range []struct {
 		actor string
+		data  map[string]any
 		want  bool
 	}{
-		{"me", true},
-		{"yardmaster", true},
-		{"b-1-new", false},
-		{"b-1-review", false},
+		{"me", nil, true},
+		{"yardmaster", nil, true},
+		{"b-1-new", nil, false},
+		{"b-1-review", nil, false},
+		{"yard", nil, false},
+		{"yard", map[string]any{"ask": 3}, false},
+		{"yard", map[string]any{"note": 7}, true},
+		{"me", map[string]any{"ask": 3}, true},
+		{"ada@harbor", map[string]any{"ask": 3}, true},
 	} {
-		e := store.Event{Kind: "noted", Bead: &bead, Actor: c.actor}
+		e := store.Event{Kind: "noted", Bead: &bead, Actor: c.actor, Data: c.data}
 		if got := inHomeFeed(ctx, rd, e); got != c.want {
-			t.Errorf("noted by %s: kept %v, want %v", c.actor, got, c.want)
+			t.Errorf("noted by %s with %v: kept %v, want %v", c.actor, c.data, got, c.want)
+		}
+	}
+}
+
+// The event beside another is read past the yard's quiet notes of the same
+// bead, as many as maxQuiet of them, and past no other: the pair a landing is
+// read from stands across them. The reader holds every event the walk meets,
+// so it needs no store.
+func TestNextOfPastQuietNotes(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	bead, other := "b-1", "b-2"
+	// across is a move, quiet notes after it, and the close that follows them.
+	across := func(quiet int, b *string, actor string) []store.Event {
+		evs := []store.Event{{Seq: 1, Kind: "advanced", Bead: &bead}}
+		for i := range quiet {
+			evs = append(evs, store.Event{Seq: uint64(i) + 2, Kind: "noted", Bead: b, Actor: actor, Data: map[string]any{"ask": i}})
+		}
+		return append(evs, store.Event{Seq: uint64(quiet) + 2, Kind: "closed", Bead: &bead})
+	}
+	seq := func(e *store.Event) uint64 {
+		if e == nil {
+			return 0
+		}
+		return e.Seq
+	}
+	for _, c := range []struct {
+		name      string
+		evs       []store.Event
+		fwd, back uint64
+	}{
+		{"nothing between", across(0, &bead, "yard"), 2, 1},
+		{"a quiet note", across(1, &bead, "yard"), 3, 1},
+		{"as many as it steps over", across(maxQuiet, &bead, "yard"), maxQuiet + 2, 1},
+		{"one more", across(maxQuiet+1, &bead, "yard"), 0, 0},
+		// The note of another bead, and a note-less noted of a person, are the
+		// events beside it as they are.
+		{"a quiet note of another bead", across(1, &other, "yard"), 2, 2},
+		{"a note-less noted of a person", across(1, &bead, "me"), 2, 2},
+	} {
+		rd := readerOf(nil, c.evs)
+		first, last := c.evs[0], c.evs[len(c.evs)-1]
+		if got := seq(rd.nextOf(ctx, first, rd.after)); got != c.fwd {
+			t.Errorf("%s: the event after the move is %d, want %d", c.name, got, c.fwd)
+		}
+		if got := seq(rd.nextOf(ctx, last, rd.before)); got != c.back {
+			t.Errorf("%s: the event before the close is %d, want %d", c.name, got, c.back)
 		}
 	}
 }

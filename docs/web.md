@@ -1601,17 +1601,21 @@ that ended badly, a crew that stays stopped); a landing or a close; a
 move into or out of a stage a person works, or back on `failed` or
 `changes`; a note by a user or a crew member, a release, a reopen, a
 firing timer. A landing stands once: its move to the terminal stage is
-hidden beside it. A note by the bead's own agent (`<bead>-<stage>`) or
-by a script group (an exec session acts as its group, and the landing is
-one) stands behind `All activity` with the rest: builders' noted lines
-were most of the feed.
+hidden beside it, and a note-less `noted` by the yard between the two
+does not break the pair. A note by the bead's own agent
+(`<bead>-<stage>`) or by a script group (an exec session acts as its
+group, and the landing is one) stands behind `All activity` with the
+rest: builders' noted lines were most of the feed. So does a `noted` by
+the yard that carries no note, which only tells a client to read its
+queue again: it stands there as an empty `noted` row. A `noted` with no
+note by a person or a peer is theirs, and stands.
 
 The rest stands behind `All activity`, whole: creations, claims, starts,
 updates, dependencies, subscriptions, crew turns and starts and stops,
-prompts and plumbing, an agent's or the landing's note, and every
-routine move. A bead's page keeps every event of the bead the visitor is
-told, and `/events?format=json` keeps every event the visitor is told
-for machines.
+prompts and plumbing, an agent's or the landing's note, the yard's
+note-less `noted`, and every routine move. A bead's page keeps every
+event of the bead the visitor is told, and `/events?format=json` keeps
+every event the visitor is told for machines.
 
 An entry says its event in the yard's words:
 

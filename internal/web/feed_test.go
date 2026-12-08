@@ -80,8 +80,9 @@ func homeJSON(t *testing.T, f *fixture, target string) web.Home {
 }
 
 // The feed says each event in the yard's words, newest first: a move with
-// its outcome, a hold with its reason, a landing with its commit. A
-// crew member's journal entries are left out.
+// its outcome, a hold with its reason, a landing with its commit, and a
+// landing the same past the yard's quiet noted between its move and its
+// close. A crew member's journal entries are left out.
 func TestFeedWords(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -92,16 +93,26 @@ func TestFeedWords(t *testing.T) {
 	ask, err := f.st.AddAsk(context.Background(), asked.ID, pickAsk(), "yardmaster")
 	must(t, err)
 	must(t, f.st.AddAnswer(context.Background(), asked.ID, store.Answer{Ask: ask, Option: 1}, "mckean"))
+	// The yard's quiet noted can stand between a landing's move and its close:
+	// the order is the point, so the events are written by hand.
+	hatch := bead(t, f.st, "a hatch")
+	must(t, f.st.AddNote(context.Background(), hatch.ID, "assembly: merged 5e1f9ab", "assembly"))
+	must(t, f.own.LogEvent(context.Background(), hatch.ID, "advanced", "assembly", map[string]any{"from": "review", "to": "merged"}))
+	must(t, f.own.LogEvent(context.Background(), hatch.ID, "noted", "yard", map[string]any{"ask": 1}))
+	must(t, f.own.LogEvent(context.Background(), hatch.ID, "closed", "assembly", map[string]any{"reason": "merged"}))
 	b := landing(t, f.st)
 	h := homeJSON(t, f, "/")
 	type line struct{ actor, text, note, tone string }
-	var got []line
+	var got, gotHatch []line
 	for i, e := range h.Events {
 		if i > 0 && e.Seq >= h.Events[i-1].Seq {
 			t.Errorf("entry %d has seq %d after %d: not newest first", i, e.Seq, h.Events[i-1].Seq)
 		}
 		if e.Kind == store.NoteJournal || e.Kind == store.NoteHandoff {
 			t.Errorf("the feed holds the journal entry %d (%s)", e.Seq, e.Kind)
+		}
+		if e.Bead == hatch.ID {
+			gotHatch = append(gotHatch, line{e.Actor, e.Text, e.Note, e.Tone})
 		}
 		if e.Bead == b.ID {
 			if e.Title != "a door" {
@@ -123,6 +134,18 @@ func TestFeedWords(t *testing.T) {
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("the bead's entries\n got %q\nwant %q", got, want)
+	}
+	// The quiet note is an empty row of its own, and the landing reads as it does
+	// without it: the move's note, the commit and the tone are the landing's.
+	wantHatch := []line{
+		{"assembly", "landed in merged at 5e1f9ab", "assembly: merged 5e1f9ab", "landed"},
+		{"yard", "noted", "", ""},
+		{"assembly", "moved from review to merged", "assembly: merged 5e1f9ab", ""},
+		{"assembly", "noted", "assembly: merged 5e1f9ab", ""},
+		{"me", "created", "", ""},
+	}
+	if fmt.Sprint(gotHatch) != fmt.Sprint(wantHatch) {
+		t.Errorf("the entries of a landing with a quiet note\n got %q\nwant %q", gotHatch, wantHatch)
 	}
 	if h.Head != h.Events[0].Seq || h.Older != 0 || h.Before != 0 {
 		t.Errorf("head %d older %d before %d, want the newest seq %d and no older page", h.Head, h.Older, h.Before, h.Events[0].Seq)

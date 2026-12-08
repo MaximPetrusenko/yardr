@@ -95,7 +95,7 @@ func inFeed(e store.Event) bool {
 // activity". HTML-only, beside inFeed: the feed, the JSON and /?all=1 keep
 // every event inFeed keeps. A landing's move to the terminal stage is
 // hidden beside it, so a landing stands once, and so is a note by the
-// bead's own agent or a script group.
+// bead's own agent or a script group, and the yard's quiet note.
 func inHomeFeed(ctx context.Context, r *reader, e store.Event) bool {
 	switch kind := store.EventKind(e.Kind); {
 	case kind == "held" || kind == "unheld":
@@ -131,15 +131,15 @@ func keepMove(ctx context.Context, r *reader, e store.Event) bool {
 }
 
 // landingMove reports whether e, an advanced event, is the move a landing
-// stands beside: the event right after it closes the same bead with e's
-// stage as the reason, as entry reads the pair from the closed side. The
-// move is hidden on home so the landing stands once.
+// stands beside: the event after it, past the yard's quiet notes (nextOf),
+// closes the same bead with e's stage as the reason, as entry reads the pair
+// from the closed side. The move is hidden on home so the landing stands once.
 func landingMove(ctx context.Context, r *reader, e store.Event) bool {
 	to, _ := e.Data["to"].(string)
 	if e.Bead == nil || to == "" {
 		return false
 	}
-	n := r.after(ctx, e)
+	n := r.nextOf(ctx, e, r.after)
 	return n != nil && n.Kind == "closed" && n.Bead != nil && *n.Bead == *e.Bead && n.Data["reason"] == to
 }
 
@@ -147,12 +147,22 @@ func landingMove(ctx context.Context, r *reader, e store.Event) bool {
 // by a user or a crew member does. A note by the agent of a session on the
 // bead, which acts as <bead>-<stage>, or by a script group, whose sessions
 // act as the group (an exec session's actor is its group, and the landing
-// is one), is agents doing their jobs.
+// is one), is agents doing their jobs. The yard's quiet note is no note a
+// person would read: a row of "noted" with nothing under it.
 func keepNote(ctx context.Context, r *reader, e store.Event) bool {
-	if e.Bead != nil && strings.HasPrefix(e.Actor, *e.Bead+"-") {
+	if quietNote(e) || (e.Bead != nil && strings.HasPrefix(e.Actor, *e.Bead+"-")) {
 		return false
 	}
 	return !r.scriptGroup(ctx, e.Actor)
+}
+
+// quietNote reports whether e is the yard's noted event with no note in it:
+// the yard telling clients to read the queue again, not words anyone wrote.
+// A noted with no note by a person or a peer is no such thing: only the
+// yard's is meant.
+func quietNote(e store.Event) bool {
+	_, written := e.Data["note"]
+	return e.Kind == "noted" && e.Actor == "yard" && !written
 }
 
 // scriptGroup reports whether actor is a group whose sessions act as the
@@ -342,6 +352,27 @@ func (r *reader) after(ctx context.Context, e store.Event) *store.Event {
 	return &evs[0]
 }
 
+// maxQuiet bounds the quiet notes nextOf steps over: a landing has a few at
+// most, and a step is a read of the store where the reader holds no events
+// (the stream's).
+const maxQuiet = 8
+
+// nextOf is the event step (r.before or r.after) gives beside e, past the quiet
+// notes of e's bead: the write that lands a bead logs its move and its close,
+// and whatever the close does on the way may log a quiet note between them,
+// which must not break the pair that says the bead landed. nil where step has
+// none, or where more than maxQuiet stand in the way.
+func (r *reader) nextOf(ctx context.Context, e store.Event, step func(context.Context, store.Event) *store.Event) *store.Event {
+	for range maxQuiet + 1 {
+		n := step(ctx, e)
+		if n == nil || !quietNote(*n) || e.Bead == nil || n.Bead == nil || *n.Bead != *e.Bead {
+			return n
+		}
+		e = *n
+	}
+	return nil
+}
+
 // bead is the bead id names, nil for one that is gone.
 func (r *reader) bead(ctx context.Context, id string) *store.Bead {
 	b, ok := r.beads[id]
@@ -429,8 +460,10 @@ func (r *reader) entry(ctx context.Context, e store.Event) Entry {
 	case e.Kind == "closed":
 		// A bead that enters a terminal stage is closed in the same write,
 		// with the stage as the reason: it landed. The move's note says
-		// where (the assembly's "merged <commit>").
-		if p := r.before(ctx, e); p != nil && p.Kind == "advanced" && p.Bead != nil && *p.Bead == out.Bead &&
+		// where (the assembly's "merged <commit>"). A quiet note the write
+		// logs between the move and the close is no part of the pair
+		// (nextOf).
+		if p := r.nextOf(ctx, e, r.before); p != nil && p.Kind == "advanced" && p.Bead != nil && *p.Bead == out.Bead &&
 			p.Data["to"] == str("reason") && str("reason") != "" {
 			out.Text, out.Tone = "landed in "+str("reason"), "landed"
 			out.Note = r.said(ctx, *p)
