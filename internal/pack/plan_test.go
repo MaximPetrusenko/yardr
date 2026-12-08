@@ -1403,6 +1403,12 @@ func TestGroupOfTheYardTakesThePacks(t *testing.T) {
 	if got, want := actions(plan, pack.Takes), []string{"group yardr-builders", "group yardr-reviewers", "group yardr-refinery", "group triage"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("takes = %v, want %v", got, want)
 	}
+	// Each takes object is for the pack's group the flag gave to it.
+	for _, obj := range plan.Objects {
+		if obj.Action == pack.Takes && o.Groups[obj.For] != obj.Name {
+			t.Errorf("%s is for the pack's %q, which the flag gave to %q", obj.Name, obj.For, o.Groups[obj.For])
+		}
+	}
 	// The second review's group is the depot's own, and runs the agent of
 	// the group that takes the pack's reviewers.
 	for _, name := range actions(plan, pack.Create) {
@@ -1576,6 +1582,33 @@ func TestGroupFlagTakesTheYardsGroupOfThePacksOwnName(t *testing.T) {
 	got, _ = st.GetGroup(ctx, "web-assembly")
 	if cmd, _ := got.Config["cmd"].(string); cmd != "/scripts/land" {
 		t.Errorf("web-assembly cmd = %q, want the yard's kept", cmd)
+	}
+}
+
+// One group of the yard may take two of the pack's: the plan has an object
+// for each, and each says which of the pack's groups it is for. Whoever
+// prints the plan reads that off the object: the map from the pack's groups
+// to the yard's has two keys for the one group, and a scan of it finds
+// either first.
+func TestOneGroupOfTheYardTakesTwoOfThePacks(t *testing.T) {
+	st, o := yard(t)
+	if err := st.PutGroup(ctx, store.Group{Name: "shared", Runner: "herdr", Limit: 2, Config: map[string]any{"kind": "claude"}}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	o.Groups = map[string]string{"builders": "shared", "reviewers": "shared"}
+	plan := build(t, st, load(t, starter), o)
+
+	if got, want := actions(plan, pack.Takes), []string{"group shared", "group shared"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("takes = %v, want %v", got, want)
+	}
+	var forGroups []string
+	for _, obj := range plan.Objects {
+		if obj.Action == pack.Takes {
+			forGroups = append(forGroups, obj.For)
+		}
+	}
+	if want := []string{"builders", "reviewers"}; !reflect.DeepEqual(forGroups, want) {
+		t.Fatalf("the two takes are for %v, want %v", forGroups, want)
 	}
 }
 

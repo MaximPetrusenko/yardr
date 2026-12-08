@@ -1314,7 +1314,7 @@ func printPlan(w io.Writer, p *pack.Plan, answers pack.Answers, open, calls map[
 			}
 			switch {
 			case o.Action == pack.Takes:
-				line += " (the yard's, for the " + noun + "'s " + packName(p.Groups, o.Name) + ": nothing of it would be changed)"
+				line += " (the yard's, for the " + noun + "'s " + o.For + ": nothing of it would be changed)"
 			case o.Action == pack.Dropped && o.Held != "":
 				line += " (an earlier import brought it; left even by --prune: " + o.Held + ")"
 			case o.Action == pack.Dropped:

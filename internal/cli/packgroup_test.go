@@ -79,6 +79,25 @@ func TestPackCheckGroupFlag(t *testing.T) {
 		}
 	}
 
+	// One group of the yard may take every group of the line of its kind.
+	// Each is a takes line that names the line's group it is for, as the
+	// plan's object says, and not whichever of them a scan of the plan's
+	// names finds first, which differs from one run to the next.
+	out, err = run(t, a.packCmd(), "check", "../../packs/starter", "--depot", "web", "--crew", "yardmaster=boss",
+		"--group", "builders=yardr-reviewers", "--group", "reviewers=yardr-reviewers", "--group", "security-reviewers=yardr-reviewers",
+		"--group", "backlog=triage", "--group", "decisions=triage")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for yard, lines := range map[string][]string{"yardr-reviewers": {"builders", "reviewers", "security-reviewers"}, "triage": {"backlog", "decisions"}} {
+		for _, line := range lines {
+			want := "  takes            " + yard + " (the yard's, for the line's " + line + ": nothing of it would be changed)\n"
+			if !strings.Contains(out, want) {
+				t.Errorf("the plan lacks %q:\n%s", want, out)
+			}
+		}
+	}
+
 	for flag, want := range map[string]string{
 		"builders":        `--group "builders": want <line's group>=<yard's group>`,
 		"builders=":       `--group "builders=": want <line's group>=<yard's group>`,

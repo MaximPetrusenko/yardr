@@ -212,6 +212,8 @@ type Object struct {
 	// copied into Group; one the same import makes has them from its
 	// answers, when it is applied.
 	Binds string `json:"binds,omitempty"`
+	// For is, of a takes object (Action == Takes), the line's group it takes.
+	For string `json:"for,omitempty"`
 	// bindsKept is the binding the record keeps where the plan binds
 	// nothing anew: the last import's, while the pack still says binds_as.
 	// Unexported: it is the record's, not the plan's to show.

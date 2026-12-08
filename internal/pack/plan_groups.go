@@ -81,9 +81,11 @@ func or(s, otherwise string) string {
 
 // taken is the plan's object for old, a group of the yard that takes the
 // pack's g: the group as it stays, and under Keeps what the pack carries
-// for g and does not set on it.
+// for g and does not set on it. It is For g because one group of the yard
+// may take several of the pack's, and the plan's Groups, which maps each of
+// them to it, cannot say which of them this object stands for.
 func (b *planner) taken(g Group, old store.Group) Object {
-	o := Object{Kind: "group", Name: old.Name, Action: Takes, Group: &old}
+	o := Object{Kind: "group", Name: old.Name, Action: Takes, For: g.Name, Group: &old}
 	const why = ": the group is the yard's, and the line's %s is not set on it"
 	switch {
 	case g.Agent != "":
