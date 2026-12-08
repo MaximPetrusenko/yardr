@@ -1040,7 +1040,7 @@ func checkWhatIsHappeningFiledByMe(t *testing.T) {
 
 	// A question the yard will take the default of waits for no one: its piece
 	// does not say a question waits, in the account or asked for alone, until the
-	// pass drops the default with the setting switched off, when it waits as any
+	// setting is switched off, which drops the default, when it waits as any
 	// other question does.
 	if err := y.st.SetSetting(y.ctx, store.AskDefaultsSetting, "on", "ada"); err != nil {
 		t.Fatal(err)
@@ -1070,9 +1070,6 @@ func checkWhatIsHappeningFiledByMe(t *testing.T) {
 	}
 	if err := y.st.SetSetting(y.ctx, store.AskDefaultsSetting, "off", "ada"); err != nil {
 		t.Fatal(err)
-	}
-	if pass, err := y.owned.FireTimers(y.ctx, by.Add(time.Minute)); err != nil || pass.Dropped != 1 {
-		t.Fatalf("FireTimers with the setting off = %+v, %v, want the default dropped", pass, err)
 	}
 	alone, account = says()
 	want := fmt.Sprintf("[%d]", seq)
@@ -1485,9 +1482,6 @@ func TestWhatWaitsForMe(t *testing.T) {
 	}
 	if err := y.st.SetSetting(y.ctx, store.AskDefaultsSetting, "off", "ada"); err != nil {
 		t.Fatal(err)
-	}
-	if pass, err := y.owned.FireTimers(y.ctx, by.Add(time.Minute)); err != nil || pass.Dropped != 1 {
-		t.Fatalf("FireTimers with the setting off = %+v, %v, want the default dropped", pass, err)
 	}
 	text, _, q = read()
 	if !strings.HasPrefix(text, "4 questions waiting for you:") || !strings.Contains(text, "Rename the flag") || strings.Contains(text, "will take their default") {

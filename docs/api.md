@@ -342,7 +342,7 @@ Mail was queued for one of a linked yard: the conversation with `<data.to>@<data
 
 ```json
 {
-  "seq": 206,
+  "seq": 205,
   "kind": "mail",
   "actor": "jo",
   "data": {
@@ -370,7 +370,7 @@ A user or a crew member acknowledged its mail: either everything through `data.t
 
 ```json
 {
-  "seq": 208,
+  "seq": 207,
   "kind": "mail_read",
   "data": {
     "reader": "jo",
@@ -393,13 +393,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 343,
+  "seq": 342,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 341
+    "through": 340
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -421,13 +421,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 342,
+  "seq": 341,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 341
+    "through": 340
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -571,7 +571,7 @@ A user acknowledged their notifications, in this client or another.
 
 ```json
 {
-  "seq": 210,
+  "seq": 209,
   "kind": "notifications_read",
   "data": {
     "reader": "jo",
@@ -589,7 +589,7 @@ A user acknowledged their notifications, in this client or another.
 
 ### A note on a bead: `noted`
 
-A note was added to the bead: a plain note, a question (an ask), or an answer (a pick, words, a secret given, a command approved, a depot-push card carried, put aside, declined), or its asker taking a question back. A question another yard asked arrives as `noted` too, on `bead@peer`. A depot-push approval sentence is held from nonoperator devices. The event says no more than that the bead has a new note: read `UserAsks` again on it, and `Bead` again when `bead` is one shown.
+A note was added to the bead: a plain note, a question (an ask), or an answer (a pick, words, a secret given, a command approved, a depot-push card carried, put aside, declined), or its asker taking a question back. A question another yard asked arrives as `noted` too, on `bead@peer`. So does the yard's drop of an ask's default, by `yard` with `data.ask` and no `data.note`: nothing was noted, and the ask is a plain wait from then on. A depot-push approval sentence is held from nonoperator devices. The event says no more than that the bead has a new note, or an ask of it changed: read `UserAsks` again on it, and `Bead` again when `bead` is one shown.
 
 ```json
 {
@@ -608,11 +608,11 @@ A note was added to the bead: a plain note, a question (an ask), or an answer (a
 |---|---|---|
 | `seq` | number | the event's seq |
 | `kind` | string | `noted` |
-| `bead` | string | the bead the note is on: a handle, or `bead@peer` for a question another yard asked |
-| `actor` | string | who wrote it: a name, `name@peer` for a question another yard asked, or `yard` when an answer to one did not land |
+| `bead` | string | the bead the note is on, or the ask whose default the yard dropped: a handle, or `bead@peer` for a question another yard asked |
+| `actor` | string | who wrote it: a name, `name@peer` for a question another yard asked, or `yard` when an answer to one did not land or when it dropped an ask's default |
 | `at` | time | when |
-| `data.note` | number, may be absent | the note's seq; absent on a question another yard asked |
-| `data.ask` | number, may be absent | the ask's seq on its bead, for a question another yard asked; absent otherwise |
+| `data.note` | number, may be absent | the note's seq; absent on a question another yard asked and on the yard's drop of an ask's default |
+| `data.ask` | number, may be absent | the ask's seq on its bead, for a question another yard asked, and for the yard's drop of an ask's default the lowest ask of the bead whose default it dropped; absent otherwise |
 | `data.witness` | string, may be absent | how a weighty approval was witnessed: `fresh sign-in` in the hosted web, `terminal` on the socket; absent otherwise, and on an approval through a device, which names the device in `data.via` instead |
 
 ### A bead was closed: `closed`
@@ -836,7 +836,10 @@ queue for the mail: `Head`, `GetUser`, `UserAsks`, then the stream from
 after the head, and `Bead` for each bead it shows. From then on it reads
 `UserAsks` again on every `noted` event, `Bead` again on every event whose
 `bead` is one shown, and `UserAsks` once more at each put-aside ask's
-`return_at`, which is the one return that arrives with no event. A client
+`return_at`, which is the one return that arrives with no event. An ask the
+yard will take the default of needs no read at its `default_at`: the yard's
+answer by default arrives as `noted`, and so does its drop of the default, when
+the operator switches `ask_defaults` off or the bead closes. A client
 that needs the open questions alone reads `UserOpenAsks` instead: the same
 open rows, without the decided history. A client
 that shows the beads parked for the person too reads `Waiting` beside
@@ -1562,7 +1565,7 @@ POST /call/Head
 {}
 
 {
-  "result": 203
+  "result": 202
 }
 ```
 
@@ -2131,7 +2134,7 @@ POST /call/Conversation
       "as": "jo"
     },
     {
-      "seq": 204,
+      "seq": 203,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2140,7 +2143,7 @@ POST /call/Conversation
       "on": "Line · footplate · default · review"
     },
     {
-      "seq": 205,
+      "seq": 204,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2166,7 +2169,7 @@ POST /call/Conversation
 {
   "result": [
     {
-      "seq": 204,
+      "seq": 203,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2175,7 +2178,7 @@ POST /call/Conversation
       "on": "Line · footplate · default · review"
     },
     {
-      "seq": 205,
+      "seq": 204,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2202,7 +2205,7 @@ POST /call/Conversation
 {
   "result": [
     {
-      "seq": 206,
+      "seq": 205,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "clerk@north",
@@ -3371,7 +3374,7 @@ POST /call/UserAsks
 | `decided[].depot_push.back_by` | string, may be absent | who may file `back`, in words that stand before `can take it back`; absent where that is anyone |
 | `decided[].run.files` | array, may be absent | each text the ask carries beside `argv`, as `Bead` says it, on an open ask and a decided one alike; absent where it carries none, and on a device that is no operator's |
 | `open[].shows_code` | bool, may be absent | `true` on a code card, an open ask the yard asked that shows a sign-in code it holds in memory: read the code with [`LoginCode`](#for-the-operator-alone) and show it, large and selectable, under the question, or the refusal in its place. The code is in no field of the ask. Absent on any other ask, and on a row that is no longer open |
-| `open[].default` | array of number, may be absent | the option the asker named for the yard to take if nobody answers by `default_at` (`yardr bead ask --default`), every one on an ask that takes several, in card order, **while the yard will take it**: such an ask is no wait, since the yard answers it itself and the agent that asked goes on with what it takes, so draw it quietly, apart from the ones that wait for the person, and count it in no "N wait for you". A person may still answer it. Absent on an ask that names no default, and on one that names a default the yard no longer takes: the operator switched `ask_defaults` off and the yard dropped the default when its time came, or its bead closed. That ask is a plain wait, and is drawn and counted as one |
+| `open[].default` | array of number, may be absent | the option the asker named for the yard to take if nobody answers by `default_at` (`yardr bead ask --default`), every one on an ask that takes several, in card order, **while the yard will take it**: such an ask is no wait, since the yard answers it itself and the agent that asked goes on with what it takes, so draw it quietly, apart from the ones that wait for the person, and count it in no "N wait for you". A person may still answer it. Absent on an ask that names no default, and on one that names a default the yard no longer takes: the yard dropped it when the operator switched `ask_defaults` off or its bead closed, and told it as a `noted` event by `yard`. That ask is a plain wait, and is drawn and counted as one |
 | `open[].default_at` | time, may be absent | when the yard takes `default`; present with it. Where the daemon was not running at that time the yard takes the ask when it next runs, and until then the ask stays quiet |
 | `decided[].given` | array of string, may be absent | the names a secret ask was given values for, which reads "gave `<names>`"; absent on any other ask |
 | `decided[].ran` | object, may be absent | the command the yard ran when a run ask was approved, which reads "approved, ran: `<command>`"; or the carrying out of a depot-push card, which reads "approved, to be carried out", "approved, ran" or "approved, failed". Absent on any other ask and on an ask that was declined or put aside. A depot-push card and its `ran` are told only to a device of the current operator; other devices are told neither |
@@ -3394,7 +3397,7 @@ POST /call/UserAsks
 | `decided[].return_at` | time, may be absent | when a put-aside ask comes back, here or in the yard that asked it; absent otherwise |
 | `decided[].delivered` | array of number, may be absent | on an answered mapping ask (`identity`), the `seq`s of the hook events its pick released from the messages the card held, oldest first: `HookPayload` reads each whole. Absent on any other ask, and on a mapping ask whose card held nothing or ended with no pick of the person's (a sender mapped by hand, ignored, or a pick of nobody or you decide) |
 
-Read it again on every `noted` event: a question asked, answered, put aside, declined or taken back, and the asker's next note, all arrive as `noted`. A put-aside ask also comes back on its own after 24 hours, with no event: its decided entry carries `return_at`, so read again then. So does the ask the yard will take the default of, at its `default_at`: the yard answers it then, which arrives as `noted` by `yard`, or, where the operator has switched `ask_defaults` off, drops the default, which writes no event, and the ask is a plain wait from then on, with no `default` on its row. An answer to a question another yard asked that did not land arrives as `noted` by `yard`: the question is open again, or decided with how it ended there, and the person has mail from `yard` that says which.
+Read it again on every `noted` event: a question asked, answered, put aside, declined or taken back, and the asker's next note, all arrive as `noted`. A put-aside ask also comes back on its own after 24 hours, with no event: its decided entry carries `return_at`, so read again then. The ask the yard will take the default of needs no read at its `default_at`: the yard answers it then, which arrives as `noted` by `yard`. Where the yard drops the default instead, so that the ask is a plain wait from then on with no `default` on its row, that arrives as `noted` by `yard` too, with `ask` and no `note`: in the write that switches `ask_defaults` off, once for each bead whose asks lose their default, and in the write that closes a bead, beside its `closed`. An answer to a question another yard asked that did not land arrives as `noted` by `yard`: the question is open again, or decided with how it ended there, and the person has mail from `yard` that says which.
 
 ### `UserOpenAsks`
 
@@ -3909,10 +3912,10 @@ POST /call/UserOpenAsks
 | `open[].depot_push.back_by` | string, may be absent | who may file `back`, in words that stand before `can take it back`; absent where that is anyone |
 | `open[].run.files` | array, may be absent | each text the ask carries beside `argv`, as `Bead` says it, on an open ask and a decided one alike; absent where it carries none, and on a device that is no operator's |
 | `open[].shows_code` | bool, may be absent | `true` on a code card, an open ask the yard asked that shows a sign-in code it holds in memory: read the code with [`LoginCode`](#for-the-operator-alone) and show it, large and selectable, under the question, or the refusal in its place. The code is in no field of the ask. Absent on any other ask, and on a row that is no longer open |
-| `open[].default` | array of number, may be absent | the option the asker named for the yard to take if nobody answers by `default_at` (`yardr bead ask --default`), every one on an ask that takes several, in card order, **while the yard will take it**: such an ask is no wait, since the yard answers it itself and the agent that asked goes on with what it takes, so draw it quietly, apart from the ones that wait for the person, and count it in no "N wait for you". A person may still answer it. Absent on an ask that names no default, and on one that names a default the yard no longer takes: the operator switched `ask_defaults` off and the yard dropped the default when its time came, or its bead closed. That ask is a plain wait, and is drawn and counted as one |
+| `open[].default` | array of number, may be absent | the option the asker named for the yard to take if nobody answers by `default_at` (`yardr bead ask --default`), every one on an ask that takes several, in card order, **while the yard will take it**: such an ask is no wait, since the yard answers it itself and the agent that asked goes on with what it takes, so draw it quietly, apart from the ones that wait for the person, and count it in no "N wait for you". A person may still answer it. Absent on an ask that names no default, and on one that names a default the yard no longer takes: the yard dropped it when the operator switched `ask_defaults` off or its bead closed, and told it as a `noted` event by `yard`. That ask is a plain wait, and is drawn and counted as one |
 | `open[].default_at` | time, may be absent | when the yard takes `default`; present with it. Where the daemon was not running at that time the yard takes the ask when it next runs, and until then the ask stays quiet |
 
-Read it again on every `noted` event, as [`UserAsks`](#userasks): a question asked, answered, put aside, declined or taken back arrives as `noted`. A put-aside ask also comes back on its own after 24 hours with no event, open again: read again then, as for [`UserAsks`](#userasks). So is the ask the yard will take the default of, at its `default_at`.
+Read it again on every `noted` event, as [`UserAsks`](#userasks): a question asked, answered, put aside, declined or taken back arrives as `noted`. A put-aside ask also comes back on its own after 24 hours with no event, open again: read again then, as for [`UserAsks`](#userasks). The ask the yard will take the default of needs no read at its `default_at`, as there: its answer and its drop of the default arrive as `noted`.
 
 ### `Waiting`
 
@@ -3980,7 +3983,7 @@ A bead stands in one list only, with one exception, and these are the cases that
 
 A row may carry two fields more, which the example does not show. `flow_error` says why the bead's flow does not resolve: `actions` is then empty, as no move exists until the flow is fixed, and the bead is shown all the same, so that it is not lost. `template_error` says why entering the stage put no ask for its people, where that ask would stand; the bead still moves by hand, and `actions` are its moves.
 
-Read it again on every event that carries a bead, `noted` among them, and on the events without one that move its inputs: `group_set`, `group_renamed` and `group_removed`, `route_added`, `route_set` and `route_removed`, `flow_set`, `flow_removed`, `flow_pointer_set` and `flow_pointer_cleared`, `depot_updated` and `depot_removed`, and `setting_changed` whose `key` is `operator`. A put-aside ask also comes back on its own after 24 hours, with no event, and takes its bead from this list with it: read again then, as for [`UserAsks`](#userasks). So does an ask whose default the yard drops at its `default_at`, where the operator has switched `ask_defaults` off. The drop writes no event, and the ask is a plain wait from then on. The yard's answer by default arrives as `noted`.
+Read it again on every event that carries a bead, `noted` among them, and on the events without one that move its inputs: `group_set`, `group_renamed` and `group_removed`, `route_added`, `route_set` and `route_removed`, `flow_set`, `flow_removed`, `flow_pointer_set` and `flow_pointer_cleared`, `depot_updated` and `depot_removed`, and `setting_changed` whose `key` is `operator`. A put-aside ask also comes back on its own after 24 hours, with no event, and takes its bead from this list with it: read again then, as for [`UserAsks`](#userasks). So does an ask whose default the yard drops, which arrives as `noted` by `yard`, with `ask` and no `note`, so that no read at its `default_at` is needed. The yard's answer by default arrives as `noted` too.
 
 ### `BeadMoves`
 
@@ -7255,7 +7258,7 @@ POST /call/MailExchange
         ]
       },
       {
-        "seq": 253,
+        "seq": 252,
         "at": "2026-10-08T09:30:00Z",
         "from": "jo",
         "to": "yardmaster",
@@ -10393,7 +10396,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 339
+    "head": 338
   }
 }
 ```
@@ -10441,7 +10444,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 339
+    "head": 338
   }
 }
 ```
@@ -10484,7 +10487,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 339
+    "head": 338
   }
 }
 ```

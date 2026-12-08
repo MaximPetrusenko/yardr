@@ -416,20 +416,20 @@ func TestWaitingAnAskedBeadStandsAmongDecisionsAlone(t *testing.T) {
 	answer("pk-part", store.Answer{Ask: again, Option: 1}, "hal")
 	wantNone("pk-part", "with that answered too")
 
-	// The operator turns defaults off, and the pass drops them when their time
-	// comes, which makes the ask a plain wait. The drop writes no event, so the
-	// rows Waiting kept at the head it leaves, read here before the drop as a
-	// client holds them, must go with it. The pass drops a second row too, the
-	// one of the ask hal answered, which answers nothing.
+	// The operator turns defaults off, and that write drops the rows, which makes
+	// the ask a plain wait: the rows Waiting kept before it, read here as a
+	// client holds them, are not served after it. It drops a second row too, the
+	// one of the ask hal answered, which answers nothing, so the pass has none
+	// left to drop.
+	wantRow("pk-quiet", "with the setting on, before it is switched off")
 	if err := s.SetSetting(ctx, store.AskDefaultsSetting, "off", "ada"); err != nil {
 		t.Fatal(err)
 	}
-	wantRow("pk-quiet", "with the setting off before the time")
-	pass, err := own.FireTimers(ctx, by.Add(time.Minute))
-	if err != nil || pass.Dropped != 2 {
-		t.Fatalf("FireTimers with the setting off = %+v, %v, want the two rows dropped", pass, err)
-	}
 	wantNone("pk-quiet", "after the default was dropped")
+	pass, err := own.FireTimers(ctx, by.Add(time.Minute))
+	if err != nil || pass.Dropped != 0 {
+		t.Fatalf("FireTimers with the setting off = %+v, %v, want no row left to drop", pass, err)
+	}
 	if !inQueue("ada", "pk-quiet") {
 		t.Error("ada, who was asked nothing, lost the bead whose default was dropped from her queue")
 	}

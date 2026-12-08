@@ -55,6 +55,11 @@ var YardrWhereKeys = []string{"bead", "depot", "type", "label", "stage", "from",
 // names them (bead= or type=); a mention in one still reaches whoever it
 // names.
 func (w *wtx) deliver(e *Event) error {
+	// A noted event with no note says only that the queue of asks changed
+	// (dropAskDefaults): nothing was noted, so it is told to nobody.
+	if _, note := e.Data["note"]; e.Kind == "noted" && !note {
+		return nil
+	}
 	row := new(beadRow)
 	if ok, err := get(w.Tx, bBeads, *e.Bead, row); err != nil || !ok {
 		return err

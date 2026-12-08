@@ -170,7 +170,7 @@ func TestCardsReadsAsksMovesAndPreviews(t *testing.T) {
 }
 
 // An ask that names a default is a card like any ask, with the default and its
-// time while the yard will take it (and without them once the pass dropped
+// time while the yard will take it (and without them once the yard dropped
 // them), and once the yard took it a card of the decided with the answer's mark
 // and time, whose pick is Change: offered while the bead is open, where a pick
 // drawn at the turn of the open card is stale, and not offered once it is
@@ -190,16 +190,21 @@ func TestCardOfAnAskWithADefault(t *testing.T) {
 	must(y.st.SetSetting(ctx, store.AskDefaultsSetting, "on", "jo"))
 	soon := time.Now().Add(2 * time.Hour).UTC().Truncate(time.Second)
 	later := soon.Add(3 * time.Hour)
-	ask := func(question string, by time.Time) string {
+	// The bead whose ask is still waiting when the operator switches the setting
+	// off, apart from the one that closes, which drops its asks' defaults too.
+	other, err := y.st.CreateBead(ctx, store.NewBead{Title: "Another piece of work"}, "yardmaster")
+	must(err)
+	ask := func(bead, question string, by time.Time) string {
 		t.Helper()
-		seq, err := y.st.AddAsk(ctx, y.bead, store.Ask{Question: question, To: "jo", Context: []string{"the flag."},
+		seq, err := y.st.AddAsk(ctx, bead, store.Ask{Question: question, To: "jo", Context: []string{"the flag."},
 			Options:    []store.AskOption{{Label: "keep", Consequence: "as the others"}, {Label: "retain", Consequence: "as the docs"}},
 			AskDefault: store.AskDefault{Default: []int{2}, By: &by}}, "yardmaster")
 		must(err)
-		return fmt.Sprintf("ask:%s:%d", y.bead, seq)
+		return fmt.Sprintf("ask:%s:%d", bead, seq)
 	}
-	changed, closed, waits := ask("Name the flag?", soon), ask("Name the release?", soon), ask("Name the tool?", later)
-	left := ask("Name the cable?", later.Add(time.Hour))
+	changed, closed := ask(y.bead, "Name the flag?", soon), ask(y.bead, "Name the release?", soon)
+	left := ask(y.bead, "Name the cable?", later.Add(time.Hour))
+	waits := ask(other.ID, "Name the tool?", later)
 	card := func(id string) *cards.Card {
 		t.Helper()
 		c, err := getCard(y.c, id, "jo")
@@ -262,16 +267,6 @@ func TestCardOfAnAskWithADefault(t *testing.T) {
 		t.Errorf("the card after the change = %+v with %+v, labelled %q", c, c.Decision, pickLabel(c))
 	}
 
-	// The operator switches the setting off, and the pass drops the default of
-	// the ask still waiting when its time comes: the card is a plain one.
-	must(y.st.SetSetting(ctx, store.AskDefaultsSetting, "off", "jo"))
-	if pass, err := y.st.FireTimers(ctx, later.Add(time.Minute)); err != nil || pass.Dropped != 1 {
-		t.Fatalf("FireTimers with the setting off = %+v, %v, want the default dropped", pass, err)
-	}
-	if c = card(waits); c.State != "open" || c.Default != nil || c.DefaultAt != nil || pickLabel(c) != "Pick" {
-		t.Errorf("the card whose default was dropped = %+v", c)
-	}
-
 	// Closed, the bead keeps the default: the card offers no pick, and a pick sent
 	// anyway is refused as not offered, with the ask as it was.
 	taken := card(closed)
@@ -303,6 +298,16 @@ func TestCardOfAnAskWithADefault(t *testing.T) {
 	}
 	if c = card(left); c.State != "answered" || c.Decision == nil || c.Decision.ByDefault || c.Decision.Option != 1 {
 		t.Errorf("the card after that pick = %+v with %+v", c, c.Decision)
+	}
+
+	// The operator switches the setting off, which drops the default of the ask
+	// still waiting on the bead that is open: the card is a plain one.
+	if c = card(waits); !slices.Equal(c.Default, []int{2}) || c.DefaultAt == nil || c.State != "open" {
+		t.Fatalf("the card of the ask the yard will take, before the switch = %+v", c)
+	}
+	must(y.st.SetSetting(ctx, store.AskDefaultsSetting, "off", "jo"))
+	if c = card(waits); c.State != "open" || c.Default != nil || c.DefaultAt != nil || pickLabel(c) != "Pick" {
+		t.Errorf("the card whose default was dropped = %+v", c)
 	}
 }
 

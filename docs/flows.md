@@ -1026,7 +1026,8 @@ told as it is of any answer, in the words `<bead> ask <n> "<question>" was taken
 and the ask reads `taken by default at 15:04: 2 (label)`, never as a pick of the yard's. The person
 may change the pick after, as any pick is changed, while the bead is open; once it is closed the
 default the yard took stands and a pick is refused. The yard takes a default only while its bead is
-open, so closing the bead drops the defaults of its asks: an ask the yard had not taken is a plain
+open, so closing the bead drops the defaults of its asks, and tells the clients with a `noted` event by
+`yard` beside the `closed` one: an ask the yard had not taken is a plain
 ask from then on, and takes a pick as any ask of a closed bead does. An answer drawn from a card
 that was read before the yard took the default (the web's revision, or a card's turn) is refused as
 stale, and the person reads the card again and sees it taken: exactly one of the two writes is
@@ -1042,9 +1043,10 @@ be weighty, so the operator decides whether it takes defaults at all. `ask_defau
 yard ships, and with it off both flags are refused, saying so. `yardr settings set ask_defaults on`
 accepts that an agent's ask may be answered by the yard itself, with nobody told of it. Both
 `ask_defaults` and `ask_default_min` are the operator's alone: an agent cannot propose them as a run
-ask. Turning `ask_defaults` off stops the yard taking defaults: an ask whose time comes while it is
-off is not answered, its default is dropped, and it stays open for the person, a plain wait from then
-on.
+ask. Turning `ask_defaults` off stops the yard taking defaults: the defaults it was to take are
+dropped in that write, and each of those asks stays open for the person, a plain wait from then on.
+The clients read the queue again on the `noted` event by `yard` that tells it, as for a close
+([api.md](api.md#a-note-on-a-bead-noted)).
 
 An ask with a default is told to nobody: it stands in the person's queue and is pushed to no source,
 no phone and no MCP client, and no copy goes to a linked yard by reach. The person finds it where

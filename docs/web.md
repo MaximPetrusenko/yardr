@@ -1337,8 +1337,8 @@ the web draws it quieter.
   and none where the ask recommends none: the person answers, the yard does not. The bead's meta
   line does not say it waits for the person for an ask the yard will take the default of. That is
   the store's word, not the page's: the ask's `default` is there while the yard will take it, and
-  is gone once the operator has switched `ask_defaults` off and the yard has dropped the default
-  when its time came, or once its bead has closed, so the card is then a plain one, with no line
+  is gone once the operator has switched `ask_defaults` off, which drops the default, or once its
+  bead has closed, so the card is then a plain one, with no line
   and no mark, and the bead says it waits.
 - **A card taken by default** is the card the page keeps for it: the head says `asked you`, and
   where the answer's row stood the card says `Taken by default at 15:04: 2 · After Friday`, the time
@@ -1479,7 +1479,7 @@ every reason (`why`) that holds for it:
 - An ask the yard will take the default of ([A default](#a-default)) is no wait: the yard takes
   it if nobody does, and the agent that asked goes on with what it takes. The store says which
   asks those are, by the `default` of the queue's row (`UserAsks`): an ask whose default the yard
-  dropped, with `ask_defaults` off when its time came, is a plain wait again, in the rows below
+  dropped, when `ask_defaults` went off, is a plain wait again, in the rows below
   with the others. A default ask is in no row of
   `waits`, so it is no part of the count, the badge, the overview's card or the rust dot of a
   depot, and a bead with no other reason is in neither `waits` nor `parked`. It is in

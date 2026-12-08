@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -264,15 +265,28 @@ func (w *wtx) answerGate(ctx context.Context, row *beadRow, notes []Note, ans An
 	}
 }
 
-// dropAskDefaults drops the index rows of the asks of the bead uuid, in the
-// write that closes it: the yard takes a default only while its bead is open
-// (openDefault), so a row left would say the yard will take an ask that it never
-// will (resolveAsksIn). The asks stay as they are, plain from then on.
+// dropAskDefaults drops the index rows of the asks of the bead uuid, or of every
+// bead's where uuid is "": in the write that closes the bead, since the yard
+// takes a default only while its bead is open (openDefault), and in the write
+// that switches ask_defaults off, since it takes none then. A row left would say
+// the yard will take an ask that it never will (resolveAsksIn). The asks stay as
+// they are, plain from then on.
+//
+// A client learns of it from a noted event for each bead it dropped rows of,
+// written here by the yard: the clients read the queue again on a noted event
+// and on nothing else of these writes (closed, setting_changed), and the ask is
+// a different wait from then on. It names the lowest ask whose row went and no
+// note, since nothing was noted, and is told to no subscription (deliver). A row
+// of a bead that is gone (RemoveBead leaves it) has no card to tell of.
 func (w *wtx) dropAskDefaults(uuid string) error {
+	first := map[string]uint64{} // by bead: the lowest ask whose row went
 	var drop []string
 	err := each(w.Tx, bAskDefaults, "", func(k []byte, r *askDefaultRow) error {
-		if r.Bead == uuid {
+		if uuid == "" || r.Bead == uuid {
 			drop = append(drop, string(k))
+			if f, ok := first[r.Bead]; !ok || r.Ask < f {
+				first[r.Bead] = r.Ask
+			}
 		}
 		return nil
 	})
@@ -284,6 +298,11 @@ func (w *wtx) dropAskDefaults(uuid string) error {
 	if err == nil && len(drop) > 0 && w.store != nil {
 		w.store.asksCache.clear()
 		w.store.waitsCache.clear()
+	}
+	for _, bead := range slices.Sorted(maps.Keys(first)) {
+		if err == nil && w.Bucket(bBeads).Get([]byte(bead)) != nil {
+			err = w.event(bead, "noted", "yard", map[string]any{"ask": first[bead]})
+		}
 	}
 	return err
 }
@@ -323,10 +342,10 @@ func (s *Store) resolveAsks(ctx context.Context, ref string, at time.Time) (note
 // resolveAsksIn is ResolveAsks of the notes of the bead uuid, the asks as the
 // store's reads draw them. An ask that is waiting on its default is no wait
 // while the yard will take it, and the yard will take it while its row in the
-// index stands: the row is dropped when the pass meets it with ask_defaults off
-// (takeDefaults), which leaves the ask a plain wait again, and when its bead
-// closes (dropAskDefaults), and is left where the daemon was down past the time,
-// so the ask stays quiet until the yard takes it.
+// index stands: the row is dropped when ask_defaults goes off and when its bead
+// closes (dropAskDefaults), which leaves the ask a plain wait again, and is left
+// where the daemon was down past the time, so the ask stays quiet until the yard
+// takes it.
 // An ask whose row is gone is drawn as a plain ask: it names no default, so
 // that `default` and `default_at`, the "no answer by" line and whether it
 // waits all follow this one check. The row is read in tx, the transaction that
@@ -415,8 +434,9 @@ func askDefaultsDue(tx *bolt.Tx, at time.Time) (due []askDefaultDue, next *time.
 // yard takes no default while ask_defaults is off, and one that comes due then
 // is dropped, its ask left open: switching it off is the operator's word that
 // nothing is decided for a person, and switching it on again resurrects none.
-// A row that fails stays for the next pass and holds up no other: the first
-// failure is answered after the rest are done.
+// The switch drops every row itself (dropAskDefaults), so this is for a row that
+// stands from before it did. A row that fails stays for the next pass and holds
+// up no other: the first failure is answered after the rest are done.
 func (s *Store) takeDefaults(ctx context.Context, at time.Time) (taken, dropped int, next *time.Time, err error) {
 	var (
 		on  bool

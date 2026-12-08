@@ -441,8 +441,8 @@ func TestAsksFor(t *testing.T) {
 	}
 
 	// An ask that names a default says when the yard takes it, and what, while
-	// the yard will; once the operator has switched the setting off and the pass
-	// has dropped the default, it is the plain ask it is and says nothing of it.
+	// the yard will; once the operator has switched the setting off, which drops
+	// the default, it is the plain ask it is and says nothing of it.
 	must(t, st.SetSetting(ctx, store.OperatorSetting, me, "jo"))
 	must(t, st.SetSetting(ctx, store.AskDefaultsSetting, "on", me))
 	by := time.Now().Add(2 * time.Hour).UTC().Truncate(time.Second)
@@ -468,9 +468,6 @@ func TestAsksFor(t *testing.T) {
 		t.Errorf("an ask the yard will take the default of is drawn as:\n%s", text)
 	}
 	must(t, st.SetSetting(ctx, store.AskDefaultsSetting, "off", me))
-	if pass, err := st.FireTimers(ctx, by.Add(time.Minute)); err != nil || pass.Dropped != 1 {
-		t.Fatalf("FireTimers with the setting off = %+v, %v, want the default dropped", pass, err)
-	}
 	if text := named(); strings.Contains(text, "no answer by") {
 		t.Errorf("an ask whose default was dropped is drawn as:\n%s", text)
 	}

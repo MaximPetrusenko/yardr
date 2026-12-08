@@ -886,6 +886,13 @@ func (w *wtx) setSetting(ctx context.Context, key, value string, known bool, act
 			return err
 		}
 	}
+	// The yard takes no default from now on: the rows left are dropped, and
+	// each ask they stood for is told as a plain wait (dropAskDefaults).
+	if key == AskDefaultsSetting && value != "on" {
+		if err := w.dropAskDefaults(""); err != nil {
+			return err
+		}
+	}
 	data := map[string]any{"key": key, "value": value}
 	if by != nil {
 		data["approved"] = by

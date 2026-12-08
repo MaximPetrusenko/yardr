@@ -179,7 +179,7 @@ func showsCode(prefix string) field {
 // rule of its own to draw it apart from the waits.
 func openDefault(prefix string) []field {
 	return []field{
-		{prefix + "default", "array of number?", "the option the asker named for the yard to take if nobody answers by `default_at` (`yardr bead ask --default`), every one on an ask that takes several, in card order, **while the yard will take it**: such an ask is no wait, since the yard answers it itself and the agent that asked goes on with what it takes, so draw it quietly, apart from the ones that wait for the person, and count it in no \"N wait for you\". A person may still answer it. Absent on an ask that names no default, and on one that names a default the yard no longer takes: the operator switched `ask_defaults` off and the yard dropped the default when its time came, or its bead closed. That ask is a plain wait, and is drawn and counted as one"},
+		{prefix + "default", "array of number?", "the option the asker named for the yard to take if nobody answers by `default_at` (`yardr bead ask --default`), every one on an ask that takes several, in card order, **while the yard will take it**: such an ask is no wait, since the yard answers it itself and the agent that asked goes on with what it takes, so draw it quietly, apart from the ones that wait for the person, and count it in no \"N wait for you\". A person may still answer it. Absent on an ask that names no default, and on one that names a default the yard no longer takes: the yard dropped it when the operator switched `ask_defaults` off or its bead closed, and told it as a `noted` event by `yard`. That ask is a plain wait, and is drawn and counted as one"},
 		{prefix + "default_at", "time?", "when the yard takes `default`; present with it. Where the daemon was not running at that time the yard takes the ask when it next runs, and until then the ask stays quiet"},
 	}
 }
@@ -570,7 +570,7 @@ var apiCalls = []apiCall{
 			field{"decided[].return_at", "time?", "when a put-aside ask comes back, here or in the yard that asked it; absent otherwise"},
 			field{"decided[].delivered", "array of number?", "on an answered mapping ask (`identity`), the `seq`s of the hook events its pick released from the messages the card held, oldest first: `HookPayload` reads each whole. Absent on any other ask, and on a mapping ask whose card held nothing or ended with no pick of the person's (a sender mapped by hand, ignored, or a pick of nobody or you decide)"},
 		),
-		after: "Read it again on every `noted` event: a question asked, answered, put aside, declined or taken back, and the asker's next note, all arrive as `noted`. A put-aside ask also comes back on its own after 24 hours, with no event: its decided entry carries `return_at`, so read again then. So does the ask the yard will take the default of, at its `default_at`: the yard answers it then, which arrives as `noted` by `yard`, or, where the operator has switched `ask_defaults` off, drops the default, which writes no event, and the ask is a plain wait from then on, with no `default` on its row. An answer to a question another yard asked that did not land arrives as `noted` by `yard`: the question is open again, or decided with how it ended there, and the person has mail from `yard` that says which.",
+		after: "Read it again on every `noted` event: a question asked, answered, put aside, declined or taken back, and the asker's next note, all arrive as `noted`. A put-aside ask also comes back on its own after 24 hours, with no event: its decided entry carries `return_at`, so read again then. The ask the yard will take the default of needs no read at its `default_at`: the yard answers it then, which arrives as `noted` by `yard`. Where the yard drops the default instead, so that the ask is a plain wait from then on with no `default` on its row, that arrives as `noted` by `yard` too, with `ask` and no `note`: in the write that switches `ask_defaults` off, once for each bead whose asks lose their default, and in the write that closes a bead, beside its `closed`. An answer to a question another yard asked that did not land arrives as `noted` by `yard`: the question is open again, or decided with how it ended there, and the person has mail from `yard` that says which.",
 	},
 	{
 		method:   "UserOpenAsks",
@@ -578,7 +578,7 @@ var apiCalls = []apiCall{
 		args:     []field{{"name", "string", "the user"}, {"actor", "string", "who reads: the user's name, or an operator's; left out, the user"}, {"viewer", "string", "who reads the queue; a device's viewer is its user; left out, the yard itself"}},
 		requests: []string{`{"name":"jo","actor":"jo","viewer":"jo"}`},
 		fields:   append(append(append(queueCard("open[]."), runFiles("open[].")...), showsCode("open[].")), openDefault("open[].")...),
-		after:    "Read it again on every `noted` event, as [`UserAsks`](#userasks): a question asked, answered, put aside, declined or taken back arrives as `noted`. A put-aside ask also comes back on its own after 24 hours with no event, open again: read again then, as for [`UserAsks`](#userasks). So is the ask the yard will take the default of, at its `default_at`.",
+		after:    "Read it again on every `noted` event, as [`UserAsks`](#userasks): a question asked, answered, put aside, declined or taken back arrives as `noted`. A put-aside ask also comes back on its own after 24 hours with no event, open again: read again then, as for [`UserAsks`](#userasks). The ask the yard will take the default of needs no read at its `default_at`, as there: its answer and its drop of the default arrive as `noted`.",
 	},
 	{
 		method:   "Waiting",
@@ -588,7 +588,7 @@ var apiCalls = []apiCall{
 		fields:   waitingRow("[]."),
 		after: "A bead stands in one list only, with one exception, and these are the cases that leave it out. While an open ask to the person that waits stands on it, it is among their decisions ([`UserAsks`](#userasks)) and not here. The exception is an ask the yard will take the default of. It is no wait, and `default` on its row in `UserAsks` says which. Its bead stays here with its moves, and the ask stands beside it among the decisions, drawn quietly, until the yard takes the default or drops it. In a group of several members, once the person has answered, put aside or declined an ask to them on it, it is another member's move now. An open ask to them that the yard will take the default of keeps it theirs to answer meanwhile. An ask its asker took back is no answer of the person, and does not take the bead from their list. A held bead, and one in a stage its flow lacks, are faults to mend and not moves to make, and are never here, whatever stage they stand in: a bead that is both parked and held stands here when the hold is lifted and not before, though `yardr review` lists it with its hold marked.\n\n" +
 			"A row may carry two fields more, which the example does not show. `flow_error` says why the bead's flow does not resolve: `actions` is then empty, as no move exists until the flow is fixed, and the bead is shown all the same, so that it is not lost. `template_error` says why entering the stage put no ask for its people, where that ask would stand; the bead still moves by hand, and `actions` are its moves.\n\n" +
-			"Read it again on every event that carries a bead, `noted` among them, and on the events without one that move its inputs: `group_set`, `group_renamed` and `group_removed`, `route_added`, `route_set` and `route_removed`, `flow_set`, `flow_removed`, `flow_pointer_set` and `flow_pointer_cleared`, `depot_updated` and `depot_removed`, and `setting_changed` whose `key` is `operator`. A put-aside ask also comes back on its own after 24 hours, with no event, and takes its bead from this list with it: read again then, as for [`UserAsks`](#userasks). So does an ask whose default the yard drops at its `default_at`, where the operator has switched `ask_defaults` off. The drop writes no event, and the ask is a plain wait from then on. The yard's answer by default arrives as `noted`.",
+			"Read it again on every event that carries a bead, `noted` among them, and on the events without one that move its inputs: `group_set`, `group_renamed` and `group_removed`, `route_added`, `route_set` and `route_removed`, `flow_set`, `flow_removed`, `flow_pointer_set` and `flow_pointer_cleared`, `depot_updated` and `depot_removed`, and `setting_changed` whose `key` is `operator`. A put-aside ask also comes back on its own after 24 hours, with no event, and takes its bead from this list with it: read again then, as for [`UserAsks`](#userasks). So does an ask whose default the yard drops, which arrives as `noted` by `yard`, with `ask` and no `note`, so that no read at its `default_at` is needed. The yard's answer by default arrives as `noted` too.",
 	},
 	{
 		method: "BeadMoves",
@@ -2167,16 +2167,16 @@ var apiEvents = []apiEvent{
 	},
 	{
 		title: "A note on a bead: `noted`",
-		says:  "A note was added to the bead: a plain note, a question (an ask), or an answer (a pick, words, a secret given, a command approved, a depot-push card carried, put aside, declined), or its asker taking a question back. A question another yard asked arrives as `noted` too, on `bead@peer`. A depot-push approval sentence is held from nonoperator devices. The event says no more than that the bead has a new note: read `UserAsks` again on it, and `Bead` again when `bead` is one shown.",
+		says:  "A note was added to the bead: a plain note, a question (an ask), or an answer (a pick, words, a secret given, a command approved, a depot-push card carried, put aside, declined), or its asker taking a question back. A question another yard asked arrives as `noted` too, on `bead@peer`. So does the yard's drop of an ask's default, by `yard` with `data.ask` and no `data.note`: nothing was noted, and the ask is a plain wait from then on. A depot-push approval sentence is held from nonoperator devices. The event says no more than that the bead has a new note, or an ask of it changed: read `UserAsks` again on it, and `Bead` again when `bead` is one shown.",
 		is:    kindOf("noted"),
 		fields: []field{
 			{"seq", "number", "the event's seq"},
 			{"kind", "string", "`noted`"},
-			{"bead", "string", "the bead the note is on: a handle, or `bead@peer` for a question another yard asked"},
-			{"actor", "string", "who wrote it: a name, `name@peer` for a question another yard asked, or `yard` when an answer to one did not land"},
+			{"bead", "string", "the bead the note is on, or the ask whose default the yard dropped: a handle, or `bead@peer` for a question another yard asked"},
+			{"actor", "string", "who wrote it: a name, `name@peer` for a question another yard asked, or `yard` when an answer to one did not land or when it dropped an ask's default"},
 			{"at", "time", "when"},
-			{"data.note", "number?", "the note's seq; absent on a question another yard asked"},
-			{"data.ask", "number?", "the ask's seq on its bead, for a question another yard asked; absent otherwise"},
+			{"data.note", "number?", "the note's seq; absent on a question another yard asked and on the yard's drop of an ask's default"},
+			{"data.ask", "number?", "the ask's seq on its bead, for a question another yard asked, and for the yard's drop of an ask's default the lowest ask of the bead whose default it dropped; absent otherwise"},
 			{"data.witness", "string?", "how a weighty approval was witnessed: `fresh sign-in` in the hosted web, `terminal` on the socket; absent otherwise, and on an approval through a device, which names the device in `data.via` instead"},
 		},
 	},
@@ -3037,9 +3037,9 @@ calls:
 			{Label: "Light", Consequence: "it matches the docs", File: &store.BlobRef{Hash: draft.Hash, Name: "light.txt"}}}})
 	answer(links.ID, store.Answer{Ask: looks, Option: 1})
 	// An ask the yard took the default of, so that the queue, the decided row
-	// and the bead have the fields that tell it: the setting on while it is
-	// asked and taken, off again after, so that the doc's settings are as they
-	// were. Last again, for the seqs above.
+	// and the bead have the fields that tell it. The setting stays on: switching
+	// it off drops the default of the ask the yard has not taken, which the
+	// queue's open row then does not show. Last again, for the seqs above.
 	must(st.SetSetting(ctx, store.AskDefaultsSetting, "on", "jo"))
 	by := time.Now().Add(2 * time.Hour)
 	ask(links.ID, store.Ask{Question: "Which name does the new flag take?", To: "jo",
@@ -3056,7 +3056,6 @@ calls:
 	if pass, err := st.FireTimers(ctx, by.Add(time.Minute)); err != nil || pass.Fired != 1 {
 		t.Fatalf("FireTimers took no default, or the later one: %+v, %v", pass, err)
 	}
-	must(st.SetSetting(ctx, store.AskDefaultsSetting, "", "jo"))
 	return st, d.Token
 }
 

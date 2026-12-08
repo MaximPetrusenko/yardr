@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -84,6 +85,60 @@ func answeredByTheYard(r ResolvedAsk) bool {
 		}
 	}
 	return false
+}
+
+// headNow is the sequence of the newest event, for loggedAfter.
+func (y *askYard) headNow(t *testing.T) uint64 {
+	t.Helper()
+	head, err := y.Head(y.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return head
+}
+
+// loggedAfter reads the events logged after head and says what a client is told
+// of the yard dropping a default: how many events of each kind, and for each
+// noted event that carries no note the ask it names, by bead. It fails the test
+// for one that is not the yard's or names no ask.
+func (y *askYard) loggedAfter(t *testing.T, head uint64) (kinds map[string]int, asks map[string]string) {
+	t.Helper()
+	evs, err := y.EventsSince(y.ctx, head, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds, asks = map[string]int{}, map[string]string{}
+	for _, e := range evs {
+		kinds[e.Kind]++
+		if _, note := e.Data["note"]; e.Kind != "noted" || note {
+			continue
+		}
+		if _, ask := e.Data["ask"]; e.Actor != "yard" || !ask || e.Bead == nil {
+			t.Errorf("a noted event with no note is %+v, want the yard's, naming an ask", e)
+			continue
+		}
+		asks[*e.Bead] = fmt.Sprint(e.Data["ask"])
+	}
+	return kinds, asks
+}
+
+// restoreRows puts rows back in the index, as a yard that did not drop them when
+// ask_defaults went off left them.
+func (y *askYard) restoreRows(t *testing.T, rows ...askDefaultRow) {
+	t.Helper()
+	if err := y.write(func(w *wtx) error {
+		for _, r := range rows {
+			if err := put(w.Tx, bAskDefaults, askDefaultKey(r.By, r.Bead, r.Ask), r); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// A raw write moves no head, so what was kept at it is not served after it.
+	y.asksCache.clear()
+	y.waitsCache.clear()
 }
 
 // The flags of an ask's default are refused each with its reason, and a refused
@@ -466,7 +521,10 @@ func TestAskDefaultTakenAtItsTime(t *testing.T) {
 
 // A bead that closes by a move into a terminal stage drops the rows of its asks
 // as one closed by hand does: that is how a bead lands, and the move does not go
-// through closeBead.
+// through closeBead. Either write tells the clients, which read the queue again
+// on a noted event and on no other: one by the yard beside the closed one, naming
+// the lowest ask whose row went and no note. A close that drops nothing tells
+// nothing of the kind.
 func TestAskDefaultDroppedWhenAMoveClosesTheBead(t *testing.T) {
 	// Sequential: the package's fake clock.
 	y := defaultYard(t)
@@ -490,21 +548,19 @@ func TestAskDefaultDroppedWhenAMoveClosesTheBead(t *testing.T) {
 		t.Fatalf("the index before the move: %+v", rows)
 	}
 	legacy := rows[0]
+	head := y.headNow(t)
 	if got, err := y.Advance(y.ctx, b.ID, "done", Expect{}, "yardmaster"); err != nil || got.Status != "closed" {
 		t.Fatalf("the move into the terminal stage = %+v, %v, want the bead closed", got, err)
 	}
 	if rows := y.defaultRows(t); len(rows) != 0 {
 		t.Errorf("the move that closed the bead left the index holding %+v", rows)
 	}
-	// A row left by an older close can be dropped by a repeated close that
-	// writes no event, so clear the cached queue when that happens too.
-	if err := y.write(func(w *wtx) error {
-		return put(w.Tx, bAskDefaults, askDefaultKey(legacy.By, legacy.Bead, legacy.Ask), legacy)
-	}); err != nil {
-		t.Fatal(err)
+	if kinds, asks := y.loggedAfter(t, head); kinds["closed"] != 1 || kinds["noted"] != 1 || asks[b.ID] != fmt.Sprint(legacy.Ask) {
+		t.Errorf("the move logged %v and told the drop of %v, want closed and one noted naming ask %d", kinds, asks, legacy.Ask)
 	}
-	y.asksCache.clear()
-	y.waitsCache.clear()
+	// A row left by an older close can be dropped by a repeated close that
+	// writes no closed event, which tells the clients all the same.
+	y.restoreRows(t, legacy)
 	before, err := y.UserAsks(y.ctx, "mckean", "mckean")
 	if err != nil {
 		t.Fatal(err)
@@ -512,8 +568,12 @@ func TestAskDefaultDroppedWhenAMoveClosesTheBead(t *testing.T) {
 	if i := slices.IndexFunc(before.Open, func(a OpenAsk) bool { return a.Ask == legacy.Ask }); i < 0 || len(before.Open[i].Default) != 1 {
 		t.Fatalf("the queue with the older row is %+v, want its default", before.Open)
 	}
+	head = y.headNow(t)
 	if _, err := y.CloseBead(y.ctx, b.ID, "done", Expect{}, "yardmaster"); err != nil {
 		t.Fatal(err)
+	}
+	if kinds, asks := y.loggedAfter(t, head); kinds["noted"] != 1 || asks[b.ID] != fmt.Sprint(legacy.Ask) {
+		t.Errorf("the repeated close logged %v and told the drop of %v, want one noted naming ask %d", kinds, asks, legacy.Ask)
 	}
 	after, err := y.UserAsks(y.ctx, "mckean", "mckean")
 	if err != nil {
@@ -522,6 +582,134 @@ func TestAskDefaultDroppedWhenAMoveClosesTheBead(t *testing.T) {
 	if i := slices.IndexFunc(after.Open, func(a OpenAsk) bool { return a.Ask == legacy.Ask }); i < 0 || len(after.Open[i].Default) != 0 || after.Open[i].DefaultAt != nil {
 		t.Errorf("the queue after re-closing is %+v, want the ask as plain", after.Open)
 	}
+
+	// A close by hand is the same write. A bead with two such asks is told by one
+	// noted event naming the first asked, which is not the first due. A bead with
+	// no default tells nothing.
+	hand := y.makeBead(t, NewBead{Title: "ends by hand"})
+	first := y.askOn(t, hand, y.withDefault(3*time.Hour), "yardmaster")
+	y.askOn(t, hand, y.withDefault(2*time.Hour), "yardmaster")
+	bare := y.makeBead(t, NewBead{Title: "has no default"})
+	for _, c := range []struct {
+		bead string
+		want map[string]string
+	}{{hand, map[string]string{hand: fmt.Sprint(first)}}, {bare, map[string]string{}}} {
+		head = y.headNow(t)
+		if _, err := y.CloseBead(y.ctx, c.bead, "done", Expect{}, "yardmaster"); err != nil {
+			t.Fatal(err)
+		}
+		if kinds, asks := y.loggedAfter(t, head); kinds["closed"] != 1 || kinds["noted"] != len(c.want) || !maps.Equal(asks, c.want) {
+			t.Errorf("closing %s logged %v and told the drop of %v, want one closed and the drop of %v", c.bead, kinds, asks, c.want)
+		}
+	}
+	if rows := y.defaultRows(t); len(rows) != 0 {
+		t.Errorf("the closes left the index holding %+v", rows)
+	}
+}
+
+// The yard's drop of a default makes no note for any session. A session's own
+// done is refused while a note names it and is unread, and the daemon tells a
+// live session of the notes that name it, so an event that left one would hold
+// the work back or send its agent to read what is not there. The drop leaves
+// none, whether the switch tells the bead a session works or another's, and when
+// the bead closes by its own session's done the noted event is logged as the
+// session ends, with nothing left that names it.
+func TestAskDefaultDropMakesNoNoteForASession(t *testing.T) {
+	// Sequential: the package's fake clock.
+	y := defaultYard(t)
+	flow, err := ParseFlow("new -> done\ndone terminal\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	flow.Name = "ending"
+	if _, err := y.PutFlow(y.ctx, *flow, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.PutGroup(y.ctx, Group{Name: "builders", Runner: "herdr", Limit: 4}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	// worked is a bead on the flow that a session of builders works, with an ask
+	// whose default the yard will take where withDefault says so.
+	worked := func(withDefault bool) (*Bead, *Session) {
+		t.Helper()
+		b, err := y.CreateBead(y.ctx, NewBead{Title: "worked", Stage: "new", Metadata: map[string]any{"flow": "ending"}}, "yardmaster")
+		if err != nil {
+			t.Fatal(err)
+		}
+		sess, err := y.Claim(y.ctx, b.ID, "builders", "new", "yard")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if withDefault {
+			y.askOn(t, b.ID, y.withDefault(2*time.Hour), "yardmaster")
+		}
+		return b, sess
+	}
+	// named says whether a note of the bead names a session, which is how the
+	// gate and the daemon's telling find one.
+	named := func(b *Bead) bool {
+		t.Helper()
+		notes, err := y.Notes(y.ctx, b.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(notes, func(n Note) bool { return n.Notify != "" })
+	}
+	// done is a session's done of a bead.
+	done := func(b *Bead, s *Session) *Bead {
+		t.Helper()
+		got, err := y.Done(y.ctx, b.ID, "", "", Expect{Session: s.ID}, "builder")
+		if err != nil || got.Status != "closed" {
+			t.Fatalf("done of %s by session %s = %+v, %v, want the bead closed", b.ID, s.ID, got, err)
+		}
+		return got
+	}
+
+	// The switch tells the bead that has a default with no note row: its session
+	// can finish another open bead and then its own.
+	mine, mineSess := worked(true)
+	other, err := y.CreateBead(y.ctx, NewBead{
+		Title: "another open bead", Stage: "new", Metadata: map[string]any{"flow": "ending"},
+	}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := y.headNow(t)
+	if err := y.SetSetting(y.ctx, AskDefaultsSetting, "off", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if _, asks := y.loggedAfter(t, head); asks[mine.ID] == "" || len(asks) != 1 {
+		t.Fatalf("the switch told the drop of %v, want the bead %s alone", asks, mine.ID)
+	}
+	for _, b := range []*Bead{mine, other} {
+		if named(b) {
+			t.Errorf("a note of %s names a session after the drop", b.ID)
+		}
+	}
+	done(other, mineSess)
+	done(mine, mineSess)
+
+	// The close drops the default as the session's own done closes its bead, and a
+	// session on another bead is let finish after it.
+	if err := y.SetSetting(y.ctx, AskDefaultsSetting, "on", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	closing, closingSess := worked(true)
+	bystander, bystanderSess := worked(false)
+	head = y.headNow(t)
+	done(closing, closingSess)
+	if kinds, asks := y.loggedAfter(t, head); kinds["closed"] != 1 || kinds["noted"] != 1 || asks[closing.ID] == "" {
+		t.Errorf("the done logged %v and told the drop of %v, want closed and one noted for %s", kinds, asks, closing.ID)
+	}
+	if sess, err := y.GetSession(y.ctx, closingSess.ID); err != nil || sess.live() {
+		t.Errorf("the session of the closed bead is %+v, %v, want it ended", sess, err)
+	}
+	for _, b := range []*Bead{closing, bystander} {
+		if named(b) {
+			t.Errorf("a note of %s names a session after the close", b.ID)
+		}
+	}
+	done(bystander, bystanderSess)
 }
 
 // Next is the earlier of the next timer and the next default.
@@ -549,9 +737,12 @@ func TestAskDefaultNextIsTheEarlierOfTimerAndDefault(t *testing.T) {
 
 // A row answers nothing where its ask is not open any more (answered, declined
 // or taken back), and where the yard takes no defaults: switching it off is the
-// operator's word that nothing is decided for a person, and a row that came
-// due while it was off is gone, so switching it on again takes nothing. The
-// rows go and the asks stay as they were.
+// operator's word that nothing is decided for a person, so the switch drops every
+// row, and a row it left that came due while it was off is dropped by the pass,
+// and switching it on again takes nothing. The rows go and the asks stay as they
+// were. The switch tells the clients with one noted event for each bead whose
+// rows it dropped, naming the lowest ask and no note, and none where it drops
+// nothing.
 func TestAskDefaultDropsWhatAnswersNothing(t *testing.T) {
 	// Sequential: the package's fake clock.
 	y := defaultYard(t)
@@ -564,9 +755,24 @@ func TestAskDefaultDropsWhatAnswersNothing(t *testing.T) {
 	if err := y.TakeBackAsk(y.ctx, y.bead, takenBack, "asked again", "yardmaster"); err != nil {
 		t.Fatal(err)
 	}
+	rows := y.defaultRows(t)
+	// The row of a bead that is gone, which a removed memory leaves: nothing to
+	// tell, and no refusal of the switch.
+	ghost := askDefaultRow{Bead: "00000000-0000-4000-8000-000000000000", Ask: 7, By: askNow.Add(time.Hour)}
+	y.restoreRows(t, ghost)
+	head := y.headNow(t)
 	if err := y.SetSetting(y.ctx, AskDefaultsSetting, "off", "mckean"); err != nil {
 		t.Fatal(err)
 	}
+	if left := y.defaultRows(t); len(left) != 0 {
+		t.Fatalf("the switch left the index holding %+v", left)
+	}
+	if kinds, asks := y.loggedAfter(t, head); kinds["setting_changed"] != 1 || kinds["noted"] != 1 || !maps.Equal(asks, map[string]string{y.bead: fmt.Sprint(answered)}) {
+		t.Errorf("the switch logged %v and told the drop of %v, want setting_changed and one noted naming ask %d", kinds, asks, answered)
+	}
+	// A yard that did not drop them when it went off leaves rows that come due
+	// with it off: the pass drops them and takes none.
+	y.restoreRows(t, rows...)
 	y.tick(time.Hour)
 	if pass := y.fire(t); pass.Fired != 0 || pass.Dropped != 4 || pass.Next != nil {
 		t.Fatalf("with the setting off: %+v next %v, want four dropped", pass, pass.Next)
@@ -585,6 +791,14 @@ func TestAskDefaultDropsWhatAnswersNothing(t *testing.T) {
 		if r := y.one(t, seq); r.State != state || answeredByTheYard(r) {
 			t.Errorf("ask %d is %v, answers %+v: want %v and none the yard's", seq, r.State, r.Answers, state)
 		}
+	}
+	// Off again with no row to drop is a change of the setting and no more.
+	head = y.headNow(t)
+	if err := y.SetSetting(y.ctx, AskDefaultsSetting, "off", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if kinds, asks := y.loggedAfter(t, head); kinds["setting_changed"] != 1 || kinds["noted"] != 0 || len(asks) != 0 {
+		t.Errorf("switching off with no rows logged %v and told %v, want setting_changed alone", kinds, asks)
 	}
 
 	// The same rows, with the setting on, answer the ask that is open and
@@ -607,11 +821,13 @@ func TestAskDefaultDropsWhatAnswersNothing(t *testing.T) {
 // UserAsks and UserOpenAsks, on the bead's ask and on the row of a put-aside
 // ask, and a bead whose only open ask is such an ask lights no lamp
 // (OpenAskBeads). The yard will take it while its row in the index stands, a
-// daemon that was down past the time included. The pass drops the row when it
-// meets it with ask_defaults off, and from then on the ask is a plain wait
-// everywhere: its row carries no default, its bead is lit, and a client reading
-// the notes draws no "no answer by" line (DrawnAsks). The drop writes no event,
-// so the queue UserAsks kept at the head it was read at is not served after it.
+// daemon that was down past the time included. Switching ask_defaults off drops
+// the row, and from then on the ask is a plain wait everywhere: its row carries
+// no default, its bead is lit, and a client reading the notes draws no "no answer
+// by" line (DrawnAsks). The switch tells the clients with a noted event for each
+// bead whose rows it dropped. A row that stands with it off, which a yard that
+// did not drop them left, is dropped by the pass, which writes no event, so the
+// queue UserAsks kept at the head it was read at is not served after it.
 func TestAskDefaultIsNoWaitWhileTheYardWillTakeIt(t *testing.T) {
 	// Sequential: the package's fake clock.
 	y := defaultYard(t)
@@ -721,20 +937,30 @@ func TestAskDefaultIsNoWaitWhileTheYardWillTakeIt(t *testing.T) {
 		t.Errorf("the notes' ask is drawn as:\n%s", text)
 	}
 
-	// The operator switches it off before the time. The rows stand until the
-	// pass meets them, and so does a time that has passed with no pass: the yard
-	// takes the ask when it runs, and the ask stays quiet till then. The queue is
-	// read at the head the drop will leave, which it writes no event to move.
-	if err := y.SetSetting(y.ctx, AskDefaultsSetting, "off", "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	reads(t)
+	// A time that has passed with no pass leaves the rows standing: the yard takes
+	// the ask when it runs, and the ask stays quiet till then.
 	y.tick(3 * time.Hour)
 	if _, _, bead, lit = reads(t); bead != standing || !slices.Equal(lit, []string{both}) {
 		t.Errorf("past the time with no pass the asks say %+v and the lamps %v, want them as they were", bead, lit)
 	}
-	if pass := y.fire(t); pass.Fired != 0 || pass.Dropped != 3 {
-		t.Fatalf("with the setting off: %+v, want the three rows dropped", pass)
+
+	// The operator switches it off: the rows go in that write, and each bead whose
+	// asks are plain waits from now is told by a noted event naming its first ask,
+	// the lower of the two the first bead has.
+	rows := y.defaultRows(t)
+	head := y.headNow(t)
+	if err := y.SetSetting(y.ctx, AskDefaultsSetting, "off", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{quiet: fmt.Sprint(min(only, aside)), both: fmt.Sprint(beside)}
+	if kinds, asks := y.loggedAfter(t, head); kinds["setting_changed"] != 1 || kinds["noted"] != 2 || !maps.Equal(asks, want) {
+		t.Errorf("the switch logged %v and told the drop of %v, want setting_changed and a noted for each bead: %v", kinds, asks, want)
+	}
+	if left := y.defaultRows(t); len(left) != 0 {
+		t.Errorf("the switch left the index holding %+v", left)
+	}
+	if pass := y.fire(t); pass.Fired != 0 || pass.Dropped != 0 {
+		t.Fatalf("with the setting off: %+v, want no row left for the pass", pass)
 	}
 
 	// From the drop on every ask is a plain wait.
@@ -747,6 +973,20 @@ func TestAskDefaultIsNoWaitWhileTheYardWillTakeIt(t *testing.T) {
 	}
 	if text := drawn(quiet, only); strings.Contains(text, "no answer by") {
 		t.Errorf("a client reading the notes draws the dropped ask as:\n%s", text)
+	}
+
+	// The rows back, as a yard that did not drop them leaves them: the asks say the
+	// yard takes them, until the pass meets the rows with the setting off and drops
+	// them, with no event to move the head the queue was read at.
+	y.restoreRows(t, rows...)
+	if _, _, bead, lit = reads(t); bead != standing || !slices.Equal(lit, []string{both}) {
+		t.Errorf("with the rows back the asks say %+v and the lamps %v, want them as they were", bead, lit)
+	}
+	if pass := y.fire(t); pass.Fired != 0 || pass.Dropped != 3 {
+		t.Fatalf("with the setting off and the rows back: %+v, want the three dropped", pass)
+	}
+	if queue, open, bead, lit = reads(t); queue != (said{}) || open != (said{}) || bead != (said{}) || !slices.Equal(lit, []string{quiet, both}) {
+		t.Errorf("after the pass the open rows say %+v and %+v, the beads' asks %+v and the lamps %v, want plain waits", queue, open, bead, lit)
 	}
 	// An ask the yard never took and that names its default stays as it was
 	// asked where it is read as asked: the notes name it, the reads do not.
@@ -967,7 +1207,9 @@ func TestAnswerShapeRefusesADefault(t *testing.T) {
 
 // An ask with a default is told to nobody: it queues no push to a person's
 // source and no intent for their phones, and a copy by reach goes to no yard. The
-// same ask without one is told as it was.
+// same ask without one is told as it was. Nor is the yard's drop of a default: the
+// noted event it logs says no more than that the queue changed, so a subscription
+// that hears every noted event hears none of it, and nothing is pushed outside.
 func TestAskDefaultIsToldToNobody(t *testing.T) {
 	// Sequential: the package's fake clock.
 	y := defaultYard(t)
@@ -999,6 +1241,41 @@ func TestAskDefaultIsToldToNobody(t *testing.T) {
 	y.ask(t, linksAsk(), "yardmaster")
 	if pushes, foot := told(); pushes != 1 || foot != 1 {
 		t.Fatalf("an ask with no default was told %d pushes and %d phone intents, want one each", pushes, foot)
+	}
+
+	// The person hears every noted event, as the plain ask's is: a notification,
+	// and a push to their source. The yard's drop of the first ask's default, which
+	// the switch logs as one, is told to nobody.
+	sub := Subscription{Source: SourceYardr, Scope: ScopeAll, Where: map[string]string{"kind": "noted"}}
+	if err := y.AddSubscription(y.ctx, "mckean", sub, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	notes := func() int {
+		t.Helper()
+		page, err := y.UserNotifications(y.ctx, "mckean", 0, "mckean")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(page.Notifications)
+	}
+	y.ask(t, linksAsk(), "yardmaster")
+	heard := notes()
+	pushed, _ := told()
+	if heard != 1 {
+		t.Fatalf("the subscription heard %d noted events, want the plain ask's", heard)
+	}
+	head := y.headNow(t)
+	if err := y.SetSetting(y.ctx, AskDefaultsSetting, "off", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if _, asks := y.loggedAfter(t, head); len(asks) != 1 {
+		t.Fatalf("the switch told the drop of %v, want the one ask's", asks)
+	}
+	if got := notes(); got != heard {
+		t.Errorf("the drop made %d notifications, want none", got-heard)
+	}
+	if got, _ := told(); got != pushed {
+		t.Errorf("the drop queued %d pushes, want none", got-pushed)
 	}
 }
 

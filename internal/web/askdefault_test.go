@@ -432,16 +432,11 @@ func TestDecideListDefaultGroups(t *testing.T) {
 		t.Errorf("five days on it is %+v, want none: the group is the last days", got)
 	}
 
-	// The operator switches the setting off, and the pass drops the three
-	// defaults still to come: each ask is a plain wait from then on, listed with
-	// the waits and in no group of its own, with no default line on its card,
-	// though its note still names the default.
+	// The operator switches the setting off, which drops the three defaults still
+	// to come: each ask is a plain wait from then on, listed with the waits and
+	// in no group of its own, with no default line on its card, though its note
+	// still names the default.
 	must(t, f.st.SetSetting(ctx, store.AskDefaultsSetting, "off", "jo"))
-	pass, err := f.own.FireTimers(ctx, laterBy.Add(time.Minute))
-	must(t, err)
-	if pass.Dropped != 3 || pass.Fired != 0 {
-		t.Fatalf("the pass with the setting off = %+v, want the three defaults dropped", pass)
-	}
 	secs = listSections(t, f.get("/").body)
 	titles = nil
 	for _, sec := range secs {

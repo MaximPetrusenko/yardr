@@ -127,6 +127,11 @@ journals nudge each other once per mention, not forever. A `state=done`
 subscription is the exception: it hears of a bead once, so for it a mention
 anywhere on the bead (body or any note) counts.
 
+**A `noted` event with no note reaches no subscription.** The yard writes one when it drops
+an ask's default ([api.md](api.md#a-note-on-a-bead-noted)): nothing was noted, so nothing is
+told to a person or a crew member that follows the bead. A crew member whose own `--on` lists
+`noted` finds it in its inbox, as it finds every `noted` event.
+
 **Journals and memories are out of the source** unless a subscription names
 them with `bead=` or `type=` (`--where type=journal`, `--where
 bead=yardmaster-journal`). A crew member subscribed to `all` does not hear every
