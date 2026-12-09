@@ -490,11 +490,20 @@ var embedsIPv4 = []struct {
 	{netip.MustParsePrefix("2002::/16"), 2},       // 6to4 (RFC 3056): bits 16 to 47
 }
 
+// globalUnicast6 is the one block of IPv6 space that IANA allocates as global
+// unicast (https://www.iana.org/assignments/iana-ipv6-address-space). What
+// lies outside it and notGlobal does not refuse is reserved, deprecated (the
+// site-local fec0::/10, the IPv4-compatible ::/96) or not yet allocated, and
+// an address there leads into some network's own, or nowhere, so a hop is
+// never dialled to it either.
+var globalUnicast6 = netip.MustParsePrefix("2000::/3")
+
 // isPublicIP reports whether ip is globally reachable: in no block of
 // notGlobal, or in one of global that lies inside it. An IPv4-mapped address
-// is the IPv4 address it maps, and an address in a block of embedsIPv4 must
-// carry a public IPv4 address as well as pass the lists. Bytes that are no
-// address are not public.
+// is the IPv4 address it maps, an address in a block of embedsIPv4 must carry
+// a public IPv4 address as well as pass the lists, and any other IPv6 address
+// must lie in 2000::/3 (globalUnicast6) as well. Bytes that are no address are
+// not public.
 func isPublicIP(ip net.IP) bool {
 	addr, ok := netip.AddrFromSlice(ip)
 	if !ok {
@@ -518,7 +527,14 @@ func embeddedIPv4(addr netip.Addr) (netip.Addr, bool) {
 // globallyReachable is isPublicIP's rule for an address already unmapped, and
 // the one the IPv4 address in a block of embedsIPv4 is held to as well.
 func globallyReachable(addr netip.Addr) bool {
-	if v4, ok := embeddedIPv4(addr); ok && !globallyReachable(v4) {
+	v4, embeds := embeddedIPv4(addr)
+	if embeds && !globallyReachable(v4) {
+		return false
+	}
+	// Any other IPv6 address must lie in globalUnicast6. One in a block of
+	// embedsIPv4 is judged by the IPv4 address in it instead, since the
+	// registry's globally reachable 64:ff9b::/96 lies outside it.
+	if !embeds && addr.Is6() && !globalUnicast6.Contains(addr) {
 		return false
 	}
 	for _, p := range global {

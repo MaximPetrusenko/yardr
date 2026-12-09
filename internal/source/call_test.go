@@ -1955,11 +1955,11 @@ func TestFileHopAddressChecks(t *testing.T) {
 
 // isPublicIP answers true only for an address that is globally reachable.
 // A row is one row of the IANA special-purpose registries (or of the
-// multicast ones), named as the registry names it, with addresses in it: the
-// ends of its block, the exceptions a registry makes inside a refused block,
-// and the forms that carry another address (IPv4-mapped, NAT64, 6to4). The
-// public addresses beside a refused block show that it stops where it
-// should.
+// multicast ones, or of the IPv6 Address Space one), named as the registry
+// names it, with addresses in it: the ends of its block, the exceptions a
+// registry makes inside a refused block, and the forms that carry another
+// address (IPv4-mapped, NAT64, 6to4). The public addresses beside a refused
+// block show that it stops where it should.
 func TestIsPublicIPHoldsToTheGlobalRanges(t *testing.T) {
 	for _, tc := range []struct {
 		entry string
@@ -1973,6 +1973,7 @@ func TestIsPublicIPHoldsToTheGlobalRanges(t *testing.T) {
 		{"globally reachable inside a refused block", true,
 			"192.0.0.9 192.0.0.10 2001:1::1 2001:1::2 2001:1::3 2001:3::1 2001:4:112::1 2001:20::1 2001:2f:ffff::1 2001:30::1 2001:3f:ffff::1"},
 		{"globally reachable beside a refused block", true, "192.31.196.1 192.52.193.1 192.175.48.1 2620:4f:8000::1"},
+		{"Global Unicast in the IPv6 Address Space registry, the ends of 2000::/3", true, "2000::1 3fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"},
 
 		{`"This network" (RFC 791)`, false, "0.0.0.0 0.0.0.1 0.255.255.255"},
 		{"Private-Use 10.0.0.0/8 (RFC 1918)", false, "10.0.0.1 10.255.255.254"},
@@ -2011,6 +2012,8 @@ func TestIsPublicIPHoldsToTheGlobalRanges(t *testing.T) {
 		{"Segment Routing (SRv6) SIDs (RFC 9602)", false, "5f00::1 5f00:ffff::1"},
 		{"Unique-Local (RFC 4193)", false, "fc00::1 fd00::1 fdff:ffff::1"},
 		{"Link-Local Unicast (RFC 4291)", false, "fe80::1 febf::1"},
+		{"Reserved by IETF in the IPv6 Address Space registry: the IPv4-compatible block, the deprecated site-local one (RFC 3879) and what is unallocated", false,
+			"::808:808 ::a00:1 fec0::1 1fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff 4000::1 8000::1"},
 	} {
 		for _, s := range strings.Fields(tc.ips) {
 			ip := net.ParseIP(s)
