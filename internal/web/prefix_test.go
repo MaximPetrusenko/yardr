@@ -170,11 +170,14 @@ func TestBasePathFromEdge(t *testing.T) {
 	}
 
 	// Out of JWT mode the header is no one's to send: the view on its own
-	// address writes the paths as they are.
+	// address writes the paths as they are. The rows end with the age of their
+	// bead, which may tick between the two requests, so the pages are compared
+	// without their digits; a prefix written into one adds letters and slashes,
+	// which stay.
 	f := newFixture(t)
 	f.populate()
 	plain, with := f.get("/beads"), f.get("/beads", under...)
-	if plain.status != http.StatusOK || with.body != plain.body {
+	if plain.status != http.StatusOK || sameWhole(with.body) != sameWhole(plain.body) {
 		t.Errorf("out of JWT mode X-Forwarded-Prefix changed the page")
 	}
 }
