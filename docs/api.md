@@ -1420,7 +1420,11 @@ telemetry preview, the messages a mapping card holds or a delivery's body. A pro
 yard in plain HTTP is refused so: from there to the yard the value and the
 token would be readable. An approval holds no secret of its own; it is held
 to the rule so that a token read off a network cannot have a command of the
-operator's run from wherever it was read. The grant list holds none either
+operator's run from wherever it was read. So is a pick that names `shown`, in
+[`AnswerAsk`](#answerask), [`AnswerAskExpected`](#answeraskexpected) or
+[`ActCard`](#actcard): it runs the commands filed to follow its card as an
+approval does, and crosses the link as an approval does. A pick that names none
+runs none, and is served wherever it comes from. The grant list holds none either
 and approves nothing; it is held to the rule because the operator's device
 token goes with the request. A session's screen can show what an agent
 printed, a secret among it, so `SessionScreen` is held to the rule for what
@@ -6427,7 +6431,7 @@ Answers an ask: picks an option with words alongside, or answers an ask with no 
 | `actor` | string | who answers: the user's name |
 | `weighed` | bool | `true` for a pick that writes a user's identity on a mapping ask, once the person has seen the card's weight and passed the client's gate; left out, `false`, and every other answer takes it so |
 | `picks` | array of number | the picked options' numbers, as the bead shows them, for an ask that takes several; one number is valid there too, and means `option`. Not with `option`; left out, none, and the call is what it was before there were picks |
-| `shown` | number | on a pick of a card with follow-ons (`follows` of the ask), how many of them the client put in front of the person; a pick whose `shown` is not the card's count is refused and writes nothing, and the card's weight is theirs too, so a weighty follow-on asks for `weighed`. Left out, `0`, which every card without follow-ons takes |
+| `shown` | number | on a pick of a card with follow-ons (`follows` of the ask), how many of them the client put in front of the person; a pick whose `shown` is not the card's count is refused and writes nothing, and the card's weight is theirs too, so a weighty follow-on asks for `weighed`. A pick that names `shown` runs commands and is taken where [`ApproveAsk`](#for-the-operator-alone) is taken. Left out, `0`, which every card without follow-ons takes |
 
 ```
 POST /call/AnswerAsk
@@ -7422,7 +7426,7 @@ Makes one action a card of [`Cards`](#cards) offers, through the write of this p
 
 | argument | type | |
 |---|---|---|
-| `req` | object | the action: `id` and `action`; `turn` on an ask, with `held` on a mapping card's `pick` and `decline` (refused on any other card), and `revision` on a move or a preview, as the card was read; then what the write takes: `option` or `picks` (`pick`: `picks` for a card that is `several`, not beside `option`), `words` (`words`, and a `decline`'s and a `take_back`'s reason), `values` (`approve`, `give_secret`), `outcome`, `to` and `note` (`move`), `weighed` (`pick`, `words`, `approve`, `give_secret`), and `shown` (`pick`, `approve`: how many of the card's `follows` the client showed its person; a card with more is refused). A field the action does not take is refused, a zero one too; a field no action has is refused without being named |
+| `req` | object | the action: `id` and `action`; `turn` on an ask, with `held` on a mapping card's `pick` and `decline` (refused on any other card), and `revision` on a move or a preview, as the card was read; then what the write takes: `option` or `picks` (`pick`: `picks` for a card that is `several`, not beside `option`), `words` (`words`, and a `decline`'s and a `take_back`'s reason), `values` (`approve`, `give_secret`), `outcome`, `to` and `note` (`move`), `weighed` (`pick`, `words`, `approve`, `give_secret`), and `shown` (`pick`, `approve`: how many of the card's `follows` the client showed its person; a card with more is refused, and a pick that names it is taken where [`ApproveAsk`](#for-the-operator-alone) is taken). A field the action does not take is refused, a zero one too; a field no action has is refused without being named |
 | `actor` | string | who acts |
 
 ```

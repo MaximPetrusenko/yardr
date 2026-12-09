@@ -11,10 +11,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"yardr.dev/yardr/internal/agents"
+	"yardr.dev/yardr/internal/cards"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -280,6 +282,68 @@ func TestOperatorInTheClearChangesNoOtherCall(t *testing.T) {
 			if got := u.operatorInTheClear(clearRequest("192.0.2.15:40000", "https"), name); !strings.Contains(got, "in plain HTTP from another machine") {
 				t.Errorf("%s from the router's peer, router %q: %q, want it refused as from another machine", name, setting.router, got)
 			}
+		}
+	}
+}
+
+// runsFollowOns must recognize every pick the call can take with shown above 0,
+// while leaving a words answer or a different ActCard action alone.
+func TestRunsFollowOnsMissesNoPickTheCallTakes(t *testing.T) {
+	// shownOf is the shown the call reads from body, and whether it takes the body.
+	shownOf := func(name, body string) (n int, taken bool) {
+		args, err := named(name, []byte(body))
+		if err != nil {
+			return 0, false
+		}
+		if name == "ActCard" {
+			var act cards.CardAction
+			err = json.Unmarshal(args[0], &act)
+			return act.Shown, err == nil
+		}
+		err = json.Unmarshal(args[slices.Index(Calls[name], "shown")], &n)
+		return n, err == nil
+	}
+	for _, c := range []struct {
+		name, body string
+		pick       bool // the body names a pick with shown above 0
+	}{
+		{"AnswerAsk", `{"bead":"yd-crm","ask":3,"option":1,"shown":2}`, true},
+		{"AnswerAsk", `{"option":1,"shown":0,"shown":1}`, true},
+		{"AnswerAsk", " \n{\"option\":1,\"shown\":1}", true},
+		{"AnswerAsk", `{"option":1,"words":"yes","shown":1}`, true},
+		{"AnswerAskExpected", `{"bead":"yd-crm","ask":3,"turn":1,"option":1,"shown":1,"actor":"jo"}`, true},
+		{"ActCard", `{"req":{"id":"ask:yd-crm:3","action":"pick","turn":0,"option":1,"shown":1}}`, true},
+		{"ActCard", `{"req":{"action":"pick","option":1,"shown":1},"actor":"jo"}`, true},
+		{"ActCard", `{"req":{"action":"pick","shown":0},"req":{"action":"pick","option":1,"shown":1}}`, true},
+		{"AnswerAsk", `{"shown":1,"shown":0}`, false},
+		{"AnswerAsk", `{"shown":1,"Shown":0}`, false},
+		{"AnswerAsk", `{"SHOWN":1}`, false},
+		{"AnswerAsk", `{"shown":1,"words":"just words"}`, false},
+		{"AnswerAsk", `{"shown":"1"}`, false},
+		{"AnswerAsk", `{"shown":1.5}`, false},
+		{"AnswerAsk", `[1]`, false},
+		{"AnswerAsk", `{"shown":1`, false},
+		{"ActCard", `{"req":{"action":"pick","shown":1,"shown":0}}`, false},
+		{"ActCard", `{"req":{"action":"words","shown":1}}`, false},
+		{"ActCard", `{"req":{"action":"approve","shown":1}}`, false},
+		{"ActCard", `{"req":{"action":"pick","Shown":1}}`, false},
+		{"ActCard", `{"req":null}`, false},
+	} {
+		n, taken := shownOf(c.name, c.body)
+		if c.pick && (!taken || n <= 0) {
+			t.Fatalf("%s %s: the call reads shown %d, taken %v, but the table says it is a pick", c.name, c.body, n, taken)
+		}
+		if got := runsFollowOns(c.name, []byte(c.body)); got != c.pick {
+			t.Errorf("%s %s: runsFollowOns is %v, want %v", c.name, c.body, got, c.pick)
+		}
+	}
+	for _, c := range []struct{ name, body string }{
+		{"AnswerAsk", `{}`}, {"AnswerAsk", `{"shown":0}`}, {"AnswerAsk", `{"shown":null}`}, {"AnswerAsk", `{"shown":-1}`},
+		{"ActCard", `{"req":{"action":"pick"}}`}, {"ActCard", `{"req":{"action":"defer","turn":0}}`},
+		{"Mail", `{"shown":1}`}, {"ApproveAsk", `{"shown":1}`},
+	} {
+		if runsFollowOns(c.name, []byte(c.body)) {
+			t.Errorf("%s %s is read as a pick that runs follow-ons", c.name, c.body)
 		}
 	}
 }

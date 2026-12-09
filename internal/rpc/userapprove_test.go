@@ -91,6 +91,53 @@ func (y *runYard) nothingRan(t *testing.T, after string) {
 	}
 }
 
+// pickCard puts on the bead a question whose first option has a follow-on, the
+// command that sets the source's calls an hour to 120, and returns the
+// question's seq with the body of each call that picks that option as a client
+// does that showed the one follow-on.
+func (y *runYard) pickCard(t *testing.T) (lead uint64, picks map[string]string) {
+	t.Helper()
+	ctx := context.Background()
+	lead, err := y.st.AddAsk(ctx, "yd-crm", store.Ask{Question: "Raise the CRM's limit?", To: "jo", Context: []string{"The import was refused its 61st call of the hour."},
+		Options: []store.AskOption{{Label: "Raise it", Consequence: "120 calls an hour"}, {Label: "Leave it", Consequence: "no change"}}}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y.st.AddAsk(ctx, "yd-crm", store.Ask{Question: "Raise the CRM's limit", To: "jo", Context: []string{"It is what the first option does."},
+		Run: &store.AskRun{Argv: []string{"source", "set", "crm", "calls_per_hour=120"}, Follows: &store.AskFollows{Lead: lead, Option: 1}}}, "yardmaster"); err != nil {
+		t.Fatal(err)
+	}
+	return lead, map[string]string{
+		"AnswerAsk":         fmt.Sprintf(`{"bead":"yd-crm","ask":%d,"option":1,"shown":1}`, lead),
+		"AnswerAskExpected": fmt.Sprintf(`{"bead":"yd-crm","ask":%d,"turn":0,"option":1,"shown":1}`, lead),
+		"ActCard":           fmt.Sprintf(`{"req":{"id":"ask:yd-crm:%d","action":"pick","turn":0,"option":1,"shown":1}}`, lead),
+	}
+}
+
+// pickRan fails the test unless the pick of the question lead ran, its follow-on
+// with it, or with ran false unless neither did: the question is open and the
+// source has the limit it had.
+func (y *runYard) pickRan(t *testing.T, lead uint64, ran bool, after string) {
+	t.Helper()
+	ctx := context.Background()
+	src, err := y.st.GetSource(ctx, "crm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := y.st.Bead(ctx, "yd-crm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range b.Asks {
+		if a.Ask == lead && (a.State != "open") != ran {
+			t.Errorf("%s: the question is %s, want ran %v", after, a.State, ran)
+		}
+	}
+	if (src.CallsPerHour == 120) != ran {
+		t.Errorf("%s: the source may be called %d times an hour, want ran %v", after, src.CallsPerHour, ran)
+	}
+}
+
 // A device of the operator approves a run ask over the listener, and the
 // yard runs the command the ask holds: the call answers the command and
 // what it printed, and the answer on the bead and the change's own event
@@ -406,6 +453,7 @@ func TestUserApproveAskIsNotTakenInTheClear(t *testing.T) {
 	if w := y.approve(onTheMachine, y.jo, strings.NewReader(y.args()), "X-Forwarded-Proto", "https"); !strings.Contains(w.Body.String(), `"result":{`) {
 		t.Errorf("an approval through the proxy on the yard's machine is answered %s", w.Body)
 	}
+	t.Run("picks that run follow-ons", checkUserPickThatRunsFollowOnsIsTakenWhereAnApprovalIs)
 }
 
 // Over the link from the edge a device of the operator approves a run
@@ -496,4 +544,99 @@ func TestUserApproveAskIsNotTakenFromTheRouter(t *testing.T) {
 		t.Errorf("answered %s: an approval holds no secret", w.Body)
 	}
 	y.nothingRan(t, "an approval from the router")
+}
+
+// checkUserPickThatRunsFollowOnsIsTakenWhereAnApprovalIs checks the network
+// shapes the approval test covers for picks that run follow-on commands.
+func checkUserPickThatRunsFollowOnsIsTakenWhereAnApprovalIs(t *testing.T) {
+	const router = "172.18.0.2"
+	yard := func(t *testing.T) *runYard {
+		y := newRunYard(t)
+		if err := y.st.SetSetting(context.Background(), store.RouterAddrSetting, router, "jo"); err != nil {
+			t.Fatal(err)
+		}
+		return y
+	}
+	https, http := []string{"X-Forwarded-Proto", "https"}, []string{"X-Forwarded-Proto", "http"}
+	for _, c := range []struct {
+		name, from string
+		header     []string
+	}{
+		{"from the yard's own machine", onTheMachine, nil},
+		{"through the proxy there that says https", onTheMachine, https},
+		{"down the link from the edge", edgelink.RemoteAddr, nil},
+		{"from another machine", elsewhere, nil},
+		{"from another machine that says https", elsewhere, https},
+		{"from the router's peer, over https", router + ":40000", https},
+		{"through the proxy there that says http", onTheMachine, http},
+		{"down the link from the edge, said http", edgelink.RemoteAddr, http},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			// What the approval is told on this request is the rule: its
+			// refusal in the clear, or none where it is taken.
+			y := yard(t)
+			_, rule := answer(t, y.approve(c.from, y.jo, strings.NewReader(y.args()), c.header...))
+			if strings.Contains(rule, "secret") || rule != "" && !strings.Contains(rule, "an approval is taken over https only") {
+				t.Fatalf("the approval is refused %q, want it taken or refused in the clear", rule)
+			}
+			for _, method := range []string{"AnswerAsk", "AnswerAskExpected", "ActCard"} {
+				y := yard(t)
+				lead, picks := y.pickCard(t)
+				if _, got := answer(t, y.post(method, c.from, y.jo, strings.NewReader(picks[method]), c.header...)); got != rule {
+					t.Errorf("%s is answered %q, want what the approval is: %q", method, got, rule)
+				}
+				y.pickRan(t, lead, rule == "", method)
+			}
+		})
+	}
+
+	// A member's pick of a card whose follow-on is their own command is held to
+	// the rule as the operator's is: the one command a member's device runs.
+	member := func(from string) (refused string, subscribed int) {
+		y := yard(t)
+		ctx := context.Background()
+		lead, err := y.st.AddAsk(ctx, "yd-crm", store.Ask{Question: "Hear of what is done?", To: "sam", Context: []string{"You asked to be told when a bead is done."},
+			Options: []store.AskOption{{Label: "Yes", Consequence: "told"}, {Label: "No", Consequence: "not told"}}}, "yardmaster")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := y.st.AddAsk(ctx, "yd-crm", store.Ask{Question: "Hear of what is done", To: "sam", Context: []string{"It is what the first option does."},
+			Run: &store.AskRun{Argv: []string{"subscribe", "sam", "yardr", "--done"}, Follows: &store.AskFollows{Lead: lead, Option: 1}}}, "yardmaster"); err != nil {
+			t.Fatal(err)
+		}
+		_, refused = answer(t, y.post("AnswerAsk", from, y.sam, strings.NewReader(fmt.Sprintf(`{"bead":"yd-crm","ask":%d,"option":1,"shown":1}`, lead))))
+		return refused, len(eventsOfKind(t, y.st, "subscribed"))
+	}
+	if refused, ran := member(elsewhere); !strings.Contains(refused, "an approval is taken over https only") || ran != 0 {
+		t.Errorf("a member's pick from another machine is answered %q and subscribed %d times, want it refused in the clear", refused, ran)
+	}
+	if refused, ran := member(onTheMachine); refused != "" || ran != 1 {
+		t.Errorf("a member's pick from the yard's own machine is answered %q and subscribed %d times, want it taken", refused, ran)
+	}
+
+	y := yard(t)
+	lead, _ := y.pickCard(t)
+	plain, err := y.st.AddAsk(context.Background(), "yd-crm", store.Ask{Question: "Keep the limit?", To: "jo", Context: []string{"It is what it was."},
+		Options: []store.AskOption{{Label: "Keep it", Consequence: "no change"}, {Label: "Change it", Consequence: "asked again"}}}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := router + ":40000"
+	if _, refused := answer(t, y.post("AnswerAsk", from, y.jo, strings.NewReader(fmt.Sprintf(`{"bead":"yd-crm","ask":%d,"option":1}`, plain)), https...)); refused != "" {
+		t.Errorf("a pick of a card with no follow-ons is refused from the router's peer: %q", refused)
+	}
+	_, refused := answer(t, y.post("AnswerAsk", from, y.jo, strings.NewReader(fmt.Sprintf(`{"bead":"yd-crm","ask":%d,"option":1}`, lead)), https...))
+	if !strings.Contains(refused, "carries 1 more commands that were not shown here") {
+		t.Errorf("a pick of a card with a follow-on that names none is answered %q, want the store's count", refused)
+	}
+	y.pickRan(t, lead, false, "a pick that named no follow-on")
+
+	words, err := y.st.AddAsk(context.Background(), "yd-crm", store.Ask{Question: "What changed?", To: "jo", Context: []string{"The card needs words alone."}}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, refused = answer(t, y.post("AnswerAsk", from, y.jo, strings.NewReader(fmt.Sprintf(`{"bead":"yd-crm","ask":%d,"words":"Nothing changed","shown":1}`, words)), https...))
+	if refused != "" {
+		t.Errorf("a words answer with an ignored shown count is refused from the router's peer: %q", refused)
+	}
 }

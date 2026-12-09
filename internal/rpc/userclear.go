@@ -1,6 +1,7 @@
 package rpc
 
 import (
+	"encoding/json"
 	"net"
 	"net/http"
 	"strings"
@@ -41,6 +42,7 @@ const linkRemoteAddr = "edge:0"
 // An approval holds no secret of its own. It is held to the same rule for
 // what it does: a token read off a network in the clear
 // would otherwise have the operator's commands run from wherever it was read.
+// A pick that runs its card's follow-on commands is an approval for this rule.
 //
 // The refusal comes after the request has crossed, so it says that too.
 //
@@ -344,6 +346,37 @@ func (u *UserServer) operatorInTheClear(r *http.Request, name string) string {
 		return stageWriteInTheClear(r, name, func() bool { return u.hosted(r.Context()) })
 	}
 	return inTheClear(r, name, u.routerAddr(r.Context()), false, false)
+}
+
+func (u *UserServer) bodyInTheClear(r *http.Request, c *Caller, name string, body []byte, own, overLink bool) string {
+	if runsFollowOns(name, body) {
+		name, own = "ApproveAsk", c.device && !u.operatorCall(r.Context(), c, "ApproveAsk")
+	} else if !own && !overLink {
+		return ""
+	}
+	// A member's own secret crosses the link, hosted or not, only as the code of their
+	// own sign-in (memberLoginCode); an approval, as one.
+	crosses := overLink && (u.hosted(r.Context()) || u.crossesConnected(r.Context(), name, body, c.User)) ||
+		own && name == "GiveSecret" && u.memberLoginCode(r.Context(), body, c.User)
+	return inTheClear(r, name, u.routerAddr(r.Context()), crosses, own)
+}
+
+// runsFollowOns reports whether the request names follow-on commands for a pick.
+func runsFollowOns(name string, body []byte) bool {
+	var a struct {
+		Option, Shown int
+		Picks         []int
+		Req           struct {
+			Action        string
+			Option, Shown int
+			Picks         []int
+		}
+	}
+	if name != "AnswerAsk" && name != "AnswerAskExpected" && name != "ActCard" || json.Unmarshal(body, &a) != nil {
+		return false
+	}
+	return a.Shown > 0 && (a.Option != 0 || len(a.Picks) > 0) ||
+		a.Req.Shown > 0 && a.Req.Action == "pick" && (a.Req.Option != 0 || len(a.Req.Picks) > 0)
 }
 
 // stageWriteInTheClear says why a save of a stage file, a prompt or a group's

@@ -908,15 +908,9 @@ func (u *UserServer) call(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, noSuchMethod(name))
 		return
 	}
-	if own || overLink {
-		// A member's own secret crosses the link, hosted or not, only as the code of their
-		// own sign-in (memberLoginCode); an approval, as one.
-		crosses := overLink && (u.hosted(r.Context()) || u.crossesConnected(r.Context(), name, body, c.User)) ||
-			own && name == "GiveSecret" && u.memberLoginCode(r.Context(), body, c.User)
-		if why := inTheClear(r, name, u.routerAddr(r.Context()), crosses, own); why != "" {
-			writeJSON(w, reply{Error: toWire(errors.New(why))})
-			return
-		}
+	if why := u.bodyInTheClear(r, c, name, body, own, overLink); why != "" {
+		writeJSON(w, reply{Error: toWire(errors.New(why))})
+		return
 	}
 	args, err := asUser(name, body, c.User)
 	if err != nil {
