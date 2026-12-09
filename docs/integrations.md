@@ -2903,9 +2903,9 @@ them whole):
   source with a `hook` key (verify `hmac-sha256` over
   `v0:{timestamp}:{body}`, `bodies: repeat`, the `url_verification`
   challenge, `normalize`, `keys: [channel, team, sender, room]`),
-  `thread.reply`, `thread.posted` and `thread.read`, and a `hear` key
-  with `by: identity`. It names no `notify` key, no `link` and no
-  status: the wish is to write to the yard, not to be told by it.
+  `thread.reply`, `thread.posted`, `thread.read` and `thread.file`, and
+  a `hear` key with `by: identity`. It names no `notify` key, no `link`
+  and no status: the wish is to write to the yard, not to be told by it.
 - **The hook** is two cards on one bead, the secret first: `yardr bead
   ask <id> - --secret-hook slack --source slack` pastes
   the signing secret where Slack shows it, typed unseen, and the yard's
@@ -2963,6 +2963,22 @@ them whole):
   reply --to` stands with `thread show`, since it finds the message to
   answer under by listing the thread. There is no `thread open`, no
   status and no bead link to a thread.
+- **Pictures and files.** A file or a photo sent in a message the yard
+  hears arrives as the message's own words, or `[file]` where it has
+  none, with the file's ref in the envelope: its Slack id, its name, its
+  kind by its mimetype (photo, video, audio, else document) and its
+  size. Once the delivery is kept and answered the yard fetches it with
+  the source's `SLACK_BOT_TOKEN` (`files.info`, then the download from
+  `files.slack.com`) into the blob store, at most the yard's
+  `blob_max_bytes`, and shows it where it shows Telegram's: under the
+  delivery's line in the inbox and in `yardr hook show <seq>`. The bot's
+  token goes to Slack's file host alone, so a file an app added from a
+  link elsewhere is not fetched. The fetch takes the `files:read` scope,
+  which the connector's manifest asks for: an app made before it did
+  must be reinstalled in Slack to get it, and an install without the
+  scope still gets `[file]` and the ref, the fetch answered
+  `missing_scope` as the file's reason. Files in an edited message are
+  not fetched, and a reply takes no files.
 - **Who is heard** is who each speaker is. A delivery whose sender is a
   user's `slack` identity arrives named as them, and a subscription may
   filter `--where speaker=<user>`; an unmapped sender is what the

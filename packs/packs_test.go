@@ -2684,7 +2684,7 @@ func TestSlackPack(t *testing.T) {
 		commands = append(commands, c.Key+" "+strings.Join(c.Argv, " "))
 	}
 	if want := []string{"thread.reply slack/thread reply", "thread.posted slack/thread posted",
-		"thread.read slack/thread read", "hook.normalize slack/normalize"}; !slices.Equal(commands, want) {
+		"thread.read slack/thread read", "thread.file slack/thread file", "hook.normalize slack/normalize"}; !slices.Equal(commands, want) {
 		t.Fatalf("commands = %q, want %q", commands, want)
 	}
 	if c := d.Credential; c == nil || c.Env != "SLACK_BOT_TOKEN" || c.Header != "Authorization: Bearer {credential}" {
@@ -2708,14 +2708,16 @@ func TestSlackPack(t *testing.T) {
 	if h := d.Hear; h == nil || h.Field != "sender" || h.By != source.HearByIdentity {
 		t.Fatalf("hear = %+v, want field sender by identity", d.Hear)
 	}
-	// The manifest names the bot user and only the six bot scopes, and
+	// The manifest names the bot user and only the seven bot scopes, and
 	// carries no events: no event_subscriptions and no Request URL
 	// anywhere in the document, so the app is created from it before its
 	// hook address exists. mpim:history is among the scopes as a reading
 	// scope; that nothing is heard by it is the setup's step 6 below,
-	// which never subscribes message.mpim. The messages tab is on, and
-	// writable: a one-to-one direct message is heard as message.im only
-	// when people can write in the bot's messages tab.
+	// which never subscribes message.mpim. files:read is the one that
+	// fetches the files of a heard message, and its comment says seven.
+	// The messages tab is on, and writable: a one-to-one direct message is
+	// heard as message.im only when people can write in the bot's messages
+	// tab.
 	manifest, err := fs.ReadFile(packs.FS, "slack/app-manifest.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -2779,8 +2781,11 @@ func TestSlackPack(t *testing.T) {
 			botScopes = append(botScopes, name)
 		}
 	}
-	if want := []string{"app_mentions:read", "channels:history", "groups:history", "im:history", "mpim:history", "chat:write"}; !slices.Equal(botScopes, want) {
+	if want := []string{"app_mentions:read", "channels:history", "groups:history", "im:history", "mpim:history", "chat:write", "files:read"}; !slices.Equal(botScopes, want) {
 		t.Errorf("the manifest's bot scopes = %q, want %q", botScopes, want)
+	}
+	if !strings.Contains(string(manifest), "only these seven") {
+		t.Errorf("the manifest's comment does not say it names seven scopes")
 	}
 	var forbidden []string
 	var walk func(v any)
@@ -2857,6 +2862,12 @@ func TestSlackPack(t *testing.T) {
 		"group direct messages stay untested until the",
 		"are the operator's in Slack's pages",
 		"browser is the operator's",
+		"**Files and photos.**",
+		"fetches the file into its blob store with the bot token (`files.info`,",
+		"Slack's file host alone",
+		"**Existing installs.**",
+		"still lands as\n`[file]` with the file's ref and no bytes",
+		"Reinstall to Workspace",
 	} {
 		if !strings.Contains(p.SetupText, want) {
 			t.Errorf("setup notes lack %q", want)
@@ -2886,6 +2897,9 @@ func TestSlackPack(t *testing.T) {
 	}
 	step1 := p.SetupText[one:two]
 	for _, want := range []string{
+		"`chat:write`,\n   `files:read` — the four histories",
+		"`files:read`\n   is what the files and photos of a heard message are fetched with, by\n   `files.info` and then the download",
+		"an app without it still hears the\n   message, as `[file]` with the file's ref, and fetches nothing",
 		"turns the bot's App Home messages tab on",
 		"sending\n   messages to this app has been turned off",
 		"Messages Tab on",
