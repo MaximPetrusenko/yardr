@@ -276,7 +276,7 @@ func (s *Store) FallThroughStageAsk(ctx context.Context, id string, at time.Time
 		}
 		// The people have the card now, the first to read it, so the issue is
 		// told of a question as it is where the people were asked on entry.
-		if _, outcome, _, err := reportedEntry(w.Tx, entry); err != nil {
+		if _, outcome, _, _, err := reportedEntry(w.Tx, entry); err != nil {
 			return err
 		} else if outcome == questionOutcome {
 			if err := w.queueAskComments(row, entry, row.Stage, base); err != nil {

@@ -90,6 +90,8 @@ type AskTemplate struct {
 	// and its options as lines, which framed puts in the context.
 	about []string
 	quote []string
+	// summaries are the flow's stages' `summary:` lines, put in by stageTemplate.
+	summaries map[string]string
 	// askLine is the ## Ask line, moveLine the move: line (0 for the
 	// default) and acceptsLine the accepts: line, all 1-based: where an
 	// error about them points.
@@ -109,6 +111,8 @@ type AskTemplateOption struct {
 	// move is what picking the option fires when that is not the outcome
 	// the label names: the advance to a stage that has no outcome (moveTo).
 	move string
+	// goes is the stage picking the option takes the bead to, as movesOf has it.
+	goes string
 }
 
 // fires is the move picking the option fires: its outcome, else its own.

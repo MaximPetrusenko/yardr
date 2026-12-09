@@ -843,13 +843,17 @@ backlog: The bead goes back to be reshaped by the yardmaster.
   where it goes in the flow's words: "The bead moves to X.", "The bead goes
   back to X, with your words as the note." for a stage earlier in the flow,
   "The bead finishes as X and closes." for a terminal one, and for a limited
-  outcome the current round and where the bead goes after the limit. On a
-  card put by a question (below) an option adds what it does to the work of
-  the stage that asked, by the flow's order of stages alone: "It comes
-  through <stage> again." for a stage earlier than it, and "It skips X, Y."
-  for a later one, naming the stages between, but for the stage the bead
-  waits in. The stage must have a way out in the flow, or the section is
-  broken.
+  outcome the current round and where the bead goes after the limit. Where
+  the stage an option goes to has a `summary:` line in its stage file, the
+  option ends with it after a colon, in the place of its full stop ("The bead
+  moves to approved: The assembly tests the bead and lands it on `main`, one
+  bead at a time."); a stage without one adds nothing, and the first sentence
+  that a flow map falls back on is not used. On a card put by a question
+  (below) an option adds what it does to the work of the stage that asked, by
+  the flow's order of stages alone: "It comes through <stage> again." for a
+  stage earlier than it, and "It skips X, Y." for a later one, naming the
+  stages between, but for the stage the bead waits in. The stage must have a
+  way out in the flow, or the section is broken.
 
   A card put because an agent's outcome was `question` says which stage asked.
   Its question reads "<stage> asks a question before the bead goes on", then
@@ -867,6 +871,22 @@ backlog: The bead goes back to be reshaped by the yardmaster.
   are edges, as `decide`'s are, the edge to that stage is this option and is
   not listed again. A bead moved to the stage by hand, and a card that is a
   hand question's own (below), read as before.
+
+  A card put because an agent's outcome was `failed` says which stage failed,
+  as one put by a question says which asked, and so does one put by a limited
+  outcome that has used its rounds and sent the bead to its `then` stage. Its
+  question reads "<stage> failed before the bead went on", then the bead's id
+  and title, in place of the stage file's question, and the line after the one
+  that names the bead reads "Failed at <stage> by <group>.", naming the group
+  that owned the bead when it reported the outcome, and "by <actor>" where none
+  did. The failing session's note is quoted next, as a question's is. The move
+  back to the stage that failed is the first option, worded as trying again:
+  "Try again: the bead goes back to X, which runs its step again." The bead is
+  in X again and its group takes it as on any entry. Nothing is recommended,
+  since the yard cannot tell whether what failed is fixed, and where the
+  stage's moves do not list X no way back is added: the card offers the flow's
+  moves. A stage whose card is a `choice`, a card that is a hand question's own
+  and a bead moved to the stage by hand read as before.
 - `input` asks for words: no options and no recommendation. `move:` names the
   outcome the words fire, default `done`; `move: none` records the words and
   moves nothing, for a stage with no outcomes.
