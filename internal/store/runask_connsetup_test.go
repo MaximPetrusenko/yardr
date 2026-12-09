@@ -397,6 +397,60 @@ func TestConnectorSetupGateTriesTheAccount(t *testing.T) {
 	}
 }
 
+// A setup that keeps the account its source holds takes no sign-in unless one
+// is named, on a yard connected to an edge where the connector offers a
+// choice: the setup reads none and its card says the sign-in stays as it is, so
+// each source keeps the mint it has. A sign-in named beside keep is taken as it
+// is without keep, and a setup that takes its account from another source still
+// takes the first choice. Where no edge is connected nothing is offered, and
+// the card of a kept account says nothing of a sign-in.
+func TestConnectorSetupKeepTakesNoSignIn(t *testing.T) {
+	t.Parallel()
+	y, key := runYard(t)
+	acme := newAcmePack()
+	// The edge mints for a source whose one account input is no secret and
+	// whose declaration names the scopes it must see granted.
+	acme.text = strings.Replace(acmeDecl, "  mint: [ACME_ACCOUNT]\n",
+		"  mint: [{ name: ACME_ACCOUNT, secret: false }]\n  mint_scopes: [https://acme.example.com/auth/mail]\n", 1)
+	y.setAcmePack(acme)
+	const account = "ACME_ACCOUNT=ops@example.com\n"
+	plantAcmeAs(t, y, "acme", acme.text, acmeMint, account)
+	plantAcmeAs(t, y, "acmeold", acme.text, acmeMint, account)
+	edge := Edge{URL: "https://edge.example.net", Key: key, Handle: "jo", Name: "shed"}
+	if err := y.SetSetting(y.ctx, EdgeSetting, edge.String(), "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	const (
+		stays = "the sign-in stays as it is (the account is kept); --sign-in yardr or gws changes it."
+		yardr = "the sign-in is yardr, of yardr or gws."
+		gws   = "the sign-in is gws, of yardr or gws."
+	)
+	for _, c := range []struct{ name, flags, signIn, line string }{
+		{"keep, none named", "--account keep", "", stays},
+		{"keep, yardr named", "--account keep --sign-in yardr", source.SignInYardr, yardr},
+		{"keep, gws named", "--account keep --sign-in gws", source.SignInGWS, gws},
+		{"another source's account, none named", "--account acmeold", source.SignInYardr, yardr},
+	} {
+		run := y.asked(t, y.ask(t, setupRunAsk("pack setup acme --crew yardmaster --preset read "+c.flags), "yardmaster")).Ask.Run
+		if does := strings.Join(run.Does, "\n"); !strings.Contains(does, c.line) {
+			t.Errorf("%s: the card says\n%s\nwant it to say %q", c.name, does, c.line)
+		}
+		if setup, err := y.ConnectorSetupOf(y.ctx, run.Argv, "mckean"); err != nil || setup.SignIn != c.signIn {
+			t.Errorf("%s: the setup = %+v, %v, want the sign-in %q", c.name, setup, err, c.signIn)
+		}
+	}
+	if err := y.SetSetting(y.ctx, EdgeSetting, "", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	run := y.asked(t, y.ask(t, setupRunAsk("pack setup acme --crew yardmaster --preset drafts --account keep"), "yardmaster")).Ask.Run
+	if does := strings.Join(run.Does, "\n"); strings.Contains(does, "the sign-in") {
+		t.Errorf("with no edge connected, the card says\n%s\nwant no word of a sign-in", does)
+	}
+	if setup, err := y.ConnectorSetupOf(y.ctx, run.Argv, "mckean"); err != nil || setup.SignIn != "" {
+		t.Errorf("with no edge connected, the setup = %+v, %v, want no sign-in", setup, err)
+	}
+}
+
 // A setup whose preset grants an update that sends a file weighs code, as
 // it weighs outside for an update.
 func TestConnectorSetupGrantingUploadWeighsCode(t *testing.T) {

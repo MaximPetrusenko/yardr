@@ -59,11 +59,15 @@ func SignInOffer(pack, edge string, decls []*Declaration) (choices, says []strin
 // PickSignIn is the sign-in an approval that names pick takes from the
 // choices its card offered: none takes the first, the default, and a card
 // that offered none takes none, which is the sign-in of a card from before the
-// choice. A pick the card did not offer is refused in words that say what it
-// offered.
-func PickSignIn(offered []string, pick string) (string, error) {
+// choice. A setup that keeps the account its source holds (keep) takes none
+// either, which leaves each source's mint as it stands: the source signs in
+// by the mint it has, and the hosted mint serves only the account connected at
+// the edge, so a source on another account would be refused there and the
+// setup stop before its grants. A pick the card did not offer is refused in
+// words that say what it offered, keep or not.
+func PickSignIn(offered []string, pick string, keep bool) (string, error) {
 	switch {
-	case pick == "" && len(offered) > 0:
+	case pick == "" && len(offered) > 0 && !keep:
 		return offered[0], nil
 	case pick == "" || slices.Contains(offered, pick):
 		return pick, nil
@@ -71,4 +75,16 @@ func PickSignIn(offered []string, pick string) (string, error) {
 		return "", fmt.Errorf("the card offers no sign-in to choose: --sign-in is for a connector the edge can mint for")
 	}
 	return "", fmt.Errorf("the card offers the sign-in %s: --sign-in takes one of them", strings.Join(offered, " or "))
+}
+
+// SignInLine is the setup card's sentence for the sign-in picked of the
+// choices offered, where the card offers any. None, which only a kept account
+// takes (PickSignIn), is said to stay as it is, with the sign-ins an approval
+// may name instead.
+func SignInLine(picked string, offered []string) string {
+	choices := strings.Join(offered, " or ")
+	if picked == "" {
+		return fmt.Sprintf("the sign-in stays as it is (the account is kept); --sign-in %s changes it.", choices)
+	}
+	return fmt.Sprintf("the sign-in is %s, of %s.", picked, choices)
 }

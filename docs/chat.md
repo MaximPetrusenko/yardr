@@ -655,13 +655,19 @@ card carries the three as one decision: the row `connector setup <connector>
 `--source-base <name>` calls the connector's region base `<name>`, for a
 connector with a source declaration that names bases. `--sign-in` takes one
 of the sign-ins the connector offers, where the yard is connected to an edge
-that can mint for it, and none where it offers none. A connector whose source
-is called at an address the operator gives (a `base_template` or a
-`path_template`) is set up step by step instead. The card shows each of the
-connector's declarations whole, where the account comes from, and what the
-preset grants, and it is weighty: it takes an account. A kept account, or one
-taken from a source, is tried with the connector's check call before the ask
-is filed and again before it is approved.
+that can mint for it, and none where it offers none. With none named a setup
+takes `yardr`, except with `--account keep`, which leaves each source's mint
+as it is: the source signs in by the mint it has, and the edge mints only for
+the account connected there, so trying it for a kept account that is another
+would stop the setup before the grants. A `--sign-in` named with `--account
+keep` is taken as it is without it, and the card says which of the three the
+setup does. A connector whose source is called at an address the operator
+gives (a `base_template` or a `path_template`) is set up step by step
+instead. The card shows each of the connector's declarations whole, where the
+account comes from, and what the preset grants, and it is weighty: it takes an
+account. A kept account, or one taken from a source, is tried with the
+connector's check call before the ask is filed and again before it is
+approved.
 
 Approving is the operator's as any run approval is (`yardr bead answer <id>
 <ask> --approve`). The server then carries the setup out: it holds the card

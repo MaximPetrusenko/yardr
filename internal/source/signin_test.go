@@ -64,27 +64,56 @@ func TestSignInOffer(t *testing.T) {
 	}
 }
 
-// An approval that names no sign-in takes the card's first choice; one the card
-// offered is kept; any other is refused in words that say what the card
-// offered, and a card that offered none takes none and refuses a pick.
+// An approval that names no sign-in takes the card's first choice, unless it
+// keeps the account its source holds, which takes none and leaves the mint as
+// it is; one the card offered is kept, kept account or not; any other is
+// refused in words that say what the card offered, and a card that offered none
+// takes none and refuses a pick.
 func TestPickSignIn(t *testing.T) {
 	offered := []string{SignInYardr, SignInGWS}
 	for name, tc := range map[string]struct {
 		offered []string
 		pick    string
+		keep    bool
 		want    string
 		refuse  string // "" is no refusal
 	}{
-		"none named":              {offered, "", SignInYardr, ""},
-		"the first":               {offered, SignInYardr, SignInYardr, ""},
-		"the second":              {offered, SignInGWS, SignInGWS, ""},
-		"not offered":             {offered, "oauth", "", "the card offers the sign-in yardr or gws: --sign-in takes one of them"},
-		"a card with none":        {nil, "", "", ""},
-		"none offered, one named": {nil, SignInGWS, "", "the card offers no sign-in to choose"},
+		"none named":                    {offered, "", false, SignInYardr, ""},
+		"the first":                     {offered, SignInYardr, false, SignInYardr, ""},
+		"the second":                    {offered, SignInGWS, false, SignInGWS, ""},
+		"not offered":                   {offered, "oauth", false, "", "the card offers the sign-in yardr or gws: --sign-in takes one of them"},
+		"a card with none":              {nil, "", false, "", ""},
+		"none offered, one named":       {nil, SignInGWS, false, "", "the card offers no sign-in to choose"},
+		"kept, none named":              {offered, "", true, "", ""},
+		"kept, the first":               {offered, SignInYardr, true, SignInYardr, ""},
+		"kept, the second":              {offered, SignInGWS, true, SignInGWS, ""},
+		"kept, not offered":             {offered, "oauth", true, "", "the card offers the sign-in yardr or gws: --sign-in takes one of them"},
+		"kept, a card with none":        {nil, "", true, "", ""},
+		"kept, none offered, one named": {nil, SignInGWS, true, "", "the card offers no sign-in to choose"},
 	} {
-		got, err := PickSignIn(tc.offered, tc.pick)
+		got, err := PickSignIn(tc.offered, tc.pick, tc.keep)
 		if got != tc.want || (err == nil) != (tc.refuse == "") || (err != nil && !strings.Contains(err.Error(), tc.refuse)) {
-			t.Errorf("%s: PickSignIn(%q, %q) = %q, %v; want %q, refusal %q", name, tc.offered, tc.pick, got, err, tc.want, tc.refuse)
+			t.Errorf("%s: PickSignIn(%q, %q, %v) = %q, %v; want %q, refusal %q", name, tc.offered, tc.pick, tc.keep, got, err, tc.want, tc.refuse)
+		}
+	}
+}
+
+// The card's sign-in line names the sign-in taken of the choices offered; where
+// none was taken it says that the sign-in stays as it is, and what an approval
+// names to change that, from the choices the card offered.
+func TestSignInLine(t *testing.T) {
+	offered := []string{SignInYardr, SignInGWS}
+	for name, tc := range map[string]struct {
+		picked  string
+		offered []string
+		want    string
+	}{
+		"the first":  {SignInYardr, offered, "the sign-in is yardr, of yardr or gws."},
+		"the second": {SignInGWS, offered, "the sign-in is gws, of yardr or gws."},
+		"none":       {"", offered, "the sign-in stays as it is (the account is kept); --sign-in yardr or gws changes it."},
+	} {
+		if got := SignInLine(tc.picked, tc.offered); got != tc.want {
+			t.Errorf("%s: SignInLine(%q, %q) = %q, want %q", name, tc.picked, tc.offered, got, tc.want)
 		}
 	}
 }
