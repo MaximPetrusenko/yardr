@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -139,7 +140,9 @@ func TestGoogleDeclarations(t *testing.T) {
 			{Name: "folder", Kind: source.Update}, {Name: "doc", Kind: source.Update},
 			{Name: "slides", Kind: source.Update}, {Name: "blank", Kind: source.Update},
 			{Name: "upload", Kind: source.Update}, {Name: "download", Kind: source.Read},
-			{Name: "copy", Kind: source.Update}, {Name: "share", Kind: source.Update}, {Name: "comments", Kind: source.Read},
+			{Name: "export", Kind: source.Read}, {Name: "copy", Kind: source.Update},
+			{Name: "rename", Kind: source.Update}, {Name: "move", Kind: source.Update},
+			{Name: "share", Kind: source.Update}, {Name: "comments", Kind: source.Read},
 			{Name: "reply", Kind: source.Update},
 		},
 		"google-docs.yaml": {
@@ -471,6 +474,11 @@ func TestGoogleCallsAgainstTheStandin(t *testing.T) {
 	fileFields := "id,name,mimeType,parents,modifiedTime,size,trashed"
 	madeFields := "id,name,mimeType,parents"
 	uploadedFields := "id,name,mimeType,size,modifiedTime"
+	renamedFields := "id,name"
+	movedFields := "id,name,parents"
+	// A file's folder before a move, and the one it moves to.
+	parent := "1PaReNt0123456789abcdefghijklm"
+	newParent := "1NeWpArEnT0123456789abcdefghijk"
 	// A stored file, not a Google Doc: blank made it and upload filled it
 	// with a PDF's head, which download takes back down.
 	storedID := "1NeWFiLe0123456789abcdefghijklm"
@@ -569,6 +577,37 @@ func TestGoogleCallsAgainstTheStandin(t *testing.T) {
 				t.Errorf("the stored file was read without alt=media: %v", q)
 			}
 			return string(pdf)
+		},
+		// files.update answers the file as the patch leaves it: the name the
+		// body gave, the parents after the query's addParents and
+		// removeParents, and more than the calls ask for, which select drops.
+		"PATCH /drive/v3/files/" + driveID: func(q url.Values, body []byte) string {
+			var made struct{ Name string }
+			if len(body) > 0 {
+				if err := json.Unmarshal(body, &made); err != nil {
+					t.Errorf("the stand-in was sent %s: %v", body, err)
+				}
+			}
+			name := "lunch"
+			if made.Name != "" {
+				name = made.Name
+			}
+			parents := []string{"1PaReNt0123456789abcdefghijklm"}
+			if from := q.Get("removeParents"); from != "" {
+				parents = slices.DeleteFunc(parents, func(p string) bool { return p == from })
+			}
+			if to := q.Get("addParents"); to != "" {
+				parents = append(parents, to)
+			}
+			out, _ := json.Marshal(map[string]any{"kind": "drive#file", "id": driveID, "name": name, "mimeType": "application/vnd.google-apps.document", "parents": parents, "modifiedTime": "2026-12-09T10:00:00.000Z"})
+			return string(out)
+		},
+		// files.export answers the exported bytes, in the format the query names.
+		"GET /drive/v3/files/" + driveID + "/export": func(q url.Values, _ []byte) string {
+			if q.Get("mimeType") == "application/pdf" {
+				return string(pdf)
+			}
+			return "exported as " + q.Get("mimeType")
 		},
 		// A copy answers with the name it was given and its own id, not the
 		// original's. The recording carries keys the call's select drops.
@@ -684,7 +723,6 @@ func TestGoogleCallsAgainstTheStandin(t *testing.T) {
 	slides := googleDeclaration(t, "google-slides.yaml", "https://slides.googleapis.com", srv.URL)
 	cal := googleDeclaration(t, "google-calendar.yaml", "https://www.googleapis.com", srv.URL)
 	sheets := googleDeclaration(t, "google-sheets.yaml", "https://sheets.googleapis.com", srv.URL)
-	parent := "1PaReNt0123456789abcdefghijklm"
 	for _, tc := range []struct {
 		name       string
 		d          *source.Declaration
@@ -759,6 +797,16 @@ func TestGoogleCallsAgainstTheStandin(t *testing.T) {
 			method: "POST", path: "/drive/v3/files/" + driveID + "/copy", query: map[string]string{"fields": copyFields},
 			body:       `{"name":"lunch, again","parents":[]}`,
 			wantAnswer: `{"id":"` + copyID + `","name":"lunch, again","webViewLink":"https://docs.google.com/document/d/` + copyID + `"}`},
+		{name: "rename", d: drive, call: "rename", params: map[string]string{"id": driveID, "name": "lunch, renamed"},
+			method: "PATCH", path: "/drive/v3/files/" + driveID, query: map[string]string{"fields": renamedFields},
+			body:       `{"name":"lunch, renamed"}`,
+			wantAnswer: `{"id":"` + driveID + `","name":"lunch, renamed"}`},
+		// The move names the folder it leaves and the one it enters in the
+		// query and sends no body: the row names none, and the table holds a
+		// row with no body to a request with none.
+		{name: "move", d: drive, call: "move", params: map[string]string{"id": driveID, "from": parent, "to": newParent},
+			method: "PATCH", path: "/drive/v3/files/" + driveID, query: map[string]string{"addParents": newParent, "removeParents": parent, "fields": movedFields},
+			wantAnswer: `{"id":"` + driveID + `","name":"lunch","parents":["` + newParent + `"]}`},
 		{name: "share quiet by default", d: drive, call: "share", params: map[string]string{"fileId": driveID, "email": "bob@example.com", "role": "reader"},
 			method: "POST", path: "/drive/v3/files/" + driveID + "/permissions", query: map[string]string{"sendNotificationEmail": "false"},
 			body:       `{"type":"user","role":"reader","emailAddress":"bob@example.com"}`,
@@ -962,6 +1010,44 @@ func TestGoogleCallsAgainstTheStandin(t *testing.T) {
 			t.Fatalf("dest holds %q (%d bytes said), want the stored bytes %q", written, res.Bytes, pdf)
 		}
 	})
+	// The export is a file call as the download is: the exported bytes are
+	// the answer, and the format is the query's own, never alt=media. Each
+	// format the call lists goes out as the caller wrote it.
+	t.Run("export", func(t *testing.T) {
+		for _, mime := range []string{
+			"application/pdf",
+			"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+			"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+			"application/vnd.openxmlformats-officedocument.presentationml.presentation",
+			"text/csv",
+			"text/plain",
+			"text/markdown",
+		} {
+			dest := filepath.Join(t.TempDir(), "lunch")
+			res, err := source.DoFile(context.Background(), drive, "export", map[string]string{"id": driveID, "mimeType": mime}, "tok", dest, 0, store.ReadSecretFile)
+			if err != nil {
+				t.Fatalf("%s: %v", mime, err)
+			}
+			got := standin.request()
+			if got.method != "GET" || got.path != "/drive/v3/files/"+driveID+"/export" {
+				t.Fatalf("%s: request = %s %s, want GET /drive/v3/files/%s/export", mime, got.method, got.path, driveID)
+			}
+			if want := (url.Values{"mimeType": {mime}}); !reflect.DeepEqual(got.query, want) {
+				t.Fatalf("%s: query = %v, want %v", mime, got.query, want)
+			}
+			want := "exported as " + mime
+			if mime == "application/pdf" {
+				want = string(pdf)
+			}
+			written, err := os.ReadFile(dest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(written) != want || res.Bytes != len(want) {
+				t.Fatalf("%s: dest holds %q (%d bytes said), want the exported bytes %q", mime, written, res.Bytes, want)
+			}
+		}
+	})
 	t.Run("attachment answer bound", func(t *testing.T) {
 		// The about says a file over about 750 KB is refused. The number
 		// is the pack's own arithmetic: the answer is the file's bytes
@@ -1084,6 +1170,18 @@ func TestGoogleCallParamsRefused(t *testing.T) {
 		{"copy name with a newline", drive, "copy", map[string]string{"id": "abc", "name": "a\nb"}, "parameter name does not match its pattern"},
 		{"copy name ending in a newline", drive, "copy", map[string]string{"id": "abc", "name": "ab\n"}, "parameter name does not match its pattern"},
 		{"copy long name", drive, "copy", map[string]string{"id": "abc", "name": strings.Repeat("x", 201)}, "parameter name is 201 characters, and at most 200"},
+		{"rename slashed id", drive, "rename", map[string]string{"id": "a/b", "name": "x"}, "parameter id does not match its pattern"},
+		{"rename without name", drive, "rename", map[string]string{"id": "abc"}, "parameter name is missing"},
+		{"rename empty name", drive, "rename", map[string]string{"id": "abc", "name": ""}, "parameter name does not match its pattern"},
+		{"rename name with a newline", drive, "rename", map[string]string{"id": "abc", "name": "a\nb"}, "parameter name does not match its pattern"},
+		{"rename long name", drive, "rename", map[string]string{"id": "abc", "name": strings.Repeat("x", 201)}, "parameter name is 201 characters, and at most 200"},
+		{"rename with a parent", drive, "rename", map[string]string{"id": "abc", "name": "x", "parent": "def"}, `"parent" is no parameter`},
+		{"move slashed id", drive, "move", map[string]string{"id": "a/b", "from": "abc", "to": "def"}, "parameter id does not match its pattern"},
+		{"move without from", drive, "move", map[string]string{"id": "abc", "to": "def"}, "parameter from is missing"},
+		{"move without to", drive, "move", map[string]string{"id": "abc", "from": "def"}, "parameter to is missing"},
+		{"move slashed from", drive, "move", map[string]string{"id": "abc", "from": "a/b", "to": "def"}, "parameter from does not match its pattern"},
+		{"move slashed to", drive, "move", map[string]string{"id": "abc", "from": "abc", "to": "a/b"}, "parameter to does not match its pattern"},
+		{"move with a name", drive, "move", map[string]string{"id": "abc", "from": "abc", "to": "def", "name": "x"}, `"name" is no parameter`},
 		{"share slashed fileId", drive, "share", map[string]string{"fileId": "a/b", "email": "bob@example.com", "role": "reader", "notify": "false"}, "parameter fileId does not match its pattern"},
 		{"share bare email", drive, "share", map[string]string{"fileId": "abc", "email": "bob", "role": "reader", "notify": "false"}, "parameter email does not match its pattern"},
 		{"share spaced email", drive, "share", map[string]string{"fileId": "abc", "email": "bob @example.com", "role": "reader", "notify": "false"}, "parameter email does not match its pattern"},
@@ -1094,6 +1192,13 @@ func TestGoogleCallParamsRefused(t *testing.T) {
 		{"upload over 5 MB", drive, "upload", map[string]string{"id": "abc", "file": big}, "parameter file is 5000001 bytes, and at most 5000000"},
 		{"upload slashed id", drive, "upload", map[string]string{"id": "a/b", "file": big}, "parameter id does not match its pattern"},
 		{"download slashed id", drive, "download", map[string]string{"id": "a/b"}, "parameter id does not match its pattern"},
+		{"export slashed id", drive, "export", map[string]string{"id": "a/b", "mimeType": "application/pdf"}, "parameter id does not match its pattern"},
+		{"export without mimeType", drive, "export", map[string]string{"id": "abc"}, "parameter mimeType is missing"},
+		// Only the formats the call lists: html and zip are Drive's own, and
+		// a bare word is no MIME type.
+		{"export zip", drive, "export", map[string]string{"id": "abc", "mimeType": "application/zip"},
+			"parameter mimeType is one of application/pdf, application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.openxmlformats-officedocument.presentationml.presentation, text/csv, text/plain, text/markdown"},
+		{"export a short format word", drive, "export", map[string]string{"id": "abc", "mimeType": "pdf"}, "parameter mimeType is one of application/pdf"},
 		{"comments slashed fileId", drive, "comments", map[string]string{"fileId": "a/b"}, "parameter fileId does not match its pattern"},
 		{"reply slashed fileId", drive, "reply", map[string]string{"fileId": "a/b", "commentId": "abc", "content": "x"}, "parameter fileId does not match its pattern"},
 		{"reply slashed commentId", drive, "reply", map[string]string{"fileId": "abc", "commentId": "a/b", "content": "x"}, "parameter commentId does not match its pattern"},
