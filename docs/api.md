@@ -1420,7 +1420,11 @@ telemetry preview, the messages a mapping card holds or a delivery's body. A pro
 yard in plain HTTP is refused so: from there to the yard the value and the
 token would be readable. An approval holds no secret of its own; it is held
 to the rule so that a token read off a network cannot have a command of the
-operator's run from wherever it was read. So is a pick that names `shown`, in
+operator's run from wherever it was read. So is an `approve` of
+[`ActCard`](#actcard), whatever follow-ons its card has, since it runs the card's
+command; over the network an approval is made by [`ApproveAsk`](#for-the-operator-alone)
+alone, and through `ActCard` it is refused, in the approval's words where the
+request is in the clear. So is a pick that names `shown`, in
 [`AnswerAsk`](#answerask), [`AnswerAskExpected`](#answeraskexpected) or
 [`ActCard`](#actcard): it runs the commands filed to follow its card as an
 approval does, and crosses the link as an approval does. A pick that names none
@@ -7426,7 +7430,7 @@ Makes one action a card of [`Cards`](#cards) offers, through the write of this p
 
 | argument | type | |
 |---|---|---|
-| `req` | object | the action: `id` and `action`; `turn` on an ask, with `held` on a mapping card's `pick` and `decline` (refused on any other card), and `revision` on a move or a preview, as the card was read; then what the write takes: `option` or `picks` (`pick`: `picks` for a card that is `several`, not beside `option`), `words` (`words`, and a `decline`'s and a `take_back`'s reason), `values` (`approve`, `give_secret`), `outcome`, `to` and `note` (`move`), `weighed` (`pick`, `words`, `approve`, `give_secret`), and `shown` (`pick`, `approve`: how many of the card's `follows` the client showed its person; a card with more is refused, and a pick that names it is taken where [`ApproveAsk`](#for-the-operator-alone) is taken). A field the action does not take is refused, a zero one too; a field no action has is refused without being named |
+| `req` | object | the action: `id` and `action`; `turn` on an ask, with `held` on a mapping card's `pick` and `decline` (refused on any other card), and `revision` on a move or a preview, as the card was read; then what the write takes: `option` or `picks` (`pick`: `picks` for a card that is `several`, not beside `option`), `words` (`words`, and a `decline`'s and a `take_back`'s reason), `values` (`approve`, `give_secret`), `outcome`, `to` and `note` (`move`), `weighed` (`pick`, `words`, `approve`, `give_secret`), and `shown` (`pick`, `approve`: how many of the card's `follows` the client showed its person; a card with more is refused, and a pick that names it is taken where [`ApproveAsk`](#for-the-operator-alone) is taken). Over the network an `approve` is made by `ApproveAsk` alone: through `ActCard` it is refused, and a request in the clear is refused in that call's words. A field the action does not take is refused, a zero one too; a field no action has is refused without being named |
 | `actor` | string | who acts |
 
 ```

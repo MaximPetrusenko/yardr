@@ -587,6 +587,17 @@ func checkUserPickThatRunsFollowOnsIsTakenWhereAnApprovalIs(t *testing.T) {
 				}
 				y.pickRan(t, lead, rule == "", method)
 			}
+			// An ActCard approve is an approval whatever follow-ons its card has:
+			// refused in the clear in the approval's words. Where the approval is
+			// taken the cards refuse it still, since they make no approval over
+			// the network, so the command never runs through ActCard.
+			y = yard(t)
+			body := fmt.Sprintf(`{"req":{"id":"ask:yd-crm:%d","action":"approve","turn":0}}`, y.run)
+			_, got := answer(t, y.post("ActCard", c.from, y.jo, strings.NewReader(body), c.header...))
+			if rule != "" && got != rule || rule == "" && !strings.Contains(got, "make it by its own call") {
+				t.Errorf("ActCard approve is answered %q, want the approval's %q, or where that is taken the cards' refusal", got, rule)
+			}
+			y.nothingRan(t, "ActCard approve")
 		})
 	}
 

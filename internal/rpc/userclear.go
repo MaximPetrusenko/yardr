@@ -5,6 +5,8 @@ import (
 	"net"
 	"net/http"
 	"strings"
+
+	"yardr.dev/yardr/internal/cards"
 )
 
 // The listener's in-the-clear judgments, moved out of user.go, which
@@ -42,7 +44,7 @@ const linkRemoteAddr = "edge:0"
 // An approval holds no secret of its own. It is held to the same rule for
 // what it does: a token read off a network in the clear
 // would otherwise have the operator's commands run from wherever it was read.
-// A pick that runs its card's follow-on commands is an approval for this rule.
+// An ActCard approve, and a pick that runs its card's follow-on commands, are approvals for this rule.
 //
 // The refusal comes after the request has crossed, so it says that too.
 //
@@ -349,7 +351,7 @@ func (u *UserServer) operatorInTheClear(r *http.Request, name string) string {
 }
 
 func (u *UserServer) bodyInTheClear(r *http.Request, c *Caller, name string, body []byte, own, overLink bool) string {
-	if runsFollowOns(name, body) {
+	if judgedAsApproval(name, body) {
 		name, own = "ApproveAsk", c.device && !u.operatorCall(r.Context(), c, "ApproveAsk")
 	} else if !own && !overLink {
 		return ""
@@ -361,22 +363,25 @@ func (u *UserServer) bodyInTheClear(r *http.Request, c *Caller, name string, bod
 	return inTheClear(r, name, u.routerAddr(r.Context()), crosses, own)
 }
 
-// runsFollowOns reports whether the request names follow-on commands for a pick.
-func runsFollowOns(name string, body []byte) bool {
+// judgedAsApproval marks an ActCard approve or a pick naming follow-ons for the approval transport rule.
+func judgedAsApproval(name string, body []byte) bool {
+	if name == "ActCard" {
+		args, err := named(name, body)
+		if err != nil {
+			return false
+		}
+		req, actor := cards.CardAction{}, ""
+		return json.Unmarshal(args[0], &req) == nil && json.Unmarshal(args[1], &actor) == nil &&
+			(req.Action == "approve" || req.Action == "pick" && req.Shown > 0 && (req.Option != 0 || len(req.Picks) > 0))
+	}
 	var a struct {
 		Option, Shown int
 		Picks         []int
-		Req           struct {
-			Action        string
-			Option, Shown int
-			Picks         []int
-		}
 	}
-	if name != "AnswerAsk" && name != "AnswerAskExpected" && name != "ActCard" || json.Unmarshal(body, &a) != nil {
+	if name != "AnswerAsk" && name != "AnswerAskExpected" || json.Unmarshal(body, &a) != nil {
 		return false
 	}
-	return a.Shown > 0 && (a.Option != 0 || len(a.Picks) > 0) ||
-		a.Req.Shown > 0 && a.Req.Action == "pick" && (a.Req.Option != 0 || len(a.Req.Picks) > 0)
+	return a.Shown > 0 && (a.Option != 0 || len(a.Picks) > 0)
 }
 
 // stageWriteInTheClear says why a save of a stage file, a prompt or a group's

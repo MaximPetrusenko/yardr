@@ -1200,6 +1200,17 @@ func TestUserGivesASecretThroughTheRouter(t *testing.T) {
 			t.Errorf("sam's file holds %q", b)
 		}
 	})
+	// The cards make no giving over the network, so ActCard is no way for the
+	// router's peer to give what GiveSecret takes from it: refused, nothing given.
+	t.Run("a giving through ActCard, from the router said https", func(t *testing.T) {
+		y := routed(t)
+		body := fmt.Sprintf(`{"req":{"id":"ask:yd-crm:%d","action":"give_secret","turn":0,"values":{"CRM_TOKEN":"s3cret-via-act-card"},"weighed":true}}`, y.ask)
+		w := y.post("ActCard", router+":40000", y.jo, strings.NewReader(body), "X-Forwarded-Proto", "https")
+		if !strings.Contains(w.Body.String(), "GiveSecret is not made through ActCard over the network: make it by its own call") {
+			t.Errorf("answered %s, want the cards' refusal", w.Body)
+		}
+		y.untouched(t, "a giving through ActCard")
+	})
 	for name, c := range map[string]struct {
 		from   string
 		header []string

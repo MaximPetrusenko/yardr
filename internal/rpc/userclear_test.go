@@ -286,26 +286,32 @@ func TestOperatorInTheClearChangesNoOtherCall(t *testing.T) {
 	}
 }
 
-// runsFollowOns must recognize every pick the call can take with shown above 0,
-// while leaving a words answer or a different ActCard action alone.
-func TestRunsFollowOnsMissesNoPickTheCallTakes(t *testing.T) {
-	// shownOf is the shown the call reads from body, and whether it takes the body.
-	shownOf := func(name, body string) (n int, taken bool) {
+// judgedAsApproval must recognize every ActCard approve, shown or not, and every
+// pick the call can take with shown above 0, while leaving a words answer or a
+// different ActCard action alone.
+func TestJudgedAsApprovalMissesNoApprovalTheCallTakes(t *testing.T) {
+	// readOf is the shown the call reads from body, whether it reads an ActCard
+	// approve, and whether it takes the body.
+	readOf := func(name, body string) (n int, approve, taken bool) {
 		args, err := named(name, []byte(body))
 		if err != nil {
-			return 0, false
+			return 0, false, false
 		}
 		if name == "ActCard" {
 			var act cards.CardAction
 			err = json.Unmarshal(args[0], &act)
-			return act.Shown, err == nil
+			var actor string
+			if err != nil || json.Unmarshal(args[1], &actor) != nil {
+				return 0, false, false
+			}
+			return act.Shown, act.Action == "approve", true
 		}
 		err = json.Unmarshal(args[slices.Index(Calls[name], "shown")], &n)
-		return n, err == nil
+		return n, false, err == nil
 	}
 	for _, c := range []struct {
 		name, body string
-		pick       bool // the body names a pick with shown above 0
+		judged     bool // the body is an ActCard approve, or names a pick with shown above 0
 	}{
 		{"AnswerAsk", `{"bead":"yd-crm","ask":3,"option":1,"shown":2}`, true},
 		{"AnswerAsk", `{"option":1,"shown":0,"shown":1}`, true},
@@ -315,6 +321,9 @@ func TestRunsFollowOnsMissesNoPickTheCallTakes(t *testing.T) {
 		{"ActCard", `{"req":{"id":"ask:yd-crm:3","action":"pick","turn":0,"option":1,"shown":1}}`, true},
 		{"ActCard", `{"req":{"action":"pick","option":1,"shown":1},"actor":"jo"}`, true},
 		{"ActCard", `{"req":{"action":"pick","shown":0},"req":{"action":"pick","option":1,"shown":1}}`, true},
+		{"ActCard", `{"req":{"action":"approve","shown":1}}`, true},
+		{"ActCard", `{"req":{"action":"approve","turn":0}}`, true},
+		{"ActCard", `{"req":{"action":"words"},"req":{"action":"approve"}}`, true},
 		{"AnswerAsk", `{"shown":1,"shown":0}`, false},
 		{"AnswerAsk", `{"shown":1,"Shown":0}`, false},
 		{"AnswerAsk", `{"SHOWN":1}`, false},
@@ -325,25 +334,30 @@ func TestRunsFollowOnsMissesNoPickTheCallTakes(t *testing.T) {
 		{"AnswerAsk", `{"shown":1`, false},
 		{"ActCard", `{"req":{"action":"pick","shown":1,"shown":0}}`, false},
 		{"ActCard", `{"req":{"action":"words","shown":1}}`, false},
-		{"ActCard", `{"req":{"action":"approve","shown":1}}`, false},
+		{"ActCard", `{"req":{"action":"approve"},"req":{"action":"words"}}`, false},
+		{"ActCard", `{"req":{"action":"approve","shown":"1"}}`, false},
+		{"ActCard", `{"req":{"action":"approve"},"req":{"turn":0}}`, false},
+		{"ActCard", `{"req":{"action":"approve","unknown":1}}`, false},
+		{"ActCard", `{"req":{"action":"approve"},"actor":1}`, false},
+		{"ActCard", `{"req":{"action":"approve"},"unknown":1}`, false},
 		{"ActCard", `{"req":{"action":"pick","Shown":1}}`, false},
 		{"ActCard", `{"req":null}`, false},
 	} {
-		n, taken := shownOf(c.name, c.body)
-		if c.pick && (!taken || n <= 0) {
-			t.Fatalf("%s %s: the call reads shown %d, taken %v, but the table says it is a pick", c.name, c.body, n, taken)
+		n, approve, taken := readOf(c.name, c.body)
+		if c.judged && (!taken || n <= 0 && !approve) {
+			t.Fatalf("%s %s: the call reads shown %d, approve %v, taken %v, but the table says it is judged as an approval", c.name, c.body, n, approve, taken)
 		}
-		if got := runsFollowOns(c.name, []byte(c.body)); got != c.pick {
-			t.Errorf("%s %s: runsFollowOns is %v, want %v", c.name, c.body, got, c.pick)
+		if got := judgedAsApproval(c.name, []byte(c.body)); got != c.judged {
+			t.Errorf("%s %s: judgedAsApproval is %v, want %v", c.name, c.body, got, c.judged)
 		}
 	}
 	for _, c := range []struct{ name, body string }{
 		{"AnswerAsk", `{}`}, {"AnswerAsk", `{"shown":0}`}, {"AnswerAsk", `{"shown":null}`}, {"AnswerAsk", `{"shown":-1}`},
 		{"ActCard", `{"req":{"action":"pick"}}`}, {"ActCard", `{"req":{"action":"defer","turn":0}}`},
-		{"Mail", `{"shown":1}`}, {"ApproveAsk", `{"shown":1}`},
+		{"Mail", `{"shown":1}`}, {"ApproveAsk", `{"shown":1}`}, {"AnswerAsk", `{"req":{"action":"approve"}}`},
 	} {
-		if runsFollowOns(c.name, []byte(c.body)) {
-			t.Errorf("%s %s is read as a pick that runs follow-ons", c.name, c.body)
+		if judgedAsApproval(c.name, []byte(c.body)) {
+			t.Errorf("%s %s is judged as an approval", c.name, c.body)
 		}
 	}
 }
