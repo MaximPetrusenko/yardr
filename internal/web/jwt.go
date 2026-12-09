@@ -103,12 +103,12 @@ func jwtIdentityOf(ctx context.Context) jwtIdentity {
 func RequestExpiry(r *http.Request) time.Time { return jwtIdentityOf(r.Context()).exp }
 
 // freshAt is whether the identity's authentication time counts as a fresh
-// sign-in at now: the window has not run out on it, and it is later than
-// since, the time a card's challenge was raised. A token with no such time
-// is never fresh. Where the window is unset, or since is zero because no
-// challenge was raised, there is nothing to be fresh against, and both read
-// as not fresh, never as always. A time ahead of now by more than the skew
-// jwtLeeway allows is none a gateway signed.
+// sign-in at now: the window has not run out on it, and it is no earlier than
+// the second that since, the time a card's challenge was raised, falls in. A
+// token with no such time is never fresh. Where the window is unset, or since
+// is zero because no challenge was raised, there is nothing to be fresh
+// against, and both read as not fresh, never as always. A time ahead of now by
+// more than the skew jwtLeeway allows is none a gateway signed.
 func (id jwtIdentity) freshAt(now time.Time, window time.Duration, since time.Time) bool {
 	switch {
 	case id.authTime.IsZero(), window <= 0, since.IsZero():
@@ -116,16 +116,22 @@ func (id jwtIdentity) freshAt(now time.Time, window time.Duration, since time.Ti
 	case id.authTime.After(now.Add(jwtLeeway)):
 		return false
 	}
-	return !id.authTime.Before(now.Add(-window)) && id.authTime.After(since)
+	// Gateways write auth_time in whole seconds (a count of them, OpenID
+	// Connect Core 1.0, section 2) and since has a fraction, so a sign-in in
+	// the challenge's own second reads as that second's start, before since.
+	// The two are compared at the token's resolution, and the cost is that a
+	// sign-in up to a second before the challenge, within its own second,
+	// counts as well.
+	return !id.authTime.Before(now.Add(-window)) && !id.authTime.Before(since.Truncate(time.Second))
 }
 
 // freshSession is whether the request is a fresh sign-in of an operator
 // after since: it acts as an operator, and the gateway's token says it
-// authenticated them no longer ago than its privileged-session window and
-// later than since. A standing session is none however new its token is:
-// the authentication time is the gateway's word for when the person last
-// proved who they are, and a token's issue time says only when it was
-// minted. Whom a card is asked of is for the gate that approves it.
+// authenticated them no longer ago than its privileged-session window and no
+// earlier than the second since falls in. A standing session is none however
+// new its token is: the authentication time is the gateway's word for when
+// the person last proved who they are, and a token's issue time says only when
+// it was minted. Whom a card is asked of is for the gate that approves it.
 func (s *Server) freshSession(ctx context.Context, since time.Time) bool {
 	if s.jwt == nil || !s.isOperator(ctx) {
 		return false

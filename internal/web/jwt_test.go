@@ -1296,10 +1296,11 @@ func TestJWTStreamEndsAtExpiry(t *testing.T) {
 
 // The gateway's authentication time is kept beside the token's user and
 // expiry, and it alone makes a session fresh: an operator whose time falls
-// inside the gateway's window and after the card's challenge. A token with
-// no time is never fresh, however new the token is, and neither is one whose
-// time is unreadable, ahead of the clock beyond its skew, or a member's. An
-// unset window is no window, and a view outside JWT mode has no gateway.
+// inside the gateway's window and no earlier than the second the card's
+// challenge was raised in. A token with no time is never fresh, however new
+// the token is, and neither is one whose time is unreadable, ahead of the
+// clock beyond its skew, or a member's. An unset window is no window, and a
+// view outside JWT mode has no gateway.
 func TestJWTFreshSession(t *testing.T) {
 	t.Parallel()
 	keys := mustJWTTestKeys(t)
@@ -1319,8 +1320,9 @@ func TestJWTFreshSession(t *testing.T) {
 	must(t, err)
 	outside.ActAs("jo")
 
-	// A gateway writes whole seconds, so a challenge can fall on the very
-	// second of a sign-in.
+	// A gateway writes whole seconds, so a challenge can fall in the very
+	// second of a sign-in, which answers it though the second's start is
+	// before the challenge.
 	now := time.Now()
 	at := func(d time.Duration) time.Time { return time.Unix(now.Add(d).Unix(), 0) }
 	signedIn := at(-time.Minute)
@@ -1357,7 +1359,8 @@ func TestJWTFreshSession(t *testing.T) {
 		// The same fresh time against a challenge before it and after it.
 		{"after the challenge", srv, "jo@example.net", authTime(signedIn), signedIn.Add(-time.Second), true},
 		{"before the challenge", srv, "jo@example.net", authTime(signedIn), signedIn.Add(time.Second), false},
-		{"at the challenge", srv, "jo@example.net", authTime(signedIn), signedIn, false},
+		{"at the challenge", srv, "jo@example.net", authTime(signedIn), signedIn, true},
+		{"in the challenge's second", srv, "jo@example.net", authTime(signedIn), signedIn.Add(700 * time.Millisecond), true},
 		{"no challenge raised", srv, "jo@example.net", authTime(signedIn), time.Time{}, false},
 		{"a member's fresh time", srv, "sam@example.net", authTime(signedIn), signedIn.Add(-time.Minute), false},
 		{"a fresh time, no window set", unset, "jo@example.net", authTime(signedIn), signedIn.Add(-time.Minute), false},
