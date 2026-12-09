@@ -210,6 +210,7 @@ program, `any`, and how an install runs are in
 | `github` | GitHub webhooks, threads, pull requests and CI |
 | `google-mail` | Gmail reads and draft writes |
 | `google-drive` | Drive listing, reading and document creation |
+| `google-drive-shared` | Shared Drives listed, their files listed, read and downloaded |
 | `google-docs` | Document and slide reads and edits |
 | `google-calendar` | Calendar listing and event edits |
 | `google-sheets` | Spreadsheet tab and value reads, row appends and range writes |

@@ -651,10 +651,10 @@ func TestPackApplyTelegramCard(t *testing.T) {
 	}
 }
 
-// Each google pack applies by one card: mail, drive, docs with slides,
-// calendar and sheets each fit the card's line limit, where the one google
-// pack's 75 lines did not. The count per pack is pinned, so a
-// declaration that grows past the limit fails here and not at a
+// Each google pack applies by one card: mail, drive, drive-shared, docs
+// with slides, calendar and sheets each fit the card's line limit, where
+// the one google pack's 75 lines did not. The count per pack is pinned,
+// so a declaration that grows past the limit fails here and not at a
 // person's card.
 func TestPackApplyGoogleCardsFit(t *testing.T) {
 	ctx := context.Background()
@@ -677,6 +677,7 @@ func TestPackApplyGoogleCardsFit(t *testing.T) {
 	}{
 		{"google-mail", []string{"google-mail"}, 23},
 		{"google-drive", []string{"google-drive"}, 36},
+		{"google-drive-shared", []string{"google-drive-shared"}, 14},
 		{"google-docs", []string{"google-docs", "google-slides"}, 33},
 		{"google-calendar", []string{"google-calendar"}, 16},
 		{"google-sheets", []string{"google-sheets"}, 14},

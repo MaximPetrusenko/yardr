@@ -30,9 +30,10 @@ import (
 	"yardr.dev/yardr/packs"
 )
 
-// The google packs are six declared sources, one per host, read here
-// from the embedded packs, as the yard reads them: Gmail, Drive,
-// Calendar, Sheets, and Docs with Slides. No test calls Google.
+// The google packs are seven declared sources, one per host (and Shared
+// Drives apart from My Drive), read here from the embedded packs, as the
+// yard reads them: Gmail, Drive, Shared Drives, Calendar, Sheets, and Docs
+// with Slides. No test calls Google.
 func TestGooglePacksDeclareTheirSources(t *testing.T) {
 	for _, tc := range []struct {
 		pack string
@@ -40,6 +41,7 @@ func TestGooglePacksDeclareTheirSources(t *testing.T) {
 	}{
 		{"google-mail", []string{"google-mail"}},
 		{"google-drive", []string{"google-drive"}},
+		{"google-drive-shared", []string{"google-drive-shared"}},
 		{"google-docs", []string{"google-docs", "google-slides"}},
 		{"google-calendar", []string{"google-calendar"}},
 		{"google-sheets", []string{"google-sheets"}},
@@ -73,6 +75,22 @@ func TestGooglePacksDeclareTheirSources(t *testing.T) {
 					}
 				}
 			}
+			// google-drive-shared is read-only and carries one preset, read,
+			// so it stays outside TestGooglePresetsMatchDeclarations'
+			// three-preset ladder and is pinned here instead.
+			if tc.pack == "google-drive-shared" {
+				if len(p.Presets) != 1 || p.Presets[0].Name != "read" {
+					t.Fatalf("presets = %+v, want read alone", p.Presets)
+				}
+				pr := p.Presets[0]
+				if pr.About == "" || strings.Contains(pr.About, "\n") || !strings.Contains(pr.About, "file and download reach any file the account can open, by its id") {
+					t.Errorf("preset read about = %q, want one line naming file and download's by-id reach", pr.About)
+				}
+				wantGrants := []pack.CallsAsked{{Source: "google-drive-shared", Calls: []string{"read", "download"}}}
+				if !reflect.DeepEqual(pr.Grants, wantGrants) {
+					t.Errorf("preset read grants = %+v, want %+v", pr.Grants, wantGrants)
+				}
+			}
 		})
 	}
 }
@@ -99,13 +117,15 @@ func googleDeclaration(t *testing.T, file, base, standin string) *source.Declara
 }
 
 // googlePackOf is the embedded pack a Google declaration file ships
-// in: mail, drive, calendar and sheets each alone, docs with slides.
+// in: mail, drive, drive-shared, calendar and sheets each alone, docs with slides.
 func googlePackOf(file string) string {
 	switch file {
 	case "google-mail.yaml":
 		return "google-mail"
 	case "google-drive.yaml":
 		return "google-drive"
+	case "google-drive-shared.yaml":
+		return "google-drive-shared"
 	case "google-calendar.yaml":
 		return "google-calendar"
 	case "google-sheets.yaml":
@@ -117,16 +137,17 @@ func googlePackOf(file string) string {
 
 // Each declaration mints from GOOGLE_ACCOUNT, names no idempotency key
 // (no Google API below takes one), and has its calls with their kinds,
-// as yardr source show lists them. Drive and calendar name a check
-// call each: every other read needs a parameter.
+// as yardr source show lists them. Drive, Shared Drives and calendar name
+// a check call each: every other read needs a parameter.
 func TestGoogleDeclarations(t *testing.T) {
 	bases := map[string]string{
-		"google-mail.yaml":     "https://gmail.googleapis.com",
-		"google-drive.yaml":    "https://www.googleapis.com",
-		"google-docs.yaml":     "https://docs.googleapis.com",
-		"google-slides.yaml":   "https://slides.googleapis.com",
-		"google-calendar.yaml": "https://www.googleapis.com",
-		"google-sheets.yaml":   "https://sheets.googleapis.com",
+		"google-mail.yaml":         "https://gmail.googleapis.com",
+		"google-drive.yaml":        "https://www.googleapis.com",
+		"google-drive-shared.yaml": "https://www.googleapis.com",
+		"google-docs.yaml":         "https://docs.googleapis.com",
+		"google-slides.yaml":       "https://slides.googleapis.com",
+		"google-calendar.yaml":     "https://www.googleapis.com",
+		"google-sheets.yaml":       "https://sheets.googleapis.com",
 	}
 	calls := map[string][]source.Call{
 		"google-mail.yaml": {
@@ -144,6 +165,10 @@ func TestGoogleDeclarations(t *testing.T) {
 			{Name: "rename", Kind: source.Update}, {Name: "move", Kind: source.Update},
 			{Name: "share", Kind: source.Update}, {Name: "comments", Kind: source.Read},
 			{Name: "reply", Kind: source.Update},
+		},
+		"google-drive-shared.yaml": {
+			{Name: "drives", Kind: source.Read}, {Name: "files", Kind: source.Read},
+			{Name: "file", Kind: source.Read}, {Name: "download", Kind: source.Read},
 		},
 		"google-docs.yaml": {
 			{Name: "doc", Kind: source.Read}, {Name: "write", Kind: source.Update},
@@ -182,8 +207,8 @@ func TestGoogleDeclarations(t *testing.T) {
 			t.Errorf("%s: credential = %+v", file, d.Credential)
 		}
 		// The hosted mint's scopes are declared, not named in core: the
-		// five hosted sources carry theirs, and mail, which mints
-		// locally, carries none.
+		// five hosted sources carry theirs, and mail and drive-shared,
+		// which mint locally, carry none.
 		mintScopes := map[string][]string{
 			"google-drive.yaml":    {"https://www.googleapis.com/auth/drive.file"},
 			"google-docs.yaml":     {"https://www.googleapis.com/auth/documents"},
@@ -218,13 +243,51 @@ func TestGoogleDeclarations(t *testing.T) {
 			t.Errorf("%s: calls = %+v", file, got)
 		}
 		check := ""
-		if file == "google-drive.yaml" {
+		switch file {
+		case "google-drive.yaml":
 			check = "files"
-		} else if file == "google-calendar.yaml" {
+		case "google-drive-shared.yaml":
+			check = "drives"
+		case "google-calendar.yaml":
 			check = "calendars"
 		}
 		if d.Check != check {
 			t.Errorf("%s: check %q, want %q", file, d.Check, check)
+		}
+		if file == "google-drive-shared.yaml" {
+			// files requires a Shared Drive's id and binds corpora=drive so
+			// it lists that Shared Drive alone and never My Drive.
+			files, ok := d.Call("files")
+			if !ok {
+				t.Fatalf("%s declares no files call", file)
+			}
+			wantParams := []struct {
+				name, pattern string
+				max           int
+				log, optional bool
+			}{
+				{"driveId", "^[A-Za-z0-9_-]+$", 200, true, false},
+				{"q", "", 1000, false, true},
+			}
+			if len(files.Params) != len(wantParams) {
+				t.Fatalf("files params = %+v, want %d", files.Params, len(wantParams))
+			}
+			for i, w := range wantParams {
+				if p := files.Params[i]; p.Name != w.name || p.Type != "string" || p.Pattern != w.pattern || p.Max != w.max || p.Log != w.log || p.Optional != w.optional {
+					t.Errorf("files param %d = %+v, want %+v", i, p, w)
+				}
+			}
+			wantQuery := []source.QueryValue{
+				{Key: "q", Value: "{q}"},
+				{Key: "corpora", Value: "drive"},
+				{Key: "driveId", Value: "{driveId}"},
+				{Key: "includeItemsFromAllDrives", Value: "true"},
+				{Key: "supportsAllDrives", Value: "true"},
+				{Key: "fields", Value: "files(id,name,mimeType,driveId,parents,modifiedTime),incompleteSearch,nextPageToken"},
+			}
+			if !reflect.DeepEqual(files.Request.Query, wantQuery) {
+				t.Errorf("files query = %+v, want %+v", files.Request.Query, wantQuery)
+			}
 		}
 		if file == "google-docs.yaml" {
 			edit, ok := d.Call("edit")
@@ -457,6 +520,8 @@ func TestGoogleCallsAgainstTheStandin(t *testing.T) {
 	attID := "ANGjdJ_b4kLm-Q9z0Xw1Yv2Uu3Tt4Ss5Rr6Qq7Pp8Oo9Nn0Mm1Ll2"
 	attPath := "/gmail/v1/users/me/messages/" + msgID + "/attachments/" + attID
 	driveID := "1AbC2dE3fH4jK5lM6nO7pQ8rStUv"
+	sharedDriveID := "0ABcDeFgHiJkLmNoPQ"
+	sharedFileID := "1ShArEdFiLe0123456789abcdefgh"
 	copyID := "1CoPy0123456789abcdefghijklmnopq"
 	commentID := "cOmMeNt0123456789abcdef"
 	shutID := "cOmMeNt0123456789abcdeg"
@@ -472,6 +537,8 @@ func TestGoogleCallsAgainstTheStandin(t *testing.T) {
 	writeFields := "id,summary,start,end,htmlLink"
 	copyFields := "id,name,webViewLink"
 	fileFields := "id,name,mimeType,parents,modifiedTime,size,trashed"
+	sharedListFields := "files(id,name,mimeType,driveId,parents,modifiedTime),incompleteSearch,nextPageToken"
+	sharedFileFields := "id,name,mimeType,driveId,parents,modifiedTime,size,trashed"
 	madeFields := "id,name,mimeType,parents"
 	uploadedFields := "id,name,mimeType,size,modifiedTime"
 	renamedFields := "id,name"
@@ -516,7 +583,9 @@ func TestGoogleCallsAgainstTheStandin(t *testing.T) {
 		"GET /gmail/v1/users/me/drafts":                               draftsPage,
 		"POST /gmail/v1/users/me/drafts":                              `{"id":"r123456","message":{"id":"18c4a1b2c3d4e5f9","threadId":"18c4a1b2c3d4e5f9","labelIds":["DRAFT"]}}`,
 		"PUT /gmail/v1/users/me/drafts/r123456":                       `{"id":"r123456","message":{"id":"18c4a1b2c3d4e5f9","threadId":"18c4a1b2c3d4e5f9","labelIds":["DRAFT"]}}`,
+		"GET /drive/v3/drives":                                        `{"kind":"drive#driveList","nextPageToken":"next","drives":[{"kind":"drive#drive","id":"` + sharedDriveID + `","name":"Team"}]}`,
 		"GET /drive/v3/files/" + driveID:                              `{"kind":"drive#file","id":"` + driveID + `","name":"lunch","mimeType":"application/vnd.google-apps.document","parents":["1PaReNt0123456789abcdefghijklm"],"owners":[{"displayName":"Ada"}],"modifiedTime":"2026-10-16T15:00:00.000Z","size":"1024","trashed":false,"webViewLink":"https://docs.google.com/document/d/` + driveID + `","version":"9"}`,
+		"GET /drive/v3/files/" + sharedFileID:                         `{"kind":"drive#file","id":"` + sharedFileID + `","name":"spec.pdf","mimeType":"application/pdf","driveId":"` + sharedDriveID + `","parents":["` + sharedDriveID + `"],"modifiedTime":"2026-12-09T10:00:00.000Z","size":"2048","trashed":false,"version":"3"}`,
 		"GET /drive/v3/files/" + driveID + "/comments":                `{"kind":"drive#commentList","nextPageToken":"next","comments":[` + openComment + `,` + shutComment + `]}`,
 		"GET /v1/documents/" + docID:                                  `{"documentId":"` + docID + `","title":"lunch","revisionId":"9","documentStyle":{"pageSize":{"width":{"magnitude":612}}},"body":{"content":[{"paragraph":{"elements":[{"textRun":{"content":"Lunch places"}}]},"startIndex":1,"endIndex":13}]}}`,
 		"POST /v1/documents/" + docID + ":batchUpdate":                `{"documentId":"` + docID + `","replies":[{},{"updateParagraphStyle":{"objectId":"kix.1"}}],"writeControl":{"requiredRevisionId":"9"}}`,
@@ -541,6 +610,12 @@ func TestGoogleCallsAgainstTheStandin(t *testing.T) {
 			return searchPage1
 		},
 		"GET /drive/v3/files": func(q url.Values, _ []byte) string {
+			if q.Get("corpora") == "drive" {
+				if q.Get("q") == "" {
+					return `{"kind":"drive#fileList","incompleteSearch":false,"files":[{"id":"` + sharedFileID + `","name":"spec.pdf","mimeType":"application/pdf","driveId":"` + q.Get("driveId") + `","parents":["` + q.Get("driveId") + `"],"modifiedTime":"2026-12-09T10:00:00.000Z"}]}`
+				}
+				return `{"kind":"drive#fileList","incompleteSearch":false,"nextPageToken":"next","files":[{"id":"` + sharedFileID + `","name":"spec.pdf","mimeType":"application/pdf","driveId":"` + q.Get("driveId") + `","parents":["` + q.Get("driveId") + `"],"modifiedTime":"2026-12-09T10:00:00.000Z"}]}`
+			}
 			if q.Get("q") == "" {
 				return `{"kind":"drive#fileList","incompleteSearch":false,"files":[{"id":"` + driveID + `","name":"lunch","mimeType":"application/vnd.google-apps.document"}]}`
 			}
@@ -719,6 +794,7 @@ func TestGoogleCallsAgainstTheStandin(t *testing.T) {
 	defer srv.Close()
 	mail := googleDeclaration(t, "google-mail.yaml", "https://gmail.googleapis.com", srv.URL)
 	drive := googleDeclaration(t, "google-drive.yaml", "https://www.googleapis.com", srv.URL)
+	shared := googleDeclaration(t, "google-drive-shared.yaml", "https://www.googleapis.com", srv.URL)
 	docs := googleDeclaration(t, "google-docs.yaml", "https://docs.googleapis.com", srv.URL)
 	slides := googleDeclaration(t, "google-slides.yaml", "https://slides.googleapis.com", srv.URL)
 	cal := googleDeclaration(t, "google-calendar.yaml", "https://www.googleapis.com", srv.URL)
@@ -827,6 +903,21 @@ func TestGoogleCallsAgainstTheStandin(t *testing.T) {
 			method: "POST", path: "/drive/v3/files/" + driveID + "/comments/" + commentID + "/replies",
 			body:       `{"content":"Fixed.","action":"resolve"}`,
 			wantAnswer: `{"id":"` + madeReplyID + `","content":"Fixed.","action":"resolve"}`},
+		{name: "shared drives", d: shared, call: "drives", params: nil,
+			method: "GET", path: "/drive/v3/drives", query: map[string]string{"pageSize": "100"},
+			wantAnswer: `{"nextPageToken":"next","drives":[{"kind":"drive#drive","id":"` + sharedDriveID + `","name":"Team"}]}`},
+		{name: "shared files", d: shared, call: "files", params: map[string]string{"driveId": sharedDriveID},
+			method: "GET", path: "/drive/v3/files",
+			query:      map[string]string{"corpora": "drive", "driveId": sharedDriveID, "includeItemsFromAllDrives": "true", "supportsAllDrives": "true", "fields": sharedListFields},
+			wantAnswer: `{"incompleteSearch":false,"files":[{"id":"` + sharedFileID + `","name":"spec.pdf","mimeType":"application/pdf","driveId":"` + sharedDriveID + `","parents":["` + sharedDriveID + `"],"modifiedTime":"2026-12-09T10:00:00.000Z"}]}`},
+		{name: "shared files with q", d: shared, call: "files", params: map[string]string{"driveId": sharedDriveID, "q": "name contains 'spec'"},
+			method: "GET", path: "/drive/v3/files",
+			query:      map[string]string{"q": "name contains 'spec'", "corpora": "drive", "driveId": sharedDriveID, "includeItemsFromAllDrives": "true", "supportsAllDrives": "true", "fields": sharedListFields},
+			wantAnswer: `{"incompleteSearch":false,"nextPageToken":"next","files":[{"id":"` + sharedFileID + `","name":"spec.pdf","mimeType":"application/pdf","driveId":"` + sharedDriveID + `","parents":["` + sharedDriveID + `"],"modifiedTime":"2026-12-09T10:00:00.000Z"}]}`},
+		{name: "shared file", d: shared, call: "file", params: map[string]string{"id": sharedFileID},
+			method: "GET", path: "/drive/v3/files/" + sharedFileID,
+			query:      map[string]string{"supportsAllDrives": "true", "fields": sharedFileFields},
+			wantAnswer: `{"id":"` + sharedFileID + `","name":"spec.pdf","mimeType":"application/pdf","driveId":"` + sharedDriveID + `","parents":["` + sharedDriveID + `"],"modifiedTime":"2026-12-09T10:00:00.000Z","size":"2048","trashed":false}`},
 		{name: "docs doc", d: docs, call: "doc", params: map[string]string{"docId": docID},
 			method: "GET", path: "/v1/documents/" + docID,
 			wantAnswer: `{"body":{"content":[{"paragraph":{"elements":[{"textRun":{"content":"Lunch places"}}]},"startIndex":1,"endIndex":13}]},"title":"lunch","revisionId":"9"}`},
@@ -1010,6 +1101,27 @@ func TestGoogleCallsAgainstTheStandin(t *testing.T) {
 			t.Fatalf("dest holds %q (%d bytes said), want the stored bytes %q", written, res.Bytes, pdf)
 		}
 	})
+	t.Run("shared download", func(t *testing.T) {
+		dest := filepath.Join(t.TempDir(), "report.pdf")
+		res, err := source.DoFile(context.Background(), shared, "download", map[string]string{"id": storedID}, "tok", dest, 0, store.ReadSecretFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := standin.request()
+		if got.method != "GET" || got.path != "/drive/v3/files/"+storedID {
+			t.Fatalf("request = %s %s, want GET /drive/v3/files/%s", got.method, got.path, storedID)
+		}
+		if want := (url.Values{"alt": {"media"}, "supportsAllDrives": {"true"}}); !reflect.DeepEqual(got.query, want) {
+			t.Fatalf("query = %v, want %v", got.query, want)
+		}
+		written, err := os.ReadFile(dest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(written) != string(pdf) || res.Bytes != len(pdf) {
+			t.Fatalf("dest holds %q (%d bytes said), want the stored bytes %q", written, res.Bytes, pdf)
+		}
+	})
 	// The export is a file call as the download is: the exported bytes are
 	// the answer, and the format is the query's own, never alt=media. Each
 	// format the call lists goes out as the caller wrote it.
@@ -1117,6 +1229,7 @@ func TestGoogleCallParamsRefused(t *testing.T) {
 	defer srv.Close()
 	mail := googleDeclaration(t, "google-mail.yaml", "https://gmail.googleapis.com", srv.URL)
 	drive := googleDeclaration(t, "google-drive.yaml", "https://www.googleapis.com", srv.URL)
+	shared := googleDeclaration(t, "google-drive-shared.yaml", "https://www.googleapis.com", srv.URL)
 	docs := googleDeclaration(t, "google-docs.yaml", "https://docs.googleapis.com", srv.URL)
 	slides := googleDeclaration(t, "google-slides.yaml", "https://slides.googleapis.com", srv.URL)
 	cal := googleDeclaration(t, "google-calendar.yaml", "https://www.googleapis.com", srv.URL)
@@ -1205,6 +1318,15 @@ func TestGoogleCallParamsRefused(t *testing.T) {
 		{"reply without content", drive, "reply", map[string]string{"fileId": "abc", "commentId": "abc"}, "parameter content is missing"},
 		{"reply long content", drive, "reply", map[string]string{"fileId": "abc", "commentId": "abc", "content": strings.Repeat("x", 10001)}, "parameter content is 10001 characters, and at most 10000"},
 		{"reply reopen", drive, "reply", map[string]string{"fileId": "abc", "commentId": "abc", "content": "x", "action": "reopen"}, "parameter action is one of resolve"},
+		{"shared drives with a param", shared, "drives", map[string]string{"pageToken": "x"}, `"pageToken" is no parameter`},
+		{"shared files without driveId", shared, "files", nil, "parameter driveId is missing"},
+		{"shared files without driveId, with q", shared, "files", map[string]string{"q": "name contains 'x'"}, "parameter driveId is missing"},
+		{"shared files quoted driveId", shared, "files", map[string]string{"driveId": "0A'B"}, "parameter driveId does not match its pattern"},
+		{"shared files spaced driveId", shared, "files", map[string]string{"driveId": "0A B"}, "parameter driveId does not match its pattern"},
+		{"shared files slashed driveId", shared, "files", map[string]string{"driveId": "a/b"}, "parameter driveId does not match its pattern"},
+		{"shared files long q", shared, "files", map[string]string{"driveId": "0ABc", "q": strings.Repeat("x", 1001)}, "parameter q is 1001 characters, and at most 1000"},
+		{"shared file slashed id", shared, "file", map[string]string{"id": "a/b"}, "parameter id does not match its pattern"},
+		{"shared download slashed id", shared, "download", map[string]string{"id": "a/b"}, "parameter id does not match its pattern"},
 		{"doc dots", docs, "doc", map[string]string{"docId": ".."}, "parameter docId does not match its pattern"},
 		{"write without paragraphs", docs, "write", map[string]string{"docId": "abc"}, "parameter paragraphs is missing"},
 		{"write long paragraphs", docs, "write", map[string]string{"docId": "abc", "paragraphs": strings.Repeat("x", 60001)}, "parameter paragraphs is 60001 characters, and at most 60000"},
