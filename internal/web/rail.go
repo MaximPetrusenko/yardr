@@ -58,7 +58,7 @@ func modeFor(path string) string {
 		return "decide"
 	case "/flows", "/depots", "/beads", "/sessions", "/previews", "/deps":
 		return "lines"
-	case "/crew", "/talk":
+	case "/crew", "/talk", "/delegations":
 		return "crew"
 	case "/config", "/groups", "/routes", "/peers", "/limits", "/telemetry", "/pairing":
 		return "settings"

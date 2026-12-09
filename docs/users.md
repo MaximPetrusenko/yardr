@@ -443,6 +443,15 @@ and where its record is held, is on the yardmaster's journal, which is not
 scoped to operators; what ran, on what word and from what before-state are
 the operators'.
 
+`yardr delegation list` and the hosted web's `/delegations` list the records,
+newest first, one line each: its id, when it ran, the operator it ran for,
+the mail it ran on, what it changed and, for a line or connector apply, how
+far it got. The command takes `--limit <n>` (50 unless it is named, 500 at
+most) and the page lists the newest 50; neither reads a record's body, which
+`show` does. They are an operator's read as `show` is: anyone else is told
+there are none, whether or not any stand. A record does not say whether its
+run was taken back, so neither does the list.
+
 What taking a run back costs depends on what it was:
 
 - A defining change (a group's or a member's kind, model, directory,

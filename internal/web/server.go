@@ -222,9 +222,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /pairing", s.handlePairing)
 	s.mux.HandleFunc("GET /pairing.png", s.handlePairingPNG)
 	s.mux.HandleFunc("GET /config", s.handleConfig)
-	// The delegation toggle's return from its sign-in, and a delegated
-	// record's page (delegation.go).
+	// The delegation toggle's return from its sign-in, and the delegated
+	// records' list and a record's page (delegation.go).
 	s.mux.HandleFunc("GET /config/delegation/fresh/{state}", s.handleDelegationFresh)
+	s.mux.HandleFunc("GET /delegations", s.handleDelegations)
 	s.mux.HandleFunc("GET /delegations/{id}", s.handleDelegation)
 	s.mux.HandleFunc("GET /depots", s.handleDepots)
 	s.mux.HandleFunc("GET /depots/{name}", s.handleDepot)

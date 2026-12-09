@@ -177,6 +177,9 @@ func (c *Client) Delegation(ctx context.Context, id uint64, actor string) (*stor
 func (c *Client) DelegationBlob(ctx context.Context, id uint64, actor string) (*store.DelegatedBody, error) {
 	return callV[*store.DelegatedBody](c, ctx, "DelegationBlob", id, actor)
 }
+func (c *Client) Delegations(ctx context.Context, actor string, limit int) ([]store.Delegation, error) {
+	return callV[[]store.Delegation](c, ctx, "Delegations", actor, limit)
+}
 
 func (c *Client) StartDelegatedPack(ctx context.Context, start store.DelegatedPackStart, actor string) (uint64, error) {
 	return callV[uint64](c, ctx, "StartDelegatedPack", start, actor)

@@ -8,7 +8,8 @@ package web
 // sign-in by this operator, held in a one-use state bound to the toggle
 // and spent on the write. Anywhere but a hosted web with a gateway,
 // turning it on stays a terminal's, as a strong card does. A delegated
-// record's page is an operator's alone, as its store read is.
+// record's page and the list of them are an operator's alone, as the store's
+// reads of them are.
 
 import (
 	"errors"
@@ -192,23 +193,58 @@ func (d DelegationPage) PackNoun() string {
 	return "line"
 }
 
+// DelegationList is the delegated records' page (/delegations): the records
+// newest first, as yardr delegation list --json prints them. No record's blob
+// is read for it: a record kept in one carries its ref and no body.
+type DelegationList struct {
+	Records []store.Delegation `json:"records"`
+}
+
+// Line is the stage head's line under the title.
+func (d DelegationList) Line() string {
+	return countWords(len(d.Records), "record", "records") + ", the newest first"
+}
+
+// delegationNotFound answers a delegated record's page, or the list of them,
+// to anyone who may not read it: a page that is not there, whether or not any
+// record is.
+func (s *Server) delegationNotFound(w http.ResponseWriter, r *http.Request) {
+	s.respond(w, r, Page{Status: http.StatusNotFound, Template: "error", Title: "Not found",
+		Data: errorData{Error: "no such delegated record"}})
+}
+
+// handleDelegations serves the delegated records to an operator, any
+// operator's, and answers anyone else not found, as the store's read does.
+func (s *Server) handleDelegations(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if !s.isOperator(ctx) {
+		s.delegationNotFound(w, r)
+		return
+	}
+	recs, err := s.st.Delegations(ctx, s.acting(ctx), 0)
+	if errors.Is(err, store.ErrNotFound) {
+		s.delegationNotFound(w, r)
+		return
+	} else if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.respond(w, r, Page{Template: "delegations", Kind: "table", Title: "Delegated records", Data: DelegationList{Records: recs}})
+}
+
 // handleDelegation serves the delegated record id to an operator, the
 // one it was for or another, and answers anyone else not found, as the
 // store's read does.
 func (s *Server) handleDelegation(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	notFound := func() {
-		s.respond(w, r, Page{Status: http.StatusNotFound, Template: "error", Title: "Not found",
-			Data: errorData{Error: "no such delegated record"}})
-	}
 	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
 	if err != nil || id == 0 || !s.isOperator(ctx) {
-		notFound()
+		s.delegationNotFound(w, r)
 		return
 	}
 	rec, err := s.st.Delegation(ctx, id, s.acting(ctx))
 	if errors.Is(err, store.ErrNotFound) {
-		notFound()
+		s.delegationNotFound(w, r)
 		return
 	} else if err != nil {
 		s.fail(w, r, err)

@@ -798,6 +798,7 @@ origin; the test allows those and only those ([One bead](#one-bead)).
 | `/previews` | the yard's previews: one row per preview with its state and a stale mark and, folded under it, the start command in full, the directory, the port, the depot commit and dirty mark beside the depot's HEAD now, the proposer and the lifetime and the running preview's log tail, live; on a view that acts, with Approve, Refuse, Open, Stop and Restart on the row. A card shows the host the [edge](edge.md#previews-through-the-edge) gave the preview as its address once it has one, and Open goes there; a card with no host draws no Open and says why in its place. A running [watch](watch.md) is a card of its own, with the bead, the directory and Open and Stop ([List pages](#list-pages)) | `Previews` |
 | `/config` | the hub of the configuration pages, a table and a sheet, the fourth stage kind: the pages of Settings by name with what each holds (Groups, Routes, Peers and Telemetry for the operator, Limits) and, drawn for the operator alone, the yardmaster's delegation switch as a setting row with its state (`delegation`: `on` or `off`) and the button for the other. Turning it off takes the operator check alone; turning it on takes the fresh sign-in a strong card takes, and on a view with no gateway to prove one it stays a terminal's. A write the store refuses is a red line under the head. A snapshot ([users.md](users.md#the-yardmaster-for-the-operator)) | `Config` |
 | `/config/delegation/fresh/<state>` | the same return for the yardmaster's delegation switch on `/config`. It spends the one-use state that turning delegation on minted for its operator, turns the switch on and answers 303 to `/config`. The return writes nothing and draws Config again with why when its state was used already, expired, never raised or raised for something else, when the sign-in is not fresh, or when the yard is not hosted. Only the operator who raised the state can spend it ([users.md](users.md#the-yardmaster-for-the-operator)) | |
+| `/delegations` | the delegated runs' records as a table, the fourth stage kind, in Crew's mode: one row to a record, the newest first, at most 50, each with its id, which opens the record's page, when it ran, the operator it ran for, what opened it (`mail <seq>`), what it changed and, for a line or connector apply, its state (`yardr delegation list`); no record's body is read for it. An operator's alone, any operator's, and a 404 for anyone else. A snapshot | `DelegationList` |
 | `/delegations/<id>` | a delegated run's record, Crew's page in the sixth stage kind: the conversation's head with the yardmaster's name and state, and under it one letter from the yardmaster whose body is the record, with no thread and no composer: what the yardmaster ran for an operator, on which of their mails, what each setting held before and how the run is taken back (`yardr delegation show`); in the JSON, objects from a line or connector apply stand by name under `record.objects` and whole, with their diffs and before-states, under `record.plan`, and `member` is the yardmaster as `/crew` has it where it is still a crew member. An operator's alone, any operator's, and a 404 for anyone else. A snapshot ([Talk](#a-delegated-runs-record)) | `DelegationPage` |
 | `/depots` | the yard's depots as a table, the fourth stage kind: each with its kind, path, base and test command (`yardr depot list`), live | `Depots` |
 | `/depots/<name>` | one depot, the fifth stage kind at depot level: its four counts, its flows as the rows of a table with their stage strips, what waits on the viewer there, what landed in the last day ([One depot](#one-depot)) | `DepotPage` |
@@ -1564,7 +1565,7 @@ a page's leaf listens for. These hang on the stream:
 - on `/flows` each card and each section listens for the message named
   after it ([Flows](#flows));
 - a snapshot page (a depot, a flow's list, a line file, `/config`,
-  `/delegations/<id>`, `/telemetry`) has no leaf, and so no rail or list
+  `/delegations`, `/delegations/<id>`, `/telemetry`) has no leaf, and so no rail or list
   that follows the yard until it is loaded again.
 
 While one such read is under way, htmx keeps only the last of the events
@@ -2993,7 +2994,7 @@ The view is one window at every width: a **rail** of four modes, the **list** of
 |---|---|---|
 | Decide | `/` | what waits for the person, what runs, what happened |
 | Lines | `/flows` | the yard's depots and flows, and every list of beads, sessions and previews |
-| Crew | `/crew` | the crew and the people to talk with, the conversation, and the record of a run the yardmaster made for the operator |
+| Crew | `/crew` | the crew and the people to talk with, the conversation, and the records of the runs the yardmaster made for the operator |
 | Settings | `/config` | the yard's configuration, one page for each table |
 
 The yard's chip, its name's first two letters, heads the rail and opens `/`; Settings stands at the rail's foot. Decide's tile carries the count of what waits for the person, the same number the list's head says (`1 waits for you`, `N wait for you`), and Crew's the person's unread letters, the inbox's aggregate, `9+` past nine, with `N unread letters` in its title. Lines and Settings carry none, and no badge stands at zero. An error page keeps the shell bare: the rail with no open tile and no badge, the list's head alone, and the sentence on the stage. Its stream is none.
@@ -3008,6 +3009,7 @@ The yard's chip, its name's first two letters, heads the rail and opens `/`; Set
 | `/depots/<name>` | Lines | the depot's section, whose title is a link |
 | `/depots/<name>/<flow>` | Lines | the flow's row |
 | `/crew`, `/talk` | Crew | the conversation `/talk` opens: `?with=`, else the yardmaster's, else the first member's; none on a view that acts as no one |
+| `/delegations` | Crew | none: the records are no one member's |
 | `/delegations/<id>` | Crew | the row of the member the record names; none once the member has left the crew |
 | `/config`, `/groups`, `/routes`, `/peers`, `/limits`, `/telemetry` | Settings | the page's own row |
 | `/pairing` | Settings | none: a page in no row of the map |
@@ -3032,7 +3034,7 @@ A page draws itself as one of six stage kinds, which its article names in `data-
 | 1 overview | `overview` | `/`, `/line` ([The overview](#the-overview)) |
 | 2 one bead | `bead` | `/beads/<id>`, and its line file page as the record form ([One bead](#one-bead)) |
 | 3 list page | `list` | `/beads`, `/sessions`, `/previews`, `/deps` ([List pages](#list-pages)) |
-| 4 table | `table` | `/depots`, `/groups`, `/routes`, `/peers` and `/limits` as tables; `/config` and `/telemetry` as sheets, a lede, setting rows and a table or a file block |
+| 4 table | `table` | `/depots`, `/groups`, `/routes`, `/peers`, `/limits` and `/delegations` as tables; `/config` and `/telemetry` as sheets, a lede, setting rows and a table or a file block |
 | 5 flow list | `flow` | `/flows`, `/depots/<name>`, `/depots/<name>/<flow>` ([Flows](#flows)) |
 | 6 talk | `talk` | `/crew`, `/talk`, `/delegations/<id>` ([Talk](#talk)) |
 
@@ -3060,7 +3062,7 @@ Nothing needs script to be read or used: every tile, row and link is a plain lin
      hx-swap="innerHTML ignoreTitle:true" hx-select-oob="#rail:outerHTML,#list-head:innerHTML,#list-rows:innerHTML"></i>
   ```
 
-  A snapshot page has none: a depot, a flow's list, a line file, `/config`, `/delegations/<id>`, `/telemetry`, an older page of the feed or the talk page. Two pages follow the yard in fragments instead. `/` takes each kept event's entry on top of its feed, and its overview stays a snapshot, so its leaf says `hx-swap="none ignoreTitle:true"` and refreshes the rail and the list alone. It takes no title from the response, so that a late read does not set the title of the page the person moved to. `/flows` moves a card out of the stage it left and into the one it entered (`format=card`) and has no leaf.
+  A snapshot page has none: a depot, a flow's list, a line file, `/config`, `/delegations`, `/delegations/<id>`, `/telemetry`, an older page of the feed or the talk page. Two pages follow the yard in fragments instead. `/` takes each kept event's entry on top of its feed, and its overview stays a snapshot, so its leaf says `hx-swap="none ignoreTitle:true"` and refreshes the rail and the list alone. It takes no title from the response, so that a late read does not set the title of the page the person moved to. `/flows` moves a card out of the stage it left and into the one it entered (`format=card`) and has no leaf.
 - A form on the page it posts for posts to its own action with `hx-post` and `hx-push-url="false"` and puts the page's answer in the stage. The composer's form has an id that names the conversation and the newest letter the user wrote, and `hx-preserve="true"`, so a read of the page again leaves what is typed, while the form a send brings and another conversation's are new and start empty. A card's words field (`words-<bead>-<ask>`) and its options' list (`options-<bead>-<ask>`, so the option a person chose stays chosen, and `yard.js` sets the answer button's words from it again after the swap) are kept the same way, and not the form around them: its revision is the bead's as of the read, and a form kept past the next event would post a stale one, refused again at every retry. The overview's card posts without `hx-post`: boosted by the shell, it loads the bead it lands on and pushes that address, where on the bead's own page it answers in place.
 - The two infinite-scroll links, older mail and an older page of the feed, push no address and swap no rail (`hx-push-url="false"`, `hx-select-oob="unset"`).
 - A click that the server answers with an error page is loaded as a link without script is, by `yard.js`: htmx swaps no 4xx or 5xx, so the click would do nothing.

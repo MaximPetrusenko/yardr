@@ -239,11 +239,13 @@ func TestEveryPageIsTheWholeShell(t *testing.T) {
 	}
 
 	// Behind the gateway: a delegated record, which is Crew's, with the
-	// row of the member the record names open, and a pack's file page,
-	// which is Decide's with its bead's row open.
+	// row of the member the record names open, the list of the records,
+	// which is Crew's with no row open, and a pack's file page, which is
+	// Decide's with its bead's row open.
 	y, bead, packFile := delegatedPages(t)
 	for _, rt := range []windowRoute{
 		{"/delegations/1", "/crew", "Crew", "/talk?with=yardmaster", "talk"},
+		{"/delegations", "/crew", "Crew", "", "table"},
 		{packFile, "/", "Decide", "/beads/" + bead, "bead"},
 	} {
 		check(t, func(path string) resp { return y.getNoFollow(path, y.token("jo@example.net")) }, rt)
@@ -302,7 +304,7 @@ func TestHtmxRequestGetsTheWholePage(t *testing.T) {
 		{"/", acting}, {"/line", acting}, {"/beads/" + asked.ID, acting}, {"/flows", acting}, {"/beads?depot=line", acting},
 		{"/depots/line", acting}, {"/depots/line/code", acting}, {"/crew", acting}, {"/talk?with=jo", acting},
 		{"/config", acting}, {"/groups", acting}, {"/nowhere", acting},
-		{"/delegations/1", gateway}, {packFile, gateway},
+		{"/delegations", gateway}, {"/delegations/1", gateway}, {packFile, gateway},
 	}
 	for _, rt := range routes {
 		plain := rt.get(rt.path)
@@ -476,7 +478,7 @@ func TestOneLiveLeaf(t *testing.T) {
 		}
 	}
 	y, _, packFile := delegatedPages(t)
-	for _, path := range []string{"/delegations/1", packFile} {
+	for _, path := range []string{"/delegations", "/delegations/1", packFile} {
 		if body := y.getNoFollow(path, y.token("jo@example.net")).body; strings.Contains(body, "wv-live") {
 			t.Errorf("%s: a snapshot has a leaf", path)
 		}

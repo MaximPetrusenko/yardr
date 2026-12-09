@@ -73,9 +73,11 @@ type API interface {
 	MailBlob(ctx context.Context, viewer, hash string) (*BlobRef, error)
 	// Delegation and DelegationBlob read a delegated run's record and the
 	// body it holds in a blob: an operator's alone, anyone else told it is
-	// not there (delegation.go).
+	// not there (delegation.go). Delegations lists the records the same way
+	// (delegation_list.go).
 	Delegation(ctx context.Context, id uint64, actor string) (*Delegation, error)
 	DelegationBlob(ctx context.Context, id uint64, actor string) (*DelegatedBody, error)
+	Delegations(ctx context.Context, actor string, limit int) ([]Delegation, error)
 	// StartDelegatedPack and FinishDelegatedPack write and complete the
 	// record of a delegated pack apply (delegation_pack.go).
 	StartDelegatedPack(ctx context.Context, start DelegatedPackStart, actor string) (uint64, error)

@@ -47,6 +47,23 @@ func (s *Store) BulkSessions(n int, bead, group, state string, ended time.Time) 
 	})
 }
 
+// BulkDelegations stores n bare delegated records for jo, the newest last, as
+// a yard that has run for long leaves behind.
+func (s *Store) BulkDelegations(n int) error {
+	return s.db.Update(func(tx *bolt.Tx) error {
+		for i := 0; i < n; i++ {
+			id, err := tx.Bucket(bDelegations).NextSequence()
+			if err != nil {
+				return err
+			}
+			if err := put(tx, bDelegations, seqKey(id), Delegation{ID: id, For: "jo", Of: "group builders"}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // PutSession writes sess as it is, through the indexes and with no check
 // that its bead is there, so a test can have a session the store never made
 // itself, one whose bead is gone.

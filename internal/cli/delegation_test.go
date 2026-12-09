@@ -42,6 +42,15 @@ func TestDelegatedRunFromTheCLI(t *testing.T) {
 	}
 	mail := strconv.FormatUint(head, 10)
 
+	// A yard with no record lists none to an operator, in words and as an
+	// empty JSON list, never as null.
+	if out := mustAs(t, st, "jo", "delegation", "list"); out != "no delegated records\n" {
+		t.Errorf("delegation list of an empty yard: %q", out)
+	}
+	if out := mustAs(t, st, "jo", "delegation", "list", "--json"); strings.TrimSpace(out) != "[]" {
+		t.Errorf("delegation list --json of an empty yard: %q", out)
+	}
+
 	if _, err := as(t, st, "yardmaster", "group", "set", "builders", "preset=accept-edits"); err == nil {
 		t.Fatal("the yardmaster set a group's args with no delegation")
 	}
@@ -98,6 +107,38 @@ func TestDelegatedRunFromTheCLI(t *testing.T) {
 	// --actor the helper adds.
 	if show := mustAs(t, st, "jo", "delegation", "show", "4"); !strings.Contains(show, "\nran: yardr group add reviewers --runner herdr --set preset=accept-edits\n") {
 		t.Errorf("the delegated group add's record:\n%s", show)
+	}
+
+	// The list is the records newest first, a line each: its id, its time,
+	// the operator, the mail it ran on and what it changed. --limit cuts it
+	// to the newest, --json prints the records, and a member and a crew member
+	// are told there are none, as show tells them.
+	row := func(id uint64) string {
+		t.Helper()
+		rec, err := st.Delegation(ctx, id, "jo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf("%d  %s  for jo  mail %s  %s\n", id, rec.At.Local().Format("2006-01-02 15:04"), mail, rec.Of)
+	}
+	if got, want := mustAs(t, st, "jo", "delegation", "list"), row(4)+row(3)+row(2)+row(1); got != want || !strings.Contains(row(4), "  group reviewers\n") {
+		t.Errorf("delegation list:\n%s\nwant\n%s", got, want)
+	}
+	if got, want := mustAs(t, st, "jo", "delegation", "list", "--limit", "2"), row(4)+row(3); got != want {
+		t.Errorf("delegation list --limit 2:\n%s\nwant\n%s", got, want)
+	}
+	var listed []store.Delegation
+	if err := json.Unmarshal([]byte(mustAs(t, st, "jo", "delegation", "list", "--json", "-n", "3")), &listed); err != nil ||
+		len(listed) != 3 || listed[0].ID != 4 || listed[1].ID != 3 || listed[2].ID != 2 || listed[0].Of != "group reviewers" || listed[0].Mail != head {
+		t.Errorf("delegation list --json -n 3 = %+v, %v; want records 4, 3 and 2", listed, err)
+	}
+	for _, reader := range []string{"ada", "yardmaster"} {
+		if out, err := as(t, st, reader, "delegation", "list"); err == nil || !strings.Contains(err.Error(), "not found") || out != "" {
+			t.Errorf("%s lists the records: %q, %v", reader, out, err)
+		}
+	}
+	for _, n := range []string{"0", "-1"} {
+		refusedAs(t, st, "jo", "--limit is how many records to list", "delegation", "list", "--limit", n)
 	}
 	if _, err := as(t, st, "yardmaster", "hook", "add", "delegated", "--source", "token", "--secret-file", t.TempDir(), "--for", "jo", "--mail", mail); err == nil || !strings.Contains(err.Error(), "--secret-file is the operator's") {
 		t.Errorf("explicit secret file in a delegated hook add: %v", err)
@@ -484,6 +525,9 @@ func TestDelegatedPackApplyFromTheCLI(t *testing.T) {
 	if show := mustAs(t, st, "jo", "delegation", "show", "1"); !strings.Contains(show, "state: done") || !strings.Contains(show, "telegram, digest ") {
 		t.Errorf("delegation show 1:\n%s", show)
 	}
+	if list := mustAs(t, st, "jo", "delegation", "list"); !strings.HasPrefix(list, "1  ") || !strings.HasSuffix(list, "  [done]\n") || strings.Count(list, "\n") != 1 {
+		t.Errorf("delegation list after a pack apply:\n%s", list)
+	}
 
 	// A record left started reads as unfinished, never done, and a small
 	// one lists its objects with their diffs and before-states as a large
@@ -500,6 +544,9 @@ func TestDelegatedPackApplyFromTheCLI(t *testing.T) {
 	}}, "yardmaster")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if list := strings.Split(mustAs(t, st, "jo", "delegation", "list"), "\n"); len(list) != 3 || !strings.HasSuffix(list[0], "  [started]") || !strings.HasSuffix(list[1], "  [done]") {
+		t.Errorf("delegation list with a pack apply left started: %q", list)
 	}
 	show := mustAs(t, st, "jo", "delegation", "show", strconv.FormatUint(id, 10))
 	for _, want := range []string{

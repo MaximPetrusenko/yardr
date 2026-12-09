@@ -163,6 +163,7 @@ var Access = map[string]Class{
 	"MailBlob":          Read,
 	"Delegation":        Read,
 	"DelegationBlob":    Read,
+	"Delegations":       Read,
 	"DeliveryBlob":      Read,
 	// A delegated pack apply's record, started and finished by the
 	// yardmaster's run: a crew member's call, checked in the store.

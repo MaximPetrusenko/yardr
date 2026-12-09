@@ -147,11 +147,22 @@ func TestWebDelegationRecord(t *testing.T) {
 	must(t, y.st.Mail(ctx, "yardmaster", "put the builders on codex", "jo"))
 	mail, err := y.st.Head(ctx)
 	must(t, err)
+	// With no run on record the list says so, and its JSON is an empty list.
+	r := y.getNoFollow("/delegations", y.token("jo@example.net"))
+	var none struct {
+		Records []store.Delegation `json:"records"`
+	}
+	if !strings.Contains(squash(r.body), `<p class="wv-meta">0 records, the newest first</p>`) || !strings.Contains(r.body, "This yard has no delegated records.") || r.status != http.StatusOK {
+		t.Errorf("GET /delegations of a yard with no record: %d:\n%s", r.status, r.body)
+	}
+	if r := y.getNoFollow("/delegations", y.token("jo@example.net"), "Accept", "application/json"); json.Unmarshal([]byte(r.body), &none) != nil || none.Records == nil || len(none.Records) != 0 {
+		t.Errorf("the JSON of /delegations of a yard with no record = %s, want an empty list", r.body)
+	}
 	dctx := store.WithDelegation(ctx, store.DelegatedCall{For: "jo", Mail: mail, Command: "yardr group set builders kind=codex"})
 	_, err = y.st.SetGroup(dctx, "builders", store.GroupEdit{Set: map[string]any{"kind": "codex"}}, "yardmaster")
 	must(t, err)
 
-	r := y.getNoFollow("/delegations/1", y.token("jo@example.net"))
+	r = y.getNoFollow("/delegations/1", y.token("jo@example.net"))
 	for _, want := range []string{"Record 1: yardmaster for jo", "yardr group set builders kind=codex", "<td><code>claude</code></td><td><code>codex</code></td>", "yardr group set builders &#39;kind=claude&#39;"} {
 		if r.status != http.StatusOK || !strings.Contains(squash(r.body), want) {
 			t.Errorf("jo's record page lacks %q: %d:\n%s", want, r.status, r.body)
@@ -326,6 +337,49 @@ func TestWebDelegationRecord(t *testing.T) {
 			}
 		})
 	}
+	// The index lists the same records, newest first, a row each: the id
+	// opens the record's page, then when, the operator, the mail it ran on,
+	// what it changed and the state of a pack apply (a started one is not
+	// done). It is an operator's alone, any operator's, and reads no record's
+	// body.
+	t.Run("list", func(t *testing.T) {
+		jo := y.token("jo@example.net")
+		r := y.getNoFollow("/delegations", jo)
+		page := squash(r.body)
+		if r.status != http.StatusOK || !strings.Contains(page, `<article class="wv-page" data-kind="table"><header class="wv-head"><h1 class="wv-title">Delegated records</h1><p class="wv-meta">6 records, the newest first</p></header>`) {
+			t.Fatalf("GET /delegations as jo: %d:\n%s", r.status, r.body)
+		}
+		var rows [][]string
+		for _, m := range regexp.MustCompile(`<tr><td class="wv-num"><a class="wv-id" href="/delegations/(\d+)">\d+</a></td>`+
+			`<td><time datetime="[^"]+" title="\d{4}-\d\d-\d\d \d\d:\d\d:\d\d">[A-Z][a-z]{2} \d+ \d\d:\d\d</time></td>`+
+			`<td>([^<]*)</td><td>mail (\d+)</td><td>([^<]*)</td><td>(.*?)</td></tr>`).FindAllStringSubmatch(page, -1) {
+			rows = append(rows, m[1:])
+		}
+		none := `<span class="wv-nil">–</span>`
+		want := [][]string{
+			{"6", "jo", itoa(mail), "starter in depot home", "started"}, {"5", "jo", itoa(mail), "starter in depot home", "done"},
+			{"4", "jo", itoa(mail), "starter in depot home", "failed"}, {"3", "jo", itoa(mail), "starter in depot home", "done"},
+			{"2", "jo", itoa(mail), "starter in depot home", "done"}, {"1", "jo", itoa(mail), "group builders", none},
+		}
+		if !reflect.DeepEqual(rows, want) {
+			t.Errorf("the rows of /delegations = %q, want %q:\n%s", rows, want, r.body)
+		}
+		if strings.Contains(page, "kind=codex") || strings.Contains(page, "what stood") {
+			t.Errorf("the list shows a record's body:\n%s", r.body)
+		}
+		var got struct {
+			Records []store.Delegation `json:"records"`
+		}
+		if r := y.getNoFollow("/delegations", jo, "Accept", "application/json"); json.Unmarshal([]byte(r.body), &got) != nil || r.status != http.StatusOK ||
+			len(got.Records) != 6 || got.Records[0].ID != 6 || got.Records[0].State != "started" || got.Records[5].ID != 1 || got.Records[5].Of != "group builders" {
+			t.Errorf("the JSON of /delegations = %+v: %d:\n%s", got.Records, r.status, r.body)
+		}
+		for _, accept := range []string{"text/html", "application/json"} {
+			if r := y.getNoFollow("/delegations", y.token("sam@example.net"), "Accept", accept); r.status != http.StatusNotFound || strings.Contains(r.body, "starter") || strings.Contains(r.body, "builders") {
+				t.Errorf("GET /delegations as sam, accepting %s: %d:\n%s", accept, r.status, r.body)
+			}
+		}
+	})
 	t.Run("daemon lost", func(t *testing.T) {
 		must(t, y.st.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "yard-yardmaster"}))
 		must(t, y.st.CrewStatus(ctx, "yardmaster", "working"))

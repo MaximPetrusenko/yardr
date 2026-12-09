@@ -1,0 +1,38 @@
+{{- /* /delegations, a table, the fourth stage kind: one row to a delegated
+       record, the newest first, as `yardr delegation list` prints them. The id
+       opens the record's page; the row says when the run was, the operator it
+       ran for, what opened it (their mail, for now), what it changed and, for
+       a line or connector apply, its state. Crew's page like the record's, with
+       no row open, since no one member is the page's. An operator's alone, any
+       operator's: a 404 for anyone else, as the record's page is. A snapshot. */}}
+{{define "content"}}
+{{- with .Data}}
+<article class="wv-page" data-kind="{{$.Kind}}">
+  <header class="wv-head">
+    <h1 class="wv-title">Delegated records</h1>
+    <p class="wv-meta">{{.Line}}</p>
+  </header>
+  {{- if .Records}}
+  <div class="wv-scrollx">
+    <table class="wv-table">
+      <thead><tr><th class="wv-num">record</th><th>when</th><th>for</th><th>opened by</th><th>changed</th><th>state</th></tr></thead>
+      <tbody>
+        {{- range .Records}}
+        <tr>
+          <td class="wv-num"><a class="wv-id" href="{{at "/delegations/"}}{{.ID}}">{{.ID}}</a></td>
+          <td><time datetime="{{.At.UTC.Format "2006-01-02T15:04:05Z"}}" title="{{.At.Local.Format "2006-01-02 15:04:05"}}">{{.At.Local.Format "Jan 2 15:04"}}</time></td>
+          <td>{{.For}}</td>
+          <td>mail {{.Mail}}</td>
+          <td>{{.Of}}</td>
+          <td>{{with .State}}{{.}}{{else}}<span class="wv-nil">–</span>{{end}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  <p class="wv-none">This yard has no delegated records.</p>
+  {{- end}}
+</article>
+{{- end}}
+{{end}}

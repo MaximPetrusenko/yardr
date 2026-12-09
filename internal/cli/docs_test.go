@@ -303,6 +303,7 @@ func TestShippedRolePointersResolve(t *testing.T) {
 			"`hook add <name> --source <source> [--unknown <word>]`",
 			"A prompt, a group's `cmd`, a preset that skips permission prompts and every setting of the yardmaster's own entry are not runs",
 			"`yardr delegation show <id>`",
+			"`yardr delegation list` and the hosted web's `/delegations` list the records",
 		}},
 		"users answering": {has: []string{
 			"`yardr reply <seq> <text|->`",

@@ -636,6 +636,9 @@ func TestDelegatedHookReplacementRefused(t *testing.T) {
 // nobody are told it is not there. A record past the inline bound holds
 // its body in one blob, served only by DelegationBlob under the same
 // check, never by NoteBlob, and kept by the sweep while the record stands.
+// The list of the records (Delegations) is the same read of them all: the
+// same readers, the same refusal from a pane, no blob read, and a bound of
+// 50 records where none is named and 500 at most.
 func TestDelegationRecordReads(t *testing.T) {
 	t.Parallel()
 	y := newDelegationYard(t)
@@ -645,9 +648,29 @@ func TestDelegationRecordReads(t *testing.T) {
 	if _, err := y.api.SetUser(y.ctx, "bo", map[string]string{store.UserRole: store.RoleOperator}, "jo"); err != nil {
 		t.Fatal(err)
 	}
+	// An empty yard lists nothing to an operator, as an empty list and no
+	// error, and answers anyone else as it does once records stand, so that
+	// a refusal never says whether any do.
+	noList := func(when string) {
+		t.Helper()
+		for _, reader := range []string{"ada", "yardmaster", "clerk", ""} {
+			if recs, err := y.api.Delegations(y.ctx, reader, 0); !errors.Is(err, store.ErrNotFound) || len(recs) != 0 {
+				t.Errorf("%q lists the records %s: %v, %v, want none and not found", reader, when, recs, err)
+			}
+		}
+	}
+	if recs, err := y.api.Delegations(y.ctx, "jo", 0); err != nil || recs == nil || len(recs) != 0 {
+		t.Errorf("jo lists the records of an empty yard: %v, %v, want an empty list", recs, err)
+	}
+	noList("of an empty yard")
 	long := "yardr group set builders model=opus # " + strings.Repeat("x", 2*store.MaxDelegationInline)
 	if _, err := y.api.SetGroup(y.as(y.mail, long), "builders", store.GroupEdit{Set: map[string]any{"model": "opus"}}, "yardmaster"); err != nil {
 		t.Fatal(err)
+	}
+	for _, model := range []string{"haiku", "sonnet"} {
+		if _, err := y.api.SetGroup(y.as(y.mail, "yardr group set builders model="+model), "builders", store.GroupEdit{Set: map[string]any{"model": model}}, "yardmaster"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	rec, err := y.api.Delegation(y.ctx, 1, "jo")
 	if err != nil {
@@ -673,6 +696,36 @@ func TestDelegationRecordReads(t *testing.T) {
 			t.Errorf("%q reads the blob: %v, want not found", reader, err)
 		}
 	}
+	noList("with three records")
+	// Any operator lists them newest first, each as it stands: the record
+	// whose body is in its blob lists with the blob's ref and no command,
+	// since the list reads no blob.
+	ids := func(recs []store.Delegation) (out []uint64) {
+		for _, r := range recs {
+			out = append(out, r.ID)
+		}
+		return out
+	}
+	for _, reader := range []string{"jo", "bo"} {
+		recs, err := y.api.Delegations(y.ctx, reader, 0)
+		if err != nil || !slices.Equal(ids(recs), []uint64{3, 2, 1}) {
+			t.Fatalf("operator %s lists %+v, %v, want records 3, 2 and 1", reader, recs, err)
+		}
+		if n := recs[0]; n.Command != "yardr group set builders model=sonnet" || n.For != "jo" || n.Mail != y.mail || n.Of != "group builders" || n.Blob != nil {
+			t.Errorf("operator %s lists the newest record as %+v", reader, n)
+		}
+		if o := recs[2]; o.Blob == nil || o.Blob.Hash != rec.Blob.Hash || o.Command != "" || o.Back != "" {
+			t.Errorf("operator %s lists the record past the inline bound as %+v, want its blob's ref and no body", reader, o)
+		}
+	}
+	for _, c := range []struct {
+		limit int
+		want  []uint64
+	}{{1, []uint64{3}}, {2, []uint64{3, 2}}, {3, []uint64{3, 2, 1}}, {0, []uint64{3, 2, 1}}, {-1, []uint64{3, 2, 1}}} {
+		if recs, err := y.api.Delegations(y.ctx, "jo", c.limit); err != nil || !slices.Equal(ids(recs), c.want) {
+			t.Errorf("Delegations(limit %d) = %v, %v, want %v", c.limit, ids(recs), err, c.want)
+		}
+	}
 	if _, err := y.api.NoteBlob(y.ctx, rec.Blob.Hash); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("NoteBlob serves a record's blob: %v", err)
 	}
@@ -685,6 +738,45 @@ func TestDelegationRecordReads(t *testing.T) {
 	}
 	if !slices.Contains(blobFiles(t, y.own), rec.Blob.Hash) {
 		t.Error("the sweep took a blob its record names")
+	}
+	// A yard past 500 records still lists the newest 500. Fill it through the
+	// bulk fixture rather than making 501 delegated runs. This stands before
+	// the pane below, which is last for the reason it gives: over the socket
+	// every call after the pane is the yardmaster's.
+	before, err := y.api.Delegations(y.ctx, "jo", 0)
+	if err != nil || len(before) == 0 {
+		t.Fatalf("records before bulk fill: %v, %v", ids(before), err)
+	}
+	if err := y.own.BulkDelegations(501); err != nil {
+		t.Fatal(err)
+	}
+	newest := before[0].ID + 501
+	for _, c := range []struct{ limit, want int }{{0, 50}, {-1, 50}, {7, 7}, {500, 500}, {501, 500}, {1 << 30, 500}} {
+		recs, err := y.api.Delegations(y.ctx, "jo", c.limit)
+		if err != nil || len(recs) != c.want {
+			t.Errorf("Delegations(limit %d) listed %d records, %v; want %d", c.limit, len(recs), err, c.want)
+			continue
+		}
+		if recs[0].ID != newest || recs[len(recs)-1].ID != newest-uint64(c.want)+1 {
+			t.Errorf("Delegations(limit %d) listed from %d to %d; want %d down to %d", c.limit, recs[0].ID, recs[len(recs)-1].ID, newest, newest-uint64(c.want)+1)
+		}
+	}
+	// A crew member's pane that names an operator is read as the crew
+	// member, by the list as by the record: the pane is told by the store's
+	// own records, not by --actor. Last, and on the owning store, since over
+	// the socket this process would be that pane for every call after.
+	pane, shell := paneCtx(t, y.ctx)
+	if err := y.own.CrewStarted(y.ctx, "yardmaster", shell); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y.own.Delegation(pane, 1, "jo"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("the yardmaster's pane naming jo reads the record: %v, want not found", err)
+	}
+	if recs, err := y.own.Delegations(pane, "jo", 0); !errors.Is(err, store.ErrNotFound) || len(recs) != 0 {
+		t.Errorf("the yardmaster's pane naming jo lists the records: %v, %v, want none and not found", recs, err)
+	}
+	if recs, err := y.own.Delegations(y.ctx, "jo", 1); err != nil || len(recs) != 1 || recs[0].ID != newest {
+		t.Errorf("jo from no pane lists %v, %v, want the newest record, %d", ids(recs), err, newest)
 	}
 }
 

@@ -329,6 +329,44 @@ depot add with the depot whole.`,
 // operator's alone to read.
 func (a *app) delegationCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "delegation", Short: "Records of what the yardmaster ran for an operator"}
+	var limit int
+	list := &cobra.Command{
+		Use:   "list",
+		Short: "List delegated runs' records, newest first (an operator's alone)",
+		Long: `Lists the records of delegated runs, the newest first, one line each: its id,
+when it ran, the operator it ran for, the mail it ran on, what it changed and,
+for a line or connector apply, how far it got. Only an operator reads the
+records; anyone else is told they are not there. yardr delegation show <id>
+reads one whole.`,
+		Example: `  yardr delegation list --limit 10`,
+		Args:    cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			if limit < 1 {
+				return fmt.Errorf("--limit is how many records to list, at least 1")
+			}
+			st, err := a.store(c.Context())
+			if err != nil {
+				return err
+			}
+			recs, err := st.Delegations(c.Context(), a.who(), limit)
+			if err != nil {
+				return err
+			}
+			return a.out(c.OutOrStdout(), recs, func(w io.Writer) {
+				if len(recs) == 0 {
+					fmt.Fprintln(w, "no delegated records")
+				}
+				for _, rec := range recs {
+					fmt.Fprintf(w, "%d  %s  for %s  mail %d  %s", rec.ID, rec.At.Local().Format("2006-01-02 15:04"), rec.For, rec.Mail, rec.Of)
+					if rec.State != "" {
+						fmt.Fprintf(w, "  [%s]", rec.State)
+					}
+					fmt.Fprintln(w)
+				}
+			})
+		},
+	}
+	list.Flags().IntVarP(&limit, "limit", "n", 50, "how many records, the newest (at most 500)")
 	show := &cobra.Command{
 		Use:   "show <id>",
 		Short: "Show a delegated run's record (an operator's alone)",
@@ -363,7 +401,7 @@ not there. The mail the yard sent the operator for the run names its id.`,
 			return a.out(c.OutOrStdout(), store.ViewDelegation(rec), func(w io.Writer) { writeDelegation(w, rec) })
 		},
 	}
-	cmd.AddCommand(show)
+	cmd.AddCommand(list, show)
 	return cmd
 }
 
