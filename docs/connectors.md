@@ -195,8 +195,11 @@ and `yardr connector install <connector>` name it before a call fails. The
 `install` of a need is optional. With one (`install: [install-jq]`, a file
 beside the declaration), `yardr connector install` runs it. Without one, as
 above, the yard installs nothing: it names the program, and the operator
-installs it with the machine's package manager. `env`, which names another path
-to the program, and how an install runs are in
+installs it with the machine's package manager. A program that an install leaves
+where the server's PATH does not reach names that place in `any`
+(`any: [~/.local/bin/gws]`, as the Google connectors name where their install
+puts gws), and the yard finds it there. `env`, which names another path to the
+program, `any`, and how an install runs are in
 [pack-api.md](pack-api.md#what-a-sources-command-gets).
 
 ## The shipped connectors

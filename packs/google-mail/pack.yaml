@@ -22,7 +22,7 @@
 name: google-mail
 
 # A call that names run answers with a file from API 11: attachment_file.
-api: 11
+api: 12
 kind: source
 setup: SETUP.md
 

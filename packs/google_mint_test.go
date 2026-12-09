@@ -18,10 +18,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"go.yaml.in/yaml/v3"
 
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/packs"
@@ -791,6 +794,34 @@ func TestGoogleMintCopiesAgree(t *testing.T) {
 			t.Errorf("%s/install-gws differs from google-mail's: the copies are one script", p)
 		}
 	}
+	for _, name := range []string{"google-mail", "google-drive", "google-docs", "google-calendar", "google-sheets"} {
+		raw, err := fs.ReadFile(packs.FS, name+"/pack.yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var manifest struct {
+			API int `yaml:"api"`
+		}
+		if err := yaml.Unmarshal(raw, &manifest); err != nil {
+			t.Fatalf("%s/pack.yaml: %v", name, err)
+		}
+		if manifest.API != 12 {
+			t.Errorf("%s pack API = %d, want 12 for needs.any", name, manifest.API)
+		}
+	}
+	// A machine with no gws on PATH and none named by GWS_BIN is missing it
+	// under every declaration, until the gws that install-gws leaves in the
+	// home's .local/bin stands there: each declaration then finds it with no
+	// PATH to it, as a server started by a service manager has none.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "jq"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	t.Setenv("GWS_BIN", "")
+	var decls []*source.Declaration
 	for _, file := range []string{"google-mail/google-mail.yaml", "google-drive/google-drive.yaml", "google-docs/google-docs.yaml", "google-docs/google-slides.yaml", "google-calendar/google-calendar.yaml", "google-sheets/google-sheets.yaml"} {
 		raw, err := fs.ReadFile(packs.FS, file)
 		if err != nil {
@@ -810,14 +841,31 @@ func TestGoogleMintCopiesAgree(t *testing.T) {
 		// commands run jq names it after, bare: the machine's package
 		// manager has it, so it has no variable and no install.
 		if len(d.Needs) == 0 || d.Needs[0].Program != "gws" || d.Needs[0].Env != "GWS_BIN" ||
-			len(d.Needs[0].Install) != 1 || d.Needs[0].Install[0] != "install-gws" {
-			t.Errorf("%s: needs = %+v, want gws (GWS_BIN, [install-gws]) first", file, d.Needs)
+			len(d.Needs[0].Install) != 1 || d.Needs[0].Install[0] != "install-gws" ||
+			!slices.Equal(d.Needs[0].Any, []string{"~/.local/bin/gws"}) {
+			t.Errorf("%s: needs = %+v, want gws (GWS_BIN, ~/.local/bin/gws, [install-gws]) first", file, d.Needs)
 			continue
 		}
 		for _, n := range d.Needs[1:] {
 			if n.Program != "jq" || n.Env != "" || len(n.Install) != 0 {
 				t.Errorf("%s: need %+v after gws, want jq with no variable and no install", file, n)
 			}
+		}
+		if missing := d.MissingNeeds(); len(missing) != 1 {
+			t.Errorf("%s: with no gws anywhere it misses %+v, want gws", file, missing)
+		}
+		decls = append(decls, d)
+	}
+	gws := filepath.Join(home, ".local", "bin", "gws")
+	if err := os.MkdirAll(filepath.Dir(gws), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(gws, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range decls {
+		if missing := d.MissingNeeds(); len(missing) != 0 {
+			t.Errorf("%s: gws in ~/.local/bin is named missing where PATH does not reach it: %+v", d.Name, missing)
 		}
 	}
 }

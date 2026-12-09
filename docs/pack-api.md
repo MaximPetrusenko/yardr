@@ -249,13 +249,13 @@ The run of a call that answers with a file (`answer: { file: true }`,
 | a `thread.*` command that exits 3 | internal | it refuses for good what it was asked, so the yard does not try again: a stage map's move that gets it is skipped at once, as `failed`. After any other failure the move is tried again |
 
 A declaration's `needs` names the programs its commands need on the
-machine, each as `{program, env, install}`: the program, the variable
+machine, each as `{program, env, any, install}`: the program, the variable
 that may name another path to it (checked first, as `GWS_BIN` names
-another gws), and the install that gets it, an argv run without a
-shell. A relative install program is a file beside the declaration,
-carried and hashed as every command file is; an absolute one is the
-operator's own and runs in a terminal alone. The yard installs
-nothing by itself: `yardr doctor` and a line or connector's setup card name what
+another gws), the other places it may stand (`any`), and the install that
+gets it, an argv run without a shell. A relative install program is a file
+beside the declaration, carried and hashed as every command file is; an
+absolute one is the operator's own and runs in a terminal alone. The yard
+installs nothing by itself: `yardr doctor` and a line or connector's setup card name what
 is missing with the command that installs it, and `yardr pack
 install <pack>` runs the installs, in a terminal directly or on a
 run card that shows each install file whole with its sha256 and runs
@@ -269,6 +269,14 @@ The install may be left out (`{ program: jq }`) for a program the machine's
 package manager has. Doctor, the setup card and `yardr pack install` then name
 the program as missing, with no install, and run nothing for it: the operator
 installs it.
+
+`any` lists other places the program may stand, each an absolute path or one
+under `~/`, the user's home (`any: [~/.local/bin/gws]`). The yard looks at
+`env` first, then each of these in order, then the program's own name on PATH,
+so a bare name in `any` adds nothing and is refused. It is for a program an
+install leaves where the PATH of the yard's server does not reach, which
+doctor, the setup card and the install card then find all the same: a server
+has the PATH of whatever started it.
 
 ## The commands a script runs
 
@@ -561,6 +569,13 @@ seconds. The file is then kept as a blob under the yard's `blob_max_bytes`, and
 the call is granted by its name, marked `(file)` and printed by `yardr call` as
 any file call is. A connector whose declaration has a run call with a file
 answer says `api: 11`.
+
+### API 12
+
+A declared source's `needs` entry may name `any`, a list of absolute paths or
+paths under `~/`. yardr checks those places in order after `env` and before
+looking for the program on PATH, expanding `~/` to the user's home. A
+connector whose declaration names `needs.any` says `api: 12`.
 
 ## Left out
 

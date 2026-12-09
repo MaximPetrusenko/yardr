@@ -139,7 +139,7 @@ func TestParseCRM(t *testing.T) {
 }
 
 func TestParseNeeds(t *testing.T) {
-	d, err := Parse("crm.yaml", []byte(crm+"needs:\n  - { program: gws, env: GWS_BIN, install: [install-gws] }\n  - { program: acme-cli, install: [/opt/acme/install, --quiet] }\n  - { program: jq }\n"))
+	d, err := Parse("crm.yaml", []byte(crm+"needs:\n  - { program: gws, env: GWS_BIN, any: [~/.local/bin/gws, /opt/gws/bin/gws], install: [install-gws] }\n  - { program: acme-cli, install: [/opt/acme/install, --quiet] }\n  - { program: jq }\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,6 +148,16 @@ func TestParseNeeds(t *testing.T) {
 		d.Needs[1].Program != "acme-cli" || d.Needs[1].Env != "" ||
 		strings.Join(d.Needs[1].Install, " ") != "/opt/acme/install --quiet" {
 		t.Fatalf("needs = %+v", d.Needs)
+	}
+	// The places a program may stand are read in file order, a ~/ one as
+	// written (the home is the machine's, read when NeedPath looks), and
+	// kept in the JSON a declaration is kept in.
+	if want := []string{"~/.local/bin/gws", "/opt/gws/bin/gws"}; !slices.Equal(d.Needs[0].Any, want) || d.Needs[1].Any != nil {
+		t.Fatalf("any = %q and %q, want %q and none", d.Needs[0].Any, d.Needs[1].Any, want)
+	}
+	var kept Need
+	if raw, err := json.Marshal(d.Needs[0]); err != nil || json.Unmarshal(raw, &kept) != nil || !slices.Equal(kept.Any, d.Needs[0].Any) {
+		t.Fatalf("the need's any is kept as %+v, %v", kept, err)
 	}
 	// A need may name no install, for a program the machine's package
 	// manager has: it is read, carries no command, and is kept without the
@@ -963,6 +973,22 @@ func TestParseRefuses(t *testing.T) {
 			"needs.0.program", "one word, on one line"},
 		{"a need whose program is a path", crm + "needs:\n  - { program: /usr/bin/gws, install: [install-gws] }\n",
 			"needs.0.program", "name the program on PATH"},
+		{"a need whose any names a bare program", crm + "needs:\n  - { program: gws, any: [gws] }\n",
+			"needs.0.any", `"gws" must be an absolute path or one under ~/`},
+		{"a need whose any names a relative path", crm + "needs:\n  - { program: gws, any: [.local/bin/gws] }\n",
+			"needs.0.any", `".local/bin/gws" must be an absolute path or one under ~/`},
+		{"a need whose any names another user's home", crm + "needs:\n  - { program: gws, any: [\"~ada/bin/gws\"] }\n",
+			"needs.0.any", "must be an absolute path or one under ~/"},
+		{"a need whose any is no list", crm + "needs:\n  - { program: gws, any: /usr/local/bin/gws }\n",
+			"needs.0.any", "want a list of absolute paths"},
+		{"a need with an empty any", crm + "needs:\n  - { program: gws, any: [] }\n",
+			"needs.0.any", "empty: list at least one absolute path"},
+		{"a need whose any names a path twice", crm + "needs:\n  - { program: gws, any: [~/.local/bin/gws, ~/.local/bin/gws] }\n",
+			"needs.0.any", "~/.local/bin/gws is listed twice"},
+		{"a need whose any holds a line break", crm + "needs:\n  - { program: gws, any: [\"/opt/gws\\nbin\"] }\n",
+			"needs.0.any", "holds U+000A, which is not printable"},
+		{"a need whose any holds a tab", crm + "needs:\n  - { program: gws, any: [\"~/bin\\tgws\"] }\n",
+			"needs.0.any", "holds U+0009, which is not printable"},
 		{"an empty needs list", crm + "needs: []\n",
 			"needs", "no program"},
 	} {

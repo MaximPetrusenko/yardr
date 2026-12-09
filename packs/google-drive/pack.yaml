@@ -29,6 +29,7 @@
 # address: the setup notes teach it as the operator's to give, and each
 # new address as asked on its own card.
 name: google-drive
+api: 12
 kind: source
 setup: SETUP.md
 

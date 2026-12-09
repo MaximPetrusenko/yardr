@@ -102,9 +102,11 @@ terminal or on a run card the operator approves. That runs the connector's
 there, else `npm install -g @googleworkspace/cli`. Where npm refuses to write its
 global directory (the system's, on a hosted yard, which the yard's user cannot
 write), it installs again under that user's home, with `--prefix ~/.local`, and
-gws lands at `~/.local/bin/gws`. Like any gws it has to answer from PATH, so that
-directory belongs on the PATH of the yard's server; `google-mint` looks there
-without it. Check that gws answers:
+gws lands at `~/.local/bin/gws`. Each connector names that place in its
+`needs` (`any: [~/.local/bin/gws]`), so doctor, the setup card and the install
+card find a gws there even where the PATH of the yard's server lacks that
+directory, and `google-mint` looks there too. The gws you run yourself, to sign
+in, still has to answer from your shell's PATH. Check that gws answers:
 
 ```sh
 command -v gws
@@ -314,7 +316,8 @@ is applied alone, and a command's program is a file inside its own
 connector, so no connector depends on another being applied. A test holds the
 five copies to one text.
 
-It needs `gws` and `curl` on PATH (`GWS_BIN` names another gws).
+It needs `gws` and `curl` on PATH (`GWS_BIN` names another gws, and one in
+`~/.local/bin` is found with no PATH to it).
 There is no per-user mint: one command mints every account,
 choosing the login by the account it is given — the default login
 where it is for that account, else that account's own login in

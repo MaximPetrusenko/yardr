@@ -126,6 +126,9 @@ calls:
 # The mint runs gws on this machine; GWS_BIN may name another copy.
 # google-sheets/build-values runs jq, with no install named: the machine's
 # package manager has it.
+# install-gws leaves it in ~/.local/bin where npm cannot write its global
+# directory, which a server's PATH need not hold: any names that place, so
+# the yard finds gws there all the same.
 needs:
-  - { program: gws, env: GWS_BIN, install: [install-gws] }
+  - { program: gws, env: GWS_BIN, any: [~/.local/bin/gws], install: [install-gws] }
   - { program: jq }
