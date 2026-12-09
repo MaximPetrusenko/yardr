@@ -3134,8 +3134,8 @@ sends that text again with every change. What the skeleton's stub
 prints is this shape with fixed values.
 
 **The check a source declares.** `check` names the call `yardr source
-check <name>` makes: a read call that takes no required parameter, one
-that names `request` or one that names `run`. What the command does, in
+check <name>` makes: a read call that takes no required parameter, answers
+in JSON, and names either `request` or `run`. What the command does, in
 order: it reads the source's own env file as a call would and reports
 the credential — the names set and missing, and with a mint whether a
 mint command is set; it mints where the file sets the mint's names and

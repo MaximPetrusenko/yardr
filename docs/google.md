@@ -81,8 +81,13 @@ this. The local steps below start from a yard machine with no gws.
 Run them as the user whose home the yard's server runs under.
 
 Install gws first, from its install page
-([github.com/googleworkspace/cli](https://github.com/googleworkspace/cli)):
-a release binary for Linux or macOS, and on macOS from Homebrew too:
+([github.com/googleworkspace/cli](https://github.com/googleworkspace/cli)).
+gws is a community project: its own README says it is not an officially
+supported Google product. Google supports its own Workspace CLI,
+[gwscli](https://developers.google.com/workspace/guides/workspace-cli),
+which yardr does not use. gws keeps working, and is what the google
+connectors' mint and installer run today. gws comes as a release binary
+for Linux or macOS, and on macOS from Homebrew too:
 
 ```sh
 brew install googleworkspace-cli

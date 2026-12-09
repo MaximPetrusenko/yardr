@@ -301,6 +301,8 @@ func (r *reader) declaration(d *Declaration, root *yaml.Node) {
 			r.errf(check.v, check.path, "%s is an update: the check is a read call, made to see that the source answers", name)
 		case len(c.Build) > 0:
 			r.errf(check.v, check.path, "%s names build: source check and yardr doctor send the request's template and run no build command", name)
+		case c.Answer.File:
+			r.errf(check.v, check.path, "%s answers with a file: the check is answered in JSON, and a file call writes a file", name)
 		case slices.ContainsFunc(c.Params, func(p Param) bool { return !p.Optional }):
 			r.errf(check.v, check.path, "%s needs a parameter: the check is a call without any", name)
 		default:

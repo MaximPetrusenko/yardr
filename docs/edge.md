@@ -130,6 +130,13 @@ signs each login in, and states at sign-up that their provider's terms allow
 that use. The edge's public notice says the same for both kinds of yard, for
 people who have no yard of their own.
 
+It keeps one secret, and only when you connect Google at the edge: your
+Google account's refresh token. The edge keeps it encrypted (AES-256-GCM),
+under a key held apart from its store, so that a yard can ask the edge for
+short-lived access tokens. The edge makes those on demand and never stores
+them. Disconnecting Google deletes the stored token, and revokes it at
+Google first when it can. [google.md](google.md) covers connecting Google.
+
 Peers are carried through the edge when a yard is called at its peer URL,
 `https://my.yardr.dev/peers/<account>/<yard>`: the edge passes the requests
 down the yard's link and the answers back, keeping nothing of either
