@@ -16,7 +16,7 @@ func TestTeammates(t *testing.T) {
 	// Sequential: the package's fake clock.
 	pinClockFixed(t, askNow)
 	y := teammateYard(t)
-	if err := y.InviteTeammate(y.ctx, "eve", "eve@example.net", RoleMember, false, "mckean"); err != nil {
+	if err := y.WriteInvite(y.ctx, "eve", "eve@example.net", RoleMember, false, "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	phone, err := y.AddDevice(y.ctx, "eve", "phone", "mckean")
@@ -69,7 +69,7 @@ func TestTeammates(t *testing.T) {
 func TestUninviteTeammate(t *testing.T) {
 	t.Parallel()
 	y := teammateYard(t)
-	if err := y.InviteTeammate(y.ctx, "eve", "eve@example.net", RoleMember, false, "mckean"); err != nil {
+	if err := y.WriteInvite(y.ctx, "eve", "eve@example.net", RoleMember, false, "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	filed, err := y.UninviteTeammate(y.ctx, "eve", "mckean")
@@ -120,5 +120,91 @@ func TestUninviteTeammate(t *testing.T) {
 	}
 	if now, _ := y.Head(y.ctx); now != head {
 		t.Errorf("the refused filings wrote %d events", now-head)
+	}
+}
+
+// InviteTeammate files the invite as the run ask `user invite`, in the
+// card's one stored form, on a new bead addressed to the yard's operator,
+// as UninviteTeammate files a removal. Its preview reads the same card and
+// files nothing; a refusal (a name taken, an address mapped, no edge, a
+// word that is not one) reads the same from either, and files nothing.
+func TestInviteTeammate(t *testing.T) {
+	t.Parallel()
+	y := teammateYard(t)
+	if err := y.SetSetting(y.ctx, WebJWTUsersSetting, "ada@example.net=ada", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	head, err := y.Head(y.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := y.InviteTeammate(y.ctx, "eve", "Eve@Example.net", "", false, true, "ada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	does := strings.Join(preview.Does, "\n")
+	if preview.Bead != "" || preview.Ask != 0 || !strings.Contains(does, "adds the user eve with the role member, and maps eve@example.net to eve") ||
+		!strings.Contains(does, "eve can write to no crew member") {
+		t.Fatalf("the preview = %+v, want the member card's sentences and no bead", preview)
+	}
+	if now, _ := y.Head(y.ctx); now != head {
+		t.Fatalf("the preview wrote %d events", now-head)
+	}
+	for _, c := range []struct {
+		name, email, role string
+		crewTalk          bool
+		want              []string
+	}{
+		{"eve", "Eve@Example.net", "", false, []string{"user", "invite", "eve", "--email", "eve@example.net"}},
+		{"sam", "sam@example.net", RoleOperator, false, []string{"user", "invite", "sam", "--email", "sam@example.net", "--role", "operator"}},
+		{"peg", "peg@example.net", RoleMember, true, []string{"user", "invite", "peg", "--email", "peg@example.net", "--crew-talk", "yes"}},
+	} {
+		filed, err := y.InviteTeammate(y.ctx, c.name, c.email, c.role, c.crewTalk, false, "ada")
+		if err != nil {
+			t.Fatalf("inviting %s = %v", c.name, err)
+		}
+		notes, err := y.Notes(y.ctx, filed.Bead)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(notes) != 1 || notes[0].Seq != filed.Ask || notes[0].Author != "ada" {
+			t.Fatalf("notes on %s's bead = %+v, want the one ask by ada", c.name, notes)
+		}
+		ask, err := ParseAsk(notes[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ask.Question != "Invite "+c.name+" as a teammate?" || ask.To != "mckean" || ask.Run == nil || !slices.Equal(ask.Run.Argv, c.want) {
+			t.Errorf("the ask for %s = %q to %s running %+v, want %v to mckean", c.name, ask.Question, ask.To, ask.Run, c.want)
+		}
+	}
+	head, err = y.Head(y.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ name, email, role, want string }{
+		{"ada", "new@example.net", "", "there is a user ada already"},
+		{"zed", "ADA@example.net", "", "is mapped to ada in web_jwt_users already"},
+		{"zed", "zed@example.net", "boss", "a role is member or operator"},
+		{"zed --role operator", "zed@example.net", "", `"zed --role operator" is not one word`},
+		{"zed", "zed@example.net --role operator", "", "is not one word"},
+		{"zed", "zed@example.net", "--role", "is not one word"},
+		{"", "zed@example.net", "", `"" is not one word`},
+	} {
+		for _, preview := range []bool{true, false} {
+			if _, err := y.InviteTeammate(y.ctx, c.name, c.email, c.role, false, preview, "ada"); err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("inviting %q (preview %v) = %v, want %q", c.name, preview, err, c.want)
+			}
+		}
+	}
+	if now, _ := y.Head(y.ctx); now != head {
+		t.Errorf("the refused invites wrote %d events", now-head)
+	}
+	// No edge: the card names the missing edge, previewed or filed.
+	y2, _ := runYard(t)
+	for _, preview := range []bool{true, false} {
+		if _, err := y2.InviteTeammate(y2.ctx, "eve", "eve@example.net", "", false, preview, "mckean"); err == nil || !strings.Contains(err.Error(), "connected to no edge") {
+			t.Errorf("inviting with no edge (preview %v) = %v", preview, err)
+		}
 	}
 }

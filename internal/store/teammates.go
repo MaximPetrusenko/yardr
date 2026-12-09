@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	bolt "go.etcd.io/bbolt"
@@ -92,10 +93,13 @@ func (s *Store) Teammates(ctx context.Context) ([]Teammate, error) {
 	return out, err
 }
 
-// Uninvited is what UninviteTeammate filed: the bead and the ask on it.
-type Uninvited struct {
-	Bead string `json:"bead"`
-	Ask  uint64 `json:"ask"`
+// Filed is what a filing call filed (UninviteTeammate, InviteTeammate,
+// DevicePairAskOwn): the bead and the ask on it, or for InviteTeammate's
+// preview the card's sentences alone, with nothing filed.
+type Filed struct {
+	Bead string   `json:"bead,omitempty"`
+	Ask  uint64   `json:"ask,omitempty"`
+	Does []string `json:"does,omitempty"`
 }
 
 // UninviteTeammate files the removal of the teammate user: the run ask
@@ -108,31 +112,14 @@ type Uninvited struct {
 // not, and one no mapping names (a plain user, whose removal is user
 // rm's), and a refused ask files nothing; a caller files another
 // teammate's removal, never their own user's.
-func (s *Store) UninviteTeammate(ctx context.Context, user, actor string) (*Uninvited, error) {
+func (s *Store) UninviteTeammate(ctx context.Context, user, actor string) (*Filed, error) {
 	if user != "" && user == actor {
 		return nil, fmt.Errorf("user %s is the caller: file the removal of another teammate, not of the user filing it", user)
 	}
 	var to string
-	err := s.read(func(tx *bolt.Tx) error {
-		ops, err := operatorsIn(tx)
-		if err != nil {
-			return err
-		}
-		setting, err := operatorIn(tx)
-		if err != nil {
-			return err
-		}
-		switch {
-		case ops.is(setting):
-			to = setting
-		case !ops.none():
-			to = ops[0]
-		default:
-			// No operator to address: the ask names the caller and
-			// the card refuses it with its reason.
-			to = actor
-		}
-		return nil
+	err := s.read(func(tx *bolt.Tx) (err error) {
+		to, err = operatorTo(tx, actor)
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -146,5 +133,74 @@ func (s *Store) UninviteTeammate(ctx context.Context, user, actor string) (*Unin
 	if err != nil {
 		return nil, err
 	}
-	return &Uninvited{Bead: made.Bead.ID, Ask: made.Ask}, nil
+	return &Filed{Bead: made.Bead.ID, Ask: made.Ask}, nil
+}
+
+// operatorTo is whom a teammate card is addressed to: the operator the
+// setting names, else the first operator, else the caller, whose card is
+// then refused with its reason.
+func operatorTo(tx *bolt.Tx, actor string) (string, error) {
+	ops, err := operatorsIn(tx)
+	if err != nil {
+		return "", err
+	}
+	setting, err := operatorIn(tx)
+	return or(ops.as(setting), actor), err
+}
+
+// InviteTeammate files the run ask `user invite <name> --email <email>
+// --role <role>` (role "" a member), with --crew-talk yes where crewTalk
+// says (left out, it is a member's no and an operator's yes), on a new bead
+// addressed to the operator, as UninviteTeammate files a removal; the row's
+// parse makes it the card's one stored form. With preview it files nothing
+// and answers the card's sentences, or the filing's refusal (a name taken,
+// an address mapped, no edge), read as the filing's write reads them. The
+// card is read again at filing and at approval: a stale preview admits no one.
+func (s *Store) InviteTeammate(ctx context.Context, name, email, role string, crewTalk, preview bool, actor string) (*Filed, error) {
+	argv := []string{"user", "invite", name, "--email", email, "--role", or(role, RoleMember)}
+	if err := oneWords(argv[2], argv[4], argv[6]); err != nil {
+		return nil, err
+	}
+	if crewTalk {
+		argv = append(argv, "--crew-talk", "yes")
+	}
+	var to string
+	var card *AskRun
+	err := s.read(func(tx *bolt.Tx) (err error) {
+		if to, err = operatorTo(tx, actor); err != nil || !preview {
+			return err
+		}
+		if actor, err = paneAuthor(tx, callerOf(ctx), actor); err == nil {
+			card, err = (&wtx{Tx: tx, store: s}).askedRun(ctx, AskRun{Argv: argv}, to, actor)
+		}
+		return err
+	})
+	switch {
+	case err != nil:
+		return nil, err
+	case preview:
+		return &Filed{Does: card.Does}, nil
+	}
+	made, err := s.AskNew(ctx, NewBead{Priority: DefaultPriority}, Ask{
+		Question: fmt.Sprintf("Invite %s as a teammate?", name),
+		To:       to,
+		Context:  []string{"Approval adds the user and the mapping, then reports the invite to the edge."},
+		Run:      &AskRun{Argv: argv},
+	}, actor)
+	if err != nil {
+		return nil, err
+	}
+	return &Filed{Bead: made.Bead.ID, Ask: made.Ask}, nil
+}
+
+// oneWords refuses a value put in a filed command's words that is not one
+// word or reads as a flag: the row's parse joins the words with spaces, so
+// a name "sam --role operator" would pass a flag nobody passed as one.
+func oneWords(words ...string) error {
+	for _, word := range words {
+		if f := strings.Fields(word); len(f) != 1 || f[0] != word || strings.HasPrefix(word, "-") {
+			return fmt.Errorf("%q is not one word: a name, an address and a role are each one word, with no leading -", word)
+		}
+	}
+	return nil
 }

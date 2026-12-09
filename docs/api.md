@@ -75,7 +75,7 @@ which only a person or a crew member does. An advance along the edge
 listener, `SessionScreen`, `InterruptSession`, `Line`, `Prime`, `Teammates`, `TelemetryShow`,
 `TelemetrySet`, `DevicePairState` and `DevicePairClose`, whose socket class
 is operator,
-and `UninviteTeammate`, whose socket class
+and `UninviteTeammate` and `InviteTeammate`, whose socket class
 is agent.
 
 It is a line against mistakes, not a wall. Every agent runs as the one OS
@@ -393,13 +393,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 358,
+  "seq": 360,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 356
+    "through": 358
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -421,13 +421,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 357,
+  "seq": 359,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 356
+    "through": 358
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -1391,12 +1391,12 @@ address that is `http://` unless its host is loopback** (`127.0.0.1`, `::1`,
 reads (mode 0600) or in the system's key store, never in a settings file.
 
 A secret, an approval, the grant list, the teammates list, a removal
-filing, a provider step, a code card's sign-in code, a session's screen, a depot's line and the yard's ready stages, the yard's providers and their recorded and current limits, the yard's sources and how each last answered, the yard's groups and routes, the telemetry switch, a stage
+or an invite filing, a provider step, a code card's sign-in code, a session's screen, a depot's line and the yard's ready stages, the yard's providers and their recorded and current limits, the yard's sources and how each last answered, the yard's groups and routes, the telemetry switch, a stage
 file's or a prompt's save, a group's settings save, a route's change, a copy of a depot's flows, the messages a mapping card holds and
 a webhook delivery's body are what the yard holds
 to this itself, as far as it can see.
 [`GiveSecret`, `ApproveAsk`, `SourceGrants`, `Teammates`,
-`UninviteTeammate`, `ProviderStep`, `LoginCode`, `SessionScreen`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, `TelemetryShow`, `TelemetrySet`,
+`UninviteTeammate`, `InviteTeammate`, `ProviderStep`, `LoginCode`, `SessionScreen`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, `TelemetryShow`, `TelemetrySet`,
 `PutStageFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute`, `CopyRepoFlows`, `IdentityHeldPayloads` and
 `HookPayload`](#for-the-operator-alone) are taken only from a request
 that reached the listener from the yard's own machine, where the proxy or
@@ -1556,9 +1556,9 @@ when the request says it came to the router over https
 peer. The header is read for a yes here, as it is read for a no from the
 yard's own machine: without it, or saying anything but https, the call is
 refused as from any other machine. From the router's peer `ApproveAsk`,
-`TelemetrySet`, `PutStageFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute` and `CopyRepoFlows` are refused
-as from anywhere else: down the link from the edge the approvals are taken,
-and the save and the copy as above, from the router never, and the switch is
+`InviteTeammate`, `TelemetrySet`, `PutStageFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute` and `CopyRepoFlows` are refused
+as from anywhere else: down the link from the edge the approvals and the
+invite filing are taken, and the save and the copy as above, from the router never, and the switch is
 changed from neither.
 
 Where a proxy stands in front for devices alone, let it pass `/user/` and
@@ -9459,6 +9459,50 @@ POST /call/UninviteTeammate
 
 The bead and the ask are one write: the removal is filed on a new bead, or neither. When the call ends without a reply (the server went away), a client cannot know which: say "the yard did not answer; read the queue again", never "filed", and read `UserAsks` again.
 
+### `InviteTeammate`
+
+Files the invite of a teammate: the run ask `user invite <name> --email <email> --role <role>`, with `--crew-talk yes` where `crew_talk` is true, on a new bead addressed to the yard's operator, in the card's one stored form, as `UninviteTeammate` files a removal. It files the ask and no more: approval is the card's, `ApproveAsk` or `ActCard` `approve`, and the server carries the approved invite out as it carries any. With `preview` it files nothing and answers the card's sentences, which the card will show, or the card's refusal: a name a user or crew member holds, an address the mapping maps already, a yard connected to no edge. The card is read again at filing and at approval, so a stale preview admits no one. A name, an address or a role that is not one word, or that starts with `-`, is refused. On the socket it files as its actor, as `AskNew` does: a crew member proposes it, as `bead ask` does, and a bead's agent is refused. On the listener it is there for a device of the operator and for no other caller, and the actor is the device's user or left out. The operator's device token goes with the request and the card admits a person, so the listener takes it as it takes an approval: over https or from the yard's own machine, never from the router's peer, and down the link from the edge from a paired device of the operator ([edge.md](edge.md#footplate-through-the-link)).
+
+| argument | type | |
+|---|---|---|
+| `name` | string | the user the invite makes |
+| `email` | string | the address they sign in with at the edge; stored in lower case |
+| `role` | string | `member` or `operator`; left out, `member` |
+| `crew_talk` | bool | whether a member may write to the crew on the operator's subscription; left out, no for a member, and an operator always may |
+| `preview` | bool | true files nothing and answers the card's sentences |
+| `actor` | string | who files: a user's or crew member's name on the socket; a device calls as its user |
+
+```
+POST /call/InviteTeammate
+{"name":"eve","email":"eve@example.net","preview":true,"actor":"jo"}
+
+{
+  "result": {
+    "does": ["adds the user eve with the role member, and maps eve@example.net to eve in web_jwt_users: signed in at the edge as eve@example.net, they act as eve.", "reports the invite to the edge for the yard jo/edgeyard (member add): until the report lands the card reads as not yet at the edge, and nobody is admitted meanwhile.", "they set a password from the mail the edge sends to this email, then sign in; nothing the operator holds admits them.", "eve can write to no crew member on the operator's subscription. They are marked own-login-only; each crew member serves them only where its for= allows them and their env with it stands.", "eve's beads build on the operator's accounts on the routes that take them.", "eve gets no web view: the edge refuses a member, and they come in by a paired device."]
+  }
+}
+```
+
+```
+POST /call/InviteTeammate
+{"name":"eve","email":"eve@example.net","actor":"jo"}
+
+{
+  "result": {
+    "bead": "yd-invite",
+    "ask": 100
+  }
+}
+```
+
+| field of the result | type | |
+|---|---|---|
+| `bead` | string, may be absent | the new bead the ask stands on; absent from a preview |
+| `ask` | number, may be absent | the ask's seq on its bead; absent from a preview |
+| `does` | array, may be absent | a preview's: the card's sentences, as the card will show them; absent from a filing |
+
+A filing's bead and ask are one write, as `UninviteTeammate`'s are, and its reply has `bead` and `ask` alone. When the call ends without a reply, a client cannot know whether it filed: read `UserAsks` again before filing again.
+
 ### `DevicePairOpen`
 
 Opens a pairing for one device of one user, the opening `yardr user device pair <user> <device>` makes: the reply's code is good for 10 minutes and for one device, and 5 wrong codes end the pairing. A yard has one such pairing open at a time: opening while one lives, for a user the yard has not, or for a device the user has, is refused. It is the operator's to open: on the socket its Admin class refuses a bead's agent's pane, and the store's ActAddDevice gate refuses anyone but the operator, whatever `actor` says. A device token never opens a pairing: on the listener the call is answered as a method the yard does not have, to a device of the operator too, and down the yard link from the edge alike.
@@ -10100,7 +10144,7 @@ Reads the messages a mapping card holds: the bodies of the deliveries of a sende
 
 ```
 POST /call/IdentityHeldPayloads
-{"bead":"yd-held","ask":100,"actor":"jo"}
+{"bead":"yd-held","ask":101,"actor":"jo"}
 
 {
   "result": ["{\"channel\":\"C1\",\"sender\":\"U222\",\"text\":\"Is the shed still free on Monday?\"}"]
@@ -10617,7 +10661,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 354
+    "head": 356
   }
 }
 ```
@@ -10665,7 +10709,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 354
+    "head": 356
   }
 }
 ```
@@ -10708,7 +10752,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 354
+    "head": 356
   }
 }
 ```

@@ -136,6 +136,14 @@ R: user uninvite eve
 ASK
 ```
 
+The operator's device files the same cards on a bead of their own with
+[`InviteTeammate`](api.md#inviteteammate) and
+[`UninviteTeammate`](api.md#uninviteteammate), and approves them as any
+card. `InviteTeammate` with `preview` files nothing and answers the
+invite card's sentences, or its refusal (a name taken, an address the
+mapping maps already, no edge), so a form can show them as the operator
+types.
+
 `user add` alone makes an inbox and admits no one, so a person is brought
 in by the invite card, and the operator's approval is the whole invite: no
 request to the people who make yardr is needed.

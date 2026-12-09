@@ -98,6 +98,8 @@ func inTheClear(r *http.Request, name, router string, crosses, member bool) stri
 		return teammatesInTheClear(r, router, "the teammates list", "read it on the yard's machine.")
 	case "UninviteTeammate":
 		return teammatesInTheClear(r, router, "filing a teammate's removal", "file it on the yard's machine.")
+	case "InviteTeammate":
+		return teammatesInTheClear(r, "", "filing a teammate's invite", "file it on the yard's machine.")
 	case "ProviderStep":
 		return teammatesInTheClear(r, router, "a provider step", "file it on the yard's machine.")
 	case "IdentityHeldPayloads":

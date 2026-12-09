@@ -1645,6 +1645,25 @@ var apiOperatorCalls = []apiCall{
 		after: "The bead and the ask are one write: the removal is filed on a new bead, or neither. When the call ends without a reply (the server went away), a client cannot know which: say \"the yard did not answer; read the queue again\", never \"filed\", and read `UserAsks` again.",
 	},
 	{
+		method: "InviteTeammate",
+		says:   "Files the invite of a teammate: the run ask `user invite <name> --email <email> --role <role>`, with `--crew-talk yes` where `crew_talk` is true, on a new bead addressed to the yard's operator, in the card's one stored form, as `UninviteTeammate` files a removal. It files the ask and no more: approval is the card's, `ApproveAsk` or `ActCard` `approve`, and the server carries the approved invite out as it carries any. With `preview` it files nothing and answers the card's sentences, which the card will show, or the card's refusal: a name a user or crew member holds, an address the mapping maps already, a yard connected to no edge. The card is read again at filing and at approval, so a stale preview admits no one. A name, an address or a role that is not one word, or that starts with `-`, is refused. On the socket it files as its actor, as `AskNew` does: a crew member proposes it, as `bead ask` does, and a bead's agent is refused. On the listener it is there for a device of the operator and for no other caller, and the actor is the device's user or left out. The operator's device token goes with the request and the card admits a person, so the listener takes it as it takes an approval: over https or from the yard's own machine, never from the router's peer, and down the link from the edge from a paired device of the operator ([edge.md](edge.md#footplate-through-the-link)).",
+		args: []field{
+			{"name", "string", "the user the invite makes"},
+			{"email", "string", "the address they sign in with at the edge; stored in lower case"},
+			{"role", "string", "`member` or `operator`; left out, `member`"},
+			{"crew_talk", "bool", "whether a member may write to the crew on the operator's subscription; left out, no for a member, and an operator always may"},
+			{"preview", "bool", "true files nothing and answers the card's sentences"},
+			{"actor", "string", "who files: a user's or crew member's name on the socket; a device calls as its user"},
+		},
+		requests: []string{`{"name":"eve","email":"eve@example.net","preview":true,"actor":"jo"}`, `{"name":"eve","email":"eve@example.net","actor":"jo"}`},
+		fields: []field{
+			{"bead", "string?", "the new bead the ask stands on; absent from a preview"},
+			{"ask", "number?", "the ask's seq on its bead; absent from a preview"},
+			{"does", "array?", "a preview's: the card's sentences, as the card will show them; absent from a filing"},
+		},
+		after: "A filing's bead and ask are one write, as `UninviteTeammate`'s are, and its reply has `bead` and `ask` alone. When the call ends without a reply, a client cannot know whether it filed: read `UserAsks` again before filing again.",
+	},
+	{
 		method: "DevicePairOpen",
 		says:   "Opens a pairing for one device of one user, the opening `yardr user device pair <user> <device>` makes: the reply's code is good for 10 minutes and for one device, and 5 wrong codes end the pairing. A yard has one such pairing open at a time: opening while one lives, for a user the yard has not, or for a device the user has, is refused. It is the operator's to open: on the socket its Admin class refuses a bead's agent's pane, and the store's ActAddDevice gate refuses anyone but the operator, whatever `actor` says. A device token never opens a pairing: on the listener the call is answered as a method the yard does not have, to a device of the operator too, and down the yard link from the edge alike.",
 		args: []field{
@@ -4439,6 +4458,10 @@ var keyStart = regexp.MustCompile(`key [A-Za-z0-9_-]{8}…`)
 // doc: a handle is random on every run.
 const exampleBead = "yd-uninvite"
 
+// exampleInviteBead stands for the minted bead of InviteTeammate's filing
+// in the doc.
+const exampleInviteBead = "yd-invite"
+
 // exampleCards stand for the minted handles of the two mapping cards of the
 // doc, the one let in and the one still held, in everything the doc shows.
 var exampleCards = []string{"yd-letin", "yd-held"}
@@ -4469,9 +4492,9 @@ func filedDocBead(reply object, handle string) object {
 	return out
 }
 
-// uninviteDocBead is the reply as the doc shows it: the minted bead reads
-// as a fixed handle.
-func uninviteDocBead(reply object) object {
+// uninviteDocBead is the reply of a filing call (UninviteTeammate,
+// InviteTeammate) as the doc shows it: the minted bead reads as handle.
+func uninviteDocBead(reply object, handle string) object {
 	out := make(object, len(reply))
 	for i, m := range reply {
 		if m.key == "result" {
@@ -4479,7 +4502,7 @@ func uninviteDocBead(reply object) object {
 				fixed := make(object, len(res))
 				for j, f := range res {
 					if f.key == "bead" {
-						f.val = exampleBead
+						f.val = handle
 					}
 					fixed[j] = f
 				}
@@ -4637,7 +4660,10 @@ func callsDoc(run *apiRun, calls []apiCall) []string {
 				reply = object{{"result", prune(r, "", c.fields)}}
 			}
 			if c.method == "UninviteTeammate" {
-				reply = uninviteDocBead(reply)
+				reply = uninviteDocBead(reply, exampleBead)
+			}
+			if c.method == "InviteTeammate" {
+				reply = uninviteDocBead(reply, exampleInviteBead)
 			}
 			if c.method == "FileBead" && i < len(exampleFiledBeads) {
 				reply = filedDocBead(reply, exampleFiledBeads[i])

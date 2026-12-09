@@ -291,6 +291,7 @@ var OperatorCalls = map[string][]string{
 	"Prime":                {"crew"},
 	"Teammates":            {},
 	"UninviteTeammate":     {"user", "actor"},
+	"InviteTeammate":       {"name", "email", "role", "crew_talk", "preview", "actor"},
 	"TelemetryShow":        {},
 	"TelemetrySet":         {"on", "actor"},
 	"PutStageFile":         {"flow", "stage", "text", "expect_digest", "actor", "weighed"},

@@ -117,6 +117,7 @@ func TestRefusalsGiveTheFixAfterOrInLowerCase(t *testing.T) {
 		{"Teammates", here + "."},
 		{"LoginCode", here + "."},
 		{"UninviteTeammate", "file it on the yard's machine."},
+		{"InviteTeammate", "file it on the yard's machine."},
 		{"ProviderStep", "file it on the yard's machine."},
 		{"IdentityHeldPayloads", "read them on the yard's machine."},
 		{"HookPayload", here + " (`yardr hook show <seq>`)."},
@@ -149,6 +150,7 @@ func TestRefusalsGiveTheFixAfterOrInLowerCase(t *testing.T) {
 	for _, call := range []struct{ name, fix string }{
 		{"LoginCode", here + "."},
 		{"UninviteTeammate", "file it on the yard's machine."},
+		{"InviteTeammate", "file it on the yard's machine."},
 		{"ProviderStep", "file it on the yard's machine."},
 		{"IdentityHeldPayloads", "read them on the yard's machine."},
 		{"HookPayload", here + " (`yardr hook show <seq>`)."},

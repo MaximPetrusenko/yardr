@@ -245,10 +245,10 @@ and `Providers` and `ProviderStatus`, the providers board and what the daemon
 last read of their limits, and `Groups` and `Routes`, the yard's groups and
 routes, cross the same way. A member's device
 is answered as for a method the yard does not have.
-Teammates cross with them too: `Teammates` and `UninviteTeammate` are taken
-from a paired device of the operator down the link, as from the yard's own
-machine, so the operator's paired device reads the yard's teammates and
-files a removal through the edge. So do the reads of what strangers sent:
+Teammates cross with them too: `Teammates`, `UninviteTeammate` and
+`InviteTeammate` are taken from a paired device of the operator down the
+link, as from the yard's own machine, so the operator's paired device reads
+the yard's teammates and files a removal or an invite through the edge. So do the reads of what strangers sent:
 `IdentityHeldPayloads`, the messages a mapping card holds, and `HookPayload`,
 the stored body of a hook delivery. The edge reads a plain call and its reply
 with the device's token, so a person who does not trust the edge with those

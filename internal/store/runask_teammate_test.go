@@ -279,10 +279,10 @@ func inviteCrewTalkCards(t *testing.T) {
 
 // The carrier's invite write makes the user with its role and the
 // mapping in one go, and taken up again it writes neither twice.
-func TestInviteTeammateWriteIsIdempotent(t *testing.T) {
+func TestWriteInviteIsIdempotent(t *testing.T) {
 	t.Parallel()
 	y := teammateYard(t)
-	if err := y.InviteTeammate(y.ctx, "eve", "eve@example.net", RoleOperator, true, "mckean"); err != nil {
+	if err := y.WriteInvite(y.ctx, "eve", "eve@example.net", RoleOperator, true, "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	u, err := y.GetUser(y.ctx, "eve")
@@ -294,13 +294,13 @@ func TestInviteTeammateWriteIsIdempotent(t *testing.T) {
 	}
 	// A member invited without crew-talk is marked own-login-only, and
 	// with it is not; the mark lands with the user, in one write.
-	if err := y.InviteTeammate(y.ctx, "mallory", "mallory@example.net", RoleMember, false, "mckean"); err != nil {
+	if err := y.WriteInvite(y.ctx, "mallory", "mallory@example.net", RoleMember, false, "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	if u, err := y.GetUser(y.ctx, "mallory"); err != nil || !u.OwnLoginOnly {
 		t.Fatalf("the member invited without crew-talk = %+v, %v, want marked", u, err)
 	}
-	if err := y.InviteTeammate(y.ctx, "peggy", "peggy@example.net", RoleMember, true, "mckean"); err != nil {
+	if err := y.WriteInvite(y.ctx, "peggy", "peggy@example.net", RoleMember, true, "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	if u, err := y.GetUser(y.ctx, "peggy"); err != nil || u.OwnLoginOnly {
@@ -325,14 +325,14 @@ func TestInviteTeammateWriteIsIdempotent(t *testing.T) {
 			t.Fatal("the mark was written without a user_set event")
 		}
 	}
-	if err := y.InviteTeammate(y.ctx, "eve", "eve@example.net", RoleOperator, true, "mckean"); err != nil {
+	if err := y.WriteInvite(y.ctx, "eve", "eve@example.net", RoleOperator, true, "mckean"); err != nil {
 		t.Fatalf("a taken-up invite writes again: %v", err)
 	}
-	if err := y.InviteTeammate(y.ctx, "mallory", "mallory@example.net", RoleMember, false, "mckean"); err != nil {
+	if err := y.WriteInvite(y.ctx, "mallory", "mallory@example.net", RoleMember, false, "mckean"); err != nil {
 		t.Fatalf("a taken-up marked invite writes again: %v", err)
 	}
 	// An address mapped to another user is never re-pointed.
-	if err := y.InviteTeammate(y.ctx, "ada", "eve@example.net", RoleMember, false, "mckean"); err == nil ||
+	if err := y.WriteInvite(y.ctx, "ada", "eve@example.net", RoleMember, false, "mckean"); err == nil ||
 		!strings.Contains(err.Error(), "never re-points it") {
 		t.Fatalf("re-pointing an address = %v", err)
 	}
@@ -345,7 +345,7 @@ func TestInviteTeammateWriteIsIdempotent(t *testing.T) {
 		}
 		return CorePolicy.May(ctx, tx, actor, act, obj)
 	}))
-	if err := y2.InviteTeammate(y2.ctx, "eve", "eve@example.net", RoleOperator, true, "mckean"); !errors.Is(err, denied) {
+	if err := y2.WriteInvite(y2.ctx, "eve", "eve@example.net", RoleOperator, true, "mckean"); !errors.Is(err, denied) {
 		t.Fatalf("carrying an operator invite under a policy that refuses role changes = %v", err)
 	}
 	if _, err := y2.GetUser(y2.ctx, "eve"); err == nil {
@@ -363,7 +363,7 @@ func TestInviteTeammateWriteIsIdempotent(t *testing.T) {
 func TestUninviteCardAndRemovalWrite(t *testing.T) {
 	t.Parallel()
 	y := teammateYard(t)
-	if err := y.InviteTeammate(y.ctx, "eve", "eve@example.net", RoleMember, false, "mckean"); err != nil {
+	if err := y.WriteInvite(y.ctx, "eve", "eve@example.net", RoleMember, false, "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := y.AddDevice(y.ctx, "eve", "phone", "mckean"); err != nil {

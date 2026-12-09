@@ -561,6 +561,21 @@ func TestDelegatedRefusals(t *testing.T) {
 			return err
 		}, "move links from one source to another"},
 		"a hook removal": {func() error { return y.api.DeleteHook(ctx, "linear", "yardmaster") }, "remove a hook"},
+		// An invite is not on the delegated list (design yardr-m90n 3.3):
+		// the yardmaster's InviteTeammate files the card, as any asker's,
+		// and its approval stays the operator's.
+		"an invite": {func() error {
+			edge := store.Edge{URL: "https://edge.example.net", Key: peerKey(t), Handle: "jo", Name: "shed"}
+			if err := y.api.SetSetting(y.ctx, store.EdgeSetting, edge.String(), "jo"); err != nil {
+				t.Fatal(err)
+			}
+			filed, err := y.api.InviteTeammate(ctx, "eve", "eve@example.net", "", false, false, "yardmaster")
+			if err != nil {
+				return err
+			}
+			_, err = y.api.ApproveAsk(ctx, filed.Bead, filed.Ask, "yardmaster", true, nil, 0)
+			return err
+		}, "approving a command is the operator's (jo)"},
 		"notify with env_file": {func() error {
 			_, err := y.api.SetUser(ctx, "jo", map[string]string{store.UserNotify: "pushover", store.UserEnvFile: "/x.env"}, "yardmaster")
 			return err

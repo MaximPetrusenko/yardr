@@ -143,9 +143,16 @@ func TestCarryInviteReportsAfterUserAndMapping(t *testing.T) {
 	if u, err := st2.GetUser(ctx, "eve"); err != nil || !u.IsOperator() || u.OwnLoginOnly {
 		t.Fatalf("the operator invite made %+v, %v", u, err)
 	}
-	// A member invited with crew-talk is not marked.
-	st3, _, bead3, _, _, c3, _ := teammateCarrierYard(t)
-	askApprove(t, st3, bead3, inviteAsk("user invite eve --email eve@example.net --crew-talk yes"))
+	// A member invited with crew-talk is not marked. This one is filed by
+	// InviteTeammate, a device's filing call, and approved as any card is.
+	st3, _, _, _, _, c3, _ := teammateCarrierYard(t)
+	filed, err := st3.InviteTeammate(ctx, "eve", "eve@example.net", "", true, false, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st3.ApproveAsk(ctx, filed.Bead, filed.Ask, "mckean", true, nil, 0); err != nil {
+		t.Fatal(err)
+	}
 	if did, err := c3.carryNext(ctx); err != nil || !did {
 		t.Fatalf("carryNext (crew-talk) = %v, %v", did, err)
 	}
@@ -197,7 +204,7 @@ func TestCarryInviteEdgeDownLeavesYardWritesAndRetries(t *testing.T) {
 func TestCarryUninviteReportsBeforeUserGoes(t *testing.T) {
 	ctx := context.Background()
 	st, home, bead, edge, wrapped, c, srv := teammateCarrierYard(t)
-	if err := st.InviteTeammate(ctx, "eve", "eve@example.net", store.RoleMember, false, "mckean"); err != nil {
+	if err := st.WriteInvite(ctx, "eve", "eve@example.net", store.RoleMember, false, "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	yard, err := store.Load(config.At(home).PeerKey())
@@ -242,7 +249,7 @@ func TestCarryUninviteReportsBeforeUserGoes(t *testing.T) {
 func TestCarryUninviteEdgeDownStillRemovesAndRetries(t *testing.T) {
 	ctx := context.Background()
 	st, _, bead, edge, wrapped, c, _ := teammateCarrierYard(t)
-	if err := st.InviteTeammate(ctx, "eve", "eve@example.net", store.RoleMember, false, "mckean"); err != nil {
+	if err := st.WriteInvite(ctx, "eve", "eve@example.net", store.RoleMember, false, "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	seq := askApprove(t, st, bead, inviteAsk("user uninvite eve"))
@@ -371,7 +378,7 @@ func TestCarryMemberRefusalFailsWithEdgeWords(t *testing.T) {
 	}
 
 	st4, _, bead4, edge4, _, c4, _ := teammateCarrierYard(t)
-	if err := st4.InviteTeammate(ctx, "eve", "eve@example.net", store.RoleMember, false, "mckean"); err != nil {
+	if err := st4.WriteInvite(ctx, "eve", "eve@example.net", store.RoleMember, false, "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	edge4.Behave(func(b *standin.EdgeBehaviour) {
@@ -445,7 +452,7 @@ func TestCarryInviteOwedRetryKeepsOperatorsRemoval(t *testing.T) {
 func TestCarryUninviteOwedRetryKeepsNewUser(t *testing.T) {
 	ctx := context.Background()
 	st, _, bead, edge, wrapped, c, _ := teammateCarrierYard(t)
-	if err := st.InviteTeammate(ctx, "eve", "eve@example.net", store.RoleMember, false, "mckean"); err != nil {
+	if err := st.WriteInvite(ctx, "eve", "eve@example.net", store.RoleMember, false, "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	seq := askApprove(t, st, bead, inviteAsk("user uninvite eve"))

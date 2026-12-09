@@ -1803,7 +1803,7 @@ func TestUserAbsentCreateAndDeleteTellAsker(t *testing.T) {
 	// hold once; its own-login-only put tells nothing more.
 	invited := y.ask(t, listAsk("mckean", "user", "set", "ada", "tell=mail"), "yardmaster")
 	rewriteSeen(t, y, invited, map[string]string{"user guest": seen("no user", "guest")})
-	if err := y.InviteTeammate(y.ctx, "guest", "guest@example.com", RoleMember, false, "mckean"); err != nil {
+	if err := y.WriteInvite(y.ctx, "guest", "guest@example.com", RoleMember, false, "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	if got := userTells(t, y); len(got) != 2 || toldSeq(got[1]) != invited || got[1].Data["name"] != "guest" || got[1].Data["seen"] != "user guest" {
@@ -2119,7 +2119,7 @@ func TestUserSilentWritesNeverTellHold(t *testing.T) {
 			return err
 		}},
 		{"an invited teammate's mark", func() error {
-			return y.InviteTeammate(y.ctx, "eve", "eve@example.com", RoleMember, false, "mckean")
+			return y.WriteInvite(y.ctx, "eve", "eve@example.com", RoleMember, false, "mckean")
 		}},
 		{"a peer filter", func() error {
 			if err := y.AddSubscriptionKind(y.ctx, "ada", "user", Subscription{Source: SourcePeer, Scope: ScopeAll, Where: map[string]string{"peer": "airy"}}, "ada"); err != nil {

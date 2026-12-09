@@ -362,6 +362,7 @@ var Access = map[string]Class{
 	"DeleteUser":       Operator,
 	"Teammates":        Operator, // the mapped addresses are the operator's, not for an agent or crew pane
 	"UninviteTeammate": Agent,    // files an ask, as AskNew; the store refuses a bead's agent a run ask
+	"InviteTeammate":   Agent,    // files an ask, as UninviteTeammate
 	"AddDevice":        Admin,
 	"Devices":          Read,
 	"RemoveDevice":     Admin,
@@ -378,6 +379,7 @@ var Access = map[string]Class{
 	"DevicePairOpenSelf":   Operator,
 	"DevicePairCloseSelf":  Operator,
 	"DevicePairCodeSelf":   Operator,
+	"DevicePairAskOwn":     Operator,
 	"UserInbox":            Read,
 	"AckUserInbox":         Admin,
 	"MailExchange":         Read,

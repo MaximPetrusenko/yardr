@@ -410,3 +410,35 @@ func (w *wtx) devicePairYard(address string) string {
 	}
 	return ""
 }
+
+// DevicePairAskOwn files, for the yard's web, the user's own pairing card
+// (`user device pair <user> <device>`) asked of the user on a new bead, and
+// answers the bead and the ask, or the open one the yard asked of them
+// already, whatever device it names. The yard asks it, as requested_by the
+// user, since the generic path refuses an asker who may run the command
+// themselves. It is on the socket alone: no device is served it.
+func (s *Store) DevicePairAskOwn(ctx context.Context, user, device string) (*Filed, error) {
+	if err := oneWords(user, device); err != nil {
+		return nil, err
+	}
+	defer s.askLocks.lock("pairown\x00" + user)()
+	q, _, err := s.userAsks(ctx, user, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range q.Open {
+		if a.Asker == "yard" && a.Run != nil && IsDevicePairRun(a.Run.Argv) && a.Run.Argv[3] == user {
+			return &Filed{Bead: a.Bead, Ask: a.Ask}, nil
+		}
+	}
+	made, err := s.AskNew(WithYardRunAsk(ctx), NewBead{Priority: DefaultPriority}, Ask{
+		Question: fmt.Sprintf("Pair %s's device %s?", user, device),
+		To:       user,
+		Context:  []string{"requested_by: " + user, "Approval opens the pairing and shows its code and QR to the one who approves."},
+		Run:      &AskRun{Argv: []string{"user", "device", "pair", user, device}},
+	}, "yard")
+	if err != nil {
+		return nil, err
+	}
+	return &Filed{Bead: made.Bead.ID, Ask: made.Ask}, nil
+}

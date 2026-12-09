@@ -652,8 +652,11 @@ func (c *Client) DeleteUser(ctx context.Context, name, actor string) error {
 func (c *Client) Teammates(ctx context.Context) ([]store.Teammate, error) {
 	return callV[[]store.Teammate](c, ctx, "Teammates")
 }
-func (c *Client) UninviteTeammate(ctx context.Context, user, actor string) (*store.Uninvited, error) {
-	return callV[*store.Uninvited](c, ctx, "UninviteTeammate", user, actor)
+func (c *Client) UninviteTeammate(ctx context.Context, user, actor string) (*store.Filed, error) {
+	return callV[*store.Filed](c, ctx, "UninviteTeammate", user, actor)
+}
+func (c *Client) InviteTeammate(ctx context.Context, name, email, role string, crewTalk, preview bool, actor string) (*store.Filed, error) {
+	return callV[*store.Filed](c, ctx, "InviteTeammate", name, email, role, crewTalk, preview, actor)
 }
 func (c *Client) AddDevice(ctx context.Context, user, name, actor string) (*store.NewDevice, error) {
 	return callV[*store.NewDevice](c, ctx, "AddDevice", user, name, actor)
@@ -675,6 +678,9 @@ func (c *Client) DevicePairClose(ctx context.Context, actor string) (*store.Devi
 }
 func (c *Client) DevicePairOpenSelf(ctx context.Context, user, name string) (*store.DevicePairingCode, error) {
 	return callV[*store.DevicePairingCode](c, ctx, "DevicePairOpenSelf", user, name)
+}
+func (c *Client) DevicePairAskOwn(ctx context.Context, user, device string) (*store.Filed, error) {
+	return callV[*store.Filed](c, ctx, "DevicePairAskOwn", user, device)
 }
 func (c *Client) DevicePairCloseSelf(ctx context.Context, user string) (*store.DevicePairing, error) {
 	return callV[*store.DevicePairing](c, ctx, "DevicePairCloseSelf", user)

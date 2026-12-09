@@ -270,7 +270,8 @@ type API interface {
 	SetUser(ctx context.Context, name string, set map[string]string, actor string) (*User, error)
 	DeleteUser(ctx context.Context, name, actor string) error
 	Teammates(ctx context.Context) ([]Teammate, error)
-	UninviteTeammate(ctx context.Context, user, actor string) (*Uninvited, error)
+	UninviteTeammate(ctx context.Context, user, actor string) (*Filed, error)
+	InviteTeammate(ctx context.Context, name, email, role string, crewTalk, preview bool, actor string) (*Filed, error)
 	AddDevice(ctx context.Context, user, name, actor string) (*NewDevice, error)
 	Devices(ctx context.Context, user string) ([]Device, error)
 	RemoveDevice(ctx context.Context, user, name, actor string) (*Device, error)
@@ -278,6 +279,7 @@ type API interface {
 	DevicePairState(ctx context.Context) (*DevicePairingState, error)
 	DevicePairClose(ctx context.Context, actor string) (*DevicePairing, error)
 	DevicePairOpenSelf(ctx context.Context, user, name string) (*DevicePairingCode, error)
+	DevicePairAskOwn(ctx context.Context, user, device string) (*Filed, error)
 	DevicePairCloseSelf(ctx context.Context, user string) (*DevicePairing, error)
 	DevicePairCodeSelf(ctx context.Context, user string) (*DevicePairingCode, error)
 	UserInbox(ctx context.Context, name string, limit int, actor string) (*Mailbox, error)

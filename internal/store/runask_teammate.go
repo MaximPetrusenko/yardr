@@ -468,9 +468,9 @@ func (w *wtx) inviteTeammate(ctx context.Context, name, email, role string, crew
 	}
 }
 
-// InviteTeammate is inviteTeammate as its own write, for the server that
+// WriteInvite is inviteTeammate as its own write, for the server that
 // carries an approved invite out.
-func (s *Store) InviteTeammate(ctx context.Context, name, email, role string, crewTalk bool, actor string) error {
+func (s *Store) WriteInvite(ctx context.Context, name, email, role string, crewTalk bool, actor string) error {
 	return s.write(func(w *wtx) error { return w.inviteTeammate(ctx, name, email, role, crewTalk, actor) })
 }
 

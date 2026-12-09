@@ -110,6 +110,10 @@ func TestSocketRefusesABeadsPaneWhatIsNotAnAgents(t *testing.T) {
 			_, err := c.CopyRepoFlows(ctx, "yard", "jo", true)
 			return err
 		}},
+		{"DevicePairAskOwn", func() error {
+			_, err := c.DevicePairAskOwn(ctx, "jo", "tablet")
+			return err
+		}},
 		{"SetFlowPointer", func() error { return c.SetFlowPointer(ctx, "", "", "trains", "jo") }},
 		{"Backup", func() error {
 			_, err := c.Backup(ctx, filepath.Join(backups, "yard.db"))
@@ -209,6 +213,10 @@ func TestSocketServesACrewPaneTheYardsRouting(t *testing.T) {
 	must(st.CrewStartedFor(ctx, "yardmaster", "", thisPane(t, "yard-yardmaster")))
 	if kind, err := st.CallerOf(store.WithCaller(ctx, os.Getpid())); err != nil || kind != store.CallerCrew {
 		t.Fatalf("this process is %v, %v: want a crew member's pane", kind, err)
+	}
+	if _, err := c.DevicePairAskOwn(ctx, "jo", "tablet"); err == nil ||
+		!strings.Contains(err.Error(), "DevicePairAskOwn is the operator's alone") {
+		t.Errorf("DevicePairAskOwn from a crew pane = %v, want it the operator's alone", err)
 	}
 
 	if err := c.PutGroup(ctx, store.Group{Name: "builders", Runner: "herdr", Limit: 2}, "yardmaster"); err != nil {
