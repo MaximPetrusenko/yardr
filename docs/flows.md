@@ -1046,12 +1046,14 @@ than to ask again; a question that costs more is a decision, and waits for its a
 cannot tell the two apart from the options an agent wrote, since an ask with plain options can still
 be weighty, so the operator decides whether it takes defaults at all. `ask_defaults` is `off` as the
 yard ships, and with it off both flags are refused, saying so. `yardr settings set ask_defaults on`
-accepts that an agent's ask may be answered by the yard itself, with nobody told of it. Both
-`ask_defaults` and `ask_default_min` are the operator's alone: an agent cannot propose them as a run
-ask. Turning `ask_defaults` off stops the yard taking defaults: the defaults it was to take are
-dropped in that write, and each of those asks stays open for the person, a plain wait from then on.
-The clients read the queue again on the `noted` event by `yard` that tells it, as for a close
-([api.md](api.md#a-note-on-a-bead-noted)).
+accepts that an agent's ask may be answered by the yard itself, with nobody told of it. An agent may
+propose a value for either `ask_defaults` or `ask_default_min` on a `settings set` run card, for an
+operator with no terminal to approve. Turning `ask_defaults` on, and any `ask_default_min`, weighs
+trust, so its approval takes a strong card's gate; turning `ask_defaults` off weighs nothing. Unsetting
+either is the operator's alone, at a terminal, and no general card carries it. Turning `ask_defaults`
+off stops the yard taking defaults: the defaults it was to take are dropped in that write, and each of
+those asks stays open for the person, a plain wait from then on. The clients read the queue again on
+the `noted` event by `yard` that tells it, as for a close ([api.md](api.md#a-note-on-a-bead-noted)).
 
 An ask with a default is told to nobody: it stands in the person's queue and is pushed to no source,
 no phone and no MCP client, and no copy goes to a linked yard by reach. The person finds it where

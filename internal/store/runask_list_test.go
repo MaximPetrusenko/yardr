@@ -1772,6 +1772,21 @@ func TestSettingRunAskClassesAreExplicit(t *testing.T) {
 	if got := settingAsk("new_setting"); got != Alone {
 		t.Errorf("unmarked setting has class %d, want Alone", got)
 	}
+	// A card still sets the values of three Alone keys (settingSetAsk), and
+	// unsetting one, or a value its check refuses, keeps the key's class.
+	for _, c := range []struct {
+		key, value string
+		want       AskClass
+	}{
+		{DelegationSetting, "timed", Askable}, {DelegationSetting, "", Alone}, {DelegationSetting, "soon", Alone},
+		{AskDefaultsSetting, "on", Askable}, {AskDefaultsSetting, "off", Askable}, {AskDefaultsSetting, "", Alone}, {AskDefaultsSetting, "yes", Alone},
+		{AskDefaultMinSetting, "30m", Askable}, {AskDefaultMinSetting, "1d", Askable}, {AskDefaultMinSetting, "", Alone}, {AskDefaultMinSetting, "0", Alone},
+		{NameSetting, "", Askable}, {OperatorSetting, "jo", Alone},
+	} {
+		if got := settingSetAsk(c.key, c.value); got != c.want {
+			t.Errorf("settingSetAsk(%s, %q) is class %d, want %d", c.key, c.value, got, c.want)
+		}
+	}
 }
 
 // hook_public_url only says where the yard is reached from outside, so a

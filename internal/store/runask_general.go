@@ -300,11 +300,17 @@ func generalNever(words []string) error {
 		if len(words) < 3 {
 			return fmt.Errorf("a general card never carries %s: it names no setting", line)
 		}
+		// Some keys are Askable for some values only (settingSetAsk), read from
+		// a card's own four words: no other form is a card, so none has a value.
 		key, _, _ := strings.Cut(words[2], "=")
+		var value string
+		if len(words) == 4 {
+			value = words[3]
+		}
 		if _, ok := SettingOf(key); !ok {
 			return fmt.Errorf("no setting %q; there is: %s", key, strings.Join(SettingKeys(), ", "))
 		}
-		if settingAsk(key) == Alone {
+		if settingSetAsk(key, value) == Alone {
 			return fmt.Errorf("a general card never carries %s: setting %s is the operator's alone, typed in a terminal and never proposed as a run ask", line, key)
 		}
 	}

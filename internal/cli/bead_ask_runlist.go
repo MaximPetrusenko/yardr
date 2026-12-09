@@ -287,7 +287,10 @@ const askRunList = `  peer add <name> <invite>
   settings set <key> <value>
       the yard's own setting changes; who the operator is and the settings
       of where the yard reads and serves from are the operator's alone,
-      while hook_public_url binds nothing and is a run ask's
+      while hook_public_url binds nothing and is a run ask's, and so are
+      the values of ask_defaults (on or off) and ask_default_min (a span):
+      turning defaults on, and any span, weighs trust, and unsetting
+      either stays in a terminal
   peer rename <old> <new>
       the link is called by its new name; its key and what it carries stay
   up

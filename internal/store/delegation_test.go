@@ -890,6 +890,82 @@ func TestDelegationSwitchAsk(t *testing.T) {
 	}
 }
 
+// The two settings of an ask's default are proposable by value, as the
+// switch's are: the yardmaster files on, off and a span, and the operator
+// approves. Turning defaults on and any span weigh trust, so they take the
+// strong gate; off narrows and weighs nothing. Unsetting either, a value its
+// check refuses and a general card for either stay refused, the card naming
+// the door where one is.
+func TestAskDefaultsSettingAsk(t *testing.T) {
+	t.Parallel()
+	y := newDelegationYard(t)
+	b, err := y.api.CreateBead(y.ctx, store.NewBead{Title: "the defaults"}, "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func(run store.AskRun) (uint64, error) {
+		return y.api.AddAsk(y.ctx, b.ID, store.Ask{Question: "may the yard answer?", To: "jo", Context: []string{"an operator with no terminal"}, Run: &run}, "yardmaster")
+	}
+	set := func(key, value string) (uint64, error) {
+		return ask(store.AskRun{Argv: []string{"settings", "set", key, value}})
+	}
+	for _, c := range []struct{ key, value, want string }{
+		{store.AskDefaultsSetting, "", "typed in a terminal"},
+		{store.AskDefaultMinSetting, "", "typed in a terminal"},
+		{store.AskDefaultsSetting, "yes", "operator's alone"},
+		{store.AskDefaultMinSetting, "soon", "operator's alone"},
+	} {
+		if _, err := set(c.key, c.value); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("settings set %s %q was proposed: %v, want a refusal that says %q", c.key, c.value, err, c.want)
+		}
+	}
+	_, err = ask(store.AskRun{General: []string{"settings", "set", store.AskDefaultsSetting, "on"}})
+	if err == nil || !strings.Contains(err.Error(), "has its own card") {
+		t.Errorf("a general card for ask_defaults on = %v, want the refusal that names the settings set card", err)
+	}
+	on, err := set(store.AskDefaultsSetting, "on")
+	if err != nil {
+		t.Fatalf("the yardmaster files on: %v", err)
+	}
+	span, err := set(store.AskDefaultMinSetting, "30m")
+	if err != nil {
+		t.Fatalf("the yardmaster files a span: %v", err)
+	}
+	for seq, want := range map[uint64]string{on: "tells nobody", span: "ask with its default: 30m"} {
+		if w := y.askWeight(t, b.ID, seq); !store.StrongWeight(w) || w[0].Class != store.WeightTrust || !strings.HasSuffix(w[0].Line, want) {
+			t.Errorf("ask %d weighs %v, want trust ending in %q", seq, w, want)
+		}
+	}
+	if _, err := y.api.ApproveAsk(y.ctx, b.ID, on, "ada", true, nil, 0); err == nil {
+		t.Error("a member approved turning defaults on")
+	}
+	if _, err := y.api.ApproveAsk(y.ctx, b.ID, on, "jo", false, nil, 0); err == nil {
+		t.Error("turning defaults on was approved without its weight seen")
+	}
+	for _, seq := range []uint64{on, span} {
+		if _, err := y.api.ApproveAsk(y.ctx, b.ID, seq, "jo", true, nil, 0); err != nil {
+			t.Fatalf("jo approves ask %d with its weight seen: %v", seq, err)
+		}
+	}
+	if settings, err := y.api.Settings(y.ctx); err != nil || settings[store.AskDefaultsSetting] != "on" || settings[store.AskDefaultMinSetting] != "30m" {
+		t.Fatalf("after approval ask_defaults is %q and ask_default_min %q, %v, want on and 30m", settings[store.AskDefaultsSetting], settings[store.AskDefaultMinSetting], err)
+	}
+	// Off narrows: it weighs nothing, and jo approves it with no weight seen.
+	off, err := set(store.AskDefaultsSetting, "off")
+	if err != nil {
+		t.Fatalf("the yardmaster files off: %v", err)
+	}
+	if w := y.askWeight(t, b.ID, off); len(w) != 0 {
+		t.Errorf("turning defaults off weighs %v, want nothing", w)
+	}
+	if _, err := y.api.ApproveAsk(y.ctx, b.ID, off, "jo", false, nil, 0); err != nil {
+		t.Fatalf("jo approves off with no weight: %v", err)
+	}
+	if settings, err := y.api.Settings(y.ctx); err != nil || settings[store.AskDefaultsSetting] != "off" {
+		t.Errorf("after approval ask_defaults is %q, %v, want off", settings[store.AskDefaultsSetting], err)
+	}
+}
+
 // On a delegated run the approval is the operator's own cited mail, so the
 // run skips the card the same command carries when anyone else proposes
 // it. These are the commands whose card weight the leg skips; their cards

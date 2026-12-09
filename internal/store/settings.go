@@ -497,8 +497,9 @@ func SettingOf(key string) (Setting, bool) {
 // web view acts as and what it trusts, where backups go, the addresses
 // the servers bind, the edge it is connected to (the key it pins is one
 // the operator was shown), whether it is hosted (which secrets cross the
-// edge's link), and the herdr session, whose check turns on
-// which panes run now: the operator types those. hook_public_url is
+// edge's link), the herdr session, whose check turns on which panes run
+// now, and ask_defaults and ask_default_min, whose values a card may still
+// set (settingSetAsk): the operator types those. hook_public_url is
 // Askable: it binds nothing and serves nothing, only says where the yard is
 // reached from outside, and its card shows the whole URL each hook is
 // registered at. A new setting defaults to Alone until it is marked

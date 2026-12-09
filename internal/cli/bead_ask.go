@@ -132,12 +132,12 @@ days. It is for a question that costs no more to undo than to ask again: one
 that costs more is a decision, and waits for its answer. The yard cannot tell
 the two apart from the options, so the operator decides whether it takes
 defaults at all: with ask_defaults off, as the yard ships, both flags are
-refused, and the operator turns it on with yardr settings set ask_defaults on.
-An ask with a default is told to nobody: it stands in the person's queue and is
-pushed to no phone, source or client, and no copy goes to a linked yard. It is
-refused for "You decide", for a number the ask has no option for, with --move,
---run, the secret flags, --depot-push and --to <person>@<peer>, and on a closed
-bead.
+refused, and the operator turns it on with yardr settings set ask_defaults on,
+in a terminal or on a settings set run card. An ask with a default is told to
+nobody: it stands in the person's queue and is pushed to no phone, source or
+client, and no copy goes to a linked yard. It is refused for "You decide", for
+a number the ask has no option for, with --move, --run, the secret flags,
+--depot-push and --to <person>@<peer>, and on a closed bead.
 
 --move <name>, one for each --option in the order written or none, is for a
 question that goes to decide with its bead (yardr bead done <id> --outcome
