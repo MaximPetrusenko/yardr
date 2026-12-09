@@ -148,7 +148,7 @@ func TestBasePathFromEdge(t *testing.T) {
 		if hx {
 			headers = append([]string{"HX-Request", "true"}, under...)
 		}
-		r := y.post("/config/delegation", jo, url.Values{"action": {"on"}}, headers...)
+		r := y.post("/config/delegation", jo, url.Values{"action": {"mail"}}, headers...)
 		to := r.header.Get("Location")
 		if hx {
 			to = r.header.Get("HX-Redirect")
@@ -157,7 +157,7 @@ func TestBasePathFromEdge(t *testing.T) {
 		// The re-authentication is the edge's own, at its root; the page it
 		// returns to is the view's.
 		if err != nil || loc.Path != "/edge/reauth" || !strings.HasPrefix(loc.Query().Get("return_to"), prefix+"/config/delegation/fresh/") {
-			t.Errorf("turning delegation on under %s (htmx %v): %d %q", prefix, hx, r.status, to)
+			t.Errorf("raising delegation under %s (htmx %v): %d %q", prefix, hx, r.status, to)
 		}
 	}
 

@@ -127,6 +127,15 @@ thread: { argv: [./thread.sh] }
 calls:
   find: { kind: read, request: { method: GET, path: /f } }
 `
+	// delegationAt is the prep that sets the yardmaster's delegation switch to
+	// value, the step a settings set card is weighed against.
+	delegationAt := func(value string) func() {
+		return func() {
+			if err := y.SetSetting(y.ctx, DelegationSetting, value, "mckean"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	for _, c := range []struct {
 		name string
 		prep func()
@@ -142,6 +151,20 @@ calls:
 		{name: "peer allow reaching", run: AskRun{Argv: []string{"peer allow airy --reach mckean@airy=ada"}}, want: []string{WeightTrust}},
 		{name: "settings set turning delegation on", run: AskRun{Argv: []string{"settings set yardmaster_delegation true"}}, want: []string{WeightTrust}},
 		{name: "settings set turning it off", run: AskRun{Argv: []string{"settings set yardmaster_delegation false"}}},
+		// The weight is the step the card raises it to, against the one it
+		// stands at when the card is weighed: unset on this yard it is off.
+		{name: "settings set from off to mail", run: AskRun{Argv: []string{"settings set yardmaster_delegation mail"}}, want: []string{WeightTrust}},
+		{name: "settings set from off to timed", run: AskRun{Argv: []string{"settings set yardmaster_delegation timed"}}, want: []string{WeightTrust}},
+		{name: "settings set from off to off", run: AskRun{Argv: []string{"settings set yardmaster_delegation off"}}},
+		{name: "settings set from mail to timed", prep: delegationAt("true"),
+			run: AskRun{Argv: []string{"settings set yardmaster_delegation timed"}}, want: []string{WeightTrust}},
+		{name: "settings set from mail to mail", run: AskRun{Argv: []string{"settings set yardmaster_delegation mail"}}},
+		{name: "settings set from mail to off", run: AskRun{Argv: []string{"settings set yardmaster_delegation off"}}},
+		{name: "settings set from timed to mail", prep: delegationAt("timed"),
+			run: AskRun{Argv: []string{"settings set yardmaster_delegation mail"}}},
+		{name: "settings set from timed to timed", run: AskRun{Argv: []string{"settings set yardmaster_delegation timed"}}},
+		{name: "settings set from timed to false", run: AskRun{Argv: []string{"settings set yardmaster_delegation false"}}},
+		{name: "settings set from timed to true", run: AskRun{Argv: []string{"settings set yardmaster_delegation true"}}},
 		{name: "settings set of another setting", run: AskRun{Argv: []string{"settings set operator_note hello"}}},
 		{name: "source set raising updates_per_hour", run: AskRun{Argv: []string{"source set crm updates_per_hour=20"}}, want: []string{WeightOutside}},
 		{name: "source set lowering it", run: AskRun{Argv: []string{"source set crm updates_per_hour=5"}}},

@@ -84,7 +84,8 @@ const noTerminalDelegatedRule = noTerminalDelegatedHead + noTerminalDelegated + 
 // this yard, and empty where the yard is not hosted: a yard that is not has a
 // terminal, whatever its delegation switch says, and the role's own section on
 // delegation covers it. The switch is read as the store reads it for a run
-// (delegationOn): as set, else as hosted reads, which on a hosted yard is on.
+// (delegationOn): as set, else as hosted reads, which on a hosted yard is on,
+// at any step above off.
 // A setting that cannot be read is an error, as elsewhere in the prime, never
 // a yard whose people may be told to open a terminal.
 func noTerminalSection(ctx context.Context, st store.API) (string, error) {
@@ -95,7 +96,7 @@ func noTerminalSection(ctx context.Context, st store.API) (string, error) {
 	if all[store.HostedSetting] != "true" {
 		return "", nil
 	}
-	if v, set := all[store.DelegationSetting]; set && v != "true" {
+	if v, set := all[store.DelegationSetting]; set && store.DelegationStepOf(v) == store.StepOff {
 		return noTerminalRule, nil
 	}
 	return noTerminalDelegatedRule, nil

@@ -396,31 +396,61 @@ func TestDelegatedCitation(t *testing.T) {
 
 // With the switch off, or unset on a yard that is not hosted, a delegated
 // call opens no leg: each command refuses the yardmaster in the words it
-// refuses without one. Unset on a hosted yard, it reads on.
+// refuses without one. Unset on a hosted yard, it reads on, as mail; the
+// values true, mail and timed are on, whatever the step, and true and false
+// read as mail and off. Any other value is refused with the five it takes.
 func TestDelegationSwitch(t *testing.T) {
 	t.Parallel()
 	y := newDelegationYard(t)
-	set := func(ctx context.Context) error {
-		_, err := y.api.SetGroup(ctx, "builders", store.GroupEdit{Set: map[string]any{"kind": "codex"}}, "yardmaster")
+	set := func(ctx context.Context, kind string) error {
+		_, err := y.api.SetGroup(ctx, "builders", store.GroupEdit{Set: map[string]any{"kind": kind}}, "yardmaster")
 		return err
 	}
-	today := set(y.ctx)
+	today := set(y.ctx, "codex")
 	if today == nil {
 		t.Fatal("the yardmaster changed a group's kind with no delegation")
 	}
-	for _, value := range []string{"false", ""} {
+	for _, value := range []string{"false", "off", ""} {
 		if err := y.api.SetSetting(y.ctx, store.DelegationSetting, value, "jo"); err != nil {
 			t.Fatal(err)
 		}
-		if err := set(y.as(y.mail, "")); err == nil || err.Error() != today.Error() {
+		if err := set(y.as(y.mail, ""), "codex"); err == nil || err.Error() != today.Error() {
 			t.Errorf("switch %q: err = %v, want today's %q", value, err, today)
 		}
 	}
 	if err := y.api.SetSetting(y.ctx, store.HostedSetting, "true", "jo"); err != nil {
 		t.Fatal(err)
 	}
-	if err := set(y.as(y.mail, "")); err != nil {
+	if err := set(y.as(y.mail, ""), "codex"); err != nil {
 		t.Errorf("unset on a hosted yard, delegation reads on: %v", err)
+	}
+	// Stored as typed, and on at every step above off: each value opens the
+	// leg, the kind changing back and forth so that no call is a no-op.
+	for i, value := range []string{"true", "mail", "timed"} {
+		if err := y.api.SetSetting(y.ctx, store.DelegationSetting, value, "jo"); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := y.api.Settings(y.ctx); err != nil || got[store.DelegationSetting] != value {
+			t.Fatalf("after setting %q the switch reads %q, %v", value, got[store.DelegationSetting], err)
+		}
+		if err := set(y.as(y.mail, ""), []string{"claude", "codex"}[i%2]); err != nil {
+			t.Errorf("switch %q: the delegated call is refused: %v", value, err)
+		}
+	}
+	// A hosted yard whose operator said off, in either word, reads off.
+	for _, value := range []string{"off", "false"} {
+		if err := y.api.SetSetting(y.ctx, store.DelegationSetting, value, "jo"); err != nil {
+			t.Fatal(err)
+		}
+		if err := set(y.as(y.mail, ""), "codex"); err == nil || err.Error() != today.Error() {
+			t.Errorf("a hosted yard with the switch %q: err = %v, want today's %q", value, err, today)
+		}
+	}
+	err := y.api.SetSetting(y.ctx, store.DelegationSetting, "sometimes", "jo")
+	for _, value := range []string{"off", "mail", "timed", "true", "false"} {
+		if err == nil || !strings.Contains(err.Error(), value) {
+			t.Errorf("an unknown value is refused as %v, which lacks %q", err, value)
+		}
 	}
 }
 
@@ -780,9 +810,10 @@ func TestDelegationRecordReads(t *testing.T) {
 	}
 }
 
-// The switch's run ask is proposable for false and for true, anyone may
-// file it, and the operator approves it: true weighs trust, so it takes
-// the strong gate; unsetting it and every other Alone setting stay
+// The switch's run ask is proposable for each of its five values, anyone may
+// file it, and the operator approves it: raising the step weighs trust, so it
+// takes the strong gate, and a value at the step it stands at or below it
+// weighs nothing; unsetting it and every other Alone setting stay
 // unproposable.
 func TestDelegationSwitchAsk(t *testing.T) {
 	t.Parallel()
@@ -825,6 +856,37 @@ func TestDelegationSwitchAsk(t *testing.T) {
 	settings, err := y.api.Settings(y.ctx)
 	if err != nil || settings[store.DelegationSetting] != "true" {
 		t.Errorf("after approval the switch is %q, %v", settings[store.DelegationSetting], err)
+	}
+	// From true, which reads as mail, each value is asked and approved in
+	// turn, and stored as typed. The card weighs trust only where it raises
+	// the step the switch stands at then, read in the write: mail to timed
+	// and off to mail or timed do, and the card names the step; timed to mail
+	// or off, and a value at the step it stands at (true after mail), do not.
+	for _, c := range []struct {
+		to     string
+		raises bool
+	}{
+		{"timed", true}, {"mail", false}, {"off", false}, {"mail", true}, {"true", false},
+		{"timed", true}, {"false", false}, {"timed", true}, {"off", false}, {"timed", true},
+	} {
+		seq, err := ask("settings set yardmaster_delegation "+c.to, "ada")
+		if err != nil {
+			t.Fatalf("ada files the ask for %s: %v", c.to, err)
+		}
+		if w := y.askWeight(t, b.ID, seq); store.StrongWeight(w) != c.raises || (c.raises && !strings.HasSuffix(w[0].Line, "without asking: "+c.to)) {
+			t.Errorf("from %q to %s weighs %v, want trust: %v", settings[store.DelegationSetting], c.to, w, c.raises)
+		}
+		if _, err := y.api.ApproveAsk(y.ctx, b.ID, seq, "jo", false, nil, 0); (err == nil) == c.raises {
+			t.Errorf("from %q to %s approved without its weight seen: %v, want refused only where it raises", settings[store.DelegationSetting], c.to, err)
+		}
+		if c.raises {
+			if _, err := y.api.ApproveAsk(y.ctx, b.ID, seq, "jo", true, nil, 0); err != nil {
+				t.Fatalf("jo approves %s with its weight seen: %v", c.to, err)
+			}
+		}
+		if settings, err = y.api.Settings(y.ctx); err != nil || settings[store.DelegationSetting] != c.to {
+			t.Fatalf("after approval of %s the switch is %q, %v", c.to, settings[store.DelegationSetting], err)
+		}
 	}
 }
 

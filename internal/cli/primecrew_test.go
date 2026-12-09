@@ -790,10 +790,13 @@ func testPrimeCrewHostedYardHasNoTerminal(t *testing.T) {
 		t.Errorf("a builder's prime on a hosted yard carries the section:\n%s", bead)
 	}
 
-	// Said outright, on is the same yard as one that never said.
-	mustAs(t, st, "jo", "settings", "set", store.DelegationSetting, "true")
-	if got := prime("yardmaster"); got != out {
-		t.Errorf("delegation=true changed the hosted prime:\n%s\nwas:\n%s", got, out)
+	// Said outright, on is the same yard as one that never said, whichever
+	// step above off says it.
+	for _, on := range []string{"true", "mail", "timed"} {
+		mustAs(t, st, "jo", "settings", "set", store.DelegationSetting, on)
+		if got := prime("yardmaster"); got != out {
+			t.Errorf("delegation=%s changed the hosted prime:\n%s\nwas:\n%s", on, got, out)
+		}
 	}
 	// The operator turned it off: the section reads as it did before there was a
 	// delegated run, for the yardmaster, for a member with no role and in the
@@ -808,6 +811,11 @@ func testPrimeCrewHostedYardHasNoTerminal(t *testing.T) {
 	}
 	if got := jsonRule(); got != noTerminalRule {
 		t.Errorf("delegation=false: prime --json no_terminal = %q, want the section's words without the paragraph", got)
+	}
+	// Off said as the step is the same yard as false.
+	mustAs(t, st, "jo", "settings", "set", store.DelegationSetting, "off")
+	if got := prime("yardmaster"); got != off {
+		t.Errorf("delegation=off did not read as false:\n%s\nwant:\n%s", got, off)
 	}
 
 	// Unset again, the yard primes as before.

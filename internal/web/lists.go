@@ -229,9 +229,9 @@ func (s *Server) handleRoutes(w http.ResponseWriter, r *http.Request) {
 // with no live part of its own.
 type Config struct {
 	Links []ConfigLink `json:"links"`
-	// Delegation is the yardmaster's delegation switch as it reads, "on"
-	// or "off", drawn with its button for an operator alone
-	// (delegation.go).
+	// Delegation is the yardmaster's delegation switch as it reads, the name
+	// of its step ("off", "mail" or "timed"), drawn with a button for each
+	// other step for an operator alone (delegation.go).
 	Delegation string `json:"delegation,omitempty"`
 	// Error is why a POST did not write, back on the redrawn page.
 	Error string `json:"error,omitempty"`

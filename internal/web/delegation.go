@@ -1,15 +1,15 @@
 package web
 
 // The delegation switch and records in the hosted web (design yardr-m90n
-// 3.1, 3.4). The Config hub shows the switch to an operator with the
-// button for its other state. Turning it off narrows, and takes only the
-// operator check the hub itself makes; turning it on widens, and takes the
-// strong-card gate a strong card's approval takes (approve.go): a fresh
-// sign-in by this operator, held in a one-use state bound to the toggle
-// and spent on the write. Anywhere but a hosted web with a gateway,
-// turning it on stays a terminal's, as a strong card does. A delegated
-// record's page and the list of them are an operator's alone, as the store's
-// reads of them are.
+// 3.1, 3.4, with its steps by design yardr-xdg5 3.1). The Config hub shows the
+// switch to an operator with a button for each step it does not stand at.
+// Lowering the step narrows, and takes only the operator check the hub itself
+// makes; raising it widens, and takes the strong-card gate a strong card's
+// approval takes (approve.go): a fresh sign-in by this operator, held in a
+// one-use state bound to the toggle and its step and spent on the write.
+// Anywhere but a hosted web with a gateway, raising it stays a terminal's, as
+// a strong card does. A delegated record's page and the list of them are an
+// operator's alone, as the store's reads of them are.
 
 import (
 	"errors"
@@ -24,29 +24,48 @@ import (
 	"yardr.dev/yardr/internal/store"
 )
 
-const delegationTerminal = "turning the yardmaster's delegation on takes a fresh sign-in, which this window cannot prove: turn it on at a terminal on the yard's machine (yardr settings set yardmaster_delegation true)"
+// delegationTerminal is why a window with no gateway to prove a fresh
+// sign-in cannot raise the step to step.
+func delegationTerminal(step store.DelegationStep) string {
+	return fmt.Sprintf("raising the yardmaster's delegation takes a fresh sign-in, which this window cannot prove: raise it at a terminal on the yard's machine (yardr settings set %s %s)", store.DelegationSetting, step)
+}
 
 // delegationChallenge is the card a toggle's sign-in is bound to in
-// freshPending: no bead's, so no card's sign-in returns to it and its own
-// returns to no card.
-const delegationChallenge = "config/delegation"
+// freshPending, followed by the step it was raised for: no bead's, so no
+// card's sign-in returns to it and its own returns to no card.
+const delegationChallenge = "config/delegation/"
 
-// delegationSwitch is the switch as it reads, "on" or "off": as set, else
-// as hosted reads, as the store reads it.
-func delegationSwitch(settings map[string]string) string {
+// delegationStepNamed is the step the form's action names, ok false for a word
+// that names none: the store reads "banana" as off, and a typo must not.
+func delegationStepNamed(name string) (store.DelegationStep, bool) {
+	for _, step := range []store.DelegationStep{store.StepOff, store.StepMail, store.StepTimed} {
+		if step.String() == name {
+			return step, true
+		}
+	}
+	return store.StepOff, false
+}
+
+// delegationStep is the switch as it reads: as set, else as hosted reads, as
+// the store reads it.
+func delegationStep(settings map[string]string) store.DelegationStep {
 	v, ok := settings[store.DelegationSetting]
 	if !ok {
 		v = settings[store.HostedSetting]
 	}
-	if v == "true" {
-		return "on"
-	}
-	return "off"
+	return store.DelegationStepOf(v)
 }
 
-// handleDelegationPost takes the Config hub's delegation form: turn the
-// switch off or on, as the request's user, who must be an operator. It is
-// registered only on a view that acts, as the other POST routes are.
+// delegationSwitch is the switch as it reads, the name of its step.
+func delegationSwitch(settings map[string]string) string {
+	return delegationStep(settings).String()
+}
+
+// handleDelegationPost takes the Config hub's delegation form: set the switch
+// to a step, as the request's user, who must be an operator. A step at or
+// below the one it stands at is written at once; a higher one is raised under
+// a fresh sign-in. It is registered only on a view that acts, as the other
+// POST routes are.
 func (s *Server) handleDelegationPost(w http.ResponseWriter, r *http.Request) {
 	if origin := r.Header.Get("Origin"); !ownOrigin(origin, r.Host) {
 		http.Error(w, "yardr web takes delegation changes only from its own pages: the request's origin is "+quoted(origin)+", not this view's. A page on another site cannot switch the yardmaster's delegation as this view's user",
@@ -58,28 +77,14 @@ func (s *Server) handleDelegationPost(w http.ResponseWriter, r *http.Request) {
 		s.configAgain(w, r, "the yardmaster's delegation is the operator's to switch")
 		return
 	}
-	switch action := r.PostFormValue("action"); action {
-	case "off":
-		s.writeDelegation(w, r, "false")
-	case "on":
-		s.delegationOn(w, r)
-	case "":
-		s.configAgain(w, r, "on or off: the button names the change")
-	default:
-		s.configAgain(w, r, fmt.Sprintf("no delegation change is named %q", action))
-	}
-}
-
-// delegationOn turns the switch on under a fresh sign-in, as approveStrong
-// approves a strong card: at once where the session's last authentication
-// is already a strong re-authentication by this operator inside the
-// window, else after the gateway authenticates now, the one-use state
-// returning to this toggle alone. Nothing is written before then.
-func (s *Server) delegationOn(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	user := s.acting(ctx)
-	if s.jwt == nil {
-		s.configAgain(w, r, delegationTerminal)
+	action := r.PostFormValue("action")
+	step, named := delegationStepNamed(action)
+	if !named {
+		if action == "" {
+			s.configAgain(w, r, "off, mail or timed: the button names the step")
+		} else {
+			s.configAgain(w, r, fmt.Sprintf("no delegation step is named %q", action))
+		}
 		return
 	}
 	settings, err := s.st.Settings(ctx)
@@ -87,22 +92,37 @@ func (s *Server) delegationOn(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if settings[store.HostedSetting] != "true" {
-		s.configAgain(w, r, delegationTerminal)
+	if step <= delegationStep(settings) {
+		s.writeDelegation(w, r, step)
+		return
+	}
+	s.raiseDelegation(w, r, step, settings)
+}
+
+// raiseDelegation raises the switch to step under a fresh sign-in, as
+// approveStrong approves a strong card: at once where the session's last
+// authentication is already a strong re-authentication by this operator
+// inside the window, else after the gateway authenticates now, the one-use
+// state returning to this toggle alone. Nothing is written before then.
+func (s *Server) raiseDelegation(w http.ResponseWriter, r *http.Request, step store.DelegationStep, settings map[string]string) {
+	ctx := r.Context()
+	user := s.acting(ctx)
+	if s.jwt == nil || settings[store.HostedSetting] != "true" {
+		s.configAgain(w, r, delegationTerminal(step))
 		return
 	}
 	if _, since, ok := s.strongAuth(ctx, user); ok && s.freshSession(ctx, since) {
-		s.writeDelegation(w, r, "true")
+		s.writeDelegation(w, r, step)
 		return
 	}
 	state := freshState()
-	s.putFresh(state, freshChallenge{bead: delegationChallenge, user: user, at: time.Now()})
+	s.putFresh(state, freshChallenge{bead: delegationChallenge + step.String(), user: user, at: time.Now()})
 	freshRedirect(w, r, "/config/delegation/fresh/"+state)
 }
 
 // handleDelegationFresh takes the gateway's return after a toggle's
-// sign-in: it spends the one-use state and turns the switch on, or
-// re-reads the hub with why it did not.
+// sign-in: it spends the one-use state and raises the switch to the step the
+// toggle was raised for, or re-reads the hub with why it did not.
 func (s *Server) handleDelegationFresh(w http.ResponseWriter, r *http.Request) {
 	state := r.PathValue("state")
 	s.freshMu.Lock()
@@ -110,15 +130,17 @@ func (s *Server) handleDelegationFresh(w http.ResponseWriter, r *http.Request) {
 	s.freshMu.Unlock()
 	ctx := r.Context()
 	user := s.acting(ctx)
+	name, bound := strings.CutPrefix(ch.bead, delegationChallenge)
+	step, named := delegationStepNamed(name)
 	switch {
 	case !ok:
-		s.configAgain(w, r, "that sign-in was used already, expired, or never started: turn delegation on again")
-	case ch.bead != delegationChallenge || ch.user != user:
-		s.configAgain(w, r, "that sign-in was raised for something else: turn delegation on again")
+		s.configAgain(w, r, "that sign-in was used already, expired, or never started: raise delegation again")
+	case !bound || !named || ch.user != user:
+		s.configAgain(w, r, "that sign-in was raised for something else: raise delegation again")
 	case !s.freshSession(ctx, ch.at):
-		s.configAgain(w, r, "that sign-in is not fresh: the gateway authenticated before the toggle's challenge, or outside its window. Turn delegation on again")
+		s.configAgain(w, r, "that sign-in is not fresh: the gateway authenticated before the toggle's challenge, or outside its window. Raise delegation again")
 	case !s.consumeFresh(state, ch, user, jwtIdentityOf(ctx).authTime):
-		s.configAgain(w, r, "that sign-in was used already, expired, or never started: turn delegation on again")
+		s.configAgain(w, r, "that sign-in was used already, expired, or never started: raise delegation again")
 	default:
 		settings, err := s.st.Settings(ctx)
 		if err != nil {
@@ -126,18 +148,18 @@ func (s *Server) handleDelegationFresh(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if settings[store.HostedSetting] != "true" {
-			s.configAgain(w, r, delegationTerminal)
+			s.configAgain(w, r, delegationTerminal(step))
 			return
 		}
-		s.writeDelegation(w, r, "true")
+		s.writeDelegation(w, r, step)
 	}
 }
 
-// writeDelegation sets the switch to value as the request's user, in one
-// store write that sets nothing else, and lands on the hub.
-func (s *Server) writeDelegation(w http.ResponseWriter, r *http.Request, value string) {
+// writeDelegation sets the switch to step as the request's user, in one store
+// write that sets nothing else, and lands on the hub.
+func (s *Server) writeDelegation(w http.ResponseWriter, r *http.Request, step store.DelegationStep) {
 	ctx := r.Context()
-	if err := s.st.SetSetting(ctx, store.DelegationSetting, value, s.acting(ctx)); err != nil {
+	if err := s.st.SetSetting(ctx, store.DelegationSetting, step.String(), s.acting(ctx)); err != nil {
 		s.configAgain(w, r, err.Error())
 		return
 	}

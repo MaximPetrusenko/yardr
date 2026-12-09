@@ -572,6 +572,8 @@ a.wv-btn { display: inline-block; }
 .wv-setting__help { max-width: 62ch; margin-top: 2px; font: 400 13px/18px var(--sans); color: var(--dim); }
 .wv-state { font: 400 13px/18px var(--sans); color: var(--dim); }
 .wv-state--on { color: var(--ink); }
+.wv-setting form { display: flex; flex: none; gap: 8px; }
+.wv-setting .wv-btn { white-space: nowrap; }
 .wv-setting + .wv-facts { margin-top: 12px; }
 .wv-meter { width: 120px; height: 6px; vertical-align: middle; appearance: none; border: 0; border-radius: var(--radius-full); background: var(--surface-pressed); overflow: hidden; }
 .wv-meter::-webkit-meter-bar { background: var(--surface-pressed); border: 0; border-radius: var(--radius-full); height: 6px; }

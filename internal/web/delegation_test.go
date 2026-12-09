@@ -18,11 +18,12 @@ import (
 	"yardr.dev/yardr/internal/web"
 )
 
-// The Config hub shows an operator the yardmaster's delegation switch, and
-// its form turns it off on the operator check alone and back on only under
-// a fresh sign-in: a request to turn it on without one starts the sign-in
-// and writes nothing. A member is refused both ways, and nothing but the
-// switch changes.
+// The Config hub shows an operator the yardmaster's delegation switch with a
+// button for each step it does not stand at, and its form lowers the step on
+// the operator check alone and raises it only under a fresh sign-in: a request
+// to raise it without one starts the sign-in, bound to the step asked for, and
+// writes nothing. A member is refused both ways, and nothing but the switch
+// changes.
 func TestWebDelegationSwitch(t *testing.T) {
 	t.Parallel()
 	y := newApproveYard(t, true)
@@ -43,21 +44,24 @@ func TestWebDelegationSwitch(t *testing.T) {
 	}
 	before := others()
 
-	// Unset on a hosted yard, it reads on.
+	// Unset on a hosted yard, it reads as mail.
 	if r := y.getNoFollow("/config", jo); r.status != http.StatusOK || !strings.Contains(r.body, "Yardmaster for the operator") || !strings.Contains(r.body, `value="off"`) {
 		t.Fatalf("GET /config as jo: %d:\n%s", r.status, r.body)
 	} else if body := squash(r.body); !strings.Contains(body, `<div class="wv-setting"><div class="wv-setting__text"><p class="wv-setting__name">Yardmaster for the operator</p>`) ||
-		!strings.Contains(body, `<span class="wv-state wv-state--on">on</span><form method="post" action="/config/delegation"`) ||
-		strings.Contains(body, "Turning it on takes a fresh sign-in.") {
-		// On, the switch is a setting row with its state and the button for
-		// the other, and says nothing of a sign-in, which only turning it on
-		// takes.
-		t.Errorf("GET /config as jo: the switch is no setting row that is on:\n%s", r.body)
+		!strings.Contains(body, `<span class="wv-state wv-state--on">mail</span><form method="post" action="/config/delegation"`) ||
+		!strings.Contains(body, `<button class="wv-btn" type="submit" name="action" value="off">Set to off</button><button class="wv-btn" type="submit" name="action" value="timed">Set to timed</button></form>`) ||
+		!strings.Contains(body, "Raising the step takes a fresh sign-in.") {
+		// At mail, the switch is a setting row with its state and a button
+		// for each other step, and says that raising it takes a sign-in.
+		t.Errorf("GET /config as jo: the switch is no setting row at mail:\n%s", r.body)
+	}
+	if got := y.getNoFollow("/config", jo, "Accept", "application/json"); !strings.Contains(got.body, `"delegation": "mail"`) {
+		t.Errorf("the JSON of /config as jo does not name the step: %s", got.body)
 	}
 	if r := y.getNoFollow("/config", sam); strings.Contains(r.body, "Yardmaster for the operator") {
 		t.Errorf("GET /config as sam shows the switch:\n%s", r.body)
 	}
-	for _, action := range []string{"off", "on"} {
+	for _, action := range []string{"off", "mail", "timed"} {
 		// A write the store refuses is a red line under the head.
 		if r := y.post("/config/delegation", sam, url.Values{"action": {action}}); r.status != http.StatusOK ||
 			!strings.Contains(squash(r.body), `<h1 class="wv-title">Config</h1><p class="wv-meta">The yard's configuration, one table a page</p><p class="wv-callout">the yardmaster&#39;s delegation is the operator&#39;s to switch</p></header>`) {
@@ -72,19 +76,27 @@ func TestWebDelegationSwitch(t *testing.T) {
 	if r := y.post("/config/delegation", jo, url.Values{"action": {"off"}}); r.status != http.StatusSeeOther || r.header.Get("Location") != "/config" {
 		t.Fatalf("jo turns it off: %d %q: %s", r.status, r.header.Get("Location"), r.body)
 	}
-	if got := setting(); got != "false" {
+	if got := setting(); got != "off" {
 		t.Fatalf("after off the switch is %q", got)
 	}
-	// Off, the setting row says so and that turning it on takes a fresh
-	// sign-in.
+	// Off, the setting row says so, that raising the step takes a fresh
+	// sign-in, and offers the two steps above.
 	if body := squash(y.getNoFollow("/config", jo).body); !strings.Contains(body, `<span class="wv-state">off</span>`) ||
-		!strings.Contains(body, `<p class="wv-setting__help">Turning it on takes a fresh sign-in.</p>`) ||
-		!strings.Contains(body, `<button class="wv-btn" type="submit" name="action" value="on">Turn on</button>`) {
+		!strings.Contains(body, `<p class="wv-setting__help">Raising the step takes a fresh sign-in.</p>`) ||
+		!strings.Contains(body, `<button class="wv-btn" type="submit" name="action" value="mail">Set to mail</button><button class="wv-btn" type="submit" name="action" value="timed">Set to timed</button>`) ||
+		strings.Contains(body, `value="off"`) {
 		t.Errorf("GET /config after off: the switch is no setting row that is off:\n%s", body)
 	}
+	// A word that names no step is refused, and an empty one too: the store
+	// would read "banana" as off, which a typo must not turn the switch to.
+	for _, action := range []string{"banana", "on", "true", ""} {
+		if r := y.post("/config/delegation", jo, url.Values{"action": {action}}); r.status != http.StatusOK || !strings.Contains(r.body, `class="wv-callout"`) || setting() != "off" {
+			t.Errorf("jo posts the action %q: %d, the switch is %q:\n%s", action, r.status, setting(), r.body)
+		}
+	}
 
-	// On without a fresh sign-in starts one and writes nothing.
-	r := y.post("/config/delegation", jo, url.Values{"action": {"on"}})
+	// Raising without a fresh sign-in starts one and writes nothing.
+	r := y.post("/config/delegation", jo, url.Values{"action": {"mail"}})
 	loc, err := url.Parse(r.header.Get("Location"))
 	if r.status != http.StatusSeeOther || err != nil || loc.Path != "/edge/reauth" {
 		t.Fatalf("jo turns it on: %d %q, want the gateway re-authentication", r.status, r.header.Get("Location"))
@@ -93,47 +105,66 @@ func TestWebDelegationSwitch(t *testing.T) {
 	if !strings.HasPrefix(back, "/config/delegation/fresh/") {
 		t.Fatalf("the return is %q, want one-use state bound to the toggle", back)
 	}
-	if got := setting(); got != "false" {
+	if got := setting(); got != "off" {
 		t.Fatalf("the challenge set the switch to %q", got)
 	}
 	// A return under a standing login is not fresh, and writes nothing.
-	if r := y.getNoFollow(back, jo); r.status != http.StatusOK || !strings.Contains(r.body, "not fresh") || setting() != "false" {
+	if r := y.getNoFollow(back, jo); r.status != http.StatusOK || !strings.Contains(r.body, "not fresh") || setting() != "off" {
 		t.Fatalf("the return with no fresh sign-in: %d:\n%s", r.status, r.body)
 	}
-	// A callback challenged while hosted must not turn it on after the
-	// operator has moved the yard off-hosted.
+	// A callback challenged while hosted must not raise it after the
+	// operator has moved the yard off-hosted, and says the step to type.
 	must(t, y.st.SetSetting(ctx, store.HostedSetting, "false", "jo"))
 	fresh := y.token("jo@example.net", authAt(time.Now().Add(5*time.Second)))
-	if r := y.getNoFollow(back, fresh); !strings.Contains(r.body, "at a terminal") || setting() != "false" {
+	if r := y.getNoFollow(back, fresh); !strings.Contains(r.body, "at a terminal") || !strings.Contains(r.body, "yardr settings set yardmaster_delegation mail") || setting() != "off" {
 		t.Fatalf("the hosted callback after the yard moved off-hosted: %d:\n%s", r.status, r.body)
 	}
 	must(t, y.st.SetSetting(ctx, store.HostedSetting, "true", "jo"))
-	r = y.post("/config/delegation", jo, url.Values{"action": {"on"}})
+	r = y.post("/config/delegation", jo, url.Values{"action": {"mail"}})
 	loc, err = url.Parse(r.header.Get("Location"))
 	if r.status != http.StatusSeeOther || err != nil || loc.Path != "/edge/reauth" {
 		t.Fatalf("the second challenge: %d %q", r.status, r.header.Get("Location"))
 	}
 	back = loc.Query().Get("return_to")
-	// With the witness it writes true, once.
+	// With the witness it writes the step asked for, once.
 	fresh = y.token("jo@example.net", authAt(time.Now().Add(5*time.Second)))
 	if r := y.getNoFollow(back, fresh); r.status != http.StatusSeeOther || r.header.Get("Location") != "/config" {
 		t.Fatalf("the fresh return: %d %q: %s", r.status, r.header.Get("Location"), r.body)
 	}
-	if got := setting(); got != "true" {
+	if got := setting(); got != "mail" {
 		t.Fatalf("after the fresh return the switch is %q", got)
 	}
 	if r := y.getNoFollow(back, fresh); !strings.Contains(r.body, "used already") {
 		t.Errorf("replaying the return: %d:\n%s", r.status, r.body)
 	}
+
+	// Raising it again, to timed, takes a sign-in of its own, whose return
+	// raises it to timed and not to mail.
+	r = y.post("/config/delegation", jo, url.Values{"action": {"timed"}})
+	loc, err = url.Parse(r.header.Get("Location"))
+	if r.status != http.StatusSeeOther || err != nil || loc.Path != "/edge/reauth" || setting() != "mail" {
+		t.Fatalf("raising it to timed: %d %q, the switch is %q, want the gateway re-authentication", r.status, r.header.Get("Location"), setting())
+	}
+	fresh = y.token("jo@example.net", authAt(time.Now().Add(5*time.Second)))
+	if r := y.getNoFollow(loc.Query().Get("return_to"), fresh); r.status != http.StatusSeeOther || setting() != "timed" {
+		t.Fatalf("the fresh return of timed: %d, the switch is %q", r.status, setting())
+	}
+	// Lowering it takes the operator check alone, by one step or by two.
+	for _, c := range []struct{ from, to string }{{"timed", "mail"}, {"timed", "off"}} {
+		must(t, y.st.SetSetting(ctx, store.DelegationSetting, c.from, "jo"))
+		if r := y.post("/config/delegation", jo, url.Values{"action": {c.to}}); r.status != http.StatusSeeOther || r.header.Get("Location") != "/config" || setting() != c.to {
+			t.Errorf("lowering it from %s to %s: %d %q, the switch is %q", c.from, c.to, r.status, r.header.Get("Location"), setting())
+		}
+	}
 	if after := others(); !maps.Equal(before, after) {
 		t.Errorf("the toggle changed other settings: %v -> %v", before, after)
 	}
 
-	// Off a hosted yard, turning it on stays a terminal's.
+	// Off a hosted yard, raising it stays a terminal's.
 	z := newApproveYard(t, false)
-	must(t, z.st.SetSetting(ctx, store.DelegationSetting, "false", "jo"))
-	if r := z.post("/config/delegation", z.token("jo@example.net"), url.Values{"action": {"on"}}); r.status != http.StatusOK || !strings.Contains(r.body, "at a terminal") {
-		t.Errorf("turning it on off a hosted yard: %d:\n%s", r.status, r.body)
+	must(t, z.st.SetSetting(ctx, store.DelegationSetting, "off", "jo"))
+	if r := z.post("/config/delegation", z.token("jo@example.net"), url.Values{"action": {"timed"}}); r.status != http.StatusOK || !strings.Contains(r.body, "at a terminal") || !strings.Contains(r.body, "yardr settings set yardmaster_delegation timed") {
+		t.Errorf("raising it off a hosted yard: %d:\n%s", r.status, r.body)
 	}
 }
 

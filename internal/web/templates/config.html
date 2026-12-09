@@ -1,9 +1,9 @@
 {{- /* /config, a table and a sheet, the fourth stage kind: the pages of Settings
        by name with what each lists, and for an operator the yardmaster's
-       delegation switch as a setting row, with the button for its other
-       state. The switch turns only on an explicit click. A write the store
-       refused stands as a red line under the head. The page is a snapshot:
-       it has no live part of its own. */}}
+       delegation switch as a setting row, with a button for each step it does
+       not stand at. The switch moves only on an explicit click. A write the
+       store refused stands as a red line under the head. The page is a
+       snapshot: it has no live part of its own. */}}
 {{define "content"}}
 {{- with .Data}}
 <article class="wv-page" data-kind="{{$.Kind}}">
@@ -29,15 +29,17 @@
     <div class="wv-setting">
       <div class="wv-setting__text">
         <p class="wv-setting__name">Yardmaster for the operator</p>
-        <p class="wv-setting__help">On, the yardmaster may run an operator's defining commands for them on that operator's own mail to it: a group's kind, model, directories and permission preset, a crew member's beside the yardmaster's own, a depot's test command and base, where a user is told, and a new hook in its safe shape. Each run is recorded and mailed to the operator as it runs. Prompts, commands, secrets and free args stay on cards or at a terminal.</p>
-        {{- if ne . "on"}}
-        <p class="wv-setting__help">Turning it on takes a fresh sign-in.</p>
+        <p class="wv-setting__help">At mail, the yardmaster may run an operator's defining commands for them on that operator's own mail to it: a group's kind, model, directories and permission preset, a crew member's beside the yardmaster's own, a depot's test command and base, where a user is told, and a new hook in its safe shape. Each run is recorded and mailed to the operator as it runs. Prompts, commands, secrets and free args stay on cards or at a terminal.</p>
+        <p class="wv-setting__help">Off runs nothing. Timed runs what mail runs, and nothing more yet.</p>
+        {{- if ne . "timed"}}
+        <p class="wv-setting__help">Raising the step takes a fresh sign-in.</p>
         {{- end}}
       </div>
-      <span class="wv-state{{if eq . "on"}} wv-state--on{{end}}">{{.}}</span>
+      <span class="wv-state{{if ne . "off"}} wv-state--on{{end}}">{{.}}</span>
       <form method="post" action="{{at "/config/delegation"}}" hx-post="{{at "/config/delegation"}}" hx-push-url="false">{{template "csrf"}}
-        {{- if eq . "on"}}<button class="wv-btn" type="submit" name="action" value="off">Turn off</button>
-        {{- else}}<button class="wv-btn" type="submit" name="action" value="on">Turn on</button>{{end}}
+        {{- if ne . "off"}}<button class="wv-btn" type="submit" name="action" value="off">Set to off</button>{{end}}
+        {{- if ne . "mail"}}<button class="wv-btn" type="submit" name="action" value="mail">Set to mail</button>{{end}}
+        {{- if ne . "timed"}}<button class="wv-btn" type="submit" name="action" value="timed">Set to timed</button>{{end}}
       </form>
     </div>
   </section>

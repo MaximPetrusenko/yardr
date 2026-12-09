@@ -29,57 +29,99 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
-// DelegationSetting is the switch (design yardr-m90n 3.1): whether the
-// yardmaster may run the delegated commands for an operator on their
-// cited mail. Unset, it reads as hosted reads. It is Alone (settingAsk's
-// default), and the run ask's one exception is settingSetAsk's.
+// DelegationSetting is the switch (design yardr-m90n 3.1, with its steps by
+// design yardr-xdg5 3.1): how far the yardmaster may run an operator's
+// commands for them without asking. The value is stored as typed and read as
+// a DelegationStep. Unset, it reads as hosted reads. It is Alone
+// (settingAsk's default), and the run ask's one exception is settingSetAsk's.
 const DelegationSetting = "yardmaster_delegation"
+
+// DelegationStep is how far the switch opens the yardmaster's hands, each step
+// opening what the one before it opens, and more: StepOff nothing, StepMail
+// the delegated list on an operator's cited local mail, and StepTimed so far
+// no more than StepMail.
+type DelegationStep int
+
+const (
+	StepOff DelegationStep = iota
+	StepMail
+	StepTimed
+)
+
+// String is the step's name, as the switch takes it.
+func (s DelegationStep) String() string { return [...]string{"off", "mail", "timed"}[s] }
+
+// delegationValues are the values the switch takes: the steps by name, and
+// true and false, which read as mail and off so that no setup breaks.
+var delegationValues = []string{"off", "mail", "timed", "true", "false"}
+
+// DelegationStepOf is the step a value of the switch, or of hosted, reads as;
+// a value that names none reads as off.
+func DelegationStepOf(v string) DelegationStep {
+	switch v {
+	case "mail", "true":
+		return StepMail
+	case "timed":
+		return StepTimed
+	}
+	return StepOff
+}
 
 // yardmasterDelegation is the switch's entry, added to KnownSettings
 // beside the others.
-var yardmasterDelegation = Setting{Key: DelegationSetting, Help: "whether the yardmaster may run an operator's defining commands for them on that operator's own mail to it, " +
-	"each recorded (yardr delegation show) and mailed to the operator in the write that runs it (true), or not (false): group add and group set of kind, model, dir, worktrees and preset args, " +
-	"crew set of the same for a member other than the yardmaster, depot test and depot base, user set notify=, hook add in its safe shape, and peer pair --card (on the mail of any user of the yard, a fresh one each time). " +
-	"Unset, it reads as hosted does: on for a hosted yard, off for one you run yourself. An operator turns it off or on with a run ask " +
-	"(yardr bead ask <bead> - with R: settings set yardmaster_delegation false on stdin), or on the hosted web's Config page; the yardmaster never changes it",
+var yardmasterDelegation = Setting{Key: DelegationSetting, Help: "how far the yardmaster may run an operator's commands for them without asking, one of off (none), " +
+	"mail (an operator's defining commands, on that operator's own mail to it, each recorded (yardr delegation show) and mailed to the operator in the write that runs it: group add and group set of kind, model, dir, worktrees and preset args, " +
+	"crew set of the same for a member other than the yardmaster, depot test and depot base, user set notify=, hook add in its safe shape, and peer pair --card (on the mail of any user of the yard, a fresh one each time)) " +
+	"or timed (what mail opens, and nothing yet beyond it); true and false still read as mail and off. Unset, it reads as hosted does: mail for a hosted yard, off for one you run yourself. " +
+	"Raising it weighs trust. An operator sets it with a run ask (yardr bead ask <bead> - with R: settings set yardmaster_delegation <step> on stdin), or on the hosted web's Config page, where raising it takes a fresh sign-in and lowering it none; the yardmaster never changes it",
 	Check: func(v string) error {
-		if v != "true" && v != "false" {
-			return fmt.Errorf("%s %q: true or false", DelegationSetting, v)
+		if !slices.Contains(delegationValues, v) {
+			return fmt.Errorf("%s %q: off, mail, timed, true or false", DelegationSetting, v)
 		}
 		return nil
 	}}
 
-// delegationOn reads the switch: as set, else as hosted reads.
-func delegationOn(tx *bolt.Tx) (bool, error) {
+// delegationStep reads the switch: as set, else as hosted reads.
+func delegationStep(tx *bolt.Tx) (DelegationStep, error) {
 	var v string
 	if ok, err := get(tx, bSettings, DelegationSetting, &v); err != nil || ok {
-		return v == "true", err
+		return DelegationStepOf(v), err
 	}
-	if _, err := get(tx, bSettings, HostedSetting, &v); err != nil {
-		return false, err
-	}
-	return v == "true", nil
+	_, err := get(tx, bSettings, HostedSetting, &v)
+	return DelegationStepOf(v), err
 }
 
-// settingSetAsk is the mark a settings set proposal carries: the switch's
-// two values are Askable, so an operator with no terminal turns it off or
-// back on by approving a card (3.1); unsetting it, and every other key,
-// keep settingAsk's mark.
+// delegationOn is whether the delegated list runs on cited mail: at mail or
+// above.
+func delegationOn(tx *bolt.Tx) (bool, error) {
+	step, err := delegationStep(tx)
+	return step >= StepMail, err
+}
+
+// settingSetAsk is the mark a settings set proposal carries: each value of
+// the switch is Askable, so an operator with no terminal sets its step by
+// approving a card (3.1); unsetting it, and every other key, keep
+// settingAsk's mark.
 func settingSetAsk(key, value string) AskClass {
-	if key == DelegationSetting && (value == "true" || value == "false") {
+	if key == DelegationSetting && slices.Contains(delegationValues, value) {
 		return Askable
 	}
 	return settingAsk(key)
 }
 
-// settingSetWeight weighs a settings set card: turning delegation on is
-// trust, so its approval takes the fresh sign-in a strong card takes;
-// turning it off narrows, and every other setting is routine as before.
-func settingSetWeight(_ *wtx, run AskRun) ([]AskWeight, error) {
-	if run.Argv[2] != DelegationSetting || run.Argv[3] != "true" {
+// settingSetWeight weighs a settings set card: raising the step of the switch
+// is trust, so its approval takes the fresh sign-in a strong card takes. The
+// step it stands at is read in this write, since a value at it or below it
+// narrows or changes nothing; every other setting is routine as before.
+func settingSetWeight(w *wtx, run AskRun) ([]AskWeight, error) {
+	if run.Argv[2] != DelegationSetting {
 		return nil, nil
 	}
-	return []AskWeight{weighs(WeightTrust, "the yardmaster may run the operator's defining commands for them on their mail, told after they run")}, nil
+	now, err := delegationStep(w.Tx)
+	if to := DelegationStepOf(run.Argv[3]); err == nil && to > now {
+		return []AskWeight{weighs(WeightTrust, "the yardmaster may run more of the operator's commands without asking: "+to.String())}, nil
+	}
+	return nil, err
 }
 
 // yardmasterIn is the crew member the yardmaster setting names, the

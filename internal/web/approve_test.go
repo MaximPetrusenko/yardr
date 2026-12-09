@@ -405,10 +405,12 @@ func TestWebApprovesARoutineRunCard(t *testing.T) {
 		t.Fatalf("the settings after the approval = %v, %v", got, err)
 	}
 	// A weighty follow-on weighs the whole card: its approval takes the
-	// fresh sign-in, as a weighty card's own does.
+	// fresh sign-in, as a weighty card's own does. The yard is hosted with
+	// its switch unset, which reads as mail, so the weighty one is a step
+	// above it.
 	lead = y.askRun(b.ID, "jo", "settings", "set", "max_sessions", "40")
 	_, err := y.st.AddAsk(ctx, b.ID, store.Ask{Question: "Then this?", To: "jo", Context: []string{"after the limit"},
-		Run: &store.AskRun{Argv: []string{"settings", "set", store.DelegationSetting, "true"}, Follows: &store.AskFollows{Lead: lead}}}, "yardmaster")
+		Run: &store.AskRun{Argv: []string{"settings", "set", store.DelegationSetting, "timed"}, Follows: &store.AskFollows{Lead: lead}}}, "yardmaster")
 	must(t, err)
 	form = y.approveForm(b.ID, lead)
 	form.Set("shown", "1")
