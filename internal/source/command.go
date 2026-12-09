@@ -85,6 +85,30 @@ func oneObject(what string, out []byte) error {
 	return nil
 }
 
+// CheckWritten holds the file a command answered as {path, bytes} to what the
+// yard told it: it wrote one file directly in dir, a regular file and no link,
+// of at most max bytes and exactly the said bytes. Only what the command wrote
+// where it was told is read: a path anywhere but directly in dir, or a link
+// (which may lead to any file the yard's user can read), is no file of its
+// call. what names the command in an error, as Run's does, except in the size
+// over max, which is worded as the commands that refuse it themselves word it.
+func CheckWritten(what, path, dir string, said, max int64) error {
+	if !filepath.IsAbs(path) || filepath.Dir(filepath.Clean(path)) != filepath.Clean(dir) {
+		return fmt.Errorf("%s answered a path outside the directory it was given", what)
+	}
+	st, err := os.Lstat(path)
+	if err != nil || !st.Mode().IsRegular() {
+		return fmt.Errorf("%s answered no file it wrote", what)
+	}
+	if st.Size() > max {
+		return fmt.Errorf("%d bytes, over the limit of %d", st.Size(), max)
+	}
+	if st.Size() != said {
+		return fmt.Errorf("%s said %d bytes and wrote %d", what, said, st.Size())
+	}
+	return nil
+}
+
 // CommandEnv is the whole environment a command of d runs with: PATH,
 // HOME, USER and LOGNAME as the process that asks has them (each empty
 // user name the OS's own name for the process's uid instead), the proxy

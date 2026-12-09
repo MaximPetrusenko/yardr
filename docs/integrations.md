@@ -2176,9 +2176,12 @@ yardr call crm note id=4711 text="asked for a copy of the invoice"   # in a sess
 #### A file
 
 A read call may answer with a file instead of JSON: `answer: { file: true }`
-in its declaration, on a call that sends a request (never one a command
-answers with `run`, never with a `select`, and never on an update). Such a
-call is marked `(file)` wherever a call is listed, beside `(update)`.
+in its declaration, on a call that sends a request or one a command answers
+with `run` (never with a `select`, and never on an update). Such a call is
+marked `(file)` wherever a call is listed, beside `(update)`. The command of a
+`run` call that answers with a file is handed `dir` and `max_bytes` beside
+`params`, answers `{path, bytes}` as `thread.file` does, and has 5 minutes
+(**A command's file**, below).
 
 ```yaml
 calls:
@@ -2254,6 +2257,22 @@ file: ./crm-content-Plan.docx (1,832,044 bytes)
   file. A refusal keeps at most the call's `answer.errors`, as a JSON
   call's does; a file call follows a service's redirect under the
   download's own rules, where a JSON call follows none.
+- **A command's file.** A service whose file comes back inside JSON (an
+  attachment's bytes, encoded in a field) has no request that downloads it, so
+  its call names `run` in place of `request`, with `answer: { file: true }`.
+  The yard runs the command as it runs any `run` command ([Adding a
+  service](#adding-a-service)), handing it `dir`, an empty directory made
+  under its home's `tmp/` for this call alone, and `max_bytes`, the yard's
+  `blob_max_bytes`, beside `params`. The command writes one file directly in
+  `dir` and prints `{"path": ..., "bytes": ...}`, as a `thread.file` command
+  does, and has five minutes in place of 30 seconds. The path must be absolute
+  and directly in `dir`, a regular file and no link, of at most `max_bytes`
+  and exactly the bytes said, or the call is refused (`run_failed`); a
+  non-zero exit refuses it (`run_refused`) with the last lines of its stderr,
+  as for any `run` call. Either way nothing is kept and no file is left, since
+  the yard removes `dir` with whatever the command put in it. The file is kept
+  as a blob and written to the caller's directory as any file answer is, under
+  the base of the path the command wrote, cut and prefixed as above.
 
 ### What is not there
 
@@ -3188,7 +3207,8 @@ command's stderr. No program, no answer in time, too much, or something that
 is not one object breaks it (`run_failed`). Neither says what the command
 printed, and the credential's own value is cut from what they say. The call
 is made as any is: `yardr call`, its grants and limits, the `source_call`
-event and the answer under its line are the same.
+event and the answer under its line are the same. A `run` call may answer with
+a file instead of an object ([A file](#a-file)).
 
 A `run` call names no `request` and no `build`, and is a read (`kind: read`):
 an update is sent with a key the service writes it once by, and a command is

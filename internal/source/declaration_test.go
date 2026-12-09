@@ -167,10 +167,10 @@ func TestParseNeeds(t *testing.T) {
 	}
 }
 
-// A file answer is the answer's bytes, not JSON: a read request call may
-// name it (with errors for a refusal, and with build beside its request as
-// any request call may), and it is refused with select, with run and on an
-// update, each at the file key with its line.
+// A file answer is the answer's bytes, not JSON: a read call may name it,
+// answered by a request (with errors for a refusal, and with build beside it
+// as any request call may) or by a command (run), and it is refused with
+// select and on an update, each at the file key with its line.
 func TestParseFileAnswer(t *testing.T) {
 	const plain = `name: files
 base: https://files.example.com
@@ -211,19 +211,48 @@ calls:
 	if c, _ := d.Call("content"); !c.Answer.File || strings.Join(c.Build, " ") != "files/build" || c.Request.Body != nil {
 		t.Fatalf("file call with build = %+v", c)
 	}
+	// A command answers it as well: the file is what the command writes, so
+	// the call names no request, and the flag survives storage as before.
+	const runFile = `name: files
+base: https://files.example.com
+calls:
+  content:
+    kind: read
+    params: { id: { type: string } }
+    run: [files/get]
+    answer: { file: true }
+`
+	d, err = Parse("files.yaml", []byte(runFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := d.Call("content"); !c.Answer.File || c.Kind != Read || strings.Join(c.Run, " ") != "files/get" || len(c.Answer.Select) != 0 || c.Request.Path != "" {
+		t.Fatalf("file call with run = %+v", c)
+	}
+	raw, err = json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept = Declaration{}
+	if err := json.Unmarshal(raw, &kept); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := kept.Call("content"); !c.Answer.File || len(c.Run) != 1 {
+		t.Fatalf("file call with run did not survive storage JSON: %+v", c)
+	}
 	for _, tc := range []struct {
 		name, text, key, want string
 	}{
 		{"with select", strings.Replace(plain, "answer: { file: true, errors: [error.message] }", "answer: { file: true, select: [id] }", 1),
 			"calls.content.answer.file", "a file call has no select"},
-		{"with run", `name: files
-base: https://files.example.com
-calls:
-  content:
-    kind: read
-    run: [files/get]
-    answer: { file: true }
-`, "calls.content.answer.file", "never run"},
+		{"run with select", strings.Replace(runFile, "answer: { file: true }", "answer: { file: true, select: [id] }", 1),
+			"calls.content.answer.file", "a file call has no select"},
+		{"run on an update", strings.Replace(runFile, "kind: read", "kind: update", 1),
+			"calls.content.answer.file", "a file call is a read"},
+		{"run beside a request", strings.Replace(runFile, "run: [files/get]", "run: [files/get]\n    request: { method: GET, path: /x }", 1),
+			"calls.content.request", "a call names request or run, never both"},
+		{"run beside a build", strings.Replace(runFile, "run: [files/get]", "run: [files/get]\n    build: [files/build]", 1),
+			"calls.content.build", "a call names build or run, never both"},
 		{"on an update", strings.Replace(plain, "kind: read", "kind: update", 1),
 			"calls.content.answer.file", "a file call is a read"},
 		{"body beside build", strings.Replace(built, `path: "/files/{id}/content" }`, `path: "/files/{id}/content", body: { text: value } }`, 1),

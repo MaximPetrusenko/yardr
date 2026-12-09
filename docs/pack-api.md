@@ -233,11 +233,14 @@ The commands a declaration names are `hook.normalize`, `thread.*`,
 `events.pr` and `events.ci`, `notify.image`, `call.<name>.build`,
 `call.<name>.run` and `credential.mint_command`. Each is a program of the
 connector. yardr runs one without a shell, for one job, and stops it after 30 s.
+The run of a call that answers with a file (`answer: { file: true }`,
+[API 11](#api-11)) is handed `dir` and `max_bytes` beside `params`, answers
+`{path, bytes}` as a `thread.file` command does, and has 5 minutes.
 
 | seam | | |
 |---|---|---|
 | stdin is one JSON object, and stdout must be exactly one JSON object of at most 64 KB, with exit 0. The shapes are those of [integrations.md](integrations.md#commands-a-file-names) | stable | the yard holds them to goldens in `internal/hooks` |
-| the time: 30 s, after which the command and everything it started are killed | stable | |
+| the time: 30 s, or 5 minutes for the run of a call that answers with a file, after which the command and everything it started are killed | stable | |
 | the environment: `PATH`, `HOME`, `USER`, `LOGNAME`, the proxy and CA variables that yardr's own process has, which are `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`, `NO_PROXY`, `no_proxy`, `SSL_CERT_FILE`, `SSL_CERT_DIR` and `NODE_EXTRA_CA_CERTS`, the credential under the name `credential.env` gives, and `YARDR_SOURCE_BASE` | stable | nothing else of the yard's environment reaches a command |
 | `hook.normalize` and `credential.mint_command` are given no credential | stable | a mint command makes one from the values on its stdin |
 | the working directory is not the connector's directory | stable | a command finds the files it ships beside itself, through its own path, in the copy yardr makes under `<home>/sources/<name>/` |
@@ -538,6 +541,21 @@ of 30 seconds when its body carries a file, raw or multipart, since the
 service reads the whole file before it answers. A call that sends no file
 keeps 30 seconds. A file answer is then downloaded under its separate
 five-minute bound. A connector whose declaration has such a body says `api: 10`.
+
+### API 11
+
+A call that names `run` may answer with a file, `answer: { file: true }`, as a
+call that sends a request may ([API 8](#api-8)): for a service whose file comes
+back inside JSON, which a request's file answer cannot decode. The call's
+command is handed `dir` and `max_bytes` beside `params`, writes one file
+directly in `dir`, and prints `{"path": ..., "bytes": ...}`, as a `thread.file`
+command does. The path must be absolute and directly in `dir`, a regular file
+and no link, of at most `max_bytes` and exactly the bytes said; anything else
+is refused and no file is kept. The command has five minutes in place of 30
+seconds. The file is then kept as a blob under the yard's `blob_max_bytes`, and
+the call is granted by its name, marked `(file)` and printed by `yardr call` as
+any file call is. A connector whose declaration has a run call with a file
+answer says `api: 11`.
 
 ## Left out
 
