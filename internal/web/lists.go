@@ -250,18 +250,19 @@ type ConfigLink struct {
 var (
 	groupsLink    = ConfigLink{Title: "Groups", Path: "/groups", Blurb: "who works a stage"}
 	routesLink    = ConfigLink{Title: "Routes", Path: "/routes", Blurb: "which group a stage sends its beads to, first match wins"}
+	peopleLink    = ConfigLink{Title: "People", Path: "/people", Blurb: "who is on the yard, and who is invited"}
 	peersLink     = ConfigLink{Title: "Peers", Path: "/peers", Blurb: "the yards this one is linked with"}
 	limitsLink    = ConfigLink{Title: "Limits", Path: "/limits", Blurb: "what the subscriptions the yard burns still carry"}
 	telemetryLink = ConfigLink{Title: "Telemetry", Path: "/telemetry", Blurb: "the yard's opt-in telemetry switch"}
 )
 
 // settingsLinks are the pages of Settings but Config and Pair device, in the
-// order of its list: Peers and Telemetry stand for the operator alone, so no
-// page stands that its reader is refused.
+// order of its list: People, Peers and Telemetry stand for the operator alone,
+// so no page stands that its reader is refused.
 func settingsLinks(operator bool) []ConfigLink {
 	links := []ConfigLink{groupsLink, routesLink}
 	if operator {
-		links = append(links, peersLink)
+		links = append(links, peopleLink, peersLink)
 	}
 	links = append(links, limitsLink)
 	if operator {

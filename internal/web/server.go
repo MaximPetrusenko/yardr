@@ -223,6 +223,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /pairing.png", s.handlePairingPNG)
 	s.mux.HandleFunc("GET /pairing/fresh/{ask}/{state}", s.handlePairingFresh)
 	s.mux.HandleFunc("GET /config", s.handleConfig)
+	s.mux.HandleFunc("GET /people", s.handlePeople)
 	// The delegation toggle's return from its sign-in, and the delegated
 	// records' list and a record's page (delegation.go).
 	s.mux.HandleFunc("GET /config/delegation/fresh/{state}", s.handleDelegationFresh)
@@ -874,14 +875,15 @@ func (s *Server) ActAs(user string) (token string) {
 }
 
 // postRoutes registers the routes that take a write: the talk page's
-// form, the bead page's own, pairing's, and the Previews page's. ActAs
-// and UseJWT each register them once, and never together: a view acts
-// as its fixed user or per request, not both.
+// form, the bead page's own, pairing's, the People page's invite, and the
+// Previews page's. ActAs and UseJWT each register them once, and never
+// together: a view acts as its fixed user or per request, not both.
 func (s *Server) postRoutes() {
 	s.mux.HandleFunc("POST /talk", s.handleTalkPost)
 	s.mux.HandleFunc("POST /beads/{id}", s.handleBeadPost)
 	s.mux.HandleFunc("POST /pairing", s.handlePairingPost)
 	s.mux.HandleFunc("POST /pairing/{ask}", s.handlePairingApprove)
+	s.mux.HandleFunc("POST /people", s.handlePeoplePost)
 	s.mux.HandleFunc("POST /previews", s.handlePreviewsPost)
 	s.mux.HandleFunc("POST /telemetry", s.handleTelemetryPost)
 	s.mux.HandleFunc("POST /config/delegation", s.handleDelegationPost)

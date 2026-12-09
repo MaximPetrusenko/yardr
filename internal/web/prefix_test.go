@@ -68,7 +68,7 @@ func TestBasePathFromEdge(t *testing.T) {
 	// Every page the view links, from the window's pages on: each link
 	// found is followed as the edge passes it on, its prefix taken off.
 	queue := []string{"/", "/line", "/beads/" + asked.ID, fmt.Sprintf("/beads/%s/asks/%d", asked.ID, card), "/flows", "/depots", "/depots/home", "/beads", "/sessions",
-		"/previews", "/deps", "/crew", "/talk", "/talk?with=yardmaster", "/config", "/groups", "/routes", "/peers",
+		"/previews", "/deps", "/crew", "/talk", "/talk?with=yardmaster", "/config", "/groups", "/routes", "/people", "/peers",
 		"/limits", "/telemetry", "/nowhere"}
 	seen := map[string]bool{}
 	for len(queue) > 0 && len(seen) < 200 {

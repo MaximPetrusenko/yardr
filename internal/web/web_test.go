@@ -837,7 +837,7 @@ func TestRailPages(t *testing.T) {
 			t.Errorf("%s does not mark its own row in the list: %v", href, got)
 		}
 	}
-	for _, want := range []string{"/config", "/groups", "/routes", "/peers", "/limits", "/telemetry", "/flows", "/depots", "/beads", "/sessions", "/previews", "/deps"} {
+	for _, want := range []string{"/config", "/groups", "/routes", "/people", "/peers", "/limits", "/telemetry", "/flows", "/depots", "/beads", "/sessions", "/previews", "/deps"} {
 		if !seen[want] {
 			t.Errorf("no mode's list has a row for %s: %v", want, hrefs)
 		}
@@ -1198,12 +1198,12 @@ func TestNoOtherHost(t *testing.T) {
 	}
 	var runs int
 	seen := map[string]bool{}
-	// /telemetry and /peers stand alone: the hub links them for the
+	// /telemetry, /people and /peers stand alone: the hub links them for the
 	// operator alone, and the walk reads as no one. /line and /talk have
 	// no link in this yard (Decide opens /, and Crew's list has no row
 	// where there is no crew), and /flows?panel=1 is an address kept for
 	// the links that name it.
-	queue := []string{"/", "/nowhere", "/telemetry", "/peers", "/line", "/talk", "/flows?panel=1"}
+	queue := []string{"/", "/nowhere", "/telemetry", "/people", "/peers", "/line", "/talk", "/flows?panel=1"}
 	ref := regexp.MustCompile(`(?:href|src)="([^"]+)"`)
 	for len(queue) > 0 {
 		path := queue[0]
@@ -1267,7 +1267,7 @@ func TestNoOtherHost(t *testing.T) {
 	// lists, the error page.
 	for _, path := range []string{"/", "/talk", "/line", "/flows", "/flows?panel=1", "/beads", "/sessions", "/crew",
 		"/previews", "/config", "/depots", "/depots/line", "/depots/loose", "/depots/line/code", "/depots/line/bugs",
-		"/groups", "/routes", "/peers", "/deps", "/limits", "/telemetry", "/nowhere"} {
+		"/groups", "/routes", "/people", "/peers", "/deps", "/limits", "/telemetry", "/nowhere"} {
 		if !seen[path] {
 			t.Errorf("the walk did not reach %s: %v", path, seen)
 		}

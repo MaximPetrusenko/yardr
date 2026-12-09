@@ -7,8 +7,9 @@ refuses any method but GET and HEAD. With one of them it acts as that
 user too, for a browser that has opened the view's token URL: the talk
 page sends its mail as them, a bead's page
 answers its asks and sends the bead on, the Previews page approves,
-refuses, stops and restarts, and the Telemetry page turns the telemetry
-switch on or off where that user is the operator
+refuses, stops and restarts, the Telemetry page turns the telemetry
+switch on or off where that user is the operator, and the People page
+files a teammate's invite where the yard is hosted
 ([Acting as a user](#acting-as-a-user)), and nothing else takes a
 write.
 
@@ -369,7 +370,7 @@ curl -s http://127.0.0.1:8791/beads                        # 401: the view's own
 - **What it refuses.** Any method but GET and HEAD is 405, with `Allow: GET,
   HEAD`, on every path. Every other path is 404, in JSON: the pages and the
   talk page with its forms, blobs, assets, pairing and the sign-in returns,
-  `/limits`, `/previews`, `/peers`, `/telemetry`, `/health` and the rest. A
+  `/limits`, `/previews`, `/people`, `/peers`, `/telemetry`, `/health` and the rest. A
   `Host` header that names no host of this machine's is 421, with the same
   rules as on the view ([Loopback only](#loopback-only)).
 - **If its port is taken** the view still serves, and its log warns that the
@@ -475,7 +476,11 @@ operator's; stop is the proposer's or the person's), in their own words,
 with nothing written. The Telemetry page turns the telemetry switch on
 or off as the user, through the socket's `TelemetrySet`, and only where
 that user is the operator: anyone else is shown no switch and no
-control, and a write of theirs is refused with the page redrawn. Every
+control, and a write of theirs is refused with the page redrawn. The
+People page files a teammate's invite as the operator, through the
+socket's `InviteTeammate` ([api.md](api.md#inviteteammate)), on a view that
+holds the gate for a weighty card alone, which is a hosted yard's; the card
+is approved on its bead's page ([One bead](#one-bead)). Every
 other route stays GET, and with none of
 them every route is GET as before: the talk page then says the view does
 not act, and a test holds the view to it.
@@ -796,7 +801,7 @@ origin; the test allows those and only those ([One bead](#one-bead)).
 | `/sessions?all=1` | the same page; its JSON lists the ended sessions too, every one (`yardr session list -a --all`) | `Sessions` |
 | `/crew` | Crew's root page: the conversation `/talk` opens without `?with=`, live, with the crew in Crew's list, each member's row saying whether it runs, since when and its own unread count. Its JSON is the crew, not the conversation. Journals and handoffs are not shown ([Talk](#talk)) | `Crew` |
 | `/previews` | the yard's previews: one row per preview with its state and a stale mark and, folded under it, the start command in full, the directory, the port, the depot commit and dirty mark beside the depot's HEAD now, the proposer and the lifetime and the running preview's log tail, live; on a view that acts, with Approve, Refuse, Open, Stop and Restart on the row. A card shows the host the [edge](edge.md#previews-through-the-edge) gave the preview as its address once it has one, and Open goes there; a card with no host draws no Open and says why in its place. A running [watch](watch.md) is a card of its own, with the bead, the directory and Open and Stop ([List pages](#list-pages)) | `Previews` |
-| `/config` | the hub of the configuration pages, a table and a sheet, the fourth stage kind: the pages of Settings by name with what each holds (Groups, Routes, Peers and Telemetry for the operator, Limits) and, drawn for the operator alone, the yardmaster's delegation switch as a setting row with its step (`delegation`: `off`, `mail` or `timed`) and a button for each other step. Lowering the step takes the operator check alone; raising it takes the fresh sign-in a strong card takes, and on a view with no gateway to prove one it stays a terminal's. A write the store refuses is a red line under the head. A snapshot ([users.md](users.md#the-yardmaster-for-the-operator)) | `Config` |
+| `/config` | the hub of the configuration pages, a table and a sheet, the fourth stage kind: the pages of Settings by name with what each holds (Groups, Routes, People, Peers and Telemetry for the operator, Limits) and, drawn for the operator alone, the yardmaster's delegation switch as a setting row with its step (`delegation`: `off`, `mail` or `timed`) and a button for each other step. Lowering the step takes the operator check alone; raising it takes the fresh sign-in a strong card takes, and on a view with no gateway to prove one it stays a terminal's. A write the store refuses is a red line under the head. A snapshot ([users.md](users.md#the-yardmaster-for-the-operator)) | `Config` |
 | `/config/delegation/fresh/<state>` | the same return for the yardmaster's delegation switch on `/config`. It spends the one-use state that raising the step minted for its operator, raises the switch to the step that state was raised for and answers 303 to `/config`. The return writes nothing and draws Config again with why when its state was used already, expired, never raised or raised for something else, when the sign-in is not fresh, or when the yard is not hosted. Only the operator who raised the state can spend it ([users.md](users.md#the-yardmaster-for-the-operator)) | |
 | `/delegations` | the delegated runs' records as a table, the fourth stage kind, in Crew's mode: one row to a record, the newest first, at most 50, each with its id, which opens the record's page, when it ran, the operator it ran for, what opened it (`mail <seq>`), what it changed and, for a line or connector apply, its state (`yardr delegation list`); no record's body is read for it. An operator's alone, any operator's, and a 404 for anyone else. A snapshot | `DelegationList` |
 | `/delegations/<id>` | a delegated run's record, Crew's page in the sixth stage kind: the conversation's head with the yardmaster's name and state, and under it one letter from the yardmaster whose body is the record, with no thread and no composer: what the yardmaster ran for an operator, on which of their mails, what each setting held before and how the run is taken back (`yardr delegation show`); in the JSON, objects from a line or connector apply stand by name under `record.objects` and whole, with their diffs and before-states, under `record.plan`, and `member` is the yardmaster as `/crew` has it where it is still a crew member. An operator's alone, any operator's, and a 404 for anyone else. A snapshot ([Talk](#a-delegated-runs-record)) | `DelegationPage` |
@@ -805,6 +810,8 @@ origin; the test allows those and only those ([One bead](#one-bead)).
 | `/depots/<name>/<flow>` | one flow's list, the fifth stage kind: its open beads grouped by stage in flow order, the empty stages folded, the landing terminal as the last day's log ([One flow's list](#one-flows-list)) | `FlowPage` |
 | `/groups` | the yard's groups as a table, the fourth stage kind: each with its runner, limit and members, its config folded under its row (`yardr group list`), live | `Groups` |
 | `/routes` | the yard's routes as a table in match order, the fourth stage kind: each with its stage, filters and group, or its groups in order with their quota conditions, the id quiet at the end, under the line `the first that matches takes the bead` (`yardr route list`), live | `Routes` |
+| `/people` | the people of the yard as a table, the fourth stage kind, a snapshot: one row to a user, in the order the yard reads them, with their role, the address mapped to them (`no address` where there is none) and, for a mapped address, where they stand at the edge in footplate's words (`invited`, `invited, no mail sent: they may have an account already`, `accepted, no device yet`, `paired` or `unknown`), when the edge last mailed them and their devices: `Users` joined by name to `Teammates` ([users.md](users.md)). Where the view holds the gate for a weighty card (JWT mode on a hosted yard) an invite form stands above the table: a name, an address, a role and, for a member, crew talk, with the invite card's own sentences under them (`InviteTeammate` with `preview`, asked once a name and an address are typed, its refusal in red). The form's draft is the page's query, `?name=&email=&role=&crew_talk=`, which the page reads again as it is typed, and which its Preview button reads without script. Any other view, with no gateway or on a yard that is not hosted, draws no form and says where an invite is filed. The operator's alone: anyone else, and a view that acts as no one, gets the 403 page, `the people page is the operator's alone`, and Settings' list has no row for them. In JSON it is `as`, `people` (each `name` and `role`, and for a mapped address `email`, `state`, `says`, `mailed` and `devices`), `invite` (the form: `name`, `email`, `role`, `crew_talk` and the card's `does`, or its `refusal`) or `refused` where there is no form, `error` and `head` | `People` |
+| `POST /people` | files the invite the form holds through `InviteTeammate`, as the signed-in operator whatever user a field or the query names, and answers 303 to the card's bead page, where the bead page's own approval, under a fresh sign-in, admits the person ([One bead](#one-bead)). A card the yard would refuse, and a form left half empty, file nothing and draw the page again with the draft and the card's words; a view that holds no gate files nothing and says where an invite is filed. Taken from the view's own pages only (the `Origin` check), else 403; anyone but the operator gets the page's 403 | `People` |
 | `/peers` | the yards this one is linked with as a table, the fourth stage kind: each with its URL (`none — it calls this yard` where it cannot be called), what the link carries each way and what waits for it (`yardr peer list`), live. The operator's alone: anyone else gets the 403 page, `the peers list is the operator's to read`, and Settings' list has no row for them | `Peers` |
 | `/deps` | what waits on what: one row per blocked bead with the edges with an open end that hold it under it, each end with its title and stage, live ([List pages](#list-pages)) | `Deps` |
 | `/deps?all=1` | the same page; its edges are every edge of the yard, the ones between closed beads too | `Deps` |
@@ -1162,7 +1169,7 @@ page each, as rows of the window's lists (Depots and Deps are Lines',
 the rest Settings'): the lists as their commands print them, each marking
 its own row open and none linking back to the hub. The hub (`/config`),
 the first row of Settings' list, is a table of the pages of Settings
-(Groups, Routes, Limits, and Peers and Telemetry for the operator), not of
+(Groups, Routes, Limits, and People, Peers and Telemetry for the operator), not of
 Depots and Deps, which are Lines' rows.
 `?all=1` is a list command's `--all`: every closed bead, every ended
 session the yard keeps, every edge between closed beads, with no limit.
@@ -3014,7 +3021,7 @@ The yard's chip, its name's first two letters, heads the rail and opens `/`; Set
 | `/crew`, `/talk` | Crew | the conversation `/talk` opens: `?with=`, else the yardmaster's, else the first member's; none on a view that acts as no one |
 | `/delegations` | Crew | none: the records are no one member's |
 | `/delegations/<id>` | Crew | the row of the member the record names; none once the member has left the crew |
-| `/config`, `/groups`, `/routes`, `/peers`, `/limits`, `/telemetry` | Settings | the page's own row |
+| `/config`, `/groups`, `/routes`, `/people`, `/peers`, `/limits`, `/telemetry` | Settings | the page's own row |
 | `/pairing` and its requests | none: the bare shell | none |
 
 ### What each list holds
@@ -3022,9 +3029,9 @@ The yard's chip, its name's first two letters, heads the rail and opens `/`; Set
 - **Decide**: `Waits for you` (everything something stops, held, given up, blocked or stranded, every open ask that names no default, and the parked beads past their flow's first stage that the reader has not answered, as [the line](#the-line) counts them; its count is the head's and the badge's), `Will take their default` (the open asks that name a default and a time, in the order the yard takes them: each row has the question, the bead and its title, `takes 2 · After Friday`, and its time at its end, as the card says it, and no dot), `Taken by default` (the asks the yard took in the last three days, newest first: the same, `took 2 · After Friday`, and how long ago at its end; a group with no row is left out, and neither is in the head's count), `Parked` (folded: the beads parked where they start, and those the reader answered), `Running` (the sessions an agent or a command runs, the oldest first, with `waits on your answer` where the bead's ask waits, and the late line on `/` and `/line`) and `Depots` (each with its flows and their counts, and a rust dot where an ask waits). `/line` adds `Late` after Running, which home leaves out and the subline's `N late` is the way in to. A wait row has three lines: an ask by its question, the bead and its title, and who asked; a fault by the bead's title, the fault in red and the note that came with it, a fault that is also asked standing once with the question where the note would; a parked bead by its title, its id and stage, and the reason. The age ends the row, in rust for an ask.
 - **Lines**: its head says how many depots and open beads, and under it the open count per stage; then the six places no depot or flow opens (`Flows`, `Depots`, `Beads`, `Sessions`, `Previews`, `Deps`), then every depot as a section that opens its page, its flows as rows with their open beads per stage or `none open`, and a rust dot where an ask waits in the flow.
 - **Crew**: `Crew`, each member with its agent, its state (`working`, `idle` or `blocked` with how long it has been up, `stopped` or `failed`, then `disabled`, `restart asked` with its reason and its own unread count) and `unread mail` in rust where the viewer has mail from it; and `People`, the other users, where the view acts. Only a page that stands in Crew reads the crew and the users for it.
-- **Settings**: the pages by name, each with its blurb and its count at its end: the groups, the routes, the peers, the entries Limits draws, and Telemetry's switch (`on` or `off`). The pages are Config, Groups, Routes, Peers and Telemetry for the operator, Limits, and on a view behind an auth gateway Pair device; Config and Pair device carry no count, and a count of none is left out. Depots and Deps are Lines' rows.
+- **Settings**: the pages by name, each with its blurb and its count at its end: the groups, the routes, the people (every user), the peers, the entries Limits draws, and Telemetry's switch (`on` or `off`). The pages are Config, Groups, Routes, People, Peers and Telemetry for the operator, Limits, and on a view behind an auth gateway Pair device; Config and Pair device carry no count, and a count of none is left out. Depots and Deps are Lines' rows.
 
-The list is built from what the shell has read for the page already, the overview, the line and the acting user's inbox, once each, so a page costs no read for it, but Crew's, which reads the crew and the users, and Settings', which reads the groups, the routes, the peers, the sources, what the yard burns and the settings for its counts. None of those reads runs a command: Limits' count is the entries the page draws, worked out without asking a provider or a source. It is `internal/web/list.go`; the rail and the mode of an address are `rail.go`, and both are drawn by `templates/shell.html`.
+The list is built from what the shell has read for the page already, the overview, the line and the acting user's inbox, once each, so a page costs no read for it, but Crew's, which reads the crew and the users, and Settings', which reads the groups, the routes, the users, the peers, the sources, what the yard burns and the settings for its counts. None of those reads runs a command: Limits' count is the entries the page draws, worked out without asking a provider or a source. It is `internal/web/list.go`; the rail and the mode of an address are `rail.go`, and both are drawn by `templates/shell.html`.
 
 ### The stage
 
@@ -3037,7 +3044,7 @@ A page draws itself as one of six stage kinds, which its article names in `data-
 | 1 overview | `overview` | `/`, `/line` ([The overview](#the-overview)) |
 | 2 one bead | `bead` | `/beads/<id>`, and its line file page as the record form ([One bead](#one-bead)) |
 | 3 list page | `list` | `/beads`, `/sessions`, `/previews`, `/deps` ([List pages](#list-pages)) |
-| 4 table | `table` | `/depots`, `/groups`, `/routes`, `/peers`, `/limits` and `/delegations` as tables; `/config` and `/telemetry` as sheets, a lede, setting rows and a table or a file block |
+| 4 table | `table` | `/depots`, `/groups`, `/routes`, `/people`, `/peers`, `/limits` and `/delegations` as tables; `/config` and `/telemetry` as sheets, a lede, setting rows and a table or a file block |
 | 5 flow list | `flow` | `/flows`, `/depots/<name>`, `/depots/<name>/<flow>` ([Flows](#flows)) |
 | 6 talk | `talk` | `/crew`, `/talk`, `/delegations/<id>` ([Talk](#talk)) |
 

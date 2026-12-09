@@ -426,8 +426,8 @@ func linesList(pl place, ov *Home, l *Line) listView {
 
 // settingsList is Settings' list: the pages by name, each with its blurb and,
 // where it has one, its count at the end (settingsEnd), the hub's own
-// (settingsLinks) between Config and Pair device. Peers and Telemetry stand
-// for the operator alone; Pair device for a view behind an auth gateway
+// (settingsLinks) between Config and Pair device. People, Peers and Telemetry
+// stand for the operator alone; Pair device for a view behind an auth gateway
 // alone. Depots and Deps are Lines' rows. /pairing, a page in no row of the
 // map, opens none.
 func (s *Server) settingsList(ctx context.Context, pl place) (listView, error) {
@@ -450,18 +450,20 @@ func (s *Server) settingsList(ctx context.Context, pl place) (listView, error) {
 }
 
 // settingsEnd is the count at the end of the row that opens path: how many
-// groups, routes and peers the yard has, the entries /limits draws, and
+// groups, routes, users and peers the yard has, the entries /limits draws, and
 // Telemetry's switch as it reads. It is "" for Config and Pair device, which
 // carry none, and for a count of none. The list is built on every Settings
 // page and every live re-read of one, so each read here is the store's or a
-// file's and none runs a command. The Peers and Telemetry rows stand for the
-// operator alone, so a read made for them is the operator's.
+// file's and none runs a command. The People, Peers and Telemetry rows stand
+// for the operator alone, so a read made for them is the operator's.
 func (s *Server) settingsEnd(ctx context.Context, path string) (string, error) {
 	switch path {
 	case groupsLink.Path:
 		return rowsEnd(s.st.Groups(ctx))
 	case routesLink.Path:
 		return rowsEnd(s.st.Routes(ctx))
+	case peopleLink.Path:
+		return rowsEnd(s.st.Users(ctx))
 	case peersLink.Path:
 		return rowsEnd(s.st.Peers(ctx))
 	case limitsLink.Path:

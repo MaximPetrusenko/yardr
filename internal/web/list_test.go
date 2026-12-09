@@ -365,8 +365,8 @@ func (unreadablePeers) Peers(context.Context) ([]store.Peer, error) {
 }
 
 // Settings' list is the pages by name, each with its blurb and, where it has
-// one, its count at the end: the operator's have Peers and Telemetry, the
-// others' have neither; Depots and Deps are Lines'. /pairing, which stands in
+// one, its count at the end: the operator's have People, Peers and Telemetry,
+// the others' have none of them; Depots and Deps are Lines'. /pairing, which stands in
 // no row of the map, opens none. The counts are the store's, and no page of
 // Settings asks a source for them.
 func TestSettingsList(t *testing.T) {
@@ -388,12 +388,12 @@ func TestSettingsList(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	if got := names(f.get("/config").body); got != "Config,Groups,Routes,Peers,Limits,Telemetry" {
+	if got := names(f.get("/config").body); got != "Config,Groups,Routes,People,Peers,Limits,Telemetry" {
 		t.Errorf("the operator's Settings are %s", got)
 	}
 	// A count of none is left out, Limits draws the built-in machine alone,
 	// and the switch reads off.
-	if got := ends(f.get("/config").body); got != "Config=,Groups=1,Routes=,Peers=,Limits=1,Telemetry=off" {
+	if got := ends(f.get("/config").body); got != "Config=,Groups=1,Routes=,People=2,Peers=,Limits=1,Telemetry=off" {
 		t.Errorf("the counts of a yard with its one group are %s", got)
 	}
 	if rows := listSections(t, f.get("/groups").body)[0].rows; rows[1].current != true || rows[1].lines[0] != "who works a stage" {
@@ -403,14 +403,14 @@ func TestSettingsList(t *testing.T) {
 	_, err := member.st.AddUser(ctx, "jo", "jo")
 	must(t, err)
 	if got := names(member.get("/config").body); got != "Config,Groups,Routes,Limits" {
-		t.Errorf("a member's Settings are %s, want no Peers and no Telemetry", got)
+		t.Errorf("a member's Settings are %s, want no People, no Peers and no Telemetry", got)
 	}
 	// Behind the gateway Settings has Pair device, and /pairing stands in
 	// the bare shell: no tile open, and no list rows.
 	y := newApproveYard(t, true)
 	jo := y.token("jo@example.net")
 	gateway := y.getNoFollow("/config", jo).body
-	if got := names(gateway); got != "Config,Groups,Routes,Peers,Limits,Telemetry,Pair device" {
+	if got := names(gateway); got != "Config,Groups,Routes,People,Peers,Limits,Telemetry,Pair device" {
 		t.Errorf("the gateway's Settings are %s", got)
 	}
 	if got := ends(gateway); !strings.HasSuffix(got, ",Pair device=") {
@@ -475,11 +475,11 @@ func TestSettingsList(t *testing.T) {
 	if n != 4 || memberN != 4 {
 		t.Fatalf("/limits draws %d entries, a member's %d: want claude, moonshot, openai and the machine, 4 each", n, memberN)
 	}
-	if want := fmt.Sprintf("Config=,Groups=2,Routes=3,Peers=1,Limits=%d,Telemetry=on", n); operator != want {
+	if want := fmt.Sprintf("Config=,Groups=2,Routes=3,People=2,Peers=1,Limits=%d,Telemetry=on", n); operator != want {
 		t.Errorf("the operator's counts are %s, want %s", operator, want)
 	}
 	if want := fmt.Sprintf("Config=,Groups=1,Routes=3,Limits=%d", memberN); memberEnds != want {
-		t.Errorf("a member's counts are %s, want %s: no Peers and no Telemetry", memberEnds, want)
+		t.Errorf("a member's counts are %s, want %s: no People, no Peers and no Telemetry", memberEnds, want)
 	}
 	for _, asked := range []string{askedOperator, askedMember} {
 		if askedFor(t, asked) == "" {

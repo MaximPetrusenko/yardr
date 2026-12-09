@@ -142,7 +142,9 @@ The operator's device files the same cards on a bead of their own with
 card. `InviteTeammate` with `preview` files nothing and answers the
 invite card's sentences, or its refusal (a name taken, an address the
 mapping maps already, no edge), so a form can show them as the operator
-types.
+types. A hosted yard's web has that form on its People page, which also
+lists every user with where they stand ([web.md](web.md#pages)); the form
+files the card and opens its bead's page, where the operator approves it.
 
 `user add` alone makes an inbox and admits no one, so a person is brought
 in by the invite card, and the operator's approval is the whole invite: no
