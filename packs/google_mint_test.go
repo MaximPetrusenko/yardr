@@ -40,27 +40,38 @@ const (
 // fakeGWS is a gws shaped like the real one's for the two commands the
 // script runs, steered by GWS_* variables: GWS_USER (the default login's
 // account, op@example.com), GWS_STATUS_EXIT and GWS_EXPORT_EXIT (a
-// failing command), GWS_STATUS_BODY (no-user, bad-json) and GWS_EXPORT
-// (no-refresh, bad-json, weird-chars). Like the real one it notes the
-// keyring backend on stderr, which the script passes over. Like the real
-// one it reads one login from GOOGLE_WORKSPACE_CLI_CONFIG_DIR where that
-// variable is set: the login is the fake-login and fake-refresh files in
-// that directory, and a directory without them answers no login. Where
-// GWS_OBSERVE names a file, each command appends the config directory
-// and credentials-file environment, so a test sees which login each run read.
+// failing command), GWS_STATUS_BODY (no-user, bad-json, lapsed,
+// token-error) and GWS_EXPORT (no-refresh, bad-json, weird-chars). A login
+// whose refresh token Google no longer takes shows as it does in the real
+// gws, whose status still exits 0: no user, token_valid false and a
+// token_error whose text is GWS_TOKEN_ERROR (token-error is that key
+// alone). Like the real one it notes the keyring backend on stderr, which
+// the script passes over. Like the real one it reads one login from
+// GOOGLE_WORKSPACE_CLI_CONFIG_DIR where that variable is set: the login is
+// the fake-login and fake-refresh files in that directory, a fake-lapsed
+// file there (holding the token_error) makes it a lapsed one, and a
+// directory without them answers no login. GWS_DIR_STATUS_EXIT makes a
+// run in such a directory exit with that code after it names its user,
+// as a gws that dies late does. Where GWS_OBSERVE names a file,
+// each command appends the config directory and credentials-file
+// environment, so a test sees which login each run read.
 const fakeGWS = `#!/bin/sh
 echo "Using keyring backend: keyring" >&2
 if [ -n "${GWS_OBSERVE:-}" ]; then echo "$1 $2 config_dir=${GOOGLE_WORKSPACE_CLI_CONFIG_DIR:-<unset>} cred_file=${GOOGLE_WORKSPACE_CLI_CREDENTIALS_FILE:-<unset>}" >> "$GWS_OBSERVE"; fi
 dir=${GOOGLE_WORKSPACE_CLI_CONFIG_DIR:-}
+lapsed() { printf '{\n  "auth_method": "oauth2",\n  "has_refresh_token": true,\n  "token_error": "%s",\n  "token_valid": false\n}\n' "$1"; }
 if [ "$1" = "auth" ] && [ "$2" = "status" ]; then
   if [ "${GWS_STATUS_EXIT:-0}" != "0" ]; then echo "Error: fake status failed" >&2; exit 1; fi
   if [ -n "$dir" ]; then
-    if [ -f "$dir/fake-login" ]; then echo "{\"user\":\"$(cat "$dir/fake-login")\"}"; exit 0; fi
+    if [ -f "$dir/fake-lapsed" ]; then lapsed "$(cat "$dir/fake-lapsed")"; exit 0; fi
+    if [ -f "$dir/fake-login" ]; then echo "{\"user\":\"$(cat "$dir/fake-login")\"}"; exit "${GWS_DIR_STATUS_EXIT:-0}"; fi
     echo "Error: fake has no login in $dir" >&2; exit 1
   fi
   case "${GWS_STATUS_BODY:-good}" in
     no-user) echo '{"nobody":true}' ;;
     bad-json) echo '{' ;;
+    lapsed) lapsed "${GWS_TOKEN_ERROR:-Token has been expired or revoked.}" ;;
+    token-error) printf '{"token_error":"%s"}\n' "${GWS_TOKEN_ERROR:-Token has been expired or revoked.}" ;;
     *) echo "{\"user\":\"${GWS_USER:-op@example.com}\"}" ;;
   esac
   exit 0
@@ -218,6 +229,16 @@ func writeLogin(t *testing.T, home, account, user, refresh string) string {
 	return dir
 }
 
+// lapseLogin makes the login writeLogin planted in dir a lapsed one: gws
+// answers its status with no user and tokenError, as it does for a
+// refresh token Google no longer takes.
+func lapseLogin(t *testing.T, dir, tokenError string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, "fake-lapsed"), []byte(tokenError), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // filesUnder lists every file under dir, relative, so a test holds that
 // the script wrote none beside what the test planted: no refresh
 // credential reaches a file.
@@ -293,8 +314,10 @@ func TestGoogleMintGoodExchange(t *testing.T) {
 
 // Two accounts with two logins mint two tokens: the default login's and
 // a per-account one's, each exchange carrying its own refresh token and
-// each answer its own access token. The observe file holds which login
-// each gws run read: the default account's runs set no config directory,
+// each answer its own access token. A third mint has the default
+// login's token lapsed. That login names no one, and ada's own login,
+// which is good, still mints. The observe file holds which login each
+// gws run read: the default account's runs set no config directory,
 // exactly as before, and the other's set that account's directory for
 // both status and export. Afterwards the home holds nothing the script
 // wrote: no refresh credential reaches a file.
@@ -305,11 +328,15 @@ func TestGoogleMintTwoAccounts(t *testing.T) {
 	home := t.TempDir()
 	adaDir := writeLogin(t, home, adaAccount, adaAccount, adaRefresh)
 	observe := filepath.Join(t.TempDir(), "observe")
-	for _, tc := range []struct{ account, refresh string }{
-		{"op@example.com", fakeRefresh},
-		{adaAccount, adaRefresh},
+	for _, tc := range []struct {
+		account, refresh string
+		env              []string
+	}{
+		{"op@example.com", fakeRefresh, nil},
+		{adaAccount, adaRefresh, nil},
+		{adaAccount, adaRefresh, []string{"GWS_STATUS_BODY=lapsed"}},
 	} {
-		stdout, stderr, err := mintHome(t, home, stdinFor(tc.account, ""), srv.URL, "GWS_OBSERVE="+observe)
+		stdout, stderr, err := mintHome(t, home, stdinFor(tc.account, ""), srv.URL, append([]string{"GWS_OBSERVE=" + observe}, tc.env...)...)
 		if err != nil {
 			t.Fatalf("mint %s: %v\n%s", tc.account, err, stderr)
 		}
@@ -335,10 +362,10 @@ func TestGoogleMintTwoAccounts(t *testing.T) {
 		t.Fatalf("the two accounts minted one token: %q", tokenFor(fakeRefresh))
 	}
 	forms := endpoint.sent()
-	if len(forms) != 2 {
-		t.Fatalf("exchanges: %d, want 2", len(forms))
+	if len(forms) != 3 {
+		t.Fatalf("exchanges: %d, want 3", len(forms))
 	}
-	for i, want := range []string{fakeRefresh, adaRefresh} {
+	for i, want := range []string{fakeRefresh, adaRefresh, adaRefresh} {
 		if got := forms[i].Get("refresh_token"); got != want {
 			t.Fatalf("exchange %d refresh_token = %q, want %q", i, got, want)
 		}
@@ -349,6 +376,9 @@ func TestGoogleMintTwoAccounts(t *testing.T) {
 	}
 	wantObserve := "auth status config_dir=<unset> cred_file=<unset>\n" +
 		"auth export config_dir=<unset> cred_file=<unset>\n" +
+		"auth status config_dir=<unset> cred_file=<unset>\n" +
+		"auth status config_dir=" + adaDir + " cred_file=<unset>\n" +
+		"auth export config_dir=" + adaDir + " cred_file=<unset>\n" +
 		"auth status config_dir=<unset> cred_file=<unset>\n" +
 		"auth status config_dir=" + adaDir + " cred_file=<unset>\n" +
 		"auth export config_dir=" + adaDir + " cred_file=<unset>\n"
@@ -364,28 +394,24 @@ func TestGoogleMintTwoAccounts(t *testing.T) {
 	}
 }
 
-// An account with no login of its own is refused with the login that
-// makes it: the endpoint hears nothing, and stdout stays empty.
+// An account with no login of its own is refused with the line
+// docs/google.md quotes. It says a sign-in is needed and that the
+// account's directory holds no login. It names no login command, since
+// the person who signs in may be on a yard with no browser to run one in.
+// The endpoint hears nothing, and stdout stays empty.
 func TestGoogleMintNoLogin(t *testing.T) {
 	endpoint := &fakeToken{t: t}
 	srv := httptest.NewServer(http.HandlerFunc(endpoint.handler))
 	defer srv.Close()
-	stdout, stderr, err := mint(t, stdinFor(adaAccount, ""), srv.URL)
+	home := t.TempDir()
+	stdout, stderr, err := mintHome(t, home, stdinFor(adaAccount, ""), srv.URL)
 	if err == nil {
 		t.Fatalf("mint minted with no login:\n%s", stdout)
 	}
-	for _, want := range []string{
-		"no gws login for GOOGLE_ACCOUNT=" + adaAccount,
-		filepath.Join(".config", "gws-accounts", adaAccount),
-		"GOOGLE_WORKSPACE_CLI_CONFIG_DIR=",
-		"gws auth login -s gmail,drive,docs,slides,calendar,sheets",
-	} {
-		if !strings.Contains(stderr, want) {
-			t.Errorf("stderr lacks %q:\n%s", want, stderr)
-		}
-	}
-	if !strings.HasPrefix(stderr, "google-mint: ") {
-		t.Errorf("names no command: %q", stderr)
+	want := "google-mint: sign-in needed for " + adaAccount + ": no gws login for " + adaAccount +
+		" in " + filepath.Join(home, ".config", "gws-accounts", adaAccount) + "\n"
+	if stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
 	}
 	if stdout != "" {
 		t.Fatalf("stdout = %q", stdout)
@@ -489,14 +515,15 @@ func TestGoogleMintHostileAccount(t *testing.T) {
 // data naming a directory, and must not become a command when the
 // person the refusal is shown to copies that command into a shell.
 // Without the quoting the directory after ';' would be run as a
-// second command.
+// second command. Only the refusal of a login for another account names
+// one now, so each directory holds such a login.
 func TestGoogleMintLoginCommandQuoted(t *testing.T) {
 	endpoint := &fakeToken{t: t}
 	srv := httptest.NewServer(http.HandlerFunc(endpoint.handler))
 	defer srv.Close()
 	for _, account := range []string{"a;id@example.com", "$(id)@example.com", "a b@example.com", "a'b@example.com"} {
 		home := t.TempDir()
-		dir := filepath.Join(home, ".config", "gws-accounts", account)
+		dir := writeLogin(t, home, account, "mallory@example.com", adaRefresh)
 		quoted := "'" + strings.ReplaceAll(dir, "'", "'\\''") + "'"
 		want := "GOOGLE_WORKSPACE_CLI_CONFIG_DIR=" + quoted + " gws auth login -s gmail,drive,docs,slides,calendar,sheets"
 		stdout, stderr, err := mintHome(t, home, stdinFor(account, ""), srv.URL)
@@ -592,11 +619,35 @@ func TestGoogleMintGWSBin(t *testing.T) {
 // What goes wrong is said on stderr, with nothing of the answer on
 // stdout and no refresh credential in either: neither the client
 // secret nor the refresh token, on a failure or anywhere else. The
-// account is no secret and may be named.
+// account is no secret and may be named. A state that needs a person
+// starts "sign-in needed for <account>:" and says why: no login, a login
+// that has lapsed (which gws's status shows by a token_error), or an
+// exchange answered 400. In a want, <home> is the home the run had, and
+// plants says which rows need a login on disk under it.
 func TestGoogleMintRefusals(t *testing.T) {
 	endpoint := &fakeToken{t: t}
 	srv := httptest.NewServer(http.HandlerFunc(endpoint.handler))
 	defer srv.Close()
+	const (
+		opNoLogin   = "sign-in needed for op@example.com: no gws login for op@example.com in <home>/.config/gws-accounts/op@example.com"
+		opLapsed    = "sign-in needed for op@example.com: the login in "
+		adaLapsed   = "sign-in needed for " + adaAccount + ": the login in "
+		exchange400 = "sign-in needed for op@example.com: minting a token was answered 400, if the login has lapsed"
+	)
+	plants := map[string]func(t *testing.T, home string){
+		"own status fails": func(t *testing.T, home string) {
+			writeLogin(t, home, adaAccount, adaAccount, adaRefresh)
+		},
+		"own lapsed": func(t *testing.T, home string) {
+			lapseLogin(t, writeLogin(t, home, adaAccount, adaAccount, adaRefresh), "Token has been revoked.")
+		},
+		"both lapsed": func(t *testing.T, home string) {
+			lapseLogin(t, writeLogin(t, home, adaAccount, adaAccount, adaRefresh), "own token revoked")
+		},
+		"default lapsed, own for another": func(t *testing.T, home string) {
+			writeLogin(t, home, adaAccount, "mallory@example.com", adaRefresh)
+		},
+	}
 	for name, tc := range map[string]struct {
 		stdin string
 		env   []string
@@ -609,22 +660,41 @@ func TestGoogleMintRefusals(t *testing.T) {
 		"nothing":              {``, nil, "good", "got nothing"},
 		"no gws":               {stdinFor("op@example.com", ""), []string{"GWS_BIN=/nonexistent/gws"}, "good", "GWS_BIN=/nonexistent/gws is no program to run"},
 		"status fails":         {stdinFor("op@example.com", ""), []string{"GWS_STATUS_EXIT=1"}, "good", "gws auth status failed (exit 1)"},
-		"status no user":       {stdinFor("op@example.com", ""), []string{"GWS_STATUS_BODY=no-user"}, "good", "gws auth status answered with no user"},
-		"status bad JSON":      {stdinFor("op@example.com", ""), []string{"GWS_STATUS_BODY=bad-json"}, "good", "gws auth status answered with no user"},
+		"no login anywhere":    {stdinFor("op@example.com", ""), []string{"GWS_STATUS_BODY=no-user"}, "good", opNoLogin},
+		"status bad JSON":      {stdinFor("op@example.com", ""), []string{"GWS_STATUS_BODY=bad-json"}, "good", opNoLogin},
 		"export fails":         {stdinFor("op@example.com", ""), []string{"GWS_EXPORT_EXIT=1"}, "good", "gws auth export failed (exit 1)"},
 		"export no refresh":    {stdinFor("op@example.com", ""), []string{"GWS_EXPORT=no-refresh"}, "good", "gws auth export answered with no refresh credentials"},
 		"export bad JSON":      {stdinFor("op@example.com", ""), []string{"GWS_EXPORT=bad-json"}, "good", "gws auth export answered with no refresh credentials"},
 		"export weird":         {stdinFor("op@example.com", ""), []string{"GWS_EXPORT=weird-chars"}, "good", "what gws answered is no refresh credentials"},
-		"token refused":        {stdinFor("op@example.com", ""), nil, "bad-request", "minting a token was answered 400"},
-		"token echoes request": {stdinFor("op@example.com", ""), nil, "echo-request", "minting a token was answered 400"},
+		"token refused":        {stdinFor("op@example.com", ""), nil, "bad-request", exchange400},
+		"token echoes request": {stdinFor("op@example.com", ""), nil, "echo-request", exchange400},
 		"token failing":        {stdinFor("op@example.com", ""), nil, "error", "minting a token was answered 500"},
 		"token bad JSON":       {stdinFor("op@example.com", ""), nil, "bad-json", "minting a token came back with no token"},
 		"token no token":       {stdinFor("op@example.com", ""), nil, "no-token", "minting a token came back with no token"},
 		"token weird":          {stdinFor("op@example.com", ""), nil, "weird-token", "the token Google answered is no token"},
+
+		// A login whose status fails is no login, whatever it printed first.
+		"own status fails": {stdinFor(adaAccount, ""), []string{"GWS_DIR_STATUS_EXIT=1"}, "good", "sign-in needed for " + adaAccount + ": no gws login for " + adaAccount + " in <home>/.config/gws-accounts/" + adaAccount},
+
+		// A login that has lapsed. gws's status names no one and holds a
+		// token_error. Where neither login mints, the default login's lapse
+		// is the one named, unless the account's own directory holds a login
+		// for another account, which is named first.
+		"default lapsed":                  {stdinFor("op@example.com", ""), []string{"GWS_STATUS_BODY=lapsed"}, "good", opLapsed + "<home>/.config/gws has lapsed (Token has been expired or revoked.)"},
+		"token_error alone":               {stdinFor("op@example.com", ""), []string{"GWS_STATUS_BODY=token-error", "GWS_TOKEN_ERROR=invalid_grant: Bad Request"}, "good", opLapsed + "<home>/.config/gws has lapsed (invalid_grant: Bad Request)"},
+		"own lapsed":                      {stdinFor(adaAccount, ""), nil, "good", adaLapsed + "<home>/.config/gws-accounts/" + adaAccount + " has lapsed (Token has been revoked.)"},
+		"both lapsed":                     {stdinFor(adaAccount, ""), []string{"GWS_STATUS_BODY=lapsed", "GWS_TOKEN_ERROR=default token expired"}, "good", adaLapsed + "<home>/.config/gws has lapsed (default token expired)"},
+		"default lapsed, own for another": {stdinFor(adaAccount, ""), []string{"GWS_STATUS_BODY=lapsed"}, "good", "the gws login in <home>/.config/gws-accounts/" + adaAccount + " is for mallory@example.com, not GOOGLE_ACCOUNT=" + adaAccount},
+		"lapse text cut":                  {stdinFor("op@example.com", ""), []string{"GWS_STATUS_BODY=lapsed", "GWS_TOKEN_ERROR=" + strings.Repeat("x", 300)}, "good", "has lapsed (" + strings.Repeat("x", 200) + ")"},
+		"lapse text no backslash":         {stdinFor("op@example.com", ""), []string{"GWS_STATUS_BODY=lapsed", `GWS_TOKEN_ERROR=line one\nline two`}, "good", "has lapsed (line onenline two)"},
 	} {
 		endpoint.setMode(tc.mode)
-		stdout, stderr, err := mint(t, tc.stdin, srv.URL, tc.env...)
-		if err == nil || !strings.Contains(stderr, tc.want) {
+		home := t.TempDir()
+		if plant := plants[name]; plant != nil {
+			plant(t, home)
+		}
+		stdout, stderr, err := mintHome(t, home, tc.stdin, srv.URL, tc.env...)
+		if want := strings.ReplaceAll(tc.want, "<home>", home); err == nil || !strings.Contains(stderr, want) {
 			t.Errorf("%s: %v\n%s", name, err, stderr)
 		}
 		if !strings.HasPrefix(stderr, "google-mint: ") {
@@ -633,7 +703,7 @@ func TestGoogleMintRefusals(t *testing.T) {
 		if stdout != "" {
 			t.Errorf("%s prints %q", name, stdout)
 		}
-		for _, secret := range []string{fakeClientID, fakeClientSecret, fakeRefresh, fakeAccess} {
+		for _, secret := range []string{fakeClientID, fakeClientSecret, fakeRefresh, fakeAccess, adaRefresh} {
 			if strings.Contains(stderr, secret) || strings.Contains(stdout, secret) {
 				t.Errorf("%s shows %q", name, secret)
 			}
@@ -645,8 +715,17 @@ func TestGoogleMintRefusals(t *testing.T) {
 		}
 		// A response body is untrusted and could echo the form's secrets;
 		// only the status code is reported.
-		if (name == "token refused" || name == "token echoes request") && strings.Contains(stderr, "invalid_grant") {
+		if (name == "token refused" || name == "token echoes request") && (strings.Contains(stderr, "invalid_grant") || strings.Contains(stderr, "Bad Request")) {
 			t.Errorf("a refused exchange repeated the response body: %q", stderr)
+		}
+		// A server's failure is no lapse: only a 400 asks for a sign-in.
+		if name == "token failing" && strings.Contains(stderr, "sign-in needed") {
+			t.Errorf("a 500 asks for a sign-in: %q", stderr)
+		}
+		// The token_error is gws's text, from Google. It is repeated as
+		// one plain line, and an escape in it is no newline.
+		if strings.HasPrefix(name, "lapse text") && (strings.Count(stderr, "\n") != 1 || strings.Contains(stderr, `\`)) {
+			t.Errorf("%s is not one plain line: %q", name, stderr)
 		}
 	}
 }

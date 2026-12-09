@@ -313,12 +313,32 @@ It needs `gws` and `curl` on PATH (`GWS_BIN` names another gws).
 There is no per-user mint: one command mints every account,
 choosing the login by the account it is given — the default login
 where it is for that account, else that account's own login in
-`~/.config/gws-accounts/<account>`. It refuses an account
-with neither login, naming the login command that makes it, and a login
-for another account; it never prints the refresh token or client
-secret, nor writes them anywhere. No new copy of a secret is
-stored: the token is handed to each call under `GOOGLE_TOKEN` and
-kept in memory alone.
+`~/.config/gws-accounts/<account>`. A default login whose token has
+lapsed names no one, so the account's own login is tried then too. One
+lapse stops no other account. It refuses a login for another account,
+naming the login command that makes the right one; it never prints the
+refresh token or client secret, nor writes them anywhere. No new copy of
+a secret is stored: the token is handed to each call under
+`GOOGLE_TOKEN` and kept in memory alone.
+
+Where no login mints, the mint says a person has to sign in, and why.
+Each line starts the same way:
+
+```text
+google-mint: sign-in needed for <account>: no gws login for <account> in ~/.config/gws-accounts/<account>
+google-mint: sign-in needed for <account>: the login in ~/.config/gws has lapsed (<token_error>)
+google-mint: sign-in needed for <account>: minting a token was answered 400, if the login has lapsed
+```
+
+The first line is for an account with neither login. The second is for
+a login whose token gws says no longer works. Its directory is where
+that login is, the default one or the account's own, and the words in
+parentheses are the `token_error` of its `gws auth status`, cut to 200
+printable ASCII characters. Where neither login mints and the default
+one has lapsed, the line names the default one. The third is the token
+endpoint refusing the refresh, which a lapsed login can get too. It
+gives the status code and never the response body. To sign in again,
+follow step 1.
 
 Which program runs with a person's login stays the operator's:
 
