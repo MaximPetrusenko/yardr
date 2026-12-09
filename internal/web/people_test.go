@@ -59,7 +59,7 @@ func (y *approveYard) openInvite() (bead string, ask store.OpenAsk) {
 }
 
 // The People page lists every user, joined by name to the row of their
-// mapped address, in footplate's words: the role, the address or no address,
+// mapped address, in the yard's words: the role, the address or no address,
 // where they stand at the edge with the time it mailed them, and the devices.
 // It is the operator's alone, in the page and in its JSON; a member is
 // refused, and so is a POST of theirs, which files nothing.
@@ -73,17 +73,26 @@ func TestPeopleListsEveryUserAndRefusesAMember(t *testing.T) {
 	if r.status != 200 || json.Unmarshal([]byte(r.body), &page) != nil {
 		t.Fatalf("GET /people as JSON: %d: %s", r.status, r.body)
 	}
+	mates, err := y.st.Teammates(context.Background())
+	must(t, err)
+	says := map[string]string{}
+	for _, m := range mates {
+		if m.Says == "" {
+			t.Fatalf("teammate %s has empty Says: %+v", m.Name, m)
+		}
+		says[m.Name] = m.Says
+	}
 	type row struct{ name, role, email, state, says string }
 	var got []row
 	for _, p := range page.People {
 		got = append(got, row{p.Name, p.Role, p.Email, p.State, p.Says})
 	}
 	want := []row{
-		{"eve", "member", "eve@example.net", "accepted", "accepted, no device yet"},
+		{"eve", "member", "eve@example.net", "accepted", says["eve"]},
 		{"hal", "member", "", "", ""},
-		{"jo", "operator", "jo@example.net", "paired", "paired"},
-		{"pat", "member", "pat@example.net", "invited", "invited, no mail sent: they may have an account already"},
-		{"sam", "member", "sam@example.net", "invited", "invited"},
+		{"jo", "operator", "jo@example.net", "paired", says["jo"]},
+		{"pat", "member", "pat@example.net", "invited", says["pat"]},
+		{"sam", "member", "sam@example.net", "invited", says["sam"]},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("the people are %+v, want %+v", got, want)
@@ -109,7 +118,7 @@ func TestPeopleListsEveryUserAndRefusesAMember(t *testing.T) {
 		t.Fatalf("GET /people: %d: %s", r.status, body)
 	}
 	for _, in := range []string{`data-kind="table"`, "5 people, 4 with an address, 1 paired",
-		"accepted, no device yet", "no mail sent: they may have an account already", "mailed ",
+		says["eve"], says["pat"], "mailed ",
 		`<span class="wv-nil">no address</span>`, "laptop", `href="/people" aria-current="page"`} {
 		if !strings.Contains(body, in) {
 			t.Errorf("the page lacks %q:\n%s", in, body)
@@ -343,9 +352,11 @@ func TestPeopleIsReadOnlyWhereTheViewHoldsNoGate(t *testing.T) {
 
 	// A gateway's view of a yard that is not hosted.
 	y, _ := peopleYard(t, false)
+	mates, err := y.st.Teammates(ctx)
+	must(t, err)
 	jo := y.token("jo@example.net")
 	r = y.getNoFollow("/people", jo)
-	if r.status != 200 || !strings.Contains(r.body, "accepted, no device yet") {
+	if r.status != 200 || len(mates) == 0 || !strings.Contains(r.body, mates[0].Says) {
 		t.Fatalf("GET /people off a hosted yard: %d: %s", r.status, r.body)
 	}
 	noForm("a gateway's view of a yard that is not hosted", r.body)

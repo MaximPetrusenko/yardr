@@ -41,6 +41,7 @@ type Teammate struct {
 	Devices   []TeammateDevice `json:"devices"`
 	State     string           `json:"state"`
 	Mailed    *time.Time       `json:"mailed,omitempty"`
+	Says      string           `json:"says"`
 }
 
 // The states of a teammate (Teammate.State).
@@ -65,6 +66,21 @@ func teammateState(devices []TeammateDevice, edge Teammate) string {
 		return TeammatePaired
 	}
 	return or(edge.State, TeammateUnknown)
+}
+
+// teammateSays words a teammate's state once for every client: an invited
+// address the edge mailed nothing at may have an account there already, and
+// paired, invited (mailed), unknown and any newer state read as themselves.
+func teammateSays(state string, mailed *time.Time) string {
+	switch {
+	case state == TeammateInvited && mailed == nil:
+		return "invited, no mail sent: they may have an account already"
+	case state == TeammateAccepted:
+		return "accepted, no device yet"
+	case state == "":
+		return TeammateUnknown
+	}
+	return state
 }
 
 // Teammates lists the yard's teammates: one row per address of the
@@ -103,6 +119,7 @@ func (s *Store) Teammates(ctx context.Context) ([]Teammate, error) {
 			}); err != nil {
 				return err
 			}
+			state := teammateState(devices, edge[email])
 			out = append(out, Teammate{
 				Name:      u.Name,
 				Role:      u.RoleOf(),
@@ -110,8 +127,9 @@ func (s *Store) Teammates(ctx context.Context) ([]Teammate, error) {
 				InvitedBy: u.CreatedBy,
 				InvitedAt: u.CreatedAt,
 				Devices:   devices,
-				State:     teammateState(devices, edge[email]),
+				State:     state,
 				Mailed:    edge[email].Mailed,
+				Says:      teammateSays(state, edge[email].Mailed),
 			})
 		}
 		return nil

@@ -68,19 +68,22 @@ func TestTeammates(t *testing.T) {
 	}
 	// No word from the edge, as where no server gives one: a device is
 	// still paired and the rest are unknown, with no mail time.
-	stands := func(want ...string) {
+	type standing struct{ state, says string }
+	stands := func(want ...standing) {
 		t.Helper()
 		rows, err := y.Teammates(y.ctx)
 		if err != nil || len(rows) != len(want) {
 			t.Fatalf("teammates = %+v, %v, want %d rows", rows, err, len(want))
 		}
 		for i, row := range rows {
-			if row.State != want[i] {
-				t.Errorf("%s stands %q, want %q", row.Name, row.State, want[i])
+			if row.State != want[i].state || row.Says != want[i].says {
+				t.Errorf("%s stands %q (%q), want %q (%q)", row.Name, row.State, row.Says, want[i].state, want[i].says)
 			}
 		}
 	}
-	stands(TeammatePaired, TeammateUnknown, TeammateUnknown)
+	paired := standing{TeammatePaired, "paired"}
+	unknown := standing{TeammateUnknown, "unknown"}
+	stands(paired, unknown, unknown)
 	// The edge's word: eve has a device, so she is paired though the edge
 	// says accepted, and its mail time stands; sam is invited as it says; it
 	// says nothing of the operator, and its row for an address nobody maps
@@ -95,21 +98,33 @@ func TestTeammates(t *testing.T) {
 			"nobody@example.net": {State: TeammateAccepted},
 		}, nil
 	})
-	stands(TeammatePaired, TeammateUnknown, TeammateInvited)
+	stands(paired, unknown, standing{TeammateInvited, "invited"})
 	rows, _ := y.Teammates(y.ctx)
 	if asked != 2 || rows[0].Mailed == nil || !rows[0].Mailed.Equal(mailed) || rows[1].Mailed != nil || rows[2].Mailed == nil || !rows[2].Mailed.Equal(mailed) {
 		t.Errorf("the edge was asked %d times and the rows say mailed %v, %v, %v, want 2 and the mail's time on eve's and sam's alone", asked, rows[0].Mailed, rows[1].Mailed, rows[2].Mailed)
+	}
+	// Invited with no mail time says no mail was sent; an unrecognised state
+	// is returned as it stands, and an empty state reads unknown.
+	y.SetMemberStates(func(context.Context) (map[string]Teammate, error) {
+		return map[string]Teammate{
+			"mckean@example.net": {State: "paused"},
+			"sam@example.net":    {State: TeammateInvited},
+		}, nil
+	})
+	stands(paired, standing{"paused", "paused"}, standing{TeammateInvited, "invited, no mail sent: they may have an account already"})
+	if got := teammateSays("", nil); got != TeammateUnknown {
+		t.Errorf("teammateSays empty = %q, want %q", got, TeammateUnknown)
 	}
 	// What the edge says accepted is accepted, and an edge that cannot be
 	// asked leaves the call answering with the devices' word alone.
 	y.SetMemberStates(func(context.Context) (map[string]Teammate, error) {
 		return map[string]Teammate{"sam@example.net": {State: TeammateAccepted}}, nil
 	})
-	stands(TeammatePaired, TeammateUnknown, TeammateAccepted)
+	stands(paired, unknown, standing{TeammateAccepted, "accepted, no device yet"})
 	y.SetMemberStates(func(context.Context) (map[string]Teammate, error) {
 		return nil, errors.New("the edge is down")
 	})
-	stands(TeammatePaired, TeammateUnknown, TeammateUnknown)
+	stands(paired, unknown, unknown)
 	y2 := teammateYard(t)
 	if got, err := y2.Teammates(y2.ctx); err != nil || len(got) != 0 {
 		t.Fatalf("teammates with no mapping = %+v, %v, want none", got, err)

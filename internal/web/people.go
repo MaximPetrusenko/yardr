@@ -15,7 +15,7 @@ import (
 // yard, the form that invites one more (design yardr-efar 3.5 and 3.6). It is
 // the operator's alone: a member, and a view that acts as no one, are refused.
 // The list is every user joined by name to the row of their mapped address
-// (Users and Teammates), worded as footplate's list words it. The form files
+// (Users and Teammates), in the words the yard gives each row. The form files
 // the invite card through InviteTeammate, as the signed-in operator, and lands
 // on the card's bead page, where the bead page's own approval, with its fresh
 // sign-in, admits no one until it is taken. The card is weighty, so only a view
@@ -50,7 +50,7 @@ type Person struct {
 	// Email is the mapped address, "" for a user with none.
 	Email string `json:"email,omitempty"`
 	// State is invited, accepted, paired or unknown (store.Teammate.State) and
-	// Says the same in the words the row draws.
+	// Says the same in the words the yard gives the row (store.Teammate.Says).
 	State string `json:"state,omitempty"`
 	Says  string `json:"says,omitempty"`
 	// Mailed is when the edge last mailed them, nil where it knows of no mail.
@@ -89,26 +89,6 @@ func (d People) Line() string {
 	return fmt.Sprintf("%s, %d with an address, %d paired", countWords(len(d.People), "person", "people"), mapped, paired)
 }
 
-// teammateSays is where a teammate stands, in the words footplate's row says it
-// (the two lists read alike): an invited address the edge mailed nothing at may
-// have an account there already.
-func teammateSays(t store.Teammate) string {
-	switch t.State {
-	case store.TeammateInvited:
-		if t.Mailed == nil {
-			return "invited, no mail sent: they may have an account already"
-		}
-		return "invited"
-	case store.TeammateAccepted:
-		return "accepted, no device yet"
-	case store.TeammatePaired:
-		return "paired"
-	case "", store.TeammateUnknown:
-		return store.TeammateUnknown
-	}
-	return t.State
-}
-
 // peopleRows are the page's rows: every user, in the order the yard read them,
 // joined by name to the first row of their mapped address, as footplate's list
 // joins them. A mapped name the users read lacks (a user added between the two
@@ -144,7 +124,7 @@ func peopleRows(users []store.User, mates []store.Teammate) []Person {
 
 // fill gives the row what its mapped address says.
 func (p *Person) fill(t store.Teammate) {
-	p.Email, p.State, p.Says, p.Mailed, p.Devices = t.Email, cmp.Or(t.State, store.TeammateUnknown), teammateSays(t), t.Mailed, t.Devices
+	p.Email, p.State, p.Says, p.Mailed, p.Devices = t.Email, cmp.Or(t.State, store.TeammateUnknown), t.Says, t.Mailed, t.Devices
 }
 
 // inviteOf is the invite form as get reads it, for a page of its query or a

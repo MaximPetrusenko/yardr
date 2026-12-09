@@ -9401,7 +9401,8 @@ POST /call/Teammates
       "invited_at": "2026-10-08T09:30:00Z",
       "devices": [],
       "state": "invited",
-      "mailed": "2026-10-08T09:30:00Z"
+      "mailed": "2026-10-08T09:30:00Z",
+      "says": "invited"
     },
     {
       "name": "sam",
@@ -9415,7 +9416,8 @@ POST /call/Teammates
           "last_used": "2026-10-08T09:30:00Z"
         }
       ],
-      "state": "paired"
+      "state": "paired",
+      "says": "paired"
     }
   ]
 }
@@ -9431,8 +9433,9 @@ POST /call/Teammates
 | `[].devices` | array | their devices, by name; empty while none is paired |
 | `[].devices[].name` | string | the device's name |
 | `[].devices[].last_used` | time, may be absent | when it last made a call, sealed or plain; absent on a device never used |
-| `[].state` | string | where they stand, decided by the yard alone: `paired` where a device of theirs stands, else `invited` or `accepted` as the edge says (its `active` reads `accepted`), else `unknown`. A client shows it in its own words and works nothing out from the devices or the edge |
+| `[].state` | string | where they stand, decided by the yard alone: `paired` where a device of theirs stands, else `invited` or `accepted` as the edge says (its `active` reads `accepted`), else `unknown`; a client works nothing out from the devices or the edge |
 | `[].mailed` | time, may be absent | when the edge last mailed them; absent where the edge says it has not, or says nothing of the address |
+| `[].says` | string | where they stand in the words every client shows, decided by the yard from `state` and `mailed` |
 
 A mapped address with no user record stands in no row.
 

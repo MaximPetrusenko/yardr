@@ -228,8 +228,9 @@ of theirs stands, `invited` or `accepted` where the edge says so, and
 an accept (its `active` reads `accepted`), so the yard asks it, signed as
 its reports are, at most once a minute whoever reads, and keeps the answer
 for the minute, a failure too: a person who has accepted shows within a
-minute of the next read. The row also says when the edge last mailed the
-address. An `invited` row with no mail time means the edge sent none, as
+minute of the next read. The row also carries `says`, the words every
+client shows for that state, and when the edge last mailed the address.
+An `invited` row with no mail time means the edge sent none, as
 when the address held an account already, so the person may have found the
 invite waiting there. An edge that is down, from before the read, or that
 holds no row for the address leaves the row `unknown`, and the call
