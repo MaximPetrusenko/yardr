@@ -92,7 +92,14 @@ brew install googleworkspace-cli
 Whatever way gws came by, it answers from PATH. A yard with a google
 connector applied names a missing gws itself, in `yardr doctor` and on the
 connector's setup card, and `yardr connector install <connector>` installs it, in a
-terminal or on a run card the operator approves:
+terminal or on a run card the operator approves. That runs the connector's
+`install-gws`: `brew install googleworkspace-cli` on macOS where Homebrew is
+there, else `npm install -g @googleworkspace/cli`. Where npm refuses to write its
+global directory (the system's, on a hosted yard, which the yard's user cannot
+write), it installs again under that user's home, with `--prefix ~/.local`, and
+gws lands at `~/.local/bin/gws`. Like any gws it has to answer from PATH, so that
+directory belongs on the PATH of the yard's server; `google-mint` looks there
+without it. Check that gws answers:
 
 ```sh
 command -v gws
