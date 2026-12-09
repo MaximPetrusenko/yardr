@@ -28,7 +28,9 @@ func (s *Server) loadBeadPageAsks(ctx context.Context, page *BeadPage, bead, act
 		site.Operator = s.isOperator(ctx)
 		page.site = site
 	}
-	for _, ask := range asks {
+	// A code card put aside stands as an open one does, for its login waits on
+	// it still, so the yard holds its code for both.
+	for _, ask := range slices.Concat(asks, aside) {
 		if !ask.ShowsCode {
 			continue
 		}
@@ -42,8 +44,7 @@ func (s *Server) loadBeadPageAsks(ctx context.Context, page *BeadPage, bead, act
 		}
 	}
 	// The yard keeps the messages held for a mapping card while it is put aside as
-	// while it is open, so its card shows them; it shows a sign-in code to an open
-	// card alone, and the card put aside says the code is gone.
+	// while it is open, so its card shows them.
 	for _, ask := range slices.Concat(asks, aside) {
 		if ask.Identity == nil {
 			continue

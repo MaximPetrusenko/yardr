@@ -1163,30 +1163,39 @@ func TestHomeNeedsASecretAsk(t *testing.T) {
 // A code card shows the code the yard holds in memory for it, large and
 // selectable under the question, to its operator on the overview and on its
 // bead's page, each answered never to be stored; once the yard holds it no
-// more, both show the refusal in its place, and never the code.
+// more, both show the refusal in its place, and never the code. A card the
+// operator put aside stands as long as its login waits on it, so its own page
+// and its bead's show the code too, and the overview lists it as a row with none.
 func TestCodeCardShowsTheHeldCode(t *testing.T) {
 	t.Parallel()
-	const code = "ABCD-1234"
+	const code, asideCode = "ABCD-1234", "WXYZ-9876"
 	f, _ := talkFixture(t, "mckean")
 	ctx := context.Background()
 	must(t, f.st.PutDepot(ctx, store.Depot{Name: "home", Base: "origin/main"}, "me"))
 	must(t, f.st.SetSetting(ctx, "operator", "mckean", "me"))
-	b := askBead(t, f, "the sign-in", "new")
-	seq, err := f.st.AddAsk(ctx, b.ID, store.Ask{Question: "Sign in to Codex and type the code this card shows", To: "mckean",
-		Context:   []string{"Sign in on this page: https://auth.openai.com/codex/device"},
-		Options:   []store.AskOption{{Label: "Done", Consequence: "the login goes on by itself once you have typed it"}},
-		ShowsCode: true}, "yard")
-	must(t, err)
-	held, forget := context.WithCancel(ctx)
-	shown := make(chan error, 1)
-	go func() { shown <- f.st.ShowLoginCode(held, b.ID, seq, code) }()
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
-		if _, err := f.st.LoginCode(ctx, b.ID, seq, "mckean"); err == nil {
-			break
-		} else if time.Now().After(deadline) {
-			t.Fatalf("the code was never held: %v", err)
+	// signIn is a bead with the yard's code card on it, whose login holds
+	// secret for the card, as the daemon's lead does, until forget is called.
+	signIn := func(title, secret string) (*store.Bead, uint64, func()) {
+		t.Helper()
+		b := askBead(t, f, title, "new")
+		seq, err := f.st.AddAsk(ctx, b.ID, store.Ask{Question: "Sign in to Codex and type the code this card shows", To: "mckean",
+			Context:   []string{"Sign in on this page: https://auth.openai.com/codex/device"},
+			Options:   []store.AskOption{{Label: "Done", Consequence: "the login goes on by itself once you have typed it"}},
+			ShowsCode: true}, "yard")
+		must(t, err)
+		held, stop := context.WithCancel(ctx)
+		shown := make(chan error, 1)
+		go func() { shown <- f.st.ShowLoginCode(held, b.ID, seq, secret) }()
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+			if _, err := f.st.LoginCode(ctx, b.ID, seq, "mckean"); err == nil {
+				break
+			} else if time.Now().After(deadline) {
+				t.Fatalf("the code was never held: %v", err)
+			}
 		}
+		return b, seq, func() { stop(); <-shown }
 	}
+	b, _, forget := signIn("the sign-in", code)
 	const gone = "This code is gone: the login it was for has ended."
 	pages := func() map[string]resp {
 		return map[string]resp{"the overview": f.get("/"), "the bead's page": f.get("/beads/" + b.ID)}
@@ -1209,10 +1218,41 @@ func TestCodeCardShowsTheHeldCode(t *testing.T) {
 		}
 	}
 	forget()
-	<-shown
 	for name, r := range pages() {
 		if strings.Contains(r.body, code) || !strings.Contains(r.body, `<p class="wv-ask__text">`+gone+`</p>`) {
 			t.Errorf("%s once the code is gone: %s", name, r.body)
+		}
+	}
+
+	// The card put aside has a bead of its own, so its pages hold no other
+	// card's refusal line.
+	asideBead, asideSeq, forgetAside := signIn("the sign-in put aside", asideCode)
+	must(t, f.st.AddAnswer(ctx, asideBead.ID, store.Answer{Ask: asideSeq, Later: true}, "mckean"))
+	asidePages := map[string]string{
+		"its own page":    "/beads/" + asideBead.ID + "/asks/" + strconv.FormatUint(asideSeq, 10),
+		"its bead's page": "/beads/" + asideBead.ID,
+	}
+	for name, target := range asidePages {
+		r := f.get(target)
+		if !strings.Contains(r.body, `<p class="wv-ask__code">`+asideCode+`</p>`) || !strings.Contains(r.body, "Put aside until ") || strings.Contains(r.body, gone) {
+			t.Errorf("%s does not show the code of the card put aside: %s", name, r.body)
+		}
+		if got := r.header.Get("Cache-Control"); got != "no-store" {
+			t.Errorf("%s is answered with Cache-Control %q, want no-store", name, got)
+		}
+		if r := stranger.get(target); strings.Contains(r.body, asideCode) {
+			t.Errorf("%s shows the code of the card put aside to a browser without the view's cookie: %s", name, r.body)
+		}
+	}
+	// The overview lists the card as a row, which opens its page, and draws no card.
+	overview := f.get("/")
+	if put := section2(t, listSections(t, overview.body), "Put aside"); len(put.rows) != 1 || put.rows[0].href != asidePages["its own page"] || strings.Contains(overview.body, asideCode) {
+		t.Errorf("the overview lists the card put aside as %+v, want its one row, and no code on the page: %s", put.rows, overview.body)
+	}
+	forgetAside()
+	for name, target := range asidePages {
+		if r := f.get(target); strings.Contains(r.body, asideCode) || !strings.Contains(r.body, `<p class="wv-ask__text">`+gone+`</p>`) {
+			t.Errorf("%s of the card put aside once the code is gone: %s", name, r.body)
 		}
 	}
 }
