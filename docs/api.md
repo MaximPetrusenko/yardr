@@ -9385,7 +9385,7 @@ POST /call/Prime
 
 ### `Teammates`
 
-The yard's teammates: one row per address of the standing `web_jwt_users` mapping, each with its yard user name, role, email, who invited them and when, and their devices with last use. A row with devices is paired; a row without is waiting. Whether anyone signed in over the edge's web door is not told: nothing at the yard records it. It is the operator's to read: on the socket it is an operator-class call, refused from a bead agent's or crew member's pane, and on the listener it is there for a device of the operator and for no other caller, since the mapping is theirs. It changes nothing, but the operator's device token goes with the request, so the listener takes it only over https or from the yard's own machine, like the other calls of this list, and down the link from the edge from a paired device of the operator, as an approval ([edge.md](edge.md#footplate-through-the-link)).
+The yard's teammates: one row per address of the standing `web_jwt_users` mapping, each with its yard user name, role, email, who invited them and when, their devices with last use, and where they stand. A row with devices is `paired`; a row without is `invited` or `accepted` as the edge says, which is the only record of an accept, or `unknown` where the edge gives no word. The yard asks the edge at most once a minute, whoever reads, and keeps its answer or its failure for the minute; an edge that is down, from before the read, or that holds no row for the address leaves the row `unknown`, and the call answers all the same. It is the operator's to read: on the socket it is an operator-class call, refused from a bead agent's or crew member's pane, and on the listener it is there for a device of the operator and for no other caller, since the mapping is theirs. It changes nothing, but the operator's device token goes with the request, so the listener takes it only over https or from the yard's own machine, like the other calls of this list, and down the link from the edge from a paired device of the operator, as an approval ([edge.md](edge.md#footplate-through-the-link)).
 
 ```
 POST /call/Teammates
@@ -9399,7 +9399,9 @@ POST /call/Teammates
       "email": "hal@example.net",
       "invited_by": "jo",
       "invited_at": "2026-10-08T09:30:00Z",
-      "devices": []
+      "devices": [],
+      "state": "invited",
+      "mailed": "2026-10-08T09:30:00Z"
     },
     {
       "name": "sam",
@@ -9412,7 +9414,8 @@ POST /call/Teammates
           "name": "tablet",
           "last_used": "2026-10-08T09:30:00Z"
         }
-      ]
+      ],
+      "state": "paired"
     }
   ]
 }
@@ -9428,6 +9431,8 @@ POST /call/Teammates
 | `[].devices` | array | their devices, by name; empty while none is paired |
 | `[].devices[].name` | string | the device's name |
 | `[].devices[].last_used` | time, may be absent | when it last made a call, sealed or plain; absent on a device never used |
+| `[].state` | string | where they stand, decided by the yard alone: `paired` where a device of theirs stands, else `invited` or `accepted` as the edge says (its `active` reads `accepted`), else `unknown`. A client shows it in its own words and works nothing out from the devices or the edge |
+| `[].mailed` | time, may be absent | when the edge last mailed them; absent where the edge says it has not, or says nothing of the address |
 
 A mapped address with no user record stands in no row.
 

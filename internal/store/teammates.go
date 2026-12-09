@@ -39,16 +39,46 @@ type Teammate struct {
 	InvitedBy string           `json:"invited_by"`
 	InvitedAt time.Time        `json:"invited_at"`
 	Devices   []TeammateDevice `json:"devices"`
+	State     string           `json:"state"`
+	Mailed    *time.Time       `json:"mailed,omitempty"`
+}
+
+// The states of a teammate (Teammate.State).
+const (
+	TeammateInvited  = "invited"
+	TeammateAccepted = "accepted"
+	TeammatePaired   = "paired"
+	TeammateUnknown  = "unknown"
+)
+
+// MemberStates answers the edge's word on the yard's addresses, by address, or
+// why it has none: a Teammate's State and Mailed, as the owning process gives it.
+type MemberStates func(ctx context.Context) (map[string]Teammate, error)
+
+// SetMemberStates tells the store how its owning process asks the edge.
+func (s *Store) SetMemberStates(m MemberStates) { s.memberStates = m }
+
+// teammateState is the one word of where a teammate stands, for every client:
+// paired where a device of theirs stands, else the edge's word, else unknown.
+func teammateState(devices []TeammateDevice, edge Teammate) string {
+	if len(devices) > 0 {
+		return TeammatePaired
+	}
+	return or(edge.State, TeammateUnknown)
 }
 
 // Teammates lists the yard's teammates: one row per address of the
 // standing web_jwt_users mapping, joined to its user and devices, in
-// address order. A row with devices is paired; a row without is waiting.
-// Whether anyone signed in over the edge's web door is not told: nothing
-// at the yard records it. A mapped name with no user record is omitted and
-// logged without its address: invite and removal write the two together, so
-// an orphan mapping is yard damage, and the mapping is set by hand too.
+// address order. Each says where it stands: paired with a device, else as
+// the edge says (invited or accepted, and when it last mailed them), else
+// unknown. A mapped name with no user record is omitted and logged without
+// its address: invite and removal write the two together, so an orphan
+// mapping is yard damage, and the mapping is set by hand too.
 func (s *Store) Teammates(ctx context.Context) ([]Teammate, error) {
+	var edge map[string]Teammate
+	if ask := s.memberStates; ask != nil {
+		edge, _ = ask(ctx) // before the read, since it may wait on the net; no answer is no word
+	}
 	out := []Teammate{}
 	var orphans []string
 	err := s.read(func(tx *bolt.Tx) error {
@@ -80,6 +110,8 @@ func (s *Store) Teammates(ctx context.Context) ([]Teammate, error) {
 				InvitedBy: u.CreatedBy,
 				InvitedAt: u.CreatedAt,
 				Devices:   devices,
+				State:     teammateState(devices, edge[email]),
+				Mailed:    edge[email].Mailed,
 			})
 		}
 		return nil

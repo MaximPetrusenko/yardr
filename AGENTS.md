@@ -93,10 +93,10 @@ it lists every exported name with its comment, faster than grepping.
   disk is under the gate's floor (`FloorGB`, held to `floorgib` by a test).
 - `edgelink`: the yard's side of the edge (`yardr edge connect`): fetching
   the edge's key and enrolling the yard by a code, each call signed with the
-  yard's key (the member and preview reports among them), and the link
-  `yardr server` keeps open to it (dialled, challenged, every frame checked,
-  served with the listener's mux); the edge itself is the `yardr-hosted`
-  router, not here.
+  yard's key (the member and preview reports and the read of where members
+  stand among them), and the link `yardr server` keeps open to it (dialled,
+  challenged, every frame checked, served with the listener's mux); the
+  edge itself is the `yardr-hosted` router, not here.
 - `eta`: arrival-time estimates and the arrivals board rows.
 - `hooks`: receives webhooks (GitHub, Linear, …), routes envelopes into
   yard events; declared-source notifiers live here too.

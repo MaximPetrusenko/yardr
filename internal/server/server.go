@@ -157,6 +157,9 @@ func (r *runner) serve(ctx context.Context) (string, bool, error) {
 	// Where a device reaches this yard at, for a device pair card that
 	// named no --url: this yard's listener, or its edge (pairaddress.go).
 	st.SetPairAddress(pairAddressFor(c, st))
+	// Where the teammates stand at the edge, asked for Teammates at most
+	// once a minute (memberstates.go).
+	st.SetMemberStates(memberStatesFor(c, st, log))
 	// Make the yard's channel key before a run-ask approval opens a pairing,
 	// so its QR can be sealed on a first device too (pairaddress.go).
 	st.SetPairChannelKey(pairChannelKeyFor(c))

@@ -2,16 +2,23 @@ package store
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Teammates lists one row per address of the standing mapping, joined to
 // its user and devices: the name, role, email, invited-by and when, and
 // each device's name and last use. A mapped name with no user record is
-// omitted, not a row; an empty mapping lists none.
+// omitted, not a row; an empty mapping lists none. Each row says where
+// it stands: paired with a device whatever the edge says, else invited or
+// accepted as the edge's word has it, with when it last mailed them, else
+// unknown, which is all an edge says that gives no word or an address the
+// yard does not map; and the call answers whatever the edge does.
 func TestTeammates(t *testing.T) {
 	// Sequential: the package's fake clock.
 	pinClockFixed(t, askNow)
@@ -26,7 +33,10 @@ func TestTeammates(t *testing.T) {
 	if _, err := y.ResolveDevice(y.ctx, phone.Token, "203.0.113.9"); err != nil {
 		t.Fatal(err)
 	}
-	if err := y.SetSetting(y.ctx, WebJWTUsersSetting, "eve@example.net=eve, ghost@example.net=ghost, mckean@example.net=mckean", "mckean"); err != nil {
+	if err := y.WriteInvite(y.ctx, "sam", "sam@example.net", RoleMember, false, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.SetSetting(y.ctx, WebJWTUsersSetting, "eve@example.net=eve, ghost@example.net=ghost, mckean@example.net=mckean, sam@example.net=sam", "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	var logged bytes.Buffer
@@ -35,8 +45,8 @@ func TestTeammates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 2 || got[0].Name != "eve" || got[1].Name != "mckean" {
-		t.Fatalf("teammates = %+v, want eve's and mckean's rows in address order, and no row for ghost", got)
+	if len(got) != 3 || got[0].Name != "eve" || got[1].Name != "mckean" || got[2].Name != "sam" {
+		t.Fatalf("teammates = %+v, want eve's, mckean's and sam's rows in address order, and no row for ghost", got)
 	}
 	eve := got[0]
 	if eve.Role != RoleMember || eve.Email != "eve@example.net" || eve.InvitedBy != "mckean" || !eve.InvitedAt.Equal(y.now) {
@@ -56,6 +66,50 @@ func TestTeammates(t *testing.T) {
 		!strings.Contains(log, "user=ghost") || strings.Contains(log, "ghost@example.net") {
 		t.Errorf("orphan mapping log = %q, want the missing user named without its email", log)
 	}
+	// No word from the edge, as where no server gives one: a device is
+	// still paired and the rest are unknown, with no mail time.
+	stands := func(want ...string) {
+		t.Helper()
+		rows, err := y.Teammates(y.ctx)
+		if err != nil || len(rows) != len(want) {
+			t.Fatalf("teammates = %+v, %v, want %d rows", rows, err, len(want))
+		}
+		for i, row := range rows {
+			if row.State != want[i] {
+				t.Errorf("%s stands %q, want %q", row.Name, row.State, want[i])
+			}
+		}
+	}
+	stands(TeammatePaired, TeammateUnknown, TeammateUnknown)
+	// The edge's word: eve has a device, so she is paired though the edge
+	// says accepted, and its mail time stands; sam is invited as it says; it
+	// says nothing of the operator, and its row for an address nobody maps
+	// is no row of the list.
+	mailed := y.now.Add(-time.Hour)
+	var asked int
+	y.SetMemberStates(func(context.Context) (map[string]Teammate, error) {
+		asked++
+		return map[string]Teammate{
+			"eve@example.net":    {State: TeammateAccepted, Mailed: &mailed},
+			"sam@example.net":    {State: TeammateInvited, Mailed: &mailed},
+			"nobody@example.net": {State: TeammateAccepted},
+		}, nil
+	})
+	stands(TeammatePaired, TeammateUnknown, TeammateInvited)
+	rows, _ := y.Teammates(y.ctx)
+	if asked != 2 || rows[0].Mailed == nil || !rows[0].Mailed.Equal(mailed) || rows[1].Mailed != nil || rows[2].Mailed == nil || !rows[2].Mailed.Equal(mailed) {
+		t.Errorf("the edge was asked %d times and the rows say mailed %v, %v, %v, want 2 and the mail's time on eve's and sam's alone", asked, rows[0].Mailed, rows[1].Mailed, rows[2].Mailed)
+	}
+	// What the edge says accepted is accepted, and an edge that cannot be
+	// asked leaves the call answering with the devices' word alone.
+	y.SetMemberStates(func(context.Context) (map[string]Teammate, error) {
+		return map[string]Teammate{"sam@example.net": {State: TeammateAccepted}}, nil
+	})
+	stands(TeammatePaired, TeammateUnknown, TeammateAccepted)
+	y.SetMemberStates(func(context.Context) (map[string]Teammate, error) {
+		return nil, errors.New("the edge is down")
+	})
+	stands(TeammatePaired, TeammateUnknown, TeammateUnknown)
 	y2 := teammateYard(t)
 	if got, err := y2.Teammates(y2.ctx); err != nil || len(got) != 0 {
 		t.Fatalf("teammates with no mapping = %+v, %v, want none", got, err)

@@ -181,6 +181,8 @@ type Store struct {
 	// carries (SetPairChannelKey, runask_devicepair.go); nil where no
 	// server owns the store.
 	pairChannelKey PairChannelKey
+	// memberStates asks the edge for the teammates' states (SetMemberStates).
+	memberStates MemberStates
 	// pairCallSender carries the joiner's word on a card pairing's check
 	// to the yard it called (SetPairCallSender, pairing_card.go); nil
 	// where no server owns the store, and a verified answer on such a

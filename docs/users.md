@@ -190,7 +190,9 @@ teammate signs in as themselves; a device of theirs is paired by a QR
 the yard's operator opens on the yard's own screen, as the web
 pairing page now tells them (see [Devices](#devices)). The yard
 side here reports through the edge's signed member door at `/member/add`
-and `/member/remove`; the connected edge must support those reports.
+and `/member/remove`, and reads where its teammates stand at
+`/member/state`; the connected edge must support the reports, and an
+edge from before the read leaves every teammate `unknown`.
 
 A plain user already under the name goes first (`yardr user rm <name>`,
 on the general card); where the yard has no edge, a person comes in by `yardr
@@ -215,6 +217,23 @@ the yard's zone, and is left out where the edge gives none.
 | `active`: the person accepted already | `the edge sent no mail: eve@example.net already accepted this invite and nothing waits for them to accept. They can pair a device.` |
 | `none`: no mail, and no reason given | `the edge sent no mail and does not say why; ask the service operator.` |
 | nothing, or a word the yard does not know | `the edge did not say whether it sent mail.` |
+
+**Where a teammate stands.** [`Teammates`](api.md#teammates) says for each
+mapped address which of four words fits its person, and the yard alone
+decides it, so no client works it out for itself: `paired` where a device
+of theirs stands, `invited` or `accepted` where the edge says so, and
+`unknown` where it gives no word. The edge is the only place that records
+an accept (its `active` reads `accepted`), so the yard asks it, signed as
+its reports are, at most once a minute whoever reads, and keeps the answer
+for the minute, a failure too: a person who has accepted shows within a
+minute of the next read. The row also says when the edge last mailed the
+address. An `invited` row with no mail time means the edge sent none, as
+when the address held an account already, so the person may have found the
+invite waiting there. An edge that is down, from before the read, or that
+holds no row for the address leaves the row `unknown`, and the call
+answers all the same; the server's log says why, once for each ask and with
+no address in it. A yard connected to no edge reads `unknown` for every
+address with no device. A device shows a row `paired` whatever the edge says.
 
 **A user with a login of their own.** A person who builds on their own seat
 of a Claude plan (a Team or Enterprise seat, say) needs more than a

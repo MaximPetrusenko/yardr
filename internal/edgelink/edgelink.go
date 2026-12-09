@@ -58,6 +58,13 @@
 //	                      503 (or no answer) leaves it owed. The router
 //	                      sets who reports from the signing key, so no
 //	                      body field names the reporter.
+//	POST /member/state  {}: the yard reads where its members stand. 200
+//	                      answers {"members": [{"email", "state",
+//	                      "mailed"}]}, this yard's rows alone, each
+//	                      invited, active or removed, with when its last
+//	                      mail was asked for as RFC 3339, blank where none
+//	                      was (MemberStates). An edge from before the read
+//	                      answers nothing the pinned key signed.
 //	POST /preview/report {"app", "port", "kind", "state"}: the yard
 //	                      reports one of its previews. An app has no kind
 //	                      and the port it binds; a watch has kind "watch"
@@ -114,6 +121,7 @@ const (
 	MintGooglePath    = "/mint/google"
 	MemberAddPath     = "/member/add"
 	MemberRemovePath  = "/member/remove"
+	MemberStatePath   = "/member/state"
 	PreviewReportPath = "/preview/report"
 )
 
@@ -132,6 +140,9 @@ const (
 	// maxAnswer bounds what is read of an answer: a key, a code or a handle
 	// is a few dozen bytes.
 	maxAnswer = 4 << 10
+	// maxMemberStates bounds a read of member states, which holds a row for
+	// each member of the yard.
+	maxMemberStates = 1 << 20
 	// maxText bounds each word of the edge's that is shown to a person.
 	maxText = 64
 	// maxHost bounds a preview's host: the longest host name there is, and a
@@ -270,6 +281,10 @@ func (c *Client) call(ctx context.Context, edgeKey string, yard ed25519.PrivateK
 		now = c.Now
 	}
 	at, signedAgain := now(), false
+	limit := maxAnswer
+	if path == MemberStatePath {
+		limit = maxMemberStates
+	}
 	for {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.URL+path, bytes.NewReader(body))
 		if err != nil {
@@ -284,14 +299,14 @@ func (c *Client) call(ctx context.Context, edgeKey string, yard ed25519.PrivateK
 		if err != nil {
 			return 0, nil, c.transport(err)
 		}
-		answer, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer+1))
+		answer, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 		// Closed here and not deferred, since the loop may make a second call.
 		resp.Body.Close()
 		if err != nil {
 			return 0, nil, err
 		}
-		if len(answer) > maxAnswer {
-			return 0, nil, fmt.Errorf("the answer of %s is larger than %d bytes", c.URL, maxAnswer)
+		if len(answer) > limit {
+			return 0, nil, fmt.Errorf("the answer of %s is larger than %d bytes", c.URL, limit)
 		}
 		if store.VerifyResponse(edgeKey, resp.StatusCode, reqSig, resp.Header.Get(yardkey.HeaderSig), answer) == nil {
 			return resp.StatusCode, answer, nil
@@ -643,6 +658,58 @@ func (c *Client) MemberRemove(ctx context.Context, edgeKey string, yard ed25519.
 	var a memberAnswer
 	_ = json.Unmarshal(answer, &a)
 	return &Refused{Status: status, Reason: words(a.reason())}
+}
+
+// memberStateRows is the 200 of a read of member states: a row for each of the
+// yard's memberships, in any state the edge holds it.
+type memberStateRows struct {
+	Members []struct {
+		Email  string `json:"email"`
+		State  string `json:"state"`
+		Mailed string `json:"mailed"`
+	} `json:"members"`
+}
+
+// MemberStates asks the edge where each of this yard's members stands, signed
+// as MemberAdd is, and answers it in the yard's own words by address, lower
+// case: TeammateInvited for the edge's invited, TeammateAccepted for its
+// active, and when it last mailed the address, nil where it has not. A removed
+// row, and a word the yard has no state for, are left out, so the yard reads
+// the address as one the edge says nothing of. Any answer but a 200 is an
+// error: an edge from before the read answers nothing its pinned key signed
+// (ErrUnsigned), and any other signed answer is a *Refused, as MemberAdd's is.
+func (c *Client) MemberStates(ctx context.Context, edgeKey string, yard ed25519.PrivateKey) (map[string]store.Teammate, error) {
+	status, answer, err := c.call(ctx, edgeKey, yard, MemberStatePath, []byte("{}"))
+	if err != nil {
+		return nil, err
+	}
+	if status != http.StatusOK {
+		// A refusal is read to the size every other answer is held to.
+		var a memberAnswer
+		_ = json.Unmarshal(answer[:min(len(answer), maxAnswer)], &a)
+		return nil, &Refused{Status: status, Reason: words(a.reason())}
+	}
+	var a memberStateRows
+	if err := json.Unmarshal(answer, &a); err != nil {
+		return nil, fmt.Errorf("the edge's answer to the read of member states is no JSON object (%d)", status)
+	}
+	rows := make(map[string]store.Teammate, len(a.Members))
+	for _, m := range a.Members {
+		row := store.Teammate{}
+		switch m.State {
+		case "invited":
+			row.State = store.TeammateInvited
+		case "active":
+			row.State = store.TeammateAccepted
+		default:
+			continue
+		}
+		if at, err := time.Parse(time.RFC3339, m.Mailed); err == nil && !at.IsZero() {
+			row.Mailed = &at
+		}
+		rows[strings.ToLower(m.Email)] = row
+	}
+	return rows, nil
 }
 
 // PreviewForgotten is the state a yard reports for a preview its registry no

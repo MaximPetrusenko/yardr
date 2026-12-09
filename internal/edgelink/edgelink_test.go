@@ -784,6 +784,99 @@ func TestMemberRefusals(t *testing.T) {
 	}
 }
 
+// A read of member states is signed as a report is, to the edge's key, and
+// answers the edge's rows in the yard's own words, by address in lower case:
+// invited, and accepted for the edge's active, each with when the edge last
+// mailed the address, none where it says blank. A removed row and a word the
+// yard has no state for are left out, so the yard says nothing of them. A
+// yard's rows are read whole past the 4 KiB every other answer is held to. An
+// edge from before the read, a refusal, an answer signed by another key and a
+// 200 that is no list are each an error and no rows.
+func TestMemberStatesAskSignedAndReadsTheRows(t *testing.T) {
+	t.Parallel()
+	edge, srv := edgeAt(t)
+	c := &Client{URL: srv.URL, HTTP: srv.Client()}
+	yard := newKey(t)
+	read := func(c *Client, edgeKey string) (map[string]store.Teammate, error) {
+		t.Helper()
+		return c.MemberStates(context.Background(), edgeKey, yard)
+	}
+	// An edge from before the read answers the path as any it has no route
+	// for, with no signature the pinned key made.
+	if rows, err := read(c, edge.PublicKey()); !errors.Is(err, ErrUnsigned) || rows != nil {
+		t.Fatalf("MemberStates, an edge from before the read = %v, %v, want ErrUnsigned and no rows", rows, err)
+	}
+	at := time.Date(2026, 12, 9, 10, 12, 0, 0, time.FixedZone("edge", 13*3600+45*60))
+	edge.Behave(func(b *standin.EdgeBehaviour) {
+		b.MemberStates = []standin.EdgeMemberState{
+			{Email: "Eve@Example.net", State: "invited", Mailed: at},
+			{Email: "hal@example.net", State: "invited"},
+			{Email: "sam@example.net", State: "active", Mailed: at},
+			{Email: "gone@example.net", State: "removed", Mailed: at},
+			{Email: "odd@example.net", State: "parked"},
+		}
+	})
+	rows, err := read(c, edge.PublicKey())
+	if err != nil || len(rows) != 3 {
+		t.Fatalf("MemberStates = %v, %v, want the rows of eve, hal and sam alone", rows, err)
+	}
+	for _, tc := range []struct {
+		email, state string
+		mailed       bool
+	}{
+		{"eve@example.net", store.TeammateInvited, true},
+		{"hal@example.net", store.TeammateInvited, false},
+		{"sam@example.net", store.TeammateAccepted, true},
+	} {
+		got := rows[tc.email]
+		if got.State != tc.state || (got.Mailed != nil) != tc.mailed || tc.mailed && !got.Mailed.Equal(at) {
+			t.Errorf("%s reads %q mailed %v, want %q, mailed at %v: %v", tc.email, got.State, got.Mailed, tc.state, tc.mailed, at)
+		}
+	}
+	if n := edge.State().MemberStateReads; n != 2 {
+		t.Errorf("the edge took %d reads, want the two made", n)
+	}
+
+	// A big yard's rows come whole, though a report's answer is held to 4 KiB.
+	var many []standin.EdgeMemberState
+	for i := range 300 {
+		many = append(many, standin.EdgeMemberState{Email: fmt.Sprintf("member%03d@example.net", i), State: "active", Mailed: at})
+	}
+	edge.Behave(func(b *standin.EdgeBehaviour) { b.MemberStates = many })
+	if rows, err := read(c, edge.PublicKey()); err != nil || len(rows) != len(many) {
+		t.Fatalf("MemberStates of %d members = %d rows, %v, want them all", len(many), len(rows), err)
+	}
+	long := strings.Repeat("x", 5<<10)
+	edge.Behave(func(b *standin.EdgeBehaviour) { b.MemberRefuse, b.MemberReason = http.StatusServiceUnavailable, long })
+	add := MemberAdd{YardHandle: "mckean", YardName: "edgeyard", Email: "eve@example.net", YardUser: "eve", InvitedBy: "mckean", YardKey: store.Public(yard)}
+	if _, err := c.MemberAdd(context.Background(), edge.PublicKey(), yard, add); err == nil || !strings.Contains(err.Error(), "larger than 4096 bytes") {
+		t.Errorf("MemberAdd, answered with 5 KiB = %v, want the answer held to 4096 bytes", err)
+	}
+	var refused *Refused
+	if rows, err := read(c, edge.PublicKey()); !errors.As(err, &refused) || refused.Status != http.StatusServiceUnavailable || rows != nil {
+		t.Errorf("MemberStates, refused = %v, %v, want a *Refused 503 and no rows", rows, err)
+	} else if len(refused.Reason) > maxAnswer {
+		t.Errorf("MemberStates, refused with 5 KiB of reason = %d bytes of it, want no more than the %d every answer is held to", len(refused.Reason), maxAnswer)
+	}
+	other := newKey(t)
+	edge.Behave(func(b *standin.EdgeBehaviour) { b.MemberRefuse, b.Signer = 0, other })
+	if rows, err := read(c, edge.PublicKey()); !errors.Is(err, ErrUnsigned) || rows != nil {
+		t.Errorf("MemberStates, answered by another key = %v, %v, want ErrUnsigned", rows, err)
+	}
+
+	// A 200 the edge signs that is no list of rows.
+	edgeKey := newKey(t)
+	odd := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := []byte(`["eve@example.net"]`)
+		w.Header().Set(yardkey.HeaderSig, store.SignResponse(edgeKey, http.StatusOK, r.Header.Get(yardkey.HeaderSig), body))
+		w.Write(body)
+	}))
+	t.Cleanup(odd.Close)
+	if rows, err := read(&Client{URL: odd.URL, HTTP: odd.Client()}, store.Public(edgeKey)); err == nil || !strings.Contains(err.Error(), "no JSON object") || rows != nil {
+		t.Errorf("MemberStates, answered with a list = %v, %v, want an error that says so and no rows", rows, err)
+	}
+}
+
 // A preview report names the app, its port and its state, signed with the
 // yard's key to the edge's, and a watch adds its kind and binds no port. The
 // edge answers the id it issued and the host the preview is opened at, the

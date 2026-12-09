@@ -186,10 +186,10 @@ var listenerOnly = map[string]bool{
 //
 // Teammates reads the yard's teammates: one row per address of the
 // standing web_jwt_users mapping, each with its yard user name, role,
-// email, who invited them and when, and their devices with last use. A
-// row with devices is paired; a row without is waiting. Whether anyone
-// signed in over the edge's web door is not told: nothing at the yard
-// records it. It is the operator's to read: on the socket it is a read,
+// email, who invited them and when, their devices with last use, and where
+// they stand: paired with a device, else invited or accepted as the edge
+// says (asked at most once a minute), else unknown. It is the operator's
+// to read: on the socket it is a read,
 // served as every read of the store is to a caller on the yard's
 // machine, and on the listener it is there for a device of the operator
 // and for no other caller, since the mapping is theirs. It changes

@@ -171,6 +171,10 @@ func memberFailure(err error) (words string, owed, later bool) {
 	return "", true, false
 }
 
+// errNoEdge is what a member call answers for a yard connected to no edge,
+// which is no failure of a read that only asks where the teammates stand.
+var errNoEdge = errors.New("this yard is connected to no edge")
+
 // memberDoor is the carrier's way to the edge: the client at the edge
 // this yard pinned, and the yard's key it signs with.
 func (c *carrier) memberDoor(ctx context.Context) (*edgelink.Client, store.Edge, ed25519.PrivateKey, error) {
@@ -183,7 +187,7 @@ func (c *carrier) memberDoor(ctx context.Context) (*edgelink.Client, store.Edge,
 		return nil, store.Edge{}, nil, err
 	}
 	if !connected {
-		return nil, store.Edge{}, nil, fmt.Errorf("this yard is connected to no edge (the %s setting names none)", store.EdgeSetting)
+		return nil, store.Edge{}, nil, fmt.Errorf("%w (the %s setting names none)", errNoEdge, store.EdgeSetting)
 	}
 	yard, err := store.Load(config.At(c.home).PeerKey())
 	if err != nil {
@@ -217,4 +221,14 @@ func (c *carrier) reportMemberRemove(ctx context.Context, email string) error {
 	return client.MemberRemove(ctx, edge.Key, yard, edgelink.MemberRemove{
 		YardHandle: edge.Handle, YardName: edge.Name, Email: email, YardKey: store.Public(yard),
 	})
+}
+
+// readMemberStates asks the edge where each of this yard's members stands,
+// as the store's SetMemberStates has it (memberstates.go).
+func (c *carrier) readMemberStates(ctx context.Context) (map[string]store.Teammate, error) {
+	client, edge, yard, err := c.memberDoor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.MemberStates(ctx, edge.Key, yard)
 }

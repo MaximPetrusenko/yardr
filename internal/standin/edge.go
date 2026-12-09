@@ -20,7 +20,8 @@ import (
 // yard's enrolment at POST /edge/enrol (answering a code, and the account's
 // handle with the yard's name once a person has approved the yard),
 // drops a yard's row at POST /edge/disconnect, mints a Google access
-// token at POST /mint/google, takes a yard's preview reports at POST
+// token at POST /mint/google, answers a yard's read of its members' states
+// at POST /member/state, takes a yard's preview reports at POST
 // /preview/report (answering the id it issued the preview and its host),
 // and serves the link at GET /edge/link (edgelink.go). A request is
 // checked as a peer's is, signed by the yard whose key it names, to this
@@ -87,11 +88,11 @@ type EdgeBehaviour struct {
 	MintRefuse   int
 	MintReason   string
 	MintUnsigned bool
-	// MemberRefuse, when not zero, is the status every member report is
-	// refused with, in MemberReason's words; MemberAddRefuse and
-	// MemberRemoveRefuse refuse one report alone where they are not
-	// zero. A refusal a test leaves zero is answered 200 (and a removal
-	// of an address no add named, 404).
+	// MemberRefuse, when not zero, is the status every member report, and
+	// a read of member states, is refused with, in MemberReason's words;
+	// MemberAddRefuse and MemberRemoveRefuse refuse one report alone where
+	// they are not zero. A refusal a test leaves zero is answered 200 (and
+	// a removal of an address no add named, 404).
 	MemberRefuse, MemberAddRefuse, MemberRemoveRefuse int
 	MemberReason                                      string
 	// MemberMail, when not empty, is the mail a member add that lands is
@@ -101,6 +102,11 @@ type EdgeBehaviour struct {
 	// that says nothing of mail, as the answer was before the field.
 	MemberMail   string
 	MemberMailed time.Time
+	// MemberStates are the rows a read of member states is answered with,
+	// as the edge words them. Nil is an edge from before the read, which
+	// answers the path as it answers any it has no route for: unsigned,
+	// and not found. A current edge that holds no member is empty, not nil.
+	MemberStates []EdgeMemberState
 	// PreviewRefuse, when not zero, is the status every preview report is
 	// refused with, in PreviewReason's words; a report is then recorded
 	// and issued no id. PreviewBase is what the hosts it answers are under,
@@ -142,6 +148,14 @@ type EdgeMemberRemove struct {
 	Key, YardHandle, YardName, Email, YardKey, Time, Sig string
 }
 
+// EdgeMemberState is one row of the edge's answer to a read of member states:
+// the address, where the edge holds it (invited, active or removed) and when
+// it last asked for a mail to it, left blank when zero.
+type EdgeMemberState struct {
+	Email, State string
+	Mailed       time.Time
+}
+
 // EdgePreviewReport is one preview report as the edge took it.
 type EdgePreviewReport struct {
 	// Key is the yard's, from the signature's header; App, Port, Kind and
@@ -162,6 +176,8 @@ type EdgeState struct {
 	// MemberAdds and MemberRemoves are the member reports, in order.
 	MemberAdds    []EdgeMemberAdd
 	MemberRemoves []EdgeMemberRemove
+	// MemberStateReads counts the reads of member states the edge took.
+	MemberStateReads int
 	// PreviewReports are the preview reports, in order.
 	PreviewReports []EdgePreviewReport
 }
@@ -229,6 +245,8 @@ func (e *Edge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		e.memberAdd(w, r)
 	case "POST /member/remove":
 		e.memberRemove(w, r)
+	case "POST /member/state":
+		e.memberState(w, r)
 	case "POST /preview/report":
 		e.previewReport(w, r)
 	case "GET /edge/link":
@@ -407,6 +425,37 @@ func (e *Edge) memberRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e.answer(w, r, http.StatusOK, map[string]string{"status": "removed"})
+}
+
+// memberState answers a yard's read of its members' states as the router does
+// (design yardr-efar, 3.5): the rows a test gave, signed, each with its mail's
+// time in RFC 3339 and blank where there is none. An edge from before the read
+// answers nothing it signed.
+func (e *Edge) memberState(w http.ResponseWriter, r *http.Request) {
+	if _, ok := e.signed(w, r); !ok {
+		return
+	}
+	e.mu.Lock()
+	e.state.MemberStateReads++
+	b := e.b
+	e.mu.Unlock()
+	if b.MemberStates == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if b.MemberRefuse != 0 {
+		e.answer(w, r, b.MemberRefuse, map[string]string{"refused": b.MemberReason})
+		return
+	}
+	rows := make([]map[string]string, 0, len(b.MemberStates))
+	for _, m := range b.MemberStates {
+		mailed := ""
+		if !m.Mailed.IsZero() {
+			mailed = m.Mailed.Format(time.RFC3339)
+		}
+		rows = append(rows, map[string]string{"email": m.Email, "state": m.State, "mailed": mailed})
+	}
+	e.answer(w, r, http.StatusOK, map[string]any{"members": rows})
 }
 
 // PreviewBaseDefault is what the hosts the stand-in answers a preview report

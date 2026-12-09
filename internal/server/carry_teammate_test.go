@@ -19,8 +19,8 @@ import (
 
 // memberEdge is a stand-in edge that records, for each member report,
 // whether the yard user and the mapping stood at the moment it heard
-// the report, and that a test can take down (no answer at all) and
-// bring back at the same address.
+// the report, and that a test can take down (no answer at all, to a
+// report or a read of states) and bring back at the same address.
 type memberEdge struct {
 	edge *standin.Edge
 	st   *store.Store
@@ -31,7 +31,7 @@ type memberEdge struct {
 }
 
 func (m *memberEdge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path == edgelink.MemberAddPath || r.URL.Path == edgelink.MemberRemovePath {
+	if r.URL.Path == edgelink.MemberAddPath || r.URL.Path == edgelink.MemberRemovePath || r.URL.Path == edgelink.MemberStatePath {
 		m.mu.Lock()
 		down := m.down
 		m.mu.Unlock()
@@ -45,6 +45,8 @@ func (m *memberEdge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
+	}
+	if r.URL.Path == edgelink.MemberAddPath || r.URL.Path == edgelink.MemberRemovePath {
 		_, userErr := m.st.GetUser(context.Background(), "eve")
 		all, _ := m.st.Settings(context.Background())
 		m.mu.Lock()
