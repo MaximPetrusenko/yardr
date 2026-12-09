@@ -212,6 +212,9 @@ func fileExt(data []byte) string {
 	case "application/json":
 		return ".json"
 	case "application/zip":
+		if e := source.ContainerExt(data); e != "" {
+			return e
+		}
 		return ".zip"
 	}
 	return ".bin"
