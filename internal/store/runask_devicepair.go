@@ -113,11 +113,11 @@ func checkDevicePair(ctx context.Context, w *wtx, argv []string, actor string) e
 }
 
 // PairAddress answers where a device reaches this yard at for a pairing
-// the command named no --url for: the listener's own address, or the
-// edge's where the yard listens nowhere and its link is up, as the
-// terminal command gives it. It is said by the process that owns the
-// store (SetPairAddress), which alone knows the yard's listener and
-// link; a store no server owns has none, and a card then names no
+// the command named no --url for: the edge's where the yard is hosted and
+// its link is up, else the listener's own address, or the edge's where the
+// yard listens nowhere and its link is up. It is said by the process that
+// owns the store (SetPairAddress), which alone knows the yard's listener
+// and link; a store no server owns has none, and a card then names no
 // address but the command's.
 type PairAddress func() (string, error)
 

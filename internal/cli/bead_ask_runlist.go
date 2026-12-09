@@ -208,6 +208,7 @@ const askRunList = `  peer add <name> <invite>
       for ten minutes and for one device, is answered once to the
       approver alone and kept nowhere, and the card names the user, the
       device, the address the device reaches the yard at (--url, or the
+      edge's where the yard is hosted and its link is up, or the
       listener's, or the edge's where the yard listens nowhere) and every
       device the user then has; asked of the user whose it is or of the
       operator, and either approves it (strong, trust); user device add

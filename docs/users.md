@@ -1764,13 +1764,15 @@ This is your own device: sealed, it may give the yard any secret a setup asks fo
   open pairing with it. The command does not wait for the device: `yardr
   user device list` has it once the code was used.
 - **`--url`** is the address the device reaches this yard at, given to the
-  device with the code. Without it, it is the listener's own address, which
-  is right on one machine or one network, or the edge's when the yard's link
-  is up and it listens nowhere; a listener on every address (`:8790`) needs
-  it. A yard with neither opens no pairing. Where the address is the edge's,
-  the device is also given this yard's handle and name at the edge, printed
-  as a `yard` line beside the address, so it knows which of the account's
-  yards it pairs with.
+  device with the code. Without it, a hosted yard whose link to the edge is
+  up gives the edge's address, whatever its listener is: a hosted yard's
+  listener may be on loopback, where a device on another machine would call
+  itself. Otherwise, a listener with an address to give supplies it; where
+  it has none, the edge's address is used if the link is up. With neither
+  address, the pairing needs `--url`. Where the address is the edge's, the
+  device is also given this yard's handle and name at the edge, printed as a
+  `yard` line beside the address, so it knows which of the account's yards
+  it pairs with.
 - **The device is added when the code is used**, as by the operator who
   opened the pairing, and is then a device as `device add` makes one: the
   store keeps the token's SHA-256, `device list` and `device rm` know it.
