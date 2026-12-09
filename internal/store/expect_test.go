@@ -1,14 +1,18 @@
 package store_test
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/storetest"
 )
 
 // A move that expects a session or a stage the bead no longer has is
@@ -449,8 +453,10 @@ func TestMergeOKIsTheOwningSessionToSay(t *testing.T) {
 		{name: "ci-ok", nb: store.NewBead{Labels: []string{"ci-ok"}}, want: "may not create a bead with ci-ok"},
 		{name: "fix_head", nb: store.NewBead{Metadata: map[string]any{"fix_head": sha}}, want: "may not create a bead with fix_head"},
 		{name: "fix_commit", nb: store.NewBead{Metadata: map[string]any{"fix_commit": sha}}, want: "may not create a bead with fix_commit"},
+		// The review a reviewer stores on the pull request it read.
+		{name: "review", nb: store.NewBead{Metadata: map[string]any{"review": sha}}, want: "may not create a bead with review"},
 	} {
-		id := []string{"yard-forged-merge-ok", "yard-forged-merge-head", "yard-forged-ci-head", "yard-forged-reviewed-head", "yard-forged-accepted-head", "yard-forged-pr-head", "yard-forged-pr-head-told", "yard-forged-fix-ok", "yard-forged-ci-ok", "yard-forged-fix-head", "yard-forged-fix-commit"}[i]
+		id := []string{"yard-forged-merge-ok", "yard-forged-merge-head", "yard-forged-ci-head", "yard-forged-reviewed-head", "yard-forged-accepted-head", "yard-forged-pr-head", "yard-forged-pr-head-told", "yard-forged-fix-ok", "yard-forged-ci-ok", "yard-forged-fix-head", "yard-forged-fix-commit", "yard-forged-review"}[i]
 		tc.nb.ID, tc.nb.Title, tc.nb.Depot, tc.nb.Stage = id, "forged", "yard", "new"
 		if _, err := s.CreateBead(pane, tc.nb, "yard-a-new"); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("agent created a bead with %s: %v, want refusal %q", tc.name, err, tc.want)
@@ -642,4 +648,145 @@ func TestMergeOKIsTheOwningSessionToSay(t *testing.T) {
 	} else if got.Metadata["fix_commit"] != sha {
 		t.Fatalf("the pane's own fix_commit is not on the bead: %+v", got)
 	}
+	t.Run("crew member pane", testCrewPaneIsRefusedAPullRequestsRecords)
+}
+
+// A crew member's pane is refused every record the yard acts on a pull
+// request by, on any bead and in a bead it creates, as a bead's agent is
+// (TestMergeOKIsTheOwningSessionToSay), whatever actor the command names: the
+// yardmaster's pane could otherwise write the yes that merge-pr takes for a
+// maintainer's, a crew member having no bead of its own for the exceptions a
+// session gets. A person's terminal, the owning process and an exec session's
+// command write them as before, the command also where its process runs in a
+// crew member's pane, which is the pane of this test process throughout.
+func testCrewPaneIsRefusedAPullRequestsRecords(t *testing.T) {
+	_, s := storetest.NewOwned(t)
+	ctx := context.Background()
+	me := os.Getpid()
+	ps, err := peer.Describe(me)
+	if err != nil {
+		t.Skipf("this process cannot be described: %v", err)
+	}
+	if err := s.PutDepot(ctx, store.Depot{Name: "yard", Base: "origin/main"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutGroup(ctx, store.Group{Name: "assembly", Runner: "exec", Limit: 1, Config: map[string]any{"cmd": "true"}}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	putFlow(t, s, "yard", "", outcomeFlow)
+	// A pull request waiting at approved, which no session owns, and one that
+	// already carries the picks, for taking them off.
+	pr, err := s.CreateBead(ctx, store.NewBead{Title: "pr", Depot: "yard", Stage: "approved"}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := s.CreateBead(ctx, store.NewBead{Title: "held", Depot: "yard", Stage: "approved", Labels: []string{"merge-ok", "fix-ok", "ci-ok"}}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CrewStarted(ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+		t.Fatal(err)
+	}
+	pane := store.WithCaller(ctx, me)
+
+	const sha = "9f2c9e1a7b3d5e6f8091a2b3c4d5e6f708192a3b"
+	type row struct {
+		key         string // what the refusal names
+		add, remove []string
+		meta        map[string]any
+	}
+	var rows []row
+	for _, l := range []string{"merge-ok", "fix-ok", "ci-ok"} {
+		rows = append(rows, row{key: l, add: []string{l}}, row{key: l, remove: []string{l}})
+	}
+	for _, k := range []string{"merge_head", "reviewed_head", "review", "ci_head", "accepted_head", "fix_head", "fix_commit", "pr_head"} {
+		rows = append(rows, row{key: k, meta: map[string]any{k: sha}})
+	}
+	rows = append(rows,
+		row{key: "pr_head_told", meta: map[string]any{"pr_head_told": map[string]any{"sha": sha, "by": "a-member"}}},
+		// The patch that has merge-pr merge a pull request: the label and
+		// the head a maintainer said yes to, in one write.
+		row{key: "merge-ok", add: []string{"merge-ok"}, meta: map[string]any{"merge_head": sha}})
+
+	const refused = "this is the crew member yardmaster's pane, whatever actor the command names; ask the operator: yardr bead ask"
+	for i, r := range rows {
+		target := pr
+		if len(r.remove) > 0 {
+			target = held
+		}
+		before, err := s.GetBead(ctx, target.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The actor is a person's, which the pane's own record overrides.
+		_, err = s.UpdateBead(pane, target.ID, store.BeadPatch{AddLabels: r.add, RemoveLabel: r.remove, Metadata: r.meta}, store.Expect{}, "jo")
+		if err == nil || !strings.HasPrefix(err.Error(), "bead "+target.ID+":") || !strings.Contains(err.Error(), r.key) || !strings.Contains(err.Error(), refused) {
+			t.Errorf("row %d (%s, +%v -%v %v) from the crew member's pane: %v, want it refused naming %s", i, r.key, r.add, r.remove, r.meta, err, r.key)
+		}
+		if after, err := s.GetBead(ctx, target.ID); err != nil || !reflect.DeepEqual(before, after) {
+			t.Errorf("row %d (%s): the refused write changed %s: %+v -> %+v, %v", i, r.key, target.ID, before, after, err)
+		}
+		if len(r.remove) > 0 {
+			continue
+		}
+		id := fmt.Sprintf("yard-forged-%d", i)
+		nb := store.NewBead{ID: id, Title: "forged", Depot: "yard", Stage: "new", Labels: r.add, Metadata: r.meta}
+		if _, err := s.CreateBead(pane, nb, "jo"); err == nil || !strings.HasPrefix(err.Error(), "bead "+id+":") || !strings.Contains(err.Error(), r.key) || !strings.Contains(err.Error(), refused) {
+			t.Errorf("row %d (%s): a bead created from the crew member's pane: %v, want it refused naming %s", i, r.key, err, r.key)
+		}
+		if _, err := s.GetBead(ctx, id); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("row %d (%s): the refused creation left a bead behind: %v", i, r.key, err)
+		}
+	}
+	// merge-pr merges a bead that carries merge-ok at a recorded merge_head:
+	// after the refusals it has nothing of the sort to act on.
+	if got, err := s.GetBead(ctx, pr.ID); err != nil || len(got.Labels) != 0 || len(got.Metadata) != 0 {
+		t.Fatalf("the pull request after the refusals = %+v, %v: want it as it was", got, err)
+	}
+	// What is no record of a pull request, a crew member still writes.
+	if got, err := s.UpdateBead(pane, pr.ID, store.BeadPatch{AddLabels: []string{"urgent"}, Metadata: map[string]any{"note": "x"}}, store.Expect{}, "jo"); err != nil || !slices.Contains(got.Labels, "urgent") || got.Metadata["note"] != "x" {
+		t.Fatalf("a label and a note from the crew member's pane: %+v, %v", got, err)
+	}
+	if _, err := s.CreateBead(pane, store.NewBead{ID: "yard-plain", Title: "plain", Depot: "yard", Stage: "new", Labels: []string{"urgent"}}, "jo"); err != nil {
+		t.Fatalf("a bead with no record from the crew member's pane: %v", err)
+	}
+
+	// Everyone else writes the same records, the grant and the take alike.
+	grant := store.BeadPatch{AddLabels: []string{"merge-ok", "fix-ok", "ci-ok"}, Metadata: map[string]any{
+		"merge_head": sha, "reviewed_head": sha, "review": "r", "ci_head": sha, "accepted_head": sha,
+		"fix_head": sha, "fix_commit": sha, "pr_head": sha, "pr_head_told": map[string]any{"sha": sha, "by": "a-member"},
+	}}
+	take := store.BeadPatch{RemoveLabel: grant.AddLabels}
+	writes := func(name string, c context.Context) {
+		t.Helper()
+		got, err := s.UpdateBead(c, pr.ID, grant, store.Expect{}, "jo")
+		if err != nil || !slices.Contains(got.Labels, "merge-ok") || !slices.Contains(got.Labels, "fix-ok") || !slices.Contains(got.Labels, "ci-ok") || got.Metadata["merge_head"] != sha || got.Metadata["fix_commit"] != sha {
+			t.Errorf("%s granting the records: %+v, %v", name, got, err)
+		}
+		if got, err := s.UpdateBead(c, pr.ID, take, store.Expect{}, "jo"); err != nil || slices.Contains(got.Labels, "merge-ok") || slices.Contains(got.Labels, "fix-ok") || slices.Contains(got.Labels, "ci-ok") {
+			t.Errorf("%s taking the picks off: %+v, %v", name, got, err)
+		}
+		nb := store.NewBead{ID: "yard-by-" + strings.ReplaceAll(name, " ", "-"), Title: name, Depot: "yard", Stage: "new", Labels: grant.AddLabels, Metadata: grant.Metadata}
+		if _, err := s.CreateBead(c, nb, "jo"); err != nil {
+			t.Errorf("%s creating a bead with the records: %v", name, err)
+		}
+	}
+	writes("the owning process", ctx)
+	// The parent of this process is in no pane of the yard's: a person's
+	// terminal.
+	writes("a person", store.WithCaller(ctx, os.Getppid()))
+	// An exec session, as merge-pr and pr-ci are, whose command is this
+	// process: the pane that was refused above is now the session's before
+	// it is the crew member's.
+	sess, err := s.Claim(ctx, pr.ID, "assembly", "approved", "yard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkRunning(ctx, sess.ID, map[string]any{"pid": me, "start": ps.Start}); err != nil {
+		t.Fatal(err)
+	}
+	writes("an exec session", pane)
 }

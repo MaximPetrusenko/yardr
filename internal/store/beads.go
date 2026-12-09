@@ -519,7 +519,7 @@ func (w *wtx) createBead(ctx context.Context, nb NewBead, actor string, reads *b
 		return nil, err
 	}
 	proto := Bead{Type: typ, Depot: depot, Priority: nb.Priority, Labels: nb.Labels, Metadata: nb.Metadata, Originator: originator}
-	if err := errors.Join(w.checkAgentCreate(ctx, f, proto, stage), takeBaseNotSupplied(proto.Metadata)); err != nil {
+	if err := errors.Join(w.checkAgentCreate(ctx, f, proto, stage, nb.ID), takeBaseNotSupplied(proto.Metadata)); err != nil {
 		return nil, err
 	}
 	if filed {
@@ -602,23 +602,14 @@ func (w *wtx) createBead(ctx context.Context, nb NewBead, actor string, reads *b
 // f, that would skip what the flow puts first: a flow pin, which chooses a
 // flow of the agent's own (UpdateBead refuses it too), a merge permission, a
 // fix pick, a CI verdict or review's head, or a stage past the flow's first
-// (checkAgentStage).
-func (w *wtx) checkAgentCreate(ctx context.Context, f *Flow, b Bead, stage string) error {
-	sess, err := beadAgent(w.Tx, ctx)
+// (checkAgentStage); a crew member's pane only to the records (prAgent).
+func (w *wtx) checkAgentCreate(ctx context.Context, f *Flow, b Bead, stage, beadID string) error {
+	key, why := createRecord(b)
+	sess, err := w.prAgent(ctx, beadID, key)
 	if err != nil || sess == nil {
 		return err
 	}
-	for _, no := range agentCreateLabels {
-		if slices.Contains(b.Labels, no.key) {
-			return fmt.Errorf("the session %s of a bead's agent may not create a bead with %s, whatever actor the command names; %s", sess.ID, no.key, no.why)
-		}
-	}
-	for _, no := range agentCreateMeta {
-		if _, ok := b.Metadata[no.key]; ok {
-			return fmt.Errorf("the session %s of a bead's agent may not create a bead with %s, whatever actor the command names; %s", sess.ID, no.key, no.why)
-		}
-	}
-	if key, why := yardHead(b.Metadata); key != "" {
+	if key != "" {
 		return fmt.Errorf("the session %s of a bead's agent may not create a bead with %s, whatever actor the command names; %s", sess.ID, key, why)
 	}
 	if pin := PinnedFlow(&b); pin != "" {

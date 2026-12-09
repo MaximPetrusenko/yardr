@@ -493,7 +493,11 @@ or changes according to the stage. A merge or close closes the matching bead.
 on the exact head. Reviewers grant it for dependency bumps that change only
 `go.mod` or `go.sum`; maintainers grant it for all other pull requests.
 `contrib/assembly/merge-pr` merges from `approved`; other pull requests wait
-for a maintainer to merge them on GitHub.
+for a maintainer to merge them on GitHub. The yard refuses a crew member's
+pane, the yardmaster's included, every pull-request record it acts on
+(`merge-ok`, `fix-ok`, `ci-ok`, `merge_head`, `review` and the other heads), on
+any bead and whatever actor the command names. A person's terminal and an exec
+session's script may still write them.
 
 **Maintainers and read-only review.** `--members maintainers=...` names the
 people who accept or close triage items and approve fixes. `--bind

@@ -6,16 +6,16 @@ import (
 	"slices"
 )
 
-// What a bead's agent may not say on a pull request's bead. The contributors
-// pack's pr flow lets the yard act on a pull request on the strength of a few
-// records on its bead: the label merge-ok and the head commits a maintainer's
-// yes, a reviewer, the yard's CI and a maintainer's acceptance wrote. The
-// agent that reads a pull request's text is exactly the one a pull request
-// would try to talk into writing them, so the checks here refuse a bead's
-// agent (beadAgent) the writes that would make the yard trust a head nobody
-// accepted, read, ran or merged, or post a review nobody wrote. Each runs
-// inside UpdateBead's write, and the creation of a bead is refused them in
-// checkAgentCreate.
+// What a bead's agent or a crew member's pane (prAgent) may not say on a pull
+// request's bead. The contributors pack's pr flow lets the yard act on a pull
+// request on the strength of a few records on its bead: the label merge-ok and
+// the head commits a maintainer's yes, a reviewer, the yard's CI and a
+// maintainer's acceptance wrote. The agent that reads a pull request's text is
+// exactly the one a pull request would try to talk into writing them, and a
+// crew member's pane reads it too, so the checks here refuse both the writes
+// that would make the yard trust a head nobody accepted, read, ran or merged,
+// or post a review nobody wrote. Each runs inside UpdateBead's write, and the
+// creation of a bead is refused them in checkAgentCreate.
 
 // labelMergeOK says the yard may merge the pull request a pr bead tracks
 // (the contributors pack's approved stage, merge-pr); metaMergeHead is the
@@ -25,21 +25,43 @@ const (
 	metaMergeHead = "merge_head"
 )
 
-// checkMergeOK refuses a bead's agent (beadAgent) a patch that records
-// merge_head, on any bead, its own included, and one that grants or takes the
-// merge-ok label on a bead its session does not own. merge_head is the commit
-// a maintainer said yes to, so it is a person's to write; the reviewer's part
-// is the label, for a bot's bump, which merge-pr merges at the head it has.
-// The label is the whole of the permission to merge the pull request, so an
-// agent that could say it on another bead could have the yard merge a pull
-// request nobody cleared. check alone lets a pane write any bead no session
-// owns, which a pull request waiting at approved is.
+// prAgent holds records from a bead's agent (beadAgent) or a crew member's
+// pane. A crew member owns no bead, so its pane reaches no own-bead exception;
+// other caller classes keep beadAgent's existing treatment.
+func (w *wtx) prAgent(ctx context.Context, beadID, key string) (*Session, error) {
+	sess, err := beadAgent(w.Tx, ctx)
+	if err != nil || sess != nil || key == "" {
+		return sess, err
+	}
+	if kind, _, err := callerIn(w.Tx, ctx); err != nil || kind != CallerCrew {
+		return nil, err
+	}
+	crew, err := paneCrew(w.Tx, callerOf(ctx))
+	if err != nil || crew == nil {
+		return nil, err
+	}
+	where := "new bead"
+	if beadID != "" {
+		where = "bead " + beadID
+	}
+	return nil, fmt.Errorf("%s: %s is a person's or the yard's to write on a pull request's bead, and this is the crew member %s's pane, whatever actor the command names; ask the operator: yardr bead ask <bead> - with the question on stdin (what should be written, and why)", where, key, crew.Name)
+}
+
+// checkMergeOK refuses a bead's agent or a crew member's pane (prAgent) a patch
+// that records merge_head, on any bead, its own included, and one that grants
+// or takes the merge-ok label on a bead its session does not own. merge_head is
+// the commit a maintainer said yes to, so it is a person's to write; the
+// reviewer's part is the label, for a bot's bump, which merge-pr merges at the
+// head it has. The label is the whole of the permission to merge the pull
+// request, so an agent that could say it on another bead could have the yard
+// merge a pull request nobody cleared. check alone lets a pane write any bead
+// no session owns, which a pull request waiting at approved is.
 func (w *wtx) checkMergeOK(ctx context.Context, b *beadRow, p BeadPatch) error {
 	_, yes := p.Metadata[metaMergeHead]
 	if !yes && !slices.Contains(p.AddLabels, labelMergeOK) && !slices.Contains(p.RemoveLabel, labelMergeOK) {
 		return nil
 	}
-	sess, err := beadAgent(w.Tx, ctx)
+	sess, err := w.prAgent(ctx, b.ID, labelMergeOK+" or "+metaMergeHead)
 	if err != nil || sess == nil || (sess.Bead == b.UUID && !yes) {
 		return err
 	}
@@ -53,7 +75,7 @@ func (w *wtx) checkMergeOK(ctx context.Context, b *beadRow, p BeadPatch) error {
 // on no other.
 const metaReviewedHead = "reviewed_head"
 
-// checkReviewedHead refuses a bead's agent (beadAgent) a patch that records
+// checkReviewedHead refuses a bead's agent (prAgent) a patch that records
 // reviewed_head on a bead its session does not own, as checkMergeOK does for
 // merge-ok. pr-ci runs a pull request's code only on the head the bead says
 // was read, so an agent that could say it on another bead could have the yard
@@ -65,7 +87,7 @@ func (w *wtx) checkReviewedHead(ctx context.Context, b *beadRow, p BeadPatch) er
 	if _, ok := p.Metadata[metaReviewedHead]; !ok {
 		return nil
 	}
-	sess, err := beadAgent(w.Tx, ctx)
+	sess, err := w.prAgent(ctx, b.ID, metaReviewedHead)
 	if err != nil || sess == nil || sess.Bead == b.UUID {
 		return err
 	}
@@ -79,7 +101,7 @@ func (w *wtx) checkReviewedHead(ctx context.Context, b *beadRow, p BeadPatch) er
 // its outcome says, giving merge-ok with an approval.
 const metaReview = "review"
 
-// checkReview refuses a bead's agent (beadAgent) a patch that records review
+// checkReview refuses a bead's agent (prAgent) a patch that records review
 // on a bead its session does not own, as checkReviewedHead does for
 // reviewed_head. The stored review is posted in public as the yard's bot and
 // decides the bead's way on, so an agent that could say it on another bead
@@ -91,7 +113,7 @@ func (w *wtx) checkReview(ctx context.Context, b *beadRow, p BeadPatch) error {
 	if _, ok := p.Metadata[metaReview]; !ok {
 		return nil
 	}
-	sess, err := beadAgent(w.Tx, ctx)
+	sess, err := w.prAgent(ctx, b.ID, metaReview)
 	if err != nil || sess == nil || sess.Bead == b.UUID {
 		return err
 	}
@@ -110,7 +132,7 @@ const (
 	metaFixCommit = "fix_commit"
 )
 
-// checkPicks refuses a bead's agent (beadAgent) a patch that grants or
+// checkPicks refuses a bead's agent (prAgent) a patch that grants or
 // takes a maintainer's pick label on any bead, its own included: fix-ok,
 // the pick of a pull request to fix, and ci-ok, the pick of one to run the
 // yard's CI on again. The pick is a maintainer's, in the merge-ok shape but
@@ -130,7 +152,7 @@ func (w *wtx) checkPicks(ctx context.Context, b *beadRow, p BeadPatch) error {
 		{labelCIOK, "the pick of a pull request to run CI on again is a maintainer's", "why CI should run again"},
 	} {
 		if slices.Contains(p.AddLabels, pick.label) || slices.Contains(p.RemoveLabel, pick.label) {
-			sess, err := beadAgent(w.Tx, ctx)
+			sess, err := w.prAgent(ctx, b.ID, pick.label)
 			if err != nil || sess == nil {
 				return err
 			}
@@ -141,7 +163,7 @@ func (w *wtx) checkPicks(ctx context.Context, b *beadRow, p BeadPatch) error {
 	if _, ok := p.Metadata[metaFixCommit]; !ok {
 		return nil
 	}
-	sess, err := beadAgent(w.Tx, ctx)
+	sess, err := w.prAgent(ctx, b.ID, metaFixCommit)
 	if err != nil || sess == nil || sess.Bead == b.UUID {
 		return err
 	}
@@ -180,7 +202,7 @@ func checkCIOK(f *Flow, row *beadRow, stage string) error {
 
 // agentCreateLabels are the labels a bead's agent may not create a bead
 // with, and agentCreateMeta the metadata keys, each with the words the
-// refusal gives for who writes it instead. checkAgentCreate asks them as one
+// refusal gives for who writes it instead. createRecord asks them as one
 // loop; the yard's heads (yardHeads) are asked beside them.
 var agentCreateLabels = []struct{ key, why string }{
 	{labelMergeOK, "a reviewer says it on the pull request it read"},
@@ -193,6 +215,22 @@ var agentCreateMeta = []struct{ key, why string }{
 	{metaCIHead, "the script that ran the tests writes it"},
 	{metaReviewedHead, "a reviewer records it on the pull request it read"},
 	{metaFixCommit, "the builder records it on the pull request it fixed"},
+	{metaReview, "a reviewer stores it on the pull request it read"},
+}
+
+// createRecord is the first record above that b carries, and why; "" for none.
+func createRecord(b Bead) (key, why string) {
+	for _, no := range agentCreateLabels {
+		if slices.Contains(b.Labels, no.key) {
+			return no.key, no.why
+		}
+	}
+	for _, no := range agentCreateMeta {
+		if _, ok := b.Metadata[no.key]; ok {
+			return no.key, no.why
+		}
+	}
+	return yardHead(b.Metadata)
 }
 
 // checkReviewRecords runs the two checks on what a reviewer records of the
@@ -211,7 +249,7 @@ func (w *wtx) checkReviewRecords(ctx context.Context, b *beadRow, p BeadPatch) e
 // pull request's CI.
 const metaCIHead = "ci_head"
 
-// checkCIHead refuses a bead's agent (beadAgent) a patch that records ci_head,
+// checkCIHead refuses a bead's agent (prAgent) a patch that records ci_head,
 // on any bead, its own included. merge-pr merges on ci_head as it finds it, so
 // an agent that could write it could have the yard merge a pull request nothing
 // ran the tests of, and the agent that reads a pull request's text is exactly
@@ -221,7 +259,7 @@ func (w *wtx) checkCIHead(ctx context.Context, b *beadRow, p BeadPatch) error {
 	if _, ok := p.Metadata[metaCIHead]; !ok {
 		return nil
 	}
-	sess, err := beadAgent(w.Tx, ctx)
+	sess, err := w.prAgent(ctx, b.ID, metaCIHead)
 	if err != nil || sess == nil {
 		return err
 	}
@@ -263,7 +301,7 @@ func yardHead(meta map[string]any) (key, why string) {
 	return "", ""
 }
 
-// checkAcceptedHead refuses a bead's agent (beadAgent) a patch that records
+// checkAcceptedHead refuses a bead's agent (prAgent) a patch that records
 // the yard's heads (yardHeads: accepted_head, fix_head, pr_head, pr_head_told),
 // on any bead, its own included. accepted_head says which commit a person judged
 // before the yard ran
@@ -276,7 +314,7 @@ func (w *wtx) checkAcceptedHead(ctx context.Context, b *beadRow, p BeadPatch) er
 	if key == "" {
 		return nil
 	}
-	sess, err := beadAgent(w.Tx, ctx)
+	sess, err := w.prAgent(ctx, b.ID, key)
 	if err != nil || sess == nil {
 		return err
 	}
