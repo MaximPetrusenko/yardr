@@ -806,9 +806,18 @@ func TestGoogleMintCopiesAgree(t *testing.T) {
 		if got := d.Credential.Bound; len(got) != 1 || got[0] != "GOOGLE_ACCOUNT" {
 			t.Errorf("%s: credential.bound = %q, want [GOOGLE_ACCOUNT]: the account belongs to one holder", file, got)
 		}
-		if len(d.Needs) != 1 || d.Needs[0].Program != "gws" || d.Needs[0].Env != "GWS_BIN" ||
+		// gws leads, since the mint runs it. A declaration whose build
+		// commands run jq names it after, bare: the machine's package
+		// manager has it, so it has no variable and no install.
+		if len(d.Needs) == 0 || d.Needs[0].Program != "gws" || d.Needs[0].Env != "GWS_BIN" ||
 			len(d.Needs[0].Install) != 1 || d.Needs[0].Install[0] != "install-gws" {
-			t.Errorf("%s: needs = %+v, want gws (GWS_BIN, [install-gws])", file, d.Needs)
+			t.Errorf("%s: needs = %+v, want gws (GWS_BIN, [install-gws]) first", file, d.Needs)
+			continue
+		}
+		for _, n := range d.Needs[1:] {
+			if n.Program != "jq" || n.Env != "" || len(n.Install) != 0 {
+				t.Errorf("%s: need %+v after gws, want jq with no variable and no install", file, n)
+			}
 		}
 	}
 }

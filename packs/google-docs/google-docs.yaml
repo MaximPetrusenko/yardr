@@ -240,6 +240,9 @@ calls:
     build: [google-docs/build-edit]
     answer: { select: [documentId, replies], errors: [error.message, error.status] }
 
-# The mint runs gws on this machine; GWS_BIN may name another copy.
+# The mint runs gws on this machine; GWS_BIN may name another copy. The
+# google-docs/build-* commands run jq, with no install named: the machine's
+# package manager has it.
 needs:
   - { program: gws, env: GWS_BIN, install: [install-gws] }
+  - { program: jq }

@@ -164,6 +164,9 @@ calls:
     build: [build-draft]
     answer: { select: [id, message] }
 
-# The mint runs gws on this machine; GWS_BIN may name another copy.
+# The mint runs gws on this machine; GWS_BIN may name another copy. The
+# draft's build and attachment_file's command run jq, with no install named:
+# the machine's package manager has it.
 needs:
   - { program: gws, env: GWS_BIN, install: [install-gws] }
+  - { program: jq }

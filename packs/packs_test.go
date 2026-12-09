@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"reflect"
 	"regexp"
 	"slices"
@@ -21,10 +22,18 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+// runsJQ matches a command file that runs jq: the word at the start of a
+// line or after a space, a tab, a pipe, a semicolon, an ampersand, a
+// backtick or a parenthesis (which finds $( and <( too), and before a space,
+// a tab or the line's end.
+var runsJQ = regexp.MustCompile("(?m)(?:^|[|;&(\x60\t ])jq(?:[ \t]|$)")
+
 // Every embedded pack is a valid pack under the name of its directory, which
 // is the name it is found by, and they are the nineteen yardr carries. A file the
 // embed left out (a role, a script, a stage file, a command file) fails here:
-// the pack names it and Load looks for it.
+// the pack names it and Load looks for it. A declaration whose command files
+// run jq names it among its needs, so that doctor and the setup card say it
+// is missing before a call fails on a machine without it.
 func TestEmbeddedPacksAreValid(t *testing.T) {
 	entries, err := fs.ReadDir(packs.FS, ".")
 	if err != nil {
@@ -51,6 +60,27 @@ func TestEmbeddedPacksAreValid(t *testing.T) {
 		for _, g := range p.Groups {
 			if len(g.Env) > 0 && e.Name() != packs.Starter {
 				t.Errorf("pack %s: group %s sets env %v: only the starter's assembly does", e.Name(), g.Name, g.Env)
+			}
+		}
+		for _, d := range p.Declared {
+			if d.Declaration == nil || slices.ContainsFunc(d.Declaration.Needs, func(n source.Need) bool { return n.Program == "jq" }) {
+				continue
+			}
+			for _, c := range d.Declaration.Commands() {
+				// A command with an absolute program is the operator's own: no
+				// file of the pack.
+				if !c.Relative() {
+					continue
+				}
+				text, err := p.ReadFile(path.Join(path.Dir(d.File), c.Argv[0]))
+				if err != nil {
+					t.Errorf("pack %s: %s names the command file %s: %v", e.Name(), d.File, c.Argv[0], err)
+					continue
+				}
+				if runsJQ.Match(text) {
+					t.Errorf("pack %s: %s runs jq in %s and declares no need of it", e.Name(), d.File, c.Argv[0])
+					break
+				}
 			}
 		}
 	}
@@ -2433,7 +2463,8 @@ func TestTemplateAndDocsTypeNoSecret(t *testing.T) {
 // declared source with the notify key that tells a user, and one command,
 // the notify key's image, which sends a picture. The source is named
 // pushover. Its declaration is the file the yardr source and push tests
-// send through, to the byte, with the line that names that command.
+// send through, to the byte, with the line that names that command and the
+// need of jq, which it runs.
 func TestPushoverPack(t *testing.T) {
 	sub, err := fs.Sub(packs.FS, "pushover")
 	if err != nil {

@@ -124,5 +124,8 @@ calls:
     answer: { select: [spreadsheetId, updatedRange, updatedRows, updatedColumns, updatedCells], errors: [error.message, error.status] }
 
 # The mint runs gws on this machine; GWS_BIN may name another copy.
+# google-sheets/build-values runs jq, with no install named: the machine's
+# package manager has it.
 needs:
   - { program: gws, env: GWS_BIN, install: [install-gws] }
+  - { program: jq }

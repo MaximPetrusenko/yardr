@@ -86,6 +86,7 @@ var allowSerial = map[string]string{
 	"TestDoctorLoginShellFinds":                             "answeredTools,stub:loginShell,stub:loginShellTimeout",
 	"TestDoctorLoginShellFindsHarnessForNewYard":            "answeredTools,stub:loginShell",
 	"TestDoctorMissingDependency":                           "answeredTools",
+	"TestDoctorNamesJqForTheEmbeddedGoogleMail":             "t.Setenv",
 	"TestDoctorNamesMissingPackPrograms":                    "t.Setenv",
 	"TestDoctorNamesForeignFolderLogin":                     "t.Setenv",
 	"TestDoctorNamesTheHerdrSession":                        "fakeTools,otherShell,stub:herdrServer",

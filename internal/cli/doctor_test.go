@@ -24,6 +24,7 @@ import (
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
+	"yardr.dev/yardr/packs"
 )
 
 // Fake executables, by what `--version` does in each.
@@ -2188,6 +2189,56 @@ func TestDoctorNamesMissingPackPrograms(t *testing.T) {
 	for _, note := range part.Notes {
 		if strings.Contains(note, "fake-") {
 			t.Fatalf("a present program that names no install is named as missing: %q", note)
+		}
+	}
+}
+
+// Doctor names jq for the google-mail connector the binary carries, applied
+// on a machine where jq is off PATH: the connector's draft and attachment
+// commands run it and its declaration names no install for it, so doctor
+// leaves the installing to the operator, while gws, which the declaration
+// does name an install for, is named with the command that installs it. Once
+// jq is on PATH it says nothing of it. The test sets the process PATH, so it
+// stays sequential.
+func TestDoctorNamesJqForTheEmbeddedGoogleMail(t *testing.T) {
+	st := storetest.New(t)
+	ctx := context.Background()
+	cfg := &config.Config{Home: t.TempDir()}
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	t.Setenv("GWS_BIN", "")
+	decl, err := packs.FS.ReadFile("google-mail/google-mail.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.PutSource(ctx, "google-mail.yaml", string(decl), "me"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.RecordPack(ctx, store.PackImport{Pack: "google-mail", Source: "embedded"}, true, "me"); err != nil {
+		t.Fatal(err)
+	}
+	part, err := sourcesPart(ctx, cfg, st, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"connector google-mail: gws is not on this machine: " + yardrAt(cfg.Home) + " connector install google-mail installs it",
+		"connector google-mail: jq is not on this machine, and the connector names no install for it: install it with the machine's package manager",
+	} {
+		if !slices.Contains(part.Notes, want) {
+			t.Fatalf("notes = %q, want %q among them", part.Notes, want)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(bin, "jq"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	part, err = sourcesPart(ctx, cfg, st, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, note := range part.Notes {
+		if strings.Contains(note, "jq") {
+			t.Fatalf("a present jq is named as missing: %q", note)
 		}
 	}
 }

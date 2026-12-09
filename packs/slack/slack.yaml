@@ -127,3 +127,8 @@ thread:
   posted: [slack/thread, posted]     # in  {thread, key}                    out {} always
   read:   [slack/thread, read]       # in  {thread}                         out {messages: [...]}
   file:   [slack/thread, file]       # in  {ref, dir, max_bytes}            out {path, bytes}
+
+# slack/normalize and slack/thread run jq, with no install named: the
+# machine's package manager has it.
+needs:
+  - { program: jq }
