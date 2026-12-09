@@ -405,8 +405,8 @@ func TestSettingsList(t *testing.T) {
 	if got := names(member.get("/config").body); got != "Config,Groups,Routes,Limits" {
 		t.Errorf("a member's Settings are %s, want no Peers and no Telemetry", got)
 	}
-	// Behind the gateway Settings has Pair device, and /pairing, a page in
-	// no row of the map, stands under Settings and opens none.
+	// Behind the gateway Settings has Pair device, and /pairing stands in
+	// the bare shell: no tile open, and no list rows.
 	y := newApproveYard(t, true)
 	jo := y.token("jo@example.net")
 	gateway := y.getNoFollow("/config", jo).body
@@ -417,13 +417,11 @@ func TestSettingsList(t *testing.T) {
 		t.Errorf("the gateway's counts are %s, want Pair device with none", got)
 	}
 	pairing := y.getNoFollow("/pairing", jo)
-	if got := marked(railOf(t, pairing.body), "aria-current", "true"); pairing.status != 200 || len(got) != 1 || got[0] != "/config" {
-		t.Errorf("/pairing: status %d, the rail opens %v, want Settings", pairing.status, got)
+	if got := marked(railOf(t, pairing.body), "aria-current", "true"); pairing.status != 200 || len(got) != 0 {
+		t.Errorf("/pairing: status %d, the rail opens %v, want none", pairing.status, got)
 	}
-	for _, r := range listSections(t, pairing.body)[0].rows {
-		if r.current {
-			t.Errorf("/pairing marks the row %+v", r)
-		}
+	if got := listSections(t, pairing.body); len(got) != 0 {
+		t.Errorf("/pairing draws the list %+v, want none", got)
 	}
 
 	// stock gives a yard what the list counts, and a source whose stand-in

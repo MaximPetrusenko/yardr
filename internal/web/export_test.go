@@ -152,3 +152,10 @@ func ElementID(kind string, parts ...string) string { return elementID(kind, par
 func DefaultedAsks(rows []store.DecidedAsk, now time.Time) []DefaultAsk {
 	return defaultedAsks(rows, now)
 }
+
+// PairingQRSVG is the QR code of text as the pairing's answer draws it, for
+// a test that holds the page's text to its QR code.
+func PairingQRSVG(text string) string {
+	svg, _ := pairingQR(text)
+	return string(svg)
+}

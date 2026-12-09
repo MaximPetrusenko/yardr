@@ -221,6 +221,7 @@ func (s *Server) routes() {
 	// the Config entry, with /config as their hub.
 	s.mux.HandleFunc("GET /pairing", s.handlePairing)
 	s.mux.HandleFunc("GET /pairing.png", s.handlePairingPNG)
+	s.mux.HandleFunc("GET /pairing/fresh/{ask}/{state}", s.handlePairingFresh)
 	s.mux.HandleFunc("GET /config", s.handleConfig)
 	// The delegation toggle's return from its sign-in, and the delegated
 	// records' list and a record's page (delegation.go).
@@ -537,6 +538,9 @@ type Page struct {
 	// sign-in lands on is read at the bead's own address, since the return's
 	// is spent.
 	self string
+	// bare draws the page in an error page's shell (view.Bare), which reads
+	// nothing of the yard: the pairing pages', whose viewer reads no bead.
+	bare bool
 }
 
 // Overview is the overview the page was drawn from, for the two pages that
@@ -611,7 +615,7 @@ func (s *Server) respond(w http.ResponseWriter, r *http.Request, p Page) {
 		return
 	}
 	v := s.bare(r, p)
-	if p.Template != "error" && p.Template != "unbuilt" {
+	if p.Template != "error" && p.Template != "unbuilt" && !p.bare {
 		v.Bare, v.Head, v.Stream, v.Live = false, p.head, p.stream, p.live
 		if p.self != "" {
 			v.Self = p.self
@@ -877,6 +881,7 @@ func (s *Server) postRoutes() {
 	s.mux.HandleFunc("POST /talk", s.handleTalkPost)
 	s.mux.HandleFunc("POST /beads/{id}", s.handleBeadPost)
 	s.mux.HandleFunc("POST /pairing", s.handlePairingPost)
+	s.mux.HandleFunc("POST /pairing/{ask}", s.handlePairingApprove)
 	s.mux.HandleFunc("POST /previews", s.handlePreviewsPost)
 	s.mux.HandleFunc("POST /telemetry", s.handleTelemetryPost)
 	s.mux.HandleFunc("POST /config/delegation", s.handleDelegationPost)

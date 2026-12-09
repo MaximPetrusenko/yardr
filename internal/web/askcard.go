@@ -432,6 +432,11 @@ type cardRun struct {
 	Ask      []string
 }
 
+// pairingDoorLine is the hosted web's sentence on a device pairing card:
+// its gateway carries the approval's answer, code and all, so the card says
+// so before approval, as each door says its own.
+const pairingDoorLine = "Approving here answers with the pairing's code in this response alone: show it to the device and to nobody else, since whoever has it within its minutes, the carrier of this approval included, could spend it first. To approve where no carrier can read it, approve at a terminal on the yard's machine or from a device paired by QR code."
+
 // cardFollow is one follow-on of a card: its number on the card, the option
 // whose pick runs it (0 under a command), and the command whole with the
 // yard's sentences for it.
@@ -577,10 +582,7 @@ func (p BeadPage) Card(a store.BeadAsk) AskCard {
 	if a.Run != nil {
 		out.Run = &cardRun{Command: a.Run.Command, Does: a.Run.Does, Back: a.Run.Back, BackBy: a.Run.BackBy, Ask: a.Run.Ask}
 		if store.IsDevicePairRun(a.Run.Argv) {
-			// The hosted web is a readable door: its gateway carries the
-			// approval's answer, code and all, so the card says so here,
-			// before approval, as each door says its own.
-			out.Run.Door = "Approving here answers with the pairing's code in this response alone: show it to the device and to nobody else, since whoever has it within its minutes, the carrier of this approval included, could spend it first. To approve where no carrier can read it, approve at a terminal on the yard's machine or from a device paired by QR code."
+			out.Run.Door = pairingDoorLine
 		}
 		// The files behind a summary card open for an operator alone, as the
 		// pages answer: a link to a page that would not open is not drawn.
