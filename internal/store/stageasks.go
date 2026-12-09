@@ -426,7 +426,7 @@ func (t *AskTemplate) framed(row *beadRow, notes []Note, quoteBy, group, back, f
 	// now, and freezes it with the card (stagehead.go).
 	if t.Accepts != "" {
 		card.head = headOf(&row.Bead)
-		card.Context = append(card.Context, headLine(&row.Bead))
+		card.Context = append(card.Context, headLine(&row.Bead, card.askHead()))
 	}
 	card.Context = append(card.Context, t.Context...)
 	return &card

@@ -2311,13 +2311,18 @@ yard's CI (the section above), it waits in `approved`, and from there either a
 maintainer merges it on GitHub or the yard does. The yard does for the beads
 that carry the label `merge-ok`, with [`contrib/assembly/merge-pr`](../contrib/assembly/merge-pr),
 the `cmd` of an `exec` group of its own (`pr-merges`, limit 1, so one merge
-at a time) that a yard-default route sends them to. The label is the whole
+at a time) that yard-default routes send them to. The label is the whole
 of the permission: the reviewer gives it to a bot's bump of Go modules and
-to nothing else, and a maintainer's yes for any other pull request is one
-command that gives it with the head commit they looked at:
+to nothing else, and a maintainer's yes for any other pull request is the
+card `approved` puts in their Decide. Its pick of merge records the head the
+card showed as `merge_head`, adds the label and moves the bead to `merging`,
+in one write; a push after the card was put refuses the pick. Without the
+card, the yes is one command that gives the label with the head commit they
+looked at, and a move:
 
 ```sh
 yardr bead update <id> --add-label merge-ok --meta merge_head=<sha>
+yardr bead advance <id> --to merging
 ```
 
 A bead's agent gives `merge-ok` on its own bead only, which is all the
@@ -2371,9 +2376,16 @@ yardr group add pr-merges --runner exec --limit 1 \
   --set cmd="$HOME/.yardr/scripts/merge-pr" \
   --set env_file="$HOME/.yardr/env/pr-merges.env" \
   --set log="$HOME/.yardr/logs/pr-merges.log"
+yardr route add --stage merging --type pr --originator any \
+  --group pr-merges --note "the yard merges a pr bead a maintainer's card said merge to"
 yardr route add --stage approved --type pr --label merge-ok --originator any \
   --group pr-merges --note "the yard merges a pr bead marked merge-ok; the label outranks a depot's approved/pr to decisions"
 ```
+
+The route for `merging` takes the maintainers' yes; the one for `approved`
+takes a bead that arrives with the label, the reviewer's yes to a bot's bump,
+which then gets no card. A yard without the second route has that bead wait
+for the card too.
 
 A group whose cmd sets `YARDR_LAND=squash` merges a branch of the repository's
 own as one commit on the base, with the pull request's title and body as its

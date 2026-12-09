@@ -155,7 +155,7 @@ func TestTemplatesAreGeneric(t *testing.T) {
 	// contributors pack's four, the design pack's two, the website pack's
 	// four) and the stage files of the seven flows: an import installs them
 	// in any yard. The contributors pack's pr flow has three more than it
-	// had: review-post's, fix's and push's. Its issue and pr flows have a
+	// had: review-post's, fix's, push's and merging's. Its issue and pr flows have a
 	// decide file each, and its issue flow a file for each of its two
 	// reviews.
 	var roles, stages int
@@ -166,8 +166,8 @@ func TestTemplatesAreGeneric(t *testing.T) {
 			stages++
 		}
 	}
-	if roles != 16 || stages != 42 {
-		t.Fatalf("embedded: %d roles and %d stage files, want 16 and 42", roles, stages)
+	if roles != 16 || stages != 43 {
+		t.Fatalf("embedded: %d roles and %d stage files, want 16 and 43", roles, stages)
 	}
 	for name, body := range files {
 		for i, line := range strings.Split(body, "\n") {
@@ -1648,7 +1648,7 @@ func TestContributorsPack(t *testing.T) {
 	}
 	if want := map[string][]string{
 		"issue": {"triage", "backlog", "new", "review", "review-security", "approved", "decide", "merged", "closed"},
-		"pr":    {"triage", "review", "review-post", "ciwait", "contributor", "fix", "push", "approved", "decide", "merged", "closed"},
+		"pr":    {"triage", "review", "review-post", "ciwait", "contributor", "fix", "push", "approved", "merging", "decide", "merged", "closed"},
 	}; !reflect.DeepEqual(flows, want) {
 		t.Errorf("flows = %v, want %v", flows, want)
 	}
@@ -1659,7 +1659,7 @@ func TestContributorsPack(t *testing.T) {
 		"issue:triage": "maintainers", "pr:triage": "maintainers", "pr:review": "pr-reviewers",
 		"issue:review": "reviewers", "issue:review-security": "security-reviewers",
 		"pr:review-post": "post", "pr:ciwait": "pr-ci", "pr:contributor": "outside", "pr:fix": "builders",
-		"pr:push": "push-fix", "pr:approved": "maintainers",
+		"pr:push": "push-fix", "pr:approved": "maintainers", "pr:merging": "merging",
 	} {
 		if groups[stage] != want {
 			t.Errorf("stage %s is worked by %q, want %q", stage, groups[stage], want)
@@ -1701,6 +1701,10 @@ func TestContributorsPack(t *testing.T) {
 			{"fix", "done", "push"}, {"fix", "question", "decide"}, {"fix", "merged", "merged"}, {"fix", "dropped", "closed"},
 			{"push", "done", "triage"}, {"push", "merged", "merged"}, {"push", "dropped", "closed"},
 			{"approved", "merged", "merged"}, {"approved", "dropped", "closed"},
+			// A maintainer's yes on the card goes to merging, where the yard's
+			// merge group takes it; a push takes it back to be accepted again.
+			{"approved", "merge", "merging"}, {"approved", "unaccepted", "triage"},
+			{"merging", "merged", "merged"}, {"merging", "dropped", "closed"}, {"merging", "unaccepted", "triage"},
 			{"decide", "merged", "merged"}, {"decide", "dropped", "closed"},
 		} {
 			if to, err := sf.Resolve(e.stage, e.outcome); err != nil || to != e.to {
@@ -1960,7 +1964,7 @@ func TestContributorsPack(t *testing.T) {
 	for _, want := range []string{
 		"action=labeled event=issues label=accepted type=issue -> accepted",
 		"action=labeled event=pull_request label=accepted sender=user type=pr -> accepted",
-		"action=synchronize event=pull_request label=accepted stage=approved stage=ciwait stage=contributor stage=review stage=review-post type=pr -> unaccepted: new commits since a maintainer accepted the PR",
+		"action=synchronize event=pull_request label=accepted stage=approved stage=ciwait stage=contributor stage=merging stage=review stage=review-post type=pr -> unaccepted: new commits since a maintainer accepted the PR",
 		"action=synchronize event=pull_request stage=contributor type=pr -> pushed: new commits on the PR",
 		"action=synchronize event=pull_request sender=bot stage=ciwait stage=review stage=review-post type=pr -> pushed: a bot pushed to the PR",
 		"action=synchronize event=pull_request stage=review type=pr -> outdated: the PR changed under review",
@@ -2021,8 +2025,9 @@ func TestContributorsPack(t *testing.T) {
 	// exception is a pull request a maintainer accepted, which bears the label
 	// accepted among its labels: any push to it, a bot's too, is a head nobody
 	// accepted, and takes the bead back to triage from the read, the posting,
-	// the wait, the contributor and approved, ahead of every line above; a
-	// push to one nobody accepted still says nothing in approved.
+	// the wait, the contributor, approved and merging, ahead of every line
+	// above; a push to one nobody accepted still says nothing in approved or
+	// merging.
 	for _, c := range []struct{ sender, labels, stage, outcome, to string }{
 		{"bot", "", "review", "pushed", "review"},
 		{"bot", "", "review-post", "pushed", "review"},
@@ -2045,6 +2050,9 @@ func TestContributorsPack(t *testing.T) {
 		{"user", "bug,accepted", "review", "unaccepted", "triage"},
 		{"bot", "accepted", "approved", "unaccepted", "triage"},
 		{"user", "accepted", "approved", "unaccepted", "triage"},
+		// So does one while the yard is to merge it: the yes was of another head.
+		{"user", "accepted", "merging", "unaccepted", "triage"},
+		{"bot", "", "merging", "", ""},
 		// A push while the bead waits in triage, whoever pushed and whatever
 		// the pull request bears, makes the stay again: the card there is of
 		// the head it was put for, so a new head is a new card.
@@ -3676,13 +3684,19 @@ func TestContributorsTextsSayWhatIsNotRun(t *testing.T) {
 			"The yard posted the reviewer's review on the pull request in `review-post`",
 			"Running it beyond that is here, and a person's",
 			"`ci_head`",
-			"`yardr bead advance <id> --to ciwait` has the yard run\nthem again",
-			"The yard tests only a head a reviewer read",
-			"is merged by the yard, as its GitHub App and in no person's\nname",
+			"`yardr bead advance <id> --to\nciwait` has the yard run them again",
+			"The yard\ntests only a head a reviewer read",
 			"yardr bead update <id> --add-label merge-ok --meta merge_head=<sha>",
-			"That is how a yes reaches the bead, whoever types it. A bead's agent may not:\n`merge_head` is refused to it on any bead, its own included.",
-			"a head that\nmoved since is held, not merged",
+			"A bead's agent cannot answer the card, and may not write `merge_head` on any\nbead, its own included.",
 			"Nothing here pushes to a pull request:\nthe yard's only push onto one is a fix round's",
+			"accepts: merge\nrecords: merge_head\nlabels: merge-ok\n",
+		},
+		"contributors/flows/pr/merging.md": {
+			"is merged by the yard, as its GitHub App and in no person's\nname",
+			"A bead's agent may not write\n`merge_head` on any bead, its own included",
+			"a head that moved since is held, not merged",
+			"`ci_head` is it",
+			"`yardr bead advance <id>\n--to ciwait` has the yard run them again",
 		},
 	} {
 		for _, want := range wants {

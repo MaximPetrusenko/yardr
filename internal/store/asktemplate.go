@@ -80,6 +80,9 @@ type AskTemplate struct {
 	// pull request on the card and records it as the bead's accepted_head
 	// when that outcome is picked. Empty on an ask that shows no head.
 	Accepts string `json:"accepts,omitempty"`
+	// Records and Labels are records: and labels: beside accepts: (askBeside).
+	Records string `json:"records,omitempty"`
+	Labels  string `json:"labels,omitempty"`
 	// head is the commit the card shows, "" where the bead has none, put in
 	// by framed from the bead the card is for: a copy's own value, never the
 	// stage file's.
@@ -231,7 +234,7 @@ func parseAsk(lines []string, at int) (*AskTemplate, error) {
 	t := &AskTemplate{askLine: at + 1, Move: DefaultOutcome}
 	var (
 		seenKind, seenQuestion, seenContext, seenRecommend, seenWhy, seenMove, seenAccepts bool
-		contextLine, recommendLine, whyLine, optionsLine                                   int // 1-based
+		contextLine, recommendLine, whyLine, optionsLine, besideLine                       int // 1-based
 		optionsAbove                                                                       int // options before the 'options:' line
 		options                                                                            []askOptionLine
 	)
@@ -335,6 +338,12 @@ func parseAsk(lines []string, at int) (*AskTemplate, error) {
 			}
 			t.Accepts = value
 			t.acceptsLine = n
+		case "records", "labels":
+			field, allowed := map[string]*string{"records": &t.Records, "labels": &t.Labels}[key], askBeside[key]
+			if *field != "" || !slices.Contains(allowed, value) {
+				return fail(n, "%s %q: want one of %s, once", key, value, strings.Join(allowed, ", "))
+			}
+			*field, besideLine = value, n
 		case "options":
 			if value != "" {
 				return fail(n, "options takes the '<outcome>: <consequence>' lines beneath it, not a value")
@@ -355,6 +364,9 @@ func parseAsk(lines []string, at int) (*AskTemplate, error) {
 	}
 	if len(t.Context) == 0 {
 		return fail(contextLine, "context needs at least one '- ' line")
+	}
+	if besideLine != 0 && !seenAccepts {
+		return fail(besideLine, "records and labels go only beside 'accepts:': they say what its pick writes")
 	}
 	// Where the ask first takes options, for the kinds that take none: its
 	// first option's line, or the 'options:' line when no option stands above it.

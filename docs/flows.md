@@ -896,7 +896,11 @@ backlog: The bead goes back to be reshaped by the yardmaster.
 - `accepts: <outcome>`, on a `choice` alone, is for a stage whose beads are
   pull requests: the card shows the head the bead tracks, and picking that
   outcome, which must be one of the options, records the head shown as the
-  bead's `accepted_head` in the write that moves it (below).
+  bead's `accepted_head` in the write that moves it (below). Beside it alone,
+  `records: <field>` names the field the head goes into instead, `accepted_head`
+  or `merge_head` and no other, and `labels: <label>` one label the same write
+  adds, `merge-ok` and no other: the contributors line's `approved` card says
+  `records: merge_head` and `labels: merge-ok`, the yes merge-pr merges on.
 
 A `moves` section, for a `decide` stage whose flow lists no outcomes for it,
 writes the question and nothing of the moves:
@@ -910,7 +914,7 @@ context:
 ```
 
 A line named like a field is that field, so an outcome called `question`,
-`kind`, `context`, `recommend`, `why`, `move`, `accepts` or `options` cannot be
+`kind`, `context`, `recommend`, `why`, `move`, `accepts`, `records`, `labels` or `options` cannot be
 offered as a bare option line: `question: <consequence>` reads as the question a second
 time and is refused, and every stage of the starter flows that has outcomes has
 one named `question`. A line of `options:`, which takes no value, opens the
@@ -974,8 +978,10 @@ before it moves the bead on a delivery that tells a head, so the card a move
 puts names the head that brought the bead there): nothing of the pull request
 is fetched or run to draw it, and a part the delivery did not tell (who, when,
 how large) is left out. A bead with no head recorded gets a line that says so.
-The card freezes the head it showed. Picking the outcome records that head as
-the bead's `accepted_head` in the write that moves the bead, as the pick of a
+The card freezes the head it showed, and the field and label it records.
+Picking the outcome records that head as the bead's `accepted_head` (or the
+field `records:` names, with the label `labels:` names) in the write that
+moves the bead, as the pick of a
 mapping card writes its identity in the answer's write; a pick that arrives
 from a linked yard is held to the same. It is refused whole, with nothing
 recorded and the answer rolled back, when the pull request has another head
@@ -984,8 +990,9 @@ none: the yes is of the commit the person saw. Any other option takes no head,
 and leaving is Put aside or Decline. A card of an old head goes by the rules
 of any stage ask: where a move makes the stay again, as the contributors line's
 `pushed` outcome does for a push in `triage`, the old card is taken back and a
-card of the new head is put. No bead's agent may write `accepted_head`; a
-maintainer's pick is theirs.
+card of the new head is put. No bead's agent may write `accepted_head`,
+`merge_head` or `merge-ok` this way, nor answer the card; a maintainer's pick
+is theirs.
 
 The section is stripped wherever the stage file is shown (the brief, prime, the
 web view), as the `summary:` line already is. A section that is present must
