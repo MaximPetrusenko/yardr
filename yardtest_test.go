@@ -926,7 +926,11 @@ func TestYardTestSaysItsBase(t *testing.T) {
 // not rebased is held to main's page as a plain run is: both lists of steps
 // have it. A caller's YARDR_CEILINGS_PAGE reaches no call but that one, which
 // has the run's own, and a failure of the test fails the run, the rerun of its
-// package holding to the one test.
+// package holding to the one test. The step holds the tree to the page it
+// carries first, on every run and whatever its base is: a package over its
+// ceiling fails the run there, naming the test that would fail it later and
+// ahead of every go test, and the rows of the page that have room (as numbers:
+// 11 lines are under 1,040), are gone or cannot be read have no line.
 func TestYardTestHoldsABranchToItsBasesCeilings(t *testing.T) {
 	t.Parallel()
 	realGo := needTool(t, "go")
@@ -947,6 +951,17 @@ func TestYardTestHoldsABranchToItsBasesCeilings(t *testing.T) {
 			"FAIL\nFAIL\tm.test/m\t0.012s"
 		// The caller's value, which the script drops.
 		callers = "YARDR_CEILINGS_PAGE=/the/page/of/the/caller"
+		// A tree's own page with a package over its ceiling by 3 lines, and after
+		// it the rows that are no fault of the tree: a package with room that a
+		// comparison of the digits as text would call over, one that is gone and
+		// one whose ceiling cannot be read.
+		pageOver = "## Line ceilings\n\n| package | ceiling | measured |\n|---|---:|---|\n" +
+			"| `internal/crowded` | 5 | 5 lines at 0d0777d08 |\n" +
+			"| `internal/roomy` | 1,040 | 11 lines at 0d0777d08 |\n" +
+			"| `internal/vanished` | 500 | 400 lines at 0d0777d08 |\n" +
+			"| `internal/lots` | lots | 7 lines at 0d0777d08 |\n"
+		// What the step says of it.
+		overLine = "test: package internal/crowded holds 8 non-test Go lines, 3 over its ceiling of 5 (docs/contracts/core.md, Line ceilings): TestCorePackagesKeepUnderTheirCeilings fails it"
 	)
 	// fixture is a repository whose branch point has the page, whose branch (the
 	// checked-out one) has a commit that changes go.mod past it, so that the run
@@ -963,8 +978,8 @@ func TestYardTestHoldsABranchToItsBasesCeilings(t *testing.T) {
 			files[pkg+"/p.go"] = "package p\n"
 		}
 	}
-	fixture := func(edits map[string]string, removes ...string) repo {
-		dir, point := gateRepo(t, files)
+	fixture := func(tree, edits map[string]string, removes ...string) repo {
+		dir, point := gateRepo(t, tree)
 		gitT(t, dir, "checkout", "-q", "-b", "feature")
 		writeFile(t, dir, "go.mod", "module m.test/m\n\ngo 1.21\n\n// the branch's work\n")
 		gitT(t, dir, "add", "-A")
@@ -981,9 +996,20 @@ func TestYardTestHoldsABranchToItsBasesCeilings(t *testing.T) {
 		gitT(t, dir, "checkout", "-q", "feature")
 		return repo{dir, gitT(t, dir, "rev-parse", "--short", point)}
 	}
-	lowered := fixture(map[string]string{pagePath: pageNow})
-	moved := fixture(map[string]string{"docs/other.md": "two\n"})
-	removed := fixture(nil, pagePath)
+	lowered := fixture(files, map[string]string{pagePath: pageNow})
+	moved := fixture(files, map[string]string{"docs/other.md": "two\n"})
+	removed := fixture(files, nil, pagePath)
+	// The same repository with a page of its own that a package of the tree is
+	// over, as a branch that added lines to it would have, and a base that moved
+	// and left the page.
+	overTree := map[string]string{}
+	for name, text := range files {
+		overTree[name] = text
+	}
+	overTree[pagePath] = pageOver
+	overTree["internal/crowded/p.go"] = "package p\n" + strings.Repeat("// x\n", 7)
+	overTree["internal/roomy/p.go"] = "package p\n" + strings.Repeat("// x\n", 10)
+	over := fixture(overTree, map[string]string{"docs/other.md": "two\n"})
 	// The fake go writes down its calls and, for each, the page it was given; the
 	// test it is asked to run with a page has a copy of the file in the fake's
 	// directory, since the run removes it. It fails that test, as the line
@@ -1019,6 +1045,7 @@ esac
 		told    bool     // the output has the step's line
 		page    string   // what the call that has a page was given, none for no such call
 		failure string   // what the test prints when it is to fail, which fails the run
+		budget  string   // the line the step prints of a package over its ceiling, which fails the run
 	}{
 		{name: "a plain run whose base lowered the page after the branch point",
 			repo: lowered, calls: plainHeld, told: true, page: pageNow},
@@ -1033,6 +1060,10 @@ esac
 		{name: "a test that fails fails the run, and its rerun holds to it",
 			repo: lowered, told: true, page: pageNow, failure: failing,
 			calls: []string{"vet ./...", "build ./...", ceilingsCall, "test -run=^TestCorePackagesKeepUnderTheirCeilings$ m.test/m"}},
+		{name: "a plain run of a tree with a package over its ceiling fails ahead of every go test",
+			repo: over, calls: []string{"vet ./...", "build ./..."}, budget: overLine},
+		{name: "a landing of a tree with a package over its ceiling fails ahead of every go test",
+			repo: over, env: []string{"YARDR_LANDING=1"}, calls: []string{"vet ./...", "linux vet ./..."}, budget: overLine},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -1045,10 +1076,24 @@ esac
 			cmd.Dir = dir
 			cmd.Env = boxEnv(fake, tmp, append([]string{"YARDR_BASE=main", "YARDR_RACE_HELD=1", "REAL_GO=" + realGo, callers, "FAKE_CEILINGS=" + c.failure}, c.env...)...)
 			out, code := runCmd(t, cmd)
-			if (code != 0) != (c.failure != "") {
-				t.Errorf("exit %d, want it to fail: %v, output:\n%s", code, c.failure != "", out)
+			if fails := c.failure != "" || c.budget != ""; (code != 0) != fails {
+				t.Errorf("exit %d, want it to fail: %v, output:\n%s", code, fails, out)
 			}
 			wantGoCalls(t, fake, c.calls)
+			// The budget names a package over its ceiling, and no other: the rows of
+			// the page that have room, are gone or cannot be read have no line.
+			var named, wantNamed []string
+			for _, l := range splitLines(out) {
+				if strings.HasPrefix(l, "test: package ") {
+					named = append(named, l)
+				}
+			}
+			if c.budget != "" {
+				wantNamed = []string{c.budget}
+			}
+			if !slices.Equal(named, wantNamed) {
+				t.Errorf("the output names the packages over their ceilings as %q, want %q, output:\n%s", named, wantNamed, out)
+			}
 			if got := strings.Contains(out, line(c.repo.short)); got != c.told {
 				t.Errorf("the output has the step's line %q: %v, want %v, output:\n%s", line(c.repo.short), got, c.told, out)
 			}
@@ -8553,7 +8598,7 @@ loadedmachine() {
 	})
 }
 
-// `sh .yardr/test sizes [path]` reports how much room the Go files have under
+// `sh .yardr/test sizes [path...]` reports how much room the Go files have under
 // their ceilings, ahead of everything a gate run does: it asks git and go for
 // nothing, leaves nothing in the run's TMPDIR, prints no test line, which would
 // pass for the record of a run, and exits 0 however the tree stands. One tree
@@ -8567,8 +8612,10 @@ loadedmachine() {
 // ceilings table of the tree's docs/contracts/core.md, which the same tree
 // holds as a made-up page: a package with room, one over its ceiling, one
 // whose directory is gone and a row that cannot be read, among the other
-// tables of the page, which the report does not read. A tree with no page, and
-// a path, have none.
+// tables of the page, which the report does not read. With paths it ends with
+// the lines of the rows of the packages they are in, once each and in the
+// table's order, and none for a package with no row. A tree with no page has
+// none.
 func TestYardTestSizes(t *testing.T) {
 	t.Parallel()
 	_, _, _, sizeRows := yardTestProbe(t)
@@ -8673,12 +8720,12 @@ func TestYardTestSizes(t *testing.T) {
 		cmd.Env = env
 		return runCmd(t, cmd)
 	}
+	// Every tool a gate step runs is a recorder first on the PATH: a report may
+	// run none of them, and it leaves no temporary file.
+	record := "#!/bin/sh\necho \"$0 $*\" >>\"$FAKE/calls\"\n"
 
 	t.Run("lists each listed file with its lines, ceiling and room, and the files near 1000, then the core packages", func(t *testing.T) {
 		t.Parallel()
-		// Every tool a gate step runs is a recorder first on the PATH: the
-		// report may run none of them, and it leaves no temporary file.
-		record := "#!/bin/sh\necho \"$0 $*\" >>\"$FAKE/calls\"\n"
 		fake, tmp := fakeBins(t, map[string]string{"go": record, "git": record, "gofmt": record})
 		out, code := run(t, dir, boxEnv(fake, tmp, "PWD="+dir))
 		// Exactly these lines: no step's seconds, no test line of a run.
@@ -8701,6 +8748,11 @@ func TestYardTestSizes(t *testing.T) {
 		out, code := run(t, bare, append(scriptEnv(), "PWD="+bare))
 		if got := splitLines(out); code != 0 || !slices.Equal(got, report) {
 			t.Errorf("exit %d, output:\n%s\nwant exit 0 and:\n%s", code, out, strings.Join(report, "\n"))
+		}
+		// A path under internal/ has no page to take its package's row from.
+		out, code = run(t, bare, append(scriptEnv(), "PWD="+bare), "internal/roomy/a.go")
+		if want := noRow("internal/roomy/a.go", 10) + "\n"; code != 0 || out != want {
+			t.Errorf("with a path: exit %d, output %q, want exit 0 and %q", code, out, want)
 		}
 	})
 
@@ -8729,6 +8781,50 @@ func TestYardTestSizes(t *testing.T) {
 			if code != 0 || out != c.want+"\n" {
 				t.Errorf("exit %d, output %q, want exit 0 and %q", code, out, c.want)
 			}
+		})
+	}
+
+	// A path under internal/ also asks for the room of its package: after the
+	// files, in the order they are given, a line for each package that has a row,
+	// in the table's order and once, however many paths name it. A package with no
+	// row has none, as a file outside internal/ has none and a file under a
+	// package's directory is of the package it stands in; a row that is gone or
+	// cannot be read is told as the full report tells it. The run asks git and go
+	// for nothing and leaves nothing in TMPDIR, as the full report does.
+	const roomyA, roomyB, crowdedA = "internal/roomy/a.go", "internal/roomy/b.go", "internal/crowded/a.go"
+	for _, c := range []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{"a file of a package with a row", []string{roomyA},
+			[]string{noRow(roomyA, 10), packages[0]}},
+		{"files of two packages", []string{roomyA, crowdedA},
+			[]string{noRow(roomyA, 10), noRow(crowdedA, 30), packages[0], packages[1]}},
+		{"files of two packages, against the table's order", []string{crowdedA, roomyA},
+			[]string{noRow(crowdedA, 30), noRow(roomyA, 10), packages[0], packages[1]}},
+		{"two files of one package", []string{roomyA, roomyB},
+			[]string{noRow(roomyA, 10), noRow(roomyB, 1), packages[0]}},
+		{"a file of a package with no row", []string{"internal/roomy/sub/c.go"},
+			[]string{noRow("internal/roomy/sub/c.go", 50)}},
+		{"a file outside internal/ beside a package's", []string{"small.go", roomyA},
+			[]string{noRow("small.go", 12), noRow(roomyA, 10), packages[0]}},
+		{"paths of a row that is gone and one that cannot be read", []string{"internal/vanished/x.go", "internal/lots/x.go"},
+			[]string{noFile("internal/vanished/x.go"), noFile("internal/lots/x.go"), packages[2], packages[3]}},
+		{"paths as ./ spells them and in full", []string{"./" + roomyA, dir + "/" + crowdedA},
+			[]string{noRow(roomyA, 10), noRow(crowdedA, 30), packages[0], packages[1]}},
+	} {
+		t.Run("with paths, "+c.name, func(t *testing.T) {
+			t.Parallel()
+			fake, tmp := fakeBins(t, map[string]string{"go": record, "git": record, "gofmt": record})
+			out, code := run(t, dir, boxEnv(fake, tmp, "PWD="+dir), c.args...)
+			if got := splitLines(out); code != 0 || !slices.Equal(got, c.want) {
+				t.Errorf("exit %d, output:\n%s\nwant exit 0 and:\n%s", code, out, strings.Join(c.want, "\n"))
+			}
+			if calls := fakeLog(fake, "calls"); calls != "" {
+				t.Errorf("the report ran:\n%s", calls)
+			}
+			wantEmpty(t, tmp)
 		})
 	}
 
@@ -8821,7 +8917,6 @@ func TestYardTestSizes(t *testing.T) {
 				}
 				want = head + "\nfilesizes='\n" + strings.Join(kept, "\n") + "\n'\n" + tail
 			}
-			record := "#!/bin/sh\necho \"$0 $*\" >>\"$FAKE/calls\"\n"
 			fake, tmp := fakeBins(t, map[string]string{"go": record, "git": record, "gofmt": record})
 			cmd := exec.Command("sh", yardTest, "sizes", "--rewrite")
 			cmd.Dir = d

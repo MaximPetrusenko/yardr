@@ -783,7 +783,7 @@ test: filesizes row <file> names a file that is gone: landing keeps the base row
 Over-ceiling and unlisted-over-1000 fail at landing as ever.
 
 Two things say where a file stands before a change takes it over, so that a
-split is planned and not found at the gate. `sh .yardr/test sizes [path]`
+split is planned and not found at the gate. `sh .yardr/test sizes [path...]`
 reports how much room the Go files have, in the seconds a find and a `wc`
 take: none of a run's steps, no git and no go, and no test line (which would
 pass for the record of a run). It prints a line for each listed file, as
@@ -800,15 +800,31 @@ as `test: sizes: package <package> <lines>/<ceiling> (<room>)`, signed as above.
 The lines are those `TestCorePackagesKeepUnderTheirCeilings` counts: the
 non-test `.go` files directly in the package's directory, as `wc -l` counts
 them. A row whose directory holds none is `test: sizes: package <package>
-gone`, and a tree with no such page has no package line. That test fails a
-package over its row in the root package's tests, minutes into a run; this
-says it before the change. With a path it prints that file's line alone,
-whatever its size. The report judges nothing and always exits 0.
+gone`, and a tree with no such page has no package line. With paths, any number
+of them, it prints the line of each path's file alone, whatever its size, in the
+order given, and after them a package line for each package that a path under
+`internal/` is in and that has a row in the table: once however many paths name
+it, in the table's order, and none for a package with no row. A path need not
+name a file that exists, so the package of a file about to be written has its
+line too. `sh .yardr/test sizes <file> <file>` says how much room both files and
+their packages have, before a change is planned. The report judges nothing and
+always exits 0.
 Run it before planning a change to a file over 1000 lines: a listed file has no
 room, since the landing keeps its row at its size, so a change that grows one
 splits it first. `sh .yardr/test sizes --rewrite` is a second mode of the same
 entry, the landing's (above): it runs none of a run's steps either, and it is
 the only mode that changes a file or can exit 1, for a file over its row.
+
+The gate fails a package over its ceiling in its "core package ceilings" step,
+in every run, plain or landing: after vet (and build, in a plain run) and before
+staticcheck and any go test, so that the change comes back in seconds and not
+when the root package's tests reach `TestCorePackagesKeepUnderTheirCeilings`.
+For each package over its ceiling the step prints `test: package <package> holds
+<n> non-test Go lines, <m> over its ceiling of <c> (docs/contracts/core.md, Line
+ceilings): TestCorePackagesKeepUnderTheirCeilings fails it`, and it fails the
+run. It reads the page with the code that prints the package lines above, so the
+two cannot disagree. A row that is gone or cannot be read is left to that test,
+which still judges the page.
 
 The gate warns before formatting, vet, build and tests, whether it then passes
 or fails, of every file with fewer than 50 lines of room under its ceiling, as

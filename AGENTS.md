@@ -279,11 +279,14 @@ it lists every exported name with its comment, faster than grepping.
   has), takes no row and no ceiling: it is exempt at any size, and the report
   names it so. Before planning a change to a Go file near or over 1000 lines,
   or one that adds lines to a package of the Line ceilings table
-  (`docs/contracts/core.md`), run `sh .yardr/test sizes [path]`: it reports
-  each file's lines, ceiling and room in seconds, and with no path each of that
-  table's packages' too, runs no gate step and exits 0, where the gate would
-  fail the file or package only at its end. The gate also warns of every file
-  with fewer than 50 lines of room under its ceiling, including listed files.
+  (`docs/contracts/core.md`), run `sh .yardr/test sizes [path...]`: it reports
+  each file's lines, ceiling and room in seconds, and after them the same for
+  the package of each path under `internal/` that has a row in that table (with
+  no path, for the listed files, the files with little room left and every
+  package of the table), runs no gate step and exits 0. The gate fails a
+  package over its ceiling in its "core package ceilings" step, after vet and
+  before staticcheck and any go test. It also warns of every file with fewer
+  than 50 lines of room under its ceiling, including listed files.
 - The gate sets `GOFLAGS=-trimpath`, so one worktree's cached builds and
   test results serve the others. A source file's path in a trace or from
   `runtime.Caller` is then its import path: a test finds a repo file from
