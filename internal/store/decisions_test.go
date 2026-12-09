@@ -795,7 +795,7 @@ func TestDecisionsWrites(t *testing.T) {
 	w.Options, w.Recommend, w.Why = nil, 0, ""
 	worded := y.ask(t, w, "yardmaster")
 
-	if err := y.Store.AnswerAsk(y.ctx, y.bead, opt, 2, "after friday", "mckean", false, nil); err != nil {
+	if err := y.Store.AnswerAsk(y.ctx, y.bead, opt, 2, "after friday", "mckean", false, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if r := y.resolved(t)[0]; r.State != AskAnswered || r.Current.Answer.Option != 2 ||
@@ -803,14 +803,14 @@ func TestDecisionsWrites(t *testing.T) {
 		t.Fatalf("pick = %+v", r)
 	}
 	// A newer pick supersedes; every pick stays a note.
-	if err := y.Store.AnswerAsk(y.ctx, y.bead, opt, 1, "", "mckean", false, nil); err != nil {
+	if err := y.Store.AnswerAsk(y.ctx, y.bead, opt, 1, "", "mckean", false, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if r := y.resolved(t)[0]; r.Current.Answer.Option != 1 || len(r.Answers) != 2 {
 		t.Fatalf("repicked = %+v", r)
 	}
 
-	if err := y.Store.AnswerAsk(y.ctx, y.bead, worded, 0, "warmly", "mckean", false, nil); err != nil {
+	if err := y.Store.AnswerAsk(y.ctx, y.bead, worded, 0, "warmly", "mckean", false, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if r := y.resolved(t)[1]; r.State != AskAnswered || r.Current.Answer.Words != "warmly" {
@@ -825,13 +825,13 @@ func TestDecisionsWrites(t *testing.T) {
 		want string
 	}{
 		{"words alone on an ask with options", func() error {
-			return y.Store.AnswerAsk(y.ctx, y.bead, freshOpt, 0, "a thought", "mckean", false, nil)
+			return y.Store.AnswerAsk(y.ctx, y.bead, freshOpt, 0, "a thought", "mckean", false, nil, 0)
 		}, "leave the ask open"},
 		{"a pick on an ask with no options", func() error {
-			return y.Store.AnswerAsk(y.ctx, y.bead, fresh, 1, "", "mckean", false, nil)
+			return y.Store.AnswerAsk(y.ctx, y.bead, fresh, 1, "", "mckean", false, nil, 0)
 		}, "wants words"},
 		{"words again on an answered ask", func() error {
-			return y.Store.AnswerAsk(y.ctx, y.bead, worded, 0, "twice", "mckean", false, nil)
+			return y.Store.AnswerAsk(y.ctx, y.bead, worded, 0, "twice", "mckean", false, nil, 0)
 		}, "is answered already"},
 		{"declining without words", func() error {
 			return y.Store.DeclineAsk(y.ctx, y.bead, opt, "", "mckean")
@@ -858,7 +858,7 @@ func TestDecisionsWrites(t *testing.T) {
 	if r := y.resolved(t)[5]; r.State != AskDeclined {
 		t.Fatalf("declined = %+v", r)
 	}
-	if err := y.Store.AnswerAsk(y.ctx, y.bead, refused, 1, "", "mckean", false, nil); err == nil ||
+	if err := y.Store.AnswerAsk(y.ctx, y.bead, refused, 1, "", "mckean", false, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "was declined") {
 		t.Fatalf("answering a declined ask = %v", err)
 	}
@@ -889,7 +889,7 @@ func TestJournalAnswerRefusedAfterItsSeatLeft(t *testing.T) {
 		t.Fatal(err)
 	}
 	card := y.askOn(t, r.Journal, linksAsk(), "yard")
-	if err := y.Store.AnswerAsk(y.ctx, r.Journal, card, 1, "", "mckean", false, nil); err == nil ||
+	if err := y.Store.AnswerAsk(y.ctx, r.Journal, card, 1, "", "mckean", false, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "left its login screen") {
 		t.Fatalf("answering the yard's card with no seat at the screen = %v, want the seat-left refusal", err)
 	}
@@ -906,7 +906,7 @@ func TestJournalAnswerRefusedAfterItsSeatLeft(t *testing.T) {
 	// Another writer's card on the journal answers whatever the screens
 	// read: only the yard's login cards wait on a seat.
 	other := y.askOn(t, r.Journal, linksAsk(), "yardmaster")
-	if err := y.Store.AnswerAsk(y.ctx, r.Journal, other, 1, "", "mckean", false, nil); err != nil {
+	if err := y.Store.AnswerAsk(y.ctx, r.Journal, other, 1, "", "mckean", false, nil, 0); err != nil {
 		t.Fatalf("answering another writer's card with no seat = %v, want it taken", err)
 	}
 	// The card the yard puts for a session blocked at a dialog is its ask on
@@ -914,7 +914,7 @@ func TestJournalAnswerRefusedAfterItsSeatLeft(t *testing.T) {
 	dialog := linksAsk()
 	dialog.Question = "yardmaster" + BlockedDialogQuestion
 	blocked := y.askOn(t, r.Journal, dialog, "yard")
-	if err := y.Store.AnswerAsk(y.ctx, r.Journal, blocked, 1, "", "mckean", false, nil); err != nil {
+	if err := y.Store.AnswerAsk(y.ctx, r.Journal, blocked, 1, "", "mckean", false, nil, 0); err != nil {
 		t.Fatalf("answering the yard's blocked-dialog card with no seat at the screen = %v, want it taken", err)
 	}
 	// The refused card stands open: seating the line session takes the
@@ -922,7 +922,7 @@ func TestJournalAnswerRefusedAfterItsSeatLeft(t *testing.T) {
 	if err := y.Store.SetCrewHandle(y.ctx, "yardmaster", map[string]any{"agent": "ym", HarnessLoginKey: "Select login method:"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := y.Store.AnswerAsk(y.ctx, r.Journal, card, 1, "", "mckean", false, nil); err != nil {
+	if err := y.Store.AnswerAsk(y.ctx, r.Journal, card, 1, "", "mckean", false, nil, 0); err != nil {
 		t.Fatalf("answering the yard's card with the line seated = %v, want it taken", err)
 	}
 	// A conversation seated while the line stands takes it too: the check
@@ -934,7 +934,7 @@ func TestJournalAnswerRefusedAfterItsSeatLeft(t *testing.T) {
 		t.Fatal(err)
 	}
 	seated := y.askOn(t, r.Journal, linksAsk(), "yard")
-	if err := y.Store.AnswerAsk(y.ctx, r.Journal, seated, 1, "", "mckean", false, nil); err != nil {
+	if err := y.Store.AnswerAsk(y.ctx, r.Journal, seated, 1, "", "mckean", false, nil, 0); err != nil {
 		t.Fatalf("answering the yard's card with a conversation seated = %v, want it taken", err)
 	}
 	// Both gone again: refused once more.
@@ -942,7 +942,7 @@ func TestJournalAnswerRefusedAfterItsSeatLeft(t *testing.T) {
 		t.Fatal(err)
 	}
 	gone := y.askOn(t, r.Journal, linksAsk(), "yard")
-	if err := y.Store.AnswerAsk(y.ctx, r.Journal, gone, 1, "", "mckean", false, nil); err == nil ||
+	if err := y.Store.AnswerAsk(y.ctx, r.Journal, gone, 1, "", "mckean", false, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "takes the card back") {
 		t.Fatalf("answering the yard's card after both seats left = %v, want the seat-left refusal", err)
 	}
@@ -950,7 +950,7 @@ func TestJournalAnswerRefusedAfterItsSeatLeft(t *testing.T) {
 	if err := y.Store.DeleteCrew(y.ctx, "yardmaster", "", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if err := y.Store.AnswerAsk(y.ctx, r.Journal, orphaned, 1, "", "mckean", false, nil); err == nil ||
+	if err := y.Store.AnswerAsk(y.ctx, r.Journal, orphaned, 1, "", "mckean", false, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "takes the card back") {
 		t.Fatalf("answering the yard's card after its crew member was deleted = %v, want the seat-left refusal", err)
 	}

@@ -82,7 +82,7 @@ func askApprove(t *testing.T, st *store.Store, bead string, ask store.Ask) uint6
 	}
 	// Whatever the ask is, the helper approves it as its person would
 	// after seeing its weight: a pack with command files is weighty.
-	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil); err != nil {
+	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	return seq
@@ -1172,7 +1172,7 @@ func carryReplaced(t *testing.T) {
 			t.Fatalf("the card lacks %q:\n%s", want, card)
 		}
 	}
-	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil); err != nil {
+	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	drainMini(t, st, home, dir)
@@ -1296,7 +1296,7 @@ func carryReplaceStarterMergeLocal(t *testing.T) {
 		t.Fatalf("wire stage object = %+v, want differs with changes", gotStage)
 	}
 
-	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil); err != nil {
+	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.ResumeCarry(ctx, "boot-one"); err != nil {
@@ -1497,12 +1497,12 @@ func TestCarryFirstInstallFromItsAsk(t *testing.T) {
 					}
 				}
 			}
-			if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", false, nil); err == nil {
+			if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", false, nil, 0); err == nil {
 				t.Fatalf("an unweighed approval of a first install ran")
 			}
 			// A paired device approves the strong card, and the server carries
 			// the install out as it does a terminal's.
-			if _, err := st.ApproveAsk(store.WithVia(ctx, "mckean", "phone"), bead, seq, "mckean", true, nil); err != nil {
+			if _, err := st.ApproveAsk(store.WithVia(ctx, "mckean", "phone"), bead, seq, "mckean", true, nil, 0); err != nil {
 				t.Fatal(err)
 			}
 			drain(t, st, home, "boot-one")

@@ -620,7 +620,7 @@ func TestSocketCarriesAFreshWitness(t *testing.T) {
 
 	seq := ask("bob")
 	fresh := store.WithFreshWitness(ctx, "jo", time.Now())
-	if _, err := c.ApproveAsk(fresh, b.ID, seq, "jo", true, nil); err != nil {
+	if _, err := c.ApproveAsk(fresh, b.ID, seq, "jo", true, nil, 0); err != nil {
 		t.Fatalf("approving over the socket under a fresh sign-in = %v", err)
 	}
 	if _, err := st.GetUser(ctx, "bob"); err != nil {
@@ -641,7 +641,7 @@ func TestSocketCarriesAFreshWitness(t *testing.T) {
 	}
 
 	stale := ask("carol")
-	if _, err := c.ApproveAsk(store.WithFreshWitness(ctx, "jo", time.Now().Add(-time.Hour)), b.ID, stale, "jo", true, nil); err == nil ||
+	if _, err := c.ApproveAsk(store.WithFreshWitness(ctx, "jo", time.Now().Add(-time.Hour)), b.ID, stale, "jo", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "outside the gateway's window") {
 		t.Fatalf("approving over the socket under a stale sign-in = %v", err)
 	}

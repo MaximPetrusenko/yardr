@@ -90,7 +90,7 @@ hook:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.ApproveAsk(ctx, b.ID, runSeq, "me", true, nil); err != nil {
+	if _, err := st.ApproveAsk(ctx, b.ID, runSeq, "me", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if gotURL != "https://yard.example/hooks/bot" {

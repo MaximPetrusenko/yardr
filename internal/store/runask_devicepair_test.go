@@ -89,7 +89,7 @@ func TestRunAskDevicePair(t *testing.T) {
 	}
 	// A weighty card is approved only by a call that says its person
 	// saw the weight, and asking opened nothing.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil {
 		t.Fatal("an unweighed approval ran")
 	}
 	if y.DevicePairOpened(y.ctx) {
@@ -116,7 +116,7 @@ func TestRunAskDevicePair(t *testing.T) {
 	}
 	approved := make(chan approval, 1)
 	go func() {
-		got, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+		got, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 		approved <- approval{got: got, err: err}
 	}()
 	for y.writing.Load() == 0 {
@@ -201,7 +201,7 @@ func TestRunAskDevicePair(t *testing.T) {
 			t.Fatalf("the opened event holds the code in %q", s)
 		}
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "was approved already") {
 		t.Fatalf("a second approval = %v", err)
 	}
@@ -244,13 +244,13 @@ func runAskDevicePairSelf(t *testing.T) {
 		t.Fatal(err)
 	}
 	seq := y.ask(t, devicePairAsk("user device pair ada tablet --url https://mac.example.net", "ada"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "eve", true, nil); err == nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "eve", true, nil, 0); err == nil {
 		t.Fatal("eve approved ada's pairing")
 	}
 	if y.DevicePairOpened(y.ctx) {
 		t.Fatal("a refused approval opened a pairing")
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "ada", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "ada", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +263,7 @@ func runAskDevicePairSelf(t *testing.T) {
 	// No other row carries the field: a user added on the same yard
 	// answers none.
 	seq = y.ask(t, listAsk("mckean", "user add jo"), "yardmaster")
-	done, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +281,7 @@ func runAskDevicePairBusyAndExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	seq := y.ask(t, devicePairAsk("user device pair ada tablet --url https://mac.example.net", "mckean"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "a pairing is already open for ada, try again in a few minutes") {
 		t.Fatalf("approving over a standing pairing = %v", err)
 	}
@@ -289,7 +289,7 @@ func runAskDevicePairBusyAndExpiry(t *testing.T) {
 	if _, err := y.DevicePairClose(y.ctx, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil || done.Pairing == nil {
 		t.Fatalf("approving once the pairing ended = %+v, %v", done, err)
 	}
@@ -297,7 +297,7 @@ func runAskDevicePairBusyAndExpiry(t *testing.T) {
 	// own transaction and opens the next.
 	y.SetDevicePairClock(func() time.Time { return time.Now().Add(TTL + time.Minute) })
 	seq = y.ask(t, devicePairAsk("user device pair ada laptop --url https://mac.example.net", "mckean"), "yardmaster")
-	done, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil || done.Pairing == nil || done.Pairing.Device != "laptop" {
 		t.Fatalf("approving past an expired pairing = %+v, %v", done, err)
 	}
@@ -347,12 +347,20 @@ func runAskDevicePairRefusals(t *testing.T) {
 			t.Errorf("%s = %v, want %q", c.name, err, c.want)
 		}
 	}
+	// A follow-on's approval draws no code, so a pairing never rides a card.
+	lead := y.ask(t, devicePairAsk("user device pair ada tablet --url https://mac.example.net", "mckean"), "yardmaster")
+	follow := devicePairAsk("user device pair ada laptop --url https://mac.example.net", "mckean")
+	follow.Run.Follows = &AskFollows{Lead: lead}
+	if _, err := y.AddAsk(y.ctx, y.bead, follow, "yardmaster"); err == nil || !strings.Contains(err.Error(), "a device pairing is never a follow-on") {
+		t.Errorf("a pairing that follows = %v", err)
+	}
+	y.answer(t, Answer{Ask: lead, Decline: true, Words: "not now"}, "mckean")
 	// Stale: a device added since the card was written.
 	seq := y.ask(t, devicePairAsk("user device pair ada tablet --url https://mac.example.net", "mckean"), "yardmaster")
 	if _, err := y.AddDevice(y.ctx, "ada", "watch", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "had other devices") {
 		t.Fatalf("approving with another device added since = %v", err)
 	}
@@ -367,7 +375,7 @@ func runAskDevicePairRefusals(t *testing.T) {
 	if _, err := y.AddDevice(y.ctx, "ada", "tablet", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "has a device tablet already") {
 		t.Fatalf("approving a name taken since = %v", err)
 	}
@@ -379,7 +387,7 @@ func runAskDevicePairRefusals(t *testing.T) {
 	if err := y.DeleteUser(y.ctx, "eve", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "user eve: not found") {
 		t.Fatalf("approving for a removed user = %v", err)
 	}
@@ -401,7 +409,7 @@ func runAskDevicePairAddress(t *testing.T) {
 	if joined := strings.Join(y.asked(t, seq).Ask.Run.Does, "\n"); !strings.Contains(joined, "reached at http://192.0.2.8:8791.") {
 		t.Errorf("the card says %q", joined)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -417,7 +425,7 @@ func runAskDevicePairAddress(t *testing.T) {
 	}
 	y.SetPairAddress(func() (string, error) { return "https://edge.example.net", nil })
 	seq = y.ask(t, devicePairAsk("user device pair ada laptop", "ada"), "yardmaster")
-	done, err = y.ApproveAsk(y.ctx, y.bead, seq, "ada", true, nil)
+	done, err = y.ApproveAsk(y.ctx, y.bead, seq, "ada", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -173,7 +173,7 @@ func (y *hostedYard) allow(t *testing.T, line string) *store.AskApproved {
 	if err != nil {
 		t.Fatalf("asking %q: %v", line, err)
 	}
-	approved, err := y.s.ApproveAsk(y.ctx, y.bead.ID, seq, "jo", true, nil)
+	approved, err := y.s.ApproveAsk(y.ctx, y.bead.ID, seq, "jo", true, nil, 0)
 	if err != nil {
 		t.Fatalf("approving %q: %v", line, err)
 	}
@@ -296,11 +296,11 @@ func TestHostedCallAllowance(t *testing.T) {
 		}{"jo", store.WithCaller(y.ctx, me)})
 	}
 	for _, by := range approvals {
-		if _, err := y.s.ApproveAsk(by.ctx, y.bead.ID, seq, by.who, true, nil); err == nil || !strings.Contains(err.Error(), "approving a command is") {
+		if _, err := y.s.ApproveAsk(by.ctx, y.bead.ID, seq, by.who, true, nil, 0); err == nil || !strings.Contains(err.Error(), "approving a command is") {
 			t.Errorf("approval by %s = %v, want refused", by.who, err)
 		}
 	}
-	approved, err := y.s.ApproveAsk(y.ctx, y.bead.ID, seq, "jo", true, nil)
+	approved, err := y.s.ApproveAsk(y.ctx, y.bead.ID, seq, "jo", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -447,7 +447,7 @@ func TestHostedCallAllowance(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the crew member's card = %v", err)
 	}
-	if _, err := y.s.ApproveAsk(y.ctx, y.bead.ID, seq, "jo", true, nil); err != nil {
+	if _, err := y.s.ApproveAsk(y.ctx, y.bead.ID, seq, "jo", true, nil, 0); err != nil {
 		t.Fatalf("approving the crew member's card = %v", err)
 	}
 	if _, err := y.s.CallSource(y.ctx, store.SourceCall{Source: "google-docs", Call: "write", Params: crewWrite, Actor: "yardmaster"}); err != nil {

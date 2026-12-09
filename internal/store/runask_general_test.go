@@ -243,7 +243,7 @@ func TestGeneralApprovalCarriesOnce(t *testing.T) {
 	y := generalYard(t)
 	words := []string{"bead", "create", "Held", "for", "review"}
 	seq := y.ask(t, generalAsk(words...), "yardmaster")
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil || done.Result != CarryPending || !slices.Equal(done.Argv, words) {
 		t.Fatalf("ApproveAsk = %+v, %v, want CarryPending with the words", done, err)
 	}
@@ -254,7 +254,7 @@ func TestGeneralApprovalCarriesOnce(t *testing.T) {
 	if !needsCarry(*y.asked(t, seq).Ask.Run) {
 		t.Error("needsCarry holds no general ask")
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "approved already") {
 		t.Errorf("a second approval = %v, want approved already", err)
 	}
@@ -290,7 +290,7 @@ func TestGeneralApprovalCarriesOnce(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "did not write") {
 		t.Errorf("a tampered approval = %v, want the stored-form refusal", err)
 	}
@@ -305,7 +305,7 @@ func TestGeneralExpiry(t *testing.T) {
 	pinClock(t, &y.now)
 	seq := y.ask(t, generalAsk("bead", "create", "Soon"), "yardmaster")
 	y.now = y.now.Add(30 * time.Minute)
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("before the deadline: %v", err)
 	}
 	seq2 := y.ask(t, generalAsk("bead", "create", "Late"), "yardmaster")
@@ -323,7 +323,7 @@ func TestGeneralExpiry(t *testing.T) {
 	y.now = y.now.Add(2 * time.Minute)
 	still := y.ask(t, generalAsk("bead", "create", "Still"), "yardmaster")
 	y.now = deadline.Add(time.Minute)
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "has expired") || !strings.Contains(err.Error(), nothingRan) {
 		t.Errorf("past the deadline = %v, want the expiry with nothing ran", err)
 	}
@@ -358,7 +358,7 @@ func TestGeneralExpiry(t *testing.T) {
 	if len(written) != 2 || written[0].Ask != plain || written[1].Ask != still {
 		t.Errorf("WriterAsks = %+v, want asks %d and %d", written, plain, still)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "asked no more") {
 		t.Errorf("approving a taken-back general card = %v, want asked no more", err)
 	}
@@ -411,7 +411,7 @@ func TestGeneralHeldAndNoLink(t *testing.T) {
 	if !RunHeld(*run) || RunHeld(AskRun{Argv: []string{"peer", "allow", "airy", "--mail-limit", "300"}}) {
 		t.Error("RunHeld does not hold exactly the general words")
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	// The approval's event carries the held mark, and a device that is
@@ -483,7 +483,7 @@ func TestGeneralResumeFailsClaimedOnce(t *testing.T) {
 	t.Parallel()
 	y := generalYard(t)
 	seq := y.ask(t, generalAsk("bead", "create", "Once"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	claimed, err := y.ClaimCarry(y.ctx, "boot-old", time.Now())
@@ -505,7 +505,7 @@ func TestGeneralResumeFailsClaimedOnce(t *testing.T) {
 		t.Errorf("ClaimCarry after the resume = %+v, %v, want nothing: it never runs twice", next, err)
 	}
 	seq2 := y.ask(t, generalAsk("bead", "create", "Twice"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := y.ResumeCarry(y.ctx, "boot-new"); err != nil {

@@ -373,7 +373,7 @@ func TestApproveAsk(t *testing.T) {
 	pinClockFixed(t, askNow)
 	y, _ := runYard(t)
 	seq := y.ask(t, runAsk("yardr peer allow --mail-limit 300 airy"), "yardmaster")
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -440,7 +440,7 @@ func TestApproveAsk(t *testing.T) {
 
 	// A command runs once for one ask, and an approved ask takes no other
 	// answer.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "ask 1 was approved already, by mckean: a command runs once for one ask") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "ask 1 was approved already, by mckean: a command runs once for one ask") {
 		t.Fatalf("a second approval = %v", err)
 	}
 	for _, ans := range []Answer{{Ask: seq, Later: true}, {Ask: seq, Decline: true, Words: "no"}} {
@@ -491,7 +491,7 @@ func TestApproveAskRefusals(t *testing.T) {
 		{"no such bead", "yd-none", run, "mckean", "not found"},
 		{"a question of another yard", y.bead + "@airy", run, "mckean", "it is approved in the yard that asked, never over a link"},
 	} {
-		_, err := y.ApproveAsk(y.ctx, c.bead, c.ask, c.actor, false, nil)
+		_, err := y.ApproveAsk(y.ctx, c.bead, c.ask, c.actor, false, nil, 0)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: ApproveAsk = %v, want %q", c.name, err, c.want)
 		}
@@ -507,7 +507,7 @@ func TestApproveAskRefusals(t *testing.T) {
 	}
 	// In a yard that names no operator nobody approves.
 	y.noOperator(t, "mckean")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, run, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "approving a command is the operator's, and this yard has none") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, run, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "approving a command is the operator's, and this yard has none") {
 		t.Fatalf("an approval in a yard with no operator = %v", err)
 	}
 }
@@ -545,7 +545,7 @@ func TestRunAskTakesNoOtherAnswer(t *testing.T) {
 	if answers := answerNotes(t, y); len(answers) != 0 || y.limit(t) != 30 {
 		t.Fatalf("refused answers left %d notes and a limit of %d", len(answers), y.limit(t))
 	}
-	if err := y.AnswerAsk(y.ctx, y.bead, seq, 0, "run it", "mckean", false, nil); err == nil || !strings.Contains(err.Error(), approve) {
+	if err := y.AnswerAsk(y.ctx, y.bead, seq, 0, "run it", "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), approve) {
 		t.Fatalf("AnswerAsk with words = %v", err)
 	}
 
@@ -554,7 +554,7 @@ func TestRunAskTakesNoOtherAnswer(t *testing.T) {
 	if r := y.asked(t, seq); r.State != AskAside {
 		t.Fatalf("the ask put aside is %s", r.State)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving an ask that was put aside: %v", err)
 	}
 	if got := y.limit(t); got != 300 {
@@ -583,11 +583,11 @@ func TestExpectAskTurnGuardsRunApproval(t *testing.T) {
 	if err := y.DeferAskExpected(y.ctx, y.bead, seq, 0, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq, "ada", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq, "ada", true, nil, 0); err == nil ||
 		errors.Is(err, ErrConflict) || strings.Contains(err.Error(), "at turn") {
 		t.Fatalf("unauthorized stale approval = %v, want policy refusal without turn", err)
 	}
-	if _, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq, "mckean", true, nil); !errors.Is(err, ErrConflict) {
+	if _, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq, "mckean", true, nil, 0); !errors.Is(err, ErrConflict) {
 		t.Fatalf("stale approval after defer = %v, want ErrConflict", err)
 	}
 	if r := y.asked(t, seq); r.State != AskAside || r.Turn() != 1 {
@@ -596,7 +596,7 @@ func TestExpectAskTurnGuardsRunApproval(t *testing.T) {
 	if got := y.limit(t); got != 30 {
 		t.Fatalf("stale approval changed mail limit to %d, want 30", got)
 	}
-	if _, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 1), y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 1), y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approval at current turn 1 = %v", err)
 	}
 	if got := y.limit(t); got != 300 {
@@ -625,7 +625,7 @@ func TestApproveAskRefusesWhenTheLimitChanged(t *testing.T) {
 			if _, err := y.AllowPeer(y.ctx, "airy", PeerAllow{MailLimit: c.to}, "mckean"); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || err.Error() != c.want {
+			if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || err.Error() != c.want {
 				t.Fatalf("ApproveAsk = %v, want %q", err, c.want)
 			}
 			if got := y.limit(t); got != c.to {
@@ -678,7 +678,7 @@ func TestApproveAskRefusesAnotherLinkOfTheSameName(t *testing.T) {
 	if card.Seen["peer airy"] == was.Seen["peer airy"] || was.Seen["peer airy"] != key {
 		t.Fatalf("seen = %v and %v, want the old key whole on the ask and another now", was.Seen, card.Seen)
 	}
-	_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil)
+	_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
 	const want = "ask 1 was written when the link with airy was another: it was removed and made again since (the link there now was added "
 	if err == nil || !strings.HasPrefix(err.Error(), want) || !strings.HasSuffix(err.Error(), "). Nothing ran. Decline it; it is asked again if it is still wanted.") {
 		t.Fatalf("ApproveAsk = %v, want %q…", err, want)
@@ -693,7 +693,7 @@ func TestApproveAskRefusesAnotherLinkOfTheSameName(t *testing.T) {
 	if err := y.DeletePeer(y.ctx, "airy", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "peer airy: not found") || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "peer airy: not found") || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("ApproveAsk of a link that is gone = %v", err)
 	}
 }
@@ -708,7 +708,7 @@ func TestApproveAskHoldsWhenSomethingElseChanged(t *testing.T) {
 	if _, err := y.AllowPeer(y.ctx, "airy", PeerAllow{Send: []string{PeerMail}, Receive: []string{PeerMail}, Expose: []string{"mckean"}}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	p, err := y.GetPeer(y.ctx, "airy")
@@ -1018,14 +1018,14 @@ func TestDepotTestApprove(t *testing.T) {
 	y, _ := runYard(t)
 	const proposed = `go test ./... && go vet ./... | tee 'out.log'`
 	seq := depotTestAsk(y, t, "make test", proposed)
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "is weighty (code): approve it where its weight is shown") {
 		t.Fatalf("approving unweighed = %v", err)
 	}
 	if d, err := y.GetDepot(y.ctx, "web"); err != nil || d.Test != "make test" {
 		t.Fatalf("the refused approval set %+v, %v", d, err)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1040,7 +1040,7 @@ func TestDepotTestApprove(t *testing.T) {
 		t.Fatalf("depot_updated events = %+v, %v", evs, err)
 	}
 	y.approved(t, evs[1], seq)
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "was approved already") {
 		t.Fatalf("approving again = %v", err)
 	}
@@ -1055,7 +1055,7 @@ func TestDepotTestApproveStale(t *testing.T) {
 	if err := y.PutDepot(y.ctx, Depot{Name: "web", Path: "/srv/web", Base: "origin/main", Test: "just test"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "was written when the test command of the depot web was another: it was changed since") {
 		t.Fatalf("approving stale = %v", err)
 	}
@@ -1067,7 +1067,7 @@ func TestDepotTestApproveStale(t *testing.T) {
 	if err := y.PutDepot(y.ctx, Depot{Name: "web", Path: "/srv/web", Base: "origin/main", Test: "go test ./..."}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "proposes go test ./... as the test command of the depot web, and it is set already: nothing is left to change") {
 		t.Fatalf("approving applied = %v", err)
 	}
@@ -1140,7 +1140,7 @@ func TestRunAskPeerRm(t *testing.T) {
 	rm := y.ask(t, runAsk("peer rm north"), "yardmaster")
 	y.refusedOpen(t, WithReach(y.ctx, "north"), rm, "ask 2: this approval arrived through the reach of north (a name of north taken as mckean), and a peer must not remove its own link. Approve it from this yard, in a terminal here or in footplate paired with this yard directly. Nothing ran, and the ask stays open")
 
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1160,7 +1160,7 @@ func TestRunAskPeerRm(t *testing.T) {
 	y.approved(t, evs[0], seq)
 
 	// From this yard the refused card runs.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, rm, "mckean", false, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, rm, "mckean", false, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := y.GetPeer(y.ctx, "north"); err == nil {
@@ -1219,7 +1219,7 @@ func TestRunAskPeerRm(t *testing.T) {
 	}
 	seq = y.ask(t, runAsk("peer rm airy"), "yardmaster")
 	y.ask(t, Ask{Question: "Which?", To: "mckean", Context: []string{"c"}}, "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err != nil {
 		t.Fatalf("ApproveAsk after later traffic = %v", err)
 	}
 	if _, err := y.GetPeer(y.ctx, "airy"); err == nil {
@@ -1311,7 +1311,7 @@ func TestRunAskPeerAdd(t *testing.T) {
 	}
 
 	// Approving unweighed is refused, and the ask stays open.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "ask 1 is weighty (trust): approve it where its weight is shown") {
 		t.Fatalf("approving unweighed = %v", err)
 	}
@@ -1326,7 +1326,7 @@ func TestRunAskPeerAdd(t *testing.T) {
 	// If this yard's key changes to the invite's key after the ask, the
 	// card is refused again at approval and nothing runs.
 	y.SetYard(southKeyPath, "test")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); !errors.Is(err, errOwnPeerInvite) {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); !errors.Is(err, errOwnPeerInvite) {
 		t.Fatalf("approving an invite that is now this yard's own = %v", err)
 	}
 	if r := y.asked(t, seq); r.State != AskOpen {
@@ -1335,7 +1335,7 @@ func TestRunAskPeerAdd(t *testing.T) {
 	y.SetYard("", "test")
 
 	// The weighed approval links exactly as the terminal command does.
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1366,7 +1366,7 @@ func TestRunAskPeerAdd(t *testing.T) {
 		"; its invite carries no encryption key, so this yard sends it nothing sealed: " + ReLinkLine("south") + "."; run.Does[0] != want {
 		t.Fatalf("the card without a URL says %q, want %q", run.Does[0], want)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if p := y.peerOf(t, "south"); p.URL != "" {
@@ -1389,7 +1389,7 @@ func TestRunAskPeerAdd(t *testing.T) {
 	if want := "links the yard near-yard as the peer sealed with the key " + near + " and the encryption key " + encPub + ", never called: it calls this one and asks for what waits here."; run.Does[0] != want {
 		t.Fatalf("the card of a yardr-peer-2 invite says %q, want %q", run.Does[0], want)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if p := y.peerOf(t, "sealed"); p.Enc != encPub || !p.Sealed() {
@@ -1482,7 +1482,7 @@ func TestRunAskPeerSet(t *testing.T) {
 	}
 
 	// Approving unweighed is refused, and the ask stays open.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "ask 1 is weighty (trust): approve it where its weight is shown") {
 		t.Fatalf("approving unweighed = %v", err)
 	}
@@ -1496,7 +1496,7 @@ func TestRunAskPeerSet(t *testing.T) {
 
 	// The weighed approval moves the address exactly, and nothing else of
 	// the link.
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1544,7 +1544,7 @@ func TestRunAskPeerSet(t *testing.T) {
 
 	// The command that takes the change back is a card of its own.
 	back := y.ask(t, runAsk(strings.TrimPrefix(run.Back, "yardr ")), "yardmaster")
-	done, err = y.ApproveAsk(y.ctx, y.bead, back, "mckean", true, nil)
+	done, err = y.ApproveAsk(y.ctx, y.bead, back, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1693,7 +1693,7 @@ func TestRunAskDefaultKindIsHeldToTheCatalogue(t *testing.T) {
 		t.Errorf("asking for the default kind nope = %v, want it refused", err)
 	}
 	seq := y.ask(t, ask("codex"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := y.Settings(y.ctx); err != nil || got[DefaultKindSetting] != "codex" {

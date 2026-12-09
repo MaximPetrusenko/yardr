@@ -204,6 +204,7 @@ func Tools() []ToolDef {
 						"question": {"type": "integer", "description": "the question number, for the answer tool"},
 						"title": {"type": "string", "description": "the piece of work it stands on"},
 						"text": {"type": "string", "description": "the question whole in plain words, as the person is shown it"},
+						"shown": {"type": "integer", "description": "how many commands its text shows under \"Then, on approval:\", for the answer tool's shown; absent where none"},
 						"asked_by": {"type": "string"},
 						"asked_at": {"type": "string", "description": "when it was asked, as 2026-11-01T09:00:00Z"},
 						"files": {"type": "array", "description": "the files that come with the question as a whole; absent where it has none", "items": {"type": "object", ` + fileProperties + `}},
@@ -227,6 +228,7 @@ func Tools() []ToolDef {
 				"put it aside for a day (put_aside), or say it is not theirs to decide (decline, with their reason in words). " +
 				questionRule + " " +
 				"A question that carries weight shows its weight first and asks the person to type its number back before anything is approved. " +
+				"A question whose card shows more commands under \"Then, on approval:\" is approved or picked with shown, how many of them the person was shown. " +
 				"A question asking for a secret is never answered here: it is given in the yard's own window, as its answer says.",
 			InputSchema: schema(`{
 				"type": "object",
@@ -238,7 +240,8 @@ func Tools() []ToolDef {
 					"words": {"type": "string", "description": "words alone, words with a pick, or why a question is declined"},
 					"approve": {"type": "boolean", "description": "approve the command this question proposes, so the yard runs it"},
 					"put_aside": {"type": "boolean", "description": "put the question aside for a day"},
-					"decline": {"type": "boolean", "description": "end the question with no choice picked: not mine to decide"}
+					"decline": {"type": "boolean", "description": "end the question with no choice picked: not mine to decide"},
+					"shown": {"type": "integer", "minimum": 0, "description": "how many commands the person was shown under \"Then, on approval:\" on this card (its shown, from what_waits_for_me or the message that told it); 0 or absent where none. An approval or a pick is refused unless it is the card's count, so the yard never runs a command the person did not see"}
 				},
 				"required": ["work", "question"],
 				"additionalProperties": false
@@ -434,11 +437,11 @@ type Yard interface {
 	ListSessions(ctx context.Context, f store.SessionFilter) ([]store.Session, error)
 	NextStages(ctx context.Context, id string) (*store.NextStages, error)
 	UserAsks(ctx context.Context, name, actor string, viewer ...string) (*store.AskQueue, error)
-	AnswerAsk(ctx context.Context, id string, ask uint64, option int, words, actor string, weighed bool, picks []int) error
+	AnswerAsk(ctx context.Context, id string, ask uint64, option int, words, actor string, weighed bool, picks []int, shown int) error
 	TakeBead(ctx context.Context, bead, actor string) (*store.Taken, error)
 	DeferAsk(ctx context.Context, id string, ask uint64, actor string) error
 	DeclineAsk(ctx context.Context, id string, ask uint64, words, actor string) error
-	ApproveAsk(ctx context.Context, id string, ask uint64, actor string, weighed bool, values map[string]string) (*store.AskApproved, error)
+	ApproveAsk(ctx context.Context, id string, ask uint64, actor string, weighed bool, values map[string]string, shown int) (*store.AskApproved, error)
 	Mail(ctx context.Context, to, text, actor string, files ...store.BlobFile) error
 	ReplyMail(ctx context.Context, mail uint64, message, actor string) (*store.RepliedMail, error)
 	Head(ctx context.Context) (uint64, error)

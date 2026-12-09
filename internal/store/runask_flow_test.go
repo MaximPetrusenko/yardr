@@ -42,10 +42,10 @@ func TestRunAskFlowSetCarriesTheWholeFlow(t *testing.T) {
 	if !strings.Contains(r.Ask.Run.Back, "yardr flow set code") || r.Ask.Run.BackBy != "only the operator" {
 		t.Errorf("taken back by %q (%s)", r.Ask.Run.Back, r.Ask.Run.BackBy)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "weighty") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "weighty") {
 		t.Fatalf("unweighed approval = %v, want a weighty refusal", err)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestRunAskFlowSetRefusesToStrandABeadTwice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), bead.ID) || !strings.Contains(err.Error(), nothingRan) {
 		t.Fatalf("approving a stranding = %v, want it refused naming %s", err, bead.ID)
 	}
@@ -278,7 +278,7 @@ func TestRunAskFlowSetCarriesAPackManagedFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +315,7 @@ func TestRunAskFlowSetCarriesAPackManagedFlow(t *testing.T) {
 	if !strings.Contains(r.Ask.Run.Back, "yardr flow rm ghost") {
 		t.Errorf("taken back by %q", r.Ask.Run.Back)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := y.GetFlow(y.ctx, "ghost"); err != nil || !slices.Equal(got.Stages, []string{"in", "done"}) {

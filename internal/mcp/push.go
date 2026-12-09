@@ -123,6 +123,10 @@ func (s *Service) pushQuestion(ctx context.Context, e store.Event) (*Push, error
 	if card == nil {
 		return nil, nil
 	}
+	// A follow-on is told as its lead's card, which now shows it.
+	if lead := leadCard(view.Asks, number); lead != nil {
+		card = lead
+	}
 	meta := map[string]string{"kind": PushQuestion, "work": view.ID, "question": strconv.FormatUint(card.Ask, 10)}
 	now := s.now()
 	// A question that asks for a secret is told as waiting and no more: its

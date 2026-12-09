@@ -110,10 +110,10 @@ func TestRunAskCrewAddApproves(t *testing.T) {
 	}
 	// A weighty card approved without its person seeing the weight runs
 	// nothing.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "weighty") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "weighty") {
 		t.Fatalf("unweighed approval = %v, want a weighty refusal", err)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestRunAskCrewAddUsesCarriedBytes(t *testing.T) {
 	if err := os.WriteFile(path, []byte("changed after the ask\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "holds other text than its name says") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "holds other text than its name says") {
 		t.Errorf("approval over a file that stands = %v, want it refused", err)
 	}
 	if got, err := os.ReadFile(path); err != nil || string(got) != "changed after the ask\n" {
@@ -219,7 +219,7 @@ func TestRunAskCrewAddUsesCarriedBytes(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	// The carried bytes, not the file that stood, and read-only.
@@ -243,7 +243,7 @@ func TestRunAskCrewAddUsesCarriedBytes(t *testing.T) {
 	if err := os.Symlink(outside, path2); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "is not one it can use") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "is not one it can use") {
 		t.Errorf("approval over a role symlink = %v, want it refused", err)
 	}
 	if got, err := os.ReadFile(outside); err != nil || string(got) != "keep this file\n" {
@@ -266,7 +266,7 @@ func TestRunAskCrewAddUsesCarriedBytes(t *testing.T) {
 	}
 	changed.Harnesses[claude].Flags.Permissions = presets
 	y.reopen(t, changed)
-	_, approveErr := y.ApproveAsk(y.ctx, y.bead, seq3, "mckean", true, nil)
+	_, approveErr := y.ApproveAsk(y.ctx, y.bead, seq3, "mckean", true, nil, 0)
 	if approveErr == nil || !strings.Contains(approveErr.Error(), "from before that changed") {
 		t.Errorf("approval after the preset changed = %v, want a stale-card refusal", approveErr)
 	}
@@ -285,7 +285,7 @@ func TestRunAskCrewAddUsesCarriedBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	seq4 := y.ask(t, crewAddAsk(role2, "crew", "add", "alias/scribe", "kind=claude", "preset=auto", "dir="+y.Store.home), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq4, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq4, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	slashed := yardPromptFile(t, y, "alias_scribe", role2)
@@ -307,7 +307,7 @@ func TestRunAskCrewAddUsesCarriedBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	seq5 := y.ask(t, crewAddAsk(role, "crew", "add", "porter", "kind=claude", "preset=auto", "dir="+y.Store.home), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq5, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq5, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("adding a removed member again = %v", err)
 	}
 	if after, err := os.Stat(path); err != nil || !os.SameFile(before, after) {

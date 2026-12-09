@@ -152,6 +152,9 @@ type AskApproved struct {
 	// every other approval.
 	Pairing *AskPairing `json:"pairing,omitempty"`
 	Command string      `json:"command,omitempty"` // Command is what ran in the card's words; it is returned but not stored.
+	// Follows is what the card's follow-ons did after this command ran
+	// (runask_follows.go); absent on a card that carries none.
+	Follows *FollowsRan `json:"follows,omitempty"`
 }
 
 // approvedOn is the ask a change was approved on, as the change's own event

@@ -93,16 +93,21 @@ type Card struct {
 	// Several says the ask takes one or more picks, and Recommended is every
 	// recommended option when there are two or more (Recommend is the first):
 	// each is also marked in the pick action's options.
-	Several     bool                  `json:"several,omitempty"`
-	Recommended []int                 `json:"recommended,omitempty"`
-	About       []store.AboutBead     `json:"about,omitempty"`
-	Secret      *store.SecretAsked    `json:"secret,omitempty"`
-	Concealed   *bool                 `json:"concealed,omitempty"`
-	Run         *store.RunAsked       `json:"run,omitempty"`
-	Ran         *store.AskRan         `json:"ran,omitempty"`
-	DepotPush   *store.DepotPushAsked `json:"depot_push,omitempty"`
-	Identity    *store.IdentityAsked  `json:"identity,omitempty"`
-	Decision    *CardDecision         `json:"decision,omitempty"`
+	Several     bool               `json:"several,omitempty"`
+	Recommended []int              `json:"recommended,omitempty"`
+	About       []store.AboutBead  `json:"about,omitempty"`
+	Secret      *store.SecretAsked `json:"secret,omitempty"`
+	Concealed   *bool              `json:"concealed,omitempty"`
+	Run         *store.RunAsked    `json:"run,omitempty"`
+	// Follows are the commands that run after the card's own, in order, once
+	// it is approved or the option they name is picked; Weight is the
+	// strongest of them all. A client shows each whole, and says how many it
+	// showed when it acts (CardAction.Shown).
+	Follows   []CardRun             `json:"follows,omitempty"`
+	Ran       *store.AskRan         `json:"ran,omitempty"`
+	DepotPush *store.DepotPushAsked `json:"depot_push,omitempty"`
+	Identity  *store.IdentityAsked  `json:"identity,omitempty"`
+	Decision  *CardDecision         `json:"decision,omitempty"`
 	// DefaultAsked is the option the yard takes where nobody answers by its time
 	// (store.DefaultAsked), on an ask open or decided: on an open ask only while
 	// the yard will take it, so a client draws such a card quietly, and one whose
@@ -149,6 +154,17 @@ type CardActionSpec struct {
 	Moves           []store.Move `json:"moves,omitempty"`
 }
 
+// CardRun is one follow-on command on a card: its own ask, the option whose
+// pick runs it (0 under a command), the command whole with the yard's
+// sentences for it, and its own weight.
+type CardRun struct {
+	Ask     uint64            `json:"ask"`
+	Option  int               `json:"option,omitempty"`
+	Command string            `json:"command"`
+	Does    []string          `json:"does,omitempty"`
+	Weight  []store.AskWeight `json:"weight,omitempty"`
+}
+
 // CardDecision is what was done with an ask that is not open.
 type CardDecision struct {
 	Option      int        `json:"option,omitempty"`
@@ -189,6 +205,9 @@ type CardAction struct {
 	To       string            `json:"to,omitempty"`
 	Note     string            `json:"note,omitempty"`
 	Weighed  bool              `json:"weighed,omitempty"`
+	// Shown is how many of the card's follow-ons the client put in front of
+	// its person, on an approve or a pick: a card with more is refused.
+	Shown int `json:"shown,omitempty"`
 
 	given []string // the fields the request named, zero values too
 }
@@ -197,12 +216,12 @@ type CardAction struct {
 // what its write takes. A field of another action's is refused by ActCard,
 // a zero one too, so no field is sent that the write would silently drop.
 var takes = map[string][]string{
-	"pick":            {"turn", "held", "option", "picks", "weighed"},
+	"pick":            {"turn", "held", "option", "picks", "weighed", "shown"},
 	"words":           {"turn", "words", "weighed"},
 	"defer":           {"turn"},
 	"decline":         {"turn", "held", "words"},
 	"take_back":       {"turn", "words"},
-	"approve":         {"turn", "values", "weighed"},
+	"approve":         {"turn", "values", "weighed", "shown"},
 	"give_secret":     {"turn", "values", "weighed"},
 	"move":            {"revision", "outcome", "to", "note"},
 	"approve_preview": {"revision"},
@@ -210,7 +229,7 @@ var takes = map[string][]string{
 }
 
 // actionFields are the fields of a card action, as a request names them.
-var actionFields = []string{"id", "action", "turn", "held", "revision", "option", "picks", "words", "values", "outcome", "to", "note", "weighed"}
+var actionFields = []string{"id", "action", "turn", "held", "revision", "option", "picks", "words", "values", "outcome", "to", "note", "weighed", "shown"}
 
 // UnmarshalJSON refuses a field a card action has not, without naming it: a
 // misspelt option or turn is otherwise a write that silently means another,

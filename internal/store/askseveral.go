@@ -207,11 +207,11 @@ func pickNumbers(ans Answer) []int {
 // answerPicked records a pick, or several, by an AnswerAsk call: option for
 // one, picks for one or more, never both, so that a client says which it
 // means. A client of before the picks leaves them out, and the call is what it was.
-func (s *Store) answerPicked(ctx context.Context, id string, ask uint64, option int, picks []int, words, actor string, expect answerExpect, weighed bool) error {
+func (s *Store) answerPicked(ctx context.Context, id string, ask uint64, option int, picks []int, words, actor string, expect answerExpect, weighed bool, shown int) error {
 	if option != 0 && len(picks) > 0 {
 		return fmt.Errorf("answer %d: an option or picks, not both: option %d beside picks %s", ask, option, numberList(picks))
 	}
-	return s.addAnswer(ctx, id, Answer{Ask: ask, Option: option, Picks: picks, Words: words}, actor, expect, weighed)
+	return s.answerShown(ctx, id, Answer{Ask: ask, Option: option, Picks: picks, Words: words}, actor, expect, weighed, shown)
 }
 
 // numberList is numbers as a person reads them: "1, 3".

@@ -1128,7 +1128,7 @@ func TestRunAskFlowCopyRepoReplacesOnePlace(t *testing.T) {
 		"The proposed flow, whole:",
 		"open -> work",
 		"Stage files left behind for removed stages: review.")
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1163,7 +1163,7 @@ func TestRunAskFlowCopyRepoReplacesOnePlace(t *testing.T) {
 		ask := copyAsk("web", "default")
 		ask.Run.Flow = copyDefault
 		seq := y.ask(t, ask, "yardmaster")
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 			t.Fatalf("proposal repairing %s's stage was refused: %v", b.ID, err)
 		}
 		got, err := y.GetFlow(y.ctx, "web.default")
@@ -1183,7 +1183,7 @@ func TestRunAskFlowCopyRepoReplacesOnePlace(t *testing.T) {
 		ask := copyAsk("web", "default")
 		ask.Run.Flow = copyRelease
 		seq := y.ask(t, ask, "yardmaster")
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 			t.Fatalf("default replacement was confused by a typed bead: %v", err)
 		}
 	})
@@ -1221,7 +1221,7 @@ func TestRunAskFlowCopyRepoReplacesOnePlace(t *testing.T) {
 		ask := copyAsk("web", "type/issue")
 		ask.Run.Flow = flow
 		seq := y.ask(t, ask, "yardmaster")
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 			t.Fatal(err)
 		}
 		if got, _ := y.homeFile(t, "web.issue", "review"); got != "" {
@@ -1272,13 +1272,13 @@ func TestRunAskFlowCopyRepoCardsTheCopy(t *testing.T) {
 	}
 
 	before := y.copyState(t)
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "weighty") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "weighty") {
 		t.Fatalf("unweighed approval = %v, want a weighty refusal", err)
 	}
 	if after := y.copyState(t); after != before {
 		t.Errorf("a refused approval changed the yard:\n%s\n%s", before, after)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1322,7 +1322,7 @@ func TestRunAskFlowCopyRepoCardsTheCopy(t *testing.T) {
 	if _, err := y.PutStageFile(y.ctx, "web.default", "new", edited, "", "mckean", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, againSeq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, againSeq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := y.homeFile(t, "web.default", "new"); got != "Build it.\n" {
@@ -1434,7 +1434,7 @@ func TestRunAskFlowCopyRepoIsStaleWhereTheYardMoved(t *testing.T) {
 	if err := y.SetFlowPointer(y.ctx, "third", "", "plain.default", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "flow plain.default stands in the store and is in use by depot third") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "flow plain.default stands in the store and is in use by depot third") {
 		t.Errorf("approval over a copy somebody follows now = %v, want it refused, naming depot third", err)
 	}
 	if got, err := y.FlowPointers(y.ctx); err != nil || slices.ContainsFunc(got, func(p FlowPointer) bool { return p.Depot == "plain" }) {

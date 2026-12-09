@@ -127,7 +127,7 @@ func TestDirectoryPackApplyEndToEnd(t *testing.T) {
 			t.Errorf("the card lacks %q:\n%s", want, lines)
 		}
 	}
-	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil); err != nil {
+	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	drain(t, st, home, "boot-one")
@@ -161,7 +161,7 @@ func TestDirectoryPackApplyEndToEnd(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "roles", "builder.md"), []byte("build v3\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.ApproveAsk(ctx, bead, staleSeq, "mckean", true, nil); err == nil ||
+	if _, err := st.ApproveAsk(ctx, bead, staleSeq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "differs at the object file roles/builder.md") || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("a changed file: ApproveAsk = %v", err)
 	}

@@ -123,7 +123,7 @@ func (y *askYard) approved(t *testing.T, e Event, seq uint64) {
 // words every stale approval ends in, and the ask to be open still.
 func (y *askYard) refusedStale(t *testing.T, seq uint64, want string) {
 	t.Helper()
-	_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil)
+	_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
 	if err == nil || !strings.Contains(err.Error(), want) || !strings.HasSuffix(err.Error(), nothingRan) {
 		t.Fatalf("ApproveAsk = %v, want %q and then %q", err, want, nothingRan)
 	}
@@ -191,7 +191,7 @@ func TestRunAskSourceLimit(t *testing.T) {
 	if _, err := y.SetSource(y.ctx, "crm", SourceUpdatesPerHour, "3", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestRunAskSourceLimit(t *testing.T) {
 		run.Back != "yardr source set crm updates_per_hour=3" {
 		t.Fatalf("the ask for updates stores %+v", run)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err != nil || y.source(t).UpdatesPerHour != 2 {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err != nil || y.source(t).UpdatesPerHour != 2 {
 		t.Fatalf("the approval = %v, the source %+v", err, y.source(t))
 	}
 }
@@ -256,7 +256,7 @@ func TestRunAskSourceDest(t *testing.T) {
 	if got := y.weighs(t, run); !slices.Equal(got, []string{WeightOutside}) {
 		t.Fatalf("the card weighs %v, want [outside]", got)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +280,7 @@ func TestRunAskSourceDest(t *testing.T) {
 		run.Back != "yardr source set crm host=" {
 		t.Fatalf("the host ask stores %+v", run)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if src := y.source(t); src.Host != "crm.example.net" || src.Base != "" {
@@ -290,7 +290,7 @@ func TestRunAskSourceDest(t *testing.T) {
 	if run = *y.asked(t, seq).Ask.Run; run.Back != "yardr source set crm host=crm.example.net" {
 		t.Fatalf("the host reset stores %+v", run)
 	}
-	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil ||
+	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil ||
 		done.Result != "source crm: calls go to https://crm.example.com/v1" {
 		t.Fatalf("the host reset = %+v, %v", done, err)
 	}
@@ -301,7 +301,7 @@ func TestRunAskSourceDest(t *testing.T) {
 	if run = *y.asked(t, seq).Ask.Run; run.Back != "yardr source set crm base=eu" {
 		t.Fatalf("the base reset stores %+v", run)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if src := y.source(t); src.Base != "" || src.Host != "" {
@@ -314,7 +314,7 @@ func TestRunAskSourceDest(t *testing.T) {
 	if run.Command() != "yardr source set crm 'host=[2001:db8::1]:8443'" {
 		t.Fatalf("the IPv6 host command = %q", run.Command())
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	seq = y.ask(t, listAsk("mckean", "source set crm host="), "yardmaster")
@@ -330,7 +330,7 @@ func TestRunAskSourceDest(t *testing.T) {
 		run.Back != "yardr source set crm site=" {
 		t.Fatalf("the site ask stores %+v", run)
 	}
-	done, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil || done.Result != "source crm: calls go to https://crm.example.com/ex/cloud-1/v1 (site cloud-1)" {
 		t.Fatalf("the site approval = %+v, %v", done, err)
 	}
@@ -351,7 +351,7 @@ func TestRunAskSourceDest(t *testing.T) {
 	if run = *y.asked(t, seq).Ask.Run; run.Back != "yardr source set crm site=cloud-1" {
 		t.Fatalf("the site reset stores %+v", run)
 	}
-	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil ||
+	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil ||
 		done.Result != "source crm: calls go to https://crm.example.com/v1" {
 		t.Fatalf("the site reset = %+v, %v", done, err)
 	}
@@ -387,7 +387,7 @@ func TestRunAskSourceDestCredential(t *testing.T) {
 	if w := y.asked(t, seq).Ask.Weight; len(w) != 1 || w[0].Class != WeightOutside || !strings.Contains(w[0].Line, "re-paired") {
 		t.Fatalf("the re-pairing weight = %+v", w)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if why := held(t, y); why != "" {
@@ -403,7 +403,7 @@ func TestRunAskSourceDestCredential(t *testing.T) {
 	if len(run.Does) != 2 || !strings.Contains(run.Does[1], "held back") || !strings.Contains(run.Does[1], "--secret crm") {
 		t.Fatalf("the held-back card says %q", run.Does)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if why := held(t, y); why == "" {
@@ -425,7 +425,7 @@ func TestRunAskSourceDestCredential(t *testing.T) {
 	if run.Back != "yardr source set crm host=crm.example.net" {
 		t.Fatalf("the card off a typed host is taken back by %q", run.Back)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if why := held(t, y); why == "" {
@@ -456,7 +456,7 @@ func TestRunAskSourceDestCredential(t *testing.T) {
 	if w := y.asked(t, seq).Ask.Weight; len(w) != 1 || w[0].Class != WeightOutside || !strings.Contains(w[0].Line, "will be sent there") {
 		t.Fatalf("the return-to-keyed-host weight = %+v", w)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if why := held(t, y); why != "" {
@@ -506,7 +506,7 @@ func TestRunAskSourceDestCredential(t *testing.T) {
 		!strings.Contains(run.Does[1], "it was given for https://crm.example.com,") {
 		t.Fatalf("the held-back site card says %q", run.Does)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if why := held(t, y); why == "" || !strings.Contains(why, "https://crm.example.com/cloud-1") {
@@ -778,7 +778,7 @@ func TestRunAskGrant(t *testing.T) {
 	}
 
 	writes := y.writes(t)
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -823,7 +823,7 @@ func TestRunAskGrant(t *testing.T) {
 		", with the credential the yard holds for it, which changes something there. It is granted read (every read call) of crm now."; run.Does[0] != want {
 		t.Fatalf("the sentence of an update call = %q, want %q", run.Does[0], want)
 	}
-	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil || done.Result != "group builders may call crm: note (update), read" {
+	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil || done.Result != "group builders may call crm: note (update), read" {
 		t.Fatalf("the approval = %+v, %v", done, err)
 	}
 	noteAsk, noteAt := seq, y.now
@@ -967,7 +967,7 @@ func TestRunAskGrantIsHeldToTheGrantee(t *testing.T) {
 	if _, err := y.GrantSource(y.ctx, "crm", "read", Grantee{Crew: "yardmaster"}, "", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil || done.Result != "crew member yardmaster may call crm: note (update), read" {
 		t.Fatalf("approving after read landed = %+v, %v", done, err)
 	}
@@ -986,10 +986,10 @@ func TestRunAskGrantAfterAnotherGrantLands(t *testing.T) {
 	y := listYard(t)
 	read := y.ask(t, listAsk("mckean", "source grant crm read --crew yardmaster"), "yardmaster")
 	note := y.ask(t, listAsk("mckean", "source grant crm note --crew yardmaster"), "yardmaster")
-	if done, err := y.ApproveAsk(y.ctx, y.bead, read, "mckean", false, nil); err != nil || done.Result != "crew member yardmaster may call crm: read" {
+	if done, err := y.ApproveAsk(y.ctx, y.bead, read, "mckean", false, nil, 0); err != nil || done.Result != "crew member yardmaster may call crm: read" {
 		t.Fatalf("approving read = %+v, %v", done, err)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, note, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, note, "mckean", true, nil, 0)
 	if err != nil || done.Result != "crew member yardmaster may call crm: note (update), read" {
 		t.Fatalf("approving note after read landed = %+v, %v", done, err)
 	}
@@ -1234,14 +1234,14 @@ func TestRunAskSubscribe(t *testing.T) {
 	}
 	const whose = "approving this command is mckean's, whom it was asked of: the yard runs it as them; "
 	for actor, want := range map[string]string{"yardmaster": whose + "yardmaster is a crew member", "ada": whose + "this is ada", "": whose + "this is nobody"} {
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, actor, false, nil); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, actor, false, nil, 0); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("an approval by %q = %v, want %q", actor, err, want)
 		}
 	}
 	if got := y.subs(t, "mckean"); len(got) != 0 {
 		t.Fatalf("refused approvals subscribed mckean to %v", got)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1285,10 +1285,10 @@ func TestRunAskSubscribeIsTheUsersOrTheOperators(t *testing.T) {
 		t.Fatalf("the card:\n%s", strings.Join(card, "\n"))
 	}
 	// The operator is not the one asked.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, own, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "approving this command is ada's, whom it was asked of") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, own, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "approving this command is ada's, whom it was asked of") {
 		t.Fatalf("the operator's approval of ada's ask = %v", err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, own, "ada", false, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, own, "ada", false, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	evs, _ := y.EventsOfKind(y.ctx, "subscribed", 10)
@@ -1301,10 +1301,10 @@ func TestRunAskSubscribeIsTheUsersOrTheOperators(t *testing.T) {
 	}
 	// The operator, asked for another of ada's, approves it for them.
 	for_ := y.ask(t, listAsk("mckean", "subscribe ada yardr --where kind=held"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, for_, "ada", false, nil); err == nil || !strings.Contains(err.Error(), "approving this command is mckean's, whom it was asked of") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, for_, "ada", false, nil, 0); err == nil || !strings.Contains(err.Error(), "approving this command is mckean's, whom it was asked of") {
 		t.Fatalf("ada's approval of the operator's ask = %v", err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, for_, "mckean", false, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, for_, "mckean", false, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if got := y.subs(t, "ada"); !slices.Equal(got, []string{"yardr all state=done", "yardr all kind=held"}) {
@@ -1319,7 +1319,7 @@ func TestRunAskSubscribeIsTheUsersOrTheOperators(t *testing.T) {
 	if _, err := y.SetUser(y.ctx, "mckean", map[string]string{UserRole: RoleMember}, "bo"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, late, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "this command is ada's own to approve, or an operator's for them, and mckean is neither now") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, late, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "this command is ada's own to approve, or an operator's for them, and mckean is neither now") {
 		t.Fatalf("an approval by a former operator = %v", err)
 	}
 	if got := y.subs(t, "ada"); len(got) != 2 {
@@ -1332,7 +1332,7 @@ func TestRunAskSubscribeIsTheUsersOrTheOperators(t *testing.T) {
 		t.Fatalf("an ask of another user in a yard with no operator = %v", err)
 	}
 	alone := y.ask(t, listAsk("ada", "subscribe ada yardr --where kind=closed"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, alone, "ada", false, nil); err != nil || len(y.subs(t, "ada")) != 3 {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, alone, "ada", false, nil, 0); err != nil || len(y.subs(t, "ada")) != 3 {
 		t.Fatalf("ada's own approval in a yard with no operator = %v, and ada subscribes to %v", err, y.subs(t, "ada"))
 	}
 }
@@ -1448,14 +1448,14 @@ func TestRunAskUserTell(t *testing.T) {
 	}
 	const whose = "approving this command is mckean's, whom it was asked of: the yard runs it as them; "
 	for actor, want := range map[string]string{"yardmaster": whose + "yardmaster is a crew member", "ada": whose + "this is ada", "": whose + "this is nobody"} {
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, actor, false, nil); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, actor, false, nil, 0); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("an approval by %q = %v, want %q", actor, err, want)
 		}
 	}
 	if got := y.tell(t, "mckean"); got != "" {
 		t.Fatalf("refused approvals set mckean's tell to %q", got)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1510,10 +1510,10 @@ func TestRunAskUserTellIsTheUsersOrTheOperators(t *testing.T) {
 		t.Fatalf("the card:\n%s", strings.Join(card, "\n"))
 	}
 	// The operator is not the one asked.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, own, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "approving this command is ada's, whom it was asked of") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, own, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "approving this command is ada's, whom it was asked of") {
 		t.Fatalf("the operator's approval of ada's ask = %v", err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, own, "ada", false, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, own, "ada", false, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	evs, _ := y.EventsOfKind(y.ctx, "user_set", 10)
@@ -1522,10 +1522,10 @@ func TestRunAskUserTellIsTheUsersOrTheOperators(t *testing.T) {
 	}
 	// The operator, asked for another of ada's, approves it for them.
 	for_ := y.ask(t, listAsk("mckean", "user set ada tell=mail,asks"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, for_, "ada", false, nil); err == nil || !strings.Contains(err.Error(), "approving this command is mckean's, whom it was asked of") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, for_, "ada", false, nil, 0); err == nil || !strings.Contains(err.Error(), "approving this command is mckean's, whom it was asked of") {
 		t.Fatalf("ada's approval of the operator's ask = %v", err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, for_, "mckean", false, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, for_, "mckean", false, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	evs, _ = y.EventsOfKind(y.ctx, "user_set", 10)
@@ -1542,7 +1542,7 @@ func TestRunAskUserTellIsTheUsersOrTheOperators(t *testing.T) {
 	if _, err := y.SetUser(y.ctx, "mckean", map[string]string{UserRole: RoleMember}, "bo"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, late, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "this command is ada's own to approve, or an operator's for them, and mckean is neither now") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, late, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "this command is ada's own to approve, or an operator's for them, and mckean is neither now") {
 		t.Fatalf("an approval by a former operator = %v", err)
 	}
 	if got := y.tell(t, "ada"); got != "mail,asks" {
@@ -1596,7 +1596,7 @@ func TestRunAskUserTellIsHeldToWhereTheUserIsTold(t *testing.T) {
 	if err := y.DeleteUser(y.ctx, "ada", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, gone, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "and ada is none. Nothing ran.") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, gone, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "and ada is none. Nothing ran.") {
 		t.Fatalf("an approval for a user who is gone = %v", err)
 	}
 }
@@ -1630,7 +1630,7 @@ func TestRunAskUserTellDropsWhatWaited(t *testing.T) {
 	if got := waiting(); !slices.Equal(got, []string{"ada " + PushMail, "ada " + PushAsk}) {
 		t.Fatalf("before the approval, what waits is %v", got)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "ada", false, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "ada", false, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if got := waiting(); slices.Contains(got, "ada "+PushMail) {
@@ -1791,7 +1791,7 @@ func TestRunAskSettingSetCard(t *testing.T) {
 	if run.Back != `yardr settings set hook_public_url ""` || run.BackBy != "only the operator" {
 		t.Fatalf("the take-back is %q by %q", run.Back, run.BackBy)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1816,7 +1816,7 @@ func TestRunAskSettingSetCard(t *testing.T) {
 	if want := "setting yard_description becomes South-yard. (now: unset)."; run.Does[0] != want {
 		t.Fatalf("the card says %q, want %q", run.Does[0], want)
 	}
-	done, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil)
+	done, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1844,7 +1844,7 @@ func TestRunAskSettingSetCard(t *testing.T) {
 	if want := "setting yard_description becomes " + multi + " (now: South-yard.)."; run.Does[0] != want {
 		t.Fatalf("the card says %q, want %q", run.Does[0], want)
 	}
-	done, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil)
+	done, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2143,7 +2143,7 @@ func TestRunAskUserAddLeavesNoMark(t *testing.T) {
 	t.Parallel()
 	y, _ := runYard(t)
 	seq := y.ask(t, listAsk("mckean", "user add eve"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if u, err := y.GetUser(y.ctx, "eve"); err != nil || u.OwnLoginOnly {
@@ -2299,11 +2299,11 @@ func TestRunAskUp(t *testing.T) {
 		}
 		return CorePolicy.May(ctx, tx, actor, act, obj)
 	}))
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err != denied {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err != denied {
 		t.Fatalf("the approval under a policy refusing up = %v, want %v", err, denied)
 	}
 	y.SetPolicy(nil)
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

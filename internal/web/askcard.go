@@ -83,6 +83,9 @@ type AskCard struct {
 	Secret  *cardSecret
 	Run     *cardRun
 	Mapping bool
+	// Follows are the commands that run after the card's own once it is
+	// approved or their option is picked, in order (store.FollowAsked).
+	Follows []cardFollow
 	// About are the other beads the ask is about; Held the held messages
 	// the addressed person may read. Both stand on the bead's page alone.
 	About []store.AboutBead
@@ -429,6 +432,25 @@ type cardRun struct {
 	Ask      []string
 }
 
+// cardFollow is one follow-on of a card: its number on the card, the option
+// whose pick runs it (0 under a command), and the command whole with the
+// yard's sentences for it.
+type cardFollow struct {
+	N       int
+	Option  int
+	Command string
+	Does    []string
+}
+
+// cardFollows are a card's follow-ons as the card draws them.
+func cardFollows(follows []store.FollowAsked) []cardFollow {
+	var out []cardFollow
+	for i, f := range follows {
+		out = append(out, cardFollow{N: i + 1, Option: f.Option, Command: f.Command, Does: f.Does})
+	}
+	return out
+}
+
 // cardSite is where a card stands: the yard for its sentences,
 // whether the window holds the gate a weighty card is approved under, whether
 // the view acts as an operator, who alone may open the files behind a
@@ -534,8 +556,8 @@ func (p BeadPage) Card(a store.BeadAsk) AskCard {
 		Files: askFiles(p.site.Home, a.Files), home: p.site.Home,
 		Mapping: a.Identity != nil, About: a.About, Held: p.HeldPayloads[a.Ask], User: a.To,
 		Form: true, Rev: p.Bead.Revision, Action: p.Self(),
-		Picks: len(a.Weight) == 0 || a.Identity == nil || (p.site.Gate && p.site.Operator),
-		Words: a.Secret == nil,
+		Picks: len(a.Weight) == 0 || a.Identity == nil && len(a.Follows) == 0 || (p.site.Gate && p.site.Operator),
+		Words: a.Secret == nil, Follows: cardFollows(a.Follows),
 	}
 	out.Answer = out.Words && len(a.Options) == 0 && a.Run == nil
 	out.Says = a.Run != nil
@@ -584,8 +606,8 @@ func (w Waiting) Card(r Reason) AskCard {
 		Files: askFiles(w.site.Home, r.Files), home: w.site.Home,
 		Mapping: r.Identity != nil, User: r.To,
 		Form: w.As != "", ReadOnly: w.As == "", Rev: w.Revision, Action: "/beads/" + url.PathEscape(w.Bead),
-		Picks: len(r.Weight) == 0 || r.Identity == nil || (w.site.Gate && w.site.Operator),
-		Words: r.SecretLine == "",
+		Picks: len(r.Weight) == 0 || r.Identity == nil && len(r.Follows) == 0 || (w.site.Gate && w.site.Operator),
+		Words: r.SecretLine == "", Follows: cardFollows(r.Follows),
 	}
 	out.ShowsCode, out.LoginCode = r.ShowsCode, r.LoginCode
 	out.Answer = out.Words && len(r.Options) == 0 && r.RunCommand == ""

@@ -182,11 +182,11 @@ options go as mail to the asker instead (yardr mail <asker>@<peer>).`,
 					// shown in this sitting alone.
 					fmt.Fprintln(c.ErrOrStderr(), "a pairing approval at this terminal shows its code here alone: no edge carries it, and it is kept nowhere.")
 				}
-				weighed, err := a.gate(c, st, id, askSeq, "approve", "--approve")
+				shown, weighed, err := a.followsGate(c, st, id, askSeq, "approve", "--approve")
 				if err != nil {
 					return err
 				}
-				done, err := st.ApproveAsk(c.Context(), id, askSeq, a.who(), weighed, values)
+				done, err := st.ApproveAsk(c.Context(), id, askSeq, a.who(), weighed, values, shown)
 				if err != nil {
 					return err
 				}
@@ -196,6 +196,7 @@ options go as mail to the asker instead (yardr mail <asker>@<peer>).`,
 						fmt.Fprintln(w, does)
 					}
 					fmt.Fprintf(w, "%s approved it, and the yard ran it:\n%s\n", a.who(), done.Result)
+					printFollowsRan(w, done.Follows)
 					if p := done.Pairing; p != nil {
 						// The pairing's code, answered once to the approver
 						// alone and kept nowhere: shown here, in this
@@ -257,14 +258,19 @@ options go as mail to the asker instead (yardr mail <asker>@<peer>).`,
 				// or a crew member of a linked yard is weighty: it takes its
 				// person's word that the weight was seen, which here is the
 				// gate. Any other pick asks for none.
-				weighed := false
-				if card, ok := askedCard(c.Context(), st, id, askSeq); ok && card.PickWrites(ans.Option) {
+				weighed, shown := false, 0
+				if _, ok := followsCard(c, st, id, askSeq); ok {
+					var err error
+					if shown, weighed, err = a.followsGate(c, st, id, askSeq, "pick", fmt.Sprintf("%d [words]", ans.Option)); err != nil {
+						return err
+					}
+				} else if card, ok := askedCard(c.Context(), st, id, askSeq); ok && card.PickWrites(ans.Option) {
 					var err error
 					if weighed, err = a.weighed(c, id, askSeq, card.Weight, "pick", fmt.Sprintf("%d [words]", ans.Option)); err != nil {
 						return err
 					}
 				}
-				if err := st.AnswerAsk(c.Context(), id, askSeq, ans.Option, ans.Words, a.who(), weighed, ans.Picks); err != nil {
+				if err := st.AnswerAsk(c.Context(), id, askSeq, ans.Option, ans.Words, a.who(), weighed, ans.Picks, shown); err != nil {
 					return err
 				}
 			} else if err := st.AddAnswer(c.Context(), id, ans, a.who()); err != nil {

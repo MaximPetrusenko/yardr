@@ -1071,6 +1071,26 @@ drawn as any plain wait, with no line of it in `yardr bead show`. A bead whose o
 such ones lights no lamp on the flows board, and it keeps its row and its moves in the person's
 `Waiting` and `BeadMoves`. A bead with an ask that waits has none.
 
+A run ask may follow another card on the same bead, its lead: `yardr bead ask <bead> - --follows <ask>`
+for a lead that is itself a run ask, or `--follows <ask>:<option>` for the option of a question whose pick runs
+it. The person sees one card: the lead, then "then, on approval:" and each follow-on's command whole and
+numbered, weighed as the strongest of them all, so one weighty follow-on puts the whole card behind the hosted
+web's fresh sign-in and a terminal's typed-back number. Approving the lead, or picking the option, runs the lead
+and then its follow-ons in order, each as if approved alone and in a write of its own, and stops at the first one
+refused: that one and the ones after it stay open, as cards of their own. Declining the lead declines its
+follow-ons in the same write, and a pick takes back the follow-ons of the options it did not pick. Every surface
+that approves a card says how many follow-ons it showed (`shown`, [api.md](api.md#for-the-operator-alone)), and
+an approval or a pick that showed fewer than the card carries is refused and runs nothing: "this card carries N
+more commands that were not shown here; approve it where they are shown, or update this client". So a client
+written before follow-ons cannot approve such a card, and neither can one that read the card before a follow-on
+was filed. An MCP client's `answer` takes `shown` from the card it told the person (`what_waits_for_me` gives it
+as each question's `shown`), not from the yard as the answer arrives. A follow-on is checked when it is filed, against the yard as it stands then, so a command that needs
+what the lead makes is a card of its own after the lead runs. It is refused for a lead that is answered,
+declined, taken back or a follow-on itself, one asked of someone else, one that names a default (a default never
+runs a command), a device pairing (its code is shown only to whoever approves its own card), and a sixth follow-on of one lead or option. Five is the cap because every command on a card is
+shown whole on a phone and read aloud by voice clients, and five still fit one screen and one hearing; more than
+that is a plan, which `line apply` carries.
+
 A bead's agent that sends its bead to decide with a question of options says,
 with `yardr bead ask --move <name>` beside each `--option`, where picking that
 option sends the bead: a stage or an outcome the card of moves offers from the

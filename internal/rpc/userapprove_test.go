@@ -298,7 +298,7 @@ func TestUserApproveAskIsForTheOperatorsDeviceAlone(t *testing.T) {
 		if evs := eventsOfKind(t, y.st, "subscribed"); len(evs) != 0 {
 			t.Errorf("%d subscribed events", len(evs))
 		}
-		if _, err := y.st.ApproveAsk(ctx, "yd-crm", own, "sam", false, nil); err != nil {
+		if _, err := y.st.ApproveAsk(ctx, "yd-crm", own, "sam", false, nil, 0); err != nil {
 			t.Errorf("sam's approval on the socket: %v", err)
 		}
 	})
@@ -362,7 +362,7 @@ func TestUserApproveAskIsForTheOperatorsDeviceAlone(t *testing.T) {
 		for _, c := range []struct{ method, body, want string }{
 			{"ApproveAsk", fmt.Sprintf(`{"bead":"yd-crm","ask":%d,"actor":"sam"}`, y.run), `this device calls as jo: \"actor\" is jo or left out`},
 			{"ApproveAsk", fmt.Sprintf(`["yd-crm", %d, "jo"]`, y.run), "takes them as a JSON object, by name"},
-			{"ApproveAsk", stray, `"message":"an argument: ApproveAsk has none of that name (it takes bead, ask, actor, weighed, values)"`},
+			{"ApproveAsk", stray, `"message":"an argument: ApproveAsk has none of that name (it takes bead, ask, actor, weighed, values, shown)"`},
 			{"GiveSecret", stray, `"message":"an argument: GiveSecret has none of that name (it takes bead, ask, values, actor, weighed)"`},
 		} {
 			if w := y.post(c.method, onTheMachine, y.jo, strings.NewReader(c.body)); !strings.Contains(w.Body.String(), c.want) {

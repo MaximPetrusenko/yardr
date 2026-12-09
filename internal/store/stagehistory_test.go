@@ -302,7 +302,7 @@ func TestPutStageFileIsRefusedWhereItCannotKeepWhatItReplaces(t *testing.T) {
 			}
 			// The same through a card, whose approval is the write.
 			seq := y.ask(t, stageAsk(v2, "code", "work"), "yardmaster")
-			if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "keep the text it replaces") {
+			if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "keep the text it replaces") {
 				t.Errorf("ApproveAsk = %v, want it refused to keep the text it replaces", err)
 			}
 			y.stageIs(t, "work", v1, 0o644)

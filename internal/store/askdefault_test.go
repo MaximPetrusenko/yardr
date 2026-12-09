@@ -1136,7 +1136,7 @@ func TestAskDefaultMeetsAPersonsAnswer(t *testing.T) {
 		}
 		// A person's answer drawn from the card they read before: by its turn,
 		// and by the bead's revision (the web's).
-		err = y.AnswerAskExpected(y.ctx, y.bead, seq, turn, 1, "", "mckean", false, 0, nil)
+		err = y.AnswerAskExpected(y.ctx, y.bead, seq, turn, 1, "", "mckean", false, 0, nil, 0)
 		if !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "read it again") {
 			t.Errorf("the pick drawn at turn %d = %v, want ErrConflict", turn, err)
 		}
@@ -1150,7 +1150,7 @@ func TestAskDefaultMeetsAPersonsAnswer(t *testing.T) {
 		}
 		// Read again, the card shows it taken by default, and a pick drawn
 		// from that read changes it.
-		if err := y.AnswerAskExpected(y.ctx, y.bead, seq, r.Turn(), 1, "", "mckean", false, 0, nil); err != nil {
+		if err := y.AnswerAskExpected(y.ctx, y.bead, seq, r.Turn(), 1, "", "mckean", false, 0, nil, 0); err != nil {
 			t.Fatalf("the pick drawn from the card read again = %v", err)
 		}
 		if r := y.one(t, seq); len(r.Answers) != 2 || r.Current.Answer.Default || r.Current.Answer.Option != 1 {

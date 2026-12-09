@@ -639,7 +639,7 @@ func TestPackApplyTelegramCard(t *testing.T) {
 			t.Errorf("the telegram card lacks %q:\n%s", want, joined)
 		}
 	}
-	done, err := st.ApproveAsk(ctx, b.ID, telegramSeq, "mckean", true, nil)
+	done, err := st.ApproveAsk(ctx, b.ID, telegramSeq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

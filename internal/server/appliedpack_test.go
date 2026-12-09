@@ -155,7 +155,7 @@ func TestSetupCardOfAnAppliedDirectoryIsCarriedOut(t *testing.T) {
 	if carried.Text != dirPackDecl || len(carried.Files) != 1 || carried.Files[0].Program != "dirmail-mint" || carried.Files[0].Text != dirPackMint {
 		t.Fatalf("the card carries %+v", carried)
 	}
-	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil); err != nil {
+	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	drain(t, st, home, "boot-one")
@@ -321,7 +321,7 @@ func TestSetupOfAnAppliedDirectoryIsHeldToItsCommit(t *testing.T) {
 			t.Fatal(err)
 		}
 		dirGit(t, dir, "commit", "-q", "--allow-empty", "-m", "later")
-		_, err = st.ApproveAsk(ctx, bead, seq, "mckean", true, nil)
+		_, err = st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0)
 		if err == nil || !strings.Contains(err.Error(), "is at the commit") {
 			t.Fatalf("the approval = %v", err)
 		}
@@ -375,7 +375,7 @@ func TestSetupOfAnAppliedDirectoryIsHeldToItsCommit(t *testing.T) {
 		now := dirGit(t, dir, "rev-parse", "HEAD")[:12]
 		applyDir(t, st, home, dir)
 
-		_, err = st.ApproveAsk(ctx, bead, unapproved, "mckean", true, nil)
+		_, err = st.ApproveAsk(ctx, bead, unapproved, "mckean", true, nil, 0)
 		if err == nil || !strings.Contains(err.Error(), "whose connector differs") {
 			t.Fatalf("the approval = %v", err)
 		}

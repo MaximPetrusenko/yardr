@@ -438,7 +438,7 @@ groups:
 
 	// Approving the card carries it out detached: carry answers `started`, the
 	// script installs standintool on PATH, and a note records the result.
-	if _, err := st.ApproveAsk(ctx, bead.ID, askSeq, "mckean", true, nil); err != nil {
+	if _, err := st.ApproveAsk(ctx, bead.ID, askSeq, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("ApproveAsk: %v", err)
 	}
 	wantStarted := "started " + wantCmd + "; the result is noted on " + bead.ID + " within 15 minutes"

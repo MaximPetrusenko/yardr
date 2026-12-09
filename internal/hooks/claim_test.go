@@ -51,7 +51,7 @@ func TestClaimFromUnknownChatEndToEnd(t *testing.T) {
 	if q, err := r.st.UserAsks(ctx, "op", "op"); err != nil || len(q.Open) != 1 {
 		t.Fatalf("open asks = %v, %v, want 1", q, err)
 	}
-	done, err := r.st.ApproveAsk(ctx, claim.Bead, claim.Ask, "op", true, nil)
+	done, err := r.st.ApproveAsk(ctx, claim.Bead, claim.Ask, "op", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

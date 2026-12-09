@@ -468,6 +468,9 @@ func (s *Service) waitingQuestion(ctx context.Context, open store.OpenAsk, now t
 		q["asked_by"], _ = authorMark(card.Asker)
 		q["asked_at"] = card.Since.UTC().Format(time.RFC3339)
 		q["choices"] = choices(*card)
+		if len(card.Follows) > 0 {
+			q["shown"] = len(card.Follows)
+		}
 		if len(card.Files) > 0 {
 			q["files"] = fileObjects(card.Files)
 		}
@@ -508,6 +511,7 @@ type AnswerInput struct {
 	Approve  bool
 	PutAside bool
 	Decline  bool
+	Shown    int // the commands the person was shown after the card's own
 }
 
 // Answer is the answer tool: every form of an answer, held to the
@@ -596,7 +600,7 @@ func (s *Service) Answer(ctx context.Context, in AnswerInput, weighed bool) (*Re
 		if len(ask.Weight) > 0 && !weighed {
 			return &Result{Weighed: &WeighedPrompt{Number: in.Question, Message: weighedMessage(*ask, view.Title)}}, nil
 		}
-		done, err := s.Yard.ApproveAsk(ctx, in.Work, in.Question, s.User, weighed, nil)
+		done, err := s.Yard.ApproveAsk(ctx, in.Work, in.Question, s.User, weighed, nil, in.Shown)
 		if err != nil {
 			return nil, err
 		}
@@ -617,7 +621,7 @@ func (s *Service) Answer(ctx context.Context, in AnswerInput, weighed bool) (*Re
 		if len(ask.Weight) > 0 && !weighed {
 			return &Result{Weighed: &WeighedPrompt{Number: in.Question, Message: weighedMessage(*ask, view.Title)}}, nil
 		}
-		if err := s.Yard.AnswerAsk(ctx, in.Work, in.Question, in.Pick, in.Words, s.User, weighed, in.Picks); err != nil {
+		if err := s.Yard.AnswerAsk(ctx, in.Work, in.Question, in.Pick, in.Words, s.User, weighed, in.Picks, in.Shown); err != nil {
 			return nil, err
 		}
 		return answered(fmt.Sprintf("Answered: you picked %s on question %d (%q).", pickedChoices(*ask, picks), in.Question, view.Title), "answered")
@@ -625,7 +629,7 @@ func (s *Service) Answer(ctx context.Context, in AnswerInput, weighed bool) (*Re
 		if len(ask.Options) > 0 {
 			return nil, fmt.Errorf("question %d has choices: pick one by number (words can go with the pick)", in.Question)
 		}
-		if err := s.Yard.AnswerAsk(ctx, in.Work, in.Question, 0, in.Words, s.User, false, nil); err != nil {
+		if err := s.Yard.AnswerAsk(ctx, in.Work, in.Question, 0, in.Words, s.User, false, nil, 0); err != nil {
 			return nil, err
 		}
 		return answered(fmt.Sprintf("Answered: your words are on question %d (%q).", in.Question, view.Title), "answered")

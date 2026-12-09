@@ -86,10 +86,10 @@ func TestRunAskDepotAdd(t *testing.T) {
 	if len(got.Ask.Weight) != 1 || got.Ask.Weight[0].Class != WeightOutside {
 		t.Fatalf("the ask weighs %+v, want outside alone", got.Ask.Weight)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "weighty (outside)") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "weighty (outside)") {
 		t.Fatalf("approving without the weight seen = %v", err)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +282,7 @@ func TestRunAskDepotAddStale(t *testing.T) {
 	if _, err := y.PutSource(y.ctx, "github.yaml", changed, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "the push source for https://github.com/ada/web.git stood otherwise") {
 		t.Fatalf("approving with the source replaced = %v", err)
 	}
@@ -293,7 +293,7 @@ func TestRunAskDepotAddStale(t *testing.T) {
 	if err := y.PutDepot(y.ctx, Depot{Name: "web", Path: "/srv/web", Base: "origin/main"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "there is a depot web already") {
 		t.Fatalf("approving with the depot added since = %v", err)
 	}

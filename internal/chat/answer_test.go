@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,6 +25,7 @@ type replies struct {
 	store.API
 	answered []answerCall
 	approved []approveCall
+	shown    []int // what each approval said it showed
 	fail     error
 	// pairing is the transient the next approval answers, where a test
 	// sets one.
@@ -37,6 +39,7 @@ type answerCall struct {
 	words   string
 	actor   string
 	weighed bool
+	shown   int
 }
 
 type approveCall struct {
@@ -47,13 +50,14 @@ type approveCall struct {
 	values  map[string]string
 }
 
-func (r *replies) AnswerAsk(_ context.Context, id string, ask uint64, option int, words, actor string, weighed bool, picks []int) error {
-	r.answered = append(r.answered, answerCall{id, ask, option, words, actor, weighed})
+func (r *replies) AnswerAsk(_ context.Context, id string, ask uint64, option int, words, actor string, weighed bool, picks []int, shown int) error {
+	r.answered = append(r.answered, answerCall{id, ask, option, words, actor, weighed, shown})
 	return r.fail
 }
 
-func (r *replies) ApproveAsk(_ context.Context, id string, ask uint64, actor string, weighed bool, values map[string]string) (*store.AskApproved, error) {
+func (r *replies) ApproveAsk(_ context.Context, id string, ask uint64, actor string, weighed bool, values map[string]string, shown int) (*store.AskApproved, error) {
 	r.approved = append(r.approved, approveCall{id, ask, actor, weighed, values})
+	r.shown = append(r.shown, shown)
 	if r.fail != nil {
 		return nil, r.fail
 	}
@@ -128,7 +132,7 @@ func TestAnswerAPick(t *testing.T) {
 
 	v.press(runes("2"))
 	v.key(tea.KeyEnter)
-	want := []answerCall{{id, seq, 2, "", me, false}}
+	want := []answerCall{{id, seq, 2, "", me, false, 0}}
 	if !reflect.DeepEqual(r.answered, want) || v.m.answering != nil {
 		t.Fatalf("the yard was called %+v (want %+v), the field is %v", r.answered, want, v.m.answering)
 	}
@@ -145,7 +149,7 @@ func TestAnswerAPick(t *testing.T) {
 	}
 	v.shows("ask 1: pick 1-3 [words]  1  after the release")
 	v.key(tea.KeyEnter)
-	want = append(want, answerCall{id, seq, 1, "after the release", me, false})
+	want = append(want, answerCall{id, seq, 1, "after the release", me, false, 0})
 	if !reflect.DeepEqual(r.answered, want) {
 		t.Fatalf("the yard was called %+v, want %+v", r.answered, want)
 	}
@@ -172,6 +176,34 @@ func TestAnswerAPick(t *testing.T) {
 	// An answered ask is not offered again: a newer pick is the terminal's.
 	v.press(ctrlR())
 	v.shows("nothing to answer: chief asks you nothing that waits")
+	t.Run("weighted follow-on pick", answerWeightyFollowOnPick)
+}
+
+func answerWeightyFollowOnPick(t *testing.T) {
+	st, bead := secretYard(t)
+	ctx := context.Background()
+	lead, err := st.AddAsk(ctx, bead, store.Ask{Question: "Which change?", To: me,
+		Context: []string{"The change follows this choice."}, Options: []store.AskOption{
+			{Label: "Add Hal", Consequence: "Hal joins the yard"}, {Label: "Wait", Consequence: "leave it for later"},
+		}}, "chief")
+	must(t, err)
+	_, err = st.AddAsk(ctx, bead, store.Ask{Question: "Then add Hal?", To: me, Context: []string{"He joins the yard."},
+		Run: &store.AskRun{Argv: []string{"user add hal"}, Follows: &store.AskFollows{Lead: lead, Option: 1}}}, "chief")
+	must(t, err)
+	r := &replies{API: st}
+	v := withAsks(t, r, "chief", 120, 40)
+	v.press(ctrlR())
+	v.shows(fmt.Sprintf("type %d to see its weight first", lead), "a weighty card: its number shows as you type it",
+		"WEIGHTY · trust:", "then, on approval:", "yardr user add hal")
+	v.press(runes(fmt.Sprint(lead)))
+	v.key(tea.KeyEnter)
+	v.shows(fmt.Sprintf("ask %d: pick 1-3 [words]", lead))
+	v.press(runes("1"))
+	v.key(tea.KeyEnter)
+	want := []answerCall{{bead, lead, 1, "", me, true, 1}}
+	if !reflect.DeepEqual(r.answered, want) {
+		t.Fatalf("the yard was called %+v, want %+v", r.answered, want)
+	}
 }
 
 // A question that wants words is answered with the words typed in the field,
@@ -189,7 +221,7 @@ func TestAnswerWithWords(t *testing.T) {
 	v.shows(fmt.Sprintf("ask %d: words", seq))
 	v.press(runes("1 and then the 2nd, on a Friday"))
 	v.key(tea.KeyEnter)
-	want := []answerCall{{id, seq, 0, "1 and then the 2nd, on a Friday", me, false}}
+	want := []answerCall{{id, seq, 0, "1 and then the 2nd, on a Friday", me, false, 0}}
 	if !reflect.DeepEqual(r.answered, want) {
 		t.Fatalf("the yard was called %+v, want %+v", r.answered, want)
 	}
@@ -277,6 +309,60 @@ func TestAnswerARunAsk(t *testing.T) {
 		t.Fatalf("the yard ran nothing: %v", err)
 	}
 	t.Run("pairing approval shows its answer once", answerPairingAsk)
+	t.Run("follow-ons stand on their lead's card", answerFollowOns)
+}
+
+// A card with follow-ons draws each whole and numbered under its own command,
+// and none as a card of its own; the field says how many commands its number
+// approves, and the approval says how many it showed. Through the yard the
+// three run in order.
+func answerFollowOns(t *testing.T) {
+	st, bead := secretYard(t)
+	lead, err := st.AddAsk(context.Background(), bead, store.Ask{Question: "Raise the session limit?", To: me,
+		Context: []string{"The crew needs another session."}, Run: &store.AskRun{Argv: []string{"settings set max_sessions 30"}}}, "chief")
+	must(t, err)
+	var follows []uint64
+	for _, name := range []string{"hal", "ivy"} {
+		seq, err := st.AddAsk(context.Background(), bead, store.Ask{Question: "And " + name + "?", To: me, Context: []string{"They join too."},
+			Run: &store.AskRun{Argv: []string{"user add " + name}, Follows: &store.AskFollows{Lead: lead}}}, "chief")
+		must(t, err)
+		follows = append(follows, seq)
+	}
+	r := &replies{API: st}
+	v := withAsks(t, r, "chief", 200, 40)
+	v.shows("  then, on approval:", "    1. yardr user add hal", "    2. yardr user add ivy")
+	screen := v.screen()
+	weightAt := strings.Index(screen, "WEIGHTY · trust:")
+	commandAt := strings.Index(screen, "when you approve, the yard runs this as")
+	followsAt := strings.Index(screen, "then, on approval:")
+	if weightAt < 0 || commandAt < 0 || followsAt < 0 || weightAt > commandAt || commandAt > followsAt {
+		t.Fatalf("the card did not put its strongest weight before its commands:\n%s", screen)
+	}
+	for _, f := range follows {
+		v.hides(fmt.Sprintf("ask %d · open", f))
+	}
+	number := fmt.Sprint(lead)
+	v.press(ctrlR())
+	v.shows(fmt.Sprintf("type %d to approve it and the 2 commands after it, the card is weighty", lead))
+	v.press(runes(number))
+	v.key(tea.KeyEnter)
+	if !slices.Equal(r.shown, []int{2}) {
+		t.Fatalf("the approvals said they showed %v, want [2]", r.shown)
+	}
+	v = withAsks(t, st, "chief", 200, 40)
+	v.press(ctrlR())
+	v.press(runes(number))
+	v.key(tea.KeyEnter)
+	v.shows(fmt.Sprintf(", then ask %d: yardr user add hal, then ask %d: yardr user add ivy", follows[0], follows[1]))
+	settings, err := st.Settings(context.Background())
+	if err != nil || settings["max_sessions"] != "30" {
+		t.Fatalf("the lead command did not run: settings=%v, err=%v", settings, err)
+	}
+	for _, name := range []string{"hal", "ivy"} {
+		if _, err := st.GetUser(context.Background(), name); err != nil {
+			t.Fatalf("the yard did not add %s: %v", name, err)
+		}
+	}
 }
 
 // A pairing approval shows its code in this sitting alone: the field
@@ -336,7 +422,7 @@ func TestAnswerWhichAsk(t *testing.T) {
 	v.hides(which)
 	v.press(runes("3"))
 	v.key(tea.KeyEnter)
-	want := []answerCall{{second, seq2, 3, "", me, false}}
+	want := []answerCall{{second, seq2, 3, "", me, false, 0}}
 	if !reflect.DeepEqual(r.answered, want) {
 		t.Fatalf("the yard was called %+v, want %+v", r.answered, want)
 	}
@@ -389,7 +475,7 @@ func TestAnswerRefusedIsShown(t *testing.T) {
 	v.press(runes("1"))
 	v.key(tea.KeyEnter)
 	v.shows("stopped here")
-	if want := []answerCall{{id2, seq2, 1, "", me, false}}; !reflect.DeepEqual(r.answered, want) {
+	if want := []answerCall{{id2, seq2, 1, "", me, false, 0}}; !reflect.DeepEqual(r.answered, want) {
 		t.Fatalf("the yard was called %+v, want %+v", r.answered, want)
 	}
 	// The next key that does something takes the line away.

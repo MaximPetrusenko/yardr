@@ -67,7 +67,7 @@ three kinds.
 one and run inside the one write that approval opens, so the yard cannot change
 between the check and the run, and an error anywhere rolls the write back, so
 that nothing ran. This is the rule that any move of the rows must keep. Today
-it holds as follows. `ApproveAsk` (`internal/store/runask.go:Store.ApproveAsk`)
+it holds as follows. `ApproveAsk` approves each ask of a card alone (`internal/store/runask.go:Store.approveAlone`), and
 reads before the write what the card needs of git and of the yardr-packs repository
 (`approvalRepos`, `internal/store/runask_prewrite.go:Store.approvalRepos`),
 opens the write with `writeVia`, and hands those readings into it. In that write

@@ -456,6 +456,14 @@ func answerInput(args map[string]any) (AnswerInput, error) {
 	if in.Picks, err = picksArg(args); err != nil {
 		return in, err
 	}
+	if value, ok := args["shown"]; ok && value != nil {
+		number, _ := value.(json.Number)
+		n, err := strconv.ParseUint(string(number), 10, 31)
+		if err != nil {
+			return in, fmt.Errorf("shown: say how many commands the card showed under \"Then, on approval:\", from what_waits_for_me")
+		}
+		in.Shown = int(n)
+	}
 	in.Approve, _ = args["approve"].(bool)
 	in.PutAside, _ = args["put_aside"].(bool)
 	in.Decline, _ = args["decline"].(bool)

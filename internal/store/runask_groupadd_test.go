@@ -125,13 +125,13 @@ func TestRunAskGroupAddExecApproves(t *testing.T) {
 	}
 	// A weighty card approved without its person seeing the weight runs
 	// nothing.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "weighty") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "weighty") {
 		t.Fatalf("unweighed approval = %v, want a weighty refusal", err)
 	}
 	if _, err := y.GetGroup(y.ctx, "yardr-post"); err == nil {
 		t.Fatal("a refused approval made the group")
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +210,7 @@ func TestRunAskGroupAddHerdrHoldsThePrompt(t *testing.T) {
 		if err := os.WriteFile(given, []byte(changed), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "holds other text than the ask carries") || !strings.Contains(err.Error(), "Nothing ran") {
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "holds other text than the ask carries") || !strings.Contains(err.Error(), "Nothing ran") {
 			t.Errorf("approval over a prompt ending %q = %v, want it refused", changed[len(changed)-3:], err)
 		}
 		if _, err := y.GetGroup(y.ctx, "post-builders"); err == nil {
@@ -220,7 +220,7 @@ func TestRunAskGroupAddHerdrHoldsThePrompt(t *testing.T) {
 	if err := os.WriteFile(given, []byte("You are another builder.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "holds other text than the ask carries") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "holds other text than the ask carries") {
 		t.Errorf("approval over another prompt = %v, want it refused", err)
 	}
 	// Nothing of the yard's is written until the approval.
@@ -230,7 +230,7 @@ func TestRunAskGroupAddHerdrHoldsThePrompt(t *testing.T) {
 	if err := os.WriteFile(given, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	g, err := y.GetGroup(y.ctx, "post-builders")
@@ -260,7 +260,7 @@ func TestRunAskGroupAddHerdrHoldsThePrompt(t *testing.T) {
 	if err := os.Remove(other); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "prompt file") || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "prompt file") || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Errorf("approval over a prompt that is gone = %v, want it refused", err)
 	}
 	if _, err := y.GetGroup(y.ctx, "other-builders"); err == nil {
@@ -277,7 +277,7 @@ func TestRunAskGroupAddStaleOnATakenName(t *testing.T) {
 	if err := y.PutGroup(y.ctx, Group{Name: "post", Runner: "manual", Limit: 3}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "never replaces") || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "never replaces") || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Errorf("approval over a name taken since = %v, want it refused", err)
 	}
 	if g, err := y.GetGroup(y.ctx, "post"); err != nil || g.Runner != "manual" || g.Limit != 3 {

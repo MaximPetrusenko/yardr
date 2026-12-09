@@ -198,7 +198,7 @@ func TestPackApplyAskStoresServerBytes(t *testing.T) {
 		!strings.Contains(strings.Join(q.Open[0].Run.Does, "\n"), "connector wired (embedded in yardr test1)") {
 		t.Fatalf("the queue's row = %+v, %v", q, err)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestPackApplyAskStoresServerBytes(t *testing.T) {
 	if _, err := y.GetSource(y.ctx, "wired"); err == nil {
 		t.Fatalf("a pack approval applied the pack in its write: carrying out is the server's after it")
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "was approved already") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "was approved already") {
 		t.Fatalf("a second approval = %v", err)
 	}
 }
@@ -254,7 +254,7 @@ func TestPackApplyCardNamesItsNoun(t *testing.T) {
 			if err != nil || len(q.Open) != 1 || q.Open[0].Run == nil || q.Open[0].Run.Command != tc.command {
 				t.Fatalf("the queue's row = %+v, %v, want the command %q", q, err, tc.command)
 			}
-			done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+			done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -409,10 +409,10 @@ func TestPackApplyFirstInstallCardAndStale(t *testing.T) {
 		!RunArgvHeld([]string{"pack", "apply", "/depots/web/packs/team"}) {
 		t.Errorf("RunArgvHeld holds the wrong pack apply")
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "approve it where its weight is shown") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "approve it where its weight is shown") {
 		t.Fatalf("an unweighed approval = %v", err)
 	}
-	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil || done.Result != "approved, to be carried out" {
+	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil || done.Result != "approved, to be carried out" {
 		t.Fatalf("the weighed approval = %+v, %v", done, err)
 	}
 	for _, c := range []struct {
@@ -447,7 +447,7 @@ func TestPackApplyFirstInstallCardAndStale(t *testing.T) {
 		if err := c.move(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), nothingRan) {
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), nothingRan) {
 			t.Errorf("%s moved: ApproveAsk = %v", c.name, err)
 		}
 	}
@@ -575,7 +575,7 @@ func TestPackApplyStaleBuild(t *testing.T) {
 	y.setPack(f)
 	seq := y.ask(t, packAsk(), "yardmaster")
 	f.label, f.build = "embedded in yardr two", "two"
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil || done.Result != "approved, to be carried out" {
 		t.Fatalf("a moved build: ApproveAsk = %+v, %v", done, err)
 	}
@@ -593,7 +593,7 @@ func TestPackApplyStaleBuild(t *testing.T) {
 	}
 	changed["wired/thread"] = "#!/bin/sh\n# thread, changed in the new build\n"
 	f.files = changed
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", false, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", false, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "whose bytes differ") {
 		t.Fatalf("changed bytes: ApproveAsk = %v", err)
 	}
@@ -605,7 +605,7 @@ func TestPackApplyStaleBuild(t *testing.T) {
 	f.files = nil
 	seq3 := y.ask(t, packAsk(), "yardmaster")
 	f.label, f.build = "", ""
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq3, "mckean", false, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq3, "mckean", false, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "whose bytes differ") {
 		t.Fatalf("a reading with no label: ApproveAsk = %v", err)
 	}
@@ -626,7 +626,7 @@ func TestPackApplyStaleBuild(t *testing.T) {
 	oldYard.setPack(oldPack)
 	oldSeq := oldYard.ask(t, packAsk(), "yardmaster")
 	oldPack.label, oldPack.build = "embedded in yardr two", "two"
-	if _, err := oldYard.ApproveAsk(oldYard.ctx, oldYard.bead, oldSeq, "mckean", false, nil); err == nil ||
+	if _, err := oldYard.ApproveAsk(oldYard.ctx, oldYard.bead, oldSeq, "mckean", false, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "was carded under an older yardr and this yard now runs yardr two, whose bytes differ") ||
 		!strings.Contains(err.Error(), "Nothing ran. Decline it; it is asked again if it is still wanted.") {
 		t.Fatalf("an older card: ApproveAsk = %v", err)
@@ -832,14 +832,14 @@ func TestPackApplyCardsOrphanCopyDirectory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "extra.txt"), []byte("changed after the ask\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "extra.txt") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "extra.txt") {
 		t.Fatalf("a changed orphan copy: ApproveAsk = %v", err)
 	}
 	seq = y.ask(t, packAsk(), "yardmaster")
 	if err := os.WriteFile(filepath.Join(dir, "added-after-ask.txt"), []byte("also left by hand\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "added-after-ask.txt") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "added-after-ask.txt") {
 		t.Fatalf("an orphan copy added after the ask: ApproveAsk = %v", err)
 	}
 }
@@ -984,7 +984,7 @@ func TestPackApplyStaleCopy(t *testing.T) {
 	if err := os.Chmod(filepath.Join(dir, "wired", "thread"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "wired/thread") || !strings.Contains(err.Error(), "chmod") {
 		t.Fatalf("a chmod after the ask: ApproveAsk = %v", err)
 	}
@@ -996,7 +996,7 @@ func TestPackApplyStaleCopy(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "wired", "normalize"), []byte("#!/bin/sh\n# changed by hand\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "wired/normalize") {
 		t.Fatalf("a changed copy after the ask: ApproveAsk = %v", err)
 	}
@@ -1005,7 +1005,7 @@ func TestPackApplyStaleCopy(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "extra.txt"), []byte("changed by hand\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "extra.txt") {
 		t.Fatalf("a changed removed entry after the ask: ApproveAsk = %v", err)
 	}
@@ -1052,7 +1052,7 @@ func TestPackApplyReplacementCardsSymlinksWithoutFollowingThem(t *testing.T) {
 	if err := os.Symlink(other, link); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "outside.txt") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "outside.txt") {
 		t.Fatalf("a moved symbolic link: ApproveAsk = %v", err)
 	}
 }
@@ -1096,10 +1096,10 @@ func TestSourceRowsStaleWhenCopyChanges(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "wired", "thread"), []byte("#!/bin/sh\n# changed by hand\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil {
 		t.Fatalf("a source set approved over a changed copy")
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, gseq, "mckean", false, nil); err == nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, gseq, "mckean", false, nil, 0); err == nil {
 		t.Fatalf("a source grant approved over a changed copy")
 	}
 }
@@ -1165,7 +1165,7 @@ func TestPackApplyDepotCardAndStale(t *testing.T) {
 	if lines := strings.Join(got.Lines(testCatalogue()), "\n"); !strings.Contains(lines, "-old role") || !strings.Contains(lines, "+new role") {
 		t.Errorf("the terminal card lacks the file's diff whole:\n%s", lines)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil || done.Result != "approved, to be carried out" {
 		t.Fatalf("the approval = %+v, %v", done, err)
 	}
@@ -1173,20 +1173,20 @@ func TestPackApplyDepotCardAndStale(t *testing.T) {
 	// even when its depot objects have not changed.
 	seq2 := y.ask(t, ask, "yardmaster")
 	f.mappings.Calls = []string{"builders=crm:none"}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "card is from before that changed") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "card is from before that changed") {
 		t.Fatalf("a moved mapping: ApproveAsk = %v", err)
 	}
 	f.mappings = mappings
 	seqPlan := y.ask(t, ask, "yardmaster")
 	plan.Objects[1].Changes[0].New = "herdr"
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seqPlan, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "the plan") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seqPlan, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "the plan") {
 		t.Fatalf("a moved plan: ApproveAsk = %v", err)
 	}
 	// So does an env that moves: the card showed the other.
 	plan.Objects[1].Changes[0].New = "exec"
 	seq3 := y.ask(t, ask, "yardmaster")
 	plan.Objects[1].Env = []string{"YARDR_LAND=rebase"}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq3, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "the object group builders") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq3, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "the object group builders") {
 		t.Fatalf("a moved env: ApproveAsk = %v", err)
 	}
 	packApplyReplaceShowsWhole(t)
@@ -1286,7 +1286,7 @@ func TestPackApplyStaleSourceAdded(t *testing.T) {
 	if _, err := y.PutSource(y.ctx, "wired.yaml", wiredDecl, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "was not in the yard: it was added since") {
 		t.Fatalf("ApproveAsk = %v", err)
 	}
@@ -1390,16 +1390,16 @@ func TestPackApplySummaryCard(t *testing.T) {
 	if !slices.ContainsFunc(got.Ask.Weight, func(a AskWeight) bool { return strings.Contains(a.Line, "file roles/19.md") }) {
 		t.Errorf("the weight lost a file past the card's lines: %+v", got.Ask.Weight)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "approve it where its weight is shown") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "approve it where its weight is shown") {
 		t.Fatalf("an unweighed approval = %v", err)
 	}
-	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil || done.Result != "approved, to be carried out" {
+	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil || done.Result != "approved, to be carried out" {
 		t.Fatalf("the weighed approval = %+v, %v", done, err)
 	}
 	// A paired device approves a summary as it does a whole card: the weight
 	// is the whole card's, strong, and the word that its person saw it is all
 	// the gate asks of a device.
-	if done, err := y.ApproveAsk(WithVia(y.ctx, "mckean", "phone"), y.bead, y.ask(t, summaryAsk(), "yardmaster"), "mckean", true, nil); err != nil || done.Result != "approved, to be carried out" {
+	if done, err := y.ApproveAsk(WithVia(y.ctx, "mckean", "phone"), y.bead, y.ask(t, summaryAsk(), "yardmaster"), "mckean", true, nil, 0); err != nil || done.Result != "approved, to be carried out" {
 		t.Fatalf("a device's approval = %+v, %v", done, err)
 	}
 	if ev := lastAnswer(t, y); Via(ev) != "phone" || Witness(ev) != "" {
@@ -1420,7 +1420,7 @@ func TestPackApplySummaryCard(t *testing.T) {
 	} {
 		seq := y.ask(t, summaryAsk(), "yardmaster")
 		c.move()
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), nothingRan) {
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), nothingRan) {
 			t.Errorf("%s moved: ApproveAsk = %v", c.name, err)
 		}
 		c.back()
@@ -1434,7 +1434,7 @@ func TestPackApplySummaryCard(t *testing.T) {
 	if err := y.PutDepot(y.ctx, *d, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "the depot web") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "the depot web") {
 		t.Errorf("the depot moved: ApproveAsk = %v", err)
 	}
 }
@@ -1448,7 +1448,7 @@ func TestPackApplyStaleKeepsADigestlessAsk(t *testing.T) {
 	y.setPack(f)
 	seq := y.ask(t, summaryAsk(), "yardmaster")
 	f.digest = summaryDigest
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("the digestless ask = %v", err)
 	}
 }
@@ -1614,7 +1614,7 @@ func TestPackApplySummaryReapply(t *testing.T) {
 	if StrongWeight(got.Ask.Weight) {
 		t.Fatalf("the re-apply's weight = %+v, want the whole card's, not strong", got.Ask.Weight)
 	}
-	if done, err := y.ApproveAsk(WithVia(y.ctx, "mckean", "phone"), y.bead, seq, "mckean", true, nil); err != nil || done.Result != "approved, to be carried out" {
+	if done, err := y.ApproveAsk(WithVia(y.ctx, "mckean", "phone"), y.bead, seq, "mckean", true, nil, 0); err != nil || done.Result != "approved, to be carried out" {
 		t.Fatalf("a device's approval of a routine re-apply = %+v, %v", done, err)
 	}
 	ask := summaryAsk()
@@ -1671,13 +1671,13 @@ func TestPackApplyDirectoryCard(t *testing.T) {
 	if !RunArgvHeld(run.Argv) {
 		t.Errorf("RunArgvHeld does not hold a directory pack apply")
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "approve it where its weight is shown") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "approve it where its weight is shown") {
 		t.Fatalf("an unweighed approval = %v", err)
 	}
-	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil || done.Result != "approved, to be carried out" {
+	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil || done.Result != "approved, to be carried out" {
 		t.Fatalf("the weighed approval = %+v, %v", done, err)
 	}
-	if done, err := y.ApproveAsk(WithVia(y.ctx, "mckean", "phone"), y.bead, y.ask(t, ask, "yardmaster"), "mckean", true, nil); err != nil || done.Result != "approved, to be carried out" {
+	if done, err := y.ApproveAsk(WithVia(y.ctx, "mckean", "phone"), y.bead, y.ask(t, ask, "yardmaster"), "mckean", true, nil, 0); err != nil || done.Result != "approved, to be carried out" {
 		t.Fatalf("a device's approval = %+v, %v", done, err)
 	}
 	if ev := lastAnswer(t, y); Via(ev) != "phone" {
@@ -1718,7 +1718,7 @@ func TestPackApplyDirectoryStale(t *testing.T) {
 			func() { f.plan.Objects = f.plan.Objects[1:] }, func() { f.plan = firstInstallPlan() }},
 	} {
 		c.move()
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 			!strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), nothingRan) {
 			t.Errorf("%s: ApproveAsk = %v, want %q with nothing run", c.name, err, c.want)
 		}
@@ -1729,7 +1729,7 @@ func TestPackApplyDirectoryStale(t *testing.T) {
 	y.Store.SetDirectoryPackReader(func(ctx context.Context, dir string, depot string, mappings Mappings, yard API) (*PackReading, error) {
 		return nil, errors.New("pack.yaml: not found: a pack is a directory with a pack.yaml")
 	})
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "holds nothing to apply now") || !strings.Contains(err.Error(), "from before that changed") || !strings.Contains(err.Error(), nothingRan) {
 		t.Fatalf("an emptied directory: ApproveAsk = %v", err)
 	}
@@ -1739,7 +1739,7 @@ func TestPackApplyDirectoryStale(t *testing.T) {
 	if err := y.write(func(w *wtx) error { return put(w.Tx, bDepots, "web", Depot{Name: "web", Path: other}) }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "not inside a registered depot's main checkout") || !strings.Contains(err.Error(), nothingRan) {
 		t.Fatalf("a moved checkout: ApproveAsk = %v", err)
 	}
@@ -1974,7 +1974,7 @@ func TestPackApplyDirectorySourceCard(t *testing.T) {
 	if !StrongWeight(got.Ask.Weight) {
 		t.Fatalf("the card's weight = %+v, want strong", got.Ask.Weight)
 	}
-	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil || done.Result != "approved, to be carried out" {
+	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil || done.Result != "approved, to be carried out" {
 		t.Fatalf("the weighed approval = %+v, %v", done, err)
 	}
 }
@@ -2014,7 +2014,7 @@ func TestPackApplyURLSummaryCard(t *testing.T) {
 	if !StrongWeight(got.Ask.Weight) {
 		t.Fatalf("the summary's weight = %+v, want the whole card's strong", got.Ask.Weight)
 	}
-	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil || done.Result != "approved, to be carried out" {
+	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil || done.Result != "approved, to be carried out" {
 		t.Fatalf("the weighed approval = %+v, %v", done, err)
 	}
 }
@@ -2154,10 +2154,10 @@ func TestPackApplyURLCard(t *testing.T) {
 	if !RunArgvHeld(run.Argv) {
 		t.Errorf("RunArgvHeld does not hold a repository pack apply")
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "approve it where its weight is shown") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "approve it where its weight is shown") {
 		t.Fatalf("an unweighed approval = %v", err)
 	}
-	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil || done.Result != "approved, to be carried out" {
+	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil || done.Result != "approved, to be carried out" {
 		t.Fatalf("the weighed approval = %+v, %v", done, err)
 	}
 	// The refused unweighed attempt fetched too: the approval reads the
@@ -2165,7 +2165,7 @@ func TestPackApplyURLCard(t *testing.T) {
 	if u.calls != 3 {
 		t.Fatalf("the ask and its two approvals fetched the pack %d times in all, want 3", u.calls)
 	}
-	if done, err := y.ApproveAsk(WithVia(y.ctx, "mckean", "phone"), y.bead, y.ask(t, ask, "yardmaster"), "mckean", true, nil); err != nil || done.Result != "approved, to be carried out" {
+	if done, err := y.ApproveAsk(WithVia(y.ctx, "mckean", "phone"), y.bead, y.ask(t, ask, "yardmaster"), "mckean", true, nil, 0); err != nil || done.Result != "approved, to be carried out" {
 		t.Fatalf("a device's approval = %+v, %v", done, err)
 	}
 	if ev := lastAnswer(t, y); Via(ev) != "phone" {
@@ -2195,20 +2195,20 @@ func TestPackApplyURLStale(t *testing.T) {
 	seq := y.ask(t, ask, "yardmaster")
 	// The origin moved: it serves other bytes at the URL now.
 	f.digest = strings.Repeat("e", 64)
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "is not the one pinned") || !strings.Contains(err.Error(), nothingRan) {
 		t.Fatalf("a moved origin: ApproveAsk = %v", err)
 	}
 	// The ask stays open: the origin serves the pinned bytes again.
 	f.digest = urlPackDigest
-	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil || done.Result != "approved, to be carried out" {
+	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil || done.Result != "approved, to be carried out" {
 		t.Fatalf("after the origin serves the pin again: ApproveAsk = %+v, %v", done, err)
 	}
 	// The origin holds no pack now: the read fails, and the approval is
 	// refused as the stale it is.
 	seq = y.ask(t, ask, "yardmaster")
 	u.readErr = errors.New("pack.yaml: not found: a pack is a directory with a pack.yaml")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "holds nothing to apply now") || !strings.Contains(err.Error(), "from before that changed") || !strings.Contains(err.Error(), nothingRan) {
 		t.Fatalf("an unreadable origin: ApproveAsk = %v", err)
 	}
@@ -2328,7 +2328,7 @@ func TestPackApplyURLSourceCard(t *testing.T) {
 	if !StrongWeight(got.Ask.Weight) {
 		t.Fatalf("the card's weight = %+v, want strong", got.Ask.Weight)
 	}
-	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil || done.Result != "approved, to be carried out" {
+	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil || done.Result != "approved, to be carried out" {
 		t.Fatalf("the weighed approval = %+v, %v", done, err)
 	}
 }

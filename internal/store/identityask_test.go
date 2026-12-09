@@ -40,7 +40,7 @@ func ignoreTalk(t *testing.T, y *askYard, sender string) {
 	if card == nil {
 		t.Fatalf("no card for %s", sender)
 	}
-	if err := y.AnswerAsk(y.ctx, card.Bead, card.Ask, pickFor(t, y, card.Bead, MappingNobody), "", "mckean", false, nil); err != nil {
+	if err := y.AnswerAsk(y.ctx, card.Bead, card.Ask, pickFor(t, y, card.Bead, MappingNobody), "", "mckean", false, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -72,11 +72,11 @@ func TestRunAskUserIdentity(t *testing.T) {
 		t.Fatalf("the run ask = %+v", run)
 	}
 	for actor, want := range map[string]string{"yardmaster": "approving this command is mckean's, whom it was asked of", "ada": "approving this command is mckean's, whom it was asked of"} {
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, actor, false, nil); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, actor, false, nil, 0); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("an approval by %s = %v, want %q", actor, err, want)
 		}
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestRunAskUserIdentity(t *testing.T) {
 
 	// The user approves their own on their own card.
 	seq = y.ask(t, listAsk("ada", "user identity ada --source talk --id U111 --key ada"), "yardmaster")
-	done, err = y.ApproveAsk(y.ctx, y.bead, seq, "ada", true, nil)
+	done, err = y.ApproveAsk(y.ctx, y.bead, seq, "ada", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestRunAskUserIdentity(t *testing.T) {
 	if got := y.asked(t, seq).Ask.proposed().Command; got != "yardr user identity ada --source talk --key 'ada-app[bot]'" {
 		t.Fatalf("the card shows %q", got)
 	}
-	done, err = y.ApproveAsk(y.ctx, y.bead, seq, "ada", true, nil)
+	done, err = y.ApproveAsk(y.ctx, y.bead, seq, "ada", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestRunAskUserIdentityStaleAndClash(t *testing.T) {
 	if err := y.SetIdentity(y.ctx, "ada", "talk", Identity{ID: "U111"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "held another identity in talk: it was set since") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "held another identity in talk: it was set since") {
 		t.Fatalf("the approval after a set = %v", err)
 	}
 	if u, err := y.GetUser(y.ctx, "ada"); err != nil || !u.IsIn("talk", "U111") {
@@ -167,7 +167,7 @@ func TestRunAskUserIdentityStaleAndClash(t *testing.T) {
 	if err := y.SetIdentity(y.ctx, "bo", "talk", Identity{ID: "U222"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "names bo already") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "names bo already") {
 		t.Fatalf("the approval over a clash = %v", err)
 	}
 }
@@ -183,7 +183,7 @@ func TestRunAskUserIdentityClearsIgnored(t *testing.T) {
 	if want := "U999 is ignored in talk now, and the mapping clears that entry in the same write."; !strings.Contains(does, want) {
 		t.Fatalf("the card says:\n%s\nwant %q", does, want)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

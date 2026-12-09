@@ -112,14 +112,14 @@ type API interface {
 	// TakeBead claims for the person the bead a manual group holds and
 	// that waits for their pick on its stage's card of moves (take.go).
 	TakeBead(ctx context.Context, bead, actor string) (*Taken, error)
-	AnswerAsk(ctx context.Context, id string, ask uint64, option int, words, actor string, weighed bool, picks []int) error
+	AnswerAsk(ctx context.Context, id string, ask uint64, option int, words, actor string, weighed bool, picks []int, shown int) error
 	DeferAsk(ctx context.Context, id string, ask uint64, actor string) error
 	DeclineAsk(ctx context.Context, id string, ask uint64, words, actor string) error
 	// AnswerAskExpected, DeferAskExpected and DeclineAskExpected are the
 	// three guarded by the ask's turn as the caller read it, checked in the
 	// same write as the answer (askturn.go). The pick and the decline
 	// carry the mapping card's held count as read too.
-	AnswerAskExpected(ctx context.Context, id string, ask uint64, turn, option int, words, actor string, weighed bool, held int, picks []int) error
+	AnswerAskExpected(ctx context.Context, id string, ask uint64, turn, option int, words, actor string, weighed bool, held int, picks []int, shown int) error
 	DeferAskExpected(ctx context.Context, id string, ask uint64, turn int, actor string) error
 	DeclineAskExpected(ctx context.Context, id string, ask uint64, turn int, words, actor string, held int) error
 	TakeBackAsk(ctx context.Context, id string, ask uint64, reason, actor string) error
@@ -134,7 +134,7 @@ type API interface {
 	LoginWaitReady(ctx context.Context, id string) error
 	ShowLoginCode(ctx context.Context, bead string, ask uint64, code string) error
 	LoginCode(ctx context.Context, bead string, ask uint64, actor string) (*LoginCodeShown, error)
-	ApproveAsk(ctx context.Context, id string, ask uint64, actor string, weighed bool, values map[string]string) (*AskApproved, error)
+	ApproveAsk(ctx context.Context, id string, ask uint64, actor string, weighed bool, values map[string]string, shown int) (*AskApproved, error)
 	// ConnectorSetupOf is the connector setup a command names, as actor
 	// may carry it out (runask_connsetup.go): yardr connector setup reads
 	// it before it writes anything.

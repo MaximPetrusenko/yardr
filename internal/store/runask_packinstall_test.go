@@ -109,7 +109,7 @@ func TestPackInstallApprove(t *testing.T) {
 			text := installFake
 			y, bin := needfulYardKind(t, &text, tc.kind)
 			seq := needfulAsk(t, y)
-			done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+			done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -135,7 +135,7 @@ func TestPackInstallStale(t *testing.T) {
 		y, _ := needfulYard(t, &text)
 		seq := needfulAsk(t, y)
 		text = "#!/bin/sh\nexit 0\n"
-		_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+		_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 		if err == nil || !strings.Contains(err.Error(), "its bytes changed since") {
 			t.Fatalf("ApproveAsk = %v, want a bytes-changed refusal", err)
 		}
@@ -150,7 +150,7 @@ func TestPackInstallStale(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(bin, "fake-tool"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+		_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 		if err == nil || !strings.Contains(err.Error(), "it is installed since") {
 			t.Fatalf("ApproveAsk = %v, want an installed-since refusal", err)
 		}
@@ -167,13 +167,13 @@ func TestPackInstallRetry(t *testing.T) {
 	text := "#!/bin/sh\nset -eu\nd=${PATH%%:*}\nif [ ! -e \"$d/tried\" ]; then : > \"$d/tried\"; exit 1; fi\nprintf '#!/bin/sh\\nexit 0\\n' > \"$d/fake-tool\"\nchmod +x \"$d/fake-tool\"\n"
 	y, bin := needfulYard(t, &text)
 	seq := needfulAsk(t, y)
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "Approve again to retry") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "Approve again to retry") {
 		t.Fatalf("the first approval = %v, want a failure that leaves the ask open", err)
 	}
 	if r := y.asked(t, seq); r.State != AskOpen {
 		t.Fatalf("the ask is %s after a failed install", r.State)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

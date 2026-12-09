@@ -320,13 +320,13 @@ func TestWeightIsHeldAtApproval(t *testing.T) {
 	}
 	// The client's word that its person saw the weight is no stand-in for
 	// a card that never showed it: the refusal is the stale one still.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "was written without its weight") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "was written without its weight") {
 		t.Fatalf("approving a card written without weight, with the word = %v", err)
 	}
 
 	// Written without weight, routine now: approved as before.
 	seq = y.askUnweighed(t, listAsk("mckean", "source set crm calls_per_hour=30"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err != nil {
 		t.Fatalf("approving a routine ask written without weight = %v", err)
 	}
 
@@ -357,7 +357,7 @@ func TestWeightIsHeldAtApproval(t *testing.T) {
 		t.Fatalf("the grant weighs %v", got)
 	}
 	want := "ask " + itoa(seq) + ` is weighty (outside): approve it where its weight is shown; a client sends "weighed": true once its person has passed its gate`
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || err.Error() != want {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || err.Error() != want {
 		t.Fatalf("approving a weighty card without the word = %v, want %q", err, want)
 	}
 	if got := y.grants(t); len(got) != 0 {
@@ -369,7 +369,7 @@ func TestWeightIsHeldAtApproval(t *testing.T) {
 	if answers := answerNotes(t, y); len(answers) != 1 {
 		t.Fatalf("a refused approval left answers %+v, want the one routine approval above", answers)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving the same card with the word = %v", err)
 	}
 	if got := y.grants(t); len(got) != 1 {
@@ -415,13 +415,13 @@ func TestStrongCardApprovesThroughADevice(t *testing.T) {
 		// ask stays open.
 		answers := len(answerNotes(t, y))
 		wantWeighed := "ask " + itoa(trust) + ` is weighty (trust): approve it where its weight is shown; a client sends "weighed": true once its person has passed its gate`
-		if _, err := y.ApproveAsk(phone, y.bead, trust, "mckean", false, nil); err == nil || err.Error() != wantWeighed {
+		if _, err := y.ApproveAsk(phone, y.bead, trust, "mckean", false, nil, 0); err == nil || err.Error() != wantWeighed {
 			t.Fatalf("%s: approving a strong card through a device without the word = %v, want %q", c.yard, err, wantWeighed)
 		}
 		if r := y.asked(t, trust); r.State != AskOpen || len(answerNotes(t, y)) != answers {
 			t.Fatalf("%s: the ask is %s with %d answers after the refusal, want it open with %d", c.yard, r.State, len(answerNotes(t, y)), answers)
 		}
-		if _, err := y.ApproveAsk(phone, y.bead, trust, "mckean", true, nil); err != nil {
+		if _, err := y.ApproveAsk(phone, y.bead, trust, "mckean", true, nil, 0); err != nil {
 			t.Fatalf("%s: approving a trust card through a device = %v", c.yard, err)
 		}
 		if got := y.peerOf(t, "airy").MailsAnHour(); got != c.limit {
@@ -437,7 +437,7 @@ func TestStrongCardApprovesThroughADevice(t *testing.T) {
 		if got := weightClasses(y.asked(t, code).Ask.Weight); !slices.Equal(got, []string{WeightCode}) {
 			t.Fatalf("%s: a source add naming commands weighs %v", c.yard, got)
 		}
-		done, err := y.ApproveAsk(phone, y.bead, code, "mckean", true, nil)
+		done, err := y.ApproveAsk(phone, y.bead, code, "mckean", true, nil, 0)
 		if err != nil {
 			t.Fatalf("%s: approving a code card through a device = %v", c.yard, err)
 		}
@@ -458,7 +458,7 @@ func TestStrongCardApprovesThroughADevice(t *testing.T) {
 	// On the socket both run, and each answer's event is witnessed
 	// terminal, with no device behind it.
 	trust := y.ask(t, listAsk("mckean", "peer allow airy --mail-limit 500"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, trust, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, trust, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving the trust card on the socket = %v", err)
 	}
 	if got := y.peerOf(t, "airy").MailsAnHour(); got != 500 {
@@ -467,7 +467,7 @@ func TestStrongCardApprovesThroughADevice(t *testing.T) {
 	if ev := lastAnswer(t, y); Witness(ev) != WitnessTerminal || Via(ev) != "" {
 		t.Fatalf("the trust approval's event is witnessed %q via %q, want terminal with no device", Witness(ev), Via(ev))
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, y.ask(t, wired, "yardmaster"), "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, y.ask(t, wired, "yardmaster"), "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatalf("approving the code card on the socket = %v", err)
 	}
@@ -484,7 +484,7 @@ func TestStrongCardApprovesThroughADevice(t *testing.T) {
 	if got := weightClasses(y.asked(t, routine).Ask.Weight); len(got) != 0 {
 		t.Fatalf("lowering calls_per_hour weighs %v", got)
 	}
-	if _, err := y.ApproveAsk(phone, y.bead, routine, "mckean", false, nil); err != nil {
+	if _, err := y.ApproveAsk(phone, y.bead, routine, "mckean", false, nil, 0); err != nil {
 		t.Fatalf("approving a routine card through a device = %v", err)
 	}
 	if got := y.source(t).CallLimit(); got != 30 {
@@ -494,7 +494,7 @@ func TestStrongCardApprovesThroughADevice(t *testing.T) {
 		t.Fatalf("the routine approval's event is via %q witnessed %q, want phone with no witness", Via(ev), Witness(ev))
 	}
 	lower := y.ask(t, listAsk("mckean", "source set crm calls_per_hour=20"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, lower, "mckean", false, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, lower, "mckean", false, nil, 0); err != nil {
 		t.Fatalf("approving a routine card on the socket = %v", err)
 	}
 	if ev := lastAnswer(t, y); Via(ev) != "" || Witness(ev) != "" {
@@ -544,7 +544,7 @@ func TestStrongCardApprovesUnderAFreshSignIn(t *testing.T) {
 
 	// With no window set, nothing is fresh.
 	wantWindow := "ask " + itoa(trust) + " is weighty (trust): this approval's fresh sign-in is outside the gateway's window, and a weighty card is approved in the hosted web only under one inside it. Nothing ran, and the ask stays open"
-	if _, err := y.ApproveAsk(fresh("mckean", y.now), y.bead, trust, "mckean", true, nil); err == nil || err.Error() != wantWindow {
+	if _, err := y.ApproveAsk(fresh("mckean", y.now), y.bead, trust, "mckean", true, nil, 0); err == nil || err.Error() != wantWindow {
 		t.Fatalf("approving a strong card with no window set = %v, want %q", err, wantWindow)
 	}
 	if err := y.SetSetting(y.ctx, WebJWTPrivilegedSessionMaxAgeSetting, "15m", "mckean"); err != nil {
@@ -553,7 +553,7 @@ func TestStrongCardApprovesUnderAFreshSignIn(t *testing.T) {
 
 	// A fresh sign-in runs the card and witnesses the answer's event, with
 	// no device behind it.
-	if _, err := y.ApproveAsk(fresh("mckean", y.now.Add(-time.Minute)), y.bead, trust, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(fresh("mckean", y.now.Add(-time.Minute)), y.bead, trust, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving a strong card under a fresh sign-in = %v", err)
 	}
 	if got := y.peerOf(t, "airy").MailsAnHour(); got != 300 {
@@ -565,7 +565,7 @@ func TestStrongCardApprovesUnderAFreshSignIn(t *testing.T) {
 
 	// At the window's edge the sign-in still counts.
 	edge := y.ask(t, listAsk("mckean", "peer allow airy --mail-limit 400"), "yardmaster")
-	if _, err := y.ApproveAsk(fresh("mckean", y.now.Add(-15*time.Minute)), y.bead, edge, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(fresh("mckean", y.now.Add(-15*time.Minute)), y.bead, edge, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving at the window's edge = %v", err)
 	}
 
@@ -577,7 +577,7 @@ func TestStrongCardApprovesUnderAFreshSignIn(t *testing.T) {
 		"a minute past the window": y.now.Add(-16 * time.Minute),
 		"ahead of the clock":       y.now.Add(2 * time.Minute),
 	} {
-		if _, err := y.ApproveAsk(fresh("mckean", at), y.bead, stale, "mckean", true, nil); err == nil || err.Error() != wantStale {
+		if _, err := y.ApproveAsk(fresh("mckean", at), y.bead, stale, "mckean", true, nil, 0); err == nil || err.Error() != wantStale {
 			t.Fatalf("%s: approving a strong card = %v, want %q", name, err, wantStale)
 		}
 	}
@@ -591,11 +591,11 @@ func TestStrongCardApprovesUnderAFreshSignIn(t *testing.T) {
 	// With no authentication time, and as another user, the same: refused,
 	// nothing run, the ask open.
 	wantNone := "ask " + itoa(stale) + " is weighty (trust): this approval carries a fresh sign-in with no authentication time, and a weighty card is approved in the hosted web only under one. Nothing ran, and the ask stays open"
-	if _, err := y.ApproveAsk(fresh("mckean", time.Time{}), y.bead, stale, "mckean", true, nil); err == nil || err.Error() != wantNone {
+	if _, err := y.ApproveAsk(fresh("mckean", time.Time{}), y.bead, stale, "mckean", true, nil, 0); err == nil || err.Error() != wantNone {
 		t.Fatalf("approving with no authentication time = %v, want %q", err, wantNone)
 	}
 	wantOther := "ask " + itoa(stale) + " is weighty (trust): this approval's fresh sign-in was made as hal, not as mckean. Nothing ran, and the ask stays open"
-	if _, err := y.ApproveAsk(fresh("hal", y.now), y.bead, stale, "mckean", true, nil); err == nil || err.Error() != wantOther {
+	if _, err := y.ApproveAsk(fresh("hal", y.now), y.bead, stale, "mckean", true, nil, 0); err == nil || err.Error() != wantOther {
 		t.Fatalf("approving under another user's sign-in = %v, want %q", err, wantOther)
 	}
 
@@ -604,7 +604,7 @@ func TestStrongCardApprovesUnderAFreshSignIn(t *testing.T) {
 	// any is, and the answer's event names the device and claims no witness,
 	// so a device cannot make its approval read as the hosted web's.
 	phone := WithFreshWitness(WithVia(y.ctx, "mckean", "phone"), "mckean", y.now)
-	if _, err := y.ApproveAsk(phone, y.bead, stale, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(phone, y.bead, stale, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving a strong card through a device with a witness = %v", err)
 	}
 	if got := y.peerOf(t, "airy").MailsAnHour(); got != 500 {
@@ -622,15 +622,15 @@ func TestStrongCardApprovesUnderAFreshSignIn(t *testing.T) {
 		t.Fatalf("the middle card weighs %v, want outside alone", got)
 	}
 	wantMiddleStale := "ask " + itoa(middle) + " is weighty (outside): this approval's fresh sign-in is outside the gateway's window, and a weighty card is approved in the hosted web only under one inside it. Nothing ran, and the ask stays open"
-	if _, err := y.ApproveAsk(fresh("mckean", y.now.Add(-time.Hour)), y.bead, middle, "mckean", true, nil); err == nil || err.Error() != wantMiddleStale {
+	if _, err := y.ApproveAsk(fresh("mckean", y.now.Add(-time.Hour)), y.bead, middle, "mckean", true, nil, 0); err == nil || err.Error() != wantMiddleStale {
 		t.Fatalf("approving a middle card under a stale sign-in = %v, want %q", err, wantMiddleStale)
 	}
 	wantMiddleNone := "ask " + itoa(middle) + " is weighty (outside): this approval carries a fresh sign-in with no authentication time, and a weighty card is approved in the hosted web only under one. Nothing ran, and the ask stays open"
-	if _, err := y.ApproveAsk(fresh("mckean", time.Time{}), y.bead, middle, "mckean", true, nil); err == nil || err.Error() != wantMiddleNone {
+	if _, err := y.ApproveAsk(fresh("mckean", time.Time{}), y.bead, middle, "mckean", true, nil, 0); err == nil || err.Error() != wantMiddleNone {
 		t.Fatalf("approving a middle card with no authentication time = %v, want %q", err, wantMiddleNone)
 	}
 	wantMiddleOther := "ask " + itoa(middle) + " is weighty (outside): this approval's fresh sign-in was made as hal, not as mckean. Nothing ran, and the ask stays open"
-	if _, err := y.ApproveAsk(fresh("hal", y.now), y.bead, middle, "mckean", true, nil); err == nil || err.Error() != wantMiddleOther {
+	if _, err := y.ApproveAsk(fresh("hal", y.now), y.bead, middle, "mckean", true, nil, 0); err == nil || err.Error() != wantMiddleOther {
 		t.Fatalf("approving a middle card under another user's sign-in = %v, want %q", err, wantMiddleOther)
 	}
 	if got := y.grants(t); len(got) != 0 {
@@ -639,7 +639,7 @@ func TestStrongCardApprovesUnderAFreshSignIn(t *testing.T) {
 	if r := y.asked(t, middle); r.State != AskOpen {
 		t.Fatalf("the middle ask is %s after the refusals, want it open", r.State)
 	}
-	if _, err := y.ApproveAsk(fresh("mckean", y.now), y.bead, middle, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(fresh("mckean", y.now), y.bead, middle, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving a middle card under a fresh sign-in = %v", err)
 	}
 	if got := y.grants(t); len(got) != 1 {
@@ -651,14 +651,14 @@ func TestStrongCardApprovesUnderAFreshSignIn(t *testing.T) {
 	// On the socket the same middle card records a terminal, and through
 	// a device it claims no witness.
 	socketMiddle := y.ask(t, listAsk("mckean", "source set crm updates_per_hour=20"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, socketMiddle, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, socketMiddle, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving a middle card on the socket = %v", err)
 	}
 	if ev := lastAnswer(t, y); Witness(ev) != WitnessTerminal || Via(ev) != "" {
 		t.Fatalf("the middle socket approval's event is witnessed %q via %q, want terminal with no device", Witness(ev), Via(ev))
 	}
 	deviceMiddle := y.ask(t, listAsk("mckean", "source set crm updates_per_hour=30"), "yardmaster")
-	if _, err := y.ApproveAsk(WithVia(y.ctx, "mckean", "phone"), y.bead, deviceMiddle, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(WithVia(y.ctx, "mckean", "phone"), y.bead, deviceMiddle, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving a middle card through a device = %v", err)
 	}
 	if ev := lastAnswer(t, y); Via(ev) != "phone" || Witness(ev) != "" {
@@ -668,7 +668,7 @@ func TestStrongCardApprovesUnderAFreshSignIn(t *testing.T) {
 	// A routine card takes no witness: it approves with one on the call as
 	// without, and claims none.
 	routine := y.ask(t, listAsk("mckean", "source set crm calls_per_hour=30"), "yardmaster")
-	if _, err := y.ApproveAsk(fresh("mckean", y.now), y.bead, routine, "mckean", false, nil); err != nil {
+	if _, err := y.ApproveAsk(fresh("mckean", y.now), y.bead, routine, "mckean", false, nil, 0); err != nil {
 		t.Fatalf("approving a routine card with a witness on the call = %v", err)
 	}
 	if ev := lastAnswer(t, y); Via(ev) != "" || Witness(ev) != "" {
@@ -819,7 +819,7 @@ func TestWeightIsHeldAtAMappingPick(t *testing.T) {
 	// it, through AnswerAsk or through AddAnswer, which carries none, it is
 	// refused in the words of design yardr-ekmx 3.3 and the card stays open.
 	want := "ask " + itoa(card.Ask) + ` is weighty (as-user): approve it where its weight is shown; a client sends "weighed": true once its person has passed its gate`
-	if err := y.AnswerAsk(y.ctx, card.Bead, card.Ask, 1, "", "mckean", false, nil); err == nil || err.Error() != want {
+	if err := y.AnswerAsk(y.ctx, card.Bead, card.Ask, 1, "", "mckean", false, nil, 0); err == nil || err.Error() != want {
 		t.Fatalf("a pick without the word = %v, want %q", err, want)
 	}
 	if err := y.AddAnswer(y.ctx, card.Bead, Answer{Ask: card.Ask, Option: 1}, "mckean"); err == nil || err.Error() != want {
@@ -831,13 +831,13 @@ func TestWeightIsHeldAtAMappingPick(t *testing.T) {
 	wantCardOpen(t, y, card.Bead)
 	// Nobody and You decide write no identity, so they ask for no word.
 	later := claimCard(t, y, "U2")
-	if err := y.AnswerAsk(y.ctx, later.Bead, later.Ask, pickFor(t, y, later.Bead, YouDecide), "", "mckean", false, nil); err != nil {
+	if err := y.AnswerAsk(y.ctx, later.Bead, later.Ask, pickFor(t, y, later.Bead, YouDecide), "", "mckean", false, nil, 0); err != nil {
 		t.Fatalf("you decide without the word = %v", err)
 	}
-	if err := y.AnswerAsk(y.ctx, later.Bead, later.Ask, pickFor(t, y, later.Bead, MappingNobody), "", "mckean", false, nil); err != nil {
+	if err := y.AnswerAsk(y.ctx, later.Bead, later.Ask, pickFor(t, y, later.Bead, MappingNobody), "", "mckean", false, nil, 0); err != nil {
 		t.Fatalf("nobody without the word = %v", err)
 	}
-	if err := y.AnswerAsk(y.ctx, card.Bead, card.Ask, 1, "", "mckean", true, nil); err != nil {
+	if err := y.AnswerAsk(y.ctx, card.Bead, card.Ask, 1, "", "mckean", true, nil, 0); err != nil {
 		t.Fatalf("the same pick with the word = %v", err)
 	}
 	if u, err := y.GetUser(y.ctx, "ada"); err != nil || !u.IsIn("talk", "U1") {
@@ -905,13 +905,13 @@ func TestWeightIsHeldAtAMappingPick(t *testing.T) {
 		{"outside the window", WithFreshWitness(y.ctx, "mckean", time.Now().Add(-time.Hour)),
 			"ask " + itoa(freshCard.Ask) + " is weighty (as-user): this pick's fresh sign-in is outside the gateway's window, and a mapping card is picked in the hosted web only under one inside it. Nothing was written, and the ask stays open"},
 	} {
-		if err := y.AnswerAsk(c.ctx, freshCard.Bead, freshCard.Ask, freshPick, "", "mckean", true, nil); err == nil || err.Error() != c.want {
+		if err := y.AnswerAsk(c.ctx, freshCard.Bead, freshCard.Ask, freshPick, "", "mckean", true, nil, 0); err == nil || err.Error() != c.want {
 			t.Fatalf("%s: picking a mapping card = %v, want %q", c.name, err, c.want)
 		}
 	}
 	// An unauthorized actor carrying a bad fresh witness on an unguarded
 	// pick is turned away by the policy first, never told about the witness.
-	if err := y.AnswerAsk(WithFreshWitness(y.ctx, "ada", time.Time{}), freshCard.Bead, freshCard.Ask, freshPick, "", "ada", true, nil); err == nil ||
+	if err := y.AnswerAsk(WithFreshWitness(y.ctx, "ada", time.Time{}), freshCard.Bead, freshCard.Ask, freshPick, "", "ada", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "mckean, the operator") || strings.Contains(err.Error(), "fresh sign-in") {
 		t.Fatalf("unauthorized pick with bad witness = %v, want policy refusal", err)
 	}
@@ -919,7 +919,7 @@ func TestWeightIsHeldAtAMappingPick(t *testing.T) {
 		t.Fatalf("a refused fresh pick wrote ada's identity %+v (%v)", u.Identities, err)
 	}
 	wantCardOpen(t, y, freshCard.Bead)
-	if err := y.AnswerAsk(WithFreshWitness(y.ctx, "mckean", time.Now()), freshCard.Bead, freshCard.Ask, freshPick, "", "mckean", true, nil); err != nil {
+	if err := y.AnswerAsk(WithFreshWitness(y.ctx, "mckean", time.Now()), freshCard.Bead, freshCard.Ask, freshPick, "", "mckean", true, nil, 0); err != nil {
 		t.Fatalf("picking under a fresh sign-in = %v", err)
 	}
 	if u, err := y.GetUser(y.ctx, "ada"); err != nil || !u.IsIn("talk", "U3") {
@@ -931,7 +931,7 @@ func TestWeightIsHeldAtAMappingPick(t *testing.T) {
 	// Through a device the same witness is judged and claims none.
 	deviceCard := claimCard(t, y, "U4")
 	phone := WithFreshWitness(WithVia(y.ctx, "mckean", "phone"), "mckean", time.Now())
-	if err := y.AnswerAsk(phone, deviceCard.Bead, deviceCard.Ask, pickFor(t, y, deviceCard.Bead, "ada"), "", "mckean", true, nil); err != nil {
+	if err := y.AnswerAsk(phone, deviceCard.Bead, deviceCard.Ask, pickFor(t, y, deviceCard.Bead, "ada"), "", "mckean", true, nil, 0); err != nil {
 		t.Fatalf("picking through a device with a witness = %v", err)
 	}
 	if ev := witnessOn(deviceCard.Bead); Via(ev) != "phone" || Witness(ev) != "" {

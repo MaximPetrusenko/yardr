@@ -67,7 +67,7 @@ func TestInviteCardAndApprovalDefersToCarrier(t *testing.T) {
 	if got := y.asked(t, opSeq).Ask.Run; got == nil || !slices.Equal(got.Argv, []string{"user", "invite", "eve", "--email", "eve@example.net"}) {
 		t.Fatalf("the operator's invite stores %+v", got)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestInviteCardAndApprovalDefersToCarrier(t *testing.T) {
 	if err := y2.SetSetting(y2.ctx, WebJWTUsersSetting, "other@example.net=ada", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y2.ApproveAsk(y2.ctx, y2.bead, seq2, "mckean", true, nil); err == nil ||
+	if _, err := y2.ApproveAsk(y2.ctx, y2.bead, seq2, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "the mapping was changed since") {
 		t.Fatalf("approving after the mapping changed = %v", err)
 	}
@@ -117,7 +117,7 @@ func TestInviteCardAndApprovalDefersToCarrier(t *testing.T) {
 		}
 		return CorePolicy.May(ctx, tx, actor, act, obj)
 	}))
-	if _, err := y3.ApproveAsk(y3.ctx, y3.bead, seq3, "mckean", true, nil); !errors.Is(err, denied) {
+	if _, err := y3.ApproveAsk(y3.ctx, y3.bead, seq3, "mckean", true, nil, 0); !errors.Is(err, denied) {
 		t.Fatalf("approving an operator invite under a policy that refuses role changes = %v", err)
 	}
 	if _, err := y3.GetUser(y3.ctx, "eve"); err == nil {
@@ -404,7 +404,7 @@ func TestUninviteCardAndRemovalWrite(t *testing.T) {
 	if got.Back != "yardr user invite eve --email eve@example.net" {
 		t.Fatalf("the removal's way back = %q", got.Back)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -443,14 +443,14 @@ func TestOwedTeammateCarryLetsOthersPass(t *testing.T) {
 	y := teammateYard(t)
 	y.setPack(&fakePack{label: "embedded in yardr test1"})
 	invite := y.ask(t, teammateAsk("user invite eve --email eve@example.net"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, invite, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, invite, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if claimed, err := y.ClaimCarry(y.ctx, "boot-one", y.now); err != nil || claimed == nil || claimed.Ask != invite {
 		t.Fatalf("the invite's claim = %+v, %v", claimed, err)
 	}
 	apply := y.ask(t, packAsk(), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, apply, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, apply, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if claimed, err := y.ClaimCarry(y.ctx, "boot-one", y.now); err != nil || claimed == nil || claimed.Ask != apply {
@@ -476,7 +476,7 @@ func TestDeferredTeammateCarryWaitsOutItsPause(t *testing.T) {
 	pinClock(t, &y.now)
 	y.setPack(&fakePack{label: "embedded in yardr test1"})
 	invite := y.ask(t, teammateAsk("user invite eve --email eve@example.net"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, invite, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, invite, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := y.ClaimCarry(y.ctx, "boot-one", y.now); err != nil {
@@ -517,7 +517,7 @@ func TestDeferredTeammateCarryWaitsOutItsPause(t *testing.T) {
 		t.Fatal(err)
 	}
 	apply := y.ask(t, packAsk(), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, apply, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, apply, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if claimed, err := y.ClaimCarry(y.ctx, "boot-one", y.now); err != nil || claimed == nil || claimed.Ask != apply {

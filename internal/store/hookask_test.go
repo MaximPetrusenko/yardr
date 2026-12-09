@@ -267,7 +267,7 @@ func TestHookSecretThenHookAsk(t *testing.T) {
 
 	// The hook runs only with its secret standing: approving first
 	// refuses and makes nothing.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, runSeq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, runSeq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "give its signing secret on the hook's secret card for linear first") {
 		t.Fatalf("approving before the giving = %v", err)
 	}
@@ -298,7 +298,7 @@ func TestHookSecretThenHookAsk(t *testing.T) {
 		t.Fatalf("the given card:\n%s", lines)
 	}
 
-	done, err := y.ApproveAsk(y.ctx, y.bead, runSeq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, runSeq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +351,7 @@ func TestHookAskNeedsItsAnsweredSecretCard(t *testing.T) {
 			t.Fatal(err)
 		}
 		seq := y.ask(t, hookRunAsk("hook add linear --source linear"), "yardmaster")
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 			!strings.Contains(err.Error(), "answered ask for source linear on this bead") {
 			t.Fatalf("approval with only a preexisting file = %v", err)
 		}
@@ -371,7 +371,7 @@ func TestHookAskNeedsItsAnsweredSecretCard(t *testing.T) {
 			t.Fatal(err)
 		}
 		runSeq := y.ask(t, hookRunAsk("hook add linear --source linear"), "yardmaster")
-		if _, err := y.ApproveAsk(y.ctx, y.bead, runSeq, "mckean", true, nil); err == nil ||
+		if _, err := y.ApproveAsk(y.ctx, y.bead, runSeq, "mckean", true, nil, 0); err == nil ||
 			!strings.Contains(err.Error(), "answered ask for source linear on this bead") {
 			t.Fatalf("approval with a secret card for another source = %v", err)
 		}
@@ -388,7 +388,7 @@ func TestHookAskNeedsItsAnsweredSecretCard(t *testing.T) {
 			map[string]string{"LINEAR_SIGNING_SECRET": hookSecretValue}, "mckean", true); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := y.ApproveAsk(y.ctx, y.bead, runSeq, "mckean", true, nil); err == nil ||
+		if _, err := y.ApproveAsk(y.ctx, y.bead, runSeq, "mckean", true, nil, 0); err == nil ||
 			!strings.Contains(err.Error(), "answered ask for source linear on this bead") {
 			t.Fatalf("approval with a later secret ask = %v", err)
 		}
@@ -409,7 +409,7 @@ func TestHookAskDigitLeadingName(t *testing.T) {
 		t.Fatal(err)
 	}
 	runSeq := y.ask(t, hookRunAsk("hook add 3jira --source linear"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, runSeq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, runSeq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -739,7 +739,7 @@ func TestHookAskGenericSource(t *testing.T) {
 		map[string]string{"TRACKER_SIGNING_SECRET": hookSecretValue}, "mckean", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, runSeq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, runSeq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	hook, err := y.GetHook(y.ctx, "tracker")
@@ -781,7 +781,7 @@ func TestHookAskAfterSourceAdd(t *testing.T) {
 	add := sourceAddAsk(carriedOf(t, trackerDecl, map[string]string{"tracker/normalize": "#!/bin/sh\ncat >/dev/null\n"}))
 	add.Run.Argv = []string{"source add tracker.yaml"}
 	addSeq := y.ask(t, add, "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, addSeq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, addSeq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	secretSeq := y.ask(t, hookSecretAsk("tracker", "tracker"), "yardmaster")
@@ -790,7 +790,7 @@ func TestHookAskAfterSourceAdd(t *testing.T) {
 		map[string]string{"TRACKER_SIGNING_SECRET": hookSecretValue}, "mckean", true); err != nil {
 		t.Fatal(err)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, runSeq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, runSeq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -865,7 +865,7 @@ func TestHookAskUnknown(t *testing.T) {
 		!strings.Contains(does, "delivered when the operator answers it; until then only the operator can read them.") {
 		t.Fatalf("the card says:\n%s\nwant the --unknown unknown sentence, and who reads what it holds", does)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, runSeq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, runSeq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if hook, err := y.GetHook(y.ctx, "chatx"); err != nil || hook.Unknown != HookUnknownUnknown {
@@ -884,7 +884,7 @@ func TestHookAskUnknown(t *testing.T) {
 		if does := strings.Join(y.asked(t, runSeq).Ask.Run.Does, "\n"); !strings.Contains(does, "it stores --unknown "+c.stored) {
 			t.Fatalf("%s: the card says:\n%s\nwant --unknown %s", c.command, does, c.stored)
 		}
-		if _, err := y.ApproveAsk(y.ctx, y.bead, runSeq, "mckean", true, nil); err != nil {
+		if _, err := y.ApproveAsk(y.ctx, y.bead, runSeq, "mckean", true, nil, 0); err != nil {
 			t.Fatalf("%s: %v", c.command, err)
 		}
 		if hook, err := y.GetHook(y.ctx, "chatx"); err != nil || hook.Unknown != c.stored {
@@ -951,7 +951,7 @@ func TestHookAskUnknownRegisteredHook(t *testing.T) {
 	if does := strings.Join(y.asked(t, seq).Ask.Run.Does, "\n"); !strings.Contains(does, "it stores --unknown allow for an unmapped sender") {
 		t.Fatalf("the register card says:\n%s\nwant its unknown policy", does)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	hook, err := y.GetHook(y.ctx, "bot")
@@ -1064,10 +1064,10 @@ func TestHookTableReplacement(t *testing.T) {
 	if len(got.Ask.Weight) != 1 || got.Ask.Weight[0].Class != WeightTrust || !StrongWeight(got.Ask.Weight) {
 		t.Fatalf("the ask weighs %+v, want trust, which is strong", got.Ask.Weight)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "weighty (trust)") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "weighty (trust)") {
 		t.Fatalf("approving without the weight seen = %v", err)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1130,7 +1130,7 @@ func TestHookTableOrderDiff(t *testing.T) {
 			t.Fatalf("the card says:\n%s\nwant %q", does, want)
 		}
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	hook, err := y.GetHook(y.ctx, "linear")
@@ -1244,7 +1244,7 @@ func TestHookTableNewWithTable(t *testing.T) {
 			t.Fatalf("the card says:\n%s\nwant %q", does, want)
 		}
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	hook, err := y.GetHook(y.ctx, "atlas")
@@ -1284,7 +1284,7 @@ func TestHookTableSourceChange(t *testing.T) {
 	if !strings.Contains(does, "takes deliveries from the source lin2 (https://api.linear.app). It serves the source linear now.") {
 		t.Fatalf("the card says:\n%s", does)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	hook, err := y.GetHook(y.ctx, "linear")
@@ -1304,7 +1304,7 @@ func TestHookTableSourceChange(t *testing.T) {
 		if !strings.Contains(does, "it has no --unknown policy now; before, it stored --unknown allow.") {
 			t.Fatalf("the card says:\n%s", does)
 		}
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 			t.Fatal(err)
 		}
 		if hook, err := y.GetHook(y.ctx, "chatx"); err != nil || hook.Source != "linear" || hook.Unknown != "" {
@@ -1325,7 +1325,7 @@ func TestHookTableSourceChange(t *testing.T) {
 			!strings.Contains(does, "Before, it had no --unknown policy.") {
 			t.Fatalf("the card says:\n%s", does)
 		}
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 			t.Fatal(err)
 		}
 		if hook, err := y.GetHook(y.ctx, "move"); err != nil || hook.Source != "chatx" || hook.Unknown != HookUnknownUnknown {
@@ -1351,7 +1351,7 @@ func TestHookTableStale(t *testing.T) {
 			Says: []Say{{Where: map[string]string{"action": "opened", "event": "issues"}, Outcome: "done"}}}, "mckean"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 			!strings.Contains(err.Error(), "it was added again or changed since") {
 			t.Fatalf("approving after the hook changed = %v", err)
 		}
@@ -1368,7 +1368,7 @@ func TestHookTableStale(t *testing.T) {
 		if err := y.DeleteHook(y.ctx, "linear", "mckean"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 			!strings.Contains(err.Error(), "it was removed since") {
 			t.Fatalf("approving after the hook was removed = %v", err)
 		}
@@ -1382,7 +1382,7 @@ func TestHookTableStale(t *testing.T) {
 		if _, err := y.PutHook(y.ctx, Hook{Name: "atlas", Source: "linear", SecretFile: file}, "mckean"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 			!strings.Contains(err.Error(), "it was added since") {
 			t.Fatalf("approving after the hook was added = %v", err)
 		}
@@ -1404,7 +1404,7 @@ func TestHookTableApprovalRechecks(t *testing.T) {
 		if err := y.SetIdentity(y.ctx, "yardmaster", "linear", Identity{}, "mckean"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 			!strings.Contains(err.Error(), "has no identity in linear") {
 			t.Fatalf("approving after the identity went = %v", err)
 		}
@@ -1429,7 +1429,7 @@ func TestHookTableApprovalRechecks(t *testing.T) {
 		if _, err := y.PutFlow(y.ctx, *narrower, "mckean"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 			!strings.Contains(err.Error(), "no bead of the yard's depots could take it") {
 			t.Fatalf("approving after the flow edge went = %v", err)
 		}

@@ -56,6 +56,8 @@ func TestToolArgumentNumbersRequireWholePositiveNumbers(t *testing.T) {
 		{"zero pick in picks", map[string]any{"work": "yd-1", "question": json.Number("7"), "picks": []any{json.Number("0"), json.Number("2")}}},
 		{"text in picks", map[string]any{"work": "yd-1", "question": json.Number("7"), "picks": []any{"1", "2"}}},
 		{"picks that is no list", map[string]any{"work": "yd-1", "question": json.Number("7"), "picks": json.Number("2")}},
+		{"negative shown", map[string]any{"work": "yd-1", "question": json.Number("7"), "shown": json.Number("-1")}},
+		{"text shown", map[string]any{"work": "yd-1", "question": json.Number("7"), "shown": "2"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := answerInput(tc.args); err == nil {
@@ -75,6 +77,9 @@ func TestToolArgumentNumbersRequireWholePositiveNumbers(t *testing.T) {
 	}
 	if in, err := answerInput(map[string]any{"work": "yd-1", "question": json.Number("7"), "picks": nil}); err != nil || in.Picks != nil {
 		t.Fatalf("a null list of picks = %+v, %v", in, err)
+	}
+	if in, err := answerInput(map[string]any{"work": "yd-1", "question": json.Number("7"), "approve": true, "shown": json.Number("2")}); err != nil || in.Shown != 2 {
+		t.Fatalf("an approval that showed two follow-ons = %+v, %v", in, err)
 	}
 
 	if n, err := recentArg(map[string]any{}); err != nil || n != 0 {

@@ -118,11 +118,11 @@ func TestRunAskFlowSetStageAddsAndReplaces(t *testing.T) {
 	if want := "remove " + file + " in a terminal: no stage file stood for stage work of flow code"; r.Ask.Run.Back != want || r.Ask.Run.BackBy != "only the operator" {
 		t.Errorf("taken back by %q (%s), want %q", r.Ask.Run.Back, r.Ask.Run.BackBy, want)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "weighty") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "weighty") {
 		t.Fatalf("unweighed approval = %v, want a weighty refusal", err)
 	}
 	y.stageIs(t, "work", "", 0o644)
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestRunAskFlowSetStageAddsAndReplaces(t *testing.T) {
 	if want := "yardr flow set-stage code work -f " + y.historyPath(text) + ", where the yard keeps the text that stands once this is approved"; r.Ask.Run.Back != want {
 		t.Errorf("taken back by %q, want %q", r.Ask.Run.Back, want)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	y.stageIs(t, "work", next, 0o600)
@@ -160,7 +160,7 @@ func TestRunAskFlowSetStageAddsAndReplaces(t *testing.T) {
 	if got := y.asked(t, seq).Ask.Run.Argv; got[len(got)-1] != sha256Hex(next) {
 		t.Errorf("the digest is stored as %q, want it in lower case", got[len(got)-1])
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	y.stageIs(t, "work", last, 0o600)
@@ -171,7 +171,7 @@ func TestRunAskFlowSetStageAddsAndReplaces(t *testing.T) {
 	y.putStage(t, "work", " \n", 0o640)
 	seq = y.ask(t, stageAsk(text, "code", "work", "--digest", "none"), "yardmaster")
 	strongHas(t, y.asked(t, seq).Ask.Run.Does, "adds the stage file of stage work")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	y.stageIs(t, "work", text, 0o640)
@@ -179,7 +179,7 @@ func TestRunAskFlowSetStageAddsAndReplaces(t *testing.T) {
 	// A stage whose name holds a slash has its file a directory deeper,
 	// made as it is written.
 	seq = y.ask(t, stageAsk("Smoke it.\n", "code", "qa/smoke", "--digest", "none"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	y.stageIs(t, "qa/smoke", "Smoke it.\n", 0o644)
@@ -188,7 +188,7 @@ func TestRunAskFlowSetStageAddsAndReplaces(t *testing.T) {
 	}
 	// Replaced, it is kept in the one flat directory, not a directory deeper.
 	seq = y.ask(t, stageAsk("Smoke it twice.\n", "code", "qa/smoke", "--digest", sha256Hex("Smoke it.\n")), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	y.stageIs(t, "qa/smoke", "Smoke it twice.\n", 0o644)
@@ -757,7 +757,7 @@ func TestFlowSetStaleNamesTheFlowsWriteNotAStageFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	y.refusedStale(t, seq, "was written when the flow code was another: it was set since (flow_set, ")
-	_, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	_, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err == nil || !strings.Contains(err.Error(), "by ada)") || strings.Contains(err.Error(), "by mckean)") {
 		t.Errorf("the refusal is %v, want it to name ada's write of the flow", err)
 	}
@@ -789,7 +789,7 @@ func TestApproveAskOrdinarySerializesRollbackRetryWithConcurrentDefer(t *testing
 			}
 		})
 
-		done, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq, "mckean", true, nil)
+		done, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq, "mckean", true, nil, 0)
 		attempts, deferErr := finish()
 		if !sawFileChanged.Load() {
 			t.Fatal("attempt 1 did not write the stage file before rollback")
@@ -819,7 +819,7 @@ func TestApproveAskOrdinarySerializesRollbackRetryWithConcurrentDefer(t *testing
 		if err := y.DeferAskExpected(y.ctx, strings.ToUpper(bead.UUID), seq2, 0, "mckean"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq2, "mckean", true, nil); !errors.Is(err, ErrConflict) {
+		if _, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq2, "mckean", true, nil, 0); !errors.Is(err, ErrConflict) {
 			t.Fatalf("stale ApproveAsk = %v, want ErrConflict", err)
 		}
 		y.stageIs(t, "work", updated, 0o644)
@@ -831,7 +831,7 @@ func TestApproveAskOrdinarySerializesRollbackRetryWithConcurrentDefer(t *testing
 		seq := y.ask(t, listAsk("mckean", "crew", "set", "yardmaster", "preset=bypass"), "yardmaster")
 		// Mutate the crew member so ApproveAsk hits replanError -> askedAgain.
 		y.crew(t, map[string]any{"kind": "claude", "args": []string{"--safe"}})
-		_, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq, "mckean", true, nil)
+		_, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq, "mckean", true, nil, 0)
 		if err == nil || !strings.Contains(err.Error(), "asked again as ask") {
 			t.Fatalf("ApproveAsk on stale plan = %v, want askedAgain refusal", err)
 		}
@@ -854,7 +854,7 @@ func TestApproveAskOrdinarySerializesRollbackRetryWithConcurrentDefer(t *testing
 		seq := y.ask(t, hookRmAsk("yardr hook rm linear"), "yardmaster")
 
 		finish := armRollbackWithConcurrentDefer(t, y.ctx, y.Store, bead.UUID, strings.ToUpper(bead.UUID), seq, "mckean", nil)
-		done, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq, "mckean", true, nil)
+		done, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq, "mckean", true, nil, 0)
 		attempts, deferErr := finish()
 		if attempts < 2 {
 			t.Fatalf("expected batch rollback and retry, got %d attempt(s)", attempts)

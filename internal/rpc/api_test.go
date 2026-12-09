@@ -163,7 +163,7 @@ func queueRow(prefix string) []field {
 // weighed is a card's weight, on a row of the queue and an ask of a bead.
 func weighed(prefix string) []field {
 	return []field{
-		{prefix + "weight", "array?", "the card's weight as the yard weighed it when it wrote the card: one entry a class, each a way approving it widens what the yard does ([weighty cards](#weighty-cards)). Absent on a routine card"},
+		{prefix + "weight", "array?", "the card's weight as the yard weighed it when it wrote the card, with every class of its follow-ons' while it waits (`follows` of [`Bead`](#bead)'s `asks[].run`): one entry a class, each a way approving it widens what the yard does ([weighty cards](#weighty-cards)). Absent on a routine card"},
 		{prefix + "weight[].class", "string", "`credential`, `as-user`, `outside`, `code`, `trust` or `reads`. A later build may add a class: draw one a client does not know as weighty, with its line"},
 		{prefix + "weight[].line", "string", "the yard's line for the class with what this card does, as a terminal card prints it after `WEIGHTY · <class>: `"},
 	}
@@ -204,7 +204,7 @@ func secretAsked(prefix string) []field {
 // runAsked is the command a run ask proposes, on a row of the queue.
 func runAsked(prefix string) []field {
 	return []field{
-		{prefix + "run", "object?", "the command a run ask proposes, as `Bead` says it; absent on any other ask"},
+		{prefix + "run", "object?", "the command a run ask proposes, as `Bead` says it; absent on any other ask. The row carries the card's follow-ons as `follows` beside it, as `Bead` says them"},
 		{prefix + "run.argv", "array of string", "the command in words, without the leading `yardr`. On a run ask that sets a setting, adds a source, sets up a connector, or applies a line with a depot or mappings named, a device of the current operator is told them, whoever the ask was put to. Any other device is told `[]`, even the device of a user the ask was put to while they were the operator, and so is every device of a yard with no operator. The socket tells the whole card"},
 		{prefix + "run.command", "string", "the command whole, as it is typed in a terminal. Never shorten it. On a run ask that sets a setting, adds a source, sets up a connector, or applies a line with a depot or mappings named, a device of the current operator is told it, whoever the ask was put to. Any other device is told `\"\"`, even the device of a user the ask was put to while they were the operator, and so is every device of a yard with no operator. The socket tells the whole card"},
 		{prefix + "run.does", "array of string", "what the command changes, in the yard's words"},
@@ -630,7 +630,7 @@ var apiCalls = []apiCall{
 			{"[].to", "string", "whose decision it is"},
 			{"[].since", "time", "when it began to wait"},
 			{"[].title", "string", "the card's headline: an ask's question, a bead's title, a preview's app"},
-			{"[].summary", "string", "the card's line beneath, in the yard's words"},
+			{"[].summary", "string", "the card's line beneath, in the yard's words. An ask card that carries follow-ons has them as `follows`, each with its `ask`, `option`, `command`, `does` and `weight` as `Bead` says them, and its `weight` is the strongest of them all"},
 			{"[].moves", "array?", "a parked bead's moves, as `actions` of its [`Waiting`](#waiting) row; absent on any other card"},
 			{"[].group", "string?", "the manual group whose stage it is, on a parked bead's card; absent on any other"},
 			{"[].actions", "array", "what the caller may do with the card; empty where nothing"},
@@ -781,7 +781,7 @@ var apiCalls = []apiCall{
 			{"asks[].depot_push.does", "array of string", "what approving changes and what stands now, in the yard's words"},
 			{"asks[].depot_push.back", "string", "the filing that takes the change back"},
 			{"asks[].depot_push.back_by", "string?", "who may file `back`, in words that stand before `can take it back`; absent where that is anyone"},
-			{"asks[].run", "object?", "the command a run ask proposes: one yardr command that is the operator's to give, which the yard runs when the operator approves the ask. Absent on any other ask. Such an ask has no options and takes no words: `AnswerAsk` refuses a pick and words on it, `DeferAsk` and `DeclineAsk` take it as any ask, and it is approved with [`ApproveAsk`](#for-the-operator-alone), by the operator: at the yard (`yardr bead answer <bead> <ask> --approve`, with `--value <name>=<value>` where the card asks for values in the clear), or from a device of the operator. A strong card ([weighty cards](#weighty-cards)) is approved from a device as any weighty card is; the bead page approves it only on a hosted yard, under a fresh sign-in. A command that is a user's own (`subscribe <user> yardr`, `user set <user> tell=<parts>`, `user key <user> <source>`, `user device pair <user> <device>`) is approved at the yard by the one it was asked of, that user or the operator. All of `run` is the yard's, made when the ask was written, and none of it the asker's: show it apart from `question` and `context`, which are the asker's words, and draw those as plain text"},
+			{"asks[].run", "object?", "the command a run ask proposes: one yardr command that is the operator's to give, which the yard runs when the operator approves the ask. Absent on any other ask. Such an ask has no options and takes no words: `AnswerAsk` refuses a pick and words on it, `DeferAsk` and `DeclineAsk` take it as any ask, and it is approved with [`ApproveAsk`](#for-the-operator-alone), by the operator: at the yard (`yardr bead answer <bead> <ask> --approve`, with `--value <name>=<value>` where the card asks for values in the clear), or from a device of the operator. A strong card ([weighty cards](#weighty-cards)) is approved from a device as any weighty card is; the bead page approves it only on a hosted yard, under a fresh sign-in. A command that is a user's own (`subscribe <user> yardr`, `user set <user> tell=<parts>`, `user key <user> <source>`, `user device pair <user> <device>`) is approved at the yard by the one it was asked of, that user or the operator. All of `run` is the yard's, made when the ask was written, and none of it the asker's: show it apart from `question` and `context`, which are the asker's words, and draw those as plain text. A run ask, or an option of a question, may carry follow-ons, run asks filed to follow it (`yardr bead ask --follows <ask>[:<option>]`): while it waits they are its `follows`, an array beside `run`, each with the follow-on's own `ask`, the `option` whose pick runs it (absent under a run ask), its `command` and `argv`, its `does` and its own `weight`, in the order they run, and the card's `weight` holds every class of theirs. A client that approves or picks such a card shows each command whole and numbered under the card's own, after \"then, on approval:\", and sends how many it showed as `shown`. A follow-on is no card of its own while its lead waits: it is absent from [`UserAsks`](#userasks), stands in `asks` beside its lead, and is not approved alone; once the lead is answered one still open is a card of its own."},
 			{"asks[].run.argv", "array of string", "the command in words, without the leading `yardr`, as the yard parsed it. On a run ask that sets a setting, adds a source, sets up a connector, or applies a line with a depot or mappings named, told to a device of the operator alone ([over the network](#over-the-network)): `[]` on any other device's card, and on every device's of a yard with no operator. The socket tells the whole card"},
 			{"asks[].run.command", "string", "the command whole, as it is typed in a terminal and as it would run. Never shorten it: a view that cannot show it whole says where the ask can be read instead. On a run ask that sets a setting, adds a source, sets up a connector, or applies a line with a depot or mappings named, told to a device of the operator alone ([over the network](#over-the-network)): `\"\"` on any other device's card, and on every device's of a yard with no operator. The socket tells the whole card"},
 			{"asks[].run.does", "array of string", "what the command changes and what is there now, in the yard's words, a sentence each, with what it names as the yard knows it"},
@@ -878,7 +878,7 @@ var apiCalls = []apiCall{
 	},
 	{
 		method: "AnswerAsk",
-		says:   "Answers an ask: picks an option with words alongside, or answers an ask with no options with words. An ask that takes several picks (`several` on the ask, `yardr bead ask --several`) is answered with `picks`, the numbers of the options picked in any order, or with `option` for one of them: the yard keeps them in card order, `option` the first and `picks` every one when there are two or more. A pick named twice, a number outside the options, `you decide` beside another pick and two picks or more on an ask that takes one are refused, and `option` with `picks` is refused. It is what `yardr bead answer` does with an option, a list `1,3` or `--words`: words alone on an ask with options are refused, and go as a plain note instead. On a `bead@peer`, a question another yard asked, the answer is queued home for that yard instead of written as a note: only the person the question is for may give it, the link must carry `ask` out, and words alone on an ask with options are refused with the address to mail the asker at. A pick on a mapping ask (an ask of `Bead` with `identity`) that writes a user's identity, a user's pick or someone new's, is a weighty approval: the call is refused unless it says `weighed` ([weighty cards](#weighty-cards)), and the ask stays open. Nobody and you decide write no identity; let in once writes none either, but it answers its ask, delivers what the card held as `outside` and closes the card, so the sender's next message offers a fresh card, and no other answer asks for the word. The call returns no data; its answer is then a `noted` event in the stream.",
+		says:   "Answers an ask: picks an option with words alongside, or answers an ask with no options with words. An ask that takes several picks (`several` on the ask, `yardr bead ask --several`) is answered with `picks`, the numbers of the options picked in any order, or with `option` for one of them: the yard keeps them in card order, `option` the first and `picks` every one when there are two or more. A pick named twice, a number outside the options, `you decide` beside another pick and two picks or more on an ask that takes one are refused, and `option` with `picks` is refused. It is what `yardr bead answer` does with an option, a list `1,3` or `--words`: words alone on an ask with options are refused, and go as a plain note instead. On a `bead@peer`, a question another yard asked, the answer is queued home for that yard instead of written as a note: only the person the question is for may give it, the link must carry `ask` out, and words alone on an ask with options are refused with the address to mail the asker at. A pick on a mapping ask (an ask of `Bead` with `identity`) that writes a user's identity, a user's pick or someone new's, is a weighty approval: the call is refused unless it says `weighed` ([weighty cards](#weighty-cards)), and the ask stays open. Nobody and you decide write no identity; let in once writes none either, but it answers its ask, delivers what the card held as `outside` and closes the card, so the sender's next message offers a fresh card, and no other answer asks for the word. A pick of a card that carries follow-ons runs, once it is recorded, those of the options it picked, each as [`ApproveAsk`](#for-the-operator-alone) runs them, and takes back those of the options it did not pick in the same write. The call returns no data; its answer is then a `noted` event in the stream.",
 		args: []field{
 			{"bead", "string", "the bead"},
 			{"ask", "number", "the ask note's seq"},
@@ -887,6 +887,7 @@ var apiCalls = []apiCall{
 			{"actor", "string", "who answers: the user's name"},
 			{"weighed", "bool", "`true` for a pick that writes a user's identity on a mapping ask, once the person has seen the card's weight and passed the client's gate; left out, `false`, and every other answer takes it so"},
 			{"picks", "array of number", "the picked options' numbers, as the bead shows them, for an ask that takes several; one number is valid there too, and means `option`. Not with `option`; left out, none, and the call is what it was before there were picks"},
+			{"shown", "number", "on a pick of a card with follow-ons (`follows` of the ask), how many of them the client put in front of the person; a pick whose `shown` is not the card's count is refused and writes nothing, and the card's weight is theirs too, so a weighty follow-on asks for `weighed`. Left out, `0`, which every card without follow-ons takes"},
 		},
 		requests: []string{`{"bead":"yd-links","ask":3,"option":1,"words":"move them tonight","actor":"jo"}`},
 	},
@@ -924,6 +925,7 @@ var apiCalls = []apiCall{
 			{"weighed", "bool", "as `AnswerAsk`'s"},
 			{"held", "number", "on a mapping ask, the count of held deliveries the client read (`held` of the ask's `identity`); a card that holds another count is refused with `conflict`, before anything it holds is delivered or dropped. Ignored on any other ask; left out, `0`"},
 			{"picks", "array of number", "as `AnswerAsk`'s"},
+			{"shown", "number", "as `AnswerAsk`'s"},
 		},
 		requests: []string{`{"bead":"yd-greet","ask":%d,"turn":0,"option":1,"words":"Monday it is","actor":"jo"}`,
 			`{"bead":"yd-greet","ask":%d,"turn":1,"option":2,"actor":"jo"}`},
@@ -1184,7 +1186,7 @@ var apiCalls = []apiCall{
 		method: "ActCard",
 		says:   "Makes one action a card of [`Cards`](#cards) offers, through the write of this page it stands for: `pick` and `words` are [`AnswerAskExpected`](#answeraskexpected), `defer` [`DeferAskExpected`](#deferaskexpected), `decline` [`DeclineAskExpected`](#declineaskexpected), `take_back` [`TakeBackAsk`](#takebackask), `approve` `ApproveAsk`, `give_secret` `GiveSecret`, `move` [`MoveBead`](#movebead), and `approve_preview` and `refuse_preview` the preview's approval and refusal. The card is read again first: a `turn`, `held` or `revision` that is not the card's now is refused with the code `conflict` and writes nothing, and an action the card does not offer the caller is refused. The write keeps every rule of its own, and every write checks its guard again inside its store write, so two decisions from one read make one and the other is a `conflict`. On the socket the call is held to the class of the write it stands for, so a bead's agent takes its own ask back and makes no other; over the network it makes the writes of the calls above alone, as the device's user.",
 		args: []field{
-			{"req", "object", "the action: `id` and `action`; `turn` on an ask, with `held` on a mapping card's `pick` and `decline` (refused on any other card), and `revision` on a move or a preview, as the card was read; then what the write takes: `option` or `picks` (`pick`: `picks` for a card that is `several`, not beside `option`), `words` (`words`, and a `decline`'s and a `take_back`'s reason), `values` (`approve`, `give_secret`), `outcome`, `to` and `note` (`move`), and `weighed` (`pick`, `words`, `approve`, `give_secret`). A field the action does not take is refused, a zero one too; a field no action has is refused without being named"},
+			{"req", "object", "the action: `id` and `action`; `turn` on an ask, with `held` on a mapping card's `pick` and `decline` (refused on any other card), and `revision` on a move or a preview, as the card was read; then what the write takes: `option` or `picks` (`pick`: `picks` for a card that is `several`, not beside `option`), `words` (`words`, and a `decline`'s and a `take_back`'s reason), `values` (`approve`, `give_secret`), `outcome`, `to` and `note` (`move`), `weighed` (`pick`, `words`, `approve`, `give_secret`), and `shown` (`pick`, `approve`: how many of the card's `follows` the client showed its person; a card with more is refused). A field the action does not take is refused, a zero one too; a field no action has is refused without being named"},
 			{"actor", "string", "who acts"},
 		},
 		requests: []string{`{"req":{"id":"ask:yd-greet:%d","action":"pick","turn":0,"option":1},"actor":"jo"}`},
@@ -1264,13 +1266,14 @@ var apiOperatorCalls = []apiCall{
 	},
 	{
 		method: "ApproveAsk",
-		says:   "Approves a run ask (an ask of `Bead` with `run`), and the yard runs the command the ask holds, as the one who approves: `run.command`, whole, and nothing else. It is what `yardr bead answer --approve` does, with `--value <name>=<value>` where the card asks for values in the clear (`run.ask`): a hook add the yard registers itself carries them to its register call with the URL and the secret, and keeps none; where the declaration names a check, a retry first lists what stands and adopts a webhook already aimed at the hook. In one write the yard checks that it would write the same card now, makes the change under the command's own check, and records the answer, which holds `ran`. A refused approval changes nothing, records nothing and leaves the ask open. It is the operator's to approve: on the socket it is refused for anyone else and for a call that comes from the pane of an agent, whatever `actor` says, and on the listener it is there for a device of the operator and for no other caller. A command that is a user's own (`subscribe <user> yardr`, `user set <user> tell=<parts>`, `user key <user> <source>`, `user device pair <user> <device>`) is approved by the one it was asked of, that user or the operator, on the socket; a device of that user is not served the call, except for a device pair approval for their own device, which the listener serves to it as it serves a giving of their own address, judged from the call's body, and `DevicePairCloseSelf`, which ends their own open pairing from their own device the same way. Refused too: an ask that proposes no command; one that was declined, taken back or approved already, since a command runs once for one ask; a `bead@peer`, since a command is approved in the yard that asked and never over a link; values the card asks for nothing of, and a missing one where it asks for any; and an ask whose card is from before the yard changed, where what the command names was replaced under its name or what it changes is no longer what `run.does` says. That one is declined, and asked again if it is still wanted. A weighty card ([weighty cards](#weighty-cards)) is refused unless the call says `weighed`; that refusal changes nothing and leaves the ask open, as it is. A routine card asks for no such word. A strong card — one the yard weighs `trust` or `code` ([weighty cards](#weighty-cards)) — is approved from a device as any weighty card is, with `weighed`: the command runs, and the answer's event carries `via` and no `data.witness`. On a hosted yard the bead page approves it only under a fresh sign-in, which the answer's event records (`data.witness`); a stale witness, or another user's, refuses with the ask open. The answer is then a `noted` event in the stream, and the change is the command's own event, which carries `approved` with the bead and the ask.",
+		says:   "Approves a run ask (an ask of `Bead` with `run`), and the yard runs the command the ask holds, as the one who approves: `run.command`, whole, and nothing else. It is what `yardr bead answer --approve` does, with `--value <name>=<value>` where the card asks for values in the clear (`run.ask`): a hook add the yard registers itself carries them to its register call with the URL and the secret, and keeps none; where the declaration names a check, a retry first lists what stands and adopts a webhook already aimed at the hook. In one write the yard checks that it would write the same card now, makes the change under the command's own check, and records the answer, which holds `ran`. A refused approval changes nothing, records nothing and leaves the ask open. It is the operator's to approve: on the socket it is refused for anyone else and for a call that comes from the pane of an agent, whatever `actor` says, and on the listener it is there for a device of the operator and for no other caller. A command that is a user's own (`subscribe <user> yardr`, `user set <user> tell=<parts>`, `user key <user> <source>`, `user device pair <user> <device>`) is approved by the one it was asked of, that user or the operator, on the socket; a device of that user is not served the call, except for a device pair approval for their own device, which the listener serves to it as it serves a giving of their own address, judged from the call's body, and `DevicePairCloseSelf`, which ends their own open pairing from their own device the same way. Refused too: an ask that proposes no command; one that was declined, taken back or approved already, since a command runs once for one ask; a `bead@peer`, since a command is approved in the yard that asked and never over a link; values the card asks for nothing of, and a missing one where it asks for any; and an ask whose card is from before the yard changed, where what the command names was replaced under its name or what it changes is no longer what `run.does` says. That one is declined, and asked again if it is still wanted. A weighty card ([weighty cards](#weighty-cards)) is refused unless the call says `weighed`; that refusal changes nothing and leaves the ask open, as it is. A routine card asks for no such word. A card that carries follow-ons (`follows` of the ask) is approved whole: the call names how many of them the client put in front of the person (`shown`), and one that names fewer is refused in the words \"this card carries N more commands that were not shown here; approve it where they are shown, or update this client\", changes nothing and leaves the card open, as a client written before follow-ons is refused on such a card alone; one that names more than the card carries now is refused with `conflict`. Its weight is the card's, every class of its follow-ons' with its own. Once the lead's own write is done, each follow-on is approved as if alone, in order and in a write of its own, until one is refused: that one and the ones after it stay open, as cards of their own, and the answer's `follows` says which ran (`ran`, each as this answer is), which wait (`wait`, their asks) and why the first of them was refused (`refused`). A follow-on is not approved alone while its lead waits. A strong card — one the yard weighs `trust` or `code` ([weighty cards](#weighty-cards)) — is approved from a device as any weighty card is, with `weighed`: the command runs, and the answer's event carries `via` and no `data.witness`. On a hosted yard the bead page approves it only under a fresh sign-in, which the answer's event records (`data.witness`); a stale witness, or another user's, refuses with the ask open. The answer is then a `noted` event in the stream, and the change is the command's own event, which carries `approved` with the bead and the ask.",
 		args: []field{
 			{"bead", "string", "the bead"},
 			{"ask", "number", "the ask note's seq"},
 			{"actor", "string", "who approves: the operator's name, or for a command that is a user's own the name of the one it was asked of"},
 			{"weighed", "bool", "`true` once the person has seen the card's weight and passed the client's gate; left out, `false`, and a weighty card is refused. A routine card takes it so"},
 			{"values", "object", "each name of `run.ask` to the value the person gave in the clear; left out where the card asks for none"},
+			{"shown", "number", "how many of the card's follow-ons (`follows` of the ask) the client showed the person whole; left out, `0`, and a card that carries any is refused"},
 		},
 		requests: []string{`{"bead":"yd-crm","ask":%d,"actor":"jo","weighed":true}`, `{"bead":"yd-crm","ask":%d,"actor":"jo","weighed":true}`},
 		fields: []field{
@@ -2576,7 +2579,7 @@ func apiStore(t *testing.T) (*store.Store, string) {
 			Context: []string{"north's yard was refused 4 mails in the last hour."},
 			Run:     &store.AskRun{Argv: []string{"peer allow north --mail-limit " + n}}})
 	}
-	_, err = st.ApproveAsk(ctx, crm.ID, more("100"), "jo", true, nil)
+	_, err = st.ApproveAsk(ctx, crm.ID, more("100"), "jo", true, nil, 0)
 	must(err)
 	apiRunAsk = more("300")
 	// And of a row whose change not anyone takes back, the same two.
@@ -2585,7 +2588,7 @@ func apiStore(t *testing.T) (*store.Store, string) {
 			Context: []string{"The import was refused its 61st call of the hour."},
 			Run:     &store.AskRun{Argv: []string{"source set crm calls_per_hour=" + n}}})
 	}
-	_, err = st.ApproveAsk(ctx, crm.ID, often("120"), "jo", true, nil)
+	_, err = st.ApproveAsk(ctx, crm.ID, often("120"), "jo", true, nil, 0)
 	must(err)
 	often("240")
 
@@ -2824,7 +2827,7 @@ func apiStore(t *testing.T) (*store.Store, string) {
 	must(err)
 	_, err = st.ApproveAsk(ctx, crm.ID, ask(crm.ID, store.Ask{Question: "May the builders write notes in the CRM?", To: "jo",
 		Context: []string{"The import leaves a note on each account it touches."},
-		Run:     &store.AskRun{Argv: []string{"source grant crm put --group builders"}}}), "jo", true, nil)
+		Run:     &store.AskRun{Argv: []string{"source grant crm put --group builders"}}}), "jo", true, nil, 0)
 	must(err)
 
 	// A hook delivery the yard kept and, once it had answered, fetched the
@@ -2922,7 +2925,7 @@ calls:
 	}
 	ask(links.ID, pushAsk("Turn push off for the yard depot?"))
 	pushDone := ask(greet.ID, pushAsk("Turn push off for the yard depot?"))
-	_, err = st.ApproveAsk(ctx, greet.ID, pushDone, "jo", true, nil)
+	_, err = st.ApproveAsk(ctx, greet.ID, pushDone, "jo", true, nil, 0)
 	must(err)
 	putAside := ask(links.ID, store.Ask{Question: "Can the note wait?", To: "jo", Context: []string{"It can be read tomorrow."}})
 	must(st.DeferAsk(ctx, links.ID, putAside, "jo"))
@@ -2952,7 +2955,7 @@ calls:
 	pendingInvite := ask(crm.ID, store.Ask{Question: "Invite Rhea to the yard?", To: "jo",
 		Context: []string{"Rhea works with the builders."},
 		Run:     &store.AskRun{Argv: []string{"user invite rhea --email rhea@example.net"}}})
-	_, err = st.ApproveAsk(ctx, crm.ID, pendingInvite, "jo", true, nil)
+	_, err = st.ApproveAsk(ctx, crm.ID, pendingInvite, "jo", true, nil, 0)
 	must(err)
 	claimed, err := st.ClaimCarry(ctx, "doctest", time.Now())
 	must(err)
@@ -3032,7 +3035,7 @@ calls:
 	apiHold(t, st, "U111", "Can the shed land on Monday?")
 	apiHold(t, st, "U111", "And the fence too?")
 	letIn, letInAsk := apiMappingCard(t, st, "U111")
-	must(st.AnswerAsk(ctx, letIn, letInAsk, apiPick(t, st, letIn, store.MappingLetIn), "", "jo", false, nil))
+	must(st.AnswerAsk(ctx, letIn, letInAsk, apiPick(t, st, letIn, store.MappingLetIn), "", "jo", false, nil, 0))
 	// A decided hook ask keeps run.files in UserAsks after it is put aside.
 	decidedRun := ask(crm.ID, store.Ask{Question: "Use the bot's current table?", To: "jo",
 		Context: []string{"The hook table is ready to review."},

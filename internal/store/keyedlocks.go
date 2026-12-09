@@ -50,6 +50,14 @@ func askLockKey(id string, seq uint64) string { return fmt.Sprintf("ask\x00%s\x0
 // lockAsk serializes operations on an ask across every accepted bead spelling
 // (UUID, handle, or unique handle prefix) by locking the bead's immutable UUID.
 func (s *Store) lockAsk(id string, seq uint64) func() {
+	return s.lockCard("ask", id, seq)
+}
+
+func (s *Store) lockFollowCard(id string, seq uint64) func() {
+	return s.lockCard("follow", id, seq)
+}
+
+func (s *Store) lockCard(kind, id string, seq uint64) func() {
 	key := id
 	if !strings.Contains(id, "@") {
 		_ = s.read(func(tx *bolt.Tx) error {
@@ -59,7 +67,7 @@ func (s *Store) lockAsk(id string, seq uint64) func() {
 			return nil
 		})
 	}
-	return s.askLocks.lock(askLockKey(key, seq))
+	return s.askLocks.lock(fmt.Sprintf("%s\x00%s\x00%d", kind, key, seq))
 }
 
 func hookLockKey(name string) string { return "hook\x00" + name }

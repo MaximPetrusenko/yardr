@@ -63,19 +63,22 @@ type freshChallenge struct {
 	user   string
 	at     time.Time
 	option int
+	picks  []int
 	values map[string]string
 	secret bool
-	// mapping is whether the challenge carries a mapping card's pick:
-	// option its number, words the pick's words (someone new's name),
-	// rev the bead revision its form was drawn from. It holds no typed
-	// secret value, so it waits freshPendingTTL as an approval does.
-	mapping bool
-	words   string
-	rev     string
+	// pick says the challenge carries a weighted option pick, with its
+	// choices, words and form revision. It holds no typed secret value, so
+	// it waits freshPendingTTL as an approval does.
+	pick  bool
+	words string
+	rev   string
 	// turn and held are the mapping ask's turn and held count as its
 	// form read them, which its guarded pick names on the return.
 	turn int
 	held int
+	// shown is how many of the card's follow-ons its form showed, which
+	// the approval or the pick names on the return.
+	shown int
 }
 
 // freshAuth is what a consumed challenge returned: the authentication time
@@ -151,7 +154,7 @@ func (s *Server) beadApprove(w http.ResponseWriter, r *http.Request, b *store.Be
 		return
 	}
 	if !store.Weighty(ask.Weight) {
-		done, err := s.approveNow(ctx, b.ID, ask, values, user, store.FreshWitness{}, false)
+		done, err := s.approveNow(ctx, b.ID, ask, values, formShown(r), user, store.FreshWitness{}, false)
 		if err != nil {
 			s.beadAgain(w, r, b.ID, err.Error())
 			return
@@ -260,7 +263,7 @@ func (s *Server) approveStrong(w http.ResponseWriter, r *http.Request, b *store.
 	}
 	if auth, since, ok := s.strongAuth(ctx, user); ok && s.freshFor(ctx, ask, user, since) {
 		fw := store.FreshWitness{User: user, AuthTime: auth}
-		done, err := s.approveNow(ctx, b.ID, ask, values, user, fw, true)
+		done, err := s.approveNow(ctx, b.ID, ask, values, formShown(r), user, fw, true)
 		if err != nil {
 			s.beadAgain(w, r, b.ID, err.Error())
 			return
@@ -273,7 +276,7 @@ func (s *Server) approveStrong(w http.ResponseWriter, r *http.Request, b *store.
 		return
 	}
 	state := freshState()
-	s.putFresh(state, freshChallenge{bead: b.ID, ask: ask.Ask, user: user, at: time.Now(), values: values})
+	s.putFresh(state, freshChallenge{bead: b.ID, ask: ask.Ask, user: user, at: time.Now(), values: values, shown: formShown(r)})
 	to := "/beads/" + url.PathEscape(b.ID) + "/fresh/" + strconv.FormatUint(ask.Ask, 10) + "/" + state
 	// htmx follows a 303 as an XHR, and the sign-in page it reaches has no
 	// #bead for the form's hx-select to take: the bead's contents are
@@ -348,8 +351,8 @@ func (s *Server) handleFresh(w http.ResponseWriter, r *http.Request) {
 		s.giveFreshSecret(w, r, state, ch, *ask, user)
 		return
 	}
-	if ch.mapping {
-		s.pickFreshMapping(w, r, state, ch, *ask, user)
+	if ch.pick {
+		s.pickFresh(w, r, state, ch, *ask, user)
 		return
 	}
 	if !s.freshFor(ctx, *ask, user, ch.at) {
@@ -362,7 +365,7 @@ func (s *Server) handleFresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fw := store.FreshWitness{User: user, AuthTime: auth}
-	done, err := s.approveNow(ctx, id, *ask, ch.values, user, fw, true)
+	done, err := s.approveNow(ctx, id, *ask, ch.values, ch.shown, user, fw, true)
 	if err != nil {
 		s.beadAgain(w, r, id, err.Error())
 		return
@@ -410,8 +413,8 @@ func (s *Server) giveFreshSecret(w http.ResponseWriter, r *http.Request, state s
 	redirect(w, r, "/beads/"+url.PathEscape(id))
 }
 
-// pickFreshMapping is handleFresh for a mapping challenge: it picks the
-// option the challenge held, under the return's fresh sign-in, and lands
+// pickFresh is handleFresh for a weighted option challenge: it picks the
+// options the challenge held, under the return's fresh sign-in, and lands
 // on the bead. It stands on the operator's fresh session alone (freshFor,
 // which a mapping card takes as an operator's), spends the one-use state
 // before it picks, and keeps the revision the pick's form was drawn from:
@@ -421,11 +424,11 @@ func (s *Server) giveFreshSecret(w http.ResponseWriter, r *http.Request, state s
 // fresh witness the store judges and records on the answer. No error it
 // shows carries the pick's words: they ride the challenge alone, and the
 // store's refusals name no more of them than a terminal pick's do.
-func (s *Server) pickFreshMapping(w http.ResponseWriter, r *http.Request, state string, ch freshChallenge, ask store.BeadAsk, user string) {
+func (s *Server) pickFresh(w http.ResponseWriter, r *http.Request, state string, ch freshChallenge, ask store.BeadAsk, user string) {
 	ctx := r.Context()
 	id := ch.bead
-	if ask.Identity == nil {
-		s.beadAgain(w, r, id, fmt.Sprintf("ask %d maps nobody: pick it again", ch.ask))
+	if ask.Identity == nil && len(ask.Follows) == 0 {
+		s.beadAgain(w, r, id, fmt.Sprintf("ask %d maps nobody and carries no follow-ons: pick it again", ch.ask))
 		return
 	}
 	if !s.freshFor(ctx, ask, user, ch.at) {
@@ -446,7 +449,7 @@ func (s *Server) pickFreshMapping(w http.ResponseWriter, r *http.Request, state 
 		s.beadAgain(w, r, id, fmt.Sprintf("bead %s is at revision %s, not %s; read it again", b.ID, b.Revision, revOrNone(ch.rev)))
 		return
 	}
-	if err := s.st.AnswerAskExpected(store.WithFreshWitness(ctx, user, auth), id, ch.ask, ch.turn, ch.option, ch.words, user, true, ch.held, nil); err != nil {
+	if err := s.st.AnswerAskExpected(store.WithFreshWitness(ctx, user, auth), id, ch.ask, ch.turn, ch.option, ch.words, user, true, ch.held, ch.picks, ch.shown); err != nil {
 		s.beadAgain(w, r, id, err.Error())
 		return
 	}
@@ -479,9 +482,16 @@ func (s *Server) consumeFresh(state string, challenge freshChallenge, user strin
 // approval's return is the approving call's alone: where it carries a
 // pairing, the caller answers with it in that response instead of the
 // redirect to the bead (pairingApproved).
-func (s *Server) approveNow(ctx context.Context, id string, ask store.BeadAsk, values map[string]string, user string, fw store.FreshWitness, fresh bool) (*store.AskApproved, error) {
+func (s *Server) approveNow(ctx context.Context, id string, ask store.BeadAsk, values map[string]string, shown int, user string, fw store.FreshWitness, fresh bool) (*store.AskApproved, error) {
 	if fresh {
 		ctx = store.WithFreshWitness(ctx, fw.User, fw.AuthTime)
 	}
-	return s.st.ApproveAsk(ctx, id, ask.Ask, user, len(ask.Weight) > 0, values)
+	return s.st.ApproveAsk(ctx, id, ask.Ask, user, len(ask.Weight) > 0, values, shown)
+}
+
+// formShown is how many follow-ons the card's form showed: the number it
+// posts beside them, 0 for a card that drew none.
+func formShown(r *http.Request) int {
+	n, _ := strconv.Atoi(r.PostFormValue("shown"))
+	return n
 }

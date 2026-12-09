@@ -153,7 +153,7 @@ func TestSourceCallUploadCard(t *testing.T) {
 	// The approval is a device's: the strong card runs, in two writes with
 	// the call between them, and the answer's event still names the device.
 	phone := WithVia(y.ctx, "mckean", "phone")
-	done, err := y.ApproveAsk(phone, y.bead, ask, "mckean", true, nil)
+	done, err := y.ApproveAsk(phone, y.bead, ask, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestSourceCallUploadCard(t *testing.T) {
 	if !strings.Contains(hits[0].body, script) {
 		t.Errorf("the upload sent none of the file's bytes")
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "approved already") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "approved already") {
 		t.Fatalf("a second approval: err=%v", err)
 	}
 	db, err := os.ReadFile(filepath.Join(y.home, "y.db"))
@@ -188,7 +188,7 @@ func TestSourceCallUploadCard(t *testing.T) {
 	if classes := weightClasses(y.asked(t, defaultAsk).Ask.Weight); !slices.Contains(classes, WeightCode) {
 		t.Fatalf("default upload card weighs %v, want code", classes)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, defaultAsk, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, defaultAsk, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if len(hits) != 2 || hits[1].path != "/accounts/"+callAccount+"/workers/scripts/default-worker" || !strings.Contains(hits[1].body, defaultScript) {
@@ -218,7 +218,7 @@ func TestSourceCallSecretCard(t *testing.T) {
 	if strings.Contains(card, secretValue) {
 		t.Errorf("secret card holds the secret's value:\n%s", card)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ func TestSourceCallSecretCard(t *testing.T) {
 	if err := os.WriteFile(changedFile, []byte(changedSecret), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, changedAsk, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, changedAsk, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "another secret in the file of value") {
 		t.Fatalf("approving a changed secret file = %v", err)
 	}
@@ -297,7 +297,7 @@ func TestSourceCallStaleAndRule(t *testing.T) {
 	if err := os.WriteFile(scriptFile, []byte("two\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "was written for another script file") {
 		t.Fatalf("approving a changed file = %v", err)
 	}
@@ -308,7 +308,7 @@ func TestSourceCallStaleAndRule(t *testing.T) {
 	if classes := weightClasses(y.asked(t, rule).Ask.Weight); !slices.Equal(classes, []string{WeightOutside}) {
 		t.Fatalf("the rule card weighs %v, want outside alone", classes)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, rule, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, rule, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if len(hits) != 1 || hits[0].method != "POST" || hits[0].path != "/zones/zone1/email/routing/rules" ||
@@ -322,7 +322,7 @@ func TestSourceCallStaleAndRule(t *testing.T) {
 			t.Errorf("edit card lacks %q:\n%s", want, editCard)
 		}
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, edit, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, edit, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if len(hits) != 2 || hits[1].method != "PUT" || hits[1].path != "/zones/zone1/email/routing/rules/rule1" ||
@@ -378,7 +378,7 @@ func TestSourceGrantOfUploadIsStrong(t *testing.T) {
 	if classes := weightClasses(y.asked(t, upload).Ask.Weight); !slices.Contains(classes, WeightCode) {
 		t.Fatalf("the grant of the upload weighs %v, want code", classes)
 	}
-	if _, err := y.ApproveAsk(phone, y.bead, upload, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(phone, y.bead, upload, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving the grant through a device = %v", err)
 	}
 	if grants, err := y.SourceGrants(y.ctx, "cfmail"); err != nil || !slices.ContainsFunc(grants, func(g SourceGrant) bool { return slices.Contains(g.Calls, "worker_upload") }) {
@@ -508,7 +508,7 @@ calls:
 
 			approveErr := make(chan error, 1)
 			go func() {
-				_, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq, "mckean", true, nil)
+				_, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq, "mckean", true, nil, 0)
 				approveErr <- err
 			}()
 			<-entered

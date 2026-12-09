@@ -82,7 +82,7 @@ func TestRunAskUserLoginSetup(t *testing.T) {
 	if len(got.Ask.Weight) != 2 || got.Ask.Weight[0].Class != WeightCode || got.Ask.Weight[1].Class != WeightAsUser || !StrongWeight(got.Ask.Weight) {
 		t.Fatalf("the ask weighs %+v, want code (strong) and as-user", got.Ask.Weight)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestRunAskUserLoginAgain(t *testing.T) {
 	if len(got.Ask.Weight) != 1 || got.Ask.Weight[0].Class != WeightAsUser || StrongWeight(got.Ask.Weight) {
 		t.Fatalf("the ask weighs %+v, want as-user alone", got.Ask.Weight)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil || done.Result != CarryPending {
 		t.Fatalf("the approval = %+v, %v, want CarryPending", done, err)
 	}
@@ -221,7 +221,7 @@ func TestRunAskUserLoginRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), newer.ID) ||
 		!strings.Contains(err.Error(), "this card is not needed: decline it") {
 		t.Errorf("approving a login while a sign-in stands = %v, want the refusal naming %s", err, newer.ID)
@@ -244,7 +244,7 @@ func TestRunAskUserLoginStale(t *testing.T) {
 	if err := y.PutGroup(y.ctx, Group{Name: "ada-spares", Runner: "herdr", Config: map[string]any{"kind": "claude", "login_for": "ada", "env_file": env}}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "ada's login stood otherwise") {
 		t.Fatalf("approving a first login after one stands = %v", err)
 	}
@@ -261,7 +261,7 @@ func TestRunAskUserLoginStale(t *testing.T) {
 	if _, err := y.PutCrew(y.ctx, def, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "the yardmaster's conversation with ada stood otherwise") {
 		t.Fatalf("approving after the yardmaster changed = %v", err)
 	}
@@ -276,7 +276,7 @@ func TestRunAskUserLoginStale(t *testing.T) {
 	if _, err := y.AddRoute(y.ctx, Route{Stage: "new", Type: &bug, Group: "builders"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "groups or routes a first login of ada copies stood otherwise") {
 		t.Fatalf("approving after a typed route was added = %v", err)
 	}
@@ -288,7 +288,7 @@ func TestRunAskUserLoginStale(t *testing.T) {
 	if err := os.WriteFile(env, []byte("CLAUDE_CONFIG_DIR=/old\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "exists") {
 		t.Fatalf("approving after env file appeared = %v", err)
 	}

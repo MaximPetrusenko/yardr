@@ -77,7 +77,7 @@ func TestSourceChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 		t.Fatalf("the asker's inbox after a second change = %+v, %v, want the one tell", page, err)
 	}
 	// The ask is indeed stale: its approval is refused and records nothing.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving the stale ask = %v, want a refusal that ran nothing", err)
 	}
 	// Taken back and asked again, the new ask is covered.
@@ -239,7 +239,7 @@ func TestGroupChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 	}
 	wantTells(2)
 	// The open ask is indeed stale: its approval is refused, running nothing.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, open, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, open, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving the stale ask = %v, want a refusal that ran nothing", err)
 	}
 	// Taken back and asked again, the new ask is covered.
@@ -388,7 +388,7 @@ func TestGroupRenameAndDeleteTellAsker(t *testing.T) {
 		t.Fatalf("the control hold was told: %v", got)
 	}
 	// The control hold still approves: the rename staled nothing of it.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, control, "mckean", false, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, control, "mckean", false, nil, 0); err != nil {
 		t.Fatalf("approving the control after the rename: %v", err)
 	}
 	// Removing the renamed group tells a fresh hold of its new name.
@@ -456,10 +456,10 @@ func TestGroupWriteTellsOnlyTheHoldsWhoseReadingMoved(t *testing.T) {
 	if !grantTold || setTold {
 		t.Fatalf("the log write told grant %v and set %v, want the grant alone", grantTold, setTold)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, grant, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, grant, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving the told grant = %v, want a refusal that ran nothing", err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, set, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, set, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving the standing set hold: %v", err)
 	}
 	// The approval's own group write answers this hold; it must not also tell
@@ -504,7 +504,7 @@ func TestSubscriptionWriteNeverTellsGroupHold(t *testing.T) {
 			t.Fatalf("a subscription write told the hold: %v", e.Data)
 		}
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err != nil {
 		t.Fatalf("approving after the subscription writes: %v", err)
 	}
 }
@@ -554,7 +554,7 @@ func TestDepotPushHoldToldOnGroupChange(t *testing.T) {
 			t.Fatalf("turning push told the hold: %v", e.Data)
 		}
 	}
-	if _, err := fresh.ApproveAsk(fresh.ctx, fresh.bead, freshSeq, "mckean", true, nil); err != nil {
+	if _, err := fresh.ApproveAsk(fresh.ctx, fresh.bead, freshSeq, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving after turning push on: %v", err)
 	}
 }
@@ -657,7 +657,7 @@ func TestPeerChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 		t.Fatalf("the bead holds %d tells after a second change, want the two", len(got))
 	}
 	// The open ask is indeed stale: its approval is refused, running nothing.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, open, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, open, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving the stale ask = %v, want a refusal that ran nothing", err)
 	}
 	// Taken back and asked again, the new ask is covered.
@@ -739,7 +739,7 @@ func TestPeerAbsentCreateRenameAndDeleteTellAsker(t *testing.T) {
 	if got := peerTells(t, y); len(got) != 1 || toldSeq(got[0]) != pending || got[0].Data["name"] != "south" || got[0].Data["seen"] != "peer south" {
 		t.Fatalf("the absent-create tells = %v, want one of ask %d for south", got, pending)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, pending, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, pending, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving the told add = %v, want a refusal that ran nothing", err)
 	}
 	pairedKey := Public(newKey(t))
@@ -778,7 +778,7 @@ func TestPeerAbsentCreateRenameAndDeleteTellAsker(t *testing.T) {
 		t.Fatalf("the control hold was told: %v", got)
 	}
 	// The control hold still approves: the rename staled nothing of it.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, control, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, control, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving the control after the rename: %v", err)
 	}
 	// Removing the renamed peer tells a fresh hold of its new name.
@@ -824,7 +824,7 @@ func TestPeerWriteTellsOnlyTheHoldsWhoseReadingMoved(t *testing.T) {
 	// the set hold nothing more while telling no one of itself: it is
 	// the approving ask, left out of its own write's tell.
 	second := y.ask(t, listAsk("mckean", "peer", "allow", "airy", "--send", "mail"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, allowHold, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, allowHold, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving the standing allow hold: %v", err)
 	}
 	var selfTold, secondTold bool
@@ -835,7 +835,7 @@ func TestPeerWriteTellsOnlyTheHoldsWhoseReadingMoved(t *testing.T) {
 	if selfTold || !secondTold {
 		t.Fatalf("the approval told itself %v and the other hold %v, want the other alone", selfTold, secondTold)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, setHold, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, setHold, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving the told set hold = %v, want a refusal that ran nothing", err)
 	}
 }
@@ -935,7 +935,7 @@ func TestPeerIdentityCursorAndRosterWritesTell(t *testing.T) {
 	if got := peerTells(t, y2); len(got) != 0 {
 		t.Fatalf("cursor writes told the hold: %v", got)
 	}
-	if _, err := y2.ApproveAsk(y2.ctx, y2.bead, hold, "mckean", true, nil); err != nil {
+	if _, err := y2.ApproveAsk(y2.ctx, y2.bead, hold, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving after the cursor writes: %v", err)
 	}
 	// The roster still has mckean, so trust stays; its role changing from
@@ -1144,7 +1144,7 @@ func TestCrewChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 	}
 	// The open ask is indeed stale: its approval is refused, running
 	// nothing, and the yard takes it back and asks again (askedAgain).
-	_, err = y.ApproveAsk(y.ctx, y.bead, open, "mckean", true, nil)
+	_, err = y.ApproveAsk(y.ctx, y.bead, open, "mckean", true, nil, 0)
 	if err == nil || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving the stale ask = %v, want a refusal that ran nothing", err)
 	}
@@ -1224,10 +1224,10 @@ func TestCrewWriteTellsOnlyTheHoldsWhoseReadingMoved(t *testing.T) {
 	}
 	// The standing grant hold still approves, and the standing crew set
 	// hold approves to the member its card shows.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, grantHold, "mckean", false, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, grantHold, "mckean", false, nil, 0); err != nil {
 		t.Fatalf("approving the standing grant hold: %v", err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, setHold, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, setHold, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving the standing crew set hold: %v", err)
 	}
 	// The approval's own member write answers the crew set hold; it must
@@ -1241,7 +1241,7 @@ func TestCrewWriteTellsOnlyTheHoldsWhoseReadingMoved(t *testing.T) {
 	if selfTold || !secondTold {
 		t.Fatalf("the approval told itself %v and the other hold %v, want the other alone", selfTold, secondTold)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, second, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, second, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving the told crew set hold = %v, want a refusal that ran nothing", err)
 	}
 	// Changing model alone tells a crew set hold that sets model and leaves
@@ -1311,7 +1311,7 @@ func TestCrewAbsentCreateAndDeleteTellAsker(t *testing.T) {
 	if got := crewTells(t, y); len(got) != 1 || toldSeq(got[0]) != pending || got[0].Data["name"] != "newhire" || got[0].Data["seen"] != "crew newhire" {
 		t.Fatalf("the absent-create tells = %v, want one of ask %d for newhire", got, pending)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, pending, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, pending, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving the told hold = %v, want a refusal that ran nothing", err)
 	}
 	// Removing the member tells both a fresh grant hold and an open crew
@@ -1425,10 +1425,10 @@ func TestSourceMoveTellsCrewGrantHold(t *testing.T) {
 	if !grantTold || setTold {
 		t.Fatalf("the record move told grant %v and set %v, want the grant hold alone", grantTold, setTold)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, grantHold, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, grantHold, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving the told grant hold = %v, want a refusal that ran nothing", err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, setHold, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, setHold, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving the standing crew set hold: %v", err)
 	}
 }
@@ -1466,7 +1466,7 @@ func TestSessionSubscriptionAndRenameWritesNeverTellCrewHold(t *testing.T) {
 	// The crew hold still approves, and its own write does not tell the
 	// crew add preset hold: that key stands apart from a member's
 	// definition.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, setHold, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, setHold, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving after the session and rename writes: %v", err)
 	}
 	for _, e := range crewTells(t, y) {
@@ -1626,7 +1626,7 @@ func TestUserChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 		t.Fatalf("the bead holds %d tells after a second change, want the two", len(got))
 	}
 	// The open ask is indeed stale: its approval is refused, running nothing.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, open, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, open, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving the stale ask = %v, want a refusal that ran nothing", err)
 	}
 	// Taken back and asked again, the new ask is covered.
@@ -1724,7 +1724,7 @@ func TestUserWriteTellsOnlyTheHoldsWhoseReadingMoved(t *testing.T) {
 	}
 	// The standing tell hold still approves, and its own write tells
 	// neither itself nor the grant hold.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, tell, "mckean", false, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, tell, "mckean", false, nil, 0); err != nil {
 		t.Fatalf("approving the standing tell hold: %v", err)
 	}
 	for _, e := range userTells(t, y) {
@@ -1732,7 +1732,7 @@ func TestUserWriteTellsOnlyTheHoldsWhoseReadingMoved(t *testing.T) {
 			t.Fatalf("the tell approval told a hold it should not: %v", e.Data)
 		}
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, mapping, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, mapping, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving the told mapping hold = %v, want a refusal that ran nothing", err)
 	}
 	// Setting the env file moves what a grant made as the user reads of
@@ -1749,7 +1749,7 @@ func TestUserWriteTellsOnlyTheHoldsWhoseReadingMoved(t *testing.T) {
 	if !grantTold2 || !freshTold {
 		t.Fatalf("the env file write told grant %v and fresh tell %v, want both", grantTold2, freshTold)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, grant, "ada", true, nil); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, grant, "ada", true, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving the told grant hold = %v, want a refusal that ran nothing", err)
 	}
 }
@@ -1796,7 +1796,7 @@ func TestUserAbsentCreateAndDeleteTellAsker(t *testing.T) {
 	if got := userTells(t, y); len(got) != 1 || toldSeq(got[0]) != pending || got[0].Data["name"] != "newhire" || got[0].Data["seen"] != "user newhire" || got[0].Data["kind"] != "user" {
 		t.Fatalf("the absent-create tells = %v, want one of ask %d for newhire", got, pending)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, pending, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, pending, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving the told hold = %v, want a refusal that ran nothing", err)
 	}
 	// Inviting a teammate goes through addUser and tells an absent-create
@@ -1826,7 +1826,7 @@ func TestUserAbsentCreateAndDeleteTellAsker(t *testing.T) {
 	if counts[mapping] != 1 || counts[tell] != 1 || counts[grant] != 1 {
 		t.Fatalf("the removal's tells by ask = %v, want one each of mapping %d, tell %d and grant %d", counts, mapping, tell, grant)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, mapping, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, mapping, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving the removed user's mapping hold = %v, want a refusal that ran nothing", err)
 	}
 }
@@ -2036,7 +2036,7 @@ func TestUserIdentityFoldTellsMovedAndUnchangedHolds(t *testing.T) {
 		t.Fatalf("the fold told %v, want none: the moved identity stands under chat", got)
 	}
 	y.refusedStale(t, mapping, "held another identity in crm")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, tell, "mckean", false, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, tell, "mckean", false, nil, 0); err != nil {
 		t.Fatalf("approving the standing tell hold after the fold: %v", err)
 	}
 	// The same identity under both sources: the fold keeps it under the
@@ -2077,7 +2077,7 @@ func TestUserIdentityFoldTellsMovedAndUnchangedHolds(t *testing.T) {
 	if got := userTells(t, y3); len(got) != 1 || toldSeq(got[0]) != early || got[0].Data["seen"] != "user eve" {
 		t.Fatalf("the first identity's tells = %v, want one early tell of ask %d", got, early)
 	}
-	if _, err := y3.ApproveAsk(y3.ctx, y3.bead, early, "mckean", true, nil); err != nil {
+	if _, err := y3.ApproveAsk(y3.ctx, y3.bead, early, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving the early-told hold, whose card stands: %v", err)
 	}
 	if u, err := y3.GetUser(y3.ctx, "eve"); err != nil || u.Identities["chat"].ID != "u1" {
@@ -2146,7 +2146,7 @@ func TestUserSilentWritesNeverTellHold(t *testing.T) {
 			t.Fatalf("%s told the hold: %v", s.name, got)
 		}
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, hold, "mckean", false, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, hold, "mckean", false, nil, 0); err != nil {
 		t.Fatalf("approving after the silent writes: %v", err)
 	}
 }
@@ -2170,7 +2170,7 @@ func TestGroupRenameUsersLoopNeverTellsUserHold(t *testing.T) {
 	if u, err := y.GetUser(y.ctx, "ada"); err != nil || len(u.Subscriptions) != 1 || u.Subscriptions[0].Where["group"] != "makers" {
 		t.Fatalf("ada after the rename = %+v, %v, want the subscription under makers", u, err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, hold, "mckean", false, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, hold, "mckean", false, nil, 0); err != nil {
 		t.Fatalf("approving after the rename: %v", err)
 	}
 }

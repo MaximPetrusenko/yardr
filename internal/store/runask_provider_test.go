@@ -31,7 +31,7 @@ func TestRunAskProviderPausedLimit(t *testing.T) {
 	if _, err := y.SetGroup(y.ctx, codex.Name, GroupEdit{Limit: new(3)}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, stale, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "Codex stood otherwise: its groups or limits changed since") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, stale, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "Codex stood otherwise: its groups or limits changed since") {
 		t.Fatalf("approving an off card after a limit was set = %v, want it stale", err)
 	}
 	if limit, paused := pausedLimit(codex.Name); limit != 3 || paused != 0 {
@@ -42,7 +42,7 @@ func TestRunAskProviderPausedLimit(t *testing.T) {
 	if card := y.asked(t, seq); card.Ask.Run == nil || card.Ask.Run.Command() != "yardr provider off codex" || len(card.Ask.Weight) != 0 {
 		t.Fatalf("off card = %+v, want provider off codex weighing nothing", card.Ask.Run)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if limit, paused := pausedLimit(codex.Name); limit != 0 || paused != 3 {
@@ -62,7 +62,7 @@ func TestRunAskProviderPausedLimit(t *testing.T) {
 		t.Fatalf("after group set --limit 4 the group is limit %d, paused limit %d; want 4 and none", limit, paused)
 	}
 	// So does the limit a device saves (PutGroupSettings), read as the pause left it.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, y.ask(t, listAsk("mckean", "provider", "off", "codex"), "mckean"), "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, y.ask(t, listAsk("mckean", "provider", "off", "codex"), "mckean"), "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := y.PutGroupSettings(y.ctx, codex.Name, nil, nil, new(2), map[string]any{"limit": 0}, "mckean", false); err != nil {

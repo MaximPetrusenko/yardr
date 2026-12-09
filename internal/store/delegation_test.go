@@ -803,7 +803,7 @@ func TestDelegationSwitchAsk(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the yardmaster files the off ask: %v", err)
 	}
-	if _, err := y.api.ApproveAsk(y.ctx, b.ID, off, "jo", false, nil); err != nil {
+	if _, err := y.api.ApproveAsk(y.ctx, b.ID, off, "jo", false, nil, 0); err != nil {
 		t.Fatalf("jo approves off with no weight: %v", err)
 	}
 	on, err := ask("settings set yardmaster_delegation true", "ada")
@@ -813,13 +813,13 @@ func TestDelegationSwitchAsk(t *testing.T) {
 	if w := y.askWeight(t, b.ID, on); !store.StrongWeight(w) {
 		t.Errorf("turning delegation on weighs %v, want a strong weight", w)
 	}
-	if _, err := y.api.ApproveAsk(y.ctx, b.ID, on, "ada", true, nil); err == nil {
+	if _, err := y.api.ApproveAsk(y.ctx, b.ID, on, "ada", true, nil, 0); err == nil {
 		t.Error("a member approved the on ask")
 	}
-	if _, err := y.api.ApproveAsk(y.ctx, b.ID, on, "jo", false, nil); err == nil {
+	if _, err := y.api.ApproveAsk(y.ctx, b.ID, on, "jo", false, nil, 0); err == nil {
 		t.Error("the on ask was approved without its weight seen")
 	}
-	if _, err := y.api.ApproveAsk(y.ctx, b.ID, on, "jo", true, nil); err != nil {
+	if _, err := y.api.ApproveAsk(y.ctx, b.ID, on, "jo", true, nil, 0); err != nil {
 		t.Fatalf("jo approves on at a terminal: %v", err)
 	}
 	settings, err := y.api.Settings(y.ctx)

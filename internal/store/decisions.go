@@ -61,8 +61,12 @@ type OpenAsk struct {
 	// yard's words for it; absent on any other ask.
 	DepotPush *DepotPushAsked `json:"depot_push,omitempty"`
 	// Weight is the card's weight, each class with the yard's line, as the
-	// yard weighed it when it wrote the card; absent on a routine card.
+	// yard weighed it when it wrote the card, and its follow-ons; absent on
+	// a routine card.
 	Weight []AskWeight `json:"weight,omitempty"`
+	// Follows are the follow-on commands on the card, in the order they run
+	// once it is approved or picked; absent on a card that carries none.
+	Follows []FollowAsked `json:"follows,omitempty"`
 	// ShowsCode marks a code card, whose code LoginCode reads (Ask.ShowsCode).
 	ShowsCode bool `json:"shows_code,omitempty"`
 	DefaultAsked
@@ -272,14 +276,15 @@ func (s *Store) userAsks(ctx context.Context, name, viewer string) (*AskQueue, t
 		}
 		topic := topicOf(b)
 		for _, r := range asks {
-			if r.AskErr != nil || r.Ask.To != name {
+			// A follow-on is shown on its lead's card while both wait.
+			if r.AskErr != nil || r.Ask.To != name || Folded(r, asks) {
 				continue
 			}
 			if r.State == AskOpen {
 				q.Open = append(q.Open, OpenAsk{
 					Bead: b.ID, BeadTitle: b.Title, Topic: topic,
 					Ask: r.Note.Seq, Question: r.Ask.Question, Turn: r.Turn(),
-					Asker: r.Note.Author, Since: r.Note.At, Secret: r.Ask.asked(s.cat), Concealed: r.Ask.concealed(), Run: r.Ask.proposed(), Identity: r.Ask.identityAsked(), DepotPush: r.Ask.depotPushAsked(), Weight: r.Ask.Weight, ShowsCode: r.Ask.ShowsCode, DefaultAsked: r.Ask.drawn(),
+					Asker: r.Note.Author, Since: r.Note.At, Secret: r.Ask.asked(s.cat), Concealed: r.Ask.concealed(), Run: r.Ask.proposed(), Identity: r.Ask.identityAsked(), DepotPush: r.Ask.depotPushAsked(), Weight: CardWeight(r, asks), Follows: FollowsAsked(r, asks), ShowsCode: r.Ask.ShowsCode, DefaultAsked: r.Ask.drawn(),
 				})
 				continue
 			}
@@ -595,8 +600,12 @@ type BeadAsk struct {
 	// yard's words for it; absent on any other ask.
 	DepotPush *DepotPushAsked `json:"depot_push,omitempty"`
 	// Weight is the card's weight, each class with the yard's line, as the
-	// yard weighed it when it wrote the card; absent on a routine card.
+	// yard weighed it when it wrote the card, and its follow-ons while it
+	// waits; absent on a routine card.
 	Weight []AskWeight `json:"weight,omitempty"`
+	// Follows are the follow-on commands on the card while it waits, as
+	// OpenAsk's; a follow-on's own ask stands in Asks beside it, too.
+	Follows []FollowAsked `json:"follows,omitempty"`
 	// ShowsCode marks a code card, whose code LoginCode reads (Ask.ShowsCode).
 	ShowsCode bool `json:"shows_code,omitempty"`
 }
@@ -728,7 +737,7 @@ func (s *Store) Bead(ctx context.Context, id string, viewer ...string) (*BeadVie
 		a := BeadAsk{
 			Ask: r.Note.Seq, To: r.Ask.To, Asker: r.Note.Author, Since: r.Note.At, Turn: r.Turn(),
 			Question: r.Ask.Question, Context: r.Ask.Context, Options: r.Ask.Options, Files: r.Ask.Files,
-			Recommend: r.Ask.Recommend, Why: r.Ask.Why, PicksAsked: r.Ask.picksAsked(r.standing()), State: r.State.String(), Secret: r.Ask.asked(s.cat), Concealed: r.Ask.concealed(), Run: r.Ask.proposed(), Identity: r.Ask.identityAsked(), DepotPush: r.Ask.depotPushAsked(), Weight: r.Ask.Weight, ShowsCode: r.Ask.ShowsCode,
+			Recommend: r.Ask.Recommend, Why: r.Ask.Why, PicksAsked: r.Ask.picksAsked(r.standing()), State: r.State.String(), Secret: r.Ask.asked(s.cat), Concealed: r.Ask.concealed(), Run: r.Ask.proposed(), Identity: r.Ask.identityAsked(), DepotPush: r.Ask.depotPushAsked(), Weight: CardWeight(r, asks), Follows: FollowsAsked(r, asks), ShowsCode: r.Ask.ShowsCode,
 		}
 		if a.Options == nil {
 			a.Options = []AskOption{}
@@ -969,32 +978,4 @@ func (s *Store) foreignBead(ctx context.Context, bead, peer, viewer string) (*Be
 		v.Asks = append(v.Asks, a)
 	}
 	return v, nil
-}
-
-// AnswerAsk records the person's answer on the bead: the picked option's
-// number with any words, or words alone on an ask with no options. It is
-// what yardr bead answer does with an option or --words: words alone on
-// an ask with options are refused, and go as a plain note instead. An ask
-// that takes several picks is answered with picks, instead of option.
-//
-// A pick on a mapping ask that writes a user's identity is a weighty
-// approval: weighed is the client's word that its person saw the weight
-// first, and the pick is refused without it (weighedRefusal). The yard
-// checks what the client says and no more. Every other answer ignores it.
-func (s *Store) AnswerAsk(ctx context.Context, id string, ask uint64, option int, words, actor string, weighed bool, picks []int) error {
-	return s.answerPicked(ctx, id, ask, option, picks, words, actor, answerExpect{}, weighed)
-}
-
-// DeferAsk puts the ask aside: it leaves the person's queue for 24 hours
-// or until the asker's next note on the bead, whichever is first. It is
-// what yardr bead answer does with --later.
-func (s *Store) DeferAsk(ctx context.Context, id string, ask uint64, actor string) error {
-	return s.AddAnswer(ctx, id, Answer{Ask: ask, Later: true}, actor)
-}
-
-// DeclineAsk ends the ask with no option picked: the person will not
-// decide it. It is what yardr bead answer does with --decline, and reads
-// wherever the ask is shown as "<user> declined to decide this: <words>".
-func (s *Store) DeclineAsk(ctx context.Context, id string, ask uint64, words, actor string) error {
-	return s.AddAnswer(ctx, id, Answer{Ask: ask, Words: words, Decline: true}, actor)
 }

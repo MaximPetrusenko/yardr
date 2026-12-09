@@ -107,7 +107,7 @@ func askSetupApprove(t *testing.T, st *store.Store, bead, command string) uint64
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil); err != nil {
+	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	return seq

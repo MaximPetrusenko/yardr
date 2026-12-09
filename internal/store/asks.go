@@ -269,15 +269,7 @@ func (s *Store) AddAsk(ctx context.Context, id string, ask Ask, actor string) (u
 	if err := s.checkAskMoves(ctx, id, ask); err != nil {
 		return 0, err
 	}
-	var seq uint64
-	err = s.writeVia(ctx, func(w *wtx) error {
-		seq, err = add(w, id)
-		return err
-	})
-	if err != nil {
-		return 0, err
-	}
-	return seq, nil
+	return s.writeAsk(ctx, id, ask, add)
 }
 
 // foldSpaces is a line with every run of spacing folded to one space, so
@@ -479,7 +471,7 @@ func (s *Store) newAsk(ctx context.Context, ask Ask, actor string) (func(w *wtx,
 			}
 		}
 		if ask.Run != nil {
-			if ask.Run, err = w.askedRun(ctx, *ask.Run, ask.To, actor); err != nil {
+			if ask.Run, err = w.askedFollowing(ctx, *ask.Run, row, ask.To, actor); err != nil {
 				return 0, err
 			}
 		}
@@ -697,7 +689,7 @@ func (s *Store) AskNew(ctx context.Context, nb NewBead, ask Ask, actor string) (
 // approval, which AnswerAsk makes with its person's word (weighed): here
 // the answer comes with none, so such a pick is refused (weighedRefusal).
 func (s *Store) AddAnswer(ctx context.Context, id string, ans Answer, actor string) error {
-	return s.addAnswer(ctx, id, ans, actor, answerExpect{}, false)
+	return s.answerShown(ctx, id, ans, actor, answerExpect{}, false, 0)
 }
 
 // AddAnswerExpected is AddAnswer with the revision the caller read. The
@@ -708,7 +700,7 @@ func (s *Store) AddAnswerExpected(ctx context.Context, id string, ans Answer, ac
 	if revision == "" {
 		return fmt.Errorf("an answer needs the bead revision it was drawn from")
 	}
-	return s.addAnswer(ctx, id, ans, actor, answerExpect{revision: revision}, false)
+	return s.answerShown(ctx, id, ans, actor, answerExpect{revision: revision}, false, 0)
 }
 
 // addAnswer is AddAnswer's write, refused whole when expect no longer holds

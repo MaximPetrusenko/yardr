@@ -323,6 +323,18 @@ func questionText(a store.BeadAsk, beadTitle string, now time.Time) string {
 	if outside {
 		b.WriteString(outsideLine(a.Asker) + "\n")
 	}
+	writeWeight := func() {
+		if wt := weightText(a.Weight); wt != "" {
+			b.WriteString(wt + "\n")
+			if st := strongText(a.Weight); st != "" {
+				b.WriteString(st + "\n")
+			}
+			fmt.Fprintf(&b, "Approving it asks you to type its number back first: %d.\n", a.Ask)
+		}
+	}
+	if len(a.Follows) > 0 {
+		writeWeight()
+	}
 	b.WriteString(a.Question + "\n")
 	for _, line := range a.Context {
 		b.WriteString(line + "\n")
@@ -361,14 +373,48 @@ func questionText(a store.BeadAsk, beadTitle string, now time.Time) string {
 	default:
 		b.WriteString("This one wants your words.\n")
 	}
-	if wt := weightText(a.Weight); wt != "" {
-		b.WriteString(wt + "\n")
-		if st := strongText(a.Weight); st != "" {
-			b.WriteString(st + "\n")
-		}
-		fmt.Fprintf(&b, "Approving it asks you to type its number back first: %d.\n", a.Ask)
+	followsText(&b, a)
+	if len(a.Follows) == 0 {
+		writeWeight()
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// followsText writes the commands a card runs after its own, each whole and
+// numbered under "Then, on approval:", in the order they run: the answer tool
+// approves them with the card, and says it showed them, so every one is told
+// here, where the person's client reads the card.
+func followsText(b *strings.Builder, a store.BeadAsk) {
+	if len(a.Follows) == 0 {
+		return
+	}
+	b.WriteString("Then, on approval:\n")
+	for i, f := range a.Follows {
+		fmt.Fprintf(b, "  %d. %s", i+1, f.Command)
+		if f.Option != 0 {
+			fmt.Fprintf(b, " (when choice %d is picked)", f.Option)
+		}
+		b.WriteString("\n")
+		for _, does := range f.Does {
+			b.WriteString("     " + does + "\n")
+		}
+	}
+	fmt.Fprintf(b, "Approving it, or picking the choice a command names, runs those commands after it in this order, and stops at the first one the yard refuses. "+
+		"An answer to it gives shown %d, the commands told here.\n", len(a.Follows))
+}
+
+// leadCard is the card the question number stands on where that is another's:
+// the lead it follows, which shows it among its follow-ons, nil where it is
+// its own card.
+func leadCard(asks []store.BeadAsk, number uint64) *store.BeadAsk {
+	for i := range asks {
+		for _, f := range asks[i].Follows {
+			if f.Ask == number {
+				return &asks[i]
+			}
+		}
+	}
+	return nil
 }
 
 // choices is a card's choices as the structured part carries them,

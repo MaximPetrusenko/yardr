@@ -73,7 +73,7 @@ func (f *fakeYard) NextStages(_ context.Context, id string) (*store.NextStages, 
 func (f *fakeYard) UserAsks(context.Context, string, string, ...string) (*store.AskQueue, error) {
 	return &store.AskQueue{Open: []store.OpenAsk{}}, nil
 }
-func (f *fakeYard) AnswerAsk(context.Context, string, uint64, int, string, string, bool, []int) error {
+func (f *fakeYard) AnswerAsk(context.Context, string, uint64, int, string, string, bool, []int, int) error {
 	return nil
 }
 func (f *fakeYard) TakeBead(context.Context, string, string) (*store.Taken, error) {
@@ -83,7 +83,7 @@ func (f *fakeYard) DeferAsk(context.Context, string, uint64, string) error { ret
 func (f *fakeYard) DeclineAsk(context.Context, string, uint64, string, string) error {
 	return nil
 }
-func (f *fakeYard) ApproveAsk(_ context.Context, _ string, _ uint64, _ string, weighed bool, _ map[string]string) (*store.AskApproved, error) {
+func (f *fakeYard) ApproveAsk(_ context.Context, _ string, _ uint64, _ string, weighed bool, _ map[string]string, _ int) (*store.AskApproved, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.approved = append(f.approved, weighed)

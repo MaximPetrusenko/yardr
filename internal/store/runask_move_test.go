@@ -59,13 +59,13 @@ func TestRunAskSourceMove(t *testing.T) {
 	if !slices.Equal(classes, []string{WeightTrust, WeightAsUser}) || !StrongWeight(got.Ask.Weight) {
 		t.Fatalf("the ask weighs %v, want trust and as-user", classes)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "weighty (trust, as-user)") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "weighty (trust, as-user)") {
 		t.Fatalf("approving without the weight seen = %v", err)
 	}
 	if h, err := y.GetHook(y.ctx, "linear"); err != nil || h.Source != "linear" {
 		t.Fatalf("the refused approval left the hook %+v, %v", h, err)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestRunAskSourceMoveStale(t *testing.T) {
 	if _, err := y.PutHook(y.ctx, Hook{Name: "second", Source: "linear", SecretFile: HookSecretFile(y.home, "second")}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "was written when the yard kept other records under the source linear") {
 		t.Fatalf("approving with a record added since = %v", err)
 	}
@@ -151,7 +151,7 @@ func TestRunAskSourceMoveStale(t *testing.T) {
 	if _, err := y.PutSource(y.ctx, "lin2.yaml", strings.Replace(strings.Replace(hookLinear, "name: linear", "name: lin2", 1), "api.linear.app", "api.linear.example.net", 1), "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "was written from another declaration of the source lin2") {
 		t.Fatalf("approving with the destination replaced = %v", err)
 	}

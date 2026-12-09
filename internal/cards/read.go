@@ -302,7 +302,7 @@ func (r *reader) askCard(bead string, seq uint64) (*Card, error) {
 		Bead: v.ID, BeadTitle: v.Title, Topic: v.Topic, Stage: v.Stage,
 		Ask: seq, To: a.To, Asker: a.Asker, Since: a.Since, Title: a.Question, Context: a.Context,
 		Weight: a.Weight, Options: a.Options, Files: a.Files, Recommend: a.Recommend, Why: a.Why, Several: a.Several, Recommended: a.Recommended, DefaultAsked: a.DefaultAsked, About: a.About,
-		Secret: a.Secret, Concealed: a.Concealed, Run: a.Run, Ran: a.Ran,
+		Secret: a.Secret, Concealed: a.Concealed, Run: a.Run, Ran: a.Ran, Follows: cardRuns(a.Follows),
 		DepotPush: a.DepotPush, Identity: a.Identity,
 	}
 	if len(c.Options) == 0 {
@@ -332,6 +332,15 @@ func (r *reader) askCard(bead string, seq uint64) (*Card, error) {
 	c.Actions = r.askActions(c)
 	deriveCard(c)
 	return c, nil
+}
+
+// cardRuns are the follow-ons of a card as the card names them.
+func cardRuns(follows []store.FollowAsked) []CardRun {
+	var out []CardRun
+	for _, f := range follows {
+		out = append(out, CardRun{Ask: f.Ask, Option: f.Option, Command: f.Command, Does: f.Does, Weight: f.Weight})
+	}
+	return out
 }
 
 // askKind is the kind of an ask as Bead tells it, with its stored note for
@@ -399,7 +408,7 @@ func (r *reader) askActions(c *Card) []CardActionSpec {
 			}
 		case len(c.Options) > 0:
 			pick := CardActionSpec{Action: "pick", Label: "Pick", Options: cardOptions(c),
-				RequiresWeighed: identity && weighed, OperatorOnly: identity}
+				RequiresWeighed: (identity || len(c.Follows) > 0) && weighed, OperatorOnly: identity}
 			// A pick on an ask the yard took by default changes it, while the bead is
 			// open; once it is closed the default stands, as the store refuses a pick
 			// there, so the card offers none.

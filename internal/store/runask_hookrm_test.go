@@ -105,13 +105,13 @@ func TestRunAskHookRm(t *testing.T) {
 		}
 	}
 	// A weighty card is approved where its weight is shown.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "weighty (trust)") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "weighty (trust)") {
 		t.Fatalf("approving without the weight seen = %v", err)
 	}
 	if _, err := y.GetHook(y.ctx, "linear"); err != nil {
 		t.Fatalf("the refused approval removed the hook: %v", err)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +307,7 @@ func TestRunAskHookRmStale(t *testing.T) {
 	if _, err := y.PutHook(y.ctx, Hook{Name: "linear", Source: "crm", SecretFile: HookSecretFile(y.home, "linear")}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "was written when the hook linear was another") {
 		t.Fatalf("approving stale = %v", err)
 	}
@@ -317,7 +317,7 @@ func TestRunAskHookRmStale(t *testing.T) {
 	if err := y.DeleteHook(y.ctx, "linear", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "hook linear: not found") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "hook linear: not found") {
 		t.Fatalf("approving a hook removed since = %v", err)
 	}
 	if _, err := y.GetHook(y.ctx, "crm"); err != nil {

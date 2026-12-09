@@ -256,6 +256,16 @@ func (w *wtx) addGiven(row *beadRow, text, actor string) (*Note, error) {
 // refusal inside answerMapping does. Any other answer, and a mapping
 // card's Later, decline or words, records as it always has.
 func (w *wtx) addAnswerNote(ctx context.Context, row *beadRow, text string, ans Answer, actor string, notes []Note) (*Note, error) {
+	n, err := w.addAnswerNoted(ctx, row, text, ans, actor, notes)
+	if err != nil {
+		return nil, err
+	}
+	// What follows the ask on its card ends with it (endFollows).
+	return n, w.endFollows(row, notes, ans, actor)
+}
+
+// addAnswerNoted is addAnswerNote's record of the answer alone.
+func (w *wtx) addAnswerNoted(ctx context.Context, row *beadRow, text string, ans Answer, actor string, notes []Note) (*Note, error) {
 	if ans.Option != 0 {
 		for _, n := range notes {
 			if n.Seq != ans.Ask || n.Kind != NoteAsk {

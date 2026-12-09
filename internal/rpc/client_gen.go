@@ -243,8 +243,8 @@ func (c *Client) BeadStays(ctx context.Context, ids []string) (map[string]store.
 func (c *Client) TakeBead(ctx context.Context, bead, actor string) (*store.Taken, error) {
 	return callV[*store.Taken](c, ctx, "TakeBead", bead, actor)
 }
-func (c *Client) AnswerAsk(ctx context.Context, id string, ask uint64, option int, words, actor string, weighed bool, picks []int) error {
-	return c.call(ctx, "AnswerAsk", nil, id, ask, option, words, actor, weighed, picks)
+func (c *Client) AnswerAsk(ctx context.Context, id string, ask uint64, option int, words, actor string, weighed bool, picks []int, shown int) error {
+	return c.call(ctx, "AnswerAsk", nil, id, ask, option, words, actor, weighed, picks, shown)
 }
 func (c *Client) DeferAsk(ctx context.Context, id string, ask uint64, actor string) error {
 	return c.call(ctx, "DeferAsk", nil, id, ask, actor)
@@ -253,8 +253,8 @@ func (c *Client) DeclineAsk(ctx context.Context, id string, ask uint64, words, a
 	return c.call(ctx, "DeclineAsk", nil, id, ask, words, actor)
 }
 
-func (c *Client) AnswerAskExpected(ctx context.Context, id string, ask uint64, turn, option int, words, actor string, weighed bool, held int, picks []int) error {
-	return c.call(ctx, "AnswerAskExpected", nil, id, ask, turn, option, words, actor, weighed, held, picks)
+func (c *Client) AnswerAskExpected(ctx context.Context, id string, ask uint64, turn, option int, words, actor string, weighed bool, held int, picks []int, shown int) error {
+	return c.call(ctx, "AnswerAskExpected", nil, id, ask, turn, option, words, actor, weighed, held, picks, shown)
 }
 func (c *Client) DeferAskExpected(ctx context.Context, id string, ask uint64, turn int, actor string) error {
 	return c.call(ctx, "DeferAskExpected", nil, id, ask, turn, actor)
@@ -284,8 +284,8 @@ func (c *Client) ShowLoginCode(ctx context.Context, bead string, ask uint64, cod
 func (c *Client) LoginCode(ctx context.Context, bead string, ask uint64, actor string) (*store.LoginCodeShown, error) {
 	return callV[*store.LoginCodeShown](c, ctx, "LoginCode", bead, ask, actor)
 }
-func (c *Client) ApproveAsk(ctx context.Context, id string, ask uint64, actor string, weighed bool, values map[string]string) (*store.AskApproved, error) {
-	return callV[*store.AskApproved](c, ctx, "ApproveAsk", id, ask, actor, weighed, values)
+func (c *Client) ApproveAsk(ctx context.Context, id string, ask uint64, actor string, weighed bool, values map[string]string, shown int) (*store.AskApproved, error) {
+	return callV[*store.AskApproved](c, ctx, "ApproveAsk", id, ask, actor, weighed, values, shown)
 }
 
 func (c *Client) ConnectorSetupOf(ctx context.Context, argv []string, actor string) (*store.ConnectorSetup, error) {

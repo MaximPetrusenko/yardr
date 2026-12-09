@@ -420,6 +420,7 @@ func TestBeadAskRunAndApprove(t *testing.T) {
 			t.Errorf("the terminal pairing approval lacks %q:\nstdout: %s\nstderr: %s", want, out, errOut)
 		}
 	}
+	beadAnswerApprovesFollowOns(t)
 }
 
 // A crew member proposes where a peer's beads go, and who a peer's crew member
@@ -1042,7 +1043,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%s: %v", use, err)
 				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil)
+				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil, 0)
 				if err != nil || done.Result != store.CarryPending || !strings.HasPrefix(done.Command, "yardr connector setup phone ") {
 					t.Fatalf("%s approval = %+v, %v", use, done, err)
 				}
@@ -1075,7 +1076,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				if description != "Import a connector into the yard: set the yard to what it says" {
 					t.Errorf("%s card description %q, want the yard wording for a kind-source pack", use, description)
 				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", false, nil)
+				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", false, nil, 0)
 				if err != nil || done.Result != "approved, to be carried out" {
 					t.Fatalf("%s approval = %+v, %v", use, done, err)
 				}
@@ -1109,7 +1110,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				if description != helpCmd.Short {
 					t.Errorf("%s card description %q, want the command help's %q", use, description, helpCmd.Short)
 				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", false, nil)
+				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", false, nil, 0)
 				if err != nil || done.Result != "approved, to be carried out" {
 					t.Fatalf("%s approval = %+v, %v", use, done, err)
 				}
@@ -1154,7 +1155,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				if description != wantDescription {
 					t.Errorf("%s card description %q, want %q", use, description, wantDescription)
 				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil)
+				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil, 0)
 				if err != nil || done.Result != "approved, to be carried out" {
 					t.Fatalf("%s approval = %+v, %v", use, done, err)
 				}
@@ -1190,7 +1191,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				if want := "Give a user a login of their own, or open their sign-in again"; description != want {
 					t.Errorf("%s card description %q, want the command help's %q", use, description, want)
 				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil)
+				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil, 0)
 				if err != nil || done.Result != "approved, to be carried out" {
 					t.Fatalf("%s approval = %+v, %v", use, done, err)
 				}
@@ -1219,7 +1220,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				if description != "Enrol a device by a short code, or a QR code, with no token to copy" {
 					t.Errorf("%s card description %q, want the command help's", use, description)
 				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil)
+				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil, 0)
 				if err != nil || done.Pairing == nil || done.Pairing.Code == "" || strings.Contains(done.Result, done.Pairing.Code) {
 					t.Fatalf("%s approval = %+v, %v", use, done, err)
 				}
@@ -1255,7 +1256,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				if want := "Move the records a yard keeps under one source to another source"; description != want {
 					t.Errorf("%s card description %q, want %q", use, description, want)
 				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil)
+				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil, 0)
 				if want := "moved the records of crm to linear: 0 hooks, 1 identity, 0 grants, 0 subscriptions, 0 threads"; err != nil || done.Result != want {
 					t.Fatalf("%s approval = %+v, %v; want %q", use, done, err, want)
 				}
@@ -1291,7 +1292,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				if want := "Register (or update) a depot: an existing clone, --clone a URL, or a directory"; description != want {
 					t.Errorf("%s card description %q, want %q", use, description, want)
 				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil)
+				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil, 0)
 				if err != nil || done.Result != "approved, to be carried out" {
 					t.Fatalf("%s approval = %+v, %v", use, done, err)
 				}
@@ -1328,7 +1329,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				if description != wantDescription {
 					t.Errorf("%s card description %q, want %q", use, description, wantDescription)
 				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", weighed, nil)
+				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", weighed, nil, 0)
 				if err != nil || done.Result != wantResult {
 					t.Fatalf("%s approval = %+v, %v", use, done, err)
 				}
@@ -1385,7 +1386,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				if description != twin.Short {
 					t.Errorf("%s card description %q, want the terminal command's %q", use, description, twin.Short)
 				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil)
+				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil, 0)
 				if err != nil || !strings.HasPrefix(done.Result, "stage file code/review: ") {
 					t.Fatalf("%s approval = %+v, %v", use, done, err)
 				}
@@ -1444,7 +1445,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				if description != twin.Short {
 					t.Errorf("%s card description %q, want the terminal command's %q", use, description, twin.Short)
 				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil)
+				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil, 0)
 				if err != nil || !strings.HasPrefix(done.Result, "depot web: copied ") {
 					t.Fatalf("%s approval = %+v, %v", use, done, err)
 				}
@@ -1504,7 +1505,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				if description != wantDescription {
 					t.Errorf("%s card description %q, want %q", use, description, wantDescription)
 				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil)
+				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil, 0)
 				if err != nil || !strings.Contains(done.Result, wantResult) {
 					t.Fatalf("%s approval = %+v, %v; want it to say %q", use, done, err, wantResult)
 				}
@@ -1541,7 +1542,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				if want := "Add a new crew member without replacing one"; description != want {
 					t.Errorf("%s card description %q, want %q", use, description, want)
 				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil)
+				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil, 0)
 				if err != nil || !strings.Contains(done.Result, "crew member porter added") {
 					t.Fatalf("%s approval = %+v, %v", use, done, err)
 				}
@@ -1588,7 +1589,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				if want := "Add a new group without replacing one"; description != want {
 					t.Errorf("%s card description %q, want %q", use, description, want)
 				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil)
+				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil, 0)
 				if err != nil {
 					t.Fatalf("%s: %v", use, err)
 				}
@@ -1649,7 +1650,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				if description != helpCmd.Short {
 					t.Errorf("%s card description %q, want the command help's %q", use, description, helpCmd.Short)
 				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil)
+				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil, 0)
 				if err != nil {
 					t.Fatalf("%s: %v", use, err)
 				}
@@ -1743,7 +1744,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				if description != helpCmd.Short {
 					t.Errorf("%s card description %q, want the command help's %q", use, description, helpCmd.Short)
 				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", false, nil)
+				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", false, nil, 0)
 				if err != nil {
 					t.Fatalf("%s: %v", use, err)
 				}
@@ -1841,7 +1842,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 			}
 			// Every row of the list is approved here, the weighty ones among
 			// them, as a person who has seen the weight would approve it.
-			done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil)
+			done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil, 0)
 			if err != nil {
 				t.Fatalf("%s: %v", use, err)
 			}

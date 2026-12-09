@@ -106,7 +106,7 @@ func TestRunAskGroupSetCardsThePromptAndAStrongPreset(t *testing.T) {
 	}
 	// A weighty card approved without its person seeing the weight runs
 	// nothing.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "weighty") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "weighty") {
 		t.Fatalf("unweighed approval = %v, want a weighty refusal", err)
 	}
 	if g, _ := y.GetGroup(y.ctx, "scouts"); g.Config["prompt"] != oldSaved {
@@ -115,7 +115,7 @@ func TestRunAskGroupSetCardsThePromptAndAStrongPreset(t *testing.T) {
 	if _, err := os.Lstat(newYard); !os.IsNotExist(err) {
 		t.Fatalf("a refused approval wrote the yard's prompt file: %v", err)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestRunAskGroupSetCardsThePromptAndAStrongPreset(t *testing.T) {
 		"Look twice.", "On approval the yard writes the text below to the file "+thirdYard+", read-only.", "Count your steps.")
 	// A file the yard wrote that holds what its name says is shown as it was.
 	strongLacks(t, r.Ask.Run.Does, rewrittenSaid)
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if g, _ := y.GetGroup(y.ctx, "scouts"); g.Config["prompt"] != thirdYard {
@@ -173,7 +173,7 @@ func TestRunAskGroupSetCardsThePromptAndAStrongPreset(t *testing.T) {
 		t.Fatal(err)
 	}
 	seq = y.ask(t, groupAddAsk(newText, "group", "set", "scouts", "prompt="+newGiven), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if g, _ := y.GetGroup(y.ctx, "scouts"); g.Config["prompt"] != newYard {
@@ -206,7 +206,7 @@ func TestRunAskGroupSetCardsThePromptAndAStrongPreset(t *testing.T) {
 	strongHas(t, y.asked(t, seq).Ask.Run.Does,
 		"Its prompt is the file "+newYard+", which each session reads when it starts.", rewrittenSaid, "Rewritten.",
 		"On approval the yard writes the text below to the file "+rewrittenYard+", read-only.", "Rewritten.")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if g, _ := y.GetGroup(y.ctx, "scouts"); g.Config["prompt"] != rewrittenYard {
@@ -228,7 +228,7 @@ func TestRunAskGroupSetSaysWhatItCannotShow(t *testing.T) {
 	strongHas(t, y.asked(t, seq).Ask.Run.Does,
 		"Its prompt is the file roles/reviewer.md, which each session reads when it starts. This card cannot show it: it is a relative path, read against each depot.",
 		"On approval the yard writes the text below to the file "+yardFile+", read-only.", "You review.")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if g, _ := y.GetGroup(y.ctx, "reviewers"); g.Config["prompt"] != yardFile {
@@ -274,7 +274,7 @@ func TestRunAskGroupSetSaysWhatItCannotShow(t *testing.T) {
 			"this file no longer holds the text its name says.",
 			"This card cannot show it: "+c.why+".",
 			"On approval the yard writes the text below to the file "+nextYard+", read-only.")
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 			t.Fatal(err)
 		}
 		current = nextYard
@@ -314,7 +314,7 @@ func TestRunAskGroupSetCardsACommandEffortAndModel(t *testing.T) {
 	if len(r.Ask.Weight) != 1 || r.Ask.Weight[0].Class != WeightCode || !strings.Contains(r.Ask.Weight[0].Line, "its command of the group builders") {
 		t.Errorf("weight = %+v", r.Ask.Weight)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if g, _ := y.GetGroup(y.ctx, "builders"); g.Config["cmd"] != "./deploy.sh" {
@@ -364,7 +364,7 @@ func TestRunAskGroupSetCardsACommandEffortAndModel(t *testing.T) {
 		t.Errorf("the yardmaster set the effort directly: %v", err)
 	}
 	// A weightless card needs no sight of its weight.
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,7 +411,7 @@ func TestRunAskGroupSetCardsACommandEffortAndModel(t *testing.T) {
 	if _, err := y.SetGroup(y.ctx, "reviewers", GroupEdit{Unset: []string{"effort"}}, "yardmaster"); err == nil || !strings.Contains(err.Error(), "only the operator") {
 		t.Errorf("the yardmaster unset the effort directly: %v", err)
 	}
-	if done, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err != nil {
+	if done, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if want := "group reviewers saved\n  effort: low -> (dropped)"; done.Result != want {
@@ -422,7 +422,7 @@ func TestRunAskGroupSetCardsACommandEffortAndModel(t *testing.T) {
 		t.Errorf("group = %+v, want the effort removed and the rest kept", g)
 	}
 	seq = y.ask(t, listAsk("mckean", strings.Fields(strings.TrimPrefix(back, "yardr "))...), "yardmaster")
-	if _, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err != nil {
+	if _, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if g, _ = y.GetGroup(y.ctx, "reviewers"); g.Config["effort"] != "low" {
@@ -441,7 +441,7 @@ func TestRunAskGroupSetCardsACommandEffortAndModel(t *testing.T) {
 	if len(r.Ask.Weight) != 1 || !strings.Contains(r.Ask.Weight[0].Line, "its permission flags") || strings.Contains(r.Ask.Weight[0].Line, "effort") {
 		t.Errorf("weight = %+v", r.Ask.Weight)
 	}
-	if done, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if done, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(done.Result, "  effort: low -> (dropped)") || !strings.Contains(done.Result, "  args: (not set) -> ") {
@@ -476,7 +476,7 @@ func TestRunAskGroupSetCardsACommandEffortAndModel(t *testing.T) {
 	if _, err := y.SetGroup(y.ctx, "reviewers", GroupEdit{Set: map[string]any{"model": "sonnet"}}, "yardmaster"); err == nil || !strings.Contains(err.Error(), "only the operator") {
 		t.Errorf("the yardmaster set the model directly: %v", err)
 	}
-	if done, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if done, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if want := "group reviewers saved\n  model: (not set) -> sonnet"; done.Result != want {
@@ -532,7 +532,7 @@ func TestRunAskGroupSetIsHeldToItsCard(t *testing.T) {
 	if err := os.WriteFile(newGiven, []byte("Changed.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "holds other text than the ask carries") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "holds other text than the ask carries") {
 		t.Fatalf("approving over a changed file = %v", err)
 	}
 	if err := os.WriteFile(newGiven, []byte(newText), 0o600); err != nil {
@@ -556,7 +556,7 @@ func TestRunAskGroupSetIsHeldToItsCard(t *testing.T) {
 	if err := os.WriteFile(yardFile, []byte("Planted.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "holds other text than its name says") || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "holds other text than its name says") || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving over a planted file = %v", err)
 	}
 	if err := os.Remove(yardFile); err != nil {
@@ -565,7 +565,7 @@ func TestRunAskGroupSetIsHeldToItsCard(t *testing.T) {
 	if err := os.Symlink(newGiven, yardFile); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "is not one it can use") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "is not one it can use") {
 		t.Fatalf("approving over a symlink at the yard's name = %v", err)
 	}
 	if g, _ := y.GetGroup(y.ctx, "held"); g.Config["prompt"] != oldSaved || g.Config["args"] != nil {
@@ -574,7 +574,7 @@ func TestRunAskGroupSetIsHeldToItsCard(t *testing.T) {
 	if err := os.Remove(yardFile); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if g, _ := y.GetGroup(y.ctx, "held"); g.Config["prompt"] != yardFile {
@@ -727,10 +727,10 @@ func TestRunAskCrewSetCardsTheYardmastersOwnEntry(t *testing.T) {
 	if _, err := y.PutCrew(y.ctx, *def, "yardmaster"); err == nil || !strings.Contains(err.Error(), "only the operator") {
 		t.Errorf("the yardmaster set its own preset directly: %v", err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "weighty") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "weighty") {
 		t.Fatalf("unweighed approval = %v, want a weighty refusal", err)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -826,7 +826,7 @@ func TestRunAskCrewSetCardsTheYardmastersOwnEntry(t *testing.T) {
 	if _, err := y.AddAsk(y.ctx, y.bead, listAsk("mckean", "crew", "set", "yardmaster", "kind=pi"), "yardmaster"); err == nil || !strings.Contains(err.Error(), "preset=<label-of-the-new-kind>") {
 		t.Errorf("a kind swap without a preset = %v, want the kind-swap guard", err)
 	}
-	done, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -885,7 +885,7 @@ func TestRunAskCrewSetCardsTheYardmastersOwnEntry(t *testing.T) {
 		!reflect.DeepEqual(plan.Changes, []PlanChange{{Field: "kind", Before: "claude", After: "codex"}}) {
 		t.Errorf("a kind swap with no stored args = %+v, want only the kind changed", plan)
 	}
-	done, err = y.ApproveAsk(y.ctx, y.bead, kindSeq, "mckean", true, nil)
+	done, err = y.ApproveAsk(y.ctx, y.bead, kindSeq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -929,7 +929,7 @@ func TestRunAskCrewSetIsHeldToItsCard(t *testing.T) {
 		t.Fatalf("the card's plan = %+v", plan)
 	}
 	y.crew(t, map[string]any{"kind": "claude", "args": []string{"--other"}})
-	_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err == nil || !strings.Contains(err.Error(), "was written when the crew member yardmaster was another: its definition was set since") ||
 		!strings.Contains(err.Error(), `it held args ["--careful"], and holds args ["--other"] now`) || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving a stale plan = %v", err)
@@ -951,10 +951,10 @@ func TestRunAskCrewSetIsHeldToItsCard(t *testing.T) {
 	}
 	strongHas(t, r.Ask.Run.Does, `It starts claude (Claude Code) agents with "--other" now.`)
 	// One replacement for one refused approval: the old card is ended.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "is asked no more") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "is asked no more") {
 		t.Errorf("approving the replaced ask = %v, want it asked no more", err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, again, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, again, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if m, _ := y.GetCrew(y.ctx, "yardmaster"); fmt.Sprint(m.Config["args"]) != "[--dangerously-skip-permissions]" {
@@ -963,7 +963,7 @@ func TestRunAskCrewSetIsHeldToItsCard(t *testing.T) {
 	// A card from a yard that kept no plan is asked again the same way.
 	seq = y.ask(t, listAsk("mckean", "crew", "set", "yardmaster", "preset=accept-edits"), "yardmaster")
 	y.dropPlan(t, seq)
-	_, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	_, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err == nil || !strings.Contains(err.Error(), "the card is from a yard that kept no plan of it") {
 		t.Fatalf("approving a card with no plan = %v", err)
 	}
@@ -1021,7 +1021,7 @@ func TestRunAskStrongSetKeepsTheStoresGate(t *testing.T) {
 		}
 		return CorePolicy.May(ctx, tx, actor, act, obj)
 	}))
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "a deployment's rule refuses the group") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "a deployment's rule refuses the group") {
 		t.Fatalf("approving under a refusing policy = %v", err)
 	}
 	if g, _ := y.GetGroup(y.ctx, "builders"); g.Config["cmd"] != "make build" {

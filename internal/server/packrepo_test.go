@@ -223,7 +223,7 @@ func TestRepositoryPackApplyEndToEnd(t *testing.T) {
 			t.Errorf("the card lacks %q:\n%s", want, lines)
 		}
 	}
-	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil); err != nil {
+	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	// The carrying out fetches from the stand-in's origin, held to the

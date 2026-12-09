@@ -163,7 +163,7 @@ func TestConnectorSetupRunAsk(t *testing.T) {
 	if classes := weightClasses(y.asked(t, seq).Ask.Weight); !slices.Equal(classes, []string{WeightCredential, WeightOutside, WeightCode}) {
 		t.Errorf("the card weighs %v, want a credential, outside and code", classes)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,7 +290,7 @@ func TestConnectorSetupNewRefusedOverAnAccount(t *testing.T) {
 		t.Errorf("new over a file holding the account = %v, want %q", err, want)
 	}
 	// The card filed before the account stood is approved no more.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "already has an account") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "already has an account") {
 		t.Errorf("approving new after an account stood = %v", err)
 	}
 	if err := os.Remove(file); err != nil {
@@ -342,7 +342,7 @@ func TestConnectorSetupAccountFileHeld(t *testing.T) {
 	if err := y.HoldConnectorSetup(y.ctx, seq, *y.asked(t, seq).Ask.Run); err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("the hold = %v, want %q", err, want)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), want) {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("the approval = %v, want %q", err, want)
 	}
 	if rec, err := y.CarryOf(y.ctx, y.bead, seq); err != nil || rec != nil {
@@ -371,7 +371,7 @@ func TestConnectorSetupGateTriesTheAccount(t *testing.T) {
 	writeAccount(t, source.EnvFile(y.Store.home, "acme"), "ACME_TOKEN=k\n")
 	const command = "pack setup acme --crew yardmaster --preset read --account keep"
 	seq := y.ask(t, setupRunAsk(command), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving the setup before the carry check = %v", err)
 	}
 	run := y.asked(t, seq).Ask.Run

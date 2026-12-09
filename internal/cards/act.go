@@ -94,7 +94,7 @@ func (s Source) ActCard(ctx context.Context, req CardAction, actor string) (*Car
 	res := &CardActionResult{ID: c.ID, Action: req.Action}
 	switch req.Action {
 	case "pick", "words":
-		err = s.Store.AnswerAskExpected(ctx, c.Bead, c.Ask, turn, req.Option, req.Words, actor, req.Weighed, held, req.Picks)
+		err = s.Store.AnswerAskExpected(ctx, c.Bead, c.Ask, turn, req.Option, req.Words, actor, req.Weighed, held, req.Picks, req.Shown)
 	case "defer":
 		err = s.Store.DeferAskExpected(ctx, c.Bead, c.Ask, turn, actor)
 	case "decline":
@@ -102,7 +102,7 @@ func (s Source) ActCard(ctx context.Context, req CardAction, actor string) (*Car
 	case "take_back":
 		err = s.Store.TakeBackAsk(store.ExpectAskTurn(ctx, turn), c.Bead, c.Ask, req.Words, actor)
 	case "approve":
-		res.Approved, err = s.Store.ApproveAsk(store.ExpectAskTurn(ctx, turn), c.Bead, c.Ask, actor, req.Weighed, req.Values)
+		res.Approved, err = s.Store.ApproveAsk(store.ExpectAskTurn(ctx, turn), c.Bead, c.Ask, actor, req.Weighed, req.Values, req.Shown)
 		res.CarryPending = err == nil && res.Approved.Result == store.CarryPending
 	case "give_secret":
 		res.Keyed, err = s.Store.GiveSecret(store.ExpectAskTurn(ctx, turn), c.Bead, c.Ask, req.Values, actor, req.Weighed)

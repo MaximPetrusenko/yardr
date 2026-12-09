@@ -74,8 +74,15 @@ func (s *Server) beadAsks(ctx context.Context, id string) (open, taken []store.B
 	if err != nil {
 		return nil, nil, err
 	}
+	// A follow-on is drawn on its lead's card while the lead waits.
+	folded := map[uint64]bool{}
 	for _, a := range v.Asks {
-		if a.To != s.acting(ctx) {
+		for _, f := range a.Follows {
+			folded[f.Ask] = true
+		}
+	}
+	for _, a := range v.Asks {
+		if a.To != s.acting(ctx) || folded[a.Ask] {
 			continue
 		}
 		a.Question = store.WithoutWeightMark(a.Question)
@@ -173,9 +180,9 @@ func (s *Server) beadMove(w http.ResponseWriter, r *http.Request, b *store.Bead,
 
 // beadAnswer answers the form's ask through AnswerAsk, DeferAsk,
 // DeclineAsk or GiveSecret, approves its run card, or picks
-// its mapping card under a fresh sign-in (beadAnswerMapping), as the
-// request's user. The ask must be open to them: one answered already, or
-// asked of another, is refused.
+// its weighty option card under a fresh sign-in (beadAnswerWeightyPick), as
+// the request's user. The ask must be open to them: one answered already,
+// or asked of another, is refused.
 func (s *Server) beadAnswer(w http.ResponseWriter, r *http.Request, b *store.Bead, rev string) {
 	ctx := r.Context()
 	seq, err := strconv.ParseUint(r.PostFormValue("ask"), 10, 64)
@@ -244,11 +251,9 @@ func (s *Server) beadAnswer(w http.ResponseWriter, r *http.Request, b *store.Bea
 				return
 			}
 		}
-		// A list is for an ask that takes several. The yard refuses one on an
-		// ask that takes one as well, but the gate below reads Option, which a
-		// list leaves at 0, so a weighty mapping card's list would go past its
-		// fresh sign-in and the yard alone would say no. The page says it first,
-		// before any write or sign-in.
+		// A list is for an ask that takes several. Refuse it on a one-pick card
+		// before the guarded write; a weighty pick below carries either the
+		// single option or the whole list through its fresh sign-in.
 		if len(picks) > 1 && !asks[i].Several {
 			s.beadAgain(w, r, b.ID, fmt.Sprintf("ask %d takes one pick, and %d options were chosen: only an ask asked with --several takes more", seq, len(picks)))
 			return
@@ -266,10 +271,21 @@ func (s *Server) beadAnswer(w http.ResponseWriter, r *http.Request, b *store.Bea
 		s.beadAgain(w, r, b.ID, "pick an option, answer with words, put it aside, or decline it")
 		return
 	}
-	// A list that got here is for an ask that takes several, which a mapping
-	// ask never does, so on a mapping card Option alone says there is a pick.
-	if answer.Option != 0 && asks[i].Identity != nil && store.Weighty(asks[i].Weight) && s.holdsGate(ctx) {
-		s.beadAnswerMapping(w, r, b, asks[i], answer, rev)
+	// A weighted pick of a mapping card or a card with weighty follow-ons
+	// takes the fresh sign-in whether the form carried one option or a list.
+	if picked := answer.Option != 0 || len(answer.Picks) > 0; picked &&
+		(asks[i].Identity != nil || len(asks[i].Follows) > 0) && store.Weighty(asks[i].Weight) && s.holdsGate(ctx) {
+		s.beadAnswerWeightyPick(w, r, b, asks[i], answer, rev)
+		return
+	}
+	// A pick of a card with follow-ons names how many the form showed, which
+	// a guarded pick carries, and runs the picked option's after it.
+	if picked := answer.Option != 0 || len(answer.Picks) > 0; picked && len(asks[i].Follows) > 0 {
+		if err := s.st.AnswerAskExpected(ctx, b.ID, seq, asks[i].Turn, answer.Option, answer.Words, s.acting(ctx), false, 0, answer.Picks, formShown(r)); err != nil {
+			s.beadAgain(w, r, b.ID, err.Error())
+			return
+		}
+		redirect(w, r, "/beads/"+url.PathEscape(b.ID))
 		return
 	}
 	if err := s.st.AddAnswerExpected(ctx, b.ID, answer, s.acting(ctx), rev); err != nil {
@@ -279,20 +295,22 @@ func (s *Server) beadAnswer(w http.ResponseWriter, r *http.Request, b *store.Bea
 	redirect(w, r, "/beads/"+url.PathEscape(b.ID))
 }
 
-// beadAnswerMapping picks the mapping ask ask's option answer names, as
-// the request's user, under a fresh sign-in: every numbered pick on a
-// weighty mapping card takes it, whether or not the option writes an
-// identity, so the page has one rule; Put aside and Decline take none. Where
-// the session's last authentication is already a fresh one by this
+// beadAnswerWeightyPick picks the weighted option card's answer as the
+// request's user, under a fresh sign-in: every numbered pick on a weighty
+// mapping card or a card with weighty follow-ons takes it. Put aside and
+// Decline take none. Where the session's last authentication is already a
+// fresh one by this
 // operator inside the window the pick lands at once, with the weighed
 // word and the fresh witness; else the pick waits in a fresh challenge
 // (freshPendingTTL, holding no typed secret value) and lands on the
-// return (pickFreshMapping), never echoed. A non-operator's click is
+// return (pickFresh), never echoed. A non-operator's click is
 // refused here, before any sign-in round trip, in the words a weighty
 // card that is not the clicker's own is refused in. Where the window
 // holds no gate the caller keeps the plain path, whose yard refuses a
-// writing pick without its word as it always has.
-func (s *Server) beadAnswerMapping(w http.ResponseWriter, r *http.Request, b *store.Bead, ask store.BeadAsk, answer store.Answer, rev string) {
+// writing pick without its word as it always has. A pick of a question whose
+// card carries a weighty follow-on takes the same path, with the number of
+// follow-ons its form showed.
+func (s *Server) beadAnswerWeightyPick(w http.ResponseWriter, r *http.Request, b *store.Bead, ask store.BeadAsk, answer store.Answer, rev string) {
 	ctx := r.Context()
 	user := s.acting(ctx)
 	if !s.isOperator(ctx) {
@@ -305,7 +323,7 @@ func (s *Server) beadAnswerMapping(w http.ResponseWriter, r *http.Request, b *st
 		held = ask.Identity.Held
 	}
 	if auth, since, ok := s.strongAuth(ctx, user); ok && s.freshFor(ctx, ask, user, since) {
-		if err := s.st.AnswerAskExpected(store.WithFreshWitness(ctx, user, auth), b.ID, ask.Ask, ask.Turn, answer.Option, answer.Words, user, true, held, nil); err != nil {
+		if err := s.st.AnswerAskExpected(store.WithFreshWitness(ctx, user, auth), b.ID, ask.Ask, ask.Turn, answer.Option, answer.Words, user, true, held, answer.Picks, formShown(r)); err != nil {
 			s.beadAgain(w, r, b.ID, err.Error())
 			return
 		}
@@ -314,7 +332,7 @@ func (s *Server) beadAnswerMapping(w http.ResponseWriter, r *http.Request, b *st
 	}
 	state := freshState()
 	s.putFresh(state, freshChallenge{bead: b.ID, ask: ask.Ask, user: user, at: time.Now(),
-		option: answer.Option, mapping: true, words: answer.Words, rev: rev, turn: ask.Turn, held: held})
+		option: answer.Option, picks: answer.Picks, pick: true, words: answer.Words, rev: rev, turn: ask.Turn, held: held, shown: formShown(r)})
 	to := "/beads/" + url.PathEscape(b.ID) + "/fresh/" + strconv.FormatUint(ask.Ask, 10) + "/" + state
 	freshRedirect(w, r, to)
 }

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"unicode"
@@ -630,4 +631,21 @@ func readSourceAskFile(file string, limit int, what string) ([]byte, error) {
 		return nil, fmt.Errorf("%s exceeds %d bytes: a run ask carries at most that, so add it with yardr source add %s in a terminal", what, limit, store.OneLine(file))
 	}
 	return data, nil
+}
+
+// followsArg reads --follows <ask>[:<option>]: the lead's ask, and the option
+// whose pick runs the follow-on, 0 for a lead that is a run ask.
+func followsArg(arg string) (*store.AskFollows, error) {
+	lead, option, picked := strings.Cut(arg, ":")
+	f := &store.AskFollows{}
+	var err error
+	if f.Lead, err = strconv.ParseUint(lead, 10, 64); err != nil || f.Lead == 0 {
+		return nil, fmt.Errorf("--follows %q: want <ask>[:<option>], the lead's ask on this bead and the option whose pick runs this one", arg)
+	}
+	if picked {
+		if f.Option, err = strconv.Atoi(option); err != nil || f.Option < 1 {
+			return nil, fmt.Errorf("--follows %q: want <ask>[:<option>], the lead's ask on this bead and the option whose pick runs this one", arg)
+		}
+	}
+	return f, nil
 }

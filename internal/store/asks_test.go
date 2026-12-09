@@ -430,13 +430,13 @@ func TestAnswerPick(t *testing.T) {
 		}
 	}
 	// The call that carries a list says which of the two it means.
-	if err := y.AnswerAsk(y.ctx, y.bead, sev, 1, "", "mckean", false, []int{1, 3}); err == nil || !strings.Contains(err.Error(), "an option or picks, not both") {
+	if err := y.AnswerAsk(y.ctx, y.bead, sev, 1, "", "mckean", false, []int{1, 3}, 0); err == nil || !strings.Contains(err.Error(), "an option or picks, not both") {
 		t.Errorf("an option beside picks: err = %v", err)
 	}
 	if after := len(y.resolved(t)[1].Answers); after != before {
 		t.Errorf("a refused list wrote %d answers", after-before)
 	}
-	if err := y.AnswerAsk(y.ctx, y.bead, sev, 0, "", "mckean", false, []int{1, 3}); err != nil {
+	if err := y.AnswerAsk(y.ctx, y.bead, sev, 0, "", "mckean", false, []int{1, 3}, 0); err != nil {
 		t.Fatalf("a list through AnswerAsk: %v", err)
 	}
 	if got := current(); got.Option != 1 || !slices.Equal(got.Picks, []int{1, 3}) {
@@ -619,10 +619,10 @@ func TestAnswerIsTheAddresseesAndTheOperators(t *testing.T) {
 	if r := y.state(t, bead, seq); r.State != AskOpen || len(r.Answers) != 0 {
 		t.Fatalf("a refused answer wrote: %v, %+v", r.State, r.Answers)
 	}
-	if err := y.AnswerAsk(y.ctx, bead, seq, 1, "", "mckean", false, nil); err != nil {
+	if err := y.AnswerAsk(y.ctx, bead, seq, 1, "", "mckean", false, nil, 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := y.AnswerAsk(y.ctx, bead, seq, 2, "", "jo", false, nil); err != nil {
+	if err := y.AnswerAsk(y.ctx, bead, seq, 2, "", "jo", false, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	r := y.state(t, bead, seq)

@@ -639,7 +639,7 @@ func TestSourceAddApprove(t *testing.T) {
 	t.Parallel()
 	y, _ := runYard(t)
 	seq := y.ask(t, sourceAddAsk(carriedOf(t, phoneDecl, nil)), "yardmaster")
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -655,21 +655,21 @@ calls:
   send: { kind: update, request: { method: POST } }
 `
 	addressSeq := y.ask(t, sourceAddAsk(carriedOf(t, addressDecl, nil)), "yardmaster")
-	addressDone, err := y.ApproveAsk(y.ctx, y.bead, addressSeq, "mckean", false, nil)
+	addressDone, err := y.ApproveAsk(y.ctx, y.bead, addressSeq, "mckean", false, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := "source webhook saved: 1 call under the URL in WEBHOOK_URL"; addressDone.Result != want {
 		t.Fatalf("the URL credential approval recorded %q, want %q", addressDone.Result, want)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "was approved already") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "was approved already") {
 		t.Fatalf("a second approval = %v", err)
 	}
 
 	wired := sourceAddAsk(carriedOf(t, wiredDecl, wiredFiles))
 	wired.Run.Argv = []string{"source add wired.yaml"}
 	wseq := y.ask(t, wired, "yardmaster")
-	done, err = y.ApproveAsk(y.ctx, y.bead, wseq, "mckean", true, nil)
+	done, err = y.ApproveAsk(y.ctx, y.bead, wseq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -679,7 +679,7 @@ calls:
 	if _, err := y.GetSource(y.ctx, "wired"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, wseq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "was approved already") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, wseq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "was approved already") {
 		t.Fatalf("a second approval of one naming commands = %v", err)
 	}
 }
@@ -692,7 +692,7 @@ func TestSourceAddApproveStale(t *testing.T) {
 	if _, err := y.PutSource(y.ctx, "phone.yaml", phoneDecl, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "was not in the yard: it was added since") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "was not in the yard: it was added since") {
 		t.Fatalf("ApproveAsk = %v", err)
 	}
 	if r := y.asked(t, seq); r.State != AskOpen {
@@ -788,7 +788,7 @@ func TestSourceAddApproveStale(t *testing.T) {
 		ask.Run.Argv = []string{"source add wired.yaml"}
 		seq := y.ask(t, ask, "yardmaster")
 		c.change(t, y, dir)
-		_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+		_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.HasSuffix(err.Error(), nothingRan) {
 			t.Errorf("%s: ApproveAsk = %v, want %q and then %q", c.name, err, c.want, nothingRan)
 		}
@@ -817,7 +817,7 @@ func TestSourceAddApproveStale(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(orphanDir, "added.txt"), []byte("by hand after the ask\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if want := "the source wired's copies stood as carded: the command copy added.txt was added since"; err == nil || !strings.Contains(err.Error(), want) || !strings.HasSuffix(err.Error(), nothingRan) {
 		t.Fatalf("an orphan copy added after the ask: ApproveAsk = %v, want %q and then %q", err, want, nothingRan)
 	}
@@ -876,7 +876,7 @@ func TestSourceAddCardsOrphanCopyDirectory(t *testing.T) {
 		t.Fatal("the orphan directory had a source record")
 	}
 
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1111,7 +1111,7 @@ func checkReplacementCardChangedCallGrants(t *testing.T, row string) {
 	if _, err := y.GrantSource(y.ctx, "crm", "note", Grantee{Group: "reviewers"}, "", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err == nil || !strings.Contains(err.Error(), "the card is from before that changed") || !strings.Contains(err.Error(), "group reviewers") {
 		t.Errorf("%s: approving after a grant by name given since = %v, want it stale, the card's new holder named", row, err)
 	}
@@ -1209,7 +1209,7 @@ func TestSourceAddReplacementApprove(t *testing.T) {
 
 	// Unweighed it is refused, and the ask stays open.
 	want := "ask " + itoa(seq) + ` is weighty (code): approve it where its weight is shown; a client sends "weighed": true once its person has passed its gate`
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || err.Error() != want {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || err.Error() != want {
 		t.Fatalf("approving unweighed = %v, want %q", err, want)
 	}
 	if now := y.source(t); !reflect.DeepEqual(now, before) {
@@ -1221,7 +1221,7 @@ func TestSourceAddReplacementApprove(t *testing.T) {
 
 	// Through a device it is replaced, and everything below holds of the
 	// approval as it did of the socket's.
-	done, err := y.ApproveAsk(WithVia(y.ctx, "mckean", "phone"), y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(WithVia(y.ctx, "mckean", "phone"), y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1276,7 +1276,7 @@ func TestSourceAddReplacementApprove(t *testing.T) {
 	if _, err := y.PutSource(y.ctx, "crm.yaml", crmRegions, "yardmaster"); err == nil || !strings.Contains(err.Error(), "adding a source is the operator's") {
 		t.Fatalf("a crew member's own replacement = %v", err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "was approved already") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "was approved already") {
 		t.Fatalf("a second approval = %v", err)
 	}
 }
@@ -1294,7 +1294,7 @@ func TestSourceAddReplacementIsCarriedOut(t *testing.T) {
 	ask := sourceAddAsk(carriedOf(t, next, files))
 	ask.Run.Argv = []string{"source add wired.yaml"}
 	seq := y.ask(t, ask, "yardmaster")
-	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil || done.Result != CarryPending {
+	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil || done.Result != CarryPending {
 		t.Fatalf("the approval of one bringing files = %+v, %v", done, err)
 	}
 	if carry, err := y.CarryOf(y.ctx, y.bead, seq); err != nil || carry == nil || carry.State != CarryApproved {
@@ -1321,7 +1321,7 @@ func TestSourceAddReplacementIsCarriedOut(t *testing.T) {
 			t.Errorf("the card lacks %q:\n%s", want, joined)
 		}
 	}
-	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil || done.Result != CarryPending {
+	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil || done.Result != CarryPending {
 		t.Fatalf("the approval of one dropping every file = %+v, %v", done, err)
 	}
 	if carry, err := y.CarryOf(y.ctx, y.bead, seq); err != nil || carry == nil {

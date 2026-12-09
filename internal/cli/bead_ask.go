@@ -23,7 +23,7 @@ func (a *app) newBeadAskCmd() *cobra.Command {
 	var askRecommend, askDefault, askBy string
 	var askBead store.NewBead
 	var askSecret, askForUser, askForCrew, askAs, askRun, askRunTest, askRunRole, askSecretLogin, askSecretHook, askHookSource string
-	var askRunFlow string
+	var askRunFlow, askFollows string
 	var askRunSays, askRunMakes, askRunWords, askRunFlowLines []string
 	var askDepotPush, askDepotPushOff string
 	var askEnv []string
@@ -335,6 +335,23 @@ tell, identity or test message, that user or the operator) and for
 --to <person>@<peer>; no copy goes to a
 linked yard. A crew member or a user writes one. An agent
 working a bead does not: it says what it needs in a note on the bead.
+
+--follows <ask>[:<option>] files a run ask as a follow-on of another card on
+the same bead, its lead: a run ask, or with :<option> the option of a
+question whose pick runs it. The person sees one card, the lead first and
+then each follow-on whole and numbered, weighed as the strongest of them.
+Approving the lead, or picking the option, runs the lead and then its
+follow-ons in order, each as if approved alone, and stops at the first one
+refused, which waits with the ones after it as cards of their own. Declining
+the lead declines them, and picking another option takes back the
+follow-ons of the options not picked. It is refused for a lead that is
+answered, closed or a follow-on itself, one asked of someone else, one that
+names a default, and a sixth follow-on of one lead or option: every command
+on a card is shown whole on a phone and read aloud by voice clients, and
+five still fit one screen and one hearing. More than that is a plan, which
+yardr line apply carries. A follow-on is checked against the yard as it
+stands when it is filed, so one that needs what the lead makes is a card of
+its own after the lead runs.
 
 --run-word <word>, repeatable, or G: <word> on stdin, proposes any
 yardr command no card of the list fits, as verbatim words, one word a
@@ -687,6 +704,14 @@ what the person asked does, and this is the asker's own.`,
 					return err
 				}
 			}
+			if c.Flags().Changed("follows") {
+				if q.Run == nil {
+					return fmt.Errorf("--follows files a run ask that follows a card: it goes with --run (R: on stdin)")
+				}
+				if q.Run.Follows, err = followsArg(askFollows); err != nil {
+					return err
+				}
+			}
 			if err := askFiles(c.Context(), st, &q, askFile, askOptionFile); err != nil {
 				return err
 			}
@@ -864,6 +889,7 @@ what the person asked does, and this is the asker's own.`,
 	ask.Flags().StringVar(&askForCrew, "for-crew", "", "with --secret: ask for this crew member's own credential in the source (the variables its credential names), kept in the crew member's env_file")
 	ask.Flags().StringVar(&askAs, "as", "", "with --secret: ask for this user's own credential in the source (the names a call made as them reads), kept in the user's env_file; with --secret-login: the login is this user's own, and theirs to give")
 	ask.Flags().StringVar(&askRun, "run", "", "propose this yardr command for the operator to approve, as it is typed: one the yard runs from a card (yardr bead ask --help; R: on stdin)")
+	ask.Flags().StringVar(&askFollows, "follows", "", "with --run (R:): <ask>[:<option>], the card on the same bead this run ask follows, run after it on its approval or after that option's pick")
 	ask.Flags().StringArrayVar(&askRunWords, "run-word", nil, "with a general run ask: one verbatim word of the command, in order, no line split and no quoting parsed (repeatable; G: on stdin): the yardmaster proposes any command no card fits, while general_cards stands true")
 	ask.Flags().StringVar(&askRunTest, "run-test", "", "with --run depot test <depot> or depot add (R:): the test command the ask proposes (T:), carried beside the command since --run quotes nothing")
 	ask.Flags().StringVar(&askRunRole, "run-role", "", "with --run crew add <name> ... (R:): the file whose role text the ask carries beside the command, shown whole on the card")

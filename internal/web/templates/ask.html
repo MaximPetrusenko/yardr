@@ -92,7 +92,7 @@
   {{- if .Taken}}
   <p class="wv-ask__default">{{.TakenLine}}</p>
   {{- if and .Form .Taken.Open}}
-  <form class="wv-ask__form" method="post" action="{{at .Action}}"{{if .OnBead}} hx-post="{{at .Action}}" hx-push-url="false"{{end}}><input type="hidden" name="rev" value="{{.Rev}}">{{template "csrf"}}<input type="hidden" name="ask" value="{{.Ask}}">{{template "enter" .Enter}}
+  <form class="wv-ask__form" method="post" action="{{at .Action}}"{{if .OnBead}} hx-post="{{at .Action}}" hx-push-url="false"{{end}}><input type="hidden" name="rev" value="{{.Rev}}">{{template "csrf"}}<input type="hidden" name="ask" value="{{.Ask}}">{{with .Follows}}<input type="hidden" name="shown" value="{{len .}}">{{end}}{{template "enter" .Enter}}
     <details class="wv-ask__change" id="{{.ChangeID}}" hx-preserve="true">
       <summary class="wv-btn">Change</summary>
       {{template "askopts" .}}
@@ -124,7 +124,7 @@
          what it does. That is what the words button does, or nothing, when
          the button is disabled. */}}
   {{- if .Form}}
-  <form class="wv-ask__form" method="post" action="{{at .Action}}"{{if .OnBead}} hx-post="{{at .Action}}" hx-push-url="false"{{end}}><input type="hidden" name="rev" value="{{.Rev}}">{{template "csrf"}}<input type="hidden" name="ask" value="{{.Ask}}">{{template "enter" .Enter}}
+  <form class="wv-ask__form" method="post" action="{{at .Action}}"{{if .OnBead}} hx-post="{{at .Action}}" hx-push-url="false"{{end}}><input type="hidden" name="rev" value="{{.Rev}}">{{template "csrf"}}<input type="hidden" name="ask" value="{{.Ask}}">{{with .Follows}}<input type="hidden" name="shown" value="{{len .}}">{{end}}{{template "enter" .Enter}}
   {{- end}}
   {{- /* Where the options can be chosen they are radios of one group named
          option, the recommended one checked, so the post carries the chosen
@@ -198,6 +198,20 @@
   <p class="wv-ask__text">This card is weighty and this window has no gate. Approve it in footplate, or in a terminal on the yard's machine:</p>
   {{- end}}
   <p class="wv-ask__text">Back: <code>{{.Back}}</code>{{with .BackBy}} ({{.}} can take it back){{else}} (anyone can take it back){{end}}. Approve it with <code>yardr bead answer {{$.Bead}} {{$.Ask}} --approve</code>.</p>
+  {{- end}}
+  {{- /* The follow-ons run after the card's own command, in order, once it
+         is approved or their option is picked: each whole and numbered,
+         and the form says how many it showed (shown), so an approval is
+         held to them. */}}
+  {{- with .Follows}}
+  <p class="wv-ask__text">then, on approval:</p>
+  {{- range .}}
+  <p class="wv-ask__text">{{.N}}.{{with .Option}} When option {{.}} is picked:{{end}}</p>
+  <pre class="wv-text wv-file">{{.Command}}</pre>
+  {{- range .Does}}
+  <p class="wv-ask__text">{{.}}</p>
+  {{- end}}
+  {{- end}}
   {{- end}}
   {{- /* A weighty mapping card's picks write a user's identity, which
          the yard refuses without its person's word that the weight was

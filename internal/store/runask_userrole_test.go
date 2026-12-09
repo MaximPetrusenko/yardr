@@ -84,13 +84,13 @@ func TestRunAskUserRole(t *testing.T) {
 	if len(got.Ask.Weight) != 1 || got.Ask.Weight[0].Class != WeightTrust || !StrongWeight(got.Ask.Weight) {
 		t.Fatalf("the ask weighs %+v, want trust, which is strong", got.Ask.Weight)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "weighty (trust)") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "weighty (trust)") {
 		t.Fatalf("approving without the weight seen = %v", err)
 	}
 	if u, err := y.GetUser(y.ctx, "ada"); err != nil || u.IsOperator() {
 		t.Fatalf("the refused approval left ada %+v, %v", u, err)
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestRunAskUserRole(t *testing.T) {
 	if len(got.Ask.Weight) != 1 || !StrongWeight(got.Ask.Weight) {
 		t.Errorf("a demotion weighs %+v, want strong", got.Ask.Weight)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if u, err := y.GetUser(y.ctx, "ada"); err != nil || u.IsOperator() {
@@ -178,7 +178,7 @@ func TestRunAskUserRoleStale(t *testing.T) {
 	if _, err := y.SetUser(y.ctx, "ada", map[string]string{UserRole: RoleOperator}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "was written when the role of ada was another") {
 		t.Fatalf("approving a role set since = %v", err)
 	}
@@ -187,7 +187,7 @@ func TestRunAskUserRoleStale(t *testing.T) {
 	if _, err := y.SetUser(y.ctx, "eve", map[string]string{UserRole: RoleOperator}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "was written when the yard had other operators") {
 		t.Fatalf("approving a demotion with another operator made since = %v", err)
 	}

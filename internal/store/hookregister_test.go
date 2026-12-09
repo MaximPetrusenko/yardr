@@ -113,7 +113,7 @@ func TestHookRegisterMakesSecretAndCalls(t *testing.T) {
 	// so no hook is made, no secret is written and no register call goes
 	// out; the ask stays open for the approval below.
 	want := "ask " + strconv.FormatUint(ask, 10) + ` is weighty (trust): approve it where its weight is shown; a client sends "weighed": true once its person has passed its gate`
-	if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", false, nil); err == nil || err.Error() != want {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", false, nil, 0); err == nil || err.Error() != want {
 		t.Fatalf("approving the hook without the word = %v, want %q", err, want)
 	}
 	if _, err := y.GetHook(y.ctx, "bot"); err == nil {
@@ -133,7 +133,7 @@ func TestHookRegisterMakesSecretAndCalls(t *testing.T) {
 	// approves any weighty card. The approval writes in two phases with the
 	// register call between them, and both carry the device: the answer's
 	// event, written last, names it and claims no witness.
-	done, err := y.ApproveAsk(WithVia(y.ctx, "mckean", "phone"), y.bead, ask, "mckean", true, nil)
+	done, err := y.ApproveAsk(WithVia(y.ctx, "mckean", "phone"), y.bead, ask, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestHookRegisterMakesSecretAndCalls(t *testing.T) {
 		if !strings.Contains(card, "at "+region.URL+" to register") || strings.Contains(card, mustBase(t, src)) {
 			t.Fatalf("the hook card does not name only the selected base:\n%s", card)
 		}
-		if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil); err != nil {
+		if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil, 0); err != nil {
 			t.Fatal(err)
 		}
 		// On the socket the same two-phase approval is witnessed a terminal's.
@@ -292,7 +292,7 @@ hook:
 		}
 		// No value: the approval is refused and stores nothing, as a
 		// weight refusal above stores nothing.
-		if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil); err == nil ||
+		if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil, 0); err == nil ||
 			!strings.Contains(err.Error(), "asks for project in the clear") ||
 			!strings.Contains(err.Error(), "add --value project=<value>") {
 			t.Fatalf("an approval without the asked value = %v", err)
@@ -310,16 +310,16 @@ hook:
 			t.Fatalf("the ask is %s after the refusal, want it open", got.State)
 		}
 		// A mistyped name is refused as one the card asks for nothing of.
-		if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"porject": "48291"}); err == nil ||
+		if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"porject": "48291"}, 0); err == nil ||
 			!strings.Contains(err.Error(), "asks for nothing of") {
 			t.Fatalf("an approval with a mistyped name = %v", err)
 		}
 		// A value the pattern refuses is refused in the call's words.
-		if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"project": "oak"}); err == nil ||
+		if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"project": "oak"}, 0); err == nil ||
 			!strings.Contains(err.Error(), "does not match its pattern") {
 			t.Fatalf("an approval with a bad value = %v", err)
 		}
-		if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"project": "48291"}); err != nil {
+		if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"project": "48291"}, 0); err != nil {
 			t.Fatal(err)
 		}
 		if len(hits) != 1 {
@@ -350,7 +350,7 @@ func TestHookRegisterPostHogDestination(t *testing.T) {
 	if len(got.Ask.Run.Ask) != 1 || got.Ask.Run.Ask[0] != "project" {
 		t.Fatalf("the card asks for %q, want [project]", got.Ask.Run.Ask)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "asks for project in the clear") {
 		t.Fatalf("an approval without the project = %v", err)
 	}
@@ -360,7 +360,7 @@ func TestHookRegisterPostHogDestination(t *testing.T) {
 	if len(hits) != 0 {
 		t.Fatalf("the refused approval made the register call %d times", len(hits))
 	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"project": "48291"})
+	done, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"project": "48291"}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -624,7 +624,7 @@ func TestHookRegisterPostHogRetryChecksFirst(t *testing.T) {
 		if joined := strings.Join(y.asked(t, ask).Ask.Run.Does, "\n"); !strings.Contains(joined, "approving again first lists what stands") {
 			t.Fatalf("the card without the retry sentence:\n%s", joined)
 		}
-		_, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"project": "48291"})
+		_, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"project": "48291"}, 0)
 		if err == nil || !strings.Contains(err.Error(), "registering it failed") || !strings.Contains(err.Error(), "Approve again to retry") {
 			t.Fatalf("the approval with its answer lost = %v", err)
 		}
@@ -649,7 +649,7 @@ func TestHookRegisterPostHogRetryChecksFirst(t *testing.T) {
 		if seen.functions[0]["name"] != "yardr" || urlInput["value"] != publicURL || sent["X-Yardr-Secret"] != string(secret) {
 			t.Fatalf("the committed destination is not the hook's: %v", seen.functions[0])
 		}
-		done, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"project": "48291"})
+		done, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"project": "48291"}, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -692,7 +692,7 @@ func TestHookRegisterPostHogRetryChecksFirst(t *testing.T) {
 		// its ask, holds the check that comes before the register call.
 		ask := hookAdd("posthog")
 		for i, call := range []string{"the register call destination was not made", "the check call destinations was not made"} {
-			_, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"project": "48291"})
+			_, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"project": "48291"}, 0)
 			wantHeld(t, err, "posthog", given, other.URL)
 			if err == nil || !strings.Contains(err.Error(), "hook posthog is in place") || !strings.Contains(err.Error(), call) || !strings.Contains(err.Error(), "Approve again to retry") {
 				t.Fatalf("approval %d with the credential held = %v; want it to say %q", i+1, err, call)
@@ -708,7 +708,7 @@ func TestHookRegisterPostHogRetryChecksFirst(t *testing.T) {
 		// held hook stands, so the card is of another hook of the source: a
 		// replacement would run with no register call, and this retries one.
 		y.declareAt(t, "posthog", given)
-		done, err := y.ApproveAsk(y.ctx, y.bead, hookAdd("posthog-again"), "mckean", true, map[string]string{"project": "48291"})
+		done, err := y.ApproveAsk(y.ctx, y.bead, hookAdd("posthog-again"), "mckean", true, map[string]string{"project": "48291"}, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -724,14 +724,14 @@ func TestHookRegisterPostHogRetryChecksFirst(t *testing.T) {
 		fake.setPostStatus(http.StatusBadRequest)
 		y := posthogCheckYard(t, fake)
 		ask := y.ask(t, Ask{Question: "Hook PostHog's new error issues up?", To: "mckean", Context: []string{"a", "b"}, Run: &AskRun{Argv: []string{"hook", "add", "posthog", "--source", "posthog"}}}, "yardmaster")
-		if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"project": "48291"}); err == nil || !strings.Contains(err.Error(), "400") {
+		if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"project": "48291"}, 0); err == nil || !strings.Contains(err.Error(), "400") {
 			t.Fatalf("the refused approval = %v", err)
 		}
 		if seen := fake.seen(); len(seen.functions) != 0 {
 			t.Fatalf("the refused create committed %d functions", len(seen.functions))
 		}
 		fake.setCheckStatus(http.StatusInternalServerError)
-		if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"project": "48291"}); err == nil ||
+		if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"project": "48291"}, 0); err == nil ||
 			!strings.Contains(err.Error(), "the check whether its webhook stands failed") ||
 			!strings.Contains(err.Error(), "Approve again to retry") {
 			t.Fatalf("the approval with its check failed = %v", err)
@@ -744,7 +744,7 @@ func TestHookRegisterPostHogRetryChecksFirst(t *testing.T) {
 		}
 		fake.setCheckStatus(http.StatusOK)
 		fake.setPostStatus(http.StatusCreated)
-		done, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"project": "48291"})
+		done, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, map[string]string{"project": "48291"}, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -772,7 +772,7 @@ func TestHookRegisterFailureLeavesHookAndRetries(t *testing.T) {
 	status := http.StatusBadRequest
 	y := registerYard(t, &hits, &status)
 	ask := y.ask(t, Ask{Question: "Set the bot hook up?", To: "mckean", Context: []string{"a", "b"}, Run: &AskRun{Argv: []string{"hook", "add", "bot", "--source", "bot"}}}, "yardmaster")
-	_, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil)
+	_, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil, 0)
 	if err == nil || !strings.Contains(err.Error(), "400") || !strings.Contains(err.Error(), "hook bot is in place") || !strings.Contains(err.Error(), "Approve again to retry") {
 		t.Fatalf("failed approval = %v", err)
 	}
@@ -787,7 +787,7 @@ func TestHookRegisterFailureLeavesHookAndRetries(t *testing.T) {
 		t.Fatal(err)
 	}
 	status = http.StatusOK
-	done, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -800,7 +800,7 @@ func TestHookRegisterFailureLeavesHookAndRetries(t *testing.T) {
 	if hits[1].body["secret_token"] != string(first) {
 		t.Error("the retry registered a second secret")
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "approved already") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "approved already") {
 		t.Fatalf("a third approval: err=%v", err)
 	}
 }
@@ -811,7 +811,7 @@ func TestHookRegisterMakesFreshSecretForReaddedHook(t *testing.T) {
 	status := http.StatusOK
 	y := registerYard(t, &hits, &status)
 	firstAsk := y.ask(t, Ask{Question: "Set the bot hook up?", To: "mckean", Context: []string{"a", "b"}, Run: &AskRun{Argv: []string{"hook add bot --source bot"}}}, "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, firstAsk, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, firstAsk, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	first, _, err := ReadSecretFile(HookSecretFile(y.home, "bot"))
@@ -822,7 +822,7 @@ func TestHookRegisterMakesFreshSecretForReaddedHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	secondAsk := y.ask(t, Ask{Question: "Set the bot hook up again?", To: "mckean", Context: []string{"a", "b"}, Run: &AskRun{Argv: []string{"hook add bot --source bot"}}}, "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, secondAsk, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, secondAsk, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	second, _, err := ReadSecretFile(HookSecretFile(y.home, "bot"))
@@ -854,7 +854,7 @@ func TestHookRegisterRefusesBadParametersBeforeSavingHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	ask := y.ask(t, Ask{Question: "Set the bot hook up?", To: "mckean", Context: []string{"a", "b"}, Run: &AskRun{Argv: []string{"hook add bot --source bot"}}}, "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "at most 8") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "at most 8") {
 		t.Fatalf("invalid secret parameter = %v", err)
 	}
 	if _, err := y.GetHook(y.ctx, "bot"); err == nil {
@@ -909,7 +909,7 @@ func TestHookTableRegisterNew(t *testing.T) {
 	if does := strings.Join(y.asked(t, seq).Ask.Run.Does, "\n"); !strings.Contains(does, "it acts as the crew member yardmaster (now it acts as none).") {
 		t.Fatalf("the register card says:\n%s", does)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	hook, err := y.GetHook(y.ctx, "bot")
@@ -940,7 +940,7 @@ func TestHookTableRegisterReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	seq := y.ask(t, hookTableAsk("hook add bot --source bot", nil, nil), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if len(hits) != 0 {

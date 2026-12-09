@@ -311,7 +311,8 @@ func (m *Model) questions(w int) []string {
 	}
 	var mine []store.ResolvedAsk
 	for _, r := range m.asks {
-		if r.Note.Author == m.sel && r.Ask.To == m.opt.Me {
+		// A follow-on is drawn on its lead's card while the lead waits.
+		if r.Note.Author == m.sel && r.Ask.To == m.opt.Me && !store.Folded(r, m.asks) {
 			mine = append(mine, r)
 		}
 	}
@@ -331,7 +332,7 @@ func (m *Model) questions(w int) []string {
 		}
 		// An answer from another yard says whose word it is, as mail
 		// does; m.as is whom the links trust as a user of this yard.
-		for i, line := range m.answerCard(r, m.secretCard(r, r.LinesMarked(agents.Catalogue(), m.as))) {
+		for i, line := range m.answerCard(r, m.followLines(r, m.secretCard(r, r.LinesMarked(agents.Catalogue(), m.as)))) {
 			// A card line that wraps continues deeper than any line the
 			// yard prints (at 2, a command at 6), never at the pane's
 			// left edge nor under its own start: a writer who fills a

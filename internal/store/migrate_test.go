@@ -2264,7 +2264,7 @@ func TestSchema28GrantsGainGiven(t *testing.T) {
 		seq, err := s.AddAsk(ctx, bead.ID, store.Ask{Question: "May it?", To: "jo", Context: []string{"the import."},
 			Run: &store.AskRun{Argv: []string{command}}}, "yardmaster")
 		must(err)
-		_, err = s.ApproveAsk(ctx, bead.ID, seq, "jo", true, nil)
+		_, err = s.ApproveAsk(ctx, bead.ID, seq, "jo", true, nil, 0)
 		must(err)
 		return seq
 	}
@@ -2867,7 +2867,7 @@ func TestSchema33NotificationsRemadeHeld(t *testing.T) {
 	must(s.AddSubscription(ctx, "op2", sub, "op2"))
 	must(s.AddSubscription(ctx, "ada", sub, "ada"))
 	for _, seq := range []uint64{setting, limit, pruned} {
-		if _, err := s.ApproveAsk(ctx, bead.ID, seq, "op", true, nil); err != nil {
+		if _, err := s.ApproveAsk(ctx, bead.ID, seq, "op", true, nil, 0); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -33,8 +33,8 @@ import (
 // pick or words, and ApproveAsk the approval of a run ask, which AnswerAsk
 // refuses: the two calls yardr bead answer makes, on the yard's own socket.
 type AnswerStore interface {
-	AnswerAsk(ctx context.Context, id string, ask uint64, option int, words, actor string, weighed bool, picks []int) error
-	ApproveAsk(ctx context.Context, id string, ask uint64, actor string, weighed bool, values map[string]string) (*store.AskApproved, error)
+	AnswerAsk(ctx context.Context, id string, ask uint64, option int, words, actor string, weighed bool, picks []int, shown int) error
+	ApproveAsk(ctx context.Context, id string, ask uint64, actor string, weighed bool, values map[string]string, shown int) (*store.AskApproved, error)
 }
 
 // AnswerKey is the key that opens the field, as the view names it. It is
@@ -52,6 +52,10 @@ type answerField struct {
 	// on is the ask the field answers, nil while it asks which.
 	on *store.ResolvedAsk
 	in textinput.Model
+	// all are the asks the view holds, which the card of on reads its
+	// follow-ons and their weight from (store.FollowsAsked).
+	all     []store.ResolvedAsk
+	weighed bool
 }
 
 func (f *answerField) choose(i int) { f.on = &f.among[i] }
@@ -60,6 +64,13 @@ func (f *answerField) choose(i int) { f.on = &f.among[i] }
 // its number: a command that runs is approved by a person who typed the number
 // of the ask back, whatever the card weighs.
 func (f *answerField) approves() bool { return f.on != nil && f.on.Ask.Run != nil }
+
+// weighsPick says whether this option card needs its number typed before a
+// pick: its follow-ons run too, and the card carries their strongest weight.
+func (f *answerField) weighsPick() bool {
+	return f.on != nil && !f.approves() && len(f.on.Ask.Options) > 0 &&
+		len(store.FollowsAsked(*f.on, f.all)) > 0 && store.Weighty(store.CardWeight(*f.on, f.all))
+}
 
 // numbers are the asks the field asks the number of, the first few where
 // there are many: the label must leave room for what is typed after it, and
@@ -84,11 +95,17 @@ func (f *answerField) label() string {
 		return "answer which ask: " + f.numbers() + "  "
 	case f.approves():
 		weight := ""
-		if len(f.on.Ask.Weight) > 0 {
+		if len(store.CardWeight(*f.on, f.all)) > 0 {
 			weight = ", the card is weighty"
+		}
+		if n := len(store.FollowsAsked(*f.on, f.all)); n > 0 {
+			weight = fmt.Sprintf(" and the %d commands after it", n) + weight
 		}
 		return fmt.Sprintf("type %d to approve it%s  ", f.on.Note.Seq, weight)
 	case len(f.on.Ask.Options) > 0:
+		if f.weighsPick() && !f.weighed {
+			return fmt.Sprintf("type %d to see its weight first  ", f.on.Note.Seq)
+		}
 		pick := "1"
 		if n := len(f.on.Ask.Options); n > 1 {
 			pick = fmt.Sprintf("1-%d", n)
@@ -105,12 +122,14 @@ func (f *answerField) hint() string {
 		return "enter goes to that ask · esc leaves, and nothing is sent"
 	case f.approves():
 		return "enter approves it · esc leaves, and nothing is sent"
+	case f.weighsPick() && !f.weighed:
+		return "enter shows its weight · esc leaves, and nothing is sent"
 	}
 	return "enter answers the ask · esc leaves, and nothing is sent"
 }
 
-// rule is what the rule above the field says: of a card that weighs, that the
-// number shows as it is typed, which is the secret's gate over again.
+// rule is what the rule above the field says: the number shows as it is typed
+// before a weighty approval or a pick whose follow-ons carry weight.
 func (f *answerField) rule() string {
 	if f.approves() && f.on.Ask.Run != nil && store.IsDevicePairRun(f.on.Ask.Run.Argv) {
 		// This sitting is on the yard's own machine, as a terminal is:
@@ -118,7 +137,10 @@ func (f *answerField) rule() string {
 		// is shown here alone.
 		return "a pairing approval shows its code in this sitting alone: no edge carries it, and it is kept nowhere"
 	}
-	if f.approves() && len(f.on.Ask.Weight) > 0 {
+	if f.approves() && len(store.CardWeight(*f.on, f.all)) > 0 {
+		return "a weighty card: its number shows as you type it"
+	}
+	if f.weighsPick() && !f.weighed {
 		return "a weighty card: its number shows as you type it"
 	}
 	return ""
@@ -132,6 +154,8 @@ func (f *answerField) keys() [][2]string {
 		enter = "go to that ask"
 	case f.approves():
 		enter = "approve it"
+	case f.weighsPick() && !f.weighed:
+		enter = "confirm its weight"
 	}
 	return [][2]string{{"enter", enter}, {"esc", "leave, nothing is sent"}, {"^c", "quit"}}
 }
@@ -170,7 +194,7 @@ func offered(r store.ResolvedAsk) bool {
 // answered.
 func (m *Model) answerable() (among []store.ResolvedAsk, standing bool) {
 	for _, r := range m.asks {
-		if r.Note.Author != m.sel || r.Ask.To != m.opt.Me || !stands(r) {
+		if r.Note.Author != m.sel || r.Ask.To != m.opt.Me || !stands(r) || store.Folded(r, m.asks) {
 			continue
 		}
 		standing = true
@@ -201,6 +225,40 @@ func (m *Model) answerCard(r store.ResolvedAsk, lines []string) []string {
 	return lines
 }
 
+// followLines are the card's lines with its follow-ons under its own command,
+// each whole and numbered after "then, on approval:", before the line that
+// says how to approve it: an approval runs them too, so the card shows them.
+func (m *Model) followLines(r store.ResolvedAsk, lines []string) []string {
+	follows := store.FollowsAsked(r, m.asks)
+	if len(follows) == 0 || len(lines) == 0 {
+		return lines
+	}
+	// The card carries the strongest weight of its lead and every follow-on,
+	// so put that one card weight before the question and all of its commands.
+	body := 1 + len(r.Ask.Weight)
+	if body > len(lines) {
+		body = len(lines)
+	}
+	card := []string{lines[0]}
+	for _, w := range store.CardWeight(r, m.asks) {
+		card = append(card, "  "+w.Marked())
+	}
+	lines = append(card, lines[body:]...)
+	add := []string{"  then, on approval:"}
+	for i, f := range follows {
+		on := ""
+		if f.Option != 0 {
+			on = fmt.Sprintf(" (when option %d is picked)", f.Option)
+		}
+		add = append(add, fmt.Sprintf("    %d. %s%s", i+1, f.Command, on))
+		for _, does := range f.Does {
+			add = append(add, "      "+does)
+		}
+	}
+	last := len(lines) - 1
+	return append(append(lines[:last:last], add...), lines[last])
+}
+
 // answer opens the field for the asks the selected conversation shows that
 // it answers, and says why where there are none.
 func (m *Model) answer() tea.Cmd {
@@ -224,7 +282,7 @@ func (m *Model) answer() tea.Cmd {
 	in := textinput.New()
 	in.Prompt = ""
 	in.Cursor.Style = look.cursor
-	f := &answerField{among: among, in: in}
+	f := &answerField{among: among, in: in, all: m.asks}
 	if len(among) == 1 {
 		f.choose(0)
 	}
@@ -286,6 +344,7 @@ func (m *Model) answered() tea.Cmd {
 			return nil
 		}
 		f.choose(i)
+		f.weighed = f.weighsPick()
 		f.in.Reset()
 		f.fit(max(m.width, 10))
 		m.notice = ""
@@ -297,6 +356,18 @@ func (m *Model) answered() tea.Cmd {
 			return nil
 		}
 		return m.approveWith(*f.on)
+	case f.weighsPick() && !f.weighed:
+		number := strconv.FormatUint(f.on.Note.Seq, 10)
+		if typed != number {
+			m.answering = nil
+			m.notice = fmt.Sprintf("%s was not typed back: nothing was sent", number)
+			return nil
+		}
+		f.weighed = true
+		f.in.Reset()
+		f.fit(max(m.width, 10))
+		m.notice = ""
+		return nil
 	case len(f.on.Ask.Options) > 0:
 		first := strings.Fields(typed)[0]
 		n, err := strconv.Atoi(first)
@@ -304,22 +375,21 @@ func (m *Model) answered() tea.Cmd {
 			m.notice = fmt.Sprintf("%q is no option number: type 1 to %d, then words if you like", first, len(f.on.Ask.Options))
 			return nil
 		}
-		return m.answerWith(*f.on, n, strings.TrimSpace(strings.TrimPrefix(typed, first)))
+		return m.answerWith(*f.on, n, strings.TrimSpace(strings.TrimPrefix(typed, first)), f.weighed)
 	}
-	return m.answerWith(*f.on, 0, typed)
+	return m.answerWith(*f.on, 0, typed, f.weighed)
 }
 
 // answerWith sends the pick, with any words, or the words alone, to the yard as
-// the user, and closes the field whatever the yard answers. It is the call
-// yardr bead answer makes, with the same arguments: the pick, the words, the
-// user, and no word of weight. Only a pick on a mapping card that writes an
-// identity is weighty, and the yard writes those cards (no conversation shows
-// one), so the yard would refuse such a pick in its own words.
-func (m *Model) answerWith(r store.ResolvedAsk, option int, words string) tea.Cmd {
+// the user, and closes the field whatever the yard answers. A card whose
+// follow-ons carry weight sends that word only after its ask number was typed.
+func (m *Model) answerWith(r store.ResolvedAsk, option int, words string, weighed bool) tea.Cmd {
 	m.answering = nil
 	st, ctx, me := m.opt.Answers, m.ctx, m.opt.Me
+	// The card drew each follow-on above the field (followLines).
+	shown := len(store.FollowsAsked(r, m.asks))
 	return func() tea.Msg {
-		if err := st.AnswerAsk(ctx, r.Note.Bead, r.Note.Seq, option, words, me, false, nil); err != nil {
+		if err := st.AnswerAsk(ctx, r.Note.Bead, r.Note.Seq, option, words, me, weighed, nil, shown); err != nil {
 			return gaveMsg{text: err.Error(), bad: true}
 		}
 		if option == 0 {
@@ -337,14 +407,24 @@ func (m *Model) answerWith(r store.ResolvedAsk, option int, words string) tea.Cm
 func (m *Model) approveWith(r store.ResolvedAsk) tea.Cmd {
 	m.answering = nil
 	st, ctx, me := m.opt.Answers, m.ctx, m.opt.Me
+	shown := len(store.FollowsAsked(r, m.asks))
 	return func() tea.Msg {
-		done, err := st.ApproveAsk(ctx, r.Note.Bead, r.Note.Seq, me, true, nil)
+		done, err := st.ApproveAsk(ctx, r.Note.Bead, r.Note.Seq, me, true, nil, shown)
 		if err != nil {
 			return gaveMsg{text: err.Error(), bad: true}
 		}
 		text := fmt.Sprintf("%s approved ask %d", me, r.Note.Seq)
 		if done != nil {
 			text += ", and the yard ran it: " + done.Command
+		}
+		if done != nil && done.Follows != nil {
+			f := done.Follows
+			for _, ran := range f.Ran {
+				text += fmt.Sprintf(", then ask %d: %s", ran.Ask, ran.Command)
+			}
+			if len(f.Wait) > 0 {
+				text += fmt.Sprintf("; ask %d was refused and waits, with the ones after it: %s", f.Wait[0], f.Refused)
+			}
 		}
 		if done != nil && done.Pairing != nil {
 			// The pairing's code, answered once in this sitting and kept

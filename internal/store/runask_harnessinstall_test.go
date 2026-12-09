@@ -50,7 +50,7 @@ func TestRunAskHarnessInstallCardAndPinStale(t *testing.T) {
 	pin.Targets[key] = FetchFile{
 		URL: "https://downloads.example.test/codex.tar.gz", SHA256: strings.Repeat("a", 64), Size: 1024, Member: "different-member",
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "pinned harness file") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "pinned harness file") {
 		t.Fatalf("ApproveAsk after the pinned member changed = %v, want a changed-pin refusal", err)
 	}
 	if after := y.asked(t, seq); after.State != AskOpen {

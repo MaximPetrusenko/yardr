@@ -63,7 +63,7 @@ func TestCarryGeneralRunsAsTyped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil); err != nil {
+	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	c := testCarrier(st, home, "boot-one")
@@ -103,7 +103,7 @@ func TestCarryGeneralRunsAsTyped(t *testing.T) {
 		if err != nil {
 			t.Fatalf("filing %q: %v", words, err)
 		}
-		if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil); err != nil {
+		if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0); err != nil {
 			t.Fatal(err)
 		}
 		if did, err := c.carryNext(ctx); err != nil || !did {
@@ -138,7 +138,7 @@ func TestCarryGeneralFailures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil); err != nil {
+	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	c := testCarrier(st, home, "boot-one")
@@ -157,7 +157,7 @@ func TestCarryGeneralFailures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st2.ApproveAsk(ctx, bead2, seq2, "mckean", true, nil); err != nil {
+	if _, err := st2.ApproveAsk(ctx, bead2, seq2, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if did, err := testCarrier(st2, home2, "boot-one").carryNext(ctx); err != nil || !did {
@@ -187,7 +187,7 @@ func TestCarryGeneralFailures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := st3.ApproveAsk(ctx, bead3, seq3, "mckean", true, nil); err != nil {
+			if _, err := st3.ApproveAsk(ctx, bead3, seq3, "mckean", true, nil, 0); err != nil {
 				t.Fatal(err)
 			}
 			if did, err := testCarrier(st3, home3, "boot-one").carryNext(ctx); err != nil || !did {
@@ -212,7 +212,7 @@ func TestCarryGeneralHoldsFullCap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil); err != nil {
+	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if did, err := testCarrier(st, home, "boot-one").carryNext(ctx); err != nil || !did {
@@ -236,7 +236,7 @@ func TestCarryGeneralTimeoutKillsGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil); err != nil {
+	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	began := time.Now()
@@ -262,7 +262,7 @@ func TestCarryGeneralLegAndNoLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil); err != nil {
+	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	release, err := config.AcquireApplyLock(home)
@@ -326,7 +326,7 @@ esac
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.ApproveAsk(ctx, bead, seq1, "mckean", true, nil); err != nil {
+	if _, err := st.ApproveAsk(ctx, bead, seq1, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	c := testCarrier(st, home, "boot-one")
@@ -352,7 +352,7 @@ esac
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.ApproveAsk(ctx, bead, seq2, "mckean", true, nil); err != nil {
+	if _, err := st.ApproveAsk(ctx, bead, seq2, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if did, err := c.carryNext(ctx); err != nil || !did {
@@ -456,7 +456,7 @@ func TestIsToolInstallAndNonToolStayInLane(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil); err != nil {
+	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if did, err := c.carryNext(ctx); err != nil || !did {

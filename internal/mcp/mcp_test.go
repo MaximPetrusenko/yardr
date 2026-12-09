@@ -1350,6 +1350,64 @@ func TestRunApprovalAsOperator(t *testing.T) {
 	if _, err := y.st.GetUser(y.ctx, "grace"); err != nil {
 		t.Fatalf("the approved command did not run: %v", err)
 	}
+
+	// A card with follow-ons is one question: what waits shows its three
+	// commands, each whole and numbered, and none of the follow-ons as a
+	// question of its own; the approval runs the three in order.
+	lead := y.ask(t, bead, store.Ask{Question: "Add hal?", To: "ada", Context: []string{"Hal joins."},
+		Run: &store.AskRun{Argv: []string{"user", "add", "hal"}}})
+	var follows []uint64
+	for _, name := range []string{"ivy", "jan"} {
+		follows = append(follows, y.ask(t, bead, store.Ask{Question: "And " + name + "?", To: "ada", Context: []string{"They join too."},
+			Run: &store.AskRun{Argv: []string{"user", "add", name}, Follows: &store.AskFollows{Lead: lead}}}))
+	}
+	waits, err := s.WhatWaitsForMe(y.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"This one asks you to approve a command: yardr user add hal\n", "Then, on approval:\n", "  1. yardr user add ivy\n", "  2. yardr user add jan\n"} {
+		if !strings.Contains(waits.Text, want) {
+			t.Errorf("what waits lacks %q:\n%s", want, waits.Text)
+		}
+	}
+	weightAt := strings.Index(waits.Text, "It carries weight: trust:")
+	leadAt := strings.Index(waits.Text, "This one asks you to approve a command:")
+	followsAt := strings.Index(waits.Text, "Then, on approval:")
+	if weightAt < 0 || leadAt < 0 || followsAt < 0 || weightAt > leadAt || leadAt > followsAt {
+		t.Fatalf("what waits did not put its strongest weight before its commands:\n%s", waits.Text)
+	}
+	for _, f := range follows {
+		if strings.Contains(waits.Text, fmt.Sprintf("Question %d,", f)) {
+			t.Errorf("follow-on %d waits as a question of its own:\n%s", f, waits.Text)
+		}
+	}
+	if !strings.Contains(waits.Text, "An answer to it gives shown 2") {
+		t.Errorf("what waits does not tell the count the answer gives:\n%s", waits.Text)
+	}
+	// The count is the one the person was shown, from the client, not the
+	// one the yard reads when the answer comes: a follow-on filed after the
+	// card was shown makes the shown count short, and nothing runs.
+	if _, err := s.Answer(y.ctx, mcp.AnswerInput{Work: bead, Question: lead, Approve: true}, true); err == nil ||
+		!strings.Contains(err.Error(), "this card carries 2 more commands that were not shown here") {
+		t.Fatalf("an approval that showed none of the follow-ons = %v", err)
+	}
+	if _, err := y.st.GetUser(y.ctx, "hal"); err == nil {
+		t.Fatal("a refused approval ran the lead")
+	}
+	shown := -1
+	for _, q := range waits.Structured["questions"].([]map[string]any) {
+		if q["question"] == lead {
+			shown, _ = q["shown"].(int)
+		}
+	}
+	if _, err := s.Answer(y.ctx, mcp.AnswerInput{Work: bead, Question: lead, Approve: true, Shown: shown}, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"hal", "ivy", "jan"} {
+		if _, err := y.st.GetUser(y.ctx, name); err != nil {
+			t.Fatalf("the approval did not add %s: %v", name, err)
+		}
+	}
 }
 
 // An own-subscription run ask is its person's to approve on this

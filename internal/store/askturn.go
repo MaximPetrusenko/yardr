@@ -223,12 +223,12 @@ func (w *wtx) guard(ctx context.Context, e answerExpect, row *beadRow, notes []N
 // has taken another answer since. On a mapping card held is the Held its
 // caller read, and a card that holds another count is refused so too,
 // before anything it holds is delivered; on any other ask held is ignored.
-func (s *Store) AnswerAskExpected(ctx context.Context, id string, ask uint64, turn, option int, words, actor string, weighed bool, held int, picks []int) error {
+func (s *Store) AnswerAskExpected(ctx context.Context, id string, ask uint64, turn, option int, words, actor string, weighed bool, held int, picks []int, shown int) error {
 	expect, err := expectTurnHeld(turn, held)
 	if err != nil {
 		return err
 	}
-	return s.answerPicked(ctx, id, ask, option, picks, words, actor, expect, weighed)
+	return s.answerPicked(ctx, id, ask, option, picks, words, actor, expect, weighed, shown)
 }
 
 // DeferAskExpected is DeferAsk drawn from the ask at turn, refused as
@@ -250,4 +250,35 @@ func (s *Store) DeclineAskExpected(ctx context.Context, id string, ask uint64, t
 		return err
 	}
 	return s.addAnswer(ctx, id, Answer{Ask: ask, Words: words, Decline: true}, actor, expect, false)
+}
+
+// AnswerAsk records the person's answer on the bead: the picked option's
+// number with any words, or words alone on an ask with no options. It is
+// what yardr bead answer does with an option or --words: words alone on
+// an ask with options are refused, and go as a plain note instead. An ask
+// that takes several picks is answered with picks, instead of option.
+//
+// A pick on a mapping ask that writes a user's identity is a weighty
+// approval: weighed is the client's word that its person saw the weight
+// first, and the pick is refused without it (weighedRefusal). The yard
+// checks what the client says and no more. A pick of an ask whose card
+// carries follow-ons weighs the card, and shown is how many of their commands
+// the caller put in front of its person (shownFollows); every other answer
+// ignores both.
+func (s *Store) AnswerAsk(ctx context.Context, id string, ask uint64, option int, words, actor string, weighed bool, picks []int, shown int) error {
+	return s.answerPicked(ctx, id, ask, option, picks, words, actor, answerExpect{}, weighed, shown)
+}
+
+// DeferAsk puts the ask aside: it leaves the person's queue for 24 hours
+// or until the asker's next note on the bead, whichever is first. It is
+// what yardr bead answer does with --later.
+func (s *Store) DeferAsk(ctx context.Context, id string, ask uint64, actor string) error {
+	return s.AddAnswer(ctx, id, Answer{Ask: ask, Later: true}, actor)
+}
+
+// DeclineAsk ends the ask with no option picked: the person will not
+// decide it. It is what yardr bead answer does with --decline, and reads
+// wherever the ask is shown as "<user> declined to decide this: <words>".
+func (s *Store) DeclineAsk(ctx context.Context, id string, ask uint64, words, actor string) error {
+	return s.AddAnswer(ctx, id, Answer{Ask: ask, Words: words, Decline: true}, actor)
 }

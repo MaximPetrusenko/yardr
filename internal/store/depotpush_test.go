@@ -156,16 +156,16 @@ func TestDepotPushCardAndApprovalDefersToCarrier(t *testing.T) {
 		t.Fatal("the card repeats a helper path or cmd")
 	}
 	// Unweighted, the approval is refused and leaves the ask open.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil); err == nil || !strings.Contains(err.Error(), "weighty (outside)") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "weighty (outside)") {
 		t.Fatalf("unweighted approval = %v, want a weighty refusal", err)
 	}
 	// Nobody but the operator approves, a crew member included.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "yardmaster", true, nil); err == nil || !strings.Contains(err.Error(), "approving a command is") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "yardmaster", true, nil, 0); err == nil || !strings.Contains(err.Error(), "approving a command is") {
 		t.Fatalf("crew approval = %v, want the operator's refusal", err)
 	}
 	// Nor does anyone but the operator put the card aside or decline it.
 	y.refusesStrangers(t, seq)
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil)
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func TestDepotPushApprovalRefusesAStaleWeight(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "without its weight") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "without its weight") {
 		t.Fatalf("approving an unweighted-written card = %v, want a stale-weight refusal", err)
 	}
 }
@@ -375,7 +375,7 @@ func TestDepotPushApprovalRefusesWhenTheYardChanged(t *testing.T) {
 	if _, err := y.SetGroup(y.ctx, "web-assembly", GroupEdit{Set: map[string]any{"log": "/tmp/other.log"}}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving after the group changed = %v, want a stale refusal", err)
 	}
 	y2 := depotPushYard(t)
@@ -383,7 +383,7 @@ func TestDepotPushApprovalRefusesWhenTheYardChanged(t *testing.T) {
 	if err := y2.write(func(w *wtx) error { return w.Bucket(bSettings).Delete([]byte(EdgeSetting)) }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y2.ApproveAsk(y2.ctx, y2.bead, seq2, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "connected to no edge") {
+	if _, err := y2.ApproveAsk(y2.ctx, y2.bead, seq2, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "connected to no edge") {
 		t.Fatalf("approving with no edge = %v", err)
 	}
 	y3 := depotPushYard(t)
@@ -392,7 +392,7 @@ func TestDepotPushApprovalRefusesWhenTheYardChanged(t *testing.T) {
 	if _, err := y3.PutSource(y3.ctx, "github.yaml", changed, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y3.ApproveAsk(y3.ctx, y3.bead, seq3, "mckean", true, nil); err == nil || !strings.Contains(err.Error(), "push source") || !strings.Contains(err.Error(), "Nothing ran") {
+	if _, err := y3.ApproveAsk(y3.ctx, y3.bead, seq3, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "push source") || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving after the source changed = %v, want a stale refusal", err)
 	}
 }
@@ -532,17 +532,17 @@ func TestExpectAskTurnGuardsDepotPushApproval(t *testing.T) {
 	if err := y.DeferAskExpected(y.ctx, y.bead, seq, 0, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq, "yardmaster", true, nil); err == nil ||
+	if _, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq, "yardmaster", true, nil, 0); err == nil ||
 		errors.Is(err, ErrConflict) || strings.Contains(err.Error(), "at turn") {
 		t.Fatalf("unauthorized stale depot-push approval = %v, want policy refusal without turn", err)
 	}
-	if _, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq, "mckean", true, nil); !errors.Is(err, ErrConflict) {
+	if _, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq, "mckean", true, nil, 0); !errors.Is(err, ErrConflict) {
 		t.Fatalf("stale depot-push approval after defer = %v, want ErrConflict", err)
 	}
 	if carry, err := y.CarryOf(y.ctx, y.bead, seq); err != nil || carry != nil {
 		t.Fatalf("carry record after conflict = %+v, %v; want none", carry, err)
 	}
-	if done, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 1), y.bead, seq, "mckean", true, nil); err != nil || done.Result != CarryPending {
+	if done, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 1), y.bead, seq, "mckean", true, nil, 0); err != nil || done.Result != CarryPending {
 		t.Fatalf("depot-push approval at current turn 1 = %+v, %v", done, err)
 	}
 }

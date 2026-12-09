@@ -355,6 +355,122 @@ func TestWebApprovesARoutineRunCard(t *testing.T) {
 	if w := y.witness(); w != "" {
 		t.Fatalf("the routine approval is witnessed %q, want none", w)
 	}
+
+	// A card with follow-ons shows each whole and numbered under its own
+	// command, and its form says how many it showed: the approval runs the
+	// three in order. A post that names fewer is refused and runs nothing.
+	lead := y.askRun(b.ID, "jo", "settings", "set", "max_sessions", "30")
+	var follows []uint64
+	for _, argv := range [][]string{{"settings", "set", "backup_keep", "9"}, {"settings", "set", "timer_limit", "7"}} {
+		f, err := y.st.AddAsk(ctx, b.ID, store.Ask{Question: "Then this?", To: "jo", Context: []string{"after the limit"},
+			Run: &store.AskRun{Argv: argv, Follows: &store.AskFollows{Lead: lead}}}, "yardmaster")
+		must(t, err)
+		follows = append(follows, f)
+	}
+	page = jwtGet(t, y.ts, "/beads/"+b.ID, web.DefaultJWTHeader, tok)
+	for _, want := range []string{
+		`<pre class="wv-text wv-file">yardr settings set max_sessions 30</pre>`,
+		`<p class="wv-ask__text">then, on approval:</p>`,
+		`<p class="wv-ask__text">1.</p>`,
+		`<pre class="wv-text wv-file">yardr settings set backup_keep 9</pre>`,
+		`<p class="wv-ask__text">2.</p>`,
+		`<pre class="wv-text wv-file">yardr settings set timer_limit 7</pre>`,
+		`<input type="hidden" name="shown" value="2">`,
+	} {
+		if !strings.Contains(page.body, want) {
+			t.Errorf("the card with follow-ons lacks %q:\n%s", want, page.body)
+		}
+	}
+	if n := strings.Count(page.body, `value="approve"`); n != 1 {
+		t.Fatalf("the page offers %d approvals, want the lead's alone", n)
+	}
+	r = y.post("/beads/"+b.ID, tok, y.approveForm(b.ID, lead))
+	if !strings.Contains(r.body, "this card carries 2 more commands that were not shown here") {
+		t.Fatalf("an approval that showed none: %d: %s", r.status, r.body)
+	}
+	if got := y.askedState(b.ID, lead, "jo"); got != "open" {
+		t.Fatalf("a refused approval left the lead %s", got)
+	}
+	form := y.approveForm(b.ID, lead)
+	form.Set("shown", "2")
+	if r = y.post("/beads/"+b.ID, tok, form); r.status != http.StatusSeeOther {
+		t.Fatalf("POST the approval with its follow-ons: %d: %s", r.status, r.body)
+	}
+	for _, seq := range append([]uint64{lead}, follows...) {
+		if got := y.askedState(b.ID, seq, "jo"); got != "answered" {
+			t.Errorf("ask %d is %s after the approval, want it answered", seq, got)
+		}
+	}
+	if got, err := y.st.Settings(ctx); err != nil || got["max_sessions"] != "30" || got["backup_keep"] != "9" || got["timer_limit"] != "7" {
+		t.Fatalf("the settings after the approval = %v, %v", got, err)
+	}
+	// A weighty follow-on weighs the whole card: its approval takes the
+	// fresh sign-in, as a weighty card's own does.
+	lead = y.askRun(b.ID, "jo", "settings", "set", "max_sessions", "40")
+	_, err := y.st.AddAsk(ctx, b.ID, store.Ask{Question: "Then this?", To: "jo", Context: []string{"after the limit"},
+		Run: &store.AskRun{Argv: []string{"settings", "set", store.DelegationSetting, "true"}, Follows: &store.AskFollows{Lead: lead}}}, "yardmaster")
+	must(t, err)
+	form = y.approveForm(b.ID, lead)
+	form.Set("shown", "1")
+	r = y.post("/beads/"+b.ID, tok, form)
+	if loc, err := url.Parse(r.header.Get("Location")); err != nil || loc.Path != "/edge/reauth" {
+		t.Fatalf("approving a card with a weighty follow-on goes to %q (%d), want the gateway re-authentication", r.header.Get("Location"), r.status)
+	}
+	t.Run("weighty follow-on on a several-pick card", func(t *testing.T) {
+		pickYard := newApproveYard(t, true)
+		ctx := context.Background()
+		b := pickYard.bead("pick a weighted follow-on")
+		lead, err := pickYard.st.AddAsk(ctx, b.ID, store.Ask{Question: "Which changes?", To: "jo",
+			Context: []string{"The chosen changes will be made."}, Several: true,
+			Options: []store.AskOption{
+				{Label: "Add Hal", Consequence: "Hal joins"},
+				{Label: "Keep waiting", Consequence: "wait for now"},
+				{Label: "Ask later", Consequence: "decide later"},
+			}}, "yardmaster")
+		must(t, err)
+		follow, err := pickYard.st.AddAsk(ctx, b.ID, store.Ask{Question: "Then add Hal?", To: "jo", Context: []string{"He joins the yard."},
+			Run: &store.AskRun{Argv: []string{"user add hal"}, Follows: &store.AskFollows{Lead: lead, Option: 1}}}, "yardmaster")
+		must(t, err)
+		tok := pickYard.token("jo@example.net")
+		page := jwtGet(t, pickYard.ts, "/beads/"+b.ID, web.DefaultJWTHeader, tok)
+		for _, want := range []string{`WEIGHTY · trust:`, `then, on approval:`, `yardr user add hal`, `<input type="hidden" name="shown" value="1">`} {
+			if !strings.Contains(page.body, want) {
+				t.Fatalf("the weighted several-pick card lacks %q:\n%s", want, page.body)
+			}
+		}
+		post := url.Values{
+			"rev":    {pickYard.revision(b.ID)},
+			"ask":    {strconv.FormatUint(lead, 10)},
+			"option": {"1", "2"},
+			"shown":  {"1"},
+		}
+		r := pickYard.post("/beads/"+b.ID, tok, post)
+		loc, err := url.Parse(r.header.Get("Location"))
+		if err != nil || loc.Path != "/edge/reauth" {
+			t.Fatalf("the weighted multi-pick goes to %q (%d), want fresh sign-in: %v", r.header.Get("Location"), r.status, err)
+		}
+		back := loc.Query().Get("return_to")
+		if want := "/beads/" + b.ID + "/fresh/" + strconv.FormatUint(lead, 10) + "/"; !strings.HasPrefix(back, want) || back == want {
+			t.Fatalf("the return state is %q, want a one-use state for ask %d", back, lead)
+		}
+		if _, err := pickYard.st.GetUser(ctx, "hal"); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("the challenge ran the follow-on before sign-in: %v", err)
+		}
+		fresh := pickYard.token("jo@example.net", authAt(time.Now().Add(5*time.Second)))
+		r = pickYard.getNoFollow(back, fresh)
+		if r.status != http.StatusSeeOther || r.header.Get("Location") != "/beads/"+b.ID {
+			t.Fatalf("the fresh return: %d %q: %s", r.status, r.header.Get("Location"), r.body)
+		}
+		if got := pickYard.askedState(b.ID, lead, "jo"); got != "answered" {
+			t.Fatalf("the lead is %s after the fresh pick, want answered", got)
+		}
+		if got := pickYard.askedState(b.ID, follow, "jo"); got != "answered" {
+			t.Fatalf("the follow-on is %s after the fresh pick, want answered", got)
+		}
+		if _, err := pickYard.st.GetUser(ctx, "hal"); err != nil {
+			t.Fatalf("the fresh pick did not run its follow-on: %v", err)
+		}
+	})
 }
 
 // A strong card's approval starts the gateway re-authentication: the view

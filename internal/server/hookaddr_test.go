@@ -480,7 +480,7 @@ func TestUserDevicePairedOnTheListener(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	approved, err := cl.ApproveAsk(ctx, b.ID, seq, "jo", true, nil)
+	approved, err := cl.ApproveAsk(ctx, b.ID, seq, "jo", true, nil, 0)
 	if err != nil || approved == nil || approved.Pairing == nil {
 		t.Fatalf("the operator's approval = %+v, %v", approved, err)
 	}

@@ -392,6 +392,29 @@ func TestChannelTellsMailAQuestionAndFinishedWork(t *testing.T) {
 		"Note for the assistant: "+askRule,
 		map[string]string{"kind": "question", "work": gate, "question": q})
 
+	// A follow-on is told as its lead's card, which shows it: the push of
+	// the second carries the three commands, each whole and numbered.
+	hal := y.ask(t, gate, store.Ask{To: "ada", Question: "Add hal?", Context: []string{"Hal joins."}, Run: &store.AskRun{Argv: []string{"user", "add", "hal"}}})
+	for _, name := range []string{"ivy", "jan"} {
+		y.ask(t, gate, store.Ask{To: "ada", Question: "And " + name + "?", Context: []string{"They join too."},
+			Run: &store.AskRun{Argv: []string{"user", "add", name}, Follows: &store.AskFollows{Lead: hal}}})
+	}
+	var last pushed
+	for range 3 {
+		if err := json.Unmarshal([]byte(c.next()), &last); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, want := range []string{"Question " + strconv.FormatUint(hal, 10) + ",", "This one asks you to approve a command: yardr user add hal\n",
+		"Then, on approval:\n  1. yardr user add ivy\n", "  2. yardr user add jan\n"} {
+		if !strings.Contains(last.Params.Content, want) {
+			t.Errorf("the push of the second follow-on lacks %q:\n%s", want, last.Params.Content)
+		}
+	}
+	if got := last.Params.Meta["question"]; got != strconv.FormatUint(hal, 10) {
+		t.Errorf("the push of the second follow-on names question %s, want its lead %d", got, hal)
+	}
+
 	if _, err := y.st.CloseBead(y.ctx, shed, "done", store.Expect{}, "yardmaster"); err != nil {
 		t.Fatal(err)
 	}
@@ -450,7 +473,7 @@ func TestChannelIsSilentOtherwise(t *testing.T) {
 	if err := y.st.AddNote(y.ctx, fresh, "Started.", "yardmaster"); err != nil {
 		t.Fatal(err)
 	}
-	if err := y.st.AnswerAsk(y.ctx, waiting, asked, 1, "", "ada", false, nil); err != nil {
+	if err := y.st.AnswerAsk(y.ctx, waiting, asked, 1, "", "ada", false, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	// A question to someone else, one the person wrote to themselves, mail to

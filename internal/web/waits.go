@@ -169,6 +169,9 @@ type Reason struct {
 	// that asks for them is not approved without them. HTML-only, as the
 	// options are.
 	RunAsk []string `json:"-"`
+	// Follows are the card's follow-ons, as the queue's row carries them.
+	// HTML-only, as the options are.
+	Follows []store.FollowAsked `json:"-"`
 	// Weight is the card's weight, each class with the yard's line, as
 	// the yard weighed it when it wrote the card, absent on a routine
 	// card; Identity is what a mapping ask maps, absent on any other
@@ -622,6 +625,9 @@ func (s *Server) openAsks(ctx context.Context, y *yard) (map[string][]Reason, ma
 			// The default is the queue row's, which says it only while the yard
 			// will take it: an ask whose default was dropped is a plain wait.
 			reason.Default, reason.By = o.Default, o.DefaultAt
+			// The card's weight and its follow-ons are the queue row's, which
+			// weighs the card with them.
+			reason.Weight, reason.Follows = o.Weight, o.Follows
 			// The code is read as the viewer, never as the operator the
 			// list falls back to for a view that acts as nobody.
 			if reason.ShowsCode {

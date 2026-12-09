@@ -121,7 +121,7 @@ func approveGithubAsk(t *testing.T, st *store.Store, bead string, ask store.Ask)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil); err != nil {
+	if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	return seq

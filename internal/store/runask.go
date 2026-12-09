@@ -83,7 +83,8 @@ type AskRun struct {
 	// Argv is the command as the yard parsed it, without the leading yardr
 	// and in an order of the yard's own, so that two ways of typing one
 	// command are stored as one.
-	Argv []string `json:"argv"`
+	Argv    []string    `json:"argv"`
+	Follows *AskFollows `json:"follows,omitempty"` // the card it follows, if any (runask_follows.go)
 	// General is the command of a general card as verbatim words, where
 	// no specific card fits (runask_general.go): stored whole as Argv
 	// too, so every argv renderer keeps working. Nil on every other
@@ -680,7 +681,7 @@ func (w *wtx) askedRun(ctx context.Context, run AskRun, to, actor string) (*AskR
 	return &card, nil
 }
 
-// ApproveAsk approves the run ask ask on the bead id as actor, and the yard
+// approveAlone approves the run ask ask on the bead id as actor, and the yard
 // runs the command the ask holds: in one write it checks the ask and who
 // approves, holds the approval to the yard the card was written from, makes
 // the change through the command's own store function as the operator, and
@@ -719,7 +720,7 @@ func (w *wtx) askedRun(ctx context.Context, run AskRun, to, actor string) (*AskR
 //
 // values are what the approval gives in the clear for the names the card
 // asks for (AskRun.Ask); a card that asks for none takes none.
-func (s *Store) ApproveAsk(ctx context.Context, id string, ask uint64, actor string, weighed bool, values map[string]string) (*AskApproved, error) {
+func (s *Store) approveAlone(ctx context.Context, id string, ask uint64, actor string, weighed bool, values map[string]string) (*AskApproved, error) {
 	// A bead's handle never holds an "@" (validID).
 	if strings.Contains(id, "@") {
 		return nil, fmt.Errorf("ask %d on %s is a command of another yard's operator: it is approved in the yard that asked, never over a link", ask, id)
