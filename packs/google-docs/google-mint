@@ -161,6 +161,10 @@ else
     if [ -n "$(first "$default_status" token_error)" ]; then
       fail "sign-in needed for $account: $(why "${GOOGLE_WORKSPACE_CLI_CONFIG_DIR:-$HOME/.config/gws}" "$default_status")"
     fi
+    storage=$(first "$status_out" storage)
+    if [ -n "$storage" ] && [ "$storage" != "none" ] && [ -z "$(first "$status_out" token_error)" ]; then
+      fail "gws could not check the login in $acct_dir: it holds one, but gws auth status named no account and no error (a network or proxy failure may cause this); try again, or run GOOGLE_WORKSPACE_CLI_CONFIG_DIR=$(shell_quote "$acct_dir") gws auth status"
+    fi
     fail "sign-in needed for $account: $(why "$acct_dir" "$status_out")"
   fi
   [ "$user" = "$account" ] || fail "the gws login in $acct_dir is for $user, not GOOGLE_ACCOUNT=$account ($login_cmd makes it)"

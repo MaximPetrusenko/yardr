@@ -10,8 +10,11 @@ answers its asks and sends the bead on, the Previews page approves,
 refuses, stops and restarts, the Telemetry page turns the telemetry
 switch on or off where that user is the operator, and the People page
 files a teammate's invite where the yard is hosted
-([Acting as a user](#acting-as-a-user)), and nothing else takes a
-write.
+([Acting as a user](#acting-as-a-user)), the Pairing page files the
+viewer's own pairing card and approves it in JWT mode
+([Behind an auth gateway](#behind-an-auth-gateway)), and Config's
+delegation switch, for the operator alone, lowers or raises the
+yardmaster's step, and nothing else takes a write.
 
 ```sh
 yardr web serve                          # http://127.0.0.1:8791/
@@ -484,7 +487,12 @@ control, and a write of theirs is refused with the page redrawn. The
 People page files a teammate's invite as the operator, through the
 socket's `InviteTeammate` ([api.md](api.md#inviteteammate)), on a view that
 holds the gate for a weighty card alone, which is a hosted yard's; the card
-is approved on its bead's page ([One bead](#one-bead)). Every
+is approved on its bead's page ([One bead](#one-bead)). The Pairing page
+files the viewer's own pairing card through `DevicePairAskOwn` and
+approves it through `ActCard`, in JWT mode
+([Behind an auth gateway](#behind-an-auth-gateway)). Config's delegation
+switch lowers or raises the yardmaster's step as the operator alone,
+through `SetSetting`'s `delegation` setting. Every
 other route stays GET, and with none of
 them every route is GET as before: the talk page then says the view does
 not act, and a test holds the view to it.

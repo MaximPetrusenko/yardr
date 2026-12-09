@@ -66,6 +66,8 @@ lapsed() { printf '{\n  "auth_method": "oauth2",\n  "has_refresh_token": true,\n
 if [ "$1" = "auth" ] && [ "$2" = "status" ]; then
   if [ "${GWS_STATUS_EXIT:-0}" != "0" ]; then echo "Error: fake status failed" >&2; exit 1; fi
   if [ -n "$dir" ]; then
+    if [ "${GWS_DIR_STATUS_BODY:-}" = "storage-plaintext" ]; then echo '{"storage":"plaintext","has_refresh_token":true}'; exit 0; fi
+    if [ "${GWS_DIR_STATUS_BODY:-}" = "storage-none" ]; then echo '{"storage":"none","auth_method":"none"}'; exit 0; fi
     if [ -f "$dir/fake-lapsed" ]; then lapsed "$(cat "$dir/fake-lapsed")"; exit 0; fi
     if [ -f "$dir/fake-login" ]; then echo "{\"user\":\"$(cat "$dir/fake-login")\"}"; exit "${GWS_DIR_STATUS_EXIT:-0}"; fi
     echo "Error: fake has no login in $dir" >&2; exit 1
@@ -641,6 +643,9 @@ func TestGoogleMintRefusals(t *testing.T) {
 		"own status fails": func(t *testing.T, home string) {
 			writeLogin(t, home, adaAccount, adaAccount, adaRefresh)
 		},
+		"own login unchecked": func(t *testing.T, home string) {
+			writeLogin(t, home, adaAccount, adaAccount, adaRefresh)
+		},
 		"own lapsed": func(t *testing.T, home string) {
 			lapseLogin(t, writeLogin(t, home, adaAccount, adaAccount, adaRefresh), "Token has been revoked.")
 		},
@@ -677,7 +682,9 @@ func TestGoogleMintRefusals(t *testing.T) {
 		"token weird":          {stdinFor("op@example.com", ""), nil, "weird-token", "the token Google answered is no token"},
 
 		// A login whose status fails is no login, whatever it printed first.
-		"own status fails": {stdinFor(adaAccount, ""), []string{"GWS_DIR_STATUS_EXIT=1"}, "good", "sign-in needed for " + adaAccount + ": no gws login for " + adaAccount + " in <home>/.config/gws-accounts/" + adaAccount},
+		"own status fails":    {stdinFor(adaAccount, ""), []string{"GWS_DIR_STATUS_EXIT=1"}, "good", "sign-in needed for " + adaAccount + ": no gws login for " + adaAccount + " in <home>/.config/gws-accounts/" + adaAccount},
+		"own login unchecked": {stdinFor(adaAccount, ""), []string{"GWS_DIR_STATUS_BODY=storage-plaintext"}, "good", "gws could not check the login in <home>/.config/gws-accounts/" + adaAccount},
+		"own storage none":    {stdinFor(adaAccount, ""), []string{"GWS_DIR_STATUS_BODY=storage-none"}, "good", "sign-in needed for " + adaAccount + ": no gws login for " + adaAccount},
 
 		// A login that has lapsed. gws's status names no one and holds a
 		// token_error. Where neither login mints, the default login's lapse

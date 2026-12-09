@@ -1416,7 +1416,7 @@ group is granted.`,
 					for _, call := range calls {
 						s, err = st.GrantSource(c.Context(), args[0], call, g, grantAs, a.who())
 						if err != nil {
-							return fmt.Errorf("preset %s of connector %s: %w", grantPreset, packName, err)
+							return presetGrantRefusal(c.Context(), st, args[0], call, grantPreset, packName, err)
 						}
 					}
 					saved = append(saved, s)

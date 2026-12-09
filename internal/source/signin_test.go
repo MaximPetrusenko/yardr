@@ -19,12 +19,11 @@ calls:
   ping: { kind: read, request: { method: GET, path: /ping } }
 `
 
-// A setup card offers the choice of sign-in only where the yard is connected
-// to an edge and every source of the connector can be minted for there: the
-// first choice, which is the default, is yardr's own, and the sentence names the
-// connector and the edge's page for it, never a connect link under it. Any
-// source that names no scope, no single non-secret account input or no
-// credential at all takes the choice away, and the card is as it was.
+// A setup card offers sign-in choices only where the yard is connected to an
+// edge and every source of the connector can be minted for there. Yardr's own
+// sign-in is first and is the default. Any source that names no scope, no
+// single non-secret account input or no credential at all takes the choice
+// away, and the card is as it was.
 func TestSignInOffer(t *testing.T) {
 	parse := func(text string) *Declaration {
 		t.Helper()
@@ -39,13 +38,9 @@ func TestSignInOffer(t *testing.T) {
 	secretAccount := parse(strings.Replace(hostedDecl, "      secret: false\n", "", 1))
 	noCredential := parse("name: plain\nbase: https://api.example.com\ncalls:\n  ping: { kind: read, request: { method: GET, path: /ping } }\n")
 
-	choices, says := SignInOffer("calendar", "https://edge.example.net", []*Declaration{hosted, hosted})
+	choices := SignInOffer("https://edge.example.net", []*Declaration{hosted, hosted})
 	if strings.Join(choices, ",") != "yardr,gws" {
 		t.Errorf("choices = %q, want yardr first and gws second", choices)
-	}
-	if len(says) != 1 || !strings.Contains(says[0], "Connect calendar at https://edge.example.net/connectors/google,") ||
-		strings.Contains(says[0], "/connect?") || strings.Contains(says[0], "/connectors/google/") {
-		t.Errorf("says = %q, want the one sentence naming the connector and the edge's page for it", says)
 	}
 	for name, tc := range map[string]struct {
 		edge  string
@@ -58,9 +53,15 @@ func TestSignInOffer(t *testing.T) {
 		"a source with no credential": {"https://edge.example.net", []*Declaration{hosted, noCredential}},
 		"an unread source":            {"https://edge.example.net", []*Declaration{hosted, nil}},
 	} {
-		if choices, says := SignInOffer("calendar", tc.edge, tc.decls); choices != nil || says != nil {
-			t.Errorf("%s: SignInOffer = %q, %q, want none", name, choices, says)
+		if choices := SignInOffer(tc.edge, tc.decls); choices != nil {
+			t.Errorf("%s: SignInOffer = %q, want none", name, choices)
 		}
+	}
+}
+
+func TestHostedConnectURL(t *testing.T) {
+	if got, want := HostedConnectURL("https://edge.example.net"), "https://edge.example.net/connectors/google"; got != want {
+		t.Errorf("HostedConnectURL = %q, want %q", got, want)
 	}
 }
 

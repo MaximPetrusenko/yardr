@@ -129,7 +129,8 @@ func TestSourceGrantPresetRefusals(t *testing.T) {
 	}
 	jo, _ = presetYard(t, strings.Replace(presetMail, "  draft: { kind: update, request: { method: POST, path: /gmail/v1/users/me/drafts } }\n", "", 1))
 	if _, err := run(t, jo.sourceCmd(), "grant", "google-mail", "--preset", "drafts", "--crew", "yardmaster"); err == nil ||
-		!strings.Contains(err.Error(), `preset drafts of connector google-mail: source google-mail has no call "draft"`) {
+		!strings.Contains(err.Error(), "preset drafts of connector google-mail grants draft, which the yard's declaration of source google-mail lacks: it is older than the connector's.") ||
+		!strings.Contains(err.Error(), "yardr connector apply google-mail") {
 		t.Fatalf("a preset call the declaration has not = %v", err)
 	}
 }

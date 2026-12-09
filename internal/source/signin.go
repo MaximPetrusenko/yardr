@@ -20,10 +20,9 @@ const (
 	SignInGWS = "gws"
 )
 
-// HostedConnectURL is the page at the edge addr where a person connects the
-// account the hosted mint mints for. A card links this page and never a
-// connect link under it, so the disclosure the page opens with is read before
-// the provider's own consent screen.
+// HostedConnectURL is the edge's page for connecting the account the hosted
+// mint mints for. The disclosure page shows what the hosted mint will ask for
+// before the person approves it with the provider.
 func HostedConnectURL(addr string) string { return addr + "/connectors/google" }
 
 // HostedMintCommand is the mint_command line that makes the hosted mint of a
@@ -32,28 +31,24 @@ func HostedMintCommand(addr, source string) string {
 	return "yardr edge mint-google " + addr + " " + source
 }
 
-// SignInOffer is the sign-in the setup card of pack offers when the yard is
+// SignInOffer is the sign-in choices the setup card offers when the yard is
 // connected to the edge at edge ("" where it is not) and every one of decls
 // declares a hosted account input and the scopes the hosted mint must see
-// granted: the choices, the default first, and the card's one sentence that
-// says what each does, which names the connector to connect and the edge's
-// page for it. A card where any source cannot be minted through the edge
-// offers none and says nothing, and is as it was. The sentence is a slice so
-// a card appends it whether or not there is one.
-func SignInOffer(pack, edge string, decls []*Declaration) (choices, says []string) {
+// granted. A card where any source cannot be minted through the edge offers
+// none, and is as it was.
+func SignInOffer(edge string, decls []*Declaration) []string {
 	if edge == "" || len(decls) == 0 {
-		return nil, nil
+		return nil
 	}
 	for _, d := range decls {
 		if d == nil || d.Credential == nil || len(d.Credential.MintScopes) == 0 {
-			return nil, nil
+			return nil
 		}
 		if _, ok := d.Credential.HostedAccountInput(); !ok {
-			return nil, nil
+			return nil
 		}
 	}
-	return []string{SignInYardr, SignInGWS}, []string{fmt.Sprintf("the sign-in is %s or %s (--sign-in <choice>; %s when none is given). %s: Connect %s at %s, read what that page says, then approve; the yard asks the edge for each token with the account, and no gws login is needed. %s: each token is minted from a gws login on this machine, as the connector's own mint does.",
-		SignInYardr, SignInGWS, SignInYardr, SignInYardr, pack, HostedConnectURL(edge), SignInGWS)}
+	return []string{SignInYardr, SignInGWS}
 }
 
 // PickSignIn is the sign-in an approval that names pick takes from the
