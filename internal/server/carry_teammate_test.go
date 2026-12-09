@@ -98,7 +98,9 @@ func inviteAsk(command string) store.Ask {
 
 // Approving an invite and carrying it out makes the user and the
 // mapping before the edge hears the report, and the card reads as
-// carried out only once the report lands.
+// carried out only once the report lands, with its result saying whether
+// the edge mailed, in the words of the invite design (3.3) for each thing
+// the edge says of it.
 func TestCarryInviteReportsAfterUserAndMapping(t *testing.T) {
 	ctx := context.Background()
 	st, _, bead, edge, wrapped, c, _ := teammateCarrierYard(t)
@@ -127,11 +129,48 @@ func TestCarryInviteReportsAfterUserAndMapping(t *testing.T) {
 	if calls := wrapped.calls(); len(calls) != 1 || calls[0] != "/member/add user=true mapping=true" {
 		t.Fatalf("at the report the yard stood as %v, want the user and the mapping already standing", calls)
 	}
-	if rec := carryState(t, st, bead, seq); rec.State != store.CarryDone {
+	// The stand-in says nothing of mail here, as an edge from before the
+	// field does: the result still says the edge took the report, and
+	// says it did not say.
+	const took = "user eve added as a member, eve@example.net is mapped to them, and the edge took the member add\n"
+	if rec := carryState(t, st, bead, seq); rec.State != store.CarryDone || rec.Result != took+"the edge did not say whether it sent mail." {
 		t.Fatalf("the record = %+v", rec)
 	}
-	if lines := resolvedLines(t, st, bead, seq); !strings.Contains(lines, "approved, ran: yardr user invite eve") {
+	if lines := resolvedLines(t, st, bead, seq); !strings.Contains(lines, "approved, ran: yardr user invite eve") || !strings.Contains(lines, "the edge did not say whether it sent mail.") {
 		t.Fatalf("the carried-out card reads:\n%s", lines)
+	}
+
+	// Each thing the edge says of mail reads in the result in the design's
+	// words. The edge gives its time in a zone no yard sits in, and the
+	// words read it in the yard's, as HH:MM.
+	mailed := time.Date(2026, 12, 9, 10, 12, 0, 0, time.FixedZone("edge", 13*3600+37*60))
+	hhmm := mailed.Local().Format("15:04")
+	for _, tc := range []struct {
+		name, mail string
+		mailed     time.Time
+		want       string
+	}{
+		{"sent", "sent", mailed, "the edge mailed eve@example.net a link to set a password, at " + hhmm + "."},
+		{"sent with no time", "sent", time.Time{}, "the edge mailed eve@example.net a link to set a password."},
+		{"account", "account", time.Time{}, "the edge sent no mail: eve@example.net has an account there already. They sign in with it and find the invite waiting on the edge's page; tell them."},
+		{"recent", "recent", mailed, "the edge had mailed eve@example.net at " + hhmm + ", so it sent no second; that link is still good. If they cannot find it, they can ask for another on the edge's sign-in page."},
+		{"recent with no time", "recent", time.Time{}, "the edge had mailed eve@example.net, so it sent no second; that link is still good. If they cannot find it, they can ask for another on the edge's sign-in page."},
+		{"active", "active", time.Time{}, "the edge sent no mail: eve@example.net already accepted this invite and nothing waits for them to accept. They can pair a device."},
+		{"none", "none", time.Time{}, "the edge sent no mail and does not say why; ask the service operator."},
+		{"a word it has no sentence for", "queued", mailed, "the edge did not say whether it sent mail."},
+	} {
+		stm, _, beadm, edgem, _, cm, _ := teammateCarrierYard(t)
+		edgem.Behave(func(b *standin.EdgeBehaviour) { b.MemberMail, b.MemberMailed = tc.mail, tc.mailed })
+		seqm := askApprove(t, stm, beadm, inviteAsk("user invite eve --email eve@example.net"))
+		if did, err := cm.carryNext(ctx); err != nil || !did {
+			t.Fatalf("carryNext (%s) = %v, %v", tc.name, did, err)
+		}
+		if rec := carryState(t, stm, beadm, seqm); rec.State != store.CarryDone || rec.Result != took+tc.want {
+			t.Errorf("the edge saying %s: the record = %+v, want the result %q", tc.name, rec, took+tc.want)
+		}
+		if lines := resolvedLines(t, stm, beadm, seqm); !strings.Contains(lines, tc.want) {
+			t.Errorf("the edge saying %s: the card reads:\n%s\nwant %q", tc.name, lines, tc.want)
+		}
 	}
 
 	// An operator invite makes an operator, never marked.
@@ -214,7 +253,7 @@ func TestCarryUninviteReportsBeforeUserGoes(t *testing.T) {
 	settings, _ := st.Settings(ctx)
 	edgeRow, _, _ := store.EdgeOf(settings)
 	client := &edgelink.Client{URL: srv.URL, HTTP: srv.Client()}
-	if err := client.MemberAdd(ctx, edgeRow.Key, yard, edgelink.MemberAdd{YardHandle: "mckean", YardName: "edgeyard", Email: "eve@example.net", YardUser: "eve", InvitedBy: "mckean", YardKey: store.Public(yard)}); err != nil {
+	if _, err := client.MemberAdd(ctx, edgeRow.Key, yard, edgelink.MemberAdd{YardHandle: "mckean", YardName: "edgeyard", Email: "eve@example.net", YardUser: "eve", InvitedBy: "mckean", YardKey: store.Public(yard)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.AddDevice(ctx, "eve", "phone", "mckean"); err != nil {

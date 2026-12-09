@@ -44,8 +44,11 @@
 //	                      against before it prints the token.
 //	POST /member/add    {"yard_handle", "yard_name", "email",
 //	                      "yard_user", "invited_by", "yard_key"}: the
-//	                      yard reports an approved invite; 200 lands it,
-//	                      a signed 403/409/422 refuses it for good, and
+//	                      yard reports an approved invite; 200 lands it
+//	                      and may say whether the edge mailed, as {"mail":
+//	                      "sent", "account", "recent", "active" or "none",
+//	                      "mailed": <RFC 3339>} (MemberAdded), a signed
+//	                      403/409/422 refuses it for good, and
 //	                      a signed 503 (or no answer) leaves it owed.
 //	POST /member/remove {"yard_handle", "yard_name", "email",
 //	                      "yard_key"}: the yard reports an approved
@@ -516,12 +519,65 @@ type MemberRemove struct {
 	YardKey    string `json:"yard_key"`
 }
 
+// What the edge says of mail in its 200 to a member add: whether it asked
+// for one to go to the invited address, and why not where it did not. They
+// say nothing of whether the add landed, which every 200 does.
+const (
+	MailSent    = "sent"    // a mail with a link to set a password was asked for
+	MailAccount = "account" // the address holds a verified account, so none was needed
+	MailRecent  = "recent"  // a mail went less than an hour ago, so no second was sent
+	MailActive  = "active"  // the person accepted the invite already, so none was needed
+	MailNone    = "none"    // no mail, and the edge says nothing more of why
+)
+
+// MemberAdded is what the edge said of mail to a member add it took. Mail
+// is one of the Mail values, or empty where the edge said none of them: an
+// edge from before the field, or one that names a word this yard has no
+// sentence for. Mailed is when the mail the answer names went (MailSent,
+// and the earlier one for MailRecent), zero where the edge gave no time.
+type MemberAdded struct {
+	Mail   string
+	Mailed time.Time
+}
+
+// Words is the sentence an invite's result gives for whether the edge mailed
+// the address, one for each thing the edge says of it and one for an edge
+// that says none (design yardr-efar 3.3): the operator reads it to know
+// whether to tell the person themselves. It lives here because what each
+// value means is the edge's to say, and the carrier only carries it. A time
+// reads as HH:MM in the yard's zone, which is the server's own, and is left
+// out where the edge gave none.
+func (a MemberAdded) Words(email string) string {
+	at := func(lead string) string {
+		if a.Mailed.IsZero() {
+			return ""
+		}
+		return lead + "at " + a.Mailed.Local().Format("15:04")
+	}
+	switch a.Mail {
+	case MailSent:
+		return fmt.Sprintf("the edge mailed %s a link to set a password%s.", email, at(", "))
+	case MailAccount:
+		return fmt.Sprintf("the edge sent no mail: %s has an account there already. They sign in with it and find the invite waiting on the edge's page; tell them.", email)
+	case MailRecent:
+		return fmt.Sprintf("the edge had mailed %s%s, so it sent no second; that link is still good. If they cannot find it, they can ask for another on the edge's sign-in page.", email, at(" "))
+	case MailActive:
+		return fmt.Sprintf("the edge sent no mail: %s already accepted this invite and nothing waits for them to accept. They can pair a device.", email)
+	case MailNone:
+		return "the edge sent no mail and does not say why; ask the service operator."
+	}
+	return "the edge did not say whether it sent mail."
+}
+
 // memberAnswer is what the edge says to a member or a preview report,
 // and its refusals: the edge's own door writes "refused", the
 // provisioner's socket writes "error"; both are signed, so both are read.
+// A member add's 200 adds mail and mailed, the time as RFC 3339.
 type memberAnswer struct {
 	Refused string `json:"refused"`
 	Error   string `json:"error"`
+	Mail    string `json:"mail"`
+	Mailed  string `json:"mailed"`
 }
 
 func (a memberAnswer) reason() string {
@@ -531,26 +587,40 @@ func (a memberAnswer) reason() string {
 	return a.Error
 }
 
+// added is what a 200 says of mail. Only the five words above count: the
+// answer is shown to a person, so what it says is one of the yard's own
+// sentences and never the edge's text, and a word the yard has no sentence
+// for is no more said than none at all.
+func (a memberAnswer) added() MemberAdded {
+	switch a.Mail {
+	case MailSent, MailAccount, MailRecent, MailActive, MailNone:
+		at, _ := time.Parse(time.RFC3339, a.Mailed)
+		return MemberAdded{Mail: a.Mail, Mailed: at}
+	}
+	return MemberAdded{}
+}
+
 // MemberAdd reports an approved invite to the edge, signed with the
-// yard's key to the edge's, as MintGoogle is. A 200 says it landed; any
-// other signed answer is a *Refused the caller reads by status (503
+// yard's key to the edge's, as MintGoogle is. A 200 says it landed, and
+// what it says of mail, which is nothing from an edge that does not say;
+// any other signed answer is a *Refused the caller reads by status (503
 // leaves the report owed; 403, 409 and 422 refuse it for good), and an
 // answer no signature covers is ErrUnsigned.
-func (c *Client) MemberAdd(ctx context.Context, edgeKey string, yard ed25519.PrivateKey, m MemberAdd) error {
+func (c *Client) MemberAdd(ctx context.Context, edgeKey string, yard ed25519.PrivateKey, m MemberAdd) (MemberAdded, error) {
 	body, err := json.Marshal(m)
 	if err != nil {
-		return err
+		return MemberAdded{}, err
 	}
 	status, answer, err := c.call(ctx, edgeKey, yard, MemberAddPath, body)
 	if err != nil {
-		return err
-	}
-	if status == http.StatusOK {
-		return nil
+		return MemberAdded{}, err
 	}
 	var a memberAnswer
 	_ = json.Unmarshal(answer, &a)
-	return &Refused{Status: status, Reason: words(a.reason())}
+	if status == http.StatusOK {
+		return a.added(), nil
+	}
+	return MemberAdded{}, &Refused{Status: status, Reason: words(a.reason())}
 }
 
 // MemberRemove reports an approved removal to the edge, signed as

@@ -94,6 +94,13 @@ type EdgeBehaviour struct {
 	// of an address no add named, 404).
 	MemberRefuse, MemberAddRefuse, MemberRemoveRefuse int
 	MemberReason                                      string
+	// MemberMail, when not empty, is the mail a member add that lands is
+	// answered with, and MemberMailed the time of the mail it says went
+	// (left out when zero): any word a test gives, so that the yard's
+	// reading of a word it does not know can be tried. Empty is an edge
+	// that says nothing of mail, as the answer was before the field.
+	MemberMail   string
+	MemberMailed time.Time
 	// PreviewRefuse, when not zero, is the status every preview report is
 	// refused with, in PreviewReason's words; a report is then recorded
 	// and issued no id. PreviewBase is what the hosts it answers are under,
@@ -341,7 +348,7 @@ func (e *Edge) memberAdd(w http.ResponseWriter, r *http.Request) {
 	if refuse == 0 {
 		refuse = e.b.MemberRefuse
 	}
-	reason := e.b.MemberReason
+	reason, mail, mailed := e.b.MemberReason, e.b.MemberMail, e.b.MemberMailed
 	if refuse == 0 {
 		if e.members == nil {
 			e.members = map[string]bool{}
@@ -353,7 +360,14 @@ func (e *Edge) memberAdd(w http.ResponseWriter, r *http.Request) {
 		e.answer(w, r, refuse, map[string]string{"refused": reason})
 		return
 	}
-	e.answer(w, r, http.StatusOK, map[string]string{"status": "invited"})
+	answer := map[string]string{"status": "invited"}
+	if mail != "" {
+		answer["mail"] = mail
+		if !mailed.IsZero() {
+			answer["mailed"] = mailed.Format(time.RFC3339)
+		}
+	}
+	e.answer(w, r, http.StatusOK, answer)
 }
 
 func (e *Edge) memberRemove(w http.ResponseWriter, r *http.Request) {

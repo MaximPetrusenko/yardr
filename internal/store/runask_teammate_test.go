@@ -47,6 +47,7 @@ func TestInviteCardAndApprovalDefersToCarrier(t *testing.T) {
 	}
 	joined := strings.Join(got.Does, " ")
 	for _, want := range []string{"adds the user eve with the role operator", "maps eve@example.net to eve in web_jwt_users", "reports the invite to the edge for the yard mckean/edgeyard (member add)", "can approve and administer this yard",
+		"the edge mails this email a link to set a password unless an account there holds it already, and the result says which",
 		"eve can write to yardmaster", "Their answers spend the operator's subscription until eve has a login of their own", "They are not marked own-login-only",
 		"eve's beads wait, since no route takes them",
 		"eve gets no web view: the edge refuses a member", "they come in by a paired device"} {

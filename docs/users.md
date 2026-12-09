@@ -199,6 +199,23 @@ set-password mail from the edge; an address with a verified account gets
 none, so whoever invited the person tells them to sign in, and the crew
 member says so when it reports the invite.
 
+**What the result of an invite tells.** Once the report lands, the card's
+result adds a line after the one that says the edge took the member add,
+saying whether the edge mailed the address, so the operator knows whether
+to tell the person themselves. The edge says which in its answer to the
+report (`mail`: `sent`, `account`, `recent`, `active` or `none`, and
+`mailed`, the time the mail went, as RFC 3339); the time reads as HH:MM in
+the yard's zone, and is left out where the edge gives none.
+
+| The edge says | The result says |
+|---|---|
+| `sent`: the edge asked for the mail | `the edge mailed eve@example.net a link to set a password, at 10:12.` |
+| `account`: the address has a verified account | `the edge sent no mail: eve@example.net has an account there already. They sign in with it and find the invite waiting on the edge's page; tell them.` |
+| `recent`: a mail went less than an hour ago | `the edge had mailed eve@example.net at 10:12, so it sent no second; that link is still good. If they cannot find it, they can ask for another on the edge's sign-in page.` |
+| `active`: the person accepted already | `the edge sent no mail: eve@example.net already accepted this invite and nothing waits for them to accept. They can pair a device.` |
+| `none`: no mail, and no reason given | `the edge sent no mail and does not say why; ask the service operator.` |
+| nothing, or a word the yard does not know | `the edge did not say whether it sent mail.` |
+
 **A user with a login of their own.** A person who builds on their own seat
 of a Claude plan (a Team or Enterprise seat, say) needs more than a
 user: a folder their login lands in, a group that runs on it, routes that send

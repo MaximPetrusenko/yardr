@@ -689,15 +689,17 @@ func TestMintGoogleSignsAgainWhenRefusedAsAReplay(t *testing.T) {
 
 // A member report names its yard, the address, and for an invite its
 // yard user and inviter, signed with the yard's key to the edge's. A
-// removal of what the edge no longer holds lands as a removal does.
+// removal of what the edge no longer holds lands as a removal does. An
+// add that lands says what the edge said of mail: nothing where the edge
+// said none, and no more than its five words and a time where it did.
 func TestMemberAddAndRemoveAskSigned(t *testing.T) {
 	t.Parallel()
 	edge, srv := edgeAt(t)
 	c := &Client{URL: srv.URL, HTTP: srv.Client()}
 	yard := newKey(t)
 	add := MemberAdd{YardHandle: "mckean", YardName: "edgeyard", Email: "eve@example.net", YardUser: "eve", InvitedBy: "mckean", YardKey: store.Public(yard)}
-	if err := c.MemberAdd(context.Background(), edge.PublicKey(), yard, add); err != nil {
-		t.Fatal(err)
+	if got, err := c.MemberAdd(context.Background(), edge.PublicKey(), yard, add); err != nil || got.Mail != "" || !got.Mailed.IsZero() {
+		t.Fatalf("MemberAdd, answered with no word of mail = %+v, %v, want it landed and not said", got, err)
 	}
 	if err := c.MemberRemove(context.Background(), edge.PublicKey(), yard, MemberRemove{YardHandle: "mckean", YardName: "edgeyard", Email: "eve@example.net", YardKey: store.Public(yard)}); err != nil {
 		t.Fatal(err)
@@ -715,8 +717,35 @@ func TestMemberAddAndRemoveAskSigned(t *testing.T) {
 	if len(st.MemberRemoves) != 2 || st.MemberRemoves[0].Email != "eve@example.net" || st.MemberRemoves[0].YardKey != store.Public(yard) {
 		t.Errorf("the edge took removes %+v", st.MemberRemoves)
 	}
-	if err := c.MemberAdd(context.Background(), store.Public(newKey(t)), yard, add); !errors.Is(err, ErrUnsigned) {
+	if _, err := c.MemberAdd(context.Background(), store.Public(newKey(t)), yard, add); !errors.Is(err, ErrUnsigned) {
 		t.Errorf("MemberAdd, signed to another key = %v, want ErrUnsigned", err)
+	}
+
+	// The edge says its word and the time in RFC 3339, in whatever zone it
+	// keeps; the yard reads the instant.
+	at := time.Date(2026, 12, 9, 10, 12, 0, 0, time.FixedZone("edge", 13*3600+45*60))
+	for _, tc := range []struct {
+		name, mail string
+		mailed     time.Time
+		want       MemberAdded
+	}{
+		{"sent", "sent", at, MemberAdded{MailSent, at}},
+		{"sent with no time", "sent", time.Time{}, MemberAdded{Mail: MailSent}},
+		{"account", "account", time.Time{}, MemberAdded{Mail: MailAccount}},
+		{"recent", "recent", at, MemberAdded{MailRecent, at}},
+		{"active", "active", time.Time{}, MemberAdded{Mail: MailActive}},
+		{"none", "none", time.Time{}, MemberAdded{Mail: MailNone}},
+		{"a word the yard has no sentence for", "queued", at, MemberAdded{}},
+	} {
+		edge.Behave(func(b *standin.EdgeBehaviour) { b.MemberMail, b.MemberMailed = tc.mail, tc.mailed })
+		got, err := c.MemberAdd(context.Background(), edge.PublicKey(), yard, add)
+		if err != nil || got.Mail != tc.want.Mail || !got.Mailed.Equal(tc.want.Mailed) {
+			t.Errorf("MemberAdd, the edge saying %s = %+v, %v, want %+v", tc.name, got, err, tc.want)
+		}
+	}
+	// A time that is no time is left out, and the word stands.
+	if got := (memberAnswer{Mail: "sent", Mailed: "10:12"}).added(); got.Mail != MailSent || !got.Mailed.IsZero() {
+		t.Errorf("an answer whose time is no time reads as %+v, want the word and no time", got)
 	}
 }
 
@@ -738,7 +767,7 @@ func TestMemberRefusals(t *testing.T) {
 		{http.StatusServiceUnavailable, "the membership did not land"},
 	} {
 		edge.Behave(func(b *standin.EdgeBehaviour) { b.MemberRefuse, b.MemberReason = tc.status, tc.reason })
-		err := c.MemberAdd(context.Background(), edge.PublicKey(), yard, add)
+		_, err := c.MemberAdd(context.Background(), edge.PublicKey(), yard, add)
 		var refused *Refused
 		if !errors.As(err, &refused) || refused.Status != tc.status || refused.Reason != tc.reason {
 			t.Errorf("MemberAdd, refused %d = %v, want a *Refused with its words", tc.status, err)
@@ -750,7 +779,7 @@ func TestMemberRefusals(t *testing.T) {
 	}
 	other := newKey(t)
 	edge.Behave(func(b *standin.EdgeBehaviour) { b.MemberRefuse, b.Signer = 0, other })
-	if err := c.MemberAdd(context.Background(), edge.PublicKey(), yard, add); !errors.Is(err, ErrUnsigned) {
+	if _, err := c.MemberAdd(context.Background(), edge.PublicKey(), yard, add); !errors.Is(err, ErrUnsigned) {
 		t.Errorf("MemberAdd, answered by another key = %v, want ErrUnsigned", err)
 	}
 }

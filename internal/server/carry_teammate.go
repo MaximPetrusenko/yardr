@@ -98,7 +98,8 @@ func (c *carrier) carryInvite(ctx context.Context, rec *store.Carry, run *store.
 	if err := c.st.CarryInvite(ctx, rec.Bead, rec.Ask, c.boot, name, email, role, crewTalk, rec.Actor); err != nil {
 		return "", fmt.Sprintf("the invite of %s did not land at the yard: %v", name, err), nil
 	}
-	if err := c.reportMemberAdd(ctx, email, name, rec.Actor); err != nil {
+	mail, err := c.reportMemberAdd(ctx, email, name, rec.Actor)
+	if err != nil {
 		if words, owed, later := memberFailure(err); owed {
 			if later {
 				if derr := c.st.DeferTeammateCarry(ctx, rec.Bead, rec.Ask, c.boot, words); derr != nil {
@@ -110,7 +111,7 @@ func (c *carrier) carryInvite(ctx context.Context, rec *store.Carry, run *store.
 			return "", fmt.Sprintf("the invite of %s stands at the yard, and the edge refused its report: %s", name, words), nil
 		}
 	}
-	return fmt.Sprintf("user %s added as a %s, %s is mapped to them, and the edge took the member add", name, role, email), "", nil
+	return fmt.Sprintf("user %s added as a %s, %s is mapped to them, and the edge took the member add\n%s", name, role, email, mail), "", nil
 }
 
 func (c *carrier) carryUninvite(ctx context.Context, rec *store.Carry, run *store.AskRun) (string, string, error) {
@@ -191,15 +192,21 @@ func (c *carrier) memberDoor(ctx context.Context) (*edgelink.Client, store.Edge,
 	return &edgelink.Client{URL: edge.URL, HTTP: c.edgeHTTP}, edge, yard, nil
 }
 
-func (c *carrier) reportMemberAdd(ctx context.Context, email, yardUser, invitedBy string) error {
+// reportMemberAdd reports the invite to the edge and answers the sentence
+// for the invite's result that says whether the edge mailed the address.
+func (c *carrier) reportMemberAdd(ctx context.Context, email, yardUser, invitedBy string) (string, error) {
 	client, edge, yard, err := c.memberDoor(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return client.MemberAdd(ctx, edge.Key, yard, edgelink.MemberAdd{
+	added, err := client.MemberAdd(ctx, edge.Key, yard, edgelink.MemberAdd{
 		YardHandle: edge.Handle, YardName: edge.Name, Email: email,
 		YardUser: yardUser, InvitedBy: invitedBy, YardKey: store.Public(yard),
 	})
+	if err != nil {
+		return "", err
+	}
+	return added.Words(email), nil
 }
 
 func (c *carrier) reportMemberRemove(ctx context.Context, email string) error {
