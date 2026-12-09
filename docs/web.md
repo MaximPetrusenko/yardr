@@ -267,7 +267,11 @@ A request without the header, or with a token that is malformed, badly
 signed, expired, of another issuer or for another audience, is 401; a valid
 token whose email maps to no user is 403, and so is a valid token for a
 user the yard removed, with no restart between the removal and the
-refusal. The sandbox origin takes the same token on every request, so a
+refusal. The email table follows `web_jwt_users` while the view runs, a
+moment after each change and with no restart: an address a change maps is
+honoured on its next request, one it takes out is refused on its next, and
+a cleared setting refuses every address; the rest of the `web_jwt_*`
+settings are read when the view starts. The sandbox origin takes the same token on every request, so a
 note's bytes have no tokenless path. A reader on the yard's own machine,
 which holds no token, reads through the local-read listener instead
 ([below](#a-reader-on-this-machine---local-read)).

@@ -20,12 +20,14 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"math"
 	"math/big"
 	"net"
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -57,7 +59,8 @@ const authTimeMax = 253402300799
 // JWTConfig is JWT mode as the yard's web_jwt_* settings shape it: the
 // issuer and audience a token must carry, the URL its keys are fetched
 // from, the header carrying it, and whose token acts as whom. Users holds
-// lower-cased emails (store.ParseWebJWTUsers).
+// lower-cased emails (store.ParseWebJWTUsers): the table the view starts
+// with, which it then keeps as the yard's web_jwt_users says (UseJWT).
 //
 // PrivilegedSessionMaxAge is how long after a person last authenticated
 // at the gateway the view still calls their session fresh. It is the
@@ -136,6 +139,11 @@ func (s *Server) freshSession(ctx context.Context, since time.Time) bool {
 // routes, as ActAs does — registration is by mode, identity is by request —
 // and fetches the keys first: JWT mode starts with keys, never without.
 // Call it before the server serves.
+//
+// The email table follows the yard's web_jwt_users for as long as ctx lives
+// (followUsers), so an address an invite maps is honoured on its next
+// request with no restart; the issuer, audience, keys and header are the
+// start's.
 func (s *Server) UseJWT(ctx context.Context, cfg JWTConfig) error {
 	switch {
 	case cfg.Issuer == "":
@@ -152,10 +160,14 @@ func (s *Server) UseJWT(ctx context.Context, cfg JWTConfig) error {
 	v := &jwtVerifier{
 		issuer: cfg.Issuer, audience: cfg.Audience, url: cfg.JWKSURL,
 		header: header, bearer: strings.EqualFold(header, "Authorization"),
-		users: cfg.Users, privilegedSessionMaxAge: cfg.PrivilegedSessionMaxAge, log: s.log,
+		privilegedSessionMaxAge: cfg.PrivilegedSessionMaxAge, log: s.log,
 		client: &http.Client{Timeout: jwtFetchTimeout, CheckRedirect: checkJWKSRedirect},
 		keys:   map[string]any{},
 	}
+	// Cloned, since a stored table is never written again: the caller's own
+	// map may be.
+	users := maps.Clone(cfg.Users)
+	v.users.Store(&users)
 	keys, err := v.fetchKeys(ctx)
 	if err != nil {
 		return fmt.Errorf("could not fetch the keys: %w", err)
@@ -167,7 +179,88 @@ func (s *Server) UseJWT(ctx context.Context, cfg JWTConfig) error {
 	v.mu.Unlock()
 	s.jwt = v
 	s.postRoutes()
+	go s.followUsers(ctx, v)
 	return nil
+}
+
+// jwtUsersRetry is how long the follower of web_jwt_users waits before it
+// asks the yard again, for a read that failed and for a stream that ended.
+const jwtUsersRetry = time.Second
+
+// followUsers keeps v's email table as the yard's web_jwt_users says until
+// ctx ends, as server.KeepEdge keeps the edge: an invite maps an address
+// while the view runs, and that person's next request must find it, as an
+// address a change takes out must be refused on its next.
+//
+// The head is taken before the table is read, so a change made after the
+// read the view began with is in this one or on the stream behind the head,
+// and is applied either way.
+func (s *Server) followUsers(ctx context.Context, v *jwtVerifier) {
+	// ask runs f until the yard answers: a server that is replacing itself
+	// does not for a moment, and a follower that gave up would go on
+	// honouring a mapping the yard had taken out. It is false only when ctx
+	// ended.
+	ask := func(what string, f func() error) bool {
+		warned := false
+		for {
+			err := f()
+			if err == nil {
+				return true
+			}
+			if !warned && ctx.Err() == nil {
+				warned = true
+				s.log.Warn("web_jwt_users: cannot "+what+"; asking again", "err", err)
+			}
+			select {
+			case <-ctx.Done():
+				return false
+			case <-time.After(jwtUsersRetry):
+			}
+		}
+	}
+	var head uint64
+	if !ask("read the event log", func() (err error) { head, err = s.st.Head(ctx); return err }) {
+		return
+	}
+	reload := func() bool {
+		return ask("read the setting", func() error {
+			users, ok, err := s.settingUsers(ctx)
+			if err == nil && ok {
+				v.users.Store(&users)
+			}
+			return err
+		})
+	}
+	if !reload() {
+		return
+	}
+	store.Follow(ctx, s.st, head, jwtUsersRetry, func(e store.Event) {
+		if e.Kind == "setting_changed" && e.Data["key"] == store.WebJWTUsersSetting {
+			reload()
+		}
+	}, nil)
+}
+
+// settingUsers is the table the yard's web_jwt_users says now. An unset
+// setting says none: the empty table, which every address misses. ok is
+// false, after a warning, for a value that does not parse: the shape is
+// checked when the setting is set, so such a value is no word of the
+// operator's, and the table in place stands. The warning names no address,
+// which the parser's own words quote.
+func (s *Server) settingUsers(ctx context.Context) (users map[string]string, ok bool, err error) {
+	all, err := s.st.Settings(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	raw := all[store.WebJWTUsersSetting]
+	if raw == "" {
+		return map[string]string{}, true, nil
+	}
+	if users, err = store.ParseWebJWTUsers(raw); err != nil {
+		s.log.Warn(store.WebJWTUsersSetting + " does not parse, so the view keeps the table it has")
+		return nil, false, nil
+	}
+	return users, true, nil
 }
 
 // jwtVerifier verifies a gateway's tokens against its cached keys.
@@ -179,7 +272,11 @@ type jwtVerifier struct {
 	// bearer strips a Bearer prefix: the token arrives as one on
 	// Authorization only.
 	bearer bool
-	users  map[string]string
+	// users is the email table, lower-cased email to user. It is replaced
+	// whole (followUsers) and a stored map is never written again, so a
+	// request that loads it once reads the table as it was or as it is,
+	// never a half of each.
+	users  atomic.Pointer[map[string]string]
 	log    *slog.Logger
 	client *http.Client
 	// privilegedSessionMaxAge is JWTConfig's, read by freshSession.
@@ -258,7 +355,7 @@ func (v *jwtVerifier) verify(r *http.Request) (jwtIdentity, int, string) {
 	if ev, ok := verified["email_verified"]; ok && ev != true {
 		return deny(http.StatusUnauthorized, "the gateway's token is invalid: its email is unverified")
 	}
-	user, ok := v.users[strings.ToLower(email)]
+	user, ok := (*v.users.Load())[strings.ToLower(email)]
 	if !ok {
 		return deny(http.StatusForbidden, "the gateway's token names "+email+", and the yard has no user with that email ("+store.WebJWTUsersSetting+")")
 	}
