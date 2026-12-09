@@ -1427,7 +1427,10 @@ alone, and through `ActCard` it is refused, in the approval's words where the
 request is in the clear. So is a pick that names `shown`, in
 [`AnswerAsk`](#answerask), [`AnswerAskExpected`](#answeraskexpected) or
 [`ActCard`](#actcard): it runs the commands filed to follow its card as an
-approval does, and crosses the link as an approval does. A pick that names none
+approval does, and crosses the link as an approval does. It is refused in words
+of its own: an approval's refusal sends the person to `yardr bead answer <bead>
+<ask> --approve` at the yard, a pick's to `yardr bead answer <bead> <ask>
+<option>`. A pick that names none
 runs none, and is served wherever it comes from. The grant list holds none either
 and approves nothing; it is held to the rule because the operator's device
 token goes with the request. A session's screen can show what an agent

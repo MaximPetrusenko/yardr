@@ -288,7 +288,7 @@ func TestOperatorInTheClearChangesNoOtherCall(t *testing.T) {
 
 // judgedAsApproval must recognize every ActCard approve, shown or not, and every
 // pick the call can take with shown above 0, while leaving a words answer or a
-// different ActCard action alone.
+// different ActCard action alone, and say which of the two it recognized.
 func TestJudgedAsApprovalMissesNoApprovalTheCallTakes(t *testing.T) {
 	// readOf is the shown the call reads from body, whether it reads an ActCard
 	// approve, and whether it takes the body.
@@ -347,8 +347,14 @@ func TestJudgedAsApprovalMissesNoApprovalTheCallTakes(t *testing.T) {
 		if c.judged && (!taken || n <= 0 && !approve) {
 			t.Fatalf("%s %s: the call reads shown %d, approve %v, taken %v, but the table says it is judged as an approval", c.name, c.body, n, approve, taken)
 		}
-		if got := judgedAsApproval(c.name, []byte(c.body)); got != c.judged {
+		gotApprove, gotPick := judgedAsApproval(c.name, []byte(c.body))
+		if got := gotApprove || gotPick; got != c.judged {
 			t.Errorf("%s %s: judgedAsApproval is %v, want %v", c.name, c.body, got, c.judged)
+		}
+		// An ActCard approve is the one approval that is no pick, and every
+		// other judged body is a pick, never both.
+		if c.judged && (gotApprove != approve || gotPick == approve) {
+			t.Errorf("%s %s: judgedAsApproval says approve %v and pick %v, want approve %v", c.name, c.body, gotApprove, gotPick, approve)
 		}
 	}
 	for _, c := range []struct{ name, body string }{
@@ -356,7 +362,7 @@ func TestJudgedAsApprovalMissesNoApprovalTheCallTakes(t *testing.T) {
 		{"ActCard", `{"req":{"action":"pick"}}`}, {"ActCard", `{"req":{"action":"defer","turn":0}}`},
 		{"Mail", `{"shown":1}`}, {"ApproveAsk", `{"shown":1}`}, {"AnswerAsk", `{"req":{"action":"approve"}}`},
 	} {
-		if judgedAsApproval(c.name, []byte(c.body)) {
+		if approve, pick := judgedAsApproval(c.name, []byte(c.body)); approve || pick {
 			t.Errorf("%s %s is judged as an approval", c.name, c.body)
 		}
 	}

@@ -350,8 +350,10 @@ func (u *UserServer) operatorInTheClear(r *http.Request, name string) string {
 	return inTheClear(r, name, u.routerAddr(r.Context()), false, false)
 }
 
+// bodyInTheClear is inTheClear for what is judged once the body is read; a pick that runs commands is judged as an approval is, and refused in its own words.
 func (u *UserServer) bodyInTheClear(r *http.Request, c *Caller, name string, body []byte, own, overLink bool) string {
-	if judgedAsApproval(name, body) {
+	approve, pick := judgedAsApproval(name, body)
+	if approve || pick {
 		name, own = "ApproveAsk", c.device && !u.operatorCall(r.Context(), c, "ApproveAsk")
 	} else if !own && !overLink {
 		return ""
@@ -360,28 +362,31 @@ func (u *UserServer) bodyInTheClear(r *http.Request, c *Caller, name string, bod
 	// own sign-in (memberLoginCode); an approval, as one.
 	crosses := overLink && (u.hosted(r.Context()) || u.crossesConnected(r.Context(), name, body, c.User)) ||
 		own && name == "GiveSecret" && u.memberLoginCode(r.Context(), body, c.User)
-	return inTheClear(r, name, u.routerAddr(r.Context()), crosses, own)
+	why := inTheClear(r, name, u.routerAddr(r.Context()), crosses, own)
+	if pick {
+		why = strings.NewReplacer("an approval", "a pick that runs commands", "--approve", "<option>").Replace(why)
+	}
+	return why
 }
 
-// judgedAsApproval marks an ActCard approve or a pick naming follow-ons for the approval transport rule.
-func judgedAsApproval(name string, body []byte) bool {
+// judgedAsApproval says which of the two the approval transport rule holds a call as: an ActCard approve, or a pick naming follow-ons.
+func judgedAsApproval(name string, body []byte) (approve, pick bool) {
 	if name == "ActCard" {
 		args, err := named(name, body)
-		if err != nil {
-			return false
-		}
 		req, actor := cards.CardAction{}, ""
-		return json.Unmarshal(args[0], &req) == nil && json.Unmarshal(args[1], &actor) == nil &&
-			(req.Action == "approve" || req.Action == "pick" && req.Shown > 0 && (req.Option != 0 || len(req.Picks) > 0))
+		if err != nil || json.Unmarshal(args[0], &req) != nil || json.Unmarshal(args[1], &actor) != nil {
+			return false, false
+		}
+		return req.Action == "approve", req.Action == "pick" && req.Shown > 0 && (req.Option != 0 || len(req.Picks) > 0)
 	}
 	var a struct {
 		Option, Shown int
 		Picks         []int
 	}
 	if name != "AnswerAsk" && name != "AnswerAskExpected" || json.Unmarshal(body, &a) != nil {
-		return false
+		return false, false
 	}
-	return a.Shown > 0 && (a.Option != 0 || len(a.Picks) > 0)
+	return false, a.Shown > 0 && (a.Option != 0 || len(a.Picks) > 0)
 }
 
 // stageWriteInTheClear says why a save of a stage file, a prompt or a group's
