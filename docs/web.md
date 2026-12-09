@@ -791,7 +791,7 @@ origin; the test allows those and only those ([One bead](#one-bead)).
 | `/beads?depot=<depot>&stage=<stage>` | the same, of one depot, in one stage, or both | `Beads` |
 | `/beads?all=1` | the closed beads too, every one (`yardr bead list --all`) | `Beads` |
 | `/beads/<id>` | one bead, the second stage kind: what `yardr prime --bead <id>` knows, for a person, in the order a person acts on it: the head with its route, what blocks it, the asks put to the viewer, the form that sends it on, its words, its notes and, folded, the rest ([One bead](#one-bead)) | `BeadPage` |
-| `/beads/<id>/asks/<ask>` | one card at its own address, the bead's stage kind: a head naming the bead by its title, linked, then the ask numbered `<ask>`. An open ask put to the viewer is the ask card with its form; any other ask of the bead is its words with its answers, read-only. A bead or ask the viewer cannot read is a 404 ([One card's address](#one-cards-address)) | `AskPage` |
+| `/beads/<id>/asks/<ask>` | one card at its own address, the bead's stage kind: a head naming the bead by its title, linked, then the ask numbered `<ask>`. An open ask put to the viewer, or one they put aside, is the ask card with its form; any other ask of the bead is its words with its answers, read-only. A bead or ask the viewer cannot read is a 404 ([One card's address](#one-cards-address)) | `AskPage` |
 | `/beads/<id>/asks/<ask>/files/<n>` | one file of the full text behind a summary card, counted from 1, as the bead's stage kind in its record form: its name, what the import does with it, its hashes, its text whole, and links to the file before it, the file after it and the card. The operator the ask is put to reads it while the ask is open; anyone else gets a 404 ([One bead](#one-bead)) | `PackFilePage` |
 | `/beads/<id>/fresh/<ask>/<state>` | the return of a fresh sign-in: the gateway sends the browser here after it re-authenticates the user for a weighty card, a secret ask's giving or a mapping ask's pick ([One bead](#one-bead)). It spends the one-use state that the approval, giving or pick minted for this bead, ask and user. It then approves the card, gives the secret or picks the option the sign-in was raised for, and answers 303 to the bead's page. An approval that opens a device pairing is answered here instead, with the pairing's code and QR in that response alone. The return writes nothing and draws the bead's page again with why when its state was used already, expired, never raised or raised for another card or user, when the sign-in is not fresh, or when the card moved on. Only the user the state was raised for can spend it | |
 | `/blobs/<hash>` | a note's blob to anyone, and on a view that acts a mail's file to its sender or recipient: the bytes with their type; anything else is a 404 ([One bead](#one-bead)). An image and a page open inline, a file downloads (`Content-Disposition: attachment`) under the first name the lookup finds. On the sandbox origin a note's page runs under the scripted policy, a file downloads the same way | |
@@ -1392,6 +1392,28 @@ card has options (the chosen option rides along and is not answered) and `Answer
 has none, and in a secret card's fields it gives. On a run card it is disabled, so Enter
 submits nothing and approving takes the `Approve` button.
 
+### A card put aside
+
+A card the person put aside (`Put aside` on it: 24 hours, or until its asker writes next)
+is still theirs to answer until it comes back, so the page draws it as it draws an open one.
+
+- **The card** is the open card, with one line under its question in the quiet words of the
+  card's other lines: `Put aside until Thu 10 Dec 11:43`, the time as the card says a time
+  (`HH:MM` on today, else the day too). Its options, its words field and every button stand,
+  `Put aside` among them, which puts it aside again from now. It is no wait: the bead's meta
+  line does not say it waits for the person, nor does its count stand in "N wait for you".
+- **An answer** posted from it is taken as one to an open ask is: a pick, words, an approval, a
+  decline, and a weighty card's pick or approval under its fresh sign-in, the yard judging the
+  rest. The page's JSON names these asks under `put_aside`, as `asks` names the open ones.
+- **The list** stands them in a folded group of Decide's list, `Put aside`, under the groups of
+  default asks ([What each list holds](#what-each-list-holds)), so a person finds the card again
+  from the list. Each row opens the card's own page ([One card's address](#one-cards-address)),
+  which opens the fold its row stands in.
+
+Only the person it was put to has the card: another user's ask put aside is words to read,
+as any ask that is not the viewer's is, and stands in neither the viewer's list nor the
+line's `aside`.
+
 ### One card's address
 
 `/beads/<id>/asks/<ask>` shows one card and nothing else of its bead, `<ask>` being
@@ -1403,9 +1425,12 @@ the bead by its title and links its page.
   options with what each does and the recommendation. Its form posts to the bead as the
   bead's page does and loads the bead it lands on. Approving, giving and a weighty
   card's fresh sign-in go as they do there.
+- An ask put to the viewing user that they put aside, until it comes back, is the card put
+  aside ([A card put aside](#a-card-put-aside)): the same card, with the line that says when
+  it comes back, and its buttons.
 - An ask put to the viewing user that the yard took by default is the card taken by default
   ([A default](#a-default)), with its Change while the bead is open.
-- Any other ask of the bead (decided, put aside, taken back, or put to someone else) is
+- Any other ask of the bead (decided, taken back, or put to someone else, put aside or not) is
   its words as the bead's notes read them, with its answers in them: who decided and
   what they picked. Nothing on it can be pressed.
 - An ask number the bead does not have, or one written another way (`07`, `+7`), is a
@@ -1450,6 +1475,10 @@ answers as `/line`. As JSON (`/line`):
   "defaulted": [
     {"bead": "yardr-41ma", "title": "name the command", "ask": 37, "question": "Keep the old source?", "asker": "yardr-41ma-new",
      "picks": [1], "labels": ["Move them now"], "at": "2026-10-03T22:00:00Z"}
+  ],
+  "aside": [
+    {"bead": "yardr-9c2k", "title": "pick the port", "ask": 44, "question": "Keep 8791?", "asker": "yardr-9c2k-new",
+     "return_at": "2026-10-04T11:43:00Z"}
   ],
   "late": [
     {"bead": "yardr-68k3", "title": "web: what waits for a person", "depot": "yardr", "stage": "new",
@@ -1500,6 +1529,10 @@ every reason (`why`) that holds for it:
   first, from the person's decided asks, each with the options it took and `at`, when: a bead
   that has closed since is still among them, so that none is silent, and an ask the person has
   answered since is not.
+- An ask the person put aside is no wait either, until it comes back. It is in `aside`, one row
+  for each, the one that comes back first first, each with the bead, the question, who asked and
+  `return_at`, when it comes back; none from another yard's question (`bead@peer`). It is still
+  theirs to answer, at its card's own page ([A card put aside](#a-card-put-aside)).
 - In both, the bead that changed last is first; `since` is that change,
   about when it began to wait.
 - Whether a session is blocked is kept nowhere but in the events: the
@@ -2114,7 +2147,8 @@ title in the browser is the bead's own. Top to bottom, in this order
   ids (`fold-<name>-<bead>`; `yard.js`).
 
 On a view that acts, the page answers the bead's open asks to its user,
-oldest first, and keeps a card for each ask the yard took by default for as long as it
+oldest first, then the asks they put aside ([A card put aside](#a-card-put-aside)),
+and keeps a card for each ask the yard took by default for as long as it
 stands as the yard's ([A default](#a-default)): the question, who asked, the context, the
 options numbered with what each does, the recommendation, and for a secret
 what it asks for, for a run the command with what it changes and the way
@@ -2246,8 +2280,8 @@ heading is read the same way, on one line, so a name written to turn the
 direction of the words around it is drawn as the letters it holds.
 
 The texts are the operator's configuration, so only the operator reads them.
-The page opens for a view that acts as an operator, on an ask that is open and
-put to that user. Every other request gets a 404 in the words of an ask that
+The page opens for a view that acts as an operator, on an ask that is open, or
+put aside, and put to that user. Every other request gets a 404 in the words of an ask that
 is not there: another viewer, a user who is no operator now, a closed ask, a
 card read whole, a number past the last file. That tells nothing of the card,
 and the card draws a link only where the page would open.
@@ -3026,7 +3060,7 @@ The yard's chip, its name's first two letters, heads the rail and opens `/`; Set
 
 ### What each list holds
 
-- **Decide**: `Waits for you` (everything something stops, held, given up, blocked or stranded, every open ask that names no default, and the parked beads past their flow's first stage that the reader has not answered, as [the line](#the-line) counts them; its count is the head's and the badge's), `Will take their default` (the open asks that name a default and a time, in the order the yard takes them: each row has the question, the bead and its title, `takes 2 · After Friday`, and its time at its end, as the card says it, and no dot), `Taken by default` (the asks the yard took in the last three days, newest first: the same, `took 2 · After Friday`, and how long ago at its end; a group with no row is left out, and neither is in the head's count), `Parked` (folded: the beads parked where they start, and those the reader answered), `Running` (the sessions an agent or a command runs, the oldest first, with `waits on your answer` where the bead's ask waits, and the late line on `/` and `/line`) and `Depots` (each with its flows and their counts, and a rust dot where an ask waits). `/line` adds `Late` after Running, which home leaves out and the subline's `N late` is the way in to. A wait row has three lines: an ask by its question, the bead and its title, and who asked; a fault by the bead's title, the fault in red and the note that came with it, a fault that is also asked standing once with the question where the note would; a parked bead by its title, its id and stage, and the reason. The age ends the row, in rust for an ask.
+- **Decide**: `Waits for you` (everything something stops, held, given up, blocked or stranded, every open ask that names no default, and the parked beads past their flow's first stage that the reader has not answered, as [the line](#the-line) counts them; its count is the head's and the badge's), `Will take their default` (the open asks that name a default and a time, in the order the yard takes them: each row has the question, the bead and its title, `takes 2 · After Friday`, and its time at its end, as the card says it, and no dot), `Taken by default` (the asks the yard took in the last three days, newest first: the same, `took 2 · After Friday`, and how long ago at its end; a group with no row is left out, and neither is in the head's count), `Put aside` (folded: the asks the reader put aside that have not come back, the one that comes back first first, each row with the question, the bead and its title, `asked by <who>`, and when it comes back at its end, opening the card's own page, where it is answered early; no dot, and not in the head's count), `Parked` (folded: the beads parked where they start, and those the reader answered), `Running` (the sessions an agent or a command runs, the oldest first, with `waits on your answer` where the bead's ask waits, and the late line on `/` and `/line`) and `Depots` (each with its flows and their counts, and a rust dot where an ask waits). `/line` adds `Late` after Running, which home leaves out and the subline's `N late` is the way in to. A wait row has three lines: an ask by its question, the bead and its title, and who asked; a fault by the bead's title, the fault in red and the note that came with it, a fault that is also asked standing once with the question where the note would; a parked bead by its title, its id and stage, and the reason. The age ends the row, in rust for an ask.
 - **Lines**: its head says how many depots and open beads, and under it the open count per stage; then the six places no depot or flow opens (`Flows`, `Depots`, `Beads`, `Sessions`, `Previews`, `Deps`), then every depot as a section that opens its page, its flows as rows with their open beads per stage or `none open`, and a rust dot where an ask waits in the flow.
 - **Crew**: `Crew`, each member with its agent, its state (`working`, `idle` or `blocked` with how long it has been up, `stopped` or `failed`, then `disabled`, `restart asked` with its reason and its own unread count) and `unread mail` in rust where the viewer has mail from it; and `People`, the other users, where the view acts. Only a page that stands in Crew reads the crew and the users for it.
 - **Settings**: the pages by name, each with its blurb and its count at its end: the groups, the routes, the people (every user), the peers, the entries Limits draws, and Telemetry's switch (`on` or `off`). The pages are Config, Groups, Routes, People, Peers and Telemetry for the operator, Limits, and on a view behind an auth gateway Pair device; Config and Pair device carry no count, and a count of none is left out. Depots and Deps are Lines' rows.

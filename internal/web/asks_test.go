@@ -49,6 +49,18 @@ func askOn(t *testing.T, f *fixture, id string, ask store.Ask) uint64 {
 	return seq
 }
 
+// askOf is the ask of the bead as the store gives it to mckean.
+func askOf(t *testing.T, f *fixture, id string, seq uint64) store.BeadAsk {
+	t.Helper()
+	v, err := f.st.Bead(context.Background(), id, "mckean")
+	must(t, err)
+	i := slices.IndexFunc(v.Asks, func(a store.BeadAsk) bool { return a.Ask == seq })
+	if i < 0 {
+		t.Fatalf("bead %s has no ask %d: %+v", id, seq, v.Asks)
+	}
+	return v.Asks[i]
+}
+
 // What the ask card draws of its controls and its options (templates/ask.html),
 // as a page says them: the buttons of its answer row (declineButton is
 // approve_test.go's), the radio of an option with the label that is its row
@@ -1510,6 +1522,48 @@ func TestAskPage(t *testing.T) {
 	form := url.Values{"rev": {revOf(t, acting, b.ID)}, "ask": {strconv.FormatUint(seq, 10)}, "option": {"1"}}
 	if r := acting.postForm("/beads/"+b.ID, form, "Origin", acting.ts.URL); r.status != http.StatusSeeOther {
 		t.Fatalf("the card's answer: %d:\n%s", r.status, r.body)
+	}
+
+	// An ask the person put aside is still theirs to answer until it comes
+	// back: its address draws it as the open card does, with the line that says
+	// when and every button kept, its bead's page draws it too, and a pick
+	// posted from it is taken. Another's, put aside, stays words to read.
+	// Each is put aside once both are asked: the asker's next note on the bead
+	// brings an ask put aside back.
+	aside, theirAside := askOn(t, f, b.ID, pickAsk()), askOn(t, f, b.ID, other)
+	must(t, f.st.AddAnswer(ctx, b.ID, store.Answer{Ask: aside, Later: true}, "mckean"))
+	must(t, f.st.AddAnswer(ctx, b.ID, store.Answer{Ask: theirAside, Later: true}, "jo"))
+	back := *askOf(t, f, b.ID, aside).ReturnAt
+	asideAddr := fmt.Sprintf("/beads/%s/asks/%d", b.ID, aside)
+	r = acting.get(asideAddr)
+	if r.status != http.StatusOK {
+		t.Fatalf("GET %s: %d:\n%s", asideAddr, r.status, r.body)
+	}
+	for _, want := range []string{
+		`<p class="wv-ask__later">Put aside until ` + store.Clock(back, time.Now()) + `</p>`,
+		`<form class="wv-ask__form" method="post" action="/beads/` + b.ID + `">`,
+		pickRow(b.ID, aside, 1, "Move them now", "all links point at the new source tonight", "the test passed", true),
+		answerButton("Answer: 1 · Move them now"), putAsideButton, declineButton,
+	} {
+		if !strings.Contains(r.body, want) {
+			t.Errorf("the card put aside lacks %q:\n%s", want, r.body)
+		}
+	}
+	// On its bead's page it stands as the one card, the other user's not drawn.
+	if card := oneCard(t, acting.get("/beads/"+b.ID).body); !strings.Contains(card, `Put aside until `) ||
+		!strings.Contains(card, `name="ask" value="`+strconv.FormatUint(aside, 10)+`"`) {
+		t.Errorf("the bead's page draws %s for the card put aside", card)
+	}
+	form = url.Values{"rev": {revOf(t, acting, b.ID)}, "ask": {strconv.FormatUint(aside, 10)}, "option": {"1"}}
+	if r := acting.postForm("/beads/"+b.ID, form, "Origin", acting.ts.URL); r.status != http.StatusSeeOther {
+		t.Fatalf("the answer from the card put aside: %d:\n%s", r.status, r.body)
+	}
+	if got := askOf(t, f, b.ID, aside); got.State != "answered" || got.Option != 1 {
+		t.Errorf("the card put aside is %+v after the pick, want answered with option 1", got)
+	}
+	r = acting.get(fmt.Sprintf("/beads/%s/asks/%d", b.ID, theirAside))
+	if !strings.Contains(r.body, fmt.Sprintf("ask %d · put aside until ", theirAside)) || strings.Contains(r.body, "<form") || strings.Contains(r.body, "Put aside until ") {
+		t.Errorf("another's card put aside is not read-only words:\n%s", r.body)
 	}
 
 	// Decided, the address reads the ask as words, for the viewer and for a

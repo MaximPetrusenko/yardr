@@ -71,6 +71,11 @@ type BeadPage struct {
 	// says so and, while the bead is open, offers Change (askdefault.go).
 	// Empty without --as.
 	Taken []store.BeadAsk `json:"taken_by_default,omitempty"`
+	// Aside are the asks to that user they put aside, oldest first, which come
+	// back on their own: the page draws a card for each, which says when and
+	// answers early as an open one does (askaside.go). They are no wait, so the
+	// page does not say the bead waits for them. Empty without --as.
+	Aside []store.BeadAsk `json:"put_aside,omitempty"`
 	// HeldPayloads are identity card bodies visible only to the addressed person.
 	HeldPayloads map[uint64][]string `json:"-"`
 	// LoginCodes are the sign-in codes the yard holds in memory for the

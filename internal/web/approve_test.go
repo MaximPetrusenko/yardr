@@ -1138,6 +1138,21 @@ func TestWebMappingPickUnderAFreshSignIn(t *testing.T) {
 	if got := y.askedState(b4, seq4, "jo"); got != "put aside" {
 		t.Fatalf("the ask is %s after later, want put aside", got)
 	}
+	// The card put aside is still the operator's to pick before it comes back:
+	// its pick takes the sign-in an open card's does, and the return finds the
+	// card and picks.
+	r = y.post("/beads/"+b4, tok, y.pickForm(b4, seq4, y.pickOf(b4, seq4, store.MappingLetIn), ""))
+	loc, err = url.Parse(r.header.Get("Location"))
+	if r.status != http.StatusSeeOther || err != nil || loc.Path != "/edge/reauth" {
+		t.Fatalf("POST the pick of the card put aside: %d %q, want the gateway re-authentication: %s", r.status, r.header.Get("Location"), r.body)
+	}
+	r = y.getNoFollow(loc.Query().Get("return_to"), y.token("jo@example.net", authAt(time.Now().Add(5*time.Second))))
+	if r.status != http.StatusSeeOther || r.header.Get("Location") != "/beads/"+b4 {
+		t.Fatalf("GET the return of the card put aside: %d %q: %s", r.status, r.header.Get("Location"), r.body)
+	}
+	if got := y.askedState(b4, seq4, "jo"); got != "answered" {
+		t.Fatalf("the card put aside is %s after its pick's return, want answered", got)
+	}
 	b5, seq5 := y.mappingCard("U1001")
 	r = y.post("/beads/"+b5, tok, url.Values{
 		"rev": {y.revision(b5)}, "ask": {strconv.FormatUint(seq5, 10)}, "action": {"decline"}, "words": {"not now"},

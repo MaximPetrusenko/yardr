@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"html"
 	"net/http/httptest"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/web"
@@ -195,6 +197,54 @@ func TestDecideList(t *testing.T) {
 		if s.title == "Late" {
 			t.Errorf("home's list has a Late section")
 		}
+	}
+
+	// An ask the person put aside is no wait: it leaves Waits for you for a
+	// folded group of its own under it, quiet, whose row opens the card's page,
+	// where it is answered early, and ends in when the ask comes back. Another
+	// user's ask put aside stands in neither that group nor the line's list.
+	ctx := context.Background()
+	v, err := f.st.Bead(ctx, asked.ID, "mckean")
+	must(t, err)
+	seq := v.Asks[0].Ask
+	six := f.byTitle()["six"]
+	_, err = f.st.AddUser(ctx, "ada", "mckean")
+	must(t, err)
+	theirs := pickAsk()
+	theirs.To = "ada"
+	theirSeq := askOn(t, f, six.ID, theirs)
+	must(t, f.st.AddAnswer(ctx, six.ID, store.Answer{Ask: theirSeq, Later: true}, "ada"))
+	must(t, f.st.AddAnswer(ctx, asked.ID, store.Answer{Ask: seq, Later: true}, "mckean"))
+	back := *askOf(t, f, asked.ID, seq).ReturnAt
+	secs = listSections(t, f.get("/").body)
+	titles = nil
+	for _, s := range secs {
+		titles = append(titles, s.title)
+	}
+	if want := []string{"Waits for you", "Put aside", "Running", "Depots"}; strings.Join(titles, "|") != strings.Join(want, "|") {
+		t.Fatalf("Decide's sections with a card put aside are %v, want %v", titles, want)
+	}
+	if waits := section2(t, secs, "Waits for you"); waits.count != "1" || len(waits.rows) != 1 || waits.rows[0].href != "/beads/"+f.byTitle()["two"].ID {
+		t.Errorf("Waits for you with its ask put aside: %+v, want the held bead alone", waits)
+	}
+	put := section2(t, secs, "Put aside")
+	wantRow := testRow{href: fmt.Sprintf("/beads/%s/asks/%d", asked.ID, seq), name: "Move the links now?", end: store.Clock(back, time.Now()),
+		lines: []string{asked.ID + " · three", "asked by yardmaster"}}
+	if put.open || put.count != "1" || len(put.rows) != 1 || !reflect.DeepEqual(put.rows[0], wantRow) {
+		t.Errorf("Put aside is %+v, want one folded row %+v", put, wantRow)
+	}
+	// The card's own page opens the fold its row stands in.
+	if put := section2(t, listSections(t, f.get(wantRow.href).body), "Put aside"); !put.open || !put.rows[0].current {
+		t.Errorf("Put aside stays shut over the open card: %+v", put)
+	}
+	// The line says it as JSON, the one that comes back first first; ada's own
+	// view lists hers and not mckean's.
+	if got := lineJSON(t, f).Aside; len(got) != 1 || got[0].Bead != asked.ID || got[0].Ask != seq || !got[0].ReturnAt.Equal(back) ||
+		got[0].Question != "Move the links now?" || got[0].Asker != "yardmaster" {
+		t.Errorf("the line's aside is %+v, want mckean's ask alone", got)
+	}
+	if rows := listRowsOf(t, f.as(t, "ada"), "/", "Put aside"); len(rows) != 1 || rows[0].href != fmt.Sprintf("/beads/%s/asks/%d", six.ID, theirSeq) {
+		t.Errorf("ada's Put aside is %+v, want her own card alone", rows)
 	}
 }
 

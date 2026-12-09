@@ -102,19 +102,22 @@ type listView struct {
 	Sections []listSection
 }
 
-// markBead marks the first row of the sections that opens the bead's page and
-// opens the fold it stands in. A bead that stands in none of them marks none.
-func markBead(secs []listSection, bead string) {
+// markBead marks the first row of the sections that opens the page and opens
+// the fold it stands in: the row of the page's own address, which a card put
+// aside has (askaside.go), else the one that opens the bead's page. A bead that
+// stands in none of them marks none.
+func markBead(secs []listSection, bead, path string) {
 	if bead == "" {
 		return
 	}
-	href := beadHref(bead)
-	for i := range secs {
-		for j := range secs[i].Rows {
-			if secs[i].Rows[j].Href == href {
-				secs[i].Rows[j].Current = true
-				secs[i].Fold = false
-				return
+	for _, href := range []string{path, beadHref(bead)} {
+		for i := range secs {
+			for j := range secs[i].Rows {
+				if secs[i].Rows[j].Href == href {
+					secs[i].Rows[j].Current = true
+					secs[i].Fold = false
+					return
+				}
 			}
 		}
 	}
@@ -247,8 +250,10 @@ func decideList(pl place, ov *Home, l *Line, waits []Waiting) listView {
 		}
 	}
 	out.Sections = append(out.Sections, wait)
-	// The asks that name a default stand under the waits, apart and quiet.
+	// The asks that name a default stand under the waits, apart and quiet, and
+	// after them the asks the person put aside.
 	out.Sections = append(out.Sections, defaultSections(l, time.Now())...)
+	out.Sections = append(out.Sections, asideSections(l, time.Now())...)
 	// The parked beads that stand outside the waits: where they start, and
 	// those the reader answered.
 	var parked listSection
@@ -335,7 +340,7 @@ func decideList(pl place, ov *Home, l *Line, waits []Waiting) listView {
 		depots.Count = fmt.Sprintf("%d open", open)
 	}
 	out.Sections = append(out.Sections, depots)
-	markBead(out.Sections, pl.bead)
+	markBead(out.Sections, pl.bead, pl.path)
 	return out
 }
 

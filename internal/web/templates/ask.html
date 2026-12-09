@@ -26,7 +26,10 @@
        says both above its answer row (DefaultLine) and marks the option's row,
        and a card whose ask the yard took by default says so (TakenLine) and
        offers Change, the options as they were with the standing pick chosen,
-       through the same form and handler, which records a newer pick. */ -}}
+       through the same form and handler, which records a newer pick.
+       A card the person put aside is the open card with one more line under
+       its question, when it comes back (Aside): its options, answer row and
+       every button stand, so that it is answered before it does. */ -}}
 {{define "ask"}}
 <article class="wv-ask{{if .Taken}} wv-ask--taken{{end}}" id="{{.ID}}">
   <p class="wv-ask__head"><span class="wv-dot {{if .Taken}}wv-dot--idle{{else}}wv-dot--wait{{end}}"></span><span>{{.Asker}} {{if .Taken}}asked{{else}}asks{{end}} you</span><span class="wv-ask__age">ask {{.Ask}} · {{.Age}} ago</span></p>
@@ -37,6 +40,9 @@
   <p class="wv-ask__weight">WEIGHTY · {{.Class}}: {{.Line}}</p>
   {{- end}}
   <h2 class="wv-ask__q">{{.Question}}</h2>
+  {{- with .Aside}}
+  <p class="wv-ask__later">{{.}}</p>
+  {{- end}}
   {{- /* A code card shows the code the yard holds in memory for it, large
          and selectable, for the person to type on the sign-in page; once
          the yard holds none, the refusal stands in its place. */}}

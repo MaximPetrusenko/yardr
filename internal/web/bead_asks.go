@@ -15,12 +15,12 @@ import (
 // loadBeadPageAsks puts the asks the request's user may answer, the sign-in
 // codes and held identity messages they may read, on the bead page.
 func (s *Server) loadBeadPageAsks(ctx context.Context, page *BeadPage, bead, actor string) error {
-	asks, taken, err := s.beadAsks(ctx, bead)
+	asks, taken, aside, err := s.beadAsks(ctx, bead)
 	if err != nil {
 		return err
 	}
-	page.Asks, page.Taken = asks, taken
-	if len(asks)+len(taken) > 0 {
+	page.Asks, page.Taken, page.Aside = asks, taken, aside
+	if len(asks)+len(taken)+len(aside) > 0 {
 		site, err := s.cardSite(ctx)
 		if err != nil {
 			return err
@@ -41,7 +41,10 @@ func (s *Server) loadBeadPageAsks(ctx context.Context, page *BeadPage, bead, act
 			page.LoginCodes[ask.Ask] = shown.Code
 		}
 	}
-	for _, ask := range asks {
+	// The yard keeps the messages held for a mapping card while it is put aside as
+	// while it is open, so its card shows them; it shows a sign-in code to an open
+	// card alone, and the card put aside says the code is gone.
+	for _, ask := range slices.Concat(asks, aside) {
 		if ask.Identity == nil {
 			continue
 		}
@@ -57,14 +60,15 @@ func (s *Server) loadBeadPageAsks(ctx context.Context, page *BeadPage, bead, act
 	return nil
 }
 
-// AskPage is one card at its own address: the ask put to the viewer, open,
-// drawn as the bead page draws it with its form; or any other ask of the
-// bead, as the words its notes read, its answers and who gave them in them.
+// AskPage is one card at its own address: the ask put to the viewer, open or
+// put aside, drawn as the bead page draws it with its form; or any other ask of
+// the bead, as the words its notes read, its answers and who gave them in them.
 type AskPage struct {
 	Bead  string `json:"bead"`
 	Title string `json:"title"`
 	Ask   uint64 `json:"ask"`
-	// Card is the open ask to the viewer, nil for an ask drawn read-only.
+	// Card is the open or put-aside ask to the viewer, nil for an ask drawn
+	// read-only.
 	Card *AskCard `json:"-"`
 	// Words are the ask's words with its answers, "" where Card is drawn.
 	Words string `json:"words,omitempty"`
@@ -100,7 +104,7 @@ func (s *Server) askPage(ctx context.Context, id, askWord, hostport string) (*As
 		return nil, gone
 	}
 	d := &AskPage{Bead: p.Bead.ID, Title: p.Bead.Title, Ask: seq}
-	for _, list := range [][]store.BeadAsk{p.Asks, p.Taken} {
+	for _, list := range [][]store.BeadAsk{p.Asks, p.Taken, p.Aside} {
 		if i := slices.IndexFunc(list, func(a store.BeadAsk) bool { return a.Ask == seq }); i >= 0 {
 			c := p.Card(list[i])
 			c.OnBead, c.Title, c.Stage, c.Topic = false, p.Bead.Title, p.Bead.Stage, beadTopic(p.Bead.Labels)

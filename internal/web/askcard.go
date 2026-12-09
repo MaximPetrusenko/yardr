@@ -73,6 +73,10 @@ type AskCard struct {
 	// says so (TakenLine) and offers Change, the options as they were, instead
 	// of the answer row.
 	Taken *cardTaken
+	// Aside says when a card the person put aside comes back, "Put aside until
+	// 15:04", under the question: the card keeps its options and its buttons, so
+	// that it is answered before it does (askaside.go). "" on any other card.
+	Aside string
 	// Files are the ask's context files, a before and an after, above the
 	// options; an option's own file is on the option (OptionRows). Home is the
 	// yard's, where the first of a text is read from.
@@ -572,6 +576,9 @@ func (p BeadPage) Card(a store.BeadAsk) AskCard {
 	}
 	if a.ByDefault && a.State == store.AskAnswered.String() {
 		out.Taken = p.taken(a)
+	}
+	if a.State == store.AskAside.String() && a.ReturnAt != nil {
+		out.Aside = "Put aside until " + store.Clock(*a.ReturnAt, time.Now())
 	}
 	out.Approve = a.Run != nil && approvable(a.Weight, true, p.site.Gate, p.site.Operator, ownCard(a, p.As))
 	out.Give = a.Secret != nil && p.site.Gate && p.site.Operator

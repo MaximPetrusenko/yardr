@@ -394,6 +394,9 @@ div.wv-opt--rec { border-color: var(--accent); }
 /* An ask's default, said above the answer row: when the yard takes it and which
    option, or when it took it. It is quiet words, as the card's other lines are. */
 .wv-ask__default { margin-top: 12px; font: 400 13px/18px var(--sans); color: var(--dim); overflow-wrap: anywhere; }
+/* A card that comes back later says when, right under its question, in the same
+   quiet words, and keeps the gap the question leaves for the line after it. */
+.wv-ask__later { margin: 0 0 6px; font: 400 13px/18px var(--sans); color: var(--dim); overflow-wrap: anywhere; }
 /* A card the yard took by default asks nothing of the person: its head is quiet
    words, as the ring before it is, and its line is the card's statement. */
 .wv-ask--taken .wv-ask__head { color: var(--dim); }
