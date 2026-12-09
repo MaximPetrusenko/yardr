@@ -140,6 +140,16 @@ func TestSocketRefusesABeadsPaneWhatIsNotAnAgents(t *testing.T) {
 			_, err := c.Prime(ctx, "yardmaster")
 			return err
 		}},
+		// The fold of a declared source belongs to a delegated pack run: the
+		// crew's call, checked in the store, and no bead's agent's.
+		{"MoveLinkSource", func() error {
+			_, err := c.MoveLinkSource(ctx, "acme-declared", "acme", "jo")
+			return err
+		}},
+		{"MoveSourceRecords", func() error {
+			_, err := c.MoveSourceRecords(ctx, "acme-declared", "acme", "jo")
+			return err
+		}},
 	}
 	for _, r := range refused {
 		if err := r.call(); err == nil || !strings.HasPrefix(err.Error(), r.method+" is ") {
@@ -248,6 +258,18 @@ func TestSocketServesACrewPaneTheYardsRouting(t *testing.T) {
 	}
 	if err := c.DeletePeer(ctx, "far", "jo"); err == nil || !strings.HasPrefix(err.Error(), "DeletePeer is the operator's alone") {
 		t.Errorf("DeletePeer from a crew pane = %v, want it the operator's alone", err)
+	}
+	// The fold of a declared source into its source is the yardmaster's only
+	// under a delegated pack record, which the store holds it to: the socket
+	// serves both calls to a crew pane, and with no record the store refuses
+	// them as the operator's, in its own words.
+	if _, err := c.MoveLinkSource(ctx, "acme-declared", "acme", "yardmaster"); err == nil ||
+		!strings.Contains(err.Error(), "only the operator (jo) may move links from one source to another; this is yardmaster") {
+		t.Errorf("MoveLinkSource from a crew pane with no delegated record = %v, want the store's operator-only refusal", err)
+	}
+	if _, err := c.MoveSourceRecords(ctx, "acme-declared", "acme", "yardmaster"); err == nil ||
+		!strings.Contains(err.Error(), "only the operator (jo) may move a source's records; this is yardmaster") {
+		t.Errorf("MoveSourceRecords from a crew pane with no delegated record = %v, want the store's operator-only refusal", err)
 	}
 	if err := c.MarkStopped(ctx, "nope"); err == nil || err.Error() != "MarkStopped is the daemon's alone" {
 		t.Errorf("MarkStopped from a crew pane = %v, want it the daemon's alone", err)

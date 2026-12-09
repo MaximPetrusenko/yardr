@@ -146,8 +146,8 @@ var Access = map[string]Class{
 	"AddLink":           Agent, // but not a change to the tracks link of a pr bead past triage (store.AddLink)
 	"RemoveLink":        Agent, // but not the tracks link of a pr bead past triage (store.RemoveLink)
 	"MoveLink":          Admin,
-	"MoveLinkSource":    Operator,
-	"MoveSourceRecords": Operator,
+	"MoveLinkSource":    Admin, // a crew member's call only under a delegated pack record, for the declared-source fold; checked in the store (ActMoveLinks)
+	"MoveSourceRecords": Admin, // as MoveLinkSource, checked in the store (ActMoveSource)
 	"Links":             Read,
 	"IssueLinks":        Read,
 	"AddNote":           Agent,
