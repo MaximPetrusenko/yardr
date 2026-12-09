@@ -261,11 +261,14 @@ calls:
 # command file is; an absolute one stays in a terminal. The yard
 # reports what is missing (doctor, the setup card) and installs only
 # as yardr connector install runs it, in a terminal or on a card the
-# operator approves. One install file branches on uname itself.
+# operator approves. One install file branches on uname itself. Leave
+# the install out for a program the machine's package manager has
+# (jq): the yard names it as missing and the operator installs it.
 # needs:
 #   - program: acme-cli
 #     env: ACME_CLI_BIN
 #     install: [acme/install-cli]
+#   - program: jq
 
 # ---- telling a person through it ------------------------------------------
 # Drop the whole key where the service tells no person: without it no user

@@ -795,10 +795,12 @@ func oneLine(s string) bool {
 
 // needs reads the programs a declaration needs on the machine: each
 // names the program, the variable that may name another path to it,
-// and the install that gets it, an argv as a mint command's is. A
-// program named twice, a variable that is no name, and an install
-// that is no command are refused here, as a mint's mistakes are, so
-// pack check refuses them before any yard is asked.
+// and, where the pack carries one, the install that gets it, an argv as
+// a mint command's is. A program with no install is one the operator
+// installs, which the yard names where it is missing. A program named
+// twice, a variable that is no name, and an install that is no command
+// are refused here, as a mint's mistakes are, so pack check refuses
+// them before any yard is asked.
 func (r *reader) needs(e entry) []Need {
 	if e.v.Kind != yaml.SequenceNode {
 		r.errf(e.v, e.path, "want a list of the programs the source needs ([{program: gws, install: [install-gws]}]), got %s", describe(e.v))
@@ -814,7 +816,7 @@ func (r *reader) needs(e entry) []Need {
 		path := fmt.Sprintf("%s.%d", e.path, i)
 		var program, env string
 		var install []string
-		hasProgram, hasInstall := false, false
+		hasProgram := false
 		for _, f := range r.entries(item, path, "program", "env", "install") {
 			switch f.key {
 			case "program":
@@ -838,19 +840,13 @@ func (r *reader) needs(e entry) []Need {
 					}
 				}
 			case "install":
-				hasInstall = true
 				install = r.command(f, "argument")
 			}
 		}
-		if item.Kind == yaml.MappingNode {
-			if !hasProgram {
-				r.errf(item, join(path, "program"), "missing: the program the source needs on this machine")
-			}
-			if !hasInstall {
-				r.errf(item, join(path, "install"), "missing: the install that gets the program, a list ([program, arguments...]) run without a shell")
-			}
+		if item.Kind == yaml.MappingNode && !hasProgram {
+			r.errf(item, join(path, "program"), "missing: the program the source needs on this machine")
 		}
-		if program == "" || len(install) == 0 {
+		if program == "" {
 			continue
 		}
 		if seenProg[program] {

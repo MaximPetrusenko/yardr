@@ -127,9 +127,9 @@ type Declaration struct {
 	// Needs are the programs the source's commands need on the machine
 	// the yard runs on, in file order: each names the program, the
 	// variable that may name another copy of it, and the install that
-	// gets it. The yard reports what is missing and installs nothing
-	// by itself; yardr pack install runs an install, in a terminal or
-	// on a run card the operator approves.
+	// gets it, where the file carries one. The yard reports what is
+	// missing and installs nothing by itself; yardr pack install runs
+	// an install, in a terminal or on a run card the operator approves.
 	Needs []Need `json:"needs,omitempty"`
 
 	// filledSite is the segment WithSite filled into Base, "" where none
@@ -144,12 +144,15 @@ type Declaration struct {
 // install that gets it, an argv run without a shell like a mint
 // command. An install whose program is a file beside the declaration
 // is carried and shown whole, as every command file is; an absolute
-// one is the operator's own and stays in a terminal.
+// one is the operator's own and stays in a terminal. The install may be
+// left out, for a program the machine's own package manager has (jq):
+// the yard then names the program where it is missing, offers no
+// install and leaves the installing to the operator.
 type Need struct {
 	Program string   `json:"program"`
 	Any     []string `json:"any,omitempty"`
 	Env     string   `json:"env,omitempty"`
-	Install []string `json:"install"`
+	Install []string `json:"install,omitempty"`
 }
 
 // Credential is where a source's credential comes from and where it goes.

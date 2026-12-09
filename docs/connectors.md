@@ -182,6 +182,23 @@ needs:
 The need is met only while the yard declares the source. Otherwise doctor and
 the need report print `yardr connector apply <name>`.
 
+A connector's declaration can also name a program its commands run, under its
+own `needs`:
+
+```yaml
+needs:
+  - { program: jq }
+```
+
+Where the machine lacks the program, `yardr doctor`, the connector's setup card
+and `yardr connector install <connector>` name it before a call fails. The
+`install` of a need is optional. With one (`install: [install-jq]`, a file
+beside the declaration), `yardr connector install` runs it. Without one, as
+above, the yard installs nothing: it names the program, and the operator
+installs it with the machine's package manager. `env`, which names another path
+to the program, and how an install runs are in
+[pack-api.md](pack-api.md#what-a-sources-command-gets).
+
 ## The shipped connectors
 
 | connector | service |

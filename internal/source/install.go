@@ -120,7 +120,8 @@ func WriteInstallProgram(data []byte) (string, error) {
 // of its install file where its program is a relative one: the copy
 // WriteInstallProgram stands, with the install's own arguments after
 // it. An absolute program is run as it stands, and data is then
-// unused. The caller removes a copy it stood.
+// unused. The caller removes a copy it stood. n names an install: a
+// need with none has nothing to run, and the callers leave it out.
 func InstallArgv(n Need, data []byte) ([]string, func(), error) {
 	none := func() {}
 	if !strings.HasPrefix(n.Install[0], "/") {

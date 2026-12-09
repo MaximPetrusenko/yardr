@@ -2116,8 +2116,9 @@ func TestDoctorStrayMemory(t *testing.T) {
 
 // Doctor names a declared program the machine lacks with the command
 // that installs it, per pack that brought its source, and stays
-// silent where the program stands. The test sets the process PATH,
-// so it stays sequential.
+// silent where the program stands. A program whose need names no
+// install is named as the operator's to install, with a pack or
+// without. The test sets the process PATH, so it stays sequential.
 func TestDoctorNamesMissingPackPrograms(t *testing.T) {
 	st := storetest.New(t)
 	ctx := context.Background()
@@ -2125,8 +2126,13 @@ func TestDoctorNamesMissingPackPrograms(t *testing.T) {
 	bin := t.TempDir()
 	t.Setenv("PATH", bin)
 	t.Setenv("FAKE_TOOL_BIN", "")
-	decl := "name: google-mail\nbase: https://gmail.googleapis.com\ncredential: { env: GOOGLE_TOKEN }\ncalls:\n  ping: { kind: read, request: { method: GET, path: /me } }\nneeds:\n  - { program: fake-tool, env: FAKE_TOOL_BIN, install: [install-fake] }\n"
+	decl := "name: google-mail\nbase: https://gmail.googleapis.com\ncredential: { env: GOOGLE_TOKEN }\ncalls:\n  ping: { kind: read, request: { method: GET, path: /me } }\nneeds:\n  - { program: fake-tool, env: FAKE_TOOL_BIN, install: [install-fake] }\n  - { program: fake-bare }\n"
 	if _, err := st.PutSource(ctx, "google-mail.yaml", decl, "me"); err != nil {
+		t.Fatal(err)
+	}
+	// A source no pack brought has nothing to name an install command by.
+	bare := "name: bare\nbase: https://bare.example.com\ncredential: { env: BARE_TOKEN }\ncalls:\n  ping: { kind: read, request: { method: GET, path: /me } }\nneeds:\n  - { program: fake-bare }\n"
+	if _, err := st.PutSource(ctx, "bare.yaml", bare, "me"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.RecordPack(ctx, store.PackImport{Pack: "google-mail", Source: "embedded"}, true, "me"); err != nil {
@@ -2136,9 +2142,14 @@ func TestDoctorNamesMissingPackPrograms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "connector google-mail: fake-tool is not on this machine: " + yardrAt(cfg.Home) + " connector install google-mail installs it"
-	if !slices.Contains(part.Notes, want) {
-		t.Fatalf("notes = %q, want %q among them", part.Notes, want)
+	for _, want := range []string{
+		"connector google-mail: fake-tool is not on this machine: " + yardrAt(cfg.Home) + " connector install google-mail installs it",
+		"connector google-mail: fake-bare is not on this machine, and the connector names no install for it: install it with the machine's package manager",
+		"source bare: fake-bare is not on this machine, and the source names no install for it: install it with the machine's package manager",
+	} {
+		if !slices.Contains(part.Notes, want) {
+			t.Fatalf("notes = %q, want %q among them", part.Notes, want)
+		}
 	}
 	other := filepath.Join(t.TempDir(), "fake-tool")
 	if err := os.WriteFile(other, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
@@ -2165,6 +2176,18 @@ func TestDoctorNamesMissingPackPrograms(t *testing.T) {
 	for _, note := range part.Notes {
 		if strings.Contains(note, "fake-tool") {
 			t.Fatalf("a present program is named as missing: %q", note)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(bin, "fake-bare"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	part, err = sourcesPart(ctx, cfg, st, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, note := range part.Notes {
+		if strings.Contains(note, "fake-") {
+			t.Fatalf("a present program that names no install is named as missing: %q", note)
 		}
 	}
 }

@@ -265,6 +265,11 @@ directory, for at most 15 minutes, and counts only where the program
 stands after; one file branches on `uname` itself, since `needs` has
 no per-platform keys.
 
+The install may be left out (`{ program: jq }`) for a program the machine's
+package manager has. Doctor, the setup card and `yardr pack install` then name
+the program as missing, with no install, and run nothing for it: the operator
+installs it.
+
 ## The commands a script runs
 
 A script reaches the yard through the yardr command line, run as

@@ -139,15 +139,24 @@ func TestParseCRM(t *testing.T) {
 }
 
 func TestParseNeeds(t *testing.T) {
-	d, err := Parse("crm.yaml", []byte(crm+"needs:\n  - { program: gws, env: GWS_BIN, install: [install-gws] }\n  - { program: acme-cli, install: [/opt/acme/install, --quiet] }\n"))
+	d, err := Parse("crm.yaml", []byte(crm+"needs:\n  - { program: gws, env: GWS_BIN, install: [install-gws] }\n  - { program: acme-cli, install: [/opt/acme/install, --quiet] }\n  - { program: jq }\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(d.Needs) != 2 || d.Needs[0].Program != "gws" || d.Needs[0].Env != "GWS_BIN" ||
+	if len(d.Needs) != 3 || d.Needs[0].Program != "gws" || d.Needs[0].Env != "GWS_BIN" ||
 		strings.Join(d.Needs[0].Install, " ") != "install-gws" ||
 		d.Needs[1].Program != "acme-cli" || d.Needs[1].Env != "" ||
 		strings.Join(d.Needs[1].Install, " ") != "/opt/acme/install --quiet" {
 		t.Fatalf("needs = %+v", d.Needs)
+	}
+	// A need may name no install, for a program the machine's package
+	// manager has: it is read, carries no command, and is kept without the
+	// key, so the declaration's JSON never says an install of null.
+	if jq := d.Needs[2]; jq.Program != "jq" || jq.Install != nil {
+		t.Fatalf("a need with no install = %+v, want jq alone", jq)
+	}
+	if raw, err := json.Marshal(d.Needs[2]); err != nil || string(raw) != `{"program":"jq"}` {
+		t.Fatalf("the need with no install is kept as %s, %v", raw, err)
 	}
 	// Each install is one of the declaration's commands, so a relative
 	// one is carried as every command file is.
@@ -157,6 +166,9 @@ func TestParseNeeds(t *testing.T) {
 	}
 	if !slices.Contains(keys, "needs.gws") || !slices.Contains(keys, "needs.acme-cli") {
 		t.Fatalf("commands = %v, want both needs installs among them", keys)
+	}
+	if slices.Contains(keys, "needs.jq") {
+		t.Fatalf("commands = %v: a need with no install is no command", keys)
 	}
 	plain, err := Parse("crm.yaml", []byte(crm))
 	if err != nil {
@@ -937,12 +949,12 @@ func TestParseRefuses(t *testing.T) {
 		{"no calls", "name: x\nbase: https://x.example.com\n", "calls", "missing"},
 		{"a need with no program", crm + "needs:\n  - { env: GWS_BIN, install: [install-gws] }\n",
 			"needs.0.program", "missing: the program the source needs"},
-		{"a need with no install", crm + "needs:\n  - { program: gws }\n",
-			"needs.0.install", "missing: the install that gets the program"},
 		{"a need whose env is no variable name", crm + "needs:\n  - { program: gws, env: \"not a name\", install: [install-gws] }\n",
 			"needs.0.env", "is no name of a variable"},
 		{"a need named twice", crm + "needs:\n  - { program: gws, install: [install-gws] }\n  - { program: gws, install: [other] }\n",
 			"needs.1", "program gws is named twice"},
+		{"a need with no install named twice", crm + "needs:\n  - { program: jq }\n  - { program: jq }\n",
+			"needs.1", "program jq is named twice"},
 		{"needs that is no list", crm + "needs: gws\n",
 			"needs", "want a list of the programs"},
 		{"a need with an empty install", crm + "needs:\n  - { program: gws, install: [] }\n",
