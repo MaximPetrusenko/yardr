@@ -363,7 +363,8 @@ func TestDelegatedPackApplyFromTheCLI(t *testing.T) {
 		build := serverBuild.Load().(string)
 		switch name {
 		case "telegram", "pushover":
-			return embeddedSourceReading(ctx, name, build, yard)
+			// Each is applied once here, so no file of it stands in a home.
+			return embeddedSourceReading(ctx, name, build, "", yard)
 		case "starter":
 			return &store.PackReading{Name: "starter", Kind: "git", Depot: depot, Digest: "abc", Plan: &store.AskPlan{Objects: []store.AskPlanObject{
 				{Kind: "group", Name: "web-builders", Action: "change"},
@@ -649,12 +650,10 @@ func TestDelegatedPackApplyFromTheCLI(t *testing.T) {
 	objectsShown(t, st, large)
 }
 
-// embeddedSourceReading is the server's reading of the connector yardr embeds
-// under name, as the delegated tests register it with SetPackReader: its
-// declaration whole, and the record its plan leaves of the import, which is
-// the plan's own as the server derives it, under the label the command loads
-// a pack yardr embeds with.
-func embeddedSourceReading(ctx context.Context, name, build string, yard store.API) (*store.PackReading, error) {
+// embeddedSourcePlan is the plan of the connector yardr embeds under name for
+// the yard whose home is home, where the command files of an earlier apply of
+// it stand.
+func embeddedSourcePlan(ctx context.Context, name, home string, yard store.API) (*pack.Plan, error) {
 	sub, err := fs.Sub(packs.FS, name)
 	if err != nil {
 		return nil, err
@@ -663,7 +662,20 @@ func embeddedSourceReading(ctx context.Context, name, build string, yard store.A
 	if err != nil {
 		return nil, err
 	}
-	plan, err := pack.Build(ctx, yard, p, pack.Options{})
+	return pack.Build(ctx, yard, p, pack.Options{Home: home})
+}
+
+// embeddedSourceReading is the server's reading of the connector yardr embeds
+// under name, as the delegated tests register it with SetPackReader: its
+// declaration whole, and the record its plan leaves of the import, which is
+// the plan's own as the server derives it, under the label the command loads
+// a pack yardr embeds with. The command plans against the yard's home, so
+// the reading does too (home): where an earlier apply left the connector's
+// command files, a reading that looks for none lists its source as changing
+// where the command's plan lists it unchanged, and the run is refused at its
+// start for the difference.
+func embeddedSourceReading(ctx context.Context, name, build, home string, yard store.API) (*store.PackReading, error) {
+	plan, err := embeddedSourcePlan(ctx, name, home, yard)
 	if err != nil {
 		return nil, err
 	}
@@ -702,17 +714,21 @@ calls:
 // class refuses. A started record for the connector lets the pane fold no
 // pair but that source's own, and the same pane with no record is refused both
 // moves, the command's link move among them: each in the store's words, and
-// what was recorded stays where it is.
+// what was recorded stays where it is. A second run of the connector, its
+// source unchanged, opens no fold: it ends done and leaves what stands under
+// <source>-declared to the operator's own apply, which folds it as any apply
+// of an unchanged source does.
 func TestDelegatedConnectorApplyFoldsFromTheYardmastersPane(t *testing.T) {
 	t.Parallel()
 	rpcAPI, own := storetest.NewRPCOwned(t)
+	st := userYardOn(t, rpcAPI)
+	home := yardEnv(t, st)["YARDR_HOME"]
 	own.SetPackReader(func(ctx context.Context, name string, _ string, _ store.Mappings, yard store.API) (*store.PackReading, error) {
 		if name != "linear" {
 			return nil, store.ErrNotFound
 		}
-		return embeddedSourceReading(ctx, name, version.Describe(), yard)
+		return embeddedSourceReading(ctx, name, version.Describe(), home, yard)
 	})
-	st := userYardOn(t, rpcAPI)
 	ctx := context.Background()
 	mustAs(t, st, "jo", "settings", "set", store.DelegationSetting, "true")
 	mustAs(t, st, "jo", "mail", "yardmaster", "apply linear for me")
@@ -772,7 +788,7 @@ func TestDelegatedConnectorApplyFoldsFromTheYardmastersPane(t *testing.T) {
 	// serves the pane both calls, and the store lets through the one pair the
 	// record's source names, as the run below shows, so no other is folded
 	// under it.
-	reading, err := embeddedSourceReading(ctx, "linear", version.Describe(), own)
+	reading, err := embeddedSourceReading(ctx, "linear", version.Describe(), home, own)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -850,6 +866,53 @@ func TestDelegatedConnectorApplyFoldsFromTheYardmastersPane(t *testing.T) {
 	}
 	if got := identities(); len(got) != 2 || got["linear"].ID != "u-one" || got["linear-declared"].ID != "u-one" {
 		t.Errorf("identities after the refused moves = %+v; want u-one under both names", got)
+	}
+
+	// The operator asks again, on a mail of its own (sent to the store itself,
+	// since a call through the socket is the pane's). Every object of the plan
+	// is unchanged, and the store opens the fold for a source its record
+	// creates or changes alone, so the run folds none and ends done, where a
+	// fold it attempted would end it failed at the links. What stands under
+	// linear-declared stays for the operator's apply.
+	if err := own.Mail(ctx, "yardmaster", "apply linear again for me", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	again, err := own.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := as(t, st, "yardmaster", "connector", "apply", "linear", "--for", "jo", "--mail", strconv.FormatUint(again, 10)); err != nil {
+		t.Fatalf("second connector apply from the yardmaster's pane: %v\n%s", err, out)
+	}
+	if rec, err := own.Delegation(ctx, started+2, "jo"); err != nil || rec.State != "done" || rec.Mail != again {
+		t.Fatalf("record %d = %+v, %v; want it done, on mail %d", started+2, rec, err, again)
+	}
+	if links, err := own.Links(ctx, bead.ID); err != nil || len(links) != 2 || links[0].Source == links[1].Source {
+		t.Errorf("links after the second run = %+v, %v; want each left in its source", links, err)
+	}
+	if got := identities(); len(got) != 2 || got["linear"].ID != "u-one" || got["linear-declared"].ID != "u-one" {
+		t.Errorf("identities after the second run = %+v; want u-one under both names", got)
+	}
+
+	// The operator's own apply of the same connector folds them: its source
+	// is unchanged too, and an ordinary apply folds every source it declares.
+	plan, err := embeddedSourcePlan(ctx, "linear", home, own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := pack.Apply(ctx, own, plan, pack.ApplyOptions{Actor: "jo"})
+	if err != nil {
+		t.Fatalf("the operator's apply of linear: %v", err)
+	}
+	want := []pack.Fold{{From: "linear-declared", To: "linear", Links: 1, SourceMove: store.SourceMove{Identities: 1}}}
+	if !reflect.DeepEqual(res.Folds, want) {
+		t.Errorf("folds of the operator's apply = %+v; want %+v", res.Folds, want)
+	}
+	if links, err := own.Links(ctx, bead.ID); err != nil || len(links) != 2 || links[0].Source != "linear" || links[1].Source != "linear" {
+		t.Errorf("links after the operator's apply = %+v, %v; want both in linear", links, err)
+	}
+	if got := identities(); len(got) != 1 || got["linear"].ID != "u-one" {
+		t.Errorf("identities after the operator's apply = %+v; want u-one under linear alone", got)
 	}
 }
 

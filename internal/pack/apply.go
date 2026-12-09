@@ -105,7 +105,8 @@ func (p *Plan) Missing(a Answers) []Question {
 // Apply does to the yard what the plan says, in the plan's order, then
 // removes the dropped objects when told to prune, then records the import,
 // then folds each declared source's -declared links and records into the
-// source itself.
+// source itself (a delegated run folds a source the plan creates or changes,
+// and leaves an unchanged one's to the operator's apply).
 //
 // It checks everything it can before the first write: that the plan is not
 // refused, that every question has an answer and the answers are usable,
@@ -276,6 +277,11 @@ func Apply(ctx context.Context, st store.API, p *Plan, o ApplyOptions) (res *Res
 	// A refused source is skipped: it was not added.
 	for _, d := range p.Declared {
 		if o.SourceRefused[d.Source] != "" {
+			continue
+		}
+		// A delegated run folds only a source its record opens, and leaves the
+		// -declared rows of an unchanged one to the operator's own apply.
+		if !run.folds(p, d.Source) {
 			continue
 		}
 		from := d.Source + "-declared"
