@@ -206,6 +206,12 @@ func newAPI(st *store.Store, writeTimeout time.Duration) *api {
 		func(ctx context.Context) (*ProviderStatusBoard, error) {
 			return providerStatus(ctx, st)
 		})}
+	// Which sources are declared, whether a call of each can be made and how
+	// its service last answered: no call is made and no command is run.
+	methods["SourceStatus"] = method{"SourceStatus", reflect.ValueOf(
+		func(ctx context.Context) (*SourceStatusBoard, error) {
+			return sourceStatus(ctx, st)
+		})}
 	// Routes carries what each link would do now, judged from the windows the
 	// daemon last told (ProviderStatus's): no limits command is run. A
 	// provider read under more than one login is judged by the machine's own.

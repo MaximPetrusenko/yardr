@@ -105,6 +105,8 @@ func inTheClear(r *http.Request, name, router string, crosses, member bool) stri
 	case "ProviderStatus":
 		// A failed limits command can include its argv in the report.
 		return teammatesInTheClear(r, router, "the providers' status", "read it on the yard's machine.")
+	case "SourceStatus":
+		return teammatesInTheClear(r, router, "the sources' status", "read it on the yard's machine.")
 	case "Limits":
 		return teammatesInTheClear(r, router, "the yard's limits", "read them on the yard's machine (`yardr limits`).")
 	case "Groups":

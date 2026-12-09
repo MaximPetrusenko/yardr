@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"yardr.dev/yardr/internal/scripttest"
 	"yardr.dev/yardr/internal/source"
@@ -491,6 +492,14 @@ func TestSourceAddRefuses(t *testing.T) {
 	}
 }
 
+// unloggedStore is a yard that refuses to log a check, as the socket does for
+// the pane of an agent (rpc.Access).
+type unloggedStore struct{ store.API }
+
+func (unloggedStore) SourceChecked(context.Context, string, string, int, time.Duration, string, string) error {
+	return errors.New("SourceChecked is the operator's alone; this is a bead's agent")
+}
+
 const checkedSource = `name: crm
 base: BASE/api
 credential: { env: CRM_TOKEN, header: "Authorization: Bearer {credential}" }
@@ -505,15 +514,31 @@ calls:
 func TestSourceCheck(t *testing.T) {
 	t.Parallel()
 	const token = "tok-9c41-not-to-be-seen"
-	status, location, hits, auth := 200, "", 0, ""
+	// The stand-in's handler runs on a goroutine of its own. What it did for a
+	// request it answered reaches the test by the bytes it sent back, but a
+	// service that drops the connection sends none, so what the two share is
+	// atomic.
+	var hits, status atomic.Int32
+	var drop atomic.Bool
+	var location, auth atomic.Value
+	status.Store(200)
+	location.Store("")
+	auth.Store("")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits++
-		auth = r.Header.Get("Authorization")
-		if location != "" {
-			w.Header().Set("Location", location)
+		hits.Add(1)
+		auth.Store(r.Header.Get("Authorization"))
+		if drop.Load() {
+			// A service that answers nothing: the connection ends.
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			conn.Close()
+			return
 		}
-		w.WriteHeader(status)
-		if r.URL.Path == "/api/me" && status == 200 {
+		if loc := location.Load().(string); loc != "" {
+			w.Header().Set("Location", loc)
+		}
+		code := int(status.Load())
+		w.WriteHeader(code)
+		if r.URL.Path == "/api/me" && code == 200 {
 			io.WriteString(w, `{"id":"app-1"}`)
 		}
 	}))
@@ -549,26 +574,27 @@ func TestSourceCheck(t *testing.T) {
 	if err != nil || !strings.Contains(out, "crm: check call ping (GET /me): 200 in ") || !strings.Contains(out, "14 bytes") {
 		t.Fatalf("check: %q %v", out, err)
 	}
-	if hits != 1 || auth != "Bearer "+token {
-		t.Fatalf("the stand-in was called %d times, with Authorization %q", hits, auth)
+	if hits.Load() != 1 || auth.Load() != "Bearer "+token {
+		t.Fatalf("the stand-in was called %d times, with Authorization %q", hits.Load(), auth.Load())
 	}
 	said := out
 
-	status = 401
+	status.Store(401)
 	_, err = run(t, a.sourceCmd(), "check", "crm")
 	if err == nil || !strings.Contains(err.Error(), "the check call ping (GET /me) was answered 401: the service does not take what CRM_TOKEN is set to") {
 		t.Fatalf("a 401: %v", err)
 	}
 	said += err.Error()
 
-	status, location = 302, "http://127.0.0.1:1/elsewhere"
+	status.Store(302)
+	location.Store("http://127.0.0.1:1/elsewhere")
 	_, err = run(t, a.sourceCmd(), "check", "crm")
 	if err == nil || !strings.Contains(err.Error(), "answered 302, a redirect to 127.0.0.1:1: yardr follows none") {
 		t.Fatalf("a redirect: %v", err)
 	}
 	said += err.Error()
-	if hits != 3 {
-		t.Fatalf("the stand-in was called %d times, want 3: one call per check", hits)
+	if hits.Load() != 3 {
+		t.Fatalf("the stand-in was called %d times, want 3: one call per check", hits.Load())
 	}
 
 	// The file is read at each call: gone, the check says so and sends
@@ -576,8 +602,8 @@ func TestSourceCheck(t *testing.T) {
 	if err := os.Remove(env); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = run(t, a.sourceCmd(), "check", "crm"); err == nil || !strings.Contains(err.Error(), "source crm: env_file "+env) || hits != 3 {
-		t.Fatalf("with the env_file gone: %v (%d calls)", err, hits)
+	if _, err = run(t, a.sourceCmd(), "check", "crm"); err == nil || !strings.Contains(err.Error(), "source crm: env_file "+env) || hits.Load() != 3 {
+		t.Fatalf("with the env_file gone: %v (%d calls)", err, hits.Load())
 	}
 
 	// The credential was given for this stand-in's host. A declaration that
@@ -598,27 +624,59 @@ func TestSourceCheck(t *testing.T) {
 	if _, err := run(t, a.sourceCmd(), "add", moved); err != nil {
 		t.Fatal(err)
 	}
-	status, location = 200, ""
+	status.Store(200)
+	location.Store("")
 	_, err = run(t, a.sourceCmd(), "check", "crm")
 	for _, want := range []string{"source crm: its credential was given for " + srv.URL, "the source's calls go to " + placeholder.URL + " now", "yardr source key crm"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("with another base declared: %v; want it to say %q", err, want)
 		}
 	}
-	if hits != 3 || placeholderHits.Load() != 0 {
-		t.Fatalf("with another base declared: %d requests reached the host it was given for (was 3) and %d the other", hits, placeholderHits.Load())
+	if hits.Load() != 3 || placeholderHits.Load() != 0 {
+		t.Fatalf("with another base declared: %d requests reached the host it was given for (was 3) and %d the other", hits.Load(), placeholderHits.Load())
 	}
 	said += err.Error()
 	if _, err := run(t, a.sourceCmd(), "add", file); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := run(t, a.sourceCmd(), "check", "crm"); err != nil || !strings.Contains(out, "crm: check call ping (GET /me): 200 in ") || hits != 4 || auth != "Bearer "+token {
-		t.Fatalf("with the declaration restored: %q %v (%d calls, Authorization %q)", out, err, hits, auth)
+	if out, err := run(t, a.sourceCmd(), "check", "crm"); err != nil || !strings.Contains(out, "crm: check call ping (GET /me): 200 in ") || hits.Load() != 4 || auth.Load() != "Bearer "+token {
+		t.Fatalf("with the declaration restored: %q %v (%d calls, Authorization %q)", out, err, hits.Load(), auth.Load())
+	}
+
+	// A service that never answers: the check was sent, and fails.
+	drop.Store(true)
+	if _, err = run(t, a.sourceCmd(), "check", "crm"); err == nil || hits.Load() != 5 {
+		t.Fatalf("a check that got no answer: %v (%d calls)", err, hits.Load())
+	}
+
+	// A yard that will not log the check, as it will not for the pane of an
+	// agent, still has it made and its result printed: the command says on
+	// stderr that it was not logged, and logs none.
+	drop.Store(false)
+	var warned strings.Builder
+	unlogged := (&app{st: unloggedStore{st}, actor: "jo"}).sourceCmd()
+	unlogged.SetErr(&warned)
+	if out, err := run(t, unlogged, "check", "crm"); err != nil || !strings.Contains(out, "crm: check call ping (GET /me): 200 in ") || hits.Load() != 6 ||
+		warned.String() != "crm: the check was not logged: SourceChecked is the operator's alone; this is a bead's agent\n" {
+		t.Fatalf("a check the yard would not log: %q %v (%d calls), stderr %q", out, err, hits.Load(), warned.String())
 	}
 
 	evs, err := st.EventsSince(context.Background(), 0, 100)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Each check the service answered, whatever it said, is one source_call
+	// event: the source, its check call, the status and who ran it. The
+	// checks that sent nothing (the file gone, the credential held back), the
+	// redirect that no check follows and the one that got no answer left none.
+	var answers []string
+	for _, e := range evs {
+		if e.Kind == "source_call" {
+			answers = append(answers, fmt.Sprintf("%v %v %v by %v", e.Data["source"], e.Data["call"], e.Data["status"], e.Data["by"]))
+		}
+	}
+	if want := "crm ping 200 by jo; crm ping 401 by jo; crm ping 200 by jo"; strings.Join(answers, "; ") != want {
+		t.Fatalf("the source_call events of the checks are %q, want %q", strings.Join(answers, "; "), want)
 	}
 	raw, _ := json.Marshal(evs)
 	src, _ := st.GetSource(context.Background(), "crm")

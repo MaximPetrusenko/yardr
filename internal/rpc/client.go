@@ -328,6 +328,12 @@ func (c *Client) ProviderStatus(ctx context.Context) (*ProviderStatusBoard, erro
 	return callV[*ProviderStatusBoard](c, ctx, "ProviderStatus")
 }
 
+// SourceStatus is what the store holds of the declared sources: whether a
+// call of each can be made and how its service last answered.
+func (c *Client) SourceStatus(ctx context.Context) (*SourceStatusBoard, error) {
+	return callV[*SourceStatusBoard](c, ctx, "SourceStatus")
+}
+
 // Limits reads the daemon's shared snapshot for `yardr limits --json`.
 func (c *Client) Limits(ctx context.Context, kind, group string) (*limits.Snapshot, error) {
 	return callV[*limits.Snapshot](c, ctx, "Limits", kind, group)

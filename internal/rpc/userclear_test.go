@@ -126,6 +126,7 @@ func TestRefusalsGiveTheFixAfterOrInLowerCase(t *testing.T) {
 		{"Routes", here + " (`yardr route list`)."},
 		{"Providers", here + "."},
 		{"ProviderStatus", here + "."},
+		{"SourceStatus", here + "."},
 		{"TelemetryShow", here + " (`yardr telemetry show`)."},
 		{"TelemetrySet", "change it on the yard's machine (`yardr telemetry on` or `yardr telemetry off`)."},
 	} {
@@ -153,6 +154,7 @@ func TestRefusalsGiveTheFixAfterOrInLowerCase(t *testing.T) {
 		{"Routes", here + " (`yardr route list`)."},
 		{"Providers", here + "."},
 		{"ProviderStatus", here + "."},
+		{"SourceStatus", here + "."},
 		{"Limits", "read them on the yard's machine (`yardr limits`)."},
 	} {
 		t.Run(call.name+"/down the link behind a proxy that says plain", func(t *testing.T) {
@@ -176,17 +178,19 @@ func TestRefusalsGiveTheFixAfterOrInLowerCase(t *testing.T) {
 	}
 }
 
-// Neither providers call carries a secret or approves anything, so each is
-// refused in words that name it and say nothing of a secret or an approval,
-// which are the words of an operator call that has no case of its own. A
-// device of the operator is served each down the link from the edge, as it is
-// a session's screen, since pairing is the grant there; the device of a
-// member is told there is no such method, there as anywhere.
+// Neither providers call, nor the sources' status, carries a secret or
+// approves anything, so each is refused in words that name it and say nothing
+// of a secret or an approval, which are the words of an operator call that has
+// no case of its own. A device of the operator is served each down the link
+// from the edge, as it is a session's screen, since pairing is the grant
+// there; the device of a member is told there is no such method, there as
+// anywhere.
 func TestProvidersCallsAreServedDownTheLinkInTheirOwnWords(t *testing.T) {
 	y := newWriteYard(t)
 	for _, call := range []struct{ name, what, key string }{
 		{"Providers", "the providers board", `"kinds"`},
 		{"ProviderStatus", "the providers' status", `"limits"`},
+		{"SourceStatus", "the sources' status", `"sources"`},
 		{"ProviderStep", "a provider step", `"done":"group grok-workers: limit 0 `},
 	} {
 		t.Run(call.name, func(t *testing.T) {

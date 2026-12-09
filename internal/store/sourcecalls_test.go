@@ -201,6 +201,7 @@ func TestSourceCallBySession(t *testing.T) {
 	if got, err := s.GetBead(ctx, *ev.Bead); err != nil || got.ID != b.ID {
 		t.Fatalf("the event is on %v, %v; want %s", got, err, b.ID)
 	}
+	answered := ev.Seq
 
 	// The pane names another session than its own.
 	_, err = s.CallSource(pane, store.SourceCall{Source: "crm", Call: "customer", Session: reviewer.ID, Actor: "jo", Params: map[string]string{"id": "1"}})
@@ -262,6 +263,59 @@ func TestSourceCallBySession(t *testing.T) {
 	all, _ := json.Marshal(calls(t, s))
 	if strings.Contains(string(all), crmToken) || strings.Contains(string(all), "/api") || strings.Contains(string(all), "Ada") {
 		t.Fatalf("an event has the credential, the address or the answer in it: %s", all)
+	}
+
+	// The last answer of the source is the call its service answered: the
+	// refusals and the calls left without an answer that came after it say
+	// nothing of the credential.
+	last, err := s.LastSourceAnswers(ctx)
+	if err != nil || len(last) != 1 || last["crm"].Data["call"] != "customer" || last["crm"].Data["status"] != float64(200) || last["crm"].Seq != answered {
+		t.Fatalf("LastSourceAnswers = %+v, %v; want the customer call answered 200 alone", last, err)
+	}
+}
+
+// A check is logged as a source_call event once its service has answered it,
+// whatever the status: the source, the call, the status, how long it took,
+// who made it and as whom, and nothing else. It is the last answer of its
+// source from then on, as any call's is, and the check of one source says
+// nothing of another's.
+func TestSourceChecked(t *testing.T) {
+	t.Parallel()
+	s := storetest.New(t)
+	ctx := context.Background()
+	if last, err := s.LastSourceAnswers(ctx); err != nil || last == nil || len(last) != 0 {
+		t.Fatalf("a yard with no call: LastSourceAnswers = %v, %v; want an empty map", last, err)
+	}
+	if err := s.SourceChecked(ctx, "crm", "ping", 200, 12*time.Millisecond, "", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	ev, data := lastCall(t, s)
+	if want := `{"by":"jo","call":"ping","ms":12,"source":"crm","status":200}`; data != want || ev.Actor != "jo" || ev.Bead != nil {
+		t.Fatalf("the event of a check = %+v %s, want %s by jo on no bead", ev, data, want)
+	}
+	last, err := s.LastSourceAnswers(ctx)
+	if err != nil || len(last) != 1 || last["crm"].Seq != ev.Seq {
+		t.Fatalf("LastSourceAnswers = %+v, %v; want the check", last, err)
+	}
+
+	// A check the service refused is its answer too, and made as a user it
+	// says whose credential it was; another source's answer stays its own.
+	if err := s.SourceChecked(ctx, "crm", "ping", 401, time.Millisecond, "ada", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SourceChecked(ctx, "mail", "whoami", 200, time.Millisecond, "", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	evs := calls(t, s)
+	if len(evs) != 3 {
+		t.Fatalf("%d source_call events after three checks, want 3", len(evs))
+	}
+	if refused, _ := json.Marshal(evs[1].Data); string(refused) != `{"as":"ada","by":"jo","call":"ping","ms":1,"source":"crm","status":401}` {
+		t.Fatalf("the event of a refused check as ada = %s", refused)
+	}
+	last, err = s.LastSourceAnswers(ctx)
+	if err != nil || len(last) != 2 || last["crm"].Seq != evs[1].Seq || last["mail"].Seq != evs[2].Seq {
+		t.Fatalf("LastSourceAnswers = %+v, %v; want crm's 401 and mail's 200", last, err)
 	}
 }
 

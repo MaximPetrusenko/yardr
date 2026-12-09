@@ -393,13 +393,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 355,
+  "seq": 358,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 353
+    "through": 356
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -421,13 +421,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 354,
+  "seq": 357,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 353
+    "through": 356
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -1391,17 +1391,17 @@ address that is `http://` unless its host is loopback** (`127.0.0.1`, `::1`,
 reads (mode 0600) or in the system's key store, never in a settings file.
 
 A secret, an approval, the grant list, the teammates list, a removal
-filing, a provider step, a code card's sign-in code, a session's screen, a depot's line and the yard's ready stages, the yard's providers and their recorded and current limits, the yard's groups and routes, the telemetry switch, a stage
+filing, a provider step, a code card's sign-in code, a session's screen, a depot's line and the yard's ready stages, the yard's providers and their recorded and current limits, the yard's sources and how each last answered, the yard's groups and routes, the telemetry switch, a stage
 file's or a prompt's save, a group's settings save, a route's change, a copy of a depot's flows, the messages a mapping card holds and
 a webhook delivery's body are what the yard holds
 to this itself, as far as it can see.
 [`GiveSecret`, `ApproveAsk`, `SourceGrants`, `Teammates`,
-`UninviteTeammate`, `ProviderStep`, `LoginCode`, `SessionScreen`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `Limits`, `Groups`, `Routes`, `TelemetryShow`, `TelemetrySet`,
+`UninviteTeammate`, `ProviderStep`, `LoginCode`, `SessionScreen`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, `TelemetryShow`, `TelemetrySet`,
 `PutStageFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute`, `CopyRepoFlows`, `IdentityHeldPayloads` and
 `HookPayload`](#for-the-operator-alone) are taken only from a request
 that reached the listener from the yard's own machine, where the proxy or
 tunnel that ends TLS stands (or a client on that machine) — the
-approval, `SessionScreen`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `Limits`, `Groups`, `Routes`, the teammates
+approval, `SessionScreen`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, the teammates
 calls, `LoginCode` (sealed or plain, as the code of a harness login is given), `IdentityHeldPayloads` and `HookPayload` also down the link from
 the edge, `PutStageFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute` and `CopyRepoFlows` there on a hosted yard and, on any
 other, when the call came sealed, and `GiveSecret` there for every secret on a
@@ -1443,7 +1443,10 @@ either, and cross the link as a session's screen does: the board names the
 harness kinds, groups and models the yard runs. `ProviderStatus` and `Limits`
 hold the usage windows of the operator's subscriptions and the words of a
 limits command that failed, which begin with the command that was run. A plain call lets the edge
-read them with the token that made it; one that came sealed it cannot. `Groups`
+read them with the token that made it; one that came sealed it cannot. `SourceStatus` holds no
+secret either: it names the yard's sources, whether each has a credential set up and how each service last
+answered, never the file the credential is in or what it holds, and a plain call lets the edge read
+that with the token that made it, as it does the providers'. `Groups`
 and `Routes` hold none either, and cross the link the same way. What a group's
 `config` names is the operator's to read: a script's command, the file its
 prompt is read from and the path of its env file, never what that file holds.
@@ -8440,6 +8443,92 @@ POST /call/ProviderStatus
 
 `signed_out` reads the latest 500 `session_harness_error` and the latest 500 `login_led` events: a kind is listed while its latest `session_harness_error` of the reason `not_logged_in` is later than its latest `login_led` of the step `logged_in` or `logged_in_elsewhere`. The yard logs the first when a login it led is made. The daemon logs the second the first time a session of the kind is seen working after the error, so a login the operator makes by hand in another terminal, followed by `yardr bead release` or `yardr crew restart`, ends it too. A daemon that starts again takes up the kinds the events still list, so a session of the kind seen working ends the listing after a restart too.
 
+### `SourceStatus`
+
+Reads what the store holds of the yard's declared sources: for each, whether a call of it can be made now and how its service last answered, so that a view can show which sources are connected. It makes no call and runs no command, so a client may ask as often as it likes. It looks at the file a source's credential is read from as a call does, and says only what that comes to, never the file, its path or why a credential is not there. It changes nothing. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller, to whom it is a method the yard does not have. The listener takes it over https or from the yard's own machine. A paired device of the operator can also read it down the edge link, as it can an approval ([edge.md](edge.md#footplate-through-the-link)); the listener refuses it when the proxy in front of the yard says the request came in plain. The list is an array, empty where the yard declares no source.
+
+```
+POST /call/SourceStatus
+{}
+
+{
+  "result": {
+    "sources": [
+      {
+        "source": "aiquokka",
+        "credential": "set",
+        "check": ""
+      },
+      {
+        "source": "books",
+        "credential": "set",
+        "check": ""
+      },
+      {
+        "source": "bot",
+        "credential": "missing",
+        "check": ""
+      },
+      {
+        "source": "crm",
+        "credential": "set",
+        "check": ""
+      },
+      {
+        "source": "desk",
+        "credential": "set",
+        "check": "ping",
+        "last": {
+          "call": "ping",
+          "status": 200,
+          "at": "2026-10-08T09:30:00Z"
+        }
+      },
+      {
+        "source": "github",
+        "credential": "missing",
+        "check": ""
+      },
+      {
+        "source": "gog",
+        "credential": "missing",
+        "check": ""
+      },
+      {
+        "source": "pager",
+        "credential": "missing",
+        "check": ""
+      },
+      {
+        "source": "phone",
+        "credential": "missing",
+        "check": ""
+      },
+      {
+        "source": "talk",
+        "credential": "missing",
+        "check": ""
+      }
+    ]
+  }
+}
+```
+
+| field of the result | type | |
+|---|---|---|
+| `sources` | array | every declared source, by name |
+| `sources[].source` | string | the source's name |
+| `sources[].credential` | string | whether a call of the source can be made now: `set` where a read call can (a source whose file names no credential is `set`), `missing` where it cannot for want of the credential (the file it is read from is not set, is gone, is open to others or does not set the name) or of the command that mints it (the file names a mint, and the source has no command to make it), `held` where the credential was given for another host than the source's calls go to now, so that it is not sent there, or `unread` where this yardr does not read the source's file. An update call may still lack its own credential where a read call can be made: the row says the read |
+| `sources[].check` | string | the call the source's file names as its check, which `yardr source check` and `yardr doctor --try` make; empty where it names none |
+| `sources[].last` | object, may be absent | the last call of the source that its service answered, `yardr source check` included; absent where no call of it has been answered |
+| `sources[].last.call` | string | the call |
+| `sources[].last.status` | number | the status the service answered with (200 for the answer of a command) |
+| `sources[].last.at` | time | when the answer was logged |
+
+`last` is the newest `source_call` event of the source whose call a service answered, among the yard's latest 500: a call refused before it was sent or left without an answer is passed over, and so is a check that was not sent or got no answer. A refusal is as likely as a success, so a client shows `status` with `credential`: a credential that is `set` and was answered `401` is one the service does not take. The yard asks no source by itself, so `last` is as old as the last call or check, and `yardr source check <name>` gives a fresh one.
+
+`credential` is what `yardr doctor` says of a source in its `sources:` notes, as a word: `missing` and `held` are its `no call of it can be made`, and `unread` its `file is not read by this yardr`.
+
 ### `ProviderStep`
 
 Takes one step of one harness kind. `install` and `sign_in` file the yard's next card on the provider journal `yard-providers` and answer the journal bead handle and open ask seq; `off`, `on` and `remove` are the operator's own writes, done at once with no card, and answer what they did. It is the operator's device call. On the socket it takes `actor` as UninviteTeammate does, and on the listener the authenticated device user is the recipient and an `actor` in the body is ignored; a member's device and a credential with no device are answered as for a method the yard does not have. The yard is the asker of a card, never the calling operator. `requested_by` records the calling user and the filing carries the device as its audit. For `install` and a `sign_in` that files a card, the same open kind-and-step card is returned on replay and for another operator; only the first operator receives it. For those steps, dedupe precedes refusals about their current state; `off`, `on` and `remove` read no journal. `install` files a weighty card to install the harness pinned for this machine. Approval downloads the pinned file over https, checks its size and sha256, extracts its named archive member when specified, and runs any pinned installer arguments directly without a shell; the resulting executable must answer `--version`. It runs on the yard's machine, whichever operator device approved it, and is refused when the harness is already installed or has no pin for this system and architecture. `sign_in` files the yard's own ask `How should <label> sign in?`, one option per way of the kind (its login recipe's methods, then `API key` where it names a `login_env`), marks it on the journal's metadata as `harness_login_ask:<kind>`, and logs `login_led` `asked` there; the daemon takes the mark up and leads the login on the journal as it leads a crew member's ([crew.md](crew.md#the-yard-leads-a-harnesss-login)): the page and code asks or the `secret.harness` key ask, then the check. While a login of the kind is led, from Providers or for a crew session at its login screen, `sign_in` answers that lead's ask (on the crew member's journal for a seat's) and files nothing. `off` pauses every herdr group whose own kind, or the yard's default kind, is the kind, each remembering the limit it had (`paused_limit`), and sets each limit to 0. `on` gives each paused group of the kind its remembered limit back and clears it, and 1 to a group with nothing remembered. Neither takes `weighed`: each changes only group limits, as a save of a group's limit alone does ([`PutGroupSettings`](#putgroupsettings)), and each is the undo of the other, which the yard keeps no record of. `remove` deletes the operator's API key file of the kind and runs the harness's own logout (`logout` in its harness file) where it is installed; its groups stay paused and the harness stays installed. It cannot be undone, so it is refused without `weighed`, before it reads or deletes anything of the kind, in the words of a weighty card of the class outside. `off` and `on` are written as the operator, as a save of a group is, and each `group_set` they write says the device it came by (`via`). A call from the pane of a crew member or of a bead's agent on the socket is made as that member or session, whatever `actor` names: `off` and `on` are written as them, as a group's limit set there is, and `remove` is refused, as it is to anyone but the operator. A card the yard filed for one of them before it did them at once stays open and is approved as before, and a terminal files one with `yardr ask --run provider off <kind>` and `yardr ask --run harness logout <kind>`. The operator's device token goes with the request. A plain call down the link may expose it to the edge; if the edge says it came in plain HTTP, the listener refuses and warns that the token may have crossed in the clear, so remove and pair the device again. The listener otherwise takes the call only over https or from the yard's own machine, and down the edge link from a paired operator device.
@@ -10514,7 +10603,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 351
+    "head": 354
   }
 }
 ```
@@ -10562,7 +10651,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 351
+    "head": 354
   }
 }
 ```
@@ -10605,7 +10694,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 351
+    "head": 354
   }
 }
 ```

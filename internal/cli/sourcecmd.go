@@ -1524,7 +1524,8 @@ it with a run ask. A source yardr has built in is checked this
 way too, once one can tell a person.
 
 The call is made by this command, with the credential read into this
-process for it. Nothing of the request is written anywhere.`,
+process for it. A check the service answered is logged as a source_call
+with its status, and nothing of the request is written anywhere.`,
 		Example: `  yardr source check crm
   yardr source check crm --as ada
   yardr source check phone --user mckean`,
@@ -1627,6 +1628,7 @@ process for it. Nothing of the request is written anywhere.`,
 				if err != nil {
 					return err
 				}
+				a.logCheck(c, st, d, res, checkAs) // the service answered, whatever it said
 				call, _ := d.Call(d.Check)
 				out["sent"], out["call"], out["status"], out["ms"], out["bytes"] = true, d.Check, res.Status, res.Took.Milliseconds(), res.Bytes
 				if !res.OK() {
@@ -1873,42 +1875,6 @@ func mintLine(d *source.Declaration, src *store.Source, f source.CommandFile) st
 	default:
 		return fmt.Sprintf("mint: none: yardr source set %s mint_command=<program> [args...]", d.Name)
 	}
-}
-
-// commandCheck is one command of a declaration as source check finds it:
-// its program as the yard runs it, and whether that is there and can be run.
-type commandCheck struct {
-	Key     string   `json:"key"`
-	Argv    []string `json:"argv"`
-	Program string   `json:"program"`
-	Error   string   `json:"error,omitempty"` // why it cannot be run; "" when it can
-}
-
-// checkCommands looks at the program of each command the declaration names:
-// there, and runnable. None is run.
-func checkCommands(d *source.Declaration, home string) (cmds []commandCheck, ok bool) {
-	ok = true
-	for _, c := range d.Commands() {
-		prog := c.Program(home, d.Name)
-		cmd := commandCheck{Key: c.Key, Argv: c.Argv, Program: prog}
-		what := "command " + c.Key + " (" + strings.Join(c.Argv, " ") + ")"
-		if err := (config.Command{What: what, Argv: []string{prog}}).Missing(); err != nil {
-			cmd.Error = err.Error()
-			ok = false
-		}
-		cmds = append(cmds, cmd)
-	}
-	return cmds, ok
-}
-
-// checkField renders one selected field for its line: a string as it is, null as null,
-// anything else as its JSON, all through printable, since JSON leaves a C1 or bidi rune literal.
-func checkField(raw json.RawMessage) string {
-	var s *string
-	if json.Unmarshal(raw, &s) == nil && s != nil {
-		return printable(*s)
-	}
-	return printable(string(raw))
 }
 
 // paramLine is a parameter in a line of yardr source show.

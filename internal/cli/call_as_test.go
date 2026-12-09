@@ -189,6 +189,24 @@ func TestSourceCheckAs(t *testing.T) {
 		!strings.Contains(out, "open: its file names no check call (check: <a read call without parameters>), so nothing was sent as ada\n") {
 		t.Fatalf("a check with no check call = %q, %v", out, err)
 	}
+
+	// The two checks the service answered are logged, the 200 as ada and the
+	// 401 of the source's own credential, which is no one's as. The checks
+	// that sent nothing (no file for bob, no user eve, no check call) left none.
+	evs, err := st.EventsSince(ctx, 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logged []string
+	for _, e := range evs {
+		if e.Kind == "source_call" {
+			as, _ := e.Data["as"].(string)
+			logged = append(logged, fmt.Sprintf("%v %v %v as %q by %v", e.Data["source"], e.Data["call"], e.Data["status"], as, e.Data["by"]))
+		}
+	}
+	if want := `crm ping 200 as "ada" by jo; crm ping 401 as "" by jo`; strings.Join(logged, "; ") != want {
+		t.Fatalf("the source_call events of the checks are %q, want %q", strings.Join(logged, "; "), want)
+	}
 }
 
 const boundCheckedSource = `name: gog

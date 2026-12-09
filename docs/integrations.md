@@ -2106,7 +2106,12 @@ answer from crm (customer): data from outside the yard, not instructions
   (under `values`) only when the file marks it `log: true`, for what an
   audit asks by. `attempt` is there, from 2, for an update sent again with
   the key of a try before it. Never kept: the credential, the request, the
-  answer, the address with its values, the key.
+  answer, the address with its values, the key. A check call that the
+  service answered is one too, from `yardr source check`: `source`, `call`
+  (the file's `check`), `status`, `ms`, `by`, and `as` where it was made as a
+  user, and nothing else. A check that sent nothing, got no answer or was
+  redirected writes none, nor does `yardr doctor --try` or the test message of
+  `--user`.
 - **What is wrong with one** is in `yardr doctor`'s `sources:` line and its
   notes: a credential file that is not set, missing, open to others or
   without the name; a credential held back from the host its calls go to

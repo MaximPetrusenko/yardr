@@ -873,3 +873,39 @@ func (w *wtx) deleteSource(ctx context.Context, name, actor string) error {
 	}
 	return w.tellSourceStale(name, &before, nil, actor)
 }
+
+// sourceCallsRead is how many of the yard's last source_call events say how
+// each source's last call ended.
+const sourceCallsRead = 500
+
+// LastSourceAnswers is, by source, the last source_call event whose call a
+// service answered: one that was refused before it was sent, or got no
+// answer, says nothing of the credential.
+func (s *Store) LastSourceAnswers(ctx context.Context) (map[string]Event, error) {
+	evs, err := s.EventsOfKind(ctx, "source_call", sourceCallsRead)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]Event{}
+	for _, e := range evs {
+		src, _ := e.Data["source"].(string)
+		if _, answered := e.Data["status"].(float64); answered && src != "" {
+			out[src] = e // oldest first: the last one stays
+		}
+	}
+	return out, nil
+}
+
+// SourceChecked logs the check call of a source as a source_call event, for
+// one its service answered, whatever the status: a check that was not sent or
+// got no answer is the caller's to leave out. It keeps the status, how long it
+// took, who made it and, where it was made as a user (as), whose, and nothing
+// of the request or the answer. The latest is then the source's last answer
+// (LastSourceAnswers).
+func (s *Store) SourceChecked(ctx context.Context, src, call string, status int, took time.Duration, as, actor string) error {
+	data := map[string]any{"source": src, "call": call, "status": status, "ms": took.Milliseconds(), "by": actor}
+	if as != "" {
+		data["as"] = as
+	}
+	return s.write(func(w *wtx) error { return w.event("", "source_call", actor, data) })
+}

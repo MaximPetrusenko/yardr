@@ -274,6 +274,7 @@ var Access = map[string]Class{
 	"ReadyStages":         Operator, // ready stages carry a line's commands and prompts
 	"Providers":           Operator, // model listers run the installed agents on the yard's machine
 	"ProviderStatus":      Operator, // the plan and usage of the operator's subscriptions, and the words of a limits command that failed
+	"SourceStatus":        Operator, // which sources are connected, and how each service last answered
 	"ProviderStep":        Operator, // files a provider step on the operator's provider journal
 	"Prime":               Operator, // a role and a depot's rules are the operator's to read, and on the socket alone
 
@@ -449,6 +450,8 @@ var Access = map[string]Class{
 	"SourceCalls":       Read,
 	"SessionCalls":      Read,
 	"CallSource":        Agent,
+	"LastSourceAnswers": Read,
+	"SourceChecked":     Operator, // yardr source check is the operator's: it logs what the service answered
 	"Pushes":            Read,
 	"DropPushes":        Admin,
 	"PushTried":         Admin,

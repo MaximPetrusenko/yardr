@@ -621,6 +621,27 @@ func TestDoctorSources(t *testing.T) {
 	if p = part(false); len(p.Notes) != 0 {
 		t.Fatalf("after a call that was answered: %+v", p)
 	}
+	// A check the service answered is its last answer as a call's is: refused,
+	// it makes the note, and taken, it clears it, with no call made.
+	if _, err := run(t, a.sourceCmd(), "set", "crm", "env_file="+bad); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, a.sourceCmd(), "check", "crm"); err == nil {
+		t.Fatal("a check with a credential the service does not take was answered")
+	}
+	if p = part(false); len(p.Notes) != 1 || !has(p, "source crm: its last call that was answered (ping, ") ||
+		!has(p, ") was answered 401: the service did not take what CRM_TOKEN is set to. "+yardr+" source check crm asks it again") {
+		t.Fatalf("after a check that was answered 401: %+v", p)
+	}
+	if _, err := run(t, a.sourceCmd(), "set", "crm", "env_file="+good); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, a.sourceCmd(), "check", "crm"); err != nil {
+		t.Fatal(err)
+	}
+	if p = part(false); len(p.Notes) != 0 {
+		t.Fatalf("after a check that was answered: %+v", p)
+	}
 
 	// A file that sets the read credential alone: a read call can still be
 	// made, so no call of it is "no call", and --try makes the check call.

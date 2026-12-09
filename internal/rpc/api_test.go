@@ -1419,6 +1419,27 @@ var apiOperatorCalls = []apiCall{
 			"`signed_out` reads the latest 500 `session_harness_error` and the latest 500 `login_led` events: a kind is listed while its latest `session_harness_error` of the reason `not_logged_in` is later than its latest `login_led` of the step `logged_in` or `logged_in_elsewhere`. The yard logs the first when a login it led is made. The daemon logs the second the first time a session of the kind is seen working after the error, so a login the operator makes by hand in another terminal, followed by `yardr bead release` or `yardr crew restart`, ends it too. A daemon that starts again takes up the kinds the events still list, so a session of the kind seen working ends the listing after a restart too.",
 	},
 	{
+		method: "SourceStatus",
+		says: "Reads what the store holds of the yard's declared sources: for each, whether a call of it can be made now and how its service last answered, so that a view can show which sources are connected. " +
+			"It makes no call and runs no command, so a client may ask as often as it likes. It looks at the file a source's credential is read from as a call does, and says only what that comes to, never the file, its path or why a credential is not there. It changes nothing. " +
+			"It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller, to whom it is a method the yard does not have. " +
+			"The listener takes it over https or from the yard's own machine. A paired device of the operator can also read it down the edge link, as it can an approval ([edge.md](edge.md#footplate-through-the-link)); the listener refuses it when the proxy in front of the yard says the request came in plain. " +
+			"The list is an array, empty where the yard declares no source.",
+		requests: []string{`{}`},
+		fields: []field{
+			{"sources", "array", "every declared source, by name"},
+			{"sources[].source", "string", "the source's name"},
+			{"sources[].credential", "string", "whether a call of the source can be made now: `set` where a read call can (a source whose file names no credential is `set`), `missing` where it cannot for want of the credential (the file it is read from is not set, is gone, is open to others or does not set the name) or of the command that mints it (the file names a mint, and the source has no command to make it), `held` where the credential was given for another host than the source's calls go to now, so that it is not sent there, or `unread` where this yardr does not read the source's file. An update call may still lack its own credential where a read call can be made: the row says the read"},
+			{"sources[].check", "string", "the call the source's file names as its check, which `yardr source check` and `yardr doctor --try` make; empty where it names none"},
+			{"sources[].last", "object?", "the last call of the source that its service answered, `yardr source check` included; absent where no call of it has been answered"},
+			{"sources[].last.call", "string", "the call"},
+			{"sources[].last.status", "number", "the status the service answered with (200 for the answer of a command)"},
+			{"sources[].last.at", "time", "when the answer was logged"},
+		},
+		after: "`last` is the newest `source_call` event of the source whose call a service answered, among the yard's latest 500: a call refused before it was sent or left without an answer is passed over, and so is a check that was not sent or got no answer. A refusal is as likely as a success, so a client shows `status` with `credential`: a credential that is `set` and was answered `401` is one the service does not take. The yard asks no source by itself, so `last` is as old as the last call or check, and `yardr source check <name>` gives a fresh one.\n\n" +
+			"`credential` is what `yardr doctor` says of a source in its `sources:` notes, as a word: `missing` and `held` are its `no call of it can be made`, and `unread` its `file is not read by this yardr`.",
+	},
+	{
 		method: "ProviderStep",
 		says: "Takes one step of one harness kind. `install` and `sign_in` file the yard's next card on the provider journal `yard-providers` and answer the journal bead handle and open ask seq; `off`, `on` and `remove` are the operator's own writes, done at once with no card, and answer what they did. " +
 			"It is the operator's device call. On the socket it takes `actor` as UninviteTeammate does, and on the listener the authenticated device user is the recipient and an `actor` in the body is ignored; a member's device and a credential with no device are answered as for a method the yard does not have. " +
@@ -3368,6 +3389,30 @@ func apiProviderStatusFixtures(t *testing.T, st *store.Store) {
 	must(st.LogDispatch(ctx, "", "session_harness_error", "yard", map[string]any{"kind": "codex", "reason": store.ReasonNotLoggedIn, "group": "reviewers"}))
 }
 
+// apiSourceStatusFixtures is what SourceStatus has to say beside the sources
+// the yard of the doc declares already, which have no credential set up: one
+// that is, with a check call that its service last answered. Nothing is sent:
+// the answer is the one `yardr source check` would have logged.
+func apiSourceStatusFixtures(t *testing.T, st *store.Store) {
+	t.Helper()
+	ctx := context.Background()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := st.PutSource(ctx, "desk.yaml", "name: desk\nbase: https://desk.example.com/api\n"+
+		"credential: { env: DESK_TOKEN, header: \"Authorization: Bearer {credential}\" }\n"+
+		"check: ping\ncalls:\n  ping: { kind: read, request: { method: GET, path: /me } }\n", "jo")
+	must(err)
+	env := filepath.Join(t.TempDir(), "desk.env")
+	must(os.WriteFile(env, []byte("DESK_TOKEN=tok-not-to-be-seen\n"), 0o600))
+	_, err = st.SetSource(ctx, "desk", store.SourceEnvFile, env, "jo")
+	must(err)
+	must(st.SourceChecked(ctx, "desk", "ping", 200, 41*time.Millisecond, "", "jo"))
+}
+
 func apiLineFixtures(t *testing.T, st *store.Store) {
 	t.Helper()
 	ctx := context.Background()
@@ -3733,6 +3778,9 @@ func runAPI(t *testing.T, network bool) *apiRun {
 			}
 			if c.method == "ProviderStatus" && i == 0 {
 				apiProviderStatusFixtures(t, st)
+			}
+			if c.method == "SourceStatus" && i == 0 {
+				apiSourceStatusFixtures(t, st)
 			}
 			if c.method == "Groups" && i == 0 {
 				apiGroupsFixtures(t, st)

@@ -195,6 +195,12 @@ func TestUserSetAndSourceCheckUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, e := range evs {
+		// A test message is no check call: nothing of it is a call's answer.
+		if e.Kind == "source_call" {
+			t.Errorf("check --user logged a source_call: %+v", e)
+		}
+	}
 	raw, _ := json.Marshal(evs)
 	users, _ := st.Users(ctx)
 	rec, _ := json.Marshal(users)

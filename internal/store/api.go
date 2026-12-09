@@ -348,6 +348,8 @@ type API interface {
 	SourceCalls(ctx context.Context, session, actor string) (*Callables, error)
 	SessionCalls(ctx context.Context, session string) (*Callables, error)
 	CallSource(ctx context.Context, req SourceCall) (*SourceAnswer, error)
+	LastSourceAnswers(ctx context.Context) (map[string]Event, error)
+	SourceChecked(ctx context.Context, src, call string, status int, took time.Duration, as, actor string) error
 	Pushes(ctx context.Context) ([]Push, error)
 	DropPushes(ctx context.Context, name string, seqs []uint64) error
 	PushTried(ctx context.Context, name string, seqs []uint64, res PushResult) error

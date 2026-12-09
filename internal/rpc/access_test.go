@@ -18,7 +18,7 @@ func TestAccessClassesEveryServedMethod(t *testing.T) {
 	t.Parallel()
 	served := newAPI(nil, StreamWriteTimeout).methods
 	// These calls are served on the socket and implemented outside store.API.
-	computed := []string{"Arrivals", "Flows", "Providers", "ProviderStatus", "ProviderStep", "PutBlobPart", "Limits", "Cards", "GetCard", "ActCard"}
+	computed := []string{"Arrivals", "Flows", "Providers", "ProviderStatus", "SourceStatus", "ProviderStep", "PutBlobPart", "Limits", "Cards", "GetCard", "ActCard"}
 	for _, name := range computed {
 		if _, ok := served[name]; !ok {
 			t.Errorf("%s is not served on the socket", name)
@@ -44,7 +44,7 @@ func TestAccessClassesEveryServedMethod(t *testing.T) {
 			t.Errorf("%s has class %v, want admin", name, got)
 		}
 	}
-	for _, name := range []string{"SessionScreen", "InterruptSession", "Line", "Providers", "ProviderStatus", "Prime", "Teammates", "TelemetryShow", "TelemetrySet", "DevicePairState", "LoginCode"} {
+	for _, name := range []string{"SessionScreen", "InterruptSession", "Line", "Providers", "ProviderStatus", "SourceStatus", "SourceChecked", "Prime", "Teammates", "TelemetryShow", "TelemetrySet", "DevicePairState", "LoginCode"} {
 		if got := Access[name]; got != Operator {
 			t.Errorf("%s has class %v, want operator", name, got)
 		}

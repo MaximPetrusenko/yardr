@@ -861,6 +861,12 @@ func (c *Client) SessionCalls(ctx context.Context, session string) (*store.Calla
 func (c *Client) CallSource(ctx context.Context, req store.SourceCall) (*store.SourceAnswer, error) {
 	return callV[*store.SourceAnswer](c, ctx, "CallSource", req)
 }
+func (c *Client) LastSourceAnswers(ctx context.Context) (map[string]store.Event, error) {
+	return callV[map[string]store.Event](c, ctx, "LastSourceAnswers")
+}
+func (c *Client) SourceChecked(ctx context.Context, src, call string, status int, took time.Duration, as, actor string) error {
+	return c.call(ctx, "SourceChecked", nil, src, call, status, took, as, actor)
+}
 func (c *Client) Pushes(ctx context.Context) ([]store.Push, error) {
 	return callV[[]store.Push](c, ctx, "Pushes")
 }

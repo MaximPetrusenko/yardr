@@ -286,6 +286,7 @@ var OperatorCalls = map[string][]string{
 	"ReadyStages":          {"type"},
 	"Providers":            {},
 	"ProviderStatus":       {},
+	"SourceStatus":         {},
 	"ProviderStep":         {"kind", "step", "actor", "weighed"},
 	"Prime":                {"crew"},
 	"Teammates":            {},

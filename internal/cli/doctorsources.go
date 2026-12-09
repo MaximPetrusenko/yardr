@@ -16,10 +16,6 @@ import (
 	"yardr.dev/yardr/packs"
 )
 
-// sourceCallsRead is how many of the yard's last source_call events doctor
-// reads to say how each source's last call ended.
-const sourceCallsRead = 500
-
 // sourcesPart is what doctor says of the yard's declared sources: which it
 // has, and what keeps a call of one from being made or answered: the file
 // its credential is read from is missing, open to others or does not set
@@ -50,7 +46,7 @@ func sourcesPart(ctx context.Context, cfg *config.Config, st store.API, try bool
 	if err != nil {
 		return part, err
 	}
-	last, err := lastAnswers(ctx, st)
+	last, err := st.LastSourceAnswers(ctx)
 	if err != nil {
 		return part, err
 	}
@@ -271,22 +267,4 @@ func aiquokkaOffer(yardr string, srcs []store.Source) []string {
 	}
 	return []string{fmt.Sprintf("%s is on PATH and no source named %s is declared, so the yard does not read what the subscriptions of its agents still carry: %s source add %s (docs/integrations.md)",
 		source.Aiquokka, source.Aiquokka, yardr, source.Aiquokka)}
-}
-
-// lastAnswers is, by source, the last source_call event whose call a
-// service answered: one that was refused before it was sent, or got no
-// answer, says nothing of the credential.
-func lastAnswers(ctx context.Context, st store.API) (map[string]store.Event, error) {
-	evs, err := st.EventsOfKind(ctx, "source_call", sourceCallsRead)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]store.Event{}
-	for _, e := range evs {
-		src, _ := e.Data["source"].(string)
-		if _, answered := e.Data["status"].(float64); answered && src != "" {
-			out[src] = e // oldest first: the last one stays
-		}
-	}
-	return out, nil
 }
