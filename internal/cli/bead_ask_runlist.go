@@ -301,7 +301,7 @@ const askRunList = `  peer add <name> <invite>
       beside the ask: the card shows the depot, the command now and the
       proposed one whole, and approving sets exactly that; clearing one
       stays in a terminal
-  depot add <name> --clone <url> [--kind git] [--base <branch>]
+  depot add <name> --clone <url> [--kind git] [--base <branch>] | yardr depot add <name> --kind dir
       a first git depot, cloned into the yard's depots directory when
       approved and carried out by the server: the card shows the name,
       the kind, the fetch whole, the base and the test command the
@@ -309,8 +309,12 @@ const askRunList = `  peer add <name> <invite>
       named later on a depot test card), and what credential the clone
       answers with; a fetch on a push source's host answers with that
       source's token through its helper, and one with no token standing
-      is refused; a directory depot, a re-clone and a removal stay in a
-      terminal (weighty, outside, and code where a test rides)
+      is refused (weighty, outside, and code where a test rides); with
+      --kind dir, no fetch, base or path, the server makes an empty
+      directory of that name there and records a dir depot, which
+      pack apply dir --depot <name> sets up next (routine, and weighty
+      with code where a test rides); a directory at another path, a
+      re-clone and a removal stay in a terminal
   flow set <name>
       a store flow's stages, carried whole beside the command from the
       file --run-flow names or as F: lines in order, its stage order

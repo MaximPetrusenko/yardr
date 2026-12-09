@@ -886,7 +886,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 		"yardr peer rename <old> <new>":    {"peer rename airy north"},
 		"yardr up":                         {"up"},
 		"yardr depot test <depot>":         {"depot test web"},
-		"yardr depot add <name> --clone <url> [--kind git] [--base <branch>]": {"depot add shed --clone file:///repos/shed.git"},
+		"yardr depot add <name> --clone <url> [--kind git] [--base <branch>] | yardr depot add <name> --kind dir": {"depot add shed --clone file:///repos/shed.git", "depot add notes --kind dir"},
 		"yardr flow set <name>": {"flow set code"},
 		"yardr flow set-stage <flow> <stage> [--digest <sha256|none>]": {"flow set-stage code review"},
 		"yardr flow copy-repo <depot> [<place>]":                       {"flow copy-repo web", "flow copy-repo web type/issue"},
@@ -1269,7 +1269,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				}
 				continue
 			}
-			if use == "yardr depot add <name> --clone <url> [--kind git] [--base <branch>]" {
+			if use == "yardr depot add <name> --clone <url> [--kind git] [--base <branch>] | yardr depot add <name> --kind dir" {
 				ctx := context.Background()
 				// A depot add approval is carried out by the server after
 				// it, as an up's is, so there is no typed state to compare
