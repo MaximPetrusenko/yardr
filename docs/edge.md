@@ -140,11 +140,18 @@ Google first when it can. [google.md](google.md) covers connecting Google.
 Peers are carried through the edge when a yard is called at its peer URL,
 `https://my.yardr.dev/peers/<account>/<yard>`: the edge passes the requests
 down the yard's link and the answers back, keeping nothing of either
-([peers.md](peers.md#linking-two-yards)). It reads them as it reads a
-webhook: the peer signatures prove who sent what, and hide nothing. Two
-yards that reach each other directly still call each other directly. A
-device's calls are carried through the same link
-([below](#footplate-through-the-link)).
+([peers.md](peers.md#linking-two-yards)). Each message's body is sealed to the
+receiving yard's encryption key
+([peers.md](peers.md#what-a-signature-does-and-what-a-seal-hides)), so the
+edge reads the method, path and query, the signature headers (including the
+sending yard's signing key and the receiver's key), the answer's status, and
+the arrival time and size of each request and answer. It does not read the
+body or the kind of message inside it. A pairing's three requests are the
+exception ([peers.md](peers.md#a-pairings-requests)): they cross outside the
+seal, and the edge can read the names, keys and address they carry. The code
+that made the pairing never crosses. Two yards that reach each other directly
+still call each other directly. A device's calls are carried through the same
+link ([below](#footplate-through-the-link)).
 
 ## footplate through the link
 
