@@ -213,7 +213,7 @@ func (w *wtx) readConnectorSetup(argv []string) (*connectorSetupRead, error) {
 	for i, c := range carried {
 		ds[i] = decls[c.Name]
 	}
-	r.offered = source.SignInOffer(edge.URL, ds)
+	r.offered = source.SignInOffer(edge.URL, w.settingValue(HostedSetting) == "true", ds)
 	if r.setup.SignIn, err = source.PickSignIn(r.offered, s.SignIn, s.Account == AccountKeep); err != nil {
 		return nil, fmt.Errorf("connector %s: %w", pack, err)
 	}
@@ -520,7 +520,7 @@ func (w *wtx) connectorSetupDoes(r *connectorSetupRead) ([]string, error) {
 		does = append(does, line)
 	}
 	if len(r.offered) > 0 {
-		does = append(does, source.SignInLine(s.SignIn, r.offered))
+		does = append(does, source.SignInLine(s.SignIn, r.offered, w.settingValue(HostedSetting) == "true"))
 	}
 	if login := packLogin(r.decls, r.carried); login != nil {
 		does = append(does, loginStepLines(login.Run, login.Paste)...)
