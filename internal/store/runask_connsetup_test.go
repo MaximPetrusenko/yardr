@@ -209,10 +209,11 @@ func TestConnectorSetupRefusals(t *testing.T) {
 	const otherMint = "#!/bin/sh\n# mint a token, another release\n"
 	const account = "ACME_ACCOUNT=ops@example.com\n"
 	for _, c := range []struct {
-		name, command, want                                            string
+		name, actor, command, want                                     string
 		templated                                                      bool
 		carried, accountSource, accountDecl, mint, file, setting, says string
 	}{
+		{name: "operator asks themselves", actor: "mckean", command: "pack setup acme --crew yardmaster --preset read --account acmeold", want: "yardr connector setup acme --crew yardmaster --preset read --account acmeold needs no approval: run it yourself"},
 		{name: "no preset", command: "pack setup acme --crew yardmaster --account acmeold", want: "it names no preset"},
 		{name: "an unknown preset", command: "pack setup acme --crew yardmaster --preset everything --account acmeold", want: "connector acme has no preset everything: it has read, drafts, deploy"},
 		{name: "no account", command: "pack setup acme --crew yardmaster --preset read", want: "it names no account"},
@@ -246,7 +247,7 @@ func TestConnectorSetupRefusals(t *testing.T) {
 			}
 			command = "pack setup acme --crew yardmaster --preset read --account " + c.accountSource
 		}
-		seq, err := y.AddAsk(y.ctx, y.bead, setupRunAsk(command), "yardmaster")
+		seq, err := y.AddAsk(y.ctx, y.bead, setupRunAsk(command), or(c.actor, "yardmaster"))
 		if c.want != "" {
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("%s: filing = %v, want it to say %q", c.name, err, c.want)
