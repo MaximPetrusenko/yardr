@@ -293,6 +293,7 @@ var Access = map[string]Class{
 	"SetSetting":     Admin,
 	"TelemetryShow":  Operator, // the install id and next request are the operator's alone
 	"TelemetrySet":   Operator, // the store's ActChangeSetting gate refuses anyone but the operator
+	"SetSwitch":      Operator, // as TelemetrySet
 
 	"RecordGOCACHEOld": Admin,
 	"GOCACHEOldDirs":   Read,

@@ -245,7 +245,10 @@ var listenerOnly = map[string]bool{
 // the device read it, and is held in the clear as they are. PutRoute sets,
 // adds or removes a yard-default route as `yardr route set`, `add` and `rm`
 // do, held to the route as the device read it, and a depot's own routes are
-// not its to change.
+// not its to change. SetSwitch turns shell_cards on or off as `yardr settings
+// set` does (ActChangeSetting), answering the switch as it was and is: on lets
+// a line run as typed, so on takes weighed, off does not; it is held in the
+// clear as they are, so a hosted customer's paired device can turn it.
 //
 // IdentityHeldPayloads reads the bodies a mapping card holds: the deliveries
 // of a sender no user maps, kept beside the card until its answer, open or put
@@ -294,6 +297,7 @@ var OperatorCalls = map[string][]string{
 	"InviteTeammate":       {"name", "email", "role", "crew_talk", "preview", "actor"},
 	"TelemetryShow":        {},
 	"TelemetrySet":         {"on", "actor"},
+	"SetSwitch":            {"key", "on", "actor", "weighed"},
 	"PutStageFile":         {"flow", "stage", "text", "expect_digest", "actor", "weighed"},
 	"CopyRepoFlows":        {"depot", "actor", "weighed"},
 	"PutPrompt":            {"depot", "group", "crew", "text", "expect_digest", "actor", "weighed"},

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,33 @@ import (
 
 // ShellCardsSetting says the yardmaster may file a shell card; off unset, it never rides a card (settingAsk: Alone).
 const ShellCardsSetting = "shell_cards"
+
+// SwitchChange is what SetSwitch answers: the switch, and whether it was on before and is on now.
+type SwitchChange struct {
+	Key string `json:"key"`
+	Was bool   `json:"was"`
+	Is  bool   `json:"is"`
+}
+
+// SetSwitch turns a switch (shell_cards alone so far) on or off from a paired device of the operator, through setSetting's ActChangeSetting
+// gate and marked with the device (writeVia). On lets a line run as typed, weighty code, so without weighed it is refused before anything is written.
+func (s *Store) SetSwitch(ctx context.Context, key string, on bool, actor string, weighed bool) (*SwitchChange, error) {
+	if key != ShellCardsSetting {
+		return nil, fmt.Errorf("no switch %q; there is: %s", key, ShellCardsSetting)
+	}
+	if err := weighedWriteRefusal("turning "+key+" on", weighed || !on); err != nil {
+		return nil, err
+	}
+	out := &SwitchChange{Key: key, Is: on}
+	err := s.writeVia(ctx, func(w *wtx) error {
+		out.Was = w.settingValue(key) == "true"
+		return w.setSetting(ctx, key, fmt.Sprint(on), true, actor, nil)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
 
 // askedShell checks a shell card after askedGeneral's guards of who asks whom. A shell defeats a check of
 // a line's text, so the card says so (design yardr-dstz 3.7). A third word, joined by NUL, is a control character; so is anything the card's drawing drops (a bidi mark, bad UTF-8), which would run unseen.

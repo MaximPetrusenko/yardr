@@ -490,6 +490,9 @@ func (c *Client) TelemetryShow(ctx context.Context) (*store.TelemetryPreview, er
 func (c *Client) TelemetrySet(ctx context.Context, on bool, actor string) (*store.TelemetryChange, error) {
 	return callV[*store.TelemetryChange](c, ctx, "TelemetrySet", on, actor)
 }
+func (c *Client) SetSwitch(ctx context.Context, key string, on bool, actor string, weighed bool) (*store.SwitchChange, error) {
+	return callV[*store.SwitchChange](c, ctx, "SetSwitch", key, on, actor, weighed)
+}
 
 func (c *Client) RecordGOCACHEOld(ctx context.Context, dir string, at time.Time) error {
 	return c.call(ctx, "RecordGOCACHEOld", nil, dir, at)

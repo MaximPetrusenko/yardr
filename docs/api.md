@@ -342,7 +342,7 @@ Mail was queued for one of a linked yard: the conversation with `<data.to>@<data
 
 ```json
 {
-  "seq": 205,
+  "seq": 206,
   "kind": "mail",
   "actor": "jo",
   "data": {
@@ -370,7 +370,7 @@ A user or a crew member acknowledged its mail: either everything through `data.t
 
 ```json
 {
-  "seq": 207,
+  "seq": 208,
   "kind": "mail_read",
   "data": {
     "reader": "jo",
@@ -393,13 +393,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 360,
+  "seq": 363,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 358
+    "through": 361
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -421,13 +421,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 359,
+  "seq": 362,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 358
+    "through": 361
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -571,7 +571,7 @@ A user acknowledged their notifications, in this client or another.
 
 ```json
 {
-  "seq": 209,
+  "seq": 210,
   "kind": "notifications_read",
   "data": {
     "reader": "jo",
@@ -721,7 +721,7 @@ A hook's thread made its bounded few beads in a day, so the event that would hav
 
 ```json
 {
-  "seq": 185,
+  "seq": 186,
   "kind": "flap_held",
   "actor": "yard",
   "data": {
@@ -902,7 +902,7 @@ nothing else. What is not the same:
   `AnswerAsk`, `DeferAsk`, `DeclineAsk`, their three guarded writes,
   `TakeBackAsk`, `TakeBead`, `AddNote`, `MoveBead`,
   `GiveSecret`, `ApproveAsk`, `TelemetrySet`, `PutStageFile`,
-  `PutPrompt`, `PutGroupSettings`, `PutRoute`, `CopyRepoFlows` and `IdentityHeldPayloads`, may be left out: the yard fills in the user. One that names anyone else is refused with the
+  `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch`, `CopyRepoFlows` and `IdentityHeldPayloads`, may be left out: the yard fills in the user. One that names anyone else is refused with the
   code `error` (`this device calls as jo: "actor" is jo or left out, not
   yardmaster`). One side of `Conversation` is the user: `a` left out is the
   user, and a conversation between two others is refused. So `GetUser`
@@ -910,8 +910,8 @@ nothing else. What is not the same:
 - **`Settings` answers the promised keys alone**: `operator`, the
   yard's description `yard_description`, `blob_max_bytes` and `files_max`,
   and the operator's own words to the agents, `operator_style` and
-  `operator_note`, and whether the yard is hosted, `hosted`, for a device
-  of an operator alone, and for none in a yard with no operator. No other
+  `operator_note`, whether the yard is hosted, `hosted`, and whether shell
+  cards may be filed, `shell_cards`, for a device of an operator alone, and for none in a yard with no operator. No other
   setting is answered on the listener. A
   `setting_changed` in the stream follows the same rule: it has its
   `value` only for a key the device is told, and for any other it has the
@@ -1392,18 +1392,18 @@ reads (mode 0600) or in the system's key store, never in a settings file.
 
 A secret, an approval, the grant list, the teammates list, a removal
 or an invite filing, a provider step, a code card's sign-in code, a session's screen, a depot's line and the yard's ready stages, the yard's providers and their recorded and current limits, the yard's sources and how each last answered, the yard's groups and routes, the telemetry switch, a stage
-file's or a prompt's save, a group's settings save, a route's change, a copy of a depot's flows, the messages a mapping card holds and
+file's or a prompt's save, a group's settings save, a route's or a switch's change, a copy of a depot's flows, the messages a mapping card holds and
 a webhook delivery's body are what the yard holds
 to this itself, as far as it can see.
 [`GiveSecret`, `ApproveAsk`, `SourceGrants`, `Teammates`,
 `UninviteTeammate`, `InviteTeammate`, `ProviderStep`, `LoginCode`, `SessionScreen`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, `TelemetryShow`, `TelemetrySet`,
-`PutStageFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute`, `CopyRepoFlows`, `IdentityHeldPayloads` and
+`PutStageFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch`, `CopyRepoFlows`, `IdentityHeldPayloads` and
 `HookPayload`](#for-the-operator-alone) are taken only from a request
 that reached the listener from the yard's own machine, where the proxy or
 tunnel that ends TLS stands (or a client on that machine) — the
 approval, `SessionScreen`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, the teammates
 calls, `LoginCode` (sealed or plain, as the code of a harness login is given), `IdentityHeldPayloads` and `HookPayload` also down the link from
-the edge, `PutStageFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute` and `CopyRepoFlows` there on a hosted yard and, on any
+the edge, `PutStageFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch` and `CopyRepoFlows` there on a hosted yard and, on any
 other, when the call came sealed, and `GiveSecret` there for every secret on a
 hosted yard and, on any
 other, for every secret when the call came sealed from the operator's device and
@@ -1556,10 +1556,10 @@ when the request says it came to the router over https
 peer. The header is read for a yes here, as it is read for a no from the
 yard's own machine: without it, or saying anything but https, the call is
 refused as from any other machine. From the router's peer `ApproveAsk`,
-`InviteTeammate`, `TelemetrySet`, `PutStageFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute` and `CopyRepoFlows` are refused
+`InviteTeammate`, `TelemetrySet`, `SetSwitch`, `PutStageFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute` and `CopyRepoFlows` are refused
 as from anywhere else: down the link from the edge the approvals and the
-invite filing are taken, and the save and the copy as above, from the router never, and the switch is
-changed from neither.
+invite filing are taken, and the save, the copy and `SetSwitch` as above, from the router never, and
+the telemetry switch is changed from neither.
 
 Where a proxy stands in front for devices alone, let it pass `/user/` and
 nothing more: the listener also serves `/hooks/` and `/peers/`. A header a
@@ -1579,7 +1579,7 @@ POST /call/Head
 {}
 
 {
-  "result": 202
+  "result": 203
 }
 ```
 
@@ -1589,7 +1589,7 @@ POST /call/Head
 
 ### `Settings`
 
-The yard's operator setting, when set, its description in the operator's words, and its caps on a file; to the devices of an operator, also the operator's words to their agents and whether the yard is a hosted one. `yardr chat` reads the operator only to name them when the current name is not a user of the yard; a client can omit this call when it already knows who it is for and sends no file.
+The yard's operator setting, when set, its description in the operator's words, and its caps on a file; to the devices of an operator, also the operator's words to their agents whether the yard is a hosted one and whether shell cards may be filed. `yardr chat` reads the operator only to name them when the current name is not a user of the yard; a client can omit this call when it already knows who it is for and sends no file.
 
 ```
 POST /call/Settings
@@ -1603,6 +1603,7 @@ POST /call/Settings
     "operator": "jo",
     "operator_note": "I read diffs, not prose",
     "operator_style": "show",
+    "shell_cards": "false",
     "yard_description": "The yard where the south team keeps its work."
   }
 }
@@ -1614,11 +1615,12 @@ POST /call/Settings
 | `operator_style` | string, may be absent | how the operator asked agents to work with them: `guide`, `show`, `work` or `report`; absent when the operator has not set one, and to a device of any user who is not an operator |
 | `operator_note` | string, may be absent | the one line the operator asked agents to know about them; absent as `operator_style` is |
 | `hosted` | string, may be absent | `true` where the yard is a hosted one, which the hosting service made and runs (its provisioner writes it when it makes the yard, [configuration.md](configuration.md#settings)); `false` or absent where its operator runs the yard. Absent too to a device of any user who is not an operator, whatever the yard is. Only `true` says the yard is hosted |
+| `shell_cards` | string, may be absent | `true` where the yardmaster may file a shell card, which a device of the operator turns on and off with [`SetSwitch`](#setswitch); `false` or absent where it may not. Absent too to a device of any user who is not an operator |
 | `yard_description` | string, may be absent | the yard's description in the operator's words, two or three sentences; absent when the operator has not set one |
 | `blob_max_bytes` | string, may be absent | the most bytes `PutBlob` takes, and the most a file may be that is put with `PutBlobPart`, a whole number in a string; absent when the yard has not set one, and the cap is then 8388608 (8 MiB) |
 | `files_max` | string | how many files one mail or note may carry, a whole number in a string; the yard's own count, so a client needs no copy of the number |
 
-The operator's words are what every session of an agent reads when it starts (`yardr prime`), so the socket tells them to whoever calls, and every other setting with them. Over the network a device is told these keys alone: the words and `hosted` to a device of an operator and to no other, and to none in a yard with no operator; `yard_description` to every device. A `setting_changed` in a device's stream has its `value` only for a key the device is told; for any other it has the `key` and no `value`.
+The operator's words are what every session of an agent reads when it starts (`yardr prime`), so the socket tells them to whoever calls, and every other setting with them. Over the network a device is told these keys alone: the words, `hosted` and `shell_cards` to a device of an operator and to no other, and to none in a yard with no operator; `yard_description` to every device. A `setting_changed` in a device's stream has its `value` only for a key the device is told; for any other it has the `key` and no `value`.
 
 `hosted` is how a client down the link from the edge learns which yard it has reached: a hosted yard takes `GiveSecret` there from the operator's device for every secret, and any other yard for every secret when the call came sealed and for a harness login's code alone when it came plain; either takes a member's own sign-in code from their sealed device ([TLS is yours](#tls-is-yours-and-the-clients-rule)).
 
@@ -2148,7 +2150,7 @@ POST /call/Conversation
       "as": "jo"
     },
     {
-      "seq": 203,
+      "seq": 204,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2157,7 +2159,7 @@ POST /call/Conversation
       "on": "Line · footplate · default · review"
     },
     {
-      "seq": 204,
+      "seq": 205,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2183,7 +2185,7 @@ POST /call/Conversation
 {
   "result": [
     {
-      "seq": 203,
+      "seq": 204,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2192,7 +2194,7 @@ POST /call/Conversation
       "on": "Line · footplate · default · review"
     },
     {
-      "seq": 204,
+      "seq": 205,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2219,7 +2221,7 @@ POST /call/Conversation
 {
   "result": [
     {
-      "seq": 205,
+      "seq": 206,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "clerk@north",
@@ -2941,7 +2943,7 @@ POST /call/UserAsks
         "state": "answered",
         "option": 6,
         "option_label": "Let in, once",
-        "delivered": [190, 191],
+        "delivered": [191, 192],
         "weight": [
           {
             "class": "as-user",
@@ -5510,7 +5512,7 @@ POST /call/Bead
         "state": "answered",
         "option": 6,
         "turn": 1,
-        "delivered": [190, 191],
+        "delivered": [191, 192],
         "weight": [
           {
             "class": "as-user",
@@ -7392,7 +7394,7 @@ POST /call/MailExchange
         ]
       },
       {
-        "seq": 265,
+        "seq": 266,
         "at": "2026-10-08T09:30:00Z",
         "from": "jo",
         "to": "yardmaster",
@@ -9745,6 +9747,49 @@ POST /call/TelemetrySet
 
 Deleting `<home>/telemetry.json` forgets the install id, a separate deliberate act; the next on mints a new one. To have the yard's data deleted, the operator sends the project the install id.
 
+### `SetSwitch`
+
+Turns a switch of the yard on or off, as `yardr settings set` does on the yard's machine; the one switch is `shell_cards`, whether the yardmaster may file a shell card, and any other key is refused. On lets a line the card shows run as typed on the yard's machine, so it is weighty code ([weighty cards](#weighty-cards)): without `weighed` it is refused before anything is written. Off takes no `weighed`. It is the operator's to change: on the socket its Operator class refuses agent and crew panes, and the store's ActChangeSetting gate refuses anyone but the operator, whatever `actor` says; on the listener it is there for a device of the operator and for no other caller, and taken as `PutStageFile` is ([TLS is yours](#tls-is-yours-and-the-clients-rule)). It is recorded as `setting_changed`, with `via` when a device made it, and that event tells the switch to a device of the operator alone, as `Settings` does.
+
+| argument | type | |
+|---|---|---|
+| `key` | string | the switch: `shell_cards` |
+| `on` | bool | `true` turns on, `false` turns off; left out reads as `false`, so only an explicit `true` turns on |
+| `actor` | string | who changes: the operator's name; a device calls as its user, and the field may be left out |
+| `weighed` | bool | `true` once the person has seen that turning it on is weighty and has passed the client's gate; left out, `false`, and on is refused before anything is written |
+
+```
+POST /call/SetSwitch
+{"key":"shell_cards","on":true,"actor":"jo","weighed":true}
+
+{
+  "result": {
+    "key": "shell_cards",
+    "was": false,
+    "is": true
+  }
+}
+```
+
+```
+POST /call/SetSwitch
+{"key":"shell_cards","on":false,"actor":"jo"}
+
+{
+  "result": {
+    "key": "shell_cards",
+    "was": true,
+    "is": false
+  }
+}
+```
+
+| field of the result | type | |
+|---|---|---|
+| `key` | string | the switch |
+| `was` | bool | whether it was on before the call |
+| `is` | bool | whether it is on now |
+
 ### `PutStageFile`
 
 Saves the stage file of a stage of a store flow, as `yardr flow set-stage` does. The text goes in whole, by rename, at `<home>/flows/<flow>/<stage>.md` (a stage whose name holds a slash has its file a directory deeper), so a reader sees the old file or the new. Whoever works a bead in the stage, in every depot that follows the flow, is shown it from then on. `expect_digest` holds the save to the file as it was read. Left out, the save writes over whatever stands. `none` writes only where no file stands. The SHA-256 of the file in 64 hex digits, as `sha256sum` prints it, writes only where that file stands, so a file that moved since is refused, with both digests named. The text a save replaces is kept first, in `<home>/stage-history/<sha256>`, a read-only file named by the SHA-256 of the text, and a save that cannot keep it is refused. Saving that file puts the text back. A flow of a depot's repository has its stage files there, to be changed on a branch and committed, so it is refused with the path to edit, and so is a stage the flow does not have. A text whose `## Ask` section is broken is saved all the same, and the reply says where, since the operator may be part way through an edit. A stage file is weighty code, as the card of the same name is ([weighty cards](#weighty-cards)): without `weighed` the call is refused before anything is read or written. The operator makes it. On the socket the store refuses anyone else, whatever `actor` says, so a crew member or a bead's agent proposes the card instead. On the listener it is there for a device of the operator and for no other caller. The save is recorded as a `flow_set` event with the stage beside the flow and the digests of the text written and of the text replaced, with no prose. The event carries `via` when a device made the save. The operator's device token goes with the request, so the listener takes it only over https or from the yard's own machine, and never from the router's peer. Down the link from the edge it takes it from a device of the operator on a hosted yard, and on any other yard only in a call that came sealed ([TLS is yours](#tls-is-yours-and-the-clients-rule)).
@@ -10173,7 +10218,7 @@ Reads the stored body of a hook event, as `yardr hook show <seq>` does: the deli
 
 ```
 POST /call/HookPayload
-{"seq":190}
+{"seq":191}
 
 {
   "result": "eyJjaGFubmVsIjoiQzEiLCJzZW5kZXIiOiJVMTExIiwidGV4dCI6IkNhbiB0aGUgc2hlZCBsYW5kIG9uIE1vbmRheT8ifQ=="
@@ -10669,7 +10714,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 356
+    "head": 359
   }
 }
 ```
@@ -10717,7 +10762,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 356
+    "head": 359
   }
 }
 ```
@@ -10760,7 +10805,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 356
+    "head": 359
   }
 }
 ```

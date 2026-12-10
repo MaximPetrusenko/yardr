@@ -211,6 +211,7 @@ type API interface {
 	SetSetting(ctx context.Context, key, value, actor string) error
 	TelemetryShow(ctx context.Context) (*TelemetryPreview, error)
 	TelemetrySet(ctx context.Context, on bool, actor string) (*TelemetryChange, error)
+	SetSwitch(ctx context.Context, key string, on bool, actor string, weighed bool) (*SwitchChange, error)
 
 	RecordGOCACHEOld(ctx context.Context, dir string, at time.Time) error
 	GOCACHEOldDirs(ctx context.Context) ([]GOCACHEDir, error)

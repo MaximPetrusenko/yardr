@@ -53,6 +53,7 @@ var selfArg = map[string][]string{
 	"InviteTeammate":       {"actor"},
 	"ProviderStep":         {"actor"},
 	"TelemetrySet":         {"actor"},
+	"SetSwitch":            {"actor"},
 	"PutStageFile":         {"actor"},
 	"CopyRepoFlows":        {"actor"},
 	"PutPrompt":            {"actor"},
