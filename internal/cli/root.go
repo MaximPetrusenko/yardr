@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"reflect"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -402,6 +403,12 @@ func (a *app) store(ctx context.Context) (store.API, error) {
 // out prints v as JSON to w, or calls text for humans with the same w.
 func (a *app) out(w io.Writer, v any, text func(w io.Writer)) error {
 	if a.json {
+		// A nil slice at the top level encodes as [] instead of null so
+		// list commands with no matches stay a JSON array; nested slice
+		// fields keep their own struct tags and encoding.
+		if rv := reflect.ValueOf(v); rv.Kind() == reflect.Slice && rv.IsNil() {
+			v = reflect.MakeSlice(rv.Type(), 0, 0).Interface()
+		}
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
 		return enc.Encode(v)
