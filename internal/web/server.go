@@ -224,8 +224,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /pairing/fresh/{ask}/{state}", s.handlePairingFresh)
 	s.mux.HandleFunc("GET /config", s.handleConfig)
 	s.mux.HandleFunc("GET /people", s.handlePeople)
-	// The delegation toggle's return from its sign-in, and the delegated
-	// records' list and a record's page (delegation.go).
+	// The return from a Config toggle's sign-in, the delegation switch's or
+	// the Shell cards switch's, and the delegated records' list and a
+	// record's page (delegation.go).
 	s.mux.HandleFunc("GET /config/delegation/fresh/{state}", s.handleDelegationFresh)
 	s.mux.HandleFunc("GET /delegations", s.handleDelegations)
 	s.mux.HandleFunc("GET /delegations/{id}", s.handleDelegation)
@@ -887,6 +888,7 @@ func (s *Server) postRoutes() {
 	s.mux.HandleFunc("POST /previews", s.handlePreviewsPost)
 	s.mux.HandleFunc("POST /telemetry", s.handleTelemetryPost)
 	s.mux.HandleFunc("POST /config/delegation", s.handleDelegationPost)
+	s.mux.HandleFunc("POST /config/switch/shell_cards", s.handleShellCardsPost)
 }
 
 // As is the user the view acts as, "" when it acts as none.
