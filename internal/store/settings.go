@@ -479,7 +479,7 @@ var KnownSettings = append([]Setting{
 			}
 			return nil
 		}},
-}, append(upgradeSettings, webJWTPrivilegedSessionMaxAge, yardmasterDelegation)...)
+}, append(upgradeSettings, webJWTPrivilegedSessionMaxAge, yardmasterDelegation, Setting{Key: ShellCardsSetting, Help: "whether the yardmaster may file a shell card (true), one line for /bin/sh in a named directory, shown whole and unchecked for the operator to approve and run on the yard's machine as the user the yard runs as, or not (false, the default); it never rides a card", Default: "false", Check: checkGeneralCards})...)
 
 // SettingOf is the setting key names.
 func SettingOf(key string) (Setting, bool) {

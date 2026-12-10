@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os/exec"
 	"strings"
@@ -60,9 +61,79 @@ func (c Command) Output(ctx context.Context) ([]byte, error) {
 // lines of stderr, whether it succeeded or failed. This lets a caller report
 // an invalid answer or a refusal without ever exposing the command's stdout.
 func (c Command) OutputWithStderr(ctx context.Context) ([]byte, string, error) {
+	stdout, stderr := &capped{max: c.Max}, &tail{max: 4096}
+	atTimeout, cctx, err := c.run(ctx, stdout, stderr)
+	lines := stderr.lines()
+	switch {
+	case errors.Is(cctx, context.DeadlineExceeded):
+		// A deadline ended the run, and cctx cannot say whose: a caller whose
+		// 10 s wait ended a command with 30 s of its own must not be told it
+		// had 30. So the caller's ctx is asked before Timeout is named. With
+		// both passed by now there is no telling which was first, and the
+		// caller's is said, by this order.
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, lines, fmt.Errorf("%s: no answer before the caller's deadline%s", c.What, lines)
+		}
+		return nil, lines, fmt.Errorf("%s: no answer within %s%s%s", c.What, c.Timeout, atTimeout, lines)
+	case cctx != nil:
+		return nil, lines, fmt.Errorf("%s: %w", c.What, cctx)
+	case err != nil:
+		// An exit status, or why it could not be run: neither holds
+		// anything the command printed.
+		return nil, lines, fmt.Errorf("%s: %w%s", c.What, err, lines)
+	case stdout.over:
+		return nil, lines, fmt.Errorf("%s: printed more than %d bytes%s", c.What, c.Max, lines)
+	}
+	return stdout.buf.Bytes(), lines, nil
+}
+
+// runStderr is the most of its stderr Run returns: the end, where a
+// program says what went wrong.
+const runStderr = 2048
+
+// Run runs the command for everything it shows, whatever the ending: its
+// stdout, the first Max bytes with a cut marked with the whole length;
+// the last 2,048 bytes of its stderr; and its exit status. The error says
+// how a run that did not end on its own ended, without What, since its
+// caller shows it as the first line of what ran: stopped at the timeout
+// (the group killed as OutputWithStderr kills it), ended by a signal, or
+// never started. Its exit is then -1.
+func (c Command) Run(ctx context.Context) ([]byte, string, int, error) {
+	stdout, stderr := &capped{max: c.Max}, &tail{max: runStderr}
+	_, cctx, err := c.run(ctx, stdout, stderr)
+	out := stdout.buf.Bytes()
+	if stdout.over {
+		out = append(out, fmt.Sprintf("\n[cut: the first %d of %d bytes]", c.Max, stdout.total)...)
+	}
+	out, errText := []byte(strings.ToValidUTF8(string(out), "")), strings.ToValidUTF8(string(stderr.buf), "")
+	var exit *exec.ExitError
+	switch {
+	case errors.Is(cctx, context.DeadlineExceeded) && errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return out, errText, -1, fmt.Errorf("stopped at the caller's deadline")
+	case errors.Is(cctx, context.DeadlineExceeded):
+		return out, errText, -1, fmt.Errorf("stopped after %s", c.Timeout)
+	case cctx != nil:
+		return out, errText, -1, fmt.Errorf("stopped: %w", cctx)
+	case errors.As(err, &exit):
+		if ws, ok := exit.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+			return out, errText, -1, fmt.Errorf("ended by %s", ws.Signal())
+		}
+		return out, errText, exit.ExitCode(), nil
+	case err != nil:
+		return out, errText, -1, fmt.Errorf("it did not start: %w", err)
+	}
+	return out, errText, 0, nil
+}
+
+// run starts the command with stdout and stderr as given, in a process
+// group of its own killed whole at the timeout, and waits for it. It
+// answers what its group was doing at the timeout, how its context ended
+// (nil where the command ended first), and Wait's error or why it could
+// not start.
+func (c Command) run(ctx context.Context, stdout, stderr io.Writer) (string, error, error) {
 	prog, err := envProgram(c.Argv[0], c.Dir)
 	if err != nil {
-		return nil, "", fmt.Errorf("%s: %w", c.What, err)
+		return "", nil, err
 	}
 	// cctx ends at Timeout or when the caller's ctx does, whichever is first,
 	// and reads the same either way. ctx keeps its name for that: asking it
@@ -74,7 +145,6 @@ func (c Command) OutputWithStderr(ctx context.Context) ([]byte, string, error) {
 	if c.Stdin != nil {
 		cmd.Stdin = bytes.NewReader(c.Stdin)
 	}
-	stdout, stderr := &capped{max: c.Max}, &tail{max: 4096}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	// The whole group is killed at the timeout, and the pipes are given up
 	// a moment later: a command that is a script leaves a child behind
@@ -139,28 +209,7 @@ func (c Command) OutputWithStderr(ctx context.Context) ([]byte, string, error) {
 	if cctx.Err() != nil && cmd.Process != nil {
 		kill()
 	}
-	lines := stderr.lines()
-	switch {
-	case errors.Is(cctx.Err(), context.DeadlineExceeded):
-		// A deadline ended the run, and cctx cannot say whose: a caller whose
-		// 10 s wait ended a command with 30 s of its own must not be told it
-		// had 30. So the caller's ctx is asked before Timeout is named. With
-		// both passed by now there is no telling which was first, and the
-		// caller's is said, by this order.
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return nil, lines, fmt.Errorf("%s: no answer before the caller's deadline%s", c.What, lines)
-		}
-		return nil, lines, fmt.Errorf("%s: no answer within %s%s%s", c.What, c.Timeout, atTimeout, lines)
-	case cctx.Err() != nil:
-		return nil, lines, fmt.Errorf("%s: %w", c.What, cctx.Err())
-	case err != nil:
-		// An exit status, or why it could not be run: neither holds
-		// anything the command printed.
-		return nil, lines, fmt.Errorf("%s: %w%s", c.What, err, lines)
-	case stdout.over:
-		return nil, lines, fmt.Errorf("%s: printed more than %d bytes%s", c.What, c.Max, lines)
-	}
-	return stdout.buf.Bytes(), lines, nil
+	return atTimeout, cctx.Err(), err
 }
 
 // groupState says what each process of group pgid is doing, for the
@@ -216,12 +265,14 @@ func (c Command) Missing() error {
 // capped keeps the first max bytes written to it and notes that there were
 // more.
 type capped struct {
-	buf  bytes.Buffer
-	max  int
-	over bool
+	buf   bytes.Buffer
+	max   int
+	over  bool
+	total int // every byte written, kept or not
 }
 
 func (c *capped) Write(p []byte) (int, error) {
+	c.total += len(p)
 	if room := c.max - c.buf.Len(); len(p) > room {
 		c.over = true
 		c.buf.Write(p[:max(room, 0)])

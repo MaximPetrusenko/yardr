@@ -144,3 +144,48 @@ func TestCommandTimeout(t *testing.T) {
 		}
 	})
 }
+
+// Run answers both streams and the exit status whatever the ending: a
+// non-zero exit keeps its stdout, a stdout past Max is cut with its whole
+// length marked, stderr keeps its last 2,048 bytes, and a run that did not
+// end on its own says how it ended with exit -1.
+func TestCommandRun(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name, script string
+		timeout      time.Duration
+		stdout       string
+		stderr       string
+		exit         int
+		err          string
+	}{
+		{name: "exit 0", script: "echo out; echo err >&2", stdout: "out\n", stderr: "err\n"},
+		{name: "exit 3 keeps both streams", script: "echo out; echo err >&2; exit 3", stdout: "out\n", stderr: "err\n", exit: 3},
+		{name: "a long stdout is cut and marked", script: "head -c 20 /dev/zero | tr '\\0' a",
+			stdout: "aaaaaaaaaa\n[cut: the first 10 of 20 bytes]"},
+		{name: "a long stderr keeps its tail", script: "head -c 3000 /dev/zero | tr '\\0' e >&2; printf z >&2",
+			stderr: strings.Repeat("e", runStderr-1) + "z"},
+		{name: "a signal", script: "echo before; kill -9 $$", stdout: "before\n", exit: -1, err: "ended by killed"},
+		{name: "the timeout", script: "echo before; sleep 30", timeout: 200 * time.Millisecond, stdout: "before\n", exit: -1, err: "stopped after 200ms"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			timeout := tc.timeout
+			if timeout == 0 {
+				timeout = time.Minute
+			}
+			out, stderr, exit, err := Command{What: "a test", Argv: []string{"/bin/sh", "-c", tc.script}, Dir: t.TempDir(), Timeout: timeout, Max: 10}.Run(ctx)
+			if string(out) != tc.stdout || stderr != tc.stderr || exit != tc.exit {
+				t.Errorf("Run = %q, %q, exit %d; want %q, %q, exit %d", out, stderr, exit, tc.stdout, tc.stderr, tc.exit)
+			}
+			if (err == nil) != (tc.err == "") || err != nil && err.Error() != tc.err {
+				t.Errorf("Run's error = %v, want %q", err, tc.err)
+			}
+		})
+	}
+	if _, _, exit, err := (Command{What: "a test", Argv: []string{"/no/such/program"}, Timeout: time.Minute, Max: 10}).Run(ctx); exit != -1 ||
+		err == nil || !strings.HasPrefix(err.Error(), "it did not start: ") {
+		t.Errorf("a program that is not there: exit %d, %v", exit, err)
+	}
+}

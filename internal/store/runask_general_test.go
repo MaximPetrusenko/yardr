@@ -85,6 +85,7 @@ func TestGeneralAskRefusals(t *testing.T) {
 		{[]string{"settings", "set", "ask_default_min", ""}, "operator's alone"},
 		{[]string{"settings", "set", "ask_default_min", "soon"}, "operator's alone"},
 		{[]string{"settings", "set", "general_cards", "true"}, "operator's alone"},
+		{[]string{"settings", "set", "shell_cards", "true"}, "operator's alone"},
 		{[]string{"settings", "set", "no_such_key", "x"}, "no setting"},
 		{[]string{"settings", "set"}, "names no setting"},
 		{[]string{"source", "set", "crm", "env_file=/tmp/x"}, "never names env_file"},

@@ -1,7 +1,11 @@
 package rpc
 
 import (
+	"context"
+	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"yardr.dev/yardr/internal/store"
 )
@@ -35,5 +39,44 @@ func TestWithoutRunWordsCutsAConnectorSetup(t *testing.T) {
 	bare, _ = WithoutRunWords(&directory, nil)
 	if bare.Pack == nil || bare.Pack.Label != "" {
 		t.Errorf("a directory connector's path was told to a member: %+v", bare.Pack)
+	}
+}
+
+// A shell card's line and what it printed are told to an operator's device
+// and to no member's, by the general card's held words with no rule of its
+// own: in Bead, in UserAsks and on the card an operator's device reads.
+func TestShellCardHeldFromAMember(t *testing.T) {
+	y := newSecretYard(t)
+	ctx := context.Background()
+	if err := y.st.SetSetting(ctx, store.ShellCardsSetting, "true", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	seq, err := y.st.AddAsk(ctx, "yd-crm", store.Ask{Question: "Set the files aside?", To: "jo", Context: []string{"the harness refused it"},
+		Run: &store.AskRun{General: []string{"/yard/hidden-work", "git stash -m hidden-line"}, Shell: true}}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y.st.ApproveAsk(ctx, "yd-crm", seq, "jo", true, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	if rec, err := y.st.ClaimCarry(ctx, "boot", time.Now()); err != nil || rec == nil {
+		t.Fatalf("ClaimCarry = %+v, %v", rec, err)
+	}
+	if err := y.st.CompleteCarry(ctx, "yd-crm", seq, "boot", "exit 0\nhidden-output"); err != nil {
+		t.Fatal(err)
+	}
+	for _, read := range []string{call(t, y.h, y.sam, "Bead", `{"bead":"yd-crm"}`), call(t, y.h, y.sam, "UserAsks", `{}`)} {
+		for _, held := range []string{"hidden-work", "hidden-line", "hidden-output"} {
+			if strings.Contains(read, held) {
+				t.Errorf("a member's device is told %q: %s", held, read)
+			}
+		}
+	}
+	bead := call(t, y.h, y.jo, "Bead", `{"bead":"yd-crm"}`)
+	card := call(t, y.h, y.jo, "GetCard", fmt.Sprintf(`{"id":"ask:yd-crm:%d"}`, seq))
+	for _, read := range []string{bead, card} {
+		if !strings.Contains(read, `"command":"cd /yard/hidden-work \u0026\u0026 git stash -m hidden-line"`) || !strings.Contains(read, `hidden-output`) {
+			t.Errorf("the operator's device is not told the command and its result: %s", read)
+		}
 	}
 }

@@ -1305,7 +1305,7 @@ func (r ResolvedAsk) lines(cat Catalogue, mark func(string) string) []string {
 	switch {
 	case r.Ask.Run != nil && r.State == AskAnswered:
 	case r.Ask.Run != nil:
-		out = append(out, fmt.Sprintf("  when you approve, the yard runs this as %s, and nothing else:", OneLine(r.Ask.To)),
+		out = append(out, r.Ask.Run.approveLine(OneLine(r.Ask.To)),
 			"      "+strings.ReplaceAll(NoteLetters(r.Ask.Run.Command()), "\n", "\n      "))
 		if r.Ask.Run.Description != "" {
 			out = append(out, "  what the command does: "+OneLine(NoteLetters(r.Ask.Run.Description)))
@@ -1319,7 +1319,7 @@ func (r ResolvedAsk) lines(cat Catalogue, mark func(string) string) []string {
 				out = append(out, packPlanFileLines(o)...)
 			}
 		}
-		out = append(out, "  "+strings.ReplaceAll(NoteLetters(r.Ask.Run.TakenBack()), "\n", "\n  "))
+		out = append(out, r.Ask.Run.takenBackLines()...)
 	case r.Ask.DepotPush != nil && r.State == AskAnswered:
 	case r.Ask.DepotPush != nil:
 		what := "turn push on for depot " + r.Ask.DepotPush.Depot
@@ -1369,7 +1369,7 @@ func (r ResolvedAsk) lines(cat Catalogue, mark func(string) string) []string {
 				out = append(out, fmt.Sprintf("  %s approved, ran: %s", by, strings.ReplaceAll(NoteLetters(c.Answer.Ran.CommandOf(r.Ask.Run)), "\n", "\n  ")))
 			}
 			out = append(out, c.Answer.Ran.resultLines()...)
-			out = append(out, "  "+strings.ReplaceAll(NoteLetters(r.Ask.Run.TakenBack()), "\n", "\n  "))
+			out = append(out, r.Ask.Run.takenBackLines()...)
 		case r.Ask.DepotPush != nil && c.Answer.Ran != nil:
 			what := "depot-push " + OneLine(r.Ask.DepotPush.Depot)
 			if r.Ask.DepotPush.Off {

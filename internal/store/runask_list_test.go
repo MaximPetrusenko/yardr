@@ -1750,6 +1750,7 @@ func TestSettingRunAskClassesAreExplicit(t *testing.T) {
 		ProviderTermsSetting:     Alone,
 		TelemetrySetting:         Alone,
 		GeneralCardsSetting:      Alone,
+		ShellCardsSetting:        Alone,
 
 		WebJWTPrivilegedSessionMaxAgeSetting: Alone,
 		// Its run ask's two values are settingSetAsk's exception.

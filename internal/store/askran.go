@@ -21,6 +21,10 @@ type AskRan struct {
 // is stored as pack, said with the noun its card opens with, else as stored.
 func (r AskRan) CommandOf(run *AskRun) string {
 	argv := r.Argv
+	if run != nil && run.Shell { // a shell card's line, never cut, in its directory
+		dir, line, _ := strings.Cut(strings.Join(run.General, "\x00"), "\x00")
+		return "cd " + shellQuote(dir) + " && " + line
+	}
 	if run != nil && len(argv) > 1 && argv[0] == "pack" && len(run.Does) > 0 {
 		if noun, _, _ := strings.Cut(run.Does[0], " "); noun == "line" || noun == "connector" {
 			argv = append([]string{noun}, argv[1:]...)

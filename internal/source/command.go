@@ -126,15 +126,24 @@ func (d *Declaration) CommandEnv(credential string) []string {
 // CommandEnvOf is CommandEnv for a call of kind: an update's credential is
 // under update_env where the declaration names a second one.
 func (d *Declaration) CommandEnvOf(kind, credential string) []string {
-	name, login := commandUser()
-	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "USER=" + name, "LOGNAME=" + login}
 	// Ahead of the credential and the base: exec keeps the last of a name
 	// given twice, so on a clash the declaration's own wins.
-	env = append(env, egressEnv()...)
+	env := BaseCommandEnv()
 	if d.Credential != nil && !d.Credential.URL && credential != "" {
 		env = append(env, d.Credential.EnvOf(kind)+"="+credential)
 	}
 	return append(env, config.Env("SOURCE_BASE", d.Base)...)
+}
+
+// BaseCommandEnv is what every command the yard runs for someone starts
+// from, and all a shell card's line gets: PATH, HOME, USER and LOGNAME as
+// the process that asks has them (each empty user name the OS's own name
+// for the process's uid instead) and the proxy and CA variables it has
+// (egressEnv). Nothing of the yard's own environment, no YARDR_* among it.
+func BaseCommandEnv() []string {
+	name, login := commandUser()
+	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "USER=" + name, "LOGNAME=" + login}
+	return append(env, egressEnv()...)
 }
 
 // Command is one command a declaration names: the key that names it

@@ -90,6 +90,7 @@ type AskRun struct {
 	// too, so every argv renderer keeps working. Nil on every other
 	// row; an old build ignores it.
 	General []string `json:"general,omitempty"`
+	Shell   bool     `json:"shell,omitempty"` // General is an absolute directory and a /bin/sh line (runask_shell.go)
 	// Description is the command's one-line Short from its help, shown
 	// beneath the command so the person asked need not parse its flags.
 	Description string `json:"description,omitempty"`
