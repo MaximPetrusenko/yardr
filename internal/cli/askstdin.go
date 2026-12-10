@@ -10,16 +10,17 @@ import (
 
 // askLabels is what a refusal of an ask's stdin says the labels are, so that
 // whoever read none of the help is told what to write.
-const askLabels = "Q: the question, C: a line of context, O: an option as <label>: <consequence>, W: why the recommended option, R: the command a run ask proposes, G: a word of a general run ask's command, D: the directory a shell card runs in, X: the shell line it runs, T: its depot test command, S: a says line of a hook add, M: a makes line of one, F: a line of a flow set's flow"
+const askLabels = "Q: the question, C: a line of context, O: an option as <label>: <consequence>, W: why the recommended option, R: the command a run ask proposes, G: a word of a general run ask's command, D: the directory a shell card runs in, X: the shell line it runs, T: its depot test command, E: the cmd of a group set or group add, S: a says line of a hook add, M: a makes line of one, F: a line of a flow set's flow"
 
 // askStdin is the ask that stdin carried: the texts bead ask otherwise takes
 // as a quoted argument and as the flags --context, --option, --why, --run,
-// --run-word, --run-shell, --run-dir, --run-test, --run-says, --run-makes and
-// --run-flow-line, written once where the shell expands nothing.
+// --run-word, --run-shell, --run-dir, --run-test, --run-cmd, --run-says,
+// --run-makes and --run-flow-line, written once where the shell expands nothing.
 type askStdin struct {
 	question          string
 	context, options  []string
 	why, run, runTest string
+	runCmd            string
 	runShell, runDir  string
 	says, makes       []string
 	flowLines         []string
@@ -41,7 +42,8 @@ type askLine struct {
 // once; G: a word of a general run ask's command, repeatable in order and
 // never with R:; D: the absolute directory a shell card runs in and X: its
 // shell line, each once, requiring the other and never with R:, G: or T:;
-// T: its depot test command, at most once and only with R:; S: a says
+// T: its depot test command, and E: the cmd of a group set or group add,
+// each at most once and only with R:; S: a says
 // line of a hook add, M: a makes line of one, and F: a line of a flow set's
 // flow, each repeatable in
 // order and only with R:. Any other first line is the question, and each
@@ -79,7 +81,7 @@ func parseAskStdin(text string) (askStdin, error) {
 		switch {
 		case !labeled:
 			return askStdin{}, fmt.Errorf("stdin line %d has no label: the first line has one, so every line is a field, and a field is one line (%s)", l.n, askLabels)
-		case !strings.Contains("QCOWRTSMGFDX", string(label)):
+		case !strings.Contains("QCOWRTSMGFDXE", string(label)):
 			return askStdin{}, fmt.Errorf("stdin line %d has the label %c:, which is none of them (%s)", l.n, label, askLabels)
 		case value == "":
 			return askStdin{}, fmt.Errorf("stdin line %d is %c: with no words after it (%s)", l.n, label, askLabels)
@@ -100,6 +102,8 @@ func parseAskStdin(text string) (askStdin, error) {
 			got.run = value
 		case 'T':
 			got.runTest = value
+		case 'E':
+			got.runCmd = value
 		case 'S':
 			got.says = append(got.says, value)
 		case 'M':
@@ -132,6 +136,8 @@ func parseAskStdin(text string) (askStdin, error) {
 		return askStdin{}, fmt.Errorf("stdin has D: with no X:, and a shell card needs the shell line it runs")
 	case got.runTest != "" && got.run == "":
 		return askStdin{}, fmt.Errorf("stdin has T: with no R: after it, and the test command goes beside the depot test command it is for")
+	case got.runCmd != "" && got.run == "":
+		return askStdin{}, fmt.Errorf("stdin has E: with no R: after it, and the cmd goes beside the group set or group add command it is for")
 	case len(got.says) > 0 && got.run == "":
 		return askStdin{}, fmt.Errorf("stdin has S: with no R: after it, and a says line goes beside the hook add command it is for")
 	case len(got.makes) > 0 && got.run == "":
@@ -182,7 +188,7 @@ func askFromStdin(c *cobra.Command, args []string) error {
 	if len(args) == 0 || args[len(args)-1] != "-" || c.Flags().Changed("take-back") {
 		return nil
 	}
-	for _, name := range []string{"context", "option", "why", "run", "run-word", "run-shell", "run-dir", "run-test", "run-says", "run-makes", "run-flow-line"} {
+	for _, name := range []string{"context", "option", "why", "run", "run-word", "run-shell", "run-dir", "run-test", "run-cmd", "run-says", "run-makes", "run-flow-line"} {
 		if c.Flags().Changed(name) {
 			return fmt.Errorf("with -, put every text on stdin: --%s is given beside it (%s)", name, askLabels)
 		}
@@ -204,7 +210,7 @@ func askFromStdin(c *cobra.Command, args []string) error {
 		texts []string
 	}{
 		{"context", got.context}, {"option", got.options}, {"why", []string{got.why}},
-		{"run", []string{got.run}}, {"run-word", got.general}, {"run-shell", []string{got.runShell}}, {"run-dir", []string{got.runDir}}, {"run-test", []string{got.runTest}},
+		{"run", []string{got.run}}, {"run-word", got.general}, {"run-shell", []string{got.runShell}}, {"run-dir", []string{got.runDir}}, {"run-test", []string{got.runTest}}, {"run-cmd", []string{got.runCmd}},
 		{"run-says", got.says}, {"run-makes", got.makes}, {"run-flow-line", got.flowLines},
 	} {
 		for _, text := range set.texts {

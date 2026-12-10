@@ -30,6 +30,10 @@ func (r AskRan) CommandOf(run *AskRun) string {
 			argv = append([]string{noun}, argv[1:]...)
 		}
 	}
+	if run != nil && run.Cmd != "" { // carried beside argv, and quoted so it pastes as one word
+		set := map[bool]string{true: " --set"}[argv[1] == "add"]
+		return runCommandLine(argv) + set + " " + shellQuote("cmd="+run.Cmd)
+	}
 	return runCommandLine(argv)
 }
 

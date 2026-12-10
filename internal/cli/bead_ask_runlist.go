@@ -227,7 +227,8 @@ const askRunList = `  peer add <name> <invite>
   group add <name> --runner <runner> [--limit <n>] [--set k=v ...]
       a new group on the runner manual, herdr or exec, with its limit and
       as --set cmd and args (one word each: the line is split at spaces;
-      a longer one: a general card, G:), dir and worktrees (a directory
+      a longer cmd goes beside it, whole, in --run-cmd or E:, and not
+      in --set), dir and worktrees (a directory
       under the yard's home or a depot), kind (one the yard knows),
       exit (an exec group's, and only the word outcome: a bead whose
       script exits without moving it is moved by the exit, done on
@@ -266,7 +267,8 @@ const askRunList = `  peer add <name> <invite>
       run for the operator on their mail
   group set <name> prompt=<file> | cmd=<command> | preset=<preset> | effort=<level> | model=<model>
       the same for a group, and for an exec group's command (one word:
-      the line is split at spaces; a longer one: a general card, G:);
+      the line is split at spaces; a longer one goes beside it, whole, in
+      --run-cmd or E:, with group set <name> alone or other settings);
       approving a prompt writes its carried text to a read-only file of
       the yard's own, roles/<name>.<digest>.md, and sets it as the prompt,
       so a later change to the file named reaches no session, and a file

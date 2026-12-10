@@ -131,6 +131,7 @@ type AskRun struct {
 	// Test is the test command a depot test or depot add row carries
 	// beside argv, in the ask's --run-test. No other row keeps it.
 	Test string `json:"test,omitempty"`
+	Cmd  string `json:"cmd,omitempty"` // a group set or group add's whole cmd, beside argv (--run-cmd)
 	// Flow is the whole flow a flow set row carries beside argv, in the
 	// ask's --run-flow, as the line format writes it, or the text of the
 	// stage file a flow set-stage row carries there. No other row keeps it.
@@ -603,7 +604,7 @@ func (w *wtx) askedRun(ctx context.Context, run AskRun, to, actor string) (*AskR
 	// The command in the yard's own form, with what the writer carried
 	// beside it: the carried bytes are the row's to keep or throw away,
 	// as Does and Seen are.
-	sent := AskRun{Argv: argv, Carried: run.Carried, Test: run.Test, Role: run.Role, HookTable: run.HookTable, Flow: run.Flow}
+	sent := AskRun{Argv: argv, Carried: run.Carried, Test: run.Test, Cmd: run.Cmd, Role: run.Role, HookTable: run.HookTable, Flow: run.Flow}
 	check := c.check
 	if c.checkRun != nil {
 		check = func(ctx context.Context, w *wtx, _ []string, actor string) error {
