@@ -23,7 +23,7 @@ func (a *app) newBeadAskCmd() *cobra.Command {
 	var askRecommend, askDefault, askBy string
 	var askBead store.NewBead
 	var askSecret, askForUser, askForCrew, askAs, askRun, askRunTest, askRunRole, askSecretLogin, askSecretHook, askHookSource string
-	var askRunFlow, askFollows string
+	var askRunFlow, askFollows, askRunShell, askRunDir string
 	var askRunSays, askRunMakes, askRunWords, askRunFlowLines []string
 	var askDepotPush, askDepotPushOff string
 	var askEnv []string
@@ -67,6 +67,8 @@ field continues on the next:
   W: why the recommended one, once (--recommend names it)
   R: the command a run ask proposes, once (--run)
   G: one verbatim word of a general run ask's command, in order (--run-word)
+  D: the absolute directory a shell card runs in, once, with X: (--run-dir)
+  X: the /bin/sh line a shell card runs, once, with D: (--run-shell)
   T: its test command, once, with R: a depot test or depot add (--run-test)
   S: a says line of a hook add, in order, with R: a hook add (--run-says)
   M: a makes line of one, in order, with R: a hook add (--run-makes)
@@ -75,7 +77,7 @@ field continues on the next:
 A line with no label among labeled ones, a label among unlabeled ones, an
 unknown label and a label with no words are refused, and nothing is asked.
 With - no text is a flag: --context, --option, --why, --run, --run-word,
---run-test, --run-says, --run-makes and --run-flow-line are refused beside it, and so is --new's -b -,
+--run-shell, --run-dir, --run-test, --run-says, --run-makes and --run-flow-line are refused beside it, and so is --new's -b -,
 which would read the same stdin. The flags that name no prose (--to,
 --recommend, --about, the files --run-flow and --run-role name and the
 rest) go beside it. The secret flags name a source, a user, a
@@ -370,6 +372,21 @@ typed, as the operator, once, and what the command prints is told to
 the asker. --run-word goes with no --run and no --run-test,
 --run-role, --run-says or --run-makes.
 
+--run-shell <line> with --run-dir <dir>, or X: <line> and D: <dir> on
+stdin, proposes a shell card: one /bin/sh line run in an absolute
+directory. Only the yardmaster files one, only for an operator, and only
+while shell_cards stands true: it is off until the operator turns it on
+(yardr settings set shell_cards true in a terminal), and never rides a
+card itself. The card shows cd <dir> && <line> whole and says the yard
+has not checked it and that no way back is shown; it weighs code and is
+good for one hour. Approving runs the line once on the yard's machine as
+the user the yard runs as, with no stdin, a short environment and a
+two-minute stop, and its output is told to the agents that read the
+bead. Never put a credential in the line, because the line is stored on
+the ask and printed on the card. Both flags need each other, and neither
+goes beside --run, --run-word, --run-test, --run-role, --run-says,
+--run-makes, --run-flow, --run-flow-line or --depot-push.
+
 --depot-push <depot> turns one depot's push to its origin on as one
 decision, and --depot-push-off <depot> turns it off again: the yard's
 server, on the operator's approval, adds YARDR_PUSH=origin at the front
@@ -548,6 +565,9 @@ what the person asked does, and this is the asker's own.`,
 			if err := askFromStdin(c, args); err != nil {
 				return err
 			}
+			if err := checkShellAskFlags(c); err != nil {
+				return err
+			}
 			if len(askEnv) > 0 && askSecret == "" && !c.Flags().Changed("secret-login") && !c.Flags().Changed("secret-hook") {
 				return fmt.Errorf("--env narrows a secret ask: it goes with --secret <source>")
 			}
@@ -699,7 +719,9 @@ what the person asked does, and this is the asker's own.`,
 			if c.Flags().Changed("depot-push-off") {
 				q.DepotPush = &store.AskDepotPush{Depot: askDepotPushOff, Off: true}
 			}
-			if c.Flags().Changed("run") || c.Flags().Changed("run-word") {
+			if c.Flags().Changed("run-shell") {
+				q.Run = &store.AskRun{General: []string{askRunDir, askRunShell}, Shell: true}
+			} else if c.Flags().Changed("run") || c.Flags().Changed("run-word") {
 				if q.Run, err = askRunCarried(askRun, askRunWords, askRunTest, c.Flags().Changed("run-test"), askRunRole, c.Flags().Changed("run-role"), askRunSays, askRunMakes, askRunFlow, c.Flags().Changed("run-flow"), askRunFlowLines); err != nil {
 					return err
 				}
@@ -891,6 +913,8 @@ what the person asked does, and this is the asker's own.`,
 	ask.Flags().StringVar(&askRun, "run", "", "propose this yardr command for the operator to approve, as it is typed: one the yard runs from a card (yardr bead ask --help; R: on stdin)")
 	ask.Flags().StringVar(&askFollows, "follows", "", "with --run (R:): <ask>[:<option>], the card on the same bead this run ask follows, run after it on its approval or after that option's pick")
 	ask.Flags().StringArrayVar(&askRunWords, "run-word", nil, "with a general run ask: one verbatim word of the command, in order, no line split and no quoting parsed (repeatable; G: on stdin): the yardmaster proposes any command no card fits, while general_cards stands true")
+	ask.Flags().StringVar(&askRunShell, "run-shell", "", "with --run-dir: one /bin/sh line for a shell card, shown whole and unchecked (X: on stdin): the yardmaster proposes it while shell_cards stands true")
+	ask.Flags().StringVar(&askRunDir, "run-dir", "", "with --run-shell: the absolute directory the shell card's line runs in (D: on stdin)")
 	ask.Flags().StringVar(&askRunTest, "run-test", "", "with --run depot test <depot> or depot add (R:): the test command the ask proposes (T:), carried beside the command since --run quotes nothing")
 	ask.Flags().StringVar(&askRunRole, "run-role", "", "with --run crew add <name> ... (R:): the file whose role text the ask carries beside the command, shown whole on the card")
 	ask.Flags().StringArrayVar(&askRunSays, "run-says", nil, "with --run hook add <name> ... (R:): a says line the ask proposes (S:), repeatable in order, carried beside the command since a line needs spaces, -> and notes")

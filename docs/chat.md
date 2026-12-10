@@ -275,6 +275,34 @@ command is launched detached and answers `started` at once so other cards
 do not wait for it; it may run up to 15 minutes, and its result is a note
 on the card's bead.
 
+A **shell card** carries one `/bin/sh` line to run in an absolute
+directory on the yard's machine (such as the expanded path of
+`~/.yardr/worktrees/<depot>/<bead>`), proposed with `--run-shell <line>`
+and `--run-dir <dir>` or with `X:` and `D:` on stdin (`yardr bead ask
+--help`). Only the yardmaster files one, only for an operator, and only
+while `shell_cards` stands true: it is off until the operator turns it on
+in a terminal (`yardr settings set shell_cards true`), and never rides a
+card itself. The card shows `cd <dir> && <line>` whole, says the yard has
+not checked it, that it can read every file that user reads and run
+`yardr` as that user, that an agent's own permission checks do not apply,
+and that no way back is shown; it weighs `code`, so it is strong, and is
+good for one hour. Approving runs the line once as the user the yard runs
+as, with no stdin, a short environment and a two-minute stop, and its
+output is told to the agents that read the bead. Never put a credential in
+the line, because the line is stored on the ask and printed on the card.
+Turning `shell_cards` off stops filing and refuses any shell card still
+open:
+
+```sh
+yardr bead ask yardr-ab12 - <<'ASK'
+Q: Set aside the uncommitted files in yardr-ab12's worktree?
+C: The builder of yardr-ab12 says its harness refused git stash here. Its stage cannot finish while the files are changed.
+C: git stash keeps them in the repository, so nothing is deleted.
+D: /home/ada/.yardr/worktrees/webapp/yardr-ab12
+X: git stash push --include-untracked -m 'yardr-ab12: stray edits'
+ASK
+```
+
 The view draws the `WEIGHTY` lines in the style it gives a crew member that
 is `blocked`, `failed to start` or `not logged in`, the one for what a
 person has to act on. It draws the rest of the card as it draws any card.
@@ -507,7 +535,7 @@ of `env_file` or of free `args`, or `--unset` of `cmd`, `env_file` or
 clearing a depot's test command, a test command on a depot the yard has not, the
 `operator` setting and the settings of where the yard reads and serves from,
 and every other command no card of the list fits, which the yardmaster may file as a
-general card (above). Where the yard's `yardmaster_delegation` is on, the
+general card, or a shell line as a shell card while `shell_cards` is on (above). Where the yard's `yardmaster_delegation` is on, the
 yardmaster runs some of the rest for you on your mail and tells you after: a
 group's `kind`, `model`, `dir` or `worktrees`, or another member's `kind`,
 `model` or `dir`, and a named permission preset that keeps the prompts for
