@@ -642,7 +642,7 @@ func (s *Supervisor) watchBind(ctx context.Context, app string, port int, pr *pr
 	for {
 		now := time.Now()
 		if nextWideCheck.IsZero() || !now.Before(nextWideCheck) {
-			if wide := nonLoopbackBind(port); wide != "" {
+			if wide := nonLoopbackBind(port, bound); wide != "" {
 				s.refuseBind(ctx, app, wide)
 				return
 			}
@@ -741,52 +741,93 @@ func listeningAddress(port int) string {
 	if host := loopbackHost(port); host != "" {
 		return net.JoinHostPort(host, strconv.Itoa(port))
 	}
-	return nonLoopbackBind(port)
+	return nonLoopbackBind(port, true)
 }
 
 // nonLoopbackBind returns an address other than 127.0.0.1 or ::1 that
 // answers on the preview port. Dialling the machine's interface addresses
 // catches wildcard and interface-specific binds, including link-local IPv6.
-func nonLoopbackBind(port int) string {
+// A tunnel's addresses are bound instead (scanTargets), only with tunnels set:
+// the bind holds the port for an instant, so it waits for the app's own.
+func nonLoopbackBind(port int, tunnels bool) string {
 	ifaces, err := net.Interfaces()
 	if err != nil {
 		return ""
 	}
-	var targets []string
+	var dials, binds []string
 	for _, iface := range ifaces {
-		if iface.Flags&net.FlagUp == 0 {
-			continue
-		}
 		addrs, err := iface.Addrs()
 		if err != nil {
 			continue
 		}
-		for _, a := range addrs {
-			var ip net.IP
-			switch v := a.(type) {
-			case *net.IPNet:
-				ip = v.IP
-			case *net.IPAddr:
-				ip = v.IP
-			}
-			if ip == nil || ip.IsMulticast() || ip.IsLoopback() {
-				continue
-			}
-			host := ip.String()
-			if ip.To4() == nil && ip.IsLinkLocalUnicast() {
-				host += "%" + iface.Name
-			}
-			targets = append(targets, net.JoinHostPort(host, strconv.Itoa(port)))
-		}
+		d, b := scanTargets(iface, addrs, port)
+		dials, binds = append(dials, d...), append(binds, b...)
 	}
-	return firstAnswering(targets, func(target string) bool {
+	if wide := firstAnswering(dials, func(target string) bool {
 		c, err := net.DialTimeout("tcp", target, 50*time.Millisecond)
 		if err != nil {
 			return false
 		}
 		c.Close()
 		return true
-	})
+	}); wide != "" || !tunnels {
+		return wide
+	}
+	for _, target := range binds {
+		if bindTaken(target) {
+			return target
+		}
+	}
+	return ""
+}
+
+// scanTargets lists the addresses of one interface to look at for the port:
+// those to dial, and those of a point-to-point interface to bind. A VPN or
+// proxy tunnel accepts a connection to any port on its addresses, so a dial
+// there always answers; a bind there fails only where a listener holds the
+// address, by a wildcard bind or its own.
+func scanTargets(iface net.Interface, addrs []net.Addr, port int) (dials, binds []string) {
+	if iface.Flags&net.FlagUp == 0 {
+		return nil, nil
+	}
+	var targets []string
+	for _, a := range addrs {
+		var ip net.IP
+		switch v := a.(type) {
+		case *net.IPNet:
+			ip = v.IP
+		case *net.IPAddr:
+			ip = v.IP
+		}
+		if ip == nil || ip.IsMulticast() || ip.IsLoopback() {
+			continue
+		}
+		host := ip.String()
+		if ip.To4() == nil && ip.IsLinkLocalUnicast() {
+			host += "%" + iface.Name
+		}
+		targets = append(targets, net.JoinHostPort(host, strconv.Itoa(port)))
+	}
+	if iface.Flags&net.FlagPointToPoint != 0 {
+		return nil, targets
+	}
+	return targets, nil
+}
+
+// bindTaken reports whether binding addr fails because a listener holds it.
+// SO_REUSEADDR is cleared first: with it, macOS lets a specific address be
+// bound beside a wildcard listener on the same port.
+func bindTaken(addr string) bool {
+	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
+		var serr error
+		err := c.Control(func(fd uintptr) { serr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_REUSEADDR, 0) })
+		return errors.Join(err, serr)
+	}}
+	l, err := lc.Listen(context.Background(), "tcp", addr)
+	if err == nil {
+		l.Close()
+	}
+	return errors.Is(err, syscall.EADDRINUSE)
 }
 
 // firstAnswering dials every target at once and returns the first of them, in
