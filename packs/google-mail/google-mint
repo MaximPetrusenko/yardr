@@ -12,9 +12,11 @@
 # chosen by this script with GOOGLE_WORKSPACE_CLI_CONFIG_DIR for the gws
 # it starts alone. A default login whose token has lapsed names no one,
 # so the account's own login is tried then too, and one lapse stops no
-# other account. Status tells whose login one is, and export --unmasked prints
-# the client id, client secret and refresh token, which are exchanged at
-# the token endpoint for an access token. No new copy of a secret is
+# other account. Status tells whose login one is; export --unmasked prints
+# the client id, client secret and refresh token for an encrypted login,
+# and a plain login is read from the file status names as
+# plain_credentials. The three are exchanged at the token endpoint for an
+# access token. No new copy of a secret is
 # stored: the three are held in this process's memory alone, sent in the
 # exchange's body, and never printed, neither on stdout nor on stderr,
 # nor written anywhere.
@@ -67,6 +69,27 @@ input=$(cat)
 first() {
   printf '%s' "$1" | grep -o "\"$2\"[[:space:]]*:[[:space:]]*\"[^\"]*\"" |
     head -n 1 | sed 's/^[^:]*:[[:space:]]*"//;s/"$//'
+}
+
+# creds_of <status answer> <export error> <gws command...> sets export_out
+# to the client id, client secret and refresh token of the login the status
+# answer describes. gws prints them for a login it encrypted. A login the
+# yard's own sign-in wrote is the plain file gws reads after credentials.enc,
+# which `export` refuses, so the file gws names in its answer is read instead.
+creds_of() {
+  st=$1
+  export_err=$2
+  shift 2
+  if [ "$(first "$st" storage)" = plaintext ]; then
+    creds_file=$(first "$st" plain_credentials)
+    [ -n "$creds_file" ] || fail "cannot read the plain gws login: gws auth status named no plain_credentials"
+    if [ ! -f "$creds_file" ] || [ ! -r "$creds_file" ]; then
+      fail "cannot read the plain gws login in $creds_file"
+    fi
+    export_out=$(cat -- "$creds_file" 2>/dev/null) || fail "cannot read the plain gws login in $creds_file"
+  else
+    export_out=$("$@" auth export --unmasked 2>&1) || fail "$export_err (exit $?)"
+  fi
 }
 
 # num <text> <key> is the number of the first "key": <number> in text, ""
@@ -132,10 +155,10 @@ why() {
 status_out=$("$GWS" auth status 2>&1) || fail "gws auth status failed (exit $?): $(printf '%s' "$status_out" | head -c 500)"
 user=$(first "$status_out" user)
 if [ "$user" = "$account" ]; then
-  # The refresh credentials are decrypted by gws: masked without
-  # --unmasked, so that flag is the point. The values reach neither
-  # stdout nor stderr from here on.
-  export_out=$("$GWS" auth export --unmasked 2>&1) || fail "gws auth export failed (exit $?)"
+  # The refresh credentials come from gws's export (decrypted, masked
+  # without --unmasked) or, for a plain login, the file status named.
+  # The values reach neither stdout nor stderr from here on.
+  creds_of "$status_out" "gws auth export failed" "$GWS"
 else
   # The account names a directory below, so one that is no single name
   # is refused before it names one.
@@ -168,7 +191,7 @@ else
     fail "sign-in needed for $account: $(why "$acct_dir" "$status_out")"
   fi
   [ "$user" = "$account" ] || fail "the gws login in $acct_dir is for $user, not GOOGLE_ACCOUNT=$account ($login_cmd makes it)"
-  export_out=$(gws_acct auth export --unmasked 2>&1) || fail "gws auth export for GOOGLE_ACCOUNT=$account in $acct_dir failed (exit $?)"
+  creds_of "$status_out" "gws auth export for GOOGLE_ACCOUNT=$account in $acct_dir failed" gws_acct
 fi
 # (What it said is not repeated: on this line the refresh credentials
 # themselves would be the leak.)

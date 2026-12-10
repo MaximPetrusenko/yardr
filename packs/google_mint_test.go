@@ -44,14 +44,18 @@ const (
 // script runs, steered by GWS_* variables: GWS_USER (the default login's
 // account, op@example.com), GWS_STATUS_EXIT and GWS_EXPORT_EXIT (a
 // failing command), GWS_STATUS_BODY (no-user, bad-json, lapsed,
-// token-error) and GWS_EXPORT (no-refresh, bad-json, weird-chars). A login
+// token-error, plaintext, plaintext-no-file), GWS_PLAIN_CREDENTIALS
+// (the file plaintext status names, default ~/.config/gws/credentials.json)
+// and GWS_EXPORT (no-refresh, bad-json, weird-chars). A login
 // whose refresh token Google no longer takes shows as it does in the real
 // gws, whose status still exits 0: no user, token_valid false and a
 // token_error whose text is GWS_TOKEN_ERROR (token-error is that key
 // alone). Like the real one it notes the keyring backend on stderr, which
 // the script passes over. Like the real one it reads one login from
 // GOOGLE_WORKSPACE_CLI_CONFIG_DIR where that variable is set: the login is
-// the fake-login and fake-refresh files in that directory, a fake-lapsed
+// the fake-login and fake-refresh files in that directory (or fake-plain
+// holding the path to a plain credentials.json, for which export fails as
+// real gws does on a plaintext login), a fake-lapsed
 // file there (holding the token_error) makes it a lapsed one, and a
 // directory without them answers no login. GWS_DIR_STATUS_EXIT makes a
 // run in such a directory exit with that code after it names its user,
@@ -69,6 +73,10 @@ if [ "$1" = "auth" ] && [ "$2" = "status" ]; then
     if [ "${GWS_DIR_STATUS_BODY:-}" = "storage-plaintext" ]; then echo '{"storage":"plaintext","has_refresh_token":true}'; exit 0; fi
     if [ "${GWS_DIR_STATUS_BODY:-}" = "storage-none" ]; then echo '{"storage":"none","auth_method":"none"}'; exit 0; fi
     if [ -f "$dir/fake-lapsed" ]; then lapsed "$(cat "$dir/fake-lapsed")"; exit 0; fi
+    if [ -f "$dir/fake-plain" ]; then
+      printf '{\n  "user": "%s",\n  "storage": "plaintext",\n  "plain_credentials": "%s"\n}\n' "$(cat "$dir/fake-login")" "$(cat "$dir/fake-plain")"
+      exit "${GWS_DIR_STATUS_EXIT:-0}"
+    fi
     if [ -f "$dir/fake-login" ]; then echo "{\"user\":\"$(cat "$dir/fake-login")\"}"; exit "${GWS_DIR_STATUS_EXIT:-0}"; fi
     echo "Error: fake has no login in $dir" >&2; exit 1
   fi
@@ -77,6 +85,8 @@ if [ "$1" = "auth" ] && [ "$2" = "status" ]; then
     bad-json) echo '{' ;;
     lapsed) lapsed "${GWS_TOKEN_ERROR:-Token has been expired or revoked.}" ;;
     token-error) printf '{"token_error":"%s"}\n' "${GWS_TOKEN_ERROR:-Token has been expired or revoked.}" ;;
+    plaintext) printf '{\n  "user": "%s",\n  "storage": "plaintext",\n  "plain_credentials": "%s"\n}\n' "${GWS_USER:-op@example.com}" "${GWS_PLAIN_CREDENTIALS:-${HOME:-}/.config/gws/credentials.json}" ;;
+    plaintext-no-file) printf '{\n  "user": "%s",\n  "storage": "plaintext"\n}\n' "${GWS_USER:-op@example.com}" ;;
     *) echo "{\"user\":\"${GWS_USER:-op@example.com}\"}" ;;
   esac
   exit 0
@@ -85,8 +95,12 @@ if [ "$1" = "auth" ] && [ "$2" = "export" ]; then
   if [ "$3" != "--unmasked" ]; then echo "Error: fake export wants --unmasked" >&2; exit 2; fi
   if [ "${GWS_EXPORT_EXIT:-0}" != "0" ]; then echo "Error: fake not logged in" >&2; exit 1; fi
   enc=${dir:-${HOME:-}/.config/gws}
+  if [ -n "$dir" ] && [ -f "$dir/fake-plain" ]; then echo "error[auth]: No encrypted credentials found. Run 'gws auth login' first." >&2; exit 2; fi
   if [ -f "$enc/fake-refresh" ]; then echo "{\"client_id\":\"` + fakeClientID + `\",\"client_secret\":\"` + fakeClientSecret + `\",\"refresh_token\":\"$(cat "$enc/fake-refresh")\",\"type\":\"authorized_user\"}"; exit 0; fi
   if [ -n "$dir" ]; then echo "No encrypted credentials found. Run 'gws auth login' first." >&2; exit 2; fi
+  case "${GWS_STATUS_BODY:-good}" in
+    plaintext|plaintext-no-file) echo "error[auth]: No encrypted credentials found. Run 'gws auth login' first." >&2; exit 2 ;;
+  esac
   case "${GWS_EXPORT:-good}" in
     no-refresh) echo '{"client_id":"fake-client-id","client_secret":"fake-client-secret","type":"authorized_user"}' ;;
     bad-json) echo '{' ;;
@@ -206,12 +220,54 @@ func mintHome(t *testing.T, home, stdin, endpoint string, env ...string) (string
 	return stdout.String(), stderr.String(), err
 }
 
-// A second account with its own login and refresh token, beside the
-// default fake login's op@example.com.
+// Additional accounts and refresh tokens beside the default encrypted
+// fake login's op@example.com, including plain credentials.json logins.
 const (
-	adaAccount = "ada@example.com"
-	adaRefresh = "1//fake-ada-refresh-token-value-aaaa"
+	adaAccount          = "ada@example.com"
+	adaRefresh          = "1//fake-ada-refresh-token-value-aaaa"
+	plainDefaultRefresh = "1//fake-plain-default-refresh-token-value-bbbb"
+	bobAccount          = "bob@example.com"
+	bobRefresh          = "1//fake-bob-refresh-token-value-cccc"
 )
+
+// writePlainCreds writes a plain authorized_user credentials.json file
+// at path, in the shape gws reads when storage is plaintext.
+func writePlainCreds(t *testing.T, path, refresh string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"client_id":"` + fakeClientID + `","client_secret":"` + fakeClientSecret + `","refresh_token":"` + refresh + `","type":"authorized_user"}` + "\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// writePlainLogin plants a fake plaintext gws login in account's own
+// directory under home: status answers user with storage plaintext and
+// plain_credentials pointing at credsPath (default credentials.json in
+// that directory), and export fails as real gws does. When refresh is
+// non-empty, credsPath is written with those credentials.
+func writePlainLogin(t *testing.T, home, account, user, credsPath, refresh string) string {
+	t.Helper()
+	dir := filepath.Join(home, ".config", "gws-accounts", account)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if credsPath == "" {
+		credsPath = filepath.Join(dir, "credentials.json")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "fake-login"), []byte(user+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "fake-plain"), []byte(credsPath+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if refresh != "" {
+		writePlainCreds(t, credsPath, refresh)
+	}
+	return dir
+}
 
 // writeLogin plants a fake gws login in account's own directory under
 // home, as gws auth login with that config directory would: the login
@@ -317,21 +373,23 @@ func TestGoogleMintGoodExchange(t *testing.T) {
 	}
 }
 
-// Two accounts with two logins mint two tokens: the default login's and
-// a per-account one's, each exchange carrying its own refresh token and
-// each answer its own access token. A third mint has the default
-// login's token lapsed. That login names no one, and ada's own login,
-// which is good, still mints. The observe file holds which login each
-// gws run read: the default account's runs set no config directory,
-// exactly as before, and the other's set that account's directory for
-// both status and export. Afterwards the home holds nothing the script
-// wrote: no refresh credential reaches a file.
+// Encrypted and plaintext logins each mint their own token, for both the
+// default directory and a per-account one: each exchange carries its own
+// refresh token and each answer its own access token. A third mint has
+// the default login's token lapsed; that login names no one, and ada's
+// own login, which is good, still mints. The observe file holds which
+// login each gws run read: encrypted logins call auth export, while
+// plaintext logins read plain_credentials directly and never call export
+// (which fakeGWS refuses as real gws does). Afterwards the home holds
+// nothing the script wrote: no refresh credential reaches a file.
 func TestGoogleMintTwoAccounts(t *testing.T) {
 	endpoint := &fakeToken{t: t}
 	srv := httptest.NewServer(http.HandlerFunc(endpoint.handler))
 	defer srv.Close()
 	home := t.TempDir()
+	writePlainCreds(t, filepath.Join(home, ".config", "gws", "credentials.json"), plainDefaultRefresh)
 	adaDir := writeLogin(t, home, adaAccount, adaAccount, adaRefresh)
+	bobDir := writePlainLogin(t, home, bobAccount, bobAccount, "", bobRefresh)
 	observe := filepath.Join(t.TempDir(), "observe")
 	for _, tc := range []struct {
 		account, refresh string
@@ -340,6 +398,8 @@ func TestGoogleMintTwoAccounts(t *testing.T) {
 		{"op@example.com", fakeRefresh, nil},
 		{adaAccount, adaRefresh, nil},
 		{adaAccount, adaRefresh, []string{"GWS_STATUS_BODY=lapsed"}},
+		{"op@example.com", plainDefaultRefresh, []string{"GWS_STATUS_BODY=plaintext"}},
+		{bobAccount, bobRefresh, nil},
 	} {
 		stdout, stderr, err := mintHome(t, home, stdinFor(tc.account, ""), srv.URL, append([]string{"GWS_OBSERVE=" + observe}, tc.env...)...)
 		if err != nil {
@@ -357,20 +417,26 @@ func TestGoogleMintTwoAccounts(t *testing.T) {
 		if want := tokenFor(tc.refresh); o.Token != want {
 			t.Fatalf("mint %s: token = %q, want %q", tc.account, o.Token, want)
 		}
-		for _, secret := range []string{fakeClientID, fakeClientSecret, fakeRefresh, adaRefresh} {
+		for _, secret := range []string{fakeClientID, fakeClientSecret, fakeRefresh, adaRefresh, plainDefaultRefresh, bobRefresh} {
 			if strings.Contains(stdout, secret) {
 				t.Errorf("mint %s: the answer holds %q", tc.account, secret)
 			}
 		}
 	}
-	if tokenFor(fakeRefresh) == tokenFor(adaRefresh) {
-		t.Fatalf("the two accounts minted one token: %q", tokenFor(fakeRefresh))
+	tokens := map[string]bool{
+		tokenFor(fakeRefresh):         true,
+		tokenFor(adaRefresh):          true,
+		tokenFor(plainDefaultRefresh): true,
+		tokenFor(bobRefresh):          true,
+	}
+	if len(tokens) != 4 {
+		t.Fatalf("expected 4 distinct tokens across the logins, got %d", len(tokens))
 	}
 	forms := endpoint.sent()
-	if len(forms) != 3 {
-		t.Fatalf("exchanges: %d, want 3", len(forms))
+	if len(forms) != 5 {
+		t.Fatalf("exchanges: %d, want 5", len(forms))
 	}
-	for i, want := range []string{fakeRefresh, adaRefresh, adaRefresh} {
+	for i, want := range []string{fakeRefresh, adaRefresh, adaRefresh, plainDefaultRefresh, bobRefresh} {
 		if got := forms[i].Get("refresh_token"); got != want {
 			t.Fatalf("exchange %d refresh_token = %q, want %q", i, got, want)
 		}
@@ -386,13 +452,20 @@ func TestGoogleMintTwoAccounts(t *testing.T) {
 		"auth export config_dir=" + adaDir + " cred_file=<unset>\n" +
 		"auth status config_dir=<unset> cred_file=<unset>\n" +
 		"auth status config_dir=" + adaDir + " cred_file=<unset>\n" +
-		"auth export config_dir=" + adaDir + " cred_file=<unset>\n"
+		"auth export config_dir=" + adaDir + " cred_file=<unset>\n" +
+		"auth status config_dir=<unset> cred_file=<unset>\n" +
+		"auth status config_dir=<unset> cred_file=<unset>\n" +
+		"auth status config_dir=" + bobDir + " cred_file=<unset>\n"
 	if string(seen) != wantObserve {
 		t.Fatalf("gws runs:\n%s\nwant:\n%s", seen, wantObserve)
 	}
 	wantFiles := []string{
+		filepath.Join(".config", "gws", "credentials.json"),
 		filepath.Join(".config", "gws-accounts", adaAccount, "fake-login"),
 		filepath.Join(".config", "gws-accounts", adaAccount, "fake-refresh"),
+		filepath.Join(".config", "gws-accounts", bobAccount, "credentials.json"),
+		filepath.Join(".config", "gws-accounts", bobAccount, "fake-login"),
+		filepath.Join(".config", "gws-accounts", bobAccount, "fake-plain"),
 	}
 	if got := filesUnder(t, home); strings.Join(got, "\n") != strings.Join(wantFiles, "\n") {
 		t.Fatalf("files under home = %q, want %q", got, wantFiles)
@@ -655,6 +728,41 @@ func TestGoogleMintRefusals(t *testing.T) {
 		"default lapsed, own for another": func(t *testing.T, home string) {
 			writeLogin(t, home, adaAccount, "mallory@example.com", adaRefresh)
 		},
+		"plain default unreadable": func(t *testing.T, home string) {
+			p := filepath.Join(home, ".config", "gws", "credentials.json")
+			writePlainCreds(t, p, fakeRefresh)
+			if err := os.Chmod(p, 0o000); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(p, 0o600) })
+		},
+		"plain default is dir": func(t *testing.T, home string) {
+			if err := os.MkdirAll(filepath.Join(home, ".config", "gws", "credentials.json"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"plain default bad JSON": func(t *testing.T, home string) {
+			p := filepath.Join(home, ".config", "gws", "credentials.json")
+			if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			// Holds secrets but is missing client_id, so the refusal must print none of it.
+			body := `{"client_secret":"` + fakeClientSecret + `","refresh_token":"` + fakeRefresh + `"}`
+			if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"plain own missing": func(t *testing.T, home string) {
+			writePlainLogin(t, home, adaAccount, adaAccount, "", "")
+		},
+		"plain own unreadable": func(t *testing.T, home string) {
+			dir := writePlainLogin(t, home, adaAccount, adaAccount, "", adaRefresh)
+			p := filepath.Join(dir, "credentials.json")
+			if err := os.Chmod(p, 0o000); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(p, 0o600) })
+		},
 	}
 	for name, tc := range map[string]struct {
 		stdin string
@@ -697,7 +805,22 @@ func TestGoogleMintRefusals(t *testing.T) {
 		"default lapsed, own for another": {stdinFor(adaAccount, ""), []string{"GWS_STATUS_BODY=lapsed"}, "good", "the gws login in <home>/.config/gws-accounts/" + adaAccount + " is for mallory@example.com, not GOOGLE_ACCOUNT=" + adaAccount},
 		"lapse text cut":                  {stdinFor("op@example.com", ""), []string{"GWS_STATUS_BODY=lapsed", "GWS_TOKEN_ERROR=" + strings.Repeat("x", 300)}, "good", "has lapsed (" + strings.Repeat("x", 200) + ")"},
 		"lapse text no backslash":         {stdinFor("op@example.com", ""), []string{"GWS_STATUS_BODY=lapsed", `GWS_TOKEN_ERROR=line one\nline two`}, "good", "has lapsed (line onenline two)"},
+
+		// A plain login whose credentials file cannot be read fails with the
+		// mint's own line naming the file, not a shell or export error, and
+		// prints none of the file.
+		"plain default missing":    {stdinFor("op@example.com", ""), []string{"GWS_STATUS_BODY=plaintext"}, "good", "cannot read the plain gws login in <home>/.config/gws/credentials.json"},
+		"plain default unreadable": {stdinFor("op@example.com", ""), []string{"GWS_STATUS_BODY=plaintext"}, "good", "cannot read the plain gws login in <home>/.config/gws/credentials.json"},
+		"plain default is dir":     {stdinFor("op@example.com", ""), []string{"GWS_STATUS_BODY=plaintext"}, "good", "cannot read the plain gws login in <home>/.config/gws/credentials.json"},
+		"plain default no path":    {stdinFor("op@example.com", ""), []string{"GWS_STATUS_BODY=plaintext-no-file"}, "good", "cannot read the plain gws login: gws auth status named no plain_credentials"},
+		"plain default bad JSON":   {stdinFor("op@example.com", ""), []string{"GWS_STATUS_BODY=plaintext"}, "good", "gws auth export answered with no refresh credentials"},
+		"plain own missing":        {stdinFor(adaAccount, ""), nil, "good", "cannot read the plain gws login in <home>/.config/gws-accounts/" + adaAccount + "/credentials.json"},
+		"plain own unreadable":     {stdinFor(adaAccount, ""), nil, "good", "cannot read the plain gws login in <home>/.config/gws-accounts/" + adaAccount + "/credentials.json"},
 	} {
+		// Root ignores mode 0000 read checks; missing and directory rows still cover unreadable files.
+		if os.Geteuid() == 0 && strings.HasSuffix(name, " unreadable") {
+			continue
+		}
 		endpoint.setMode(tc.mode)
 		home := t.TempDir()
 		if plant := plants[name]; plant != nil {
@@ -736,6 +859,11 @@ func TestGoogleMintRefusals(t *testing.T) {
 		// one plain line, and an escape in it is no newline.
 		if strings.HasPrefix(name, "lapse text") && (strings.Count(stderr, "\n") != 1 || strings.Contains(stderr, `\`)) {
 			t.Errorf("%s is not one plain line: %q", name, stderr)
+		}
+		// A plain login failure is one line of the mint's own, never a
+		// shell error or a masked "gws auth export failed".
+		if strings.HasPrefix(name, "plain ") && (strings.Count(stderr, "\n") != 1 || strings.Contains(stderr, "gws auth export failed")) {
+			t.Errorf("%s is not one plain mint line: %q", name, stderr)
 		}
 	}
 }

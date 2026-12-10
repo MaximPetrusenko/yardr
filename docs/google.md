@@ -329,7 +329,10 @@ choosing the login by the account it is given — the default login
 where it is for that account, else that account's own login in
 `~/.config/gws-accounts/<account>`. A default login whose token has
 lapsed names no one, so the account's own login is tried then too. One
-lapse stops no other account. It refuses a login for another account,
+lapse stops no other account. It reads either form of gws login: the
+login gws encrypted, by `gws auth export --unmasked`, or the plain
+`credentials.json` file gws reads, directly from the path
+`gws auth status` names. It refuses a login for another account,
 naming the login command that makes the right one; it never prints the
 refresh token or client secret, nor writes them anywhere. No new copy of
 a secret is stored: the token is handed to each call under
