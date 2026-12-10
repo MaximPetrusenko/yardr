@@ -666,8 +666,9 @@ gives (a `base_template` or a `path_template`) is set up step by step
 instead. The card shows each of the connector's declarations whole, where the
 account comes from, and what the preset grants, and it is weighty: it takes an
 account. A kept account, or one taken from a source, is tried with the
-connector's check call before the ask is filed and again before it is
-approved.
+connector's check call when the setup is carried out, once it is approved:
+a key the service refuses stops the setup there, and nothing is written. The
+ask itself is filed without trying it.
 
 Approving is the operator's as any run approval is (`yardr bead answer <id>
 <ask> --approve`). The server then carries the setup out: it holds the card
