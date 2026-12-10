@@ -266,9 +266,9 @@ stands after; one file branches on `uname` itself, since `needs` has
 no per-platform keys.
 
 The install may be left out (`{ program: jq }`) for a program the machine's
-package manager has. Doctor, the setup card and `yardr pack install` then name
-the program as missing, with no install, and run nothing for it: the operator
-installs it.
+package manager has ([API 11](#api-11)). Doctor, the setup card and `yardr pack
+install` then name the program as missing, with no install, and run nothing for
+it: the operator installs it.
 
 `any` lists other places the program may stand, each an absolute path or one
 under `~/`, the user's home (`any: [~/.local/bin/gws]`). The yard looks at
@@ -569,6 +569,11 @@ seconds. The file is then kept as a blob under the yard's `blob_max_bytes`, and
 the call is granted by its name, marked `(file)` and printed by `yardr call` as
 any file call is. A connector whose declaration has a run call with a file
 answer says `api: 11`.
+
+A need in a declaration may leave out its install (`needs: - { program: jq }`)
+for a program the machine's package manager has. Doctor, the setup card and
+`yardr pack install` name it as missing, with no install, and run nothing for
+it. A connector whose declaration has such a need says `api: 11`.
 
 ### API 12
 
