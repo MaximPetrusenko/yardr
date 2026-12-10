@@ -2211,6 +2211,10 @@ func TestDoctorNamesJqForTheEmbeddedGoogleMail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	needle := []byte("any: [~/.local/bin/gws, ~/.cargo/bin/gws, /opt/homebrew/bin/gws, /usr/local/bin/gws]")
+	missing := filepath.Join(t.TempDir(), "missing-gws")
+	replacement := []byte("any: [" + missing + "]")
+	decl = bytes.Replace(decl, needle, replacement, 1)
 	if _, err := st.PutSource(ctx, "google-mail.yaml", string(decl), "me"); err != nil {
 		t.Fatal(err)
 	}

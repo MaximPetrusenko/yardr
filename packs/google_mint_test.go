@@ -781,6 +781,24 @@ func TestGoogleMintCopiesAgree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var gwsAny []string
+	for _, line := range strings.Split(string(want), "\n") {
+		const mark = "for dir in "
+		i := strings.Index(line, mark)
+		if i < 0 {
+			continue
+		}
+		dirs := strings.TrimSpace(strings.TrimSuffix(line[i+len(mark):], "; do"))
+		for _, dir := range strings.Fields(dirs) {
+			dir = strings.Trim(dir, `"`)
+			dir = strings.Replace(dir, "${HOME:-}/", "~/", 1)
+			gwsAny = append(gwsAny, dir+"/gws")
+		}
+		break
+	}
+	if len(gwsAny) == 0 {
+		t.Fatal("google-mail/google-mint has no for dir in loop")
+	}
 	wantInstall, err := fs.ReadFile(packs.FS, "google-mail/install-gws")
 	if err != nil {
 		t.Fatal(err)
@@ -849,8 +867,8 @@ func TestGoogleMintCopiesAgree(t *testing.T) {
 		// manager has it, so it has no variable and no install.
 		if len(d.Needs) == 0 || d.Needs[0].Program != "gws" || d.Needs[0].Env != "GWS_BIN" ||
 			len(d.Needs[0].Install) != 1 || d.Needs[0].Install[0] != "install-gws" ||
-			!slices.Equal(d.Needs[0].Any, []string{"~/.local/bin/gws"}) {
-			t.Errorf("%s: needs = %+v, want gws (GWS_BIN, ~/.local/bin/gws, [install-gws]) first", file, d.Needs)
+			!slices.Equal(d.Needs[0].Any, gwsAny) {
+			t.Errorf("%s: gws need Any = %q, mint loop gws paths = %q", file, d.Needs[0].Any, gwsAny)
 			continue
 		}
 		for _, n := range d.Needs[1:] {
@@ -858,9 +876,15 @@ func TestGoogleMintCopiesAgree(t *testing.T) {
 				t.Errorf("%s: need %+v after gws, want jq with no variable and no install", file, n)
 			}
 		}
+		originalAny := d.Needs[0].Any
+		d.Needs[0].Any = []string{
+			filepath.Join(t.TempDir(), "missing-gws"),
+			filepath.Join(t.TempDir(), "also-missing-gws"),
+		}
 		if missing := d.MissingNeeds(); len(missing) != 1 {
 			t.Errorf("%s: with no gws anywhere it misses %+v, want gws", file, missing)
 		}
+		d.Needs[0].Any = originalAny
 		decls = append(decls, d)
 	}
 	gws := filepath.Join(home, ".local", "bin", "gws")

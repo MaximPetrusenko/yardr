@@ -70,7 +70,7 @@ calls:
 
 # The mint runs gws on this machine; GWS_BIN may name another copy.
 # install-gws leaves it in ~/.local/bin where npm cannot write its global
-# directory, which a server's PATH need not hold: any names that place, so
-# the yard finds gws there all the same.
+# directory, which a server's PATH need not hold: any names the mint's
+# common directories, so the yard finds gws there all the same.
 needs:
-  - { program: gws, env: GWS_BIN, any: [~/.local/bin/gws], install: [install-gws] }
+  - { program: gws, env: GWS_BIN, any: [~/.local/bin/gws, ~/.cargo/bin/gws, /opt/homebrew/bin/gws, /usr/local/bin/gws], install: [install-gws] }
