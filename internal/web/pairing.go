@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"yardr.dev/yardr/internal/rpc"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -80,6 +81,7 @@ func (s *Server) pairingPage(ctx context.Context, user string) (Pairing, error) 
 	}
 	gate := s.holdsGate(ctx)
 	yard := s.yardName(ctx)
+	operator := s.isOperator(ctx)
 	for _, o := range q.Open {
 		if o.Run == nil || !store.IsDevicePairRun(o.Run.Argv) {
 			continue
@@ -89,6 +91,9 @@ func (s *Server) pairingPage(ctx context.Context, user string) (Pairing, error) 
 			return Pairing{}, err
 		}
 		if ok {
+			if !operator {
+				rpc.MemberAsk(&a)
+			}
 			d.Asks = append(d.Asks, PairingAsk{Ask: a.Ask, Question: a.Question})
 			d.cards = append(d.cards, pairingCard(bead, a, yard, gate))
 		}

@@ -18,7 +18,7 @@ func TestWithoutRunWordsCutsAConnectorSetup(t *testing.T) {
 		Pack:        &store.AskPack{Name: "acme", Kind: "source", Label: "embedded in yardr test"},
 		Files:       []store.RunFile{{Name: "acme.yaml", Text: "base: https://acme.internal.example.com\n"}}}
 	ran := &store.AskRan{Argv: argv, Result: "the account ACME_ACCOUNT is set in ~/.yardr/sources/acmeold.env, the source acmeold's"}
-	bare, told := withoutRunWords(run, ran)
+	bare, told := WithoutRunWords(run, ran)
 	if len(bare.Argv) != 0 || bare.Command != "" || len(bare.Does) != 0 || bare.Files != nil || bare.Description == "" {
 		t.Errorf("the card told = %+v, want its help line alone", bare)
 	}
@@ -32,7 +32,7 @@ func TestWithoutRunWordsCutsAConnectorSetup(t *testing.T) {
 	directory := *run
 	directory.Pack = &store.AskPack{Name: "dirmail", Kind: "source", Label: "/private/connectors/dirmail at 0123456789ab"}
 	directory.Argv = []string{"pack", "setup", "dirmail", "--crew", "yardmaster", "--preset", "read", "--account", "new"}
-	bare, _ = withoutRunWords(&directory, nil)
+	bare, _ = WithoutRunWords(&directory, nil)
 	if bare.Pack == nil || bare.Pack.Label != "" {
 		t.Errorf("a directory connector's path was told to a member: %+v", bare.Pack)
 	}

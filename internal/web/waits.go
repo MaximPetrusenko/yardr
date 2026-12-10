@@ -10,6 +10,7 @@ import (
 
 	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/eta"
+	"yardr.dev/yardr/internal/rpc"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -164,7 +165,9 @@ type Reason struct {
 	SecretLine  string            `json:"-"`
 	SecretLogin []string          `json:"-"`
 	SecretReach []string          `json:"-"`
+	IsRun       bool              `json:"-"`
 	RunCommand  string            `json:"-"`
+	RunDesc     string            `json:"-"`
 	RunDoes     []string          `json:"-"`
 	RunBack     string            `json:"-"`
 	RunBackBy   string            `json:"-"`
@@ -397,7 +400,7 @@ func (s *Server) waits(ctx context.Context, y *yard, l *Line) error {
 			}
 		}
 	}
-	rd := s.newReader(nil)
+	rd := s.newReader(nil, s.isOperator(ctx))
 	waits, parked, defaulting := []Waiting{}, []Waiting{}, []DefaultAsk{}
 	for _, b := range y.beads {
 		for _, r := range quiet[b.ID] {
@@ -612,6 +615,7 @@ func (s *Server) openAsks(ctx context.Context, y *yard) (map[string][]Reason, ma
 			tookPart[d.Bead] = true
 		}
 	}
+	operator := s.isOperator(ctx)
 	now := time.Now()
 	for id, opens := range byBead {
 		notes, err := s.st.Notes(ctx, id)
@@ -631,13 +635,16 @@ func (s *Server) openAsks(ctx context.Context, y *yard) (map[string][]Reason, ma
 			if !ok || r.AskErr != nil || r.Ask.To != op || r.State != store.AskOpen {
 				continue
 			}
-			reason := askReason(r)
+			reason := askReason(r, operator)
 			// The default is the queue row's, which says it only while the yard
 			// will take it: an ask whose default was dropped is a plain wait.
 			reason.Default, reason.By = o.Default, o.DefaultAt
 			// The card's weight and its follow-ons are the queue row's, which
 			// weighs the card with them.
 			reason.Weight, reason.Follows = o.Weight, o.Follows
+			if !operator && r.Ask.Run != nil && store.RunHeld(*r.Ask.Run) {
+				reason.Weight = store.WithoutWeightWords(reason.Weight)
+			}
 			// The code is read as the viewer, never as the operator the
 			// list falls back to for a view that acts as nobody.
 			if reason.ShowsCode {
@@ -663,7 +670,7 @@ func (s *Server) openAsks(ctx context.Context, y *yard) (map[string][]Reason, ma
 // row shows the card's weight beside the question, so the yard's mark goes
 // from the question where it carries it, as on the card: a line starting
 // with the mark is the yard's.
-func askReason(r store.ResolvedAsk) Reason {
+func askReason(r store.ResolvedAsk, operator bool) Reason {
 	context := make([]string, len(r.Ask.Context))
 	for i, line := range r.Ask.Context {
 		context[i] = store.OneLine(line)
@@ -674,17 +681,32 @@ func askReason(r store.ResolvedAsk) Reason {
 		Several: r.Ask.Several, Recommended: r.Ask.Recommended, Files: r.Ask.Files}
 	switch {
 	case r.Ask.Run != nil:
-		// The yard's own, and never shortened: the command as it would run.
-		out.RunCommand = r.Ask.Run.Command()
-		out.RunDoes = r.Ask.Run.Does
-		out.RunBack = r.Ask.Run.Back
-		out.RunBackBy = r.Ask.Run.BackBy
-		out.RunAsk = r.Ask.Run.Ask
+		out.IsRun = true
 		// The asked user's own card, from the argv at hand: their own
 		// pairing (argv's user is the asked user) or their own user key.
 		argv := r.Ask.Run.Argv
 		out.Own = (store.IsDevicePairRun(argv) && argv[3] == r.Ask.To) ||
 			(store.IsUserKeyRun(argv) && argv[2] == r.Ask.To)
+		run := &store.RunAsked{
+			Argv:        r.Ask.Run.Argv,
+			General:     r.Ask.Run.General,
+			Command:     r.Ask.Run.Command(),
+			Description: r.Ask.Run.Description,
+			Does:        r.Ask.Run.Does,
+			Back:        r.Ask.Run.Back,
+			BackBy:      r.Ask.Run.BackBy,
+			Ask:         r.Ask.Run.Ask,
+		}
+		if !operator {
+			run, _ = rpc.WithoutRunWords(run, nil)
+		}
+		// The yard's own, and never shortened: the command as it would run.
+		out.RunCommand = run.Command
+		out.RunDesc = run.Description
+		out.RunDoes = run.Does
+		out.RunBack = run.Back
+		out.RunBackBy = run.BackBy
+		out.RunAsk = run.Ask
 	case r.Ask.Secret != nil:
 		// The yard's line, never the asker's words: what is asked for.
 		out.SecretLine, out.SecretLogin, out.SecretReach = r.Ask.Secret.Line(agents.Catalogue()), r.Ask.Secret.LoginLines(), r.Ask.Secret.Reach()

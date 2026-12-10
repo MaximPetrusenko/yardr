@@ -291,7 +291,7 @@ func (s *Server) frame(ctx context.Context, e store.Event, format string) ([]byt
 	case format == "seq":
 		return message(&b, e.Seq, "", strconv.AppendUint(nil, e.Seq, 10)), true
 	case format == "home":
-		if rd := s.newReader(nil); inFeed(e) && inHomeFeed(ctx, rd, e) {
+		if rd := s.newReader(nil, operator); inFeed(e) && inHomeFeed(ctx, rd, e) {
 			html, err := s.feedFragment(ctx, rd.entry(ctx, e))
 			if err != nil {
 				s.log.Error("web: /events", "seq", e.Seq, "err", err)
@@ -300,7 +300,7 @@ func (s *Server) frame(ctx context.Context, e store.Event, format string) ([]byt
 			return message(&b, e.Seq, "", html), true
 		}
 	case inFeed(e):
-		html, err := s.feedFragment(ctx, s.newReader(nil).entry(ctx, e))
+		html, err := s.feedFragment(ctx, s.newReader(nil, operator).entry(ctx, e))
 		if err != nil {
 			s.log.Error("web: /events", "seq", e.Seq, "err", err)
 			break

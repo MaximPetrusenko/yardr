@@ -208,17 +208,21 @@ type reader struct {
 	askWhole bool
 	// asks are the asks among a bead's notes read as words (readAsks), once
 	// a bead, and marks whom the links trust, read when the first is: what
-	// noteOf reads an ask and its answers from.
-	asks   map[string]askNotes
-	marks  map[string]string
-	marked bool
+	// noteOf reads an ask and its answers from. viewerOp is whether the
+	// viewer is an operator, who alone reads held run words and results.
+	asks     map[string]askNotes
+	marks    map[string]string
+	marked   bool
+	viewerOp bool
 }
 
-func (s *Server) newReader(evs []store.Event) *reader { return readerOf(s.st, evs) }
+func (s *Server) newReader(evs []store.Event, operator bool) *reader {
+	return readerOf(s.st, evs, operator)
+}
 
-func readerOf(st store.API, evs []store.Event) *reader {
+func readerOf(st store.API, evs []store.Event, operator bool) *reader {
 	r := &reader{st: st, events: map[uint64]store.Event{}, titles: map[string]string{}, notes: map[string][]store.Note{},
-		byBead: map[string][]store.Event{}, beads: map[string]*store.Bead{}, asks: map[string]askNotes{}}
+		byBead: map[string][]store.Event{}, beads: map[string]*store.Bead{}, asks: map[string]askNotes{}, viewerOp: operator}
 	for _, e := range evs {
 		r.events[e.Seq] = e
 	}
@@ -284,7 +288,7 @@ func (r *reader) asksOf(ctx context.Context, bead string) askNotes {
 				r.marks = store.TrustedAs(peers)
 			}
 		}
-		a = readAsks(store.DrawnAsks(ctx, r.st, bead, r.beadNotes(ctx, bead), time.Now()), r.marks)
+		a = readAsks(store.DrawnAsks(ctx, r.st, bead, r.beadNotes(ctx, bead), time.Now()), r.marks, r.viewerOp)
 		r.asks[bead] = a
 	}
 	return a
@@ -612,7 +616,7 @@ type Feed struct {
 // keptHome filters f to what stands in home's feed, newest first. f keeps
 // the full page: the JSON names every entry either way.
 func (s *Server) keptHome(ctx context.Context, f *Feed) []Entry {
-	rd := s.newReader(f.evs)
+	rd := s.newReader(f.evs, s.isOperator(ctx))
 	out := []Entry{}
 	for i, e := range f.evs {
 		if inHomeFeed(ctx, rd, e) {
@@ -660,8 +664,8 @@ func (s *Server) feed(ctx context.Context, before uint64) (*Feed, error) {
 		if err != nil {
 			return nil, err
 		}
-		rd := s.newReader(evs)
 		viewer, operator := s.acting(ctx), s.isOperator(ctx)
+		rd := s.newReader(evs, operator)
 		for i := len(evs) - 1; i >= 0 && len(f.Events) < feedPage; i-- {
 			if e := evs[i]; e.Seq < under {
 				under = e.Seq

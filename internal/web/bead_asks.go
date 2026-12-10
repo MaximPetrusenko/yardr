@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 
+	"yardr.dev/yardr/internal/rpc"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -18,6 +19,13 @@ func (s *Server) loadBeadPageAsks(ctx context.Context, page *BeadPage, bead, act
 	asks, taken, aside, err := s.beadAsks(ctx, bead)
 	if err != nil {
 		return err
+	}
+	if !s.isOperator(ctx) {
+		for _, list := range [][]store.BeadAsk{asks, taken, aside} {
+			for i := range list {
+				rpc.MemberAsk(&list[i])
+			}
+		}
 	}
 	page.Asks, page.Taken, page.Aside = asks, taken, aside
 	if len(asks)+len(taken)+len(aside) > 0 {

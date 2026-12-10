@@ -82,7 +82,7 @@ import (
 //     GiveSecret says which names a device's own giving wrote and not the file,
 //     and refuses a value the file cannot hold without naming it (giveSecret),
 //     a run ask is told as its asker typed it but for the typed words that
-//     carry a value or a path, the operator's alone (withoutRunWords), a call
+//     carry a value or a path, the operator's alone (WithoutRunWords), a call
 //     that fails on the yard's own file says that it failed and not on which
 //     file (shapeUserErr), and notification rows are made from what their
 //     person is told of the event (store.Event.WithoutHeld);
@@ -264,7 +264,7 @@ func (u *UserServer) settings(ctx context.Context) (map[string]string, error) {
 }
 
 // userAsks is UserAsks as a device is told it, and userOpenAsks UserOpenAsks
-// as one is told it: the run asks read as Bead tells them (withoutRunWords).
+// as one is told it: the run asks read as Bead tells them (WithoutRunWords).
 //
 // The store puts a run ask to an operator alone, and that holds only when
 // the ask is made. The user's role can change afterwards, and the user the
@@ -294,7 +294,7 @@ func (u *UserServer) userAsks(ctx context.Context, name string, _, _ string) (*s
 	for i := range q.Decided {
 		d := &q.Decided[i]
 		d.Weight = withoutWeightWords(d.Run, d.Weight)
-		d.Run, d.Ran = withoutRunWords(d.Run, d.Ran)
+		d.Run, d.Ran = WithoutRunWords(d.Run, d.Ran)
 		d.DepotPush, d.Ran = withoutDepotPush(d.DepotPush, d.Ran)
 		if held, ok := store.HeldYardWords(d.By, d.Words); ok {
 			d.Words = held
@@ -318,11 +318,11 @@ func (u *UserServer) userOpenAsks(ctx context.Context, name string, _, _ string)
 }
 
 // shapeOpenAsks shapes open rows as a device that is no operator's is told
-// them (withoutRunWords, withoutDepotPush).
+// them (WithoutRunWords, withoutDepotPush).
 func shapeOpenAsks(open []store.OpenAsk) {
 	for i := range open {
 		open[i].Weight = withoutWeightWords(open[i].Run, open[i].Weight)
-		open[i].Run, _ = withoutRunWords(open[i].Run, nil)
+		open[i].Run, _ = WithoutRunWords(open[i].Run, nil)
 		open[i].DepotPush, _ = withoutDepotPush(open[i].DepotPush, nil)
 	}
 }

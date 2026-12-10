@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"yardr.dev/yardr/internal/rpc"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -418,8 +419,9 @@ type cardSecret struct {
 // sentences for what it does, the command that takes it back with who may
 // run it, and the names its approval gives values for.
 type cardRun struct {
-	Command string
-	Does    []string
+	Command     string
+	Description string
+	Does        []string
 	// Door is the approving surface's own sentence for a card whose
 	// approval answers a secret once (a device pairing): what this
 	// door's carrier can read, said with the card before approval.
@@ -451,11 +453,17 @@ type cardFollow struct {
 	Does    []string
 }
 
-// cardFollows are a card's follow-ons as the card draws them.
-func cardFollows(follows []store.FollowAsked) []cardFollow {
+// cardFollows are a card's follow-ons as the card draws them, cut as a device
+// is told them (rpc.WithoutRunWords) when the viewer is no operator.
+func cardFollows(follows []store.FollowAsked, operator bool) []cardFollow {
 	var out []cardFollow
 	for i, f := range follows {
-		out = append(out, cardFollow{N: i + 1, Option: f.Option, Command: f.Command, Does: f.Does})
+		cmd, does := f.Command, f.Does
+		if !operator {
+			bare, _ := rpc.WithoutRunWords(&store.RunAsked{Argv: f.Argv, Command: f.Command, Does: f.Does}, nil)
+			cmd, does = bare.Command, bare.Does
+		}
+		out = append(out, cardFollow{N: i + 1, Option: f.Option, Command: cmd, Does: does})
 	}
 	return out
 }
@@ -556,6 +564,9 @@ func (c cardSite) talkTo(as, asker string) string {
 // Card is the bead page's ask as the ask partial renders it: under the
 // page's own head, so with the ask line, and with the page's full form.
 func (p BeadPage) Card(a store.BeadAsk) AskCard {
+	if !p.site.Operator {
+		rpc.MemberAsk(&a)
+	}
 	out := AskCard{
 		Bead: p.Bead.ID, Ask: a.Ask, OnBead: true,
 		Yard:   p.site.Yard,
@@ -566,7 +577,7 @@ func (p BeadPage) Card(a store.BeadAsk) AskCard {
 		Mapping: a.Identity != nil, About: a.About, Held: p.HeldPayloads[a.Ask], User: a.To,
 		Form: true, Rev: p.Bead.Revision, Action: p.Self(),
 		Picks: len(a.Weight) == 0 || a.Identity == nil && len(a.Follows) == 0 || (p.site.Gate && p.site.Operator),
-		Words: a.Secret == nil, Follows: cardFollows(a.Follows),
+		Words: a.Secret == nil, Follows: cardFollows(a.Follows, p.site.Operator),
 	}
 	out.Answer = out.Words && len(a.Options) == 0 && a.Run == nil
 	out.Says = a.Run != nil
@@ -587,7 +598,7 @@ func (p BeadPage) Card(a store.BeadAsk) AskCard {
 	}
 	out.ShowsCode, out.LoginCode = a.ShowsCode, p.LoginCodes[a.Ask]
 	if a.Run != nil {
-		out.Run = &cardRun{Command: a.Run.Command, Does: a.Run.Does, Back: a.Run.Back, BackBy: a.Run.BackBy, Ask: a.Run.Ask}
+		out.Run = &cardRun{Command: a.Run.Command, Description: a.Run.Description, Does: a.Run.Does, Back: a.Run.Back, BackBy: a.Run.BackBy, Ask: a.Run.Ask}
 		if store.IsDevicePairRun(a.Run.Argv) {
 			out.Run.Door = pairingDoorLine
 		}
@@ -616,17 +627,17 @@ func (w Waiting) Card(r Reason) AskCard {
 		Mapping: r.Identity != nil, User: r.To,
 		Form: w.As != "", ReadOnly: w.As == "", Rev: w.Revision, Action: "/beads/" + url.PathEscape(w.Bead),
 		Picks: len(r.Weight) == 0 || r.Identity == nil && len(r.Follows) == 0 || (w.site.Gate && w.site.Operator),
-		Words: r.SecretLine == "", Follows: cardFollows(r.Follows),
+		Words: r.SecretLine == "", Follows: cardFollows(r.Follows, w.site.Operator),
 	}
 	out.ShowsCode, out.LoginCode = r.ShowsCode, r.LoginCode
-	out.Answer = out.Words && len(r.Options) == 0 && r.RunCommand == ""
-	out.Says = r.RunCommand != ""
-	out.Approve = r.RunCommand != "" && approvable(r.Weight, false, w.site.Gate, w.site.Operator, r.Own && r.To == w.As)
+	out.Answer = out.Words && len(r.Options) == 0 && !r.IsRun
+	out.Says = r.IsRun
+	out.Approve = r.IsRun && approvable(r.Weight, false, w.site.Gate, w.site.Operator, r.Own && r.To == w.As)
 	if r.SecretLine != "" {
 		out.Secret = &cardSecret{Line: r.SecretLine, Login: r.SecretLogin, Reach: r.SecretReach}
 	}
-	if r.RunCommand != "" {
-		out.Run = &cardRun{Command: r.RunCommand, Does: r.RunDoes, Back: r.RunBack, BackBy: r.RunBackBy, Ask: r.RunAsk}
+	if r.IsRun {
+		out.Run = &cardRun{Command: r.RunCommand, Description: r.RunDesc, Does: r.RunDoes, Back: r.RunBack, BackBy: r.RunBackBy, Ask: r.RunAsk}
 	}
 	return out
 }

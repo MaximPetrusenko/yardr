@@ -175,8 +175,12 @@
   <p class="wv-ask__text">Give it with <code>yardr bead answer {{$.Bead}} {{$.Ask}} --secret</code>.</p>
   {{- end}}
   {{- with .Run}}
+  {{- if .Command}}
   <p class="wv-ask__text">in {{$.Yard}}, when you approve, the yard runs this as {{$.User}}, and nothing else:</p>
   <pre class="wv-text wv-file">{{.Command}}</pre>
+  {{- else if .Description}}
+  <p class="wv-ask__text">{{.Description}}</p>
+  {{- end}}
   {{- /* A summary card's file lines open their files, and one more line
          opens the first: the files folded into a count, and the sources
          the pack adds, have no line of their own. Away from the bead's
@@ -203,7 +207,7 @@
   {{- if and $.Weight (not $.Approve)}}
   <p class="wv-ask__text">This card is weighty and this window has no gate. Approve it in footplate, or in a terminal on the yard's machine:</p>
   {{- end}}
-  <p class="wv-ask__text">Back: <code>{{.Back}}</code>{{with .BackBy}} ({{.}} can take it back){{else}} (anyone can take it back){{end}}. Approve it with <code>yardr bead answer {{$.Bead}} {{$.Ask}} --approve</code>.</p>
+  <p class="wv-ask__text">{{- with .Back}}Back: <code>{{.}}</code>{{with $.Run.BackBy}} ({{.}} can take it back){{else}} (anyone can take it back){{end}}. {{end}}Approve it with <code>yardr bead answer {{$.Bead}} {{$.Ask}} --approve</code>.</p>
   {{- end}}
   {{- /* The follow-ons run after the card's own command, in order, once it
          is approved or their option is picked: each whole and numbered,
@@ -213,7 +217,9 @@
   <p class="wv-ask__text">then, on approval:</p>
   {{- range .}}
   <p class="wv-ask__text">{{.N}}.{{with .Option}} When option {{.}} is picked:{{end}}</p>
-  <pre class="wv-text wv-file">{{.Command}}</pre>
+  {{- with .Command}}
+  <pre class="wv-text wv-file">{{.}}</pre>
+  {{- end}}
   {{- range .Does}}
   <p class="wv-ask__text">{{.}}</p>
   {{- end}}

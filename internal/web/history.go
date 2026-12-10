@@ -68,7 +68,7 @@ func History(ctx context.Context, st store.API, bead, viewer string) ([]Change, 
 		}
 	}
 	evs = kept
-	rd := readerOf(st, evs)
+	rd := readerOf(st, evs, operator)
 	rd.titles[b.ID], rd.byBead[b.ID] = b.Title, evs
 	// The bead's notes draw an ask as words, so its history says it in the
 	// same words, whole, and not as the JSON it is stored as; the feed's

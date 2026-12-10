@@ -2164,7 +2164,9 @@ and keeps a card for each ask the yard took by default for as long as it
 stands as the yard's ([A default](#a-default)): the question, who asked, the context, the
 options numbered with what each does, the recommendation, and for a secret
 what it asks for, for a run the command with what it changes and the way
-back, a connector's setup among them. A weighty card shows its weight
+back, a connector's setup among them. For a viewer who is no operator,
+the web view holds back from a run ask what their device is not told
+([users.md](users.md#devices)). A weighty card shows its weight
 first, one line a class. A run card that is routine approves below it,
 with fields where the card asks for values in the clear. A weighty run
 card approves below under a fresh sign-in where the window holds the

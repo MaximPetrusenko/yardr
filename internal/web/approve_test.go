@@ -535,13 +535,21 @@ func webPairingApprovalAnswersInItsResponse(t *testing.T) {
 	if _, err := y.own.DevicePairState(ctx); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("the approval code could be read again by an operator: %v", err)
 	}
-	// Gone on the next visit: the bead shows only the stored sentence.
+	// Gone on the next visit: a member's page holds back the printed result
+	// as their device does, and the operator's shows only the stored sentence.
 	page = y.surfaceBody("/beads/"+b.ID, y.token("sam@example.net"))
 	if strings.Contains(page, code) {
 		t.Fatal("the bead page holds the code after the approval")
 	}
-	if !strings.Contains(page, "shown to the approver alone") {
-		t.Fatalf("the bead page lacks the safe sentence: %s", page)
+	if strings.Contains(page, "shown to the approver alone") {
+		t.Fatalf("the member's bead page leaks the approval result: %s", page)
+	}
+	opPage := y.surfaceBody("/beads/"+b.ID, y.token("jo@example.net"))
+	if strings.Contains(opPage, code) {
+		t.Fatal("the operator's bead page holds the code after the approval")
+	}
+	if !strings.Contains(opPage, "shown to the approver alone") {
+		t.Fatalf("the operator's bead page lacks the safe sentence: %s", opPage)
 	}
 	if _, err := y.own.DevicePairRedeem(ctx, code); err != nil {
 		t.Fatalf("the answered code %q does not pair: %v", code, err)
