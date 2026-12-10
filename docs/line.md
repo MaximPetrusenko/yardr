@@ -120,11 +120,14 @@ no agent to ack (exec, manual, peer).
 
 **Done waits for a clean worktree.** The session's own `yardr bead done`
 is refused while the worktree its handle names has uncommitted changes.
-The refusal names each changed file, with the three ways out: commit
+The refusal names each changed file, with the four ways out: commit
 them, remove them, or attach them to a note (`yardr bead note <id>
---file <path>`) and remove them; once the worktree reads clean the same
-done passes. A person moving the bead is not gated, nor is a session
-whose handle names no worktree.
+--file <path>`) and remove them, or stash them with
+`git stash push --include-untracked -m "<id>: <why>" -- <paths>`;
+once the worktree reads clean the same done passes. The stash belongs
+to the repository, so it outlives the worktree and is read back with
+`git stash show -p --include-untracked`. A person moving the bead is not
+gated, nor is a session whose handle names no worktree.
 
 The telling reaches the session whatever its pane shows, unless its agent
 is stopped on a usage limit (below). Where the pane shows the prompt of

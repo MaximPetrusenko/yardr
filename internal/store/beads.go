@@ -1933,7 +1933,7 @@ func (s *Store) checkWorktree(ctx context.Context, id string, exp Expect) *workt
 
 // refusal is the error that holds the session's own done while its
 // worktree has uncommitted changes, or nil: it names each changed file
-// and the three ways out, or why the worktree could not be read.
+// and the four ways out, or why the worktree could not be read.
 func (c *worktreeCheck) refusal() error {
 	if c == nil {
 		return nil
@@ -1954,8 +1954,8 @@ func (c *worktreeCheck) refusal() error {
 	if len(files) > shown {
 		lines = append(lines, fmt.Sprintf("and %d more", len(files)-shown))
 	}
-	return fmt.Errorf("bead %s: session %s has uncommitted changes in its worktree (%s); commit them, remove them, or attach them to a note with `yardr bead note %s --file <path>` and remove them, then try again:\n%s",
-		c.bead, c.session, countNoun(len(files), "file"), c.bead, strings.Join(lines, "\n"))
+	return fmt.Errorf("bead %s: session %s has uncommitted changes in its worktree (%s); commit them, remove them, or attach them to a note with `yardr bead note %s --file <path>` and remove them, or set them aside, kept, with `git stash push --include-untracked -m \"%s: <why>\" -- <paths>`, then try again:\n%s",
+		c.bead, c.session, countNoun(len(files), "file"), c.bead, c.bead, strings.Join(lines, "\n"))
 }
 
 // moveBead is the move itself, inside a write: the bead goes to the stage
