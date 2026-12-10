@@ -1141,6 +1141,31 @@ func choicesSeveral(to string) store.Ask {
 	}
 }
 
+// An answer that names no waiting question says so and lists the ones that
+// wait (work, number, title), so the client's next call can name the right
+// one; with none waiting it is the refusal alone.
+func TestAnswerMissListsWhatWaits(t *testing.T) {
+	y := newYard(t)
+	y.depot(t, "yardr")
+	s := svc(y, "")
+	const miss = "that question is not among the ones waiting for you"
+	if _, err := s.Answer(y.ctx, mcp.AnswerInput{Work: "yardr-none", Question: 1, Pick: 1}, false); err == nil ||
+		!strings.Contains(err.Error(), miss) || strings.Contains(err.Error(), "These wait for you") {
+		t.Fatalf("with nothing waiting: err = %v", err)
+	}
+	bead := y.work(t, "Move the links", "yardr", "ada")
+	seq := y.ask(t, bead, choicesAsk("ada"))
+	want := fmt.Sprintf("%s; it may be answered already, or not yours to answer. These wait for you:\n- work %s, question %d: Move the links", miss, bead, seq)
+	for _, in := range []mcp.AnswerInput{
+		{Work: bead, Question: seq + 7, Pick: 1},
+		{Work: "Move the links", Question: seq, Pick: 1},
+	} {
+		if _, err := s.Answer(y.ctx, in, false); err == nil || err.Error() != want {
+			t.Errorf("%+v: err = %v, want %q", in, err, want)
+		}
+	}
+}
+
 func TestAnswerForms(t *testing.T) {
 	y := newYard(t)
 	y.depot(t, "yardr")
