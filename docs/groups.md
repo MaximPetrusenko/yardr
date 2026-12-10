@@ -1327,12 +1327,12 @@ for it is idle to herdr, and its harness wakes it when the command exits. So
 when a session reaches `idle`, the pane read for `session_idle` is first
 looked at for a line of the kind's `background`
 ([what yardr knows of a kind](#what-yardr-knows-of-a-kind)), in its last 6
-lines that are not empty: what the harness draws around its input, not what
-the agent wrote further up. Claude Code's are the line that ends its turn
-and its status line (seen 13 Oct 2026, 2.1.288):
+lines that are not empty, up to the input: what the harness draws under its
+input, not what the agent wrote above it. Claude Code's is its status line (seen 13 Oct
+2026, 2.1.288), which it redraws; the line that ends its turn
+(`· 1 shell still running`) is not read, since it stays after the shell ends:
 
 ```text
-✻ Brewed for 48s · done 12:44 AM · 1 shell still running
   ⏵⏵ auto mode on · 1 shell · ← 1 agent · ↓ to manage
 ```
 
@@ -2133,7 +2133,7 @@ built into the binary and read once when yardr starts:
 | `login_env` | the variables of an API key the harness runs with when they are set in its session's environment. A kind that names them gets an API key choice on the yard's first-login ask ([crew.md](crew.md#the-yard-leads-a-harnesss-login)), which writes the given key into the crew member's environment and leads no login program; a kind with none gets no such choice. Claude Code and Codex name one each | the daemon |
 | `api_key` | the dialog the harness draws on its first start with such a key set and no login, which yardr answers with the accepting answer, as it answers folder trust: `dialog`, `answers`, `cursor`, as `trust` has them, and no `env`. A kind with none is left for a person | the herdr runner, at start |
 | `onboarding` | the screens the harness draws on a start before its input is up (onboarding in a fresh home, and the offers it makes behind it), which yardr answers in turn as it answers folder trust: a list of `dialog`, `answers`, `cursor`, as `trust` has them, and no `env`; an entry with no cursor is answered with Enter alone. Each entry is answered once, under its own mark. Claude Code names three: its theme picker, its security notes and its [offer of the fullscreen renderer](#claude-code), answered "Not now"; a kind with none is left for a person | the herdr runner, at start and on later passes |
-| `background` | the lines it draws around its input while a command its agent started in the background still runs, each a `pattern`: a session whose pane shows one at its `idle` limit is not told of as idle ([above](#a-command-runs-in-the-background); Claude Code has two, Muse one) | the daemon |
+| `background` | the lines it draws under its input while a command its agent started in the background still runs, each a `pattern`: a session whose pane shows one at its `idle` limit is not told of as idle ([above](#a-command-runs-in-the-background); Claude Code and Muse have one each) | the daemon |
 | `hints` | what the kind adds to a hint of yardr's, a sentence each. `reset`: what the harness may ask before it takes the prompt given at a usage limit's reset, for the event that says the prompt [was not taken](#a-window-that-resets-within-six-hours-is-waited-for) ([Kimi](#kimi) has one; no other kind has any) | the daemon |
 | `models` | how the installed harness's models are listed, for the group form: exactly one of `run` (a command whose output lists them), `file` (a file, or a glob of files, `~` being the home) and `list` (a fixed list); for `run` and `file`, `pick`, a pattern each of whose matches is a model, its groups joined with `/`, and optional `from` and `to`, patterns of the line the read begins at (that line included) and the later line it stops before. A command that fails and prints nothing, a single file that cannot be read and a glob that matches none fail the list; a command that fails with output is read, a glob skips a file it cannot read, and nothing picked is no models. Every kind with a file names one; a kind with none lists none | the group form, the Providers call |
 | `seed` | the JSON file in a session's home (`file`) that the harness keeps its first-start state in, and the key paths yardr sets true there, each a list of keys: `trusted`, with `{dir}` for the folder, before a session starts in the home itself, where an accept of the folder-trust dialog never sticks, and `onboarded`, once a login the yard led is made. A missing file is never created, a key already true leaves the file as it was, a value on the path that is not an object refuses the seed, and a seed that fails is warned of and the start goes on. Nothing is seeded where the session's environment sets the `model` source's `home_env`. Claude Code names one | the herdr runner |
