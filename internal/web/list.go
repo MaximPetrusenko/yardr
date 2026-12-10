@@ -436,7 +436,7 @@ func linesList(pl place, ov *Home, l *Line) listView {
 // alone. Depots and Deps are Lines' rows. /pairing, a page in no row of the
 // map, opens none.
 func (s *Server) settingsList(ctx context.Context, pl place) (listView, error) {
-	pages := append([]ConfigLink{{Title: "Config", Path: "/config", Blurb: "the pages below, and the yardmaster's switch"}},
+	pages := append([]ConfigLink{{Title: "Config", Path: "/config", Blurb: "the pages below, and the yardmaster's and shell cards' switches"}},
 		settingsLinks(s.isOperator(ctx))...)
 	if s.jwt != nil {
 		pages = append(pages, ConfigLink{Title: "Pair device", Path: "/pairing", Blurb: "how a device is paired with this yard"})

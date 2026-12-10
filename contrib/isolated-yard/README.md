@@ -391,7 +391,7 @@ nothing, so looking changes none of it:
   the stage `review` and the group `writers`. Both say `no flow`.
 - Lines, at `/flows`: `notes` with `No flow governs this depot.` and the three
   beads under `off the flow`, with their stages.
-- Settings, at `/config`: the pages of the list and the yardmaster's switch,
+- Settings, at `/config`: the pages of the list and the yardmaster's and shell cards' switches,
   `on`. `/groups` lists `writers` (manual, limit 10, ada and jo), `/routes` the
   route to it and `/depots` the depot `notes`.
 

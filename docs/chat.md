@@ -281,8 +281,12 @@ directory on the yard's machine (such as the expanded path of
 and `--run-dir <dir>` or with `X:` and `D:` on stdin (`yardr bead ask
 --help`). Only the yardmaster files one, only for an operator, and only
 while `shell_cards` stands true: it is off until the operator turns it on
-in a terminal (`yardr settings set shell_cards true`), and never rides a
-card itself. The card shows `cd <dir> && <line>` whole, says the yard has
+in footplate's settings, on the hosted web's Config page after a fresh sign-in
+([The Shell cards switch](web.md#the-shell-cards-switch)), or in a
+terminal on the yard's machine
+(`yardr settings set shell_cards true`), and off the same way
+([`SetSwitch`](api.md#setswitch)), and never rides a card itself. The card
+shows `cd <dir> && <line>` whole, says the yard has
 not checked it, that it can read every file that user reads and run
 `yardr` as that user, that an agent's own permission checks do not apply,
 and that no way back is shown; it weighs `code`, so it is strong, and is
