@@ -200,3 +200,4 @@ calls:
 # install named: the machine's package manager has it.
 needs:
   - { program: jq }
+  - { program: curl }

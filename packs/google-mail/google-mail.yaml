@@ -173,3 +173,4 @@ calls:
 needs:
   - { program: gws, env: GWS_BIN, any: [~/.local/bin/gws, ~/.cargo/bin/gws, /opt/homebrew/bin/gws, /usr/local/bin/gws], install: [install-gws] }
   - { program: jq }
+  - { program: curl }

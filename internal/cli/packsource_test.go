@@ -81,7 +81,7 @@ func TestThePushoverPageHasTheTestedDeclaration(t *testing.T) {
 	got := string(packDecl)
 	for _, own := range []*regexp.Regexp{
 		regexp.MustCompile(`(?m)^  image: \[pushover/notify, tell\].*\n`),
-		regexp.MustCompile(`(?m)^needs:\n  - \{ program: jq \}.*\n`),
+		regexp.MustCompile(`(?m)^needs:\n(?:  - \{ program: [^}]+ \}[^\n]*\n)+`),
 	} {
 		next := own.ReplaceAllString(got, "")
 		if next == got {
@@ -90,7 +90,7 @@ func TestThePushoverPageHasTheTestedDeclaration(t *testing.T) {
 		got = next
 	}
 	if got != string(want) {
-		t.Fatalf("packs/pushover/pushover.yaml is not testdata/pushover.yaml with the image line and the need of jq:\n%s", packDecl)
+		t.Fatalf("packs/pushover/pushover.yaml is not testdata/pushover.yaml with the image line and its bare needs:\n%s", packDecl)
 	}
 }
 

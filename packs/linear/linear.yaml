@@ -217,3 +217,5 @@ check: viewer
 # install named: the machine's package manager has it.
 needs:
   - { program: jq }
+  - { program: curl }
+  - { program: file }

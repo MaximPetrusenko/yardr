@@ -325,3 +325,4 @@ check: whoami
 # machine's package manager has it.
 needs:
   - { program: jq }
+  - { program: curl }

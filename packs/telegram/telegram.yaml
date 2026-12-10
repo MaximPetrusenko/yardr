@@ -145,3 +145,5 @@ hear:
 # machine's package manager has it.
 needs:
   - { program: jq }
+  - { program: curl }
+  - { program: file }

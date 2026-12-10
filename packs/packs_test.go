@@ -22,18 +22,28 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// runsJQ matches a command file that runs jq: the word at the start of a
-// line or after a space, a tab, a pipe, a semicolon, an ampersand, a
-// backtick or a parenthesis (which finds $( and <( too), and before a space,
-// a tab or the line's end.
-var runsJQ = regexp.MustCompile("(?m)(?:^|[|;&(\x60\t ])jq(?:[ \t]|$)")
+var commandProgramPatterns = []struct {
+	program string
+	pattern *regexp.Regexp
+}{
+	// The jq and curl patterns match a word at the start of a line or after
+	// a shell separator or opening parenthesis, and before a whitespace or
+	// the line's end.
+	{"jq", regexp.MustCompile("(?m)(?:^|[|;&(\x60\t ])jq(?:[ \t]|$)")},
+	{"curl", regexp.MustCompile("(?m)(?:^|[|;&(\x60\t ])curl(?:[ \t]|$)")},
+	// file needs a flag: prose that names a file, including comments, is not
+	// evidence that the command runs the program.
+	{"file", regexp.MustCompile(`(?m)(?:^|[|;&( \t])file -`)},
+}
+
+var commentLine = regexp.MustCompile(`^\s*#`)
 
 // Every embedded pack is a valid pack under the name of its directory, which
 // is the name it is found by, and they are the nineteen yardr carries. A file the
 // embed left out (a role, a script, a stage file, a command file) fails here:
 // the pack names it and Load looks for it. A declaration whose command files
-// run jq names it among its needs, so that doctor and the setup card say it
-// is missing before a call fails on a machine without it.
+// run jq, curl or file with a flag names it among its needs, so that doctor
+// and the setup card say it is missing before a call fails.
 func TestEmbeddedPacksAreValid(t *testing.T) {
 	entries, err := fs.ReadDir(packs.FS, ".")
 	if err != nil {
@@ -63,9 +73,10 @@ func TestEmbeddedPacksAreValid(t *testing.T) {
 			}
 		}
 		for _, d := range p.Declared {
-			if d.Declaration == nil || slices.ContainsFunc(d.Declaration.Needs, func(n source.Need) bool { return n.Program == "jq" }) {
+			if d.Declaration == nil {
 				continue
 			}
+			reported := make(map[string]bool)
 			for _, c := range d.Declaration.Commands() {
 				// A command with an absolute program is the operator's own: no
 				// file of the pack.
@@ -77,9 +88,26 @@ func TestEmbeddedPacksAreValid(t *testing.T) {
 					t.Errorf("pack %s: %s names the command file %s: %v", e.Name(), d.File, c.Argv[0], err)
 					continue
 				}
-				if runsJQ.Match(text) {
-					t.Errorf("pack %s: %s runs jq in %s and declares no need of it", e.Name(), d.File, c.Argv[0])
-					break
+				var callLines []string
+				for _, line := range strings.Split(string(text), "\n") {
+					if !commentLine.MatchString(line) {
+						callLines = append(callLines, line)
+					}
+				}
+				callText := strings.Join(callLines, "\n")
+				for _, program := range commandProgramPatterns {
+					if slices.ContainsFunc(d.Declaration.Needs, func(n source.Need) bool {
+						return n.Program == program.program
+					}) {
+						continue
+					}
+					if program.pattern.MatchString(callText) {
+						key := program.program + "\x00" + c.Argv[0]
+						if !reported[key] {
+							t.Errorf("pack %s: %s runs %s in %s and declares no need of it", e.Name(), d.File, program.program, c.Argv[0])
+							reported[key] = true
+						}
+					}
 				}
 			}
 		}
@@ -2472,7 +2500,7 @@ func TestTemplateAndDocsTypeNoSecret(t *testing.T) {
 // the notify key's image, which sends a picture. The source is named
 // pushover. Its declaration is the file the yardr source and push tests
 // send through, to the byte, with the line that names that command and the
-// need of jq, which it runs.
+// needs of jq, curl and file, which it runs.
 func TestPushoverPack(t *testing.T) {
 	sub, err := fs.Sub(packs.FS, "pushover")
 	if err != nil {
