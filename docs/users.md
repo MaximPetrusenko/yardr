@@ -188,9 +188,10 @@ a later removal the edge no longer holds counting as landed, not as
 an error. A signed refusal that waiting cannot cure (the report naming
 another yard, a membership already standing, an unverified address)
 fails the card with the edge's own words. Once the mapping stands, the
-teammate signs in as themselves; a device of theirs is paired by a QR
-the yard's operator opens on the yard's own screen, as the web
-pairing page now tells them (see [Devices](#devices)). The yard
+teammate signs in as themselves. On a hosted yard a teammate pairs their
+first device on the [pairing pages](web.md#pages); on any other yard, a device
+of theirs is paired by a QR the yard's operator opens on the yard's own screen
+(see [Devices](#devices)). The yard
 side here reports through the edge's signed member door at `/member/add`
 and `/member/remove`, and reads where its teammates stand at
 `/member/state`; the connected edge must support the reports, and an
@@ -2010,14 +2011,13 @@ remove it (`yardr user device rm`) and pair again.
 presents it, in the header `X-Edge-Presenter`: the address of the signed-in
 account the edge resolved. The yard looks the address up in `web_jwt_users`,
 the table the web view looks a token's email up in, and redeems the code for
-that user alone, the user the pairing was opened for. A member pairs by a
-QR the yard's operator opens on the yard's own screen (`yardr user device
-pair --qr` there) and scans that: the web view's pairing page opens no
-pairing now, because the page and any QR it showed reach the member
-through the edge, which could read or rewrite the code and the key. The
-page says so: pairing from it no longer gives an app that can call
-through the edge, and to ask the yard's operator to open a pairing QR on
-the yard's own screen and scan that. The yard answers any
+that user alone, the user the pairing was opened for. On a hosted yard, the
+[pairing pages](web.md#pages) open a pairing for the signed-in person,
+member or operator. The QR page those pages answer with crosses the edge,
+which can read or rewrite the code and the key; the device still redeems
+[sealed by the QR's key](#enrolled-by-a-code). A QR the operator opens
+on the yard's own screen (`yardr user device pair --qr`) is the one the edge
+never sees, and is the way to pair where that matters. The yard answers any
 other presenter as it answers a wrong code, 403 `wrong_code` with no device
 added, and counts it with them: the fifth refusal ends the pairing. An address
 the table maps to nobody is refused the same way where the pairing's user is
