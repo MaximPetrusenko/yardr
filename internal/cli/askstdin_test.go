@@ -86,7 +86,7 @@ func TestParseAskStdin(t *testing.T) {
 		{"a says line with no command", "Q: Go?\nC: why.\nS: action=opened event=issues -> done\n", "S: with no R: after it", false},
 		{"a makes line with no command", "Q: Go?\nC: why.\nM: action=opened event=issues -> task:new\n", "M: with no R: after it", false},
 		{"a flow line with no command", "Q: Go?\nC: why.\nF: in -> work\n", "F: with no R: after it", false},
-		{"an E: line", "Q: Go?\nC: why.\nE: spares\n", "has the label E:", true},
+		{"a cmd with no command", "Q: Go?\nC: why.\nE: a b\n", "E: with no R: after it", false},
 		{"a command and its words", "Q: Go?\nR: up\nG: bead\n", "R: and G:", false},
 		{"two shell lines", "Q: Go?\nC: why.\nD: /yard\nX: pwd\nX: ls\n", "the label X: on lines 4 and 5", false},
 		{"two shell directories", "Q: Go?\nC: why.\nD: /yard\nD: /other\nX: pwd\n", "the label D: on lines 3 and 4", false},
@@ -248,7 +248,7 @@ func testBeadAskStdin(t *testing.T) {
 	// With -, no text is a flag's: each is refused, in words, and nothing is
 	// stored.
 	before := len(notes())
-	for _, flag := range [][]string{{"--context", "why."}, {"--option", "Go: it goes"}, {"--why", "because"}, {"--run", "settings set max_sessions 20"}, {"--run-word", "bead"}, {"--run-shell", "git stash"}, {"--run-dir", "/yard/work"}, {"--run-test", "go test ./..."}, {"--run-says", "action=opened event=issues -> done"}, {"--run-makes", "action=opened event=issues -> task:new"}} {
+	for _, flag := range [][]string{{"--context", "why."}, {"--option", "Go: it goes"}, {"--why", "because"}, {"--run", "settings set max_sessions 20"}, {"--run-word", "bead"}, {"--run-shell", "git stash"}, {"--run-dir", "/yard/work"}, {"--run-test", "go test ./..."}, {"--run-cmd", "a b"}, {"--run-says", "action=opened event=issues -> done"}, {"--run-makes", "action=opened event=issues -> task:new"}} {
 		if _, err := ask("Go?\nwhy.\n", append([]string{id, "-"}, flag...)...); err == nil ||
 			!strings.Contains(err.Error(), "with -, put every text on stdin: "+flag[0]+" is given beside it") {
 			t.Errorf("- with %s = %v", flag[0], err)
@@ -260,6 +260,7 @@ func testBeadAskStdin(t *testing.T) {
 		{"an unknown label", "Q: Go?\nC: why.\nZ: more.\n", "stdin line 3 has the label Z:"},
 		{"a label with no words", "Q: Go?\nC: why.\nW:\n", "stdin line 3 is W: with no words after it"},
 		{"a test with no command", "Q: Go?\nC: why.\nT: go test ./...\n", "T: with no R:"},
+		{"a cmd with no command", "Q: Go?\nC: why.\nE: a b\n", "E: with no R:"},
 		{"no context", "Go?\n", "an ask needs context"},
 	} {
 		if _, err := ask(tc.in, id, "-"); err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -293,10 +294,8 @@ func testBeadAskStdin(t *testing.T) {
 		t.Errorf("the general ask on stdin stores %v, want the words in order with the last whole", got)
 	}
 
-	// The example docs/groups.md gives for a cmd of several words, which no
-	// card carries since its line is split at spaces: filed as a general ask,
-	// it is not read as the group set card, and its last word is the whole of
-	// the cmd.
+	// A cmd of several words filed as a general ask is not read as the group
+	// set card, and its last word is the whole of the cmd.
 	out, err = ask("Q: May the assembly run its stage with --squash?\nC: Its command takes a flag, and no group set card carries two words.\nG: group\nG: set\nG: assembly\nG: cmd=scripts/assemble --squash\n", id, "-")
 	if err != nil {
 		t.Fatalf("a general ask for a cmd of several words: %v\n%s", err, out)
@@ -307,6 +306,23 @@ func testBeadAskStdin(t *testing.T) {
 	}
 	if got := stored.General; len(got) != 4 || got[3] != "cmd=scripts/assemble --squash" {
 		t.Errorf("the general ask for a cmd of several words stores %v, want its last word whole", got)
+	}
+	// The group set card carries it beside the command instead, whole, from
+	// E: on stdin or --run-cmd.
+	if err := st.PutGroup(ctx, store.Group{Name: "assembly", Runner: "exec", Limit: 1, Config: map[string]any{"cmd": "scripts/assemble"}}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"-"}, {"May the assembly squash?", "--context", "why.", "--run", "group set assembly", "--run-cmd", "scripts/assemble --squash"}} {
+		if out, err = ask("Q: May the assembly squash?\nC: why.\nR: group set assembly\nE: scripts/assemble --squash\n", append([]string{id}, args...)...); err != nil {
+			t.Fatalf("a group set ask with its cmd beside it (%s): %v\n%s", args[0], err, out)
+		}
+		all = notes()
+		if stored, err = askedRun(ctx, st, id, all[len(all)-1].Seq); err != nil || stored.Cmd != "scripts/assemble --squash" || stored.Command() != "yardr group set assembly 'cmd=scripts/assemble --squash'" {
+			t.Errorf("the group set ask with its cmd beside it (%s) stores %+v, %v", args[0], stored, err)
+		}
+	}
+	if _, err := ask("", id, "Go?", "--context", "why.", "--run", "group rm assembly", "--run-cmd", "a b"); err == nil || !strings.Contains(err.Error(), "--run-cmd is the cmd the run ask group set <name> or group add <name> ... carries") {
+		t.Errorf("--run-cmd beside another command = %v", err)
 	}
 
 	// A shell card files the same AskRun through --run-shell/--run-dir and

@@ -51,8 +51,8 @@ func checkShellAskFlags(c *cobra.Command) error {
 		return fmt.Errorf("--run-word gives a general card's words and %s files a shell card: one of the two", which)
 	case c.Flags().Changed("secret") || c.Flags().Changed("secret-login") || c.Flags().Changed("secret-hook"):
 		return fmt.Errorf("%s files a shell card and a secret flag asks for a value: one of the two", which)
-	case c.Flags().Changed("run-test") || c.Flags().Changed("run-role") || c.Flags().Changed("run-says") || c.Flags().Changed("run-makes") || c.Flags().Changed("run-flow") || c.Flags().Changed("run-flow-line"):
-		return fmt.Errorf("%s files a shell card: --run-test, --run-role, --run-says, --run-makes, --run-flow and --run-flow-line go beside --run, not beside it", which)
+	case c.Flags().Changed("run-test") || c.Flags().Changed("run-cmd") || c.Flags().Changed("run-role") || c.Flags().Changed("run-says") || c.Flags().Changed("run-makes") || c.Flags().Changed("run-flow") || c.Flags().Changed("run-flow-line"):
+		return fmt.Errorf("%s files a shell card: --run-test, --run-cmd, --run-role, --run-says, --run-makes, --run-flow and --run-flow-line go beside --run, not beside it", which)
 	case shell && !dir:
 		return fmt.Errorf("--run-shell needs --run-dir <dir>: the absolute directory the line runs in (D: on stdin)")
 	case dir && !shell:
@@ -396,6 +396,16 @@ func groupAddCommand(command string) bool {
 		words = words[1:]
 	}
 	return len(words) >= 3 && words[0] == "group" && words[1] == "add"
+}
+
+// groupSetCommand reports whether command is the run ask group set <name>
+// ...: those words, with or without the leading yardr.
+func groupSetCommand(command string) bool {
+	words := strings.Fields(command)
+	if len(words) > 0 && words[0] == "yardr" {
+		words = words[1:]
+	}
+	return len(words) >= 3 && words[0] == "group" && words[1] == "set"
 }
 
 // groupAddPrompt reads what a run ask of group add ... carries: the text

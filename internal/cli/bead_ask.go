@@ -23,7 +23,7 @@ func (a *app) newBeadAskCmd() *cobra.Command {
 	var askRecommend, askDefault, askBy string
 	var askBead store.NewBead
 	var askSecret, askForUser, askForCrew, askAs, askRun, askRunTest, askRunRole, askSecretLogin, askSecretHook, askHookSource string
-	var askRunFlow, askFollows, askRunShell, askRunDir string
+	var askRunFlow, askFollows, askRunShell, askRunDir, askRunCmd string
 	var askRunSays, askRunMakes, askRunWords, askRunFlowLines []string
 	var askDepotPush, askDepotPushOff string
 	var askEnv []string
@@ -70,6 +70,7 @@ field continues on the next:
   D: the absolute directory a shell card runs in, once, with X: (--run-dir)
   X: the /bin/sh line a shell card runs, once, with D: (--run-shell)
   T: its test command, once, with R: a depot test or depot add (--run-test)
+  E: the cmd, once, with R: a group set or group add (--run-cmd)
   S: a says line of a hook add, in order, with R: a hook add (--run-says)
   M: a makes line of one, in order, with R: a hook add (--run-makes)
   F: a line of a flow set's flow, in order, with R: a flow set (--run-flow-line)
@@ -77,7 +78,7 @@ field continues on the next:
 A line with no label among labeled ones, a label among unlabeled ones, an
 unknown label and a label with no words are refused, and nothing is asked.
 With - no text is a flag: --context, --option, --why, --run, --run-word,
---run-shell, --run-dir, --run-test, --run-says, --run-makes and --run-flow-line are refused beside it, and so is --new's -b -,
+--run-shell, --run-dir, --run-test, --run-cmd, --run-says, --run-makes and --run-flow-line are refused beside it, and so is --new's -b -,
 which would read the same stdin. The flags that name no prose (--to,
 --recommend, --about, the files --run-flow and --run-role name and the
 rest) go beside it. The secret flags name a source, a user, a
@@ -309,7 +310,7 @@ stays one word and the yardkey invite reader validates all of it, including
 its URL; line breaks are refused. A comma is accepted only in a list the
 command takes or in the peer-add invite (the parts of tell=, the kinds peer
 allow carries, the grants crew set gives). A depot's test command, and a depot add's where it names one, go beside --run, in --run-test <command> or T: <command>, since they need those
-characters, and a hook add's says and makes lines go beside it in --run-says <line> and --run-makes <line>
+characters, and so does a group set's or group add's cmd of more than one word, in --run-cmd <command> or E: <command>, and a hook add's says and makes lines go beside it in --run-says <line> and --run-makes <line>
 (S: and M:), each repeatable in order, since a line needs spaces, -> and free-text notes. A flow set's flow goes beside
 it from the file --run-flow <file> names, read once, or as F: lines in order, since a flow line needs the same;
 a flow set-stage's stage file text goes beside it from --run-flow <file> alone, since F: trims lines and drops blank ones. It checks the
@@ -646,6 +647,8 @@ what the person asked does, and this is the asker's own.`,
 				return fmt.Errorf("--run-flow-line is a line of the flow the run ask flow set <name> proposes: it goes with that command")
 			case c.Flags().Changed("run-test") && (!c.Flags().Changed("run") || !depotTestCommand(askRun) && !depotAddCommand(askRun)):
 				return fmt.Errorf("--run-test is the command the run ask depot test <depot> or depot add proposes: it goes with that command")
+			case c.Flags().Changed("run-cmd") && (!c.Flags().Changed("run") || !groupAddCommand(askRun) && !groupSetCommand(askRun)):
+				return fmt.Errorf("--run-cmd is the cmd the run ask group set <name> or group add <name> ... carries: it goes with that command")
 			case c.Flags().Changed("run-role") && (!c.Flags().Changed("run") || !crewAddCommand(askRun)):
 				return fmt.Errorf("--run-role is the role file the run ask crew add <name> ... carries: it goes with that command")
 			case c.Flags().Changed("run-says") && (!c.Flags().Changed("run") || !hookAddCommand(askRun)):
@@ -725,6 +728,7 @@ what the person asked does, and this is the asker's own.`,
 				if q.Run, err = askRunCarried(askRun, askRunWords, askRunTest, c.Flags().Changed("run-test"), askRunRole, c.Flags().Changed("run-role"), askRunSays, askRunMakes, askRunFlow, c.Flags().Changed("run-flow"), askRunFlowLines); err != nil {
 					return err
 				}
+				q.Run.Cmd = askRunCmd
 			}
 			if c.Flags().Changed("follows") {
 				if q.Run == nil {
@@ -916,6 +920,7 @@ what the person asked does, and this is the asker's own.`,
 	ask.Flags().StringVar(&askRunShell, "run-shell", "", "with --run-dir: one /bin/sh line for a shell card, shown whole and unchecked (X: on stdin): the yardmaster proposes it while shell_cards stands true")
 	ask.Flags().StringVar(&askRunDir, "run-dir", "", "with --run-shell: the absolute directory the shell card's line runs in (D: on stdin)")
 	ask.Flags().StringVar(&askRunTest, "run-test", "", "with --run depot test <depot> or depot add (R:): the test command the ask proposes (T:), carried beside the command since --run quotes nothing")
+	ask.Flags().StringVar(&askRunCmd, "run-cmd", "", "with --run group set <name> or group add <name> ... (R:): the whole cmd the ask proposes (E:), carried beside the command since --run quotes nothing")
 	ask.Flags().StringVar(&askRunRole, "run-role", "", "with --run crew add <name> ... (R:): the file whose role text the ask carries beside the command, shown whole on the card")
 	ask.Flags().StringArrayVar(&askRunSays, "run-says", nil, "with --run hook add <name> ... (R:): a says line the ask proposes (S:), repeatable in order, carried beside the command since a line needs spaces, -> and notes")
 	ask.Flags().StringArrayVar(&askRunMakes, "run-makes", nil, "with --run hook add <name> ... (R:): a makes line the ask proposes (M:), repeatable in order, carried beside the command since a line needs spaces and ->")
