@@ -2198,3 +2198,28 @@ A manual group's `--members` are names, taken as they are given, whether or
 not a user or crew member has them ([groups.md](groups.md)). `yardr doctor`
 notes a member that is neither, since nobody of that name can be mailed;
 nothing is refused.
+
+## Pages
+
+A page is a dressed fragment or a whole HTML file, made the same way whether
+it sits on a note (`yardr bead note --page`, replaceable in place with
+`--replace`) or is published on its own (`yardr page publish`). A published
+page keeps its own id across versions (up to 100 versions, never replaced in
+place), tracks which bead published it (`page_from`), routes comments back to
+the publishing bead's live session, and can be shared with the yard's users
+or erased for good by its originator or an operator.
+
+```sh
+yardr page publish report.html --title "September in review" --note "first draft"
+yardr page publish --page fragment.html --title "September in review" --id <id>
+yardr page publish --from-note <seq> [--file-n <n>]    # reuse a note's page without re-uploading
+yardr page list
+yardr page show <id>                                   # versions, files, page_from and comments
+yardr page show [--depot <name>]                       # with no id: prints the page frame
+yardr page share <id>
+yardr page unshare <id>
+yardr page delete <id>                                 # originator or operator only
+```
+
+Every `yardr page` command accepts `--json`. A file that is not a page stays a
+file, and may be published on its own or attached beside a page with `--file`.

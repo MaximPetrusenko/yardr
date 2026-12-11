@@ -167,6 +167,15 @@ func (c *Client) NoteFileBlob(ctx context.Context, seq uint64, n int) (*store.Bl
 func (c *Client) ReplaceNotePage(ctx context.Context, bead string, seq uint64, n int, file store.BlobFile, actor string) (*store.BlobRef, error) {
 	return callV[*store.BlobRef](c, ctx, "ReplaceNotePage", bead, seq, n, file, actor)
 }
+func (c *Client) PublishPage(ctx context.Context, req store.NewPage, actor string) (*store.PublishedPage, error) {
+	return callV[*store.PublishedPage](c, ctx, "PublishPage", req, actor)
+}
+func (c *Client) SharePage(ctx context.Context, id string, shared bool, actor string) (*store.Bead, error) {
+	return callV[*store.Bead](c, ctx, "SharePage", id, shared, actor)
+}
+func (c *Client) ErasePage(ctx context.Context, id, actor string) error {
+	return c.call(ctx, "ErasePage", nil, id, actor)
+}
 func (c *Client) MailBlob(ctx context.Context, viewer, hash string) (*store.BlobRef, error) {
 	return callV[*store.BlobRef](c, ctx, "MailBlob", viewer, hash)
 }

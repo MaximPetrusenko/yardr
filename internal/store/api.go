@@ -70,6 +70,9 @@ type API interface {
 	NoteBlob(ctx context.Context, hash string) (*BlobRef, error)
 	NoteFileBlob(ctx context.Context, seq uint64, n int) (*BlobRef, error)
 	ReplaceNotePage(ctx context.Context, bead string, seq uint64, n int, file BlobFile, actor string) (*BlobRef, error)
+	PublishPage(ctx context.Context, req NewPage, actor string) (*PublishedPage, error)
+	SharePage(ctx context.Context, id string, shared bool, actor string) (*Bead, error)
+	ErasePage(ctx context.Context, id, actor string) error
 	MailBlob(ctx context.Context, viewer, hash string) (*BlobRef, error)
 	// Delegation and DelegationBlob read a delegated run's record and the
 	// body it holds in a blob: an operator's alone, anyone else told it is

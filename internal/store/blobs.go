@@ -576,26 +576,18 @@ func (s *Store) NoteBlob(ctx context.Context, hash string) (*BlobRef, error) {
 // a replace. ErrNotFound for a seq no note has, for an n the note has
 // no file at, and for one the yard no longer holds.
 func (s *Store) NoteFileBlob(ctx context.Context, seq uint64, n int) (*BlobRef, error) {
-	var hash, name string
-	found := false
-	if err := s.read(func(tx *bolt.Tx) error {
-		return each(tx, bNotes, "", func(_ []byte, note *Note) error {
-			if note.Seq == seq && n >= 1 && n <= len(note.Files) {
-				hash, name, found = note.Files[n-1].Hash, note.Files[n-1].Name, true
-			}
-			return nil
-		})
-	}); err != nil {
-		return nil, err
-	}
-	if !found {
-		return nil, fmt.Errorf("note %d file %d: %w", seq, n, ErrNotFound)
-	}
-	ref, err := s.Blob(hash)
+	note, err := s.findNote(seq)
 	if err != nil {
 		return nil, err
 	}
-	ref.Name = name
+	if note == nil || n < 1 || n > len(note.Files) {
+		return nil, fmt.Errorf("note %d file %d: %w", seq, n, ErrNotFound)
+	}
+	ref, err := s.Blob(note.Files[n-1].Hash)
+	if err != nil {
+		return nil, err
+	}
+	ref.Name = note.Files[n-1].Name
 	return ref, nil
 }
 
@@ -629,6 +621,9 @@ func (s *Store) ReplaceNotePage(ctx context.Context, bead string, seq uint64, n 
 		if err != nil {
 			return err
 		}
+		if row.Type == TypePage {
+			return fmt.Errorf("a page's version is kept: publish a new one")
+		}
 		author, err := paneAuthor(w.Tx, callerOf(ctx), actor)
 		if err != nil {
 			return err
@@ -641,26 +636,9 @@ func (s *Store) ReplaceNotePage(ctx context.Context, bead string, seq uint64, n 
 		if !ok {
 			return fmt.Errorf("bead %s has no note %d: %w", row.ID, seq, ErrNotFound)
 		}
-		at := n
-		if at == 0 {
-			pages := 0
-			for i, f := range note.Files {
-				if f.IsPage() {
-					pages, at = pages+1, i+1
-				}
-			}
-			switch {
-			case pages == 0:
-				return fmt.Errorf("note %d on %s has no page to replace", seq, row.ID)
-			case pages > 1:
-				return fmt.Errorf("note %d on %s has %d pages: say which file with --file-n", seq, row.ID, pages)
-			}
-		}
-		if at < 1 || at > len(note.Files) {
-			return fmt.Errorf("note %d on %s has no file %d: %w", seq, row.ID, n, ErrNotFound)
-		}
-		if target := note.Files[at-1]; !target.IsPage() {
-			return fmt.Errorf("file %d of note %d on %s is %s, not a page", at, seq, row.ID, target.Kind())
+		at, err := pickPageFile(note.Files, n, fmt.Sprintf("note %d on %s", seq, row.ID), "replace")
+		if err != nil {
+			return err
 		}
 		note.Files[at-1] = refs[0]
 		if err := put(w.Tx, bNotes, join(row.UUID, seqKey(seq)), note); err != nil {

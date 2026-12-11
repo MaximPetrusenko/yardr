@@ -166,6 +166,7 @@ var allowSerial = map[string]string{
 	"TestInitWithoutLoginName":                              "noLogin",
 	"TestInstallDownload":                                   "stub:versionTimeout",
 	"TestInstallMakesTheLogPrivate":                         "stubLookPath,stubServices",
+	"TestKeptPageCLILifecycleAndJSON":                       "t.Chdir",
 	"TestKillStrayLeavesAReusedPidAlone":                    "assign:strayDescribe,assign:strayKill",
 	"TestLeadStandInGatedFreesAHeldGateWhenItsTestEnds":     "leadStandInGated",
 	"TestLimitsGroupReadsTheGroupsLogin":                    "t.Setenv",

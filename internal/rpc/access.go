@@ -160,6 +160,9 @@ var Access = map[string]Class{
 	"NoteBlob":          Read,
 	"NoteFileBlob":      Read,
 	"ReplaceNotePage":   Agent,
+	"PublishPage":       Agent,
+	"SharePage":         Agent,
+	"ErasePage":         Operator, // checked in the store to originator or operator (store.ErasePage)
 	"MailBlob":          Read,
 	"Delegation":        Read,
 	"DelegationBlob":    Read,

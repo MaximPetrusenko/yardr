@@ -506,7 +506,7 @@ func (w *wtx) createBead(ctx context.Context, nb NewBead, actor string, reads *b
 	// in the starter flow, where the yardmaster shapes it), so create works
 	// for any flow, a train's too; "new" is only for beads no flow
 	// governs.
-	stage := or(nb.Stage, firstStage(f))
+	stage := pageCreateStage(typ, nb.Stage, f)
 	if err := checkCreateStage(f, stage); err != nil {
 		return nil, err
 	}
@@ -519,7 +519,7 @@ func (w *wtx) createBead(ctx context.Context, nb NewBead, actor string, reads *b
 		return nil, err
 	}
 	proto := Bead{Type: typ, Depot: depot, Priority: nb.Priority, Labels: nb.Labels, Metadata: nb.Metadata, Originator: originator}
-	if err := errors.Join(w.checkAgentCreate(ctx, f, proto, stage, nb.ID), takeBaseNotSupplied(proto.Metadata)); err != nil {
+	if err := errors.Join(w.checkAgentCreate(ctx, f, proto, stage, nb.ID), takeBaseNotSupplied(proto.Metadata), checkPageCreate(proto, stage)); err != nil {
 		return nil, err
 	}
 	if filed {
@@ -980,11 +980,12 @@ const DefaultPriority = 2
 
 // NotWork lists bead types that carry knowledge, not work: they are never
 // ready and never routed.
-var NotWork = map[string]bool{TypeJournal: true, TypeMemory: true}
+var NotWork = map[string]bool{TypeJournal: true, TypeMemory: true, TypePage: true}
 
 const (
 	TypeJournal = "journal"
 	TypeMemory  = "memory"
+	TypePage    = "page"
 )
 
 // TypeQuestion is the type of a bead that is only where a question stands
@@ -1267,14 +1268,6 @@ func (s *Store) openBeads(tx *bolt.Tx) ([]*beadRow, error) {
 	return rows, err
 }
 
-func copyOf[T any](p *T) *T {
-	if p == nil {
-		return nil
-	}
-	v := *p
-	return &v
-}
-
 type BeadPatch struct {
 	Title       *string
 	Body        *string
@@ -1404,7 +1397,7 @@ func (s *Store) UpdateBead(ctx context.Context, id string, p BeadPatch, exp Expe
 			exp.Revision = ""
 		}
 		result, err = w.changeBead(id, actor, func(w *wtx, b *beadRow) (string, map[string]any, error) {
-			if err := errors.Join(w.checkFlowChange(ctx, b, p), takeBaseUntouched(b.ID, p.Metadata)); err != nil {
+			if err := errors.Join(w.checkFlowChange(ctx, b, p), takeBaseUntouched(b.ID, p.Metadata), checkPageUpdate(b, p)); err != nil {
 				return "", nil, err
 			}
 			if err := w.checkMergeOK(ctx, b, p); err != nil {

@@ -65,6 +65,8 @@ var eventDataTold = map[string][]string{
 	"note_told":          {"note", "session", "delivery"},
 	"note_untold":        {"note", "session"},
 	"note_replaced":      {"seq", "file"},
+	"page_shared":        {},
+	"page_unshared":      {},
 	"bad_template":       {"stage"},
 	"ask_unreachable":    {"member", "stage"},
 	"ask_stale":          {"ask", "kind", "name", "source", "seen", "answer", "ask_session"},
