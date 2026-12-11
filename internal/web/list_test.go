@@ -298,7 +298,7 @@ func TestLinesList(t *testing.T) {
 	for _, r := range places.rows {
 		got = append(got, r.href+" "+r.name+" "+r.end)
 	}
-	if want := "/flows Flows 2|/depots Depots 2|/beads Beads 5|/sessions Sessions 1|/previews Previews |/deps Deps "; strings.Join(got, "|") != want {
+	if want := "/flows Flows 2|/depots Depots 2|/beads Beads 5|/sessions Sessions 1|/previews Previews |/pages Pages |/deps Deps "; strings.Join(got, "|") != want {
 		t.Errorf("the places are %q, want %q", strings.Join(got, "|"), want)
 	}
 	if places.rows[0].current != true || places.rows[3].dot != "run" {

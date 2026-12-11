@@ -393,13 +393,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 363,
+  "seq": 369,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 361
+    "through": 367
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -421,13 +421,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 362,
+  "seq": 368,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 361
+    "through": 367
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -5535,6 +5535,53 @@ POST /call/Bead
 }
 ```
 
+```
+POST /call/Bead
+{"bead":"yd-report","viewer":"jo"}
+
+{
+  "result": {
+    "id": "yd-report",
+    "title": "Weekly summary",
+    "body": "",
+    "stage": "page",
+    "status": "open",
+    "topic": "",
+    "labels": ["page:shared"],
+    "notes": [
+      {
+        "seq": 76,
+        "kind": "note",
+        "author": "yardmaster",
+        "text": "first draft",
+        "at": "2026-10-08T09:30:00Z",
+        "files": [
+          {
+            "hash": "5e9de0287688badd345b2ef72092ca8117defb024af55c367014d4cec583fc99",
+            "type": "text/html; charset=utf-8",
+            "bytes": 67,
+            "name": "summary.html"
+          }
+        ],
+        "ref": "yd-page-src"
+      }
+    ],
+    "asks": [],
+    "rounds": {
+      "page": 0
+    },
+    "visited": ["page"],
+    "now": {
+      "activity": {
+        "kind": "page_shared",
+        "at": "2026-10-08T09:30:00Z"
+      }
+    },
+    "page_from": "yd-page-src"
+  }
+}
+```
+
 | field of the result | type | |
 |---|---|---|
 | `id` | string | the bead's handle, or `bead@peer` for a question another yard asked |
@@ -5562,6 +5609,7 @@ POST /call/Bead
 | `now.activity` | object, may be absent | the bead's latest recorded activity: its newest event still in the log, with its bare kind and time and no content. Absent when no event remains |
 | `now.activity.kind` | string | the kind of the bead's newest event |
 | `now.activity.at` | time | when the bead's newest event was written |
+| `page_from` | string, may be absent | on a published page bead, the bead that published it; absent otherwise |
 | `notes[].seq` | number | the note's seq |
 | `notes[].kind` | string | the note's kind: `note`, `journal` or `handoff` |
 | `notes[].author` | string | who wrote it |
@@ -5573,6 +5621,7 @@ POST /call/Bead
 | `notes[].files[].type` | string | what the bytes say: `image/png` or `image/jpeg` for an image, `text/html; charset=utf-8` for a page |
 | `notes[].files[].name` | string, may be absent | the file's base name as the sender gave it; absent on a paste and on a letter from before names |
 | `notes[].files[].bytes` | number | how many bytes it is |
+| `notes[].ref` | string, may be absent | the bead this note points at: the publishing bead on a page version, or the page bead on a publish or comment pointer note; absent otherwise |
 | `asks[].ask` | number | the ask note's seq: what an answer names |
 | `asks[].to` | string | who must answer |
 | `asks[].asker` | string | who asked: a name, or `name@peer` for a question another yard asked |
@@ -6386,7 +6435,7 @@ POST /call/TakeBead
   "result": {
     "by": "jo",
     "at": "2026-10-08T09:30:00Z",
-    "card": 76,
+    "card": 78,
     "branch": "yard/yd-footer",
     "base": "b8511cd6cf399a9f27b1a36f54e15464cf5f4bdb",
     "remote": "forge.example/acme/web"
@@ -6403,7 +6452,7 @@ POST /call/TakeBead
     "by": "jo",
     "via": "laptop",
     "at": "2026-10-08T09:30:00Z",
-    "card": 77,
+    "card": 79,
     "earlier": true,
     "repeat": true,
     "branch": "yard/yd-header",
@@ -6900,6 +6949,20 @@ POST /call/OwnBeads
       "created_by": "jo",
       "created_at": "2026-10-08T09:30:00Z",
       "updated_at": "2026-10-08T09:30:00Z"
+    },
+    {
+      "id": "yd-page-src",
+      "title": "Weekly summary source",
+      "type": "task",
+      "stage": "new",
+      "status": "closed",
+      "depot": "yard",
+      "labels": [],
+      "created_by": "yardmaster",
+      "created_at": "2026-10-08T09:30:00Z",
+      "updated_at": "2026-10-08T09:30:00Z",
+      "closed_at": "2026-10-08T09:30:00Z",
+      "close_reason": "done"
     }
   ]
 }
@@ -7394,7 +7457,7 @@ POST /call/MailExchange
         ]
       },
       {
-        "seq": 266,
+        "seq": 272,
         "at": "2026-10-08T09:30:00Z",
         "from": "jo",
         "to": "yardmaster",
@@ -7460,6 +7523,45 @@ POST /call/ActCard
 | `turn` | number | the card's turn read after the write |
 
 The write's own answer rides beside, where it has one: `approved` (`ApproveAsk`'s), `keyed` (`GiveSecret`'s), `moved` ([`MoveBead`](#movebead)'s) and `preview`, the preview's row. A retry is safe: the request names the guard its card was read at, the ask's `turn`, the parked bead's `revision` or the preview's `revision`, and once the write is made the card stands at another, so the same request again is refused with `conflict` and writes nothing, a moved bead's included. When the call ends without a reply, read the card again to learn whether the write ran.
+
+### `Pages`
+
+Published pages the viewer holds a boundary leg to, newest publication first: pages whose originator is the viewer (empty originator reads as the yard's operator), any page for an operator, or pages shared with `page:shared` for any named user of the yard. An empty viewer gets no rows.
+
+| argument | type | |
+|---|---|---|
+| `viewer` | string | who reads the list; over the network this is filled in with the device's own user and naming anyone else is refused |
+
+```
+POST /call/Pages
+{"viewer":"jo"}
+
+{
+  "result": [
+    {
+      "id": "yd-report",
+      "title": "Weekly summary",
+      "originator": "jo",
+      "version": 1,
+      "published_at": "2026-10-08T09:30:00Z",
+      "author": "yardmaster",
+      "shared": true
+    }
+  ]
+}
+```
+
+| field of the result | type | |
+|---|---|---|
+| `[].id` | string | the page bead's handle |
+| `[].title` | string | the page's title |
+| `[].originator` | string, may be absent | who the page is for; absent when empty (reads as the yard's operator) |
+| `[].version` | number | the current version number, derived from file-carrying notes |
+| `[].published_at` | time | when the current version was published (or when the page was created if it has no version yet) |
+| `[].author` | string, may be absent | who published the current version |
+| `[].shared` | bool, may be absent | `true` when the page carries `page:shared`; absent when private |
+
+Over the network, `Pages` is served for the device's own user (naming another user is refused as for `UserAsks`). Over the edge link or through the hosted router, no published page crosses in this version: `Pages` answers `[]`, `Bead` answers a page as missing, the blob routes answer page-only blobs as missing, and `/user/events` drops page, pointer and erased-page events. Open one row through [`Bead`](#bead) and read its files through `/user/blobs/<hash>` or `/user/blobs/note/<seq>/<n>`.
 
 <!-- /calls -->
 
@@ -9457,7 +9559,7 @@ POST /call/UninviteTeammate
 {
   "result": {
     "bead": "yd-uninvite",
-    "ask": 99
+    "ask": 101
   }
 }
 ```
@@ -9500,7 +9602,7 @@ POST /call/InviteTeammate
 {
   "result": {
     "bead": "yd-invite",
-    "ask": 100
+    "ask": 102
   }
 }
 ```
@@ -10197,7 +10299,7 @@ Reads the messages a mapping card holds: the bodies of the deliveries of a sende
 
 ```
 POST /call/IdentityHeldPayloads
-{"bead":"yd-held","ask":101,"actor":"jo"}
+{"bead":"yd-held","ask":103,"actor":"jo"}
 
 {
   "result": ["{\"channel\":\"C1\",\"sender\":\"U222\",\"text\":\"Is the shed still free on Monday?\"}"]
@@ -10714,7 +10816,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 359
+    "head": 365
   }
 }
 ```
@@ -10762,7 +10864,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 359
+    "head": 365
   }
 }
 ```
@@ -10805,7 +10907,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 359
+    "head": 365
   }
 }
 ```

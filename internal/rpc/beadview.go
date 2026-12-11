@@ -39,8 +39,14 @@ type userBeadView struct {
 }
 
 func (u *UserServer) bead(ctx context.Context, id, viewer string) (*userBeadView, error) {
+	if err := u.checkBeadPage(ctx, id); err != nil {
+		return nil, err
+	}
 	v, err := u.st.Bead(ctx, id, viewer)
 	if err != nil {
+		return nil, err
+	}
+	if v.Notes, err = u.filterBeadNotes(ctx, v.Notes); err != nil {
 		return nil, err
 	}
 	view := &userBeadView{BeadView: v}

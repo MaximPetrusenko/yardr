@@ -398,10 +398,11 @@ func linesList(pl place, ov *Home, l *Line) listView {
 		{Href: "/beads", Name: "Beads", Lines: []listLine{{{Text: "open, the newest change first"}}}, End: nonZero(l.Open)},
 		{Href: "/sessions", Dot: run, Name: "Sessions", Lines: []listLine{{{Text: "running now"}}}, End: nonZero(l.Sessions)},
 		{Href: "/previews", Name: "Previews", Lines: []listLine{{{Text: "proposed, approved and running"}}}},
+		{Href: "/pages", Name: "Pages", Lines: []listLine{{{Text: "published pages and files"}}}},
 		{Href: "/deps", Name: "Deps", Lines: []listLine{{{Text: "the edges with an open end"}}}},
 	}}
 	for i := range places.Rows {
-		places.Rows[i].Current = places.Rows[i].Href == pl.path
+		places.Rows[i].Current = places.Rows[i].Href == pl.path || (places.Rows[i].Href == "/pages" && strings.HasPrefix(pl.path, "/pages/"))
 	}
 	out.Sections = append(out.Sections, places)
 	_, askedFlows := askedWhere(ov, l)

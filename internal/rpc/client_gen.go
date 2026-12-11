@@ -164,6 +164,27 @@ func (c *Client) NoteBlob(ctx context.Context, hash string) (*store.BlobRef, err
 func (c *Client) NoteFileBlob(ctx context.Context, seq uint64, n int) (*store.BlobRef, error) {
 	return callV[*store.BlobRef](c, ctx, "NoteFileBlob", seq, n)
 }
+func (c *Client) SandboxBlob(ctx context.Context, hash string) (*store.BlobRef, error) {
+	return callV[*store.BlobRef](c, ctx, "SandboxBlob", hash)
+}
+func (c *Client) SandboxNoteFileBlob(ctx context.Context, seq uint64, n int) (*store.BlobRef, error) {
+	return callV[*store.BlobRef](c, ctx, "SandboxNoteFileBlob", seq, n)
+}
+func (c *Client) KeptPageBlob(ctx context.Context, viewer, hash string) (*store.BlobRef, error) {
+	return callV[*store.BlobRef](c, ctx, "KeptPageBlob", viewer, hash)
+}
+func (c *Client) KeptPageNoteFileBlob(ctx context.Context, viewer string, seq uint64, n int) (*store.BlobRef, error) {
+	return callV[*store.BlobRef](c, ctx, "KeptPageNoteFileBlob", viewer, seq, n)
+}
+func (c *Client) KeptPageCanSee(ctx context.Context, viewer, handle string) (bool, error) {
+	return callV[bool](c, ctx, "KeptPageCanSee", viewer, handle)
+}
+func (c *Client) KeptPageEventsOK(ctx context.Context, viewer string, events []store.Event) ([]bool, error) {
+	return callV[[]bool](c, ctx, "KeptPageEventsOK", viewer, events)
+}
+func (c *Client) Pages(ctx context.Context, viewer string) ([]store.PageRow, error) {
+	return callV[[]store.PageRow](c, ctx, "Pages", viewer)
+}
 func (c *Client) ReplaceNotePage(ctx context.Context, bead string, seq uint64, n int, file store.BlobFile, actor string) (*store.BlobRef, error) {
 	return callV[*store.BlobRef](c, ctx, "ReplaceNotePage", bead, seq, n, file, actor)
 }

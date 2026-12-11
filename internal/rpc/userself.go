@@ -28,6 +28,7 @@ var selfArg = map[string][]string{
 	"RewordBead":           {"actor"},
 	"MoveBead":             {"actor"},
 	"Bead":                 {"viewer"},
+	"Pages":                {"viewer"},
 	"Cards":                {"user", "actor", "viewer"},
 	"GetCard":              {"actor", "viewer"},
 	"ActCard":              {"actor"},

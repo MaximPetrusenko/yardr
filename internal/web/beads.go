@@ -496,6 +496,9 @@ func (s *Server) handleBlob(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, store.ErrNotFound) && s.acting(ctx) != "" {
 		ref, err = s.st.MailBlob(ctx, s.acting(ctx), hash)
 	}
+	if errors.Is(err, store.ErrNotFound) && s.acting(ctx) != "" {
+		ref, err = s.st.KeptPageBlob(ctx, s.acting(ctx), hash)
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -521,7 +524,7 @@ func (s *Server) handleBlob(w http.ResponseWriter, r *http.Request) {
 // even the yard's error page.
 func (s *Server) handlePagesBlob(w http.ResponseWriter, r *http.Request) {
 	hash := r.PathValue("hash")
-	ref, err := s.st.NoteBlob(r.Context(), hash)
+	ref, err := s.st.SandboxBlob(r.Context(), hash)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			http.Error(w, "no such blob", http.StatusNotFound)
@@ -543,19 +546,17 @@ func (s *Server) handlePagesBlob(w http.ResponseWriter, r *http.Request) {
 	serveBlob(w, r, s.home, hash, ref)
 }
 
-// noteFile is the note file the stable address /blobs/note/<seq>/<n>
-// names, as NoteFileBlob serves it: a seq or number that does not parse
-// answers as a missing blob, as an n the note has no file at does.
-func (s *Server) noteFile(ctx context.Context, r *http.Request) (*store.BlobRef, error) {
+// parseNoteFile parses the seq and file number of /blobs/note/<seq>/<n>.
+func parseNoteFile(r *http.Request) (uint64, int, error) {
 	seq, err := strconv.ParseUint(r.PathValue("seq"), 10, 64)
 	if err != nil {
-		return nil, fmt.Errorf("note %q: %w", r.PathValue("seq"), store.ErrNotFound)
+		return 0, 0, fmt.Errorf("note %q: %w", r.PathValue("seq"), store.ErrNotFound)
 	}
 	n, err := strconv.Atoi(r.PathValue("n"))
 	if err != nil {
-		return nil, fmt.Errorf("note %d file %q: %w", seq, r.PathValue("n"), store.ErrNotFound)
+		return 0, 0, fmt.Errorf("note %d file %q: %w", seq, r.PathValue("n"), store.ErrNotFound)
 	}
-	return s.st.NoteFileBlob(ctx, seq, n)
+	return seq, n, nil
 }
 
 // handleNoteBlob serves a note's file at its stable address: the
@@ -564,7 +565,16 @@ func (s *Server) noteFile(ctx context.Context, r *http.Request) (*store.BlobRef,
 // as on the hash route; the ETag is the current ref's, so a cache
 // re-reads after a replace (serveBlob).
 func (s *Server) handleNoteBlob(w http.ResponseWriter, r *http.Request) {
-	ref, err := s.noteFile(r.Context(), r)
+	ctx := r.Context()
+	seq, n, err := parseNoteFile(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ref, err := s.st.NoteFileBlob(ctx, seq, n)
+	if errors.Is(err, store.ErrNotFound) && s.acting(ctx) != "" {
+		ref, err = s.st.KeptPageNoteFileBlob(ctx, s.acting(ctx), seq, n)
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -579,19 +589,23 @@ func (s *Server) handleNoteBlob(w http.ResponseWriter, r *http.Request) {
 // the sandbox origin, as handlePagesBlob serves the hash route: the
 // same bytes under the scripted policy PagesHandler set.
 func (s *Server) handlePagesNoteBlob(w http.ResponseWriter, r *http.Request) {
-	ref, err := s.noteFile(r.Context(), r)
-	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, "no such blob", http.StatusNotFound)
+	seq, n, err := parseNoteFile(r)
+	if err == nil {
+		var ref *store.BlobRef
+		ref, err = s.st.SandboxNoteFileBlob(r.Context(), seq, n)
+		if err == nil {
+			serveBlob(w, r, s.home, ref.Hash, ref)
 			return
 		}
-		if r.Context().Err() == nil {
-			s.log.Error("pages: "+r.URL.Path, "err", err)
-		}
-		http.Error(w, "could not read the blob", http.StatusInternalServerError)
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		http.Error(w, "no such blob", http.StatusNotFound)
 		return
 	}
-	serveBlob(w, r, s.home, ref.Hash, ref)
+	if r.Context().Err() == nil {
+		s.log.Error("pages: "+r.URL.Path, "err", err)
+	}
+	http.Error(w, "could not read the blob", http.StatusInternalServerError)
 }
 
 // serveBlob serves a note's blob ref, held under hash: its bytes with

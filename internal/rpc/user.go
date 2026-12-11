@@ -9,7 +9,6 @@ import (
 	"maps"
 	"net"
 	"net/http"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -923,70 +922,7 @@ func (u *UserServer) call(w http.ResponseWriter, r *http.Request) {
 		via += " via edge"
 	}
 	dropDoorHeaders(r) // its call carries no fresh sign-in and is no delegated run
-	u.api.call(w, r.WithContext(userCallVia(r.Context(), name, c.User, via, args)), name, args)
-}
-
-// userBlob serves a blob as the web view serves it to the caller: a note's
-// file and a kept hook delivery's to any device, and a mail's file to a
-// device of its sender or recipient (NoteBlob, DeliveryBlob, MailBlob). A
-// note's file at its stable address is userNoteBlob's, to any device too.
-// Anything else is 404, as there: one the yard never held, a name that
-// is no hash, another user's mail file. One exception, which the web view has
-// no use for: a file the caller's own user put within the hour that no mail
-// or note names yet is served to the caller's device (unclaimedPut).
-// A device puts before it sends, so its own upload would otherwise be
-// unreadable to it until its mail goes; another user's device is served
-// no upload of this user's, whatever hash it asks with.
-func (u *UserServer) userBlob(w http.ResponseWriter, r *http.Request) {
-	hash := r.PathValue("hash")
-	ctx, c := r.Context(), callerOf(r)
-	_, noteErr := u.st.NoteBlob(ctx, hash)
-	_, hookErr := u.st.DeliveryBlob(ctx, hash)
-	_, mailErr := u.st.MailBlob(ctx, c.User, hash)
-	switch {
-	case noteErr == nil || hookErr == nil || mailErr == nil || u.unclaimedPut(ctx, c.User, hash):
-		u.api.blob(w, r)
-	case !errors.Is(noteErr, store.ErrNotFound):
-		u.blobErr(w, r, noteErr)
-	case !errors.Is(hookErr, store.ErrNotFound):
-		u.blobErr(w, r, hookErr)
-	case !errors.Is(mailErr, store.ErrNotFound):
-		u.blobErr(w, r, mailErr)
-	default:
-		http.Error(w, noteErr.Error(), http.StatusNotFound)
-	}
-}
-
-// blobErr answers a blob the yard cannot read for its own file failing: a
-// device that is no operator's is told that it failed and not on which file
-// (callHeld), as for a call, and the full words are logged for the
-// operator. Any other error is answered as it is.
-func (u *UserServer) blobErr(w http.ResponseWriter, r *http.Request, err error) {
-	var op *store.OperationalError
-	if u.withholds(r.Context()) && errors.As(err, &op) {
-		u.log.Warn("a file a device asked for could not be read", "err", err)
-		http.Error(w, callHeld, http.StatusInternalServerError)
-		return
-	}
-	http.Error(w, err.Error(), http.StatusInternalServerError)
-}
-
-// unclaimedPut reports whether hash is a blob user's device put within
-// BlobGrace that no mail or note names yet: one whose mail or note is on
-// its way, as pruneBlobs keeps it. BlobPutBy checks the hash before it is
-// used as a path; the stat comes before the mail scan because most owned
-// uploads are old.
-func (u *UserServer) unclaimedPut(ctx context.Context, user, hash string) bool {
-	by, err := u.st.BlobPutBy(ctx, hash)
-	if err != nil || by == "" || by != user {
-		return false
-	}
-	st, err := os.Stat(u.st.BlobPath(hash))
-	if err != nil || st.ModTime().Before(u.now().Add(-store.BlobGrace)) {
-		return false
-	}
-	mailed, err := u.st.BlobMailed(ctx, hash)
-	return err == nil && !mailed
+	u.api.call(w, r.WithContext(userCallVia(u.withEdge(r), name, c.User, via, args)), name, args)
 }
 
 // events is the stream for a device: as the socket's, but for what
@@ -1016,8 +952,9 @@ func (u *UserServer) events(w http.ResponseWriter, r *http.Request) {
 	}()
 	credential, _ := bearer(r.Header.Values("Authorization"))
 	still := func() bool { return u.streamStill(r, c, credential) }
+	evCtx := u.withEdge(r)
 	u.api.events(w, r, still, u.recheck, func(e store.Event) (store.Event, bool) {
-		return u.deviceEvent(r.Context(), c, e)
+		return u.deviceEvent(evCtx, c, e)
 	})
 }
 
@@ -1028,6 +965,9 @@ func (u *UserServer) events(w http.ResponseWriter, r *http.Request) {
 // is dropped, as ListBeads drops the bead. The core policy lets everyone
 // see every bead, so the stream reads as before.
 func (u *UserServer) deviceEvent(ctx context.Context, c *Caller, e store.Event) (store.Event, bool) {
+	if !u.pageEventOK(ctx, c.User, e) {
+		return store.Event{}, false
+	}
 	if e.Bead != nil {
 		if err := u.st.May(ctx, c.User, store.ActSee, store.Object{Kind: store.KindBead, Name: *e.Bead}); err != nil {
 			return store.Event{}, false

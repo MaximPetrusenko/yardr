@@ -272,6 +272,11 @@ func (s *Server) frame(ctx context.Context, e store.Event, format string) ([]byt
 	} else {
 		operator = s.isOperator(ctx)
 	}
+	if e.Bead != nil && *e.Bead != "" {
+		if ok, err := s.st.KeptPageEventsOK(ctx, viewer, []store.Event{e}); err != nil || len(ok) != 1 || !ok[0] {
+			return message(&b, e.Seq, "", nil), true
+		}
+	}
 	told, ok := store.EventFor(viewer, operator, e)
 	if !ok {
 		return message(&b, e.Seq, "", nil), true

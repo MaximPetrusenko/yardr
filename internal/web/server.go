@@ -203,6 +203,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /sessions", s.handleSessions)
 	s.mux.HandleFunc("GET /crew", s.handleCrew)
 	s.mux.HandleFunc("GET /previews", s.handlePreviews)
+	s.mux.HandleFunc("GET /pages", s.handlePages)
+	s.mux.HandleFunc("GET /pages/{id}", s.handlePage)
 	s.mux.HandleFunc("GET /flows", s.handleFlows)
 	s.mux.HandleFunc("GET /beads", s.handleBeads)
 	s.mux.HandleFunc("GET /beads/{id}", s.handleBead)
@@ -882,6 +884,7 @@ func (s *Server) ActAs(user string) (token string) {
 func (s *Server) postRoutes() {
 	s.mux.HandleFunc("POST /talk", s.handleTalkPost)
 	s.mux.HandleFunc("POST /beads/{id}", s.handleBeadPost)
+	s.mux.HandleFunc("POST /pages/{id}", s.handlePagePost)
 	s.mux.HandleFunc("POST /pairing", s.handlePairingPost)
 	s.mux.HandleFunc("POST /pairing/{ask}", s.handlePairingApprove)
 	s.mux.HandleFunc("POST /people", s.handlePeoplePost)

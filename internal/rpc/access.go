@@ -132,42 +132,49 @@ var Access = map[string]Class{
 	"FoldBeads":   Admin, // the shaper's, the yardmaster's and a person's; no bead's agent folds (store.FoldBeads also asks checkCloseOwn of every member)
 	"Unfold":      Agent, // the members of its own carrier alone (store.Unfold)
 
-	"AddDep":            Agent,
-	"RemoveDep":         Agent, // but not a blocks edge (store.RemoveDep)
-	"Deps":              Read,
-	"AllDeps":           Read,
-	"OpenBlockers":      Read,
-	"HoldingDeps":       Read,
-	"BlockerCycles":     Read,
-	"CheckBlockers":     Read,
-	"CheckFor":          Read,
-	"Family":            Read,
-	"Discovery":         Read,
-	"AddLink":           Agent, // but not a change to the tracks link of a pr bead past triage (store.AddLink)
-	"RemoveLink":        Agent, // but not the tracks link of a pr bead past triage (store.RemoveLink)
-	"MoveLink":          Admin,
-	"MoveLinkSource":    Admin, // a crew member's call only under a delegated pack record, for the declared-source fold; checked in the store (ActMoveLinks)
-	"MoveSourceRecords": Admin, // as MoveLinkSource, checked in the store (ActMoveSource)
-	"Links":             Read,
-	"IssueLinks":        Read,
-	"AddNote":           Agent,
-	"AddNoted":          Agent,
-	"AddNotedAs":        Agent,
-	"AckNote":           Agent,
-	"MarkNoteTold":      Admin,
-	"MarkNoteUntold":    Admin,
-	"Notes":             Read,
-	"NoteBlob":          Read,
-	"NoteFileBlob":      Read,
-	"ReplaceNotePage":   Agent,
-	"PublishPage":       Agent,
-	"SharePage":         Agent,
-	"ErasePage":         Operator, // checked in the store to originator or operator (store.ErasePage)
-	"MailBlob":          Read,
-	"Delegation":        Read,
-	"DelegationBlob":    Read,
-	"Delegations":       Read,
-	"DeliveryBlob":      Read,
+	"AddDep":               Agent,
+	"RemoveDep":            Agent, // but not a blocks edge (store.RemoveDep)
+	"Deps":                 Read,
+	"AllDeps":              Read,
+	"OpenBlockers":         Read,
+	"HoldingDeps":          Read,
+	"BlockerCycles":        Read,
+	"CheckBlockers":        Read,
+	"CheckFor":             Read,
+	"Family":               Read,
+	"Discovery":            Read,
+	"AddLink":              Agent, // but not a change to the tracks link of a pr bead past triage (store.AddLink)
+	"RemoveLink":           Agent, // but not the tracks link of a pr bead past triage (store.RemoveLink)
+	"MoveLink":             Admin,
+	"MoveLinkSource":       Admin, // a crew member's call only under a delegated pack record, for the declared-source fold; checked in the store (ActMoveLinks)
+	"MoveSourceRecords":    Admin, // as MoveLinkSource, checked in the store (ActMoveSource)
+	"Links":                Read,
+	"IssueLinks":           Read,
+	"AddNote":              Agent,
+	"AddNoted":             Agent,
+	"AddNotedAs":           Agent,
+	"AckNote":              Agent,
+	"MarkNoteTold":         Admin,
+	"MarkNoteUntold":       Admin,
+	"Notes":                Read,
+	"NoteBlob":             Read,
+	"NoteFileBlob":         Read,
+	"SandboxBlob":          Read,
+	"SandboxNoteFileBlob":  Read,
+	"KeptPageBlob":         Read,
+	"KeptPageNoteFileBlob": Read,
+	"KeptPageCanSee":       Read,
+	"KeptPageEventsOK":     Read,
+	"Pages":                Read,
+	"ReplaceNotePage":      Agent,
+	"PublishPage":          Agent,
+	"SharePage":            Agent,
+	"ErasePage":            Operator, // checked in the store to originator or operator (store.ErasePage)
+	"MailBlob":             Read,
+	"Delegation":           Read,
+	"DelegationBlob":       Read,
+	"Delegations":          Read,
+	"DeliveryBlob":         Read,
 	// A delegated pack apply's record, started and finished by the
 	// yardmaster's run: a crew member's call, checked in the store.
 	"StartDelegatedPack":  Admin,

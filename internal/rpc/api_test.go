@@ -693,7 +693,7 @@ var apiCalls = []apiCall{
 		method:   "Bead",
 		says:     "One bead whole: body, stage, status, labels, notes, its asks with their options, recommendation and state, its stage moves, who works it now, and for each about-bead its id, title and stage. On a `bead@peer` ref, a question another yard asked, the view is synthesized from what that yard carried: its title, stage, topic and labels, its body under one first line saying the bead lives in the other yard and at which stage, no notes, the asks whole with their state as this yard knows it, and the about-beads as carried.",
 		args:     []field{{"bead", "string", "the bead: a handle, or `bead@peer` for a question another yard asked"}, {"viewer", "string", "who reads it: what they may not see reads as missing; left out, the yard itself, which sees every bead"}},
-		requests: []string{`{"bead":"yd-links","viewer":"jo"}`, `{"bead":"yd-ledger@north"}`, `{"bead":"yd-crm"}`, `{"bead":"%s","viewer":"jo"}`},
+		requests: []string{`{"bead":"yd-links","viewer":"jo"}`, `{"bead":"yd-ledger@north"}`, `{"bead":"yd-crm"}`, `{"bead":"%s","viewer":"jo"}`, `{"bead":"%s","viewer":"jo"}`},
 		fields: []field{
 			{"id", "string", "the bead's handle, or `bead@peer` for a question another yard asked"},
 			{"title", "string", "the bead's title"},
@@ -720,6 +720,7 @@ var apiCalls = []apiCall{
 			{"now.activity", "object?", "the bead's latest recorded activity: its newest event still in the log, with its bare kind and time and no content. Absent when no event remains"},
 			{"now.activity.kind", "string", "the kind of the bead's newest event"},
 			{"now.activity.at", "time", "when the bead's newest event was written"},
+			{"page_from", "string?", "on a published page bead, the bead that published it; absent otherwise"},
 			{"notes[].seq", "number", "the note's seq"},
 			{"notes[].kind", "string", "the note's kind: `note`, `journal` or `handoff`"},
 			{"notes[].author", "string", "who wrote it"},
@@ -731,6 +732,7 @@ var apiCalls = []apiCall{
 			{"notes[].files[].type", "string", "what the bytes say: `image/png` or `image/jpeg` for an image, `text/html; charset=utf-8` for a page"},
 			{"notes[].files[].name", "string?", "the file's base name as the sender gave it; absent on a paste and on a letter from before names"},
 			{"notes[].files[].bytes", "number", "how many bytes it is"},
+			{"notes[].ref", "string?", "the bead this note points at: the publishing bead on a page version, or the page bead on a publish or comment pointer note; absent otherwise"},
 			{"asks[].ask", "number", "the ask note's seq: what an answer names"},
 			{"asks[].to", "string", "who must answer"},
 			{"asks[].asker", "string", "who asked: a name, or `name@peer` for a question another yard asked"},
@@ -1198,6 +1200,23 @@ var apiCalls = []apiCall{
 			{"turn", "number", "the card's turn read after the write"},
 		},
 		after: "The write's own answer rides beside, where it has one: `approved` (`ApproveAsk`'s), `keyed` (`GiveSecret`'s), `moved` ([`MoveBead`](#movebead)'s) and `preview`, the preview's row. A retry is safe: the request names the guard its card was read at, the ask's `turn`, the parked bead's `revision` or the preview's `revision`, and once the write is made the card stands at another, so the same request again is refused with `conflict` and writes nothing, a moved bead's included. When the call ends without a reply, read the card again to learn whether the write ran.",
+	},
+	{
+		// After ActCard, so publishing its fixture page perturbs no earlier listing.
+		method:   "Pages",
+		says:     "Published pages the viewer holds a boundary leg to, newest publication first: pages whose originator is the viewer (empty originator reads as the yard's operator), any page for an operator, or pages shared with `page:shared` for any named user of the yard. An empty viewer gets no rows.",
+		args:     []field{{"viewer", "string", "who reads the list; over the network this is filled in with the device's own user and naming anyone else is refused"}},
+		requests: []string{`{"viewer":"jo"}`},
+		fields: []field{
+			{"[].id", "string", "the page bead's handle"},
+			{"[].title", "string", "the page's title"},
+			{"[].originator", "string?", "who the page is for; absent when empty (reads as the yard's operator)"},
+			{"[].version", "number", "the current version number, derived from file-carrying notes"},
+			{"[].published_at", "time", "when the current version was published (or when the page was created if it has no version yet)"},
+			{"[].author", "string?", "who published the current version"},
+			{"[].shared", "bool?", "`true` when the page carries `page:shared`; absent when private"},
+		},
+		after: "Over the network, `Pages` is served for the device's own user (naming another user is refused as for `UserAsks`). Over the edge link or through the hosted router, no published page crosses in this version: `Pages` answers `[]`, `Bead` answers a page as missing, the blob routes answer page-only blobs as missing, and `/user/events` drops page, pointer and erased-page events. Open one row through [`Bead`](#bead) and read its files through `/user/blobs/<hash>` or `/user/blobs/note/<seq>/<n>`.",
 	},
 }
 
@@ -3357,6 +3376,36 @@ func apiTakeFixture(t *testing.T, st *store.Store) {
 	must(err)
 }
 
+// apiPagesFixture publishes one shared page from a closed source bead so both
+// Bead (page_from, notes[].ref) and Pages (shared) show every field.
+func apiPagesFixture(t *testing.T, st *store.Store) string {
+	t.Helper()
+	ctx := context.Background()
+	ref, err := st.PutBlob(ctx, []byte("<!doctype html><title>Weekly summary</title><h1>Weekly summary</h1>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateBead(ctx, store.NewBead{
+		ID: "yd-page-src", Title: "Weekly summary source", Type: "task", Depot: "yard", Priority: store.DefaultPriority, For: "jo",
+	}, "yardmaster"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CloseBead(ctx, "yd-page-src", "done", store.Expect{}, "yardmaster"); err != nil {
+		t.Fatal(err)
+	}
+	pub, err := st.PublishPage(ctx, store.NewPage{
+		Title: "Weekly summary", For: "jo", FromBead: "yd-page-src", Note: "first draft",
+		Files: []store.BlobFile{{Hash: ref.Hash, Name: "summary.html"}},
+	}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SharePage(ctx, pub.Bead.ID, true, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	return pub.Bead.ID
+}
+
 // apiOwnWorkFixtures files jo's requests for the RewordBead and WithdrawBead
 // examples after the earlier examples have read the yard, so the listing
 // counts stand before the last example withdraws all three requests.
@@ -3730,6 +3779,7 @@ type apiRun struct {
 	// IdentityHeldPayloads reads it, by its handle and its ask. Their handles are
 	// minted, so the doc shows fixed ones (exampleCards).
 	letIn    string
+	pageID   string
 	released []uint64
 	held     string
 	heldAsk  uint64
@@ -3863,6 +3913,9 @@ func runAPI(t *testing.T, network bool) *apiRun {
 				// these calls, and a pairing is opened by one alone.
 				post(t, hc, "ApproveAsk", fmt.Sprintf(`{"bead":"yd-crm","ask":%d,"actor":"jo","weighed":true}`, apiCloseAsk))
 			}
+			if c.method == "Bead" && i == 4 {
+				run.pageID = apiPagesFixture(t, st)
+			}
 			if c.method == "GiveSecret" {
 				body = fmt.Sprintf(body, apiSecretAsks[i])
 			} else if c.method == "LoginCode" {
@@ -3883,8 +3936,10 @@ func runAPI(t *testing.T, network bool) *apiRun {
 				body = fmt.Sprintf(body, seq)
 			} else if c.method == "DeliveryFiles" {
 				body = fmt.Sprintf(body, apiDelivery)
-			} else if c.method == "Bead" && strings.Contains(body, "%s") {
+			} else if c.method == "Bead" && i == 3 {
 				body = fmt.Sprintf(body, run.letIn)
+			} else if c.method == "Bead" && i == 4 {
+				body = fmt.Sprintf(body, run.pageID)
 			} else if c.method == "IdentityHeldPayloads" {
 				body = fmt.Sprintf(body, run.held, run.heldAsk)
 			} else if c.method == "HookPayload" {
@@ -4672,7 +4727,7 @@ func scrubUUIDs(s string) string {
 }
 
 func callsDoc(run *apiRun, calls []apiCall) []string {
-	cards := strings.NewReplacer(run.letIn, exampleCards[0], run.held, exampleCards[1])
+	cards := strings.NewReplacer(run.letIn, exampleCards[0], run.held, exampleCards[1], run.pageID, "yd-report")
 	out := []string{""}
 	for _, c := range calls {
 		out = append(out, "### `"+c.method+"`", "", c.says, "")

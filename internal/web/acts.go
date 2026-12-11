@@ -115,6 +115,13 @@ func (s *Server) handleBeadPost(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	id := r.PathValue("id")
+	if ok, err := s.st.KeptPageCanSee(ctx, s.acting(ctx), id); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if !ok {
+		s.fail(w, r, fmt.Errorf("bead %s: %w", id, store.ErrNotFound))
+		return
+	}
 	b, err := s.st.GetBead(ctx, id)
 	if err != nil {
 		s.fail(w, r, err)

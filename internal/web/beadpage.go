@@ -211,6 +211,12 @@ func (s *Server) beadPage(ctx context.Context, id, hostport string) (*BeadPage, 
 	if err := s.st.May(ctx, as, store.ActSee, store.Object{Kind: store.KindBead, Name: id}); err != nil {
 		return nil, fmt.Errorf("bead %s: %w", id, store.ErrNotFound)
 	}
+	// A published page bead is visible at the boundary only to a leg-holder.
+	if ok, err := s.st.KeptPageCanSee(ctx, as, id); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, fmt.Errorf("bead %s: %w", id, store.ErrNotFound)
+	}
 	b, err := s.st.GetBead(ctx, id)
 	if err != nil {
 		return nil, err
@@ -307,6 +313,9 @@ func (s *Server) beadPage(ctx context.Context, id, hostport string) (*BeadPage, 
 	if err != nil {
 		return nil, err
 	}
+	if notes, err = s.filterPointerNotes(ctx, as, notes); err != nil {
+		return nil, err
+	}
 	slices.SortStableFunc(notes, func(a, b store.Note) int { return cmp.Compare(a.Seq, b.Seq) })
 	d.Notes = append(d.Notes, notes...)
 	// The terminal reads a note's words as letters (store.NoteLetters),
@@ -361,7 +370,7 @@ func (s *Server) beadPage(ctx context.Context, id, hostport string) (*BeadPage, 
 			if f.IsPage() {
 				d.Board = append(d.Board, BoardEntry{File: f, Note: n, N: i + 1})
 			}
-			if _, err := s.st.NoteBlob(ctx, f.Hash); err != nil {
+			if _, err := s.blobPresent(ctx, as, f.Hash); err != nil {
 				if !errors.Is(err, store.ErrNotFound) {
 					return nil, err
 				}
@@ -377,7 +386,7 @@ func (s *Server) beadPage(ctx context.Context, id, hostport string) (*BeadPage, 
 		return nil, err
 	}
 	d.Sessions = append(d.Sessions, own...)
-	if d.History, err = History(ctx, s.st, b.ID, s.acting(ctx)); err != nil {
+	if d.History, err = s.beadHistory(ctx, b.ID, s.acting(ctx)); err != nil {
 		return nil, err
 	}
 	// The bead's estimate and its cards', over one shared queue snapshot.

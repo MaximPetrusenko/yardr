@@ -665,10 +665,23 @@ func (s *Server) feed(ctx context.Context, before uint64) (*Feed, error) {
 			return nil, err
 		}
 		viewer, operator := s.acting(ctx), s.isOperator(ctx)
-		rd := s.newReader(evs, operator)
+		pageOK, err := s.st.KeptPageEventsOK(ctx, viewer, evs)
+		if err != nil {
+			return nil, err
+		}
+		visible := make([]store.Event, 0, len(evs))
+		for i, e := range evs {
+			if pageOK[i] {
+				visible = append(visible, e)
+			}
+		}
+		rd := s.newReader(visible, operator)
 		for i := len(evs) - 1; i >= 0 && len(f.Events) < feedPage; i-- {
 			if e := evs[i]; e.Seq < under {
 				under = e.Seq
+				if !pageOK[i] {
+					continue
+				}
 				if told, ok := store.EventFor(viewer, operator, e); ok && inFeed(told) {
 					f.Events = append(f.Events, rd.entry(ctx, told))
 					f.evs = append(f.evs, told)

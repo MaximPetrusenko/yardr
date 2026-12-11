@@ -534,61 +534,30 @@ func (s *Store) Blob(hash string) (*BlobRef, error) {
 }
 
 // NoteBlob is the blob hash as the web view serves it to anyone: one a
-// note on some bead names, as the yard holds it, with the name the first
-// such note gives it. ErrNotFound for one no note names — a mail's file,
-// one nothing names — for one the yard no longer holds, and for a name
-// that is no hash, refused as Blob refuses it. A mail's file is
-// MailBlob's: where the view acts, it serves that to the mail's sender or
-// recipient.
+// note on some non-page bead names, as the yard holds it, with the name
+// the first such note gives it. Blobs named only by page notes are skipped
+// here so boundary surfaces gate them through KeptPageBlob; a hash an
+// ordinary note also names keeps the ordinary rule.
 func (s *Store) NoteBlob(ctx context.Context, hash string) (*BlobRef, error) {
-	if !blobHash.MatchString(hash) {
-		return nil, fmt.Errorf("file %q: %w", hash, ErrNotFound)
-	}
-	var name string
-	named := false
-	if err := s.read(func(tx *bolt.Tx) error {
-		return each(tx, bNotes, "", func(_ []byte, n *Note) error {
-			for _, f := range n.Files {
-				if f.Hash == hash && !named {
-					name, named = f.Name, true
-				}
-			}
-			return nil
-		})
-	}); err != nil {
-		return nil, err
-	}
-	if !named {
-		return nil, fmt.Errorf("file %s: %w", hash, ErrNotFound)
-	}
-	ref, err := s.Blob(hash)
-	if err != nil {
-		return nil, err
-	}
-	ref.Name = name
-	return ref, nil
+	return s.scanNoteBlob(hash, nonPageAllow)
 }
 
-// NoteFileBlob is the blob a note's file number n names, as NoteBlob
-// serves a hash: the note is found by its store-wide seq and n counts
-// its files from 1, as the CLI numbers them, so one address
-// (/blobs/note/<seq>/<n>) keeps serving the note's current bytes after
-// a replace. ErrNotFound for a seq no note has, for an n the note has
-// no file at, and for one the yard no longer holds.
+// SandboxBlob answers a blob named by any note, page notes included, for
+// the local sandbox origin alone so a private page can run on the yard's machine.
+func (s *Store) SandboxBlob(ctx context.Context, hash string) (*BlobRef, error) {
+	return s.scanNoteBlob(hash, nil)
+}
+
+// NoteFileBlob is the blob a non-page note's file number n names: page notes
+// are skipped here so boundary surfaces gate them through KeptPageNoteFileBlob.
 func (s *Store) NoteFileBlob(ctx context.Context, seq uint64, n int) (*BlobRef, error) {
-	note, err := s.findNote(seq)
-	if err != nil {
-		return nil, err
-	}
-	if note == nil || n < 1 || n > len(note.Files) {
-		return nil, fmt.Errorf("note %d file %d: %w", seq, n, ErrNotFound)
-	}
-	ref, err := s.Blob(note.Files[n-1].Hash)
-	if err != nil {
-		return nil, err
-	}
-	ref.Name = note.Files[n-1].Name
-	return ref, nil
+	return s.scanNoteFileBlob(seq, n, nonPageAllow)
+}
+
+// SandboxNoteFileBlob answers file n of any note, page notes included, for
+// the local sandbox origin alone.
+func (s *Store) SandboxNoteFileBlob(ctx context.Context, seq uint64, n int) (*BlobRef, error) {
+	return s.scanNoteFileBlob(seq, n, nil)
 }
 
 // ReplaceNotePage swaps the page at file n of the bead's note seq for

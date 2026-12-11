@@ -33,6 +33,14 @@ const everyEvent = math.MaxInt32
 // two say the same. Nothing but the log keeps what a bead was, so the
 // history starts where pruning left the log (store.Prune).
 func History(ctx context.Context, st store.API, bead, viewer string) ([]Change, error) {
+	return history(ctx, st, bead, viewer, false)
+}
+
+func (s *Server) beadHistory(ctx context.Context, bead, viewer string) ([]Change, error) {
+	return history(ctx, s.st, bead, viewer, true)
+}
+
+func history(ctx context.Context, st store.API, bead, viewer string, boundary bool) ([]Change, error) {
 	b, err := st.GetBead(ctx, bead)
 	if err != nil {
 		return nil, err
@@ -53,6 +61,19 @@ func History(ctx context.Context, st store.API, bead, viewer string) ([]Change, 
 		if b = now; same {
 			break
 		}
+	}
+	if boundary && len(evs) > 0 {
+		pageOK, err := st.KeptPageEventsOK(ctx, viewer, evs)
+		if err != nil {
+			return nil, err
+		}
+		filtered := make([]store.Event, 0, len(evs))
+		for i, e := range evs {
+			if pageOK[i] {
+				filtered = append(filtered, e)
+			}
+		}
+		evs = filtered
 	}
 	operator := false
 	if viewer != "" {

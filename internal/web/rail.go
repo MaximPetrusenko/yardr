@@ -56,7 +56,7 @@ func modeFor(path string) string {
 	switch path {
 	case "/", "/line":
 		return "decide"
-	case "/flows", "/depots", "/beads", "/sessions", "/previews", "/deps":
+	case "/flows", "/depots", "/beads", "/sessions", "/previews", "/pages", "/deps":
 		return "lines"
 	case "/crew", "/talk", "/delegations":
 		return "crew"
@@ -66,7 +66,7 @@ func modeFor(path string) string {
 	switch {
 	case strings.HasPrefix(path, "/beads/"):
 		return "decide"
-	case strings.HasPrefix(path, "/depots/"):
+	case strings.HasPrefix(path, "/depots/"), strings.HasPrefix(path, "/pages/"):
 		return "lines"
 	case strings.HasPrefix(path, "/delegations/"):
 		return "crew"
