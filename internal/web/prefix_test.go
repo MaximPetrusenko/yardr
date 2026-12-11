@@ -58,6 +58,11 @@ func TestBasePathFromEdge(t *testing.T) {
 	must(t, err)
 	_, err = y.st.AddNotedAs(ctx, asked.ID, "the run", "yardmaster", "", store.BlobFile{Hash: shot.Hash}, store.BlobFile{Hash: page.Hash})
 	must(t, err)
+	published, err := y.st.PublishPage(ctx, store.NewPage{
+		Title: "A published page", For: "jo", Note: "first draft",
+		Files: []store.BlobFile{{Hash: page.Hash, Name: "report.html"}},
+	}, "jo")
+	must(t, err)
 	must(t, y.st.AddDep(ctx, blocker.ID, asked.ID, "blocks", "", "", "jo"))
 	must(t, y.st.Mail(ctx, "jo", "the shed is painted", "yardmaster"))
 	must(t, y.st.PutGroup(ctx, store.Group{Name: "builders", Runner: "herdr", Limit: 5}, "jo"))
@@ -67,7 +72,7 @@ func TestBasePathFromEdge(t *testing.T) {
 
 	// Every page the view links, from the window's pages on: each link
 	// found is followed as the edge passes it on, its prefix taken off.
-	queue := []string{"/", "/line", "/beads/" + asked.ID, fmt.Sprintf("/beads/%s/asks/%d", asked.ID, card), "/flows", "/depots", "/depots/home", "/beads", "/sessions",
+	queue := []string{"/", "/line", "/beads/" + asked.ID, fmt.Sprintf("/beads/%s/asks/%d", asked.ID, card), "/pages", "/pages/" + published.Bead.ID, "/flows", "/depots", "/depots/home", "/beads", "/sessions",
 		"/previews", "/deps", "/crew", "/talk", "/talk?with=yardmaster", "/config", "/groups", "/routes", "/people", "/peers",
 		"/limits", "/telemetry", "/nowhere"}
 	seen := map[string]bool{}
@@ -108,6 +113,29 @@ func TestBasePathFromEdge(t *testing.T) {
 	}
 	if len(seen) < 25 {
 		t.Errorf("the crawl reached %d pages, want the window's and the bead's: %v", len(seen), seen)
+	}
+
+	// Through the edge the sandbox origin is not forwarded, so neither a
+	// bead's page note nor a published page viewer carries a Run/run link
+	// (nor a dangling separator in the version list), while Open/blob links
+	// remain under the prefix. Without the prefix both still carry them.
+	if r := y.getNoFollow("/beads/"+asked.ID, jo); r.status != http.StatusOK || !strings.Contains(r.body, `>run</a>`) {
+		t.Errorf("GET /beads/%s without prefix: want run link, status %d", asked.ID, r.status)
+	}
+	if r := y.getNoFollow("/beads/"+asked.ID, jo, under...); r.status != http.StatusOK ||
+		strings.Contains(r.body, `>run</a>`) || !strings.Contains(r.body, `href="`+prefix+`/blobs/note/`) {
+		t.Errorf("GET /beads/%s under %s: want inert blob link and no run link, status %d", asked.ID, prefix, r.status)
+	}
+	if r := y.getNoFollow("/pages/"+published.Bead.ID, jo); r.status != http.StatusOK ||
+		!strings.Contains(r.body, `>Run</a>`) || !strings.Contains(r.body, `>run</a>`) {
+		t.Errorf("GET /pages/%s without prefix: want Run and run links, status %d", published.Bead.ID, r.status)
+	}
+	if r := y.getNoFollow("/pages/"+published.Bead.ID, jo, under...); r.status != http.StatusOK ||
+		strings.Contains(r.body, `>Run</a>`) || strings.Contains(r.body, `>run</a>`) ||
+		strings.Contains(r.body, `<span class="wv-sep">·</span> <span class="wv-faint">`) ||
+		!strings.Contains(r.body, `href="`+prefix+`/blobs/`+page.Hash+`/report.html"`) ||
+		!strings.Contains(r.body, `>Open</a>`) {
+		t.Errorf("GET /pages/%s under %s: want Open link and no Run/run links or dangling separator, status %d", published.Bead.ID, prefix, r.status)
 	}
 
 	// The stream's fragments: the feed's entry and a bead's card.

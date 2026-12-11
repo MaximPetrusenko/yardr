@@ -203,7 +203,7 @@ func (s *Server) respondBead(w http.ResponseWriter, r *http.Request, d *BeadPage
 // from.
 func (s *Server) beadPage(ctx context.Context, id, hostport string) (*BeadPage, error) {
 	as := s.acting(ctx)
-	d := &BeadPage{As: as, Notes: []store.Note{}, Sessions: []store.Session{}, RunBase: s.runBase(hostport)}
+	d := &BeadPage{As: as, Notes: []store.Note{}, Sessions: []store.Session{}, RunBase: s.runBase(ctx, hostport)}
 	var err error
 	if d.Head, err = s.st.Head(ctx); err != nil {
 		return nil, err

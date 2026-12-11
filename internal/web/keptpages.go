@@ -201,7 +201,7 @@ func (s *Server) pageViewer(ctx context.Context, id, hostport string) (*PageView
 		Originator: b.Originator, Status: b.Status,
 		Shared:   slices.Contains(b.Labels, store.LabelPageShared),
 		Versions: []PageVersion{}, Comments: []PageComment{},
-		Head: head, People: people, RunBase: s.runBase(hostport),
+		Head: head, People: people, RunBase: s.runBase(ctx, hostport),
 	}
 	if b.Depot != nil {
 		d.Depot = *b.Depot

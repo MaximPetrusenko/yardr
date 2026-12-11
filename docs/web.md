@@ -225,6 +225,9 @@ besides the view's names. Name only a name whose resolution you control,
 as with `--host`; the loopback rules above hold for the origin's own
 port either way.
 
+Through the edge (a view reached under `/y/<name>/`) pages show no Run
+link, because the edge carries the view's address only. Open still works.
+
 ### Behind an auth gateway
 
 With an auth gateway in front of the view — one that logs the visitor in

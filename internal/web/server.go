@@ -451,8 +451,14 @@ func (s *Server) SetPagesHost(host string) { s.pagesHost = host }
 // reaches it, without a scheme: a reader on this machine goes straight
 // to where the origin listens, and a reader elsewhere goes by the name
 // it reached the view by — the origin's public one where one is given —
-// on the origin's port, which a proxy forwards beside the view's.
-func (s *Server) runBase(hostport string) string {
+// on the origin's port, which a proxy forwards beside the view's. When
+// the request came through the edge (a non-empty base-path prefix), it
+// returns "" so templates omit Run links: the edge forwards only the
+// view's address, not the sandbox origin's.
+func (s *Server) runBase(ctx context.Context, hostport string) string {
+	if prefixOf(ctx) != "" {
+		return ""
+	}
 	host, port, err := net.SplitHostPort(s.pagesAddr)
 	if err != nil {
 		host, port, _ = net.SplitHostPort(store.DefaultWebPagesAddr)
