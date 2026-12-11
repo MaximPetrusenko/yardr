@@ -472,3 +472,61 @@ func TestKeptPageEraseAndFromNote(t *testing.T) {
 		t.Fatalf("operator ErasePage on operator page: %v", err)
 	}
 }
+
+func TestDepotFlowTypePageIsWork(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{
+		".yardr/flows/default.flow":   "new -> done\ndone terminal\n",
+		".yardr/flows/type/page.flow": "backlog -> page\npage -> done\ndone terminal\n",
+	})
+	api := storetest.New(t)
+	ctx := context.Background()
+	if err := api.SetSetting(ctx, store.OperatorSetting, "jo", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := api.PutGroup(ctx, store.Group{Name: "builders", Runner: "fake", Limit: 5}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := api.AddRoute(ctx, store.Route{Stage: "backlog", Group: "builders"}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := api.PutDepot(ctx, store.Depot{Name: "site", Path: dir, Kind: store.DepotDir}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Filing a bead of type "page" lands in the depot's type/page flow first stage.
+	b, err := api.CreateBead(ctx, store.NewBead{Title: "Pricing page", Depot: "site", Type: "page"}, "jo")
+	if err != nil {
+		t.Fatalf("CreateBead type=page: %v", err)
+	}
+	if b.Type != "page" || b.Stage != "backlog" {
+		t.Fatalf("bead = type %q stage %q, want page/backlog", b.Type, b.Stage)
+	}
+	if name, src := governing(t, api, b.ID); name != "type/page" || src != "repo (directory), type page" {
+		t.Fatalf("governing = %s (%s), want type/page", name, src)
+	}
+
+	// Counts as work: listed, ready, dispatchable, and absent from Pages.
+	if work, err := api.ListBeads(ctx, store.BeadFilter{}); err != nil || len(work) != 1 || work[0].ID != b.ID {
+		t.Errorf("default ListBeads = %+v, %v; want [%s]", work, err, b.ID)
+	}
+	if ready, err := api.Ready(ctx); err != nil || len(ready) != 1 || ready[0].ID != b.ID {
+		t.Errorf("Ready = %+v, %v; want [%s]", ready, err, b.ID)
+	}
+	if disp, err := api.Dispatchable(ctx); err != nil || len(disp) != 1 || disp[0].Bead != b.ID {
+		t.Errorf("Dispatchable = %+v, %v; want [%s]", disp, err, b.ID)
+	}
+	if pages, err := api.Pages(ctx, "jo"); err != nil || len(pages) != 0 {
+		t.Errorf("Pages = %+v, %v; want empty", pages, err)
+	}
+
+	// Its type can be changed away and back, unlike a published kept-page.
+	taskType, pageType := "task", "page"
+	if got, err := api.UpdateBead(ctx, b.ID, store.BeadPatch{Type: &taskType}, store.Expect{}, "jo"); err != nil || got.Type != "task" {
+		t.Fatalf("UpdateBead page->task = %+v, %v", got, err)
+	}
+	if got, err := api.UpdateBead(ctx, b.ID, store.BeadPatch{Type: &pageType}, store.Expect{}, "jo"); err != nil || got.Type != "page" {
+		t.Fatalf("UpdateBead task->page = %+v, %v", got, err)
+	}
+}

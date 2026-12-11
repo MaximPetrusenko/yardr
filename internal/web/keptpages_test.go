@@ -62,6 +62,12 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 	workNote, err := st.AddNotedAs(ctx, otherWork.ID, "ordinary note page", "bob", "", store.BlobFile{Hash: dualRef.Hash, Name: "dual.html"})
 	must(t, err)
 
+	// A depot work bead of type "page" stays work: listed in /beads, absent from /pages, keeps run links.
+	workPage, err := st.CreateBead(ctx, store.NewBead{Title: "Website pricing page", Type: "page", Stage: "backlog", For: "ada"}, "ada")
+	must(t, err)
+	_, err = st.AddNotedAs(ctx, workPage.ID, "mockup attached", "ada", "", store.BlobFile{Hash: dualRef.Hash, Name: "mock.html"})
+	must(t, err)
+
 	// Publish version 1 and version 2 of Ada's private page from work.
 	priv1, err := st.PublishPage(ctx, store.NewPage{
 		Title: "Private October numbers", For: "ada", FromBead: work.ID, Note: "first secret draft",
@@ -117,6 +123,7 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 		bob.get("/pages/" + priv1.Bead.ID),
 		ada.get("/pages/yd-nope"),
 		ada.get("/pages/" + work.ID),
+		ada.get("/pages/" + workPage.ID),
 	} {
 		if r.status != http.StatusNotFound {
 			t.Errorf("expected 404, got %d: %.200s", r.status, r.body)
@@ -179,6 +186,12 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 	}
 	if body := ada.get("/beads/" + priv1.Bead.ID).body; !strings.Contains(body, "Private October numbers") || strings.Contains(body, ":8789/") {
 		t.Errorf("ada /beads/priv should render without run links")
+	}
+	if body := ada.get("/beads").body; !strings.Contains(body, "Website pricing page") || strings.Contains(body, "Private October numbers") {
+		t.Errorf("/beads should list work bead of type page and omit kept pages")
+	}
+	if body := ada.get("/beads/" + workPage.ID).body; !strings.Contains(body, "Website pricing page") || !strings.Contains(body, ":8789/") {
+		t.Errorf("/beads/workPage should render with run link for its attached page")
 	}
 
 	// 5. Pointer notes on /beads/<work>: hidden from bob and anonymous (notes + history), visible to ada.

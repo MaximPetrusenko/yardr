@@ -150,7 +150,7 @@
         {{- if index $p.Missing $f.Hash}}
         <p class="wv-faint">{{$kind}} {{slice $f.Hash 0 8}}: the yard no longer has it</p>
         {{- else if eq $kind "page"}}
-        <p class="wv-note__file"><a href="{{at (blobNoteURL $seq (inc $i))}}" hx-boost="false">page {{slice $f.Hash 0 8}}</a>{{if ne $p.Bead.Type "page"}} <a href="{{$p.RunBase}}{{blobNoteURL $seq (inc $i)}}" hx-boost="false">run</a>{{end}}</p>
+        <p class="wv-note__file"><a href="{{at (blobNoteURL $seq (inc $i))}}" hx-boost="false">page {{slice $f.Hash 0 8}}</a>{{if not $p.IsKeptPage}} <a href="{{$p.RunBase}}{{blobNoteURL $seq (inc $i)}}" hx-boost="false">run</a>{{end}}</p>
         {{- else if eq $kind "image"}}
         <img src="{{at (blobURL $f.Hash $f.Name)}}" alt="{{$words}}">
         {{- else if $f.Name}}

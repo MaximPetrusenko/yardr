@@ -985,7 +985,7 @@ var NotWork = map[string]bool{TypeJournal: true, TypeMemory: true, TypePage: tru
 const (
 	TypeJournal = "journal"
 	TypeMemory  = "memory"
-	TypePage    = "page"
+	TypePage    = "kept-page"
 )
 
 // TypeQuestion is the type of a bead that is only where a question stands

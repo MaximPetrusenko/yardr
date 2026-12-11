@@ -193,3 +193,149 @@ func TestErasedPageTombstoneAndClosedPageRetention(t *testing.T) {
 		t.Errorf("tombstones after their events were pruned = %d, want none", n)
 	}
 }
+
+func TestMigrateKeptPage(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "yard.db")
+	s, err := openStore(t, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetSetting(ctx, OperatorSetting, "jo", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddUser(ctx, "ada", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	ref, err := s.PutBlob(ctx, []byte("<!DOCTYPE html><html><body>v1</body></html>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Real published page: stage page + page-version note.
+	pub, err := s.PublishPage(ctx, NewPage{
+		Title: "Quarterly report", For: "ada",
+		Files: []BlobFile{{Hash: ref.Hash, Name: "report.html"}},
+	}, "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 2. Collision case: work bead of type page in stage page with only a plain note (no files).
+	inPageStage, err := s.CreateBead(ctx, NewBead{Title: "Draft pricing page", Type: oldTypePage, Stage: StagePage}, "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddNote(ctx, inPageStage.ID, "plain note without files", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	// 3. Work bead of type page in stage backlog (even carrying a file note).
+	inBacklog, err := s.CreateBead(ctx, NewBead{Title: "Landing page", Type: oldTypePage, Stage: "backlog"}, "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddNote(ctx, inBacklog.ID, "mockup attached", "jo", BlobFile{Hash: ref.Hash, Name: "mock.html"}); err != nil {
+		t.Fatal(err)
+	}
+	// 4. Closed work bead of type page in stage backlog.
+	closedWork, err := s.CreateBead(ctx, NewBead{Title: "Shipped page", Type: oldTypePage, Stage: "backlog"}, "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CloseBead(ctx, closedWork.ID, "done", Expect{}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Rewrite the published page and its created event back to schema 37's "page" type.
+	if err := s.db.Update(func(tx *bolt.Tx) error {
+		row, err := loadBead(tx, pub.Bead.ID)
+		if err != nil {
+			return err
+		}
+		row.Type = oldTypePage
+		if err := put(tx, bBeads, row.UUID, row); err != nil {
+			return err
+		}
+		var evs []*Event
+		if err := each(tx, bEvents, "", func(_ []byte, e *Event) error {
+			if e.Bead != nil && *e.Bead == row.UUID && e.Kind == "created" {
+				e.Data["type"] = oldTypePage
+				evs = append(evs, e)
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		for _, e := range evs {
+			if err := put(tx, bEvents, seqKey(e.Seq), e); err != nil {
+				return err
+			}
+		}
+		return stampSchema(tx, 37)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reopen twice: first triggers migration 038, second confirms idempotence.
+	for _, pass := range []string{"upgrade", "reopen"} {
+		st, err := openStore(t, path)
+		if err != nil {
+			t.Fatalf("%s: openStore: %v", pass, err)
+		}
+		gotPub, err := st.GetBead(ctx, pub.Bead.ID)
+		if err != nil || gotPub.Type != TypePage || gotPub.Stage != StagePage {
+			t.Fatalf("%s: published page = %+v, %v; want type %q stage %q", pass, gotPub, err, TypePage, StagePage)
+		}
+		if ok, err := st.KeptPageCanSee(ctx, "ada", pub.Bead.ID); err != nil || !ok {
+			t.Errorf("%s: ada KeptPageCanSee = %v, %v; want true", pass, ok, err)
+		}
+		pages, err := st.Pages(ctx, "ada")
+		if err != nil || len(pages) != 1 || pages[0].ID != pub.Bead.ID {
+			t.Errorf("%s: ada Pages = %+v, %v; want only [%s]", pass, pages, err, pub.Bead.ID)
+		}
+		// Logged created event keeps the old type word as written.
+		evs, err := st.Events(ctx, pub.Bead.ID, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sawOldCreated := false
+		for _, e := range evs {
+			if e.Kind == "created" && e.Data["type"] == oldTypePage {
+				sawOldCreated = true
+			}
+		}
+		if !sawOldCreated {
+			t.Errorf("%s: published page created event did not keep old type %q: %+v", pass, oldTypePage, evs)
+		}
+
+		// Work beads stay type "page" and remain work.
+		for _, id := range []string{inPageStage.ID, inBacklog.ID, closedWork.ID} {
+			got, err := st.GetBead(ctx, id)
+			if err != nil || got.Type != oldTypePage {
+				t.Errorf("%s: work bead %s = %+v, %v; want type %q", pass, id, got, err, oldTypePage)
+			}
+		}
+		if work, err := st.ListBeads(ctx, BeadFilter{}); err != nil || len(work) != 2 {
+			t.Errorf("%s: default work ListBeads = %+v, %v; want 2 open work beads", pass, work, err)
+		}
+		if ready, err := st.Ready(ctx); err != nil || len(ready) != 2 {
+			t.Errorf("%s: Ready = %+v, %v; want 2 open work beads", pass, ready, err)
+		}
+		if allPage, err := st.ListBeads(ctx, BeadFilter{Type: oldTypePage, All: true}); err != nil || len(allPage) != 3 {
+			t.Errorf("%s: ListBeads(type=page, all) = %+v, %v; want 3", pass, allPage, err)
+		}
+		if pass == "reopen" {
+			// The colliding work bead in stage page can still change its type freely.
+			taskType := "task"
+			if got, err := st.UpdateBead(ctx, inPageStage.ID, BeadPatch{Type: &taskType}, Expect{}, "jo"); err != nil || got.Type != "task" {
+				t.Errorf("UpdateBead colliding work bead page->task = %+v, %v", got, err)
+			}
+		}
+		if err := st.Close(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

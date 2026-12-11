@@ -155,6 +155,9 @@ func (p BeadPage) Self() string { return "/beads/" + url.PathEscape(p.Bead.ID) }
 // (store.FoldMoves). The JSON keeps the full list; only the buttons fold.
 func (p BeadPage) FoldMoves() bool { return store.FoldMoves(p.Moves) }
 
+// IsKeptPage reports whether the bead is a published page (store.TypePage).
+func (p BeadPage) IsKeptPage() bool { return p.Bead != nil && p.Bead.Type == store.TypePage }
+
 // BeadFlow is the flow governing a bead and where it comes from.
 type BeadFlow struct {
 	Name   string `json:"name"`
