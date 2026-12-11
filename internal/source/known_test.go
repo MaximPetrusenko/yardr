@@ -69,7 +69,7 @@ func TestKnownAiquokka(t *testing.T) {
 	if d.Limits == nil || len(d.Calls) != 0 || d.Credential != nil {
 		t.Fatalf("declaration = %+v, want the limits command alone", d)
 	}
-	wantKinds := map[string]string{"agy": "agy", "claude": "claude", "codex": "codex", "grok": "grok", "kimi": "kimi", "muse": "muse"}
+	wantKinds := map[string]string{"agy": "agy", "claude": "claude", "codex": "codex", "copilot": "copilot", "grok": "grok", "kimi": "kimi", "muse": "muse"}
 	if !reflect.DeepEqual(d.Limits.Kinds, wantKinds) {
 		t.Errorf("kinds = %v, want %v", d.Limits.Kinds, wantKinds)
 	}

@@ -264,6 +264,9 @@ func missingProgramNotes(ctx context.Context, st store.API, srcs []store.Source,
 	return notes
 }
 
+const aiquokkaInstallAndAdd = "curl -fsSL https://raw.gith" +
+	"ubusercontent.com/McKean/aiquokka/main/install.sh | sh, then yardr source add aiquokka"
+
 // aiquokkaOffer is the note that proposes aiquokka's source, as the one
 // command that adds it: the program is on PATH as this command finds it and
 // the yard declares no source of that name. Where the program is not found

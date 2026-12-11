@@ -576,6 +576,7 @@ limits:
     agy: agy
     claude: claude
     codex: codex
+    copilot: copilot
     grok: grok
     kimi: kimi
     muse: muse

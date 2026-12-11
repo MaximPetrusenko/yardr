@@ -267,7 +267,7 @@ func TestDoctorFreshYard(t *testing.T) {
 		!rep.State.Yardmaster.CrewMember || rep.State.Yardmaster.Running || rep.Next != nil || len(rep.Steps) != 1 || rep.Steps[0].Key != stepLimits || len(rep.Optional) != 8 {
 		t.Fatalf("json: %v %+v", err, rep)
 	}
-	if rep.Steps[0].Depot != "" || rep.Steps[0].Next != "yardr source add aiquokka, once aiquokka is on PATH (installing it: yardr docs integrations)" {
+	if rep.Steps[0].Depot != "" || rep.Steps[0].Next != aiquokkaInstallAndAdd {
 		t.Errorf("json limits step = %+v", rep.Steps[0])
 	}
 	if after, _ := st.Head(ctx); after != before {
