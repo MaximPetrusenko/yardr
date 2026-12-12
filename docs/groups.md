@@ -577,6 +577,15 @@ prints them as `builders@Weekly<80,5h<90 else spare-builders`.
   window of its provider used up alike. A condition that names any window
   of the provider (`Weekly<80`, `<80`, `Weekly<100`) says which of them
   gate, and the others do not.
+
+  The machine source reports `load`, `swap`, `disk`, `mem` and `pressure`.
+  `swap` is how full the swap files are: on macOS it can stay high long after
+  memory is free, so it is not a signal of pressure and should not hold
+  builders. `pressure` is the window to use: on macOS it reads 0 at normal,
+  50 at warn and 100 at critical, so `machine.pressure<50` keeps builders
+  back at warn and critical; on Linux it is the percent of the last 10
+  seconds that some task stalled on memory. A Linux kernel without the PSI
+  file or with PSI disabled does not gate routes on `machine.pressure`.
 - **The pace instead of a number.** In place of a percentage the right
   side may be the window's target with an optional margin:
   `Weekly<target`, `Weekly<target+10`, `Weekly<target-5`. The target is

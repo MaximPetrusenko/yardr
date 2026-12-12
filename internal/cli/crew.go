@@ -1545,7 +1545,7 @@ func (a *app) primeCrew(w io.Writer, ctx context.Context, st store.API, name, us
 
 - wait for a bead to move or land -> yardr bead watch <id> [--stage|--kind|--done]
 - a deadline on that wait -> yardr timer add --in N --unless bead=<id>[,stage=<stage>] - with the words on stdin
-- start builders only when the machine can carry them -> route conditions on machine.load/mem/swap (e.g. builders@machine.load<80)
+- start builders only when the machine can carry them -> route conditions on machine.load/mem/pressure (e.g. builders@machine.load<80)
 - an agent that went idle -> session_stalled (2m, never got going) and session_idle (30m, a still pane counts from 10m) reach your inbox
 - be told when a group has nothing to send -> a quota_wait subscription
 - a check by the clock -> yardr timer, never a shell loop or a cron

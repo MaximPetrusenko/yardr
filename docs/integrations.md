@@ -535,8 +535,8 @@ yardr limits
 
 A source with no kinds answers for itself instead, and `yardr limits`
 lists it beside the providers, each with its windows. One such source is
-built into every yard: `machine`, the load, swap, disk and memory of the
-machine the yard runs on, answered with no `source add`:
+built into every yard: `machine`, the load, swap, disk, memory and memory
+pressure of the machine the yard runs on, answered with no `source add`:
 
 ```sh
 yardr limits machine
@@ -664,7 +664,11 @@ own. `load` is the 1-minute load average over the core count, as a percent
 total swap, or 0 where the machine has none; `disk` is used over the
 volume that holds the yard's home; `mem` is used RAM over total, as a
 percent. Available memory is `MemAvailable` on Linux, free plus inactive
-pages on macOS. None carries a target and none resets: the thresholds live
+pages on macOS. `pressure` says whether the machine is short of memory now:
+the kernel's pressure level on macOS, the `some` `avg10` of
+`/proc/pressure/memory` on Linux, left out where the kernel has no PSI
+([groups.md](groups.md#a-route-with-further-groups-and-quota-conditions)).
+None carries a target and none resets: the thresholds live
 in the route conditions that name one, as `machine.load<80`
 ([groups.md](groups.md#a-route-with-further-groups-and-quota-conditions)).
 A condition that names `target` on such a window reads as a window that

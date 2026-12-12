@@ -944,7 +944,7 @@ func TestBuiltinMachineSourceShownCheckedListedAndRemoved(t *testing.T) {
 	}
 	for _, want := range []string{
 		"machine  no calls, built in\n",
-		"  Load, swap, disk and memory of this machine, as limits windows.\n",
+		"  Load, swap, disk, memory and memory pressure of this machine, as limits windows.\n",
 		"  credential: none: the yard answers it itself\n",
 		"  limits: the yard answers what the source itself carries, in process (yardr limits)\n",
 		"  built in: no file declares it; a declared source named machine wins over it (yardr source add)\n",
@@ -1080,7 +1080,7 @@ func TestDoctorLimitsPart(t *testing.T) {
 		part.Notes[2] != "crew member watcher names provider zai and no source answers for it (limits.kinds)" ||
 		part.Notes[3] != "kimi is in use (group builders) and no source says its limits (limits.kinds)" ||
 		part.Notes[4] != "codex is in use (the yard's default, crew member scribe) and no source says its limits (limits.kinds)" ||
-		!strings.HasPrefix(part.Notes[5], "tried: machine (built in) answered for itself: 4 windows; ") {
+		!strings.HasPrefix(part.Notes[5], "tried: machine (built in) answered for itself:") {
 		t.Fatalf("no source: %+v %v", part, err)
 	}
 	file, asked := limitsStandIn(t, kimiAnswer())
@@ -1102,7 +1102,7 @@ func TestDoctorLimitsPart(t *testing.T) {
 		!strings.HasPrefix(part.Notes[0], "tried: quokka answered for provider moonshot (group builders, group zap): 2 windows; an agent burning moonshot waits for the 5h window, which resets ") ||
 		part.Notes[1] != "group nightshift names provider zai and no source answers for it (limits.kinds)" ||
 		part.Notes[3] != "codex is in use (the yard's default, crew member scribe) and no source says its limits (limits.kinds)" ||
-		!strings.HasPrefix(part.Notes[4], "tried: machine (built in) answered for itself: 4 windows; ") {
+		!strings.HasPrefix(part.Notes[4], "tried: machine (built in) answered for itself:") {
 		t.Fatalf("part under --try = %+v %v", part, err)
 	}
 	if got := asks(t, asked); got != "moonshot" {
