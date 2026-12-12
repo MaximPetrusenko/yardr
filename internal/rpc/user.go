@@ -922,7 +922,7 @@ func (u *UserServer) call(w http.ResponseWriter, r *http.Request) {
 		via += " via edge"
 	}
 	dropDoorHeaders(r) // its call carries no fresh sign-in and is no delegated run
-	u.api.call(w, r.WithContext(userCallVia(u.withEdge(r), name, c.User, via, args)), name, args)
+	u.api.call(w, r.WithContext(userCallVia(r.Context(), name, c.User, via, args)), name, args)
 }
 
 // events is the stream for a device: as the socket's, but for what
@@ -952,7 +952,7 @@ func (u *UserServer) events(w http.ResponseWriter, r *http.Request) {
 	}()
 	credential, _ := bearer(r.Header.Values("Authorization"))
 	still := func() bool { return u.streamStill(r, c, credential) }
-	evCtx := u.withEdge(r)
+	evCtx := r.Context()
 	u.api.events(w, r, still, u.recheck, func(e store.Event) (store.Event, bool) {
 		return u.deviceEvent(evCtx, c, e)
 	})

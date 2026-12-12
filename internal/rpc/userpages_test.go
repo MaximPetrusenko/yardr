@@ -110,7 +110,7 @@ func (p *pipeResponseWriter) WriteHeader(code int)        { p.status = code }
 func (p *pipeResponseWriter) Write(b []byte) (int, error) { return p.w.Write(b) }
 func (p *pipeResponseWriter) Flush()                      {}
 
-func TestUserPagesBoundaryAndEdge(t *testing.T) {
+func TestUserPagesBoundaryOnEveryRoute(t *testing.T) {
 	t.Parallel()
 	st, _, h, tok := pageDeviceYard(t)
 	ctx := context.Background()
@@ -158,145 +158,128 @@ func TestUserPagesBoundaryAndEdge(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Pages call: originator sees both, bob sees only shared, op sees both; naming another viewer refused.
-	decodePages := func(token, remote string) []store.PageRow {
-		t.Helper()
-		rec := userReq(t, h, http.MethodPost, "/user/call/Pages", token, `{}`, remote)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("Pages HTTP %d: %s", rec.Code, rec.Body.String())
-		}
-		if strings.Contains(rec.Body.String(), `"page_from"`) {
-			t.Fatalf("Pages reply unexpectedly carries page_from: %s", rec.Body.String())
-		}
-		var rep struct {
-			Result []store.PageRow `json:"result"`
-			Error  *wireError      `json:"error"`
-		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &rep); err != nil || rep.Error != nil {
-			t.Fatalf("Pages reply = %s (%v)", rec.Body.String(), err)
-		}
-		return rep.Result
-	}
-	if rows := decodePages(tok["ada"], ""); len(rows) != 2 {
-		t.Errorf("ada Pages = %+v, want 2", rows)
-	}
-	if rows := decodePages(tok["op"], ""); len(rows) != 2 {
-		t.Errorf("op Pages = %+v, want 2", rows)
-	}
-	if rows := decodePages(tok["bob"], ""); len(rows) != 1 || rows[0].ID != shared.Bead.ID {
-		t.Errorf("bob Pages = %+v, want only shared %s", rows, shared.Bead.ID)
-	}
-	if rec := userReq(t, h, http.MethodPost, "/user/call/Pages", tok["bob"], `{"viewer":"ada"}`, ""); !strings.Contains(rec.Body.String(), "this device calls as bob") {
-		t.Errorf("Pages(other viewer) = %s, want refusal", rec.Body.String())
-	}
+	for _, remote := range []string{"", linkRemoteAddr} {
+		t.Run("route="+remote, func(t *testing.T) {
+			// Pages call: originator sees both, bob sees only shared, op sees both; naming another viewer refused.
+			decodePages := func(token, remote string) []store.PageRow {
+				t.Helper()
+				rec := userReq(t, h, http.MethodPost, "/user/call/Pages", token, `{}`, remote)
+				if rec.Code != http.StatusOK {
+					t.Fatalf("Pages HTTP %d: %s", rec.Code, rec.Body.String())
+				}
+				if strings.Contains(rec.Body.String(), `"page_from"`) {
+					t.Fatalf("Pages reply unexpectedly carries page_from: %s", rec.Body.String())
+				}
+				var rep struct {
+					Result []store.PageRow `json:"result"`
+					Error  *wireError      `json:"error"`
+				}
+				if err := json.Unmarshal(rec.Body.Bytes(), &rep); err != nil || rep.Error != nil {
+					t.Fatalf("Pages reply = %s (%v)", rec.Body.String(), err)
+				}
+				return rep.Result
+			}
+			if rows := decodePages(tok["ada"], remote); len(rows) != 2 || rows[0].ID == rows[1].ID ||
+				(rows[0].ID != priv.Bead.ID && rows[1].ID != priv.Bead.ID) ||
+				(rows[0].ID != shared.Bead.ID && rows[1].ID != shared.Bead.ID) {
+				t.Errorf("ada Pages = %+v, want 2", rows)
+			}
+			if rows := decodePages(tok["op"], remote); len(rows) != 2 || rows[0].ID == rows[1].ID ||
+				(rows[0].ID != priv.Bead.ID && rows[1].ID != priv.Bead.ID) ||
+				(rows[0].ID != shared.Bead.ID && rows[1].ID != shared.Bead.ID) {
+				t.Errorf("op Pages = %+v, want 2", rows)
+			}
+			if rows := decodePages(tok["bob"], remote); len(rows) != 1 || rows[0].ID != shared.Bead.ID {
+				t.Errorf("bob Pages = %+v, want only shared %s", rows, shared.Bead.ID)
+			}
+			if rec := userReq(t, h, http.MethodPost, "/user/call/Pages", tok["bob"], `{"viewer":"ada"}`, remote); !strings.Contains(rec.Body.String(), "this device calls as bob") {
+				t.Errorf("Pages(other viewer) = %s, want refusal", rec.Body.String())
+			}
 
-	// Bead call: bob gets missing for private page, gets shared page, and sees no pointer notes on work.
-	beadCall := func(token, id, remote string) (store.BeadView, *wireError) {
-		t.Helper()
-		rec := userReq(t, h, http.MethodPost, "/user/call/Bead", token, fmt.Sprintf(`{"bead":%q}`, id), remote)
-		var rep struct {
-			Result store.BeadView `json:"result"`
-			Error  *wireError     `json:"error"`
-		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &rep); err != nil {
-			t.Fatalf("Bead reply %s: %v", rec.Body.String(), err)
-		}
-		return rep.Result, rep.Error
-	}
-	if _, err := beadCall(tok["bob"], priv.Bead.ID, ""); err == nil || err.Code != "not-found" {
-		t.Errorf("bob Bead(priv) = %+v, want not-found", err)
-	}
-	if bv, err := beadCall(tok["ada"], priv.Bead.ID, ""); err != nil || bv.PageFrom != work.ID || len(bv.Notes) != 2 {
-		t.Errorf("ada Bead(priv) = %+v, %+v", bv, err)
-	}
-	if bv, err := beadCall(tok["bob"], shared.Bead.ID, ""); err != nil || bv.ID != shared.Bead.ID {
-		t.Errorf("bob Bead(shared) = %+v, %+v", bv, err)
-	}
-	if bv, err := beadCall(tok["bob"], work.ID, ""); err != nil || len(bv.Notes) != 0 {
-		t.Errorf("bob Bead(work) notes = %+v, %+v; want pointer notes dropped", bv.Notes, err)
-	}
-	if bv, err := beadCall(tok["ada"], work.ID, ""); err != nil || len(bv.Notes) != 2 {
-		t.Errorf("ada Bead(work) notes = %+v, %+v; want both pointer notes", bv.Notes, err)
-	}
+			// Bead call: bob gets missing for private page, gets shared page, and sees no pointer notes on work.
+			beadCall := func(token, id, remote string) (store.BeadView, *wireError) {
+				t.Helper()
+				rec := userReq(t, h, http.MethodPost, "/user/call/Bead", token, fmt.Sprintf(`{"bead":%q}`, id), remote)
+				var rep struct {
+					Result store.BeadView `json:"result"`
+					Error  *wireError     `json:"error"`
+				}
+				if err := json.Unmarshal(rec.Body.Bytes(), &rep); err != nil {
+					t.Fatalf("Bead reply %s: %v", rec.Body.String(), err)
+				}
+				return rep.Result, rep.Error
+			}
+			if _, err := beadCall(tok["bob"], priv.Bead.ID, remote); err == nil || err.Code != "not-found" {
+				t.Errorf("bob Bead(priv) = %+v, want not-found", err)
+			}
+			if bv, err := beadCall(tok["ada"], priv.Bead.ID, remote); err != nil || bv.PageFrom != work.ID || len(bv.Notes) != 2 {
+				t.Errorf("ada Bead(priv) = %+v, %+v", bv, err)
+			}
+			if bv, err := beadCall(tok["ada"], shared.Bead.ID, remote); err != nil || bv.ID != shared.Bead.ID {
+				t.Errorf("ada Bead(shared) = %+v, %+v", bv, err)
+			}
+			if bv, err := beadCall(tok["bob"], shared.Bead.ID, remote); err != nil || bv.ID != shared.Bead.ID {
+				t.Errorf("bob Bead(shared) = %+v, %+v", bv, err)
+			}
+			if bv, err := beadCall(tok["bob"], work.ID, remote); err != nil || len(bv.Notes) != 0 {
+				t.Errorf("bob Bead(work) notes = %+v, %+v; want pointer notes dropped", bv.Notes, err)
+			}
+			if bv, err := beadCall(tok["ada"], work.ID, remote); err != nil || len(bv.Notes) != 2 {
+				t.Errorf("ada Bead(work) notes = %+v, %+v; want both pointer notes", bv.Notes, err)
+			}
 
-	// Blob routes: hash and note-file routes gate by leg.
-	for _, tc := range []struct {
-		user, path string
-		want       int
-	}{
-		{"ada", "/user/blobs/" + privBlob.Hash, http.StatusOK},
-		{"op", "/user/blobs/" + privBlob.Hash, http.StatusOK},
-		{"bob", "/user/blobs/" + privBlob.Hash, http.StatusNotFound},
-		{"bob", "/user/blobs/" + sharedBlob.Hash, http.StatusOK},
-		{"ada", fmt.Sprintf("/user/blobs/note/%d/1", priv.Note.Seq), http.StatusOK},
-		{"bob", fmt.Sprintf("/user/blobs/note/%d/1", priv.Note.Seq), http.StatusNotFound},
-		{"bob", fmt.Sprintf("/user/blobs/note/%d/1", shared.Note.Seq), http.StatusOK},
-	} {
-		if rec := userReq(t, h, http.MethodGet, tc.path, tok[tc.user], "", ""); rec.Code != tc.want {
-			t.Errorf("%s GET %s = %d, want %d", tc.user, tc.path, rec.Code, tc.want)
-		}
-	}
+			if _, err := beadCall(tok["ada"], "missing-page", remote); err == nil || err.Code != "not-found" {
+				t.Errorf("ada Bead(unknown) = %+v, want not-found", err)
+			}
 
-	// Edge (fromEdge via linkRemoteAddr): Pages empty, Bead missing & pointers dropped, blobs 404.
-	if rows := decodePages(tok["ada"], linkRemoteAddr); len(rows) != 0 {
-		t.Errorf("edge ada Pages = %+v, want empty", rows)
-	}
-	if rows := decodePages(tok["op"], linkRemoteAddr); len(rows) != 0 {
-		t.Errorf("edge op Pages = %+v, want empty", rows)
-	}
-	for _, id := range []string{priv.Bead.ID, shared.Bead.ID} {
-		if _, err := beadCall(tok["ada"], id, linkRemoteAddr); err == nil || err.Code != "not-found" {
-			t.Errorf("edge ada Bead(%s) = %+v, want not-found", id, err)
-		}
-	}
-	if bv, err := beadCall(tok["ada"], work.ID, linkRemoteAddr); err != nil || len(bv.Notes) != 0 {
-		t.Errorf("edge ada Bead(work) notes = %+v, %+v; want pointer notes dropped", bv.Notes, err)
-	}
-	for _, path := range []string{
-		"/user/blobs/" + privBlob.Hash,
-		"/user/blobs/" + sharedBlob.Hash,
-		fmt.Sprintf("/user/blobs/note/%d/1", priv.Note.Seq),
-		fmt.Sprintf("/user/blobs/note/%d/1", shared.Note.Seq),
-	} {
-		if rec := userReq(t, h, http.MethodGet, path, tok["ada"], "", linkRemoteAddr); rec.Code != http.StatusNotFound {
-			t.Errorf("edge ada GET %s = %d, want 404", path, rec.Code)
-		}
-	}
+			// Blob routes: hash and note-file routes gate by leg.
+			for _, tc := range []struct {
+				user, path string
+				want       int
+			}{
+				{"ada", "/user/blobs/" + privBlob.Hash, http.StatusOK},
+				{"op", "/user/blobs/" + privBlob.Hash, http.StatusOK},
+				{"bob", "/user/blobs/" + privBlob.Hash, http.StatusNotFound},
+				{"bob", "/user/blobs/" + sharedBlob.Hash, http.StatusOK},
+				{"ada", "/user/blobs/" + sharedBlob.Hash, http.StatusOK},
+				{"ada", fmt.Sprintf("/user/blobs/note/%d/1", priv.Note.Seq), http.StatusOK},
+				{"bob", fmt.Sprintf("/user/blobs/note/%d/1", priv.Note.Seq), http.StatusNotFound},
+				{"bob", fmt.Sprintf("/user/blobs/note/%d/1", shared.Note.Seq), http.StatusOK},
+				{"ada", fmt.Sprintf("/user/blobs/note/%d/1", shared.Note.Seq), http.StatusOK},
+				{"op", fmt.Sprintf("/user/blobs/note/%d/1", priv.Note.Seq), http.StatusOK},
+			} {
+				if rec := userReq(t, h, http.MethodGet, tc.path, tok[tc.user], "", remote); rec.Code != tc.want {
+					t.Errorf("%s GET %s = %d, want %d", tc.user, tc.path, rec.Code, tc.want)
+				}
+			}
 
-	// Sentinel event for draining /user/events.
-	if err := st.SetSetting(ctx, store.StyleSetting, "guide", "op"); err != nil {
-		t.Fatal(err)
-	}
-	bobEvs := readUserEvents(t, h, tok["bob"], "")
-	for _, e := range bobEvs {
-		if e.Bead != nil && *e.Bead == priv.Bead.ID {
-			t.Errorf("bob /user/events leaked private page event: %+v", e)
-		}
-		if e.Bead != nil && *e.Bead == work.ID && e.Kind == "noted" {
-			t.Errorf("bob /user/events leaked pointer note event: %+v", e)
-		}
-	}
-	adaEvs := readUserEvents(t, h, tok["ada"], "")
-	sawPriv, sawPtr := false, false
-	for _, e := range adaEvs {
-		if e.Bead != nil && *e.Bead == priv.Bead.ID {
-			sawPriv = true
-		}
-		if e.Bead != nil && *e.Bead == work.ID && e.Kind == "noted" {
-			sawPtr = true
-		}
-	}
-	if !sawPriv || !sawPtr {
-		t.Errorf("ada /user/events sawPriv=%v sawPtr=%v, want both true", sawPriv, sawPtr)
-	}
-	edgeEvs := readUserEvents(t, h, tok["ada"], linkRemoteAddr)
-	for _, e := range edgeEvs {
-		if e.Bead != nil && (*e.Bead == priv.Bead.ID || *e.Bead == shared.Bead.ID) {
-			t.Errorf("edge /user/events leaked page event: %+v", e)
-		}
-		if e.Bead != nil && *e.Bead == work.ID && e.Kind == "noted" {
-			t.Errorf("edge /user/events leaked pointer event: %+v", e)
-		}
+			// Sentinel event for draining /user/events.
+			if err := st.SetSetting(ctx, store.StyleSetting, "guide", "op"); err != nil {
+				t.Fatal(err)
+			}
+			bobEvs := readUserEvents(t, h, tok["bob"], remote)
+			for _, e := range bobEvs {
+				if e.Bead != nil && *e.Bead == priv.Bead.ID {
+					t.Errorf("bob /user/events leaked private page event: %+v", e)
+				}
+				if e.Bead != nil && *e.Bead == work.ID && e.Kind == "noted" {
+					t.Errorf("bob /user/events leaked pointer note event: %+v", e)
+				}
+			}
+			adaEvs := readUserEvents(t, h, tok["ada"], remote)
+			sawPriv, sawPtr := false, false
+			for _, e := range adaEvs {
+				if e.Bead != nil && *e.Bead == priv.Bead.ID {
+					sawPriv = true
+				}
+				if e.Bead != nil && *e.Bead == work.ID && e.Kind == "noted" {
+					sawPtr = true
+				}
+			}
+			if !sawPriv || !sawPtr {
+				t.Errorf("ada /user/events sawPriv=%v sawPtr=%v, want both true", sawPriv, sawPtr)
+			}
+		})
 	}
 
 	// Erase priv: retained events reach no user on /user/events.
@@ -306,13 +289,15 @@ func TestUserPagesBoundaryAndEdge(t *testing.T) {
 	if err := st.SetSetting(ctx, store.StyleSetting, "show", "op"); err != nil {
 		t.Fatal(err)
 	}
-	for _, user := range []string{"ada", "op", "bob"} {
-		for _, e := range readUserEvents(t, h, tok[user], "") {
-			if e.Bead != nil && (*e.Bead == priv.Bead.ID || *e.Bead == priv.Bead.UUID) {
-				t.Errorf("%s /user/events leaked erased page event: %+v", user, e)
-			}
-			if e.Bead != nil && *e.Bead == work.ID && e.Kind == "noted" {
-				t.Errorf("%s /user/events leaked erased page pointer event: %+v", user, e)
+	for _, remote := range []string{"", linkRemoteAddr} {
+		for _, user := range []string{"ada", "op", "bob"} {
+			for _, e := range readUserEvents(t, h, tok[user], remote) {
+				if e.Bead != nil && (*e.Bead == priv.Bead.ID || *e.Bead == priv.Bead.UUID) {
+					t.Errorf("%s /user/events leaked erased page event: %+v", user, e)
+				}
+				if e.Bead != nil && *e.Bead == work.ID && e.Kind == "noted" {
+					t.Errorf("%s /user/events leaked erased page pointer event: %+v", user, e)
+				}
 			}
 		}
 	}
@@ -326,7 +311,7 @@ func TestUserPagesBoundaryAndEdge(t *testing.T) {
 
 // A device with no leg to a page cannot comment on it: the call answers as it
 // does for an id that is no bead, and nothing is written; the originator's
-// comment lands, and nothing crosses the edge.
+// comment lands on every route.
 func TestUserAddNoteGatedByPageLeg(t *testing.T) {
 	t.Parallel()
 	st, _, h, tok := pageDeviceYard(t)
@@ -349,16 +334,18 @@ func TestUserAddNoteGatedByPageLeg(t *testing.T) {
 	if got := call(tok["bob"], ""); !strings.Contains(got, "not-found") {
 		t.Errorf("bob AddNote(private page) = %s, want not-found", got)
 	}
-	if got := call(tok["ada"], linkRemoteAddr); !strings.Contains(got, "not-found") {
-		t.Errorf("ada AddNote(page, over the edge) = %s, want not-found", got)
+	if got := call(tok["bob"], linkRemoteAddr); !strings.Contains(got, "not-found") {
+		t.Errorf("bob AddNote(page, over the edge) = %s, want not-found", got)
 	}
 	if noteCount() != before {
 		t.Fatalf("notes after refused calls = %d, want %d", noteCount(), before)
 	}
-	if got := call(tok["ada"], ""); strings.Contains(got, "error") {
-		t.Errorf("ada AddNote(own page) = %s", got)
-	}
-	if noteCount() != before+1 {
-		t.Errorf("notes after ada's comment = %d, want %d", noteCount(), before+1)
+	for i, remote := range []string{"", linkRemoteAddr} {
+		if got := call(tok["ada"], remote); strings.Contains(got, "error") {
+			t.Errorf("ada AddNote(own page, route=%q) = %s", remote, got)
+		}
+		if noteCount() != before+i+1 {
+			t.Errorf("notes after ada's comment = %d, want %d", noteCount(), before+i+1)
+		}
 	}
 }

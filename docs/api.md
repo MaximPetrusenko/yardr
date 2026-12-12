@@ -7561,7 +7561,7 @@ POST /call/Pages
 | `[].author` | string, may be absent | who published the current version |
 | `[].shared` | bool, may be absent | `true` when the page carries `page:shared`; absent when private |
 
-Published pages are stored as beads of type `kept-page` in stage `page` (a `created` event logged before schema 38 keeps the old `page` type word as written). Over the network, `Pages` is served for the device's own user (naming another user is refused as for `UserAsks`). Over the edge link or through the hosted router, no published page crosses in this version: `Pages` answers `[]`, `Bead` answers a page as missing, the blob routes answer page-only blobs as missing, and `/user/events` drops page, pointer and erased-page events. Open one row through [`Bead`](#bead) and read its files through `/user/blobs/<hash>` or `/user/blobs/note/<seq>/<n>`.
+Published pages are stored as beads of type `kept-page` in stage `page` (a `created` event logged before schema 38 keeps the old `page` type word as written). Over the network, `Pages` is served for the device's own user (naming another user is refused as for `UserAsks`). Over the edge link or through the hosted router, a device is served as on the yard's own machine: `Pages`, `Bead`, the blob routes and `/user/events` answer by the same reading leg. Page scripts never run on a device. Open one row through [`Bead`](#bead) and read its files through `/user/blobs/<hash>` or `/user/blobs/note/<seq>/<n>`.
 
 <!-- /calls -->
 

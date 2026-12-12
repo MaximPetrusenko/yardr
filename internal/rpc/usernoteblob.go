@@ -19,11 +19,11 @@ import (
 // readable to it until its mail goes; no other user is served that upload.
 func (u *UserServer) userBlob(w http.ResponseWriter, r *http.Request) {
 	hash := r.PathValue("hash")
-	ctx, c := u.withEdge(r), callerOf(r)
+	ctx, c := r.Context(), callerOf(r)
 	_, noteErr := u.st.NoteBlob(ctx, hash)
 	_, hookErr := u.st.DeliveryBlob(ctx, hash)
 	_, mailErr := u.st.MailBlob(ctx, c.User, hash)
-	_, pageErr := u.pageBlob(r, c.User, hash)
+	_, pageErr := u.pageBlob(ctx, c.User, hash)
 	switch {
 	case noteErr == nil || hookErr == nil || mailErr == nil || pageErr == nil || u.unclaimedPut(ctx, c.User, hash):
 		u.api.blob(w, r)
@@ -57,26 +57,12 @@ func (u *UserServer) blobErr(w http.ResponseWriter, r *http.Request, err error) 
 // unclaimedPut reports whether hash is a blob user's device put within
 // BlobGrace that no mail or note names yet: one whose mail or note is on
 // its way, as pruneBlobs keeps it. BlobPutBy checks the hash before it is
-// used as a path; at the edge, the operator's leg distinguishes page files
-// from uploads with no page note.
+// used as a path. On every route the putter may read its own upload during
+// the grace period: it already holds the bytes it put.
 func (u *UserServer) unclaimedPut(ctx context.Context, user, hash string) bool {
 	by, err := u.st.BlobPutBy(ctx, hash)
 	if err != nil || by == "" || by != user {
 		return false
-	}
-	if fromEdgeCtx(ctx) {
-		settings, err := u.st.Settings(ctx)
-		if err != nil {
-			return false
-		}
-		operator := settings[store.OperatorSetting]
-		if operator == "" {
-			return false
-		}
-		_, err = u.st.KeptPageBlob(ctx, operator, hash)
-		if err == nil || !errors.Is(err, store.ErrNotFound) {
-			return false
-		}
 	}
 	st, err := os.Stat(u.st.BlobPath(hash))
 	if err != nil || st.ModTime().Before(u.now().Add(-store.BlobGrace)) {
@@ -105,7 +91,7 @@ func (u *UserServer) userNoteBlob(w http.ResponseWriter, r *http.Request) {
 	}
 	ref, err := u.st.NoteFileBlob(r.Context(), seq, n)
 	if errors.Is(err, store.ErrNotFound) {
-		ref, err = u.pageNoteBlob(r, callerOf(r).User, seq, n)
+		ref, err = u.pageNoteBlob(r.Context(), callerOf(r).User, seq, n)
 	}
 	if errors.Is(err, store.ErrNotFound) {
 		http.Error(w, err.Error(), http.StatusNotFound)
