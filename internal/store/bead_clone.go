@@ -13,7 +13,7 @@ func (b *Bead) clone() Bead {
 	c.CloseReason, c.CreatedBy, c.ClosedAt = copyOf(b.CloseReason), copyOf(b.CreatedBy), copyOf(b.ClosedAt)
 	c.Labels = slices.Clone(b.Labels)
 	c.Rounds = maps.Clone(b.Rounds)
-	c.Visited = slices.Clone(b.Visited)
+	c.Visited, c.WaitsOn = slices.Clone(b.Visited), slices.Clone(b.WaitsOn)
 	if b.Metadata != nil {
 		c.Metadata = cloneJSON(b.Metadata).(map[string]any)
 	}

@@ -70,6 +70,8 @@ type Bead struct {
 	// derived from the parent edges, never stored; "" for no train, and on a
 	// bead returned by anything other than a listing.
 	Train string `json:"train,omitempty"`
+	// WaitsOn is the handles of what holds an open listed bead now; never stored.
+	WaitsOn []string `json:"waits_on,omitempty"`
 	// Peer is the bead's counterpart in a linked yard, for a bead that came
 	// from one (peerbeads.go) or was sent to one (peersend.go): read from
 	// its record where a bead is read (GetBead and the listings), never
@@ -824,31 +826,33 @@ func (s *Store) ListBeads(ctx context.Context, f BeadFilter) ([]Bead, error) {
 			return nil, err
 		}
 	}
-	bs, err := s.beadsWhere(!f.All, f.Since, f.Limit, func(tx *bolt.Tx, b *Bead) bool {
-		if !((f.All || b.open()) &&
-			(train == "" || b.ID == train || b.Train == train) &&
-			(found == nil || found[b.UUID]) &&
-			(f.Stage == "" || b.Stage == f.Stage) &&
-			// Journals and memories are listed only when asked for by type
-			// or as knowledge.
-			((f.Type == "" && (f.Knowledge || !NotWork[b.Type])) || b.Type == f.Type) &&
-			(f.Depot == "" || (b.Depot != nil && *b.Depot == f.Depot)) &&
-			(f.Label == "" || slices.Contains(b.Labels, f.Label)) &&
-			(f.Group == "" || (b.Group != nil && *b.Group == f.Group))) {
-			return false
-		}
-		// What the viewer may not see is left out, as if it were not
-		// there; an ask that errs hides too, since a read fails closed.
-		return s.may(ctx, tx, f.Viewer, ActSee, Object{Kind: KindBead, Name: b.ID}) == nil
+	bs, waits := []Bead(nil), map[string][]string{}
+	err := s.withUntilRepos(ctx, func(look *untilLooks) (err error) {
+		bs, err = s.beadsWhere(!f.All, f.Since, f.Limit, func(tx *bolt.Tx, b *Bead) bool {
+			if !((f.All || b.open()) &&
+				(train == "" || b.ID == train || b.Train == train) &&
+				(found == nil || found[b.UUID]) &&
+				(f.Stage == "" || b.Stage == f.Stage) &&
+				// Journals and memories only when asked for by type or as knowledge.
+				((f.Type == "" && (f.Knowledge || !NotWork[b.Type])) || b.Type == f.Type) &&
+				(f.Depot == "" || (b.Depot != nil && *b.Depot == f.Depot)) &&
+				(f.Label == "" || slices.Contains(b.Labels, f.Label)) &&
+				(f.Group == "" || (b.Group != nil && *b.Group == f.Group))) ||
+				// What the viewer may not see is left out, as is a bead whose ask errs.
+				s.may(ctx, tx, f.Viewer, ActSee, Object{Kind: KindBead, Name: b.ID}) != nil {
+				return false
+			}
+			waits[b.UUID] = s.waitsOn(ctx, tx, b, f.Viewer, look)
+			return true
+		})
+		return err
 	})
-	if train != "" {
-		// The train heads its children, whatever its priority.
-		i := slices.IndexFunc(bs, func(b Bead) bool { return b.ID == train })
-		if i > 0 {
-			e := bs[i]
-			copy(bs[1:i+1], bs[:i])
-			bs[0] = e
-		}
+	for i := range bs {
+		bs[i].WaitsOn = waits[bs[i].UUID]
+	}
+	// The train heads its children, whatever its priority.
+	if i := slices.IndexFunc(bs, func(b Bead) bool { return b.ID == train }); train != "" && i > 0 {
+		bs = slices.Concat(bs[i:i+1], bs[:i], bs[i+1:])
 	}
 	return bs, err
 }
@@ -1000,19 +1004,15 @@ func ready(tx *bolt.Tx, b *Bead, look *untilLooks) bool {
 	return !NotWork[b.Type] && b.Type != TypeQuestion && b.open() && !b.Hold && len(openBlockers(tx, b, look)) == 0
 }
 
-// openBlockers lists the UUIDs of beads that hold b now: its blocks edges
-// whose blocker is unreleased and that hold in its stage. An edge holds
-// while its blocker is unreleased and (it names no stage or b is in that
-// stage), so a bead held only at approved routes in new and waits in
-// approved; a blocker an until edge names releases once it reaches that
-// stage along done (released).
+// openBlockers lists the UUIDs of beads that hold b now, oldest edge
+// first: its blocks edges whose blocker is unreleased and that hold in its
+// stage. An edge holds while its blocker is unreleased and (it names no
+// stage or b is in that stage), so a bead held only at approved routes in
+// new and waits in approved; a blocker an until edge names releases once
+// it reaches that stage along done (released).
 func openBlockers(tx *bolt.Tx, b *Bead, look *untilLooks) []string {
 	var out []string
-	for _, k := range keys(tx, bDepTo, b.UUID+"\x00") {
-		var d depRow
-		if ok, _ := get(tx, bDeps, k[len(b.UUID)+1:], &d); !ok || d.Kind != "blocks" {
-			continue
-		}
+	for _, d := range edges(tx, bDepTo, b.UUID, DepBlocks) {
 		if holds(tx, b, &d, look) {
 			out = append(out, d.From)
 		}
