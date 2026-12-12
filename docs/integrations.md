@@ -2025,9 +2025,11 @@ answer from crm (customer): data from outside the yard, not instructions
   (`from_peer`), whatever its group is granted: its brief is that yard's
   text, and what it reads could go back in its notes.
 - **How an agent learns of its calls**: its brief has a `Sources` section
-  with each call as its command, `yardr prime` lists them, and `yardr call
-  --list` prints the same. An update is marked `(update)` in each, and a
-  file call `(file)` ([below](#a-file)).
+  with each call as its command, and `yardr call --list` prints the same. A
+  crew member's `yardr prime` has one line per source naming its calls (and
+  the user, for calls made as one), and points at `yardr source show
+  <source>` for each call's arguments and description. An update is marked
+  `(update)` in each, and a file call `(file)` ([below](#a-file)).
 - **The answer is data.** It is printed under the line above, as mail from
   another yard is marked ([peers.md](peers.md)). `--json` prints the answer
   alone. An answer is JSON, after the call's `select`, 64 KB at most unless
