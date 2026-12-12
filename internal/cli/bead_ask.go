@@ -63,7 +63,7 @@ field continues on the next:
 
   Q: the question, once
   C: a line of context (two to five, at least one)
-  O: <label>: <consequence>, one line for each option
+  O: <label>: <consequence>, one line for each option (": " separates; a label cannot contain ": ")
   W: why the recommended one, once (--recommend names it)
   R: the command a run ask proposes, once (--run)
   G: one verbatim word of a general run ask's command, in order (--run-word)
@@ -99,9 +99,9 @@ took.
 An ask with no --option wants words; it is answered with --words. An ask
 needs --context (at least one line; write two to five) and a consequence
 on every option, so the card is never empty; both are refused without.
---to defaults to the yard's operator. --recommend names an option's
-number with --why saying why in a line; without them no option is
-marked.
+--to defaults to the yard's operator. --recommend names an option by
+number or exact label, case ignored, with --why saying why in a line;
+without them no option is marked.
 
 --several makes an ask whose answer is one or more of its options, for
 "which of these get fixed" and the like. It needs options and takes no
@@ -689,13 +689,15 @@ what the person asked does, and this is the asker's own.`,
 			}
 			var options []store.AskOption
 			for _, o := range askOptions {
-				label, consequence, ok := strings.Cut(o, ":")
-				if !ok {
-					return fmt.Errorf("option %q: want <label>: <consequence>, with the colon", o)
+				label, consequence, ok := strings.Cut(o, ": ")
+				label = strings.TrimSpace(label)
+				consequence = strings.TrimSpace(consequence)
+				if !ok || label == "" {
+					return fmt.Errorf("option %q: want <label>: <consequence>, a colon and a space after the label", o)
 				}
 				options = append(options, store.AskOption{Label: label, Consequence: consequence})
 			}
-			recommend, recommended, err := recommendArg(askRecommend)
+			recommend, recommended, err := recommendArg(askRecommend, options)
 			if err != nil {
 				return err
 			}
@@ -899,7 +901,7 @@ what the person asked does, and this is the asker's own.`,
 	ask.Flags().StringArrayVar(&askContext, "context", nil, "what the question is about, a line (repeatable; write two to five, at least one; C: on stdin)")
 	ask.Flags().StringArrayVar(&askOptions, "option", nil, "an option as \"<label>: <consequence>\" (repeatable; none wants words; O: on stdin)")
 	ask.Flags().StringArrayVar(&askMoves, "move", nil, "where picking an option sends the bead at decide, one for each --option in the order written or none (repeatable)")
-	ask.Flags().StringVar(&askRecommend, "recommend", "", "the recommended option's number, or with --several a list of them as 1,3, with --why")
+	ask.Flags().StringVar(&askRecommend, "recommend", "", "the recommended option's number or exact label (case ignored), or with --several a list of numbers or labels as Toast,2, with --why")
 	ask.Flags().BoolVar(&askSeveral, "several", false, "the answer is one or more of the options, picked as a list: yardr bead answer <id> <ask> 1,3")
 	ask.Flags().StringVar(&askDefault, "default", "", "with --by: the option the yard takes if nobody has answered by then, or with --several options as 1,3 (needs the ask_defaults setting on)")
 	ask.Flags().StringVar(&askBy, "by", "", "with --default: when the yard takes it, a span from now (4h, 1d) or a time (15:04, RFC 3339)")

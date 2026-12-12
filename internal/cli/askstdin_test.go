@@ -162,6 +162,17 @@ func testBeadAskStdin(t *testing.T) {
 	if got[1].Text == got[0].Text || !strings.Contains(got[1].Text, `"question":"Move the links now?"`) || strings.Contains(got[1].Text, `"options"`) {
 		t.Fatalf("the unlabeled ask = %s", got[1].Text)
 	}
+	out, err = ask("Q: When is dinner?\nC: The table is ready.\nO: 19:00: dinner at 19:30\n", id, "-")
+	if err != nil {
+		t.Fatalf("a colon in an option label: %v", err)
+	}
+	if !strings.Contains(out, "1. 19:00 - dinner at 19:30") {
+		t.Errorf("the colon option printed:\n%s", out)
+	}
+	if _, err := ask("Q: When is dinner?\nC: The table is ready.\nO: Dinner without a separator\n", id, "-"); err == nil ||
+		!strings.Contains(err.Error(), "option \"Dinner without a separator\": want <label>: <consequence>, a colon and a space after the label") {
+		t.Errorf("an option without \": \": %v", err)
+	}
 
 	oldFlow, err := store.ParseFlow("in -> done\ndone terminal\n")
 	if err != nil {

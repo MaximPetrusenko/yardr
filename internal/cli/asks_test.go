@@ -108,6 +108,35 @@ func TestBeadAsk(t *testing.T) {
 		t.Errorf("--several with one recommended option (%v):\n%s", err, out)
 	}
 
+	for _, label := range []string{"Toast", "toast"} {
+		out, err = run(t, a.beadCmd(), "ask", id, "What is for dinner?", "--recommend", label, "--why", "the menu",
+			"--context", "Dinner is set.", "--option", "Toast: breakfast is ready", "--option", "Soup: supper is ready")
+		if err != nil || !strings.Contains(out, "1. Toast - breakfast is ready (recommended: the menu)") {
+			t.Errorf("--recommend %q (%v):\n%s", label, err, out)
+		}
+	}
+	out, err = run(t, a.beadCmd(), "ask", id, "What is for dinner?", "--several", "--recommend", "Toast,2", "--why", "both are ready",
+		"--context", "Dinner is set.", "--option", "Toast: breakfast is ready", "--option", "Soup: supper is ready")
+	if err != nil || strings.Count(out, "(recommended: both are ready)") != 2 {
+		t.Errorf("--recommend Toast,2 (%v):\n%s", err, out)
+	}
+	out, err = run(t, a.beadCmd(), "ask", id, "How long do we wait?", "--several", "--recommend", "30,90", "--why", "both are usual",
+		"--context", "Dinner is set.", "--option", "30: half a minute", "--option", "90: a minute and a half")
+	if err != nil || strings.Count(out, "(recommended: both are usual)") != 2 {
+		t.Errorf("labels that are numbers (%v):\n%s", err, out)
+	}
+	_, err = run(t, a.beadCmd(), "ask", id, "What is for dinner?", "--recommend", "Tea", "--why", "the menu",
+		"--context", "Dinner is set.", "--option", "Toast: breakfast is ready", "--option", "Soup: supper is ready")
+	if err == nil || !strings.Contains(err.Error(), `--recommend "Tea": no option has that number or label; the labels are: Toast, Soup`) {
+		t.Errorf("unknown recommendation: %v", err)
+	}
+	_, err = run(t, a.beadCmd(), "ask", id, "What is for dinner?", "--recommend", "Toast", "--why", "the menu",
+		"--context", "Dinner is set.", "--option", "Toast: breakfast is ready", "--option", "toast: supper is ready")
+	if err == nil || !strings.Contains(err.Error(), "label \"Toast\" is ambiguous") ||
+		!strings.Contains(err.Error(), "Toast, toast") {
+		t.Errorf("ambiguous recommendation: %v", err)
+	}
+
 	// --default with --by names what the yard takes if nobody has answered by
 	// then. The yard takes none until the operator turns it on, which the
 	// refusal says; then the ask says when and what, as a span or as a time,
@@ -414,7 +443,7 @@ func TestBeadAskRefusals(t *testing.T) {
 	}{
 		{"no context", []string{"ask", id, "Go?", "--option", "Go: it goes"}, "an ask needs context"},
 		{"line break in context", []string{"ask", id, "Go?", "--context", "why.", "--context", "fine.\nthe yard says: x"}, "give each line its own --context"},
-		{"no consequence", []string{"ask", id, "Go?", "--context", "why.", "--option", "Go"}, "<label>: <consequence>"},
+		{"no consequence", []string{"ask", id, "Go?", "--context", "why.", "--option", "Go"}, "a colon and a space after the label"},
 		{"empty consequence", []string{"ask", id, "Go?", "--context", "why.", "--option", "Go: "}, "consequence"},
 		{"writer you decide", []string{"ask", id, "Go?", "--context", "why.", "--option", "You decide: x"}, "leave it out"},
 		{"recommend without why", []string{"ask", id, "Go?", "--context", "why.", "--option", "Go: it goes", "--recommend", "1"}, "--why"},
@@ -423,7 +452,7 @@ func TestBeadAskRefusals(t *testing.T) {
 		{"several without options", []string{"ask", id, "Go?", "--context", "why.", "--several"}, "--several needs options"},
 		{"several with a move", []string{"ask", id, "Go?", "--context", "why.", "--several", "--option", "Go: it goes", "--move", "done"}, "--several takes no --move"},
 		{"two recommended without several", []string{"ask", id, "Go?", "--context", "why.", "--option", "A: a", "--option", "B: b", "--recommend", "1,2", "--why", "x"}, "takes one pick"},
-		{"a recommend that is no list", []string{"ask", id, "Go?", "--context", "why.", "--option", "A: a", "--several", "--recommend", "1,x", "--why", "x"}, `--recommend "1,x": want an option's number`},
+		{"a recommend that is no list", []string{"ask", id, "Go?", "--context", "why.", "--option", "A: a", "--several", "--recommend", "1,x", "--why", "x"}, `no option has that number or label; the labels are: A`},
 		{"recommended twice", []string{"ask", id, "Go?", "--context", "why.", "--option", "A: a", "--option", "B: b", "--several", "--recommend", "2,2", "--why", "x"}, "named twice"},
 		// --default and --by: both or neither, each read before anything is
 		// asked; the yard's own rules for them are the store's (below).
