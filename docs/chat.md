@@ -139,7 +139,7 @@ mails from it you have not seen:
 | `idle` | its session waits for a prompt; the daemon nudges it about new mail |
 | `blocked` | its session waits at a prompt only a person in its pane can answer (a permission, a question) |
 | `failed to start` | its last start failed; `yardr crew show <name>` says why |
-| `not logged in` | its session runs and its pane shows its harness's login screen; the notice above the input names the command that logs in |
+| `not logged in` | its session runs and its pane shows its harness's login screen, or the harness answered a nudge that it is not logged in; the notice above the input names the command that logs in |
 | `running` | a session runs and the daemon has not said more yet, or its runner cannot tell |
 
 Above the crew stands one row that is no crew member, `yard`
@@ -188,7 +188,7 @@ alike share one line, under the last of them:
 | `sent; <name> is idle` | it is in the inbox, and the daemon nudges the idle session |
 | `sent; <name> is working and reads mail when idle` | mail does not interrupt a turn |
 | `<name> waits at a prompt in its pane and cannot read mail (ctrl+g goes there)` | someone has to answer the prompt in its pane first: it is `blocked`, or its first prompt is not delivered yet ([below](#a-crew-member-that-waits-in-its-pane)) |
-| `<name> is not logged in and cannot read mail (run <harness> in another terminal and log in there)` | its pane shows its harness's login screen; `<harness>` is the kind's command |
+| `<name> is not logged in and cannot read mail (run <harness> in another terminal and log in there)` | its pane shows its harness's login screen, or the harness answered a nudge that it is not logged in; `<harness>` is the kind's command |
 | `<name> is not logged in and cannot read mail: the yard leads its login, and waits for the operator at its asks (yardr bead list --asked-by yard)` | as above, on a yard that leads the login itself ([crew.md](crew.md#the-yard-leads-a-harnesss-login)) |
 | `<name> is not running: yardr crew start <name>` | the mail waits in its inbox for its next session |
 | `<name> failed to start: yardr crew show <name>` | as above, and that command says why |
@@ -1172,8 +1172,9 @@ stream can use them:
   pass: after every change to the store, and every 30 seconds otherwise, so
   a session that starts or ends a turn with nothing else happening in the
   yard shows up to that much later.
-- `crew_login`, with `crew`, `login_screen` and `login_led`: a session sat
-  down at its harness's login screen or left it, or the yard began or
+- `crew_login`, with `crew`, `login_screen` and `login_led`: a session's
+  harness was found not logged in (its login screen, or a nudge answered
+  that it is not logged in) or logged in again, or the yard began or
   stopped leading that login. The two are also on the crew member
   (`yardr crew show <name> --json`), and the view reads the crew again on
   the event, as on every `crew_` one: a login made in the pane ends `not

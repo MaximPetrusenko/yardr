@@ -641,7 +641,7 @@ func TestLedLoginWhoseSeatLeftTheScreenIsTakenBack(t *testing.T) {
 					continue
 				}
 				if a.State != store.AskTakenBack || a.Current == nil ||
-					!strings.Contains(a.Current.Answer.Words, "yardmaster no longer sits at its harness's login screen") {
+					!strings.Contains(a.Current.Answer.Words, "yardmaster is no longer waiting on its harness's login") {
 					t.Errorf("the card is %v, taken back for %+v, want it taken back with why", a.State, a.Current)
 				}
 			}

@@ -231,13 +231,13 @@ const (
 
 func (s CrewSession) Live() bool { return s.State == "running" }
 
-// Handle keys of a session at its harness's login screen. The daemon writes
+// Handle keys of a session whose harness is not logged in. The daemon writes
 // them (internal/dispatch says when), and the store reads them back out of
 // the handle as LoginScreen and LoginLed, so it names them as it names
 // PendingPrompt.
 const (
-	// HarnessLoginKey is the line of the harness's login screen the agent
-	// sits at, while it sits there.
+	// HarnessLoginKey is the line that says the harness is not logged in:
+	// its login screen's, or the error a nudge met, while it stands.
 	HarnessLoginKey = "harness_login"
 	// HarnessLoginAskKey is the ask of a login the yard leads for the
 	// session: its journal, the ask it waits on and what step that is.

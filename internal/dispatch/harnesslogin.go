@@ -432,7 +432,7 @@ func (d *Dispatcher) offerLogin(ctx context.Context, seat loginSeat, operator st
 	if len(choices) == 0 {
 		if d.status[key] != "no recipe" {
 			d.status[key] = "no recipe"
-			d.Log.Warn("a crew member sits at its login screen, and no harness installed here has a login the yard can lead",
+			d.Log.Warn("a crew member is not logged in, and no harness installed here has a login the yard can lead",
 				"crew", seat.member, "kind", seat.kind)
 		}
 		return
@@ -445,7 +445,7 @@ func (d *Dispatcher) offerLogin(ctx context.Context, seat loginSeat, operator st
 		shown = seat.kind
 	}
 	lines := []string{
-		fmt.Sprintf("%s shows %s's login screen, so it reads no mail until the harness is logged in.", who, shown),
+		fmt.Sprintf("%s is not logged in to %s, so it reads no mail until the harness is logged in.", who, shown),
 		"The yard runs the harness's own login for you and asks you here for each step: a page to sign in on, then what the page gives you.",
 	}
 	if slices.ContainsFunc(choices, func(c loginChoice) bool { return c.apiKey }) {
@@ -485,7 +485,7 @@ func (d *Dispatcher) offerLogin(ctx context.Context, seat loginSeat, operator st
 	d.markLeadAsk(ctx, seat, l)
 	_ = d.Store.LogDispatch(ctx, seat.journal, "login_led", actor, map[string]any{
 		"crew": seat.member, "kind": seat.kind, "step": "asked", "ask": seq,
-		"reason": fmt.Sprintf("%s sits at its harness's login screen: the yard asked %s how to log it in (ask %d)", who, operator, seq)})
+		"reason": fmt.Sprintf("%s is not logged in to its harness: the yard asked %s how to log it in (ask %d)", who, operator, seq)})
 	d.Log.Info("asked how to log a harness in", "crew", seat.member, "kind", seat.kind, "ask", seq)
 }
 
@@ -502,7 +502,7 @@ func (d *Dispatcher) carryLead(ctx context.Context, l *harnessLead, rs []store.C
 	// so an answer given meanwhile starts no leader for a login nothing
 	// waits on.
 	if !l.stillAtLogin(rs) {
-		d.endLead(ctx, l, l.seat.who()+" no longer sits at its harness's login screen")
+		d.endLead(ctx, l, l.seat.who()+" is no longer waiting on its harness's login")
 		return
 	}
 	if l.ask != 0 {
@@ -1016,6 +1016,6 @@ func (d *Dispatcher) endLead(ctx context.Context, l *harnessLead, why string) {
 	d.codeLost(l)
 	_ = d.Store.LogDispatch(ctx, l.seat.journal, "login_led", actor, map[string]any{
 		"crew": l.seat.member, "kind": l.kind, "step": "failed",
-		"reason": fmt.Sprintf("the login of %s ended without one: %s. The yard asks again when a %s session at its login screen is next sent mail", l.kind, why, l.kind)})
+		"reason": fmt.Sprintf("the login of %s ended without one: %s. The yard asks again when a %s session that is not logged in is next sent mail", l.kind, why, l.kind)})
 	d.Log.Warn("a led login ended without one", "kind", l.kind, "why", why)
 }

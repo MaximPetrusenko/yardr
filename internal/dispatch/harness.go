@@ -77,13 +77,13 @@ const (
 // again, and it is taken off when the agent is seen doing something.
 const HarnessErrorKey = "harness_error"
 
-// HarnessLoginKey is a handle key: the line of the harness's login screen
-// the agent sits at, while it sits there. It is kept on the handle so the
-// crew's status and yardr doctor say the agent is not logged in (Crew
-// says it as login_screen, and the store raises crew_login when it is put
-// on or taken off); the event that told of it is told once per spell from
-// memory (see loginAt). It is taken off when the agent is seen past it:
-// working, typed to, or with its first prompt arrived.
+// HarnessLoginKey is a handle key: the line that says the agent's harness is
+// not logged in, of its login screen or of the error a nudge met. It is kept
+// on the handle so the crew's status and yardr doctor say the agent is not
+// logged in (Crew says it as login_screen, and the store raises crew_login
+// when it is put on or taken off); the event that told of it is told once
+// per spell from memory (see loginAt). It is taken off when the agent is
+// seen past it: working, typed to, or with its first prompt arrived.
 const HarnessLoginKey = store.HarnessLoginKey
 
 // Handle keys of what yardr does for an agent whose harness stopped. They
@@ -640,6 +640,9 @@ func (d *Dispatcher) crewHarnessError(ctx context.Context, runner Runner, s *mem
 	kind := harnessKind(s.member.Config)
 	provider, _ := s.member.Config["provider"].(string)
 	reason, line, _ := HarnessError(kind, tail)
+	if reason == ReasonNotLoggedIn { // an expired login, with no screen
+		d.markCrewLogin(ctx, s, line)
+	}
 	if told, _ := s.st.Handle[HarnessErrorKey].(string); reason == told {
 		return
 	}
@@ -726,20 +729,15 @@ func (d *Dispatcher) crewHarnessOver(ctx context.Context, s *memberSession, hand
 	}
 }
 
-// markCrewLogin keeps line as the login screen the session sits at on its
-// handle, or takes the mark off for "". It writes only what changed.
+// markCrewLogin keeps line, of the login screen or the not-logged-in error,
+// on the session's handle, or takes the mark off for "". It writes only what changed.
 func (d *Dispatcher) markCrewLogin(ctx context.Context, s *memberSession, line string) {
 	if cur, _ := s.st.Handle[HarnessLoginKey].(string); cur == line {
 		return
 	}
-	h := maps.Clone(s.st.Handle)
-	if h == nil {
-		h = map[string]any{}
-	}
+	h := withHandle(s.st.Handle, HarnessLoginKey, line)
 	if line == "" {
 		delete(h, HarnessLoginKey)
-	} else {
-		h[HarnessLoginKey] = line
 	}
 	d.setCrewHandle(ctx, s, h)
 }

@@ -605,7 +605,11 @@ at all.
   ends its pane: a nudge would start the round that failed again. The mail
   stays unread, and the nudge is typed on the first pass that finds the
   pane without the error. See "A crew member's harness" in
-  [groups.md](groups.md).
+  [groups.md](groups.md). An error that says the harness is not logged in
+  (a login that expired under a running session, with no login screen
+  drawn) is also taken as the login screen is: the crew member's status
+  is `not logged in`, `login_screen` is set, and the yard leads the
+  login, once, however many mails wait.
 - A crew member may name a fallback model of its own kind beside its
   model (`yardr crew set <name> fallback_model=<model>`; a model of
   another kind is refused when it is set). When it stops on that
@@ -702,7 +706,8 @@ pressed.
 
 ## The yard leads a harness's login
 
-A crew member at its harness's login screen reads no mail, and on a
+A crew member whose harness is not logged in (at its login screen, or
+answering a nudge that it is not logged in) reads no mail, and on a
 yard with no terminal (a hosted one) nobody can log the harness in by
 hand. So when the yard has an operator (`yardr settings set operator
 <name>`), the daemon leads the login itself, through asks of the
@@ -787,10 +792,10 @@ One login is led per harness at a time: the machine's login of a harness
 is that of every crew member running it. Mail while a login is open asks
 nothing more. A login that ends without one (the leader's input waits
 ten minutes, the whole login fifteen; a declined ask; the session it was
-asked for leaving the login screen by other means, as when the operator
+asked for being logged in by other means, as when the operator
 logs the harness in by hand and starts the session again) takes its open
 ask back with why, and the next one is asked only when a session of that
-harness at its login screen is next sent mail. The first ask has no
+harness that is not logged in is next sent mail. The first ask has no
 limit: a daemon that starts again finds it on the session's handle
 (`harness_login_ask`) and waits on it. While it is open, the crew
 member's line says the yard leads its login and waits for the operator at

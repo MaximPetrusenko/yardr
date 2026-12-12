@@ -499,7 +499,7 @@ The daemon saw a crew member's session do something else than before. Any other 
 
 ### A crew member's login: `crew_login`
 
-A crew member's session sat down at its harness's login screen or left it, or the yard began or stopped leading that login: `data.login_screen` and `data.login_led` are the two facts as they stand now, as `Crew` says them. It is raised once for the change, not for every write the yard makes of the session's record. A session that starts or stops has the event of that, `crew_started` or `crew_stopped`, and this one is not raised besides. Like the others whose kind begins `crew_` it carries less than what changed: read `Crew` again on it. An event with `data.user` is of that user's conversation session, which `Crew` does not list: a client that shows the crew member's own session passes it over.
+A crew member's session's harness was found not logged in (its login screen, or a nudge answered that it is not logged in) or logged in again, or the yard began or stopped leading that login: `data.login_screen` and `data.login_led` are the two facts as they stand now, as `Crew` says them. It is raised once for the change, not for every write the yard makes of the session's record. A session that starts or stops has the event of that, `crew_started` or `crew_stopped`, and this one is not raised besides. Like the others whose kind begins `crew_` it carries less than what changed: read `Crew` again on it. An event with `data.user` is of that user's conversation session, which `Crew` does not list: a client that shows the crew member's own session passes it over.
 
 ```json
 {
@@ -518,7 +518,7 @@ A crew member's session sat down at its harness's login screen or left it, or th
 | `seq` | number | the event's seq |
 | `kind` | string | `crew_login` |
 | `data.crew` | string | the crew member |
-| `data.login_screen` | bool | whether the session now sits at its harness's login screen, as `login_screen` of `Crew` |
+| `data.login_screen` | bool | whether the session's harness is now not logged in, as `login_screen` of `Crew` |
 | `data.login_led` | bool | whether the yard now leads a login for it, as `login_led` of `Crew` |
 
 ### A notification: any event with `notified`
@@ -1737,10 +1737,10 @@ POST /call/Crew
 | `[].started_at` | time, may be absent | when the running session started |
 | `[].model` | string, may be absent | the model its config names; absent when it names none, and the harness's own is then used |
 | `[].kind` | string, may be absent | the harness kind its config names (`claude`, `codex`, ...); absent when it names none, and the yard's `default_kind` is then used |
-| `[].login_screen` | bool, may be absent | `true` while the running session sits at its harness's login screen, where it reads no mail until the harness is logged in; `status` may read `idle` or `blocked` there, and a client says "not logged in" instead, as `yardr chat` does. Absent while it does not, and while no session runs |
-| `[].login_led` | bool, may be absent | `true` while the yard leads a login for the session: it asked the operator how to log in, and the operator answers at their asks ([`UserAsks`](#userasks)) until the login is made and the session starts again. Absent otherwise. Only the session the yard asked for says it: another session of the same harness at its screen is logged in by the same login, and says only `login_screen` |
+| `[].login_screen` | bool, may be absent | `true` while the running session's harness is not logged in, whether its pane shows the harness's login screen or the harness answered a nudge that it is not logged in; it reads no mail until the harness is logged in; `status` may read `idle` or `blocked` there, and a client says "not logged in" instead, as `yardr chat` does. Absent while it does not, and while no session runs |
+| `[].login_led` | bool, may be absent | `true` while the yard leads a login for the session: it asked the operator how to log in, and the operator answers at their asks ([`UserAsks`](#userasks)) until the login is made and the session starts again. Absent otherwise. Only the session the yard asked for says it: another session of the same harness that is not logged in is logged in by the same login, and says only `login_screen` |
 
-Mail to a crew member that is not running is kept, and read when it next starts. A session at its harness's login screen reads none either: `login_screen` says it, and `login_led` that the yard leads the login. Both change with no change to the crew member's definition: read `Crew` again on a `crew_login` event, as on any other whose kind begins `crew_`.
+Mail to a crew member that is not running is kept, and read when it next starts. A session whose harness is not logged in reads none either: `login_screen` says it, and `login_led` that the yard leads the login. Both change with no change to the crew member's definition: read `Crew` again on a `crew_login` event, as on any other whose kind begins `crew_`.
 
 The reply carries each crew member whole, as `curl` shows it, but only the table above is promised. `model` and `kind` are what a client reads of the config. The rest is yardr's own, and a client ignores what it does not know. Over the network a device is sent the records without the operator's configuration: `dir`, the directory the crew member runs in; every key of `config` but `kind`, `model`, `provider`, `trust`, `greet`, `for`, `open_threads`, `set_state` and `mail_peers`, which leaves out the files and commands it names; and the handles of its sessions (`handle`, `starting` and `left`, in the member and in each of its `conversations`), which name that directory too. A device of an operator is sent all of it ([over the network](#over-the-network)).
 
@@ -1797,8 +1797,8 @@ POST /call/GetCrew
 | `started_at` | time, may be absent | when the running session started |
 | `model` | string, may be absent | the model its config names; absent when it names none, and the harness's own is then used |
 | `kind` | string, may be absent | the harness kind its config names (`claude`, `codex`, ...); absent when it names none, and the yard's `default_kind` is then used |
-| `login_screen` | bool, may be absent | `true` while the running session sits at its harness's login screen, where it reads no mail until the harness is logged in; `status` may read `idle` or `blocked` there, and a client says "not logged in" instead, as `yardr chat` does. Absent while it does not, and while no session runs |
-| `login_led` | bool, may be absent | `true` while the yard leads a login for the session: it asked the operator how to log in, and the operator answers at their asks ([`UserAsks`](#userasks)) until the login is made and the session starts again. Absent otherwise. Only the session the yard asked for says it: another session of the same harness at its screen is logged in by the same login, and says only `login_screen` |
+| `login_screen` | bool, may be absent | `true` while the running session's harness is not logged in, whether its pane shows the harness's login screen or the harness answered a nudge that it is not logged in; it reads no mail until the harness is logged in; `status` may read `idle` or `blocked` there, and a client says "not logged in" instead, as `yardr chat` does. Absent while it does not, and while no session runs |
+| `login_led` | bool, may be absent | `true` while the yard leads a login for the session: it asked the operator how to log in, and the operator answers at their asks ([`UserAsks`](#userasks)) until the login is made and the session starts again. Absent otherwise. Only the session the yard asked for says it: another session of the same harness that is not logged in is logged in by the same login, and says only `login_screen` |
 
 The record is the one [`Crew`](#crew) lists, and it is sent as `Crew` sends it: over the network without `dir`, the files and commands of `config` and the handles of its sessions, unless the device is an operator's.
 
