@@ -7926,7 +7926,7 @@ func TestYardTestBudgets(t *testing.T) {
 		}
 	})
 
-	// A pull request meets all three Mac jobs before review. Main has met the
+	// A pull request meets both Mac jobs before review. Main has met the
 	// yard's Mac at landing and keeps the Linux backstop; no Mac job there can
 	// turn it red for want of a hosted runner. The trigger carries the rule,
 	// so a job needs no event condition of its own.
@@ -7942,7 +7942,7 @@ func TestYardTestBudgets(t *testing.T) {
 				continue
 			}
 			if job.If != "" {
-				t.Errorf("ci-macos.yml job %s has condition %q, want none: the workflow trigger applies to all three jobs", name, job.If)
+				t.Errorf("ci-macos.yml job %s has condition %q, want none: the workflow trigger applies to both jobs", name, job.If)
 			}
 			if job.runsGate() {
 				gated++
@@ -7976,7 +7976,7 @@ func TestYardTestBudgets(t *testing.T) {
 			}
 		}
 		slices.Sort(legs)
-		if want := []string{"test-macos", "test-macos-plain", "test-macos-rpc"}; !slices.Equal(legs, want) {
+		if want := []string{"test-macos", "test-macos-plain"}; !slices.Equal(legs, want) {
 			t.Errorf("ci-macos.yml has the macOS jobs %q, want %q: a status check is named by its job", legs, want)
 		}
 	})
