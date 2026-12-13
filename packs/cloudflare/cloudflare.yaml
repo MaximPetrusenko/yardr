@@ -1,8 +1,10 @@
 # Cloudflare as a declared source: what wrangler reads of the user's
 # own account, through the Cloudflare API v4: the token verified, the
 # token's own scopes, the accounts, the zones, the Workers scripts of
-# an account, and a zone's Email Routing rules with an account's
-# destination addresses; and what wrangler writes there: a Worker
+# an account, a zone's Email Routing rules with an account's
+# destination addresses, a zone's DNS records, an account's tunnels
+# and one tunnel's configuration (its published application routes),
+# and a zone's cache rules; and what wrangler writes there: a Worker
 # script uploaded from a file, a Worker secret whose value the yard
 # reads from a secret file at call time, and an Email Routing rule
 # made or edited to send one address to a Worker. Each write is its
@@ -19,6 +21,18 @@
 # GET /accounts/{account_id}/email/routing/addresses the account's
 # destination addresses, in the same envelope. An account's and a
 # zone's id are 32 hex characters, as the API returns them.
+#
+# Checked against developers.cloudflare.com/api on 13 December 2026:
+# GET /zones/{zone_id}/dns_records (with per_page=1000) answers a
+# zone's DNS records in {success, result, result_info};
+# GET /accounts/{account_id}/cfd_tunnel (with is_deleted=false and
+# per_page=100) answers the account's active Cloudflare Tunnels in the
+# same envelope; GET /accounts/{account_id}/cfd_tunnel/{tunnel_id}/configurations
+# (tunnel_id is a 36-character UUID) answers {success, result} with
+# result.config.ingress listing its published application routes; and
+# GET /zones/{zone_id}/rulesets/phases/http_request_cache_settings/entrypoint
+# answers {success, result} with result.rules listing the zone's cache
+# rules (a zone with no cache rule may answer not found).
 #
 # GET /accounts is the one call whose reference page names no
 # API-token security and no permission group: that page is
@@ -42,7 +56,7 @@
 # with / is a file beside this one, which `yardr source add` copies
 # into the yard.
 name: cloudflare
-about: Cloudflare accounts, zones, Workers scripts and Email Routing rules and addresses, read as wrangler reads them; and Workers uploaded, their secrets put, and Email Routing rules made or edited, as wrangler writes them.
+about: Cloudflare accounts, zones, Workers scripts, Email Routing rules and addresses, DNS records, tunnels and their routes, and cache rules; and Workers uploaded, their secrets put, and Email Routing rules made or edited.
 
 # The name of the variable, never the value. A command gets it in its
 # environment under this name, and gets no other variable of the yard.
@@ -109,6 +123,45 @@ calls:
       method: GET
       path: /accounts/{account}/email/routing/addresses
     answer: { select: [success, result, result_info], max: 262144 }
+  dns_records:
+    kind: read
+    about: List a zone's DNS records
+    params:
+      zone: { type: string, pattern: "^[0-9a-f]{32}$", max: 32, log: true }
+    request:
+      method: GET
+      path: /zones/{zone}/dns_records
+      query: { per_page: "1000" }
+    answer: { select: [success, result, result_info], max: 1048576 } # a zone's records with comments can pass 256 KiB
+  tunnels:
+    kind: read
+    about: List an account's Cloudflare Tunnels
+    params:
+      account: { type: string, pattern: "^[0-9a-f]{32}$", max: 32, log: true }
+    request:
+      method: GET
+      path: /accounts/{account}/cfd_tunnel
+      query: { is_deleted: "false", per_page: "100" }
+    answer: { select: [success, result, result_info], max: 262144 }
+  tunnel_config:
+    kind: read
+    about: Read one tunnel's configuration and published application routes
+    params:
+      account: { type: string, pattern: "^[0-9a-f]{32}$", max: 32, log: true }
+      tunnel: { type: string, pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", max: 36, log: true }
+    request:
+      method: GET
+      path: /accounts/{account}/cfd_tunnel/{tunnel}/configurations
+    answer: { select: [success, result], max: 262144 }
+  cache_rules:
+    kind: read
+    about: Read a zone's cache rules
+    params:
+      zone: { type: string, pattern: "^[0-9a-f]{32}$", max: 32, log: true }
+    request:
+      method: GET
+      path: /zones/{zone}/rulesets/phases/http_request_cache_settings/entrypoint
+    answer: { select: [success, result], max: 262144 }
   worker_upload:
     kind: update
     about: Upload a Worker script from a file, as one module

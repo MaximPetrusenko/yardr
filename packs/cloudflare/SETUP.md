@@ -1,12 +1,13 @@
 # Setting up Cloudflare
 
 The connector wires Cloudflare into the yard as the declared source
-`cloudflare`: the user's own account read as wrangler reads it —
+`cloudflare`: the user's own account read through the Cloudflare API v4 —
 accounts, zones, Workers scripts, Email Routing rules and destination
-addresses — and written to as wrangler writes it: a Worker uploaded
-from a file, a Worker secret put from a secret file, and an Email
-Routing rule made or edited to send one address to a Worker, each
-write proposed and approved on its own card (step 5).
+addresses, DNS records, tunnels and their routes, and cache rules — and
+written to as wrangler writes it: a Worker uploaded from a file, a Worker
+secret put from a secret file, and an Email Routing rule made or edited
+to send one address to a Worker, each write proposed and approved on its
+own card (step 5).
 
 1. **The API token, in Cloudflare.** My Profile → API Tokens →
    Create Token → Create Custom Token (or the "Edit Cloudflare
@@ -20,14 +21,22 @@ write proposed and approved on its own card (step 5).
    - **Email Routing Rules Edit** (Zone)
    - **Zone Read** (Zone)
 
-   Account Resources: the one account. Zone Resources: the one zone.
+   Optional, by what you want to read:
+   - **DNS Read** (Zone)
+   - **Cloudflare Tunnel Read** (Account)
+   - **Cache Rules Read** (Zone; Cloudflare's permission-groups API
+     names this `Cache Settings Read`)
+
+   Account Resources: the one account. Zone Resources: the zones the
+   token is meant for (not All zones). Each optional zone permission
+   goes only on the zones it is meant for.
    API Tokens Read is a User permission; it is not an account-wide or
    zone-wide grant.
-   The yard reads Workers scripts and destination addresses under the
-   account, Email Routing rules under the zone, and zones under the
-   Zone Read permission. What the token may do is read back after
-   setup, from the token itself (step 4): a scope it lacks shows
-   there, beside this list. Copy the
+   The yard reads Workers scripts, destination addresses and tunnels
+   under the account, Email Routing rules, DNS records and cache rules
+   under the zone, and zones under the Zone Read permission. What the
+   token may do is read back after setup, from the token itself
+   (step 4): a scope it lacks shows there, beside this list. Copy the
    token once: Cloudflare shows it once.
 2. **The setup card.** One run card carries the connector's whole setup:
    the connector, the token's place and a preset's grants. Have a crew
@@ -36,7 +45,7 @@ write proposed and approved on its own card (step 5).
    ```sh
    yardr bead ask <bead> - <<'ASK'
    Q: Set up Cloudflare for the yardmaster?
-   C: The yardmaster reads the account, its zones, Workers scripts and Email Routing as wrangler reads them.
+   C: The yardmaster reads the account, its zones, Workers scripts, Email Routing, DNS records, tunnels and cache rules.
    R: connector setup cloudflare --crew yardmaster --preset read --account new
    ASK
    ```
@@ -52,7 +61,7 @@ write proposed and approved on its own card (step 5).
    ```sh
    yardr connector apply cloudflare
    # applied connector cloudflare to the yard: 1 created, 0 changed, 0 unchanged
-   # source cloudflare is declared: 11 calls under https://api.cloudflare.com/client/v4 (yardr source show cloudflare)
+   # source cloudflare is declared: 15 calls under https://api.cloudflare.com/client/v4 (yardr source show cloudflare)
    yardr source key cloudflare           # CLOUDFLARE_API_TOKEN, typed unseen
    ```
 3. **The grants.** A connector of kind source asks none at import, so
@@ -61,7 +70,8 @@ write proposed and approved on its own card (step 5).
    prints it numbered:
    1. `read`: every read call — the token verified and read with
       its scopes, accounts and zones listed, Workers scripts,
-      Email Routing rules and addresses listed — and it covers
+      Email Routing rules and addresses, DNS records, tunnels and
+      their routes, and cache rules read — and it covers
       any read call the source is later given; writes nothing.
    2. `deploy`: every read, and the four update calls — a Worker
       uploaded, a Worker secret put, and an Email Routing rule
@@ -87,17 +97,26 @@ write proposed and approved on its own card (step 5).
    yardr call cloudflare token token_id=<the id verify showed>
    ```
    `token` answers the token's policies: the scopes Cloudflare
-   reports for it, to set beside step 1's five. A scope the token
-   lacks is the one of the five its policies do not name. Then, with
+   reports for it, to set beside step 1's five (plus any optional
+   read scopes added there). A scope the token
+   lacks is the one its policies do not name. Then, with
    the account and zone picked from the lists:
    ```sh
    yardr call cloudflare workers account=<account id>
    yardr call cloudflare email_rules zone=<zone id>
    yardr call cloudflare email_addresses account=<account id>
+   yardr call cloudflare dns_records zone=<zone id>
+   yardr call cloudflare tunnels account=<account id>
+   yardr call cloudflare tunnel_config account=<account id> tunnel=<tunnel id from tunnels>
+   yardr call cloudflare cache_rules zone=<zone id>
    ```
-   Each answers Cloudflare's envelope after its selection:
-   `success`, the `result` list, and `result_info`. A list the
-   token may not read answers 403 there, with the call named;
+   The list calls answer Cloudflare's envelope after its selection:
+   `success`, the `result` list, and `result_info`. `tunnel_config` and
+   `cache_rules` answer `success` and `result` (`result.config.ingress`
+   lists the tunnel's published application routes, and `result.rules`
+   lists the zone's cache rules). A zone with no cache rule may answer
+   an error (not found) rather than an empty list; that means "no rule".
+   A read the token may not make answers 403 there, with the call named;
    remake the token with the missing scope (step 1) and give it
    again (step 2).
 5. **The writes, each on its own card.** A write to Cloudflare is
@@ -136,5 +155,7 @@ write proposed and approved on its own card (step 5).
    card: `yardr call cloudflare <call> …`.
 
 What is not there, on purpose: deleting a Worker, a secret or a
-rule; other Cloudflare products (DNS, R2, Pages); wrangler itself;
-and no credential but the one token.
+rule; writing DNS records, tunnel routes or cache rules (the connector
+reads DNS, tunnels and cache rules, but does not write them yet); other
+Cloudflare products (R2, Pages); wrangler itself; and no credential but
+the one token.

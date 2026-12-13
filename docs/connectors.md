@@ -220,7 +220,7 @@ program, `any`, and how an install runs are in
 | `posthog` | PostHog reads and error issue hearing |
 | `webhook` | an arbitrary webhook sender or receiver |
 | `routine` | a person's routine service |
-| `cloudflare` | Cloudflare accounts, Workers and Email Routing |
+| `cloudflare` | Cloudflare accounts, DNS, tunnels, cache rules, Workers and Email Routing |
 
 The Google connectors are separate so each one applies and checks on its own
 card. A connector may also be a notification source, with `notify: true` in
