@@ -467,6 +467,20 @@ func TestDepAddAtStagesTheEdge(t *testing.T) {
 	if want := "yard-1 -blocks-> yard-3\n"; out != want {
 		t.Fatalf("dep add printed %q, want %q", out, want)
 	}
+	// bead list marks the bead held now with what holds it, and not the one
+	// held only at approved, a stage it is not in.
+	out, err = run(t, a.beadCmd(), "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n")[1:] {
+		f := strings.Fields(line)
+		status[f[0]] = f[4]
+	}
+	if status["yard-2"] != "open" || status["yard-3"] != "open,waits:yard-1" {
+		t.Errorf("bead list's status: %v\n%s", status, out)
+	}
 	if _, err := run(t, a.depCmd(), "add", "yard-2", "yard-3", "--at", "launch"); err == nil ||
 		!strings.Contains(err.Error(), "has no such stage") {
 		t.Fatalf("dep add --at launch: err = %v", err)
