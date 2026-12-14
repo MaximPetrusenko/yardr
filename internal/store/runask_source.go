@@ -736,6 +736,8 @@ func hookSays(d *source.Declaration) string {
 			where = "the body field " + displaySourceValue(v.Signature.Body)
 		}
 		verified = fmt.Sprintf("deliveries are verified by %s holding the hook's secret itself (scheme secret)", where)
+	} else if v.JWT != nil {
+		verified = "deliveries are verified by " + v.JWT.Says()
 	} else {
 		// The prefix and the template are the declaration's own text, and the
 		// reader takes any literal text in them, a newline and an escape

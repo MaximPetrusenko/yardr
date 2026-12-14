@@ -2472,6 +2472,7 @@ func TestParseHookRefusals(t *testing.T) {
 		return "name: q\nbase: https://q.example.com\ncalls:\n  ping: { kind: read, request: { method: GET, path: /me } }\n" + body
 	}
 	hooked := func(body string) string { return src("hook:\n" + body) }
+	jwksCredentials := hooked(jwtVerify("jwks", "    jwks: https://reader:top-secret@keys.example.com/certs\n") + "  bodies: unique\n  normalize: [normalize]\n")
 	for name, tc := range map[string]struct{ text, want string }{
 		"no verify":                            {hooked("  bodies: unique\n  normalize: [normalize]\n"), "hook.verify: missing: how the core verifies a delivery"},
 		"no bodies":                            {hooked(verify + "  normalize: [normalize]\n"), "hook.bodies: missing: unique, unique-per-hook, repeat"},
@@ -2485,7 +2486,7 @@ func TestParseHookRefusals(t *testing.T) {
 		"a key listed twice":                   {hooked(verify + "  bodies: unique\n  normalize: [normalize]\n  keys: [team, team]\n"), "hook.keys: team is listed twice"},
 		"the derived speaker key":              {hooked(verify + "  bodies: unique\n  normalize: [normalize]\n  keys: [speaker]\n"), "hook.keys: speaker is derived by the yard for hearing by identity, so it is not a hook key"},
 		"an untimed that is neither":           {hooked(verify + "  bodies: unique\n  normalize: [normalize]\n  untimed: sometimes\n"), `hook.untimed: want true or false, got "sometimes"`},
-		"no scheme":                            {hooked("  verify:\n    signed: body\n    signature: { header: S-Sig, encoding: hex }\n    delivery: { header: S-Delivery }\n  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.scheme: missing: how a delivery is verified (hmac-sha256, secret)"},
+		"no scheme":                            {hooked("  verify:\n    signed: body\n    signature: { header: S-Sig, encoding: hex }\n    delivery: { header: S-Delivery }\n  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.scheme: missing: how a delivery is verified (hmac-sha256, secret, jwt)"},
 		"a scheme that is none":                {hooked("  verify:\n    scheme: sha1\n    signed: body\n    signature: { header: S-Sig, encoding: hex }\n    delivery: { header: S-Delivery }\n  bodies: unique\n  normalize: [normalize]\n"), `"sha1": want hmac-sha256, secret`},
 		"no signed":                            {hooked("  verify:\n    scheme: hmac-sha256\n    signature: { header: S-Sig, encoding: hex }\n    delivery: { header: S-Delivery }\n  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.signed: missing: what the signature covers (body)"},
 		"a signed that is none":                {hooked("  verify:\n    scheme: hmac-sha256\n    signed: headers\n    signature: { header: S-Sig, encoding: hex }\n    delivery: { header: S-Delivery }\n  bodies: unique\n  normalize: [normalize]\n"), `"headers": missing {body}`},
@@ -2550,11 +2551,43 @@ func TestParseHookRefusals(t *testing.T) {
 		"a challenge with no answer":           {hooked(verify + "  bodies: unique\n  challenge: { body: type, value: url_verification }\n  normalize: [normalize]\n"), "hook.challenge.answer: missing"},
 		"a challenge body that is no path":     {hooked(verify + "  bodies: unique\n  challenge: { body: data..type, value: url_verification, answer: challenge }\n  normalize: [normalize]\n"), `"data..type": a dot path into the body`},
 		"a challenge answer that is no path":   {hooked(verify + "  bodies: unique\n  challenge: { body: type, value: url_verification, answer: data..challenge }\n  normalize: [normalize]\n"), `"data..challenge": a dot path into the body`},
+		"a jwt with no token":                  {hooked(jwtVerify("token") + "  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.token: missing: the header the token arrives in"},
+		"a jwt with no jwks":                   {hooked(jwtVerify("jwks") + "  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.jwks: missing: the HTTPS address of the signer's keys"},
+		"a jwt with no issuer":                 {hooked(jwtVerify("issuer") + "  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.issuer: missing"},
+		"a jwt with no audience":               {hooked(jwtVerify("audience") + "  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.audience: missing"},
+		"a jwks over plain http":               {hooked(jwtVerify("jwks", "    jwks: http://keys.example.com/certs\n") + "  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.jwks: the keys are fetched over HTTPS"},
+		"a jwks that is no address":            {hooked(jwtVerify("jwks", "    jwks: keys\n") + "  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.jwks: the keys are fetched over HTTPS"},
+		"a jwks URL with credentials":          {jwksCredentials, "hook.verify.jwks: the keys address cannot carry credentials"},
+		"an empty issuer list":                 {hooked(jwtVerify("issuer", "    issuer: []\n") + "  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.issuer: an empty list"},
+		"an issuer that is no list":            {hooked(jwtVerify("issuer", "    issuer: https://issuer.example.com\n") + "  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.issuer: want a list"},
+		"an audience with an unknown":          {hooked(jwtVerify("audience", "    audience: \"{hook}\"\n") + "  bodies: unique\n  normalize: [normalize]\n"), `hook.verify.audience: "{hook}": unknown placeholder {hook}: a value names {hook_url} and {secret} alone`},
+		"an audience with a stray brace":       {hooked(jwtVerify("audience", "    audience: \"{hook_url}}\"\n") + "  bodies: unique\n  normalize: [normalize]\n"), "a brace that is no placeholder"},
+		"a claim with an unknown":              {hooked(jwtVerify("claims", "    claims: { email: \"{email}\" }\n") + "  bodies: unique\n  normalize: [normalize]\n"), `hook.verify.claims.email: "{email}": unknown placeholder {email}`},
+		"a claim that is a number":             {hooked(jwtVerify("claims", "    claims: { email_verified: 1 }\n") + "  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.claims.email_verified: want text or true or false, got int 1"},
+		"a claim that is a list":               {hooked(jwtVerify("claims", "    claims: { email: [a, b] }\n") + "  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.claims.email: want text or true or false, got a list"},
+		"a claim that is empty":                {hooked(jwtVerify("claims", "    claims: { email: \"\" }\n") + "  bodies: unique\n  normalize: [normalize]\n"), `hook.verify.claims.email: want a string, got ""`},
+		"a strip that is no path":              {hooked(jwtVerify("strip", "    strip: [a..b]\n") + "  bodies: unique\n  normalize: [normalize]\n"), `hook.verify.strip: "a..b": a dot path into the body`},
+		"a token header that is none":          {hooked(jwtVerify("token", "    token: { header: \"Auth orization\" }\n") + "  bodies: unique\n  normalize: [normalize]\n"), `"Auth orization" is no name of a header`},
+		"a token with no header":               {hooked(jwtVerify("token", "    token: { prefix: \"Bearer \" }\n") + "  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.token.header: missing"},
+		"a jwt with signed":                    {hooked(jwtVerify("", "    signed: body\n") + "  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.signed: is not for scheme jwt"},
+		"a jwt with a signature":               {hooked(jwtVerify("", "    signature: { header: S-Sig }\n") + "  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.signature: is not for scheme jwt"},
+		"a jwt with an algorithm":              {hooked(jwtVerify("", "    algorithm: sha1\n") + "  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.algorithm: is not for scheme jwt"},
+		"a jwt with a key":                     {hooked(jwtVerify("", "    key: { encoding: hex }\n") + "  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.key: is not for scheme jwt"},
+		"a jwt with a timestamp":               {hooked(jwtVerify("", "    timestamp: { body: ts, unit: s, window: 5m }\n") + "  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.timestamp: is not for scheme jwt"},
+		"a jwt that repeats with no delivery":  {hooked(jwtVerify("delivery") + "  bodies: repeat\n  normalize: [normalize]\n"), "hook.bodies: repeat: needs verify.delivery"},
+		"a jwt delivery in the token header":   {hooked(jwtVerify("delivery", "    delivery: { header: authorization }\n") + "  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.delivery.header: the header Authorization holding the token cannot also name the delivery id"},
+		"a jwt delivery in a stripped field":   {hooked(jwtVerify("delivery", "    delivery: { body: authorizationEventObject.systemIdToken }\n") + "  bodies: unique\n  normalize: [normalize]\n"), `hook.verify.delivery.body: the body field "authorizationEventObject.systemIdToken" is stripped`},
+		"a jwt delivery under a strip":         {hooked(jwtVerify("strip", "    strip: [chat.messagePayload]\n") + "  bodies: unique\n  normalize: [normalize]\n"), `hook.verify.delivery.body: the body field "chat.messagePayload.message.name" is stripped`},
+		"a jwt key under hmac":                 {hooked(strings.Replace(verify, "    delivery:", "    jwks: https://keys.example.com/certs\n    delivery:", 1) + "  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.jwks: is for scheme jwt"},
+		"a jwt key under secret":               {hooked("  verify:\n    scheme: secret\n    signature: { header: S-Secret }\n    strip: [token]\n  bodies: unique\n  normalize: [normalize]\n"), "hook.verify.strip: is for scheme jwt"},
 		"a challenge key it does not have":     {hooked(verify + "  bodies: unique\n  challenge: { body: type, value: url_verification, answer: challenge, echo: challenge }\n  normalize: [normalize]\n"), "hook.challenge.echo: unknown key (known here: body, value, answer)"},
 	} {
 		_, err := Parse("f", []byte(tc.text))
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want %q", name, err, tc.want)
+		}
+		if name == "a jwks URL with credentials" && err != nil && strings.Contains(err.Error(), "top-secret") {
+			t.Errorf("the reader exposed URL credentials: %v", err)
 		}
 	}
 	// One mistake is one line: a scheme that is none is not also told to

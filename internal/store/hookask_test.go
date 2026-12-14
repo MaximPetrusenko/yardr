@@ -150,6 +150,27 @@ hook:
 			t.Errorf("with no prefix the card says:\n%s\nwant %q", got, want)
 		}
 	}
+	// A signed token is said by what is checked of it: the operator
+	// approves the keys' address, the issuers, the audience and the claims.
+	token, err := source.Parse("chat.yaml", []byte(`name: chat
+hook:
+  verify:
+    scheme: jwt
+    token: { header: Authorization, prefix: "Bearer " }
+    jwks: https://www.googleapis.com/oauth2/v3/certs
+    issuer: [https://accounts.google.com]
+    audience: "{hook_url}"
+    claims: { email: "{secret}", email_verified: true }
+    delivery: { body: chat.messagePayload.message.name }
+  bodies: unique
+  normalize: [chat/normalize]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := hookSays(token), `what it sends in: deliveries are verified by a token in the header Authorization past the prefix "Bearer ", signed RS256 or ES256 by a key published at "https://www.googleapis.com/oauth2/v3/certs" (scheme jwt), naming the issuer "https://accounts.google.com" and the audience "{hook_url}", within a minute of its times, and the claims "email" "{secret}", "email_verified" true, where {hook_url} is the hook's public address (hook_public_url, a slash, its name) and {secret} is what its secret file holds; a delivery is named by chat.messagePayload.message.name in its body; it sends no timestamp`; !strings.HasPrefix(got, want) {
+		t.Errorf("a signed token: the card says:\n%s\nwant it to begin %q", got, want)
+	}
 	d, err = source.Parse("chat.yaml", []byte(decl("body", inBody)))
 	if err != nil {
 		t.Fatal(err)

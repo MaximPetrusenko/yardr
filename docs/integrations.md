@@ -1564,12 +1564,59 @@ hook:
   handed to no command, and an unverified body reaches none: with
   `secret`, normalize is handed the request's headers without the one
   that holds it, and the body without the field that holds it.
+
+  With `jwt` the service signs no body: a header carries a token its
+  signer signed, an OpenID Connect ID token as Google Chat sends one, and
+  the core checks it against the keys the signer publishes as a JWKS. An
+  add-on Chat app is said this way:
+
+  ```yaml
+  hook:
+    verify:
+      scheme: jwt
+      token: { header: Authorization, prefix: "Bearer " }
+      jwks: https://www.googleapis.com/oauth2/v3/certs
+      issuer: [https://accounts.google.com, accounts.google.com]
+      audience: "{hook_url}"
+      claims: { email: "{secret}", email_verified: true }
+      strip: [authorizationEventObject.systemIdToken]
+      delivery: { body: chat.messagePayload.message.name }
+  ```
+
+  The receiver checks, in this order, and answers the first that fails.
+  The header holds the prefix, matched without regard to case, and a
+  token of three parts. The token names one of the `issuer` list. Its
+  signature is RS256 or ES256 by a key of the set at `jwks`, which is
+  fetched over HTTPS on the first delivery and kept, replaced after an
+  hour and, for a key id it does not hold, at most once a minute. It names
+  the `audience`, and it has neither expired nor is yet to be valid, with
+  a minute of leeway; a delivery the edge kept is judged at the time the
+  edge received it. Then each of `claims` holds its value: text compared
+  exactly, or a boolean that must be that boolean. `audience` and a claim's
+  text may name `{hook_url}`, the hook's public address
+  (`hook_public_url`, a slash, the hook's name), and `{secret}`, what the
+  hook's secret file holds; no other placeholder is read. The secret file
+  holds a value per hook that need not be secret: here the add-on service
+  account's address, without which any Chat app aimed at the address
+  would pass. A token refused is answered 401, and the hook's last refusal
+  (`yardr hook list`) names the claim that failed and the audience the
+  token named, so a mistyped endpoint address shows in one look. With no
+  key held and none to be fetched, or with `hook_public_url` unset, the
+  check cannot be made, and the answer is 503 so the service tries again.
+  `strip` lists the body's fields taken out before the body is kept,
+  hashed for dedupe or handed to normalize:
+  a body that repeats the token would otherwise keep it, and hash
+  differently on every retry. Normalize is handed the headers without the
+  token's. `signed`, `signature`, `algorithm`, `key` and `timestamp` do
+  not apply to it, and `jwks` must be an `https` address. Nothing ties a
+  token to the body: whoever captures a live token can send any body with
+  it until it expires, as with any bearer token.
 - **Delivery** is the service's id of the delivery: in the header
   `delivery` names, or in the body at the dot path (`delivery: { body:
   update_id }`). A retry shares the id and is answered 200 with no event,
   even where the service did not send the body byte-identical. With
-  `secret` it is left out for a service that sends none, and dedupe rests
-  on the body alone.
+  `secret` or `jwt` it is left out for a service that sends none, and
+  dedupe rests on the body alone.
 - **Bodies** is `unique` (no two deliveries from the source share a body,
   as Linear's, each signed with its timestamp), `unique-per-hook` (no two
   deliveries to one hook share a body, but one event's body goes to every
@@ -3291,11 +3338,13 @@ a design.
    credential's file, not which user is told through it. Its plan is
    the nearest thing to a check of a whole integration, and it exists only
    for a source a line names.
-3. **Three ways a service signs are Go code inside yardr.** A new
+3. **Four ways a service signs are Go code inside yardr.** A new
    service is a line outside the core, a declaration, scripts and setup
    notes and no release, when it signs the body (or a template over the
    timestamp, the delivery id and the body) with an HMAC over SHA-256,
-   SHA-1 or SHA-512, or sends the secret itself in a header. What is still
+   SHA-1 or SHA-512, sends the secret itself in a header, or sends a token
+   its signer signed, checked against the keys the signer publishes as a
+   JWKS (`jwt`). What is still
    an adapter of its own is `token`, yardr's own source. A service that
    signs another way wants a new `hook.verify` scheme or key, which is a
    change to `internal/hooks` and a release. The ways met so far:

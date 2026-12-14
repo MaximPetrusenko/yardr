@@ -54,6 +54,8 @@ type Set struct {
 	// RefreshFailed is told of a refresh that replaced nothing, so the keys
 	// held keep serving; nil tells nobody. Load returns its own error.
 	RefreshFailed func(error)
+	// Transport carries the fetches, http.DefaultTransport where it is nil.
+	Transport http.RoundTripper
 
 	// mu guards keys, the public keys by key id; fetched, the last fetch
 	// that replaced them; attempted, the last refresh whatever came of it;
@@ -71,14 +73,18 @@ type Set struct {
 // never without.
 func (s *Set) Load(ctx context.Context) error {
 	keys, err := s.fetch(ctx)
-	if err != nil {
-		return err
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err != nil {
+		// A hook checks the same set after Load. Remember a failed first
+		// fetch so Check observes the cooldown instead of immediately
+		// asking the issuer a second time.
+		s.attempted, s.fetchErr = time.Now(), err
+		return err
+	}
 	// The first fetch is the start's, not a refresh's: an unknown key id
 	// refetches right away, and the cooldown bounds the ones after it.
-	s.keys, s.fetched = keys, time.Now()
+	s.keys, s.fetched, s.fetchErr = keys, time.Now(), nil
 	return nil
 }
 
@@ -200,12 +206,14 @@ func invalidWhy(err error) string {
 // exactly one is cached, else none. It also says how many keys are cached:
 // none at all is ErrNoKeys, an unknown one of some a refusal.
 func (s *Set) keyFor(ctx context.Context, kid string) (any, int) {
-	if key, n := s.lookup(kid); key != nil || n == 0 {
+	if key, n := s.lookup(kid); key != nil {
 		return key, n
 	}
-	// An unknown key id: at most one fetch a minute answers these, shared by
-	// every caller, so misses cannot burst the issuer; a failed refresh
-	// keeps the cached keys serving.
+	// An unknown key id, or no keys at all: at most one fetch a minute
+	// answers these, shared by every caller, so misses cannot burst the
+	// issuer; a failed refresh keeps the cached keys serving. A set that
+	// fetches on first use and failed then tries again within the minute,
+	// not at the hourly refresh.
 	s.refreshIfDue(ctx, 0, unknownKIDCooldown)
 	return s.lookup(kid)
 }
@@ -270,7 +278,7 @@ func (s *Set) fetch(ctx context.Context) (map[string]any, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", s.UserAgent)
-	client := &http.Client{Timeout: fetchTimeout, CheckRedirect: s.checkRedirect}
+	client := &http.Client{Transport: s.Transport, Timeout: fetchTimeout, CheckRedirect: s.checkRedirect}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err

@@ -592,6 +592,21 @@ application/json` in place of an octet stream, for a service whose write takes
 a whole document that it replaces. `json` on any other type is refused. A
 connector whose declaration names `json` says `api: 13`.
 
+### API 14
+
+The `jwt` scheme of a hook's `verify`: a header carries a token the
+source's signer signed, checked against the keys it publishes at an
+HTTPS JWKS address without URL credentials, with the keys `token`
+(`{ header, prefix }`), `jwks`,
+`issuer` (a list), `audience`, `claims` (each text or a boolean) and
+`strip` (dot paths of body fields taken out before the body is kept,
+hashed or handed to normalize). `audience` and a claim's text may name
+`{hook_url}` and `{secret}`. Normalize is handed the headers without the
+token's. A refused token is answered 401, and a check that cannot be made
+(no keys, no `hook_public_url`) 503. [integrations.md](integrations.md#what-the-service-sends-in)
+says what is checked, and in what order. A connector whose declaration
+names the scheme says `api: 14`.
+
 ## Left out
 
 These are not in the API, and each can join it by a rise of the number if a

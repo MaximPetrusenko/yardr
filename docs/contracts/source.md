@@ -42,7 +42,7 @@ Source records with their stored declarations, grants, keys and credential files
 | 8 | A command that does not answer in time is given up on, and killed with everything it started. | `TestRunTimeout`, `TestCommandTimeout` |
 | 9 | A command sees `PATH`, `HOME`, `USER`, `LOGNAME`, the proxy and CA variables of the process that runs it, the credential under the name the declaration gives and `YARDR_SOURCE_BASE`, and nothing else of the yard's environment. | `TestRunEnv` |
 | 10 | The envelope a `normalize` command prints is the core's to complete: its `source` is the declaration's name whatever the command printed, its `text` is cut to `hooks.MaxText`, its `mentions` is never nil, and one with no `type` is refused. | `TestDeclaredNormalize` |
-| 11 | A hook secret that the source sends in a header or in the body (the `secret` verify scheme) is taken out before the `normalize` command is handed them. | `TestDeclaredNormalizeNotHandedSecret` |
+| 11 | A hook secret that the source sends in a header or in the body (the `secret` verify scheme) is taken out before the `normalize` command is handed them, and so are the token's header and every `strip` field of the `jwt` scheme. | `TestDeclaredNormalizeNotHandedSecret` |
 | 12 | A delivery with a good signature is recorded as one `hook` event that carries the envelope, and the same body sent again is dropped. | `TestDeclaredDeliveryRecorded` |
 | 13 | A delivery with a bad signature, a timestamp outside the window or a failing `normalize` command is refused and reaches no subscription. | `TestDeclaredDeliveryRefused` |
 

@@ -199,6 +199,34 @@ func TestCheckWithNoKeys(t *testing.T) {
 	if last := s.LastError(); last == nil || !strings.Contains(last.Error(), "http 500") {
 		t.Errorf("LastError = %v, want http 500", last)
 	}
+	// A set that fetches on first use tries again within a minute, not at
+	// the hourly refresh: a caller that never loaded is not left an hour
+	// without keys by one failed fetch.
+	want := Expect{Issuer: testIssuer, Audience: testAudience}
+	srv.serve(keySet(t, a), 0)
+	if got := verdict(t, s, a.sign(t, time.Now()), want); got != ErrNoKeys.Error() || srv.fetches.Load() != 1 {
+		t.Errorf("within the minute: %q after %d fetches, want ErrNoKeys after 1", got, srv.fetches.Load())
+	}
+	age(s, 2*time.Minute)
+	if got := verdict(t, s, a.sign(t, time.Now()), want); got != "" || srv.fetches.Load() != 2 {
+		t.Errorf("after the minute: %q after %d fetches, want taken after 2", got, srv.fetches.Load())
+	}
+
+	// Hooks load the shared set before checking. A failed Load counts as
+	// the first attempt too, so Check does not fetch again before the minute.
+	srv.serve("", http.StatusInternalServerError)
+	loaded := &Set{URL: srv.ts.URL}
+	if err := loaded.Load(context.Background()); err == nil {
+		t.Fatal("Load succeeded with the key server down")
+	}
+	srv.serve(keySet(t, a), 0)
+	if got := verdict(t, loaded, a.sign(t, time.Now()), want); got != ErrNoKeys.Error() || srv.fetches.Load() != 3 {
+		t.Errorf("after a failed Load: %q after %d fetches, want ErrNoKeys without an immediate retry", got, srv.fetches.Load())
+	}
+	age(loaded, 2*time.Minute)
+	if got := verdict(t, loaded, a.sign(t, time.Now()), want); got != "" || srv.fetches.Load() != 4 {
+		t.Errorf("after the Load cooldown: %q after %d fetches, want taken after 4", got, srv.fetches.Load())
+	}
 }
 
 // An hour's keys are replaced on a check; when the fetch fails the old ones
