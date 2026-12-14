@@ -237,6 +237,11 @@ func TestRunAskCrewIdentity(t *testing.T) {
 	if want := []AskWeight{{Class: WeightTrust, Line: "widens who the yard listens to: a mention of app in talk reaches the crew member yardmaster"}}; !slices.Equal(ask.Weight, want) {
 		t.Fatalf("the card weighs %+v, want %+v", ask.Weight, want)
 	}
+	// A first identity in another source tells this card nothing.
+	set("yardmaster", "chime", Identity{ID: "U9"})
+	if got := crewTells(t, y); len(got) != 0 {
+		t.Fatalf("the chime identity told %v, want none", got)
+	}
 	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "ada", true, nil, 0); err == nil {
 		t.Fatal("ada approved a crew member's identity")
 	}

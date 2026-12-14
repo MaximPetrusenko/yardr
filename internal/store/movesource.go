@@ -93,10 +93,6 @@ func (w *wtx) moveSourceRecords(ctx context.Context, from, to, actor string) (*S
 	if err != nil {
 		return nil, err
 	}
-	userBefore, err := w.userClones()
-	if err != nil {
-		return nil, err
-	}
 	m, err := foldRecords(w.Tx, from, to, false)
 	if err != nil {
 		return nil, err
@@ -108,20 +104,14 @@ func (w *wtx) moveSourceRecords(ctx context.Context, from, to, actor string) (*S
 			return nil, err
 		}
 	}
-	// The fold moves crew identities and grants the same way, and they
-	// are told here from the members as they stood before it.
-	if m.crewIdentities > 0 || m.Grants > 0 {
+	// The fold's crew grants are told here, from the members as they stood
+	// before it but with the identities it leaves them: an identity the
+	// fold moves tells no identity card, a crew member's or a user's, and
+	// the re-read refuses a card the move made stale.
+	if m.Grants > 0 {
 		if err := each(w.Tx, bCrew, "", func(_ []byte, r *CrewMember) error {
+			crewBefore[r.Name].Identities = r.Identities
 			return w.tellCrewStale(r.Name, crewBefore[r.Name], r, actor)
-		}); err != nil {
-			return nil, err
-		}
-	}
-	// The fold moves users' identities the same way, and they are told
-	// here from the users as they stood before it.
-	if m.userIdentities > 0 {
-		if err := each(w.Tx, bUsers, "", func(_ []byte, u *User) error {
-			return w.tellUserStale(u.Name, userBefore[u.Name], u, actor)
 		}); err != nil {
 			return nil, err
 		}
