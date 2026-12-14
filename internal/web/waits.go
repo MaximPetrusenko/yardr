@@ -533,8 +533,8 @@ type knowledgeWait struct {
 //
 // And the open journals and memories that hold an open ask, which the yard
 // view lists none of (they are no work): the yard asks the operator how to
-// log a harness in on the journal of the crew member sitting at its login
-// screen, and that ask waits like any other.
+// log a harness in on the journal of the crew member whose harness is not
+// logged in, and that ask waits like any other.
 //
 // And the asks the yard took by default (DecidedAsk.ByDefault), on closed beads
 // too, newest decision first, for the line's group of them (defaultedAsks); and
