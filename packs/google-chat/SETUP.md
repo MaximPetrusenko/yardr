@@ -174,8 +174,9 @@ type their name), **Let in, once**, or **Nobody — ignore this sender**. An
 ignored sender brings no more cards. To hear one again who is a user of the
 yard, ask the yardmaster, who files the card that says who they are in Google
 Chat (`yardr user identity`): approving it takes them off the ignore list. For
-anyone else, the operator types `yardr source ignore google-chat --rm <id>` in
-a terminal.
+anyone else, ask the yardmaster too. It finds the ignored ids with `yardr
+source ignore google-chat` and files a card that runs `yardr source ignore
+google-chat --rm <id>`. Press **Approve** on it.
 
 **Files.** A file uploaded in a message the yard hears is fetched with the
 app's token once the message is kept, up to the yard's `blob_max_bytes`, and

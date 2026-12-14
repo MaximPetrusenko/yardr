@@ -3086,6 +3086,75 @@ A mention, sent to the isolated yard, was recorded as
     41 10-19 14:50  hook (mentioned) slack message create by ada (U012AB3CD): <@U0BOT7> can the shed land on Monday?
 ```
 
+### Google Chat, where it differs
+
+The same steps, with these differences (`yardr connector show google-chat`
+walks them whole). No step of them is a person's at a terminal: the person
+answers cards in footplate or the web view, and works in Google's pages and in
+Chat, and every command beside those is the yardmaster's.
+
+- **The connector hears and answers.** Applying it declares the `google-chat`
+  source with `thread.reply`, `thread.posted`, `thread.read` and
+  `thread.file`, a `hear` key with `by: identity`, and a `hook` key. The hook
+  verifies `jwt`, as [above](#a-declared-source): each call carries a token
+  Google signed, which the yard checks against the keys Google publishes, for
+  the hook's address and the add-on's service account. It also sets
+  `bodies: unique`, `normalize` and `keys: [channel, sender, room]`. The
+  source has no `notify` key, `link` or status. Chat sends an app only the
+  messages that mention it and its direct messages, and the app takes a Google
+  Workspace Business or Enterprise account and stays inside that organization.
+- **The address** is the hook's, `hook_public_url` followed by `/google-chat`,
+  given to Google's configuration page exactly: each token names the address
+  it was posted to, and the yard refuses a call that names another.
+- **The hook** is two cards on one bead, the value first: `yardr bead ask <id>
+  - --secret-hook google-chat --source google-chat` asks for the add-on's
+  service account email, which is no secret and which the yard keeps to refuse
+  any other account's calls, and then `R: hook add google-chat --source
+  google-chat --unknown unknown`.
+- **The credential** is the key of a service account of your own, not the
+  add-on's: its `client_email` and `private_key`, pasted on secret cards for
+  the source and for each crew member who answers (`--for-crew`), from which
+  the yard mints the app's own token for the `chat.bot` scope. Nothing signs
+  in as a person, so the Chat connector shares no gws login with the Google
+  connectors ([google.md](google.md)). Rotation is a new key, both cards again
+  and the old key deleted.
+- **The identity** is the key `app`: `R: crew identity yardmaster --source
+  google-chat --key app`, since Chat gives no id for the app to look up. A
+  mention of the app reaches the yard as `app`.
+- **The subscriptions** are the yardmaster's alone, as Slack's are: `--scope
+  mentions --where type=message`, and `--scope all --where type=message
+  --where room=dm`. `room` is `dm` for a direct message with the app and
+  `channel` for every other space, a group chat among them.
+- **A thread** is Chat's name for it, `spaces/<space>/threads/<thread>`. Chat
+  gives every message one, so each inbox line says `(reply to <thread>)`, a
+  first message's too. `yardr reply <seq>` posts in it, or in a new thread
+  where that one is gone, and a reply run again after its answer was lost
+  posts once, since the yard's key goes with it as Chat's request id. A reply
+  is at most 32,000 bytes and a longer one is refused whole. `yardr thread
+  show` and `yardr reply --to` are refused, since an app reads a space's
+  messages only with an administrator's approval. There is no `thread open`,
+  no status and no bead link to a thread.
+- **Files.** A file uploaded in a message the yard hears is fetched with the
+  app's token once the message is kept, up to the yard's `blob_max_bytes`, and
+  shows with the delivery in `yardr hook show <seq>`. A file from Drive is not
+  fetched, since it needs a person's sign-in. A reply takes no files.
+- **Who is heard** works as in Slack. A mapped sender is heard as their user,
+  an unmapped one gets the mapping card under `unknown`, and `yardr source
+  ignore google-chat` lists the senders picked as nobody. One comes off that
+  list when a card says who they are in Google Chat (`yardr user identity`),
+  or on a card the yardmaster files for `yardr source ignore google-chat --rm
+  <id>`.
+- **What a line weighs** is what a Slack line weighs.
+
+A mention, sent to the isolated yard, was recorded as
+
+```
+    60 12-14 20:14  hook (mentioned) google-chat message create by ada (111000000000000000001) (reply to spaces/AAAAAAAAAAA/threads/S0004): @yardr can the shed land on Monday?
+```
+
+`TestGoogleChatWalk` in `contrib/isolated-yard` walks these steps against a
+stand-in Google. Only a Workspace can show what Google itself answers.
+
 ### The checks, in one place
 
 | what | how |

@@ -568,6 +568,31 @@ YARDR_QUIET_RUN=1 go test -run TestYardShapes/dir ./contrib/isolated-yard
 
 It needs herdr, as `up` does, and with the variable set it is red without it.
 
+## Walking the google-chat setup
+
+`chatwalk_test.go` follows the google-chat connector's setup notes
+(`packs/google-chat/SETUP.md`) in a yard made by `up`, against a stand-in
+Google and the stand-in edge (`internal/standin`, `Chat` and `Edge`), with no
+step a person types:
+
+- The yard stands behind an egress proxy that is the stand-in's. The server,
+  the daemon and the yardmaster's pane get `HTTPS_PROXY` and `SSL_CERT_FILE`,
+  so the connector is applied as it ships and no call reaches Google.
+- A paired device answers the cards for the person. The stand-in plays
+  Google's pages and Chat.
+- Every `sh` block of `SETUP.md` runs as written, from the yardmaster's own
+  pane. A `D/run` line starts a loop there that runs what the walk drops in
+  `D/ym`, and the loop of each new session takes over from the one before.
+
+The walk ends with a message heard and answered in its thread and a file
+fetched. With `-v` it lists the cards answered and the commands the yardmaster
+ran. Like the matrix it needs herdr and skips unless `YARDR_QUIET_RUN` is set.
+It also needs `openssl`, `curl` and `jq`, which the connector's commands run:
+
+```
+YARDR_QUIET_RUN=1 go test -run TestGoogleChatWalk -v ./contrib/isolated-yard
+```
+
 ## What `down` stops
 
 `down D` stops a yard by its home, not by its binary. It stops every process

@@ -156,10 +156,11 @@ it lists every exported name with its comment, faster than grepping.
   operator's provider logic lives in commands, not here. `known/` holds the
   sources yardr carries for `yardr source add <name>` (aiquokka's limits
   source: no connector, since a connector may not bring a `limits` key).
-- `standin`: fake outside services (a message service, a chat bot API, a
-  customer system) and the edge for tests and tryouts, written from the
-  services' docs and the design, not recorded; GitHub's and Linear's fakes
-  are `contrib/github-standin` and `contrib/linear-standin`.
+- `standin`: fake outside services (a message service, a chat bot API,
+  Google as a Chat app meets it, a customer system) and the edge for tests
+  and tryouts, written from the services' docs and the design, not recorded;
+  GitHub's and Linear's fakes are `contrib/github-standin` and
+  `contrib/linear-standin`.
 - `store`: the bbolt store and `API`, the interface everything uses
   (`*Store` in the owning process, `rpc.Client` elsewhere); migrations are
   `migrate_NNN_*.go`;

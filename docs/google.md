@@ -12,6 +12,11 @@ is applied alone, and a yard takes only the Google access it needs.
 | `google-calendar` | Events listed, read, created and edited without invitations, calendars listed (`google-calendar`) | `calendar` |
 | `google-sheets` | Spreadsheets' tabs and values read, rows appended after a range's table, and a range's values overwritten (`google-sheets`) | `sheets` |
 
+The `google-chat` connector is not one of them. It hears and answers a Chat
+app, which acts as itself with the key of its own service account, so it
+shares no gws login with these six, and nothing on this page sets it up
+([integrations.md](integrations.md#google-chat-where-it-differs)).
+
 Each connector's own steps are its setup notes (`yardr connector show
 google-mail`, `yardr connector show google-drive`, `yardr connector show
 google-drive-shared`, `yardr connector show google-docs`, `yardr connector

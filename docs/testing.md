@@ -462,22 +462,24 @@ and a landing stay as fast as they were. Today that is `TestYardShapes`
 `TestStockView` (`contrib/isolated-yard/stock_test.go`), which stocks one
 yard with `contrib/isolated-yard/stock-view` and reads back what the pages of
 Crew, a conversation, a delegated run's record and Settings draw, in about 45 s
-beside the matrix's shapes; and `TestStockMapping`
+beside the matrix's shapes; `TestStockMapping`
 (`contrib/isolated-yard/mapping_test.go`), which stocks two bare yards with
 `contrib/isolated-yard/stock-mapping` and reads back the card that asks who an
-unmapped sender is, with a linked yard's crew member among its options. The
-matrix walks a yard with a git depot, one with a
-directory depot and one set up as a server by `contrib/server-yard` through the
-same steps: init, doctor, depot add and depot init, a bead created, listed and
-shown and then worked to its end by the stand-in agent, status, and the daemon
-stopped, started and stopped again. A shape that cannot do a step does not
-skip it. Its table entry holds the refusal it gets, and the matrix pins the
-exit status and the start of the error. A peer-linked yard and a hosted one are
-not in the table yet.
+unmapped sender is, with a linked yard's crew member among its options; and
+`TestGoogleChatWalk` (`contrib/isolated-yard/chatwalk_test.go`), which walks
+the google-chat connector's setup notes in one yard against a stand-in Google,
+in about a minute beside the others. The matrix walks a yard with a git depot,
+one with a directory depot and one set up as a server by `contrib/server-yard`
+through the same steps: init, doctor, depot add and depot init, a bead
+created, listed and shown and then worked to its end by the stand-in agent,
+status, and the daemon stopped, started and stopped again. A shape that cannot
+do a step does not skip it. Its table entry holds the refusal it gets, and the
+matrix pins the exit status and the start of the error. A peer-linked yard and
+a hosted one are not in the table yet.
 
 A shape takes 35 to 50 s on the yard's machine and the three run beside one
 another, which puts `contrib/isolated-yard` at about 75 s under `-race` (18 s
-without the matrix, `TestStockView` and `TestStockMapping`), over R1's 60 s. The package is on R1's
+with the quiet run's tests skipped), over R1's 60 s. The package is on R1's
 allow-list for that, and no bead brings it under, because the matrix is an
 acceptance test and the quiet run is where its minutes are spent.
 `YARDR_LANDING=1` with `YARDR_R1_STRICT=1` and `YARDR_QUIET_RUN=1` beside it
