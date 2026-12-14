@@ -285,13 +285,10 @@ holds core code has a ceiling in non-test Go lines, counted over the whole
 package. Its lines are every non-test `.go` file in its directory, not its
 subdirectories, with each line counted as `wc -l` counts it. The table has a
 row for each package under `internal/` where What is core puts some lines on
-the core side. Its measured cell says how many lines the package held, and
-at which commit, when the ceiling was set. A raise's cell names the main
-commit the raising bead's branch rests on, with the package's lines there,
-and then the lines the bead added and its id, as
-`<lines> lines at <base commit>, +<added> by <bead id>`: the assembly
-squashes the branch, so none of its commits is on main after the landing. A
-lowering's cell keeps its form, `<lines> lines at <main commit>`.
+the core side. A package's ceiling is its row's ceiling cell and the sum of
+its raise lines. The measured cell says how many lines the package held, and
+at which commit, when the ceiling cell was set, and lists the raises that were
+written into the row before a raise had a file of its own.
 
 | package | ceiling | measured |
 |---|---:|---|
@@ -304,6 +301,24 @@ lowering's cell keeps its form, `<lines> lines at <main commit>`.
 | `internal/yards` | 1,749 | 1,249 lines at 606fd3bf5 |
 | `internal/notify` | 889 | 389 lines at 606fd3bf5 |
 
+A raise is a file of its own, `docs/contracts/raises/<bead id>.md`, so that
+two beads that raise ceilings, whichever packages, never edit the same lines.
+A raise never touches the table. Each line of the file is a package as the
+table writes it, the lines added, and the grant, which says who allowed them
+and where:
+
+```
+`internal/store` +40: yardmaster, mail 1234
+`internal/dispatch` +10: yardmaster, mail 1234
+```
+
+A bead that raises two packages writes two lines in its one file. A raise is a
+delta, the lines granted, and is never "set to the package's size": a ceiling
+set to what a package holds leaves no room for the bead that lands beside
+this one. A lowering is a line with `-<n>`, or a bead that writes the
+package's count in the row's ceiling cell, with `<lines> lines at <main
+commit>` in its measured cell, and deletes the raise files it absorbs.
+
 A ceiling is a budget for the whole package, core and how-and-what alike,
 and not a ceiling of the core lines in it, so it falls as how-and-what moves
 out. A ceiling is first set at the package's lines plus a room of 6,000 for
@@ -313,23 +328,31 @@ ceiling is lowered to the package's count by a bead of its own after a move
 has landed. A raise comes out of an allowance. The core's packages together
 get 1,000 lines of room a week, counted from Monday. The yardmaster grants a
 raise from the allowance when shaping the bead that needs one. The bead's
-body names the package and the lines granted. The bead's commit raises the
-row and names the grant in the row's note, as a row names an ask. When the
-week's allowance is spent, a bead that grows a core package waits for the
-next week, or says why on a card to the operator. A raise beyond what the
-body grants is refused. The bead stops and asks.
+body names the package and the lines granted. The bead's commit adds its raise
+file, each line naming the grant. When the week's allowance is spent, a bead
+that grows a core package waits for the next week, or says why on a card to
+the operator. A raise beyond what the body grants is refused. The bead stops
+and asks.
 
 `TestCorePackagesKeepUnderTheirCeilings` fails when a package holds more
 lines than its ceiling, and says the package, its count and its ceiling. It
-fails when a row names a directory where no package stands, and when this
-page names a package as core and the table has no row for it. The page names
-a package as core by a file's path in the list of what is core, and by the
-owning package of a type in Core types. A package under its ceiling by any
-amount passes, and the test never raises, lowers or rewrites a ceiling. The
-gate's plain run also holds a branch to the ceilings of its landing base's
-page when main changed that page after the branch point: it runs this test
-once more with main's copy in `YARDR_CEILINGS_PAGE`, and the test refuses a
-package over a ceiling of that copy and judges nothing else of it.
+fails when a row names a directory where no package stands, when this page
+names a package as core and the table has no row for it, and when a raise line
+cannot be read, names a package with no row, raises by nothing or lowers a
+ceiling to nothing. The page names a package as core by a file's path in the
+list of what is core, and by the owning package of a type in Core types. A
+package under its ceiling by any amount passes, and the test never raises,
+lowers or rewrites a ceiling.
+
+A branch may fit at its branch point and not once it is rebased onto main, so
+the gate's plain run holds it to what it will meet there too. When main, since
+the branch point, changed this page, a raise file or a non-test `.go` file of
+a package in the table, it runs this test once more with main's page and raise
+files, the branch point's, and the lines main added to each package
+since, in `YARDR_CEILINGS_BASE`. A package is refused when its lines here and
+those main added together are over main's ceiling with what the branch itself
+raised or lowered it by, so a branch's own raise file counts. The test judges
+nothing else of main's copy.
 
 ## Names the core may not name
 

@@ -283,7 +283,9 @@ it lists every exported name with its comment, faster than grepping.
   has), takes no row and no ceiling: it is exempt at any size, and the report
   names it so. Before planning a change to a Go file near or over 1000 lines,
   or one that adds lines to a package of the Line ceilings table
-  (`docs/contracts/core.md`), run `sh .yardr/test sizes [path...]`: it reports
+  (`docs/contracts/core.md`; a granted raise is a file of its own,
+  `docs/contracts/raises/<bead id>.md`, never an edit of the table), run
+  `sh .yardr/test sizes [path...]`: it reports
   each file's lines, ceiling and room in seconds, and after them the same for
   the package of each path under `internal/` that has a row in that table (with
   no path, for the listed files, the files with little room left and every

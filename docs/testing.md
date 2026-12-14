@@ -797,6 +797,9 @@ Without a path it then prints a line for each row of the Line ceilings table of
 the tree's `docs/contracts/core.md`
 ([contracts/core.md](contracts/core.md#line-ceilings)), in the table's order,
 as `test: sizes: package <package> <lines>/<ceiling> (<room>)`, signed as above.
+A ceiling is its row's cell and the lines of the raise files for the package
+(`docs/contracts/raises/`); a line of them that cannot be read raises nothing
+and is named as `test: sizes: <file> line <n> is not a raise line: ...`.
 The lines are those `TestCorePackagesKeepUnderTheirCeilings` counts: the
 non-test `.go` files directly in the package's directory, as `wc -l` counts
 them. A row whose directory holds none is `test: sizes: package <package>
@@ -823,8 +826,11 @@ For each package over its ceiling the step prints `test: package <package> holds
 <n> non-test Go lines, <m> over its ceiling of <c> (docs/contracts/core.md, Line
 ceilings): TestCorePackagesKeepUnderTheirCeilings fails it`, and it fails the
 run. It reads the page with the code that prints the package lines above, so the
-two cannot disagree. A row that is gone or cannot be read is left to that test,
-which still judges the page.
+two cannot disagree. A row that is gone or cannot be read, and a raise line
+that cannot be read, are left to that test, which still judges the page.
+Where the base is ahead of the branch point and changed the page, a raise file
+or a core package's code, the step then holds the tree to what it will meet
+where it lands ([contracts/core.md](contracts/core.md#line-ceilings)).
 
 The gate warns before formatting, vet, build and tests, whether it then passes
 or fails, of every file with fewer than 50 lines of room under its ceiling, as
