@@ -682,6 +682,36 @@ func TestStageFilesSayWhereARoundPastTheLimitGoes(t *testing.T) {
 	}
 }
 
+// The store refuses done-safe for a branch whose diff against its base
+// touches a security path, whatever a rebase changed, so a rebase re-review
+// reads the resolution and picks its outcome by the whole branch: a rule that
+// picked by the resolution would send the reviewer to a refusal. The depot's
+// own review stage file and the two packs' that carry the rule say so.
+func TestRebaseReReviewsPickTheOutcomeByTheWholeBranch(t *testing.T) {
+	files := packFiles(t)
+	own, err := os.ReadFile("../.yardr/flows/default/review.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files[".yardr/flows/default/review.md"] = string(own)
+	for _, name := range []string{".yardr/flows/default/review.md", "starter/flows/default/review.md", "website/flows/default/review.md"} {
+		// The words are compared with the file's line breaks folded.
+		_, rule, found := strings.Cut(strings.Join(strings.Fields(files[name]), " "), "starts with `rebase re-review:`")
+		if !found {
+			t.Errorf("%s has no rebase re-review rule", name)
+			continue
+		}
+		for _, want := range []string{
+			"`done-safe` only when the whole branch (`git diff <base>...HEAD`), not just the resolution, touches nothing on the list above.",
+			"When the branch touches any of it, the outcome is `done`, and the bead goes on to `review-security` for a full security review.",
+		} {
+			if !strings.Contains(rule, want) {
+				t.Errorf("%s: its rebase re-review rule lacks %q", name, want)
+			}
+		}
+	}
+}
+
 // Every ## Ask section in every pack parses, and its outcomes resolve
 // against its flow, so a stage file added to a pack carries a card the
 // yard can put: a broken template fails here, where it is written, and not

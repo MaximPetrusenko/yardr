@@ -90,6 +90,8 @@ check that the builder's note names the same one. With no such tip, or two
 that differ, this is a full review. Make the range-diff of the approved tip
 against the rebased tip yourself (`git range-diff <base> <approved tip> HEAD`);
 anything else in it makes this a full review too. Sound: the outcome is
-`done-safe` when the resolution touches nothing on the list above, `done`
-when it touches any of it. Not sound, and not fixed forward: `changes` with a
-concrete finding, or `question`.
+`done-safe` only when the whole branch (`git diff <base>...HEAD`), not just the
+resolution, touches nothing on the list above. When the branch touches any of
+it, the outcome is `done`, and the bead goes on to `review-security` for a full
+security review. Not sound, and not fixed forward: `changes` with a concrete
+finding, or `question`.
