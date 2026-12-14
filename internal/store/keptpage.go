@@ -286,7 +286,29 @@ func (s *Store) PublishPage(ctx context.Context, req NewPage, actor string) (*Pu
 			}
 		}
 		out = &PublishedPage{Bead: row.Bead, Version: ver, Note: *note, Files: refs}
+		return w.keepPageRow(row, true)
+	})
+}
+
+// keepPageRow keeps the preview row a page's own address is served from, named
+// as WatchApp names a watch; a name another row holds is refused a publish only.
+func (w *wtx) keepPageRow(row *beadRow, publishing bool) error {
+	app, old := WatchApp(row.ID), Preview{}
+	if row.Type != TypePage {
 		return nil
+	} else if ok, err := get(w.Tx, bPreviews, app, &old); err != nil || ok && (!publishing || old.Kind == PreviewKindPage && old.Bead == row.ID) {
+		return err
+	} else if ok {
+		return fmt.Errorf("preview %s: a preview of that name is already in the yard (yardr preview list); forget it first if it should go", app)
+	}
+	return put(w.Tx, bPreviews, app, Preview{App: app, Kind: PreviewKindPage, Bead: row.ID, State: PreviewRunning, ProposedAt: now()})
+}
+
+// KeepPageRows makes the rows of pages published before a page had one, for the
+// supervisor's first pass; like CheckPreviewTree it is not on the socket.
+func (s *Store) KeepPageRows(context.Context) error {
+	return s.write(func(w *wtx) error {
+		return each(w.Tx, bBeads, "", func(_ []byte, row *beadRow) error { return w.keepPageRow(row, false) })
 	})
 }
 
@@ -399,7 +421,12 @@ func (s *Store) ErasePage(ctx context.Context, id, actor string) error {
 				return err
 			}
 		}
-		return nil
+		// Its row goes with it, and the edge then drops the page's host.
+		app, p := WatchApp(row.ID), Preview{}
+		if _, err := get(w.Tx, bPreviews, app, &p); err != nil || p.Kind != PreviewKindPage || p.Bead != row.ID {
+			return err
+		}
+		return w.Bucket(bPreviews).Delete([]byte(app))
 	})
 	if err == nil {
 		s.asksCache.clear()

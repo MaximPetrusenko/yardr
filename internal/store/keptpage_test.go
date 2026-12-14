@@ -405,6 +405,17 @@ func TestKeptPageEraseAndFromNote(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The publish kept the page's preview row, which runs nothing and is
+	// not stopped: erasing the page is what takes it down.
+	app := store.WatchApp(pub.Bead.ID)
+	row, err := api.GetPreview(ctx, app)
+	if err != nil || row.Kind != store.PreviewKindPage || row.Bead != pub.Bead.ID || row.State != store.PreviewRunning || row.Port != 0 {
+		t.Fatalf("the published page's row = %+v, %v", row, err)
+	}
+	if _, err := api.PreviewStop(ctx, app, "jo"); err == nil || !strings.Contains(err.Error(), "yardr page delete "+pub.Bead.ID) {
+		t.Errorf("stop of a page's row = %v, want a refusal that names page delete", err)
+	}
+
 	// Non-originator non-operator (bob) is refused erasure.
 	if err := api.ErasePage(ctx, pub.Bead.ID, "bob"); err == nil {
 		t.Error("bob erased ada's page, want refusal")
@@ -420,6 +431,9 @@ func TestKeptPageEraseAndFromNote(t *testing.T) {
 	}
 	if _, err := api.GetBead(ctx, pub.Bead.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("GetBead after erase = %v, want ErrNotFound", err)
+	}
+	if row, err := api.GetPreview(ctx, app); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("the erased page's row = %+v, %v, want it forgotten", row, err)
 	}
 	// Pointer note on maker stays as a tombstone.
 	makerNotes, err := api.Notes(ctx, maker.ID)
@@ -528,5 +542,46 @@ func TestDepotFlowTypePageIsWork(t *testing.T) {
 	}
 	if got, err := api.UpdateBead(ctx, b.ID, store.BeadPatch{Type: &pageType}, store.Expect{}, "jo"); err != nil || got.Type != "page" {
 		t.Fatalf("UpdateBead task->page = %+v, %v", got, err)
+	}
+}
+
+// The pages that stood before a page had a row get one from the supervisor's
+// pass, which goes past a name another preview holds to the rest.
+func TestKeepPageRowsGivesStandingPagesTheirRows(t *testing.T) {
+	t.Parallel()
+	api, s := storetest.NewOwned(t)
+	ctx := context.Background()
+	ref := putHTML(t, api, ctx, "old")
+	file := store.BlobFile{Hash: ref.Hash, Name: "p.html"}
+	// A bead and its version alone is what a publish left before.
+	var ids []string
+	for _, title := range []string{"held", "free"} {
+		b, err := api.CreateBead(ctx, store.NewBead{Title: title, Type: store.TypePage, Stage: store.StagePage}, "jo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := api.AddNotedAs(ctx, b.ID, "version 1", "jo", "", file); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, b.ID)
+	}
+	held, free := store.WatchApp(ids[0]), store.WatchApp(ids[1])
+	if _, err := api.ProposePreview(ctx, store.NewPreview{App: held, Command: "serve", Dir: t.TempDir(), Port: 8080}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // every server start runs the pass again
+		if err := s.KeepPageRows(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if row, err := api.GetPreview(ctx, free); err != nil || row.Kind != store.PreviewKindPage || row.Bead != ids[1] {
+		t.Errorf("the standing page's row = %+v, %v", row, err)
+	}
+	if row, err := api.GetPreview(ctx, held); err != nil || row.Kind != "" || row.State != store.PreviewPending {
+		t.Errorf("the app preview that holds a page's name = %+v, %v, want it left as it was", row, err)
+	}
+	// A publish is refused that name, as a watch is.
+	if _, err := api.PublishPage(ctx, store.NewPage{ID: ids[0], Files: []store.BlobFile{file}}, "jo"); err == nil || !strings.Contains(err.Error(), "already in the yard") {
+		t.Errorf("publish under an app preview's name = %v", err)
 	}
 }

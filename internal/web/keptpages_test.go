@@ -3,11 +3,14 @@ package web_test
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
+	"yardr.dev/yardr/internal/preview"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/web"
 )
@@ -295,8 +298,64 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 		t.Errorf("ada /events missing own private page")
 	}
 
-	// 9. Erased page: retained events reach no user on /events or home feed while tombstone stands.
+	// 9. The page's own address, which the supervisor answers for the edge: the
+	// current version's page and each version's, under the sandbox origin's
+	// policy, with no viewer asked for, and nothing else.
+	sup := preview.New(pf.st.(*store.Store), pf.home, nil).WithPages(web.KeptPageHandler(st, pf.home, nil))
+	endpoint := httptest.NewServer(sup.Handler())
+	defer shut(endpoint)
+	at := func(method, rest string) (*http.Response, string) {
+		t.Helper()
+		req, err := http.NewRequest(method, endpoint.URL+"/preview/"+store.WatchApp(priv1.Bead.ID)+"/"+rest, nil)
+		must(t, err)
+		res, err := pf.client.Do(req)
+		must(t, err)
+		defer res.Body.Close()
+		body, err := io.ReadAll(res.Body)
+		must(t, err)
+		return res, string(body)
+	}
+	walls := func(what string, h http.Header) {
+		t.Helper()
+		assertScriptedPolicy(t, h.Get("Content-Security-Policy"))
+		for name, want := range map[string]string{
+			"Connection-Allowlist": "(response-origin)", "Cache-Control": "no-store", "X-Robots-Tag": "noindex",
+			"Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",
+		} {
+			if got := h.Get(name); got != want {
+				t.Errorf("%s: %s = %q, want %q", what, name, got, want)
+			}
+		}
+	}
+	for rest, want := range map[string][]byte{"": privV2HTML, "v/2/": privV2HTML, "v/1/": privHTML} {
+		res, body := at(http.MethodGet, rest)
+		if res.StatusCode != http.StatusOK || body != string(want) || res.Header.Get("Content-Type") != privRef1.Type {
+			t.Errorf("the page's address + %q = %d %q %q, want that version's page", rest, res.StatusCode, res.Header.Get("Content-Type"), body)
+		}
+		walls(rest, res.Header)
+	}
+	headResponse := httptest.NewRecorder()
+	web.KeptPageHandler(st, pf.home, nil)(headResponse, httptest.NewRequest(http.MethodHead, "/", nil), priv1.Bead.ID, "")
+	if headResponse.Code != http.StatusOK || headResponse.Body.Len() != 0 {
+		t.Errorf("HEAD of a page's address = %d with %d body bytes, want 200 and no body", headResponse.Code, headResponse.Body.Len())
+	}
+	walls("HEAD", headResponse.Header())
+	for _, rest := range []string{"v/3/", "v/0/", "v/01/", "v/+1/", "v/1", "v//", "/", "report.html", "v/2/chart.png", "blobs/" + imgRef.Hash} {
+		res, body := at(http.MethodGet, rest)
+		if res.StatusCode != http.StatusNotFound || strings.Contains(body, "Private Report") {
+			t.Errorf("the page's address + %q = %d %q, want 404", rest, res.StatusCode, body)
+		}
+		walls(rest, res.Header)
+	}
+	if res, _ := at(http.MethodPost, ""); res.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("POST of a page's address = %d, want 405", res.StatusCode)
+	}
+
+	// 10. Erased page: retained events reach no user on /events or home feed while tombstone stands.
 	must(t, st.ErasePage(ctx, priv1.Bead.ID, "ada"))
+	if res, _ := at(http.MethodGet, ""); res.StatusCode != http.StatusNotFound {
+		t.Errorf("an erased page's address = %d, want 404", res.StatusCode)
+	}
 	headAfter, err := st.Head(ctx)
 	must(t, err)
 	for _, v := range []*fixture{ada, op, bob} {

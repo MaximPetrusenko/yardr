@@ -403,22 +403,25 @@ A browser on the machine opens the view at the edge, like any other.
 
 ## Previews through the edge
 
-A [preview](web.md#the-lists) is an app the yard keeps running, and a
-[watch](watch.md) is a bead's site served live. A person opens either on a
-host of its own at the edge, behind their login, such as
-`p-12.preview.example.net`. The yard does not choose that host. It reports each
-preview to the edge, on a signed call like the other reports a yard makes, and
-**the host comes from the edge's answer to the report**: the edge issues the
-preview an id, once, and answers with the host it is opened at. The yard keeps
-the host on the preview's row and shows it: on the Previews page, as the
-card's address, which its Open goes to; in `yardr preview list` (the `HOST`
-column, and `host` with `--json`); and as the address `yardr preview watch`
-prints for the bead's note. The path `/preview/<app>/` is no address: it is
-the endpoint on the yard that the edge forwards to over the preview link, and
-the web view serves nothing at it.
+A [preview](web.md#the-lists) is an app the yard keeps running, a
+[watch](watch.md) is a bead's site served live, and a
+[published page](web.md#published-pages) has a preview row of its own, of kind
+`page`. A person opens any of them on a host of its own at the edge, behind
+their login, such as `p-12.preview.example.net`. The yard does not choose that
+host. It reports each preview to the edge, on a signed call like the other
+reports a yard makes, and **the host comes from the edge's answer to the
+report**: the edge issues the preview an id, once, and answers with the host it
+is opened at. The yard keeps the host on the preview's row and shows it: on the
+Previews page, as the card's address, which its Open goes to (a kept page has
+no card there); in `yardr preview list` (the `HOST` column, and `host` with
+`--json`); and as the address `yardr preview watch` prints for the bead's note.
+The path `/preview/<app>/` is no address: it is the endpoint on the yard that
+the edge forwards to over the preview link, and the web view serves nothing at
+it.
 
-What is reported is the app, the port it binds (a watch binds none), its kind
-and its state, for a preview that is approved, running or stopped. A proposal
+What is reported is the app, the port it binds (a watch and a kept page bind
+none), its kind and its state, for a preview that is approved, running or
+stopped. A proposal
 that waits for approval, and a refused, crashed or failed preview, have no
 address, and the edge keeps what it was last told of one. A preview the yard
 forgets is reported forgotten, and the edge drops its address. The yard's own

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -51,6 +52,12 @@ func TestKeptPageCLILifecycleAndJSON(t *testing.T) {
 		t.Fatalf("unexpected publish output: %s", out)
 	}
 	id := strings.TrimSuffix(strings.Fields(out)[1], ",")
+	// The publish gave the page a preview row, listed by its kind with no
+	// commit or port.
+	row := regexp.MustCompile(`(?m)^` + store.WatchApp(id) + `\s+running\s+-\s+-\s+-\s+page\s+-$`)
+	if list, err := run(t, a.previewCmd(), "list"); err != nil || !row.MatchString(list) {
+		t.Errorf("preview list after a publish = %v\n%s", err, list)
+	}
 
 	// Publish version 2 with --page --title (dressed in depot web's frame) and --json.
 	a.json = true
@@ -189,6 +196,9 @@ func TestKeptPageCLILifecycleAndJSON(t *testing.T) {
 	}
 	if _, err := run(t, a.pageCmd(), "delete", fnOut.ID); err != nil {
 		t.Fatalf("page delete: %v", err)
+	}
+	if list, err := run(t, a.previewCmd(), "list"); err != nil || row.MatchString(list) {
+		t.Errorf("preview list after the page is deleted = %v\n%s", err, list)
 	}
 	// Confirm blobs still exist until pruned.
 	if _, err := s.Blob(fnOut.Files[0].Hash); err != nil {

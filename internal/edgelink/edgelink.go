@@ -68,9 +68,10 @@
 //	POST /preview/report {"app", "port", "kind", "state"}: the yard
 //	                      reports one of its previews. An app has no kind
 //	                      and the port it binds; a watch has kind "watch"
-//	                      and port 0, since it binds none. The state is
-//	                      the yard's own (approved, running, stopped), or
-//	                      "forgotten" for a preview the yard has dropped.
+//	                      and a kept page kind "page", each with port 0,
+//	                      since it binds none. The state is the yard's own
+//	                      (approved, running, stopped), or "forgotten" for
+//	                      a preview the yard has dropped.
 //	                      Answered {"status", "preview_id", "host"}: the id
 //	                      the edge issued the preview and the host it is
 //	                      opened at, which a state the edge keeps no
@@ -718,8 +719,8 @@ func (c *Client) MemberStates(ctx context.Context, edgeKey string, yard ed25519.
 const PreviewForgotten = "forgotten"
 
 // PreviewReport is one yard's report of a preview to the edge: the app, the
-// loopback port it binds in the yard (0 for a watch, which binds none), its
-// kind (empty for an app, which has none) and its state as the yard's
+// loopback port it binds in the yard (0 for a watch or a kept page, which bind
+// none), its kind (empty for an app, which has none) and its state as the yard's
 // registry holds it, or PreviewForgotten for one the registry no longer holds.
 type PreviewReport struct {
 	App   string `json:"app"`

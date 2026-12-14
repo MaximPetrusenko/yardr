@@ -129,8 +129,9 @@ it lists every exported name with its comment, faster than grepping.
 - `preview`: the yard's preview supervisor (part of `yardr server`): starts
   approved previews, keeps them running under their caps, captures their
   logs and carries their traffic on its yard-side endpoint; serves the
-  files of a bead's worktree as a watch, which runs nothing; reports each
-  preview to the edge, which answers the host it is opened at.
+  files of a bead's worktree as a watch, which runs nothing; hands a kept
+  page's requests to the handler the server gives it (`internal/web`'s);
+  reports each preview to the edge, which answers the host it is opened at.
 - `previewtest`: the app a preview's tests run: the test binary started
   again by the supervisor as a listener that serves its directory and logs
   each request, in place of `python3 -m http.server`, which asks the

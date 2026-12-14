@@ -154,7 +154,7 @@ func (s Source) Cards(ctx context.Context, user, state string, kinds []string, l
 			return nil, err
 		}
 		for _, p := range all {
-			if p.Kind != store.PreviewKindWatch {
+			if p.Kind == "" {
 				previews = append(previews, p)
 			}
 		}
@@ -275,7 +275,7 @@ func (r *reader) card(id string) (*Card, error) {
 			if err != nil && !errors.Is(err, store.ErrNotFound) {
 				return nil, err
 			}
-			if err == nil && p.Kind != store.PreviewKindWatch {
+			if err == nil && p.Kind == "" {
 				pc := r.previewCard(*p)
 				c = &pc
 			}

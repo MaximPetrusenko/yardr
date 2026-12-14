@@ -5,12 +5,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"yardr.dev/yardr/internal/preview"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -113,6 +119,88 @@ func (p PageViewer) FileSize(n int64) string {
 	default:
 		return fmt.Sprintf("%d B", n)
 	}
+}
+
+// KeptPageHandler answers a kept page at the address of its own that a yard
+// connected to an edge has for it (a preview of kind page, internal/preview,
+// which hands it what the edge carries): the current version's page at the
+// address itself and version n's at v/<n>/, under the sandbox origin's policy,
+// and anything else is 404. The edge lets in the account that owns the yard
+// alone and forwards no identity, so no reading leg is asked for here
+// (docs/web.md, "Published pages").
+func KeptPageHandler(st store.API, home string, log *slog.Logger) preview.PageServer {
+	if log == nil {
+		log = slog.Default()
+	}
+	return func(w http.ResponseWriter, r *http.Request, page, rest string) {
+		h := w.Header()
+		scriptedHeaders(h)
+		h.Set("Cache-Control", "no-store")
+		h.Set("X-Robots-Tag", "noindex")
+		version, ok := keptPageVersion(rest)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			h.Set("Allow", "GET, HEAD")
+			http.Error(w, "a kept page is read-only", http.StatusMethodNotAllowed)
+			return
+		}
+		ref, err := keptPageFile(r.Context(), st, page, version)
+		var f *os.File
+		if err == nil {
+			f, err = os.Open(store.BlobPath(home, ref.Hash))
+		}
+		if errors.Is(err, store.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			log.Error("web: a kept page is not read", "page", page, "err", err)
+			http.Error(w, "could not read the page", http.StatusInternalServerError)
+			return
+		}
+		defer f.Close()
+		h.Set("Content-Type", ref.Type)
+		if r.Method == http.MethodHead {
+			return
+		}
+		_, _ = io.Copy(w, f)
+	}
+}
+
+// keptPageVersion reads the path past a page's address as the version it names:
+// the current one, 0, for the address itself, n for v/<n>/, and nothing else.
+func keptPageVersion(rest string) (int, bool) {
+	if rest == "" {
+		return 0, true
+	}
+	number, prefixed := strings.CutPrefix(rest, "v/")
+	number, slashed := strings.CutSuffix(number, "/")
+	n, err := strconv.Atoi(number)
+	return n, prefixed && slashed && err == nil && n > 0 && strconv.Itoa(n) == number
+}
+
+// keptPageFile is the page version n of the kept page holds, 0 being the
+// current one: the first of the version's files that is a page. Versions are
+// numbered as /pages/<id> numbers them.
+func keptPageFile(ctx context.Context, st store.API, page string, n int) (store.BlobRef, error) {
+	notes, err := st.Notes(ctx, page)
+	if err != nil {
+		return store.BlobRef{}, err
+	}
+	versions := slices.DeleteFunc(notes, func(n store.Note) bool { return !store.IsPageVersion(n) })
+	slices.SortStableFunc(versions, func(a, b store.Note) int { return cmp.Compare(a.Seq, b.Seq) })
+	if n == 0 {
+		n = len(versions)
+	}
+	if n >= 1 && n <= len(versions) {
+		if i := slices.IndexFunc(versions[n-1].Files, store.BlobRef.IsPage); i >= 0 {
+			return versions[n-1].Files[i], nil
+		}
+	}
+	return store.BlobRef{}, fmt.Errorf("version %d of page %s: %w", n, page, store.ErrNotFound)
 }
 
 func (s *Server) blobPresent(ctx context.Context, as, hash string) (*store.BlobRef, error) {

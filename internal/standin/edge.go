@@ -464,8 +464,8 @@ const PreviewBaseDefault = "preview.example.net"
 
 // previewReport takes a yard's report of one preview as the router does
 // (previews design, 4.2): the key names the yard, the app is named as the
-// yard's registry names one, a port is a port except that a watch binds none,
-// and a preview kept addressable (approved, running, stopped) is answered its
+// yard's registry names one, a port is a port except that a watch binds none
+// and a kept page has none, and a preview kept addressable (approved, running, stopped) is answered its
 // id and host. The id is issued the first time the yard reports the app and
 // never again. A forgotten preview is dropped and answers no host; another
 // state is answered its id alone.
@@ -486,11 +486,13 @@ func (e *Edge) previewReport(w http.ResponseWriter, r *http.Request) {
 		bad = bad || in.Port < 1 || in.Port > 65535
 	case store.PreviewKindWatch:
 		bad = bad || in.Port < 0 || in.Port > 65535
+	case store.PreviewKindPage:
+		bad = bad || in.Port != 0
 	default:
 		bad = true
 	}
 	if bad {
-		e.answer(w, r, http.StatusBadRequest, map[string]string{"refused": `a preview report names the app, its port and its state, and a watch's kind: {"app":"demo","port":8080,"state":"running"}`})
+		e.answer(w, r, http.StatusBadRequest, map[string]string{"refused": `a preview report names the app, its port and its state, and a watch's or page's kind: {"app":"demo","port":8080,"state":"running"}`})
 		return
 	}
 	yard := r.Header.Get(yardkey.HeaderKey)

@@ -39,13 +39,35 @@ import (
 // yardr is installed over the binary it runs, it drains, closes the store and
 // execs that build in its place (same pid), so `go install` is all an
 // upgrade takes.
-func Run(ctx context.Context, c *config.Config, log *slog.Logger) error {
+func Run(ctx context.Context, c *config.Config, log *slog.Logger, opts ...Option) error {
 	bin, err := version.Self()
 	if err != nil {
 		log.Warn("cannot watch the yardr binary; the server will not replace itself", "err", err)
 	}
 	r := &runner{c: c, log: log, bin: bin, rev: version.Current(), check: 10 * time.Second}
+	for _, opt := range opts {
+		opt(r)
+	}
 	return r.run(ctx)
+}
+
+// An Option is what the caller of Run gives the server from a package the
+// server cannot import.
+type Option func(*runner)
+
+// KeptPages gives the preview supervisor what answers a kept page at its own
+// address: web.KeptPageHandler, where the policies a page runs under are, in a
+// package that imports this one.
+func KeptPages(handler func(store.API, string, *slog.Logger) preview.PageServer) Option {
+	return func(r *runner) { r.pages = handler }
+}
+
+// pageServer is that handler over st, or nil where the caller of Run gave none.
+func (r *runner) pageServer(st *store.Store) preview.PageServer {
+	if r.pages == nil {
+		return nil
+	}
+	return r.pages(st, r.c.Home, r.log)
 }
 
 // The drain, when the server stops or replaces itself: drainGrace bounds
@@ -74,6 +96,9 @@ type runner struct {
 	// are still its own (default config.HomeCheck); tests shorten it.
 	homeCheck time.Duration
 	wrap      func(http.Handler) http.Handler
+	// pages builds the supervisor's handler of kept pages (KeptPages); nil
+	// leaves a page's address answering 404.
+	pages func(store.API, string, *slog.Logger) preview.PageServer
 }
 
 func (r *runner) run(ctx context.Context) error {
@@ -308,7 +333,7 @@ func (r *runner) serve(ctx context.Context) (string, bool, error) {
 	// in the store, starting approved previews and carrying their
 	// traffic on its yard-side endpoint, served over a preview link
 	// beside the yard's own.
-	supervisor := preview.New(st, c.Home, log)
+	supervisor := preview.New(st, c.Home, log).WithPages(r.pageServer(st))
 	supervisorDone := make(chan struct{})
 	go func() {
 		defer close(supervisorDone)

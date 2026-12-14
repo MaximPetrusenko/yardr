@@ -469,6 +469,28 @@ const pagePolicy = "sandbox allow-top-navigation-by-user-activation; default-src
 // self-navigation limits are described in docs/web.md.
 const scriptedPolicy = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; webrtc 'block'; object-src 'none'; font-src 'none'; media-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
+// scriptedHeaders is what a page that runs is answered with: the sandbox
+// origin's answers (PagesHandler) and a kept page's at its own address
+// (KeptPageHandler) alike, so the policy strings stand in one place.
+func scriptedHeaders(h http.Header) {
+	h.Set("Content-Security-Policy", scriptedPolicy)
+	// The policy cannot keep a running script from navigating the
+	// page away with its words in the address, from opening a
+	// preconnect, or from WebRTC. Where a browser honours this header
+	// (Chromium 152 and later) the navigation and the preconnect are
+	// stopped and WebRTC is narrowed to one STUN request; the price
+	// is the page's links, since a click cannot be told from a
+	// script. A browser that does not know it ignores it. Only what
+	// runs a page carries it: a page opened on the view runs no script
+	// and keeps its links (docs/web.md).
+	h.Set("Connection-Allowlist", "(response-origin)")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	h.Set("X-Content-Type-Options", "nosniff")
+	// no-referrer stays here: a page that runs is in an opaque origin,
+	// has no forms (form-action 'none'), and must leak nothing.
+	h.Set("Referrer-Policy", "no-referrer")
+}
+
 // handleBlob serves a note's blob: the bytes of a blob a note on some bead
 // names, with their type, and so too a blob a kept hook delivery names
 // (DeliveryBlob), the yard's as a note's is. Where the view acts it serves a mail's file
