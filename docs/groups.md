@@ -902,6 +902,20 @@ routed again, and the report shows the pattern. Nothing changes a route
 from those numbers: a person reads them and edits the routes or the
 rubric.
 
+`--by model` splits each group row per model the group's sessions ran,
+and adds a CACHED/BEAD column, the median cache reads per bead, beside
+TOKENS/BEAD; `--by depot --by model` splits by both. A session's model is
+the `reported` one of its `session_model_mismatch` event, else the model
+its `claimed` event names, else `-`. The bead's `metadata.model` is not
+read, since an edit after the claim would rename what a session ran. A
+bead two models worked counts in both rows: FAILED, the median build and
+the tokens are each model's own sessions', and send-backs, AT LIMIT, the
+fix columns and the wait are the bead's and show in both. CACHED/BEAD
+follows TOKENS/BEAD's completeness rules: only beads all of whose sessions
+in the row were counted or partial are in the median, the cell shows `-`
+where no bead qualifies, and it takes `≥` where the row has a partial,
+missing or pending session.
+
 The fix columns count the commits the review notes name new: a note of
 the `review` or the `review-security` stage — by its session's agent, or
 by whoever moved the bead out of that stage — names a commit SHA no
@@ -918,7 +932,8 @@ shapers work), so reviewer and shaping groups never win, and a label
 with no winner says too few beads to compare. Under the best lines, one
 now line per estimate label names the yard default a bead with the label
 matches today and the depots whose own routes set it aside. `--by depot`
-splits the rows only; best lines still compare each group across depots.
+and `--by model` split the rows only; best lines still compare each group
+across depots and models, counting each bead once.
 The now lines show current routing, so `--stage`, `--since` and
 `--originator` do not change them. Two edges are accepted: a re-review
 note after a merge rebase
