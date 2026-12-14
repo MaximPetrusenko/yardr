@@ -2,7 +2,6 @@ package store
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -1310,18 +1309,8 @@ func (s *Store) CrewPrimeFor(ctx context.Context, name, user string) (*Prime, er
 		return nil, err
 	}
 	p.Inbox, p.InboxTotal = inbox.Events, inbox.Total
-	if p.Memories, err = s.Recall(ctx, "crew:"+name, ""); err != nil {
+	if p.Memories, p.MemoriesOmitted, err = s.primeMemories(ctx, name); err != nil {
 		return nil, err
-	}
-	// The prime cannot grow with the yard: the most recently written
-	// titles, newest first, and how many it leaves out (yardr recall
-	// finds them). Reads leave no trace, so what was read but not
-	// written ages out like the rest.
-	slices.SortFunc(p.Memories, func(a, b MemoryInfo) int {
-		return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), strings.Compare(a.ID, b.ID))
-	})
-	if len(p.Memories) > PrimeMemories {
-		p.MemoriesOmitted, p.Memories = len(p.Memories)-PrimeMemories, p.Memories[:PrimeMemories]
 	}
 	if p.Timers, err = s.Timers(ctx, name); err != nil {
 		return nil, err

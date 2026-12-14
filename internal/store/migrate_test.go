@@ -914,7 +914,7 @@ func TestSchema10StoreRenamesResidents(t *testing.T) {
 		if j, err := s.GetBead(ctx, boss.Journal); err != nil || !slices.Equal(j.Labels, []string{"crew:boss"}) {
 			t.Fatalf("%s: the journal = %+v, %v", pass, j, err)
 		}
-		if ms, err := s.Recall(ctx, "crew:boss", ""); err != nil || len(ms) != 1 || ms[0].Scope != "crew:boss" {
+		if ms, err := s.Recall(ctx, "crew:boss", ""); err != nil || len(ms.Memories) != 1 || ms.Memories[0].Scope != "crew:boss" {
 			t.Fatalf("%s: recall crew:boss = %+v, %v", pass, ms, err)
 		}
 		if labelled, err := s.ListBeads(ctx, store.BeadFilter{Label: "crew:boss", Type: store.TypeJournal}); err != nil || len(labelled) != 1 {

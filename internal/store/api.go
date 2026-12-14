@@ -317,7 +317,7 @@ type API interface {
 	// (prime.go). The operator's, on the socket alone.
 	Prime(ctx context.Context, crew string) (*PrimeInputs, error)
 	Remember(ctx context.Context, m NewMemory, actor string) (*Bead, error)
-	Recall(ctx context.Context, scope, query string) ([]MemoryInfo, error)
+	Recall(ctx context.Context, scope, query string) (*MemoryRecall, error)
 	RecallJournal(ctx context.Context, scope, query string) (*JournalRecall, error)
 	ExpireMemories(ctx context.Context) (int, error)
 	ExpireGeneralCards(ctx context.Context) (int, error)

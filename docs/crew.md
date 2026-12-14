@@ -419,11 +419,18 @@ names its person and its slice.
   member whose harness memory still holds files, which stay where they are.
   With words, `yardr recall` searches journal entries too (one's own
   journal, every crew member's with `--scope all`). It finds an entry that
-  holds any one of the words, in any case and inside a longer word, and puts
-  first the entries that hold more of them, and of two that hold the same
-  ones the one that holds them side by side as typed. A word under 3
-  characters is left out unless no word is longer. At most 20 journal entries
-  are printed, then a line counting the rest: narrow the query to see them.
+  holds any one of the words, in any case and inside a longer word. A word
+  under 3 characters is left out unless no word is longer. Memories and
+  journal entries are ranked the same way: the entries that hold every word
+  come first, then those that hold more of them; of two that hold as many, a
+  word that few entries hold counts for more than one that many hold, and a
+  word in a title for more than one in the body; then the one that holds the
+  words side by side as typed; of equals, memories keep their order and
+  journal entries come newest first. When some entry holds every word, one
+  that holds only words found in more than a quarter of all the entries is
+  left out, and the list ends with a count of those, since fewer words widen
+  the search. At most 20 journal entries are printed, then a line counting
+  the rest: narrow the query to see them.
 - **Grounding:** before a crew member tells a person how the yard, its code
   or its docs behave, it uses what it has: `yardr recall <words>` for what
   was decided or learned before, its journal, the command itself, the file,

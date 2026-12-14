@@ -767,8 +767,8 @@ func (c *Client) Prime(ctx context.Context, crew string) (*store.PrimeInputs, er
 func (c *Client) Remember(ctx context.Context, m store.NewMemory, actor string) (*store.Bead, error) {
 	return callV[*store.Bead](c, ctx, "Remember", m, actor)
 }
-func (c *Client) Recall(ctx context.Context, scope, query string) ([]store.MemoryInfo, error) {
-	return callV[[]store.MemoryInfo](c, ctx, "Recall", scope, query)
+func (c *Client) Recall(ctx context.Context, scope, query string) (*store.MemoryRecall, error) {
+	return callV[*store.MemoryRecall](c, ctx, "Recall", scope, query)
 }
 func (c *Client) RecallJournal(ctx context.Context, scope, query string) (*store.JournalRecall, error) {
 	return callV[*store.JournalRecall](c, ctx, "RecallJournal", scope, query)

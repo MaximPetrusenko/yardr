@@ -132,7 +132,7 @@ func TestPassQuestionsDecodeOpenBeadsOnce(t *testing.T) {
 		t.Errorf("a pass that expires a memory: expired %d, read %d beads; want 1 and %d (the open ones before it closed, and after)",
 			got.expired, got.reads, open+1+open)
 	}
-	if ms, err := s.Recall(ctx, "", ""); err != nil || len(ms) != 2 {
+	if ms, err := s.Recall(ctx, "", ""); err != nil || len(ms.Memories) != 2 {
 		t.Errorf("memories after the expiry = %+v %v, want the two that stay", ms, err)
 	}
 }
