@@ -2025,7 +2025,7 @@ it while it is open), a tab per stage with `YARDR_DEPOT` and `YARDR_DEPOT_PATH`
 in place of `YARDR_BASE`, and writes the brief to `<dir>/.yardr/briefs/`.
 The brief says to work in the directory directly, commit nothing, touch
 only what the bead names and say in the note what was produced, by path.
-Once the bead closes its briefs are removed and its workspace closed; the
+Once the bead closes and its sessions stop, its briefs and workspace go; the
 directory is left as it is, so there is nothing to `keep`. An exec group
 runs in the directory with `YARDR_DEPOT_KIND=dir` and no `YARDR_BASE`,
 `YARDR_BRANCH` or `YARDR_WORKTREE` (not even ones the daemon inherited).
@@ -2718,9 +2718,11 @@ response gives usage for a known model.
   prompt, yardr writes a `session_blocked` event (visible in `yardr watch`);
   answer it in herdr and the session carries on.
 - **Worktrees are cleaned up when the bead closes**, not when a stage ends,
-  so later stages reuse them. A worktree with uncommitted or untracked changes
-  is kept (a `workspace_kept` event says why) and `yard/<bead>` branches are
-  never deleted. Set `--set cleanup=false` on a group to keep its worktrees.
+  so later stages reuse them, and only once every session of the bead is
+  stopped: a `done` agent still finishing its turn keeps the worktree until
+  then. A worktree with uncommitted or untracked changes is kept (a
+  `workspace_kept` event says why) and `yard/<bead>` branches are never
+  deleted. Set `--set cleanup=false` on a group to keep its worktrees.
   Reopening a bead checks its branch out again.
 - **Labels.** herdr nests each workspace under its depot's node, so labels
   leave the depot out: a bead's workspace is `<group> [<train>] <bead>` (the

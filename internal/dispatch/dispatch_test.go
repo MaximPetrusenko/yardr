@@ -725,9 +725,9 @@ func TestBlockedSessionAcrossRestart(t *testing.T) {
 	}
 }
 
-// finishRunner is a fakeRunner that leaves a "worktree" behind.
+// finishRunner is a statusRunner that leaves a "worktree" behind.
 type finishRunner struct {
-	*fakeRunner
+	*statusRunner
 	finished []string
 }
 
@@ -752,7 +752,7 @@ func (f *finishRunner) Finish(_ context.Context, h map[string]any) error {
 func TestWorkspaceCleanedWhenBeadClosesLater(t *testing.T) {
 	t.Parallel()
 	s := storetest.New(t)
-	agents := &finishRunner{fakeRunner: &fakeRunner{dead: map[string]bool{}}}
+	agents := &finishRunner{statusRunner: &statusRunner{fakeRunner: &fakeRunner{dead: map[string]bool{}}, status: "idle"}}
 	human := &fakeRunner{dead: map[string]bool{}}
 	d := &dispatch.Dispatcher{Store: s, Runners: map[string]dispatch.Runner{"agents": agents, "human": human}}
 	ctx := context.Background()
@@ -773,9 +773,21 @@ func TestWorkspaceCleanedWhenBeadClosesLater(t *testing.T) {
 	if len(agents.finished) != 0 {
 		t.Fatalf("cleaned up while the bead is open: %v", agents.finished)
 	}
-	// The human closes it; the builders' worktree goes, once.
-	_, err := s.CloseBead(ctx, b.ID, "done", store.Expect{}, "me")
+	// Back to the builders, whose agent is still finishing its turn when the
+	// human closes the bead: teardown leaves that session unstopped, so the
+	// workspace it shares with the two stopped ones stays.
+	_, err := s.Advance(ctx, b.ID, "fix", store.Expect{}, "someone")
 	must(t, err)
+	must(t, d.Reconcile(ctx))
+	agents.status = "working"
+	_, err = s.CloseBead(ctx, b.ID, "done", store.Expect{}, "me")
+	must(t, err)
+	must(t, d.Reconcile(ctx))
+	if left, err := s.ClosedWithWorkspace(ctx); err != nil || len(left) != 2 || len(agents.finished) != 0 {
+		t.Fatalf("cleaned up with a session still to stop: finished %v, left %d, %v", agents.finished, len(left), err)
+	}
+	// The agent idle, its session is stopped and the builders' worktree goes, once.
+	agents.status = "idle"
 	must(t, d.Reconcile(ctx))
 	must(t, d.Reconcile(ctx))
 	if !slices.Equal(agents.finished, []string{"/wt/" + b.ID}) {
