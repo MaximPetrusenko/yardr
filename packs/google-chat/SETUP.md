@@ -26,8 +26,9 @@ yardmaster runs it.
    ```
    The card shows the declaration whole, with the address of the keys that
    Google's calls are checked against, and the three scripts with their
-   checksums: the one that reads a message, the one that answers in its thread,
-   and the one that makes the app's token. Press **Approve**.
+   checksums: the one that reads a message, the one that answers in its thread
+   and fetches its files, and the one that makes the app's token. Press
+   **Approve**.
 
 2. **The app's address.** There is nothing to set: a hosted or connected yard
    has its public address from the edge. The yardmaster reads it with
@@ -178,13 +179,19 @@ type their name), **Let in, once**, or **Nobody — ignore this sender**. An
 ignored sender brings no more cards. To hear one again, ask the yardmaster, who
 files a card for you.
 
+**Files.** A file uploaded in a message the yard hears is fetched with the
+app's token once the message is kept, up to the yard's `blob_max_bytes`, and
+shows with the delivery (`yardr hook show <seq>`); one the yard could not take
+shows the reason there instead. A file shared from Google Drive is not fetched,
+since it needs your own sign-in, and neither is a GIF. A message that is only a
+file or a picture arrives as `[file]`.
+
 **What is not heard.** Chat sends an app only the messages that mention it and
 its direct messages. Slash commands, buttons, reactions, edits and deletes are
-not read. Files are not fetched. A message that is only a file or a picture
-arrives as `[file]`. The app cannot read a thread's history: Google gives that
-only to apps that your administrator has approved, so `yardr thread show` and
-`yardr reply --to` are refused, with that reason. A reply is at most 32,000
-bytes, and a longer one is refused whole.
+not read. The app cannot read a thread's history: Google gives that only to
+apps that your administrator has approved, so `yardr thread show` and `yardr
+reply --to` are refused, with that reason. A reply is at most 32,000 bytes, and
+a longer one is refused whole.
 
 **If nothing arrives** and no card appears, ask the yardmaster to look at
 `yardr hook list`. It shows the last call the yard refused and which value did

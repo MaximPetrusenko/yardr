@@ -1,9 +1,10 @@
 #!/bin/bash
-# thread: what the yard does in a Google Chat thread: reply, posted and read.
-# One JSON object on stdin, one on stdout, as the thread key of the
-# declaration says. GOOGLE_CHAT_TOKEN, the app's access token, and
-# YARDR_SOURCE_BASE, the declaration's base, are in the environment. Needs
-# curl, jq and the standard shell utilities it calls (wc, tr).
+# thread: what the yard does in a Google Chat thread: reply, posted, read, and
+# file for the files a message carried. One JSON object on stdin, one on
+# stdout, as the thread key of the declaration says. GOOGLE_CHAT_TOKEN, the
+# app's access token, and YARDR_SOURCE_BASE, the declaration's base, are in
+# the environment. Needs curl, jq, openssl and the standard shell utilities it
+# calls (head, rm, wc, tr).
 #
 # The thread a delivery carries is Chat's name for it,
 # spaces/<space>/threads/<thread>, and the space is all of it before
@@ -13,8 +14,9 @@
 #
 # Read from Google's documentation (December 2026), not yet tried against the
 # service: that a reply by thread.name lands in its thread for the app, that
-# chat.bot may get the app's own message, and that requestId and messageId
-# are taken together.
+# chat.bot may get the app's own message, that requestId and messageId are
+# taken together, and that media.download answers an upload's bytes itself,
+# with no redirect.
 set -euo pipefail
 in=$(cat)
 arg() { jq -r --arg k "$1" '.[$k] // ""' <<<"$in"; }
@@ -97,5 +99,69 @@ read) # There is no read for an app without an administrator's approval, and
   # an empty list would read as an empty thread.
   echo "google-chat: the app reads a space's messages only with chat.app.messages.readonly, which needs an administrator's approval" >&2
   exit 1 ;;
+file) # The file a kept delivery names, by media.download, into the directory
+  # the core made: in {ref, dir, max_bytes}, out {path, bytes}. ref.id is the
+  # attachment's attachmentDataRef.resourceName, which normalize keeps, and
+  # chat.bot may download it. Chat says no size for an attachment, so
+  # max_bytes alone bounds it, and one over it is refused with nothing left
+  # behind.
+  id=$(jq -r '.ref.id // ""' <<<"$in")
+  name=$(jq -r '.ref.name // ""' <<<"$in")
+  dir=$(arg dir)
+  max=$(jq -r '(.max_bytes // 0) | if type == "number" then floor else 0 end' <<<"$in")
+  [ -n "$id" ] || { echo "thread.file was handed no ref.id" >&2; exit 1; }
+  # The id goes into the address beside the token, so it is held to the
+  # characters of a resource name, and no part of it is empty, . or .., which
+  # would turn the address to another method of the API.
+  resource='^[A-Za-z0-9_=+.~-]+(/[A-Za-z0-9_=+.~-]+)*$'
+  [[ $id =~ $resource && ! /$id/ =~ /\.\.?/ ]] ||
+    { echo "thread.file was handed a ref.id that is no media resource name" >&2; exit 1; }
+  [ -d "$dir" ] || { echo "thread.file was handed no directory" >&2; exit 1; }
+  [[ $max =~ ^[0-9]+$ ]] && [ "$max" -gt 0 ] || { echo "thread.file was handed no max_bytes" >&2; exit 1; }
+  # The file is called by a hash of its id and the extension of the name the
+  # sender gave it, and by nothing else of that name: a stranger's text is no
+  # part of a path.
+  ext=""
+  case "$name" in *.*) ext=${name##*.} ;; esac
+  if [[ $ext =~ ^[A-Za-z0-9]{1,16}$ ]]; then ext=.$ext; else ext=""; fi
+  sum=$(printf '%s' "$id" | openssl dgst -sha256)
+  file="$dir/${sum##* }$ext"
+  # The bytes are a stranger's, so the copy is the owner's alone even where
+  # the server was started with a looser umask. The token goes to curl on its
+  # stdin, as api's does, and -q comes first here too. head stops a body that
+  # outgrows max_bytes whether or not its length was said. Only an answer of
+  # 200 is the file: curl follows no redirect, and a refusal's body is read
+  # for Google's words and removed.
+  umask 077
+  headers="$file.headers"
+  code=0
+  printf 'header = "Authorization: Bearer %s"\n' "$GOOGLE_CHAT_TOKEN" |
+    curl -q -sS -g -K - --dump-header "$headers" --max-filesize "$max" \
+      "$YARDR_SOURCE_BASE/v1/media/$id?alt=media" 2>/dev/null |
+    head -c "$((max + 1))" >"$file" || code=$?
+  status=""
+  if [ -f "$headers" ]; then
+    while IFS=' ' read -r protocol answered rest; do
+      case "$protocol" in HTTP/*) status=$answered ;; esac
+    done <"$headers"
+    rm -f "$headers"
+  fi
+  n=$(wc -c <"$file" | tr -d ' ')
+  if [ -n "$status" ] && [ "$status" != 200 ]; then
+    answer=$(head -c 4096 "$file" | tr -d '\000')
+    rm -f "$file"
+    refused media.download
+  fi
+  if [ "$code" -eq 63 ] || [ "$n" -gt "$max" ]; then
+    rm -f "$file"
+    echo "over the limit of $max bytes" >&2
+    exit 1
+  fi
+  if [ "$code" -ne 0 ] || [ "$status" != 200 ]; then
+    rm -f "$file"
+    echo "the file did not download (curl exit $code)" >&2
+    exit 1
+  fi
+  jq -n -c --arg p "$file" --argjson n "$n" '{path: $p, bytes: $n}' ;;
 *) echo "unknown: $1" >&2; exit 2 ;;
 esac

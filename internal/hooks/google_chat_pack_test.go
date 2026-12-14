@@ -3,7 +3,11 @@ package hooks_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"maps"
@@ -15,6 +19,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -26,6 +31,7 @@ import (
 	"yardr.dev/yardr/internal/scripttest"
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/storetest"
 )
 
 // The google-chat pack held to the design (docs/design/2026-12-09-yardr-p32z-
@@ -80,8 +86,8 @@ func googleChatDecl(t *testing.T) (hooks.Declared, string) {
 // of it stripped and the message's name the delivery id; hearing by identity
 // on the sender; the app's own credential, minted from its key account by
 // the command the pack brings; the one call, spaces, which is its check; and
-// a thread command that replies, finds a reply and refuses a read, with no
-// file to fetch and nothing told.
+// a thread command that replies, finds a reply, refuses a read and fetches a
+// file, with nothing told.
 func TestGoogleChatPackDeclaration(t *testing.T) {
 	d, _, _ := googleChatParse(t)
 	if d.Name != "google-chat" || d.Base != "https://chat.googleapis.com" || d.Notify != nil {
@@ -99,7 +105,8 @@ func TestGoogleChatPackDeclaration(t *testing.T) {
 	}
 	th := d.Thread
 	if th == nil || strings.Join(th.Reply, " ") != "google-chat/thread reply" || strings.Join(th.Posted, " ") != "google-chat/thread posted" ||
-		strings.Join(th.Read, " ") != "google-chat/thread read" || th.File != nil || th.Open != nil || th.State != nil {
+		strings.Join(th.Read, " ") != "google-chat/thread read" || strings.Join(th.File, " ") != "google-chat/thread file" ||
+		th.Open != nil || th.State != nil {
 		t.Errorf("thread = %+v", th)
 	}
 	h := d.Hook
@@ -144,14 +151,67 @@ func TestGoogleChatPackDeclaration(t *testing.T) {
 // repeat with that message, and takes a client id by which
 // spaces.messages.get finds it. Three spaces answer oddly: one refuses a
 // client id beside a requestId, one refuses everything as forbidden, in
-// words that repeat the token, and one fails. It reaches no Google.
+// words that repeat the token, and one fails. media.download serves the
+// uploads it holds by their resource names, and /token stands in for Google's
+// token endpoint, answering the stand-in's token. It reaches no Google.
 type chatStandIn struct {
 	token string
+	// uploads are what media.download holds, set before the server starts.
+	uploads map[string]chatUpload
+	// stopped is told how much of an endless upload was written before its
+	// reader stopped.
+	stopped chan int
 
 	mu       sync.Mutex
 	asked    []chatAsked
 	requests map[string]string            // requestId to message name
 	messages map[string]map[string]string // name to text, thread, client id
+}
+
+// chatUpload is what media.download answers for a resource name: the data,
+// or in its place a status, a refusal in words that repeat the token or a
+// redirect, or a stream with no length that goes on until its reader stops,
+// or a length it never reaches.
+type chatUpload struct {
+	data    []byte
+	status  int
+	endless bool
+	short   bool
+}
+
+// media is media.download: GET /v1/media/{resourceName}?alt=media.
+func (c *chatStandIn) media(w http.ResponseWriter, r *http.Request, name string, refuse func(int, string, string)) {
+	up, held := c.uploads[name]
+	switch {
+	case r.Method != http.MethodGet || r.URL.Query().Get("alt") != "media" || !held:
+		refuse(http.StatusNotFound, "NOT_FOUND", "Attachment not found")
+	case up.status == http.StatusFound:
+		w.Header().Set("Location", "/elsewhere")
+		w.WriteHeader(up.status)
+	case up.status != 0:
+		refuse(up.status, "PERMISSION_DENIED", "The caller does not have permission: "+r.Header.Get("Authorization"))
+	case up.endless:
+		w.Header().Set("Content-Type", "application/octet-stream")
+		flusher := w.(http.Flusher)
+		flusher.Flush()
+		chunk := bytes.Repeat([]byte("l"), 1024)
+		sent := 0
+		for sent < lyingStop {
+			n, err := w.Write(chunk)
+			sent += n
+			flusher.Flush()
+			if err != nil {
+				break
+			}
+		}
+		c.stopped <- sent
+	default:
+		w.Header().Set("Content-Type", "application/octet-stream")
+		if up.short {
+			w.Header().Set("Content-Length", strconv.Itoa(len(up.data)+1))
+		}
+		_, _ = w.Write(up.data)
+	}
 }
 
 type chatAsked struct {
@@ -169,17 +229,31 @@ const (
 func (c *chatStandIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.asked = append(c.asked, chatAsked{r.Method, r.URL.Path, r.Header.Get("Content-Type"), r.URL.Query(), body})
+	c.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	refuse := func(code int, status, message string) {
 		w.WriteHeader(code)
 		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": code, "status": status, "message": message}})
 	}
+	if r.URL.Path == "/token" {
+		if form, err := url.ParseQuery(string(body)); err != nil || form.Get("assertion") == "" {
+			refuse(http.StatusBadRequest, "INVALID_ARGUMENT", "no assertion")
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": c.token, "expires_in": 3599})
+		return
+	}
 	if r.Header.Get("Authorization") != "Bearer "+c.token {
 		refuse(http.StatusUnauthorized, "UNAUTHENTICATED", "no valid credential")
 		return
 	}
+	if name, ok := strings.CutPrefix(r.URL.Path, "/v1/media/"); ok {
+		c.media(w, r, name, refuse)
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	space, id, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/v1/"), "/messages")
 	switch {
 	case !ok:
@@ -230,7 +304,11 @@ func (c *chatStandIn) sent() ([]chatAsked, map[string]map[string]string) {
 
 // chatShims puts a curl and a jq ahead of the real ones on PATH, which note
 // their arguments and run the real one; it is the file they note them in.
-func chatShims(t *testing.T) string {
+// The curl sends Google's token endpoint to tokenURL where one is given, as
+// chat-mint reaches no other in a mint the yard makes, and refuses any other
+// address that is not the stand-in's, so that a test never reaches the
+// network.
+func chatShims(t *testing.T, tokenURL string) string {
 	t.Helper()
 	bin := t.TempDir()
 	args := filepath.Join(bin, "args")
@@ -239,7 +317,23 @@ func chatShims(t *testing.T) string {
 		if err != nil {
 			t.Skip(tool + " is not installed, and the pack's thread command runs it")
 		}
-		scripttest.Write(t, filepath.Join(bin, tool), fmt.Sprintf("printf '%%s\\n' %s \"$@\" >>'%s'\nexec '%s' \"$@\"\n", tool, args, real))
+		rewrite := ""
+		if tool == "curl" {
+			rewrite = `n=$#
+while [ "$n" -gt 0 ]; do
+  a=$1
+  shift
+  n=$((n - 1))
+  case $a in
+  https://oauth2.googleapis.com/token) a='` + tokenURL + `' ;;
+  http://127.0.0.1:*) ;;
+  http://* | https://*) echo "stand-in curl: $a is no address the test serves" >&2; exit 99 ;;
+  esac
+  set -- "$@" "$a"
+done
+`
+		}
+		scripttest.Write(t, filepath.Join(bin, tool), fmt.Sprintf("printf '%%s\\n' %s \"$@\" >>'%s'\n%sexec '%s' \"$@\"\n", tool, args, rewrite, real))
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return args
@@ -251,16 +345,30 @@ func chatShims(t *testing.T) string {
 // again is posted once and thread.posted finds it; where Chat refuses the two
 // ids together it is posted without the client id. A body over 32,000 bytes
 // is refused whole, a refusal carries Chat's status and words and never the
-// token, and a read, with --to among it, is refused with the reason. The
-// token is no program's argument.
+// token, and a read, with --to among it, is refused with the reason. A file
+// is fetched by media.download into the directory the core made, and whatever
+// is refused leaves nothing there. The token is no program's argument.
 func TestGoogleChatPackThread(t *testing.T) {
 	ad, _ := googleChatDecl(t)
 	const token = "ya29.MARKER-7xk1q-chat"
-	api := &chatStandIn{token: token, requests: map[string]string{}, messages: map[string]map[string]string{}}
+	png := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte("p"), 32)...)
+	const (
+		photo     = chatRoom + "/attachments/PHOTO"
+		letters   = chatRoom + "/attachments/Ab_-=+.~9"
+		forbidden = chatRoom + "/attachments/FORBIDDEN"
+		moved     = chatRoom + "/attachments/MOVED"
+		short     = chatRoom + "/attachments/SHORT"
+		endless   = chatRoom + "/attachments/ENDLESS"
+	)
+	api := &chatStandIn{token: token, requests: map[string]string{}, messages: map[string]map[string]string{},
+		stopped: make(chan int, 1), uploads: map[string]chatUpload{
+			photo: {data: png}, letters: {data: png}, forbidden: {status: http.StatusForbidden},
+			moved: {status: http.StatusFound}, short: {data: png, short: true}, endless: {endless: true},
+		}}
 	srv := httptest.NewServer(api)
 	defer srv.Close()
 	ad.D.Base = srv.URL
-	args := chatShims(t)
+	args := chatShims(t, "")
 	ctx := context.Background()
 	env := func(space string) hooks.Envelope {
 		return hooks.Envelope{Source: "google-chat", Type: "message", Action: "create",
@@ -365,6 +473,118 @@ func TestGoogleChatPackThread(t *testing.T) {
 		t.Errorf("a read and two refusals asked Chat %d times", len(after)-len(before))
 	}
 
+	// A file is called by a hash of its resource name and the extension of
+	// the name the sender gave, and by nothing else of that name, and it is
+	// the owner's alone. A default curl config can add URLs and redirects to
+	// a credentialed call, so it is ignored.
+	curlHome := t.TempDir()
+	if err := os.WriteFile(filepath.Join(curlHome, ".curlrc"), []byte("location\nurl = \""+srv.URL+"/curlrc-target\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", curlHome)
+	get := func(ref hooks.FileRef, max int64) ([]byte, []string, error) {
+		t.Helper()
+		dir := t.TempDir()
+		data, err := ad.File(ctx, ref, dir, max, token)
+		var left []string
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			left = append(left, e.Name())
+			if info, err := e.Info(); err == nil && info.Mode().Perm() != 0o600 {
+				t.Errorf("%s is mode %04o, want 0600: the bytes are a stranger's", e.Name(), info.Mode().Perm())
+			}
+		}
+		return data, left, err
+	}
+	called := func(id, ext string) string {
+		sum := sha256.Sum256([]byte(id))
+		return hex.EncodeToString(sum[:]) + ext
+	}
+	before, _ = api.sent()
+	data, left, err := get(hooks.FileRef{ID: photo, Name: "shed.png", Type: "photo"}, int64(len(png)))
+	if err != nil || !bytes.Equal(data, png) || !slices.Equal(left, []string{called(photo, ".png")}) {
+		t.Fatalf("shed.png: %q left %q, %v", data, left, err)
+	}
+	asked, _ = api.sent()
+	if fetch := asked[len(before):]; len(fetch) != 1 || fetch[0].method != "GET" || fetch[0].path != "/v1/media/"+photo ||
+		fetch[0].query.Encode() != "alt=media" {
+		t.Errorf("the download asked %+v", fetch)
+	}
+	if _, left, err := get(hooks.FileRef{ID: letters}, 50); err != nil || !slices.Equal(left, []string{called(letters, "")}) {
+		t.Errorf("a name of every letter a resource name has: left %q, %v", left, err)
+	}
+	for name, ext := range map[string]string{
+		"archive.tar.gz": ".gz", "a/../../b.PNG": ".PNG", "evil.sh;rm": "",
+		"noext": "", "..": "", "x.": "", ".png": ".png",
+	} {
+		if _, left, err := get(hooks.FileRef{ID: photo, Name: name}, 50); err != nil || !slices.Equal(left, []string{called(photo, ext)}) {
+			t.Errorf("a file named %q was left as %q, want %q: %v", name, left, called(photo, ext), err)
+		}
+	}
+
+	// A resource name that would turn the address elsewhere, a directory
+	// that is not there and no bound ask Chat nothing.
+	before, _ = api.sent()
+	for _, id := range []string{"..", "../spaces/S", photo + "/../../../spaces", "/" + photo, chatRoom + "//x", chatRoom + "/",
+		chatRoom + "/./x", photo + "?alt=json", photo + "#x", photo + " x", photo + `"`, photo + "%2e", photo + ":x"} {
+		if _, left, err := get(hooks.FileRef{ID: id}, 50); err == nil || !strings.Contains(err.Error(), "no media resource name") || len(left) != 0 {
+			t.Errorf("%q: left %q, %v", id, left, err)
+		}
+	}
+	if _, _, err := get(hooks.FileRef{}, 50); err == nil || !strings.Contains(err.Error(), "no ref.id") {
+		t.Errorf("no id: %v", err)
+	}
+	if _, _, err := get(hooks.FileRef{ID: photo}, 0); err == nil || !strings.Contains(err.Error(), "no max_bytes") {
+		t.Errorf("no bound: %v", err)
+	}
+	if _, err := ad.File(ctx, hooks.FileRef{ID: photo}, filepath.Join(t.TempDir(), "gone"), 50, token); err == nil ||
+		!strings.Contains(err.Error(), "no directory") {
+		t.Errorf("no directory: %v", err)
+	}
+	if after, _ := api.sent(); len(after) != len(before) {
+		t.Errorf("the refused commands asked Chat %d times", len(after)-len(before))
+	}
+
+	// What Chat answers in place of the file, and a file over the bound, is
+	// refused with nothing left: a refusal keeps Chat's status and words, cut
+	// short of the token, a redirect is not a file, a length over the bound is
+	// refused before the bytes, a stream with no length is stopped at it, and
+	// a body cut short is no file.
+	for _, tc := range []struct {
+		name, id string
+		max      int64
+		want     string
+	}{
+		{"an upload Chat does not hold", chatRoom + "/attachments/GONE", 4096, "media.download was answered 404: NOT_FOUND: Attachment not found"},
+		{"a refusal", forbidden, 4096, "media.download was answered 403: PERMISSION_DENIED: The caller does not have permission: Bearer"},
+		{"a refusal longer than the bound", forbidden, 10, "media.download was answered 403"},
+		{"a redirect", moved, 4096, "media.download was answered 302"},
+		{"a file a byte over the bound", photo, int64(len(png)) - 1, "over the limit of 39 bytes"},
+		{"a stream with no length and no end", endless, 50, "over the limit of 50 bytes"},
+		{"a body cut short", short, 4096, "the file did not download (curl exit 18)"},
+	} {
+		_, left, err := get(hooks.FileRef{ID: tc.id, Name: "a.png"}, tc.max)
+		if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "MARKER") || len(left) != 0 {
+			t.Errorf("%s: left %q, err %v, want %q", tc.name, left, err, tc.want)
+		}
+	}
+	// The handler may still be writing when the download returns: wait for its
+	// count before reading it.
+	select {
+	case sent := <-api.stopped:
+		if sent >= lyingStop {
+			t.Errorf("the reader drained a stream with no end: %d bytes against a 50-byte bound", sent)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the endless download's handler never finished")
+	}
+	asked, _ = api.sent()
+	for _, a := range asked {
+		if !strings.HasPrefix(a.path, "/v1/") {
+			t.Errorf("Chat was asked for %s, which no command names", a.path)
+		}
+	}
+
 	got, err := os.ReadFile(args)
 	if err != nil {
 		t.Fatalf("the stand-ins were not run: %v", err)
@@ -397,12 +617,14 @@ func TestGoogleChatPackNormalize(t *testing.T) {
 			Fields: map[string][]string{"channel": {space}, "sender": {sender}, "room": {room}}}
 	}
 	event := hooks.Envelope{Source: "google-chat", Type: "event", Mentions: []string{}}
+	upload := msg(chatAda, "Ada", chatDM, "dm", "GGGG.GGGG", "GGGG", "[file]")
+	upload.Files = []hooks.FileRef{{ID: chatDM + "/attachments/HHHH", Name: "shed.png", Type: "photo"}}
 	for name, want := range map[string]hooks.Envelope{
 		"message_dm": msg(chatAda, "Ada", chatDM, "dm", "DDDD.DDDD", "DDDD", "morning — did the shed land?"),
 		"mention_space": msg(chatAda, "Ada", chatRoom, "channel", "EEEE.EEEE", "EEEE",
 			"@yardr can the shed land on Monday? @Hal", "app", chatHal),
 		"reply_thread": msg(chatHal, "Hal", chatRoom, "channel", "EEEE.FFFF", "EEEE", "@yardr yes, Monday", "app"),
-		"upload":       msg(chatAda, "Ada", chatDM, "dm", "GGGG.GGGG", "GGGG", "[file]"),
+		"upload":       upload,
 		"drive_file": msg(chatAda, "Ada", chatRoom, "channel", "IIII.IIII", "IIII",
 			"@yardr the plans, for Monday", "app"),
 		"no_text":        msg(chatAda, "Ada", chatDM, "dm", "LLLL.LLLL", "LLLL", "[file]"),
@@ -470,6 +692,33 @@ func TestGoogleChatPackNormalizeNotes(t *testing.T) {
 			t.Errorf("%s: %+v", tc.name, got)
 		}
 	}
+	// files are the uploads alone, each by its resource name, with the kind
+	// its content type says, the name where the sender gave one and no size:
+	// a Drive file, an attachment with no resource name and whatever is no
+	// list of them carry none.
+	attachment := func(source, contentType, name, resource string) string {
+		return fmt.Sprintf(`{"source":%q,"contentType":%q,"contentName":%q,"attachmentDataRef":{"resourceName":%q}}`,
+			source, contentType, name, resource)
+	}
+	const uploaded = "UPLOADED_CONTENT"
+	got, err := ad.Normalize(nil, message(`"space":{"name":"spaces/S"},`, `"attachment":[`+strings.Join([]string{
+		attachment(uploaded, "video/mp4", "v.mp4", "r/video"),
+		attachment(uploaded, "audio/ogg", "", "r/audio"),
+		attachment("DRIVE_FILE", "image/png", "drive.png", "r/drive"),
+		attachment(uploaded, "application/pdf", "d.pdf", "r/pdf"),
+		attachment(uploaded, "image/gif", "none.gif", ""),
+		attachment(uploaded, "", "", "r/untyped"),
+		`{"source":"UPLOADED_CONTENT","contentName":"no-ref.png"}`, `"odd"`,
+	}, ",")+`]`))
+	want := []hooks.FileRef{{ID: "r/video", Name: "v.mp4", Type: "video"}, {ID: "r/audio", Type: "audio"},
+		{ID: "r/pdf", Name: "d.pdf", Type: "document"}, {ID: "r/untyped", Type: "document"}}
+	if err != nil || !reflect.DeepEqual(got.Files, want) {
+		t.Errorf("files = %+v, %v, want %+v", got, err, want)
+	}
+	if got, err := ad.Normalize(nil, message(`"space":{"name":"spaces/S"},`, `"attachment":`+attachment(uploaded, "image/png", "a.png", "r/a"))); err != nil ||
+		got.Files != nil {
+		t.Errorf("an attachment that is no list: %+v, %v", got, err)
+	}
 	for name, body := range map[string]string{
 		"a message with no name": `{"chat":{"messagePayload":{"space":{"name":"spaces/S"},"message":{"text":"hi"}}}}`,
 		"a card click":           `{"chat":{"buttonClickedPayload":{"message":{"name":"spaces/S/messages/m"}}}}`,
@@ -486,7 +735,7 @@ func TestGoogleChatPackNormalizeNotes(t *testing.T) {
 	cmd.Stdin = strings.NewReader(`{"headers":{},"body":"` + marker + `"}`)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
-	err := cmd.Run()
+	err = cmd.Run()
 	if err == nil || !strings.Contains(out.String(), "google-chat event is not an object") || strings.Contains(out.String(), marker) {
 		t.Errorf("a body that is no object: %v, %q, want the one fixed line", err, out.String())
 	}
@@ -497,9 +746,13 @@ func TestGoogleChatPackNormalizeNotes(t *testing.T) {
 // direct message reaches it whole. The same message again, with a fresh
 // token, is one delivery, and no token is kept. An event that is no message
 // offers no mapping card, and an unmapped sender's message is held on the
-// operator's card.
+// operator's card. An upload in a kept message is then fetched into the blob
+// store by thread file, with the token chat-mint makes of the app's key.
 func TestGoogleChatPackHearsASignedDelivery(t *testing.T) {
 	needPackTools(t)
+	if _, err := exec.LookPath("openssl"); err != nil {
+		t.Skip("openssl is not installed, and chat-mint signs with it")
+	}
 	ctx := context.Background()
 	key := jwtKeys()[0]
 	keys := newJWTServer(t, key)
@@ -507,19 +760,32 @@ func TestGoogleChatPackHearsASignedDelivery(t *testing.T) {
 	if !strings.Contains(text, googleChatJWKS) {
 		t.Fatal("the declaration names no keys address to point at the stand-in")
 	}
+	const minted = "ya29.MARKER-minted-chat"
+	png := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte("p"), 100)...)
+	api := &chatStandIn{token: minted, uploads: map[string]chatUpload{
+		chatDM + "/attachments/HHHH": {data: png},
+		chatDM + "/attachments/OVER": {data: bytes.Repeat([]byte("o"), 10000)},
+	}}
+	chat := httptest.NewServer(api)
+	defer chat.Close()
+	args := chatShims(t, chat.URL+"/token")
 	text = strings.Replace(text, googleChatJWKS, keys.srv.URL, 1)
+	text = strings.Replace(text, "base: https://chat.googleapis.com", "base: "+chat.URL, 1)
 	d, err := source.Parse("google-chat.yaml", []byte(text))
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The yard's home holds the commands, and the store reads the mint from
+	// it as the yard's does.
 	home := t.TempDir()
 	if err := d.CopyCommandFiles(dir, home); err != nil {
 		t.Fatal(err)
 	}
 	scripttest.Relink(t, filepath.Join(home, "sources", d.Name))
-	r := newDepot(t)
-	r.rc = hooks.NewReceiver(r.own, home, nil)
-	r.srv.Config.Handler = r.rc.Handler()
+	st, own := storetest.NewOwnedIn(t, home)
+	r := &depot{st: st, own: own, rc: hooks.NewReceiver(own, home, nil), home: home}
+	r.srv = httptest.NewServer(r.rc.Handler())
+	t.Cleanup(r.srv.Close)
 	must := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -528,6 +794,15 @@ func TestGoogleChatPackHearsASignedDelivery(t *testing.T) {
 	}
 	_, err = r.st.PutSource(ctx, "google-chat.yaml", text, "me")
 	must(err)
+	der, err := x509.MarshalPKCS8PrivateKey(jwtKeys()[1].key)
+	must(err)
+	pemText := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+	envFile := filepath.Join(home, "chat.env")
+	must(os.WriteFile(envFile, []byte("GOOGLE_CHAT_CLIENT_EMAIL=yardr-chat@chat-example.iam.gserviceaccount.com\n"+
+		"GOOGLE_CHAT_PRIVATE_KEY="+strings.ReplaceAll(pemText, "\n", `\n`)+"\n"), 0o600))
+	_, err = r.st.SetSource(ctx, "google-chat", store.SourceEnvFile, envFile, "me")
+	must(err)
+	must(r.st.SetSetting(ctx, store.BlobMaxSetting, "8192", "me"))
 	secretFile := filepath.Join(home, "chat.secret")
 	must(os.WriteFile(secretFile, []byte(jwtEmail+"\n"), 0o600))
 	_, err = r.st.PutHook(ctx, store.Hook{Name: "google-chat", Source: "google-chat", SecretFile: secretFile}, "me")
@@ -549,14 +824,18 @@ func TestGoogleChatPackHearsASignedDelivery(t *testing.T) {
 		Scope: store.ScopeAll, Where: map[string]string{"type": "message", "room": "dm"}}, "yardmaster"))
 
 	var tokens []string
-	send := func(name string, at time.Time) {
+	post := func(name string, body []byte, at time.Time) {
 		t.Helper()
 		token := key.sign(t, at, func(c jwt.MapClaims) { c["aud"] = jwtHooks + "/google-chat" })
 		tokens = append(tokens, token, "stand-in-user-id-token", "stand-in-user-oauth-token")
-		body := bytes.ReplaceAll(fixture(t, "google_chat_"+name+".json"), []byte("stand-in-token"), []byte(token))
+		body = bytes.ReplaceAll(body, []byte("stand-in-token"), []byte(token))
 		if code := r.post(t, "/hooks/google-chat", body, map[string]string{"Authorization": "Bearer " + token, "Content-Type": "application/json"}); code != 200 {
 			t.Fatalf("%s: answered %d", name, code)
 		}
+	}
+	send := func(name string, at time.Time) {
+		t.Helper()
+		post(name, fixture(t, "google_chat_"+name+".json"), at)
 	}
 	counts := func(when string, events, inbox int) {
 		t.Helper()
@@ -598,5 +877,52 @@ func TestGoogleChatPackHearsASignedDelivery(t *testing.T) {
 	card := heldCard(t, r, chatHal)
 	if want := "A message reached google-chat from " + chatHal + " in channel " + chatRoom + ". Who is this?"; card.Question != want || card.Identity.Held != 1 {
 		t.Errorf("the card asks %q holding %d, want %q holding 1", card.Question, card.Identity.Held, want)
+	}
+
+	// The upload of a direct message is fetched once it is answered; a Drive
+	// file is not; and an upload over the yard's limit is not taken, and
+	// leaves nothing where it was written.
+	files := func() []store.BlobRef {
+		t.Helper()
+		r.rc.Wait()
+		events := r.hookEvents(t)
+		got, err := r.st.DeliveryFiles(ctx, events[len(events)-1].Seq)
+		must(err)
+		return got
+	}
+	send("upload", now)
+	got := files()
+	if len(got) != 1 || got[0].NotTaken != "" || got[0].Name != "shed.png" || got[0].Kind() != "image" || got[0].Bytes != int64(len(png)) {
+		t.Fatalf("the upload's files = %+v", got)
+	}
+	if kept, err := os.ReadFile(r.own.BlobPath(got[0].Hash)); err != nil || !bytes.Equal(kept, png) {
+		t.Fatalf("the upload's blob: %q, %v", kept, err)
+	}
+	send("drive_file", now)
+	if got := files(); got != nil {
+		t.Errorf("a Drive file: %+v", got)
+	}
+	over := bytes.ReplaceAll(fixture(t, "google_chat_upload.json"), []byte("GGGG.GGGG"), []byte("MMMM.MMMM"))
+	post("over", bytes.ReplaceAll(over, []byte(chatDM+"/attachments/HHHH"), []byte(chatDM+"/attachments/OVER")), now)
+	if got := files(); len(got) != 1 || got[0].Hash != "" || !strings.Contains(got[0].NotTaken, "over the limit of 8192 bytes") {
+		t.Errorf("an upload over the limit = %+v", got)
+	}
+	if left, err := os.ReadDir(filepath.Join(home, "tmp")); err != nil || len(left) != 0 {
+		t.Errorf("left where the files were written: %v, %v", left, err)
+	}
+	var fetched []string
+	asked, _ := api.sent()
+	for _, a := range asked {
+		if name, ok := strings.CutPrefix(a.path, "/v1/media/"); ok {
+			fetched = append(fetched, name)
+		}
+	}
+	if want := []string{chatDM + "/attachments/HHHH", chatDM + "/attachments/OVER"}; !slices.Equal(fetched, want) {
+		t.Errorf("media.download was asked for %q, want %q", fetched, want)
+	}
+	noted, err := os.ReadFile(args)
+	must(err)
+	if strings.Contains(string(noted), "MARKER") || strings.Contains(string(noted), "PRIVATE KEY") {
+		t.Error("the app's token or key was an argument of a program")
 	}
 }

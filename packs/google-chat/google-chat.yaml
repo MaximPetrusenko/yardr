@@ -103,11 +103,14 @@ hear:
 # once. read refuses, since Chat lets an app list a space's messages only
 # with chat.app.messages.readonly, which needs an administrator's approval
 # (the design's question 3): yardr thread show and yardr reply --to are
-# refused with its reason, and yardr reply needs no read.
+# refused with its reason, and yardr reply needs no read. file fetches a file
+# a message carried, once the delivery is kept: media.download takes chat.bot,
+# the scope the token has already.
 thread:
   reply:  [google-chat/thread, reply]    # in {thread, parent, body, key}   out {id}
   posted: [google-chat/thread, posted]   # in {thread, key}                 out {id} or {}
   read:   [google-chat/thread, read]     # refuses
+  file:   [google-chat/thread, file]     # in {ref, dir, max_bytes}         out {path, bytes}
 
 # google-chat/normalize, thread and chat-mint run these, with no install
 # named: the machine's package manager has each.
