@@ -100,6 +100,10 @@ it lists every exported name with its comment, faster than grepping.
 - `eta`: arrival-time estimates and the arrivals board rows.
 - `hooks`: receives webhooks (GitHub, Linear, …), routes envelopes into
   yard events; declared-source notifiers live here too.
+- `jwtkeys`: a signed token checked against the keys a JWKS address serves:
+  the set fetched, kept and replaced, and the signature, issuer, audience,
+  expiry and not-before verified; a leaf, with no say in whom a token speaks
+  for.
 - `limits`: what a harness subscription still carries, answered by the
   operator's command through a yard source; no provider logic. Its
   Reader is the minute-coalesced snapshot: the daemon holds one, which

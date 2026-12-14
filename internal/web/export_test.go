@@ -8,6 +8,7 @@ import (
 
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/eta"
+	"yardr.dev/yardr/internal/jwtkeys"
 	"yardr.dev/yardr/internal/limits"
 	"yardr.dev/yardr/internal/server"
 	"yardr.dev/yardr/internal/store"
@@ -50,22 +51,9 @@ func Age(d time.Duration) string { return age(d) }
 // the sessions page shows it.
 func RunnerOf(s store.Session) string { return runnerOf(s) }
 
-// AgeJWTKeys moves the JWT key cache's fetch and attempt back by d, for
-// tests of the hourly refresh.
-func (s *Server) AgeJWTKeys(d time.Duration) {
-	s.jwt.mu.Lock()
-	defer s.jwt.mu.Unlock()
-	s.jwt.fetched = s.jwt.fetched.Add(-d)
-	s.jwt.attempted = s.jwt.attempted.Add(-d)
-}
-
-// DropJWTKeys empties the JWT key cache, for tests of the answer with no
-// usable keys.
-func (s *Server) DropJWTKeys() {
-	s.jwt.mu.Lock()
-	defer s.jwt.mu.Unlock()
-	s.jwt.keys = map[string]any{}
-}
+// DropJWTKeys leaves the view with no keys and none to fetch, for tests of
+// the answer with no usable keys.
+func (s *Server) DropJWTKeys() { s.jwt.keys = &jwtkeys.Set{} }
 
 // FreshSession verifies the request's gateway token as a request to the
 // view would and asks the freshness question of what it verified: the status

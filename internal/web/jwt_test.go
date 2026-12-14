@@ -860,42 +860,6 @@ func TestUseJWTFollowsJWKSRedirectToRouter(t *testing.T) {
 	}
 }
 
-// An hour's keys are replaced on a request; when the fetch fails the old
-// ones keep serving, and the next hour fetches again.
-func TestJWTHourlyRefresh(t *testing.T) {
-	t.Parallel()
-	keys := mustJWTTestKeys(t)
-	jwks := newJWKStub(t, jwksDoc(t, rsaJWK("a", &keys.a.PublicKey)))
-	ts, srv := serveJWT(t, jwks, "", map[string]string{jwtTestEmail: "mckean"})
-	jwks.setDoc(jwksDoc(t, rsaJWK("b", &keys.b.PublicKey)))
-	srv.AgeJWTKeys(2 * time.Hour)
-	if got := jwtGet(t, ts, "/", web.DefaultJWTHeader, signRSA(t, keys.b, "b", jwtClaims(jwtTestEmail))); got.status != 200 {
-		t.Fatalf("status %d, want 200: %s", got.status, got.body)
-	}
-	if n := jwks.fetches.Load(); n != 2 {
-		t.Fatalf("fetched %d times, want 2 (start and the hour)", n)
-	}
-	// The old key is gone with the old set: rotation by replacement.
-	if got := jwtGet(t, ts, "/", web.DefaultJWTHeader, signRSA(t, keys.a, "a", jwtClaims(jwtTestEmail))); got.status != 401 {
-		t.Fatalf("the retired key: status %d, want 401", got.status)
-	}
-
-	jwks.breakWith(http.StatusInternalServerError)
-	srv.AgeJWTKeys(2 * time.Hour)
-	if got := jwtGet(t, ts, "/", web.DefaultJWTHeader, signRSA(t, keys.b, "b", jwtClaims(jwtTestEmail))); got.status != 200 {
-		t.Fatalf("a failed refresh: status %d, want 200 from cache: %s", got.status, got.body)
-	}
-	if n := jwks.fetches.Load(); n != 3 {
-		t.Fatalf("fetched %d times, want 3 (start, the hour, the failed hour)", n)
-	}
-	if got := jwtGet(t, ts, "/", web.DefaultJWTHeader, signRSA(t, keys.b, "b", jwtClaims(jwtTestEmail))); got.status != 200 {
-		t.Fatalf("after a failed refresh: status %d, want 200: %s", got.status, got.body)
-	}
-	if n := jwks.fetches.Load(); n != 3 {
-		t.Fatalf("fetched %d times, want still 3: the failed hour waits out its hour", n)
-	}
-}
-
 // With no usable keys at all the view refuses with 503, and says when to
 // try again.
 func TestJWTNoKeysIs503(t *testing.T) {
