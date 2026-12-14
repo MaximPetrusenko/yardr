@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -984,6 +985,64 @@ func TestStaleConversationWritable(t *testing.T) {
 	if err := s.CrewStatusFor(ctx, "yardmaster", "ada", "idle"); err == nil {
 		t.Errorf("CrewStatusFor never-declared ada = ok, want refusal")
 	}
+}
+
+// A restart asked while a session starts would be dropped by the write that
+// records the start, so it is refused: from a terminal and from the starting
+// pane, never to the daemon. A failed start leaves its pane on record, which is
+// no start underway.
+func TestRestartRefusedWhileStarting(t *testing.T) {
+	t.Parallel()
+	s := storetest.Open(t, filepath.Join(t.TempDir(), "yard.db"))
+	ctx := seedSessionYard(t, s)
+	pane, shell := paneCtx(t, ctx)
+	term := store.WithCaller(ctx, os.Getppid())
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	asked := func() string {
+		t.Helper()
+		r, err := s.GetCrew(ctx, "yardmaster")
+		must(err)
+		return r.RestartRequested
+	}
+	refused := func(from context.Context, actor string) {
+		t.Helper()
+		head, err := s.Head(ctx)
+		must(err)
+		const want = "crew member yardmaster: its session is still starting, so a restart asked now " +
+			"would be met by that start and dropped; ask again once it runs (yardr crew show yardmaster)"
+		if err := s.RequestRestartFor(from, "yardmaster", "", "x", "", actor); err == nil || err.Error() != want {
+			t.Errorf("restart during a start as %s = %v, want %q", actor, err, want)
+		}
+		if now, _ := s.Head(ctx); now != head || asked() == "x" {
+			t.Errorf("the refusal logged %d events and left %q asked", now-head, asked())
+		}
+	}
+	taken := func(from context.Context, reason, actor string) {
+		t.Helper()
+		must(s.RequestRestartFor(from, "yardmaster", "", reason, "", actor))
+		if got := asked(); got != reason {
+			t.Errorf("restart asked = %q, want %q", got, reason)
+		}
+	}
+
+	must(s.CrewStartingFor(ctx, "yardmaster", "", shell))
+	refused(term, "jo")
+	refused(pane, "yard") // the new session itself, known by its shell
+	taken(ctx, "rotation", "yard")
+	must(s.CrewStartedFor(ctx, "yardmaster", "", shell))
+	taken(term, "requested by jo", "jo")
+
+	must(s.CrewStoppedFor(ctx, "yardmaster", "", "gone"))
+	must(s.CrewStartingFor(ctx, "yardmaster", "", shell))
+	must(s.CrewStartFailedFor(ctx, "yardmaster", "", "no prompt", time.Hour))
+	taken(term, "after a failed start", "jo")
+	must(s.CrewStartingFor(ctx, "yardmaster", "", shell))
+	refused(term, "jo") // the retry is underway
 }
 
 // A context nudge is recorded with its reading and a crew_context_asked

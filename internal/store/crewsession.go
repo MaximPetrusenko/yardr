@@ -103,7 +103,9 @@ func (s *Store) CrewStartingFor(ctx context.Context, name, user string, handle m
 		}
 	}
 	return s.changeCrewSession(name, user, func(_ *wtx, _ *CrewMember, st *CrewSession) error {
-		st.Starting = handle
+		if st.Starting = handle; handle != nil {
+			st.RetryAfter = nil // left set, it would mark Starting as a failed start's (RequestRestartFor)
+		}
 		return nil
 	})
 }
@@ -346,10 +348,9 @@ func (s *Store) CrewStartFailedFor(ctx context.Context, name, user, reason strin
 }
 
 // RequestRestartFor is RequestRestart for one session. A rev other than ""
-// must be the crew member's current revision. Asking for a fresh session
-// is the daemon's, the operator's or the yardmaster's to do
-// (daemonOr, ActRestartCrew): a rotation restart runs in-process, and anyone
-// else asking must be the operator or the yardmaster.
+// must be the crew member's current revision. The daemon (a rotation), the
+// operator and the yardmaster may ask (daemonOr, ActRestartCrew); during a
+// start all but the daemon are refused, as CrewStartedFor clears the request.
 func (s *Store) RequestRestartFor(ctx context.Context, name, user, reason, rev, actor string) error {
 	return s.changeCrewSessionAt(name, user, rev, func(w *wtx, r *CrewMember, st *CrewSession) error {
 		resolved, err := paneAuthor(w.Tx, callerOf(ctx), actor)
@@ -358,6 +359,9 @@ func (s *Store) RequestRestartFor(ctx context.Context, name, user, reason, rev, 
 		}
 		if err := w.store.daemonOr(ctx, w.Tx, resolved, ActRestartCrew, Object{Kind: KindCrew, Name: r.Name}); err != nil {
 			return err
+		}
+		if st.Starting != nil && st.RetryAfter == nil && w.store.daemonOnly(ctx, "RequestRestartFor") != nil {
+			return fmt.Errorf("crew member %s: its session is still starting, so a restart asked now would be met by that start and dropped; ask again once it runs (yardr crew show %s)", r.Name, r.Name)
 		}
 		t := now()
 		st.RestartRequested, st.RestartRequestedAt = reason, &t

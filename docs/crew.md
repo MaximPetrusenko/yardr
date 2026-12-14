@@ -182,6 +182,11 @@ something else. yardr looks again on every pass and starts the crew member once
 the agent is gone; this is not counted as a failed start, so it never gives
 up. yardr does not adopt the pane it found and does not end it for you.
 
+**A restart during a start.** `yardr crew restart` asked while a session is
+still starting is refused, from a terminal or from the new session's own
+pane: the start would meet the request and drop it. Ask again once the
+session runs.
+
 **A start that fails.** The daemon waits before it tries again, longer each
 time (30s, 1m, 2m, 4m), and gives up after five failed starts in a row: the
 crew member is `failed`, a `crew_gave_up` event is on its journal (in every
