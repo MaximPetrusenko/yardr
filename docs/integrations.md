@@ -1742,7 +1742,7 @@ notify address, and such a source has none.
 `fields[field]` must then hold a member id that is some user's
 identity in the source (`yardr user identity <user> --source <source>
 --id <id>`); the mapping is the consent to be heard, one id naming
-one user, written one to one. A kept delivery carries
+one speaker, written one to one. A kept delivery carries
 `fields.speaker`: the yard user's name, or `outside` for an unmapped
 sender a hook allows (below). `speaker` is a key subscriptions to the
 source may filter on, derived by the yard and set by no normalize
@@ -1830,11 +1830,15 @@ sender offers each crew member the linked yards expose to this one, as
 sender who is another yard's crew member is never mapped as a user or ignored
 ([peers.md](peers.md#a-sender-who-is-a-crew-member-of-the-other-yard)).
 
-One id names one speaker. The store refuses a user and a crew member of a
-linked yard the same id in a source, whichever comes second, and hearing
-treats an id it finds on both as nobody's. Mapping an id removes it from the
-source's ignore list, as mapping a user does. Setting one rides a card,
-proposed with a run ask as above
+One id names one speaker. Where a source hears by identity, `user identity`
+and `crew identity` refuse an id another speaker has there: a user, a crew
+member of this yard, or a crew member of a linked yard. An existing collision
+keeps its current handling until one mapping is removed: without a local crew
+identity, the sender stays unmapped and the hook's `--unknown` word decides
+what happens; with one, the receiver drops it as the yard's own post before
+reading any mapping. Mapping an id removes it from the source's ignore list,
+as mapping a user does. Setting one rides a card, proposed with a run ask
+as above
 ([peers.md](peers.md#a-sender-who-is-a-crew-member-of-the-other-yard)); only
 removing one (`peer identity --rm`) stays the operator's in a terminal.
 

@@ -118,8 +118,8 @@ func (p identityParty) check(ctx context.Context, w *wtx, argv []string, actor s
 // card says which party and source, what the mapping does and what stood.
 // Where the source hears by identity it says what becomes of a delivery
 // from the id or key, and where a user's mapping clears it from the
-// source's ignore list it says so, as the write does. Asking refuses an
-// identity that would change nothing, or one another crew member holds.
+// source's ignore list it says so, as the write does. Asking refuses what
+// would change nothing, or a crew identity another speaker holds.
 func (p identityParty) card(w *wtx, argv []string, asking bool) (AskRun, error) {
 	name, source, id, key := identityWords(argv)
 	src, d, err := sourceIn(w.Tx, source)

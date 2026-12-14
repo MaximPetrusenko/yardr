@@ -262,6 +262,12 @@ func TestPeerIdentityOneIdOneSpeaker(t *testing.T) {
 	if u, _ := y.api.GetUser(y.ctx, "ada"); u.Identities["chat"] != (store.Identity{ID: "U1", Key: "ada-key"}) {
 		t.Fatalf("a refused identity changed ada: %+v", u.Identities)
 	}
+	// Nor is a crew member of this yard, which would drop what the mayor
+	// says as the yard's own post.
+	err = y.api.SetIdentity(y.ctx, "clerk", "chat", store.Identity{ID: "U2"}, "jo")
+	if err == nil || !strings.Contains(err.Error(), "crew member clerk: U2 in chat names mayor@north already: an id in a source names one speaker of the yard") {
+		t.Errorf("giving clerk U2, which mayor@north has = %v", err)
+	}
 	// Taking the mapping back frees the id.
 	if _, err := y.api.RemovePeerIdentity(y.ctx, "north", "mayor", "chat", "jo"); err != nil {
 		t.Fatal(err)

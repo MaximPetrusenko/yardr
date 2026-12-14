@@ -142,8 +142,8 @@ what a stage means in Linear, not this connector.
    ```
    The same identity names who spoke on their deliveries: a comment or an
    issue from them arrives with them as its speaker, and a subscription
-   may filter `--where speaker=<user>`. An id names one user: one that
-   another user already holds is refused.
+   may filter `--where speaker=<user>`. An id names one speaker: one that
+   another user or a crew member already holds is refused.
 7. **The stage map.** When a bead enters a stage, the issue it tracks under
    this source moves with it: the hook carries the map, and the crew
    member it acts as. `hook add` replaces the definition, so the whole

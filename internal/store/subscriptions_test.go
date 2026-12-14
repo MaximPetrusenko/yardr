@@ -917,12 +917,14 @@ func TestSpeakerFilterKey(t *testing.T) {
 // A user's identity in a source is one to one: setting another user's
 // to the member id one already holds is refused in the write that
 // sets it, as the terminal runs it and as an approval runs it (the
-// operator), and neither user's identity moves.
+// operator), and neither user's identity moves. A crew member is another
+// speaker in the same space, where the source hears by identity.
 func TestUserIdentityOneToOne(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	s := storetest.New(t)
 	declarePack(t, s, "slack")
+	declarePack(t, s, "github")
 	for _, u := range []string{"ada", "bo"} {
 		if _, err := s.AddUser(ctx, u, u); err != nil {
 			t.Fatal(err)
@@ -933,7 +935,7 @@ func TestUserIdentityOneToOne(t *testing.T) {
 	}
 	// By terminal: bo, as themselves.
 	if err := s.SetIdentity(ctx, "bo", "slack", store.Identity{ID: "U012"}, "bo"); err == nil ||
-		!strings.Contains(err.Error(), "U012 in slack names ada already") {
+		!strings.Contains(err.Error(), "U012 in slack names user ada already") {
 		t.Fatalf("second holder by terminal = %v, want a refusal naming ada", err)
 	}
 	// By card alike: the operator, as an approval runs the same write.
@@ -946,12 +948,12 @@ func TestUserIdentityOneToOne(t *testing.T) {
 		_ = err
 	}
 	if err := s.SetIdentity(ctx, "bo", "slack", store.Identity{ID: "U012"}, "op"); err == nil ||
-		!strings.Contains(err.Error(), "names ada already") {
+		!strings.Contains(err.Error(), "names user ada already") {
 		t.Fatalf("second holder by approval = %v, want a refusal naming ada", err)
 	}
 	// A key that is another's id is the same collision.
 	if err := s.SetIdentity(ctx, "bo", "slack", store.Identity{Key: "U012"}, "bo"); err == nil ||
-		!strings.Contains(err.Error(), "names ada already") {
+		!strings.Contains(err.Error(), "names user ada already") {
 		t.Fatalf("second holder by key = %v, want a refusal naming ada", err)
 	}
 	ada, err := s.GetUser(ctx, "ada")
@@ -977,5 +979,30 @@ func TestUserIdentityOneToOne(t *testing.T) {
 	}
 	if err := s.SetIdentity(ctx, "bo", "slack", store.Identity{ID: "U012"}, "bo"); err != nil {
 		t.Fatalf("bo after ada removed theirs: %v", err)
+	}
+
+	// A crew member is not given a user's id, nor a user a crew member's
+	// id or a key in any case.
+	if _, err := s.PutCrew(ctx, store.CrewMember{Name: "porter", Runner: "herdr"}, "op"); err != nil {
+		t.Fatal(err)
+	}
+	refused := func(name, source string, id store.Identity, want string) {
+		t.Helper()
+		if err := s.SetIdentity(ctx, name, source, id, "op"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("giving %s %+v in %s = %v, want %q", name, id, source, err, want)
+		}
+	}
+	refused("porter", "slack", store.Identity{ID: "U012"}, "crew member porter: U012 in slack names user bo already: an id in a source names one speaker of the yard")
+	if err := s.SetIdentity(ctx, "porter", "slack", store.Identity{ID: "U7", Key: "app"}, "op"); err != nil {
+		t.Fatal(err)
+	}
+	refused("ada", "slack", store.Identity{ID: "U7"}, "user ada: U7 in slack names crew member porter already: an id in a source names one speaker of the yard")
+	refused("ada", "slack", store.Identity{Key: "APP"}, "names crew member porter already")
+
+	// A source that hears nobody by identity takes one id for both.
+	for _, w := range []struct{ name, key string }{{"ada", "octo"}, {"porter", "octo"}, {"porter", "robot"}, {"ada", "robot"}} {
+		if err := s.SetIdentity(ctx, w.name, "github", store.Identity{Key: w.key}, "op"); err != nil {
+			t.Errorf("giving %s the key %s in github: %v", w.name, w.key, err)
+		}
 	}
 }

@@ -1148,12 +1148,13 @@ maps it.
 **One id, one speaker.** An id in a source names a user of this yard or a crew
 member of a linked yard, never both. `peer identity` refuses an id a user has
 in the source, by id or by key (a key matches in any case), and an id another
-crew member or link has. `yardr user identity` refuses an id a link's crew
-member has. If a store holds an id for two speakers anyway, hearing treats the
-sender as unmapped, as it does for an id two users hold, and the hook's
-`--unknown` word decides what happens. An id that a crew member of this yard has
-in the source is this yard's own post coming back. The receiver drops it as
-that before it reads any mapping.
+crew member or link has. Where the source hears by identity, `yardr user
+identity` and `yardr crew identity` refuse an id another speaker has there: a
+user, a crew member of this yard, or a link's crew member. If a store holds an
+id for two speakers already, it keeps the existing handling until one mapping
+is removed: without a local crew identity, the sender stays unmapped and the
+hook's `--unknown` word decides what happens; with one, the receiver drops it
+as the yard's own post before reading any mapping.
 
 **Who may.** Only the operator sets an id or takes it back, and a crew
 member's session is refused both. Taking one back (`--rm`) is typed in a

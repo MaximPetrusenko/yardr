@@ -167,7 +167,7 @@ func TestRunAskUserIdentityStaleAndClash(t *testing.T) {
 	if err := y.SetIdentity(y.ctx, "bo", "talk", Identity{ID: "U222"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "names bo already") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "names user bo already") {
 		t.Fatalf("the approval over a clash = %v", err)
 	}
 }
@@ -265,15 +265,17 @@ func TestRunAskCrewIdentity(t *testing.T) {
 	set("yardmaster", "talk", Identity{})
 	y.refusedStale(t, seq, "it was removed since")
 
-	// What changes nothing, and an id or key another member holds in a
+	// What changes nothing, and an id or key another speaker holds in a
 	// source that hears by identity, are refused as asked; a member who
 	// takes it meanwhile is refused in the write.
 	set("yardmaster", "talk", Identity{ID: "U2"})
+	set("ada", "talk", Identity{ID: "U9"})
 	set("porter", "talk", Identity{ID: "U7"})
 	set("porter", "chime", Identity{ID: "U7"})
 	for flags, want := range map[string]string{
 		"talk --id U2":            "crew member yardmaster is U2 in talk already: the command would change nothing",
-		"talk --id U7":            "crew member yardmaster: U7 in talk names porter already",
+		"talk --id U7":            "crew member yardmaster: U7 in talk names crew member porter already",
+		"talk --id U9":            "crew member yardmaster: U9 in talk names user ada already",
 		"talk --rm":               "crew identity with --rm is the operator's to type",
 		"talk":                    "--id and/or --key",
 		"talk --id U1 --id U4":    "--id once, not 2 times",
@@ -291,7 +293,7 @@ func TestRunAskCrewIdentity(t *testing.T) {
 	}
 	seq = y.ask(t, command("talk --id U8"), "yardmaster")
 	set("porter", "talk", Identity{ID: "U8"})
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "names porter already") {
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "names crew member porter already") {
 		t.Fatalf("the approval over a clash = %v", err)
 	}
 	// A source that hears nothing by identity names no clash and says

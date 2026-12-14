@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -332,18 +333,17 @@ func (w *wtx) clearIgnored(source, sender, actor string, by *approvedOn) (bool, 
 }
 
 // checkUserIdentityOneToOne refuses a user's new identity in a source
-// hearing by identity whose id or key another user already holds
-// there, or a crew member of a linked yard does (Peer.Identities): a
-// member id names one speaker of the yard, so hearing by identity has
-// one to name. It is checked in the write that sets a user's identity,
-// beside mayIdentify, so a mapping typed in a terminal and one
-// approved on a card are refused alike. It holds for a source hearing
-// by identity alone: an identity in another source (a login, say) may
-// be held twice, and the readers that name a party by it (a made
-// bead's originator, a mention) say safely that it names nobody then.
-// A zero identity (a removal) holds nothing. An id a store already
-// holds twice is not repaired here: hearing reads it as unmapped until
-// one identity is removed.
+// hearing by identity whose id or key another speaker of the yard holds
+// there (identityHolder): a member id names one speaker, so hearing by
+// identity has one to name. It is checked in the write that sets a user's
+// identity, beside mayIdentify, so a mapping typed in a terminal and one
+// approved on a card are refused alike. It holds for a source hearing by
+// identity alone: an identity in another source (a login, say) may be
+// held twice, and the readers that name a party by it (a made bead's
+// originator, a mention) say safely that it names nobody then. A zero
+// identity (a removal) holds nothing. An id a store already holds twice
+// is not repaired here: hearing reads it as unmapped, or as the yard's
+// own where a crew member holds it, until one identity is removed.
 func checkUserIdentityOneToOne(tx *bolt.Tx, name, source string, id Identity) error {
 	if id.zero() {
 		return nil
@@ -351,46 +351,19 @@ func checkUserIdentityOneToOne(tx *bolt.Tx, name, source string, id Identity) er
 	if _, d, err := sourceIn(tx, source); err != nil || !d.HearsByIdentity() {
 		return nil
 	}
-	held := id.ID
-	if held == "" {
-		held = id.Key
-	}
-	var clash string
-	err := each(tx, bUsers, "", func(_ []byte, u *User) error {
-		if u.Name == name || clash != "" {
-			return nil
-		}
-		other, ok := u.Identities[source]
-		if !ok || other.zero() {
-			return nil
-		}
-		if (id.ID != "" && other.is(id.ID)) || (id.Key != "" && other.is(id.Key)) {
-			clash = u.Name
-		}
-		return nil
-	})
+	holder, err := identityHolder(tx, source, id, "user", name)
 	if err != nil {
 		return err
-	}
-	if clash != "" {
-		return fmt.Errorf("user %s: %s in %s names %s already: an id in a source names one user of the yard", name, held, source, clash)
-	}
-	// A crew member of a linked yard who has the id is a speaker too. A
-	// user's word and that crew member's, which is information only, cannot
-	// both be one id's.
-	if clash, err = peerHolding(tx, source, id); err != nil {
-		return err
-	} else if clash != "" {
-		return fmt.Errorf("user %s: %s in %s names %s already: an id in a source names one speaker of the yard", name, held, source, clash)
+	} else if holder != "" {
+		return fmt.Errorf("user %s: %s in %s names %s already: an id in a source names one speaker of the yard", name, cmp.Or(id.ID, id.Key), source, holder)
 	}
 	return nil
 }
 
 // checkCrewIdentityOneToOne is checkUserIdentityOneToOne for a crew
-// member: an id or key in a source hearing by identity names one crew
-// member there. It is checked in setCrewIdentity, the write the crew
-// identity command makes, as the user's is in theirs, and holds for a
-// source hearing by identity alone, as theirs does.
+// member. It is checked in setCrewIdentity, the write the crew identity
+// command makes, as the user's is in theirs, and holds for a source
+// hearing by identity alone, as theirs does.
 func checkCrewIdentityOneToOne(tx *bolt.Tx, name, source string, id Identity) error {
 	if id.zero() {
 		return nil
@@ -398,31 +371,41 @@ func checkCrewIdentityOneToOne(tx *bolt.Tx, name, source string, id Identity) er
 	if _, d, err := sourceIn(tx, source); err != nil || !d.HearsByIdentity() {
 		return nil
 	}
-	held := id.ID
-	if held == "" {
-		held = id.Key
+	holder, err := identityHolder(tx, source, id, "crew", name)
+	if err != nil {
+		return err
+	} else if holder != "" {
+		return fmt.Errorf("crew member %s: %s in %s names %s already: an id in a source names one speaker of the yard", name, cmp.Or(id.ID, id.Key), source, holder)
 	}
-	var clash string
-	err := each(tx, bCrew, "", func(_ []byte, r *CrewMember) error {
-		if r.Name == name || clash != "" {
-			return nil
-		}
-		other, ok := r.Identities[source]
-		if !ok || other.zero() {
-			return nil
-		}
-		if (id.ID != "" && other.is(id.ID)) || (id.Key != "" && other.is(id.Key)) {
-			clash = r.Name
+	return nil
+}
+
+// identityHolder is the first speaker of the yard, other than the party
+// itself (kind "user" or "crew", and name), whom id's id or key names in
+// source, as a refusal words them: a user, a crew member of this yard, or
+// a linked yard's as peerHolding names it. "" for none. The receiver reads
+// all three, so they are one space of speakers.
+func identityHolder(tx *bolt.Tx, source string, id Identity, kind, name string) (string, error) {
+	var holder string
+	err := each(tx, bUsers, "", func(_ []byte, u *User) error {
+		if holder == "" && (kind != "user" || u.Name != name) && (u.IsIn(source, id.ID) || u.IsIn(source, id.Key)) {
+			holder = "user " + u.Name
 		}
 		return nil
 	})
-	if err != nil {
-		return err
+	if err != nil || holder != "" {
+		return holder, err
 	}
-	if clash != "" {
-		return fmt.Errorf("crew member %s: %s in %s names %s already: an id in a source names one crew member of the yard", name, held, source, clash)
+	err = each(tx, bCrew, "", func(_ []byte, r *CrewMember) error {
+		if holder == "" && (kind != "crew" || r.Name != name) && (r.IsIn(source, id.ID) || r.IsIn(source, id.Key)) {
+			holder = "crew member " + r.Name
+		}
+		return nil
+	})
+	if err != nil || holder != "" {
+		return holder, err
 	}
-	return nil
+	return peerHolding(tx, source, id)
 }
 
 // setIdentityIn changes the identities of a party of that kind, and says
