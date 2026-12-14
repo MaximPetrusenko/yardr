@@ -282,6 +282,20 @@ func TestSocketServesACrewPaneTheYardsRouting(t *testing.T) {
 	if err := c.MarkStopped(ctx, "nope"); err == nil || err.Error() != "MarkStopped is the daemon's alone" {
 		t.Errorf("MarkStopped from a crew pane = %v, want it the daemon's alone", err)
 	}
+	// Nor may a crew pane clear another member's start in progress: the pane
+	// checks trust it until the session is recorded as started.
+	_, err = st.PutCrew(ctx, store.CrewMember{Name: "clerk", Runner: "herdr", Config: map[string]any{"kind": "claude"}}, "jo")
+	must(err)
+	must(st.CrewStartingFor(ctx, "clerk", "", map[string]any{"agent": "yard-clerk"}))
+	if err := c.CrewStartingFor(ctx, "clerk", "", nil); err == nil || !strings.HasPrefix(err.Error(), "CrewStartingFor is the operator's alone") {
+		t.Errorf("CrewStartingFor from a crew pane = %v, want it the operator's alone", err)
+	}
+	if err := c.CrewStarting(ctx, "clerk", nil); err == nil || !strings.HasPrefix(err.Error(), "CrewStarting is the operator's alone") {
+		t.Errorf("CrewStarting from a crew pane = %v, want it the operator's alone", err)
+	}
+	if got, err := st.GetCrew(ctx, "clerk"); err != nil || got.Starting == nil {
+		t.Errorf("crew member after the refused clears = %+v, %v: want its start still in progress", got, err)
+	}
 }
 
 // A runner can make a call before the daemon records its pane handle. Its

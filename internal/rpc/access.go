@@ -317,7 +317,7 @@ var Access = map[string]Class{
 	"GetCrew":              Read,
 	"DeleteCrew":           Admin,
 	"SetCrewEnabled":       Admin,
-	"CrewStarting":         Admin, // a handle the daemon's alone (store), a clear anyone's
+	"CrewStarting":         DaemonOrOperator, // a handle the daemon's alone (store), a clear the operator's (yardr down)
 	"CrewStarted":          Daemon,
 	"CrewSettled":          Daemon,
 	"CrewStopped":          Admin,
@@ -331,7 +331,7 @@ var Access = map[string]Class{
 	"MarkContextAsked":     Daemon,
 	"SetContext":           Daemon,
 	"MarkNotified":         Daemon,
-	"CrewStartingFor":      Admin, // as CrewStarting
+	"CrewStartingFor":      DaemonOrOperator, // as CrewStarting
 	"CrewStartedFor":       Daemon,
 	"CrewSettledFor":       Daemon,
 	"CrewStoppedFor":       Admin,
