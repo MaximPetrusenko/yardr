@@ -1971,9 +1971,9 @@ func (s *Store) Claim(ctx context.Context, beadID, group, stage, actor string, v
 			return fmt.Errorf("group %s runs %d of %d: %w", group, live, g.Limit, ErrAtLimit)
 		}
 		// The session keeps the kind and model it starts with, as the group
-		// has them now: the group's config, and for a herdr group without a
-		// kind the yard's default_kind, as group add resolves it. A group
-		// whose runner is not herdr has neither.
+		// has them now (a herdr group naming no kind takes the yard's
+		// default_kind, as group add resolves it; other runners have no kind).
+		// A bead's own model wins over the group's, as the runner starts it.
 		var def string
 		if _, err := get(w.Tx, bSettings, DefaultKindSetting, &def); err != nil {
 			return err
@@ -1985,6 +1985,9 @@ func (s *Store) Claim(ctx context.Context, beadID, group, stage, actor string, v
 			kind = "claude"
 		}
 		model, _ := g.Config["model"].(string)
+		if m, _ := row.Metadata["model"].(string); m != "" {
+			model = m
+		}
 		stored := Session{ID: newEdgeID(), Bead: row.UUID, Group: group, Stage: stage, Runner: g.Runner,
 			Kind: kind, Model: model, State: "starting", StartedAt: now()}
 		if err := putSession(w.Tx, &stored); err != nil {
@@ -2034,23 +2037,6 @@ func (s *Store) Claim(ctx context.Context, beadID, group, stage, actor string, v
 		return w.event(row.UUID, "claimed", actor, data)
 	})
 	return sess, err
-}
-
-// lastHeld is the group that last claimed the bead in stage, as the event
-// log still has it; "" for none.
-func lastHeld(tx *bolt.Tx, uuid, stage string) (string, error) {
-	ks := keys(tx, bEventsBy, uuid+"\x00")
-	for i := len(ks) - 1; i >= 0; i-- {
-		var e Event
-		if ok, err := get(tx, bEvents, ks[i][len(uuid)+1:], &e); err != nil {
-			return "", err
-		} else if !ok || e.Kind != "claimed" || e.Data["stage"] != stage {
-			continue
-		}
-		group, _ := e.Data["group"].(string)
-		return group, nil
-	}
-	return "", nil
 }
 
 // Routed is how a claim came to its group: the route that matched the
