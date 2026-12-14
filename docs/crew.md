@@ -355,6 +355,11 @@ names its person and its slice.
   [subscriptions.md](subscriptions.md#the-class-attention) lists them), webhook deliveries
   (`yardr subscribe <name> linear --scope involved`), and yardr's own bead
   events (`yardr subscribe <name> yardr --done`, `yardr bead watch <id>`).
+  A yard event about no bead (`setting_changed`, `source_added`, …) reaches a
+  crew member through its `--on`, for example `yardr crew set yardmaster --on
+  attention,setting_changed` (`--on` replaces the list): `yardr subscribe
+  <name> yardr` matches such events only for `install_failed`, `rolled_back`
+  and `hook_quiet`.
   Each delivery records why it reached the crew member, and `yardr inbox` shows
   it. `yardr subscribe` without arguments prints who is told what, every
   subscriber side by side. See [subscriptions.md](subscriptions.md).

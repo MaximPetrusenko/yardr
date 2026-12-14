@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -165,6 +168,39 @@ func TestCommandWaitDelay(t *testing.T) {
 		_, err := c.Output(context.Background())
 		if !errors.Is(err, exec.ErrWaitDelay) {
 			t.Fatalf("err = %v, want %v", err, exec.ErrWaitDelay)
+		}
+	})
+
+	// Run answers for a run that exited 0 whatever still holds its output:
+	// exit 0, and stderr says what is missing. A job that let go of the
+	// pipes is no part of that, and a run that failed keeps its own status.
+	t.Run("Run answers a run whose job holds its output as run", func(t *testing.T) {
+		const held = "[its output was still open 50ms after it exited: something it started in the background holds it; what that prints is not here]"
+		for _, tc := range []struct {
+			name, script string
+			delay        time.Duration // 0: the real one, which a clean end never waits out
+			stderr       string
+			exit         int
+		}{
+			{name: "a job that let go of the pipes", script: "sleep 30 >/dev/null 2>&1 & echo $! >job.pid"},
+			{name: "a job that holds them", script: "sleep 30 & echo $! >job.pid", delay: 50 * time.Millisecond, stderr: held},
+			{name: "a job that holds them after exit 3", script: "sleep 30 & echo $! >job.pid; exit 3", delay: 50 * time.Millisecond, exit: 3},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				dir := t.TempDir()
+				t.Cleanup(func() {
+					b, _ := os.ReadFile(filepath.Join(dir, "job.pid"))
+					if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil {
+						_ = syscall.Kill(pid, syscall.SIGKILL)
+					}
+				})
+				c := Command{What: "test command", Argv: []string{"sh", "-c", tc.script}, Dir: dir,
+					Timeout: time.Minute, Max: 1024, waitDelay: tc.delay}
+				_, stderr, exit, err := c.Run(context.Background())
+				if err != nil || exit != tc.exit || stderr != tc.stderr {
+					t.Errorf("Run = stderr %q, exit %d, %v; want stderr %q, exit %d", stderr, exit, err, tc.stderr, tc.exit)
+				}
+			})
 		}
 	})
 }

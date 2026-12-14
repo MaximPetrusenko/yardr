@@ -434,7 +434,8 @@ func TestGroupSubscriptionDeliversToMemberCrew(t *testing.T) {
 }
 
 // --on keeps working as implicit "yardr all kind=<k>" subscriptions: a
-// crew member with --on gave_up and one subscribed to it hear the same, and
+// crew member with --on gave_up and one subscribed to it hear the same, one
+// whose --on names setting_changed hears of a switch the operator turns, and
 // a crew member subscribed to taken hears a person's take.
 func TestOnMatchesKindSubscription(t *testing.T) {
 	t.Parallel()
@@ -454,6 +455,23 @@ func TestOnMatchesKindSubscription(t *testing.T) {
 		if err != nil || page.Total != 1 || page.Events[0].Kind != "gave_up" {
 			t.Fatalf("%s inbox = %+v, %v", r, page, err)
 		}
+	}
+	// --on covers events about no bead too: a setting's change arrives with
+	// its key and value.
+	if err := s.SetSetting(ctx, store.OperatorSetting, "me", "me"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PutCrew(ctx, store.CrewMember{Name: "switch-watch", Runner: "herdr",
+		On: []string{store.KindAttention, "setting_changed"}}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetSetting(ctx, store.ShellCardsSetting, "true", "me"); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := s.Inbox(ctx, "switch-watch", 0)
+	if err != nil || changed.Total != 1 || changed.Events[0].Kind != "setting_changed" ||
+		changed.Events[0].Data["key"] != store.ShellCardsSetting || changed.Events[0].Data["value"] != "true" {
+		t.Fatalf("switch-watch inbox = %+v, %v", changed, err)
 	}
 	// A real take uses the store's event path, which LogDispatch cannot
 	// exercise because taken is not a dispatch event.

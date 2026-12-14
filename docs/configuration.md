@@ -1682,7 +1682,7 @@ no proxy auto-config (PAC) file and keeps no proxy credential in a secret.
 |---|---|
 | `HTTPS_PROXY`, `HTTP_PROXY` | name the proxy for https and for http requests. Go's clients read either case and prefer the upper. curl, and git with it, read the lower case, and for `http_proxy` only that |
 | `NO_PROXY` | names the hosts reached without the proxy: the box's own name, a JWKS URL inside the company, a peer yard on the LAN. Go never sends a request to `localhost` or a loopback address through a proxy. curl, which a source's commands run, does, so a command that calls a service on this box needs its address named here |
-| `SSL_CERT_FILE`, `SSL_CERT_DIR` | name the roots that Go (on Linux, not on macOS) and OpenSSL trust, for a company CA that is not in the system's store |
+| `SSL_CERT_FILE`, `SSL_CERT_DIR` | name the roots of a company CA that is not in the system's store. Go, as yardr builds with it, reads both on Linux and on macOS, as do OpenSSL and the system curl. For Go they replace the system's roots rather than add to them: on macOS either one does, on Linux the file replaces only the system's bundle and the directory only its certificate directories. If the configured roots omit public roots, include them alongside the company CA to reach other hosts through the proxy |
 | `NODE_EXTRA_CA_CERTS` | names a file of extra roots for a harness that runs on Node, as claude does. Node does not read the system's store |
 
 `https_proxy`, `http_proxy` and `no_proxy` are passed on too, each as its

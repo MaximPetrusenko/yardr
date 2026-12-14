@@ -8,7 +8,7 @@ user's inbox, kept apart from the mail ([below](#users-as-subscribers)):
 | source | what it delivers | how a crew member subscribes |
 |---|---|---|
 | a hook source (`github`, `linear`, `token`) | webhook deliveries taken by `yardr hook` | `yardr subscribe <name> linear …` |
-| `yardr` | yardr's own events: bead events (created, advanced, noted, closed, …), and `install_failed`, `rolled_back`, `hook_quiet` and the quiet whole-suite run's `quiet_started`, `quiet_passed`, `quiet_failed` and `quiet_unjudged`, about no bead | `yardr subscribe <name> yardr …`, `yardr bead watch` |
+| `yardr` | yardr's own events: bead events (created, advanced, noted, closed, …), and `install_failed`, `rolled_back` and `hook_quiet`, about no bead | `yardr subscribe <name> yardr …`, `yardr bead watch` |
 | `peer` | what a linked yard says of the beads this yard has away at it: arrived, advanced, held, unheld, gave_up ([below](#the-peer-source)) | `yardr subscribe <name> peer …`, `yardr thread follow <name> --source peer <bead>` |
 | `--on` on the crew member | event kinds, or `attention`, the class of kinds that need someone (the default); every bead, and events not about a bead | `yardr crew add --on …`, `yardr crew set <name> --on …` |
 
@@ -116,7 +116,12 @@ set later. The event carries the id as `delegate`, beside `assignee`.
 
 ## The yardr source
 
-Bead events from the event log.
+Bead events from the event log. A yard event about no bead
+(`setting_changed`, `source_added`, …) reaches a crew member through its
+[`--on`](#--on), for example `yardr crew set yardmaster --on
+attention,setting_changed` (`--on` replaces the list): `yardr subscribe <name>
+yardr` matches such events only for `install_failed`, `rolled_back` and
+`hook_quiet`.
 
 **Mentions count in the event that makes them.** `@<name>` is looked for in
 what the event itself says: the note it added (`noted`, `journal`,
@@ -253,7 +258,7 @@ reaches no one (kinds of attention, a new crew member's --on, that nobody has): 
   subscription with no other filter, counts for every kind of it, so the
   line is not printed while someone hears the class. A kind someone has
   only as a subscription is not listed, though the subscription carries a
-  bead-less event only for the two upgrade failure kinds
+  bead-less event only for `install_failed`, `rolled_back` and `hook_quiet`
   ([below](#the-class-attention)).
 
 Rows are told apart by their exact source, scope and filters: `yardr all
@@ -372,10 +377,10 @@ What differs from a crew member:
   refused (above). In the yardr source every scope
   works: `@ada` in a note mentions the user `ada`, and `involved` adds the
   beads they created, advanced or noted.
-- There is no `--on` for a user. The two upgrade failure kinds
-  (`install_failed`, `rolled_back`) reach one through a yardr subscription
-  on kind alone instead ([below](#the-class-attention)); every other
-  event not about a bead reaches no person.
+- There is no `--on` for a user. `install_failed`, `rolled_back` and
+  `hook_quiet` reach one through a yardr subscription on kind alone instead
+  ([below](#the-class-attention)); every other event not about a bead reaches
+  no person.
 - A subscription with `bead=<id>` ends when the bead closes, after the
   close is told, as a crew member's watch does.
 
@@ -584,14 +589,12 @@ The name goes where a kind goes, and what is stored is the name:
   kind=attention` is what needs someone in one depot, and not in another.
   A user subscribes to it the same way. As every yardr subscription it
   carries the events of work beads; beside them, `install_failed`,
-  `rolled_back`, `hook_quiet` and the quiet-run events, which are about
-  no bead, match a filter on kind alone: `kind=install_failed`,
-  `kind=rolled_back`, `kind=hook_quiet`, `kind=quiet_started`,
-  `kind=quiet_passed`, `kind=quiet_failed`, `kind=quiet_unjudged`, or
-  `kind=attention`, with no
-  bead key (`bead`, `depot`, `stage`, …) beside it. `runtime_down` and
-  `backup_failed`, about no bead, and `crew_gave_up`, which is on a crew
-  member's journal, come through `--on` alone.
+  `rolled_back` and `hook_quiet`, which are about no bead, match a filter on
+  kind alone: `kind=install_failed`, `kind=rolled_back`, `kind=hook_quiet`, or
+  `kind=attention`, with no bead key (`bead`, `depot`, `stage`, …) beside it.
+  Every other event about no bead, `runtime_down`, `backup_failed` and the
+  quiet run's `quiet_*` events among them, and `crew_gave_up`, which is on a
+  crew member's journal, come through `--on` alone.
 - **In a line.** `hears: events: [attention]`, as the starter line has it
   ([lines.md](lines.md)).
 

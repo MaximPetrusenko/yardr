@@ -544,6 +544,23 @@ func TestCarryShell(t *testing.T) {
 			t.Errorf("the record = %s, %d bytes, want done with %d", rec.State, len(rec.Result), len(want))
 		}
 	})
+	// The line exits 0 and leaves a job holding its output: that is a run,
+	// with what it printed and a line for what is not here, and no words to
+	// ask again. It waits out the real delay.
+	t.Run("a job it left holding its output", func(t *testing.T) {
+		work := t.TempDir()
+		t.Cleanup(func() {
+			b, _ := os.ReadFile(filepath.Join(work, "job.pid"))
+			if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil {
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+			}
+		})
+		rec := shellCarried(t, work, "echo started; printf warned >&2; sleep 30 & echo $! >job.pid", nil)
+		want := "exit 0\nstarted\nstderr:\nwarned\n[its output was still open 10s after it exited: something it started in the background holds it; what that prints is not here]"
+		if rec.State != store.CarryDone || rec.Result != want {
+			t.Errorf("the record = %s %q, want done %q", rec.State, rec.Result, want)
+		}
+	})
 	t.Run("a program that does not start", func(t *testing.T) {
 		rec := shellCarried(t, dir, "/no/such/program", nil)
 		if rec.State != store.CarryFailed || !strings.HasPrefix(rec.Result, "exit 127\nstderr:\n") || !strings.HasSuffix(rec.Result, "Ask again if it is still wanted.") {

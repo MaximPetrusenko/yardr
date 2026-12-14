@@ -105,7 +105,9 @@ const runStderr = 2048
 // how a run that did not end on its own ended, without What, since its
 // caller shows it as the first line of what ran: stopped at the timeout
 // (the group killed as OutputWithStderr kills it), ended by a signal, or
-// never started. Its exit is then -1.
+// never started. Its exit is then -1. A program that exited 0 and left
+// something holding its output is one that ran: exit 0, no error, and a
+// last line of stderr that says so.
 func (c Command) Run(ctx context.Context) ([]byte, string, int, error) {
 	stdout, stderr := &capped{max: c.Max}, &tail{max: runStderr}
 	_, cctx, err := c.run(ctx, stdout, stderr)
@@ -127,6 +129,15 @@ func (c Command) Run(ctx context.Context) ([]byte, string, int, error) {
 			return out, errText, -1, fmt.Errorf("ended by %s", ws.Signal())
 		}
 		return out, errText, exit.ExitCode(), nil
+	case errors.Is(err, exec.ErrWaitDelay):
+		// Wait says this only of a program that exited 0, while something it
+		// started still holds its output. That is a run, with what had come
+		// by then, and a line saying that the rest is not here.
+		if errText != "" && !strings.HasSuffix(errText, "\n") {
+			errText += "\n"
+		}
+		errText += fmt.Sprintf("[its output was still open %s after it exited: something it started in the background holds it; what that prints is not here]", c.effectiveWaitDelay())
+		return out, errText, 0, nil
 	case err != nil:
 		return out, errText, -1, fmt.Errorf("it did not start: %w", err)
 	}
