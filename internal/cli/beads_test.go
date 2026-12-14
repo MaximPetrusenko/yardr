@@ -175,6 +175,12 @@ func TestBeadUpdateStdin(t *testing.T) {
 			t.Fatalf("refused update changed the bead: %+v", got)
 		}
 	}
+	// Retyping a bead as a memory is refused as create refuses it, and changes
+	// nothing.
+	if err := update(b.ID, "", "-t", "memory"); err == nil || !strings.Contains(err.Error(), "yardr remember") {
+		t.Fatalf("update -t memory: %v", err)
+	}
+	unchanged()
 	for _, stdin := range []string{"", " \n\n"} {
 		if err := update(b.ID, stdin, "-b", "-"); err == nil || !strings.Contains(err.Error(), "nothing to write") ||
 			!strings.Contains(err.Error(), b.ID) || !strings.Contains(err.Error(), `-b ""`) {
@@ -241,7 +247,7 @@ func TestBeadUpdateStdin(t *testing.T) {
 // bead create - takes the title from the command's stdin, and with -b - the
 // body too: the first line is the title and the lines after it the body.
 // A title with no words, or two lines without -b -, is refused and makes no
-// bead.
+// bead, as is -t memory, which names yardr remember.
 func TestBeadCreateStdin(t *testing.T) {
 	t.Parallel()
 	st := storetest.New(t)
@@ -287,7 +293,10 @@ func TestBeadCreateStdin(t *testing.T) {
 	if got.Title != "  the title \t" || got.Body != "the body\nwith two lines" {
 		t.Fatalf("create - -b - wrote %+v", got)
 	}
-	before, err := st.ListBeads(ctx, store.BeadFilter{})
+	// Knowledge, since a plain listing leaves memories out, and one made by a
+	// refused create must show.
+	all := store.BeadFilter{Knowledge: true}
+	before, err := st.ListBeads(ctx, all)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,12 +309,13 @@ func TestBeadCreateStdin(t *testing.T) {
 		{" \n\n", []string{"-"}, "nothing to create: stdin gave no title"},
 		{"\n\nthe body\n", []string{"-", "-b", "-"}, "nothing to create: stdin gave no title"},
 		{"one\ntwo\n", []string{"-"}, "a title is one line, and stdin gave 2"},
+		{"", []string{"x", "-t", "memory"}, "yardr remember"},
 	} {
 		if _, err := create(row.stdin, row.flags...); err == nil || !strings.Contains(err.Error(), row.want) {
 			t.Fatalf("create %v with %q stdin: %v", row.flags, row.stdin, err)
 		}
 	}
-	if after, err := st.ListBeads(ctx, store.BeadFilter{}); err != nil || len(after) != len(before) {
+	if after, err := st.ListBeads(ctx, all); err != nil || len(after) != len(before) {
 		t.Fatalf("refused creates made beads: %d before, %d after, %v", len(before), len(after), err)
 	}
 }
