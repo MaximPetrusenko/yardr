@@ -360,7 +360,9 @@ func sourceDoesChanged(d *source.Declaration, carried AskSource, diffs map[strin
 	} else {
 		lacks = append(lacks, "no way to tell a user")
 	}
-	if d.Hear != nil {
+	if d.Hear.ByIdentity() {
+		does = append(does, fmt.Sprintf("it hears deliveries: one whose %s is some user's identity in %s (yardr user identity) is kept; anything else follows the hook's --unknown word, a mapping card unless the hook says otherwise.", d.Hear.Field, d.Name))
+	} else if d.Hear != nil {
 		who := "every told user's"
 		if d.Hear.From == source.HearFromOperator {
 			who = "only an operator's"

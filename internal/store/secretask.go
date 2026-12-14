@@ -21,6 +21,7 @@
 package store
 
 import (
+	"cmp"
 	"fmt"
 	"reflect"
 	"slices"
@@ -118,7 +119,7 @@ func (s AskSecret) Names() string { return strings.Join(s.Env, " and ") }
 // burns the operator's login reads it.
 func (s AskSecret) Line(cat Catalogue) string {
 	if s.Hook != "" {
-		return fmt.Sprintf("a secret: the signing secret for the hook %s (POST /hooks/%s), for the source %s (%s)", s.Hook, s.Hook, s.Source, s.Host)
+		return fmt.Sprintf("a secret: the signing secret for the hook %s (POST /hooks/%s), for the source %s (%s)", s.Hook, s.Hook, s.Source, hostSays(s.Host))
 	}
 	if s.Login != "" {
 		whose := "the"
@@ -137,21 +138,21 @@ func (s AskSecret) Line(cat Catalogue) string {
 	}
 	if s.User != "" {
 		return fmt.Sprintf("a secret: %s, %s's own address in the source %s (%s); %s is told through %s once it is given and yardr user set %s %s=%s is run",
-			s.Names(), s.User, s.Source, s.Host, s.User, s.Source, s.User, UserNotify, s.Source)
+			s.Names(), s.User, s.Source, hostSays(s.Host), s.User, s.Source, s.User, UserNotify, s.Source)
 	}
 	if s.Crew != "" {
 		return fmt.Sprintf("a secret: %s, for crew member %s in the source %s (%s); the env_file line is the one written, and it takes effect when %s next starts (rotation or yardr crew restart %s)",
-			s.Names(), s.Crew, s.Source, s.Host, s.Crew, s.Crew)
+			s.Names(), s.Crew, s.Source, hostSays(s.Host), s.Crew, s.Crew)
 	}
 	if s.As != "" && notifierSource(s.Source) {
 		return fmt.Sprintf("a secret: %s, %s's own address in the source %s (%s), read by the yard at each message it sends %s through %s",
-			s.Names(), s.As, s.Source, s.Host, s.As, s.Source)
+			s.Names(), s.As, s.Source, hostSays(s.Host), s.As, s.Source)
 	}
 	if s.As != "" {
 		return fmt.Sprintf("a secret: %s, %s's own credential for the source %s (%s), read as %s when a call is made --as %s",
-			s.Names(), s.As, s.Source, s.Host, s.As, s.As)
+			s.Names(), s.As, s.Source, hostSays(s.Host), s.As, s.As)
 	}
-	return fmt.Sprintf("a secret: %s, for the source %s (%s)", s.Names(), s.Source, s.Host)
+	return fmt.Sprintf("a secret: %s, for the source %s (%s)", s.Names(), s.Source, hostSays(s.Host))
 }
 
 // SecretAsked is the secret an ask asks for, as a client shows it: the
@@ -220,6 +221,10 @@ func sourceHost(d *source.Declaration) string {
 	}
 	return d.Base
 }
+
+// hostSays is a sourceHost as a card prints it. A source that only hears has
+// no base, so words stand for the host there, and its key stays empty.
+func hostSays(host string) string { return cmp.Or(host, "it makes no calls") }
 
 // concealedAsk is the ask's concealment for names of d: false where the
 // source marks every asked name as no secret, nil (concealed) otherwise. Nil

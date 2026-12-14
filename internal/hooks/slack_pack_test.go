@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -968,12 +969,18 @@ func TestSlackPackFile(t *testing.T) {
 	args := slackCurl(t, srv.URL)
 	// A default curl config can add URLs and redirects to a call. These
 	// credentialed requests ignore it so they use only the address the pack
-	// chose.
+	// chose. A command gets HOME and not CURL_HOME, so HOME is where the
+	// config has to stand for curl to find it.
 	curlHome := t.TempDir()
 	if err := os.WriteFile(filepath.Join(curlHome, ".curlrc"), []byte("location\nurl = \""+srv.URL+"/curlrc-target\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("CURL_HOME", curlHome)
+	t.Setenv("HOME", curlHome)
+	t.Cleanup(func() {
+		if slices.Contains(stub.requests(), "/curlrc-target") {
+			t.Error("curl read the default config: the stub served /curlrc-target")
+		}
+	})
 	ctx := context.Background()
 	// get fetches one file into a directory of its own and says what is
 	// left there: the core removes the directory after it reads the file.

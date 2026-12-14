@@ -947,6 +947,30 @@ func TestHookAskUnknown(t *testing.T) {
 	if hook, err := y.GetHook(y.ctx, "chatx"); err != nil || hook.Unknown != HookUnknownIgnore {
 		t.Fatalf("the hook after a stale approval = %+v, %v, want ignore kept", hook, err)
 	}
+
+	// A source that only hears has no base: its cards say it makes no calls
+	// rather than print empty parentheses. The words are the card's alone,
+	// so the secret ask is still keyed to no host.
+	y = chatxYard(t)
+	heard := strings.NewReplacer("name: chatx\nbase: https://chatx.example.com\ncredential: { env: CHATX_TOKEN }\n", "name: heard\n",
+		"calls:\n  viewer: { kind: read, request: { method: GET, path: /viewer } }\n", "").Replace(chatxDecl)
+	if _, err := y.PutSource(y.ctx, "heard.yaml", heard, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	secretSeq := y.ask(t, hookSecretAsk("heard", "heard"), "yardmaster")
+	runSeq = y.ask(t, hookRunAsk("hook add heard --source heard"), "yardmaster")
+	secretAsk := y.asked(t, secretSeq)
+	for card, text := range map[string]string{
+		"secret": strings.Join(secretAsk.Lines(testCatalogue()), "\n"),
+		"hook":   strings.Join(y.asked(t, runSeq).Ask.Run.Does, "\n"),
+	} {
+		if !strings.Contains(text, "the source heard (it makes no calls)") || strings.Contains(text, "()") {
+			t.Errorf("the %s card of a source with no base:\n%s", card, text)
+		}
+	}
+	if secretAsk.Ask.Secret.Host != "" {
+		t.Errorf("the secret ask is keyed to %q, want no host", secretAsk.Ask.Secret.Host)
+	}
 }
 
 // A source that registers its hook itself takes another approval path:

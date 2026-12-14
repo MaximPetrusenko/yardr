@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -26,11 +27,23 @@ func TestAgentName(t *testing.T) {
 		{"web-12", "review"}:                     "web-12-review",
 		{"Web-12", "Needs Review!"}:              "web-12-needs-review",
 		{"12", "new"}:                            "y12-new",
-		{"averyveryverylongprefix-123", "stage"}: "averyveryverylongprefix-123-stag",
+		{"yardr-design-sys-w2345", "approved"}:   "yardr-design-sys-w2345-approved",
+		{"averyveryverylongprefix-123", "stage"}: "averyveryverylongprefix-a840e700",
 	}
 	for in, want := range cases {
 		if got := AgentName(in[0], in[1]); got != want {
 			t.Errorf("AgentName(%q, %q) = %q, want %q", in[0], in[1], got, want)
+		}
+	}
+
+	// A bead's stages are separate agents however long its id is. Cut alone,
+	// the review and review-security names of a 25-character id would be one
+	// name, and of a longer one the review name would be cut too.
+	herdrName := regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+	for _, bead := range []string{"yardr-design-system-w2345", "yardr-design-system-handbook-w2345"} {
+		review, security := AgentName(bead, "review"), AgentName(bead, "review-security")
+		if review == security || !herdrName.MatchString(review) || !herdrName.MatchString(security) {
+			t.Errorf("AgentName(%q) for review and review-security = %q and %q, want two herdr names", bead, review, security)
 		}
 	}
 }

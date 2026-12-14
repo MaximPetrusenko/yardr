@@ -80,7 +80,8 @@ re-entered.
 
 **How agents are attributed.** The agent runs in a herdr tab created with
 its identity in the environment: `YARDR_ACTOR` (the agent's name,
-`<bead>-<stage>`), `YARDR_BEAD`, `YARDR_SESSION`, `YARDR_STAGE`,
+`<bead>-<stage>`, cut to end in a digest of the two where that is over 32
+characters), `YARDR_BEAD`, `YARDR_SESSION`, `YARDR_STAGE`,
 `YARDR_GROUP`, `YARDR_KIND`, `YARDR_MODEL`, `YARDR_GIT_SYSTEM_CLEAN`, `YARDR_HOME` and `YARDR_BIN`.
 Nothing depends on the agent exporting anything: every event its `yardr`
 commands log names it as actor.
@@ -445,9 +446,11 @@ the old tip from the merger's note and runs
 conflict-resolution changes: that both sides' intent was kept, the merger's
 note names every conflicting file, and the test result is credible. It does
 not redo the original feature review. If the resolution is sound, it notes
-the range-diff and reports `done-safe` to go straight to `approved` if the
-resolution touches nothing on the security list, or `done` to send it through
-`review-security` if it does; otherwise it sends the bead to `new` or `decide`
+the range-diff and reports `done-safe`, to go straight to `approved`, only
+when the whole branch (`git diff <base>...HEAD`), not just the resolution,
+touches nothing on the security list. When the branch touches any of it, it
+reports `done`, and the bead goes on to `review-security` for a full security
+review. If the resolution is not sound, it sends the bead to `new` or `decide`
 with a concrete finding.
 
 ### Then once more, for security alone
@@ -805,8 +808,9 @@ clean) and:
    its resolution, and reports `yardr bead done`, which the flow sends to
    `review`.
 
-The reviewer then checks only the resolution with a range-diff and advances
-the bead to `approved`. The assembly picks it up again: `main` no longer
+The reviewer then checks only the resolution with a range-diff and sends
+the bead to `approved`, by way of `review-security` where the branch touches a
+security path (section 3). The assembly picks it up again: `main` no longer
 moved past the branch, so it runs the checks and fast-forwards. If `main`
 moved again in the meantime and conflicts again, the bead goes back to
 `merge`.

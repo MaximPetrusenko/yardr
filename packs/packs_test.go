@@ -683,30 +683,46 @@ func TestStageFilesSayWhereARoundPastTheLimitGoes(t *testing.T) {
 }
 
 // The store refuses done-safe for a branch whose diff against its base
-// touches a security path, whatever a rebase changed, so a rebase re-review
-// reads the resolution and picks its outcome by the whole branch: a rule that
-// picked by the resolution would send the reviewer to a refusal. The depot's
-// own review stage file and the two packs' that carry the rule say so.
-func TestRebaseReReviewsPickTheOutcomeByTheWholeBranch(t *testing.T) {
+// touches a security path, whatever a merger or a builder changed in
+// rebasing it, so a re-review reads the resolution and picks its outcome by
+// the whole branch: a rule that picked by the resolution would send the
+// reviewer to a refusal. The depot's own review stage files and the two
+// packs' say so, wherever they carry a re-review rule.
+func TestReReviewsPickTheOutcomeByTheWholeBranch(t *testing.T) {
 	files := packFiles(t)
-	own, err := os.ReadFile("../.yardr/flows/default/review.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	files[".yardr/flows/default/review.md"] = string(own)
-	for _, name := range []string{".yardr/flows/default/review.md", "starter/flows/default/review.md", "website/flows/default/review.md"} {
-		// The words are compared with the file's line breaks folded.
-		_, rule, found := strings.Cut(strings.Join(strings.Fields(files[name]), " "), "starts with `rebase re-review:`")
-		if !found {
-			t.Errorf("%s has no rebase re-review rule", name)
-			continue
+	for _, name := range []string{".yardr/flows/default/review.md", ".yardr/flows/yardr.public/review.md"} {
+		own, err := os.ReadFile("../" + name)
+		if err != nil {
+			t.Fatal(err)
 		}
-		for _, want := range []string{
-			"`done-safe` only when the whole branch (`git diff <base>...HEAD`), not just the resolution, touches nothing on the list above.",
-			"When the branch touches any of it, the outcome is `done`, and the bead goes on to `review-security` for a full security review.",
-		} {
-			if !strings.Contains(rule, want) {
-				t.Errorf("%s: its rebase re-review rule lacks %q", name, want)
+		files[name] = string(own)
+	}
+	rebased := []string{".yardr/flows/default/review.md", "starter/flows/default/review.md", "website/flows/default/review.md"}
+	for kind, names := range map[string][]string{
+		"merge re-review":  append(slices.Clone(rebased), ".yardr/flows/yardr.public/review.md"),
+		"rebase re-review": rebased,
+	} {
+		for _, name := range names {
+			// The rule is the one paragraph that says which note starts it,
+			// with its line breaks folded: its neighbour has the same words
+			// for the other kind.
+			var rule string
+			for _, p := range strings.Split(files[name], "\n\n") {
+				if p = strings.Join(strings.Fields(p), " "); strings.Contains(p, "starts with `"+kind+":`") {
+					rule = p
+				}
+			}
+			if rule == "" {
+				t.Errorf("%s has no %s rule", name, kind)
+				continue
+			}
+			for _, want := range []string{
+				"`done-safe` only when the whole branch (`git diff <base>...HEAD`), not just the resolution, touches nothing on the list above.",
+				"When the branch touches any of it, the outcome is `done`, and the bead goes on to `review-security` for a full security review.",
+			} {
+				if !strings.Contains(rule, want) {
+					t.Errorf("%s: its %s rule lacks %q", name, kind, want)
+				}
 			}
 		}
 	}

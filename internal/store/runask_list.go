@@ -293,7 +293,7 @@ func (w *wtx) sourceLimitCard(argv []string, asking bool) (AskRun, error) {
 	}
 	return AskRun{
 		Argv:   argv,
-		Does:   []string{limitSays(key, fmt.Sprintf("the source %s (%s)", name, sourceHost(d)), n, has)},
+		Does:   []string{limitSays(key, fmt.Sprintf("the source %s (%s)", name, hostSays(sourceHost(d))), n, has)},
 		Back:   runCommandLine([]string{"source", "set", name, key + "=" + strconv.Itoa(has)}),
 		BackBy: "only the operator",
 		Seen:   map[string]string{"source " + name: fingerprint},
@@ -586,7 +586,7 @@ func (w *wtx) grantCard(argv []string, asking bool) (AskRun, error) {
 	} else if err := grantable(d, what); err != nil {
 		return AskRun{}, err
 	}
-	of := fmt.Sprintf("of the source %s (%s)", name, sourceHost(d))
+	of := fmt.Sprintf("of the source %s (%s)", name, hostSays(sourceHost(d)))
 	switch {
 	case as != "":
 		of += fmt.Sprintf(" as %s, with the credential in %s's env file", as, as)
