@@ -582,6 +582,16 @@ paths under `~/`. yardr checks those places in order after `env` and before
 looking for the program on PATH, expanding `~/` to the user's home. A
 connector whose declaration names `needs.any` says `api: 12`.
 
+### API 13
+
+A call parameter of type `file` may say `json: true`: the file holds one JSON
+document. yardr parses it when the call is made and refuses the call before
+anything is sent, naming the parameter, when it does not parse. As the whole
+body ([API 10](#api-10)) such a file goes with `Content-Type:
+application/json` in place of an octet stream, for a service whose write takes
+a whole document that it replaces. `json` on any other type is refused. A
+connector whose declaration names `json` says `api: 13`.
+
 ## Left out
 
 These are not in the API, and each can join it by a rise of the number if a

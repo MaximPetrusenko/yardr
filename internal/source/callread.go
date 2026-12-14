@@ -137,8 +137,8 @@ func (r *reader) callCommand(f entry, whose string) []string {
 func (r *reader) param(e entry) Param {
 	p := Param{Name: e.key}
 	typed := false
-	var pattern, most, values, defaultValue, logE *entry
-	for _, f := range r.entries(e.v, e.path, "type", "pattern", "max", "values", "optional", "default", "log") {
+	var pattern, most, values, defaultValue, logE, jsonE *entry
+	for _, f := range r.entries(e.v, e.path, "type", "pattern", "max", "values", "optional", "default", "log", "json") {
 		switch f.key {
 		case "type":
 			typed = true
@@ -160,6 +160,8 @@ func (r *reader) param(e entry) Param {
 		case "log":
 			logE = &f
 			p.Log, _ = r.boolean(f.v, f.path)
+		case "json":
+			jsonE = &f
 		}
 	}
 	if e.v.Kind != yaml.MappingNode {
@@ -199,6 +201,9 @@ func (r *reader) param(e entry) Param {
 		p.Max, _ = r.count(most.v, most.path, AnswerLimit)
 	default:
 		p.Max, _ = r.count(most.v, most.path, 0)
+	}
+	if only(jsonE, "file") {
+		p.JSON, _ = r.boolean(jsonE.v, jsonE.path)
 	}
 	if only(values, "enum") {
 		p.Values = r.strs(values.v, values.path)

@@ -344,6 +344,11 @@ type Param struct {
 	// source_call event), which otherwise has its name alone: for what an
 	// audit asks by (a customer's id), and never for free text.
 	Log bool `json:"log,omitempty"`
+	// JSON says a file holds one JSON document: it is parsed before the
+	// call and refused if it does not parse, and as the whole body it goes
+	// as application/json. It is for a service whose write replaces a whole
+	// document, which a body built from a few parameters would cut short.
+	JSON bool `json:"json,omitempty"`
 
 	re *regexp.Regexp
 }

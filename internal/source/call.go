@@ -629,6 +629,9 @@ func (c *Call) values(params map[string]string, inputs map[string][]byte, readSe
 				}
 				v.file = data
 			}
+			if p.JSON && !json.Valid(v.file) {
+				return nil, fmt.Errorf("parameter %s is no JSON document", p.Name)
+			}
 		case "secret-file":
 			// The path names a file the yard reads the secret from now,
 			// under the secret-file rule, so no caller hands the secret

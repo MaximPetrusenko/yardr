@@ -874,6 +874,8 @@ func TestParseRefuses(t *testing.T) {
 			"calls.note.request.body", "{s} is a secret-file: it stands as a value of the body's mapping"},
 		{"a pattern on a file", with(`text: { type: string, max: 2000 }`, `text: { type: file, pattern: "^[a-z]+$" }`),
 			"calls.note.params.text.pattern", "is for a parameter of type string, and this one is file"},
+		{"json on a string", with(`text: { type: string, max: 2000 }`, `text: { type: string, max: 2000, json: true }`),
+			"calls.note.params.text.json", "is for a parameter of type file, and this one is string"},
 		{"a bound on a number", with(`text: { type: string, max: 2000 }`, `text: { type: int, max: 2000 }`),
 			"calls.note.params.text.max", "is for a parameter of type string, file or secret-file, and this one is int"},
 		{"a secret-file in a path", with(`params: { id: { type: string, pattern: "^[0-9]{1,12}$" } }`, `params: { id: { type: secret-file } }`),

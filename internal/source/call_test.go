@@ -456,6 +456,14 @@ calls:
       path: /upload/{track}
       query: { kind: media }
       body: "{bundle}"
+  config:
+    kind: update
+    params:
+      doc: { type: file, json: true, max: 65536 }
+    request:
+      method: PUT
+      path: /config
+      body: "{doc}"
 `
 	s := newStandin(t, jsonAnswer(`{"id":7}`))
 	d := declared(t, file, "https://store.example.com", s.URL)
@@ -505,6 +513,31 @@ calls:
 	}
 	if got := s.got(); len(got) != 3 || string(got[2].Body) != `{"built":true}` || got[2].ContentType != "application/json" {
 		t.Fatalf("a built body: sent = %+v", got)
+	}
+
+	// A file that says it is JSON goes as it is, as JSON; one that does not
+	// parse is refused with the parameter named, and nothing is sent.
+	doc := filepath.Join(t.TempDir(), "config.json")
+	content = []byte(`{"config":{"ingress":[{"service":"http_status:404"}]}}` + "\n")
+	if err := os.WriteFile(doc, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Do(context.Background(), d, "config", map[string]string{"doc": doc}, token, noSecrets); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.got(); len(got) != 4 || got[3].Method != "PUT" || got[3].ContentType != "application/json" || !bytes.Equal(got[3].Body, content) {
+		t.Fatalf("a JSON file: sent = %+v, want its bytes %q as application/json", got, content)
+	}
+	if err := os.WriteFile(doc, []byte(`{"config":`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Do(context.Background(), d, "config", map[string]string{"doc": doc}, token, noSecrets)
+	var ce *CallError
+	if !errors.As(err, &ce) || ce.Reason != BadParam || !strings.Contains(err.Error(), "parameter doc is no JSON document") {
+		t.Fatalf("a file that is not JSON: err = %v, want the parameter named as no JSON document", err)
+	}
+	if got := s.got(); len(got) != 4 {
+		t.Fatalf("a file that is not JSON was sent: %+v", got[len(got)-1])
 	}
 }
 

@@ -4,15 +4,17 @@
 # scripts, its Email Routing rules and addresses, a zone's DNS records,
 # an account's tunnels and their published application routes, and a
 # zone's cache rules, and uploads Workers, puts their secrets and makes
-# or edits Email Routing rules as wrangler writes them, each write on
-# its own card.
+# or edits Email Routing rules as wrangler writes them, makes or edits
+# DNS records, and sets a tunnel's routes and a zone's cache rules,
+# each write on its own card. No preset grants the DNS, tunnel or cache
+# writes: each is proposed and approved alone.
 #
 #   yardr connector apply cloudflare
 #
 # The source is named cloudflare: yardr knows Cloudflare as this connector
 # alone.
 name: cloudflare
-api: 2
+api: 13
 kind: source
 setup: SETUP.md
 
@@ -29,6 +31,6 @@ presets:
     grants:
       cloudflare: [read]
   deploy:
-    about: Read as read does, and upload Workers, put Worker secrets and make or edit Email Routing rules
+    about: Read as read does, and upload Workers, put Worker secrets and make or edit Email Routing rules; it covers no DNS, tunnel or cache rule write, each of which goes on its own card
     grants:
       cloudflare: [read, worker_upload, worker_secret, email_rule, email_rule_edit]
