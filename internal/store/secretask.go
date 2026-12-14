@@ -43,7 +43,7 @@ import (
 // of the kind (HarnessKeyFile, through giveHarnessKey), which every
 // session of the kind on the operator's login reads; Env holds variables
 // of the kind's login_env. Crew is the crew member whose session the
-// yard's led login found at the login screen, and whose journal it is
+// yard's led login found not logged in, and whose journal it is
 // asked on. No source declares it.
 type AskSecret struct {
 	Source string   `json:"source"`
@@ -466,7 +466,7 @@ func (s AskSecret) KeyAskedFor() string {
 }
 
 // askedHarnessKey checks an ask for the API key of the harness kind sec
-// names, for a crew member at its login screen or, with none, from Providers,
+// names, for a crew member not logged in or, with none, from Providers,
 // of to, and answers it as the ask stores it: the kind by its own name, the
 // member, and the names in the file's order (every one of login_env when
 // the asker narrowed to none). It refuses a kind the yard has no harness file

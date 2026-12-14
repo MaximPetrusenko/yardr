@@ -157,10 +157,10 @@ type CrewSession struct {
 	Handle map[string]any `json:"handle,omitempty"`
 	// LoginScreen and LoginLed are two facts the daemon keeps on the handle
 	// (HarnessLoginKey, HarnessLoginAskKey), read out of it for a client
-	// that has no use for the handle itself (Crew and GetCrew): the running
-	// session sits at its harness's login screen, and the yard leads a
-	// login for it. They are derived on reading, never stored, and absent
-	// while false; SetCrewHandleFor raises crew_login when either changes.
+	// that has no use for the handle itself (Crew and GetCrew): the harness
+	// is not logged in (at its login screen, or a nudge met the error), and
+	// the yard leads a login. Derived on reading, never stored, absent while
+	// false; SetCrewHandleFor raises crew_login when either changes.
 	LoginScreen bool `json:"login_screen,omitempty"`
 	LoginLed    bool `json:"login_led,omitempty"`
 	// Starting is the handle, as far as it is known, of a session the
@@ -230,13 +230,13 @@ const (
 
 func (s CrewSession) Live() bool { return s.State == "running" }
 
-// Handle keys of a session at its harness's login screen. The daemon writes
+// Handle keys of a session whose harness is not logged in. The daemon writes
 // them (internal/dispatch says when), and the store reads them back out of
 // the handle as LoginScreen and LoginLed, so it names them as it names
 // PendingPrompt.
 const (
-	// HarnessLoginKey is the line of the harness's login screen the agent
-	// sits at, while it sits there.
+	// HarnessLoginKey is the line that says the harness is not logged in:
+	// its login screen's, or the error a nudge met, while it stands.
 	HarnessLoginKey = "harness_login"
 	// HarnessLoginAskKey is the ask of a login the yard leads for the
 	// session: its journal, the ask it waits on and what step that is.

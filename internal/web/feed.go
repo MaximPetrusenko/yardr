@@ -67,7 +67,7 @@ func (e Entry) HourLabel() string {
 // journal entries and handoffs are its own notes to itself, and there are
 // many: they are left out. So are a crew member's turns beginning and ending
 // (crew_status, but for one that stops at a prompt or leaves it), its
-// session sitting down at a login screen or leaving it (crew_login: the
+// harness found not logged in or logged in again (crew_login: the
 // nudge_held that tells whoever must log it in is news), and receipts for
 // mail or the inbox.
 // Of a timer only its firing is news: not that it was set, dropped or

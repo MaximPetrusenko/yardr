@@ -218,7 +218,7 @@ type Dispatcher struct {
 	QuietRun func(ctx context.Context, depot store.Depot) (QuietResult, error)
 
 	// LeadLogin starts the leader of a harness's login the yard leads for
-	// a crew member at its login screen (harnesslogin.go); nil runs this
+	// a crew member not logged in (harnesslogin.go); nil runs this
 	// binary's `yardr harness login <kind> --json`. HarnessInstalled says
 	// whether a kind's command is here to be logged in; nil looks on PATH.
 	// Tests set both, so no harness runs.
