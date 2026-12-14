@@ -1104,6 +1104,17 @@ found by its worktree instead: the file whose metadata (Muse) or directory
 (Grok) names the worktree and which started within the session's first 15
 minutes.
 
+Some agents, Grok among them, write their count only as a turn ends, and the
+turn that moves a bead is still running when that call returns. So a session
+that ended `done` keeps its tab while herdr says its agent is `working`, for
+two minutes past its end at most. The next stage starts at once all the same.
+A bead back in the stage that session worked is the exception: the tab is
+closed first, since the new agent takes the same name. So a session that moves
+its bead within its own stage is still cut off, and a Grok one loses that
+count. A person who moves or closes a bead while its agent works ends the
+session `done` too, and the agent goes on for those two minutes; hold or
+release the bead to stop it at once.
+
 When the session has stopped, its handle holds a `count_due` (`stopped_at`)
 until the next pass reads the count and records it in one write: `usage` on the
 handle, which `yardr session list --all --json` shows, and one `session_usage`
