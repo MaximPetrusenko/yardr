@@ -197,18 +197,15 @@ func HarnessError(kind, tail string) (reason, line string, ok bool) {
 }
 
 // backgroundLines is how many of the pane's last lines are looked at for
-// background work: what a harness draws around its input, the line that
-// ended the turn above it and the status under it, with a notice between.
-// Further up is what the agent wrote, which may say the same of a shell
-// that is long gone.
+// background work, none above the input: what the agent wrote is up there,
+// and it may quote the status line of a shell that is long gone.
 const backgroundLines = 6
 
-// HarnessBackground finds, in the end of a pane, the line with which a
-// harness of kind says that work its agent started in the background still
-// runs (the `background` of the kind's file). Such an agent waits for its
-// own work and its harness wakes it when that ends: it is idle to herdr and
-// not to the idle limit (limits.go). A kind that names no such line never
-// has one.
+// HarnessBackground finds, under the input at the end of a pane, the line
+// with which a harness of kind says that work its agent started in the
+// background still runs (the `background` of the kind's file). Such an agent
+// is idle to herdr, not to the idle limit (limits.go): its harness wakes it
+// when that work ends. A kind that names no such line never has one.
 func HarnessBackground(kind, tail string) (line string, ok bool) {
 	h, _ := agents.Lookup(kind)
 	if len(h.Background) == 0 {
@@ -221,6 +218,9 @@ func HarnessBackground(kind, tail string) (line string, ok bool) {
 			continue
 		}
 		seen++
+		if _, _, input := agents.InputMark(h.Marks.Input, l); input {
+			break
+		}
 		for _, b := range h.Background {
 			if b.Matches(l) {
 				return l, true
