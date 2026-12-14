@@ -212,15 +212,14 @@ wants both. GitHub's reports logins in lowercase, so a GitHub identity is
 `--key <login>`; a GitHub App's is `--key '<slug>[bot]'`, and `@<slug>`
 mentions it. Saying who a crew member is in a source is the operator's,
 and a crew member that needs its identity set asks the yardmaster, who
-files the command as a general card (`yardr bead ask <id> -` with `Q:`,
-`C:` and a `G:` line for each word of `crew identity <name> --source
-<source> --id <id> --key <key>`, [chat.md](chat.md#questions-for-you)):
-the card shows the command whole and unchecked, and the operator
-approves or declines it. A source the yard declares not, and a crew
-member the yard has not, are refused when the command runs. A general
-card's words are verbatim and no quoting is parsed, so a GitHub App's
-login goes in as it is, `--key <slug>[bot]`, one word with no quotes
-around it.
+files the command on a card of its own (`yardr bead ask <id> -` with `Q:`,
+`C:` and `R: crew identity <name> --source <source> --id <id> --key <key>`,
+[chat.md](chat.md#questions-for-you)): the yard checks it as it is filed
+and says who the crew member is there now, and the operator approves or
+declines it. A source the yard declares not, a crew member the yard has not
+and, in a source that hears by identity, an id or key another crew member
+holds are refused when it is filed. An `R:` line takes no quotes, so a
+GitHub App's login goes in as it is, `--key <slug>[bot]`.
 
 With that, for each crew member subscribed to the source:
 
@@ -3010,9 +3009,9 @@ them whole):
   files.
 - **The identity** is the bot's `user_id` with its `bot_id` as the
   key, both read from `yardr source check slack`, which prints the
-  check call's selected fields: `yardr bead ask <bead> -` with a `G:` line
-  for each word of `crew identity yardmaster --source slack --id <user_id>
-  --key <bot_id>` on stdin, a general card.
+  check call's selected fields: `yardr bead ask <bead> -` with `R: crew
+  identity yardmaster --source slack --id <user_id> --key <bot_id>` on
+  stdin, the command's own card.
   Mentions arrive as member ids, matched exactly; the key is what the
   echo of the bot's own post may carry alone, and with both set the
   yard drops its own posts before hearing, with no mapping card. A

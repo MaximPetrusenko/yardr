@@ -137,7 +137,6 @@ var deletedCards = [][]string{
 	{"group", "rename", "builders", "makers"},
 	{"route", "add", "--stage", "review", "--group", "reviewers", "--depot", "web"},
 	{"route", "set", "r1", "--group", "reviewers"},
-	{"crew", "identity", "yardmaster", "--source", "crm", "--id", "u1", "--key", "boss"},
 	{"source", "ignore", "talk", "--rm", "U999"},
 	{"user", "device", "rm", "ada", "phone"},
 	{"bead", "update", "yardr-1", "--originator", "ada"},

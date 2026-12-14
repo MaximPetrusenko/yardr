@@ -392,22 +392,22 @@ func granteeCrewFingerprint(r *CrewMember) string {
 // whose "crew <name>" Seen moved between before and after, the member as
 // the write found it and as it leaves it (nil for none: a member added,
 // removed or renamed away). The key is written by the crew set card's
-// four combinations and by the grant and setup cards' whole reading, so
-// the tell carries them all and tells exactly the holds whose own reading
-// of the member it moved. A write that moves only what no reading names
-// — a session's runtime, its subscriptions, an identity, the prompt file
-// a card holds by its digest — moves no fingerprint here and costs no
-// scan.
+// four combinations, by the grant and setup cards' whole reading and by the
+// identity card's one per source, so the tell carries them all and tells
+// exactly the holds whose own reading of the member it moved. A write that
+// moves only what no reading names — a session's runtime, its
+// subscriptions, the prompt file a card holds by its digest — moves no
+// fingerprint here and costs no scan.
 func (w *wtx) tellCrewStale(name string, before, after *CrewMember, actor string) error {
 	return w.tellXStale("crew", name, before, after, actor, []tellKey[CrewMember]{{
 		key: "crew " + name,
-		fns: []func(*CrewMember) string{
+		fns: append([]func(*CrewMember) string{
 			func(r *CrewMember) string { return crewSetSeen(r, false, false) },
 			func(r *CrewMember) string { return crewSetSeen(r, true, false) },
 			func(r *CrewMember) string { return crewSetSeen(r, false, true) },
 			func(r *CrewMember) string { return crewSetSeen(r, true, true) },
 			func(r *CrewMember) string { return granteeCrewFingerprint(r) },
-		},
+		}, identityReadings(before, after, func(r *CrewMember) map[string]Identity { return r.Identities })...),
 	}})
 }
 
@@ -532,29 +532,34 @@ func (w *wtx) tellUserStale(name string, before, after *User, actor string) erro
 			})
 		}
 	}
+	watched[0].fns = append(watched[0].fns, identityReadings(before, after, func(u *User) map[string]Identity { return u.Identities })...)
+	return w.tellXStale("user", name, before, after, actor, watched)
+}
+
+// identityReadings are what identity cards hold of a party, one for each
+// source either side of a write holds: a fold that moves an identity keeps
+// its fingerprint, and removing the party reaches a card that held none.
+func identityReadings[T any](before, after *T, ids func(*T) map[string]Identity) []func(*T) string {
 	sources := map[string]bool{}
-	for _, side := range []*User{before, after} {
+	for _, side := range []*T{before, after} {
 		if side == nil {
 			continue
 		}
-		for source := range side.Identities {
+		for source := range ids(side) {
 			sources[source] = true
 		}
 	}
+	var fns []func(*T) string
 	for _, source := range slices.Sorted(maps.Keys(sources)) {
-		watched[0].fns = append(watched[0].fns, func(u *User) string {
-			cur := u.Identities[source]
+		fns = append(fns, func(t *T) string {
+			cur := ids(t)[source]
 			return seen(cur.ID, cur.Key)
 		})
 	}
 	if after == nil {
-		// Removing a user stales an open identity hold even for a source
-		// where the user held no identity yet (seen("", "")).
-		watched[0].fns = append(watched[0].fns, func(*User) string {
-			return seen("", "")
-		})
+		fns = append(fns, func(*T) string { return seen("", "") })
 	}
-	return w.tellXStale("user", name, before, after, actor, watched)
+	return fns
 }
 
 // staleFP is the fingerprint a run ask holds for the source name under the

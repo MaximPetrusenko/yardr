@@ -287,6 +287,10 @@ const askRunList = `  peer add <name> <invite>
       then assigned to the id or key, and where the source hears by
       identity a delivery from it is heard as theirs; asked of them or
       of the operator, and --rm stays in a terminal
+  crew identity <crew> --source <source> [--id <id>] [--key <key>]
+      who the crew member is in the source: a mention or an assignment of
+      the id or key there then reaches it; asked of the operator alone,
+      and --rm stays in a terminal
   settings set <key> <value>
       the yard's own setting changes; who the operator is and the settings
       of where the yard reads and serves from are the operator's alone,

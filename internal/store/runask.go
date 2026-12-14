@@ -487,18 +487,7 @@ var runList = []runCommand{{
 	run:         runCrewGrant,
 	link:        crewGrantLink,
 	commas:      true,
-}, {
-	words:       []string{"user", "identity"},
-	use:         "yardr user identity <user> --source <source> [--id <id>] [--key <key>]",
-	description: "Who a user is in a source (no --source: list)",
-	parse:       parseUserIdentity,
-	check:       checkUserIdentity,
-	card:        (*wtx).userIdentityCard,
-	stale:       (*wtx).userIdentityStale,
-	weigh:       userIdentityWeight,
-	run:         runUserIdentity,
-	whose:       func(argv []string) string { return argv[2] },
-}, {
+}, userParty.row(), crewParty.row(), {
 	words:       []string{"settings", "set"},
 	use:         "yardr settings set <key> <value>",
 	description: "Change a setting, as the operator; an empty value unsets it",

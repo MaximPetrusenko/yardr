@@ -882,6 +882,9 @@ func TestRunListIsTheCLIs(t *testing.T) {
 		"yardr user identity <user> --source <source> [--id <id>] [--key <key>]": {
 			"user identity ada --source crm --id u1",
 		},
+		"yardr crew identity <crew> --source <source> [--id <id>] [--key <key>]": {
+			"crew identity yardmaster --source crm --id u2",
+		},
 		"yardr settings set <key> <value>": {"settings set max_sessions 20"},
 		"yardr peer rename <old> <new>":    {"peer rename airy north"},
 		"yardr up":                         {"up"},

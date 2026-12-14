@@ -151,17 +151,13 @@ yard if it differs.
    yardr bead ask <bead> - <<'ASK'
    Q: Whose mention the bot's is
    C: The user_id and bot_id yardr source check slack printed in step 4.
-   G: crew
-   G: identity
-   G: yardmaster
-   G: --source
-   G: slack
-   G: --id
-   G: <user_id>
-   G: --key
-   G: <bot_id>
+   R: crew identity yardmaster --source slack --id <user_id> --key <bot_id>
    ASK
    ```
+   The card is this command's own: the yard checks it as it is filed, and
+   it names the yardmaster, both ids and who the yardmaster is in Slack
+   now. Press **Approve**.
+
    The key is the bot id because the echo of the bot's own post may
    carry only `bot_id`: with both set the yard drops its own posts
    before hearing, under any Unknown word, and offers no mapping card

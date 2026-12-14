@@ -199,3 +199,105 @@ func TestRunAskUserIdentityClearsIgnored(t *testing.T) {
 	}
 	y.approved(t, evs[0], seq)
 }
+
+// A typed --run "crew identity ..." is a card of its own, the operator's to
+// approve whatever general_cards says: it states the crew member, the source
+// and what stood, refuses at asking what the write would refuse and what
+// would change nothing, is stale once the identity moved, and its approval
+// sets the identity.
+func TestRunAskCrewIdentity(t *testing.T) {
+	t.Parallel()
+	y := identityYard(t)
+	if err := y.SetSetting(y.ctx, GeneralCardsSetting, "false", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y.PutCrew(y.ctx, CrewMember{Name: "porter", Runner: "herdr"}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	set := func(crew, source string, id Identity) {
+		t.Helper()
+		if err := y.SetIdentity(y.ctx, crew, source, id, "mckean"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	command := func(flags string) Ask { return listAsk("mckean", "crew identity yardmaster --source "+flags) }
+	seq := y.ask(t, command("talk --key app"), "yardmaster")
+	ask := y.asked(t, seq).Ask
+	if want := []string{
+		"says the crew member yardmaster is app in talk: a mention or an assignment of app there then reaches it.",
+		"talk hears by identity, so a delivery from app is then dropped as the yard's own post.",
+		"It has no identity in talk now.",
+	}; !slices.Equal(ask.Run.Does, want) {
+		t.Fatalf("the card says %q, want %q", ask.Run.Does, want)
+	}
+	if ask.Run.Description != "Who a crew member is in a source (no --source: list)" ||
+		ask.Run.Back != "yardr crew identity yardmaster --source talk --rm" || ask.Run.BackBy != "only the operator" {
+		t.Fatalf("the run ask = %+v", ask.Run)
+	}
+	if want := []AskWeight{{Class: WeightTrust, Line: "widens who the yard listens to: a mention of app in talk reaches the crew member yardmaster"}}; !slices.Equal(ask.Weight, want) {
+		t.Fatalf("the card weighs %+v, want %+v", ask.Weight, want)
+	}
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "ada", true, nil, 0); err == nil {
+		t.Fatal("ada approved a crew member's identity")
+	}
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
+	if err != nil || done.Result != "crew member yardmaster is app in talk" {
+		t.Fatalf("the approval = %+v, %v", done, err)
+	}
+	if r, err := y.GetCrew(y.ctx, "yardmaster"); err != nil || !r.IsIn("talk", "app") {
+		t.Fatalf("yardmaster = %+v, %v", r, err)
+	}
+	evs, err := y.EventsOfKind(y.ctx, "identity_set", 1)
+	if err != nil || len(evs) != 1 {
+		t.Fatalf("identity_set = %+v, %v", evs, err)
+	}
+	y.approved(t, evs[0], seq)
+
+	// A card written before the identity changed runs nothing, and its
+	// asker is told at the change.
+	seq = y.ask(t, command("talk --id U1"), "yardmaster")
+	set("yardmaster", "talk", Identity{ID: "U2"})
+	if got := crewTells(t, y); len(got) != 1 || toldSeq(got[0]) != seq || got[0].Data["seen"] != "crew yardmaster" {
+		t.Fatalf("the identity change told %v, want one tell of ask %d", got, seq)
+	}
+	y.refusedStale(t, seq, "written when the crew member yardmaster held another identity in talk: it was set since")
+	seq = y.ask(t, command("talk --id U3"), "yardmaster")
+	set("yardmaster", "talk", Identity{})
+	y.refusedStale(t, seq, "it was removed since")
+
+	// What changes nothing, and an id or key another member holds in a
+	// source that hears by identity, are refused as asked; a member who
+	// takes it meanwhile is refused in the write.
+	set("yardmaster", "talk", Identity{ID: "U2"})
+	set("porter", "talk", Identity{ID: "U7"})
+	set("porter", "chime", Identity{ID: "U7"})
+	for flags, want := range map[string]string{
+		"talk --id U2":            "crew member yardmaster is U2 in talk already: the command would change nothing",
+		"talk --id U7":            "crew member yardmaster: U7 in talk names porter already",
+		"talk --rm":               "crew identity with --rm is the operator's to type",
+		"talk":                    "--id and/or --key",
+		"talk --id U1 --id U4":    "--id once, not 2 times",
+		"talk porter --id U1":     "one crew member, not 2 words",
+		"nowhere --id U1":         "nowhere",
+		"talk --id U1 --rm":       "--rm",
+		"talk --id U1 --source x": "one --source",
+	} {
+		if _, err := y.AddAsk(y.ctx, y.bead, command(flags), "yardmaster"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("crew identity ... --source %s = %v, want %q", flags, err, want)
+		}
+	}
+	if _, err := y.AddAsk(y.ctx, y.bead, listAsk("mckean", "crew identity nobody --source talk --id U1"), "yardmaster"); err == nil || !strings.Contains(err.Error(), "crew member nobody: not found") {
+		t.Fatalf("an unknown crew member = %v", err)
+	}
+	seq = y.ask(t, command("talk --id U8"), "yardmaster")
+	set("porter", "talk", Identity{ID: "U8"})
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "names porter already") {
+		t.Fatalf("the approval over a clash = %v", err)
+	}
+	// A source that hears nothing by identity names no clash and says
+	// nothing of deliveries.
+	seq = y.ask(t, command("chime --id U7"), "yardmaster")
+	if does := strings.Join(y.asked(t, seq).Ask.Run.Does, "\n"); strings.Contains(does, "hears by identity") {
+		t.Fatalf("chime's card says:\n%s", does)
+	}
+}

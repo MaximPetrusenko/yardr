@@ -244,7 +244,7 @@ func (s *Store) SetIdentity(ctx context.Context, name, source string, id Identit
 		})
 	}
 	return s.write(func(w *wtx) error {
-		return w.setCrewIdentity(ctx, name, source, id, actor)
+		return w.setCrewIdentity(ctx, name, source, id, actor, nil)
 	})
 }
 
@@ -274,8 +274,7 @@ func (w *wtx) setUserIdentity(ctx context.Context, name, source string, id Ident
 	kind, data, err := setIdentityIn(&u.Identities, name, source, id, "user", "user")
 	if err != nil {
 		return nil, nil, err
-	}
-	if by != nil {
+	} else if by != nil {
 		data["approved"] = by
 	}
 	if err := put(w.Tx, bUsers, name, u); err != nil {
@@ -443,11 +442,10 @@ func setIdentityIn(ids *map[string]Identity, name, source string, id Identity, k
 	return "identity_set", map[string]any{party: name, "source": source, "id": id.ID, "key": id.Key}, nil
 }
 
-// setCrewIdentity records who the crew member name is in source, as the
-// operator: a mention or an assignment of the id or key there is then
-// addressed to it, so whoever sets it sends what is meant for another to
-// it, or blinds it to what is meant for it.
-func (w *wtx) setCrewIdentity(ctx context.Context, name, source string, id Identity, actor string) error {
+// setCrewIdentity records who the crew member name is in source, the
+// operator's alone: whoever sets it sends what is meant for another to it,
+// or blinds it to what is meant for it. by is as in setUserIdentity.
+func (w *wtx) setCrewIdentity(ctx context.Context, name, source string, id Identity, actor string, by *approvedOn) error {
 	if err := w.may(ctx, actor, ActMapIdentity, Object{Kind: KindCrew, Name: name}); err != nil {
 		return err
 	}
@@ -465,6 +463,8 @@ func (w *wtx) setCrewIdentity(ctx context.Context, name, source string, id Ident
 	kind, data, err := setIdentityIn(&r.Identities, name, source, id, "crew member", "crew")
 	if err != nil {
 		return err
+	} else if by != nil {
+		data["approved"] = by
 	}
 	r.Revision = newRevision()
 	if err := put(w.Tx, bCrew, name, r); err != nil {

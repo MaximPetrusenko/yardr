@@ -133,23 +133,18 @@ yardmaster runs it.
    Google's console.
 
 8. **Who the app is, on a card.** So that a mention of the app reaches the
-   yardmaster, the yardmaster files a general card:
+   yardmaster, the yardmaster files it:
    ```sh
    yardr bead ask <bead> - <<'ASK'
    Q: Let the yardmaster be the Chat app?
    C: A mention of the app then reaches the yardmaster.
-   G: crew
-   G: identity
-   G: yardmaster
-   G: --source
-   G: google-chat
-   G: --key
-   G: app
+   R: crew identity yardmaster --source google-chat --key app
    ASK
    ```
-   The card shows those words one to a line, says that the yard has not checked
-   the command, and lasts one hour. If the words match, press **Approve**. The
-   key is the word `app` because Chat gives no id for the app to look up.
+   The card is this command's own: the yard checks it as it is filed, and it
+   names the yardmaster, Google Chat and who the yardmaster is there now. Press
+   **Approve**. The key is the word `app` because Chat gives no id for the app
+   to look up.
 
 9. **The subscriptions.** Nothing for you to do. The yardmaster subscribes
    itself from its own session, to mentions, and to direct messages whole:
@@ -176,8 +171,11 @@ yardmaster runs it.
 **Who is heard.** A person the yard knows is heard as themselves. For anyone
 else you get the card above. Pick the yard user they are, **Someone new** (and
 type their name), **Let in, once**, or **Nobody — ignore this sender**. An
-ignored sender brings no more cards. To hear one again, ask the yardmaster, who
-files a card for you.
+ignored sender brings no more cards. To hear one again who is a user of the
+yard, ask the yardmaster, who files the card that says who they are in Google
+Chat (`yardr user identity`): approving it takes them off the ignore list. For
+anyone else, the operator types `yardr source ignore google-chat --rm <id>` in
+a terminal.
 
 **Files.** A file uploaded in a message the yard hears is fetched with the
 app's token once the message is kept, up to the yard's `blob_max_bytes`, and
