@@ -119,7 +119,7 @@ func (p identityParty) check(ctx context.Context, w *wtx, argv []string, actor s
 // Where the source hears by identity it says what becomes of a delivery
 // from the id or key, and where a user's mapping clears it from the
 // source's ignore list it says so, as the write does. Asking refuses what
-// would change nothing, or a crew identity another speaker holds.
+// would change nothing, or an identity another speaker of the yard holds.
 func (p identityParty) card(w *wtx, argv []string, asking bool) (AskRun, error) {
 	name, source, id, key := identityWords(argv)
 	src, d, err := sourceIn(w.Tx, source)
@@ -139,8 +139,12 @@ func (p identityParty) card(w *wtx, argv []string, asking bool) (AskRun, error) 
 	if asking && had && cur.ID == id && cur.Key == key {
 		return AskRun{}, fmt.Errorf("%s %s is %s in %s already: the command would change nothing", p.noun, name, who, source)
 	}
-	if asking && p.word == crewParty.word {
-		if err := checkCrewIdentityOneToOne(w.Tx, name, source, Identity{ID: id, Key: key}); err != nil {
+	if asking {
+		check := checkUserIdentityOneToOne
+		if p.word == crewParty.word {
+			check = checkCrewIdentityOneToOne
+		}
+		if err := check(w.Tx, name, source, Identity{ID: id, Key: key}); err != nil {
 			return AskRun{}, err
 		}
 	}

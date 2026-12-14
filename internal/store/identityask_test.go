@@ -140,6 +140,23 @@ func TestRunAskUserIdentity(t *testing.T) {
 			t.Fatalf("--run %q was proposed", command)
 		}
 	}
+
+	// An id another speaker holds where the source hears by identity is
+	// refused at asking, naming the holder, so no card is left that cannot be
+	// approved. A source that hears nobody so takes it.
+	if _, err := y.AddUser(y.ctx, "bo", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range []string{"talk", "chime"} {
+		if err := y.SetIdentity(y.ctx, "bo", source, Identity{ID: "U1"}, "mckean"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const held = "user ada: U1 in talk names user bo already: an id in a source names one speaker of the yard"
+	if _, err := y.AddAsk(y.ctx, y.bead, listAsk("mckean", "user identity ada --source talk --id U1"), "yardmaster"); err == nil || !strings.Contains(err.Error(), held) {
+		t.Fatalf("an id bo has = %v, want %q", err, held)
+	}
+	y.ask(t, listAsk("mckean", "user identity ada --source chime --id U1"), "yardmaster")
 }
 
 // A user identity card whose identity was set meanwhile is stale and

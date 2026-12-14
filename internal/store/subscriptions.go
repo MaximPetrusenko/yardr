@@ -381,14 +381,13 @@ func checkCrewIdentityOneToOne(tx *bolt.Tx, name, source string, id Identity) er
 }
 
 // identityHolder is the first speaker of the yard, other than the party
-// itself (kind "user" or "crew", and name), whom id's id or key names in
-// source, as a refusal words them: a user, a crew member of this yard, or
-// a linked yard's as peerHolding names it. "" for none. The receiver reads
-// all three, so they are one space of speakers.
+// itself (kind "user" or "crew", and name), whose identity in source overlaps
+// id, as a refusal words them: a user, or a crew member of this yard or of a
+// linked one (peerHolding). "" for none: the receiver reads all three.
 func identityHolder(tx *bolt.Tx, source string, id Identity, kind, name string) (string, error) {
 	var holder string
 	err := each(tx, bUsers, "", func(_ []byte, u *User) error {
-		if holder == "" && (kind != "user" || u.Name != name) && (u.IsIn(source, id.ID) || u.IsIn(source, id.Key)) {
+		if holder == "" && (kind != "user" || u.Name != name) && u.Identities[source].overlaps(id) {
 			holder = "user " + u.Name
 		}
 		return nil
@@ -397,7 +396,7 @@ func identityHolder(tx *bolt.Tx, source string, id Identity, kind, name string) 
 		return holder, err
 	}
 	err = each(tx, bCrew, "", func(_ []byte, r *CrewMember) error {
-		if holder == "" && (kind != "crew" || r.Name != name) && (r.IsIn(source, id.ID) || r.IsIn(source, id.Key)) {
+		if holder == "" && (kind != "crew" || r.Name != name) && r.Identities[source].overlaps(id) {
 			holder = "crew member " + r.Name
 		}
 		return nil

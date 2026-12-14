@@ -1145,16 +1145,17 @@ stale: nothing is written and the card stays open. A crew member the peer does
 not expose to this yard is not on the card, and the command in a terminal still
 maps it.
 
-**One id, one speaker.** An id in a source names a user of this yard or a crew
-member of a linked yard, never both. `peer identity` refuses an id a user has
-in the source, by id or by key (a key matches in any case), and an id another
-crew member or link has. Where the source hears by identity, `yardr user
-identity` and `yardr crew identity` refuse an id another speaker has there: a
-user, a crew member of this yard, or a link's crew member. If a store holds an
-id for two speakers already, it keeps the existing handling until one mapping
-is removed: without a local crew identity, the sender stays unmapped and the
-hook's `--unknown` word decides what happens; with one, the receiver drops it
-as the yard's own post before reading any mapping.
+**One id, one speaker.** An id in a source names one speaker of the yard: a
+user, a crew member of this yard, or a crew member of a linked yard. `peer
+identity` refuses an id a user or a crew member of this yard has in the source,
+by id or by key (a key matches in any case), and an id another crew member or
+link has. Where the source hears by identity, `yardr user identity` and `yardr
+crew identity` refuse an id or key another speaker has there, comparing keys in
+any case. If a store holds an id for two speakers already, it keeps the
+existing handling until one mapping is removed: without a local crew identity,
+the sender stays unmapped and the hook's `--unknown` word decides what happens;
+with one, the receiver drops it as the yard's own post before reading any
+mapping.
 
 **Who may.** Only the operator sets an id or takes it back, and a crew
 member's session is refused both. Taking one back (`--rm`) is typed in a

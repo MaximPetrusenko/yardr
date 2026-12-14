@@ -998,11 +998,27 @@ func TestUserIdentityOneToOne(t *testing.T) {
 	}
 	refused("ada", "slack", store.Identity{ID: "U7"}, "user ada: U7 in slack names crew member porter already: an id in a source names one speaker of the yard")
 	refused("ada", "slack", store.Identity{Key: "APP"}, "names crew member porter already")
+	// A key that differs only in case from another's id would name both in one
+	// delivery, so the second of the two is refused, whichever it is.
+	refused("porter", "slack", store.Identity{Key: "u012"}, "crew member porter: u012 in slack names user bo already")
+	if err := s.SetIdentity(ctx, "porter", "slack", store.Identity{Key: "u9"}, "op"); err != nil {
+		t.Fatal(err)
+	}
+	refused("ada", "slack", store.Identity{ID: "U9"}, "user ada: U9 in slack names crew member porter already")
 
-	// A source that hears nobody by identity takes one id for both.
-	for _, w := range []struct{ name, key string }{{"ada", "octo"}, {"porter", "octo"}, {"porter", "robot"}, {"ada", "robot"}} {
-		if err := s.SetIdentity(ctx, w.name, "github", store.Identity{Key: w.key}, "op"); err != nil {
-			t.Errorf("giving %s the key %s in github: %v", w.name, w.key, err)
+	// A source that hears nobody by identity takes one id for both, and an id
+	// and a key that differ only in case.
+	for _, w := range []struct {
+		name string
+		id   store.Identity
+	}{
+		{"ada", store.Identity{Key: "octo"}}, {"porter", store.Identity{Key: "octo"}},
+		{"porter", store.Identity{Key: "robot"}}, {"ada", store.Identity{Key: "robot"}},
+		{"ada", store.Identity{ID: "U5"}}, {"porter", store.Identity{Key: "u5"}},
+		{"porter", store.Identity{Key: "u6"}}, {"ada", store.Identity{ID: "U6"}},
+	} {
+		if err := s.SetIdentity(ctx, w.name, "github", w.id, "op"); err != nil {
+			t.Errorf("giving %s %+v in github: %v", w.name, w.id, err)
 		}
 	}
 }
