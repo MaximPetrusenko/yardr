@@ -3591,6 +3591,7 @@ packs/dir/                     internal/pack
 packs/linear/                  internal/hooks internal/dispatch
 packs/github/                  internal/hooks contrib/assembly
 packs/slack/                   internal/hooks internal/store
+packs/google-chat/             internal/hooks
 packs/telegram/                internal/hooks internal/store internal/source
 packs/pushover/                internal/notify internal/dispatch
 packs/posthog/                 internal/hooks internal/store

@@ -37,7 +37,8 @@ worked); user docs live in `docs/` and are not repeated here.
   (assembly, bench, burn, byhand, deploy, github-mint, isolated-yard,
   peer, release, server-yard, shot, testprune, github-standin,
   linear-standin). google-mint is no longer here: each google connector
-  under `packs/` carries it as its declarations' mint command.
+  under `packs/` that acts as a Google account carries it as its
+  declarations' mint command.
   `contrib/server-yard/managers` installs the stand-in service managers
   that the server-yard suite and the yard-shape matrix
   (`contrib/isolated-yard/matrix_test.go`, run by the quiet run alone) both

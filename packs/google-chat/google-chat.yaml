@@ -1,0 +1,80 @@
+# Google Chat as a declared source: the messages that mention a Chat app in a
+# space and the direct messages sent to it, each heard by who spoke. The
+# design is docs/design/2026-12-09-yardr-p32z-google-chat.md; section 3.2 is
+# the verify block, 3.5 what normalize makes of an event.
+#
+# Read from Google's documentation (developers.google.com, December 2026),
+# not yet tried against the service. A Chat app made today is a Google
+# Workspace add-on app: it posts each event to the app's HTTP endpoint URL
+# with "Authorization: Bearer <token>", an OpenID Connect ID token whose
+# audience is that URL and whose email is the project's add-on service
+# account, and repeats the token in the body. An event is
+# {commonEventObject, chat: {user, eventTime, messagePayload: {space,
+# message}}}. Chat sends an app an ordinary message only where the message
+# mentions the app or is sent to it directly, and it may send an event again
+# after a timeout or a non-2xx answer.
+#
+# It only hears: there is no call, no thread command and no credential, so
+# the yard reads and writes nothing at Google but the public keys a token is
+# checked against. There is no notify key, as for Slack.
+name: google-chat
+about: Mentions of a Google Chat app and messages to it.
+
+# ---- what it sends us ----------------------------------------------------
+
+hook:
+  # The core checks the token before any program runs: it is signed by a key
+  # Google publishes, names Google as its issuer and the hook's public
+  # address (hook_public_url, a slash, the hook's name) as its audience, and
+  # its email, verified, is the add-on service account the hook keeps in its
+  # secret file. That address is no secret, and it is what keeps another
+  # project's app out: any Google service account can ask for a token with
+  # any audience. The token is taken out of the body before it is kept or
+  # handed to normalize.
+  verify:
+    scheme: jwt
+    token: { header: Authorization, prefix: "Bearer " }
+    jwks: https://www.googleapis.com/oauth2/v3/certs
+    issuer: [https://accounts.google.com, accounts.google.com]
+    audience: "{hook_url}"
+    claims: { email: "{secret}", email_verified: true }
+    # An add-on's event may also carry the person's own ID and access
+    # tokens beside it. The connector uses neither, so neither is kept.
+    strip:
+      - authorizationEventObject.systemIdToken
+      - authorizationEventObject.userIdToken
+      - authorizationEventObject.userOAuthToken
+    delivery: { body: chat.messagePayload.message.name }
+  # Every event names its message and the time it was made, so no two share a
+  # body: a retry, its token taken out, hashes as the first did, and a body
+  # with no message is told from its retry by its hash alone.
+  bodies: unique
+  # Chat's deliveries follow chat activity, not a rhythm, so silence is never
+  # quiet.
+  untimed: true
+
+  # Adapter.Normalize. stdin {"headers":{…},"body":{…}}, stdout the envelope.
+  normalize: [google-chat/normalize]
+
+  # The keys its events' fields may carry: a subscription's --where may name
+  # them beside type, action, team, project, repo and label. channel is the
+  # space (spaces/AAAA), and room is dm for a direct message with the app and
+  # channel for everything else, a group chat among them: there is no group
+  # word, and none is promised.
+  keys: [channel, sender, room]
+
+# ---- who is heard ---------------------------------------------------------
+# A delivery is kept when its sender is a user of the yard, matched by
+# identity: fields.sender holds the sender's numeric id, which normalize also
+# sets as actor.id. The crew member who is the app is mapped by the key app
+# (yardr crew identity ... --key app): Chat has no call that says who the app
+# is, and it sends an app only what mentions it, so a mention of a bot in an
+# event is a mention of this app.
+hear:
+  field: sender
+  by: identity
+
+# google-chat/normalize runs jq, with no install named: the machine's package
+# manager has it.
+needs:
+  - { program: jq }

@@ -39,7 +39,7 @@ var commandProgramPatterns = []struct {
 var commentLine = regexp.MustCompile(`^\s*#`)
 
 // Every embedded pack is a valid pack under the name of its directory, which
-// is the name it is found by, and they are the nineteen yardr carries. A file the
+// is the name it is found by, and they are the ones yardr carries. A file the
 // embed left out (a role, a script, a stage file, a command file) fails here:
 // the pack names it and Load looks for it. A declaration whose command files
 // run jq, curl or file with a flag names it among its needs, so that doctor
@@ -114,8 +114,8 @@ func TestEmbeddedPacksAreValid(t *testing.T) {
 	}
 	// No consts name the notify packs: no Go outside a test names
 	// either service, so here they are words.
-	if !slices.Equal(names, []string{packs.CiRed, packs.Cloudflare, packs.Contributors, packs.Design, packs.Dir, packs.GitHub, "google-calendar", "google-docs", "google-drive", "google-drive-shared", "google-mail", "google-sheets", packs.Linear, packs.PageFrame, "posthog", "pushover", "routine", "slack", packs.Starter, "telegram", "webhook", packs.Website}) {
-		t.Errorf("embedded packs = %v, want ci-red, cloudflare, contributors, design, dir, github, google-calendar, google-docs, google-drive, google-drive-shared, google-mail, google-sheets, linear, pageframe, posthog, pushover, routine, slack, starter, telegram, webhook and website", names)
+	if !slices.Equal(names, []string{packs.CiRed, packs.Cloudflare, packs.Contributors, packs.Design, packs.Dir, packs.GitHub, "google-calendar", "google-chat", "google-docs", "google-drive", "google-drive-shared", "google-mail", "google-sheets", packs.Linear, packs.PageFrame, "posthog", "pushover", "routine", "slack", packs.Starter, "telegram", "webhook", packs.Website}) {
+		t.Errorf("embedded packs = %v, want ci-red, cloudflare, contributors, design, dir, github, google-calendar, google-chat, google-docs, google-drive, google-drive-shared, google-mail, google-sheets, linear, pageframe, posthog, pushover, routine, slack, starter, telegram, webhook and website", names)
 	}
 }
 
@@ -3557,8 +3557,8 @@ func TestEmbeddedHooksButTheWebhookAreUntimed(t *testing.T) {
 			}
 		}
 	}
-	// The test compares something: the six hooks it judges.
-	if want := []string{"github", "linear", "posthog", "slack", "telegram", "webhook"}; !slices.Equal(hooked, want) {
+	// The test compares something: the hooks it judges.
+	if want := []string{"github", "google-chat", "linear", "posthog", "slack", "telegram", "webhook"}; !slices.Equal(hooked, want) {
 		t.Errorf("hooked packs = %v, want %v", hooked, want)
 	}
 }

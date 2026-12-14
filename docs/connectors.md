@@ -214,6 +214,7 @@ program, `any`, and how an install runs are in
 | `google-docs` | Document and slide reads and edits |
 | `google-calendar` | Calendar listing and event edits |
 | `google-sheets` | Spreadsheet tab and value reads, row appends and range writes |
+| `google-chat` | A Google Chat app's mentions and direct messages, heard only |
 | `telegram` | Telegram notifications and operator chat |
 | `pushover` | Pushover notifications |
 | `slack` | Slack mentions and direct messages |
