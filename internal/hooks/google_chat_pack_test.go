@@ -4,12 +4,19 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -22,11 +29,12 @@ import (
 )
 
 // The google-chat pack held to the design (docs/design/2026-12-09-yardr-p32z-
-// google-chat.md, sections 3.1, 3.2, 3.5 and 3.8): what it declares, the
-// envelope its normalize prints for each body under testdata, and a signed
-// delivery through the receiver. The bodies are written from Google's field
-// tables, not recorded from the service, and the tokens are the stand-in
-// signer's (jwt_test.go).
+// google-chat.md, sections 3.1 to 3.5 and 3.8): what it declares, the
+// envelope its normalize prints for each body under testdata, a signed
+// delivery through the receiver, and its thread command against a stand-in
+// Chat API. The bodies and the stand-in are written from Google's reference,
+// not recorded from the service, and the tokens are the stand-in signer's
+// (jwt_test.go).
 
 const (
 	googleChatJWKS = "https://www.googleapis.com/oauth2/v3/certs"
@@ -52,8 +60,8 @@ func googleChatParse(t *testing.T) (*source.Declaration, string, string) {
 	return d, string(text), dir
 }
 
-// googleChatDecl is the declared source with its command copied as yardr
-// source add copies it, and the home it was copied under.
+// googleChatDecl is the declared source with its commands copied as yardr
+// source add copies them, and the home they were copied under.
 func googleChatDecl(t *testing.T) (hooks.Declared, string) {
 	t.Helper()
 	needPackTools(t)
@@ -66,17 +74,33 @@ func googleChatDecl(t *testing.T) (hooks.Declared, string) {
 	return hooks.Declared{D: d, Home: home}, home
 }
 
-// The pack declares what sections 3.1 and 3.2 say: a hook whose deliveries
+// The pack declares what sections 3.1 to 3.4 say: a hook whose deliveries
 // carry a token Google signed, checked by the keys it publishes against the
 // hook's address and the add-on account in the hook's file, the body's copy
 // of it stripped and the message's name the delivery id; hearing by identity
-// on the sender; and, since it only hears, no call, thread command or
-// credential.
+// on the sender; the app's own credential, minted from its key account by
+// the command the pack brings; the one call, spaces, which is its check; and
+// a thread command that replies, finds a reply and refuses a read, with no
+// file to fetch and nothing told.
 func TestGoogleChatPackDeclaration(t *testing.T) {
 	d, _, _ := googleChatParse(t)
-	if d.Name != "google-chat" || d.Base != "" || d.Credential != nil || len(d.Calls) != 0 || d.Thread != nil || d.Notify != nil {
-		t.Errorf("name %q base %q credential %+v calls %d thread %+v notify %+v, want google-chat, which only hears",
-			d.Name, d.Base, d.Credential, len(d.Calls), d.Thread, d.Notify)
+	if d.Name != "google-chat" || d.Base != "https://chat.googleapis.com" || d.Notify != nil {
+		t.Errorf("name %q base %q notify %+v", d.Name, d.Base, d.Notify)
+	}
+	if c := d.Credential; c == nil || c.Env != "GOOGLE_CHAT_TOKEN" || c.Header != "Authorization: Bearer {credential}" ||
+		strings.Join(c.Mint, ",") != "GOOGLE_CHAT_CLIENT_EMAIL,GOOGLE_CHAT_PRIVATE_KEY" ||
+		strings.Join(c.NotSecret, ",") != "GOOGLE_CHAT_CLIENT_EMAIL" || len(c.Bound) != 0 ||
+		strings.Join(c.MintCommand, " ") != "google-chat/chat-mint" {
+		t.Errorf("credential = %+v", c)
+	}
+	if call, ok := d.Call("spaces"); !ok || len(d.Calls) != 1 || d.Check != "spaces" || call.Kind != source.Read ||
+		call.Request.Method != "GET" || call.Request.Path != "/v1/spaces" || len(call.Params) != 0 {
+		t.Errorf("calls %d, check %q, spaces %+v", len(d.Calls), d.Check, call)
+	}
+	th := d.Thread
+	if th == nil || strings.Join(th.Reply, " ") != "google-chat/thread reply" || strings.Join(th.Posted, " ") != "google-chat/thread posted" ||
+		strings.Join(th.Read, " ") != "google-chat/thread read" || th.File != nil || th.Open != nil || th.State != nil {
+		t.Errorf("thread = %+v", th)
 	}
 	h := d.Hook
 	if h == nil {
@@ -106,8 +130,252 @@ func TestGoogleChatPackDeclaration(t *testing.T) {
 	if d.Hear == nil || d.Hear.Field != "sender" || d.Hear.By != source.HearByIdentity {
 		t.Errorf("hear = %+v, want field sender by identity", d.Hear)
 	}
-	if len(d.Needs) != 1 || d.Needs[0].Program != "jq" {
-		t.Errorf("needs = %+v, want jq", d.Needs)
+	var needs []string
+	for _, n := range d.Needs {
+		needs = append(needs, n.Program)
+	}
+	if strings.Join(needs, ",") != "openssl,curl,jq" {
+		t.Errorf("needs = %q, want openssl,curl,jq", needs)
+	}
+}
+
+// chatStandIn stands in for the Chat API as Google's reference describes it:
+// spaces.messages.create keeps one message for a requestId and answers its
+// repeat with that message, and takes a client id by which
+// spaces.messages.get finds it. Three spaces answer oddly: one refuses a
+// client id beside a requestId, one refuses everything as forbidden, in
+// words that repeat the token, and one fails. It reaches no Google.
+type chatStandIn struct {
+	token string
+
+	mu       sync.Mutex
+	asked    []chatAsked
+	requests map[string]string            // requestId to message name
+	messages map[string]map[string]string // name to text, thread, client id
+}
+
+type chatAsked struct {
+	method, path, contentType string
+	query                     url.Values
+	body                      []byte
+}
+
+const (
+	chatNoClientID = "spaces/NOCLIENTID"
+	chatForbidden  = "spaces/FORBIDDEN"
+	chatFailing    = "spaces/FAILING"
+)
+
+func (c *chatStandIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.asked = append(c.asked, chatAsked{r.Method, r.URL.Path, r.Header.Get("Content-Type"), r.URL.Query(), body})
+	w.Header().Set("Content-Type", "application/json")
+	refuse := func(code int, status, message string) {
+		w.WriteHeader(code)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": code, "status": status, "message": message}})
+	}
+	if r.Header.Get("Authorization") != "Bearer "+c.token {
+		refuse(http.StatusUnauthorized, "UNAUTHENTICATED", "no valid credential")
+		return
+	}
+	space, id, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/v1/"), "/messages")
+	switch {
+	case !ok:
+		refuse(http.StatusNotFound, "NOT_FOUND", "no such method")
+	case space == chatForbidden:
+		refuse(http.StatusForbidden, "PERMISSION_DENIED", "The caller does not have permission: "+r.Header.Get("Authorization"))
+	case space == chatFailing:
+		refuse(http.StatusInternalServerError, "INTERNAL", "Internal error")
+	case r.Method == http.MethodPost && id == "":
+		q := r.URL.Query()
+		if space == chatNoClientID && q.Get("messageId") != "" {
+			refuse(http.StatusBadRequest, "INVALID_ARGUMENT", "a messageId is not taken with a requestId")
+			return
+		}
+		name := c.requests[q.Get("requestId")]
+		if name == "" {
+			var m struct {
+				Text   string `json:"text"`
+				Thread struct {
+					Name string `json:"name"`
+				} `json:"thread"`
+			}
+			_ = json.Unmarshal(body, &m)
+			name = fmt.Sprintf("%s/messages/M%d", space, len(c.messages)+1)
+			c.messages[name] = map[string]string{"text": m.Text, "thread": m.Thread.Name, "client": q.Get("messageId")}
+			c.requests[q.Get("requestId")] = name
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"name": name})
+	case r.Method == http.MethodGet && id != "":
+		for name, m := range c.messages {
+			if strings.HasPrefix(name, space+"/") && m["client"] == strings.TrimPrefix(id, "/") {
+				_ = json.NewEncoder(w).Encode(map[string]any{"name": name})
+				return
+			}
+		}
+		refuse(http.StatusNotFound, "NOT_FOUND", "Message not found")
+	default:
+		refuse(http.StatusNotFound, "NOT_FOUND", "no such method")
+	}
+}
+
+// sent are the requests so far and the messages kept, by name.
+func (c *chatStandIn) sent() ([]chatAsked, map[string]map[string]string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.asked), maps.Clone(c.messages)
+}
+
+// chatShims puts a curl and a jq ahead of the real ones on PATH, which note
+// their arguments and run the real one; it is the file they note them in.
+func chatShims(t *testing.T) string {
+	t.Helper()
+	bin := t.TempDir()
+	args := filepath.Join(bin, "args")
+	for _, tool := range []string{"curl", "jq"} {
+		real, err := exec.LookPath(tool)
+		if err != nil {
+			t.Skip(tool + " is not installed, and the pack's thread command runs it")
+		}
+		scripttest.Write(t, filepath.Join(bin, tool), fmt.Sprintf("printf '%%s\\n' %s \"$@\" >>'%s'\nexec '%s' \"$@\"\n", tool, args, real))
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return args
+}
+
+// The thread command against the stand-in Chat API, handed the app's token.
+// A reply is a message in the delivery's thread, made with the yard's key as
+// its requestId and, under client-<key>, as its client id, so a reply run
+// again is posted once and thread.posted finds it; where Chat refuses the two
+// ids together it is posted without the client id. A body over 32,000 bytes
+// is refused whole, a refusal carries Chat's status and words and never the
+// token, and a read, with --to among it, is refused with the reason. The
+// token is no program's argument.
+func TestGoogleChatPackThread(t *testing.T) {
+	ad, _ := googleChatDecl(t)
+	const token = "ya29.MARKER-7xk1q-chat"
+	api := &chatStandIn{token: token, requests: map[string]string{}, messages: map[string]map[string]string{}}
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+	ad.D.Base = srv.URL
+	args := chatShims(t)
+	ctx := context.Background()
+	env := func(space string) hooks.Envelope {
+		return hooks.Envelope{Source: "google-chat", Type: "message", Action: "create",
+			Thread: hooks.Thread{ID: space + "/threads/TTTT"}, Parent: space + "/threads/TTTT", Message: space + "/messages/MMMM"}
+	}
+	const key = "0f8fad5b-d9cb-469f-a165-70867728950e"
+
+	if m, err := ad.Posted(ctx, env(chatRoom), key, token); err != nil || m != nil {
+		t.Fatalf("posted before any reply = %+v, %v", m, err)
+	}
+	first, err := ad.Reply(ctx, env(chatRoom), "", "the shed lands Monday", key, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := ad.Reply(ctx, env(chatRoom), "", "the shed lands Monday", key, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked, messages := api.sent()
+	if first.ID == "" || again.ID != first.ID || len(messages) != 1 || first.Body != "the shed lands Monday" {
+		t.Fatalf("reply %+v, run again %+v, messages %v", first, again, messages)
+	}
+	if m := messages[first.ID]; m["text"] != "the shed lands Monday" || m["thread"] != chatRoom+"/threads/TTTT" {
+		t.Errorf("the message is %v, want the body in the delivery's thread", m)
+	}
+	create := asked[1]
+	if create.method != "POST" || create.path != "/v1/"+chatRoom+"/messages" || create.contentType != "application/json" ||
+		create.query.Encode() != (url.Values{"messageReplyOption": {"REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD"},
+			"requestId": {key}, "messageId": {"client-" + key}}).Encode() {
+		t.Errorf("the reply was sent as %s %s?%s (%s)", create.method, create.path, create.query.Encode(), create.contentType)
+	}
+	if m, err := ad.Posted(ctx, env(chatRoom), key, token); err != nil || m == nil || m.ID != first.ID {
+		t.Fatalf("posted after the reply = %+v, %v, want %s", m, err, first.ID)
+	}
+
+	// A message is at most 32,000 bytes, counted as bytes: nothing of a
+	// longer one is sent, and one of just that many is.
+	before, _ := api.sent()
+	_, err = ad.Reply(ctx, env(chatRoom), "", strings.Repeat("é", 16001), "long-reply", token)
+	if err == nil || !strings.Contains(err.Error(), "the reply is 32002 bytes and a Chat message is at most 32000: nothing was sent") {
+		t.Fatalf("a long reply: %v", err)
+	}
+	if after, _ := api.sent(); len(after) != len(before) {
+		t.Errorf("a long reply asked Chat %d times", len(after)-len(before))
+	}
+	if _, err := ad.Reply(ctx, env(chatRoom), "", strings.Repeat("é", 16000), "full-reply", token); err != nil {
+		t.Errorf("a reply of 32000 bytes: %v", err)
+	}
+
+	// Where Chat takes no client id beside the request id the reply is posted
+	// without one, once however often it is run, and posted finds nothing.
+	before, held := api.sent()
+	one, err := ad.Reply(ctx, env(chatNoClientID), "", "on it", "no-client-id", token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	two, err := ad.Reply(ctx, env(chatNoClientID), "", "on it", "no-client-id", token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked, messages = api.sent()
+	if two.ID != one.ID || len(messages) != len(held)+1 || len(asked) != len(before)+4 ||
+		asked[len(before)].query.Get("messageId") == "" || asked[len(before)+1].query.Has("messageId") {
+		t.Errorf("without a client id: %+v then %+v, %d messages more, %d requests", one, two, len(messages)-len(held), len(asked)-len(before))
+	}
+	if m, err := ad.Posted(ctx, env(chatNoClientID), "no-client-id", token); err != nil || m != nil {
+		t.Errorf("posted without a client id = %+v, %v, want none", m, err)
+	}
+
+	// A refusal carries Chat's status and words, cut short of the token; a
+	// get that is forbidden finds nothing, and one that fails is an error.
+	_, err = ad.Reply(ctx, env(chatForbidden), "", "hello", "forbidden", token)
+	if err == nil || !strings.Contains(err.Error(), "spaces.messages.create was answered 403: PERMISSION_DENIED: The caller does not have permission: Bearer") ||
+		strings.Contains(err.Error(), "MARKER") {
+		t.Errorf("a refused reply: %v", err)
+	}
+	if m, err := ad.Posted(ctx, env(chatForbidden), "forbidden", token); err != nil || m != nil {
+		t.Errorf("posted where get is forbidden = %+v, %v, want none", m, err)
+	}
+	if _, err := ad.Posted(ctx, env(chatFailing), "failing", token); err == nil ||
+		!strings.Contains(err.Error(), "spaces.messages.get was answered 500: INTERNAL: Internal error") {
+		t.Errorf("a failing get: %v", err)
+	}
+
+	// The app reads no thread, and a reply to a message of one is refused
+	// with the same reason, with nothing sent; a thread that is none of
+	// Chat's is refused too.
+	const reason = "the app reads a space's messages only with chat.app.messages.readonly, which needs an administrator's approval"
+	before, _ = api.sent()
+	if _, err := ad.Thread(ctx, env(chatRoom), token); err == nil || !strings.Contains(err.Error(), reason) {
+		t.Errorf("read: %v", err)
+	}
+	if _, err := ad.Reply(ctx, env(chatRoom), chatRoom+"/messages/MMMM", "x", "to", token); err == nil || !strings.Contains(err.Error(), reason) {
+		t.Errorf("reply --to: %v", err)
+	}
+	odd := env(chatRoom)
+	odd.Thread.ID = "spaces/AAAA/messages/TTTT"
+	if _, err := ad.Reply(ctx, odd, "", "x", "odd", token); err == nil || !strings.Contains(err.Error(), "no space and thread") {
+		t.Errorf("a thread that is none of Chat's: %v", err)
+	}
+	if after, _ := api.sent(); len(after) != len(before) {
+		t.Errorf("a read and two refusals asked Chat %d times", len(after)-len(before))
+	}
+
+	got, err := os.ReadFile(args)
+	if err != nil {
+		t.Fatalf("the stand-ins were not run: %v", err)
+	}
+	for _, tool := range []string{"curl", "jq"} {
+		if !strings.Contains("\n"+string(got), "\n"+tool+"\n") {
+			t.Errorf("no argument list of %s was recorded", tool)
+		}
+	}
+	if strings.Contains(string(got), "MARKER") {
+		t.Error("the app's token was an argument of a program")
 	}
 }
 

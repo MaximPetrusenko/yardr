@@ -113,7 +113,9 @@ needs:                                   # as google-mail names gws
   - { program: openssl }
   - { program: curl }
   - { program: jq }
-calls: {}                                # no check call until bead 7 finds a read call chat.bot may make
+calls:                                   # a source with a base and a credential has a call, and this is its check
+  spaces: { kind: read, request: { method: GET, path: /v1/spaces }, ... }   # spaces.list takes chat.bot
+check: spaces
 hook:
   verify: ...                            # section 3.2
   bodies: unique
@@ -142,7 +144,10 @@ verify:
   issuer: [https://accounts.google.com, accounts.google.com]
   audience: "{hook_url}"                                # hook_public_url, a slash, the hook's name
   claims: { email: "{secret}", email_verified: true }   # {secret} is the hook's secret file
-  strip: [authorizationEventObject.systemIdToken]       # the body repeats the token
+  strip:                                                # the body repeats the token, and may hold the person's own
+    - authorizationEventObject.systemIdToken
+    - authorizationEventObject.userIdToken
+    - authorizationEventObject.userOAuthToken
   delivery: { body: chat.messagePayload.message.name }
 ```
 
@@ -152,13 +157,13 @@ The receiver checks, in this order, and answers the first that fails:
 2. The token names RS256 or ES256 and a key id. The key set comes from the declared address, is kept in memory, is replaced after an hour and, for an unknown key id, at most once a minute. With no key fetched and none kept the answer is 503, so Chat retries. It is not 401.
 3. The signature, the issuer, the audience, and expiry and not-before with a minute of leeway. A delivery that came down the link from the edge's queue is judged at the time the edge received it.
 4. The declared claims. `email` must equal the hook's secret file, which holds the add-on service account's address, and `email_verified` must be true.
-5. Then the body without the token, the delivery id from the body, and normalize, handed no `Authorization` header.
+5. Then the body without the tokens, the delivery id from the body, and normalize, handed no `Authorization` header.
 
 The `email` claim has to be per hook. Any Google service account can ask Google for an ID token for any audience, and any Chat app can point its endpoint at any address. Without the exact address, a stranger's app aimed at this one passes the signature, issuer and audience checks, and a message it sends is heard as an unmapped sender. With it, only the app's own project does. That address is no secret, but it is the one value a hook keeps per hook, so it goes in the file a hook already has, on a secret card. The audience is derived, so that no second value needs typing. If `hook_public_url` is unset, the hook refuses every delivery with a 503 that says so.
 
 What the check does not give is a tie between the token and the body. Google's page does not say there is one, and a token is good for about an hour. Whoever captures a live token can send any body with it until it expires, and the edge sees every token it carries. That holds for every bearer token, and for the edge's own replay limit with timestamps (docs/edge.md). The exact `email` and audience are what keep a stranger's app out, not what keep a captured token out.
 
-The token comes out of the stored body because the add-on body carries it, and the `secret` scheme already removes a body-held secret from the stored copy, the dedupe hash and normalize's input. `strip` generalizes that. A retry brings a fresh token, so a body that kept it would hash differently each time.
+The tokens come out of the stored body because the add-on body carries them: the one Google signed, and, where an event has them, the person's own ID and access tokens, which the connector does not use. The `secret` scheme already removes a body-held secret from the stored copy, the dedupe hash and normalize's input. `strip` generalizes that. A retry brings a fresh token, so a body that kept it would hash differently each time.
 
 **Why a pack-side check cannot stand in.**
 

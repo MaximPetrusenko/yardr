@@ -2,7 +2,8 @@
 # the yard and into no depot. What Google Chat is here: the messages that
 # mention a Chat app or are sent to it, heard at the HTTP address Chat posts
 # its events to, each carrying a token Google signed that the yard checks
-# before any program is handed the delivery.
+# before any program is handed the delivery, and answered in their threads
+# with a token the connector makes from the key of the app's service account.
 #
 #   yardr connector apply google-chat
 #
