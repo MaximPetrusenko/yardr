@@ -2668,12 +2668,13 @@ response gives usage for a known model.
   screen, not typed`) or by the daemon later: the prompt stays pending, no
   delivery is counted and none is lost, and one `session_harness_starting`
   on the bead (or the crew member's journal) says so, its `tail` the pane's
-  last lines. The daemon looks again every ten seconds and types the prompt
-  once the input is there. The wait has no limit of its own: a bead's
-  session that stays idle is the group's `idle` limit's (`session_idle`,
-  with the pane's last lines again), and the event is in nobody's default
-  subscription. A pane that cannot be read, and any other kind, is typed as
-  before.
+  last lines, its `kind` the harness and its `version` the one installed; the
+  daemon's log line says all three. The daemon looks again every ten seconds
+  and types the prompt once the input is there. The wait has no limit of its
+  own: a bead's session that stays idle is the group's `idle` limit's
+  (`session_idle`, with the pane's last lines again), and the event is in
+  nobody's default subscription. A pane that cannot be read, and any other
+  kind, is typed as before.
 - **How a pane is read.** yardr reads an agent's pane without moving it.
   herdr answers a text read of a pane's recent lines (`herdr pane read
   --source recent` or `recent-unwrapped`, with more `--lines` than the

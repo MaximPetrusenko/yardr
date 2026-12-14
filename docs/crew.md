@@ -192,7 +192,12 @@ time (30s, 1m, 2m, 4m), and gives up after five failed starts in a row: the
 crew member is `failed`, a `crew_gave_up` event is on its journal (in every
 default `--on`, so the yardmaster hears of another crew member's) and nothing
 starts it until `yardr crew start <name>`, which also clears the count.
-Each failed start is a `crew_start_failed` event with the reason.
+Each failed start is a `crew_start_failed` event with the reason. Where herdr
+fails the agent's start, the reason goes on to say what yardr could see:
+`(harness claude <version>; pane: <lines>)`, the harness that is installed and
+up to eight of the last lines of its pane, without any line that holds `=` or
+names the variable of the harness's API key. A bead's session that does not
+start says the same in the reason it ends with.
 
 A session that is gone within 60 seconds of its start is a failed start too,
 with the reason `the session ended 4s after its start (…)`: a harness that

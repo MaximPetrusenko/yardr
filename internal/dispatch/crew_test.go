@@ -1,9 +1,11 @@
 package dispatch_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -1410,6 +1412,22 @@ func (r *tailCountingNudgeRunner) Tail(context.Context, map[string]any, int) (st
 	return "", nil
 }
 
+// versionedNudgeRunner is a nudgeRunner that can say which version of a
+// harness is installed, and what its pane shows.
+type versionedNudgeRunner struct {
+	*nudgeRunner
+	asked int // times the version was read
+}
+
+func (r *versionedNudgeRunner) HarnessVersion(_ context.Context, kind string) string {
+	r.asked++
+	return kind + " 2.1.346"
+}
+
+func (r *versionedNudgeRunner) Tail(context.Context, map[string]any, int) (string, error) {
+	return "Updating itself", nil
+}
+
 func (n *nudgeRunner) InputText(context.Context, map[string]any) (string, bool, error) {
 	return n.input, true, nil
 }
@@ -1874,8 +1892,10 @@ func TestFirstPromptLateScreenSubmittedUntilEmptyAndNoNudgeWhilePending(t *testi
 	// The idle nudge needs an agent to name the session's notes by.
 	h := handleOf(t, s, b.ID)
 	sess, _ := h["session"].(string)
-	h["agent"] = "bead-agent"
+	h["agent"], h[store.HandleKind] = "bead-agent", "claude"
 	must(t, s.SetHandle(ctx, sess, h))
+	versioned, logs := &versionedNudgeRunner{nudgeRunner: r}, &bytes.Buffer{}
+	d.Runners["fake"], d.Log = versioned, slog.New(slog.NewTextHandler(logs, nil))
 	r.status, r.noScreen = "idle", true
 	// Screen down: the prompt is not typed, and no nudge goes either way.
 	for range 3 {
@@ -1886,6 +1906,18 @@ func TestFirstPromptLateScreenSubmittedUntilEmptyAndNoNudgeWhilePending(t *testi
 	}
 	if n, _ := kindCount(t, s, b.ID, "session_harness_starting"); n != 1 {
 		t.Fatalf("session_harness_starting events = %d, want 1", n)
+	}
+	// The wait names the harness and its version, read once, and the daemon's
+	// line carries them with the pane's end: a report that has the line alone
+	// can be answered (issue 95).
+	told := eventKinds(t, s, b.ID, "session_harness_starting")[0].Data
+	if told["kind"] != "claude" || told["version"] != "claude 2.1.346" || versioned.asked != 1 {
+		t.Fatalf("session_harness_starting = %v after %d reads of the version, want the kind, its version and one read", told, versioned.asked)
+	}
+	for _, want := range []string{"first prompt not typed", "kind=claude", `version="claude 2.1.346"`, `tail="Updating itself"`} {
+		if !strings.Contains(logs.String(), want) {
+			t.Fatalf("the daemon's lines lack %s:\n%s", want, logs)
+		}
 	}
 	if n := len(eventKinds(t, s, b.ID, "session_idle_nudge")); n != 0 {
 		t.Fatalf("session_idle_nudge events = %d, want none while the first prompt is pending", n)

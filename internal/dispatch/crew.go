@@ -708,7 +708,7 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 			// builds on it.
 			s.st.Handle = pass.handle
 		}
-		d.promptEvents(ctx, def.Journal, s.who(map[string]any{}), s.st.Handle, p, pass)
+		d.promptEvents(ctx, runner, def.Journal, s.who(map[string]any{}), s.st.Handle, p, pass)
 		if pass.arrived {
 			if !idle {
 				// Arrival can end the first-prompt branch before the usual

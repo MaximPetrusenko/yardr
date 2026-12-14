@@ -317,6 +317,79 @@ esac`)}
 	}
 }
 
+// A start herdr gives up says no more than that it timed out, and the pane
+// goes with it, so the error carries what the start saw: the harness, its
+// installed version and the end of its pane, without a line that names a
+// value (issue 95 had nothing but the daemon's lines to go by). The harness's
+// program is a stand-in first on PATH, so the test does not run beside the
+// others.
+func TestStartAgentFailureCarriesTheHarnessAndItsPane(t *testing.T) {
+	bin := t.TempDir()
+	scripttest.Write(t, filepath.Join(bin, "claude"), `echo "$STANDIN_VERSION"`+"\n")
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	screen := filepath.Join(t.TempDir(), "screen")
+	h := &Herdr{Bin: deafHerdrBin(t, `case "$1 $2" in
+  "agent start") echo '{"error":{"code":"timeout","message":"timed out waiting for agent startup"},"id":"x"}' >&2; exit 1 ;;
+  "pane read") cat '`+screen+`' ;;
+esac`)}
+	const gaveUp, version = "timeout: timed out waiting for agent startup", "2.1.346 (Claude Code)"
+	rows := func(n int, fill string) string {
+		out := ""
+		for i := 1; i <= n; i++ {
+			out += fmt.Sprintf("row %02d%s\n", i, fill)
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name, version, screen, want string
+	}{
+		{"a harness screen with values in it", version, `$ claude --permission-mode auto
+export ANTHROPIC_BASE_URL=https://example.com
+
+────────────────────────
+│                      │
+ Detected a custom API key in your environment
+   ANTHROPIC_API_KEY: sk-ant-...sjd0rnQqNk4M
+ Do you want to use this API key?
+   ❯ No (recommended)          ? for shortcuts
+`, gaveUp + " (harness claude " + version + "; pane: $ claude --permission-mode auto; Detected a custom API key in " +
+			"your environment; Do you want to use this API key?; ❯ No (recommended) ? for shortcuts)"},
+		{"no more than the last eight lines", version, rows(12, ""), gaveUp + " (harness claude " + version +
+			"; pane: row 05; row 06; row 07; row 08; row 09; row 10; row 11; row 12)"},
+		{"a line cut mid-way, its = gone with its start", version, "export TOKEN=" + strings.Repeat("s", 5000) + "\nWelcome\n",
+			gaveUp + " (harness claude " + version + "; pane: Welcome)"},
+		{"no version answers", "", "Welcome\n", gaveUp + " (harness claude; pane: Welcome)"},
+		{"no pane to read", version, "", gaveUp + " (harness claude " + version + ")"},
+		{"long lines", version, rows(12, strings.Repeat("x", 100)), ""},
+	} {
+		t.Setenv("STANDIN_VERSION", c.version)
+		if err := os.Remove(screen); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if c.screen != "" {
+			mustT(t, os.WriteFile(screen, []byte(c.screen), 0o600))
+		}
+		handle, err := h.startAgent(context.Background(), []string{"agent", "start", "y1"}, "y1", "prime yourself",
+			map[string]any{"pane": "p1", harnessKind: "claude"}, nil, nil, nil)
+		var herr *herdrError
+		if !errors.As(err, &herr) || herr.Code != "timeout" || handle["pane"] != "p1" {
+			t.Fatalf("%s: startAgent = %v, %v; want herdr's timeout still there to be read, and the handle", c.name, handle, err)
+		}
+		if c.want != "" {
+			if err.Error() != c.want {
+				t.Errorf("%s: error\n%s\nwant\n%s", c.name, err, c.want)
+			}
+			continue
+		}
+		// The newest stand whole, and what was cut off is the oldest.
+		_, pane, _ := strings.Cut(strings.TrimSuffix(err.Error(), ")"), "; pane: ")
+		if n := len([]rune(pane)); n != startPaneRunes || !strings.HasPrefix(pane, "…") ||
+			!strings.HasSuffix(pane, "row 12"+strings.Repeat("x", 100)) || !strings.Contains(pane, "row 09") || strings.Contains(pane, "row 08") {
+			t.Errorf("%s: %d runes of pane: %s", c.name, n, pane)
+		}
+	}
+}
+
 func TestHerdrLabels(t *testing.T) {
 	t.Parallel()
 	builders := store.Group{Name: "yard-builders"}
