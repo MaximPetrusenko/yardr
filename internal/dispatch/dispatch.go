@@ -333,8 +333,9 @@ type Dispatcher struct {
 	// into it and runs commands outside it. limitsWants are the leased wants;
 	// the rest is the scheduler: limitsWake, limitsCancel, limitsLoop,
 	// limitsRunOwned, limitsNotify (Run's poke), and limitsIdleHook (the test seam).
-	limitsMu    sync.Mutex
-	limitsWants map[string]*limitWant
+	limitsMu     sync.Mutex
+	limitsWants  map[string]*limitWant
+	limitsWarmed string // the sources' kinds last warmed for (rewarmLimits)
 	// limitsClock is the refresher's view of the dispatcher's clock,
 	// stamped by each read and pass (the goroutines that may read
 	// d.now()) so the scheduler and its runs never read the clock
@@ -693,12 +694,9 @@ func (d *Dispatcher) Run(ctx context.Context) error {
 	pulling, stopPulling := context.WithCancel(ctx)
 	defer stopPulling()
 	d.pulling, d.pullersOf, d.poke = pulling, nil, poke
-	// The limits refresher (limits_refresh.go): the pass only reads its
-	// cache, so its scheduler runs beside the loop for Run's life, and
-	// warms the keys the yard is known to need before the first pass.
+	// The limits refresher (limits_refresh.go) runs beside the loop for Run's life.
 	d.startLimitsRefresher(ctx, poke)
 	defer d.stopLimitsRefresher()
-	d.warmLimits(ctx)
 	// The start workers (starts.go, crewstarts.go): route hands each claim
 	// to its group's worker, and the crew each session it keeps to its
 	// member's, and they run beside this loop for Run's life and wake it as
@@ -878,7 +876,7 @@ func (d *Dispatcher) Reconcile(ctx context.Context) error {
 	defer d.endPass(pass)
 	// A pass is a moment the refresher may have work by: a key that came
 	// due since its scheduler last looked is started now, not when its
-	// timer next fires. The pass itself still only reads the cache.
+	// timer next fires. The pass itself still runs no command of a source.
 	pass.step("stamp_limits_clock")
 	d.stampLimitsClock()
 	pass.step("nudge_limits_refresher")
@@ -899,6 +897,8 @@ func (d *Dispatcher) Reconcile(ctx context.Context) error {
 	// answerers, for the whole pass (see PaneCache, AnswerersCache).
 	pass.step("pane_cache")
 	ctx = WithPaneCache(WithAnswerersCache(ctx))
+	pass.step("warm_limits")
+	d.rewarmLimits(ctx)
 	d.lookDue, d.pushDue = nil, nil
 	pass.step("groups")
 	groups, err := d.Store.Groups(ctx)

@@ -748,7 +748,7 @@ they have no answer, and `source check` fails for them.
   may itself be bounded in how often it answers, and a limits command may
   renew a stored login as it reads one, which is why 30 seconds are never
   cut short. The bundled aiquokka command passes `--no-refresh` to keep
-  reads from renewing logins. The command is run in seven places. Three are
+  reads from renewing logins. The command is run in eight places. Three are
   **a person asking**: once per provider by `yardr limits`, once per listed kind by
   `yardr source check <name>`, and once per provider in use by `yardr doctor
   --try`; none of them remembers an answer. The fourth is the daemon, **when a
@@ -786,8 +786,15 @@ they have no answer, and `source check` fails for them.
   whose answer is older than a minute, and reads in between share the
   last answer, concurrent reads the one run on its way. So that is at
   most one run a minute per provider however often the route is read.
-  Nothing else asks: not a dispatcher pass that finds nothing stopped on a
-  limit and no ready bead at such a route, not the start of a session on a
+  The eighth is the dispatcher once more, **so that a provider in use has a
+  reading before any bead is routed to it**: at its first pass, and at the
+  first pass after a source is added or replaced so that it answers for other
+  kinds, it asks once for the provider of every group of agents (under the
+  group's env, whether a route names the group or not) and of every crew
+  member, and asks each source a route's condition names for itself. A group,
+  route or crew member written since is asked when it is first read.
+  Nothing else asks: not any other dispatcher pass that finds nothing stopped
+  on a limit and no ready bead at such a route, not the start of a session on a
   route with no condition to a group that starts no agents, not a timer, not
   a view that names a route's groups, and not the hold that keeps a
   group from starting a further session with a model while one of its
