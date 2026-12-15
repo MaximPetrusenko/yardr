@@ -2435,7 +2435,6 @@ internal/store/unfold.go addWatch bGroups 1 skip writes subscriptions alone and 
 internal/store/unfold.go dropWatch bGroups 1 skip writes subscriptions alone and no group fingerprint reads subscriptions
 internal/store/yardrsource.go editWatches bGroups 1 skip writes subscriptions alone and no group fingerprint reads subscriptions
 internal/store/movesource.go movePeerIdentities bPeers 1 top told at moveSourceRecords in movesource.go where the fold tells every link it moved
-internal/store/movesource.go movePeerIdentities bPeers 2 top told at moveSourceRecords in movesource.go where the fold tells every link it moved
 internal/store/peerroster.go unexpose bPeers 1 hook unexpose tells beside its write for a crew removal and at unexposeAndUntrust after a user removal
 internal/store/pairing.go pairPeer bPeers 1 hook pairPeer tells from nothing beside its peer_paired
 internal/store/peeradd.go addPeer bPeers 1 hook addPeer tells from nothing beside its peer_added

@@ -579,7 +579,7 @@ func TestMoveSourceRecordsRefusesPeerIdentityClashes(t *testing.T) {
 			if _, err := y.api.PutSource(y.ctx, "chat-declared.yaml", identitySource("chat-declared"), "jo"); err != nil {
 				t.Fatal(err)
 			}
-			wantHolder := "ada"
+			wantPair := "mayor@north and user ada"
 			switch other {
 			case "user":
 				if err := y.api.SetIdentity(y.ctx, "ada", "chat", store.Identity{ID: "U7"}, "jo"); err != nil {
@@ -589,7 +589,7 @@ func TestMoveSourceRecordsRefusesPeerIdentityClashes(t *testing.T) {
 				if err := y.api.SetIdentity(y.ctx, "clerk", "chat", store.Identity{ID: "U7"}, "jo"); err != nil {
 					t.Fatal(err)
 				}
-				wantHolder = "crew member clerk"
+				wantPair = "crew member clerk and mayor@north"
 			default:
 				key, _, err := yardkey.Ensure(filepath.Join(t.TempDir(), "south.key"))
 				if err != nil {
@@ -601,7 +601,7 @@ func TestMoveSourceRecordsRefusesPeerIdentityClashes(t *testing.T) {
 				if _, err := y.api.SetPeerIdentity(y.ctx, "south", store.PeerIdentity{Source: "chat", ID: "U7", Crew: "mayor"}, "jo"); err != nil {
 					t.Fatal(err)
 				}
-				wantHolder = "mayor@south"
+				wantPair = "mayor@north and mayor@south"
 			}
 			y.mapPeer(t, "north", "chat-declared", "U7", "mayor")
 
@@ -609,7 +609,7 @@ func TestMoveSourceRecordsRefusesPeerIdentityClashes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := y.api.MoveSourceRecords(y.ctx, "chat-declared", "chat", "jo"); err == nil || !strings.Contains(err.Error(), "U7 in chat would also name "+wantHolder) {
+			if _, err := y.api.MoveSourceRecords(y.ctx, "chat-declared", "chat", "jo"); err == nil || !strings.Contains(err.Error(), wantPair+" would both name one sender in chat") {
 				t.Fatalf("moving a colliding identity = %v", err)
 			}
 			if now, _ := y.api.Head(y.ctx); now != head {

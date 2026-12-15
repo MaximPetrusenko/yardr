@@ -1850,6 +1850,10 @@ proposed with a run ask as above
 ([peers.md](peers.md#a-sender-who-is-a-crew-member-of-the-other-yard)); only
 removing one (`peer identity --rm`) stays the operator's in a terminal.
 
+Folding one source's records into another that hears by identity (`source move`,
+or an apply folding `<name>-declared` into `<name>`) is refused where one sender
+would then name two speakers; the refusal names both.
+
 `fields[field]` must hold the address a user's env file sets under
 `address.env`, read as telling reads it; setting the address is the
 consent to be heard, and telling is a separate choice. `from` narrows
