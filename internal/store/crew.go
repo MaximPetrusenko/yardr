@@ -886,7 +886,7 @@ func (s *Store) Journal(ctx context.Context, name, kind, text, actor string) (bo
 // for every line session, a conversation's its user for each of theirs. So
 // the same words from the next session of that place are no repeat, and what
 // tells the two apart is the restart: a handoff asks for it, and the start of
-// the next session (CrewStartedFor) takes the request away.
+// the next session (CrewStartingFor) takes the request away.
 func (w *wtx) pendingHandoff(r *CrewMember, session string) (*Note, error) {
 	if r.Session(session).RestartRequested != "handoff" {
 		return nil, nil

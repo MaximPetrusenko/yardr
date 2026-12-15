@@ -1245,7 +1245,7 @@ func TestPassWithNothingStoppedAsksNoLimitsOfAgentsYardrCanPrompt(t *testing.T) 
 	t.Parallel()
 	s, r, d, _, p, now := resetYard(t, nil)
 	ctx := context.Background()
-	f := &crewRunner{status: map[string]string{}}
+	f := &crewRunner{status: map[string]string{}, yard: s}
 	d.Runners["crew"] = f
 	_, err := s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "crew", Config: map[string]any{"kind": "kimi"}}, "me")
 	must(t, err)

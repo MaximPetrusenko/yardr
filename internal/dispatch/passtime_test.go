@@ -290,7 +290,7 @@ func TestSlowPassNamesACrewAskAsSlowest(t *testing.T) {
 	s := storetest.New(t)
 	ctx := context.Background()
 	clock := &passClock{epoch: time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)}
-	base := &crewRunner{status: map[string]string{}}
+	base := &crewRunner{status: map[string]string{}, yard: s}
 	d := &dispatch.Dispatcher{Store: s, Runners: map[string]dispatch.Runner{
 		"fake": &chargedCrewRunner{crewRunner: base, clock: clock}},
 		PromptSettle: -1, PromptWait: -1}

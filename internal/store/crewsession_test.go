@@ -919,7 +919,7 @@ func TestJournalHandoffPerSession(t *testing.T) {
 	// The same words are told apart by the session that wrote them: hal
 	// saying them again is a repeat though the line wrote since, the line
 	// saying hal's newest words is a handoff of its own though they are the
-	// journal's newest, and hal's next session, once started, saying them
+	// journal's newest, and hal's next session, once it starts, saying them
 	// again is a handoff of its own too.
 	handoff := func(from context.Context, text string) bool {
 		t.Helper()
@@ -950,11 +950,27 @@ func TestJournalHandoffPerSession(t *testing.T) {
 	if got := written(); !slices.Equal(got, want) {
 		t.Fatalf("handoffs = %q, want %q", got, want)
 	}
+	// hal's session wrote these while its start was still being recorded, so
+	// the record of that start keeps the restart they ask for.
 	if err := s.CrewStartedFor(ctx, "yardmaster", "hal", shell); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ = s.GetCrew(ctx, "yardmaster"); r.Conversations["hal"].RestartRequested != "handoff" {
+		t.Errorf("hal restart once started = %q, want handoff", r.Conversations["hal"].RestartRequested)
+	}
+	if !handoff(pane, "hal moves on") {
+		t.Error("hal's handoff again, in the session that wrote it, was written: want a repeat")
+	}
+	// The next start answers that request at its first record, so the new
+	// session's handoff in the same words is its own before the start ends.
+	if err := s.CrewStartingFor(ctx, "yardmaster", "hal", shell); err != nil {
 		t.Fatal(err)
 	}
 	if handoff(pane, "hal moves on") {
 		t.Error("hal's next session's handoff in the same words was taken for a repeat")
+	}
+	if err := s.CrewStartedFor(ctx, "yardmaster", "hal", shell); err != nil {
+		t.Fatal(err)
 	}
 	want = append(want, "hal:hal moves on")
 	if got := written(); !slices.Equal(got, want) {
@@ -987,10 +1003,12 @@ func TestStaleConversationWritable(t *testing.T) {
 	}
 }
 
-// A restart asked while a session starts would be dropped by the write that
-// records the start, so it is refused: from a terminal and from the starting
-// pane, never to the daemon. A failed start leaves its pane on record, which is
-// no start underway.
+// A start answers the restart asked before it: the record of the start takes
+// that request away, and one asked after it, the daemon's or the new session's
+// handoff, stays for the next pass. A restart asked while a session starts is
+// refused all the same, from a terminal and from the starting pane, never to
+// the daemon. A failed start leaves its pane on record, which is no start
+// underway.
 func TestRestartRefusedWhileStarting(t *testing.T) {
 	t.Parallel()
 	s := storetest.Open(t, filepath.Join(t.TempDir(), "yard.db"))
@@ -1022,12 +1040,18 @@ func TestRestartRefusedWhileStarting(t *testing.T) {
 			t.Errorf("the refusal logged %d events and left %q asked", now-head, asked())
 		}
 	}
+	stands := func(want string) {
+		t.Helper()
+		r, err := s.GetCrew(ctx, "yardmaster")
+		must(err)
+		if r.RestartRequested != want || (r.RestartRequestedAt != nil) != (want != "") {
+			t.Errorf("restart asked = %q at %v, want %q", r.RestartRequested, r.RestartRequestedAt, want)
+		}
+	}
 	taken := func(from context.Context, reason, actor string) {
 		t.Helper()
 		must(s.RequestRestartFor(from, "yardmaster", "", reason, "", actor))
-		if got := asked(); got != reason {
-			t.Errorf("restart asked = %q, want %q", got, reason)
-		}
+		stands(reason)
 	}
 
 	must(s.CrewStartingFor(ctx, "yardmaster", "", shell))
@@ -1035,7 +1059,16 @@ func TestRestartRefusedWhileStarting(t *testing.T) {
 	refused(pane, "yard") // the new session itself, known by its shell
 	taken(ctx, "rotation", "yard")
 	must(s.CrewStartedFor(ctx, "yardmaster", "", shell))
+	stands("rotation")
 	taken(term, "requested by jo", "jo")
+
+	must(s.CrewStoppedFor(ctx, "yardmaster", "", "gone"))
+	must(s.CrewStartingFor(ctx, "yardmaster", "", nil)) // as yardr down clears a start
+	stands("requested by jo")
+	must(s.CrewStartingFor(ctx, "yardmaster", "", shell))
+	stands("")
+	must(s.CrewStartedFor(ctx, "yardmaster", "", shell))
+	stands("")
 
 	must(s.CrewStoppedFor(ctx, "yardmaster", "", "gone"))
 	must(s.CrewStartingFor(ctx, "yardmaster", "", shell))

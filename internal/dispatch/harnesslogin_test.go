@@ -611,7 +611,7 @@ func TestLedLoginWhoseSeatLeftTheScreenIsTakenBack(t *testing.T) {
 
 			// Scout sits at its screen on a pane of its own, so the
 			// yardmaster's can leave the screen while scout's stays.
-			g := &crewRunner{status: map[string]string{}, login: f.login, input: f.input}
+			g := &crewRunner{yard: s, status: map[string]string{}, login: f.login, input: f.input}
 			d.Runners["fake2"] = g
 			_, err = s.PutCrew(ctx, store.CrewMember{Name: "scout", Runner: "fake2", Enabled: true,
 				Config: map[string]any{"kind": "claude"}}, "op")

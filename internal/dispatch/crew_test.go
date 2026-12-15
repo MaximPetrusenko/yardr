@@ -36,6 +36,7 @@ var fakeOnboarding = []string{
 // crewRunner fakes herdr for crew members: sessions with a status, and the
 // nudges they received.
 type crewRunner struct {
+	yard            store.API // where a start is recorded, as herdr records one
 	mu              sync.Mutex
 	n               int
 	status          map[string]string // agent -> idle|working|"" (gone)
@@ -263,6 +264,9 @@ func (f *crewRunner) LiveCrew(_ context.Context, r store.CrewMember, _ string) (
 }
 
 func (f *crewRunner) StartCrew(ctx context.Context, r store.CrewMember, user string) (map[string]any, error) {
+	if err := f.yard.CrewStartingFor(ctx, r.Name, user, map[string]any{"agent": r.Name}); err != nil {
+		return nil, err
+	}
 	f.mu.Lock()
 	if f.calls == nil {
 		f.calls = map[string]int{}
@@ -405,7 +409,7 @@ func crewSetup(t *testing.T, def store.CrewMember) (store.API, *crewRunner, *dis
 
 // crewSetupOn is crewSetup on the store s.
 func crewSetupOn(t *testing.T, s store.API, def store.CrewMember) (store.API, *crewRunner, *dispatch.Dispatcher) {
-	f := &crewRunner{status: map[string]string{}}
+	f := &crewRunner{status: map[string]string{}, yard: s}
 	// No waits: a pending prompt is delivered on the first pass that finds
 	// the agent idle and judged on the next, unless a test sets them.
 	d := &dispatch.Dispatcher{Store: s, Runners: map[string]dispatch.Runner{"fake": f}, PromptSettle: -1, PromptWait: -1}
@@ -2839,7 +2843,7 @@ func TestNudgeSaysHowToReadACutHookWhole(t *testing.T) {
 			t.Parallel()
 			s, own := storetest.NewOwned(t)
 			ctx := context.Background()
-			f := &crewRunner{status: map[string]string{}}
+			f := &crewRunner{status: map[string]string{}, yard: s}
 			d := &dispatch.Dispatcher{Store: s, Runners: map[string]dispatch.Runner{"fake": f}, PromptSettle: -1, PromptWait: -1}
 			if _, err := s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "fake"}, "me"); err != nil {
 				t.Fatal(err)
@@ -2953,7 +2957,7 @@ func (r *crewBarrierRunner) Stop(ctx context.Context, h map[string]any) error {
 func TestCrewKeepsSessionsSideBySide(t *testing.T) {
 	t.Parallel()
 	s := storetest.New(t)
-	base := &crewRunner{status: map[string]string{}}
+	base := &crewRunner{status: map[string]string{}, yard: s}
 	r := &crewBarrierRunner{crewRunner: base, release: make(chan struct{})}
 	d := &dispatch.Dispatcher{Store: s, Runners: map[string]dispatch.Runner{"fake": r}, PromptSettle: -1, PromptWait: -1}
 	t.Cleanup(func() { dispatch.WaitLimitsIdle(d) })

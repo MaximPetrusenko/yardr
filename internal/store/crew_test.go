@@ -255,6 +255,9 @@ func TestJournalCapsAndHandoff(t *testing.T) {
 
 	// So are the same words from the next session, which has the same tag
 	// (the line's): its start took the pending restart away.
+	if err := s.CrewStarting(ctx, "yardmaster", map[string]any{"agent": "yardmaster"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.CrewStarted(ctx, "yardmaster", nil); err != nil {
 		t.Fatal(err)
 	}

@@ -96,6 +96,10 @@ func sessionData(user string, data map[string]any) map[string]any {
 // CrewStartingFor is CrewStarting for one session. The daemon's alone to
 // record a starting handle: pane checks trust it before the session starts.
 // A nil handle clears one when yardr down closes a start in progress.
+//
+// A handle also takes away the restart asked before it, which this start
+// answers. One asked after it, as by a handoff of the new session's, stays:
+// taken at the start's end instead, it would be lost with nothing to say so.
 func (s *Store) CrewStartingFor(ctx context.Context, name, user string, handle map[string]any) error {
 	if handle != nil {
 		if err := s.daemonOnly(ctx, "CrewStartingFor"); err != nil {
@@ -105,6 +109,7 @@ func (s *Store) CrewStartingFor(ctx context.Context, name, user string, handle m
 	return s.changeCrewSession(name, user, func(_ *wtx, _ *CrewMember, st *CrewSession) error {
 		if st.Starting = handle; handle != nil {
 			st.RetryAfter = nil // left set, it would mark Starting as a failed start's (RequestRestartFor)
+			st.RestartRequested, st.RestartRequestedAt = "", nil
 		}
 		return nil
 	})
@@ -121,8 +126,7 @@ func (s *Store) CrewStartedFor(ctx context.Context, name, user string, handle ma
 		st.Starting = nil
 		st.PrevStartedAt, st.StartedAt = st.StartedAt, &t
 		st.State, st.Status, st.Handle, st.RetryAfter = "running", "", handle, nil
-		st.RestartRequested, st.RestartRequestedAt, st.RotationAskedAt = "", nil, nil
-		st.ContextAskedAt, st.ContextPct, st.ContextWindow, st.ContextAt = nil, 0, 0, nil
+		st.RotationAskedAt, st.ContextAskedAt, st.ContextPct, st.ContextWindow, st.ContextAt = nil, nil, 0, 0, nil
 		// The new session sees its unread slice in its prime; only events
 		// after this point warrant a nudge.
 		if k, _ := w.Bucket(bEvents).Cursor().Last(); k != nil {
@@ -350,7 +354,8 @@ func (s *Store) CrewStartFailedFor(ctx context.Context, name, user, reason strin
 // RequestRestartFor is RequestRestart for one session. A rev other than ""
 // must be the crew member's current revision. The daemon (a rotation), the
 // operator and the yardmaster may ask (daemonOr, ActRestartCrew); during a
-// start all but the daemon are refused, as CrewStartedFor clears the request.
+// start all but the daemon are refused, as a later CrewStartingFor of that
+// start may take the request away.
 func (s *Store) RequestRestartFor(ctx context.Context, name, user, reason, rev, actor string) error {
 	return s.changeCrewSessionAt(name, user, rev, func(w *wtx, r *CrewMember, st *CrewSession) error {
 		resolved, err := paneAuthor(w.Tx, callerOf(ctx), actor)

@@ -16,8 +16,8 @@ import (
 
 // CrewRunner starts always-on sessions that are not tied to a bead.
 type CrewRunner interface {
-	// StartCrew starts the line session ("") or the conversation session
-	// for user of r, on that session's env.
+	// StartCrew starts r's session for user ("" is the line's) on its env.
+	// It calls CrewStartingFor first: that takes the restart it answers.
 	StartCrew(ctx context.Context, r store.CrewMember, user string) (handle map[string]any, err error)
 }
 
