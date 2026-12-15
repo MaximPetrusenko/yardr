@@ -20,12 +20,14 @@ import (
 // group is killed again: time for a child that was being forked to be there.
 const commandKillAgain = 50 * time.Millisecond
 
-// commandWaitDelay is how long cmd.Wait gives the I/O goroutines after the
+// CommandWaitDelay is how long cmd.Wait gives the I/O goroutines after the
 // command exits or is killed before closing their pipes. One second expires
 // under heavy CPU load before Go schedules the pipe-copy goroutines of a
 // cleanly exited command; ten seconds still bounds a child that escaped the
-// group and held stdout or stderr open.
-const commandWaitDelay = 10 * time.Second
+// group and held stdout or stderr open. A variable so that internal/server's
+// shell card test, which leaves a job holding the output, need not wait it
+// out.
+var CommandWaitDelay = 10 * time.Second
 
 // Command is a program the operator named in a setting, which the yard runs
 // for what it prints: a crew member's env_command, the command of a source
@@ -51,7 +53,7 @@ type Command struct {
 	Max     int
 
 	// describe, kill and waitDelay are hooks for tests; zero uses the real
-	// ones (peer.Describe, syscall.Kill, commandWaitDelay).
+	// ones (peer.Describe, syscall.Kill, CommandWaitDelay).
 	describe  func(pid int) (peer.Stat, error)
 	kill      func(pid int, sig syscall.Signal) error
 	waitDelay time.Duration
@@ -275,12 +277,12 @@ func groupState(pgid int) string {
 }
 
 // effectiveWaitDelay is the WaitDelay cmd.Wait uses: waitDelay when a test
-// sets one, else commandWaitDelay.
+// sets one, else CommandWaitDelay.
 func (c Command) effectiveWaitDelay() time.Duration {
 	if c.waitDelay > 0 {
 		return c.waitDelay
 	}
-	return commandWaitDelay
+	return CommandWaitDelay
 }
 
 // statOf reads what the OS says of the process pid, from the fake table

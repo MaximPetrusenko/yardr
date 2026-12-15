@@ -124,6 +124,7 @@ func plantAccountOf(t *testing.T, st *store.Store, pack, account string) string 
 // through the edge once, with the account the card wrote, and sets the hosted
 // mint, each verified back, before the grants.
 func TestCarrySetupSignInYardr(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, bead, edge, c, srv := signInYard(t)
 
@@ -194,6 +195,7 @@ func TestCarrySetupSignInYardr(t *testing.T) {
 // the scope check, and a connector of two sources stands half set for neither:
 // every source is probed before any is set.
 func TestCarrySetupSignInRefusals(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, bead, edge, c, srv := signInYard(t)
 	edge.Behave(func(b *standin.EdgeBehaviour) {
@@ -247,6 +249,7 @@ func TestCarrySetupSignInRefusals(t *testing.T) {
 // An approval that chose gws carries out as one always did: no probe, no hosted
 // mint, the connector's own mint standing, and the grants made.
 func TestCarrySetupSignInGWS(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, bead, edge, c, _ := signInYard(t)
 	seq := signInAsk(t, st, bead, "google-calendar", "gws")
@@ -315,6 +318,7 @@ func TestCarrySetupSignInGWS(t *testing.T) {
 // the edge. The same setup naming yardr is still tried at the edge as ever, and
 // stops before the grants in words that name --sign-in gws as the other way.
 func TestCarrySetupKeepLeavesTheMint(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, bead, edge, c, _ := signInYard(t)
 	// An earlier setup left the source on the account of a gws login, and the

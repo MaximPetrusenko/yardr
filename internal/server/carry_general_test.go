@@ -281,7 +281,7 @@ func TestCarryGeneralLegAndNoLock(t *testing.T) {
 
 // A general tool install launches detached with --bead inserted before
 // --, completes at once with the started words so a following ordinary
-// general card runs while the install still sleeps, and finishes its
+// general card runs while the install is still at work, and finishes its
 // work afterwards.
 func TestCarryGeneralToolInstallDetached(t *testing.T) {
 	ctx := context.Background()
@@ -289,8 +289,10 @@ func TestCarryGeneralToolInstallDetached(t *testing.T) {
 	tmp := t.TempDir()
 	pidFile := filepath.Join(tmp, "install.pid")
 	outFile := filepath.Join(tmp, "install.out")
+	release := filepath.Join(tmp, "install.release")
 	t.Setenv("TEST_INSTALL_PID", pidFile)
 	t.Setenv("TEST_INSTALL_OUT", outFile)
+	t.Setenv("TEST_INSTALL_RELEASE", release)
 	t.Setenv("GENERAL_KEEP", "kept")
 	t.Setenv("YARDR_SESSION", "pane-1")
 	t.Setenv("YARDR_BEAD", "yardr-other")
@@ -300,7 +302,13 @@ func TestCarryGeneralToolInstallDetached(t *testing.T) {
 	generalScript(t, `case " $* " in
   *" --tool "*)
     echo $$ > "$TEST_INSTALL_PID"
-    sleep 5
+    # At work until the test releases it, or for a minute, so that a test
+    # killed before it releases leaves no loop behind.
+    i=0
+    while [ ! -e "$TEST_INSTALL_RELEASE" ] && [ "$i" -lt 1200 ]; do
+      sleep 0.05
+      i=$((i + 1))
+    done
     printf 'args:%s\ndir:%s\nkeep:%s\nsession:%s bead:%s actor:%s home:%s crew:%s card:%s\n' \
       "$*" "$(pwd)" "${GENERAL_KEEP-}" "${YARDR_SESSION-UNSET}" "${YARDR_BEAD-UNSET}" \
       "${YARDR_ACTOR-UNSET}" "${YARDR_HOME-UNSET}" "${YARDR_CREW-UNSET}" "${YARDR_GENERAL_CARD-UNSET}" \
@@ -339,7 +347,7 @@ esac
 		t.Fatalf("detached tool install carry took %v, want under 1s", took)
 	}
 	if _, err := os.Stat(outFile); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("install output appeared before sleep finished: %v", err)
+		t.Fatalf("install output appeared before the release: %v", err)
 	}
 	rec1 := carryState(t, st, bead, seq1)
 	wantResult := fmt.Sprintf("started yardr pack install l --tool t -- sh -c x; the result is noted on %s within 15 minutes", bead)
@@ -348,7 +356,7 @@ esac
 	}
 
 	// A second, ordinary general record approved after it is carried
-	// while the first stand-in still sleeps.
+	// while the first stand-in is still at work.
 	seq2, err := st.AddAsk(ctx, bead, generalAskOf("bead", "create", "While", "sleeping"), "yardmaster")
 	if err != nil {
 		t.Fatal(err)
@@ -368,6 +376,9 @@ esac
 	}
 
 	// The detached install finishes afterwards and wrote what it got.
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	deadline := time.Now().Add(testload.Scale(10 * time.Second))
 	var got []byte
 	for {
@@ -546,8 +557,12 @@ func TestCarryShell(t *testing.T) {
 	})
 	// The line exits 0 and leaves a job holding its output: that is a run,
 	// with what it printed and a line for what is not here, and no words to
-	// ask again. It waits out the real delay.
+	// ask again. The wait for the pipes is shortened, so that the package
+	// does not spend the yard's ten seconds on it.
 	t.Run("a job it left holding its output", func(t *testing.T) {
+		old := config.CommandWaitDelay
+		config.CommandWaitDelay = 300 * time.Millisecond
+		t.Cleanup(func() { config.CommandWaitDelay = old })
 		work := t.TempDir()
 		t.Cleanup(func() {
 			b, _ := os.ReadFile(filepath.Join(work, "job.pid"))
@@ -556,7 +571,7 @@ func TestCarryShell(t *testing.T) {
 			}
 		})
 		rec := shellCarried(t, work, "echo started; printf warned >&2; sleep 30 & echo $! >job.pid", nil)
-		want := "exit 0\nstarted\nstderr:\nwarned\n[its output was still open 10s after it exited: something it started in the background holds it; what that prints is not here]"
+		want := "exit 0\nstarted\nstderr:\nwarned\n[its output was still open 300ms after it exited: something it started in the background holds it; what that prints is not here]"
 		if rec.State != store.CarryDone || rec.Result != want {
 			t.Errorf("the record = %s %q, want done %q", rec.State, rec.Result, want)
 		}

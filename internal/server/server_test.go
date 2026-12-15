@@ -589,6 +589,7 @@ func TestConnectDeniedFailsAtOnce(t *testing.T) {
 // written: that reads as no server, and Connect starts a second one
 // (yardr-ep5y).
 func TestPIDFileIsNeverSeenHalfWritten(t *testing.T) {
+	t.Parallel()
 	c := home(t)
 	if err := writePID(c); err != nil {
 		t.Fatal(err)
