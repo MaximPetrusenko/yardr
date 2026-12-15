@@ -26,6 +26,7 @@
 #   demo-line stop      pauses them again (limit 0); an agent in the middle of
 #                       a turn finishes it
 #   demo-line status    what stands: depot, groups, beads, agents at work
+#                       and the demo's Signalbox address when it is set
 #
 # The repository is made once and kept. Where its tag demo-start differs from
 # what seed/ would make of it now (a file changed, added or taken away), `up`
@@ -77,6 +78,9 @@
 #                      a minute, so that a viewer sees it move; 0 for none).
 #                      `up` writes it into the replay's environment, so a
 #                      new pace takes an `up` to change
+#   DEMO_LINE_SIGNALBOX_ADDRESS
+#                      the address of the demo's second Signalbox; overrides
+#                      <home>/demo/signalbox.address
 #
 # Status: 0 done; 1 `reset` found a session of the demo still there, or a
 # worktree that is not one of its beads, after it closed the demo's beads and
@@ -105,6 +109,7 @@ stand=$home/demo/stand-in
 actsdir=$home/demo/acts
 actmap=$home/demo/acts.map
 assembly_env=$home/demo/assembly.env
+signalbox_address=$home/demo/signalbox.address
 # The groups that start agents, which `up` leaves paused and `stop` pauses: the
 # real ones, and the stand-in's. The line's other two, assembly and decisions,
 # start none. They are named whole, never by a prefix: a depot of another name
@@ -765,6 +770,15 @@ cmd_status() {
     echo "demo: replays are set up (the stand-in is $stand/bin/claude)"
   else
     echo "demo: no replay is set up: demo-line up sets one up where it can be played"
+  fi
+  address=${DEMO_LINE_SIGNALBOX_ADDRESS:-}
+  if [ -z "$address" ] && [ -f "$signalbox_address" ]; then
+    address=$(sed -n '1p' "$signalbox_address")
+  fi
+  if [ -n "$address" ]; then
+    echo "demo: signalbox $address"
+  else
+    echo "demo: no signalbox address: record it in the demo's Signalbox address file under the yard home, or set DEMO_LINE_SIGNALBOX_ADDRESS"
   fi
   beads=$(yj bead list --depot "$depot") || exit 2
   printf '%s\n' "$beads" | jq -r '

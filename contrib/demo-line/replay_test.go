@@ -330,8 +330,26 @@ func TestGoLetsTheReplayWork(t *testing.T) {
 	y.mustLine([]string{"DEMO_LINE_MACHINE="}, "up")
 	want("up after go", 0, 0)
 
-	if out := y.mustLine(nil, "status"); !strings.Contains(out, "replays are set up") {
+	addressFile := filepath.Join(y.home(), "demo", "signalbox.address")
+	out = y.mustLine(nil, "status")
+	if !strings.Contains(out, "replays are set up") {
 		t.Errorf("demo-line status after up:\n%s", out)
+	}
+	// The prompt names the file without exposing this yard's home path.
+	if want := "demo: no signalbox address: record it in the demo's Signalbox address file under the yard home, or set DEMO_LINE_SIGNALBOX_ADDRESS"; !strings.Contains(out, want) {
+		t.Errorf("demo-line status with no Signalbox address does not say %q:\n%s", want, out)
+	}
+	if err := os.WriteFile(addressFile, []byte("http://127.0.0.1:8794\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out := y.mustLine(nil, "status"); !strings.Contains(out, "demo: signalbox http://127.0.0.1:8794") {
+		t.Errorf("demo-line status with a recorded Signalbox address:\n%s", out)
+	}
+	if out := y.mustLine([]string{"DEMO_LINE_SIGNALBOX_ADDRESS=https://demo.example.net"}, "status"); !strings.Contains(out, "demo: signalbox https://demo.example.net") {
+		t.Errorf("demo-line status with a Signalbox address override:\n%s", out)
+	}
+	if err := os.Remove(addressFile); err != nil {
+		t.Fatal(err)
 	}
 	// Without the file run, no replay is asked for or started, and nothing is
 	// changed by the asking.

@@ -5,7 +5,8 @@ in, a short flow to work it by, and four pieces of work to put through the flow,
 each short enough to watch from the moment it starts to its landing. The design
 is `docs/design/2026-12-15-yardr-ymgc-demo-line.md`: it says what the demo
 shows, to whom, and how it runs. This directory holds the project, the pieces
-of work, the flow, and the script that sets them up in a yard and puts them back.
+of work, the flow, and the script that sets them up in a yard and puts them back,
+and it says how the demo is shown to a room (The room and Showing it, below).
 
 | Path | What it is |
 |---|---|
@@ -113,8 +114,9 @@ terminal. **`go`** lets the groups work that the open beads are for:
 `demo-reviewers` at limit 1 where one is not, or where none is open yet.
 **`stop`** sets every agent group of the demo back to 0, and an agent in the
 middle of a turn finishes it. **`status`** says where the repository is against
-`demo-start`, each group's limit, whether a replay is set up, the open beads and
-the agents at work.
+`demo-start`, each group's limit, whether a replay is set up, the address of the
+demo's Signalbox where one is recorded (The room, below), the open beads and the
+agents at work.
 
 The statuses are 0 for done, 1 for a `reset` that found a session of the demo
 still there or a worktree that belongs to no bead of the demo, and 2 for
@@ -128,6 +130,183 @@ What the script reads from the environment:
 | `DEMO_LINE_MACHINE` | the condition on the machine's windows that the real groups' routes carry; empty for none | `machine.load<80,machine.mem<90,machine.pressure<50` |
 | `DEMO_LINE_WAIT` | seconds `reset` waits for the agent and script sessions to stop | `120`, the time the daemon lets an agent finish its turn after its bead is closed |
 | `DEMO_LINE_PACE` | seconds an act of a replay waits between its steps; `up` writes it into the replay's environment | `6`, which keeps a bead at work for about a minute |
+| `DEMO_LINE_SIGNALBOX_ADDRESS` | the address `status` prints for the demo's Signalbox, in place of the first line of `<home>/demo/signalbox.address` (The room, below) | unset |
+
+## The room
+
+The room is shown a Signalbox of the demo's own: a second server of the
+signalbox checkout that serves the `demo` depot and nothing else of the yard.
+The public page and Footplate cannot be put on a shared screen as they are. The
+public page lists the yard's other depots and sends its whole set of groups,
+crew, counts and quota, and Footplate reads every bead of every depot, whoever
+it is paired as.
+
+**Setting it up.** These are the operator's steps, taken once on the machine
+that runs the yard. They need the signalbox checkout built (`npm run build`
+writes `dist/`, the page it serves), `node`, and the yard's web view running.
+
+1. Start the server on a free port, to see what it sends:
+
+   ```sh
+   YARDR_WEB=<the web view> node /path/to/signalbox/scripts/serve.mjs \
+     --host 127.0.0.1 --port 0 \
+     --depot demo --hide notes --only depots \
+     --layout <home>/demo/signalbox-layout.json
+   ```
+
+   It prints its address, `signalbox: the yard, live, at http://127.0.0.1:<port>/`.
+   `<the web view>` is the address `yardr status` prints on its `web view` line
+   (`http://127.0.0.1:8791` unless the yard moved it), or, where the yard has JWT
+   mode on, the local-read address at the end of that line. `--depot demo`
+   serves that depot alone. `--only depots` keeps back all that no served depot
+   names: the yard's other groups, its default routes, crew and peers, the
+   quota, the counts of the rest of the yard, and its sequence numbers, which the
+   server replaces with its own. `--hide notes` sends a note's author and time
+   and not its words. `--layout` is the file the page's slots are kept in. Give
+   this server a file of its own, in the demo's home, so that it never writes
+   over the public page's.
+
+2. Read what it sends while a run is going (Showing it, below). Both of these
+   print 0 for the name of any depot but `demo`, and for a group, bead or crew
+   member that is not the demo's:
+
+   ```sh
+   curl -s http://127.0.0.1:<port>/api/snapshot | grep -c '<another depot>'
+   curl -s -N --max-time 30 'http://127.0.0.1:<port>/api/feed?after=0' | grep -c '<another depot>'
+   ```
+
+   The snapshot holds `demo` as its one depot, the demo's five groups, no crew,
+   no peers and no `quota`, and the feed's ids run one after another, whatever
+   else the yard did between two moves of the demo. The same server without
+   `--only depots` names the yard's other groups, its crew and its own sequence
+   numbers.
+
+3. Keep it running with a launch agent of its own, beside the public server's.
+   Copy the public server's (`contrib/dev.yardr.signalbox-serve.plist` in the
+   signalbox checkout) to `~/Library/LaunchAgents/` under another name, and
+   change three things in the copy:
+
+   - its `Label`, to one of its own;
+   - `ProgramArguments`, to one array item for each word of the command above,
+     with the demo's port (8794, say) in place of `--port 0`. A launch agent
+     runs no shell. It does not expand `~` or `$HOME`, so the layout file's
+     whole path goes in, and `YARDR_WEB=...` in front of the command would be
+     read as the program's name;
+   - the two log paths, to a file of its own.
+
+   Leave `EnvironmentVariables` as the public agent has it. `YARDR_WEB` goes
+   there, which is where a launch agent reads it.
+
+   Load it with `launchctl bootstrap gui/$(id -u) <the copy>`. launchd reads
+   the file when it loads the job, so after an edit unload the job and load it
+   again: `launchctl bootout gui/$(id -u)/<label>`, then `bootstrap`, which
+   sometimes answers error 5 just after a `bootout`. Run it again. Whatever
+   updates the signalbox checkout restarts the public job alone, so restart this
+   one when the checkout moves (`launchctl kickstart -k gui/$(id -u)/<label>`),
+   to keep its code and its page one build. Nothing here touches the public
+   server's agent. On Linux, a systemd user service with the same command and
+   environment does the same.
+
+4. Give it a hostname, in the tunnel the public server is behind or in any
+   proxy with TLS. The server stays on loopback, and the tunnel maps the
+   hostname to it (signalbox's INSTALL.md, "The public", shows a Cloudflare
+   tunnel):
+
+   ```yaml
+   ingress:
+     - hostname: demo.example.net
+       service: http://127.0.0.1:8794
+     - service: http_status:404
+   ```
+
+5. Write the address down, so that `status` prints it:
+
+   ```sh
+   printf '%s\n' https://demo.example.net > <home>/demo/signalbox.address
+   contrib/demo-line/demo-line status      # prints "demo: signalbox https://demo.example.net"
+   ```
+
+   The first line of that file is the address. `DEMO_LINE_SIGNALBOX_ADDRESS`
+   names another for one invocation and wins over the file. For a trial on a
+   free port the address is `http://127.0.0.1:<port>`.
+
+6. To show the demo on the public page too, add `demo` to the `--depot` list in
+   the public server's launch agent and reload it as in step 3. Without this
+   the public page does not change.
+
+**What each surface shows.**
+
+| Surface | Who sees it | What of the demo | What of the rest of the yard |
+|---|---|---|---|
+| the demo's Signalbox, `--depot demo --hide notes --only depots` | the room, and anyone with its address | the `demo` depot, its flow and routes; its five groups (name, kind, limit and members, which for `demo-decisions` is the operator's name); each bead's title, stage, labels, group and body; each note's author and time; the moves as events, and a landing as `merged`; the counts of the demo's beads | nothing: no other depot, group, crew member, peer, default route, count, quota or kept slot, no mail, journal, memory or ask, and no sequence number that counts the yard's other events |
+| the public page | anyone | the same, if the operator adds `demo` to its depot list (step 6) | what it shows today: the depots on its list, and the whole yard's groups, crew and counts |
+| Footplate | the operator, on a personal device | the demo's cards in Decide, where the pick is made | everything that device reads, which is every depot's beads and notes; it is never the window shown |
+| the web view | nobody, in the demo | none | it reads the whole yard, so it is not shown |
+
+**Footplate stays off the shared screen.** A footplate reads every bead and note
+of every depot, whoever it is paired as. Only its Decide place is narrowed, by
+the groups a person belongs to. A footplate paired as a user of its own would
+show the demo's cards in Decide and still open every other place, each with the
+whole yard in it. Limiting a user to some depots would fix that, and it is a
+change to yardr that the demo does not make. The operator makes the picks on a
+personal device, where the demo's cards wait in Decide because `demo-decisions`
+lists the operator alone, or in a terminal (Showing it, below). The room sees
+each pick as the bead's move on the demo's Signalbox.
+
+## Showing it
+
+A run is replayed or real, as `reset` makes it. With `--replayed` the stand-in
+agent plays each stage: it costs nothing, takes about the same minutes every
+time and cannot stall. Without it a cheap model builds and reviews, which can be
+slow and can fail. A replay needs a pane whose shell keeps the `PATH` it is
+given, and `up` proves that in a pane (The replay, Where it can be played).
+Where it does not (the login shell of a Mac does not keep it), the yard's own
+runs are real ones, and a replay is played from an isolated yard (below).
+
+**In front of people.** Open the demo's Signalbox on the shared screen (its
+address is on a line of `demo-line status`), then:
+
+```sh
+contrib/demo-line/demo-line reset --replayed   # four beads in backlog, each titled "Replayed · ..."
+contrib/demo-line/demo-line go                 # lets the replay's group work
+contrib/demo-line/demo-line send               # the first pick: each bead leaves backlog for new, and starts
+yardr bead done <id>                           # the second pick, for each bead once it parks in approve
+contrib/demo-line/demo-line stop               # when the last has landed
+```
+
+A bead takes a few minutes to reach `approve`. In a replay the third goes back
+to `new` once on the way, and in a real run it usually does. The room sees each
+pick as a move, backlog to `new` and `approve` to `approved`, and each landing
+as the bead closing `merged`. For a real run leave out `--replayed`; the rest is
+the same. The picks are a person's, on a device or in a terminal as above. In
+Decide the first is a bead's card in backlog and the second its card in
+`approve`, where `done` lands it and `changes` sends it back to `new`.
+
+**Unattended.** `demo-line reset --replayed && demo-line go`, run from a timer,
+leaves the demo ready for anyone who opens its address, and starts nothing. The
+four beads wait in backlog until someone runs `demo-line send`, and after that
+each parks in `approve` until a person picks. Nothing approves for the person: a
+run left alone waits in backlog, and once sent on it waits in `approve`, each
+time for a person. `demo-line stop` pauses the agents again.
+
+**A replay from an isolated yard.** `D` is the directory that `isolated-yard up`
+prints, and every command of the yard goes through its wrapper (the isolated
+yard's README says why). The wrapper's `PATH` has no Go, so the demo's own
+commands are given one:
+
+```sh
+contrib/isolated-yard/isolated-yard up        # builds the yard, prints D
+D/e env YARDR_ACTOR=<name> yardr init --harness claude --operator <name> --no-chat
+D/e env YARDR_ACTOR=<name> yardr crew stop yardmaster
+D/e env YARDR_ACTOR=<name> yardr daemon start
+D/e env YARDR_ACTOR=<name> PATH=D/bin:<Go's directory>:/usr/bin:/bin:/usr/sbin:/sbin \
+  contrib/demo-line/demo-line up              # reset, go, send and stop are run the same way
+D/e env YARDR_ACTOR=<name> yardr web serve --as <name> --addr 127.0.0.1:0 \
+  --pages-addr 127.0.0.1:0 > D/web.log 2>&1 &   # its log names the address for step 1's YARDR_WEB
+```
+
+Nothing of the operator's own yard is in it, so nothing of it can show.
+`isolated-yard down D` takes it away.
 
 ## What stays local and what is public
 
@@ -300,7 +479,8 @@ runner that keeps one in `/usr/bin` would otherwise hold), where another
 `claude`, `go` or `gofmt` is first in the pane, and where none is found, each
 time with what the shell read and no file `run`.
 `TestResetReplayed` checks the beads that `reset --replayed` makes and the map,
-and `TestGoLetsTheReplayWork` what `go` lets work. `TestUpAndStatusNameAnOlderSeed`
+and `TestGoLetsTheReplayWork` what `go` lets work and what `status` says of the
+demo's Signalbox address. `TestUpAndStatusNameAnOlderSeed`
 makes the repository as an earlier `up` did, with the old test command, with a
 file gone and with one added, and checks the line above and that the repository
 is left as it was; a repository made from the seed as it is gets none. `TestActsPlayTheFourBeads`
