@@ -135,8 +135,10 @@ func TestUpProvesAReplay(t *testing.T) {
 	stand := filepath.Join(y.home(), "demo", "stand-in")
 	godir := goDir(t)
 
-	// With no go on its PATH `up` stops before it changes anything.
-	nogo := []string{"PATH=" + filepath.Join(y.dir, "bin") + ":/usr/bin:/bin:/usr/sbin:/sbin"}
+	// With no go on its PATH `up` stops before it changes anything. The yard's
+	// own PATH is not one with no go on every machine: a runner's /usr/bin has
+	// one.
+	nogo := []string{"PATH=" + y.pathWithoutGo()}
 	out, status := y.line(nogo, "up")
 	if status != 2 || !strings.Contains(out, "go is not on PATH") || !strings.Contains(out, "nothing was changed") {
 		t.Errorf("demo-line up with no go on PATH: exit status %d, want 2 and the words that go is not on PATH and nothing was changed\n%s", status, out)

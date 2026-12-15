@@ -295,8 +295,10 @@ have a stand-in for the herdr program (`herdrstub_test.go`) that answers what
 `up`'s proof asks, and they are given the way to Go that a person's shell has
 and an isolated yard's `PATH` lacks. `TestUpSetsUpAReplay` checks what `up`
 makes for a replay. `TestUpProvesAReplay` checks the proof: `up` ends where go
-is not on `PATH`, where another `claude`, `go` or `gofmt` is first in the pane,
-and where none is found, each time with what the shell read and no file `run`.
+is not on `PATH` (the yard's own, with no go in any of its directories, which a
+runner that keeps one in `/usr/bin` would otherwise hold), where another
+`claude`, `go` or `gofmt` is first in the pane, and where none is found, each
+time with what the shell read and no file `run`.
 `TestResetReplayed` checks the beads that `reset --replayed` makes and the map,
 and `TestGoLetsTheReplayWork` what `go` lets work. `TestUpAndStatusNameAnOlderSeed`
 makes the repository as an earlier `up` did, with the old test command, with a
@@ -309,8 +311,9 @@ is asked.
 Two tests run a whole replay in a yard with herdr and a daemon, and in the quiet
 run only, like the one above. `TestReplayedRunLandsAllFour` plays the four beads
 to `approve` (the third sent back once), picks them and reads the four commits
-that land, then does it again with go left off the landing's `env_file`, which
-holds all four with a note that says go is not on `PATH` until the file is back.
+that land, then does it again with an `env_file` for the landing whose `PATH`
+has no go, which holds all four with a note that says go is not on `PATH` until
+the file `up` made is back.
 `TestUpStopsWhereTheRealShellDoesNotKeepThePath` gives the yard's herdr a shell
 that puts another `claude` first, which is what a login shell does, and checks
 that `up` stops with what the shell read. By hand:

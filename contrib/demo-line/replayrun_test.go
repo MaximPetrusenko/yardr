@@ -66,10 +66,10 @@ func (y *yard) ranOnce(t *testing.T) (ran, failed int) {
 // move of the four beads to new bring each of them to approve, the third sent
 // back once, with the stand-in agent playing each stage as a builder and a
 // reviewer, and a pick lands all four, whose project then passes its own test
-// command. The daemon's PATH holds no go, as an isolated yard's does not: the
-// landing finds it by the env_file that `up` gave the assembly, and with go
-// left off that file the landing is held, with a note that says go is not on
-// PATH, and goes through once the file is back.
+// command. The daemon's PATH need not hold a go, and an isolated yard's does
+// not on a Mac: the landing finds it by the env_file that `up` gave the
+// assembly, and with a file whose PATH has none the landing is held, with a
+// note that says go is not on PATH, and goes through once the file is back.
 func TestReplayedRunLandsAllFour(t *testing.T) {
 	y := herdrYard(t)
 	stand := filepath.Join(y.home(), "demo", "stand-in")
@@ -172,9 +172,15 @@ func TestReplayedRunLandsAllFour(t *testing.T) {
 	}
 
 	// Again, with go left off the landing's environment: no bead lands, each
-	// is held, and the note of each says what is missing.
+	// is held, and the note of each says what is missing. The file's PATH is
+	// the yard's with no go in it: the daemon's own finds one on a machine whose
+	// system directories hold a go.
 	play()
-	y.must("yardr", "group", "set", "demo-assembly", "--unset", "env_file")
+	nogo := filepath.Join(t.TempDir(), "nogo.env")
+	if err := os.WriteFile(nogo, []byte("PATH="+y.pathWithoutGo()+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	y.must("yardr", "group", "set", "demo-assembly", "env_file="+nogo)
 	ids := y.openBeads("demo")
 	pick()
 	waitFor(t, "all four landings held for the want of go", func() bool {
