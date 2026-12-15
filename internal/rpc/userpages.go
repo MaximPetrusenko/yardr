@@ -12,14 +12,6 @@ func (u *UserServer) pages(ctx context.Context, _ string) ([]store.PageRow, erro
 	return u.st.Pages(ctx, userOf(ctx))
 }
 
-func (u *UserServer) pageBlob(ctx context.Context, user, hash string) (*store.BlobRef, error) {
-	return u.st.KeptPageBlob(ctx, user, hash)
-}
-
-func (u *UserServer) pageNoteBlob(ctx context.Context, user string, seq uint64, n int) (*store.BlobRef, error) {
-	return u.st.KeptPageNoteFileBlob(ctx, user, seq, n)
-}
-
 func (u *UserServer) pageEventOK(ctx context.Context, user string, e store.Event) bool {
 	if e.Bead == nil || *e.Bead == "" {
 		return true

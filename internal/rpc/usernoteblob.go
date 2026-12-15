@@ -23,7 +23,7 @@ func (u *UserServer) userBlob(w http.ResponseWriter, r *http.Request) {
 	_, noteErr := u.st.NoteBlob(ctx, hash)
 	_, hookErr := u.st.DeliveryBlob(ctx, hash)
 	_, mailErr := u.st.MailBlob(ctx, c.User, hash)
-	_, pageErr := u.pageBlob(ctx, c.User, hash)
+	_, pageErr := u.st.KeptPageBlob(ctx, c.User, hash)
 	switch {
 	case noteErr == nil || hookErr == nil || mailErr == nil || pageErr == nil || u.unclaimedPut(ctx, c.User, hash):
 		u.api.blob(w, r)
@@ -91,7 +91,7 @@ func (u *UserServer) userNoteBlob(w http.ResponseWriter, r *http.Request) {
 	}
 	ref, err := u.st.NoteFileBlob(r.Context(), seq, n)
 	if errors.Is(err, store.ErrNotFound) {
-		ref, err = u.pageNoteBlob(r.Context(), callerOf(r).User, seq, n)
+		ref, err = u.st.KeptPageNoteFileBlob(r.Context(), callerOf(r).User, seq, n)
 	}
 	if errors.Is(err, store.ErrNotFound) {
 		http.Error(w, err.Error(), http.StatusNotFound)
