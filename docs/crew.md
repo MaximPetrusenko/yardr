@@ -183,9 +183,10 @@ the agent is gone; this is not counted as a failed start, so it never gives
 up. yardr does not adopt the pane it found and does not end it for you.
 
 **A restart during a start.** `yardr crew restart` asked while a session is
-still starting is refused, from a terminal or from the new session's own
-pane: the start would meet the request and drop it. Ask again once the
-session runs.
+starting is kept, from a terminal or from the new session's own pane: the new
+session is restarted once it is idle, or after its handoff grace, as after any
+restart. A restart asked before the start began is answered by the start
+itself.
 
 **A start that fails.** The daemon waits before it tries again, longer each
 time (30s, 1m, 2m, 4m), and gives up after five failed starts in a row: the

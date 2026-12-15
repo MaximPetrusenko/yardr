@@ -386,10 +386,10 @@ func (w *chatWalk) ymJSON(v any, script string) {
 }
 
 // newLoop runs restart, which restarts the yardmaster, and waits until the
-// next session takes commands and the yard says it runs: a restart asked of a
-// session whose start is not yet recorded is taken as met by that start. The
-// daemon may end the old session before the command that restarts it has said
-// its status, so it is not waited for.
+// next session takes commands and the yard says it runs: a restart asked before
+// that session's start began is taken as met by it. The daemon may end the old
+// session before the command that restarts it has said its status, so it is not
+// waited for.
 func (w *chatWalk) newLoop(restart func()) {
 	w.t.Helper()
 	was, _ := os.ReadFile(filepath.Join(w.queue, "loop.pid"))

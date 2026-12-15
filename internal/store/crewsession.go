@@ -97,9 +97,12 @@ func sessionData(user string, data map[string]any) map[string]any {
 // record a starting handle: pane checks trust it before the session starts.
 // A nil handle clears one when yardr down closes a start in progress.
 //
-// A handle also takes away the restart asked before it, which this start
+// A start's first record (no start underway, a failed one's pane with its
+// retry wait, or herdr's empty-session marker after an interrupted start or a
+// cleared retry) also takes away the restart asked before it, which this start
 // answers. One asked after it, as by a handoff of the new session's, stays:
-// taken at the start's end instead, it would be lost with nothing to say so.
+// taken by a later record or at the start's end instead, it would be lost with
+// nothing to say so.
 func (s *Store) CrewStartingFor(ctx context.Context, name, user string, handle map[string]any) error {
 	if handle != nil {
 		if err := s.daemonOnly(ctx, "CrewStartingFor"); err != nil {
@@ -107,9 +110,11 @@ func (s *Store) CrewStartingFor(ctx context.Context, name, user string, handle m
 		}
 	}
 	return s.changeCrewSession(name, user, func(_ *wtx, _ *CrewMember, st *CrewSession) error {
-		if st.Starting = handle; handle != nil {
-			st.RetryAfter = nil // left set, it would mark Starting as a failed start's (RequestRestartFor)
+		if handle != nil && (st.Starting == nil || st.RetryAfter != nil || handle[HandleHerdrSession] == "") {
 			st.RestartRequested, st.RestartRequestedAt = "", nil
+		}
+		if st.Starting = handle; handle != nil {
+			st.RetryAfter = nil // without it, this start's next record could look like its first
 		}
 		return nil
 	})
@@ -353,9 +358,7 @@ func (s *Store) CrewStartFailedFor(ctx context.Context, name, user, reason strin
 
 // RequestRestartFor is RequestRestart for one session. A rev other than ""
 // must be the crew member's current revision. The daemon (a rotation), the
-// operator and the yardmaster may ask (daemonOr, ActRestartCrew); during a
-// start all but the daemon are refused, as a later CrewStartingFor of that
-// start may take the request away.
+// operator and the yardmaster may ask (daemonOr, ActRestartCrew).
 func (s *Store) RequestRestartFor(ctx context.Context, name, user, reason, rev, actor string) error {
 	return s.changeCrewSessionAt(name, user, rev, func(w *wtx, r *CrewMember, st *CrewSession) error {
 		resolved, err := paneAuthor(w.Tx, callerOf(ctx), actor)
@@ -364,9 +367,6 @@ func (s *Store) RequestRestartFor(ctx context.Context, name, user, reason, rev, 
 		}
 		if err := w.store.daemonOr(ctx, w.Tx, resolved, ActRestartCrew, Object{Kind: KindCrew, Name: r.Name}); err != nil {
 			return err
-		}
-		if st.Starting != nil && st.RetryAfter == nil && w.store.daemonOnly(ctx, "RequestRestartFor") != nil {
-			return fmt.Errorf("crew member %s: its session is still starting, so a restart asked now would be met by that start and dropped; ask again once it runs (yardr crew show %s)", r.Name, r.Name)
 		}
 		t := now()
 		st.RestartRequested, st.RestartRequestedAt = reason, &t
