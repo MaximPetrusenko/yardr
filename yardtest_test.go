@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -6308,7 +6309,26 @@ func TestYardTestRaceLockTermDuringTicketCreationLeavesNoQueueFiles(t *testing.T
 // that dies on cue. Its own home stands in for the yard's, so no real gate
 // waits on it.
 func TestYardTestRaceLockTermToQueuedGateStopsItAtOnce(t *testing.T) {
-	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		ignorer bool
+	}{
+		{name: "ordinary group", ignorer: false},
+		{name: "TERM-ignoring process", ignorer: true},
+	} {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			raceLockTermToQueuedGate(t, tc.ignorer)
+		})
+	}
+}
+
+// raceLockTermToQueuedGate TERMs the shell of a gate queued behind a holder
+// of the race lock, with a member of its group that ignores TERM where
+// ignorer is set, and holds the gate to its TERM report, its exit and its
+// ticket's leaving.
+func raceLockTermToQueuedGate(t *testing.T, ignorer bool) {
 	needTool(t, "perl")
 	script := gateScript(t)
 	driver, home := raceLockDriver(t)
@@ -6352,16 +6372,48 @@ func TestYardTestRaceLockTermToQueuedGateStopsItAtOnce(t *testing.T) {
 	})
 	// go.mod changed: the whole suite, so the step queues on the race
 	// lock (lockplain) without asking go for any list. The gate's own
-	// process group, so the TERM below names its shell's pid alone.
-	fake, tmp := fakeBins(t, map[string]string{"go": "#!/bin/sh\nexit 0\n"})
+	// process group, so the TERM below names its shell's pid alone. The
+	// ignorer is started by the gate's first go step, before it queues, and
+	// holds none of its output.
+	goBin := "#!/bin/sh\nexit 0\n"
+	if ignorer {
+		goBin = `#!/bin/sh
+if [ ! -e "$FAKE/ignorer.pid" ]; then
+  sh -c 'trap "" TERM; exec sleep 30' </dev/null >/dev/null 2>&1 &
+  echo $! > "$FAKE/ignorer.pid"
+fi
+exit 0
+`
+	}
+	fake, tmp := fakeBins(t, map[string]string{"go": goBin})
 	dir, base := gateRepo(t, map[string]string{"go.mod": "module m.test/m\n"})
 	writeFile(t, dir, "go.mod", "module m.test/m\n\n// touched\n")
 	gate := gateCmd(t, "echo $$ > \"$FAKE/gate.pid\"\n"+string(script))
 	gate.Dir = dir
 	gate.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	gate.Env = boxEnv(fake, tmp, "YARDR_BASE="+base, "YARDR_BEAD=gate-bead", "HOME="+home)
-	var stdout, stderr strings.Builder
-	gate.Stdout, gate.Stderr = &stdout, &stderr
+	// Where a member ignores TERM the gate's output goes to files, so its
+	// Wait is the shell's exit alone, not the watcher's, which keeps stderr
+	// open while it looks for what outlived the group kill.
+	var stdout, stderr fmt.Stringer
+	if ignorer {
+		outs := t.TempDir()
+		files := make([]*os.File, 2)
+		for i, name := range []string{"stdout", "stderr"} {
+			f, err := os.Create(filepath.Join(outs, name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { f.Close() })
+			files[i] = f
+		}
+		gate.Stdout, gate.Stderr = files[0], files[1]
+		stdout, stderr = fileText(files[0].Name()), fileText(files[1].Name())
+	} else {
+		var o, e strings.Builder
+		gate.Stdout, gate.Stderr = &o, &e
+		stdout, stderr = &o, &e
+	}
 	if err := gate.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -6429,6 +6481,9 @@ func TestYardTestRaceLockTermToQueuedGateStopsItAtOnce(t *testing.T) {
 	if listed := regexp.MustCompile(fmt.Sprintf(`(?m)^\s*%d\s+\d+\s+%d\s+\S`, pid, gatePG)); !listed.MatchString(stderr.String()) {
 		t.Errorf("the TERM report does not list the gate's shell (pid %d) in its group %d; stderr:\n%s", pid, gatePG, stderr.String())
 	}
+	if ignorer {
+		raceLockIgnorerKilled(t, fake, gatePG, stderr)
+	}
 	// The helper's cleanup runs beside the shell's death, so the ticket
 	// follows the exit: the holder's is what stays.
 	pollUntil(t, 10*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
@@ -6468,7 +6523,7 @@ func TestYardTestTermReportNamesWhatOutlivesTheGroupKill(t *testing.T) {
 	t.Parallel()
 	b := gateScript(t)
 	dir := t.TempDir()
-	probe := scriptFunc(t, b, "termreport") + scriptFunc(t, b, "termsurvivors") + scriptFunc(t, b, "onterm") + `
+	probe := scriptFunc(t, b, "termreport") + scriptFunc(t, b, "termlist") + scriptFunc(t, b, "termsurvivors") + scriptFunc(t, b, "onterm") + `
 d=$1
 trap '' TERM
 sleep 30 >/dev/null 2>&1 &
@@ -6567,7 +6622,7 @@ wait
 	// when its shell dies. The kernel sends HUP and CONT to that group; the
 	// watcher must ignore HUP long enough to report a sibling that ignores it.
 	hupDir := t.TempDir()
-	hupProbe := scriptFunc(t, b, "termreport") + scriptFunc(t, b, "termsurvivors") + scriptFunc(t, b, "onterm") + `
+	hupProbe := scriptFunc(t, b, "termreport") + scriptFunc(t, b, "termlist") + scriptFunc(t, b, "termsurvivors") + scriptFunc(t, b, "onterm") + `
 d=$1
 trap '' TERM
 (sleep 30 >/dev/null 2>&1 & echo $! > "$d/stopped.pid")
@@ -6639,6 +6694,69 @@ wait
 	}
 	if !hupLine(hupPID, `[^Z\s]\S*`).MatchString(hupAfter) {
 		t.Errorf("the HUP-ignoring sibling is not listed after the group became orphaned; stderr:\n%s", hupOut)
+	}
+}
+
+// fileText is what a file holds, read when it is asked for: the output of
+// a process that writes it on after the test's Wait.
+type fileText string
+
+func (f fileText) String() string {
+	b, _ := os.ReadFile(string(f))
+	return string(b)
+}
+
+// raceLockIgnorerKilled holds a gate's TERM report (stderr, which its watcher
+// writes on after the shell's exit) to the ignorer the fake go in fake
+// started in group pg: listed after the group kill under the heading of its
+// signal masks, in its own row, then named as KILLed and gone within 2 s of
+// that.
+func raceLockIgnorerKilled(t *testing.T, fake string, pg int, stderr fmt.Stringer) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(fake, "ignorer.pid"))
+	if err != nil {
+		t.Fatalf("the fake go started no ignorer: %v", err)
+	}
+	ign, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(ign, syscall.SIGKILL) })
+	killed := regexp.MustCompile(fmt.Sprintf(`(?m)^test: sent KILL to (\d+ )*%d( \d+)* still alive 1 s after the TERM$`, ign))
+	var out string
+	pollUntil(t, 10*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
+		out = stderr.String()
+		return killed.MatchString(out)
+	}, func(scaled time.Duration) {
+		t.Fatalf("the ignorer (pid %d) is not named as KILLed in %s; stderr:\n%s", ign, scaled, out)
+	})
+	_, after, ok := strings.Cut(out, fmt.Sprintf("test: still in process group %d 1 s after the TERM passed on, with their state:\n", pg))
+	if !ok {
+		t.Fatalf("the TERM report names nothing that outlived the group kill; stderr:\n%s", out)
+	}
+	// ps names the masks by what they hold: BLOCKED (macOS's sigmask) and
+	// PENDING everywhere, IGNORED and CAUGHT where ps tells them (Linux).
+	masks := 2
+	heading := `(?m)^\s*PID\s+PPID\s+PGID\s+STAT\s+BLOCKED\s+PENDING\s+\S+$`
+	if runtime.GOOS == "linux" {
+		masks = 4
+		heading = `(?m)^\s*PID\s+PPID\s+PGID\s+STAT\s+BLOCKED\s+IGNORED\s+CAUGHT\s+PENDING\s+\S+$`
+	}
+	if !regexp.MustCompile(heading).MatchString(after) {
+		t.Errorf("the survivors are not listed under the heading of their signal masks; stderr:\n%s", out)
+	}
+	row := regexp.MustCompile(fmt.Sprintf(`(?m)^\s*%d\s+\d+\s+%d\s+[^TZ\s]\S*(\s+[0-9a-fA-F]+){%d}\s+sleep 30$`, ign, pg, masks))
+	if !row.MatchString(after) {
+		t.Errorf("the ignorer (pid %d) is not listed with its state and %d signal masks; stderr:\n%s", ign, masks, out)
+	}
+	// The KILL line has just been read, so the ignorer is gone within 2 s
+	// of now.
+	gone := time.Now().Add(2 * time.Second)
+	for testload.Running(ign) {
+		if time.Now().After(gone) {
+			t.Fatalf("the ignorer (pid %d) still runs 2 s after the KILL line; stderr:\n%s", ign, out)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

@@ -268,35 +268,62 @@ killed=
 # sent it, and a process listed here that the run did not start is a sender's
 # suspect. On stderr, and never failing, as the kill after it must still run.
 # Each process's state comes after its group: one stopped (T) when the TERM
-# came does not act on it until it is continued.
+# came does not act on it until it is continued. Its signal masks come after
+# its state, under ps's own column names: a process that sleeps on with TERM
+# blocked or ignored, as a gate's subshell and tee did in one harness's shell
+# alone, shows the TERM as blocked and pending there, or ignored where ps
+# tells that (Linux; macOS's ps has no ignored column).
 termreport() {
+  case $(uname 2>/dev/null) in
+    Darwin) tsigs='-o sigmask -o pending' ;;
+    Linux) tsigs='-o blocked -o ignored -o caught -o pending' ;;
+    *) tsigs= ;;
+  esac
   tpg=$(ps -o pgid= -p $$ 2>/dev/null | tr -d ' ') || tpg=
   echo "test: TERM received by pid $$, process group ${tpg:-unknown}, which it is passed on to:" >&2
   tlisted=
   if [ -n "$tpg" ]; then
-    tlisted=$(ps -A -o pid= -o ppid= -o pgid= -o stat= -o args= 2>/dev/null | awk -v g="$tpg" '$3 == g') || tlisted=
+    tlisted=$(termlist | awk -v g="$tpg" 'NR == 1 || $3 == g') || tlisted=
   fi
   [ -z "$tlisted" ] || printf '%s\n' "$tlisted" >&2
 }
+# termlist is every process, a heading line first, as the TERM report lists
+# them: pid, parent, group and state first, as its readers match them, the
+# signal masks of this system (tsigs) after them, and the command last.
+termlist() {
+  # tsigs is a list of ps options, split on purpose.
+  # shellcheck disable=SC2086
+  ps -A -o pid -o ppid -o pgid -o stat $tsigs -o args 2>/dev/null
+}
 # termsurvivors lists, a moment after the group kill, the processes of the
-# first listing that still live in the group, with their state, and nothing
-# when all are gone: a lock waiter or tee seen living on 10 to 30 s after a
-# group TERM, in one harness's shell alone, left no trace of whether it was
-# stopped or never got the signal. It polls for up to a second, so a group
-# that dies at once costs a tenth of one. It runs beside the shell, which dies
-# of the TERM it sends, and ignores that TERM itself, and HUP.
+# first listing that still live in the group, with their state and signal
+# masks, and nothing when all are gone: a lock waiter or tee seen living on 10
+# to 30 s after a group TERM, in one harness's shell alone, left no trace of
+# whether it was stopped or never got the signal. It polls for up to a second,
+# so a group that dies at once costs a tenth of one. It runs beside the shell,
+# which dies of the TERM it sends, and ignores that TERM itself, and HUP.
+# What it lists it then KILLs, which no mask holds off: a subshell and tee
+# that lived on held the gate's output open, so its caller waited on them
+# long after the gate had died. Those pids alone, never the group: this
+# watcher is in it, and so may be processes of whoever sent the TERM.
 termsurvivors() {
   [ -n "$tpg" ] && [ -n "$tlisted" ] || return 0
-  tpids=$(printf '%s\n' "$tlisted" | awk -v me=$$ '$1 != me { printf "%s ", $1 }')
+  tpids=$(printf '%s\n' "$tlisted" | awk -v me=$$ 'NR > 1 && $1 != me { printf "%s ", $1 }')
   tn=0
   while :; do
     sleep 0.1
-    tleft=$(ps -A -o pid= -o ppid= -o pgid= -o stat= -o args= 2>/dev/null |
-      awk -v g="$tpg" -v pids="$tpids" 'BEGIN { n = split(pids, p, " "); for (i = 1; i <= n; i++) want[p[i]] = 1 } $3 == g && ($1 in want) && $4 !~ /^Z/') || tleft=
+    tleft=$(termlist |
+      awk -v g="$tpg" -v pids="$tpids" 'BEGIN { n = split(pids, p, " "); for (i = 1; i <= n; i++) want[p[i]] = 1 } NR == 1 { h = $0; next } $3 == g && ($1 in want) && $4 !~ /^Z/ { if (h != "") print h; h = ""; print }') || tleft=
     tn=$((tn + 1))
     [ -n "$tleft" ] && [ "$tn" -lt 10 ] || break
   done
-  [ -z "$tleft" ] || printf 'test: still in process group %s 1 s after the TERM passed on, with their state:\n%s\n' "$tpg" "$tleft" >&2
+  [ -n "$tleft" ] || return 0
+  printf 'test: still in process group %s 1 s after the TERM passed on, with their state:\n%s\n' "$tpg" "$tleft" >&2
+  tkill=$(printf '%s\n' "$tleft" | awk 'NR > 1 { printf "%s%s", s, $1; s = " " }')
+  # tkill is a list of pids, split on purpose.
+  # shellcheck disable=SC2086
+  kill -KILL $tkill 2>/dev/null || true
+  echo "test: sent KILL to $tkill still alive 1 s after the TERM" >&2
 }
 onterm() {
   killed=143
