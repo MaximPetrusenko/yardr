@@ -51,9 +51,9 @@ The herdr runner starts an agent as `herdr agent start <name> --kind <kind> --pa
 
 ### 2.6 Beads
 
-`yardr bead close <id> --reason <text>` closes a bead. `yardr bead rm` removes memory beads only, so a bead is never deleted, only closed. `yardr bead list --depot <depot> --json` lists one depot's open beads. `yardr bead hold` ends a bead's session and reaches the yardmaster's inbox. `yardr session list --running --json` lists the sessions an agent or a script is working now, one per claimed bead.
+`yardr bead close <id> --reason <text>` closes a bead. `yardr bead rm` removes memory beads only, so a bead is never deleted, only closed. `yardr bead list --depot <depot> --json` lists one depot's open beads. `yardr bead hold` ends a bead's session and reaches the yardmaster's inbox. `yardr session list --running --json` lists the sessions an agent or a script is working now, one per claimed bead. Closing a bead ends its sessions for the store at once (state `done`, `ended_at` set), even while the agent finishes its turn, so the agent of a closed bead is no longer in that list. A session's `stopped` and `cleaned` fields (`yardr session list --bead <id> --all --json`) say when the agent is really gone: `stopped` once the daemon has stopped it, `cleaned` once the daemon has seen to its worktree.
 
-Closing a bead does not stop an agent in the middle of a turn. The daemon stops a closed bead's session once its agent is idle, and removes the worktree when no session of the bead is left; while the agent still works, both stay (`internal/dispatch/dispatch_test.go`, the case from line 776, "teardown leaves that session unstopped"). A report the agent makes after the close is refused as stale.
+Closing a bead does not stop an agent in the middle of a turn. The daemon stops a closed bead's session once its agent is idle, and removes the worktree when no session of the bead is left; while the agent still works, both stay (`internal/dispatch/dispatch_test.go`, the case from line 776, "teardown leaves that session unstopped"). The daemon removes a worktree only when it is clean: `herdr.Finish` never forces, so a worktree with uncommitted or untracked changes is kept for good, with `workspace_kept` in the daemon's log, and its session is marked `cleaned` all the same, since `internal/dispatch/cleanup.go` makes one attempt per session. A bead closed in the middle of a builder's turn usually leaves such changes. A report the agent makes after the close is refused as stale.
 
 ## 3. The proposal
 
@@ -82,10 +82,10 @@ kind: git
 flows:
   demo:
     stages:
-      backlog:  { group: decisions, file: flows/demo/backlog.md, manual: [new] }
+      backlog:  { group: demo-decisions, file: flows/demo/backlog.md, manual: [new] }
       new:      { group: builders,  file: flows/demo/new.md,     outcomes: { done: review, question: approve } }
       review:   { group: reviewers, file: flows/demo/review.md,  outcomes: { done: approve, changes: { to: new, max: 2, then: approve } } }
-      approve:  { group: decisions, file: flows/demo/approve.md, outcomes: { done: approved, changes: new } }
+      approve:  { group: demo-decisions, file: flows/demo/approve.md, outcomes: { done: approved, changes: new } }
       approved: { group: assembly,  file: flows/demo/approved.md, outcomes: { done: merged, failed: { to: new, max: 2, then: approve } } }
       merged:   { end: true }
 groups:
@@ -93,12 +93,12 @@ groups:
   reviewers: { agent: roles/reviewer.md, limit: 1 }
   replay:    { agent: roles/replay.md,   limit: 2 }
   assembly:  { run: scripts/merge-local, limit: 1, env: { YARDR_LAND: squash } }
-  decisions: { people: true }
+  demo-decisions: { people: true }
 ```
 
 `approve` is the stage where a person decides. A bead that waits there is a parked bead, so it is the card in footplate. The move the person picks is the pick, and the next stage is the landing. The roles are short and written for strangers to read: they say what the stage is for and nothing of this yard. The reviewer's role carries one rule the bead bodies do not repeat: a new flag is named in the README. Bead 3 adds a flag and does not say so. A real builder that reads only its brief tends to miss the rule, so the first review sends it back. With the stand-in, the act for bead 3's first review always sends it back. With a real model, the loop back is likely but not certain, and the design says so rather than force it.
 
-The import makes `demo-builders`, `demo-reviewers`, `demo-replay`, `demo-assembly` and `demo-decisions`. `demo-line up` then binds and adds what the import does not:
+The import makes `demo-builders`, `demo-reviewers`, `demo-replay` and `demo-assembly`: it puts the depot's name before the name of an agent or a script group, but keeps a people group's name as written, because the yard shares a people group. The yard already has a shared `decisions` group, and a people group named `decisions` in the pack would be that group, members and all, so the pack names its own `demo-decisions`. `demo-line up` then binds and adds what the import does not:
 
 - `demo-builders` and `demo-reviewers`: kind `claude`, the cheapest model the yard's limits source shows for it (Haiku at the time of writing; open question 5.2), the unattended preset, limit **0**.
 - `demo-replay`: kind `claude`, no model, `env_file=<home>/demo/stand-in/env`, limit **0** (3.5).
@@ -143,8 +143,8 @@ $ contrib/demo-line/demo-line status
 - `reset` works in four steps, and stops at the first that fails.
   1. It refuses to run if the depot `demo` points anywhere but `<home>/demo/repo`.
   2. It pauses every demo agent group (limit 0), so no new session starts. It lists the open beads of depot `demo` (`yardr bead list --depot demo --json`) and closes each with the reason `reset`. It never holds them, since a hold reaches the yardmaster's inbox, and never picks beads by id prefix.
-  3. It waits for the demo's sessions to end. Closing a bead stops its session only once the agent is idle (2.6), so `reset` reads `yardr session list --running --json` and `git -C <home>/demo/repo worktree list` until no session is of a bead of depot `demo` and the repository has no worktree but its own, which is what the daemon leaves once each session has ended. It waits two minutes at most. A replayed act ends well within that; a real agent mid-turn may not. If a session is still there at the end, `reset` prints each one (bead, group, how long it has run) and exits with status 1. It then has removed no branch or worktree, moved no base and created no bead, so a second `reset` a little later starts from the same place. `reset --stop` is not offered: stopping an agent mid-turn is the daemon's to do, and it does so once the agent is idle.
-  4. With no session and no worktree left, it removes the `yard/*` branches of `<home>/demo/repo` alone, puts its base back at `demo-start`, creates the four beads and writes `acts.map`. The groups stay paused until `go`.
+  3. It waits for the demo's agent and script sessions to go. Closing a bead stops its agent only once the agent is idle, and ends its session for the store at once (2.6), so `yardr session list --running` no longer shows an agent that is still finishing its turn. `reset` reads each demo bead's sessions with `yardr session list --bead <id> --all --json` instead, until every session of an agent or a script is `stopped` and, where it made a worktree, `cleaned`. It does not wait for the demo's worktrees to go, since the daemon keeps one that has changes in it (2.6). It also reads `git -C <home>/demo/repo worktree list`: a worktree that no bead of the demo made is not the demo's to remove, so while one stands `reset` goes no further. It waits two minutes at most. A replayed act ends well within that; a real agent mid-turn may not. If a session is still there at the end, or a worktree that no bead of the demo made, `reset` prints each session (bead, session, group, state, how long it has run) and each such worktree (`<path>: a worktree that no bead of the demo made`), and exits with status 1. It then has removed no branch or worktree, moved no base and created no bead; the groups it paused and the beads it closed in step 2 stay so. A second `reset` a little later starts from the same place. `reset --stop` is not offered: stopping an agent mid-turn is the daemon's to do, and it does so once the agent is idle.
+  4. With no session left, it removes the worktrees of the demo's own beads that still stand: the daemon kept each for changes in it that no one committed, and a reset, which deletes the branch as well, has no use for them. It prints `demo: removed <n> worktree(s) that the daemon kept for changes in them` when there were any. It then removes the `yard/*` branches of `<home>/demo/repo` alone, puts its base back at `demo-start`, creates the four beads and writes `acts.map`. The groups stay paused until `go`.
 
   It reads or writes nothing of another depot.
 - `go` sets the limit of the groups of this run's kind to 1 (2 for `demo-replay`). `stop` sets every demo agent group back to 0. A real run's groups also carry the yard's machine condition (`machine.load<80,…`) with `else wait`, so a demo never starts on a loaded machine. A demo left running ends paused at the next `reset`.

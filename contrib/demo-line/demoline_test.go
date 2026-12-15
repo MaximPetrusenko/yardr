@@ -101,34 +101,52 @@ func TestBeadFilesHaveATitleAndABody(t *testing.T) {
 }
 
 // What is written on a demo bead is public on signalbox or may become so, and
-// the project is what a viewer reads the work of, so neither names the yard
-// that runs the demo: its people, its depots, its beads or its memories. The
-// words are the likeliest slips, the yard's own name among them, and not
-// every name there is, so a reviewer still reads the files.
+// so are the line's roles and stage files, which a viewer reads of the work,
+// and the project is what a viewer reads the work of. None of them names the
+// yard that runs the demo: its people, its depots, its beads or its memories.
+// The words are the likeliest slips, the yard's own name among them, and not
+// every name there is, so a reviewer still reads the files. The beads and the
+// project do not name the tool either, since a bead says what to change and
+// not how the yard works; the roles and stage files name it, for they tell an
+// agent and a person which command to run, so the tool's name is no slip
+// there, and a bead id of the yard is.
 func TestNothingOfTheYardIsNamed(t *testing.T) {
 	t.Parallel()
-	names := regexp.MustCompile(`(?i)yardr|yardmaster|signalbox|footplate|herdr|mckean|\bmem-[0-9a-z]{4}\b`)
-	// What git lists and not what is on disk: a binary built in the project's
-	// directory (its .gitignore leaves it out) holds the path it was built in.
-	listed, err := exec.Command("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "beads", "seed").Output()
-	if err != nil {
-		t.Fatalf("git ls-files: %v", err)
-	}
-	var read int
-	for path := range strings.SplitSeq(strings.TrimSuffix(string(listed), "\x00"), "\x00") {
-		body, err := os.ReadFile(path)
+	yard := `yardmaster|signalbox|footplate|herdr|mckean|\bmem-[0-9a-z]{4}\b`
+	for _, set := range []struct {
+		paths []string
+		names *regexp.Regexp
+		// Not for want of looking: git lists at least these many files.
+		least int
+	}{
+		// The four beads and the project.
+		{[]string{"beads", "seed"}, regexp.MustCompile(`(?i)yardr|` + yard), 5},
+		// The pack's file, its three roles and its five stage files.
+		{[]string{"pack.yaml", "roles", "flows"}, regexp.MustCompile(`(?i)\byardr-[0-9a-z]{4}\b|` + yard), 9},
+	} {
+		var read int
+		// What git lists and not what is on disk: a binary built in the
+		// project's directory (its .gitignore leaves it out) holds the path
+		// it was built in.
+		args := append([]string{"ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"}, set.paths...)
+		listed, err := exec.Command("git", args...).Output()
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("git ls-files: %v", err)
 		}
-		read++
-		for n, line := range strings.Split(string(body), "\n") {
-			if name := names.FindString(line); name != "" {
-				t.Errorf("%s:%d names %q, which belongs to the yard that runs the demo", path, n+1, name)
+		for path := range strings.SplitSeq(strings.TrimSuffix(string(listed), "\x00"), "\x00") {
+			body, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			read++
+			for n, line := range strings.Split(string(body), "\n") {
+				if name := set.names.FindString(line); name != "" {
+					t.Errorf("%s:%d names %q, which belongs to the yard that runs the demo", path, n+1, name)
+				}
 			}
 		}
-	}
-	// Not for want of looking: git lists the four beads and the project.
-	if read < 5 {
-		t.Fatalf("%d files read", read)
+		if read < set.least {
+			t.Fatalf("%d files read of %v, want at least %d", read, set.paths, set.least)
+		}
 	}
 }

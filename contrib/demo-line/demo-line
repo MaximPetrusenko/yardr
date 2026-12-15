@@ -1,0 +1,493 @@
+#!/bin/sh
+# demo-line: the demo for yardr, on the yard it is run on: a small project to
+# work in, a short line to work it by, and four pieces of work to put through
+# the line (README.md says what each is for, and what a viewer sees).
+#
+#   demo-line up        once: the project's repository, the depot `demo`, the
+#                       line's groups and the depot's own routes. Every agent
+#                       group is left paused (limit 0): a demo takes no slot
+#                       and no quota from real work until `go`
+#   demo-line reset     the depot back to its start: its open beads closed,
+#                       its repository at the tag demo-start, four new beads
+#                       in backlog. Touches no other depot
+#   demo-line send      moves the beads waiting in backlog to new
+#   demo-line go        lets the demo's agents work (limit 1 each)
+#   demo-line stop      pauses them again (limit 0); an agent in the middle of
+#                       a turn finishes it
+#   demo-line status    what stands: depot, groups, beads, agents at work
+#
+# It runs as the yard's operator, with the yardr on PATH, against the yard in
+# YARDR_HOME (else ~/.yardr), which is also where it keeps the project's
+# repository: <home>/demo/repo. Besides yardr it needs git and jq.
+#
+# What it reads from the environment:
+#
+#   DEMO_LINE_MODEL    the model of the real groups (default claude-haiku-5-5,
+#                      the cheapest a Claude login carries); empty leaves the
+#                      agent's own default
+#   DEMO_LINE_MACHINE  the condition on the machine's windows that the real
+#                      groups' routes carry, with `else wait`, so that a demo
+#                      never starts on a loaded machine (default
+#                      machine.load<80,machine.mem<90,machine.pressure<50);
+#                      empty for none
+#   DEMO_LINE_WAIT     seconds `reset` waits for the demo's agent and script
+#                      sessions to stop
+#                      (default 120, which is how long the daemon lets an
+#                      agent finish a turn after its bead is closed)
+#
+# Status: 0 done; 1 `reset` found a session of the demo still there, or a
+# worktree that is not one of its beads, after it closed the demo's beads and
+# before it touched the repository or made a bead; 2 anything else that stopped
+# it.
+set -eu
+
+# out is a file of the script's own, which up makes and the end removes. Any
+# status above 2 is made 2: a tool that fails under set -e ends the script
+# with its own, and the script's are 0, 1 and 2.
+out=
+finish() {
+  status=$?
+  [ -z "$out" ] || rm -f "$out"
+  [ "$status" -le 2 ] || status=2
+  exit "$status"
+}
+trap finish 0
+
+here=$(cd "$(dirname "$0")" && pwd)
+home=${YARDR_HOME:-${HOME:?HOME is not set}/.yardr}
+depot=demo
+repo=$home/demo/repo
+# The groups that start agents, which `up` leaves paused and `stop` pauses: the
+# real ones, and the stand-in's. The line's other two, assembly and decisions,
+# start none. They are named whole, never by a prefix: a depot of another name
+# that begins with demo- has groups that begin with it too.
+real="demo-builders demo-reviewers"
+agents="$real demo-replay"
+groups_of_line="$agents demo-assembly demo-decisions"
+
+die() {
+  echo "demo-line: $1" >&2
+  exit "${2:-2}"
+}
+
+usage() {
+  echo "usage: demo-line up | reset | send | go | stop | status" >&2
+  exit 2
+}
+
+# yd runs yardr, whose own words a failure has printed already, so that the
+# one line here only says where it stopped.
+yd() {
+  yardr "$@" >/dev/null || die "yardr $* failed"
+}
+
+# A listing is read whole before anything is made of it: in a pipeline, a
+# yardr that failed would leave jq with nothing to read and the caller with
+# an empty list, which for a reset reads as nothing to close.
+#   list=$(yj bead list --depot demo) || exit
+# prints the JSON, or what yardr said and nothing else.
+yj() {
+  yardr --json "$@" || {
+    echo "demo-line: yardr --json $* failed" >&2
+    return 1
+  }
+}
+
+need() {
+  for tool in yardr jq git; do
+    command -v "$tool" >/dev/null 2>&1 || die "$tool is not on PATH"
+  done
+}
+
+# physical is a directory's path with its links resolved, so that a yard
+# reached by two names (/tmp is /private/tmp on macOS) is one place.
+physical() {
+  (cd "$1" 2>/dev/null && pwd -P) || echo "$1"
+}
+
+# depot_path is where the yard's depot demo is, empty where there is none.
+depot_path() {
+  yardr --json depot show "$depot" 2>/dev/null | jq -r '.path // empty' 2>/dev/null || true
+}
+
+# ours stops a command that would change a depot called demo that is not this
+# demo's: nothing here may touch somebody's project.
+ours() {
+  path=$(depot_path)
+  [ -n "$path" ] || die "no depot $depot in this yard: run demo-line up first"
+  [ "$(physical "$path")" = "$(physical "$repo")" ] ||
+    die "depot $depot is at $path, not at $repo: nothing was changed"
+}
+
+# make_repo makes the project's repository from seed/: one commit, tagged
+# demo-start, with an author of its own and not the person's who runs this.
+make_repo() {
+  git init -q -b main "$repo"
+  cp -R "$here/seed/." "$repo"
+  git -C "$repo" add -A
+  git -C "$repo" -c user.name=demo -c user.email=demo@example.invalid -c commit.gpgsign=false \
+    commit -q -m "Start the demo project"
+  git -C "$repo" tag demo-start
+  # What seed/'s .gitignore leaves out of the commit, a binary somebody built
+  # there, is no part of the project's start either.
+  git -C "$repo" clean -q -f -d -x
+}
+
+# route_of prints the id of the depot's own route for a stage and a label ("" for
+# none), a space, and the group it sends to with its condition and the groups
+# after it, as route add takes them (demo-builders@<condition> else wait);
+# nothing where there is no such route.
+route_of() {
+  routes=$(yj route list --depot "$depot") || exit 2
+  printf '%s\n' "$routes" | jq -r --arg depot "$depot" --arg stage "$1" --arg label "$2" '
+    .routes[] | select(.depot == $depot and .stage == $stage and (.label // "") == $label)
+    | "\(.id) \(.group)\(if .when then "@" + .when else "" end)\(([.else // [] | .[].name] | map(" else " + .) | join("")))"'
+}
+
+# ensure_route makes the depot's own route for a stage and a label send to
+# the group asked for, under the condition where there is one and with the
+# wait after it. The line's import writes a plain route for each stage that
+# no yard default serves, and none for one that a default does, so a route is
+# added where there is none, and set where it differs: a second route that
+# takes the same beads is refused.
+#   ensure_route <stage> <label> <group> [<condition>]
+ensure_route() {
+  stage=$1 label=$2 group=$3 cond=${4:-}
+  want=$group
+  [ -z "$cond" ] || want="$group@$cond else wait"
+  have=$(route_of "$stage" "$label") || exit 2
+  if [ -z "$have" ]; then
+    set -- --stage "$stage" --depot "$depot" --group "$group${cond:+@$cond}"
+    [ -z "$label" ] || set -- "$@" --label "$label"
+    [ -z "$cond" ] || set -- "$@" --else wait
+    yd route add "$@"
+  elif [ "${have#* }" != "$want" ]; then
+    if [ -n "$cond" ]; then
+      yd route set "${have%% *}" --group "$group@$cond" --else wait
+    else
+      yd route set "${have%% *}" --group "$group" --else ''
+    fi
+  fi
+}
+
+# stages_without_route prints each stage of the depot's flow, but the one it
+# ends in, that has no route of the depot's own for beads without a label: a
+# bead there would fall to a yard default, or wait for nobody.
+stages_without_route() {
+  routes=$(yj route list --depot "$depot") || exit 2
+  flow=$(yj flow show "$depot.demo") || exit 2
+  have=$(printf '%s\n' "$routes" | jq -r --arg depot "$depot" '.routes[] | select(.depot == $depot and (.label // "") == "") | .stage') || exit 2
+  stages=$(printf '%s\n' "$flow" | jq -r '.flow as $f | $f.stages[] | select(. as $s | ($f.terminal | index($s)) == null)') || exit 2
+  for stage in $stages; do
+    printf '%s\n' "$have" | grep -qx "$stage" || echo "$stage"
+  done
+}
+
+cmd_up() {
+  need
+  op=$(yardr settings get operator) || die "cannot read the yard's operator"
+  [ -n "$op" ] || die "the yard has no operator"
+  model=${DEMO_LINE_MODEL-claude-haiku-5-5}
+  machine=${DEMO_LINE_MACHINE-machine.load<80,machine.mem<90,machine.pressure<50}
+
+  path=$(depot_path)
+  if [ -n "$path" ] && [ "$(physical "$path")" != "$(physical "$repo")" ]; then
+    die "depot $depot is already at $path, not at $repo: it is not this demo's, and nothing was changed"
+  fi
+  if [ ! -e "$repo" ]; then
+    make_repo
+  elif ! git -C "$repo" rev-parse -q --verify refs/tags/demo-start >/dev/null 2>&1; then
+    die "$repo exists and is not the demo's repository, which has a tag demo-start: nothing was changed"
+  fi
+  yd depot add "$depot" "$repo" --base main --test ./test
+
+  # The groups, and the routes the import writes where no yard default serves
+  # the stage. What it prints is a plan that no one needs here: it is shown
+  # only where the import fails.
+  out=$(mktemp)
+  if ! yardr line apply "$here" --depot "$depot" --yes \
+    --bind "builders=claude${model:+:$model}" --bind "reviewers=claude${model:+:$model}" --bind replay=claude \
+    --members "demo-decisions=$op" >"$out" 2>&1; then
+    cat "$out" >&2
+    die "yardr line apply failed"
+  fi
+  # A group the yard has keeps its members and its limit through an import,
+  # so both are set here: a second `up` leaves the same demo as the first.
+  yd group set demo-decisions --members "$op"
+  for group in $agents; do
+    yd group set "$group" --limit 0
+  done
+
+  ensure_route new "" demo-builders "$machine"
+  ensure_route review "" demo-reviewers "$machine"
+  ensure_route new replayed demo-replay
+  ensure_route review replayed demo-replay
+  ensure_route backlog "" demo-decisions
+  ensure_route approve "" demo-decisions
+  ensure_route approved "" demo-assembly
+
+  missing=$(stages_without_route) || exit 2
+  [ -z "$missing" ] || die "the demo's flow has no route of the depot's own for stage $(echo "$missing" | tr '\n' ' ')"
+
+  groups=$(yj group list) || exit 2
+  routes=$(yj route list --depot "$depot") || exit 2
+  ngroups=$(printf '%s\n' "$groups" | jq --arg names "$groups_of_line" '[.[] | select(.name as $n | $names | split(" ") | index($n))] | length')
+  nroutes=$(printf '%s\n' "$routes" | jq --arg depot "$depot" '[.routes[] | select(.depot == $depot)] | length')
+  echo "demo: depot $depot at $repo, $ngroups groups (all agent groups paused), $nroutes routes"
+  yardr route list --depot "$depot"
+}
+
+# open_beads prints the ids of the depot's open beads, one a line, for a stage
+# ("" for any). It asks for the depot's alone: no bead is picked by the look
+# of its id.
+open_beads() {
+  beads=$(yj bead list --depot "$depot") || exit 2
+  printf '%s\n' "$beads" | jq -r --arg stage "$1" '.[] | select($stage == "" or .stage == $stage) | .id'
+}
+
+# git_in is git in the demo repository, one line of words where it fails.
+git_in() {
+  git -C "$repo" "$@" || die "git $* failed in $repo"
+}
+
+# worktrees prints the paths of the repository's worktrees but its own, one a
+# line.
+worktrees() {
+  list=$(git_in worktree list --porcelain) || exit 2
+  printf '%s\n' "$list" | awk 'BEGIN { RS = ""; FS = "\n" } NR > 1 { print substr($1, 10) }'
+}
+
+# load_mine reads the ids of every bead of the depot, the closed ones too,
+# into mine, one a line.
+load_mine() {
+  every=$(yj bead list --depot "$depot" --all) || exit 2
+  mine=$(printf '%s\n' "$every" | jq -r '.[].id') || exit 2
+}
+
+# tree_bead prints the bead of the demo that a worktree is of, which is a
+# worktree where the herdr runner puts one, <home>/worktrees/<depot>/<bead>,
+# and prints nothing for any other. It needs mine.
+tree_bead() {
+  id=$(basename "$1")
+  [ "$(physical "$(dirname "$1")")" = "$(physical "$home/worktrees/$depot")" ] || return 0
+  ! printf '%s\n' "$mine" | grep -qx "$id" || echo "$id"
+}
+
+# agent_there says whether a bead's agent, or its script, may still be at work:
+# one of its sessions is not yet stopped, or is stopped and has a worktree that
+# the daemon has not yet cleaned up after (a session that never made one is
+# never cleaned up after, and is done with once it is stopped). A person's
+# claim of a bead (a manual session) is no agent, and holds nothing here.
+# Closing a bead ends its sessions for the store at once, but the daemon stops
+# the agent only when the agent is idle, or after the two minutes it gives one
+# that is not.
+agent_there() {
+  sessions=$(yj session list --bead "$1" --all) || exit 2
+  printf '%s\n' "$sessions" | jq -e 'any(.[];
+    (.runner == "herdr" or .runner == "exec")
+    and (.stopped != true or (.cleaned != true and (.handle.worktree // .handle.dir) != null)))' >/dev/null
+}
+
+# agents_there prints each bead of the demo whose agent or script may still be
+# at work (agent_there), one a line. Reset passes every bead, including ones a
+# previous reset closed before it timed out. Status passes its live beads. It
+# also checks beads with a worktree, where a stopped session may not be cleaned
+# up after yet. It needs mine.
+agents_there() {
+  trees=$(worktrees) || exit 2
+  cands=$1
+  while IFS= read -r path; do
+    [ -z "$path" ] || cands="$cands
+$(tree_bead "$path")"
+  done <<EOF
+$trees
+EOF
+  cands=$(printf '%s\n' "$cands" | sort -u)
+  for id in $cands; do
+    ! agent_there "$id" || echo "$id"
+  done
+}
+
+# strays prints each worktree of the repository that is no bead's of the
+# demo, one a line. Nothing here made it, and nothing here removes it. It needs
+# mine.
+strays() {
+  trees=$(worktrees) || exit 2
+  while IFS= read -r path; do
+    [ -z "$path" ] || [ -n "$(tree_bead "$path")" ] || echo "$path"
+  done <<EOF
+$trees
+EOF
+}
+
+# describe says of a bead whose agent or script may still be at work which
+# session that is, of which group, how it stands and for how long it has run:
+# the last one started, since a bead's sessions go one after another.
+describe() {
+  sessions=$(yj session list --bead "$1" --all) || {
+    echo "$1: its sessions could not be read"
+    return 0
+  }
+  printf '%s\n' "$sessions" | jq -r --arg bead "$1" '
+    ([.[] | select(.runner == "herdr" or .runner == "exec")] | sort_by(.started_at) | last) as $s
+    | if $s == null then "\($bead): no session of an agent or script"
+      else "\($bead): session \($s.id) of group \($s.group), "
+        + (if $s.state == "starting" or $s.state == "running" then $s.state
+           elif $s.stopped != true then "ended, not yet stopped by the daemon"
+           else "stopped by the daemon, not yet cleaned up after" end)
+        + ", started \($s.started_at)"
+        + (try ((now - ($s.started_at | sub("\\.[0-9]+"; "") | fromdateiso8601)) | floor | " (\(.) s ago)") catch "")
+      end' || echo "$1: its sessions could not be read"
+}
+
+# reset is the four steps of the design (3.6), and stops at the first that
+# fails.
+cmd_reset() {
+  need
+  # 1. Nothing here is touched where the depot demo is not this demo's.
+  ours
+  patience=${DEMO_LINE_WAIT:-120}
+  case "$patience" in '' | *[!0-9]*) die "DEMO_LINE_WAIT is \"$patience\", not a whole number of seconds" ;; esac
+
+  # 2. No new session, and the open beads of the depot closed, and never held:
+  # a hold reaches the yardmaster's inbox.
+  for group in $agents; do
+    yd group set "$group" --limit 0
+  done
+  load_mine
+  ids=$(open_beads "") || exit 2
+  closed=0
+  for id in $ids; do
+    yd bead close "$id" --reason reset
+    closed=$((closed + 1))
+  done
+
+  # 3. The agents and scripts of the closed beads go, which the daemon sees to
+  # once an agent is idle. Nothing is removed while one is there, and if one is still
+  # there when the time is up, the script says which and ends, so that the next
+  # reset starts from what this one found. A worktree that no bead of the demo
+  # made is the same: it is not for this script to remove.
+  git_in worktree prune
+  deadline=$(($(date +%s) + patience))
+  while :; do
+    there=$(agents_there "$mine") || exit 2
+    loose=$(strays) || exit 2
+    [ -n "$there$loose" ] || break
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+      for id in $there; do
+        describe "$id" >&2
+      done
+      printf '%s\n' "$loose" | while IFS= read -r path; do
+        [ -z "$path" ] || echo "$path: a worktree that no bead of the demo made" >&2
+      done
+      die "an agent or script of the demo, or a worktree that is not one of its beads, is still there after $patience s. The demo's agent groups are paused and its open beads are closed; no branch, worktree or base was touched and no bead was made. Run reset again once the session has stopped." 1
+    fi
+    sleep 1
+  done
+
+  # 4. With no session left, the repository back at its start, and the beads. A
+  # worktree that stands now is of a bead whose agent has stopped, and which the
+  # daemon kept because there were changes in it that no one committed: it holds
+  # nothing a reset keeps, as the branches it deletes do not.
+  trees=$(worktrees) || exit 2
+  kept=0
+  while IFS= read -r path; do
+    [ -z "$path" ] || git_in worktree remove --force "$path"
+    [ -z "$path" ] || kept=$((kept + 1))
+  done <<EOF
+$trees
+EOF
+  branches=$(git_in for-each-ref --format='%(refname:short)' refs/heads/yard/)
+  for branch in $branches; do
+    git_in branch -q -D "$branch"
+  done
+  shown=$(yj depot show "$depot") || exit 2
+  base=$(printf '%s\n' "$shown" | jq -r .base)
+  git_in checkout -q -f "$base"
+  git_in reset -q --hard demo-start
+  git_in clean -q -f -d -x
+  made=0
+  for file in "$here"/beads/*.md; do
+    yardr bead create - -b - --depot "$depot" -p 2 <"$file" >/dev/null || die "yardr bead create from $file failed"
+    made=$((made + 1))
+  done
+  [ "$kept" -eq 0 ] || echo "demo: removed $kept worktree(s) that the daemon kept for changes in them"
+  echo "demo: closed $closed beads of depot $depot (reason reset); no session left; repo back at demo-start; $made beads in backlog"
+}
+
+cmd_send() {
+  need
+  ours
+  ids=$(open_beads backlog) || exit 2
+  sent=0
+  for id in $ids; do
+    yd bead advance "$id" --to new
+    sent=$((sent + 1))
+  done
+  echo "demo: moved $sent beads of depot $depot to new"
+}
+
+cmd_go() {
+  need
+  ours
+  for group in $real; do
+    yd group set "$group" --limit 1
+  done
+  echo "demo: demo-builders and demo-reviewers limit 1; move a bead to new to start (Decide, or demo-line send)"
+}
+
+cmd_stop() {
+  need
+  ours
+  for group in $agents; do
+    yd group set "$group" --limit 0
+  done
+  echo "demo: every agent group of the demo is paused (limit 0); an agent in the middle of a turn finishes it"
+}
+
+cmd_status() {
+  need
+  ours
+  echo "demo: depot $depot at $repo"
+  shown=$(yj depot show "$depot") || exit 2
+  base=$(printf '%s\n' "$shown" | jq -r .base)
+  tip=$(git_in rev-parse --short "$base")
+  start=$(git_in rev-parse --short demo-start)
+  if [ "$tip" = "$start" ]; then
+    echo "demo: $base at demo-start ($start)"
+  else
+    echo "demo: $base at $tip, $(git_in rev-list --count "demo-start..$base") commits past demo-start ($start)"
+  fi
+  groups=$(yj group list) || exit 2
+  printf '%s\n' "$groups" | jq -r --arg names "$groups_of_line" '.[] | select(.name as $n | $names | split(" ") | index($n)) |
+    "demo: group \(.name): limit \(.limit)\(if .limit == 0 then " (paused)" else "" end)\(if .members then ", members " + (.members | join(",")) else "" end)"'
+  beads=$(yj bead list --depot "$depot") || exit 2
+  printf '%s\n' "$beads" | jq -r '
+    "demo: \(length) open beads, "
+    + (if length == 0 then "none"
+       elif all(.[]; (.labels // []) | index("replayed")) then "all replayed"
+       elif any(.[]; (.labels // []) | index("replayed")) then "some replayed, some real"
+       else "all real" end)
+    + (group_by(.stage) | map(" · \(.[0].stage) \(length)") | join(""))'
+  load_mine
+  running=$(yj session list --running) || exit 2
+  live=$(printf '%s\n' "$running" | jq -r --arg mine "$mine" '.[] | select(.runner == "herdr" and (.bead as $b | $mine | split("\n") | index($b))) | .bead') || exit 2
+  there=$(agents_there "$live") || exit 2
+  if [ -z "$there" ]; then
+    echo "demo: no agent at work"
+  else
+    for id in $there; do
+      describe "$id"
+    done
+  fi
+}
+
+case "${1:-}" in
+up) [ $# -eq 1 ] || usage; cmd_up ;;
+reset) [ $# -eq 1 ] || usage; cmd_reset ;;
+send) [ $# -eq 1 ] || usage; cmd_send ;;
+go) [ $# -eq 1 ] || usage; cmd_go ;;
+stop) [ $# -eq 1 ] || usage; cmd_stop ;;
+status) [ $# -eq 1 ] || usage; cmd_status ;;
+*) usage ;;
+esac

@@ -909,21 +909,22 @@ func TestNoPackFile(t *testing.T) {
 
 // Every pack's merge-local is a copy of the reference assembly
 // (contrib/assembly/merge-local), which a yard set up by hand installs from
-// there: a change to one must be made to all five. An embedded file has no
-// mode, so that each is executable in the source is held here.
+// there: a change to one must be made to all six, the demo line's
+// (contrib/demo-line) among them. An embedded file has no mode, so that each
+// is executable in the source is held here.
 func TestPackMergeLocalsAreTheReferenceAssembly(t *testing.T) {
 	want, err := os.ReadFile("../../contrib/assembly/merge-local")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{starter, design, contributors, website} {
+	for _, p := range []string{starter, design, contributors, website, "../../contrib/demo-line"} {
 		path := filepath.Join(p, "scripts", "merge-local")
 		got, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if string(got) != string(want) {
-			t.Errorf("%s differs from contrib/assembly/merge-local: change all five", path)
+			t.Errorf("%s differs from contrib/assembly/merge-local: change all six", path)
 		}
 		info, err := os.Stat(path)
 		if err != nil || info.Mode().Perm()&0o111 == 0 {

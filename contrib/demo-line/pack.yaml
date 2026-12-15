@@ -1,0 +1,29 @@
+# The demo line: a short flow worked by a builder, a reviewer and one person,
+# on a small project, to show yardr at work (README.md). It names no depot,
+# model or person: `demo-line up` gives the yard those.
+#
+# Beads start in backlog, where a person starts them. A reviewer sends a bead
+# back at most twice; past that, and when a builder is stuck, the bead waits
+# in approve for the person, the stage where a pick is made. The replay group
+# is the stand-in agent's: a replayed run uses it in place of the builders
+# and reviewers, and it starts no model.
+
+name: demo
+kind: git
+
+flows:
+  demo:
+    stages:
+      backlog:  { group: demo-decisions, file: flows/demo/backlog.md,  manual: [new] }
+      new:      { group: builders,  file: flows/demo/new.md,      outcomes: { done: review, question: approve } }
+      review:   { group: reviewers, file: flows/demo/review.md,   outcomes: { done: approve, changes: { to: new, max: 2, then: approve } } }
+      approve:  { group: demo-decisions, file: flows/demo/approve.md,  outcomes: { done: approved, changes: new } }
+      approved: { group: assembly,  file: flows/demo/approved.md, outcomes: { done: merged, failed: { to: new, max: 2, then: approve } } }
+      merged:   { end: true }
+
+groups:
+  builders:  { agent: roles/builder.md,  limit: 1 }
+  reviewers: { agent: roles/reviewer.md, limit: 1 }
+  replay:    { agent: roles/replay.md,   limit: 2 }
+  assembly:  { run: scripts/merge-local, limit: 1, env: { YARDR_LAND: squash } }
+  demo-decisions: { people: true }

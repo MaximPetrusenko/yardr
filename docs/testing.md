@@ -465,14 +465,18 @@ Crew, a conversation, a delegated run's record and Settings draw, in about 45 s
 beside the matrix's shapes; `TestStockMapping`
 (`contrib/isolated-yard/mapping_test.go`), which stocks two bare yards with
 `contrib/isolated-yard/stock-mapping` and reads back the card that asks who an
-unmapped sender is, with a linked yard's crew member among its options; and
+unmapped sender is, with a linked yard's crew member among its options;
 `TestGoogleChatWalk` (`contrib/isolated-yard/chatwalk_test.go`), which walks
 the google-chat connector's setup notes in one yard against a stand-in Google,
-in about a minute beside the others. The matrix walks a yard with a git depot,
-one with a directory depot and one set up as a server by `contrib/server-yard`
-through the same steps: init, doctor, depot add and depot init, a bead
-created, listed and shown and then worked to its end by the stand-in agent,
-status, and the daemon stopped, started and stopped again. A shape that cannot
+in about a minute beside the others; and `TestResetWaitsForAgentsInTheirTurn`
+(`contrib/demo-line/script_test.go`), which keeps the stand-in agent in its
+turn for two demo beads, then checks a closed bead with a live script session
+and no worktree on a later reset, in about 40 s. The matrix walks a yard with
+a git depot, one with a directory depot and one set up as a server by
+`contrib/server-yard` through the same steps: init, doctor,
+depot add and depot init, a bead created, listed and shown and then worked to
+its end by the stand-in agent, status, and the daemon stopped, started and
+stopped again. A shape that cannot
 do a step does not skip it. Its table entry holds the refusal it gets, and the
 matrix pins the exit status and the start of the error. A peer-linked yard and
 a hosted one are not in the table yet.
@@ -502,7 +506,10 @@ run. The seven packages are `contrib/shot`, `contrib/assembly`,
 returns before any test when `-short` is set, and before the build the
 suite would otherwise do first. Subpackages of those directories, such as
 `contrib/isolated-yard/fake`, stay in the short run: the black-box suite
-the landing names is the parent package.
+the landing names is the parent package. `contrib/demo-line` skips by test
+and not by package: its tests that make an isolated yard skip under
+`-short`, and its tests of the project and the bead files, which build
+nothing, stay in the short run.
 
 The gate never passes `-short`. `sh .yardr/test` does not, with or without
 `YARDR_LANDING=1`, so a landing still runs the six black-box suites (R5)
