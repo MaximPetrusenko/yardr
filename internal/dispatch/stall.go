@@ -2,8 +2,10 @@ package dispatch
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"strings"
+	"sync"
 	"time"
 
 	"yardr.dev/yardr/internal/store"
@@ -238,31 +240,144 @@ func (d *Dispatcher) holdBack(ctx context.Context, s store.Session, g store.Grou
 // (store.NudgeStalled) and tells it: herdr did not see the agent start on
 // what yardr typed, so a person's words may be in its input, and yardr types
 // nothing more into the session until a person has looked and lifted the hold.
+// The hold stands from here, whether the store took it or not (stallsUntaken).
 func (d *Dispatcher) holdStalled(ctx context.Context, s *store.Session, what string) {
-	h := withHandle(s.Handle, store.NudgeStalled, d.now().UTC().Format(time.RFC3339))
-	if err := d.Store.SetHandle(ctx, s.ID, h); err != nil {
-		d.Log.Warn("hold a session whose send stalled", "session", s.ID, "err", err)
-		return
-	}
+	at := d.now().UTC().Format(time.RFC3339)
+	h := withHandle(s.Handle, store.NudgeStalled, at)
+	err := d.Store.SetHandle(ctx, s.ID, h)
 	s.Handle = h
-	d.tellStall(ctx, s.Bead, map[string]any{"session": s.ID}, h, what)
+	id, pane := s.ID, h["pane"]
+	hold := func(ctx context.Context) error {
+		cur, err := d.Store.GetSession(ctx, id)
+		if err != nil || cur.Handle["pane"] != pane {
+			return gone(err) // one started again since is not the one that stalled
+		}
+		return d.Store.SetHandle(ctx, id, withHandle(cur.Handle, store.NudgeStalled, at))
+	}
+	who := map[string]any{"session": s.ID}
+	d.stalledOnce(ctx, s.ID, err, hold, func(ctx context.Context) error { return d.tellStall(ctx, s.Bead, who, h, what) })
 }
 
 // holdCrewStalled is holdStalled for a crew member's session.
 func (d *Dispatcher) holdCrewStalled(ctx context.Context, s *memberSession, what string) {
-	h := withHandle(s.st.Handle, store.NudgeStalled, d.now().UTC().Format(time.RFC3339))
-	if err := d.Store.SetCrewHandleFor(ctx, s.member.Name, s.user, h); err != nil {
-		d.Log.Warn("hold a crew session whose send stalled", "crew", s.member.Name, "session", s.label(), "err", err)
-		return
-	}
+	at := d.now().UTC().Format(time.RFC3339)
+	h := withHandle(s.st.Handle, store.NudgeStalled, at)
+	err := d.Store.SetCrewHandleFor(ctx, s.member.Name, s.user, h)
 	s.st.Handle = h
-	d.tellStall(ctx, s.member.Journal, s.who(map[string]any{}), h, what)
+	name, user, pane := s.member.Name, s.user, h["pane"]
+	hold := func(ctx context.Context) error {
+		r, err := d.Store.GetCrew(ctx, name)
+		if err != nil || r.Session(user).Handle["pane"] != pane {
+			return gone(err)
+		}
+		return d.Store.SetCrewHandleFor(ctx, name, user, withHandle(r.Session(user).Handle, store.NudgeStalled, at))
+	}
+	who, journal := s.who(map[string]any{}), s.member.Journal
+	d.stalledOnce(ctx, s.key(), err, hold, func(ctx context.Context) error { return d.tellStall(ctx, journal, who, h, what) })
+}
+
+// gone is err, but none for a session the store no longer has: nothing is
+// left to hold.
+func gone(err error) error {
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+// stallsUntaken are the stalls the store has not taken all of yet, by the
+// session's key (a bead session's id, a crew session's key): the write of
+// the hold, or the session_stalled that tells it. A session whose hold the
+// store refused is held all the same (stallHeld), and each pass tries what
+// is left again (retryStalls), the hold before its telling, so a failed
+// write neither lets a later pass type into the pane nor leaves the session
+// held with nobody told. Crew workers reach the pass's set through host. It
+// is the daemon's memory: one that replaced itself meanwhile has lost it.
+type stallsUntaken struct {
+	mu sync.Mutex
+	m  map[string]*stallUntaken
+}
+
+// stallUntaken is what of one stall is left; a step is nil once taken.
+type stallUntaken struct{ hold, tell func(context.Context) error }
+
+func (d *Dispatcher) stallSet() *stallsUntaken {
+	if d.host != nil {
+		return &d.host.stalls
+	}
+	return &d.stalls
+}
+
+// stallHeld reports whether a stalled send holds the session of key, whose
+// handle is h: by the hold on h, or by one the store has not taken yet.
+func (d *Dispatcher) stallHeld(key string, h map[string]any) bool {
+	if h[store.NudgeStalled] != nil {
+		return true
+	}
+	set := d.stallSet()
+	set.mu.Lock()
+	defer set.mu.Unlock()
+	return set.m[key] != nil && set.m[key].hold != nil
+}
+
+// stalledOnce settles the stall the session of key just had, whose hold
+// the store took unless err; hold is nil for one whose handle the caller
+// writes, and tell says it.
+func (d *Dispatcher) stalledOnce(ctx context.Context, key string, err error, hold, tell func(context.Context) error) {
+	if err != nil {
+		d.Log.Warn("hold a session whose send stalled: the session is held all the same, and the hold written again", "session", key, "err", err)
+	} else {
+		hold = nil
+	}
+	u := &stallUntaken{hold: hold, tell: tell}
+	set := d.stallSet()
+	set.mu.Lock()
+	if set.m == nil {
+		set.m = map[string]*stallUntaken{}
+	}
+	set.m[key] = u
+	set.mu.Unlock()
+	d.settleStall(ctx, key, u)
+}
+
+// retryStalls tries again what is left of each untaken stall.
+func (d *Dispatcher) retryStalls(ctx context.Context) {
+	set := d.stallSet()
+	set.mu.Lock()
+	left := maps.Clone(set.m)
+	set.mu.Unlock()
+	for key, u := range left {
+		d.settleStall(ctx, key, u)
+	}
+}
+
+// settleStall does what of u is left for key, the hold before its telling,
+// and keeps the rest for a later pass, unless a newer stall replaced u.
+func (d *Dispatcher) settleStall(ctx context.Context, key string, u *stallUntaken) {
+	next := *u
+	if next.hold != nil && next.hold(ctx) == nil {
+		next.hold = nil
+	}
+	if next.hold == nil && next.tell(ctx) == nil {
+		next.tell = nil
+	}
+	set := d.stallSet()
+	set.mu.Lock()
+	if set.m[key] == u {
+		if set.m[key] = &next; next.tell == nil {
+			delete(set.m, key)
+		}
+	}
+	set.mu.Unlock()
+	if next.tell != nil {
+		d.lookAt(d.now().Add(d.PromptWait))
+	}
 }
 
 // tellStall says once, as session_stalled on journal, that what yardr typed
 // into the pane of handle stalled. who names the session as an event's data
 // does, and what was typed is not kept.
-func (d *Dispatcher) tellStall(ctx context.Context, journal string, who, handle map[string]any, what string) {
+func (d *Dispatcher) tellStall(ctx context.Context, journal string, who, handle map[string]any, what string) error {
 	name, _ := who["session"].(string)
 	if name == "" {
 		name, _ = who["crew"].(string)
@@ -274,8 +389,13 @@ func (d *Dispatcher) tellStall(ctx context.Context, journal string, who, handle 
 		data["pane"] = pane
 	}
 	maps.Copy(data, who)
-	d.Log.Warn("what yardr typed stalled: nothing more is typed into the session until its hold is lifted", "who", who, "what", what)
-	_ = d.Store.LogDispatch(ctx, journal, "session_stalled", actor, data)
+	err := d.Store.LogDispatch(ctx, journal, "session_stalled", actor, data)
+	if err != nil {
+		d.Log.Warn("tell a stalled send: told again next pass", "who", who, "err", err)
+	} else {
+		d.Log.Warn("what yardr typed stalled: nothing more is typed into the session until its hold is lifted", "who", who, "what", what)
+	}
+	return err
 }
 
 // modelFor is the model a session of g for b starts with: the bead's

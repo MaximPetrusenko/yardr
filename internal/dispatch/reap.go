@@ -87,6 +87,9 @@ func (d *Dispatcher) reapClone(key string) *Dispatcher {
 	if line, ok := d.logins[key]; ok {
 		c.logins[key] = line
 	}
+	if d.stallHeld(key, nil) {
+		c.stalls.m = map[string]*stallUntaken{key: {hold: func(context.Context) error { return nil }}}
+	}
 	return c
 }
 
@@ -250,11 +253,14 @@ func (d *Dispatcher) reap(ctx context.Context, groups map[string]store.Group) (m
 					d.applyReapMemory(s.ID, out.mem)
 					if pass.handle != nil {
 						if err := d.Store.SetHandle(ctx, s.ID, pass.handle); err != nil {
+							if pass.stalled { // held all the same, and the hold written again
+								d.holdStalled(ctx, &s, "the first prompt")
+							}
 							unknown(s, err)
 							continue
 						}
 					}
-					d.promptEvents(ctx, r, s.Bead, map[string]any{"session": s.ID}, s.Handle, p, pass)
+					d.promptEvents(ctx, r, s.ID, s.Bead, map[string]any{"session": s.ID}, s.Handle, p, pass)
 					if pass.handle != nil {
 						s.Handle = pass.handle
 					}

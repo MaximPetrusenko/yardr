@@ -27,7 +27,7 @@ const renudgeAfter = 5 * time.Minute
 // pre_nudge_gate, or an unconfirmed reset prompt) may still hold the nudge.
 // None is due while a stalled send holds the session (store.NudgeStalled).
 func (d *Dispatcher) crewNudgeDue(s *memberSession, page *store.InboxPage) bool {
-	if s.st.Handle[store.NudgeStalled] != nil {
+	if d.stallHeld(s.key(), s.st.Handle) {
 		return false
 	}
 	if page.Last > s.st.Notified {

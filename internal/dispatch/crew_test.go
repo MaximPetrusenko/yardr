@@ -1624,7 +1624,11 @@ func TestBeadSessionPendingPromptThatShowsIsNotSentAgain(t *testing.T) {
 // nudgeSetup is a bead whose session starts with its first prompt pending,
 // its agent at a question, as a Codex at its folder-trust dialog is.
 func nudgeSetup(t *testing.T) (store.API, *nudgeRunner, *dispatch.Dispatcher, *store.Bead) {
-	s := storetest.New(t)
+	return nudgeSetupOn(t, storetest.New(t))
+}
+
+func nudgeSetupOn(t *testing.T, s store.API) (store.API, *nudgeRunner, *dispatch.Dispatcher, *store.Bead) {
+	t.Helper()
 	r := &nudgeRunner{fakeRunner: &fakeRunner{dead: map[string]bool{}}, status: "blocked"}
 	d := &dispatch.Dispatcher{Store: s, Runners: map[string]dispatch.Runner{"fake": r}, PromptSettle: -1, PromptWait: -1}
 	ctx := context.Background()
@@ -1931,7 +1935,8 @@ func TestPendingPromptTypedAndNotSubmittedIsSubmitted(t *testing.T) {
 // session's handle then goes on as any with a pending prompt.
 func TestStalledFirstPromptHoldsTheBeadSession(t *testing.T) {
 	t.Parallel()
-	s, r, d, b := nudgeSetup(t)
+	fs := &stallFailingStore{API: storetest.New(t), holds: 1, tells: 1}
+	s, r, d, b := nudgeSetupOn(t, fs)
 	ctx := context.Background()
 	r.status, r.stick, r.stall = "idle", 1, true
 	for range 4 {

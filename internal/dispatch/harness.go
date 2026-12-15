@@ -455,7 +455,7 @@ func (d *Dispatcher) harnessRetry(ctx context.Context, r Runner, s *store.Sessio
 	h := withHandle(s.Handle, harnessRetryAt, next.UTC().Format(time.RFC3339Nano))
 	stalled := false
 	if waits {
-		if s.Handle[store.NudgeStalled] != nil { // a stalled send holds the session: try again next pass
+		if d.stallHeld(s.ID, s.Handle) { // a stalled send holds the session: try again next pass
 			return true
 		}
 		var err error

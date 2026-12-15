@@ -19,8 +19,8 @@ import (
 // the pin needs this launch's first prompt. The reading follows the
 // pinned transcript through model changes and compactions, and a handoff
 // is asked at the threshold once idle.
-// Its empty input draws a placeholder, which the default input check reads as
-// text: the dispatcher runs with pre_nudge_gate off.
+// Its empty input draws a placeholder, and with pre_nudge_gate unset nothing
+// reads the input before a send, so the placeholder holds no nudge back.
 func TestCrewAgyPinsItsOwnConversation(t *testing.T) {
 	ctx := context.Background()
 	t.Setenv("HOME", t.TempDir())

@@ -71,7 +71,7 @@ func (d *Dispatcher) crewGatedNudge(ctx context.Context, runner Runner, s *membe
 	if !ok {
 		return true, false, nil
 	}
-	if s.st.Handle[store.NudgeStalled] != nil {
+	if d.stallHeld(s.key(), s.st.Handle) {
 		return false, true, nil
 	}
 	if held, err := d.crewNudgeInput(ctx, runner, s); held || err != nil {

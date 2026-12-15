@@ -3,20 +3,29 @@ package dispatch_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/storetest"
 )
 
 // stalledSetup is a running yardmaster with one mail unread, and a clock the
 // test moves.
 func stalledSetup(t *testing.T) (s store.API, f *crewRunner, d *dispatch.Dispatcher, r *store.CrewMember, later func(time.Duration)) {
 	t.Helper()
-	s, f, d = crewSetup(t, store.CrewMember{})
+	return stalledSetupOn(t, storetest.New(t))
+}
+
+// stalledSetupOn is stalledSetup on the store s.
+func stalledSetupOn(t *testing.T, s store.API) (_ store.API, f *crewRunner, d *dispatch.Dispatcher, r *store.CrewMember, later func(time.Duration)) {
+	t.Helper()
+	s, f, d = crewSetupOn(t, s, store.CrewMember{})
 	ctx := context.Background()
 	now := time.Now()
 	dispatch.SetClock(d, func() time.Time { return now })
@@ -95,6 +104,88 @@ func TestStalledNudgeAnsweredByADialogIsToldWithTheDialog(t *testing.T) {
 	}
 }
 
+// stallFailingStore refuses the first holds writes of a stalled send's hold
+// and the first tells session_stalled events, as a store briefly down does.
+type stallFailingStore struct {
+	store.API
+	mu           sync.Mutex
+	holds, tells int
+}
+
+func (s *stallFailingStore) SetCrewHandleFor(ctx context.Context, name, user string, h map[string]any) error {
+	s.mu.Lock()
+	refuse := h[store.NudgeStalled] != nil && s.holds > 0
+	if refuse {
+		s.holds--
+	}
+	s.mu.Unlock()
+	if refuse {
+		return errors.New("store unavailable")
+	}
+	return s.API.SetCrewHandleFor(ctx, name, user, h)
+}
+
+func (s *stallFailingStore) SetHandle(ctx context.Context, id string, h map[string]any) error {
+	s.mu.Lock()
+	refuse := h[store.NudgeStalled] != nil && s.holds > 0
+	if refuse {
+		s.holds--
+	}
+	s.mu.Unlock()
+	if refuse {
+		return errors.New("store unavailable")
+	}
+	return s.API.SetHandle(ctx, id, h)
+}
+
+func (s *stallFailingStore) LogDispatch(ctx context.Context, bead, kind, by string, data map[string]any) error {
+	s.mu.Lock()
+	refuse := kind == "session_stalled" && s.tells > 0
+	if refuse {
+		s.tells--
+	}
+	s.mu.Unlock()
+	if refuse {
+		return errors.New("store unavailable")
+	}
+	return s.API.LogDispatch(ctx, bead, kind, by, data)
+}
+
+// A stall whose hold or whose session_stalled the store refused is held all
+// the same: nothing more is typed and the mail stays unnotified, while each
+// pass writes what the store has not taken until it has the hold and the
+// event, told once.
+func TestStalledNudgeTheStoreRefusedIsHeldAndToldLater(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name         string
+		holds, tells int
+	}{{"hold refused", 3, 0}, {"event refused", 0, 3}, {"both refused", 3, 3}} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			fs := &stallFailingStore{API: storetest.New(t), holds: c.holds, tells: c.tells}
+			s, f, _, r, later := stalledSetupOn(t, fs)
+			ctx := context.Background()
+			before, _ := s.GetCrew(ctx, "yardmaster")
+			f.stalls = true
+			later(0)
+			f.mu.Lock()
+			f.stalls, f.typed = false, true
+			f.mu.Unlock()
+			for range 8 {
+				later(time.Minute)
+			}
+			got, _ := s.GetCrew(ctx, "yardmaster")
+			n, _ := kindCount(t, s, r.Journal, "session_stalled")
+			if len(f.nudges) != 1 || f.submits != 0 || got.Notified != before.Notified || got.Handle[store.NudgeStalled] == nil || n != 1 {
+				t.Fatalf("nudges %q, Enter %d times, notified %d (was %d), handle %v, session_stalled %d times; "+
+					"want the one nudge, no Enter, the mail unnotified, the hold stored and told once",
+					f.nudges, f.submits, got.Notified, before.Notified, got.Handle, n)
+			}
+		})
+	}
+}
+
 // The hold is in the store, not in the daemon's memory: a daemon that
 // restarts, a fresh dispatcher on the same store that remembers nothing, types
 // nothing and presses nothing either, and leaves the mail unnotified.
@@ -162,7 +253,8 @@ func TestClearingTheHoldTellsWhatIsDue(t *testing.T) {
 // unseen or dropped it) holds nothing: the pane tells whether it arrived, and
 // it is sent again if it did not. One that stalls and sits in the input stays
 // pending and holds the session: no Enter, nothing more typed, and one
-// session_stalled that says so, until the hold is lifted.
+// session_stalled that says so, until the hold is lifted. One that appears in
+// the input later is held before the dispatcher presses Enter.
 func TestStalledDeliveryOfAPendingPromptHoldsTheSession(t *testing.T) {
 	t.Parallel()
 	s, f, d := crewSetup(t, store.CrewMember{})
@@ -218,6 +310,38 @@ func TestStalledDeliveryOfAPendingPromptHoldsTheSession(t *testing.T) {
 	r2, _ = s.GetCrew(ctx, "yardmaster")
 	if len(f.nudges) != 2 || f.submits != 1 || prompted != 1 || r2.Handle[store.PendingPrompt] != nil || r2.Handle[store.NudgeStalled] != nil {
 		t.Fatalf("after the hold was lifted: nudges %q, Enter %d times, session_prompted %d times, handle %v", f.nudges, f.submits, prompted, r2.Handle)
+	}
+
+	s2, f2, d2 := crewSetup(t, store.CrewMember{})
+	f2.blocked = true
+	must(t, d2.Reconcile(ctx))
+	agent = agentOf(t, s2)
+	f2.set(agent, "idle")
+	f2.stalls, f2.took = true, true
+	must(t, d2.Reconcile(ctx))
+	crew, _ := s2.GetCrew(ctx, "yardmaster")
+	if len(f2.nudges) != 1 || crew.Handle[store.NudgeStalled] != nil {
+		t.Fatalf("a stall with nothing in the input: nudges %q, handle %v; want one nudge and no hold", f2.nudges, crew.Handle)
+	}
+	f2.mu.Lock()
+	f2.stalls, f2.typed = false, true
+	f2.mu.Unlock()
+	for range 3 {
+		must(t, d2.Reconcile(ctx))
+	}
+	stalled, ev = kindCount(t, s2, crew.Journal, "session_stalled")
+	crew, _ = s2.GetCrew(ctx, "yardmaster")
+	if len(f2.nudges) != 1 || f2.submits != 0 || stalled != 1 || ev.Data["what"] != "the first prompt" || crew.Handle[store.NudgeStalled] == nil {
+		t.Fatalf("typed on a later pass: nudges %q, Enter %d times, session_stalled %d times (%+v), handle %v; want one nudge, no Enter and the hold told once",
+			f2.nudges, f2.submits, stalled, ev.Data, crew.Handle)
+	}
+	if lifted, err := s2.ClearNudgeHold(ctx, "yardmaster"); err != nil || !lifted {
+		t.Fatalf("ClearNudgeHold = %v, %v; want the hold lifted", lifted, err)
+	}
+	must(t, d2.Reconcile(ctx))
+	must(t, d2.Reconcile(ctx))
+	if prompted, _ := kindCount(t, s2, crew.Journal, "session_prompted"); len(f2.nudges) != 1 || f2.submits != 1 || prompted != 1 {
+		t.Fatalf("after the hold was lifted: nudges %q, Enter %d times, session_prompted %d times; want it submitted once", f2.nudges, f2.submits, prompted)
 	}
 }
 

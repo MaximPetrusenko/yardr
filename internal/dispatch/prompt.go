@@ -24,6 +24,8 @@ const (
 
 	promptSubmits  = "prompt_submits"   // how often the dispatcher submitted it (see PromptSubmitter)
 	promptSubmitAt = "prompt_submit_at" // when it last did (RFC 3339)
+
+	promptStalled = "prompt_stalled" // true while its last delivery stalled and was not in the input (see pendingPrompt)
 )
 
 // PromptTries is how often the dispatcher delivers a pending prompt that
@@ -421,7 +423,7 @@ type promptPass struct {
 // has no status history in the store to rest the answer on.
 func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, handle map[string]any, p, status string, cfg map[string]any, trustAllowed, trustBypass, ends bool) promptPass {
 	pass := promptPass{sends: handleInt(handle[promptSends]), submits: handleInt(handle[promptSubmits])}
-	if handle[store.NudgeStalled] != nil {
+	if d.stallHeld(key, handle) {
 		return pass // a stalled send holds the session: nothing is typed or pressed
 	}
 	// Login can look idle, blocked, or like a harness still starting. Read
@@ -555,6 +557,14 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 			return pass
 		}
 	}
+	if typed && handle[promptStalled] == true {
+		// The delivery that stalled out of sight is in the input after all:
+		// held as one seen there when it stalled, before any Enter.
+		pass.stalled = true
+		pass.handle = withHandle(handle, store.NudgeStalled, now.UTC().Format(time.RFC3339))
+		delete(pass.handle, promptStalled)
+		return pass
+	}
 	if typed {
 		if pass.submits > 0 {
 			at, _ := time.Parse(time.RFC3339Nano, fmt.Sprint(handle[promptSubmitAt]))
@@ -645,6 +655,7 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 		return pass
 	}
 	pass.handle = withHandle(withHandle(handle, promptSends, pass.sends), promptSentAt, now.UTC().Format(time.RFC3339Nano))
+	delete(pass.handle, promptStalled)
 	d.lookAt(now.Add(d.PromptWait))
 	if !stalled {
 		// Seen to start on something, working or at a dialog: only work is
@@ -669,11 +680,13 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 	// pressed no Enter and the session is held (store.NudgeStalled), as it is
 	// for a nudge. A prompt that is not there was taken or dropped, which the
 	// pane tells on a later pass, as for any delivery, and a hold would only
-	// keep a dropped one from being sent again.
+	// keep a dropped one from being sent again; it is marked, so a later pass
+	// that finds it typed holds the session then instead of pressing Enter.
 	done := askTimer(ctx, askPane)
 	typedNow, err := sub.PromptTyped(ctx, handle, p)
 	done()
 	if err == nil && !typedNow {
+		pass.handle[promptStalled] = true
 		return pass
 	}
 	pass.stalled = true
@@ -698,11 +711,12 @@ func (d *Dispatcher) settled(key string, now time.Time) bool {
 }
 
 // promptEvents logs what pass found out about the first prompt p of who (a
-// bead's session or a crew member, as the event's data names it) on bead, so
+// bead's session or a crew member, as the event's data names it, key in the
+// daemon's maps) on bead, so
 // `yardr events` tells a prompt that arrived from one that was sent and
 // lost, and from one that was typed in the agent's input and had to be
 // submitted. session_prompted is the arrival, not the sending.
-func (d *Dispatcher) promptEvents(ctx context.Context, r Runner, bead string, who, handle map[string]any, p string, pass promptPass) {
+func (d *Dispatcher) promptEvents(ctx context.Context, r Runner, key, bead string, who, handle map[string]any, p string, pass promptPass) {
 	data := func(more map[string]any) map[string]any {
 		for k, v := range who {
 			more[k] = v
@@ -735,7 +749,7 @@ func (d *Dispatcher) promptEvents(ctx context.Context, r Runner, bead string, wh
 		d.nudgeHeld(ctx, bead, who, handle, "the first prompt", pass.held)
 	}
 	if pass.stalled {
-		d.tellStall(ctx, bead, who, handle, "the first prompt")
+		d.stalledOnce(ctx, key, nil, nil, func(ctx context.Context) error { return d.tellStall(ctx, bead, who, handle, "the first prompt") })
 	}
 	if pass.typed > 0 {
 		d.Log.Warn("first prompt was typed and not submitted", "bead", bead, "who", who, "submit", pass.typed, "of", PromptTries)
@@ -815,7 +829,7 @@ func withoutPending(h map[string]any) map[string]any {
 	out := make(map[string]any, len(h))
 	for k, v := range h {
 		switch k {
-		case store.PendingPrompt, PromptUnconfirmed, PromptStarted, promptSends, promptSentAt, promptLost, promptNoScreen, promptSubmits, promptSubmitAt, HarnessLoginKey:
+		case store.PendingPrompt, PromptUnconfirmed, PromptStarted, promptSends, promptSentAt, promptLost, promptNoScreen, promptSubmits, promptSubmitAt, promptStalled, HarnessLoginKey:
 		default:
 			out[k] = v
 		}

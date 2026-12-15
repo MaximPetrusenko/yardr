@@ -137,7 +137,7 @@ func (d *Dispatcher) nudgeSession(ctx context.Context, r Runner, s *store.Sessio
 	if !ok {
 		return true, "", nil
 	}
-	if s.Handle[store.NudgeStalled] != nil {
+	if d.stallHeld(s.ID, s.Handle) {
 		return false, "", nil // a stalled send holds the session: told once a person lifts the hold
 	}
 	key := s.ID

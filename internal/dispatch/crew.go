@@ -702,13 +702,16 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 		pass := d.pendingPrompt(ctx, runner, key, s.st.Handle, p, status, def.Config, trustAllowed, trustBypass, false)
 		if pass.handle != nil {
 			if err := d.Store.SetCrewHandleFor(ctx, def.Name, s.user, pass.handle); err != nil {
+				if pass.stalled { // held all the same, and the hold written again
+					d.holdCrewStalled(ctx, s, "the first prompt")
+				}
 				return err
 			}
 			// Kept as the session's, as a bead's is: what is marked below
 			// builds on it.
 			s.st.Handle = pass.handle
 		}
-		d.promptEvents(ctx, runner, def.Journal, s.who(map[string]any{}), s.st.Handle, p, pass)
+		d.promptEvents(ctx, runner, key, def.Journal, s.who(map[string]any{}), s.st.Handle, p, pass)
 		if pass.arrived {
 			if !idle {
 				// Arrival can end the first-prompt branch before the usual
