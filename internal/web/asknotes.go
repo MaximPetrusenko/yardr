@@ -49,7 +49,7 @@ func readAsks(asks []store.ResolvedAsk, marks map[string]string, operator bool) 
 		// Letters only, as every note's words are drawn: the asker's words
 		// carry no mark of direction or control character to the page.
 		out.words[r.Note.Seq] = store.NoteLetters(strings.Join(r.LinesMarked(agents.Catalogue(), marks), "\n"))
-		for _, a := range r.Answers {
+		for _, a := range slices.Concat(r.Answers, r.Uses) {
 			out.asks[a.Note.Seq] = r.Note.Seq
 		}
 	}
@@ -147,7 +147,7 @@ func memberNotes(notes []store.Note, asks []store.ResolvedAsk) {
 		if data, err := json.Marshal(cut.Ask); err == nil {
 			bySeq[cut.Note.Seq] = store.NoteLetters(string(data))
 		}
-		for _, ans := range cut.Answers {
+		for _, ans := range slices.Concat(cut.Answers, cut.Uses) {
 			if data, err := json.Marshal(ans.Answer); err == nil {
 				bySeq[ans.Note.Seq] = store.NoteLetters(string(data))
 			}

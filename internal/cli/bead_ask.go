@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
 
 	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/notify"
@@ -27,9 +26,9 @@ func (a *app) newBeadAskCmd() *cobra.Command {
 	var askRunSays, askRunMakes, askRunWords, askRunFlowLines []string
 	var askDepotPush, askDepotPushOff string
 	var askEnv []string
-	var askTakeBack bool
+	var askTakeBack, askUse bool
 	ask := &cobra.Command{
-		Use:   "ask <id> <question|-> | ask --new <question|-> | ask --take-back <id> <ask> <reason|->",
+		Use:   "ask <id> <question|-> | ask --new <question|-> | ask --take-back <id> <ask> <reason|-> | ask --use <id> <ask> <what|->",
 		Short: "Ask someone a question as data: options to pick, answered, put aside or declined, or taken back",
 		Long: `Asks a person a question as data, on any bead in any stage: the question in
 one line, who must answer, two to five lines of context, the options each
@@ -148,6 +147,13 @@ ahead), or both, each once for an option, beside - with the labeled lines. The
 yard writes the limit into the consequence, as "(good once)", and refuses a
 pick of an option whose time has passed. Both are refused with --several or
 --move, and --default may not name a limited option.
+
+--use records one use of a limited pick before you act on it: yardr bead ask
+--use <id> <ask> <what it is for|->. It fails, writing nothing, when the
+standing answer is no pick of a limited option, its time has passed or its
+count is used up, so a script can hold itself to it. Only uses since the person
+last changed their pick count; for a new yes, ask again. It is the asker's to
+do, and the operator's.
 
 --move <name>, one for each --option in the order written or none, is for a
 question that goes to decide with its bead (yardr bead done <id> --outcome
@@ -478,6 +484,9 @@ what the person asked does, and this is the asker's own.`,
   O: This build: it goes to the testers
   O: Any build today: each build landed today goes to the testers
   ASK
+  yardr bead ask --use yardr-n8ta 2913 - <<'USE'
+  upload of build 131
+  USE
   yardr bead ask yardr-n8ta - --option-file 1=dark.png --option-file 2=light.png --file before.png <<'ASK'
   Q: Which of the two looks right?
   C: The shot before the change is attached to the question.
@@ -544,21 +553,12 @@ what the person asked does, and this is the asker's own.`,
   the design went back to draft; a new question follows
   REASON`,
 		Args: func(c *cobra.Command, args []string) error {
+			// Neither asks anything.
 			if askTakeBack {
-				// It asks nothing: no flag of a question goes with it.
-				var other []string
-				c.Flags().Visit(func(f *pflag.Flag) {
-					if f.Name != "take-back" {
-						other = append(other, "--"+f.Name)
-					}
-				})
-				if len(other) > 0 {
-					return fmt.Errorf("--take-back takes the bead, the ask and why, and nothing of a question: not %s", strings.Join(other, ", "))
-				}
-				if len(args) != 3 {
-					return fmt.Errorf("--take-back takes the bead, the ask and why: %s --take-back <id> <ask> - with the reason on stdin (got %d arguments)", c.CommandPath(), len(args))
-				}
-				return nil
+				return ownAskFlags(c, args, "take-back", "why", "the reason")
+			}
+			if askUse {
+				return ownAskFlags(c, args, "use", "what it is for", "that")
 			}
 			if askNew {
 				if len(args) != 1 {
@@ -678,6 +678,9 @@ what the person asked does, and this is the asker's own.`,
 			}
 			if askTakeBack {
 				return a.takeBackAsk(c, st, args)
+			}
+			if askUse {
+				return a.useAsk(c, st, args)
 			}
 			question := args[len(args)-1]
 			var b *store.Bead
@@ -952,6 +955,7 @@ what the person asked does, and this is the asker's own.`,
 	ask.Flags().StringVar(&askDepotPushOff, "depot-push-off", "", "turn this depot's push off as one decision for the operator to approve: the exact reverse of --depot-push for the depot")
 	ask.Flags().StringSliceVar(&askEnv, "env", nil, "with --secret: only these variables of the source's credential (default the mint's inputs where the declaration names a mint, else every one it names)")
 	ask.Flags().BoolVar(&askTakeBack, "take-back", false, "take an open ask back instead of asking: <id> <ask> <reason|-> (the asker's, the operator's, or a crew member passing a stage ask up)")
+	ask.Flags().BoolVar(&askUse, "use", false, "record a use of a limited pick instead of asking: <id> <ask> <what|-> (the asker's or the operator's)")
 	ask.Flags().BoolVar(&askNew, "new", false, "the question is about no bead: make one titled with it, and the ask on it, in one write")
 	// The bead of --new, by bead create's flags and defaults.
 	ask.Flags().StringVarP(&askBead.Body, "body", "b", "", "with --new: the bead's description (- reads stdin)")

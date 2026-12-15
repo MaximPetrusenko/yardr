@@ -1061,7 +1061,21 @@ time has passed is refused, saying why. The ask is refused, and nothing is store
 1, a time that has passed or is more than 30 days ahead, an option the ask has not, either flag with
 `--several` or `--move`, and a `--default` naming a limited option, since the yard never gives a
 limited yes by itself. A stage's card of moves leaves an ask with a limit standing, as it does one
-with files. The yard records no use against a count: the asker holds itself to it.
+with files.
+
+The asker records each act before doing it: `yardr bead ask --use <bead> <ask> <what it is for, or -
+for stdin>`, the asker's or the operator's alone, by the rule `--take-back` has. It writes nothing
+and exits non-zero when the standing answer is no pick of a limited option (the ask is open, put
+aside, declined or taken back, or the pick is one with no limit), when the option's time has passed
+and when every use of its count is recorded, so a script can hold itself to it: `yardr bead ask
+--use <bead> <ask> - && ./upload.sh`, with what it is for on stdin. Only the uses since the person
+last changed their pick count, so a tap sent twice does not renew a spent yes; a new yes is a new
+ask, and picking an option with no limit takes a yes back. An act that fails is tried again under
+the use already recorded. `yardr bead show` and the bead's page then say what is left on the pick,
+`1 use left`, `good once · used up`, `until Sat 12 Dec 23:59` or `ended`, with a line for each use.
+A use changes nothing else: the ask stays answered with the same pick, nothing reaches the person's
+queue or phone, and no question put aside comes back. The yard refuses only the record, never the
+act itself.
 
 An ask may name what the yard takes if nobody answers it: `yardr bead ask --default <n> --by <time>`,
 both or neither, and a list, `--default 1,3`, on an ask that takes several. At that time the yard

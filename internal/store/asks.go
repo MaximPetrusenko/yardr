@@ -162,7 +162,7 @@ type Ask struct {
 
 // Answer is the JSON of a note of kind answer: what one person did with one
 // ask. Exactly one of a pick (Option), words alone (Words with none of the
-// rest), Later, Decline, Given, Ran and TakeBack is set.
+// rest), Later, Decline, Given, Ran, TakeBack and Used is set.
 type Answer struct {
 	// Ask is the ask note's seq.
 	Ask uint64 `json:"ask"`
@@ -183,6 +183,8 @@ type Answer struct {
 	// TakeBack ends the ask as asked no more: the note's author is the asker
 	// or the operator, never the person asked. Only TakeBackAsk writes it.
 	TakeBack bool `json:"take_back,omitempty"`
+	// Used is what the asker was about to do on a limited pick. Only UseAsk writes it.
+	Used string `json:"used,omitempty"`
 	// Delivered are the hook events a mapping pick released, which the yard writes.
 	Delivered []uint64 `json:"delivered,omitempty"`
 	Default   bool     `json:"default,omitempty"` // the yard took the ask's default (askdefault.go)
@@ -846,7 +848,7 @@ func (s *Store) recordAnswer(ctx context.Context, id string, ans Answer, actor s
 // yard alone records is refused from a caller, as it would say what did not
 // happen: Given is GiveSecret's ("gave" of a value no file holds), Ran
 // ApproveAsk's, Delivered a mapping pick's, Default the yard's pass's (FireTimers),
-// and TakeBack TakeBackAsk's, which asks who takes it back.
+// and TakeBack TakeBackAsk's, which asks who takes it back, as Used is UseAsk's.
 func answerShape(id string, ans *Answer) error {
 	ans.Words = strings.TrimSpace(ans.Words)
 	if ans.TakeBack {
@@ -860,6 +862,9 @@ func answerShape(id string, ans *Answer) error {
 	}
 	if len(ans.Delivered) > 0 {
 		return fmt.Errorf("answer %d: released deliveries are recorded by the yard alone", ans.Ask)
+	}
+	if ans.Used != "" {
+		return fmt.Errorf("answer %d: a use is recorded by whoever asked the ask, with yardr bead ask --use %s %d - with what it is for on stdin", ans.Ask, id, ans.Ask)
 	}
 	if ans.Ask == 0 {
 		return fmt.Errorf("an answer needs the ask: yardr bead answer %s <ask> <n> [words]", id)
@@ -986,23 +991,6 @@ func boolCount(b bool) int {
 	return 0
 }
 
-// declinedLine is a declined ask's end as every view shows it. Only a
-// secret ask is declined without words. Who and why are one line, as
-// letters only, so neither starts a line of its own where it is shown.
-func declinedLine(a ResolvedAnswer) string {
-	if a.Answer.Words == "" {
-		return fmt.Sprintf("%s declined to give it", OneLine(a.Note.Author))
-	}
-	return fmt.Sprintf("%s declined to decide this: %s", OneLine(a.Note.Author), OneLine(a.Answer.Words))
-}
-
-// takenBackLine is a taken-back ask's end as every view shows it: who took
-// it back and why, never as an answer of the person asked. One line, as
-// letters only, so neither starts a line of its own where it is shown.
-func takenBackLine(a ResolvedAnswer) string {
-	return fmt.Sprintf("taken back by %s: %s", OneLine(a.Note.Author), OneLine(a.Answer.Words))
-}
-
 // AskState is what an ask waits for: nothing yet, a pick that stands, a
 // return from being put aside, or nobody, declined or taken back.
 type AskState int
@@ -1051,6 +1039,7 @@ type ResolvedAsk struct {
 	// never the raw text.
 	AskErr  error
 	Answers []ResolvedAnswer
+	Uses    []ResolvedAnswer // of a pick (UseAsk): no answer, so no state and no turn
 	State   AskState
 	// Current is the answer the state comes from, nil when open.
 	Current *ResolvedAnswer
@@ -1084,6 +1073,10 @@ func ResolveAsks(notes []Note, now time.Time) []ResolvedAsk {
 				if err != nil || a.Ask != n.Seq {
 					continue
 				}
+				if a.Used != "" {
+					r.Uses = append(r.Uses, ResolvedAnswer{Note: m, Answer: a})
+					continue
+				}
 				r.Answers = append(r.Answers, ResolvedAnswer{Note: m, Answer: a})
 				switch {
 				case a.TakeBack:
@@ -1110,13 +1103,13 @@ func ResolveAsks(notes []Note, now time.Time) []ResolvedAsk {
 }
 
 // laterBack reports whether a put-aside ask has come back: its 24 hours
-// are over, or the asker wrote on the bead after it was put aside.
+// are over, or the asker wrote on the bead after it was put aside, a use aside.
 func laterBack(asker string, notes []Note, later Note, now time.Time) bool {
 	if !now.Before(later.At.Add(LaterFor)) {
 		return true
 	}
 	return slices.ContainsFunc(notes, func(n Note) bool {
-		return n.Author == asker && n.Seq > later.Seq
+		return n.Author == asker && n.Seq > later.Seq && !isUse(n)
 	})
 }
 
@@ -1328,6 +1321,9 @@ func (r ResolvedAsk) lines(cat Catalogue, mark func(string) string) []string {
 		c.Note.Author = ViaMark(who(c.Note.Author), c.Note.Via)
 		out = append(out, "  "+takenBackLine(c))
 	}
+	for _, u := range r.Uses {
+		out = append(out, fmt.Sprintf("  used %s by %s: %s", u.Note.At.Local().Format(useLayout), OneLine(ViaMark(who(u.Note.Author), u.Note.Via)), strings.ReplaceAll(NoteLetters(u.Answer.Used), "\n", "\n        ")))
+	}
 	switch {
 	case r.State == AskDeclined, r.State == AskTakenBack, r.movedBead():
 	case r.State == AskAnswered && len(r.Ask.Options) == 0:
@@ -1375,7 +1371,7 @@ func blocks(cat Catalogue, notes []Note, now time.Time, home string, mark func(s
 	claimed := map[uint64]bool{}
 	for _, r := range resolved {
 		byAsk[r.Note.Seq] = r
-		for _, a := range r.Answers {
+		for _, a := range slices.Concat(r.Answers, r.Uses) {
 			claimed[a.Note.Seq] = true
 		}
 	}

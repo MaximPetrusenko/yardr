@@ -1580,6 +1580,14 @@ func TestAskPage(t *testing.T) {
 	if body := acting.get(fmt.Sprintf("/beads/%s/asks/%d", limited.ID, onceSeq)).body; !strings.Contains(body, want) {
 		t.Errorf("the card of a limited ask lacks %q:\n%s", want, body)
 	}
+	// Picked and used, its bead's page says what is left with a line a use, and
+	// draws no use as a note of its own.
+	must(t, f.st.AnswerAsk(ctx, limited.ID, onceSeq, 1, "", "mckean", false, nil, 0))
+	must(t, f.st.UseAsk(ctx, limited.ID, onceSeq, "move the first half", "yardmaster"))
+	if body := acting.get("/beads/" + limited.ID).body; !strings.Contains(body, "good once · used up") ||
+		!strings.Contains(body, "by yardmaster: move the first half") || strings.Count(body, "move the first half") != 1 {
+		t.Errorf("the page of a bead with a used pick:\n%s", body)
+	}
 
 	// The card's form, as its page draws it, answers the ask.
 	form := url.Values{"rev": {revOf(t, acting, b.ID)}, "ask": {strconv.FormatUint(seq, 10)}, "option": {"1"}}

@@ -1077,8 +1077,10 @@ func TestBeadAskTakeBack(t *testing.T) {
 	if _, err := run(t, asker.beadCmd(), "ask", id, "And the docs?", "--context", "the docs."); err != nil {
 		t.Fatal(err)
 	}
-	j := &app{st: st, actor: "mckean", json: true}
-	out, err = run(t, j.beadCmd(), "ask", "--take-back", id, "3", "answered in the design")
+	j := &app{st: st, actor: "mckean"}
+	jc := j.beadCmd()
+	jc.PersistentFlags().BoolVar(&j.json, "json", false, "print JSON") // as the root command gives it
+	out, err = run(t, jc, "ask", "--take-back", id, "3", "answered in the design", "--json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1119,5 +1121,78 @@ func TestBeadAskTakeBack(t *testing.T) {
 		if !strings.Contains(help, want) {
 			t.Errorf("bead ask --help says no %q", want)
 		}
+	}
+}
+
+// bead ask --use records a use of a limited pick and prints the ask with what
+// is left on it. A spent pick fails the command, so a script can hold itself to
+// it, and the flags every command has go with it.
+func TestBeadAskUse(t *testing.T) {
+	t.Parallel()
+	st, ctx, id := askYard(t)
+	asker := &app{st: st, actor: "yardmaster"}
+	if _, err := run(t, asker.beadCmd(), append(askArgs(id), "--uses", "1=3")...); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AnswerAsk(ctx, id, 1, 1, "", "mckean", false, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	out, err := run(t, asker.beadCmd(), "ask", "--use", id, "1", "upload of build 131")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"mckean picked 1 (Move them now) · 2 uses left\n", "  used ", " by yardmaster: upload of build 131\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("--use printed no %q:\n%s", want, out)
+		}
+	}
+	// A what of - is read from stdin, as typed.
+	c := asker.beadCmd()
+	c.SetIn(strings.NewReader("upload of `build 132`, $(not run)\n"))
+	out, err = run(t, c, "ask", "--use", id, "1", "-")
+	if err != nil || !strings.Contains(out, " by yardmaster: upload of `build 132`, $(not run)\n") || !strings.Contains(out, " · 1 use left\n") {
+		t.Fatalf("--use - = %v:\n%s", err, out)
+	}
+	// What the root command gives every command is no flag of a question.
+	scripted := &app{st: st, actor: "yardmaster"}
+	c = scripted.beadCmd()
+	c.PersistentFlags().BoolVar(&scripted.json, "json", false, "print JSON")
+	out, err = run(t, c, "ask", "--use", id, "1", "upload of build 133", "--json")
+	var got struct{ Bead, State string }
+	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Bead != id || got.State != "answered" {
+		t.Fatalf("--use --json = %v:\n%s", err, out)
+	}
+
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"ask", "--use", id, "1", "upload of build 134"}, "ask 1 was good for 3 uses and is used up (yardmaster, "},
+		{[]string{"ask", "--use", id, "1"}, "--use takes the bead, the ask and what it is for: "},
+		{[]string{"ask", "--use", id, "1", "x", "--to", "ada"}, "nothing of a question: not --to"},
+		{[]string{"ask", "--use", "--take-back", id, "1", "x"}, "nothing of a question: not --use"},
+		{[]string{"ask", "--use", id, "one", "x"}, "want the ask's seq"},
+	} {
+		if _, err := run(t, asker.beadCmd(), c.args...); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%q = %v, want %q", c.args, err, c.want)
+		}
+	}
+	c = asker.beadCmd()
+	c.SetIn(strings.NewReader(" \n"))
+	if _, err := run(t, c, "ask", "--use", id, "1", "-"); err == nil ||
+		!strings.Contains(err.Error(), "nothing to write: stdin gave no words, so no use of ask 1 on "+id+" is recorded") {
+		t.Errorf("--use - with no words = %v", err)
+	}
+
+	// bead show files each use under its ask, and draws none as a note.
+	shown, err := run(t, asker.beadCmd(), "show", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(shown, " · good for 3 uses · used up\n") || strings.Count(shown, "upload of ") != 3 || strings.Contains(shown, `"used"`) {
+		t.Errorf("bead show after three uses:\n%s", shown)
+	}
+	if help, err := run(t, asker.beadCmd(), "ask", "--help"); err != nil || !strings.Contains(help, "--use records one use of a limited pick") {
+		t.Errorf("bead ask --help says no --use: %v", err)
 	}
 }

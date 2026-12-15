@@ -295,6 +295,9 @@ func (c *Client) DeclineAskExpected(ctx context.Context, id string, ask uint64, 
 func (c *Client) TakeBackAsk(ctx context.Context, id string, ask uint64, reason, actor string) error {
 	return c.call(ctx, "TakeBackAsk", nil, id, ask, reason, actor)
 }
+func (c *Client) UseAsk(ctx context.Context, id string, ask uint64, what, actor string) error {
+	return c.call(ctx, "UseAsk", nil, id, ask, what, actor)
+}
 
 func (c *Client) FallThroughStageAsk(ctx context.Context, id string, at time.Time) (bool, error) {
 	return callV[bool](c, ctx, "FallThroughStageAsk", id, at)

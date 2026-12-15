@@ -133,6 +133,7 @@ type API interface {
 	DeferAskExpected(ctx context.Context, id string, ask uint64, turn int, actor string) error
 	DeclineAskExpected(ctx context.Context, id string, ask uint64, turn int, words, actor string, held int) error
 	TakeBackAsk(ctx context.Context, id string, ask uint64, reason, actor string) error
+	UseAsk(ctx context.Context, id string, ask uint64, what, actor string) error
 	// FallThroughStageAsk asks a crew-first stage's people where its
 	// crew member passed the ask up or stayed silent past the group's
 	// wait (stageaskscrew.go), at the caller's clock. The daemon calls
