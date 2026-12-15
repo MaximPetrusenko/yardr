@@ -1024,6 +1024,16 @@ func TestYardTestHoldsABranchToItsBasesCeilings(t *testing.T) {
 	withoutFinalNewline["internal/store/p.go"] = "package p"
 	newline := fixture(withoutFinalNewline, map[string]string{"internal/store/p.go": "package p\n"})
 	raised := fixture(files, map[string]string{raisePath: raiseNine})
+	generatedFile := generatedMarker + "\npackage p\n"
+	handwrittenFile := "package p\n// hand-written\n"
+	generatedAtPoint := maps.Clone(files)
+	generatedAtPoint["internal/store/generated.go"] = generatedFile
+	generatedToHandwritten := fixture(generatedAtPoint, map[string]string{"internal/store/generated.go": handwrittenFile})
+	handwrittenAtPoint := maps.Clone(files)
+	handwrittenAtPoint["internal/store/generated.go"] = handwrittenFile
+	handwrittenToGenerated := fixture(handwrittenAtPoint, map[string]string{"internal/store/generated.go": generatedFile})
+	handwrittenRemoved := fixture(handwrittenAtPoint, nil, "internal/store/generated.go")
+	generatedRemoved := fixture(generatedAtPoint, nil, "internal/store/generated.go")
 	removed := fixture(files, nil, pagePath)
 	// The same repository with a page of its own that a package of the tree is
 	// over, as a branch that added lines to it would have, and a base that moved
@@ -1082,6 +1092,18 @@ esac
 		{name: "a plain run whose base added lines to a core package",
 			repo: grown, calls: plainHeld,
 			given: map[string]string{"base/core.md": pageThen, "base/raises/yardr-9.md": raiseNine, "point/core.md": pageThen, "added": "internal/store 2\n"}},
+		{name: "a plain run whose base turns generated lines into handwritten lines",
+			repo: generatedToHandwritten, calls: plainHeld,
+			given: map[string]string{"base/core.md": pageThen, "point/core.md": pageThen, "added": "internal/store 2\n"}},
+		{name: "a plain run whose base turns handwritten lines into generated output",
+			repo: handwrittenToGenerated, calls: plainHeld,
+			given: map[string]string{"base/core.md": pageThen, "point/core.md": pageThen, "added": "internal/store -2\n"}},
+		{name: "a plain run whose base deletes handwritten lines",
+			repo: handwrittenRemoved, calls: plainHeld,
+			given: map[string]string{"base/core.md": pageThen, "point/core.md": pageThen, "added": "internal/store -2\n"}},
+		{name: "a plain run whose base deletes generated output",
+			repo: generatedRemoved, calls: plainHeld,
+			given: map[string]string{"base/core.md": pageThen, "point/core.md": pageThen, "added": "internal/store 0\n"}},
 		{name: "a plain run whose base adds a counted line with a final newline",
 			repo: newline, calls: plainHeld,
 			given: map[string]string{"base/core.md": pageThen, "point/core.md": pageThen, "added": "internal/store 1\n"}},
@@ -8984,10 +9006,11 @@ loadedmachine() {
 // report leaves out are in it too (one at 950 lines, a test file, one under
 // .git). Without a path the report ends with a line for each row of the Line
 // ceilings table of the tree's docs/contracts/core.md, which the same tree
-// holds as a made-up page: a package with room, one at its ceiling, one whose
-// directory is gone and a row that cannot be read, among the other tables of
-// the page, which the report does not read. A ceiling is the row's cell and the
-// lines of the raise files beside the page, the number ceilingRows gives the
+// holds as a made-up page: a package with room, one at its ceiling, a package
+// made only of generated files, one whose directory is gone and a row that
+// cannot be read, among the other tables of the page, which the report does
+// not read. A ceiling is the row's cell and the lines of the raise files
+// beside the page, the number ceilingRows gives the
 // same page and files, and a line of them that cannot be read is named. With
 // paths it ends with the lines of the rows of the packages they are in, once
 // each and in the table's order, and none for a package with no row. A tree
@@ -9013,21 +9036,23 @@ func TestYardTestSizes(t *testing.T) {
 			t.Fatal(err)
 		}
 		writeFiles(t, dir, map[string]string{
-			"near.go":                  strings.Repeat("x\n", 960),
-			"exact.go":                 strings.Repeat("x\n", 1000),
-			"over.go":                  strings.Repeat("x\n", 1001),
-			"small.go":                 strings.Repeat("x\n", 12),
-			"edge.go":                  strings.Repeat("x\n", 950),
-			"gen.go":                   generatedGo(1004),
-			"gen_small.go":             generatedGo(12),
-			"fake.go":                  "// header\n" + generatedMarker + "\n" + strings.Repeat("x\n", 999),
-			"big_test.go":              strings.Repeat("x\n", 2000),
-			".git/huge.go":             strings.Repeat("x\n", 2000),
-			"internal/roomy/a.go":      strings.Repeat("x\n", 10),
-			"internal/roomy/b.go":      "package p\n// no newline at the end",
-			"internal/roomy/a_test.go": strings.Repeat("x\n", 100),
-			"internal/roomy/sub/c.go":  strings.Repeat("x\n", 50),
-			"internal/crowded/a.go":    strings.Repeat("x\n", 30),
+			"near.go":                   strings.Repeat("x\n", 960),
+			"exact.go":                  strings.Repeat("x\n", 1000),
+			"over.go":                   strings.Repeat("x\n", 1001),
+			"small.go":                  strings.Repeat("x\n", 12),
+			"edge.go":                   strings.Repeat("x\n", 950),
+			"gen.go":                    generatedGo(1004),
+			"gen_small.go":              generatedGo(12),
+			"fake.go":                   "// header\n" + generatedMarker + "\n" + strings.Repeat("x\n", 999),
+			"big_test.go":               strings.Repeat("x\n", 2000),
+			".git/huge.go":              strings.Repeat("x\n", 2000),
+			"internal/roomy/a.go":       strings.Repeat("x\n", 10),
+			"internal/roomy/b.go":       "package p\n// no newline at the end",
+			"internal/roomy/gen.go":     generatedGo(1004),
+			"internal/roomy/a_test.go":  strings.Repeat("x\n", 100),
+			"internal/roomy/sub/c.go":   strings.Repeat("x\n", 50),
+			"internal/crowded/a.go":     strings.Repeat("x\n", 30),
+			"internal/generated/gen.go": generatedGo(1004),
 		})
 	}
 	dir := t.TempDir()
@@ -9035,6 +9060,7 @@ func TestYardTestSizes(t *testing.T) {
 	page := corePage(corePageList, corePageTypes,
 		"| `internal/roomy` | 1,040 | 11 lines at abc1234 |",
 		"| `internal/crowded` | 25 | 20 lines at abc1234 |",
+		"| `internal/generated` | 50 | 0 lines at abc1234 |",
 		"| `internal/vanished` | 500 | 400 lines at abc1234 |",
 		"| `internal/lots` | lots | 7 lines at abc1234 |")
 	writeFile(t, dir, "docs/contracts/core.md", page)
@@ -9069,9 +9095,11 @@ func TestYardTestSizes(t *testing.T) {
 		"over.go":  noRow("over.go", 1001),
 		// The generated files have a line each, small or large; the file that
 		// only carries the marker lower down is a file with no row.
-		"gen.go":       generated("gen.go", 1004),
-		"gen_small.go": generated("gen_small.go", 12),
-		"fake.go":      noRow("fake.go", 1001),
+		"gen.go":                    generated("gen.go", 1004),
+		"gen_small.go":              generated("gen_small.go", 12),
+		"internal/generated/gen.go": generated("internal/generated/gen.go", 1004),
+		"internal/roomy/gen.go":     generated("internal/roomy/gen.go", 1004),
+		"fake.go":                   noRow("fake.go", 1001),
 	}
 	for _, row := range sizeRows[3:] {
 		byPath[row.path] = listed(row.path, row.ceil, row.ceil)
@@ -9092,6 +9120,7 @@ func TestYardTestSizes(t *testing.T) {
 	packages := []string{
 		"test: sizes: package internal/roomy 11/60 (+49)",
 		"test: sizes: package internal/crowded 30/30 (+0)",
+		"test: sizes: package internal/generated 0/50 (+50)",
 		"test: sizes: package internal/vanished gone",
 		"test: sizes: package `internal/lots` has a row the report cannot read: TestCorePackagesKeepUnderTheirCeilings says why",
 	}
@@ -9134,8 +9163,8 @@ func TestYardTestSizes(t *testing.T) {
 		}
 		reported := regexp.MustCompile(`(?m)^test: sizes: package (internal/\S+) \d+/(\d+) `)
 		found := reported.FindAllStringSubmatch(out, -1)
-		if len(found) != 2 {
-			t.Fatalf("the report has %d packages with a ceiling, want 2:\n%s", len(found), out)
+		if len(found) != 3 {
+			t.Fatalf("the report has %d packages with a ceiling, want 3:\n%s", len(found), out)
 		}
 		for _, m := range found {
 			if want := strconv.Itoa(ceilings[m[1]]); m[2] != want {
@@ -9233,10 +9262,12 @@ func TestYardTestSizes(t *testing.T) {
 			[]string{noRow(roomyA, 10), noRow(roomyB, 1), packages[0]}},
 		{"a file of a package with no row", []string{"internal/roomy/sub/c.go"},
 			[]string{noRow("internal/roomy/sub/c.go", 50)}},
+		{"a package directory", []string{"internal/roomy"},
+			[]string{packages[0]}},
 		{"a file outside internal/ beside a package's", []string{"small.go", roomyA},
 			[]string{noRow("small.go", 12), noRow(roomyA, 10), packages[0]}},
 		{"paths of a row that is gone and one that cannot be read", []string{"internal/vanished/x.go", "internal/lots/x.go"},
-			[]string{noFile("internal/vanished/x.go"), noFile("internal/lots/x.go"), packages[2], packages[3]}},
+			[]string{noFile("internal/vanished/x.go"), noFile("internal/lots/x.go"), packages[3], packages[4]}},
 		{"paths as ./ spells them and in full", []string{"./" + roomyA, dir + "/" + crowdedA},
 			[]string{noRow(roomyA, 10), noRow(crowdedA, 30), packages[0], packages[1]}},
 	} {

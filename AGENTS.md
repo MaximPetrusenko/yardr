@@ -340,6 +340,10 @@ it lists every exported name with its comment, faster than grepping.
   a product assertion, a wrong result rather than a timeout) as a bug, not
   a flake; otherwise the log line is the record, named in the handover
   note.
+- Package line ceilings leave out generated non-test Go files as well; a
+  file is generated where its first line matches
+  `// Code generated .* DO NOT EDIT.`. The per-file and package counters
+  apply that same rule.
 - `gofmt`, `go vet`, `staticcheck` and `shellcheck` are clean on every
   change: shellcheck over `.yardr/test`, `install.sh` and every `contrib` and
   `conformance` script with a shell shebang, as CI's scan job has it, and the

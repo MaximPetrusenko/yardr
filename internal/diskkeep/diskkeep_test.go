@@ -411,6 +411,27 @@ func TestKeepRotates(t *testing.T) {
 	}
 }
 
+func TestLockGOCACHEMakesItsDirectory(t *testing.T) {
+	gocache := filepath.Join(t.TempDir(), "a", "b", "go-build")
+	dir := filepath.Dir(gocache)
+	lock, err := lockGOCACHE(gocache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+
+	info, err := os.Stat(filepath.Join(dir, ".yardr-diskkeep.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o600 {
+		t.Errorf("lock mode = %04o, want 0600", got)
+	}
+	if _, err := os.Stat(gocache); !os.IsNotExist(err) {
+		t.Errorf("GOCACHE stat error = %v, want not exist", err)
+	}
+}
+
 func TestLockGOCACHESerializesKeepings(t *testing.T) {
 	gocache := filepath.Join(t.TempDir(), "go-build-8")
 	first, err := lockGOCACHE(gocache)

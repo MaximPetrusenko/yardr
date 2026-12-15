@@ -447,7 +447,11 @@ func LiveGOCACHE() (string, error) {
 // of GOCACHE, outside the numbered cache directories; closing it releases
 // the lock before the keeping removes anything.
 func lockGOCACHE(gocache string) (*os.File, error) {
-	path := filepath.Join(filepath.Dir(gocache), ".yardr-diskkeep.lock")
+	dir := filepath.Dir(gocache)
+	if err := os.MkdirAll(dir, 0o777); err != nil {
+		return nil, fmt.Errorf("make %s: %w", dir, err)
+	}
+	path := filepath.Join(dir, ".yardr-diskkeep.lock")
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", path, err)
