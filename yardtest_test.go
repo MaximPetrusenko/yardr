@@ -6484,8 +6484,8 @@ exit 0
 	if ignorer {
 		raceLockIgnorerKilled(t, fake, gatePG, stderr)
 	}
-	// The helper's cleanup runs beside the shell's death, so the ticket
-	// follows the exit: the holder's is what stays.
+	// The shell's TERM cleanup removes the queued helper's ticket before it
+	// ends the group, leaving the holder's ticket alone.
 	pollUntil(t, 10*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
 		got := beads()
 		gateLeft := false
@@ -7268,8 +7268,8 @@ func TestYardTestHoldTermWhileQueuedStopsItAtOnce(t *testing.T) {
 	if gateTestLine.MatchString(output()) {
 		t.Errorf("a hold ended by TERM printed a test line:\n%s", output())
 	}
-	// The helper's cleanup runs beside the shell's death, so the ticket
-	// follows the exit: the holder's is what stays.
+	// The shell's TERM cleanup removes the queued helper's ticket before it
+	// ends the group, leaving the holder's ticket alone.
 	pollUntil(t, 10*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
 		return len(raceQueue(t, qdir)) == 1
 	}, func(scaled time.Duration) {

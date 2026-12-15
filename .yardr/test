@@ -295,6 +295,27 @@ termlist() {
   # shellcheck disable=SC2086
   ps -A -o pid -o ppid -o pgid -o stat $tsigs -o args 2>/dev/null
 }
+# termcleanup removes tickets owned by waiters in this process group.  A TERM
+# trap in the Perl waiter is not the only cleanup path: a harness or supervisor
+# can leave a waiter dead before that handler runs.  The shell owns the gate
+# group and can remove only its waiter's ticket, by the pid in the ticket,
+# while the holder's process group and ticket remain.
+termcleanup() {
+  [ -n "$tpg" ] || return 0
+  qdir=$HOME/.yardr/race.queue
+  [ -d "$qdir" ] || return 0
+  for q in "$qdir"/[01]-*-* "$qdir"/[0-9]*-[0-9]*; do
+    [ -f "$q" ] || continue
+    pid=$(sed -n 's/^pid=\([0-9][0-9]*\)$/\1/p' "$q" 2>/dev/null | head -1)
+    [ -n "$pid" ] || continue
+    pgid=$(ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ')
+    [ "$pgid" = "$tpg" ] && [ "$pid" != "$$" ] || continue
+    # KILL precedes unlink.  A waiter in a loop may recreate its ticket after
+    # it sees the shell remove it, and TERM can leave the handler unable to run.
+    kill -KILL "$pid" 2>/dev/null || true
+    rm -f "$q"
+  done
+}
 # termsurvivors lists, a moment after the group kill, the processes of the
 # first listing that still live in the group, with their state and signal
 # masks, and nothing when all are gone: a lock waiter or tee seen living on 10
@@ -329,6 +350,7 @@ onterm() {
   killed=143
   trap - TERM
   termreport
+  termcleanup
   # Ignored while it forks, so the watcher cannot take the TERM below before
   # it runs; a subshell keeps an ignored signal ignored. HUP too: once this
   # shell is gone the group may have no member left whose parent is outside
@@ -343,6 +365,8 @@ onint() {
   killed=130
   trap - INT
   trap '' TERM
+  tpg=$(ps -o pgid= -p $$ 2>/dev/null | tr -d ' ') || tpg=
+  termcleanup
   kill -TERM 0 2>/dev/null || true
   trap - TERM
   exit 130
