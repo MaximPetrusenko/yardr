@@ -24,7 +24,7 @@ var crmFile string
 // over the call's bound, and nothing without the token.
 func TestCRMDeclarationAgainstTheStandIn(t *testing.T) {
 	crm := &standin.Server{CRMToken: "crm-standin", CRMUpdateToken: "crm-update-standin"}
-	srv := httptest.NewServer(handler(&githubstandin.Server{}, &linearstandin.Server{Key: "lin-test"}, crm))
+	srv := httptest.NewServer(handler(&githubstandin.Server{}, &linearstandin.Server{Key: "lin-test"}, crm, nil))
 	defer srv.Close()
 	d, err := source.Parse("crm.yaml", []byte(strings.Replace(crmFile, "BASE/crm", srv.URL+"/crm", 1)))
 	if err != nil {

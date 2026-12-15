@@ -61,6 +61,13 @@
 //	curl -d '{"source":"linear","id":"uuid-1","key":"YRD-1","title":"Web view","status":"Todo"}' http://A/issues
 //	curl http://A/issues                 # the issues, and every call made
 //	curl -d source=linear -d key=YRD-1 -d status=Done http://A/status   # a person moves it
+//
+// With -edge it is an edge too, for a yard to connect to with `yardr edge
+// connect http://A`: the yard is approved at once, with no code, as the yard
+// kestrel of the account ada (the names the README's recipes use), and its
+// reports of previews and kept pages are answered with the hosts an edge gives
+// them. A page of the view that draws one, a kept page's address on
+// /pages/<id>, can then be shot (../README.md, "Looking at a page of the view").
 package main
 
 import (
@@ -92,6 +99,7 @@ func main() {
 	appID := flag.String("github-app-id", "12345", "the App's id, the issuer of its JWTs")
 	appSlug := flag.String("github-app-slug", "yardr", "the App's slug: it comments as <slug>[bot]")
 	appRepos := flag.String("github-app-repos", "", "owner/repo the App is installed on, comma-separated")
+	withEdge := flag.Bool("edge", false, "also serve a stand-in edge that approves at once (yardr edge connect http://<addr>)")
 	flag.Parse()
 	gs := &githubstandin.Server{Token: *github, File: *state}
 	s := &standin.Server{PushToken: *push, BotToken: *bot, BotDir: *botDir, CRMToken: *crm, CRMUpdateToken: *crmUpdate}
@@ -114,12 +122,42 @@ func main() {
 			log.Fatal(err)
 		}
 	}
+	var edge *standin.Edge
+	if *withEdge {
+		var err error
+		if edge, err = standInEdge(); err != nil {
+			log.Fatal(err)
+		}
+	}
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("stand-in for Linear (/graphql), GitHub (/repos/) a service that takes messages (/1/messages.json), a bot API (/bot<token>/, with -bot-dir) and a customer system (/crm/) on %s", ln.Addr())
-	log.Fatal(http.Serve(ln, handler(gs, ls, s)))
+	// The line ends with the address, after the words "a customer system
+	// (/crm/) on ", which the trials that start this program find it by
+	// (checkuser_test.go and the rehearsal script beside it): a stand-in added
+	// to the line goes before those words.
+	log.Printf("stand-in for Linear (/graphql), GitHub (/repos/) a service that takes messages (/1/messages.json), a bot API (/bot<token>/, with -bot-dir), an edge (/edge/, with -edge) and a customer system (/crm/) on %s", ln.Addr())
+	log.Fatal(http.Serve(ln, handler(gs, ls, s, edge)))
+}
+
+// standInEdge is the edge of -edge. It approves a yard at once, as the yard
+// kestrel of the account ada, the names the README's recipes use, so that
+// `yardr edge connect` waits for no code.
+func standInEdge() (*standin.Edge, error) {
+	edge, err := standin.NewEdge()
+	if err != nil {
+		return nil, err
+	}
+	edge.Behave(func(b *standin.EdgeBehaviour) {
+		b.ApproveAfter = 0 // else `edge connect` waits for a code
+		b.Handle, b.Name, b.Email = "ada", "kestrel", "ada@example.com"
+	})
+	go func() {
+		for range edge.Links() { // the link the yard dials; nothing here sends down it
+		}
+	}()
+	return edge, nil
 }
 
 // githubTokenFlag keeps the older spelling available to existing trial scripts.
@@ -130,10 +168,16 @@ func githubTokenFlag(fs *flag.FlagSet) *string {
 }
 
 // handler keeps the trial's one address and issue controls over both issue
-// services, with the other services of s beside them.
-func handler(gs *githubstandin.Server, ls *linearstandin.Server, s *standin.Server) http.Handler {
+// services, with the other services of s beside them, and the edge where there
+// is one (nil is none): the paths it answers at, which no other service uses.
+func handler(gs *githubstandin.Server, ls *linearstandin.Server, s *standin.Server, edge *standin.Edge) http.Handler {
 	mux := http.NewServeMux()
 	gh, lin := gs.Handler(), ls.Handler()
+	if edge != nil {
+		for _, path := range []string{"/edge/", "/mint/", "/member/", "/preview/"} {
+			mux.Handle(path, edge)
+		}
+	}
 	mux.Handle("/repos/", gh)
 	mux.Handle("/app/installations/", gh)
 	mux.Handle("/graphql", lin)

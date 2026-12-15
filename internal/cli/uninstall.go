@@ -332,7 +332,7 @@ func (a *app) uninstallYard(w, warn io.Writer, ctx context.Context, cfg *config.
 			done = rep.Purge.Error == ""
 		case !rep.Confirm:
 			rep.Purge = &purgeReport{Home: cfg.Home, Beads: rep.Beads, Kept: []keptPath{},
-				Error: "not deleted: the yard is not all stopped, or a login service of it is left",
+				Error: "the yard is not all stopped, or a login service of it is left",
 				Do:    yardrAt(cfg.Home) + " uninstall --purge, once more"}
 		}
 		rep.Uninstalled = done
@@ -784,7 +784,7 @@ func (r *uninstallReport) print(w io.Writer) {
 		case p.Detail != "":
 			fmt.Fprintf(w, "%-15s %s: %s\n", "home", p.Home, p.Detail)
 		case !p.Deleted:
-			fmt.Fprintf(w, "%-15s NOT %s\n%-15s   %s\n", "home", p.Error, "", p.Do)
+			fmt.Fprintf(w, "%-15s NOT deleted: %s\n%-15s   %s\n", "home", p.Error, "", p.Do)
 		default:
 			did := fmt.Sprintf("deleted: %s, with %s", p.Home, plural(p.Beads, "bead"))
 			if !p.Gone {

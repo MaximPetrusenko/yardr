@@ -72,6 +72,11 @@ func newKeeping(t *testing.T, settings map[string]string) (*keeping, map[string]
 	// it on and script both. A table nobody scripted is an error, which holds
 	// every cache, so a test that forgot cannot read the machine's processes.
 	t.Setenv(floorEnv, "0")
+	// A keeping whose own environment sets GOCACHE never rotates, so a variable
+	// that the machine or a runner exports must not decide whether these tests
+	// rotate: it is empty here, which go reads as none, and the test of the
+	// variable sets it.
+	t.Setenv("GOCACHE", "")
 	psTable = func(context.Context) ([]byte, error) { return nil, errors.New("no process table was scripted") }
 	freeDisk = func(string) (uint64, error) {
 		if k.frees >= len(k.free) {
@@ -729,6 +734,104 @@ func TestKeepRefusesAnUntakenRotation(t *testing.T) {
 	}
 	if olds := k.olds(); len(olds) != 0 {
 		t.Errorf("%d recorded directories, want none", len(olds))
+	}
+}
+
+// A keeping in a process whose environment sets GOCACHE never rotates: `go env
+// -w` would write the go env file all the same, which every other process
+// reads, while the environment keeps deciding this one's cache, so the
+// rotation would be found untaken only after it had moved the rest. The
+// keeping does what is not a rotation as it does where one is held: it trims,
+// records the rotated caches no record names, removes what is past its grace
+// and clears go-tmp. An empty variable is none, as go reads it, and rotates.
+func TestKeepDoesNotRotateWhereTheEnvironmentSetsGOCACHE(t *testing.T) {
+	const why = "GOCACHE is set in this process's environment"
+	for _, c := range []struct {
+		name  string
+		set   bool // the environment sets GOCACHE, to the live cache
+		stray bool // a rotated cache no record names stands beside the live one
+		next  string
+	}{
+		{"set", true, false, ""},
+		{"set, with a rotated cache no record names beside it", true, true, ""},
+		{"empty", false, false, "go-build-9"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			k, settings := newKeeping(t, nil)
+			base := t.TempDir()
+			live := filepath.Join(base, "go-build-8")
+			mkcache(t, live)
+			k.fake.gocache = live
+			env := ""
+			if c.set {
+				env = live
+			}
+			t.Setenv("GOCACHE", env)
+			// An entry the trim takes, a recorded cache past its grace, and a
+			// stale go-tmp directory: what a keeping does besides rotate.
+			sub := filepath.Join(live, "0a")
+			must(t, os.MkdirAll(sub, 0o755))
+			entry := filepath.Join(sub, "old")
+			must(t, os.WriteFile(entry, []byte("old entry"), 0o644))
+			past := k.now.Add(-2 * time.Hour)
+			must(t, os.Chtimes(entry, past, past))
+			pastGrace := filepath.Join(base, "go-build-5")
+			mkcache(t, pastGrace)
+			must(t, k.st.RecordGOCACHEOld(context.Background(), pastGrace, past))
+			k.fake.gotmp = filepath.Join(base, "go-tmp")
+			stale := filepath.Join(k.fake.gotmp, "go-build111")
+			mkdir(t, stale)
+			longAgo := k.now.Add(-4 * time.Hour)
+			must(t, os.Chtimes(stale, longAgo, longAgo))
+			stray := filepath.Join(base, "go-build-6")
+			if c.stray {
+				mkcache(t, stray)
+			}
+			k.free = []uint64{20 * GB, 20 * GB, 20 * GB}
+
+			rep := k.run(settings)
+
+			if rep.Trimmed != uint64(len("old entry")) || !slices.Contains(rep.Removed, pastGrace) || !slices.Contains(rep.Removed, stale) {
+				t.Errorf("Trimmed = %d, Removed = %v; want the trim, %s and %s", rep.Trimmed, rep.Removed, pastGrace, stale)
+			}
+			evs := k.events()
+			if len(evs) != 1 {
+				t.Fatalf("%d disk_kept events, want 1", len(evs))
+			}
+			if c.next != "" {
+				want := filepath.Join(base, c.next)
+				if len(k.fake.sets) != 1 || k.fake.sets[0] != "GOCACHE="+want || rep.RotatedTo != want || rep.NotRotated != "" {
+					t.Errorf("go env -w ran %v, rotated to %q, not rotated %q; want the rotation to %s", k.fake.sets, rep.RotatedTo, rep.NotRotated, want)
+				}
+				return
+			}
+			if len(k.fake.sets) != 0 || k.fake.gocache != live {
+				t.Errorf("go env -w ran %v and GOCACHE is %s: the go env file was written under an environment that wins over it", k.fake.sets, k.fake.gocache)
+			}
+			if rep.RotatedFrom != "" || rep.RotatedTo != "" || !strings.HasPrefix(rep.NotRotated, why) {
+				t.Errorf("rotation = %q -> %q, not rotated %q; want it held for %q", rep.RotatedFrom, rep.RotatedTo, rep.NotRotated, why)
+			}
+			if got := strings.Join(rep.Lines(), "\n"); !strings.Contains(got, "GOCACHE not rotated: "+why) {
+				t.Errorf("Lines say\n%s\nwant them to name the environment", got)
+			}
+			if evs[0].Data["not_rotated"] != rep.NotRotated || evs[0].Data["rotated_to"] != "" {
+				t.Errorf("event = %v, want the hold and no rotation", evs[0].Data)
+			}
+			wantAdopted := []string(nil)
+			if c.stray {
+				wantAdopted = []string{stray}
+			}
+			if !slices.Equal(rep.Adopted, wantAdopted) {
+				t.Errorf("Adopted = %v, want %v", rep.Adopted, wantAdopted)
+			}
+			var recorded []string
+			for _, old := range k.olds() {
+				recorded = append(recorded, old.Dir)
+			}
+			if !slices.Equal(recorded, wantAdopted) {
+				t.Errorf("recorded = %v, want %v: the one past its grace is dropped, a stray recorded", recorded, wantAdopted)
+			}
+		})
 	}
 }
 

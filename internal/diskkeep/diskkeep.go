@@ -15,6 +15,10 @@
 // record of rotations is one yard's store. So a keeping also records the
 // rotated caches no record names, whichever yard left them.
 //
+// A process whose environment sets GOCACHE trims but does not rotate: the
+// environment wins over the go env file that a rotation writes, so a rotation
+// would move the cache of every other process and not this one's.
+//
 // A keeping acts only under disk_keep_gb, so a rotated directory could stand
 // long past its grace and fill the disk that builders then meet. The daemon
 // therefore also runs the removal alone (Sweep) at the end of each grace,
@@ -196,6 +200,10 @@ func gigabytes(n uint64) string {
 // stands inside OldGrace. That rotation's directory cannot go yet, so another
 // rotation frees nothing and only starts one more cache from empty. A keeping
 // that does not rotate still removes what is past its grace and clears go-tmp.
+// One whose own environment sets GOCACHE never rotates, whatever the disk
+// holds: the environment wins over the go env file a rotation writes, so the
+// rotation would move every other process and not this one. It is held as a
+// recent rotation holds one, and says why.
 // Where the disk is also under the gate's floor it takes the rotated caches
 // inside their grace that no go process can hold (removeIdle), which leaves
 // their records and so leaves the hold as it was.
@@ -281,6 +289,15 @@ func Keep(ctx context.Context, st store.API, settings map[string]string) (*Repor
 	strays := strayCaches(rep, olds, gocache)
 	if rep.NotRotated != "" {
 		// Even without rotating, record strays so a later sweep can remove them.
+		rep.Adopted = adopt(ctx, st, rep, strays, at)
+	} else if os.Getenv("GOCACHE") != "" {
+		// `go env -w` writes the go env file whatever this process's
+		// environment says, and the environment wins over the file only here:
+		// a rotation would point every other process at the next directory
+		// and leave this one on the old, which rotate finds out only after
+		// the file is written and nothing is recorded. An empty variable is
+		// none, as go reads it.
+		rep.NotRotated = "GOCACHE is set in this process's environment, which wins over the go env file: a rotation would move the cache of every other process and not this one's"
 		rep.Adopted = adopt(ctx, st, rep, strays, at)
 	} else if why := holdsRotation(olds, strays, gocache, at); why != "" {
 		rep.NotRotated = why

@@ -47,7 +47,10 @@
 #   <home>/demo/assembly.env the environment of the landing, which needs Go
 #
 # Besides yardr it needs git and jq, and `up` needs Go and herdr (the stand-in
-# is built with the first and proven in a pane of the second).
+# is built with the first and proven in a pane of the second). The stand-in is
+# built first, before `up` changes anything, so that a go that is on PATH and
+# cannot build it (an older one than the module's, with no toolchain to fetch)
+# ends `up` with nothing made.
 #
 # The agents of a replayed run, and the landing, run in an environment of their
 # own, not this shell's, so `up` finds Go here and gives both its directory:
@@ -88,13 +91,16 @@
 # it.
 set -eu
 
-# out is a file of the script's own, which up makes and the end removes. Any
-# status above 2 is made 2: a tool that fails under set -e ends the script
-# with its own, and the script's are 0, 1 and 2.
+# out is a file of the script's own, and built a directory, which up makes and
+# the end removes, whichever way it ends. Any status above 2 is made 2: a tool
+# that fails under set -e ends the script with its own, and the script's are 0,
+# 1 and 2.
 out=
+built=
 finish() {
   status=$?
   [ -z "$out" ] || rm -f "$out"
+  [ -z "$built" ] || rm -rf "$built"
   [ "$status" -le 2 ] || status=2
   exit "$status"
 }
@@ -290,20 +296,32 @@ write_private() {
   mv -f "$tmp" "$1" || die "cannot write $1"
 }
 
-# build_stand_in makes the stand-in agent from the source in this checkout, as
-# the program claude of the replay's own bin. The directory above that bin is
-# where the stand-in reads the file run and writes its log, so the one place
-# serves a replay's every session. It is built beside its place and moved
-# there: a session that runs the old one keeps it.
-build_stand_in() {
+# try_stand_in builds the stand-in agent from the source in this checkout into
+# a directory of its own, among the checks that come before `up` changes
+# anything: a go that is on PATH and cannot build it (one older than the
+# module's go line, with no toolchain to fetch) is found out here and not after
+# the depot is made. The directory is built, and the trap of finish removes it
+# whichever way the script ends; place_stand_in puts the program in its place.
+try_stand_in() {
   src=$here/../isolated-yard/fake
   [ -f "$src/main.go" ] || die "the stand-in agent's source is not at $src: run demo-line from a checkout of yardr"
+  built=$(mktemp -d) || die "cannot make a directory to build the stand-in agent in: nothing was changed"
+  (cd "$src" && "$gobin" build -o "$built/claude" .) || die "go build of the stand-in agent failed: nothing was changed"
+}
+
+# place_stand_in makes what try_stand_in built the program claude of the
+# replay's own bin. The directory above that bin is where the stand-in reads
+# the file run and writes its log, so the one place serves a replay's every
+# session. It is put beside its place and moved there: a session that runs the
+# old one keeps it.
+place_stand_in() {
   mkdir -p "$stand/bin" "$stand/zdot"
-  (cd "$src" && "$gobin" build -o "$stand/bin/claude.$$" .) || {
+  if ! mv -f "$built/claude" "$stand/bin/claude.$$" || ! mv -f "$stand/bin/claude.$$" "$stand/bin/claude"; then
     rm -f "$stand/bin/claude.$$"
-    die "go build of the stand-in agent failed"
-  }
-  mv -f "$stand/bin/claude.$$" "$stand/bin/claude"
+    die "cannot put the stand-in agent in $stand/bin"
+  fi
+  rm -rf "$built"
+  built=
 }
 
 # install_acts keeps a copy of acts/ in the yard, which the replay plays from, so
@@ -435,6 +453,7 @@ cmd_up() {
   pace=${DEMO_LINE_PACE-6}
   case "$pace" in '' | *[!0-9]*) die "DEMO_LINE_PACE is \"$pace\", not a whole number of seconds: nothing was changed" ;; esac
   find_go
+  try_stand_in
   command -v herdr >/dev/null 2>&1 || die "herdr is not on PATH, and up proves in one of its panes that a replay can be played: nothing was changed"
   case $home in
   *"'"*) die "the yard's home, $home, has a quote in it, which the replay's run file cannot carry: nothing was changed" ;;
@@ -493,7 +512,7 @@ cmd_up() {
   # leaves no replay that the last one proved.
   mkdir -p "$home/demo"
   rm -f "$stand/run"
-  build_stand_in
+  place_stand_in
   install_acts
   write_envs
   yd group set demo-replay "env_file=$stand/env"

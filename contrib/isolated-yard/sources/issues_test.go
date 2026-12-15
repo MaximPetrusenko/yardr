@@ -35,7 +35,7 @@ func TestIssueSources(t *testing.T) {
 	state := filepath.Join(t.TempDir(), "issues.json")
 	gh := &githubstandin.Server{Token: "gh-test", File: state}
 	lin := &linearstandin.Server{Key: "lin-test", File: state + ".linear"}
-	h := handler(gh, lin, &standin.Server{})
+	h := handler(gh, lin, &standin.Server{}, nil)
 	request := func(method, path, body, token string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, "http://standin.example"+path, strings.NewReader(body))

@@ -127,6 +127,10 @@ update call (`POST /crm/customers/<id>/notes`), with the token of
 many requests it got for one; `curl -X POST http://A/notes/hold` has it
 write the next note and hold the answer until the caller gives up, which is
 how a trial gets a timeout after a write.
+With `-edge` it is an edge too, for a yard to connect to with `yardr edge
+connect http://A`: it approves the yard at once, with no code, as the yard
+`kestrel` of the account `ada`, and answers a preview or a kept page with the
+host an edge gives it ("A page that shows what an edge gave", below).
 
 ## Rehearsing the Telegram pack
 
@@ -279,6 +283,28 @@ Leave out `fill`, `press` and the second `open` where the page needs no
 driving. Put the picture on the bead's note with `--file`, and remove its
 directory. `down` stops the view as well, since it stops everything whose home
 is D.
+
+A page that shows what an edge gave, such as a kept page's address on
+`/pages/<id>` or a preview's host on Previews, needs a yard that is connected
+to an edge, and `sources -edge` stands in for one. Build it into `D/bin`, so
+that `down` stops it, and start it through `D/e` in the yard of the recipe
+above. It takes a free port on the loopback and logs the address, `<addr>`
+below, which `edge connect` is given. Plain http is allowed to the loopback,
+and the stand-in approves the yard at once, so no code is typed:
+
+```
+go build -o D/bin/sources ./contrib/isolated-yard/sources
+D/e sources -edge > D/sources.log 2>&1 &      # logs the address it took: <addr> is in D/sources.log
+D/e yardr --actor ada edge connect http://<addr>
+D/e yardr --actor ada page publish <file>     # prints the page's id
+D/e yardr --actor ada page show <id>          # address: https://p-1.preview.example.net/
+```
+
+The page has its address within a second of its `page publish`, and `/pages/<id>`
+draws it: serve the view and shoot that page as above. Writing a host into a
+preview row is no stand-in for this: in a yard connected to no edge the
+supervisor clears every row's host on its next pass (`dropAddresses` in
+`internal/preview/report.go`).
 
 ### Traps
 

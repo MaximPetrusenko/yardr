@@ -30,6 +30,10 @@ it did as a disk_kept event, and says it gave up when free space is still
 under 10 GB afterwards. Over the threshold it does nothing and says
 nothing.
 
+A process whose environment sets GOCACHE trims but does not rotate: the
+environment wins over the go env file a rotation writes, so a rotation would
+move the cache of every other process and not this one's. The report says why.
+
 Where free space is also under the test gate's floor (20 GB;
 YARDR_TEST_FLOOR_GIB gives another, 0 turns this off) it takes a recorded
 directory still inside its 30 minutes when no go process started before it

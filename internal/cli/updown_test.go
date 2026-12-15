@@ -930,7 +930,17 @@ func TestDownStopsAServerThatAnswersNothing(t *testing.T) {
 		if !errors.Is(err, errCheckFailed) || !strings.Contains(out, kill) || !strings.Contains(out, "Not all of it is done") || strings.Contains(out, "Not touched") {
 			t.Fatalf("uninstall: %v\n%s%s", err, errs, out)
 		}
-		wantText(t, out, "home            NOT not deleted: ")
+		wantText(t, out, "home            NOT deleted: the yard is not all stopped, or a login service of it is left\n")
+
+		// The purge's JSON carries the reason alone: "NOT deleted:" is the
+		// printer's, so a program reads the reason as it is.
+		*connects = 0
+		out, _, _ = yardr("uninstall", "--json", "--yes", "--purge=anything", "--handoff-wait", "0")
+		var up uninstallReport
+		if err := json.Unmarshal([]byte(out), &up); err != nil || up.Purge == nil || up.Purge.Deleted ||
+			up.Purge.Error != "the yard is not all stopped, or a login service of it is left" {
+			t.Fatalf("uninstall --json: %v\n%s", err, out)
+		}
 	})
 
 	t.Run("neither stops", func(t *testing.T) {

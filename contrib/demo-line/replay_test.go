@@ -150,6 +150,30 @@ func TestUpProvesAReplay(t *testing.T) {
 		t.Error("up made the demo's directory with no go on PATH")
 	}
 
+	// A go that cannot build the stand-in agent (a runner's older one, with no
+	// toolchain to fetch) stops it the same way: the build is one of the checks,
+	// made before the depot and the directory are, in a directory of its own
+	// that is gone when `up` ends. Herdr is on this PATH, as in the cases below.
+	failgo := t.TempDir()
+	write(t, filepath.Join(failgo, "go"), "#!/bin/sh\necho 'go: this go cannot build the module' >&2\nexit 1\n")
+	if err := os.Chmod(filepath.Join(failgo, "go"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tmp := t.TempDir()
+	out, status = y.line([]string{"PATH=" + failgo + ":" + y.pathWithoutGo(), "TMPDIR=" + tmp}, "up")
+	if status != 2 || !strings.Contains(out, "go build of the stand-in agent failed") || !strings.Contains(out, "nothing was changed") {
+		t.Errorf("demo-line up with a go that cannot build the stand-in agent: exit status %d, want 2 and the words that the build failed and nothing was changed\n%s", status, out)
+	}
+	if _, status := y.run(nil, "yardr", "depot", "show", "demo"); status == 0 {
+		t.Error("up made the depot with a go that cannot build the stand-in agent")
+	}
+	if exists(filepath.Join(y.home(), "demo")) {
+		t.Error("up made the demo's directory with a go that cannot build the stand-in agent")
+	}
+	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
+		t.Errorf("up left %v (%v) in its TMPDIR after the build failed", left, err)
+	}
+
 	// Another directory with a program of each name, for a shell's startup
 	// files to put first.
 	other := t.TempDir()

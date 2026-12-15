@@ -388,7 +388,10 @@ real change, done on the bead's own branch.
 
 Go is found with `command -v go` each time `up` runs, and its directory is
 written down from that and never from a guess, so a Go that moved is put right
-by running `up` again. Where there is none `up` stops before it changes anything.
+by running `up` again. Where there is none, or the one it finds cannot build the
+stand-in agent, `up` stops before it changes anything: it builds the stand-in
+into a directory of its own first, among its checks, and moves it into place
+only once the depot and the line are made.
 
 **The proof.** `up` ends by making a pane in the yard's own herdr (the session
 its `herdr_session` setting names), with the environment that `demo-replay` is
