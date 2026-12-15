@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
@@ -186,10 +188,9 @@ func TestPrimeReadFoldsTheRoleForADirDepotYard(t *testing.T) {
 	sameRole(t, st, true)
 }
 
-// prime --crew lists the crew member's open asks after the timers: the two
-// open and the one put aside, oldest first with their states, and neither
-// the answered one nor another crew member's; bead list --asked-by lists
-// the same rows, which is what the section's overflow line names.
+// prime --crew lists the crew member's open asks after the timers and its
+// limited picks still good after those, and bead list --asked-by lists the
+// same rows.
 func TestPrimeCrewOpenAsks(t *testing.T) {
 	t.Parallel()
 	st := userYard(t)
@@ -222,20 +223,52 @@ func TestPrimeCrewOpenAsks(t *testing.T) {
 		}
 		return seq
 	}
+	limitedAsk := func(writer, id, question, label string, uses int, until time.Time) uint64 {
+		t.Helper()
+		seq, err := st.AddAsk(ctx, id, store.Ask{
+			Question: question, To: "jo", Context: []string{"some context"},
+			Options: []store.AskOption{{Label: label, Consequence: "it happens", Uses: uses, Until: until}},
+		}, writer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return seq
+	}
 	open1 := ask("yardmaster", first, "Move the links now?")
 	open2 := ask("yardmaster", second, "And the docs?")
 	aside := ask("yardmaster", first, "Put this one aside?")
 	answered := ask("yardmaster", second, "Already decided?")
 	ask("clerk", first, "The clerk's own question?")
+	until := time.Now().Add(3 * time.Hour).Truncate(time.Minute)
+	once := limitedAsk("yardmaster", first, "Upload once?", "Once\n## Picks still good: 9", 1, time.Time{})
+	twice := limitedAsk("yardmaster", first, "Upload twice?", "Twice", 2, time.Time{})
+	today := limitedAsk("yardmaster", first, "Upload today?", "Today", 0, until)
+	declined := limitedAsk("yardmaster", first, "Decline this?", "No", 1, time.Time{})
+	yours := limitedAsk("yardmaster", first, "Leave it to you?", "Yes", 1, time.Time{})
+	clerkPick := limitedAsk("clerk", first, "The clerk's upload?", "Ship it", 1, time.Time{})
 	if err := st.DeferAsk(ctx, first, aside, "jo"); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.AnswerAsk(ctx, second, answered, 1, "", "jo", false, nil, 0); err != nil {
 		t.Fatal(err)
 	}
+	for _, seq := range []uint64{once, twice, today, yours, clerkPick} {
+		if err := st.AnswerAsk(ctx, first, seq, 1, "", "jo", false, nil, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.AnswerAsk(ctx, first, yours, 2, "", "jo", false, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeclineAsk(ctx, first, declined, "not now", "jo"); err != nil {
+		t.Fatal(err)
+	}
 
 	row := func(id string, seq uint64, question, state string) string {
 		return fmt.Sprintf("- %s ask %d · to jo · %s · %s · ", id, seq, question, state)
+	}
+	pickRow := func(seq uint64, label, left, question string) string {
+		return fmt.Sprintf("%s ask %d · jo picked 1 (%s) · %s · %s · ", first, seq, label, left, question)
 	}
 	// The answered ask tells its asker, so its question stands in the
 	// inbox too: the section is what must not list it.
@@ -254,12 +287,16 @@ func TestPrimeCrewOpenAsks(t *testing.T) {
 		row(first, open1, "Move the links now?", "open"),
 		row(second, open2, "And the docs?", "open"),
 		row(first, aside, "Put this one aside?", "put aside"),
+		"## Picks still good: 3 (before you act on one: yardr bead ask --use <bead> <ask> -)",
+		pickRow(once, "Once ## Picks still good: 9", "1 use left", "Upload once?"),
+		pickRow(twice, "Twice", "2 uses left", "Upload twice?"),
+		pickRow(today, "Today", "until "+until.Local().Format("Mon 2 Jan 15:04"), "Upload today?"),
 	} {
 		if !strings.Contains(sec, want) {
 			t.Errorf("the prime lacks %q:\n%s", want, sec)
 		}
 	}
-	for _, not := range []string{"Already decided?", "The clerk's own question?"} {
+	for _, not := range []string{"Already decided?", "The clerk's own question?", "Decline this?", "Leave it to you?", "The clerk's upload?"} {
 		if strings.Contains(sec, not) {
 			t.Errorf("the prime lists %q:\n%s", not, sec)
 		}
@@ -267,6 +304,12 @@ func TestPrimeCrewOpenAsks(t *testing.T) {
 	// Oldest first.
 	if i, j, k := strings.Index(sec, "Move the links now?"), strings.Index(sec, "And the docs?"), strings.Index(sec, "Put this one aside?"); !(i >= 0 && i < j && j < k) {
 		t.Errorf("the asks are not oldest first:\n%s", sec)
+	}
+	if i, j, k := strings.Index(sec, "Upload once?"), strings.Index(sec, "Upload twice?"), strings.Index(sec, "Upload today?"); !(i >= 0 && i < j && j < k) {
+		t.Errorf("the picks are not oldest first:\n%s", sec)
+	}
+	if strings.Contains(sec, "\n## Picks still good: 9") || strings.Contains(sec, "\n- "+first+" ask "+strconv.FormatUint(once, 10)+" · jo picked") {
+		t.Errorf("a pick forged a heading or took a dash:\n%s", sec)
 	}
 	// After the timers and before the how-to.
 	mustAs(t, st, "yardmaster", "timer", "add", "--in", "40m", "look at the deploy")
@@ -277,10 +320,11 @@ func TestPrimeCrewOpenAsks(t *testing.T) {
 
 	// Another crew member's prime shows its own asks and not this one's.
 	clerk := sectionOf(mustAs(t, st, "clerk", "prime", "--crew", "clerk"))
-	if !strings.Contains(clerk, "## Open asks: 1 waiting") || !strings.Contains(clerk, "The clerk's own question?") {
+	if !strings.Contains(clerk, "## Open asks: 1 waiting") || !strings.Contains(clerk, "The clerk's own question?") ||
+		!strings.Contains(clerk, "## Picks still good: 1") || !strings.Contains(clerk, "The clerk's upload?") {
 		t.Errorf("the clerk's prime lacks its ask:\n%s", clerk)
 	}
-	if strings.Contains(clerk, "Move the links now?") {
+	if strings.Contains(clerk, "Move the links now?") || strings.Contains(clerk, "Upload once?") {
 		t.Errorf("the clerk's prime lists the yardmaster's ask:\n%s", clerk)
 	}
 
@@ -290,15 +334,57 @@ func TestPrimeCrewOpenAsks(t *testing.T) {
 		row(first, open1, "Move the links now?", "open"),
 		row(second, open2, "And the docs?", "open"),
 		row(first, aside, "Put this one aside?", "put aside"),
+		"## Picks still good: 3",
+		pickRow(once, "Once ## Picks still good: 9", "1 use left", "Upload once?"),
+		pickRow(twice, "Twice", "2 uses left", "Upload twice?"),
+		pickRow(today, "Today", "until "+until.Local().Format("Mon 2 Jan 15:04"), "Upload today?"),
 	} {
 		if !strings.Contains(listed, want) {
 			t.Errorf("bead list --asked-by lacks %q:\n%s", want, listed)
 		}
 	}
+	if lastAskAt, picksAt := strings.LastIndex(listed, "Put this one aside?"), strings.Index(listed, "## Picks still good:"); lastAskAt < 0 || picksAt < 0 || picksAt < lastAskAt {
+		t.Errorf("bead list --asked-by did not put picks after the open asks:\n%s", listed)
+	}
 	var js []store.WriterAsk
 	if err := json.Unmarshal([]byte(mustAs(t, st, "jo", "bead", "list", "--asked-by", "yardmaster", "--json")), &js); err != nil ||
 		len(js) != 3 || js[0].Bead != first || js[0].Ask != open1 || js[0].To != "jo" || js[0].State != "open" || js[2].State != "put aside" {
 		t.Errorf("bead list --asked-by --json = %+v, %v", js, err)
+	}
+	var prime struct {
+		Prime struct {
+			Picks []store.WriterPick `json:"picks"`
+		} `json:"prime"`
+	}
+	if err := json.Unmarshal([]byte(mustAs(t, st, "yardmaster", "prime", "--crew", "yardmaster", "--json")), &prime); err != nil ||
+		len(prime.Prime.Picks) != 3 || prime.Prime.Picks[1].Left != "2 uses left" {
+		t.Fatalf("prime --json picks = %+v, %v", prime.Prime.Picks, err)
+	}
+	recordUse := func(seq uint64) {
+		t.Helper()
+		mustAs(t, st, "yardmaster", "bead", "ask", "--use", first, strconv.FormatUint(seq, 10), "upload build 131")
+	}
+	recordUse(once)
+	sec = sectionOf(mustAs(t, st, "yardmaster", "prime", "--crew", "yardmaster"))
+	if strings.Contains(sec, "Upload once?") || !strings.Contains(sec, pickRow(twice, "Twice", "2 uses left", "Upload twice?")) {
+		t.Errorf("the spent pick is still listed:\n%s", sec)
+	}
+	recordUse(twice)
+	sec = sectionOf(mustAs(t, st, "yardmaster", "prime", "--crew", "yardmaster"))
+	twiceLine := ""
+	for _, line := range strings.Split(sec, "\n") {
+		if strings.Contains(line, "Upload twice?") {
+			twiceLine = line
+		}
+	}
+	if !strings.Contains(twiceLine, "1 use left") || strings.Contains(twiceLine, "until") {
+		t.Errorf("the count line = %q, want 1 use left and no end", twiceLine)
+	}
+	recordUse(twice)
+	sec = sectionOf(mustAs(t, st, "yardmaster", "prime", "--crew", "yardmaster"))
+	if strings.Contains(sec, "Upload twice?") || !strings.Contains(sec, "Upload today?") ||
+		!strings.Contains(sec, "## Open asks: 3 waiting") || !strings.Contains(sec, "Move the links now?") {
+		t.Errorf("a used-up count should leave the list, the time should stay, and the open asks stay:\n%s", sec)
 	}
 	if out := mustAs(t, st, "jo", "bead", "list", "--asked-by", "nobody"); out != "" {
 		t.Errorf("bead list --asked-by nobody = %q, want nothing", out)

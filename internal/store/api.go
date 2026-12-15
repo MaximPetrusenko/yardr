@@ -112,7 +112,7 @@ type API interface {
 	BeadMoves(ctx context.Context, bead, name, actor string, viewer ...string) (*WaitingBead, error)
 	MoveBead(ctx context.Context, bead, outcome, to, note, revision, actor string) (*MovedBead, error)
 	IdentityHeldPayloads(ctx context.Context, bead string, ask uint64, actor string) ([]string, error)
-	WriterAsks(ctx context.Context, writer string, viewer ...string) ([]WriterAsk, error)
+	WriterAsks(ctx context.Context, writer string, viewer ...string) (*WriterAskList, error)
 	Bead(ctx context.Context, id string, viewer ...string) (*BeadView, error)
 	// ETACell and BeadStays are the figures an estimate is computed
 	// from over the socket: the cell's answered durations, and each

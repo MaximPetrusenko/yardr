@@ -367,8 +367,8 @@ func TestGeneralExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WriterAsks: %v", err)
 	}
-	if len(written) != 2 || written[0].Ask != plain || written[1].Ask != still {
-		t.Errorf("WriterAsks = %+v, want asks %d and %d", written, plain, still)
+	if len(written.Asks) != 2 || written.Asks[0].Ask != plain || written.Asks[1].Ask != still {
+		t.Errorf("WriterAsks = %+v, want asks %d and %d", written.Asks, plain, still)
 	}
 	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "asked no more") {

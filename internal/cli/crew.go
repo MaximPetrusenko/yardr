@@ -1521,18 +1521,7 @@ func (a *app) primeCrew(w io.Writer, ctx context.Context, st store.API, name, us
 			}
 			fmt.Fprintln(w)
 		}
-		if total := len(p.Asks) + p.AsksOmitted; total == 0 {
-			fmt.Fprint(w, "## Open asks: 0 waiting\n\n")
-		} else {
-			fmt.Fprintf(w, "## Open asks: %d waiting (yardr bead list --asked-by %s)\n\n", total, name)
-			for _, ask := range p.Asks {
-				fmt.Fprintf(w, "- %s\n", writerAskLine(ask))
-			}
-			if p.AsksOmitted > 0 {
-				fmt.Fprintf(w, "... and %d more: yardr bead list --asked-by %s lists them\n", p.AsksOmitted, name)
-			}
-			fmt.Fprintln(w)
-		}
+		writeCrewAsks(w, name, p)
 		if note := yardSkew(); note != "" {
 			fmt.Fprintf(w, "## Important\n\n%s\n\n", note)
 		}

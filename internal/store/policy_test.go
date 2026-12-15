@@ -186,7 +186,7 @@ func TestPolicySeeHidesABead(t *testing.T) {
 		t.Fatalf("jo's asks with yd-hidden refused = %+v, %v, want only yd-shown", queue, err)
 	}
 	writerAsks, err := api.WriterAsks(ctx, "jo", "jo")
-	if err != nil || len(writerAsks) != 2 || writerAsks[0].Bead != shown.ID || writerAsks[1].Bead != shownJournal {
+	if err != nil || len(writerAsks.Asks) != 2 || writerAsks.Asks[0].Bead != shown.ID || writerAsks.Asks[1].Bead != shownJournal {
 		t.Fatalf("jo's writer asks with yd-hidden and %s refused = %+v, %v, want yd-shown and %s", hiddenJournal, writerAsks, err, shownJournal)
 	}
 	flows, err := eta.FlowsViaStore(ctx, api, "jo", time.Now())

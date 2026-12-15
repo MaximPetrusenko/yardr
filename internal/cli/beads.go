@@ -93,16 +93,6 @@ func beadRows(bs []store.Bead) [][]string {
 
 const beadHeader = "ID\tTRAIN\tPRI\tTYPE\tSTAGE\tSTATUS\tGROUP\tDEPOT\tTITLE"
 
-// writerAskLine is one open ask as bead list --asked-by and the crew
-// prime's open-asks section print it: the bead, the ask's number, who must
-// answer, the question, its state and how long it has stood. Who must
-// answer and the question are the asker's words, each one line, as letters
-// only, so neither starts a line of its own in the row.
-func writerAskLine(w store.WriterAsk) string {
-	return fmt.Sprintf("%s ask %d · to %s · %s · %s · %s ago",
-		w.Bead, w.Ask, store.OneLine(w.To), store.OneLine(w.Question), w.State, age(w.Since))
-}
-
 func (a *app) printBead(w io.Writer, b *store.Bead) error {
 	return a.printBeadFlow(w, b, "", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, "")
 }
@@ -577,9 +567,10 @@ them wants. The filters narrow first, and the limit takes the newest of what
 they keep. --since keeps the beads made in that time (7d, 12h). Without -a,
 --all, -n or --since every open bead is listed.
 
---asked-by <name> lists one writer's open asks instead of beads, oldest
-first, one line each, as the crew prime's open-asks section does: answered,
-declined and taken-back asks are not listed, and it takes no other filter.`,
+--asked-by <name> lists one writer's open asks, oldest first and one line
+each, as the crew prime's Open asks section does. It then lists limited
+picks still good. Open rows omit answered, declined and taken-back asks;
+picks leave the list when spent or ended. No other filter applies.`,
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			st, err := a.store(c.Context())
@@ -592,15 +583,11 @@ declined and taken-back asks are not listed, and it takes no other filter.`,
 						return fmt.Errorf("--asked-by lists asks, not beads: --%s does not apply", f)
 					}
 				}
-				asks, err := st.WriterAsks(c.Context(), askedBy, a.who())
+				listed, err := st.WriterAsks(c.Context(), askedBy, a.who())
 				if err != nil {
 					return err
 				}
-				return a.out(c.OutOrStdout(), asks, func(w io.Writer) {
-					for _, ask := range asks {
-						fmt.Fprintf(w, "- %s\n", writerAskLine(ask))
-					}
-				})
+				return a.out(c.OutOrStdout(), listed.Asks, func(w io.Writer) { printAskedBy(w, listed.Asks, listed.Picks) })
 			}
 			if lf.All, lf.Limit, lf.Since, err = cut.read(c); err != nil {
 				return err

@@ -759,7 +759,7 @@ func TestAskAnswerRoutedToAsker(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := map[uint64]string{}
-	for _, a := range asks {
+	for _, a := range asks.Asks {
 		got[a.Ask] = a.Session
 	}
 	if got[halSeq] != "hal" || got[lineSeq] != "" {
@@ -791,6 +791,67 @@ func TestAskAnswerRoutedToAsker(t *testing.T) {
 	}
 	if len(prime.Asks) != 0 {
 		t.Errorf("hal prime asks = %+v, want none (both answered)", prime.Asks)
+	}
+}
+
+// A pick leaves the list when its time is reached, and a count with no end
+// stays. Sequential: the package's fake clock.
+func TestWriterPicksLeavesAtEndTime(t *testing.T) {
+	at := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	store.SetClockForTest(func() time.Time { return at })
+	t.Cleanup(func() { store.SetClockForTest(time.Now) })
+	s, ctx := sessionYard(t)
+	b, err := s.CreateBead(ctx, store.NewBead{Title: "uploads"}, "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	until := at.Add(2 * time.Hour)
+	ask := func(question string, uses int, end time.Time) uint64 {
+		t.Helper()
+		seq, err := s.AddAsk(ctx, b.ID, store.Ask{
+			Question: question, To: "jo", Context: []string{"some context"},
+			Options: []store.AskOption{{Label: "Yes", Consequence: "it happens", Uses: uses, Until: end}},
+		}, "yardmaster")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.AnswerAsk(ctx, b.ID, seq, 1, "", "jo", false, nil, 0); err != nil {
+			t.Fatal(err)
+		}
+		return seq
+	}
+	count, timed := ask("Upload twice?", 2, time.Time{}), ask("Upload today?", 0, until)
+	left := func() map[uint64]string {
+		t.Helper()
+		listed, err := s.WriterAsks(ctx, "yardmaster")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[uint64]string{}
+		for _, p := range listed.Picks {
+			if p.Bead == b.ID {
+				got[p.Ask] = p.Left
+			}
+		}
+		return got
+	}
+	if got := left(); got[count] != "2 uses left" || got[timed] != "until "+until.Local().Format("Mon 2 Jan 15:04") {
+		t.Fatalf("picks = %v", left())
+	}
+	prime, err := s.CrewPrimeFor(ctx, "yardmaster", "")
+	if err != nil || len(prime.Picks) != 2 {
+		t.Fatalf("prime picks = %+v, %v", prime.Picks, err)
+	}
+	if err := s.UseAsk(ctx, b.ID, count, "upload build 131", "yardmaster"); err != nil {
+		t.Fatal(err)
+	}
+	at = until
+	if got := left(); got[count] != "1 use left" || got[timed] != "" {
+		t.Fatalf("after the end, picks = %v, want the count only", got)
+	}
+	prime, err = s.CrewPrimeFor(ctx, "yardmaster", "")
+	if err != nil || len(prime.Picks) != 1 || prime.Picks[0].Ask != count {
+		t.Fatalf("prime after the end = %+v, %v", prime.Picks, err)
 	}
 }
 
@@ -835,12 +896,12 @@ func TestWriterAsksListsAsksOnJournalAndMemory(t *testing.T) {
 		return got
 	}
 	for _, viewer := range [][]string{nil, {"jo"}} {
-		asks, err := s.WriterAsks(ctx, crew.Name, viewer...)
+		listed, err := s.WriterAsks(ctx, crew.Name, viewer...)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := read(asks); len(asks) != 3 || !maps.Equal(got, want) {
-			t.Errorf("viewer %q: asks = %+v, want the plain bead's, the journal's open one and the memory's", viewer, asks)
+		if got := read(listed.Asks); len(listed.Asks) != 3 || !maps.Equal(got, want) {
+			t.Errorf("viewer %q: asks = %+v, want the plain bead's, the journal's open one and the memory's", viewer, listed.Asks)
 		}
 	}
 	// What the line is primed with, which reads the same list.

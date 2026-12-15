@@ -256,8 +256,8 @@ func (c *Client) MoveBead(ctx context.Context, bead, outcome, to, note, revision
 func (c *Client) IdentityHeldPayloads(ctx context.Context, bead string, ask uint64, actor string) ([]string, error) {
 	return callV[[]string](c, ctx, "IdentityHeldPayloads", bead, ask, actor)
 }
-func (c *Client) WriterAsks(ctx context.Context, writer string, viewer ...string) ([]store.WriterAsk, error) {
-	return callV[[]store.WriterAsk](c, ctx, "WriterAsks", writer, viewer)
+func (c *Client) WriterAsks(ctx context.Context, writer string, viewer ...string) (*store.WriterAskList, error) {
+	return callV[*store.WriterAskList](c, ctx, "WriterAsks", writer, viewer)
 }
 func (c *Client) Bead(ctx context.Context, id string, viewer ...string) (*store.BeadView, error) {
 	return callV[*store.BeadView](c, ctx, "Bead", id, viewer)

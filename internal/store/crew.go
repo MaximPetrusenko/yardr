@@ -1258,6 +1258,7 @@ type Prime struct {
 	Timers          []Timer        `json:"timers"`           // the live ones it set or is told by
 	Asks            []WriterAsk    `json:"asks"`             // its open asks, oldest first
 	AsksOmitted     int            `json:"asks_omitted"`     // open asks not shown
+	Picks           []WriterPick   `json:"picks"`            // limited picks still good, oldest first
 	NoHandoff       bool           `json:"no_handoff"`
 	EventCounts     map[string]int `json:"event_counts,omitempty"` // since the last handoff, when there was none at the end
 	Recent          []Event        `json:"recent,omitempty"`
@@ -1315,23 +1316,9 @@ func (s *Store) CrewPrimeFor(ctx context.Context, name, user string) (*Prime, er
 	if p.Timers, err = s.Timers(ctx, name); err != nil {
 		return nil, err
 	}
-	// What it still waits on from people, from the yard's records, so its
-	// handoff need not carry that list as prose: the oldest first, and how
-	// many the prime leaves out (bead list --asked-by lists them).
-	asks, err := s.WriterAsks(ctx, name, user)
-	if err != nil {
+	// Open asks and the picks still good: a handoff need not carry either, and each session sees what it wrote.
+	if err := s.primeAsks(ctx, name, user, p); err != nil {
 		return nil, err
-	}
-	// An ask's answer goes to the session that asked: each session primes
-	// with the asks its own session wrote.
-	p.Asks = []WriterAsk{}
-	for _, a := range asks {
-		if a.Session == user {
-			p.Asks = append(p.Asks, a)
-		}
-	}
-	if len(p.Asks) > PrimeAsks {
-		p.AsksOmitted, p.Asks = len(p.Asks)-PrimeAsks, p.Asks[:PrimeAsks]
 	}
 
 	// The previous session ended without writing a handoff (it crashed, or

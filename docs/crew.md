@@ -379,7 +379,8 @@ names its person and its slice.
   why, to look up later. `yardr crew handoff` ends the session: write what you
   are doing, what is next, what to watch and anything decided in conversation,
   with bead ids, not history (max 6 KB); context lives in bead notes, the
-  journal and memories, which recall and bead show read. A crew member hands
+  journal and memories, which recall and bead show read. A handoff need not
+  repeat picks still good, which the next prime lists. A crew member hands
   off before its context gets heavy, or when asked. The next session starts
   from it; its answer tells the session to stop, and the same words said again
   before the session ends are not written twice. Past
@@ -405,7 +406,12 @@ names its person and its slice.
   latest handoff, journal entries since, its inbox, the titles of its 20 most
   recently written memories (`yardr recall` finds the rest), its live timers
   and its open asks, oldest first and twenty at most
-  (`yardr bead list --asked-by <name>` lists them), bounded in size. If the
+  (`yardr bead list --asked-by <name>` lists them, and after them the limited
+  picks still good). A pick still good is an answered ask whose yes has a use
+  or a time left, and the line says what is left. Record a use before acting
+  on one (`yardr bead ask --use <bead> <ask> -`, what it is for on stdin). The
+  line leaves after the last use or at the end time, and a count with no end
+  stays until it is used up. The prime is bounded in size. If the
   last session ended without a handoff, it gets a
   summary of what happened since instead. Its "How you work" says what goes
   where: a rule for later sessions is a memory, what happened is the journal,

@@ -162,44 +162,14 @@ type WriterAsk struct {
 	Session string `json:"session,omitempty"`
 }
 
-// WriterAsks reads the writer's open asks: every ask they wrote that still
-// waits, on beads the viewer may see open or closed and of any type, oldest
-// first. An omitted viewer is the yard itself. Closing a bead
-// does not answer its asks, so a closed bead's still-open asks are listed;
-// answered, declined and taken-back asks are not. A put-aside ask is listed
-// with its state until it comes back.
-func (s *Store) WriterAsks(ctx context.Context, writer string, viewer ...string) ([]WriterAsk, error) {
-	// An ask stands on a journal or a memory as on any bead, though a
-	// listing leaves those out unless it keeps the knowledge beads: this
-	// walk keeps them, as UserAsks does, so the writer's list and the
-	// person's queue read the same beads.
-	beads, err := s.ListBeads(ctx, BeadFilter{All: true, Knowledge: true, Viewer: firstViewer(viewer)})
+// WriterAsks reads the writer's open asks and limited picks still good, oldest first, on beads the viewer may see open or closed, of any type. An omitted viewer is the yard itself; closing a bead does not answer its asks.
+// Answered, declined and taken-back asks are absent from Asks; limited picks leave Picks when spent or ended.
+func (s *Store) WriterAsks(ctx context.Context, writer string, viewer ...string) (*WriterAskList, error) {
+	asks, picks, err := s.writerAsks(ctx, writer, firstViewer(viewer), func(string) bool { return true })
 	if err != nil {
 		return nil, err
 	}
-	now := now()
-	out := []WriterAsk{}
-	for _, b := range beads {
-		notes, err := s.Notes(ctx, b.ID)
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range ResolveAsks(notes, now) {
-			if r.AskErr != nil || r.Note.Author != writer {
-				continue
-			}
-			if r.State != AskOpen && r.State != AskAside {
-				continue
-			}
-			out = append(out, WriterAsk{
-				Bead: b.ID, Ask: r.Note.Seq, To: r.Ask.To,
-				Question: r.Ask.Question, State: r.State.String(), Since: r.Note.At,
-				Session: r.Note.Session,
-			})
-		}
-	}
-	slices.SortStableFunc(out, func(a, b WriterAsk) int { return cmp.Compare(a.Ask, b.Ask) })
-	return out, nil
+	return &WriterAskList{Asks: asks, Picks: picks}, nil
 }
 
 // UserAsks reads the person's queue: every open ask addressed to them, on
