@@ -1106,6 +1106,14 @@ uninstall`. Where it cannot tell who is asking (no answer from the server to
 that question, or a process the server cannot identify), it says so on stderr
 and goes on, so the check never keeps the operator from stopping the yard.
 
+A server whose process runs and answers nothing cannot say what the yard
+started. Once `yardr down` has waited for it as any command does, it stops the
+daemon and that server by their pids, starts a new server to read the yard, and
+goes on as above; who is asking is checked against that new server. If the
+server does not stop when it is told to, down says which `kill -KILL` ends it,
+stops nothing else and exits 1: run that, then `yardr down` once more. `yardr
+uninstall` does the same, and lists what it left once the yard can be read.
+
 Before it stops an agent, down says what it will stop. The agents in the
 middle of something come first, each by its bead or its crew name:
 `working` (in a turn), `blocked` (at a question in its pane) or `unknown`

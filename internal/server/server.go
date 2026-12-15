@@ -608,6 +608,11 @@ func listenHooks(ctx context.Context, st *store.Store, l *hooks.Listener, mux ht
 	return func() { srv.Close() }
 }
 
+// ErrNoAnswer is Connect's error for a server whose process runs and answers
+// nothing. Nothing can be asked of it, stopping included, so yardr down stops
+// it by its pid.
+var ErrNoAnswer = errors.New("yardr server did not answer")
+
 // Connect returns a client for the running server, starting one if none
 // answers.
 func Connect(ctx context.Context, c *config.Config) (*rpc.Client, error) {
@@ -638,7 +643,7 @@ func Connect(ctx context.Context, c *config.Config) (*rpc.Client, error) {
 		}
 	}
 	if alive(c) {
-		return nil, fmt.Errorf("yardr server did not answer within %gs; see %s", wait.Seconds(), c.LogFile())
+		return nil, fmt.Errorf("%w within %gs; see %s", ErrNoAnswer, wait.Seconds(), c.LogFile())
 	}
 	if err := Start(ctx, c); err != nil {
 		return nil, err
@@ -882,6 +887,10 @@ func readPID(c *config.Config) (int, error) {
 	}
 	return pid, nil
 }
+
+// PID is the process the pidfile names, for a caller that has to name a
+// server that answers nothing and so cannot be asked (Describe).
+func PID(c *config.Config) (int, error) { return readPID(c) }
 
 // readStart is the start time writePID recorded beside the pidfile.
 func readStart(c *config.Config) (uint64, error) {

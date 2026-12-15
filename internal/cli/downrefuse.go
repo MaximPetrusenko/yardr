@@ -25,11 +25,11 @@ type callerTeller interface {
 // beforeDown is what down asks of the yard once its store answers and before
 // it stops anything: that the caller is no agent (refuseAgentPane), then
 // whatever first asks, when there is one.
-func beforeDown(ctx context.Context, warn io.Writer, st store.API, first func(store.API) error) error {
-	if err := refuseAgentPane(ctx, warn, st); err != nil || first == nil {
+func beforeDown(ctx context.Context, warn io.Writer, found downFound, first func(downFound) error) error {
+	if err := refuseAgentPane(ctx, warn, found.st); err != nil || first == nil {
 		return err
 	}
-	return first(st)
+	return first(found)
 }
 
 // refuseAgentPane refuses a down run from the pane of an agent, of a bead or
@@ -72,19 +72,21 @@ func (e errAgentPane) Error() string {
 	return fmt.Sprintf("yardr %s is the operator's: run it in your own terminal (this is %s)", or(e.cmd, "down"), e.kind)
 }
 
-// errDownRefused ends a down that stopped nothing because nobody could be
+// errDownRefused ends a down that stopped no agent because nobody could be
 // asked about the agents at work.
 type errDownRefused struct {
 	busy  int
 	yardr string
+	// stopped says what was stopped before that (downFound.stoppedSoFar).
+	stopped string
 	// cmd is the command that stops them with --yes: down, unless another
 	// that stops the yard by it says its own.
 	cmd string
 }
 
 func (e errDownRefused) Error() string {
-	return fmt.Sprintf("%s in the middle of something and nobody to ask (no terminal): nothing was stopped. To stop them all the same: %s %s --yes",
-		isAre1(e.busy, "agent"), e.yardr, or(e.cmd, "down"))
+	return fmt.Sprintf("%s in the middle of something and nobody to ask (no terminal): %s. To stop them all the same: %s %s --yes",
+		isAre1(e.busy, "agent"), e.stopped, e.yardr, or(e.cmd, "down"))
 }
 
 // isAre1 is "1 agent is", "3 agents are".
