@@ -267,15 +267,48 @@ killed=
 # shell's group: a TERM that ended a whole CI step left no other trace of who
 # sent it, and a process listed here that the run did not start is a sender's
 # suspect. On stderr, and never failing, as the kill after it must still run.
+# Each process's state comes after its group: one stopped (T) when the TERM
+# came does not act on it until it is continued.
 termreport() {
   tpg=$(ps -o pgid= -p $$ 2>/dev/null | tr -d ' ') || tpg=
   echo "test: TERM received by pid $$, process group ${tpg:-unknown}, which it is passed on to:" >&2
-  [ -z "$tpg" ] || ps -A -o pid= -o ppid= -o pgid= -o args= 2>/dev/null | awk -v g="$tpg" '$3 == g' >&2 || true
+  tlisted=
+  if [ -n "$tpg" ]; then
+    tlisted=$(ps -A -o pid= -o ppid= -o pgid= -o stat= -o args= 2>/dev/null | awk -v g="$tpg" '$3 == g') || tlisted=
+  fi
+  [ -z "$tlisted" ] || printf '%s\n' "$tlisted" >&2
+}
+# termsurvivors lists, a moment after the group kill, the processes of the
+# first listing that still live in the group, with their state, and nothing
+# when all are gone: a lock waiter or tee seen living on 10 to 30 s after a
+# group TERM, in one harness's shell alone, left no trace of whether it was
+# stopped or never got the signal. It polls for up to a second, so a group
+# that dies at once costs a tenth of one. It runs beside the shell, which dies
+# of the TERM it sends, and ignores that TERM itself, and HUP.
+termsurvivors() {
+  [ -n "$tpg" ] && [ -n "$tlisted" ] || return 0
+  tpids=$(printf '%s\n' "$tlisted" | awk -v me=$$ '$1 != me { printf "%s ", $1 }')
+  tn=0
+  while :; do
+    sleep 0.1
+    tleft=$(ps -A -o pid= -o ppid= -o pgid= -o stat= -o args= 2>/dev/null |
+      awk -v g="$tpg" -v pids="$tpids" 'BEGIN { n = split(pids, p, " "); for (i = 1; i <= n; i++) want[p[i]] = 1 } $3 == g && ($1 in want) && $4 !~ /^Z/') || tleft=
+    tn=$((tn + 1))
+    [ -n "$tleft" ] && [ "$tn" -lt 10 ] || break
+  done
+  [ -z "$tleft" ] || printf 'test: still in process group %s 1 s after the TERM passed on, with their state:\n%s\n' "$tpg" "$tleft" >&2
 }
 onterm() {
   killed=143
   trap - TERM
   termreport
+  # Ignored while it forks, so the watcher cannot take the TERM below before
+  # it runs; a subshell keeps an ignored signal ignored. HUP too: once this
+  # shell is gone the group may have no member left whose parent is outside
+  # it, and then the kernel sends a group with a stopped member HUP and CONT.
+  trap '' TERM HUP
+  termsurvivors &
+  trap - TERM HUP
   kill -TERM 0 2>/dev/null || true
   exit 143
 }

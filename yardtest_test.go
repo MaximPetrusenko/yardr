@@ -6455,6 +6455,193 @@ func TestYardTestRaceLockTermToQueuedGateStopsItAtOnce(t *testing.T) {
 	})
 }
 
+// A process of the gate's group that the TERM does not end is named a moment
+// after the group kill, with its state, beside its state in the listing made
+// before it: a stopped one (T) keeps the signal pending until it is continued,
+// and one that ignores TERM goes on as it was. A gate's queued lock waiter and
+// tee once outlived the group TERM by 10 to 30 s, in one harness's shell alone,
+// and the report then could not tell which of the two they were. The probe is
+// the script's own trap over a group of the shell, one of each, and no lock.
+// The stopped one is no child of the shell: sh with no job control continues
+// a stopped child of its own.
+func TestYardTestTermReportNamesWhatOutlivesTheGroupKill(t *testing.T) {
+	t.Parallel()
+	b := gateScript(t)
+	dir := t.TempDir()
+	probe := scriptFunc(t, b, "termreport") + scriptFunc(t, b, "termsurvivors") + scriptFunc(t, b, "onterm") + `
+d=$1
+trap '' TERM
+sleep 30 >/dev/null 2>&1 &
+echo $! > "$d/ignorer.pid"
+(sleep 30 >/dev/null 2>&1 & echo $! > "$d/stopped.pid")
+kill -STOP "$(cat "$d/stopped.pid")"
+trap onterm TERM
+echo $$ > "$d/ready"
+wait
+`
+	writeFile(t, dir, "probe.sh", probe)
+	cmd := exec.Command("sh", filepath.Join(dir, "probe.sh"), dir)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pg := cmd.Process.Pid
+	t.Cleanup(func() { _ = syscall.Kill(-pg, syscall.SIGKILL) })
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	pidIn := func(name string) int {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return pid
+	}
+	pollUntil(t, 30*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
+		select {
+		case err := <-done:
+			t.Fatalf("the probe ended %v before its trap was set:\n%s", err, stderr.String())
+		default:
+		}
+		b, _ := os.ReadFile(filepath.Join(dir, "ready"))
+		return strings.HasSuffix(string(b), "\n")
+	}, func(scaled time.Duration) {
+		t.Fatalf("the probe set no trap in %s:\n%s", scaled, stderr.String())
+	})
+	ignorer, stopped := pidIn("ignorer.pid"), pidIn("stopped.pid")
+	// A member whose parent is outside the group keeps the group from being
+	// orphaned when the shell dies, which would have the kernel continue the
+	// stopped child; a gate's group has the same in its caller's go test or
+	// harness. It ignores the TERM, so it is there while the report looks.
+	anchor := exec.Command("sh", "-c", `trap '' TERM; echo > "$1"; exec sleep 30`, "_", filepath.Join(dir, "anchor"))
+	anchor.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pgid: pg}
+	if err := anchor.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = anchor.Process.Kill(); _ = anchor.Wait() })
+	pollUntil(t, 30*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
+		_, err := os.Stat(filepath.Join(dir, "anchor"))
+		return err == nil
+	}, func(scaled time.Duration) {
+		t.Fatalf("the group's anchor ignored no TERM in %s", scaled)
+	})
+	if err := syscall.Kill(pg, syscall.SIGTERM); err != nil {
+		t.Fatalf("TERM the probe's shell: %v", err)
+	}
+	select {
+	case <-done:
+	case <-time.After(testload.Scale(30 * time.Second)):
+		t.Fatalf("the probe is still running 30 s after TERM:\n%s", stderr.String())
+	}
+	out := stderr.String()
+	before, after, ok := strings.Cut(out, fmt.Sprintf("test: still in process group %d 1 s after the TERM passed on, with their state:\n", pg))
+	if !ok {
+		t.Fatalf("the TERM report names nothing that outlived the group kill; stderr:\n%s", out)
+	}
+	line := func(pid int, state string) *regexp.Regexp {
+		return regexp.MustCompile(fmt.Sprintf(`(?m)^\s*%d\s+\d+\s+%d\s+%s\s+\S`, pid, pg, state))
+	}
+	for _, c := range []struct {
+		part, name string
+		pid        int
+		state      string
+	}{
+		{before, "before the kill, the stopped child", stopped, `T\S*`},
+		{after, "after the kill, the stopped child", stopped, `T\S*`},
+		{after, "after the kill, the child that ignores TERM", ignorer, `[^TZ\s]\S*`},
+	} {
+		if !line(c.pid, c.state).MatchString(c.part) {
+			t.Errorf("%s (pid %d) is not listed in its state %s; stderr:\n%s", c.name, c.pid, c.state, out)
+		}
+	}
+	if line(pg, `\S+`).MatchString(after) {
+		t.Errorf("the shell that sent the TERM is listed as outliving it; stderr:\n%s", out)
+	}
+
+	// Without an external anchor, the stopped member makes the group orphaned
+	// when its shell dies. The kernel sends HUP and CONT to that group; the
+	// watcher must ignore HUP long enough to report a sibling that ignores it.
+	hupDir := t.TempDir()
+	hupProbe := scriptFunc(t, b, "termreport") + scriptFunc(t, b, "termsurvivors") + scriptFunc(t, b, "onterm") + `
+d=$1
+trap '' TERM
+(sleep 30 >/dev/null 2>&1 & echo $! > "$d/stopped.pid")
+kill -STOP "$(cat "$d/stopped.pid")"
+(trap '' HUP; echo ready > "$d/hup-ready"; exec sleep 30 >/dev/null 2>&1) &
+echo $! > "$d/hup.pid"
+while [ ! -e "$d/hup-ready" ]; do sleep 0.01; done
+trap onterm TERM
+echo $$ > "$d/ready"
+wait
+`
+	writeFile(t, hupDir, "probe.sh", hupProbe)
+	hupCmd := exec.Command("sh", filepath.Join(hupDir, "probe.sh"), hupDir)
+	hupCmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	var hupStderr strings.Builder
+	hupCmd.Stderr = &hupStderr
+	if err := hupCmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	hupPG := hupCmd.Process.Pid
+	t.Cleanup(func() { _ = syscall.Kill(-hupPG, syscall.SIGKILL) })
+	hupDone := make(chan error, 1)
+	go func() { hupDone <- hupCmd.Wait() }()
+	readPID := func(name string) int {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(hupDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return pid
+	}
+	pollUntil(t, 30*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
+		select {
+		case err := <-hupDone:
+			t.Fatalf("the unanchored probe ended %v before its trap was set:\n%s", err, hupStderr.String())
+		default:
+		}
+		ready, _ := os.ReadFile(filepath.Join(hupDir, "ready"))
+		return strings.HasSuffix(string(ready), "\n")
+	}, func(scaled time.Duration) {
+		t.Fatalf("the unanchored probe set no trap in %s:\n%s", scaled, hupStderr.String())
+	})
+	stoppedPID, hupPID := readPID("stopped.pid"), readPID("hup.pid")
+	if err := syscall.Kill(hupPG, syscall.SIGTERM); err != nil {
+		t.Fatalf("TERM the unanchored probe's shell: %v", err)
+	}
+	select {
+	case <-hupDone:
+	case <-time.After(testload.Scale(30 * time.Second)):
+		t.Fatalf("the unanchored probe is still running 30 s after TERM:\n%s", hupStderr.String())
+	}
+	hupOut := hupStderr.String()
+	hupBefore, hupAfter, ok := strings.Cut(hupOut, fmt.Sprintf("test: still in process group %d 1 s after the TERM passed on, with their state:\n", hupPG))
+	if !ok {
+		t.Fatalf("the watcher did not report after its group became orphaned; stderr:\n%s", hupOut)
+	}
+	hupLine := func(pid int, state string) *regexp.Regexp {
+		return regexp.MustCompile(fmt.Sprintf(`(?m)^\s*%d\s+\d+\s+%d\s+%s\s+\S`, pid, hupPG, state))
+	}
+	if !hupLine(stoppedPID, `T\S*`).MatchString(hupBefore) {
+		t.Errorf("the unanchored report does not show the stopped member before TERM; stderr:\n%s", hupOut)
+	}
+	if hupLine(stoppedPID, `\S+`).MatchString(hupAfter) {
+		t.Errorf("the stopped member survived the orphaned group's HUP and CONT; stderr:\n%s", hupOut)
+	}
+	if !hupLine(hupPID, `[^Z\s]\S*`).MatchString(hupAfter) {
+		t.Errorf("the HUP-ignoring sibling is not listed after the group became orphaned; stderr:\n%s", hupOut)
+	}
+}
+
 // raceOwnStart is this process's start time as the queue's perl reads it:
 // the lstart ps reports, or the starttime in /proc/<pid>/stat.
 func raceOwnStart(t *testing.T, pid int) string {
