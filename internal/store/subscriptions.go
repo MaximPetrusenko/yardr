@@ -332,52 +332,46 @@ func (w *wtx) clearIgnored(source, sender, actor string, by *approvedOn) (bool, 
 	return true, w.event("", "sender_unignored", actor, data)
 }
 
-// checkUserIdentityOneToOne refuses a user's new identity in a source
-// hearing by identity whose id or key another speaker of the yard holds
+// checkIdentityOneToOne refuses a user's or a crew member's new identity in a
+// source hearing by identity whose id or key another speaker of the yard holds
 // there (identityHolder): a member id names one speaker, so hearing by
-// identity has one to name. It is checked in the write that sets a user's
-// identity, beside mayIdentify, so a mapping typed in a terminal and one
-// approved on a card are refused alike. It holds for a source hearing by
-// identity alone: an identity in another source (a login, say) may be
-// held twice, and the readers that name a party by it (a made bead's
-// originator, a mention) say safely that it names nobody then. A zero
-// identity (a removal) holds nothing. An id a store already holds twice
-// is not repaired here: hearing reads it as unmapped, or as the yard's
-// own where a crew member holds it, until one identity is removed.
-func checkUserIdentityOneToOne(tx *bolt.Tx, name, source string, id Identity) error {
+// identity has one to name. Each word is asked about alone, so the refusal
+// names the one that clashes. It is checked in the write that sets the
+// identity, beside its permission check, so a mapping typed in a terminal and
+// one approved on a card are refused alike. It holds for a source hearing by
+// identity alone: an identity in another source (a login, say) may be held
+// twice, and the readers that name a party by it (a made bead's originator, a
+// mention) say safely that it names nobody then. A zero identity (a removal)
+// holds nothing. An id a store already holds twice is not repaired here:
+// hearing reads it as unmapped, or as the yard's own where a crew member
+// holds it, until one identity is removed.
+func checkIdentityOneToOne(tx *bolt.Tx, kind, noun, name, source string, id Identity) error {
 	if id.zero() {
 		return nil
 	}
 	if _, d, err := sourceIn(tx, source); err != nil || !d.HearsByIdentity() {
 		return nil
 	}
-	holder, err := identityHolder(tx, source, id, "user", name)
-	if err != nil {
-		return err
-	} else if holder != "" {
-		return fmt.Errorf("user %s: %s in %s names %s already: an id in a source names one speaker of the yard", name, cmp.Or(id.ID, id.Key), source, holder)
+	for _, word := range []Identity{{ID: id.ID}, {Key: id.Key}} {
+		if word.zero() {
+			continue
+		}
+		holder, err := identityHolder(tx, source, word, kind, name)
+		if err != nil {
+			return err
+		} else if holder != "" {
+			return fmt.Errorf("%s %s: %s in %s names %s already: an id in a source names one speaker of the yard", noun, name, cmp.Or(word.ID, word.Key), source, holder)
+		}
 	}
 	return nil
 }
 
-// checkCrewIdentityOneToOne is checkUserIdentityOneToOne for a crew
-// member. It is checked in setCrewIdentity, the write the crew identity
-// command makes, as the user's is in theirs, and holds for a source
-// hearing by identity alone, as theirs does.
+func checkUserIdentityOneToOne(tx *bolt.Tx, name, source string, id Identity) error {
+	return checkIdentityOneToOne(tx, "user", "user", name, source, id)
+}
+
 func checkCrewIdentityOneToOne(tx *bolt.Tx, name, source string, id Identity) error {
-	if id.zero() {
-		return nil
-	}
-	if _, d, err := sourceIn(tx, source); err != nil || !d.HearsByIdentity() {
-		return nil
-	}
-	holder, err := identityHolder(tx, source, id, "crew", name)
-	if err != nil {
-		return err
-	} else if holder != "" {
-		return fmt.Errorf("crew member %s: %s in %s names %s already: an id in a source names one speaker of the yard", name, cmp.Or(id.ID, id.Key), source, holder)
-	}
-	return nil
+	return checkIdentityOneToOne(tx, "crew", "crew member", name, source, id)
 }
 
 // identityHolder is the first speaker of the yard, other than the party

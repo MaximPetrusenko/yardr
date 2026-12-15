@@ -994,11 +994,17 @@ func TestUserIdentityOneToOne(t *testing.T) {
 		}
 	}
 	refused("porter", "slack", store.Identity{ID: "U012"}, "crew member porter: U012 in slack names user bo already: an id in a source names one speaker of the yard")
+	// The word named is the one the other speaker holds: the key where only the
+	// key clashes, not the free id beside it.
+	refused("porter", "slack", store.Identity{ID: "U9", Key: "U012"}, "crew member porter: U012 in slack names user bo already")
 	if err := s.SetIdentity(ctx, "porter", "slack", store.Identity{ID: "U7", Key: "app"}, "op"); err != nil {
 		t.Fatal(err)
 	}
 	refused("ada", "slack", store.Identity{ID: "U7"}, "user ada: U7 in slack names crew member porter already: an id in a source names one speaker of the yard")
 	refused("ada", "slack", store.Identity{Key: "APP"}, "names crew member porter already")
+	// Where both words clash, each with another speaker, the id is named with
+	// the one who holds it.
+	refused("ada", "slack", store.Identity{ID: "U7", Key: "U012"}, "user ada: U7 in slack names crew member porter already")
 	// A key that differs only in case from another's id would name both in one
 	// delivery, so the second of the two is refused, whichever it is.
 	refused("porter", "slack", store.Identity{Key: "u012"}, "crew member porter: u012 in slack names user bo already")

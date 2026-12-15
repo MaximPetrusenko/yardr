@@ -2229,7 +2229,7 @@ internal/store/policy.go 1164 the permission gates and their rules
 internal/store/routing.go 2550 groups, routes and their config merges
 internal/store/runask_list.go 1187 ask cards, labels and preset reading
 internal/store/sourcecalls.go 1236 source grants and callables
-internal/store/subscriptions.go 1127 identities, subscriptions and where-clauses
+internal/store/subscriptions.go 1121 identities, subscriptions and where-clauses
 internal/store/users.go 1197 user records and operator words
 '
 # filesizebudget fails the run when a non-test Go file stands over its

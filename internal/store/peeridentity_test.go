@@ -257,9 +257,9 @@ func TestPeerIdentityOneIdOneSpeaker(t *testing.T) {
 	// A crew member's mapped id is theirs: no user is given it, by id or by
 	// key in any case.
 	y.mapPeer(t, "north", "chat", "U2", "mayor")
-	for _, id := range []store.Identity{{ID: "U2"}, {Key: "u2"}, {ID: "U3", Key: "U2"}} {
+	for id, word := range map[store.Identity]string{{ID: "U2"}: "U2", {Key: "u2"}: "u2", {ID: "U3", Key: "U2"}: "U2"} {
 		err := y.api.SetIdentity(y.ctx, "ada", "chat", id, "jo")
-		if err == nil || !strings.Contains(err.Error(), "user ada: ") || !strings.Contains(err.Error(), " in chat names mayor@north already: an id in a source names one speaker of the yard") {
+		if err == nil || !strings.Contains(err.Error(), "user ada: "+word+" in chat names mayor@north already: an id in a source names one speaker of the yard") {
 			t.Errorf("giving ada %+v, which mayor@north has = %v", id, err)
 		}
 	}
