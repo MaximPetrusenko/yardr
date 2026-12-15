@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"path/filepath"
 	"testing"
 	"time"
@@ -102,6 +103,48 @@ func TestKeptPageBoundaryLegsBlobsAndEvents(t *testing.T) {
 	}
 	if rows, err := st.Pages(ctx, "ada"); err != nil || len(rows) != 2 || rows[0].ID != pub2.Bead.ID || rows[1].ID != priv.Bead.ID {
 		t.Errorf("Pages(ada) = %+v, %v; want [pub2, priv] newest first", rows, err)
+	}
+
+	// A page's address is the host its own preview row holds, an operator's to
+	// read alone: the edge lets in the yard's owner, so a named user who reads a
+	// shared page, and the originator of a private one, are told none.
+	host := "p-41.preview.example.net"
+	hostsOf := func(viewer string) map[string]string {
+		t.Helper()
+		rows, err := st.Pages(ctx, viewer)
+		must(err)
+		got := map[string]string{}
+		for _, r := range rows {
+			got[r.ID] = r.Host
+		}
+		return got
+	}
+	if got := hostsOf("op"); !maps.Equal(got, map[string]string{pub2.Bead.ID: "", priv.Bead.ID: ""}) {
+		t.Errorf("Pages(op) before the edge answers = %q, want no host", got)
+	}
+	for _, id := range []string{pub2.Bead.ID, priv.Bead.ID} {
+		_, err := st.UpdatePreview(ctx, store.WatchApp(id), store.PreviewUpdate{Host: &host})
+		must(err)
+	}
+	// A page the name of whose row an app preview holds has no address of its
+	// own, whatever host that preview was given.
+	held, err := st.CreateBead(ctx, store.NewBead{Title: "Held", Type: store.TypePage, Stage: store.StagePage}, "op")
+	must(err)
+	_, err = st.AddNotedAs(ctx, held.ID, "v1", "op", "", store.BlobFile{Hash: sRef.Hash, Name: "held.html"})
+	must(err)
+	heldApp := store.WatchApp(held.ID)
+	_, err = st.ProposePreview(ctx, store.NewPreview{App: heldApp, Command: "serve", Dir: t.TempDir(), Port: 8080}, "op")
+	must(err)
+	_, err = st.UpdatePreview(ctx, heldApp, store.PreviewUpdate{Host: &host})
+	must(err)
+	for viewer, want := range map[string]map[string]string{
+		"op":  {pub2.Bead.ID: host, priv.Bead.ID: host, held.ID: ""},
+		"ada": {pub2.Bead.ID: "", priv.Bead.ID: ""},
+		"bob": {pub2.Bead.ID: ""},
+	} {
+		if got := hostsOf(viewer); !maps.Equal(got, want) {
+			t.Errorf("Pages(%s) hosts = %q, want %q", viewer, got, want)
+		}
 	}
 
 	// Bead view carries page_from and notes[].ref.

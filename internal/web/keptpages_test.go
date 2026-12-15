@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"context"
+	"crypto/ed25519"
 	"fmt"
 	"io"
 	"net/http"
@@ -349,6 +350,81 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 	}
 	if res, _ := at(http.MethodPost, ""); res.StatusCode != http.StatusMethodNotAllowed {
 		t.Errorf("POST of a page's address = %d, want 405", res.StatusCode)
+	}
+
+	// 9b. The address on /pages/<id>: an operator is shown the host the edge gave the
+	// page's row beside Open, or why there is none; ada, who made the pages, and bob,
+	// who reads a shared one, are shown neither, for the edge lets in the yard's owner.
+	rows := pf.st.(*store.Store)
+	host, refusal := "p-41.preview.example.net", "the edge refused the report: no room (503)"
+	link := `<a class="wv-page-link" href="https://` + host + `/" hx-boost="false">` + host + `</a>`
+	// One page's content under two names, which the address must tell apart.
+	two, err := st.PublishPage(ctx, store.NewPage{Title: "Two pages", For: "ada", Files: []store.BlobFile{
+		{Hash: sharedRef.Hash, Name: "a.html"}, {Hash: sharedRef.Hash, Name: "b.html"},
+	}}, "ada")
+	must(t, err)
+	_, key, err := ed25519.GenerateKey(nil)
+	must(t, err)
+	edge := store.Edge{URL: "https://edge.example.net", Key: store.Public(key), Handle: "op", Name: "mac"}
+	for _, tc := range []struct {
+		edge               bool
+		detail, host, want string
+	}{
+		{false, "", "", "This yard is connected to no edge"},
+		{true, "", "", "No address from the edge yet"},
+		{true, refusal, "", "No address from the edge yet; " + refusal},
+		{true, "", host, link},
+	} {
+		if tc.edge {
+			must(t, st.SetSetting(ctx, store.EdgeSetting, edge.String(), "op"))
+		}
+		for _, id := range []string{priv1.Bead.ID, shared.Bead.ID, two.Bead.ID} {
+			_, err := rows.UpdatePreview(ctx, store.WatchApp(id), store.PreviewUpdate{StateDetail: &tc.detail, Host: &tc.host})
+			must(t, err)
+		}
+		if body := op.get("/pages/" + priv1.Bead.ID).body; !strings.Contains(body, tc.want) {
+			t.Errorf("an operator's /pages/<id> with host %q and detail %q lacks %q:\n%.600s", tc.host, tc.detail, tc.want, body)
+		}
+		for _, r := range []resp{ada.get("/pages/" + priv1.Bead.ID), ada.get("/pages/" + shared.Bead.ID), bob.get("/pages/" + shared.Bead.ID)} {
+			for _, leak := range []string{host, "preview.example.net", "no address from the edge", "connected to no edge"} {
+				if r.status != http.StatusOK || strings.Contains(strings.ToLower(r.body), leak) {
+					t.Errorf("a reader who is no operator is shown %q on /pages/<id> with host %q (status %d)", leak, tc.host, r.status)
+				}
+			}
+		}
+	}
+	var opJSON, adaJSON, bobJSON web.PageViewer
+	op.getJSON("/pages/"+priv1.Bead.ID, &opJSON)
+	ada.getJSON("/pages/"+priv1.Bead.ID, &adaJSON)
+	bob.getJSON("/pages/"+shared.Bead.ID, &bobJSON)
+	if opJSON.Host != host || adaJSON.Host != "" || bobJSON.Host != "" {
+		t.Errorf("the host of /pages/<id> in JSON: operator %q, ada %q, bob %q; want %q and none", opJSON.Host, adaJSON.Host, bobJSON.Host, host)
+	}
+	// The rows of the list carry it on the same terms, for they are Pages' own.
+	var opRows, adaRows, bobRows web.PagesList
+	op.getJSON("/pages", &opRows)
+	ada.getJSON("/pages", &adaRows)
+	bob.getJSON("/pages", &bobRows)
+	for _, r := range opRows.Pages {
+		if r.Host != host && (r.ID == priv1.Bead.ID || r.ID == shared.Bead.ID || r.ID == two.Bead.ID) {
+			t.Errorf("the operator's /pages row of %s has host %q, want %q", r.ID, r.Host, host)
+		}
+	}
+	for name, rows := range map[string]web.PagesList{"ada": adaRows, "bob": bobRows} {
+		for _, r := range rows.Pages {
+			if r.Host != "" {
+				t.Errorf("%s's /pages row of %s has host %q, want none", name, r.ID, r.Host)
+			}
+		}
+	}
+	if len(opRows.Pages) == 0 || len(adaRows.Pages) == 0 || len(bobRows.Pages) == 0 {
+		t.Errorf("/pages lists %d, %d and %d rows for the operator, ada and bob, want some of each", len(opRows.Pages), len(adaRows.Pages), len(bobRows.Pages))
+	}
+	// The address serves the first page of the current version, so the link
+	// stands beside that file's Open and no other's.
+	body := op.get("/pages/" + two.Bead.ID).body
+	if at := strings.Index(body, link); strings.Count(body, link) != 1 || at < strings.Index(body, "a.html") || at > strings.Index(body, "b.html") {
+		t.Errorf("a page of two files has the address link at %d of %d times, a.html at %d, b.html at %d", at, strings.Count(body, link), strings.Index(body, "a.html"), strings.Index(body, "b.html"))
 	}
 
 	// 10. Erased page: retained events reach no user on /events or home feed while tombstone stands.

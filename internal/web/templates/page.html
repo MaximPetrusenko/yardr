@@ -34,11 +34,21 @@
         <div class="wv-page-file__info">
           <span class="wv-page-file__name">{{$p.FileLabel .}}</span>
           <span class="wv-page-file__meta">HTML page · {{$p.FileSize .Bytes}}</span>
+          {{- /* The page's address serves the first page of the current version:
+                 an operator is shown where it opens, or why it does not yet.
+                 Another reader is shown neither, for the edge lets in the
+                 account that owns the yard alone. */}}
+          {{- if and $p.NoHost ($p.AtAddress .)}}
+          <span class="wv-page-file__meta">{{$p.NoHost}}</span>
+          {{- end}}
         </div>
         <div class="wv-page-file__actions">
           <a class="wv-btn wv-btn--primary" href="{{at (blobURL .Hash .Name)}}" hx-boost="false">Open</a>
           {{- if $p.RunBase}}
           <a class="wv-btn" href="{{$p.RunBase}}{{blobURL .Hash .Name}}" hx-boost="false">Run</a>
+          {{- end}}
+          {{- if and $p.Host ($p.AtAddress .)}}
+          <a class="wv-page-link" href="https://{{$p.Host}}/" hx-boost="false">{{$p.Host}}</a>
           {{- end}}
         </div>
       </div>

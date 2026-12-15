@@ -2,6 +2,7 @@ package preview
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -23,6 +24,35 @@ type PageServer func(w http.ResponseWriter, r *http.Request, page, rest string)
 func (s *Supervisor) WithPages(pages PageServer) *Supervisor {
 	s.pages = pages
 	return s
+}
+
+// PageAddress is the host the edge gave the kept page id, from the row its
+// address is served from, and where there is none, why, in the words the
+// Previews page's card uses: the yard is connected to no edge, or the edge has
+// not answered yet, with its refusal after that where it refused. A row that
+// another preview's name holds is not the page's and reads as no row.
+func PageAddress(ctx context.Context, st store.API, id string) (host, why string, err error) {
+	p, err := st.GetPreview(ctx, store.WatchApp(id))
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return "", "", err
+	}
+	if err != nil || p.Kind != store.PreviewKindPage || p.Bead != id {
+		p = &store.Preview{}
+	}
+	if p.Host != "" {
+		return p.Host, "", nil
+	}
+	settings, err := st.Settings(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	if _, connected, err := store.EdgeOf(settings); err != nil || !connected {
+		return "", "this yard is connected to no edge", nil
+	}
+	if p.StateDetail != "" {
+		return "", "no address from the edge yet; " + store.OneLine(p.StateDetail), nil
+	}
+	return "", "no address from the edge yet", nil
 }
 
 // keepPageRows gives the pages published before a page had one their rows, on

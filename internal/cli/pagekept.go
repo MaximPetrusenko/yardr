@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"yardr.dev/yardr/internal/preview"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -23,6 +24,22 @@ func (a *app) pageViewURL(ctx context.Context, st store.API, id string) string {
 		addr = all[store.WebAddrSetting]
 	}
 	return strings.TrimRight(webURL(addr), "/") + "/pages/" + id
+}
+
+// pageAddress is the host the edge gave page id and what `address:` says of it:
+// where it opens, or why nothing does yet (preview.PageAddress). It returns no
+// error: a page just published has its address to wait for, and a row that
+// cannot be read is said in place of the address, so a publish that stood is
+// not made to fail by it.
+func pageAddress(ctx context.Context, st store.API, id string) (host, says string) {
+	host, why, err := preview.PageAddress(ctx, st, id)
+	switch {
+	case err != nil:
+		return "", "none (" + store.OneLine(err.Error()) + ")"
+	case host != "":
+		return host, opensAt(&store.Preview{Host: host})
+	}
+	return "", "none (" + why + ")"
 }
 
 func pageNoteParts(notes []store.Note) (versions, comments []store.Note) {
@@ -43,6 +60,7 @@ type pagePublishOut struct {
 	Version  int             `json:"version"`
 	Note     uint64          `json:"note"`
 	URL      string          `json:"url"`
+	Host     string          `json:"host,omitempty"`
 	PageFrom string          `json:"page_from,omitempty"`
 	Files    []store.BlobRef `json:"files"`
 }
@@ -63,7 +81,10 @@ next version to that page. Note words default to "version <n>".
 Give a whole file as the positional argument (with further files via --file),
 --page <fragment> --title <t> to dress a fragment in the page's depot frame
 (or the yard's frame), or --from-note <seq> [--file-n <n>] to publish a page
-already on a note without uploading it again.`,
+already on a note without uploading it again.
+
+It prints the page's address at the edge beside the view's url, as yardr page
+show does: a new page is given its address a moment after it is published.`,
 		Args: func(c *cobra.Command, args []string) error {
 			if len(args) > 1 {
 				return fmt.Errorf("publish takes at most one file argument; attach further files with --file")
@@ -168,13 +189,15 @@ already on a note without uploading it again.`,
 				return err
 			}
 			url := a.pageViewURL(ctx, st, res.Bead.ID)
+			host, address := pageAddress(ctx, st, res.Bead.ID)
 			pageFrom, _ := res.Bead.Metadata[store.MetaPageFrom].(string)
 			out := pagePublishOut{
 				ID: res.Bead.ID, Title: res.Bead.Title, Version: res.Version,
-				Note: res.Note.Seq, URL: url, PageFrom: pageFrom, Files: res.Files,
+				Note: res.Note.Seq, URL: url, Host: host, PageFrom: pageFrom, Files: res.Files,
 			}
 			return a.out(c.OutOrStdout(), out, func(w io.Writer) {
 				fmt.Fprintf(w, "page %s, version %d: %s\n", out.ID, out.Version, out.URL)
+				fmt.Fprintf(w, "  address: %s\n", address)
 			})
 		},
 	}
@@ -302,6 +325,7 @@ type keptPageShow struct {
 	Depot       string            `json:"depot,omitempty"`
 	PageFrom    string            `json:"page_from,omitempty"`
 	URL         string            `json:"url"`
+	Host        string            `json:"host,omitempty"`
 	ViewRunning bool              `json:"view_running"`
 	Version     int               `json:"version"`
 	Versions    []keptPageVersion `json:"versions"`
@@ -326,10 +350,11 @@ func (a *app) showKeptPage(c *cobra.Command, id string) error {
 		return err
 	}
 	vers, comms := pageNoteParts(notes)
+	host, address := pageAddress(ctx, st, b.ID)
 	out := keptPageShow{
 		ID: b.ID, Title: b.Title, Originator: b.Originator, Status: b.Status,
 		Shared: slices.Contains(b.Labels, store.LabelPageShared),
-		URL:    a.pageViewURL(ctx, st, b.ID), Version: len(vers),
+		URL:    a.pageViewURL(ctx, st, b.ID), Host: host, Version: len(vers),
 		Versions: make([]keptPageVersion, 0, len(vers)),
 		Comments: make([]keptPageComment, 0, len(comms)),
 	}
@@ -365,6 +390,7 @@ func (a *app) showKeptPage(c *cobra.Command, id string) error {
 			fmt.Fprintf(w, "  page_from: %s\n", out.PageFrom)
 		}
 		fmt.Fprintf(w, "  url: %s\n", out.URL)
+		fmt.Fprintf(w, "  address: %s\n", address)
 		if !out.ViewRunning {
 			fmt.Fprintln(w, "  view: not running (yardr web start)")
 		}

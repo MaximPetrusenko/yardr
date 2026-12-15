@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -50,6 +51,9 @@ func TestKeptPageCLILifecycleAndJSON(t *testing.T) {
 	}
 	if !strings.Contains(out, ", version 1: http://127.0.0.1:9123/pages/") {
 		t.Fatalf("unexpected publish output: %s", out)
+	}
+	if !strings.Contains(out, "\n  address: none (this yard is connected to no edge)\n") {
+		t.Errorf("publish on a yard connected to no edge says nothing of why there is no address:\n%s", out)
 	}
 	id := strings.TrimSuffix(strings.Fields(out)[1], ",")
 	// The publish gave the page a preview row, listed by its kind with no
@@ -229,6 +233,69 @@ func TestKeptPageCLILifecycleAndJSON(t *testing.T) {
 	}
 	if _, err := run(t, a.beadCmd(), "note", full.Bead.ID, "comment still works"); err != nil {
 		t.Errorf("comment on full page via CLI = %v", err)
+	}
+
+	// A page's address is the host the edge gave its row, or why there is none: on
+	// a yard connected to an edge, that the edge has not answered yet, with its
+	// refusal where it refused, and once it answers, where the page opens.
+	_, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edge := store.Edge{URL: "https://edge.example.net", Key: store.Public(key), Handle: "me", Name: "mac"}
+	if err := a.st.SetSetting(ctx, store.EdgeSetting, edge.String(), "me"); err != nil {
+		t.Fatal(err)
+	}
+	addrOut, err := run(t, a.pageCmd(), "publish", htmlFile, "--title", "Addressed")
+	if err != nil || !strings.Contains(addrOut, "\n  address: none (no address from the edge yet)\n") {
+		t.Fatalf("publish on a yard connected to an edge that has not answered = %v\n%s", err, addrOut)
+	}
+	addrID := strings.TrimSuffix(strings.Fields(addrOut)[1], ",")
+	refusal, host := "the edge refused the report: no room (503)", "p-7.preview.example.net"
+	for _, tc := range []struct{ detail, host, want string }{
+		{refusal, "", "none (no address from the edge yet; " + refusal + ")"},
+		{"", host, "https://" + host + "/"},
+	} {
+		if _, err := s.UpdatePreview(ctx, store.WatchApp(addrID), store.PreviewUpdate{StateDetail: &tc.detail, Host: &tc.host}); err != nil {
+			t.Fatal(err)
+		}
+		want := "  url: http://127.0.0.1:9123/pages/" + addrID + "\n  address: " + tc.want + "\n"
+		if got, err := run(t, a.pageCmd(), "show", addrID); err != nil || !strings.Contains(got, want) {
+			t.Errorf("page show with row host %q and detail %q = %v, want %q in:\n%s", tc.host, tc.detail, err, want, got)
+		}
+	}
+	// A publish of the next version, and both commands' JSON, carry the host.
+	if got, err := run(t, a.pageCmd(), "publish", "--id", addrID, htmlFile); err != nil || !strings.Contains(got, ", version 2: http://127.0.0.1:9123/pages/"+addrID+"\n  address: https://"+host+"/\n") {
+		t.Errorf("publish of a page whose row has a host = %v\n%s", err, got)
+	}
+	a.json = true
+	pubJSON, pubErr := run(t, a.pageCmd(), "publish", "--id", addrID, htmlFile)
+	showJSON, showErr := run(t, a.pageCmd(), "show", addrID)
+	a.json = false
+	var addrPub pagePublishOut
+	var addrShow keptPageShow
+	if pubErr != nil || json.Unmarshal([]byte(pubJSON), &addrPub) != nil || addrPub.Host != host ||
+		showErr != nil || json.Unmarshal([]byte(showJSON), &addrShow) != nil || addrShow.Host != host {
+		t.Errorf("host in the JSON of publish = %q (%v) and of show = %q (%v)\n%s\n%s", addrPub.Host, pubErr, addrShow.Host, showErr, pubJSON, showJSON)
+	}
+	// A name an app preview holds is no address of the page that folds to it,
+	// whatever host that preview has.
+	held, err := a.st.CreateBead(ctx, store.NewBead{Title: "Held", Type: store.TypePage, Stage: store.StagePage}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.st.AddNotedAs(ctx, held.ID, "version 1", "me", "", store.BlobFile{Hash: ref.Hash, Name: "p.html"}); err != nil {
+		t.Fatal(err)
+	}
+	heldApp := store.WatchApp(held.ID)
+	if _, err := a.st.ProposePreview(ctx, store.NewPreview{App: heldApp, Command: "serve", Dir: t.TempDir(), Port: 8080}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdatePreview(ctx, heldApp, store.PreviewUpdate{Host: &host}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := run(t, a.pageCmd(), "show", held.ID); err != nil || strings.Contains(got, host) || !strings.Contains(got, "\n  address: none (no address from the edge yet)\n") {
+		t.Errorf("page show of a page whose name an app preview holds = %v, want no address in:\n%s", err, got)
 	}
 
 	// Help says both forms of yardr page show.

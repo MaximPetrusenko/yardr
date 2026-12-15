@@ -412,9 +412,11 @@ host. It reports each preview to the edge, on a signed call like the other
 reports a yard makes, and **the host comes from the edge's answer to the
 report**: the edge issues the preview an id, once, and answers with the host it
 is opened at. The yard keeps the host on the preview's row and shows it: on the
-Previews page, as the card's address, which its Open goes to (a kept page has
-no card there); in `yardr preview list` (the `HOST` column, and `host` with
-`--json`); and as the address `yardr preview watch` prints for the bead's note.
+Previews page, as the card's address, which its Open goes to; in
+`yardr preview list` (the `HOST` column, and `host` with `--json`); and as the
+address `yardr preview watch` prints for the bead's note. A kept page has no
+card on the Previews page: its address is the link beside Open on `/pages/<id>`
+and the `address:` line of `yardr page show <id>`, both for an operator alone.
 The path `/preview/<app>/` is no address: it is the endpoint on the yard that
 the edge forwards to over the preview link, and the web view serves nothing at
 it.

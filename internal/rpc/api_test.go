@@ -1219,6 +1219,7 @@ var apiCalls = []apiCall{
 			{"[].published_at", "time", "when the current version was published (or when the page was created if it has no version yet)"},
 			{"[].author", "string?", "who published the current version"},
 			{"[].shared", "bool?", "`true` when the page carries `page:shared`; absent when private"},
+			{"[].host", "string?", "the host the edge gave the page, where it opens (`https://<host>/`), behind the edge's login: told to an operator alone, since the edge lets in the account that owns the yard, so absent for any other reader and while the yard has none from the edge"},
 		},
 		after: "Published pages are stored as beads of type `kept-page` in stage `page` (a `created` event logged before schema 38 keeps the old `page` type word as written). Over the network, `Pages` is served for the device's own user (naming another user is refused as for `UserAsks`). Over the edge link or through the hosted router, a device is served as on the yard's own machine: `Pages`, `Bead`, the blob routes and `/user/events` answer by the same reading leg. Page scripts never run on a device. Open one row through [`Bead`](#bead) and read its files through `/user/blobs/<hash>` or `/user/blobs/note/<seq>/<n>`.",
 	},
@@ -3384,8 +3385,9 @@ func apiTakeFixture(t *testing.T, st *store.Store) {
 	must(err)
 }
 
-// apiPagesFixture publishes one shared page from a closed source bead so both
-// Bead (page_from, notes[].ref) and Pages (shared) show every field.
+// apiPagesFixture publishes one shared page from a closed source bead, and has
+// the edge give it a host, so both Bead (page_from, notes[].ref) and Pages
+// (shared, host) show every field.
 func apiPagesFixture(t *testing.T, st *store.Store) string {
 	t.Helper()
 	ctx := context.Background()
@@ -3409,6 +3411,10 @@ func apiPagesFixture(t *testing.T, st *store.Store) string {
 		t.Fatal(err)
 	}
 	if _, err := st.SharePage(ctx, pub.Bead.ID, true, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	host := "p-41.preview.example.net"
+	if _, err := st.UpdatePreview(ctx, store.WatchApp(pub.Bead.ID), store.PreviewUpdate{Host: &host}); err != nil {
 		t.Fatal(err)
 	}
 	return pub.Bead.ID

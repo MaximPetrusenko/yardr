@@ -2227,3 +2227,19 @@ yardr page delete <id>                                 # originator or operator 
 
 Every `yardr page` command accepts `--json`. A file that is not a page stays a
 file, and may be published on its own or attached beside a page with `--file`.
+
+`yardr page show <id>` and `yardr page publish` print the page's address under
+the view's url. A yard connected to an [edge](edge.md#previews-through-the-edge)
+has one for each page, which the account that owns the yard opens in a browser
+behind the edge's login:
+
+```text
+  url: http://127.0.0.1:8791/pages/<id>
+  address: https://p-12.preview.example.net/
+```
+
+Where there is none, the line says why: `none (this yard is connected to no
+edge)`, or `none (no address from the edge yet)`, with the edge's refusal after
+it where it refused. A page just published has none for a moment, until the yard
+has told the edge of it; `yardr page show` then has it. With `--json` the host
+is `host`, left out while there is none.

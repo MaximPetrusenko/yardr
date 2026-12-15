@@ -22,6 +22,7 @@ type PageRow struct {
 	PublishedAt time.Time `json:"published_at"`
 	Author      string    `json:"author,omitempty"`
 	Shared      bool      `json:"shared,omitempty"`
+	Host        string    `json:"host,omitempty"`
 }
 
 // KeptPageNamed classifies handle inside tx as a live page bead, an erased page
@@ -278,13 +279,18 @@ func (s *Store) KeptPageNoteFileBlob(ctx context.Context, viewer string, seq uin
 	return s.scanNoteFileBlob(seq, n, pageAllow(viewer))
 }
 
-// Pages lists the published pages viewer holds a boundary leg to, newest first.
+// Pages lists the published pages viewer holds a boundary leg to, newest first,
+// each with the host the edge gave it, for an operator alone: the edge lets in the yard's owner.
 func (s *Store) Pages(ctx context.Context, viewer string) ([]PageRow, error) {
 	out := []PageRow{}
 	if viewer == "" {
 		return out, nil
 	}
 	if err := s.read(func(tx *bolt.Tx) error {
+		ops, err := operatorsIn(tx)
+		if err != nil {
+			return err
+		}
 		return each(tx, bBeads, "", func(_ []byte, row *beadRow) error {
 			if row.Type != TypePage {
 				return nil
@@ -296,18 +302,22 @@ func (s *Store) Pages(ctx context.Context, viewer string) ([]PageRow, error) {
 			if err != nil {
 				return err
 			}
-			at, author := row.CreatedAt, ""
-			if row.CreatedBy != nil {
-				author = *row.CreatedBy
-			}
+			at, author := row.CreatedAt, derefStr(row.CreatedBy)
 			if len(vers) > 0 {
 				at, author = vers[len(vers)-1].At, vers[len(vers)-1].Author
 			}
-			out = append(out, PageRow{
+			page := PageRow{
 				ID: row.ID, Title: row.Title, Originator: row.Originator, Version: len(vers),
 				PublishedAt: at, Author: author, Shared: slices.Contains(row.Labels, LabelPageShared),
-			})
-			return nil
+			}
+			if ops.is(viewer) {
+				p := Preview{}
+				if _, err = get(tx, bPreviews, WatchApp(row.ID), &p); err == nil && p.Kind == PreviewKindPage && p.Bead == row.ID {
+					page.Host = p.Host
+				}
+			}
+			out = append(out, page)
+			return err
 		})
 	}); err != nil {
 		return nil, err

@@ -157,6 +157,14 @@ func TestUserPagesBoundaryOnEveryRoute(t *testing.T) {
 	if _, err := st.SharePage(ctx, shared.Bead.ID, true, "ada"); err != nil {
 		t.Fatal(err)
 	}
+	// The edge has given both pages a host, which it opens for the yard's owner
+	// alone: the operator's device is told it on every route, and no other is.
+	host := "p-41.preview.example.net"
+	for _, id := range []string{priv.Bead.ID, shared.Bead.ID} {
+		if _, err := st.UpdatePreview(ctx, store.WatchApp(id), store.PreviewUpdate{Host: &host}); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	for _, remote := range []string{"", linkRemoteAddr} {
 		t.Run("route="+remote, func(t *testing.T) {
@@ -194,6 +202,12 @@ func TestUserPagesBoundaryOnEveryRoute(t *testing.T) {
 			}
 			if rec := userReq(t, h, http.MethodPost, "/user/call/Pages", tok["bob"], `{"viewer":"ada"}`, remote); !strings.Contains(rec.Body.String(), "this device calls as bob") {
 				t.Errorf("Pages(other viewer) = %s, want refusal", rec.Body.String())
+			}
+			for name, want := range map[string]bool{"op": true, "ada": false, "bob": false} {
+				rec := userReq(t, h, http.MethodPost, "/user/call/Pages", tok[name], `{}`, remote)
+				if got := strings.Contains(rec.Body.String(), `"host":"`+host+`"`); got != want || !want && strings.Contains(rec.Body.String(), `"host"`) {
+					t.Errorf("%s's Pages reply carries the host = %v, want %v: %s", name, got, want, rec.Body.String())
+				}
 			}
 
 			// Bead call: bob gets missing for private page, gets shared page, and sees no pointer notes on work.

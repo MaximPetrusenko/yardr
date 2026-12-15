@@ -79,6 +79,21 @@ type PageViewer struct {
 	People     map[string]bool `json:"-"`
 	Missing    map[string]bool `json:"-"`
 	RunBase    string          `json:"-"`
+	// Host is the host the edge gave the page, and NoHost why there is none
+	// yet. Both are an operator's alone: the edge lets in the account that
+	// owns the yard, so a reader who is none is shown neither.
+	Host   string `json:"host,omitempty"`
+	NoHost string `json:"-"`
+}
+
+// AtAddress reports whether f is the file the page's address serves: the first
+// of the current version's files that is a page, as KeptPageHandler picks it.
+func (p PageViewer) AtAddress(f store.BlobRef) bool {
+	if p.Current == nil {
+		return false
+	}
+	i := slices.IndexFunc(p.Current.Files, store.BlobRef.IsPage)
+	return i >= 0 && p.Current.Files[i].Hash == f.Hash && p.Current.Files[i].Name == f.Name
 }
 
 func (p PageViewer) Self() string            { return "/pages/" + url.PathEscape(p.ID) }
@@ -324,6 +339,14 @@ func (s *Server) pageViewer(ctx context.Context, id, hostport string) (*PageView
 	if len(d.Versions) > 0 {
 		cur := d.Versions[len(d.Versions)-1]
 		d.Current = &cur
+	}
+	if s.isOperator(ctx) {
+		if d.Host, d.NoHost, err = preview.PageAddress(ctx, s.st, b.ID); err != nil {
+			return nil, err
+		}
+		if d.NoHost != "" {
+			d.NoHost = strings.ToUpper(d.NoHost[:1]) + d.NoHost[1:]
+		}
 	}
 	return d, nil
 }
