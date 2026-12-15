@@ -532,4 +532,7 @@ var Access = map[string]Class{
 	// Policy. A read: it changes nothing, and whoever asks is told only
 	// what the policy tells the actor it names.
 	"May": Read,
+	// Who the socket takes its caller to be: what it decides on every call
+	// already, so anyone may ask, the unidentified too.
+	"CallerKind": Read,
 }

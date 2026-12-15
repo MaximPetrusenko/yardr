@@ -105,6 +105,7 @@ var allowSerial = map[string]string{
 	"TestDownDeclineStopsInspectionServer":                  "downYard,stub:ask,stub:interactive,stub:serverRunning",
 	"TestDownDoesNotAskAboutIdleAgents":                     "downYard",
 	"TestDownFailsWhenOptionalServiceCannotStop":            "downYard,stub:signalStop",
+	"TestDownIsRefusedFromAnAgentsPane":                     "downYardOwned,stub:callerWait,stubServices",
 	"TestDownLoginRemovesNothingBeforeItStops":              "downYard,stubServices",
 	"TestDownSaysWhatItCouldNotStop":                        "downYard",
 	"TestDownStopsAStartThatWasUnderway":                    "downYard",

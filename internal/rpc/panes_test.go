@@ -83,6 +83,9 @@ func TestSocketRefusesABeadsPaneWhatIsNotAnAgents(t *testing.T) {
 	if kind, err := st.CallerOf(store.WithCaller(ctx, os.Getpid())); err != nil || kind != store.CallerBead {
 		t.Fatalf("this process is %v, %v: want a bead's pane", kind, err)
 	}
+	if kind, err := c.CallerKind(ctx); err != nil || kind != store.CallerBead {
+		t.Errorf("CallerKind from a bead's pane = %v, %v", kind, err)
+	}
 
 	backups := filepath.Join(home, "backups")
 	must(os.MkdirAll(backups, 0o700))
@@ -356,6 +359,9 @@ func TestSocketServesAnExecSessionAsTheOperatorsCommand(t *testing.T) {
 	if kind, err := st.CallerOf(store.WithCaller(ctx, os.Getpid())); err != nil || kind != store.CallerScript {
 		t.Fatalf("this process is %v, %v: want an exec session's command", kind, err)
 	}
+	if kind, err := c.CallerKind(ctx); err != nil || kind != store.CallerScript {
+		t.Errorf("CallerKind from an exec session = %v, %v", kind, err)
+	}
 
 	backups := filepath.Join(home, "backups")
 	must(os.MkdirAll(backups, 0o700))
@@ -564,6 +570,9 @@ func TestSocketServesAPersonAndACrewPaneTakingAHoldOrAnEdgeAway(t *testing.T) {
 			if kind, err := st.CallerOf(store.WithCaller(ctx, os.Getpid())); err != nil || kind != want {
 				t.Fatalf("this process is %v, %v: want %v", kind, err, want)
 			}
+			if kind, err := c.CallerKind(ctx); err != nil || kind != want {
+				t.Errorf("CallerKind from %s = %v, %v: want %v", who, kind, err, want)
+			}
 
 			if _, err := c.SetHold(ctx, y.held.ID, false, store.Expect{}, "jo"); err != nil {
 				t.Errorf("SetHold(false) from %s: %v", who, err)
@@ -599,6 +608,9 @@ func TestSocketRefusesAStartingBeadSessionTakingAHoldOrABlocksEdgeAway(t *testin
 	}
 	c.Session = sess.ID
 
+	if kind, err := c.CallerKind(ctx); err != nil || kind != store.CallerBead {
+		t.Errorf("CallerKind from a starting session = %v, %v: want a bead's", kind, err)
+	}
 	if _, err := c.SetHold(ctx, y.held.ID, false, store.Expect{}, "jo"); err == nil || !strings.Contains(err.Error(), "may hold a bead but not lift a hold") {
 		t.Errorf("SetHold(false) from a starting session = %v, want it refused", err)
 	}

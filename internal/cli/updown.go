@@ -659,6 +659,9 @@ A crew member is asked to write its handoff first (yardr crew handoff) and
 is stopped once it has, or after --handoff-wait (default 2m; 0 asks for
 none). Its next session, after yardr up, starts from the handoff.
 
+Stopping the yard is the operator's: run from the pane of an agent, a
+bead's or a crew member's, down is refused and stops nothing.
+
 Before it stops anything, down says what it will stop: the agents in the
 middle of something first, each by its bead or crew name (working; blocked,
 which waits at a question in its pane; unknown, which could not be asked),
@@ -725,29 +728,6 @@ that could not be stopped).`,
 	return cmd
 }
 
-// errDownRefused ends a down that stopped nothing because nobody could be
-// asked about the agents at work.
-type errDownRefused struct {
-	busy  int
-	yardr string
-	// cmd is the command that stops them with --yes: down, unless another
-	// that stops the yard by it says its own.
-	cmd string
-}
-
-func (e errDownRefused) Error() string {
-	return fmt.Sprintf("%s in the middle of something and nobody to ask (no terminal): nothing was stopped. To stop them all the same: %s %s --yes",
-		isAre1(e.busy, "agent"), e.yardr, or(e.cmd, "down"))
-}
-
-// isAre1 is "1 agent is", "3 agents are".
-func isAre1(n int, one string) string {
-	if n == 1 {
-		return "1 " + one + " is"
-	}
-	return fmt.Sprintf("%d %ss are", n, one)
-}
-
 // loginScope is which of the yard's login services down removes once the
 // yard is stopped.
 type loginScope int
@@ -763,8 +743,9 @@ const (
 
 // down stops the yard and reports each part and agent. An error is one
 // that kept it from stopping anything. first, when given, runs once the
-// yard's store answers and before anything is asked or stopped: an error
-// of it ends down with the yard as it was found.
+// yard's store answers and before anything is asked or stopped, after the
+// caller is found to be no agent (beforeDown): an error of either ends down
+// with the yard as it was found.
 func (a *app) down(w, warn io.Writer, ctx context.Context, cfg *config.Config, yes bool, wait time.Duration, login loginScope, first func(store.API) error) (*downReport, error) {
 	if a.st == nil {
 		if _, err := os.Stat(cfg.DBPath()); errors.Is(err, os.ErrNotExist) {
@@ -799,13 +780,11 @@ func (a *app) down(w, warn io.Writer, ctx context.Context, cfg *config.Config, y
 		}
 		return stopServer(cfg)
 	}
-	if first != nil {
-		if err := first(st); err != nil {
-			if cleanupErr := restoreInspectionServer(); cleanupErr != nil {
-				return nil, fmt.Errorf("%w; the yard server, started to read the yard, could not be stopped: %v", err, cleanupErr)
-			}
-			return nil, err
+	if err := beforeDown(ctx, warn, st, first); err != nil {
+		if cleanupErr := restoreInspectionServer(); cleanupErr != nil {
+			return nil, fmt.Errorf("%w; the yard server, started to read the yard, could not be stopped: %v", err, cleanupErr)
 		}
+		return nil, err
 	}
 	// Where herdr is, for the runners that ask it: found as up finds it.
 	herdrBin, _ := herdrProgram(ctx)

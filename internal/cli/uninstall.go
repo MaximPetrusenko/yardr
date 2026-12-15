@@ -293,6 +293,10 @@ func (a *app) uninstallYard(w, warn io.Writer, ctx context.Context, cfg *config.
 			refused.cmd = "uninstall"
 			return nil, refused
 		}
+		if refused, ok := err.(errAgentPane); ok {
+			refused.cmd = "uninstall"
+			return nil, refused
+		}
 		return nil, err
 	default:
 		rep.Yard, rep.Name, rep.Beads, rep.Down, rep.Confirm = true, facts.name, facts.beads, down, down.Confirm

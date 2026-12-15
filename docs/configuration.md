@@ -1100,6 +1100,12 @@ other yards and your own panes are in it.
 - A manual group's claim is a person's turn and a peer group's a wait on
   another yard: neither is an agent, and both stay.
 
+Stopping the yard is the operator's: run from an agent's pane, a bead's or a
+crew member's, `yardr down` is refused and stops nothing, and so is `yardr
+uninstall`. Where it cannot tell who is asking (no answer from the server to
+that question, or a process the server cannot identify), it says so on stderr
+and goes on, so the check never keeps the operator from stopping the yard.
+
 Before it stops an agent, down says what it will stop. The agents in the
 middle of something come first, each by its bead or its crew name:
 `working` (in a turn), `blocked` (at a question in its pane) or `unknown`

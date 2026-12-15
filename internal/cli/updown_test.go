@@ -1,9 +1,12 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,6 +20,8 @@ import (
 
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/dispatch"
+	"yardr.dev/yardr/internal/peer"
+	"yardr.dev/yardr/internal/rpc"
 	"yardr.dev/yardr/internal/scripttest"
 	"yardr.dev/yardr/internal/store"
 )
@@ -108,7 +113,15 @@ func (p *paneRunner) Nudge(_ context.Context, h map[string]any, text string) err
 // and counts the stops of the yard's server.
 func downYard(t *testing.T, status map[string]string, beads ...string) (home string, st store.API, panes *paneRunner, ids map[string]string, a func(json bool) *app, serverStops *int) {
 	t.Helper()
-	home, st, _ = statusYard(t, "")
+	home, st, _, panes, ids, a, serverStops = downYardOwned(t, status, beads...)
+	return
+}
+
+// downYardOwned is downYard with the owning store too, for a test that serves
+// the yard on a socket of its own.
+func downYardOwned(t *testing.T, status map[string]string, beads ...string) (home string, st store.API, own *store.Store, panes *paneRunner, ids map[string]string, a func(json bool) *app, serverStops *int) {
+	t.Helper()
+	home, st, own, _ = statusYardOwned(t, "")
 	testYard(t, st, home)
 	ctx := context.Background()
 	panes = &paneRunner{status: status, fail: map[string]bool{}}
@@ -139,7 +152,7 @@ func downYard(t *testing.T, status map[string]string, beads ...string) (home str
 		ids[name] = b.ID
 		dispatched(t, st, b.ID, name)
 	}
-	return home, st, panes, ids, func(json bool) *app {
+	return home, st, own, panes, ids, func(json bool) *app {
 		a := appOn(st)
 		a.actor = "me"
 		a.json = json
@@ -615,6 +628,133 @@ func TestDownStopsAStartThatWasUnderway(t *testing.T) {
 	// What a start left whose pane is gone is no agent.
 	if rep := downJSON(t, a(true)); rep.Confirm || len(rep.Agents) != 0 {
 		t.Fatalf("a pane that is gone: %+v", rep)
+	}
+}
+
+// From the pane of an agent, of a bead or of the crew, down stops nothing and
+// exits 1, and so does uninstall. From a person's terminal it stops the yard,
+// and so it does where the server does not say who is asking: it does not
+// answer the question, or cannot tell. The guard is against an agent's
+// ordinary mistake, and never the operator's way out. The calls go over a
+// socket of the yard's, so the server reads who is asking off it, as a yard's
+// server does.
+func TestDownIsRefusedFromAnAgentsPane(t *testing.T) {
+	ps, err := peer.Describe(os.Getpid())
+	if err != nil {
+		t.Skipf("this process cannot be described: %v", err)
+	}
+	// handle makes this process's shell the pane of the agent named.
+	handle := func(agent string) map[string]any {
+		return map[string]any{"agent": agent, "tab": agent + ":t1", "shell_pid": os.Getpid(), "shell_start": ps.Start}
+	}
+	for _, c := range []struct {
+		name string
+		// pane is the kind of caller this process is made, as the store says.
+		pane store.CallerKind
+		// answer answers CallerKind in the server's place; nil to let it.
+		answer func(http.ResponseWriter, <-chan struct{})
+		// warns is what stderr says where down goes on unchecked.
+		warns string
+	}{
+		{name: "a person's terminal", pane: store.CallerPerson},
+		{name: "a bead's pane", pane: store.CallerBead},
+		{name: "a crew member's pane", pane: store.CallerCrew},
+		{name: "a server that does not answer the question", pane: store.CallerPerson,
+			answer: func(_ http.ResponseWriter, release <-chan struct{}) { <-release },
+			warns:  "yardr down: the caller was not checked: yardr server: "},
+		{name: "a server that cannot tell who asks", pane: store.CallerPerson,
+			answer: func(w http.ResponseWriter, _ <-chan struct{}) {
+				_ = json.NewEncoder(w).Encode(map[string]any{"result": store.CallerUnknown})
+			},
+			warns: "yardr down: the caller was not checked: the server sees an unidentified socket peer"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := context.Background()
+			home, _, own, panes, ids, _, serverStops := downYardOwned(t, map[string]string{"yardmaster": "idle", "busy": "working"}, "busy")
+			// The yard's own lock says who is its daemon, so that the writes
+			// down makes once it holds the lock are served as the daemon's.
+			own.SetDaemonChecker(config.DaemonChecker(home))
+			switch c.pane {
+			case store.CallerBead:
+				sessions, err := own.ListSessions(ctx, store.SessionFilter{Bead: ids["busy"]})
+				if err != nil || len(sessions) != 1 {
+					t.Fatalf("sessions of the bead: %v, %v", sessions, err)
+				}
+				if err := own.SetHandle(ctx, sessions[0].ID, handle("busy")); err != nil {
+					t.Fatal(err)
+				}
+			case store.CallerCrew:
+				if err := own.CrewStarted(ctx, "yardmaster", handle("yardmaster")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if kind, err := own.CallerOf(store.WithCaller(ctx, os.Getpid())); err != nil || kind != c.pane {
+				t.Fatalf("this process is %v, %v: want %v", kind, err, c.pane)
+			}
+
+			release := make(chan struct{})
+			real := rpc.Handler(own, nil)
+			sock := filepath.Join(shortDir(t, "yd"), "s")
+			ln, err := net.Listen("unix", sock)
+			if err != nil {
+				t.Fatal(err)
+			}
+			srv := &http.Server{ConnContext: rpc.ConnContext, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if c.answer != nil && r.URL.Path == "/call/CallerKind" {
+					c.answer(w, release)
+					return
+				}
+				real.ServeHTTP(w, r)
+			})}
+			go srv.Serve(ln)
+			t.Cleanup(func() { close(release); srv.Close() })
+			client := rpc.NewClient(sock)
+			testYard(t, client, home)
+			// yardr runs one command of the yard's on that client, with what
+			// it warns of on stderr.
+			yardr := func(args ...string) (string, error) {
+				t.Helper()
+				a := appOn(client)
+				a.actor = "me"
+				cmd := a.rootCmd()
+				var errs bytes.Buffer
+				cmd.SetErr(&errs)
+				_, err := run(t, cmd, args...)
+				return errs.String(), err
+			}
+			if c.name == "a server that does not answer the question" {
+				stub(t, &callerWait, 50*time.Millisecond)
+			}
+
+			errs, err := yardr("down", "--yes", "--handoff-wait", "0")
+			if c.pane == store.CallerPerson {
+				if err != nil || !slices.Equal(slices.Sorted(slices.Values(panes.stopped)), []string{"busy", "yardmaster"}) || *serverStops != 1 {
+					t.Fatalf("down: %v, stopped %v, the server %d times\n%s", err, panes.stopped, *serverStops, errs)
+				}
+				queued(t, own, ids["busy"])
+				if c.warns == "" && strings.Contains(errs, "not checked") || c.warns != "" && !strings.Contains(errs, c.warns) {
+					t.Errorf("stderr, want %q:\n%s", c.warns, errs)
+				}
+				return
+			}
+			refused := func(cmd string, err error) {
+				t.Helper()
+				want := "yardr " + cmd + " is the operator's: run it in your own terminal (this is " + c.pane.String() + ")"
+				if err == nil || err.Error() != want || exitCode(err) != 1 {
+					t.Errorf("%s: %v (exit %d), want %q and exit 1", cmd, err, exitCode(err), want)
+				}
+			}
+			refused("down", err)
+			stubServices(t, "darwin")
+			_, err = yardr("uninstall", "--yes", "--handoff-wait", "0")
+			refused("uninstall", err)
+			if live, err := own.Sessions(ctx, false); err != nil || len(live) != 1 || len(panes.stopped)+len(panes.nudged)+*serverStops != 0 {
+				t.Errorf("a refused down left %d sessions (%v), stopped %v, nudged %v, the server %d times", len(live), err, panes.stopped, panes.nudged, *serverStops)
+			}
+			if r, err := own.GetCrew(ctx, "yardmaster"); err != nil || !r.Live() {
+				t.Errorf("the yardmaster after a refused down: %+v, %v", r, err)
+			}
+		})
 	}
 }
 

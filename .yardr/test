@@ -2210,7 +2210,7 @@ internal/cli/peers.go 1564 the peer identity, intake and ping commands
 internal/cli/routereport.go 1353 the route report and its rendering
 internal/cli/sourcecmd.go 2054 the source command and its builtin checks
 internal/cli/subscriptions.go 1148 the identity, subscribe and thread commands
-internal/cli/updown.go 1302 yard up and down with their handoffs
+internal/cli/updown.go 1281 yard up and down with their handoffs
 internal/dispatch/dispatch.go 1479 the daemon routing pass and its runners
 internal/dispatch/harnesslogin.go 1021 harness login leading and onboarding marks
 internal/pack/export.go 1012 pack export and its object shapes
