@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -1020,5 +1021,65 @@ func TestUserIdentityOneToOne(t *testing.T) {
 		if err := s.SetIdentity(ctx, w.name, "github", w.id, "op"); err != nil {
 			t.Errorf("giving %s %+v in github: %v", w.name, w.id, err)
 		}
+	}
+}
+
+// A source that starts to hear by identity, added or replaced, is refused
+// where one sender would name two speakers there, as ids given while it did
+// not may, and the yard's sources stay as they were. With the ids apart it is
+// taken.
+func TestPutSourceStartingToHearByIdentity(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name, source, pack string // pack declares the source as it stands first
+	}{
+		{"added", "chat", ""},
+		{"replacing one that hears by address", "telegram", "telegram"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := storetest.New(t)
+			if tc.pack != "" {
+				declarePack(t, s, tc.pack)
+			}
+			if _, err := s.AddUser(ctx, "ada", "me"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.PutCrew(ctx, store.CrewMember{Name: "clerk"}, "me"); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.SetIdentity(ctx, "ada", tc.source, store.Identity{ID: "U7"}, "ada"); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.SetIdentity(ctx, "clerk", tc.source, store.Identity{Key: "u7"}, "me"); err != nil {
+				t.Fatal(err)
+			}
+			before, err := s.Sources(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			head, err := s.Head(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "source " + tc.source + " hears by identity, but crew member clerk and user ada would both name one sender in it: give one another identity, then add the source again"
+			if _, err := s.PutSource(ctx, "s.yaml", identitySource(tc.source), "me"); err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("err = %v, want %q", err, want)
+			}
+			if now, _ := s.Head(ctx); now != head {
+				t.Fatalf("refused, yet %d events were logged", now-head)
+			}
+			if after, err := s.Sources(ctx); err != nil || !reflect.DeepEqual(after, before) {
+				t.Fatalf("refused, yet the sources are %+v, %v", after, err)
+			}
+
+			if err := s.SetIdentity(ctx, "clerk", tc.source, store.Identity{Key: "u8"}, "me"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.PutSource(ctx, "s.yaml", identitySource(tc.source), "me"); err != nil {
+				t.Fatalf("with the ids apart: %v", err)
+			}
+		})
 	}
 }

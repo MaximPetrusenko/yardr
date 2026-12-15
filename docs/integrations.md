@@ -1852,7 +1852,10 @@ removing one (`peer identity --rm`) stays the operator's in a terminal.
 
 Folding one source's records into another that hears by identity (`source move`,
 or an apply folding `<name>-declared` into `<name>`) is refused where one sender
-would then name two speakers; the refusal names both.
+would then name two speakers; the refusal names both. So is adding a source that
+hears by identity, or replacing its declaration with one that does, while one
+sender would name two speakers there, as ids given while it did not hear by
+identity may: give one of the two another identity, then add it again.
 
 `fields[field]` must hold the address a user's env file sets under
 `address.env`, read as telling reads it; setting the address is the

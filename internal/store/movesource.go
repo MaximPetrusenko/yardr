@@ -161,7 +161,7 @@ func foldRecords(tx *bolt.Tx, from, to string, dry bool) (*recordsFold, error) {
 }
 
 // foldClash refuses, before anything moves, a fold after which one sender in
-// to would name two speakers, where to hears by identity.
+// to would name two speakers, where to hears by identity (from "": as it is).
 func foldClash(tx *bolt.Tx, from, to string) error {
 	if _, d, err := sourceIn(tx, to); err != nil || !d.HearsByIdentity() {
 		return nil
@@ -187,6 +187,9 @@ func foldClash(tx *bolt.Tx, from, to string) error {
 	for i, a := range names {
 		for _, b := range names[:i] {
 			if held[a].overlaps(held[b]) {
+				if from == "" {
+					return fmt.Errorf("source %s hears by identity, but %s and %s would both name one sender in it: give one another identity, then add the source again", to, b, a)
+				}
 				return fmt.Errorf("fold of %s into %s: %s and %s would both name one sender in %s: give one another identity, then move again", from, to, b, a, to)
 			}
 		}

@@ -137,7 +137,7 @@ func TestMoveSourceRecordsRefusesSpeakerClashes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			s := storetest.New(t)
+			s, own := storetest.NewOwned(t)
 			declare := func(name, text string) {
 				t.Helper()
 				if _, err := s.PutSource(ctx, name+".yaml", text, "me"); err != nil {
@@ -179,7 +179,12 @@ func TestMoveSourceRecordsRefusesSpeakerClashes(t *testing.T) {
 			if _, err := s.PutHook(ctx, store.Hook{Name: "chat-declared", Source: "chat-declared", SecretFile: "/s"}, "me"); err != nil {
 				t.Fatal(err)
 			}
-			declare("chat", identitySource("chat"))
+			// The fold left the pair in chat, so chat can no longer start to hear
+			// by identity. A yard from before that check holds such a source, and
+			// a fold into it that moves no identity is refused still.
+			if err := own.Redeclare("chat", identitySource("chat")); err != nil {
+				t.Fatal(err)
+			}
 			head, err = s.Head(ctx)
 			if err != nil {
 				t.Fatal(err)
