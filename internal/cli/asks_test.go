@@ -260,6 +260,40 @@ func TestBeadAsk(t *testing.T) {
 	if n := defaultLines(); n != 0 {
 		t.Errorf("bead show has %d lines of the yard's default after the switch, want none", n)
 	}
+
+	// --uses and --until limit an option: the limit is written into its
+	// consequence, which bead show prints. Both go beside -, naming no prose, and
+	// --until reads a time as --by does.
+	limited := []store.AskOption{{}, {}}
+	ends, err := askLimitsOf(limited, nil, []string{"1=4h", "2=17:04"}, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ends(created)
+	if want := created.Add(4 * time.Hour); !limited[0].Until.Equal(want) || !limited[1].Until.Equal(*byTime) {
+		t.Fatalf("limits read %v and %v, want %v and %v", limited[0].Until, limited[1].Until, want, *byTime)
+	}
+	until := time.Now().Add(48 * time.Hour).Truncate(time.Second)
+	c := a.beadCmd()
+	c.SetIn(strings.NewReader("Q: Upload the build?\nC: It is verified.\nO: This build: build 235 goes out\nO: Any build today: each goes out\nO: Not today: nothing goes out\n"))
+	out, err = run(t, c, "ask", id, "-", "--uses", "1=1", "--uses", "2=3", "--until", "2="+until.Format(time.RFC3339))
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := []string{
+		"1. This build - build 235 goes out (good once)\n",
+		"2. Any build today - each goes out (good for 3 uses until " + until.Local().Format("Mon 2 Jan 15:04") + ")\n",
+		"3. Not today - nothing goes out\n",
+	}
+	shown, err := run(t, a.beadCmd(), "show", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range said {
+		if !strings.Contains(out, want) || !strings.Contains(shown, want) {
+			t.Errorf("the limited ask and bead show want %q:\n%s\n%s", want, out, shown)
+		}
+	}
 	t.Run("stdin", testBeadAskStdin)
 	t.Run("moves", func(t *testing.T) {
 		t.Parallel()
@@ -460,6 +494,16 @@ func TestBeadAskRefusals(t *testing.T) {
 		{"a time with no default", []string{"ask", id, "Go?", "--context", "why.", "--option", "A: a", "--by", "4h"}, "--by needs --default"},
 		{"a default that is no number", []string{"ask", id, "Go?", "--context", "why.", "--option", "A: a", "--default", "x", "--by", "4h"}, `--default "x": want an option's number`},
 		{"a time that is no time", []string{"ask", id, "Go?", "--context", "why.", "--option", "A: a", "--default", "1", "--by", "soon"}, `--by "soon": use a span from now such as 4h or 1d, or a time`},
+		// --uses and --until: <n>=<value>, on an option the ask has, once each,
+		// read before anything is asked; a time passed is the store's to refuse.
+		{"a limit with no options", []string{"ask", id, "Go?", "--context", "why.", "--uses", "1=1"}, "the ask has no --option to limit"},
+		{"a limit on an option it has not", []string{"ask", id, "Go?", "--context", "why.", "--option", "A: a", "--uses", "2=1"}, "the ask has options 1..1"},
+		{"a limit on no option", []string{"ask", id, "Go?", "--context", "why.", "--option", "A: a", "--uses", "1"}, "want <n>=<count>"},
+		{"a time on no option", []string{"ask", id, "Go?", "--context", "why.", "--option", "A: a", "--until", "4h"}, "want <n>=<time>"},
+		{"a limit twice", []string{"ask", id, "Go?", "--context", "why.", "--option", "A: a", "--uses", "1=1", "--uses", "1=2"}, "option 1 has --uses already"},
+		{"a count of none", []string{"ask", id, "Go?", "--context", "why.", "--option", "A: a", "--uses", "1=0"}, "a count is a whole number, at least 1"},
+		{"a time of no kind", []string{"ask", id, "Go?", "--context", "why.", "--option", "A: a", "--until", "1=soon"}, `--until "1=soon": use a span from now such as 4h or 1d, or a time`},
+		{"a time that has passed", []string{"ask", id, "Go?", "--context", "why.", "--option", "A: a", "--until", "1=2020-01-01T00:00:00Z"}, "has passed"},
 	}
 	for _, c := range cases {
 		if _, err := run(t, a.beadCmd(), c.args...); err == nil || !strings.Contains(err.Error(), c.want) {

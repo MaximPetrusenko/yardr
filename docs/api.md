@@ -4419,7 +4419,9 @@ POST /call/Bead
         "options": [
           {
             "label": "This first",
-            "consequence": "that one waits a day"
+            "consequence": "that one waits a day (good once until Thu 8 Oct 09:30)",
+            "uses": 1,
+            "until": "2026-10-08T09:30:00Z"
           },
           {
             "label": "You decide",
@@ -5635,7 +5637,9 @@ POST /call/Bead
 | `asks[].context` | array of string | what the question is about, two to five lines |
 | `asks[].options` | array | the options in order, `you decide` last, except on a card the yard puts for a stage, which offers its own options alone (one put before still ends in it); none wants words |
 | `asks[].options[].label` | string | the option's label |
-| `asks[].options[].consequence` | string | what picking it does, in a line |
+| `asks[].options[].consequence` | string | what picking it does, in a line; an option with a limit ends in it, as `(good once)` |
+| `asks[].options[].uses` | number, may be absent | how many acts a pick of the option is good for (`yardr bead ask --uses`); absent on an option with no count. The yard records no use of it |
+| `asks[].options[].until` | time, may be absent | when a pick of the option stops being good (`yardr bead ask --until`): from then a pick of it is refused. Absent on an option with no end |
 | `asks[].options[].file` | object, may be absent | the picture or text the option carries (`yardr bead ask --option-file`), as the yard holds it: `hash`, `type`, `bytes` and `name`, as `notes[].files[]` has them. `GET /blobs/<hash>` answers the bytes, and `GET /blobs/<hash>/<name>` under its name. Draw it by `type`: `image/png` and `image/jpeg` a picture, `text/plain; charset=utf-8` a text to show, any other type, `text/html` included, a link to open. Read a text's first 64 KiB, as the web card does. A client that does not know the field draws the label and the line alone, which stay the option's own words; absent on an option with none, and on `you decide` |
 | `asks[].files` | array, may be absent | the ask's context files, a before and an after (`yardr bead ask --file`), each as `asks[].options[].file`; absent on an ask with none. Files stay in the yard that asks: a question another yard asked carries none |
 | `asks[].recommend` | number, may be absent | the recommended option's number; absent when nothing is recommended |

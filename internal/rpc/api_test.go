@@ -742,7 +742,9 @@ var apiCalls = []apiCall{
 			{"asks[].context", "array of string", "what the question is about, two to five lines"},
 			{"asks[].options", "array", "the options in order, `you decide` last, except on a card the yard puts for a stage, which offers its own options alone (one put before still ends in it); none wants words"},
 			{"asks[].options[].label", "string", "the option's label"},
-			{"asks[].options[].consequence", "string", "what picking it does, in a line"},
+			{"asks[].options[].consequence", "string", "what picking it does, in a line; an option with a limit ends in it, as `(good once)`"},
+			{"asks[].options[].uses", "number?", "how many acts a pick of the option is good for (`yardr bead ask --uses`); absent on an option with no count. The yard records no use of it"},
+			{"asks[].options[].until", "time?", "when a pick of the option stops being good (`yardr bead ask --until`): from then a pick of it is refused. Absent on an option with no end"},
 			{"asks[].options[].file", "object?", "the picture or text the option carries (`yardr bead ask --option-file`), as the yard holds it: `hash`, `type`, `bytes` and `name`, as `notes[].files[]` has them. `GET /blobs/<hash>` answers the bytes, and `GET /blobs/<hash>/<name>` under its name. Draw it by `type`: `image/png` and `image/jpeg` a picture, `text/plain; charset=utf-8` a text to show, any other type, `text/html` included, a link to open. Read a text's first 64 KiB, as the web card does. A client that does not know the field draws the label and the line alone, which stay the option's own words; absent on an option with none, and on `you decide`"},
 			{"asks[].files", "array?", "the ask's context files, a before and an after (`yardr bead ask --file`), each as `asks[].options[].file`; absent on an ask with none. Files stay in the yard that asks: a question another yard asked carries none"},
 			{"asks[].recommend", "number?", "the recommended option's number; absent when nothing is recommended"},
@@ -2515,7 +2517,7 @@ func apiStore(t *testing.T) (*store.Store, string) {
 		Recommend: 1, Why: "the test passed", About: []string{train.ID}})
 	apiAsks["order"] = ask(links.ID, store.Ask{Question: "This design before that one?", To: "jo",
 		Context: []string{"both designs are shaped."},
-		Options: []store.AskOption{{Label: "This first", Consequence: "that one waits a day"}}})
+		Options: []store.AskOption{{Label: "This first", Consequence: "that one waits a day", Uses: 1, Until: time.Now().Add(48 * time.Hour)}}})
 	apiAsks["tone"] = ask(greet.ID, store.Ask{Question: "What should the tone of the greeting be?", To: "jo",
 		Context: []string{"the greeting."}})
 	picked := ask(links.ID, store.Ask{Question: "Send yardr-3msx and yardr-vgjp to build?", To: "jo",
@@ -4632,6 +4634,8 @@ var (
 	pairQREnd = regexp.MustCompile(`#[A-Z0-9]{4}-[A-Z0-9]{4}"`)
 	// The expiry a pairing approval's recorded sentence names.
 	pairingUntil = regexp.MustCompile(`good until [0-9]{2}:[0-9]{2}:[0-9]{2}`)
+	// The end a limit writes into an option's consequence, a date of the run.
+	limitEnd = regexp.MustCompile(`until [A-Z][a-z]{2} [0-9]{1,2} [A-Z][a-z]{2} [0-9]{2}:[0-9]{2}\)`)
 )
 
 // exampleRevision stands for a bead's revision in the doc: a revision is
@@ -4772,6 +4776,7 @@ func callsDoc(run *apiRun, calls []apiCall) []string {
 			shown = pairQRCode.ReplaceAllString(shown, `#`+examplePairCode+`#`)
 			shown = pairQREnd.ReplaceAllString(shown, `#`+examplePairCode+`"`)
 			shown = pairingUntil.ReplaceAllString(shown, "good until 09:30:00")
+			shown = limitEnd.ReplaceAllString(shown, "until Thu 8 Oct 09:30)")
 			shown = beadRevision.ReplaceAllString(shown, `"revision": "`+exampleRevision+`"`)
 			shown = scrubUUIDs(shown)
 			if c.method == "Line" {

@@ -18,7 +18,7 @@ import (
 
 func (a *app) newBeadAskCmd() *cobra.Command {
 	var askTo, askWhy string
-	var askContext, askOptions, askMoves, askAbout, askFile, askOptionFile []string
+	var askContext, askOptions, askMoves, askAbout, askFile, askOptionFile, askUses, askUntil []string
 	var askNew, askSeveral bool
 	var askRecommend, askDefault, askBy string
 	var askBead store.NewBead
@@ -141,6 +141,13 @@ nobody: it stands in the person's queue and is pushed to no phone, source or
 client, and no copy goes to a linked yard. It is refused for "You decide", for
 a number the ask has no option for, with --move, --run, the secret flags,
 --depot-push and --to <person>@<peer>, and on a closed bead.
+
+--uses <n>=<count> and --until <n>=<time> limit option n: how many acts a pick
+of it is good for, how long (a time is read as --by reads one, at most 30 days
+ahead), or both, each once for an option, beside - with the labeled lines. The
+yard writes the limit into the consequence, as "(good once)", and refuses a
+pick of an option whose time has passed. Both are refused with --several or
+--move, and --default may not name a limited option.
 
 --move <name>, one for each --option in the order written or none, is for a
 question that goes to decide with its bead (yardr bead done <id> --outcome
@@ -465,6 +472,12 @@ what the person asked does, and this is the asker's own.`,
   O: --keep: matches the other flags of this command
   O: --retain: matches the docs' word for it
   ASK
+  yardr bead ask yardr-n8ta - --uses 1=1 --until 2=23:59 <<'ASK'
+  Q: Upload the build to the testers' track?
+  C: The build is verified, and two more changes may land today.
+  O: This build: it goes to the testers
+  O: Any build today: each build landed today goes to the testers
+  ASK
   yardr bead ask yardr-n8ta - --option-file 1=dark.png --option-file 2=light.png --file before.png <<'ASK'
   Q: Which of the two looks right?
   C: The shot before the change is attached to the question.
@@ -705,6 +718,10 @@ what the person asked does, and this is the asker's own.`,
 			if err != nil {
 				return err
 			}
+			ends, err := askLimitsOf(options, askUses, askUntil, time.Now())
+			if err != nil {
+				return err
+			}
 			q := store.Ask{
 				Question: question, To: who, Context: askContext, Several: askSeveral,
 				Options: options, Move: askMoves, Recommend: recommend, Recommended: recommended, Why: askWhy, About: askAbout,
@@ -746,6 +763,7 @@ what the person asked does, and this is the asker's own.`,
 			if dflt != nil {
 				q.AskDefault = dflt(time.Now())
 			}
+			ends(time.Now())
 			var seq uint64
 			if askNew {
 				nb := askBead
@@ -907,6 +925,8 @@ what the person asked does, and this is the asker's own.`,
 	ask.Flags().StringVar(&askBy, "by", "", "with --default: when the yard takes it, a span from now (4h, 1d) or a time (15:04, RFC 3339)")
 	ask.Flags().StringArrayVar(&askOptionFile, "option-file", nil, "a file for an option, \"<n>=<path>\": a picture or a longer text to pick between (repeatable, once for an option; the label must still say what it is)")
 	ask.Flags().StringArrayVar(&askFile, "file", nil, "a file as context for the whole question, a before and an after (repeatable)")
+	ask.Flags().StringArrayVar(&askUses, "uses", nil, "how many acts a pick of an option is good for, \"<n>=<count>\" (repeatable, once for an option)")
+	ask.Flags().StringArrayVar(&askUntil, "until", nil, "until when a pick of an option is good, \"<n>=<time>\", a span from now (4h, 1d) or a time (15:04, RFC 3339) (repeatable, once for an option)")
 	ask.Flags().StringVar(&askWhy, "why", "", "why the recommended option, in a line (W: on stdin)")
 	ask.Flags().StringSliceVar(&askAbout, "about", nil, "the other beads the question is about")
 	ask.Flags().StringVar(&askSecret, "secret", "", "ask for the credential of this declared source: answered with a value typed unseen, never with words")

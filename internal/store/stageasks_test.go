@@ -1876,6 +1876,19 @@ func TestStageAskMovesYieldToAHandAsk(t *testing.T) {
 		t.Fatalf("a question with files on arrival: %q, want only %q", got, want)
 	}
 
+	// A question with a limit is not taken over: the card's pick would be none
+	// of this ask's, and the limit would be lost on it.
+	id = newBead("asked with a limit")
+	once := ask
+	once.Options = []store.AskOption{{Label: "Hidden", Consequence: "the docs say hidden", Uses: 1}, ask.Options[1]}
+	if _, err := y.api.AddAsk(y.ctx, id, once, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	y.toDecide(t, id)
+	if got, want := states(id), []string{"Hidden or deleted?: open"}; !slices.Equal(got, want) {
+		t.Fatalf("a question with a limit on arrival: %q, want only %q", got, want)
+	}
+
 	// The one question of options that stands on arrival is taken over by the
 	// card of moves, which quotes it (askmoves.go) since it named no moves: the
 	// question is taken back naming the card, so the person is asked once and

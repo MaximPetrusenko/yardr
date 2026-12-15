@@ -1570,6 +1570,17 @@ func TestAskPage(t *testing.T) {
 			t.Errorf("the open card's page carries %q:\n%s", not, r.body)
 		}
 	}
+	// A limit on a pick is part of what picking the option does, so the card
+	// draws it in the consequence.
+	limited := askBead(t, f, "a limited yes", "new")
+	once := pickAsk()
+	once.Options[0].Uses = 1
+	onceSeq := askOn(t, f, limited.ID, once)
+	want := pickRow(limited.ID, onceSeq, 1, "Move them now", "all links point at the new source tonight (good once)", "the test passed", true)
+	if body := acting.get(fmt.Sprintf("/beads/%s/asks/%d", limited.ID, onceSeq)).body; !strings.Contains(body, want) {
+		t.Errorf("the card of a limited ask lacks %q:\n%s", want, body)
+	}
+
 	// The card's form, as its page draws it, answers the ask.
 	form := url.Values{"rev": {revOf(t, acting, b.ID)}, "ask": {strconv.FormatUint(seq, 10)}, "option": {"1"}}
 	if r := acting.postForm("/beads/"+b.ID, form, "Origin", acting.ts.URL); r.status != http.StatusSeeOther {
