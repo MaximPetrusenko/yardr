@@ -2,13 +2,17 @@ package cli
 
 import (
 	"bufio"
+	"context"
+	"errors"
 	"fmt"
+	"os/exec"
 	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"io"
+	"yardr.dev/yardr/internal/runner"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -55,10 +59,13 @@ refused while a note on the bead names that session and is not acked; the
 refusal shows each unread note and how to ack it. It is refused while the
 session's worktree has uncommitted changes; the refusal names each
 changed file, and committing them, removing them, or attaching them to a
-note and removing them clears it. --outcome done-safe is
-refused while the bead's diff touches a path its depot lists in
-.yardr/security_paths; the refusal names the files, and done goes to the
-review that reads them.
+note and removing them clears it. In a git depot it records the commit the
+bead's branch is at as metadata tip, or none where there is no such branch or
+it cannot be read. The merge-local assembly holds the landing to it: a commit
+made after the last done sends the bead back instead.
+--outcome done-safe is refused while the bead's diff touches a path its depot
+lists in .yardr/security_paths; the refusal names the files, and done goes to
+the review that reads them.
 
 --note <text> attaches a note to the move, and --note - reads it from
 stdin: write one that quotes code or file names as a heredoc with a quoted
@@ -85,9 +92,17 @@ gets quotes its first lines, whatever notes the session wrote before.`,
 			if outcome == "question" && note == "" {
 				return fmt.Errorf("bead %s: a question outcome carries the question: yardr bead done %s --outcome question --note - (the question on stdin, its first lines what the person must decide)", args[0], args[0])
 			}
-			b, err := st.Done(c.Context(), args[0], outcome, note, a.expect(*rev), a.who())
+			exp := a.expect(*rev)
+			tipWarning, err := recordTip(c.Context(), st, args[0], &exp, a.who())
 			if err != nil {
 				return err
+			}
+			b, err := st.Done(c.Context(), args[0], outcome, note, exp, a.who())
+			if err != nil {
+				return err
+			}
+			if tipWarning != nil {
+				fmt.Fprintf(c.ErrOrStderr(), "yardr: bead %s: the tip of its branch was not recorded: %v\n", b.ID, tipWarning)
 			}
 			return a.out(c.OutOrStdout(), b, func(w io.Writer) { fmt.Fprintf(w, "%s → %s\n", b.ID, b.Stage) })
 		},
@@ -95,6 +110,73 @@ gets quotes its first lines, whatever notes the session wrote before.`,
 	done.Flags().StringVar(&outcome, "outcome", store.DefaultOutcome, "how the work ended, one of the stage's outcomes")
 	done.Flags().StringVar(&doneNote, "note", "", "attach a note with the move (- reads stdin; use a quoted heredoc so the shell does not expand backticks or $( ) in double-quoted words; one with no words is refused)")
 	return done
+}
+
+// noTip is the tip a report keeps when it read no commit. The key then says
+// that bead done looked, which an absent key does not, and the assembly takes
+// no commit made after it.
+const noTip = "none"
+
+// recordTip keeps, as bead id's metadata tip, the commit its branch is at in
+// a git depot's checkout as its work is reported: the assembly lands no other
+// (contrib/assembly/merge-local), so that what runs on after a verdict, an
+// agent finishing its turn or a command it left running, cannot add a commit
+// nobody reviewed. A report that finds no branch, or cannot read it, keeps
+// noTip, and returns why where the read failed.
+//
+// It is written before the report, not after: a done releases the session,
+// and the store refuses a later write from the session's pane as stale. It
+// also leaves no commit between the report and the read, and the key is there
+// before the landing the report starts can ask for it. A report that is then
+// refused leaves a tip the next one replaces. Where exp names a revision, the
+// write mints another and exp takes it. A bead that is not there is the
+// report's to refuse.
+func recordTip(ctx context.Context, st store.API, id string, exp *store.Expect, actor string) (warning error, err error) {
+	b, err := st.GetBead(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read bead %s to record its branch tip: %w", id, err)
+	}
+	if b.Depot == nil {
+		return nil, nil
+	}
+	tip := noTip
+	depot, err := st.GetDepot(ctx, *b.Depot)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read depot %s to record bead %s's branch tip: %w", *b.Depot, id, err)
+	}
+	if depot.IsDir() {
+		return nil, nil // a directory has no branches
+	}
+	if depot.Path != "" { // git -C "" would read the branch of whatever directory this runs in
+		tip, warning = branchTip(ctx, depot.Path, runner.Branch(*b))
+	}
+	if b.Metadata["tip"] == tip {
+		return warning, nil
+	}
+	written, err := st.UpdateBead(ctx, b.ID, store.BeadPatch{Metadata: map[string]any{"tip": tip}}, *exp, actor)
+	if err != nil {
+		return nil, fmt.Errorf("cannot record the branch tip of bead %s: %w", id, err)
+	}
+	if exp.Revision != "" {
+		exp.Revision = written.Revision
+	}
+	return warning, nil
+}
+
+// branchTip is the commit branch is at in the checkout at dir, or noTip where
+// there is no such branch or it cannot be read, with why for the latter.
+func branchTip(ctx context.Context, dir, branch string) (string, error) {
+	tip, err := git(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return tip, nil
+	case !errors.As(err, &exit):
+		return noTip, err
+	case exit.ExitCode() == 1:
+		return noTip, nil // no branch
+	}
+	return noTip, fmt.Errorf("%w: %s", err, strings.TrimSpace(string(exit.Stderr)))
 }
 
 // moveNote is the note a move carries from its --note flag, "" for a move
