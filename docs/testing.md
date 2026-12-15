@@ -12,8 +12,10 @@ An allow-list in `.yardr/test` names what is over budget today. Each entry
 says why; entries with a fix name the bead that brings them under. A fix
 deletes its entries; a row whose site is gone is deleted with the fix, not
 left for later. One row has a fix bead: `internal/cli`'s (yardr-2xke).
-One row has none: `contrib/isolated-yard`'s, since the yard-shape matrix
-is long by design and runs only in the quiet run (R6).
+Two rows have none: `contrib/isolated-yard`'s, since the yard-shape matrix
+is long by design and runs only in the quiet run (R6), and
+`contrib/demo-line`'s, for the same reason: its replay test plays the demo's
+four beads through a yard's daemon, twice.
 
 R1. A package's tests finish in 60 s under `-race`, or the quiet run fails.
 Only a race leg is judged, and only the landing and the quiet run (R6) have
@@ -468,10 +470,16 @@ beside the matrix's shapes; `TestStockMapping`
 unmapped sender is, with a linked yard's crew member among its options;
 `TestGoogleChatWalk` (`contrib/isolated-yard/chatwalk_test.go`), which walks
 the google-chat connector's setup notes in one yard against a stand-in Google,
-in about a minute beside the others; and `TestResetWaitsForAgentsInTheirTurn`
+in about a minute beside the others; `TestResetWaitsForAgentsInTheirTurn`
 (`contrib/demo-line/script_test.go`), which keeps the stand-in agent in its
 turn for two demo beads, then checks a closed bead with a live script session
-and no worktree on a later reset, in about 40 s. The matrix walks a yard with
+and no worktree on a later reset, in about 40 s; and `TestReplayedRunLandsAllFour`
+and `TestUpStopsWhereTheRealShellDoesNotKeepThePath`
+(`contrib/demo-line/replayrun_test.go`), the first of which plays the demo's four
+beads with the stand-in agent to approval and through the landing, then once
+more with go left off the landing's environment, in 3 to 4 minutes, and the
+second of which gives the yard's herdr a shell that puts another `claude`
+first and checks that `up` stops with what the shell read, in about 10 s. The matrix walks a yard with
 a git depot, one with a directory depot and one set up as a server by
 `contrib/server-yard` through the same steps: init, doctor,
 depot add and depot init, a bead created, listed and shown and then worked to
@@ -508,8 +516,8 @@ suite would otherwise do first. Subpackages of those directories, such as
 `contrib/isolated-yard/fake`, stay in the short run: the black-box suite
 the landing names is the parent package. `contrib/demo-line` skips by test
 and not by package: its tests that make an isolated yard skip under
-`-short`, and its tests of the project and the bead files, which build
-nothing, stay in the short run.
+`-short`, and its tests of the project, the bead files and the acts, which
+build nothing of the tree's, stay in the short run.
 
 The gate never passes `-short`. `sh .yardr/test` does not, with or without
 `YARDR_LANDING=1`, so a landing still runs the six black-box suites (R5)

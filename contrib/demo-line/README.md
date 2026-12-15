@@ -13,14 +13,19 @@ of work, the flow, and the script that sets them up in a yard and puts them back
 | `pack.yaml`, `roles/`, `flows/`, `scripts/` | the line: the flow `demo`, its groups, the roles of the agents, a text for each stage, and the assembly's script, a copy of `contrib/assembly/merge-local` |
 | `seed/` | the project, `tally`: a Go command that counts the words of its input, with its tests and a `test` script |
 | `beads/` | the four pieces of work, one Markdown file each |
+| `acts/` | what a replayed run plays in place of a builder and a reviewer (The replay, below): the dispatcher `act`, what its scripts share, and for each bead the patches and the scripts of its stages |
 | `demoline_test.go` | the test of the project, the bead files and the line's files: the project passes its own test command, each bead file has the form below, and none of them names anything of the yard that runs the demo |
-| `script_test.go` | the test of the script, in isolated yards |
+| `acts_test.go` | the test of the acts, with no yard: each is played, and the four beads land in every order |
+| `script_test.go`, `replay_test.go` | the test of the script, in isolated yards |
+| `replayrun_test.go` | the test of a whole replay, in a yard with herdr and a daemon |
+| `herdrstub_test.go` | what the script's tests give a yard that has no herdr server: a stand-in for the herdr program, and the way to Go |
 
 ## Running it
 
 ```sh
 contrib/demo-line/demo-line up       # once: the repository, the depot, the line's groups and routes
 contrib/demo-line/demo-line reset    # four beads in backlog, the repository at its start
+contrib/demo-line/demo-line reset --replayed   # the same, for the stand-in to play (The replay, below)
 contrib/demo-line/demo-line go       # let the agents work
 contrib/demo-line/demo-line send     # move the four beads from backlog to new, which starts them
 contrib/demo-line/demo-line stop     # pause the agents again
@@ -29,10 +34,12 @@ contrib/demo-line/demo-line status   # what stands
 
 It runs as the yard's operator, against the yard in `YARDR_HOME` (else
 `~/.yardr`), with the `yardr` of that yard on `PATH`, and it needs `git` and
-`jq`. The agents of a run need Go, which the project's test command runs.
-Besides the yard's own, nothing of the machine is read or changed: the script
-works in `<home>/demo/repo` and in the depot called `demo`, and refuses to touch
-a depot of that name that is anywhere else.
+`jq`. `up` needs Go and herdr as well: Go builds the stand-in agent, and the
+project's test command runs it, and herdr is where `up` proves that a replay can
+be played. Besides the yard's own, nothing of the machine is read or changed:
+the script works in `<home>/demo`, which holds the repository and what a
+replay is played with, and in the depot called `demo`, and refuses to touch a
+depot of that name that is anywhere else.
 
 **`up`** makes the repository at `<home>/demo/repo` from `seed/`, with one
 commit tagged `demo-start` and no remote, adds it as the depot `demo` (base
@@ -42,8 +49,8 @@ not. That is five groups and seven routes, all of them the demo's own:
 - `demo-builders` and `demo-reviewers` run Claude Code on the cheapest model, at
   limit **0**.
 - `demo-replay` is the group for runs that a stand-in plays instead of a model,
-  at limit **0**. The label `replayed` routes a bead there; nothing here puts
-  the label on a bead.
+  at limit **0**. The label `replayed` routes a bead there, and `reset
+  --replayed` puts it on each.
 - `demo-assembly` lands what a person approves, with the project's test run
   once more on what lands.
 - `demo-decisions` has the operator as its one member, so that the demo's cards
@@ -57,7 +64,17 @@ not. That is five groups and seven routes, all of them the demo's own:
 Every agent group is left paused: a demo takes no slot and no quota from real
 work until `go`. `up` can be run again, and puts back what it made: the
 limits, the operator in `demo-decisions`, and each route's group and condition.
-A route keeps its id through it.
+A route keeps its id through it. What `up` does besides, to set up a replay, is
+under The replay below.
+
+The repository is made once and kept, and `reset` puts it back to `demo-start`,
+which is whatever that was when the repository was made. Where `seed/` has
+changed since (a file changed, one added, one taken away), `up` and `status`
+say so, in one line with the first path that differs: `demo: <home>/demo/repo
+was made from an older seed (<path>); remove it and run demo-line up again`.
+Neither changes the repository, since removing a person's repository is
+theirs to do. What a binary built in `seed/` adds is left out of the
+comparison, as it is of the repository.
 
 **`reset`** puts the depot back to its start, whatever the last run left in it,
 in four steps, and stops at the first that fails:
@@ -81,12 +98,23 @@ in four steps, and stops at the first that fails:
    the `yard/*` branches of the repository, puts `main` back at `demo-start`,
    cleans what is left in the checkout, and makes the four beads in backlog.
 
+**`reset --replayed`** is the same, and each of the four beads is made for the
+stand-in to play: it carries the label `replayed`, which routes it to
+`demo-replay`, and its title starts with `Replayed · `, so that every surface
+that shows the bead says it is a replay. It refuses, and changes nothing, where
+`up` has not set up a replay. Either `reset` writes `<home>/demo/acts.map`, a
+line for each bead it made, its id and the name of the directory of `acts/`
+that is its own.
+
 **`send`** moves the open beads that are in backlog to `new`. A person does the
 same from the cards, which shows a pick before any agent runs; `send` is for a
-terminal. **`go`** sets `demo-builders` and `demo-reviewers` to limit 1.
+terminal. **`go`** lets the groups work that the open beads are for:
+`demo-replay` at limit 2 where a bead is replayed, `demo-builders` and
+`demo-reviewers` at limit 1 where one is not, or where none is open yet.
 **`stop`** sets every agent group of the demo back to 0, and an agent in the
 middle of a turn finishes it. **`status`** says where the repository is against
-`demo-start`, each group's limit, the open beads and the agents at work.
+`demo-start`, each group's limit, whether a replay is set up, the open beads and
+the agents at work.
 
 The statuses are 0 for done, 1 for a `reset` that found a session of the demo
 still there or a worktree that belongs to no bead of the demo, and 2 for
@@ -99,6 +127,7 @@ What the script reads from the environment:
 | `DEMO_LINE_MODEL` | the model of the builders and the reviewers; empty leaves the agent's own default | `claude-haiku-5-5` |
 | `DEMO_LINE_MACHINE` | the condition on the machine's windows that the real groups' routes carry; empty for none | `machine.load<80,machine.mem<90,machine.pressure<50` |
 | `DEMO_LINE_WAIT` | seconds `reset` waits for the agent and script sessions to stop | `120`, the time the daemon lets an agent finish its turn after its bead is closed |
+| `DEMO_LINE_PACE` | seconds an act of a replay waits between its steps; `up` writes it into the replay's environment | `6`, which keeps a bead at work for about a minute |
 
 ## What stays local and what is public
 
@@ -110,8 +139,10 @@ on signalbox, yardr's public view of a yard. Whether it shows notes and a
 reviewer's words depends on how it is run, so they are written as public too,
 and so are the line's roles and stage files, which a viewer reads. A demo bead
 and the line therefore name nothing of the yard that runs them: no person,
-depot, bead or memory of that yard, and no customer. The test here holds
-`beads/`, `seed/`, `pack.yaml`, `roles/` and `flows/` to that.
+depot, bead or memory of that yard, and no customer, and the acts, whose notes
+are written on the beads, name no model either. The test here holds `beads/`,
+`seed/`, `pack.yaml`, `roles/`, `flows/` and `acts/` to that, and the notes the
+acts write as well.
 
 ## The project
 
@@ -158,6 +189,80 @@ small model finishes in two or three minutes:
    reviewer's role here has that rule.
 4. `4-no-input.md`: say `no input` and exit with status 1 on an empty input.
 
+## The replay
+
+A replayed run plays the four beads with the stand-in agent of the isolated
+yard (`contrib/isolated-yard/fake`, built as `claude`) in place of a model. It
+costs nothing, takes about the same minutes every time and cannot stall, since
+each stage is an act prepared for it: what a builder or a reviewer does with a
+real change, done on the bead's own branch.
+
+**What `up` makes for it**, besides the real line, in `<home>/demo`:
+
+| Path | What it is |
+|---|---|
+| `stand-in/bin/claude` | the stand-in agent, which `up` builds from this checkout with the `go` it found |
+| `stand-in/env` | the `env_file` of `demo-replay`, private (0600): a `PATH` of the stand-in's bin, Go's directory, `/usr/bin` and `/bin`; a `ZDOTDIR` that is an empty directory (`stand-in/zdot`), so that a pane's zsh reads none of the person's startup files and puts nothing ahead of the stand-in; and the pace |
+| `stand-in/run` | one line, `sh '<home>/demo/acts/act'`, which the stand-in runs when it takes its first prompt. It is made last, and only where the proof below passes |
+| `acts/` | a copy of `acts/`, so that a checkout that moves to another branch, or goes, takes no replay with it |
+| `assembly.env` | the `env_file` of `demo-assembly`, private: a `PATH` of Go's directory and the system's. The landing runs the project's test command, which needs Go, and the daemon's `PATH` may hold none (an isolated yard's does not) |
+
+Go is found with `command -v go` each time `up` runs, and its directory is
+written down from that and never from a guess, so a Go that moved is put right
+by running `up` again. Where there is none `up` stops before it changes anything.
+
+**The proof.** `up` ends by making a pane in the yard's own herdr (the session
+its `herdr_session` setting names), with the environment that `demo-replay` is
+given, and asking what its shell finds: `command -v claude`, and from a `sh`
+started in it, as an act runs, `command -v go` and `command -v gofmt`. `claude`
+has to be the stand-in and the other two those of the directory `up` found. If
+one is not, `up` ends with status 2 and says what the shell read; it leaves the
+real line set up, leaves no file `run`, and so `reset --replayed` and a `go`
+for replayed beads refuse, and it has changed no setting of any group for it.
+
+**Where it can be played.** Only where the pane's shell keeps the `PATH` it is
+given. Herdr starts a pane's shell as a login shell unless it is told not to,
+and a login zsh on a Mac runs `path_helper`, which puts the system's
+directories, and with them the directory of a machine's real `claude`, ahead of
+the stand-in's. `up` stops there, and says so. An isolated yard keeps it: its
+herdr starts `/bin/sh` without a login, so the replay is played in an isolated
+yard. A herdr that is set to start its shells without a login (`shell_mode =
+"non_login"` in the `[terminal]` section of its configuration) passes the proof
+on a Mac too, since the empty `ZDOTDIR` keeps zsh from the person's own startup
+files. That setting is for every pane of the yard and so the person's to make,
+and not this script's.
+
+**What an act does.** `acts/act` is what `run` starts. It finds the bead's
+directory of `acts/` in the map `reset` wrote, the stage in `YARDR_STAGE`, and
+the round from the commits the branch holds, and runs `<stage>.sh` of the
+directory, or `<stage>.2.sh` on a second round. A builder's act applies the
+prepared patch to the branch (`new.patch`, made against the project at
+`demo-start`), runs `./test`, commits as `demo`, writes the note a builder would
+write, which ends with the test line the roles ask for, and reports the stage
+done with `yardr bead done`. A reviewer's act runs `./test`, writes its note,
+and reports done. The third bead's first review reports `changes` instead, with
+the README line the builder left out as the note, and its builder's second
+round applies `new.2.patch`, which names `--top` there. The first line of every
+note is one sentence, since a card that shows the bead shows that. Each act
+waits `DEMO_LINE_PACE` seconds between its steps. An act that cannot play its
+stage (a bead the map does not name, a stage with no act, a patch that no longer
+applies) puts a note on the bead and holds it, and never leaves a session
+sitting that does nothing, which the yard would take for an agent that stalled.
+The commits name no model.
+
+The four patches are made so that they apply to the project at `demo-start` and
+so that the four beads land in any order, as the beads are written to (The
+project): `acts_test.go` plays every act and lands the four branches in all 24
+orders.
+
+**The landing.** With the `env_file` that `up` gave `demo-assembly`, the landing
+finds `go` and the project's test command passes. Without it, in a yard whose
+daemon has no Go, the command exits 2 and says `go is not on PATH`, which the
+landing takes for a test command that could not run, and holds the bead with
+that in its note. Put the file back (`yardr group set demo-assembly
+env_file=<home>/demo/assembly.env`, or run `up` again) and `yardr bead unhold`
+each bead, and it lands.
+
 ## The tests
 
 `go test ./contrib/demo-line` runs the tests of the files and of the script. The
@@ -183,4 +288,33 @@ herdr is installed:
 
 ```sh
 YARDR_QUIET_RUN=1 go test -run TestResetWaitsForAgentsInTheirTurn ./contrib/demo-line
+```
+
+The replay has tests of its own. A bare yard has no herdr server, so its tests
+have a stand-in for the herdr program (`herdrstub_test.go`) that answers what
+`up`'s proof asks, and they are given the way to Go that a person's shell has
+and an isolated yard's `PATH` lacks. `TestUpSetsUpAReplay` checks what `up`
+makes for a replay. `TestUpProvesAReplay` checks the proof: `up` ends where go
+is not on `PATH`, where another `claude`, `go` or `gofmt` is first in the pane,
+and where none is found, each time with what the shell read and no file `run`.
+`TestResetReplayed` checks the beads that `reset --replayed` makes and the map,
+and `TestGoLetsTheReplayWork` what `go` lets work. `TestUpAndStatusNameAnOlderSeed`
+makes the repository as an earlier `up` did, with the old test command, with a
+file gone and with one added, and checks the line above and that the repository
+is left as it was; a repository made from the seed as it is gets none. `TestActsPlayTheFourBeads`
+and the tests beside it in `acts_test.go` need no yard: they play each act in a
+worktree of a repository made from `seed/`, with a `yardr` that records what it
+is asked.
+
+Two tests run a whole replay in a yard with herdr and a daemon, and in the quiet
+run only, like the one above. `TestReplayedRunLandsAllFour` plays the four beads
+to `approve` (the third sent back once), picks them and reads the four commits
+that land, then does it again with go left off the landing's `env_file`, which
+holds all four with a note that says go is not on `PATH` until the file is back.
+`TestUpStopsWhereTheRealShellDoesNotKeepThePath` gives the yard's herdr a shell
+that puts another `claude` first, which is what a login shell does, and checks
+that `up` stops with what the shell read. By hand:
+
+```sh
+YARDR_QUIET_RUN=1 go test -run 'TestReplayedRunLandsAllFour|TestUpStopsWhere' ./contrib/demo-line
 ```

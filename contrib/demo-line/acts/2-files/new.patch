@@ -1,0 +1,99 @@
+diff --git a/README.md b/README.md
+index 3ec8d2fd7bbd60d84894103814e35cba419169d4..f9bd6b6df99b1c92e3502c9f88c34862e0bdc035 100644
+--- a/README.md
++++ b/README.md
+@@ -6,9 +6,11 @@ tally counts the words of its input.
+ 
+ ```sh
+ tally < notes.txt
++tally notes.txt more.txt
+ ```
+ 
+-tally reads standard input.
++tally reads the files named as arguments and counts their words together as
++one total. With no file named it reads standard input.
+ 
+ ## Counting
+ 
+diff --git a/files_test.go b/files_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..6ba83952bb5fdf140ff2898a1dbb72a1bfd8d141
+--- /dev/null
++++ b/files_test.go
+@@ -0,0 +1,38 @@
++package main
++
++import (
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++)
++
++// writeFile makes a file in dir and returns its path.
++func writeFile(t *testing.T, dir, name, text string) string {
++	t.Helper()
++	path := filepath.Join(dir, name)
++	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	return path
++}
++
++func TestRunCountsTheFilesNamed(t *testing.T) {
++	dir := t.TempDir()
++	// The first file has no newline at its end: its last word must not run
++	// into the first word of the next.
++	a := writeFile(t, dir, "a.txt", "one two")
++	b := writeFile(t, dir, "b.txt", "three\n")
++	stdout, stderr, status := tally(t, "ignored on standard input\n", a, b)
++	if stdout != "3\n" || stderr != "" || status != 0 {
++		t.Errorf("got stdout %q, stderr %q, status %d; want \"3\\n\", \"\", 0", stdout, stderr, status)
++	}
++}
++
++func TestRunSaysWhenAFileCannotBeOpened(t *testing.T) {
++	missing := filepath.Join(t.TempDir(), "missing.txt")
++	stdout, stderr, status := tally(t, "", missing)
++	if stdout != "" || !strings.Contains(stderr, "missing.txt") || status != 1 {
++		t.Errorf("got stdout %q, stderr %q, status %d; want nothing counted, the file named, 1", stdout, stderr, status)
++	}
++}
+diff --git a/input.go b/input.go
+index 2a074aec9a7955a7e066856c366e9b37e3fc7454..cde2b356ca7420243fd769036c5f4e8a4aa1fefe 100644
+--- a/input.go
++++ b/input.go
+@@ -1,16 +1,26 @@
+ package main
+ 
+ import (
+-	"errors"
++	"bytes"
+ 	"io"
++	"os"
+ )
+ 
+-// input returns everything tally has to count. It reads standard input; a
+-// file named as an argument is refused rather than ignored, so that a
+-// command line that names one does not sit waiting for a terminal.
++// input returns everything tally has to count: the files named as arguments,
++// one after the other, else standard input. A newline follows each file, so
++// that the last word of one never runs into the first word of the next.
+ func input(args []string, stdin io.Reader) ([]byte, error) {
+-	if len(args) > 0 {
+-		return nil, errors.New("reading files is not supported")
++	if len(args) == 0 {
++		return io.ReadAll(stdin)
+ 	}
+-	return io.ReadAll(stdin)
++	var all bytes.Buffer
++	for _, name := range args {
++		text, err := os.ReadFile(name)
++		if err != nil {
++			return nil, err
++		}
++		all.Write(text)
++		all.WriteByte('\n')
++	}
++	return all.Bytes(), nil
+ }

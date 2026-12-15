@@ -1,0 +1,93 @@
+diff --git a/README.md b/README.md
+index 3ec8d2fd7bbd60d84894103814e35cba419169d4..5cfde95d6e70366800bbbf70daa4683ce2c35287 100644
+--- a/README.md
++++ b/README.md
+@@ -12,7 +12,8 @@ tally reads standard input.
+ 
+ ## Counting
+ 
+-A word is a run of characters with no white space in it.
++A word is a run of characters with no white space in it. With `-l` tally
++counts lines instead, as `wc -l` does: one for each newline.
+ 
+ ## Output
+ 
+diff --git a/count.go b/count.go
+index 5491e7b4bf1757b2f874ccc18b3a3aae92a0a1fe..3dc500dcf4056815f8ac136129a41ecd7c5b66ea 100644
+--- a/count.go
++++ b/count.go
+@@ -7,3 +7,9 @@ import "bytes"
+ func countWords(text []byte) int {
+ 	return len(bytes.Fields(text))
+ }
++
++// countLines returns how many lines text holds, as wc -l counts them: one for
++// each newline, so a last line with no newline at its end is not counted.
++func countLines(text []byte) int {
++	return bytes.Count(text, []byte("\n"))
++}
+diff --git a/lines_test.go b/lines_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..df41bf4d778376645f44b5072d4e9dbc6758510b
+--- /dev/null
++++ b/lines_test.go
+@@ -0,0 +1,37 @@
++package main
++
++import "testing"
++
++func TestCountLines(t *testing.T) {
++	tests := []struct {
++		name string
++		text string
++		want int
++	}{
++		{"nothing", "", 0},
++		{"one line", "one two\n", 1},
++		{"three lines", "one two\nthree\nfour five six\n", 3},
++		{"blank lines count", "\n\n", 2},
++		{"a last line with no newline is not counted, as wc -l does", "one\ntwo", 1},
++	}
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			if got := countLines([]byte(tt.text)); got != tt.want {
++				t.Errorf("countLines(%q) = %d, want %d", tt.text, got, tt.want)
++			}
++		})
++	}
++}
++
++func TestRunCountsLinesWithL(t *testing.T) {
++	stdin := "one two\nthree\nfour five six\n"
++	stdout, stderr, status := tally(t, stdin, "-l")
++	if stdout != "3\n" || stderr != "" || status != 0 {
++		t.Errorf("got stdout %q, stderr %q, status %d; want \"3\\n\", \"\", 0", stdout, stderr, status)
++	}
++	// Without the flag nothing changes: the same input counts its words.
++	stdout, _, _ = tally(t, stdin)
++	if stdout != "6\n" {
++		t.Errorf("without -l got stdout %q, want \"6\\n\"", stdout)
++	}
++}
+diff --git a/main.go b/main.go
+index c61a5dea3776844e0a84d1f5a305669cee3ca4fd..8bc4a16bad2306824774b302a87e2cd71a246dfd 100644
+--- a/main.go
++++ b/main.go
+@@ -19,6 +19,7 @@ func main() {
+ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+ 	fs := flag.NewFlagSet("tally", flag.ContinueOnError)
+ 	fs.SetOutput(stderr)
++	lines := fs.Bool("l", false, "count lines instead of words")
+ 
+ 	// Parse has already told the user what is wrong with the arguments, so
+ 	// all that is left to decide here is the status.
+@@ -36,6 +37,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+ 	}
+ 
+ 	n := countWords(text)
++	if *lines {
++		n = countLines(text)
++	}
+ 
+ 	fmt.Fprintln(stdout, n)
+ 	return 0

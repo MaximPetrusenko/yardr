@@ -51,6 +51,31 @@ func TestSeedTestCommand(t *testing.T) {
 		t.Fatalf("./test in a copy of seed/: %v\n%s", err, out)
 	}
 
+	// The landing runs the base's copy of the command, which it writes to a
+	// temporary directory and runs with sh in the worktree. The project is
+	// then the directory it is run in, whatever else the directory of the
+	// copy holds (the shared temporary directory of a machine holds anything,
+	// as a Go file that gofmt cannot read).
+	other := t.TempDir()
+	write(t, filepath.Join(other, "junk.go"), "")
+	copied, err := os.ReadFile(filepath.Join("seed", "test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(other, "copy"), string(copied))
+	cmd = exec.CommandContext(ctx, "sh", filepath.Join(other, "copy"))
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("a copy of ./test run in the project from another directory: %v\n%s", err, out)
+	}
+	// Run by its own path from another directory, the project is where the
+	// file is.
+	cmd = exec.CommandContext(ctx, filepath.Join(dir, "test"))
+	cmd.Dir = other
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("./test run by its own path from another directory: %v\n%s", err, out)
+	}
+
 	// An empty directory for a PATH finds neither go nor gofmt, nor anything
 	// else the script would run once it had looked for them.
 	cmd = exec.CommandContext(ctx, "./test")
@@ -102,8 +127,10 @@ func TestBeadFilesHaveATitleAndABody(t *testing.T) {
 
 // What is written on a demo bead is public on signalbox or may become so, and
 // so are the line's roles and stage files, which a viewer reads of the work,
-// and the project is what a viewer reads the work of. None of them names the
-// yard that runs the demo: its people, its depots, its beads or its memories.
+// the acts of a replayed run, whose notes a viewer reads as a builder's and a
+// reviewer's, and the project is what a viewer reads the work of. None of them
+// names the yard that runs the demo: its people, its depots, its beads or its
+// memories.
 // The words are the likeliest slips, the yard's own name among them, and not
 // every name there is, so a reviewer still reads the files. The beads and the
 // project do not name the tool either, since a bead says what to change and
@@ -123,6 +150,10 @@ func TestNothingOfTheYardIsNamed(t *testing.T) {
 		{[]string{"beads", "seed"}, regexp.MustCompile(`(?i)yardr|` + yard), 5},
 		// The pack's file, its three roles and its five stage files.
 		{[]string{"pack.yaml", "roles", "flows"}, regexp.MustCompile(`(?i)\byardr-[0-9a-z]{4}\b|` + yard), 9},
+		// The acts, whose notes are written on the beads: the patches are the
+		// project's, and the scripts say which command to run, as the roles
+		// do. No model is named, since what a replay plays is no model's.
+		{[]string{"acts"}, regexp.MustCompile(`(?i)\byardr-[0-9a-z]{4}\b|\b(claude|haiku|sonnet|opus|fable)\b|` + yard), 17},
 	} {
 		var read int
 		// What git lists and not what is on disk: a binary built in the

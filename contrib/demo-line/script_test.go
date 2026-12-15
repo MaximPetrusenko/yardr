@@ -27,6 +27,16 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	// The tests and scripts make hundreds of git calls, so on macOS use git
+	// itself instead of the system shim. Inherited Git settings can make the
+	// shim point somewhere else, so none reaches a call made by this suite.
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(name, "GIT_") {
+			os.Unsetenv(name)
+		}
+	}
+	testload.PreferRealGit()
 	// The yards these tests make start servers of their own, and a daemon in
 	// one. Naming this binary to them ends them with it, should it be killed
 	// before its cleanup runs.
@@ -96,7 +106,8 @@ func newYard(t *testing.T, d string) *yard {
 }
 
 // bareYard makes a yard with no herdr server: nothing in it can open a pane,
-// so nothing the script does there starts an agent.
+// so nothing the script does there starts an agent. It has a stand-in for the
+// herdr program (herdrstub_test.go), which is what `up` proves a replay in.
 func bareYard(t *testing.T) *yard {
 	t.Helper()
 	if testing.Short() {
@@ -112,7 +123,9 @@ func bareYard(t *testing.T) *yard {
 	if !strings.HasPrefix(d, "/tmp/iy.") {
 		t.Fatalf("isolated-yard bare printed %q", out)
 	}
-	return newYard(t, d)
+	y := newYard(t, d)
+	installStubHerdr(t, y)
+	return y
 }
 
 // herdrYard makes a yard with a herdr server of its own and its daemon, in
@@ -215,14 +228,14 @@ func (y *yard) json(v any, args ...string) {
 	}
 }
 
-// line runs the script, with the environment given added.
+// line runs the script, with the environment given added to what lineEnv has.
 func (y *yard) line(env []string, args ...string) (string, int) {
 	y.t.Helper()
 	script, err := filepath.Abs("demo-line")
 	if err != nil {
 		y.t.Fatal(err)
 	}
-	return y.run(env, script, args...)
+	return y.run(append(y.lineEnv(), env...), script, args...)
 }
 
 // mustLine is line for a command that has to succeed.
@@ -256,12 +269,13 @@ type (
 		} `json:"else"`
 	}
 	beadJSON struct {
-		ID          string `json:"id"`
-		Title       string `json:"title"`
-		Stage       string `json:"stage"`
-		Status      string `json:"status"`
-		Depot       string `json:"depot"`
-		CloseReason string `json:"close_reason"`
+		ID          string   `json:"id"`
+		Title       string   `json:"title"`
+		Stage       string   `json:"stage"`
+		Status      string   `json:"status"`
+		Depot       string   `json:"depot"`
+		CloseReason string   `json:"close_reason"`
+		Labels      []string `json:"labels"`
 	}
 	sessionJSON struct {
 		ID     string `json:"id"`
@@ -394,12 +408,23 @@ func beadTitles(t *testing.T) []string {
 	return titles
 }
 
+// replayedMark starts the title of a bead made for a replay.
+const replayedMark = "Replayed · "
+
 // atStart checks the demo as `reset` leaves it: the four beads open in
 // backlog and nothing else open, every bead it closed closed for the reason
 // reset, and the repository at the tag demo-start with nothing of an earlier
 // run left in it, in a branch, a worktree or a file of the checkout, the
 // ignored ones too.
 func atStart(t *testing.T, y *yard, closed int) {
+	t.Helper()
+	atStartOf(t, y, closed, false)
+}
+
+// atStartOf is atStart for a reset that made replayed beads, or not: a
+// replayed bead carries the label replayed and a title that starts with the
+// mark, and another has neither.
+func atStartOf(t *testing.T, y *yard, closed int, replayed bool) {
 	t.Helper()
 	var titles []string
 	var nclosed int
@@ -408,6 +433,9 @@ func atStart(t *testing.T, y *yard, closed int) {
 		case "open":
 			if b.Stage != "backlog" {
 				t.Errorf("bead %s is open in %s, want backlog", b.ID, b.Stage)
+			}
+			if has := slices.Contains(b.Labels, "replayed"); has != replayed {
+				t.Errorf("bead %s has the labels %q, want the label replayed: %v", b.ID, b.Labels, replayed)
 			}
 			titles = append(titles, b.Title)
 		case "closed":
@@ -421,6 +449,11 @@ func atStart(t *testing.T, y *yard, closed int) {
 	}
 	slices.Sort(titles)
 	want := beadTitles(t)
+	if replayed {
+		for i := range want {
+			want[i] = replayedMark + want[i]
+		}
+	}
 	slices.Sort(want)
 	if !slices.Equal(titles, want) {
 		t.Errorf("the open beads are\n%q\nwant the four of beads/\n%q", titles, want)
@@ -562,6 +595,148 @@ func TestUp(t *testing.T) {
 	y.mustLine([]string{"DEMO_LINE_MACHINE="}, "up")
 	if again := checkRoutes(t, y.routes("demo"), ""); !maps.Equal(again, ids) {
 		t.Errorf("the routes' ids are %v after the condition was dropped, were %v", again, ids)
+	}
+}
+
+// oldSeedTest is the project's test command as the seed held it when the demo
+// first had one, which a repository made then still holds: it looks only
+// beside itself, so the landing, which runs a copy of it from a temporary
+// directory, tested that directory.
+const oldSeedTest = `#!/bin/sh
+# The project's test command: no Go file is left unformatted, and the tests
+# pass. It runs from any directory and prints nothing but go test's own
+# summary when both hold.
+#
+# Without Go on PATH it exits 2 and says so, where the shell would exit 127
+# with only its own words. Exit 2 is how a test command says it could not run
+# at all, and 1 is how it says a test failed, so whatever runs it can tell a
+# machine that lacks Go from a change that broke the project.
+set -eu
+
+for tool in go gofmt; do
+	if ! command -v "$tool" >/dev/null 2>&1; then
+		echo "test: cannot run: $tool is not on PATH" >&2
+		exit 2
+	fi
+done
+
+cd "$(dirname "$0")" || exit 1
+
+unformatted=$(gofmt -l .)
+if [ -n "$unformatted" ]; then
+	echo "gofmt would change these files; run gofmt -w on them:" >&2
+	echo "$unformatted" >&2
+	exit 1
+fi
+
+go test ./...
+`
+
+// The repository is made once and kept, so one made before the seed changed
+// holds the old project. `up` and `status` say so in one line that names the
+// first path that differs, and change nothing: removing a person's repository
+// is theirs to do. A repository from the seed as it is gets no such line, nor
+// does one beside a binary that somebody built in the seed's directory, which
+// the repository leaves out as well.
+func TestUpAndStatusNameAnOlderSeed(t *testing.T) {
+	y := bareYard(t)
+	repo := y.repo()
+	said := func(out string) []string {
+		var lines []string
+		for _, l := range strings.Split(out, "\n") {
+			if strings.Contains(l, "was made from an older seed") {
+				lines = append(lines, l)
+			}
+		}
+		return lines
+	}
+	line := func(path string) []string {
+		return []string{"demo: " + repo + " was made from an older seed (" + path + "); remove it and run demo-line up again"}
+	}
+	// state is everything of the repository that a run of the script could
+	// change: where its refs are, what its tree holds and how many objects.
+	state := func() string {
+		return git(t, repo, "rev-parse", "HEAD", "demo-start", "main") + "\n" +
+			git(t, repo, "status", "--porcelain") + "\n" + git(t, repo, "count-objects", "-v")
+	}
+	// remake puts the repository's one commit where an earlier `up` left it,
+	// the seed's files with the changes asked for, and the tag on it.
+	remake := func(change map[string]string, remove ...string) {
+		t.Helper()
+		entries, err := os.ReadDir(repo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			if e.Name() != ".git" {
+				if err := os.RemoveAll(filepath.Join(repo, e.Name())); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if out, err := exec.Command("cp", "-R", "seed/.", repo).CombinedOutput(); err != nil {
+			t.Fatalf("cp seed: %v\n%s", err, out)
+		}
+		for name, text := range change {
+			write(t, filepath.Join(repo, name), text)
+			if err := os.Chmod(filepath.Join(repo, name), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, name := range remove {
+			if err := os.Remove(filepath.Join(repo, name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		git(t, repo, "add", "-A")
+		git(t, repo, "-c", "user.name=demo", "-c", "user.email=demo@example.invalid", "-c", "commit.gpgsign=false",
+			"commit", "-q", "--amend", "-m", "Start the demo project")
+		git(t, repo, "tag", "-f", "demo-start")
+	}
+
+	// From the seed as it is.
+	if out := y.mustLine(nil, "up"); len(said(out)) != 0 {
+		t.Errorf("demo-line up of a new repository said it was from an older seed:\n%s", out)
+	}
+	if out := y.mustLine(nil, "status"); len(said(out)) != 0 {
+		t.Errorf("demo-line status of a new repository said it was from an older seed:\n%s", out)
+	}
+	built := t.TempDir()
+	if out, err := exec.Command("cp", "-R", ".", built).CombinedOutput(); err != nil {
+		t.Fatalf("cp: %v\n%s", err, out)
+	}
+	write(t, filepath.Join(built, "seed", "tally"), "a binary somebody built\n")
+	if out, status := y.run(y.lineEnv(), filepath.Join(built, "demo-line"), "status"); status != 0 || len(said(out)) != 0 {
+		t.Errorf("demo-line status beside a built binary in seed/: exit status %d, said %q about an older seed", status, said(out))
+	}
+
+	// The repository of an earlier `up`: the old test command. Both say so, in
+	// the same words and with the exit status they had, and leave it as it was.
+	remake(map[string]string{"test": oldSeedTest})
+	before := state()
+	for _, cmd := range []string{"up", "status"} {
+		if got := said(y.mustLine(nil, cmd)); !slices.Equal(got, line("test")) {
+			t.Errorf("demo-line %s of a repository with the old test command said %q about the seed, want %q", cmd, got, line("test"))
+		}
+	}
+	if after := state(); after != before {
+		t.Errorf("the repository was changed:\n%s\nwas\n%s", after, before)
+	}
+
+	// A file the seed has and the repository lacks, and a file the repository
+	// has and the seed lacks, are different too; and a repository made some
+	// other way that holds the seed's files holds the seed, and is not named.
+	remake(nil, "main.go")
+	if got := said(y.mustLine(nil, "status")); !slices.Equal(got, line("main.go")) {
+		t.Errorf("demo-line status of a repository with no main.go said %q, want %q", got, line("main.go"))
+	}
+	remake(map[string]string{"extra.txt": "not the seed's\n"})
+	if got := said(y.mustLine(nil, "status")); !slices.Equal(got, line("extra.txt")) {
+		t.Errorf("demo-line status of a repository with an extra file said %q, want %q", got, line("extra.txt"))
+	}
+	remake(nil)
+	if got := said(y.mustLine(nil, "status")); len(got) != 0 {
+		t.Errorf("demo-line status of a repository that holds the seed said %q", got)
 	}
 }
 

@@ -1,0 +1,59 @@
+diff --git a/README.md b/README.md
+index 3ec8d2fd7bbd60d84894103814e35cba419169d4..3988157fef5ff4ebaebc315f33b4b116ae8cde02 100644
+--- a/README.md
++++ b/README.md
+@@ -20,8 +20,9 @@ tally prints the number of words, followed by a newline.
+ 
+ ## Exit status
+ 
+-tally exits with 0 when it counted, 1 when it could not read its input and 2
+-when its arguments are wrong.
++tally exits with 0 when it counted, 1 when it could not read its input or found
++none (it says `tally: no input` then, and prints no count) and 2 when its
++arguments are wrong. Input that is only white space is still input: it counts 0.
+ 
+ ## Testing
+ 
+diff --git a/main.go b/main.go
+index c61a5dea3776844e0a84d1f5a305669cee3ca4fd..16fded4cb1b53e9e8866a58a2db4139cd1b695be 100644
+--- a/main.go
++++ b/main.go
+@@ -35,6 +35,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+ 		return 1
+ 	}
+ 
++	// Nothing at all is not the same as input with no words in it: a caller
++	// that gets a 0 for it cannot tell an empty pipe from a text without words.
++	if len(text) == 0 {
++		fmt.Fprintln(stderr, "tally: no input")
++		return 1
++	}
++
+ 	n := countWords(text)
+ 
+ 	fmt.Fprintln(stdout, n)
+diff --git a/noinput_test.go b/noinput_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..5bcb2477c8385a7bdc801a897683d79236ebf886
+--- /dev/null
++++ b/noinput_test.go
+@@ -0,0 +1,19 @@
++package main
++
++import "testing"
++
++func TestRunSaysNoInputWhenThereIsNone(t *testing.T) {
++	stdout, stderr, status := tally(t, "")
++	if want := "tally: no input\n"; stdout != "" || stderr != want || status != 1 {
++		t.Errorf("got stdout %q, stderr %q, status %d; want nothing counted, %q, 1", stdout, stderr, status, want)
++	}
++}
++
++func TestRunStillCountsInputThatIsOnlyWhiteSpace(t *testing.T) {
++	for _, stdin := range []string{"\n", " ", "\t\n\n"} {
++		stdout, stderr, status := tally(t, stdin)
++		if stdout != "0\n" || stderr != "" || status != 0 {
++			t.Errorf("input %q: got stdout %q, stderr %q, status %d; want \"0\\n\", \"\", 0", stdin, stdout, stderr, status)
++		}
++	}
++}

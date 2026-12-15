@@ -1,0 +1,66 @@
+#!/bin/sh
+# act: the one command a replayed run gives its agent. The stand-in agent
+# (contrib/isolated-yard/fake) runs it when it takes its first prompt, from the
+# bead's worktree and with the session's environment, so what it runs as the
+# yard's command is the session's own. It finds which of the demo's four beads
+# this is and which stage it is in, and plays the act kept for that stage and
+# round in acts/<name>/ (README.md of contrib/demo-line says what each does).
+#
+#   <home>/demo/acts.map   one line a bead: its id, a space and the name of its
+#                          acts' directory (`demo-line reset` writes it)
+#   YARDR_STAGE            the stage the session works, the file's name
+#
+# The round is how many commits the branch holds. A builder's first round
+# starts on a branch with none, and the second, after a review sent the change
+# back, on one that has the first round's commit; a reviewer's round is the
+# count the builder left. Round 2 plays <stage>.2.sh, and so on. Where there
+# is no act for a round (a person sent a bead back that nothing more was
+# prepared for), a builder says so and reports the stage done, and the review
+# that follows reads the branch as it stands.
+
+# `bead done` is the command that reports a stage's outcome, and shellcheck
+# reads its last word as the end of a loop.
+# shellcheck disable=SC1010
+set -u
+
+dir=$(cd "$(dirname "$0")" && pwd)
+y=${YARDR_BIN:-yardr}
+bead=${YARDR_BEAD:-}
+stage=${YARDR_STAGE:-}
+home=${YARDR_HOME:-}
+if [ -z "$bead" ] || [ -z "$stage" ] || [ -z "$home" ]; then
+  echo "act: YARDR_BEAD, YARDR_STAGE and YARDR_HOME are not all set" >&2
+  exit 2
+fi
+
+# stuck is how an act ends that cannot play its stage: a note that says so,
+# and a hold, which is how a session reports that it cannot go on. What went
+# wrong is in the stand-in's run.out, kept where the demo's operator can read
+# it, and not on a bead that may be public.
+stuck() {
+  "$y" bead note "$bead" "$1"
+  exec "$y" bead hold "$bead"
+}
+
+name=$(awk -v bead="$bead" '$1 == bead { print $2; exit }' "$home/demo/acts.map" 2>/dev/null) || name=
+[ -n "$name" ] && [ -d "$dir/$name" ] || stuck "No run is prepared for this bead, so nothing was done."
+
+commits=$(git rev-list --count "${YARDR_BASE:-main}..HEAD" 2>/dev/null) || commits=0
+case $stage in
+new) round=$((commits + 1)) ;;
+*) round=$commits ;;
+esac
+[ "$round" -ge 1 ] || round=1
+
+if [ "$round" -ge 2 ]; then
+  play=$dir/$name/$stage.$round.sh
+else
+  play=$dir/$name/$stage.sh
+fi
+if [ ! -f "$play" ]; then
+  [ "$stage" = new ] || stuck "No run is prepared for the $stage stage of this round, so nothing was done."
+  echo "Nothing more is prepared for this round: the change stays as it is." | "$y" bead note "$bead" - || exit 1
+  exec "$y" bead done "$bead"
+fi
+
+sh "$play" || stuck "The replayed run stopped before this stage was done."

@@ -1,0 +1,124 @@
+diff --git a/main.go b/main.go
+index c61a5dea3776844e0a84d1f5a305669cee3ca4fd..add267663afa98a427c028cefe84ebf8ad4c569a 100644
+--- a/main.go
++++ b/main.go
+@@ -18,6 +18,7 @@ func main() {
+ // input and 2 when its arguments are wrong.
+ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+ 	fs := flag.NewFlagSet("tally", flag.ContinueOnError)
++	top := fs.Int("top", 0, "print the `n` most common words instead of the count")
+ 	fs.SetOutput(stderr)
+ 
+ 	// Parse has already told the user what is wrong with the arguments, so
+@@ -37,6 +38,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+ 
+ 	n := countWords(text)
+ 
+-	fmt.Fprintln(stdout, n)
++	if *top > 0 {
++		printTop(stdout, text, *top)
++	} else {
++		fmt.Fprintln(stdout, n)
++	}
+ 	return 0
+ }
+diff --git a/top.go b/top.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..b66a13c5124d2c585e19b6aa3df2255374969860
+--- /dev/null
++++ b/top.go
+@@ -0,0 +1,48 @@
++package main
++
++import (
++	"bytes"
++	"fmt"
++	"io"
++	"slices"
++	"strings"
++)
++
++// wordCount is a word and how many times it occurs.
++type wordCount struct {
++	word  string
++	count int
++}
++
++// topWords returns the n most common words of text, the most common first.
++// Words that occur equally often come in alphabetical order, so that the
++// answer never depends on the order they were found in. Words are compared as
++// they are written: "The" and "the" are two words.
++func topWords(text []byte, n int) []wordCount {
++	counts := map[string]int{}
++	for _, word := range bytes.Fields(text) {
++		counts[string(word)]++
++	}
++	words := make([]wordCount, 0, len(counts))
++	for word, count := range counts {
++		words = append(words, wordCount{word, count})
++	}
++	slices.SortFunc(words, func(a, b wordCount) int {
++		if a.count != b.count {
++			return b.count - a.count
++		}
++		return strings.Compare(a.word, b.word)
++	})
++	if len(words) > n {
++		words = words[:n]
++	}
++	return words
++}
++
++// printTop writes the n most common words of text, one to a line: how many
++// times the word occurs, a space and the word.
++func printTop(w io.Writer, text []byte, n int) {
++	for _, word := range topWords(text, n) {
++		fmt.Fprintf(w, "%d %s\n", word.count, word.word)
++	}
++}
+diff --git a/top_test.go b/top_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..dfe10685fbc4fb8871d424a13e3b905b415e76f1
+--- /dev/null
++++ b/top_test.go
+@@ -0,0 +1,40 @@
++package main
++
++import (
++	"slices"
++	"testing"
++)
++
++func TestTopWords(t *testing.T) {
++	tests := []struct {
++		name string
++		text string
++		n    int
++		want []wordCount
++	}{
++		{"nothing", "", 3, []wordCount{}},
++		{"the most common first", "b a b c a b", 2, []wordCount{{"b", 3}, {"a", 2}}},
++		{"equally common words come in alphabetical order", "pear apple fig", 2, []wordCount{{"apple", 1}, {"fig", 1}}},
++		{"more asked for than there are", "one two one", 5, []wordCount{{"one", 2}, {"two", 1}}},
++		{"words are compared as they are written", "The the The", 2, []wordCount{{"The", 2}, {"the", 1}}},
++	}
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			if got := topWords([]byte(tt.text), tt.n); !slices.Equal(got, tt.want) {
++				t.Errorf("topWords(%q, %d) = %v, want %v", tt.text, tt.n, got, tt.want)
++			}
++		})
++	}
++}
++
++func TestRunPrintsTheMostCommonWordsWithTop(t *testing.T) {
++	stdout, stderr, status := tally(t, "b a b c a b\n", "--top", "2")
++	if want := "3 b\n2 a\n"; stdout != want || stderr != "" || status != 0 {
++		t.Errorf("got stdout %q, stderr %q, status %d; want %q, \"\", 0", stdout, stderr, status, want)
++	}
++	// Without the flag nothing changes: the same input prints its count.
++	stdout, _, _ = tally(t, "b a b c a b\n")
++	if stdout != "6\n" {
++		t.Errorf("without --top got stdout %q, want \"6\\n\"", stdout)
++	}
++}

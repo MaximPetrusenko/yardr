@@ -1,0 +1,16 @@
+diff --git a/README.md b/README.md
+index 3ec8d2fd7bbd60d84894103814e35cba419169d4..2f0d20886ce5ee62b6e7c802dd8282133ccb982c 100644
+--- a/README.md
++++ b/README.md
+@@ -16,7 +16,10 @@ A word is a run of characters with no white space in it.
+ 
+ ## Output
+ 
+-tally prints the number of words, followed by a newline.
++tally prints the number of words, followed by a newline. With `--top N` it
++prints the N most common words instead, one to a line: how many times the word
++occurs, a space and the word. The most common word comes first, and words that
++are equally common come in alphabetical order.
+ 
+ ## Exit status
+ 

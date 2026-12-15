@@ -1822,6 +1822,7 @@ summary() {
 # it, but delete it anyway.
 over60='
 contrib/isolated-yard yardr-n9ss TestYardShapes (the yard-shape matrix) walks three yards, 35-50 s beside one another, and runs only where YARDR_QUIET_RUN is set, which is the quiet run (docs/testing.md R6); the package is 18 s without it. No bead brings it under: it is an acceptance test, not a slow unit test
+contrib/demo-line yardr-47kr TestReplayedRunLandsAllFour plays the four beads of the demo twice with the stand-in agent, through the herdr and the daemon of a yard, in 3 to 4 minutes, and runs only where YARDR_QUIET_RUN is set, which is the quiet run (docs/testing.md R6); the package is about 40 s without it. No bead brings it under: it is an acceptance test, not a slow unit test
 internal/cli yardr-2xke the 390 serial tests, sharing process or package state through about 15 seams, take over 60 s by themselves (76.6 s alone at R1-quiet); threading each seam is its own bead under yardr-2xke
 '
 # machineload prints the machine's one-minute load average and core count,

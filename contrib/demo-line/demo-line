@@ -4,21 +4,59 @@
 # the line (README.md says what each is for, and what a viewer sees).
 #
 #   demo-line up        once: the project's repository, the depot `demo`, the
-#                       line's groups and the depot's own routes. Every agent
-#                       group is left paused (limit 0): a demo takes no slot
-#                       and no quota from real work until `go`
+#                       line's groups and the depot's own routes, and what a
+#                       replayed run and the landing need of Go (below). Every
+#                       agent group is left paused (limit 0): a demo takes no
+#                       slot and no quota from real work until `go`. A
+#                       repository kept from before seed/ changed is named,
+#                       and left as it is (below)
 #   demo-line reset     the depot back to its start: its open beads closed,
 #                       its repository at the tag demo-start, four new beads
 #                       in backlog. Touches no other depot
+#   demo-line reset --replayed
+#                       the same, and the four beads are made for the stand-in
+#                       agent to play: each carries the label `replayed`, which
+#                       routes it to the stand-in's group, and a title that
+#                       starts with "Replayed · ", so that every surface that
+#                       shows the bead says it is a replay
 #   demo-line send      moves the beads waiting in backlog to new
-#   demo-line go        lets the demo's agents work (limit 1 each)
+#   demo-line go        lets the demo's agents work: the stand-in's group
+#                       (limit 2) where the open beads are replayed, the real
+#                       groups (limit 1 each) where they are not
 #   demo-line stop      pauses them again (limit 0); an agent in the middle of
 #                       a turn finishes it
 #   demo-line status    what stands: depot, groups, beads, agents at work
 #
+# The repository is made once and kept. Where its tag demo-start differs from
+# what seed/ would make of it now (a file changed, added or taken away), `up`
+# and `status` say so in one line, with the first path that differs, and what
+# to do: remove the repository and run `up` again. Neither changes it.
+#
 # It runs as the yard's operator, with the yardr on PATH, against the yard in
 # YARDR_HOME (else ~/.yardr), which is also where it keeps the project's
-# repository: <home>/demo/repo. Besides yardr it needs git and jq.
+# repository, <home>/demo/repo, and what a replay is played with:
+#
+#   <home>/demo/stand-in/    the stand-in agent, built by `up` from this
+#                            checkout as bin/claude, and the files it is
+#                            given: env (the group's env_file), zdot (the
+#                            empty directory its ZDOTDIR names) and run, the
+#                            one command it runs for a bead
+#   <home>/demo/acts/        a copy of acts/, which `run` plays from
+#   <home>/demo/acts.map     which of the acts is each bead's (`reset` writes it)
+#   <home>/demo/assembly.env the environment of the landing, which needs Go
+#
+# Besides yardr it needs git and jq, and `up` needs Go and herdr (the stand-in
+# is built with the first and proven in a pane of the second).
+#
+# The agents of a replayed run, and the landing, run in an environment of their
+# own, not this shell's, so `up` finds Go here and gives both its directory:
+# the replay's PATH is the stand-in's bin, Go's directory, /usr/bin and /bin,
+# and the landing's is Go's directory and the system's. A replay then needs the
+# pane's shell to keep that PATH, which a login shell does not on a Mac (its
+# path_helper puts the system's directories, and often Homebrew's, first, ahead
+# of the stand-in), so `up` proves in a pane that `claude` is the stand-in and
+# that `go` and `gofmt` are found, and stops with what the shell read where one
+# is not. The yard's real runs are set up before that, and need none of it.
 #
 # What it reads from the environment:
 #
@@ -34,6 +72,11 @@
 #                      sessions to stop
 #                      (default 120, which is how long the daemon lets an
 #                      agent finish a turn after its bead is closed)
+#   DEMO_LINE_PACE     seconds an act of a replayed run waits between its
+#                      steps (default 6, which keeps a bead at work for about
+#                      a minute, so that a viewer sees it move; 0 for none).
+#                      `up` writes it into the replay's environment, so a
+#                      new pace takes an `up` to change
 #
 # Status: 0 done; 1 `reset` found a session of the demo still there, or a
 # worktree that is not one of its beads, after it closed the demo's beads and
@@ -57,6 +100,11 @@ here=$(cd "$(dirname "$0")" && pwd)
 home=${YARDR_HOME:-${HOME:?HOME is not set}/.yardr}
 depot=demo
 repo=$home/demo/repo
+# What a replayed run is played with (see the header).
+stand=$home/demo/stand-in
+actsdir=$home/demo/acts
+actmap=$home/demo/acts.map
+assembly_env=$home/demo/assembly.env
 # The groups that start agents, which `up` leaves paused and `stop` pauses: the
 # real ones, and the stand-in's. The line's other two, assembly and decisions,
 # start none. They are named whole, never by a prefix: a depot of another name
@@ -71,7 +119,7 @@ die() {
 }
 
 usage() {
-  echo "usage: demo-line up | reset | send | go | stop | status" >&2
+  echo "usage: demo-line up | reset [--replayed] | send | go | stop | status" >&2
   exit 2
 }
 
@@ -133,6 +181,35 @@ make_repo() {
   git -C "$repo" clean -q -f -d -x
 }
 
+# seed_drift prints the first path in which the repository's demo-start is not
+# what seed/ makes of it today, and nothing where the two are the same. The
+# repository is made once and kept, so one made before seed/ changed holds the
+# old project, whose landings and tests are the old ones. The comparison is of
+# the commit make_repo would make now, which leaves out what seed/'s
+# .gitignore leaves out and counts a file the repository lacks, or has and
+# seed/ does not, as different. It writes nothing in the repository: the seed
+# is added to a repository of its own, which fetches the tag. Where that
+# cannot be done it says nothing, since a line that is wrong is worse than none.
+seed_drift() {
+  tmp=$(mktemp -d) || return 0
+  {
+    git init -q "$tmp" &&
+      cp -R "$here/seed/." "$tmp" &&
+      git -C "$tmp" add -A &&
+      git -C "$tmp" fetch -q "$repo" refs/tags/demo-start:refs/tags/demo-start &&
+      git -C "$tmp" diff --cached --name-only demo-start | sed -n 1p
+  } 2>/dev/null
+  rm -rf "$tmp"
+}
+
+# older_seed says so, in one line, where the repository was made from an
+# older seed. It changes nothing: removing a person's repository is theirs to
+# do, and what is in it that they did not make is not for a script to judge.
+older_seed() {
+  drift=$(seed_drift)
+  [ -z "$drift" ] || echo "demo: $repo was made from an older seed ($drift); remove it and run demo-line up again"
+}
+
 # route_of prints the id of the depot's own route for a stage and a label ("" for
 # none), a space, and the group it sends to with its condition and the groups
 # after it, as route add takes them (demo-builders@<condition> else wait);
@@ -183,12 +260,180 @@ stages_without_route() {
   done
 }
 
+# find_go sets gobin to the go this shell finds and godir to its directory. A
+# replayed run and the landing run in environments of their own, not this
+# shell's, so each is given that directory, found here at every `up` and never
+# written down from a guess: a Go that moved is put right by the next one.
+find_go() {
+  gobin=$(command -v go) || die "go is not on PATH, and a replayed run and the landing of the demo's project need it (install it from https://go.dev/doc/install, or put its directory on PATH, and run up again): nothing was changed"
+  case $gobin in
+  /*) ;;
+  *) die "go is found as $gobin, which is not an absolute path: nothing was changed" ;;
+  esac
+  godir=$(dirname "$gobin")
+}
+
+# write_private makes the file $1 from standard input, readable by this user
+# alone (an env_file must be 0600 or stricter) and in one step: a group reads
+# its env_file as a session starts, and never finds half of it.
+write_private() {
+  tmp=$1.$$
+  if ! (umask 077 && cat >"$tmp"); then
+    rm -f "$tmp"
+    die "cannot write $1"
+  fi
+  mv -f "$tmp" "$1" || die "cannot write $1"
+}
+
+# build_stand_in makes the stand-in agent from the source in this checkout, as
+# the program claude of the replay's own bin. The directory above that bin is
+# where the stand-in reads the file run and writes its log, so the one place
+# serves a replay's every session. It is built beside its place and moved
+# there: a session that runs the old one keeps it.
+build_stand_in() {
+  src=$here/../isolated-yard/fake
+  [ -f "$src/main.go" ] || die "the stand-in agent's source is not at $src: run demo-line from a checkout of yardr"
+  mkdir -p "$stand/bin" "$stand/zdot"
+  (cd "$src" && "$gobin" build -o "$stand/bin/claude.$$" .) || {
+    rm -f "$stand/bin/claude.$$"
+    die "go build of the stand-in agent failed"
+  }
+  mv -f "$stand/bin/claude.$$" "$stand/bin/claude"
+}
+
+# install_acts keeps a copy of acts/ in the yard, which the replay plays from, so
+# that a checkout moved to another branch, or removed, takes no replay with it.
+install_acts() {
+  [ -f "$here/acts/act" ] || die "the acts are not at $here/acts: run demo-line from a checkout of yardr"
+  new=$actsdir.$$
+  rm -rf "$new"
+  cp -R "$here/acts" "$new" || die "cannot copy $here/acts"
+  rm -rf "$actsdir"
+  mv "$new" "$actsdir"
+}
+
+# write_envs makes the two env files up gives the groups: the replay's, with
+# the stand-in first on its PATH, and the landing's, whose exec group is run
+# by the daemon with whatever PATH the daemon has, which need not hold Go. A
+# zsh that reads no startup file of the person's (ZDOTDIR is an empty
+# directory) cannot put anything ahead of the stand-in again.
+write_envs() {
+  write_private "$stand/env" <<EOF
+# The environment of a replayed run, which demo-line up writes and gives to the
+# group demo-replay as its env_file.
+PATH=$stand/bin:$godir:/usr/bin:/bin
+ZDOTDIR=$stand/zdot
+DEMO_LINE_PACE=$pace
+EOF
+  write_private "$assembly_env" <<EOF
+# The environment of the landing, which demo-line up writes and gives to the
+# group demo-assembly as its env_file: the project's test command needs Go.
+PATH=$godir:/usr/bin:/bin:/usr/sbin:/sbin
+EOF
+}
+
+# hd runs herdr aimed where the yard's own calls go: the session its
+# herdr_session setting names (by the name, which herdr reads where the
+# environment names no socket), else the one this shell's environment reaches.
+hd() {
+  if [ -n "$hsession" ]; then
+    env -u HERDR_SOCKET_PATH "HERDR_SESSION=$hsession" herdr "$@"
+  else
+    herdr "$@"
+  fi
+}
+
+# proof_field prints what the proof's line in $1 read for a name: the text
+# between name= and the next =, which no path holds.
+proof_field() {
+  printf '%s\n' "$1" | sed -n "s/.*demo-line-proof.* $2=\\([^=\$]*\\)=.*/\\1/p" | tail -1
+}
+
+# prove is the check that a replay can be played on this machine, made in the
+# way it is played: a pane of the yard's herdr that is given the replay group's
+# environment, its shell then reading what the stand-in's `claude` is, and the
+# act's, a sh run from that shell, what go and gofmt are. Each has to be the
+# one meant: the stand-in first, and Go's own directory first for the toolchain.
+# It ends the script, with status 2 and what the shell read, where one is not,
+# and leaves no run file, so that no replay is started where it could not
+# play. The real line, set up before, does not depend on any of this.
+prove() {
+  hsession=$(yardr settings get herdr_session 2>/dev/null) || hsession=
+  set --
+  while IFS= read -r entry; do
+    case $entry in '' | '#'*) ;; *) set -- "$@" --env "$entry" ;; esac
+  done <"$stand/env"
+  created=$(hd workspace create --cwd "$stand" --label demo-line-check --no-focus "$@" 2>"$out") || {
+    cat "$out" >&2
+    die "herdr made no pane to prove the replay in, so no replay was set up (the real line is set up)"
+  }
+  pane=$(printf '%s\n' "$created" | jq -r '[.. | objects | select(has("pane_id")) | .pane_id][0] // empty' 2>/dev/null) || pane=
+  space=$(printf '%s\n' "$created" | jq -r '[.. | objects | select(has("workspace_id")) | .workspace_id][0] // empty' 2>/dev/null) || space=
+  seen=
+  if [ -n "$pane" ]; then
+    # What the pane's shell is told to run is single-quoted here: the
+    # expansions are the pane's own to make.
+    # shellcheck disable=SC2016
+    hd pane run "$pane" 'echo "demo-line-proof claude=$(command -v claude)= go=$(sh -c "command -v go")= gofmt=$(sh -c "command -v gofmt")="' >/dev/null 2>&1 || true
+    # The regex cannot match the line as typed, whose values are expansions
+    # (it leaves out the $ that each of them starts with).
+    # shellcheck disable=SC2016
+    hd pane wait-output "$pane" --regex 'demo-line-proof claude=[^$]*= go=[^$]*= gofmt=[^$]*=' --timeout 20000 >/dev/null 2>&1 || true
+    seen=$(hd pane read "$pane" --source recent-unwrapped --lines 40 2>/dev/null) || seen=
+  fi
+  # A workspace of the proof's own is closed; the pane, where herdr made no
+  # workspace id known.
+  if [ -n "$space" ]; then
+    hd workspace close "$space" >/dev/null 2>&1 || true
+  elif [ -n "$pane" ]; then
+    hd pane close "$pane" >/dev/null 2>&1 || true
+  fi
+
+  got_claude=$(proof_field "$seen" claude)
+  got_go=$(proof_field "$seen" go)
+  got_gofmt=$(proof_field "$seen" gofmt)
+  bad=0
+  report=
+  for item in "claude:$got_claude:$stand/bin/claude" "go:$got_go:$godir/go" "gofmt:$got_gofmt:$godir/gofmt"; do
+    name=${item%%:*}
+    rest=${item#*:}
+    got=${rest%%:*}
+    want=${rest#*:}
+    if [ "$got" = "$want" ]; then
+      report="$report
+  $name: $got"
+    else
+      bad=1
+      report="$report
+  $name: read ${got:-nothing}, wanted $want"
+    fi
+  done
+  if [ "$bad" -ne 0 ]; then
+    cat >&2 <<EOF
+demo-line: a replayed run cannot be played on this machine, so none was set up. In a pane of the yard's herdr that has the environment of the group demo-replay, the shell read:$report
+
+The pane's shell did not keep the PATH it was given. A login shell on a Mac does not: it puts the system's directories, Homebrew's among them, ahead of it. A replay is played only where the shell keeps it, as in an isolated yard (contrib/isolated-yard). The real line is set up and needs none of this; no setting of any group was added for it.
+EOF
+    exit 2
+  fi
+  echo "demo: a replay can be played here; in a pane of the demo-replay group, the shell read:$report"
+}
+
 cmd_up() {
   need
   op=$(yardr settings get operator) || die "cannot read the yard's operator"
   [ -n "$op" ] || die "the yard has no operator"
   model=${DEMO_LINE_MODEL-claude-haiku-5-5}
   machine=${DEMO_LINE_MACHINE-machine.load<80,machine.mem<90,machine.pressure<50}
+  # What a replay needs is found and checked before anything is changed: `up`
+  # that stopped half way would leave a yard to put right.
+  pace=${DEMO_LINE_PACE-6}
+  case "$pace" in '' | *[!0-9]*) die "DEMO_LINE_PACE is \"$pace\", not a whole number of seconds: nothing was changed" ;; esac
+  find_go
+  command -v herdr >/dev/null 2>&1 || die "herdr is not on PATH, and up proves in one of its panes that a replay can be played: nothing was changed"
+  case $home in
+  *"'"*) die "the yard's home, $home, has a quote in it, which the replay's run file cannot carry: nothing was changed" ;;
+  esac
 
   path=$(depot_path)
   if [ -n "$path" ] && [ "$(physical "$path")" != "$(physical "$repo")" ]; then
@@ -235,6 +480,21 @@ cmd_up() {
   nroutes=$(printf '%s\n' "$routes" | jq --arg depot "$depot" '[.routes[] | select(.depot == $depot)] | length')
   echo "demo: depot $depot at $repo, $ngroups groups (all agent groups paused), $nroutes routes"
   yardr route list --depot "$depot"
+  older_seed
+
+  # What a replayed run is played with, and the proof that it can be played
+  # here. The file run, which a replay needs to start, is made last, and only
+  # where the proof passes: it is taken away first, so that an `up` that fails
+  # leaves no replay that the last one proved.
+  mkdir -p "$home/demo"
+  rm -f "$stand/run"
+  build_stand_in
+  install_acts
+  write_envs
+  yd group set demo-replay "env_file=$stand/env"
+  yd group set demo-assembly "env_file=$assembly_env"
+  prove
+  printf "sh '%s'\n" "$actsdir/act" | write_private "$stand/run"
 }
 
 # open_beads prints the ids of the depot's open beads, one a line, for a stage
@@ -341,11 +601,18 @@ describe() {
 }
 
 # reset is the four steps of the design (3.6), and stops at the first that
-# fails.
+# fails. With an argument, replayed, the beads it makes are for the stand-in
+# agent to play (see the header).
 cmd_reset() {
   need
-  # 1. Nothing here is touched where the depot demo is not this demo's.
+  # 1. Nothing here is touched where the depot demo is not this demo's, and no
+  # replay is asked for where none can be played: up makes the file run, which
+  # only a replay that was proved has.
   ours
+  replayed=${1:-}
+  if [ -n "$replayed" ] && [ ! -f "$stand/run" ]; then
+    die "no replay is set up in this yard: demo-line up sets it up, and proves that it can be played here (see its header). Nothing was changed"
+  fi
   patience=${DEMO_LINE_WAIT:-120}
   case "$patience" in '' | *[!0-9]*) die "DEMO_LINE_WAIT is \"$patience\", not a whole number of seconds" ;; esac
 
@@ -406,13 +673,29 @@ EOF
   git_in checkout -q -f "$base"
   git_in reset -q --hard demo-start
   git_in clean -q -f -d -x
+  # Each bead's file is its title on the first line and its body. A replayed
+  # bead's title starts with a mark that every surface showing the title
+  # carries, and its label routes it to the stand-in's group; the map says
+  # which of the acts is whose (the directory of acts/ is the file's name). The
+  # map is written whole, once the four are made, and in either mode: it
+  # names the beads of the last reset.
   made=0
+  map=
   for file in "$here"/beads/*.md; do
-    yardr bead create - -b - --depot "$depot" -p 2 <"$file" >/dev/null || die "yardr bead create from $file failed"
+    if [ -n "$replayed" ]; then
+      made_json=$({ printf 'Replayed · '; cat "$file"; } | yardr --json bead create - -b - --depot "$depot" -p 2 --label replayed) || die "yardr bead create from $file failed"
+    else
+      made_json=$(yardr --json bead create - -b - --depot "$depot" -p 2 <"$file") || die "yardr bead create from $file failed"
+    fi
+    id=$(printf '%s\n' "$made_json" | jq -r .id) || die "yardr bead create from $file did not name the bead"
+    map="$map$id $(basename "$file" .md)
+"
     made=$((made + 1))
   done
+  mkdir -p "$home/demo"
+  printf '%s' "$map" | write_private "$actmap"
   [ "$kept" -eq 0 ] || echo "demo: removed $kept worktree(s) that the daemon kept for changes in them"
-  echo "demo: closed $closed beads of depot $depot (reason reset); no session left; repo back at demo-start; $made beads in backlog"
+  echo "demo: closed $closed beads of depot $depot (reason reset); no session left; repo back at demo-start; $made beads in backlog${replayed:+, each replayed}"
 }
 
 cmd_send() {
@@ -427,13 +710,29 @@ cmd_send() {
   echo "demo: moved $sent beads of depot $depot to new"
 }
 
+# go lets the groups work that the open beads are for: the stand-in's, two at a
+# time, where a bead is replayed, and the real ones, one each, where one is
+# not, or where none is open yet (the demo's beads are made, and then moved to
+# new, after it).
 cmd_go() {
   need
   ours
-  for group in $real; do
-    yd group set "$group" --limit 1
-  done
-  echo "demo: demo-builders and demo-reviewers limit 1; move a bead to new to start (Decide, or demo-line send)"
+  open=$(yj bead list --depot "$depot") || exit 2
+  nreplayed=$(printf '%s\n' "$open" | jq '[.[] | select((.labels // []) | index("replayed"))] | length') || exit 2
+  nopen=$(printf '%s\n' "$open" | jq 'length') || exit 2
+  if [ "$nreplayed" -gt 0 ] && [ ! -f "$stand/run" ]; then
+    die "no replay is set up in this yard: demo-line up sets it up, and proves that it can be played here (see its header). Nothing was changed"
+  fi
+  if [ "$nreplayed" -gt 0 ]; then
+    yd group set demo-replay --limit 2
+    echo "demo: demo-replay limit 2: the stand-in plays the replayed beads; move a bead to new to start (Decide, or demo-line send)"
+  fi
+  if [ "$nreplayed" -lt "$nopen" ] || [ "$nopen" -eq 0 ]; then
+    for group in $real; do
+      yd group set "$group" --limit 1
+    done
+    echo "demo: demo-builders and demo-reviewers limit 1; move a bead to new to start (Decide, or demo-line send)"
+  fi
 }
 
 cmd_stop() {
@@ -458,9 +757,15 @@ cmd_status() {
   else
     echo "demo: $base at $tip, $(git_in rev-list --count "demo-start..$base") commits past demo-start ($start)"
   fi
+  older_seed
   groups=$(yj group list) || exit 2
   printf '%s\n' "$groups" | jq -r --arg names "$groups_of_line" '.[] | select(.name as $n | $names | split(" ") | index($n)) |
     "demo: group \(.name): limit \(.limit)\(if .limit == 0 then " (paused)" else "" end)\(if .members then ", members " + (.members | join(",")) else "" end)"'
+  if [ -f "$stand/run" ]; then
+    echo "demo: replays are set up (the stand-in is $stand/bin/claude)"
+  else
+    echo "demo: no replay is set up: demo-line up sets one up where it can be played"
+  fi
   beads=$(yj bead list --depot "$depot") || exit 2
   printf '%s\n' "$beads" | jq -r '
     "demo: \(length) open beads, "
@@ -484,7 +789,13 @@ cmd_status() {
 
 case "${1:-}" in
 up) [ $# -eq 1 ] || usage; cmd_up ;;
-reset) [ $# -eq 1 ] || usage; cmd_reset ;;
+reset)
+  case $# in
+  1) cmd_reset ;;
+  2) [ "$2" = --replayed ] || usage; cmd_reset replayed ;;
+  *) usage ;;
+  esac
+  ;;
 send) [ $# -eq 1 ] || usage; cmd_send ;;
 go) [ $# -eq 1 ] || usage; cmd_go ;;
 stop) [ $# -eq 1 ] || usage; cmd_stop ;;
