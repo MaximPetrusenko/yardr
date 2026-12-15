@@ -3625,6 +3625,7 @@ contrib/assembly/              contrib/assembly .
 contrib/bench/                 contrib/bench .
 contrib/burn/                  contrib/burn .
 contrib/testprune/             contrib/testprune .
+contrib/demo-line/             contrib/demo-line .
 contrib/shot/shot              internal/pack
 contrib/shot/                  contrib/shot .
 contrib/deploy/deploy-dokku    internal/cli contrib/assembly

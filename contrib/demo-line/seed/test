@@ -1,0 +1,28 @@
+#!/bin/sh
+# The project's test command: no Go file is left unformatted, and the tests
+# pass. It runs from any directory and prints nothing but go test's own
+# summary when both hold.
+#
+# Without Go on PATH it exits 2 and says so, where the shell would exit 127
+# with only its own words. Exit 2 is how a test command says it could not run
+# at all, and 1 is how it says a test failed, so whatever runs it can tell a
+# machine that lacks Go from a change that broke the project.
+set -eu
+
+for tool in go gofmt; do
+	if ! command -v "$tool" >/dev/null 2>&1; then
+		echo "test: cannot run: $tool is not on PATH" >&2
+		exit 2
+	fi
+done
+
+cd "$(dirname "$0")" || exit 1
+
+unformatted=$(gofmt -l .)
+if [ -n "$unformatted" ]; then
+	echo "gofmt would change these files; run gofmt -w on them:" >&2
+	echo "$unformatted" >&2
+	exit 1
+fi
+
+go test ./...
