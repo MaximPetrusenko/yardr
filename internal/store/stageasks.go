@@ -785,13 +785,14 @@ func (r ResolvedAsk) movedBead() bool {
 
 // stagePick is the pick that carries a stage ask's move: the advance to a
 // stage that yardr bead advance makes, with the flow's refusal where it
-// refuses, or the outcome Done reports. A person answers it, so the
-// session's holds on an agent's report are not asked (donePick's safe).
-func stagePick(move string) func(f *Flow, b *beadRow, data map[string]any) (string, error) {
+// refuses, or the outcome Done reports, which keeps tip as Done does. A
+// person answers it, so the session's holds on an agent's report are not
+// asked (donePick's safe).
+func stagePick(move, tip string) func(f *Flow, b *beadRow, data map[string]any) (string, error) {
 	if to, ok := strings.CutPrefix(move, moveTo); ok {
 		return advancePick(to, nil)
 	}
-	return donePick(move, nil)
+	return withTip(donePick(move, nil), tip)
 }
 
 // moveWords says a stage ask's move in a refusal's words.
@@ -931,7 +932,7 @@ func (w *wtx) checkStageMove(row *beadRow, move string, repo *RepoFlows) error {
 	if err != nil {
 		return err
 	}
-	to, err := stagePick(move)(f, row, map[string]any{})
+	to, err := stagePick(move, "")(f, row, map[string]any{})
 	if err != nil {
 		return err
 	}

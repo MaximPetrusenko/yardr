@@ -18,8 +18,8 @@ train's branch for a child of a train). It is routed for `approved`. With
 `YARDR_PUSH` set it first brings the base up to that remote, fast-forward
 only; a base that diverged from the remote's branch reports `failed` with a
 note saying so, never merged or forced. It lands only what the last verdict
-saw: `bead done` keeps the commit the branch is at as the bead's `tip` (`none`
-where it reads no branch), and a branch that holds anything but that commit,
+saw: every report of a done outcome, `bead done` or any other, keeps the
+commit the branch is at as the bead's `tip` (`none` where it reads no branch), and a branch that holds anything but that commit,
 or merge-local's own rewrite of it (with `none`, any commit over the base),
 reports `failed` with a note naming the commits (docs/line.md, "Approved: the
 assembly lands it on main"). It then

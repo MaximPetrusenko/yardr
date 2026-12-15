@@ -196,9 +196,10 @@ func shortOf(sha string) string {
 // accepts with: in the row the move writes and in the move's own event, so the
 // yes and the move are one write and a refusal rolls both back, as a mapping
 // card's pick writes its identity in the answer's write. headCurrent has
-// checked, in this write, that the head is still the pull request's.
-func (w *wtx) stagePickOf(row *beadRow, seq uint64, move string) func(f *Flow, b *beadRow, data map[string]any) (string, error) {
-	pick := stagePick(move)
+// checked, in this write, that the head is still the pull request's. tip is
+// the bead's branch tip, read before the write, which a done keeps.
+func (w *wtx) stagePickOf(row *beadRow, seq uint64, move, tip string) func(f *Flow, b *beadRow, data map[string]any) (string, error) {
+	pick := stagePick(move, tip)
 	return func(f *Flow, b *beadRow, data map[string]any) (string, error) {
 		to, err := pick(f, b, data)
 		if err != nil {

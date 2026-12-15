@@ -26,15 +26,15 @@
 #                       seconds the file size table rewrite may run (default
 #                       120); it waits on no race lock
 #
-# It lands only what the last verdict saw: bead done records the commit the
+# It lands only what the last verdict saw: every done records the commit the
 # branch was at as the bead's tip (metadata), and a branch that holds anything
 # but that commit, or what this script made of it, goes back to whoever fixes
 # it, naming the commits, before anything is rebased or tested. A done that
 # found no branch, or could not read it, records the tip none, and then any
 # commit over the base goes back the same way. Every rewrite here records its
 # result as the tip, so that a retry after a hold does not refuse its own
-# work. A bead with no tip at all (reported done before one was recorded, or by
-# another way than bead done) lands as it is, and the log says so.
+# work. A bead with no tip at all (reported done before one was recorded) lands
+# as it is, and the log says so.
 #
 # For each bead it brings the base up to YARDR_PUSH, fast-forward only (a
 # base that diverged from the remote's branch fails the landing, never

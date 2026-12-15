@@ -1687,7 +1687,7 @@ func (s *Store) Done(ctx context.Context, id, outcome, note string, exp Expect, 
 	// Read before the write: git must not run inside one.
 	safe := s.checkDoneSafe(ctx, id, outcome)
 	dirty := s.checkWorktree(ctx, id, exp)
-	b, err := s.advance(ctx, id, note, exp, actor, true, donePick(outcome, safe), dirty)
+	b, err := s.advance(ctx, id, note, exp, actor, true, withTip(donePick(outcome, safe), s.branchTip(ctx, id)), dirty)
 	return b, s.refused(ctx, id, command, exp, actor, err)
 }
 

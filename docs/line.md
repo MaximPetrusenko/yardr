@@ -543,9 +543,11 @@ exits.
    only, so the branch is rebased onto the remote's commits and not a
    stale base; a base that diverged from the remote's branch reports
    `failed` with a note saying so, and is never merged or forced. Before it
-   rewrites anything it holds `yard/<bead>` to what was reviewed: `bead done`
-   keeps the commit the branch is at as the bead's `tip` (metadata), or `none`
-   where it finds no branch or cannot read it, and a branch that holds anything
+   rewrites anything it holds `yard/<bead>` to what was reviewed: every report
+   of a done outcome (`bead done`, `review`, the web page, a card, a rule, an
+   answer to a stage ask, a linked yard's return) keeps the commit the branch
+   is at as the bead's `tip` (metadata), or `none` where it finds no branch or
+   cannot read it, and a branch that holds anything
    else, such as a commit the done agent or something it left running made
    after that last done, reports `failed` (to `new`; to `open` for a train)
    with a note naming the commits, or saying the branch was rewritten. With a
@@ -553,8 +555,8 @@ exits.
    makes of the branch (the rebase, the lowered table, the squash) is kept as
    the new `tip`, so a landing run again after a hold does not refuse its own
    work; a fix made by hand on a held bead's branch goes back to be reviewed
-   like any other. A bead with no `tip`, reported done before one was kept or
-   by another way than `bead done`, lands as it is, and the log says so. It then
+   like any other. A bead with no `tip`, reported done before one was kept,
+   lands as it is, and the log says so. It then
    rebases `yard/<bead>` onto the base in the bead's worktree, if the base
    moved; on a conflict it aborts the rebase and asks the flow what it
    allows (`prime --bead --json`) before it moves: the `conflict` outcome

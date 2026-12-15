@@ -734,9 +734,9 @@ func (s *Store) recordAnswer(ctx context.Context, id string, ans Answer, actor s
 		return s.answerForeign(ctx, bead, peer, ans, actor)
 	}
 	// What an answer that moves the bead resolves its outcome and the next
-	// stage's template through, read before the write: git and disk never
-	// run inside one. An answer that moves nothing wants none of it, so a
-	// failure to read refuses only the move, with its reason.
+	// stage's template through, and its branch's tip, read before the write:
+	// git and disk never run inside one. An answer that moves nothing wants
+	// none of it, so a failure to read refuses only the move, with its reason.
 	pre, err := s.GetBead(ctx, id)
 	if err != nil {
 		return err
@@ -746,6 +746,7 @@ func (s *Store) recordAnswer(ctx context.Context, id string, ans Answer, actor s
 	}
 	repo, repoErr := s.repoFor(ctx, pre.Depot, pre.Type, PinnedFlow(pre))
 	home, homeErr := s.stageHomeBefore(pre, repo)
+	tip := s.branchTip(ctx, id)
 	return s.writeVia(ctx, func(w *wtx) error {
 		resolved, err := paneAuthor(w.Tx, callerOf(ctx), actor)
 		if err != nil {
@@ -819,11 +820,10 @@ func (s *Store) recordAnswer(ctx context.Context, id string, ans Answer, actor s
 				return err
 			}
 		}
-		// A pick or words that fire an outcome move the bead in the same
-		// write, through Done's path, and one that fires an advance through
-		// Advance's; the answer's words stay on the answer note, so the move
-		// carries no separate note. Nobody's to refuse: the answer's writer
-		// was checked as a decider above.
+		// A pick or words that fire an outcome move the bead in the same write,
+		// through Done's path, and an advance through Advance's; the answer's
+		// words stay on its note, so the move carries no separate note. Nobody's
+		// to refuse: the answer's writer was checked as a decider above.
 		if move != "" {
 			// The yard's own read failing under the move, not a refusal
 			// of the answer: marked, so a device that is no operator's
@@ -834,7 +834,7 @@ func (s *Store) recordAnswer(ctx context.Context, id string, ans Answer, actor s
 			if homeErr != nil {
 				return &OperationalError{Err: homeErr}
 			}
-			if _, err := w.move(row.UUID, actor, repo, home, nil, w.stagePickOf(row, ans.Ask, move)); err != nil {
+			if _, err := w.move(row.UUID, actor, repo, home, nil, w.stagePickOf(row, ans.Ask, move, tip)); err != nil {
 				return err
 			}
 		}
