@@ -19,6 +19,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"yardr.dev/yardr/internal/config"
+	"yardr.dev/yardr/internal/diskkeep"
 	"yardr.dev/yardr/internal/rpc"
 	"yardr.dev/yardr/internal/runner/herdr"
 	"yardr.dev/yardr/internal/server"
@@ -106,7 +107,12 @@ type app struct {
 }
 
 // Execute runs the CLI and returns the process exit code.
-func Execute() int { return execute(&app{env: environMap(os.Environ())}, os.Args[1:]) }
+func Execute() int {
+	// Only the program keeps the disk from its daemon. A test that runs a
+	// dispatcher must not: a keeping acts on the GOCACHE of the machine.
+	diskkeep.DaemonKeeping = diskkeep.Keep
+	return execute(&app{env: environMap(os.Environ())}, os.Args[1:])
+}
 
 // execute runs args on a and returns the exit code.
 func execute(a *app, args []string) int {

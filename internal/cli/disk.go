@@ -39,9 +39,13 @@ rotation still holds the next one off.
 
 The assembly runs it before every landing's tests run
 (contrib/assembly/merge-local), where a failure is in the log and the
-landing goes on to the tests. Run by hand it reports the same lines, and
-exits 1 when anything past the rotation failed. The daemon removes a
-recorded directory itself when its 30 minutes are over, whatever
+landing goes on to the tests. The daemon runs the same keeping itself while
+free space is under disk_keep_gb, at most every 10 minutes, so the caches
+that builders' and reviewers' tests fill do not wait for a landing; on a
+disk that stays short that rotates GOCACHE every 30 minutes or so, and
+disk_keep_gb 0 turns the keeping off. Run by hand it reports the same
+lines, and exits 1 when anything past the rotation failed. The daemon
+removes a recorded directory itself when its 30 minutes are over, whatever
 disk_keep_gb is, so the removal does not wait for this command.`,
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {

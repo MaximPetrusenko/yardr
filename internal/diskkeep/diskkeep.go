@@ -1,5 +1,7 @@
-// Package diskkeep keeps the machine's disk free for landings' builds.
-// Before a landing's tests run, the assembly keeps the disk: under
+// Package diskkeep keeps the machine's disk free for the builds of gates and
+// landings. A keeping (Keep) is run by the assembly before a landing's tests,
+// and by the daemon while the disk is short, at most every KeepEvery
+// (Looks), since the gates of builders and reviewers start none: under
 // disk_keep_gb free on GOCACHE's volume it trims entries unused for 90
 // minutes from the live cache, and rotates GOCACHE at a fresh sibling
 // directory (so builders that start afterwards use it) only if the trim did
@@ -13,10 +15,10 @@
 // record of rotations is one yard's store. So a keeping also records the
 // rotated caches no record names, whichever yard left them.
 //
-// A keeping acts only under disk_keep_gb, and only where a landing starts
-// it, so a rotated directory could stand long past its grace and fill the
-// disk that builders then meet. The daemon therefore runs the removal alone
-// (Sweep) at the end of each grace, whatever the disk holds.
+// A keeping acts only under disk_keep_gb, so a rotated directory could stand
+// long past its grace and fill the disk that builders then meet. The daemon
+// therefore also runs the removal alone (Sweep) at the end of each grace,
+// whatever the disk holds.
 //
 // The grace is a guess that a build which started before a rotation is over in
 // 30 minutes. Where the process table shows no go process that started before
@@ -60,6 +62,11 @@ const GaveUpGB = 10
 // nothing, since the directory it leaves cannot go yet, and the cache it
 // starts must be filled from empty.
 const OldGrace = 30 * time.Minute
+
+// KeepEvery is how long the daemon leaves after one look for a keeping
+// (Looks) before the next, so that a disk which is short is kept again
+// and again between landings.
+const KeepEvery = 10 * time.Minute
 
 // goCacheMarker is the first line of the README Go writes into every build
 // cache it makes: a directory without it is no Go cache, whatever it is
@@ -305,7 +312,7 @@ func Keep(ctx context.Context, st store.API, settings map[string]string) (*Repor
 // does, and removes the recorded directories whose grace has ended at at,
 // never the live one. It rotates nothing, clears no go-tmp and does not ask
 // disk_keep_gb: a directory past its grace has no use whatever the disk holds,
-// and what rotates stays the landing's keeping. at is the caller's clock, so
+// and what rotates stays a keeping's (Keep). at is the caller's clock, so
 // a sweep can be run at any time a test names.
 //
 // Where the disk is under the gate's floor it also takes the recorded

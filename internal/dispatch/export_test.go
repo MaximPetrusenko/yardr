@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/agents"
+	"yardr.dev/yardr/internal/diskkeep"
 	"yardr.dev/yardr/internal/limits"
 	"yardr.dev/yardr/internal/store"
 )
@@ -266,6 +267,13 @@ func SetLiveGOCACHE(d *Dispatcher, liveOf func() (string, error)) { d.gocache.li
 // not make the disk short. It is set before a pass, as SetLiveGOCACHE is.
 func SetEarlyOf(d *Dispatcher, earlyOf func(olds []store.GOCACHEDir, at time.Time) bool) {
 	d.gocache.earlyOf = earlyOf
+}
+
+// SetKeepOf makes d's looks for a keeping run keepOf where the disk is short.
+// Without one a test's passes keep nothing (diskkeep.DaemonKeeping is nil). It
+// is set before a pass, as SetLiveGOCACHE is.
+func SetKeepOf(d *Dispatcher, keepOf func(context.Context, store.API, map[string]string) (*diskkeep.Report, error)) {
+	d.gocache.keepOf = keepOf
 }
 
 // WaitForgetIdle waits for the run that makes harnesses forget old sessions in

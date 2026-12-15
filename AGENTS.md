@@ -81,14 +81,16 @@ it lists every exported name with its comment, faster than grepping.
   running operator-configured commands for what they print.
 - `depotfile`: reads a depot's standing working-rules file.
 - `dispatch`: the daemon's pass: wakes on a committed write, re-reads
-  state, routes beads, runs the crew, keeps backups, removes rotated
+  state, routes beads, runs the crew, keeps backups, keeps the disk while it
+  is short (`diskkeep.Looks`), removes rotated
   GOCACHE directories when their grace ends (and inside it, while the disk
   is under the gate's floor and no go process can hold them), has a
   harness forget a session it started once its file's days have passed,
   sends the daily telemetry batch when the operator turned it on; never
   polls.
-- `diskkeep`: keeping the machine's disk free for landings' builds
-  (GOCACHE trimming and rotation, stale go-tmp), run by `yardr disk keep`; its removal
+- `diskkeep`: keeping the machine's disk free for the builds of gates and
+  landings (GOCACHE trimming and rotation, stale go-tmp), run by `yardr disk keep`
+  and by the daemon while the disk is short (`Looks`); its removal
   of rotated caches past their grace is also the daemon's (`Sweep`), and so
   is that of the ones inside it that no go process can hold, while the
   disk is under the gate's floor (`FloorGB`, held to `floorgib` by a test).

@@ -114,6 +114,7 @@ var allowSerial = map[string]string{
 	"TestDownStopsTheYardsAgents":                           "downYard",
 	"TestDownWithHerdrsServerDown":                          "downYard,stub:herdrServer",
 	"TestEnvironmentNamesTheSessionOutsideAWorktree":        "t.Chdir",
+	"TestExecuteGivesTheDaemonItsKeeping":                   "noHome,os.Args,os.Stdout,diskkeep.DaemonKeeping",
 	"TestFakeToolsVersionTimeout":                           "fakeTools",
 	"TestHandOverAsSomeoneWhoIsNoUser":                      "setupYard,stubChat,stubFocus,stubPane",
 	"TestHandOverReportsAViewThatFails":                     "setupYard,stub:runChat,stubPane",

@@ -90,7 +90,9 @@ rotation), removes a
 rotated directory once it has stood aside for 30 minutes, and clears
 go-build directories in GOTMPDIR older than 3 hours, logging a
 `disk_kept` event with what it did
-(docs/setup.md, "The machine's disk"). The daemon also removes a rotated
+(docs/setup.md, "The machine's disk"). The daemon runs the same keeping itself
+while the disk is short, at most every 10 minutes, since the gates of builders
+and reviewers start none. It also removes a rotated
 directory when its 30 minutes are over, so one does not wait for the next
 landing, and under the gate's floor the keeping and the daemon take one inside
 its 30 minutes when no go process can be using it. Best effort: a keep that fails is
