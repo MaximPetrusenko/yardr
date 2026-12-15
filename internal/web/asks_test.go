@@ -1070,6 +1070,15 @@ func TestHomeNeedsRunAskForgedQuestion(t *testing.T) {
 	if got[0].Why[0].Note != wantNote {
 		t.Errorf("/line's note %q, want the ask's context", got[0].Why[0].Note)
 	}
+	// An annotation stands in a list of its own under the asker's lines,
+	// headed by its own author and not by the card's "yardmaster says:".
+	must(t, f.st.AnnotateAsk(ctx, b.ID, seq, []string{"airy is ours"}, "clerk"))
+	signed := `<ul class="wv-ctx">
+    <li>clerk says: airy is ours</li>
+  </ul>`
+	if page := f.as(t, "mckean").get("/beads/" + b.ID).body; strings.Count(page, `<ul class="wv-ctx">`) != 2 || !strings.Contains(page, signed) {
+		t.Errorf("the bead page's run card does not set the annotation apart:\n%s", page)
+	}
 	body := f.get("/").body
 	if rows := section2(t, listSections(t, body), "Waits for you").rows; len(rows) != 1 || rows[0].name != want {
 		t.Errorf("the list's row lacks the folded question: %+v", rows)
@@ -1086,6 +1095,7 @@ func TestHomeNeedsRunAskForgedQuestion(t *testing.T) {
 	approveLine := `Approve it with <code>yardr bead answer ` + b.ID + ` ` + strconv.FormatUint(seq, 10) + ` --approve</code>`
 	for _, want := range []string{
 		`<p class="wv-ask__says">yardmaster says:</p>`,
+		`mail is yours.</li></ul><ul class="wv-ctx"><li>clerk says: airy is ours</li></ul>`,
 		`<p class="wv-ask__text">in depot, when you approve, the yard runs this as mckean, and nothing else:</p>`,
 		`<pre class="wv-text wv-file">` + command + `</pre>`,
 		approveLine,
@@ -1473,7 +1483,7 @@ func TestBeadPageReadsAsksAsWords(t *testing.T) {
 // ask whose text does not parse is drawn and said as it was written, never
 // dropped, and an answer that names no ask of the bead is no part of one.
 // An answer an ask takes in is said by its ask, from the pick it holds, with
-// its writer marked as mail is marked, and every mark of direction in the
+// its writer marked as mail is marked, and so is an annotation it takes in, and every mark of direction in the
 // asker's words goes. No call of the store writes such notes, so they are
 // built here.
 func TestReadAsksLeavesWhatItCannotReadAsItStands(t *testing.T) {
@@ -1491,12 +1501,13 @@ func TestReadAsksLeavesWhatItCannotReadAsItStands(t *testing.T) {
 		note(6, store.NoteAnswer, "mckean", "not json either"),
 		note(7, store.NoteNote, "mckean", "a plain note"),
 		note(8, store.NoteAsk, "yardmaster", "not json\nand two lines"),
+		note(9, store.NoteAskSays, "clerk", `{"ask":1,"lines":["the copy is kept"]}`),
 	}
 	for _, marks := range []map[string]string{nil, {"ada@airy": "ada"}} {
 		a := web.ReadAsks(notes, now, marks)
 		words := a.Words(1)
 		for _, want := range []string{"ask 1 · answered · to mckean", "Move the links now?", "1. Now - all links move",
-			store.MarkedAuthor("ada@airy", marks) + " picked 1 (Now)"} {
+			store.MarkedAuthor("ada@airy", marks) + " picked 1 (Now)", "\n  clerk says: the copy is kept\n"} {
 			if !strings.Contains(words, want) {
 				t.Errorf("marks %v: the ask's words lack %q:\n%s", marks, want, words)
 			}
@@ -1511,13 +1522,16 @@ func TestReadAsksLeavesWhatItCannotReadAsItStands(t *testing.T) {
 		if !a.Folded(3) || a.Of(notes[2]) != head || a.Of(notes[0]) != words {
 			t.Errorf("marks %v: the answer 3 is not folded into its ask: folded %v, says %q, want the ask's first line", marks, a.Folded(3), a.Of(notes[2]))
 		}
+		if !a.Folded(9) || a.Head(notes[8]) != head {
+			t.Errorf("marks %v: the annotation 9 is not folded into its ask: folded %v, says %q", marks, a.Folded(9), a.Head(notes[8]))
+		}
 		// Where one line is all there is room for, the ask says its first line
 		// and the answer in it the same, and what is no ask of the bead is still
 		// said as it was written, whole, not cut to its first line.
 		if a.Head(notes[0]) != head || a.Head(notes[2]) != head {
 			t.Errorf("marks %v: the ask says %q on a line and its answer %q, want the ask's first line %q", marks, a.Head(notes[0]), a.Head(notes[2]), head)
 		}
-		for _, n := range notes[3:] {
+		for _, n := range notes[3:8] {
 			if a.Folded(n.Seq) || a.Of(n) != n.Text || a.Head(n) != n.Text {
 				t.Errorf("marks %v: note %d (%s) is folded (%v) or says %q, or %q on a line, want its text as it stands", marks, n.Seq, n.Kind, a.Folded(n.Seq), a.Of(n), a.Head(n))
 			}

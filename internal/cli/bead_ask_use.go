@@ -12,10 +12,9 @@ import (
 	"yardr.dev/yardr/internal/store"
 )
 
-// ownAskFlags checks what bead ask --take-back and --use are given: each is
-// the asker's own write on one ask, so it takes the bead, the ask and its
-// words, and no flag of a question. The flags every command has, such as
-// --json and --actor, are none of a question.
+// ownAskFlags checks a mode that writes on an existing ask: it takes only the
+// bead, the ask and its words, with no flags of a question. The flags every
+// command has, such as --json and --actor, are none of a question.
 func ownAskFlags(c *cobra.Command, args []string, flag, words, onStdin string) error {
 	var other []string
 	c.Flags().Visit(func(f *pflag.Flag) {
@@ -68,6 +67,26 @@ func (a *app) useAsk(c *cobra.Command, st store.API, args []string) error {
 		return fmt.Errorf("nothing to write: stdin gave no words, so no use of ask %d on %s is recorded", seq, id)
 	}
 	if err := st.UseAsk(c.Context(), id, seq, what, a.who()); err != nil {
+		return err
+	}
+	return a.out(c.OutOrStdout(), map[string]any{"bead": id, "ask": seq, "state": askState(c.Context(), st, id, seq)},
+		func(w io.Writer) { printAsk(w, c.ErrOrStderr(), c.Context(), st, id, seq) })
+}
+
+// saysAsk is bead ask --says <id> <ask> <lines>: lines signed onto an open
+// ask, one a line of stdin where they are -, blank lines left out.
+func (a *app) saysAsk(c *cobra.Command, st store.API, args []string) error {
+	id, seq, words, err := ownAskArgs(c, st, args)
+	if err != nil {
+		return err
+	}
+	var lines []string
+	for _, line := range strings.Split(words, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	if err := st.AnnotateAsk(c.Context(), id, seq, lines, a.who()); err != nil {
 		return err
 	}
 	return a.out(c.OutOrStdout(), map[string]any{"bead": id, "ask": seq, "state": askState(c.Context(), st, id, seq)},

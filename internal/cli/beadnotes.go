@@ -49,10 +49,13 @@ func printNotes(w io.Writer, notes []store.Note, resolved []store.ResolvedAsk, h
 		for _, a := range slices.Concat(r.Answers, r.Uses) {
 			claimed[a.Note.Seq] = true
 		}
+		for _, seq := range r.SaysNotes {
+			claimed[seq] = true
+		}
 	}
 	fmt.Fprintln(w, "\nNotes:")
 	for _, n := range notes {
-		if n.Kind == store.NoteAnswer && claimed[n.Seq] {
+		if (n.Kind == store.NoteAnswer || n.Kind == store.NoteAskSays) && claimed[n.Seq] {
 			continue
 		}
 		author := store.OneLine(store.MarkedAuthor(n.Author, as))

@@ -344,7 +344,7 @@ Mail was queued for one of a linked yard: the conversation with `<data.to>@<data
 
 ```json
 {
-  "seq": 207,
+  "seq": 208,
   "kind": "mail",
   "actor": "jo",
   "data": {
@@ -372,7 +372,7 @@ A user or a crew member acknowledged its mail: either everything through `data.t
 
 ```json
 {
-  "seq": 209,
+  "seq": 210,
   "kind": "mail_read",
   "data": {
     "reader": "jo",
@@ -395,13 +395,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 370,
+  "seq": 371,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 368
+    "through": 369
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -423,13 +423,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 369,
+  "seq": 370,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 368
+    "through": 369
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -573,7 +573,7 @@ A user acknowledged their notifications, in this client or another.
 
 ```json
 {
-  "seq": 211,
+  "seq": 212,
   "kind": "notifications_read",
   "data": {
     "reader": "jo",
@@ -1582,7 +1582,7 @@ POST /call/Head
 {}
 
 {
-  "result": 204
+  "result": 205
 }
 ```
 
@@ -2155,7 +2155,7 @@ POST /call/Conversation
       "as": "jo"
     },
     {
-      "seq": 205,
+      "seq": 206,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2164,7 +2164,7 @@ POST /call/Conversation
       "on": "Line · footplate · default · review"
     },
     {
-      "seq": 206,
+      "seq": 207,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2190,7 +2190,7 @@ POST /call/Conversation
 {
   "result": [
     {
-      "seq": 205,
+      "seq": 206,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2199,7 +2199,7 @@ POST /call/Conversation
       "on": "Line · footplate · default · review"
     },
     {
-      "seq": 206,
+      "seq": 207,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2226,7 +2226,7 @@ POST /call/Conversation
 {
   "result": [
     {
-      "seq": 207,
+      "seq": 208,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "clerk@north",
@@ -4207,7 +4207,7 @@ POST /call/Cards
 | `[].decision.by_default` | bool, may be absent | `true` when the answer that stands is the yard's, taken by default and no person's. Its card offers `pick`, labelled `Change`, while its bead is open, and none once the bead is closed, since the default stands. A pick drawn at the turn of the card read before the yard took the default is refused as `conflict`. Absent otherwise |
 | `[].decision.answered_at` | time, may be absent | when the yard took the default: the answer's own time, later than `default_at` where the daemon was not running at that time. Present with `by_default` |
 
-An ask's card carries its blocks as [`Bead`](#bead) tells the ask: `context`, `options` with `recommend` and `why` (an option's `file` is its picture or text as a ref, as `Bead` tells it), `files`, the ask's context files as refs, and `several` and `recommended` where it takes several picks (each recommended option is marked in the `pick` action's `options` too, with its `file`), `about`, `secret`, `run`, `ran`, `depot_push` and `identity` (whose `held` count stands at `held` too), with `weight`, `weighty`, `strong` and `fields`, the inputs an approval takes, and `decision`, what was done with an ask that is not open, with `picks` and `pick_labels` where it was answered with several. A preview's carries its row as `app`. An action carries what its write takes: `options`, numbered as the pick names them, `fields`, `moves`, `requires_words`, `requires_weighed` (send `weighed` once the person passed the weight) and `operator_only`. A question another yard asked stands among them with no action: it is answered by its own calls. Read it again on the events of the calls it is made of.
+An ask's card carries its blocks as [`Bead`](#bead) tells the ask: `context` (and `says` on a run card), `options` with `recommend` and `why` (an option's `file` is its picture or text as a ref, as `Bead` tells it), `files`, the ask's context files as refs, and `several` and `recommended` where it takes several picks (each recommended option is marked in the `pick` action's `options` too, with its `file`), `about`, `secret`, `run`, `ran`, `depot_push` and `identity` (whose `held` count stands at `held` too), with `weight`, `weighty`, `strong` and `fields`, the inputs an approval takes, and `decision`, what was done with an ask that is not open, with `picks` and `pick_labels` where it was answered with several. A preview's carries its row as `app`. An action carries what its write takes: `options`, numbered as the pick names them, `fields`, `moves`, `requires_words`, `requires_weighed` (send `weighed` once the person passed the weight) and `operator_only`. A question another yard asked stands among them with no action: it is answered by its own calls. Read it again on the events of the calls it is made of.
 
 ### `GetCard`
 
@@ -4961,6 +4961,7 @@ POST /call/Bead
           "does": ["the link with north (key 6lHks9_z…) takes 300 mails and asks an hour from it. It takes 100 now."],
           "back": "yardr peer allow north --mail-limit 100"
         },
+        "says": ["signalman says: north is a yard we work with."],
         "weight": [
           {
             "class": "trust",
@@ -5557,7 +5558,7 @@ POST /call/Bead
     "labels": ["page:shared"],
     "notes": [
       {
-        "seq": 76,
+        "seq": 77,
         "kind": "note",
         "author": "yardmaster",
         "text": "first draft",
@@ -5635,6 +5636,7 @@ POST /call/Bead
 | `asks[].since` | time | when the ask was written (as sent, for a question another yard asked) |
 | `asks[].question` | string | the question in one line, as a person would ask it |
 | `asks[].context` | array of string | what the question is about, two to five lines |
+| `asks[].says` | array of string, may be absent | a run ask's annotations (`yardr bead ask --says`), each `<who> says: <line>`, kept out of `context`, whose lines a client heads with the asker's name; on any other ask they end `context` |
 | `asks[].options` | array | the options in order, `you decide` last, except on a card the yard puts for a stage, which offers its own options alone (one put before still ends in it); none wants words |
 | `asks[].options[].label` | string | the option's label |
 | `asks[].options[].consequence` | string | what picking it does, in a line; an option with a limit ends in it, as `(good once)` |
@@ -6044,6 +6046,15 @@ POST /call/Flows
         "working": false
       },
       {
+        "bead": "yd-crm",
+        "title": "Read the CRM",
+        "type": "task",
+        "expected": "—",
+        "remark": "",
+        "tone": "none",
+        "working": false
+      },
+      {
         "bead": "yd-links",
         "title": "Move the links",
         "type": "task",
@@ -6056,15 +6067,6 @@ POST /call/Flows
         "kind": "claude",
         "model": "opus",
         "entered_stage_at": "2026-10-08T09:30:00Z"
-      },
-      {
-        "bead": "yd-crm",
-        "title": "Read the CRM",
-        "type": "task",
-        "expected": "—",
-        "remark": "",
-        "tone": "none",
-        "working": false
       },
       {
         "bead": "yd-siding",
@@ -6310,6 +6312,15 @@ POST /call/Flows
         "working": false
       },
       {
+        "bead": "yd-crm",
+        "title": "Read the CRM",
+        "type": "task",
+        "expected": "—",
+        "remark": "",
+        "tone": "none",
+        "working": false
+      },
+      {
         "bead": "yd-links",
         "title": "Move the links",
         "type": "task",
@@ -6322,15 +6333,6 @@ POST /call/Flows
         "kind": "claude",
         "model": "opus",
         "entered_stage_at": "2026-10-08T09:30:00Z"
-      },
-      {
-        "bead": "yd-crm",
-        "title": "Read the CRM",
-        "type": "task",
-        "expected": "—",
-        "remark": "",
-        "tone": "none",
-        "working": false
       },
       {
         "bead": "yd-siding",
@@ -6444,7 +6446,7 @@ POST /call/TakeBead
   "result": {
     "by": "jo",
     "at": "2026-10-08T09:30:00Z",
-    "card": 78,
+    "card": 79,
     "branch": "yard/yd-footer",
     "base": "b8511cd6cf399a9f27b1a36f54e15464cf5f4bdb",
     "remote": "forge.example/acme/web"
@@ -6461,7 +6463,7 @@ POST /call/TakeBead
     "by": "jo",
     "via": "laptop",
     "at": "2026-10-08T09:30:00Z",
-    "card": 79,
+    "card": 80,
     "earlier": true,
     "repeat": true,
     "branch": "yard/yd-header",
@@ -7466,7 +7468,7 @@ POST /call/MailExchange
         ]
       },
       {
-        "seq": 273,
+        "seq": 274,
         "at": "2026-10-08T09:30:00Z",
         "from": "jo",
         "to": "yardmaster",
@@ -9572,7 +9574,7 @@ POST /call/UninviteTeammate
 {
   "result": {
     "bead": "yd-uninvite",
-    "ask": 101
+    "ask": 102
   }
 }
 ```
@@ -9615,7 +9617,7 @@ POST /call/InviteTeammate
 {
   "result": {
     "bead": "yd-invite",
-    "ask": 102
+    "ask": 103
   }
 }
 ```
@@ -10312,7 +10314,7 @@ Reads the messages a mapping card holds: the bodies of the deliveries of a sende
 
 ```
 POST /call/IdentityHeldPayloads
-{"bead":"yd-held","ask":103,"actor":"jo"}
+{"bead":"yd-held","ask":104,"actor":"jo"}
 
 {
   "result": ["{\"channel\":\"C1\",\"sender\":\"U222\",\"text\":\"Is the shed still free on Monday?\"}"]
@@ -10829,7 +10831,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 366
+    "head": 367
   }
 }
 ```
@@ -10877,7 +10879,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 366
+    "head": 367
   }
 }
 ```
@@ -10920,7 +10922,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 366
+    "head": 367
   }
 }
 ```

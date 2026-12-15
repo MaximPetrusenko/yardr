@@ -52,6 +52,9 @@ func readAsks(asks []store.ResolvedAsk, marks map[string]string, operator bool) 
 		for _, a := range slices.Concat(r.Answers, r.Uses) {
 			out.asks[a.Note.Seq] = r.Note.Seq
 		}
+		for _, seq := range r.SaysNotes {
+			out.asks[seq] = r.Note.Seq
+		}
 	}
 	return out
 }
@@ -164,7 +167,7 @@ func memberNotes(notes []store.Note, asks []store.ResolvedAsk) {
 // holds one that does not parse.
 func (a askNotes) Words(seq uint64) string { return a.words[seq] }
 
-// Folded reports whether the note seq is an answer drawn inside its ask.
+// Folded reports whether the note seq is an answer or an annotation drawn inside its ask.
 func (a askNotes) Folded(seq uint64) bool {
 	_, ok := a.asks[seq]
 	return ok

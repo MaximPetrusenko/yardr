@@ -75,6 +75,10 @@ type Card struct {
 	Title     string    `json:"title"`
 	Summary   string    `json:"summary,omitempty"`
 	Context   []string  `json:"context,omitempty"`
+	// Says are a run card's annotations, each headed by its author, apart
+	// from Context, which a client heads with the asker's name
+	// (store.BeadAsk.Says).
+	Says []string `json:"says,omitempty"`
 	// Body is the bead's body, on a card GetCard read.
 	Body string `json:"body,omitempty"`
 

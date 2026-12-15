@@ -282,6 +282,9 @@ func (c *Client) DeferAsk(ctx context.Context, id string, ask uint64, actor stri
 func (c *Client) DeclineAsk(ctx context.Context, id string, ask uint64, words, actor string) error {
 	return c.call(ctx, "DeclineAsk", nil, id, ask, words, actor)
 }
+func (c *Client) AnnotateAsk(ctx context.Context, id string, ask uint64, lines []string, actor string) error {
+	return c.call(ctx, "AnnotateAsk", nil, id, ask, lines, actor)
+}
 
 func (c *Client) AnswerAskExpected(ctx context.Context, id string, ask uint64, turn, option int, words, actor string, weighed bool, held int, picks []int, shown int) error {
 	return c.call(ctx, "AnswerAskExpected", nil, id, ask, turn, option, words, actor, weighed, held, picks, shown)

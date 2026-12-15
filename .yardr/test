@@ -2215,7 +2215,7 @@ internal/dispatch/dispatch.go 1479 the daemon routing pass and its runners
 internal/dispatch/harnesslogin.go 1021 harness login leading and onboarding marks
 internal/pack/export.go 1012 pack export and its object shapes
 internal/pack/pack.go 1669 pack reading, checking and its shapes
-internal/store/asks.go 1420 ask and answer parsing and storage
+internal/store/asks.go 1419 ask and answer parsing and storage
 internal/store/beads.go 2528 bead CRUD, queries and dispatch reads
 internal/store/crew.go 1430 crew records and their events
 internal/store/flows.go 1341 flow parsing and storage

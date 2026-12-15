@@ -561,9 +561,11 @@ type BeadAsk struct {
 	// ask has no options and takes no words, and is approved by ApproveAsk.
 	// Ran is the command the yard ran when it was approved, with what it
 	// printed, which reads "approved, ran: <command>". Both absent on any
-	// other ask, and Ran until it is approved.
-	Run *RunAsked `json:"run,omitempty"`
-	Ran *AskRan   `json:"ran,omitempty"`
+	// other ask, and Ran until it is approved. Says are a run ask's
+	// annotations, out of Context, which a client heads with the asker's name.
+	Run  *RunAsked `json:"run,omitempty"`
+	Ran  *AskRan   `json:"ran,omitempty"`
+	Says []string  `json:"says,omitempty"`
 	// Identity is what a mapping ask maps; absent on any other ask.
 	Identity *IdentityAsked `json:"identity,omitempty"`
 	// Delivered are the hook events a mapping pick released; absent until it does.
@@ -695,7 +697,7 @@ func (s *Store) Bead(ctx context.Context, id string, viewer ...string) (*BeadVie
 		Notes: []BeadNote{}, Asks: []BeadAsk{}, Rounds: b.Rounds, Visited: b.Visited, PageFrom: pageFrom,
 	}
 	for _, n := range notes {
-		if n.Kind == NoteAsk || n.Kind == NoteAnswer {
+		if n.Kind == NoteAsk || n.Kind == NoteAnswer || n.Kind == NoteAskSays {
 			continue
 		}
 		// The oldest notes carry no kind; they are plain notes.
@@ -711,11 +713,14 @@ func (s *Store) Bead(ctx context.Context, id string, viewer ...string) (*BeadVie
 		}
 		a := BeadAsk{
 			Ask: r.Note.Seq, To: r.Ask.To, Asker: r.Note.Author, Since: r.Note.At, Turn: r.Turn(),
-			Question: r.Ask.Question, Context: r.Ask.Context, Options: r.Ask.Options, Files: r.Ask.Files,
+			Question: r.Ask.Question, Context: r.Context(), Options: r.Ask.Options, Files: r.Ask.Files,
 			Recommend: r.Ask.Recommend, Why: r.Ask.Why, PicksAsked: r.Ask.picksAsked(r.standing()), State: r.State.String(), Secret: r.Ask.asked(s.cat), Concealed: r.Ask.concealed(), Run: r.Ask.proposed(), Identity: r.Ask.identityAsked(), DepotPush: r.Ask.depotPushAsked(), Weight: CardWeight(r, asks), Follows: FollowsAsked(r, asks), ShowsCode: r.Ask.ShowsCode,
 		}
 		if a.Options == nil {
 			a.Options = []AskOption{}
+		}
+		if r.Ask.Run != nil {
+			a.Context, a.Says = r.Ask.Context, r.Says
 		}
 		for _, h := range r.Ask.About {
 			about := AboutBead{ID: h}

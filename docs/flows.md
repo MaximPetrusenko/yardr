@@ -805,6 +805,15 @@ in the same way, this one or the ask `yardr bead ask` puts on a bead, and
 never a "waiting on you" list in chat, in a pane or by mail: asks are
 answered at the yard, and an answer given in a list answers nothing.
 
+A card's text is fixed once it is put, but a crew member or the operator may
+sign up to three lines onto it while it is open (`yardr bead ask --says <id>
+<ask> -`, three times a card), and every surface shows them after its context
+as `<who> says: <line>`, so what the person needs before picking stands on the
+card instead of on a second one (on a run card, whose context is its asker's,
+they stand apart from it, under their own author). An annotation is words
+alone: it adds no option, changes no recommendation or default, and picks
+nothing.
+
 Four kinds answer four wants: `choice` offers outcomes the file names, `moves`
 offers the stage's moves as the flow has them, `input` asks for words, `check`
 asks whether something has been done.

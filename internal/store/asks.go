@@ -1045,8 +1045,10 @@ type ResolvedAsk struct {
 	Current *ResolvedAnswer
 	// ReturnAt is when a put-aside ask comes back, 24 hours after it was
 	// put aside; the asker's next note on the bead brings it back sooner.
-	ReturnAt time.Time
-	now      time.Time
+	ReturnAt  time.Time
+	now       time.Time
+	Says      []string // its annotations, each line as shown (withSays)
+	SaysNotes []uint64
 }
 
 // ResolveAsks groups a bead's notes into its asks, oldest first, each with
@@ -1097,7 +1099,7 @@ func ResolveAsks(notes []Note, now time.Time) []ResolvedAsk {
 				r.Current = &r.Answers[current]
 			}
 		}
-		out = append(out, r)
+		out = append(out, r.withSays(notes))
 	}
 	return out
 }
@@ -1168,10 +1170,7 @@ func (r ResolvedAsk) lines(cat Catalogue, mark func(string) string) []string {
 		return []string{fmt.Sprintf("ask %d: not a question any more (%v)", r.Note.Seq, r.AskErr)}
 	}
 	state := r.State.String()
-	if r.Ask.Run != nil && r.State == AskAnswered {
-		state = "approved"
-	}
-	if r.Ask.DepotPush != nil && r.State == AskAnswered {
+	if (r.Ask.Run != nil || r.Ask.DepotPush != nil) && r.State == AskAnswered {
 		state = "approved"
 	}
 	head := fmt.Sprintf("ask %d · %s · to %s · asked by %s · %s ago",
@@ -1203,11 +1202,11 @@ func (r ResolvedAsk) lines(cat Catalogue, mark func(string) string) []string {
 		question = WithoutWeightMark(question)
 	}
 	out = append(out, "  "+strings.ReplaceAll(question, "\n", "\n        "))
-	for _, line := range r.Ask.Context {
+	for i, line := range r.Context() {
 		// A context line is one line, refused with a break at the
 		// write; one stored before that folds to the line it is.
 		line = OneLine(line)
-		if r.Ask.Run != nil || r.Ask.DepotPush != nil {
+		if (r.Ask.Run != nil || r.Ask.DepotPush != nil) && i < len(r.Ask.Context) {
 			line = OneLine(r.Note.Author) + " says: " + line
 		}
 		// A bare line stands where the weight lines do, so the mark goes
@@ -1377,7 +1376,7 @@ func blocks(cat Catalogue, notes []Note, now time.Time, home string, mark func(s
 	}
 	var out []string
 	for _, n := range notes {
-		if n.Kind == NoteAnswer && claimed[n.Seq] {
+		if n.Kind == NoteAnswer && claimed[n.Seq] || n.Kind == NoteAskSays {
 			continue
 		}
 		if r, ok := byAsk[n.Seq]; ok {

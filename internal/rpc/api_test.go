@@ -644,7 +644,7 @@ var apiCalls = []apiCall{
 			{"[].decision.by_default", "bool?", "`true` when the answer that stands is the yard's, taken by default and no person's. Its card offers `pick`, labelled `Change`, while its bead is open, and none once the bead is closed, since the default stands. A pick drawn at the turn of the card read before the yard took the default is refused as `conflict`. Absent otherwise"},
 			{"[].decision.answered_at", "time?", "when the yard took the default: the answer's own time, later than `default_at` where the daemon was not running at that time. Present with `by_default`"},
 		},
-		after: "An ask's card carries its blocks as [`Bead`](#bead) tells the ask: `context`, `options` with `recommend` and `why` (an option's `file` is its picture or text as a ref, as `Bead` tells it), `files`, the ask's context files as refs, and `several` and `recommended` where it takes several picks (each recommended option is marked in the `pick` action's `options` too, with its `file`), `about`, `secret`, `run`, `ran`, `depot_push` and `identity` (whose `held` count stands at `held` too), with `weight`, `weighty`, `strong` and `fields`, the inputs an approval takes, and `decision`, what was done with an ask that is not open, with `picks` and `pick_labels` where it was answered with several. A preview's carries its row as `app`. An action carries what its write takes: `options`, numbered as the pick names them, `fields`, `moves`, `requires_words`, `requires_weighed` (send `weighed` once the person passed the weight) and `operator_only`. A question another yard asked stands among them with no action: it is answered by its own calls. Read it again on the events of the calls it is made of.",
+		after: "An ask's card carries its blocks as [`Bead`](#bead) tells the ask: `context` (and `says` on a run card), `options` with `recommend` and `why` (an option's `file` is its picture or text as a ref, as `Bead` tells it), `files`, the ask's context files as refs, and `several` and `recommended` where it takes several picks (each recommended option is marked in the `pick` action's `options` too, with its `file`), `about`, `secret`, `run`, `ran`, `depot_push` and `identity` (whose `held` count stands at `held` too), with `weight`, `weighty`, `strong` and `fields`, the inputs an approval takes, and `decision`, what was done with an ask that is not open, with `picks` and `pick_labels` where it was answered with several. A preview's carries its row as `app`. An action carries what its write takes: `options`, numbered as the pick names them, `fields`, `moves`, `requires_words`, `requires_weighed` (send `weighed` once the person passed the weight) and `operator_only`. A question another yard asked stands among them with no action: it is answered by its own calls. Read it again on the events of the calls it is made of.",
 	},
 	{
 		method: "GetCard",
@@ -740,6 +740,7 @@ var apiCalls = []apiCall{
 			{"asks[].since", "time", "when the ask was written (as sent, for a question another yard asked)"},
 			{"asks[].question", "string", "the question in one line, as a person would ask it"},
 			{"asks[].context", "array of string", "what the question is about, two to five lines"},
+			{"asks[].says", "array of string?", "a run ask's annotations (`yardr bead ask --says`), each `<who> says: <line>`, kept out of `context`, whose lines a client heads with the asker's name; on any other ask they end `context`"},
 			{"asks[].options", "array", "the options in order, `you decide` last, except on a card the yard puts for a stage, which offers its own options alone (one put before still ends in it); none wants words"},
 			{"asks[].options[].label", "string", "the option's label"},
 			{"asks[].options[].consequence", "string", "what picking it does, in a line; an option with a limit ends in it, as `(good once)`"},
@@ -3156,6 +3157,9 @@ calls:
 	if pass, err := st.FireTimers(ctx, by.Add(time.Minute)); err != nil || pass.Fired != 1 {
 		t.Fatalf("FireTimers took no default, or the later one: %+v, %v", pass, err)
 	}
+	// The waiting run ask carries an annotation, which its card keeps apart
+	// from the asker's context. Last again, for the seqs above.
+	must(st.AnnotateAsk(ctx, "yd-crm", apiRunAsk, []string{"north is a yard we work with."}, "signalman"))
 	return st, d.Token
 }
 

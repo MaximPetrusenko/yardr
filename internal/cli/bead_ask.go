@@ -26,9 +26,9 @@ func (a *app) newBeadAskCmd() *cobra.Command {
 	var askRunSays, askRunMakes, askRunWords, askRunFlowLines []string
 	var askDepotPush, askDepotPushOff string
 	var askEnv []string
-	var askTakeBack, askUse bool
+	var askTakeBack, askUse, askSaysOn bool
 	ask := &cobra.Command{
-		Use:   "ask <id> <question|-> | ask --new <question|-> | ask --take-back <id> <ask> <reason|-> | ask --use <id> <ask> <what|->",
+		Use:   "ask <id> <question|-> | ask --new <question|-> | ask --take-back <id> <ask> <reason|-> | ask --use <id> <ask> <what|-> | ask --says <id> <ask> <lines|->",
 		Short: "Ask someone a question as data: options to pick, answered, put aside or declined, or taken back",
 		Long: `Asks a person a question as data, on any bead in any stage: the question in
 one line, who must answer, two to five lines of context, the options each
@@ -455,7 +455,11 @@ refused; one put aside is taken back as an open one is. Where the ask was
 also sent to a linked yard (--to <person>@<peer>, or by reach) that yard is
 told in the same write, and it leaves the decisions there with "it was
 taken back in <yard>'s yard". It is a flag of ask, not of answer: answer is
-what the person asked does, and this is the asker's own.`,
+what the person asked does, and this is the asker's own.
+
+--says signs 1 to 3 lines (a line of stdin each) onto an open ask, shown after
+its context as "<you> says: <line>", 3 times an ask, by the crew or the
+operator; it changes no option, recommendation, default or pick.`,
 		Example: `  yardr bead ask yardr-n8ta - --to mckean --recommend 1 <<'ASK'
   Q: Move this yard's links to the declared source now?
   C: The links file declares the new source; 64 links still point at the old one.
@@ -559,6 +563,9 @@ what the person asked does, and this is the asker's own.`,
 			}
 			if askUse {
 				return ownAskFlags(c, args, "use", "what it is for", "that")
+			}
+			if askSaysOn {
+				return ownAskFlags(c, args, "says", "the lines", "one a line")
 			}
 			if askNew {
 				if len(args) != 1 {
@@ -681,6 +688,9 @@ what the person asked does, and this is the asker's own.`,
 			}
 			if askUse {
 				return a.useAsk(c, st, args)
+			}
+			if askSaysOn {
+				return a.saysAsk(c, st, args)
 			}
 			question := args[len(args)-1]
 			var b *store.Bead
@@ -956,6 +966,7 @@ what the person asked does, and this is the asker's own.`,
 	ask.Flags().StringSliceVar(&askEnv, "env", nil, "with --secret: only these variables of the source's credential (default the mint's inputs where the declaration names a mint, else every one it names)")
 	ask.Flags().BoolVar(&askTakeBack, "take-back", false, "take an open ask back instead of asking: <id> <ask> <reason|-> (the asker's, the operator's, or a crew member passing a stage ask up)")
 	ask.Flags().BoolVar(&askUse, "use", false, "record a use of a limited pick instead of asking: <id> <ask> <what|-> (the asker's or the operator's)")
+	ask.Flags().BoolVar(&askSaysOn, "says", false, "sign lines onto an open ask instead of asking: <id> <ask> <lines|-> (a crew member's or the operator's)")
 	ask.Flags().BoolVar(&askNew, "new", false, "the question is about no bead: make one titled with it, and the ask on it, in one write")
 	// The bead of --new, by bead create's flags and defaults.
 	ask.Flags().StringVarP(&askBead.Body, "body", "b", "", "with --new: the bead's description (- reads stdin)")

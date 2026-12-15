@@ -263,7 +263,7 @@ func (r *reader) noteOf(ctx context.Context, e store.Event) string {
 	}
 	for _, n := range r.beadNotes(ctx, *e.Bead) {
 		if n.Seq == seq {
-			if n.Kind == store.NoteAsk || n.Kind == store.NoteAnswer {
+			if n.Kind == store.NoteAsk || n.Kind == store.NoteAnswer || n.Kind == store.NoteAskSays {
 				asks := r.asksOf(ctx, *e.Bead)
 				if r.askWhole {
 					return asks.of(n)

@@ -125,6 +125,7 @@ type API interface {
 	AnswerAsk(ctx context.Context, id string, ask uint64, option int, words, actor string, weighed bool, picks []int, shown int) error
 	DeferAsk(ctx context.Context, id string, ask uint64, actor string) error
 	DeclineAsk(ctx context.Context, id string, ask uint64, words, actor string) error
+	AnnotateAsk(ctx context.Context, id string, ask uint64, lines []string, actor string) error
 	// AnswerAskExpected, DeferAskExpected and DeclineAskExpected are the
 	// three guarded by the ask's turn as the caller read it, checked in the
 	// same write as the answer (askturn.go). The pick and the decline

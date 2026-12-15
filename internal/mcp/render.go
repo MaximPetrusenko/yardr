@@ -338,7 +338,7 @@ func questionText(a store.BeadAsk, beadTitle string, now time.Time) string {
 		writeWeight()
 	}
 	b.WriteString(a.Question + "\n")
-	for _, line := range a.Context {
+	for _, line := range append(slices.Clip(a.Context), a.Says...) {
 		b.WriteString(line + "\n")
 	}
 	if with := withFiles(a.Files); with != "" {

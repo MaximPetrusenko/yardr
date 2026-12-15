@@ -1124,6 +1124,43 @@ func TestBeadAskTakeBack(t *testing.T) {
 	}
 }
 
+// bead ask --says signs the lines of stdin onto an open ask, one a line, and
+// prints the card with them after its context; bead show draws them on the
+// card and never as a note of their own.
+func TestBeadAskSays(t *testing.T) {
+	t.Parallel()
+	st, _, id := askYard(t)
+	asker := &app{st: st, actor: "yardmaster"}
+	if _, err := run(t, asker.beadCmd(), askArgs(id)...); err != nil {
+		t.Fatal(err)
+	}
+	c := asker.beadCmd()
+	c.SetIn(strings.NewReader("the copy is at `~/links.bak`\n\nask ada if unsure\n"))
+	out, err := run(t, c, "ask", "--says", id, "1", "-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "\n  yardmaster says: the copy is at `~/links.bak`\n  yardmaster says: ask ada if unsure\n"; !strings.Contains(out, want) {
+		t.Errorf("--says printed no %q:\n%s", want, out)
+	}
+	shown, err := run(t, asker.beadCmd(), "show", id)
+	if err != nil || strings.Count(shown, "yardmaster says: ask ada if unsure") != 1 || strings.Contains(shown, `"lines"`) {
+		t.Errorf("bead show after --says = %v:\n%s", err, shown)
+	}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"ask", "--says", id, "1"}, "--says takes the bead, the ask and the lines: "},
+		{[]string{"ask", "--says", id, "1", "x", "--to", "ada"}, "nothing of a question: not --to"},
+		{[]string{"ask", "--says", id, "1", "a\nb\nc\nd"}, "an annotation takes 1 to 3 lines, and this has 4"},
+	} {
+		if _, err := run(t, asker.beadCmd(), c.args...); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%q = %v, want %q", c.args, err, c.want)
+		}
+	}
+}
+
 // bead ask --use records a use of a limited pick and prints the ask with what
 // is left on it. A spent pick fails the command, so a script can hold itself to
 // it, and the flags every command has go with it.

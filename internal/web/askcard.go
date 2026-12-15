@@ -53,6 +53,9 @@ type AskCard struct {
 	// them on a run card (<asker> says:).
 	Context []string
 	Says    bool
+	// Signed are a run card's annotations, each headed by its own author,
+	// so they stand after the asker's lines (store.BeadAsk.Says).
+	Signed []string
 	// Options are the ask's options in order; Recommend the recommended
 	// one's number with why in a line, both absent when nothing is
 	// recommended. Several makes the options boxes to tick, one or more,
@@ -580,7 +583,7 @@ func (p BeadPage) Card(a store.BeadAsk) AskCard {
 		Words: a.Secret == nil, Follows: cardFollows(a.Follows, p.site.Operator),
 	}
 	out.Answer = out.Words && len(a.Options) == 0 && a.Run == nil
-	out.Says = a.Run != nil
+	out.Says, out.Signed = a.Run != nil, a.Says
 	out.Default = a.Default
 	if a.DefaultAt != nil {
 		out.DefaultBy = store.Clock(*a.DefaultAt, time.Now())
@@ -631,7 +634,7 @@ func (w Waiting) Card(r Reason) AskCard {
 	}
 	out.ShowsCode, out.LoginCode = r.ShowsCode, r.LoginCode
 	out.Answer = out.Words && len(r.Options) == 0 && !r.IsRun
-	out.Says = r.IsRun
+	out.Says, out.Signed = r.IsRun, r.Says
 	out.Approve = r.IsRun && approvable(r.Weight, false, w.site.Gate, w.site.Operator, r.Own && r.To == w.As)
 	if r.SecretLine != "" {
 		out.Secret = &cardSecret{Line: r.SecretLine, Login: r.SecretLogin, Reach: r.SecretReach}

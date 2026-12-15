@@ -304,7 +304,7 @@ func (r *reader) askCard(bead string, seq uint64) (*Card, error) {
 	c := &Card{
 		ID: "ask:" + v.ID + ":" + strconv.FormatUint(seq, 10), Kind: askKind(a, r.storedAsk(v.ID, seq)), State: a.State, Turn: a.Turn,
 		Bead: v.ID, BeadTitle: v.Title, Topic: v.Topic, Stage: v.Stage,
-		Ask: seq, To: a.To, Asker: a.Asker, Since: a.Since, Title: a.Question, Context: a.Context,
+		Ask: seq, To: a.To, Asker: a.Asker, Since: a.Since, Title: a.Question, Context: a.Context, Says: a.Says,
 		Weight: a.Weight, Options: a.Options, Files: a.Files, Recommend: a.Recommend, Why: a.Why, Several: a.Several, Recommended: a.Recommended, DefaultAsked: a.DefaultAsked, About: a.About,
 		Secret: a.Secret, Concealed: a.Concealed, Run: a.Run, Ran: a.Ran, Follows: cardRuns(a.Follows),
 		DepotPush: a.DepotPush, Identity: a.Identity,

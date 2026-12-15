@@ -166,6 +166,7 @@ type Reason struct {
 	SecretLogin []string          `json:"-"`
 	SecretReach []string          `json:"-"`
 	IsRun       bool              `json:"-"`
+	Says        []string          `json:"-"` // a run ask's annotations, apart from Context
 	RunCommand  string            `json:"-"`
 	RunDesc     string            `json:"-"`
 	RunDoes     []string          `json:"-"`
@@ -671,8 +672,8 @@ func (s *Server) openAsks(ctx context.Context, y *yard) (map[string][]Reason, ma
 // from the question where it carries it, as on the card: a line starting
 // with the mark is the yard's.
 func askReason(r store.ResolvedAsk, operator bool) Reason {
-	context := make([]string, len(r.Ask.Context))
-	for i, line := range r.Ask.Context {
+	context := make([]string, len(r.Context()))
+	for i, line := range r.Context() {
 		context[i] = store.OneLine(line)
 	}
 	out := Reason{Kind: "ask", Text: store.WithoutWeightMark(store.OneLine(r.Ask.Question)), Note: short(strings.Join(context, "\n")),
@@ -682,6 +683,8 @@ func askReason(r store.ResolvedAsk, operator bool) Reason {
 	switch {
 	case r.Ask.Run != nil:
 		out.IsRun = true
+		// The card heads its context with the asker's name, and an annotation names its own author.
+		out.Context, out.Says = context[:len(r.Ask.Context)], context[len(r.Ask.Context):]
 		// The asked user's own card, from the argv at hand: their own
 		// pairing (argv's user is the asked user) or their own user key.
 		argv := r.Ask.Run.Argv

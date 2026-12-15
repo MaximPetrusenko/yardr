@@ -744,6 +744,9 @@ func TestAskLines(t *testing.T) {
 	y := newAskYard(t)
 	pinClock(t, &y.now)
 	seq := y.ask(t, linksAsk(), "yardmaster")
+	if err := y.AnnotateAsk(y.ctx, y.bead, seq, []string{"the signed copy is ready"}, "yardmaster"); err != nil {
+		t.Fatal(err)
+	}
 	y.now = y.now.Add(2 * time.Hour)
 	y.answer(t, Answer{Ask: seq, Option: 1, Words: "go"}, "mckean")
 
@@ -756,6 +759,7 @@ func TestAskLines(t *testing.T) {
 		"2h ago",
 		"Move this yard's links to the declared source now?",
 		"The links file declares the new source",
+		"yardmaster says: the signed copy is ready",
 		"1. Move them now - all 64 links point at the new source tonight (recommended: the test passed; waiting only risks Friday's rush)",
 		"2. After Friday - keep the old source until the release is out",
 		"3. You decide - leave it to yardmaster",
@@ -773,6 +777,14 @@ func TestAskLines(t *testing.T) {
 	}
 	if strings.Contains(text, "pick one or more") || strings.Contains(text, "[,<n>...]") {
 		t.Errorf("an ask that takes one pick reads as one that takes several:\n%s", text)
+	}
+	notes, err := y.Notes(y.ctx, y.bead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocks := strings.Join(NoteBlocksMarked(testCatalogue(), notes, y.now, nil, ""), "\n")
+	if strings.Count(blocks, "yardmaster says: the signed copy is ready") != 1 || strings.Contains(blocks, `"lines"`) {
+		t.Errorf("the note blocks do not fold the annotation into its ask:\n%s", blocks)
 	}
 
 	// An ask that takes several says so above its options, marks every

@@ -77,6 +77,13 @@
     {{- end}}
   </ul>
   {{- end}}
+  {{- with .Signed}}
+  <ul class="wv-ctx">
+    {{- range .}}
+    <li>{{.}}</li>
+    {{- end}}
+  </ul>
+  {{- end}}
   {{- /* The ask's own files, a before and an after, each opened whole at its
          blob's address in a tab of its own, so what is chosen or typed in
          the card stays. */}}
