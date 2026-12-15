@@ -1740,6 +1740,7 @@ send back an answer given to it.
 | `ask_declined` | the ask was declined: it takes no further answer |
 | `ask_taken_back` | the ask was taken back by whoever asked it: it takes no further answer |
 | `ask_answered` | the ask was answered with words, or has a pick and this is no newer pick |
+| `option_ended` | the option picked has an end time (`--until`) that had passed when the answer arrived; the ask stays open for another pick. A yard on a build from before this code says `it does not say why in words this yard knows` |
 | `not_ask` | no answer, more than one of a pick, words, Put aside and Decline, an option the ask has not, words alone on an ask with options, or more than one pick on an ask that takes one (a pick named twice and `You decide` beside another are refused on an ask that takes several) |
 | `too_large` | words over mail's 16 KB |
 

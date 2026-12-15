@@ -47,12 +47,15 @@ func askLimitsShape(ask *Ask) error {
 	return nil
 }
 
+// RefusedOptionEnded is a pick of an option whose time had passed when it arrived.
+const RefusedOptionEnded = "option_ended"
+
 // askEnded refuses a pick of an option whose time has passed at the time at.
-func askEnded(ask Ask, ans Answer, at time.Time) error {
+func askEnded(ask Ask, ans Answer, at time.Time) (string, error) {
 	if n := ans.Option; n > 0 && n <= len(ask.Options) {
 		if until := ask.Options[n-1].Until; !until.IsZero() && !at.Before(until) {
-			return fmt.Errorf("ask %d: option %d was good until %s and that time has passed, so the pick is not recorded", ans.Ask, n, limitTime(until))
+			return RefusedOptionEnded, fmt.Errorf("ask %d: option %d was good until %s and that time has passed, so the pick is not recorded", ans.Ask, n, limitTime(until))
 		}
 	}
-	return nil
+	return "", nil
 }

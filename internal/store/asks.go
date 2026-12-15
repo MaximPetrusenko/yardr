@@ -891,8 +891,8 @@ func answerShape(id string, ans *Answer) error {
 // refusal it answers what the other yard is told of one that came from
 // there: RefusedNoSuchAsk for an ask that is none, RefusedAskDeclined,
 // RefusedAskAnswered and RefusedAskTakenBack for one that takes no further
-// answer, RefusedNotAsk for a decline without its words, "" for an answer
-// that does not fit the ask.
+// answer, RefusedNotAsk for a decline without its words, RefusedOptionEnded
+// for a late pick, "" for an answer that does not fit the ask.
 func answerable(id string, notes []Note, ans Answer, at time.Time, actor string, mayAnswer func(to string) error) (string, error) {
 	var askNote *Note
 	for i := range notes {
@@ -976,7 +976,7 @@ func answerable(id string, notes []Note, ans Answer, at time.Time, actor string,
 	case ans.Option == 0 && !ans.Later && !ans.Decline && ans.Words == "":
 		return "", fmt.Errorf("ask %d wants words: yardr bead answer %s %d --words - with the words on stdin", ans.Ask, id, ans.Ask)
 	}
-	return "", askEnded(ask, ans, at)
+	return askEnded(ask, ans, at)
 }
 
 func boolCount(b bool) int {
