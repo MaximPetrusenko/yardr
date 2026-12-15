@@ -24,6 +24,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -62,6 +63,13 @@ const afterRequest = 1500 * time.Millisecond
 // app, and it would answer the preview's requests in the app's place.
 const quietPortsFrom, quietPortsCount = 20000, 10000
 
+// markerDir is shared by every test binary on the machine. Each port has its
+// own file, so processes can claim ports independently of their working
+// directory or TMPDIR.
+const markerDir = "/tmp/yardr-previewtest-ports"
+
+var errPortMarked = errors.New("port marked by another test process")
+
 // App is the command, for the supervisor's `sh -c`, of the app listening on
 // host and port. The host is an address, not a name: "127.0.0.1", "::1",
 // "0.0.0.0" or an interface's own.
@@ -91,20 +99,121 @@ func FreePort(t testing.TB, host string) int {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// The lock covers the check and the record alone, not the draw's binds and
-		// dials: two callers that draw the same port at once still get it once, and
-		// the second draws again.
 		handedOutMu.Lock()
-		fresh := !handedOut[port]
-		handedOut[port] = true
-		handedOutMu.Unlock()
-		if fresh {
-			return port
+		if handedOut[port] {
+			handedOutMu.Unlock()
+			continue
 		}
+		token, err := claimPreviewPort(port)
+		if err == nil {
+			handedOut[port] = true
+		}
+		handedOutMu.Unlock()
+		if err != nil {
+			if errors.Is(err, errPortMarked) {
+				continue
+			}
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			releasePreviewPort(port, token)
+		})
+		return port
 	}
 	t.Fatalf("%v from %d up to %d on %s: every port it drew was handed out already",
 		errNoFreePort, quietPortsFrom, quietPortsFrom+quietPortsCount, host)
 	return 0
+}
+
+// claimPreviewPort creates an exclusive marker for port. A marker older than
+// lifetime is left by a process that died, so a new process may take it over.
+func claimPreviewPort(port int) (string, error) {
+	lock, err := lockPreviewPortMarkers()
+	if err != nil {
+		return "", err
+	}
+	defer unlockPreviewPortMarkers(lock)
+	return claimPreviewPortLocked(port)
+}
+
+// claimPreviewPortLocked is called with the marker lock held so stale removal
+// and the replacement claim cannot delete or replace another process's marker.
+func claimPreviewPortLocked(port int) (string, error) {
+	token := fmt.Sprintf("%d-%d", os.Getpid(), rand.Uint64())
+	marker := filepath.Join(markerDir, strconv.Itoa(port))
+	for range 3 {
+		f, err := os.OpenFile(marker, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err == nil {
+			if _, err := f.WriteString(token); err != nil {
+				_ = f.Close()
+				_ = os.Remove(marker)
+				return "", err
+			}
+			if err := f.Close(); err != nil {
+				_ = os.Remove(marker)
+				return "", err
+			}
+			return token, nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return "", err
+		}
+		info, err := os.Stat(marker)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return "", err
+		}
+		if time.Since(info.ModTime()) <= lifetime {
+			return "", errPortMarked
+		}
+		if err := os.Remove(marker); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+	}
+	return "", errPortMarked
+}
+
+// lockPreviewPortMarkers serializes marker transitions; otherwise a stale
+// marker can be removed after another process has already claimed its path.
+func lockPreviewPortMarkers() (*os.File, error) {
+	if err := os.MkdirAll(markerDir, 0o777); err != nil {
+		return nil, err
+	}
+	// The lock file stays in place because unlinking it can split contenders
+	// across different file inodes while one still holds the old lock.
+	lock, err := os.OpenFile(filepath.Join(markerDir, ".lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		_ = lock.Close()
+		return nil, err
+	}
+	return lock, nil
+}
+
+func unlockPreviewPortMarkers(lock *os.File) {
+	_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+	_ = lock.Close()
+}
+
+// releasePreviewPort removes port's marker only when its token still owns it.
+// This keeps a cleanup from an older process from deleting a marker after
+// that stale marker has been taken over.
+func releasePreviewPort(port int, token string) {
+	lock, err := lockPreviewPortMarkers()
+	if err != nil {
+		return
+	}
+	defer unlockPreviewPortMarkers(lock)
+	marker := filepath.Join(markerDir, strconv.Itoa(port))
+	owned, err := os.ReadFile(marker)
+	if err != nil || string(owned) != token {
+		return
+	}
+	_ = os.Remove(marker)
 }
 
 // errNoFreePort is pickPort's error when every port it drew was held. A test that

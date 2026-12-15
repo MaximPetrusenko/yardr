@@ -1,8 +1,10 @@
 package previewtest
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -169,9 +171,16 @@ func TestFreePortIsPickedBelowTheKernelsOwnRange(t *testing.T) {
 // use". FreePort hands each port out once, which a random draw alone does not do:
 // 500 draws from the ten thousand ports repeat one all but every time. Each repeat
 // is a port FreePort must refuse and draw another for, so the test drives that
-// path as well. The ports stay marked after this test because a later test in the
-// process may name one for an app.
+// path as well. The process-local record keeps these ports reserved for later
+// tests in this test binary, and the markers are released when this test ends.
 func TestFreePortHandsEachPortOutOnce(t *testing.T) {
+	if os.Getenv("YARDR_PREVIEWTEST_MARKER_CHILD") == "1" {
+		port := FreePort(t, "127.0.0.1")
+		fmt.Printf("port=%d\n", port)
+		_, _ = os.Stdin.Read(make([]byte, 1))
+		return
+	}
+
 	const calls = 500
 	handedAt := make(map[int]int, calls) // the call each port was handed out in
 	for call := range calls {
@@ -181,6 +190,96 @@ func TestFreePortHandsEachPortOutOnce(t *testing.T) {
 		}
 		handedAt[port] = call
 	}
+
+	t.Run("across processes", func(t *testing.T) {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestFreePortHandsEachPortOutOnce$")
+		cmd.Env = append(os.Environ(), "YARDR_PREVIEWTEST_MARKER_CHILD=1")
+		stdout, err := cmd.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		stdin, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd.Stderr = os.Stderr
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_ = stdin.Close()
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		})
+
+		scanner := bufio.NewScanner(stdout)
+		if !scanner.Scan() {
+			t.Fatalf("marker child stopped before naming its port: %v", scanner.Err())
+		}
+		var childPort int
+		if _, err := fmt.Sscanf(scanner.Text(), "port=%d", &childPort); err != nil {
+			t.Fatalf("marker child output %q: %v", scanner.Text(), err)
+		}
+		if _, err := claimPreviewPort(childPort); !errors.Is(err, errPortMarked) {
+			t.Fatalf("claim of child process port %d = %v, want it marked", childPort, err)
+		}
+		for range 20 {
+			if port := FreePort(t, "127.0.0.1"); port == childPort {
+				t.Fatalf("FreePort handed out child process port %d", childPort)
+			}
+		}
+	})
+
+	t.Run("takes over a stale marker", func(t *testing.T) {
+		lock, err := lockPreviewPortMarkers()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var stalePort int
+		var token string
+		func() {
+			defer unlockPreviewPortMarkers(lock)
+			old := time.Now().Add(-lifetime - time.Minute)
+			for port := quietPortsFrom; port < quietPortsFrom+quietPortsCount; port++ {
+				marker := filepath.Join(markerDir, strconv.Itoa(port))
+				f, err := os.OpenFile(marker, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+				if errors.Is(err, os.ErrExist) {
+					continue
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := f.WriteString("dead"); err != nil {
+					_ = f.Close()
+					_ = os.Remove(marker)
+					t.Fatal(err)
+				}
+				if err := f.Close(); err != nil {
+					_ = os.Remove(marker)
+					t.Fatal(err)
+				}
+				if err := os.Chtimes(marker, old, old); err != nil {
+					_ = os.Remove(marker)
+					t.Fatal(err)
+				}
+				stalePort = port
+				break
+			}
+			if stalePort == 0 {
+				t.Fatal("could not find an unused marker")
+			}
+			token, err = claimPreviewPortLocked(stalePort)
+			if err != nil {
+				t.Fatalf("claim stale marker on port %d: %v", stalePort, err)
+			}
+		}()
+		t.Cleanup(func() {
+			releasePreviewPort(stalePort, token)
+		})
+		if owned, err := os.ReadFile(filepath.Join(markerDir, strconv.Itoa(stalePort))); err != nil || string(owned) != token {
+			t.Fatalf("stale marker takeover: owned %q, err %v, want token %q", owned, err, token)
+		}
+	})
 }
 
 // A port that a listener on every address holds is no free port, though a bind of
