@@ -240,7 +240,7 @@ The run of a call that answers with a file (`answer: { file: true }`,
 | seam | | |
 |---|---|---|
 | stdin is one JSON object, and stdout must be exactly one JSON object of at most 64 KB, with exit 0. The shapes are those of [integrations.md](integrations.md#commands-a-file-names) | stable | the yard holds them to goldens in `internal/hooks` |
-| the time: 30 s, or 5 minutes for the run of a call that answers with a file, after which the command and everything it started are killed | stable | |
+| the time: 30 s, or 5 minutes for the run of a call that answers with a file; at the deadline the process group is killed only if its leader still runs, and a child that holds output open may outlive the wait when the leader exits first | stable | |
 | the environment: `PATH`, `HOME`, `USER`, `LOGNAME`, the proxy and CA variables that yardr's own process has, which are `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`, `NO_PROXY`, `no_proxy`, `SSL_CERT_FILE`, `SSL_CERT_DIR` and `NODE_EXTRA_CA_CERTS`, the credential under the name `credential.env` gives, and `YARDR_SOURCE_BASE` | stable | nothing else of the yard's environment reaches a command |
 | `hook.normalize` and `credential.mint_command` are given no credential | stable | a mint command makes one from the values on its stdin |
 | the working directory is not the connector's directory | stable | a command finds the files it ships beside itself, through its own path, in the copy yardr makes under `<home>/sources/<name>/` |

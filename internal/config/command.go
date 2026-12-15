@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"os/exec"
 	"strings"
 	"syscall"
@@ -30,8 +31,8 @@ const commandWaitDelay = 10 * time.Second
 // for what it prints: a crew member's env_command, the command of a source
 // that says a subscription's limits. It is run without a shell, its stdin
 // closed unless Stdin says what it reads, in a process group of its own
-// that is killed whole when Timeout is over, so that nothing of it is left
-// behind.
+// that is killed whole if the program still runs when Timeout is over, so
+// that nothing of it is left behind.
 type Command struct {
 	// What names the command in an error: the setting and the argv.
 	What string
@@ -145,10 +146,10 @@ func (c Command) Run(ctx context.Context) ([]byte, string, int, error) {
 }
 
 // run starts the command with stdout and stderr as given, in a process
-// group of its own killed whole at the timeout, and waits for it. It
-// answers what its group was doing at the timeout, how its context ended
-// (nil where the command ended first), and Wait's error or why it could
-// not start.
+// group of its own, and waits for it. When the context ends, the group is
+// killed only if its leader still runs. It answers what its group was doing
+// at the timeout, how its context ended (nil where the command ended first),
+// and Wait's error or why it could not start.
 func (c Command) run(ctx context.Context, stdout, stderr io.Writer) (string, error, error) {
 	prog, err := envProgram(c.Argv[0], c.Dir)
 	if err != nil {
@@ -197,8 +198,14 @@ func (c Command) run(ctx context.Context, stdout, stderr io.Writer) (string, err
 	// Before the first kill the group is still as the timeout found it, so
 	// that is when it is read, for the error to say whether a child stood
 	// stalled or had not yet been started. Wait returns only after Cancel
-	// has run, so the text is read after Wait with no lock.
+	// has run, so the text is read after Wait with no lock, and so is
+	// whether it stopped the command.
 	var atTimeout string
+	// The context can also end after the command has, while Wait waits for
+	// output that something it started holds, and cctx reads the same then.
+	// So only a Cancel that found the command still running says that the
+	// context ended the run.
+	canceled := false
 
 	// One kill is not enough: a child the command's shell is forking as
 	// the kill lands is missed by it (seen on macOS) and left running, in
@@ -206,6 +213,16 @@ func (c Command) run(ctx context.Context, stdout, stderr io.Writer) (string, err
 	// the group is killed again then, and once more when the pipes have
 	// been given up, for a child that took longer to appear.
 	cmd.Cancel = func() error {
+		// Like a kill, this waits for Start's read of the leader.
+		<-ready
+		// os/exec can call this after the command has exited, when its
+		// watcher finds the context ended before Wait has come for its
+		// answer. Nothing is stopped then, and what the command started is
+		// left running.
+		if c.exited(cmd.Process) {
+			return os.ErrProcessDone
+		}
+		canceled = true
 		atTimeout = groupState(cmd.Process.Pid)
 		err := kill()
 		time.Sleep(commandKillAgain)
@@ -225,10 +242,17 @@ func (c Command) run(ctx context.Context, stdout, stderr io.Writer) (string, err
 		close(ready)
 		err = cmd.Wait()
 	}
-	if cctx.Err() != nil && cmd.Process != nil {
+	// The group is killed a last time where Cancel stopped the command. One
+	// that started and was not stopped ended first, whatever the context
+	// has said since; one that did not start may owe that to the context.
+	ended := cctx.Err()
+	switch {
+	case canceled:
 		kill()
+	case cmd.Process != nil:
+		ended = nil
 	}
-	return atTimeout, cctx.Err(), err
+	return atTimeout, ended, err
 }
 
 // groupState says what each process of group pgid is doing, for the
@@ -266,6 +290,17 @@ func (c Command) statOf(pid int) (peer.Stat, error) {
 		return c.describe(pid)
 	}
 	return peer.Describe(pid)
+}
+
+// exited reports whether the leader p has exited. One still to be reaped
+// takes a signal as a running process does, so only its state tells; a
+// reaped one has no state left to read, and takes no signal. It is asked in
+// that order because Wait may reap it between the two.
+func (c Command) exited(p *os.Process) bool {
+	if st, err := c.statOf(p.Pid); err == nil && st.State == 'Z' {
+		return true
+	}
+	return errors.Is(p.Signal(syscall.Signal(0)), os.ErrProcessDone)
 }
 
 // signal sends sig to pid (negative: the process group), through the

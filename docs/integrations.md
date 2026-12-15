@@ -699,10 +699,10 @@ they have no answer, and `source check` fails for them.
   added, `{provider}` replaced by the provider's name: the `provider`
   setting's where one is set, else the name the kind maps to. A command
   that answers for its source is run as the file has it, with nothing
-  replaced. It has 30
-  seconds; then it and everything it started are killed as one process
-  group. Name the program by its whole path (the daemon's `PATH` need not
-  be your shell's), or as a file beside the declaration, which `source add`
+  replaced. It has 30 seconds; at the deadline its process group is killed
+  only if its leader still runs. A child that holds output open may outlive
+  the wait when the leader exits first. Name the program by its whole path
+  (the daemon's `PATH` need not be your shell's), or as a file beside the declaration, which `source add`
   copies into the yard ([below](#commands-a-file-names)).
 - **Its answer** is exit status 0 and one JSON object on stdout, at most
   64 KB: `provider` (a string) and `windows` (a list), each window with a
@@ -1281,8 +1281,9 @@ git:                                  # what git uses to reach the source's repo
 
 - **The contract** is the one the limits command runs under: a list, run
   without a shell (each word is one element), one JSON object on stdin, one
-  on stdout, exit 0, at most 64 KB, 30 seconds after which the command and
-  everything it started are killed as one process group. Anything else is a
+  on stdout, exit 0, at most 64 KB, 30 seconds. At the deadline the process
+  group is killed only if its leader still runs; a child that holds output
+  open may outlive the wait when the leader exits first. Anything else is a
   failure the yard reports with the last lines of the command's stderr,
   never its stdout. A call's `run` command runs under it too ([Adding a
   service](#adding-a-service)).

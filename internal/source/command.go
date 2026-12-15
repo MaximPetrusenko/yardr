@@ -28,9 +28,10 @@ const MaxCommandOutput = 64 << 10
 // Run runs one command a declaration names and reads its answer: argv,
 // without a shell, in dir, under env (nil: the caller's environment), with
 // the JSON object in on its stdin (nil: its stdin closed). It has timeout
-// (0: Timeout), may print at most MaxCommandOutput, and is killed with
-// everything it started when the time is over. The answer is one JSON
-// object; read reads it into the caller's own type and goes first, since
+// (0: Timeout), may print at most MaxCommandOutput, and its process group is
+// killed at the deadline only if its leader still runs. A child that holds
+// output open may outlive the wait when the leader exits first. The answer is
+// one JSON object; read reads it into the caller's own type and goes first, since
 // its error says in the caller's words what the answer lacks — nil read
 // takes any one object. Whatever else happens — no program, a non-zero
 // exit, no answer in time, too much or no such object — is a failure whose
