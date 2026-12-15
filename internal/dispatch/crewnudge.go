@@ -23,19 +23,13 @@ import (
 const renudgeAfter = 5 * time.Minute
 
 // crewNudgeDue reports whether the inbox of s is due a nudge on this pass,
-// page being its unread. It is when something is unread that no nudge told
-// of, and again when what the last nudge told of still stands: this daemon
-// knows of no nudge to the session (it restarted, which may have been blind
-// to the last one, or the session is a new one, whose prime showed it the
-// slice at its start) or the last was typed renudgeAfter ago. A nudge that
-// is due may still not be typed: the gates after it hold it (crewNudgeHeld,
-// and nudge for text in the input, a dialog, a login screen and a prompt
-// given at a usage limit's reset that is not known to be taken), and what is
-// not typed is not stamped, so it stays due.
-//
-// One not due yet is asked for again at its time, so that the pass wakes
-// then: a standing unread wakes nothing of its own, since nothing is written.
+// page being its unread. Gates after it (crewNudgeHeld, login/dialog safety,
+// pre_nudge_gate, or an unconfirmed reset prompt) may still hold the nudge.
+// None is due while a stalled send holds the session (store.NudgeStalled).
 func (d *Dispatcher) crewNudgeDue(s *memberSession, page *store.InboxPage) bool {
+	if s.st.Handle[store.NudgeStalled] != nil {
+		return false
+	}
 	if page.Last > s.st.Notified {
 		return true
 	}
@@ -59,18 +53,15 @@ func (d *Dispatcher) stampNudge(key string, at time.Time) {
 }
 
 // crewInboxNudge types msg, the nudge about the inbox of s whose newest
-// unread is last, and records what it said. A nudge about events no nudge
-// told of marks them told (Notified); one that says again what was told does
-// not, since the mark is where it was and a write of it would only wake the
-// pass.
-func (d *Dispatcher) crewInboxNudge(ctx context.Context, runner Runner, s *memberSession, msg string, last uint64) error {
-	typed, err := d.nudge(ctx, runner, s, msg)
+// unread is page.Last, and records what it said.
+func (d *Dispatcher) crewInboxNudge(ctx context.Context, runner Runner, s *memberSession, page *store.InboxPage, msg string) error {
+	typed, _, err := d.crewGatedNudge(ctx, runner, s, crewNudgeInbox, page, msg)
 	if err != nil || !typed {
 		return err
 	}
 	d.crewHarnessLook(s)
-	if last <= s.st.Notified {
+	if page.Last <= s.st.Notified {
 		return nil
 	}
-	return d.Store.MarkNotifiedFor(ctx, s.member.Name, s.user, last)
+	return d.Store.MarkNotifiedFor(ctx, s.member.Name, s.user, page.Last)
 }

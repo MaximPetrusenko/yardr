@@ -485,7 +485,11 @@ and the group starts no further session with that model meanwhile.
 `session_model_mismatch`: a session whose agent reports another model
 (`reported`) than it was asked for (`asked`). Both are bead events, so a
 bead subscription hears them too (`yardr subscribe <name> yardr --where
-kind=session_stalled`).
+kind=session_stalled`). `session_stalled` also says that a send of yardr's
+stalled (herdr did not see the agent start on what was typed) and that the
+session is held: it carries `what`, the `pane` and in `hint` the command that
+lifts the hold, `yardr session nudge <name> --clear`
+([crew.md](crew.md#text-in-the-input)).
 
 `session_harness_dialog`: a session whose agent sits idle at its start at
 its harness's folder-trust dialog with answers this yardr does not know.
@@ -554,9 +558,9 @@ refused the bead: [integrations.md](integrations.md#github-where-it-differs)),
 `flap_held` (a hook's thread made its bounded few beads in a day, so an
 event that would have made another was held:
 [integrations.md](integrations.md#github-where-it-differs)), `held`,
-`nudge_held` (an agent's input holds text, a dialog of its
-harness, or its login screen, so nothing is typed there: see "Text in the
-input" in [crew.md](crew.md)), `backup_failed` (a dated copy of the
+`nudge_held` (a harness dialog, login screen, or configured
+gate holds the nudge, as described in [crew.md](crew.md#text-in-the-input)),
+`backup_failed` (a dated copy of the
 store could not be made:
 [configuration.md](configuration.md#copies-of-the-store)), `note_untold` (a
 note neither delivery took: see "Done waits for unread notes" in

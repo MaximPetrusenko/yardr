@@ -10,7 +10,7 @@ The questions the core asks of a session's program, and the keys that answer the
 
 | the core asks | the file answers with | read by |
 |---|---|---|
-| Is the agent at its prompt? | `marks`, `background` | the herdr runner's pane reading (`ScreenWatcher`, `InputReader`, `PromptWatcher`), dispatch's idle pass |
+| Is the agent at its prompt? | `marks`, `background` | the herdr runner's pane reading (`ScreenWatcher`, `PromptWatcher`), dispatch's idle pass |
 | Did it stop on an error the yard knows, and which? | `errors` (a `reason` of `store.Reasons`, `internal/store/harness.go:Reasons`) and `marks.error` | `dispatch.HarnessError` (`internal/dispatch/harness.go:HarnessError`) |
 | Which dialog is on the screen, and may the yard answer it? | `trust`, `api_key` and `onboarding` are answered; `dialogs` and `login` are told of | the herdr runner (`TrustAcceptor`, `DialogReader`, `LoginReader`), `dispatch.HarnessDialog` (`internal/dispatch/harness_dialog.go:HarnessDialog`) |
 | Which model is it using, how much context, how many tokens did it use? | `model`, `context`, `usage` | the daemon, through the herdr runner (`Modeler`, `ContextReader`, `UsageReader`) |
@@ -47,6 +47,7 @@ A group's config keys that a file bounds (`kind`, `model`, `effort`, `args`), th
 | `harness_reset_at`, `harness_reset_window`, `harness_reset_model`, `harness_prompted` | `internal/dispatch/harness.go:harnessResetAt`, `internal/dispatch/harness.go:harnessResetWindow`, `internal/dispatch/harness.go:harnessResetModel`, `internal/dispatch/harness.go:harnessPrompted` | the wait for a usage limit's window to reset: when it is asked about again, the window, the model that waits and what was typed at the reset |
 | `harness_fallback_model`, `harness_fallback_return_at` | `internal/dispatch/harness.go:harnessFallbackModel`, `internal/dispatch/harness.go:harnessFallbackReturnAt` | the fallback model a crew member runs on while its own model's window is used up, and when it goes back |
 | `snooze_until`, `snooze_count` | `internal/store/routing.go:SnoozeUntil`, `internal/store/routing.go:SnoozeCount` | when a snooze the agent asked for ends, and how many it took in a row |
+| `nudge_stalled_at` | `internal/store/sessionpane.go:NudgeStalled` | when a send of yardr's into the session stalled: yardr types nothing into it until a person runs `yardr session nudge --clear`; the time, never the text |
 | `trust_accepted`, `key_accepted`, `onboarding_accepted_<n>` | `internal/dispatch/dispatch.go:TrustAccepted`, `internal/dispatch/dispatch.go:KeyAccepted`, `internal/dispatch/dispatch.go:OnboardingAccepted` | that the yard answered the folder-trust dialog, the API-key dialog and the nth onboarding screen |
 
 ## Rules

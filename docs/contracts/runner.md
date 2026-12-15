@@ -34,10 +34,11 @@ A runner is how a session starts. What crosses the core's edge here is the `Runn
 | `PromptSubmitter` | `internal/dispatch/prompt.go:PromptSubmitter` | Is a prompt typed in the agent's input and not yet submitted, and if so, submit it? | herdr |
 | `ScreenWatcher` | `internal/dispatch/prompt.go:ScreenWatcher` | Has the harness drawn its own screen yet? | herdr |
 | `TrustAcceptor` | `internal/dispatch/prompt.go:TrustAcceptor` | Answer the folder-trust, API-key and onboarding dialogs that a harness draws at a start? | herdr |
-| `InputReader` | `internal/dispatch/prompt.go:InputReader` | What is typed in the agent's input and not sent? | herdr |
 | `DialogReader` | `internal/dispatch/prompt.go:DialogReader` | Is the agent at a question the harness draws in place of its input, and which? | herdr |
+| `DialogPeeker` | `internal/dispatch/prompt.go:DialogPeeker` | Is the agent at a harness dialog, without sending Esc? | herdr |
+| `StartupDialogPeeker` | `internal/dispatch/prompt.go:StartupDialogPeeker` | Is the agent at an active startup dialog, without answering it? | herdr |
 | `LoginReader` | `internal/dispatch/prompt.go:LoginReader` | Is the agent at the harness's login screen, and at which line? | herdr |
-| `InputMarker` | `internal/dispatch/prompt.go:InputMarker` | Does the runner know the mark this agent's harness begins its input with? | herdr |
+| `NudgePaneChecker` | `internal/dispatch/prenudge.go:NudgePaneChecker` | Does a session handle still point at its live pane? | herdr |
 | `Tailer` | `internal/dispatch/stall.go:Tailer` | What did the agent last print? | herdr |
 | `KeyPresser` | `internal/dispatch/stall.go:KeyPresser` | Press a key in the session's pane, as a person's pick of a numbered answer? | herdr |
 | `Worker` | `internal/dispatch/stall.go:Worker` | Has the session changed anything where it works since it started? | herdr |
@@ -86,7 +87,7 @@ Each runner builds its handle in `Start`:
   `first_prompt` (`internal/runner/herdr/herdr_prompt.go:firstPrompt`) and
   `context_started_at` (`internal/runner/herdr/context.go:contextStartedAt`).
 
-The store names the keys it reads or writes itself where it declares the record: `pending_prompt` (`internal/store/routing.go:PendingPrompt`), `snooze_until` and `snooze_count` (`internal/store/routing.go:SnoozeUntil`, `internal/store/routing.go:SnoozeCount`), `count_due` (`internal/store/routing.go:CountDue`), `agent_session` and `kind` (`internal/store/crew.go:HandleAgentSession`, `internal/store/crew.go:HandleKind`), `harness_login` and `harness_login_ask` (`internal/store/crew.go:HarnessLoginKey`, `internal/store/crew.go:HarnessLoginAskKey`) and `herdr_session` (`internal/store/settings.go:HandleHerdrSession`). The dispatcher names the keys it writes in `internal/dispatch/dispatch.go`: `prompt_unconfirmed`, `prompt_started` and `prompt_look` (`internal/dispatch/dispatch.go:PromptUnconfirmed`, `internal/dispatch/dispatch.go:PromptStarted`, `internal/dispatch/dispatch.go:PromptLook`), the keys of the harness passes that [harness.md](harness.md) lists, and `blocked_dialog_ask` (`internal/dispatch/crewdialog.go:blockedDialogAskKey`), the card put for a crew session blocked at a dialog.
+The store names the keys it reads or writes itself where it declares the record: `pending_prompt` (`internal/store/routing.go:PendingPrompt`), `snooze_until` and `snooze_count` (`internal/store/routing.go:SnoozeUntil`, `internal/store/routing.go:SnoozeCount`), `nudge_stalled_at` (`internal/store/sessionpane.go:NudgeStalled`), `count_due` (`internal/store/routing.go:CountDue`), `agent_session` and `kind` (`internal/store/crew.go:HandleAgentSession`, `internal/store/crew.go:HandleKind`), `harness_login` and `harness_login_ask` (`internal/store/crew.go:HarnessLoginKey`, `internal/store/crew.go:HarnessLoginAskKey`) and `herdr_session` (`internal/store/settings.go:HandleHerdrSession`). The dispatcher names the keys it writes in `internal/dispatch/dispatch.go`: `prompt_unconfirmed`, `prompt_started` and `prompt_look` (`internal/dispatch/dispatch.go:PromptUnconfirmed`, `internal/dispatch/dispatch.go:PromptStarted`, `internal/dispatch/dispatch.go:PromptLook`), the keys of the harness passes that [harness.md](harness.md) lists, and `blocked_dialog_ask` (`internal/dispatch/crewdialog.go:blockedDialogAskKey`), the card put for a crew session blocked at a dialog.
 
 ## Rules
 

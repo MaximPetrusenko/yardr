@@ -2,6 +2,7 @@ package dispatch_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -17,19 +18,39 @@ import (
 // noteRunner fakes herdr for bead sessions: agents with a status, and the
 // nudges they were typed. screenUp and screenKnown fake the pane: whether
 // it shows the prompt of its harness, for the two deliveries of a telling.
-// input fakes what its input holds, once set: a harness's own hint reads
-// as text there, as a person's words do.
 type noteRunner struct {
 	*fakeRunner
-	mu         sync.Mutex
-	status     map[string]string // session -> idle|working|"" (gone)
-	nudges     []string
-	directs    []string
-	up, known  bool
-	input      string
-	inputKnown bool
-	nudgeErr   error
-	directErr  error
+	mu        sync.Mutex
+	status    map[string]string // session -> idle|working|"" (gone)
+	nudges    []string
+	directs   []string
+	up, known bool
+	nudgeErr  error
+	directErr error
+
+	stalls       bool   // Nudge types the text and herdr's wait saw nothing start
+	typed        bool   // the nudge is still the whole input
+	submits      int    // times Enter was sent
+	beforeSubmit func() // a person's edit, as Enter is about to be sent
+}
+
+func (f *noteRunner) PromptTyped(context.Context, map[string]any, string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.typed, nil
+}
+
+func (f *noteRunner) SubmitPrompt(ctx context.Context, _ map[string]any) error {
+	if f.beforeSubmit != nil {
+		f.beforeSubmit()
+	}
+	if err := dispatch.CheckSendFence(ctx); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.submits++
+	return nil
 }
 
 func (f *noteRunner) Status(_ context.Context, h map[string]any) (string, error) {
@@ -45,6 +66,9 @@ func (f *noteRunner) Nudge(_ context.Context, h map[string]any, text string) err
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.nudges = append(f.nudges, h["session"].(string)+": "+text)
+	if f.stalls {
+		return dispatch.ErrPromptStalled
+	}
 	return f.nudgeErr
 }
 
@@ -83,18 +107,6 @@ func (f *noteRunner) screen(up, known bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.up, f.known = up, known
-}
-
-func (f *noteRunner) InputText(_ context.Context, _ map[string]any) (string, bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.input, f.inputKnown, nil
-}
-
-func (f *noteRunner) setInput(text string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.input, f.inputKnown = text, true
 }
 
 func noteSetup(t *testing.T) (store.API, *noteRunner, *dispatch.Dispatcher) {
@@ -381,12 +393,9 @@ func TestNoteToldTypedOrThroughHerdr(t *testing.T) {
 }
 
 // Found live (yardr-1h6r): two Muse sessions idle at their prompt were
-// told nothing of a note on their bead, and no note_untold said why. Muse
-// draws its own hint where its input is ("Type @ to search and insert
-// workspace file paths"), which reads as text someone left, so a typed
-// telling waits behind it for as long as it sits there. A pane whose
-// screen yardr cannot read (no muse.yaml: its marks are unknown) is told
-// through herdr instead, which submits the telling itself.
+// told nothing of a note on their bead, and no note_untold said why. A pane
+// whose screen yardr cannot read (no muse.yaml: its marks are unknown) is
+// told through herdr, which submits the telling itself.
 func TestNoteToldThroughHerdrWhenTheScreenCannotBeRead(t *testing.T) {
 	t.Parallel()
 	s, f, d := noteSetup(t)
@@ -398,7 +407,6 @@ func TestNoteToldThroughHerdrWhenTheScreenCannotBeRead(t *testing.T) {
 	// Muse-shaped: kind muse, its first prompt taken, herdr status idle.
 	must(t, s.SetHandle(ctx, sess, map[string]any{"session": sess, "kind": "muse"}))
 	f.screen(false, false)
-	f.setInput("Type @ to search and insert workspace file paths")
 
 	n, err := s.AddNotedAs(ctx, b.ID, "narrower: only the shed", "yardmaster", "")
 	must(t, err)
@@ -879,4 +887,97 @@ func TestIdleSessionIgnoresPriorAttemptTestNote(t *testing.T) {
 	if outcome != 0 || handoff != 1 {
 		t.Fatalf("nudges = %q, want the handoff prompt for the new session", f.told())
 	}
+}
+
+// A note's nudge that stalls (herdr saw nothing start) is not a telling: the
+// note stays due, untold and not untold-marked, no Enter is pressed whatever
+// the pane shows, and nothing more is typed to the session while the hold
+// stands, however many passes look. The stall is told once on the bead, as
+// session_stalled, without the text. Once a person lifts the hold the note is
+// told.
+func TestStalledNoteNudgeIsNotToldAndStaysDue(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		up    bool // pane shows the prompt (typed), else herdr's own way
+		plain bool // a runner with no direct way, so the nudge is typed either way
+	}{
+		{"typed", true, false},
+		{"no direct way", false, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			s, f, d := noteSetup(t)
+			ctx := context.Background()
+			b, err := s.CreateBead(ctx, store.NewBead{Title: "x", Stage: "new"}, "me")
+			must(t, err)
+			must(t, d.Reconcile(ctx))
+			if c.plain {
+				d.Runners["note"] = plainNoteRunner{f.fakeRunner, f}
+			}
+			f.screen(c.up, true)
+			f.stalls, f.typed = true, true // the nudge is the whole input: an Enter would submit it
+			_, err = s.AddNotedAs(ctx, b.ID, "x", "yardmaster", "")
+			must(t, err)
+			for range 3 {
+				must(t, d.Reconcile(ctx))
+			}
+			notes, err := s.Notes(ctx, b.ID)
+			must(t, err)
+			stalled := eventKinds(t, s, b.ID, "session_stalled")
+			if f.submits != 0 || len(f.told()) != 1 || len(notes) != 1 || notes[0].Told || notes[0].Untold != "" ||
+				len(eventKinds(t, s, b.ID, "note_told")) != 0 || len(stalled) != 1 || stalled[0].Data["what"] != "a nudge" {
+				t.Fatalf("Enter %d times, nudges %q, note %+v, session_stalled %+v; want no Enter, one nudge, the note due (untold, not marked), the hold told once",
+					f.submits, f.told(), notes, stalled)
+			}
+			if raw, _ := json.Marshal(stalled[0].Data); strings.Contains(string(raw), "narrower") || strings.Contains(string(raw), "read it with") {
+				t.Fatalf("the nudge's text is in the event: %s", raw)
+			}
+
+			// A restart forgets nothing: a fresh dispatcher on the same store
+			// types nothing, however the pane looks.
+			f.stalls = false
+			d2 := &dispatch.Dispatcher{Store: s, Runners: d.Runners, Backoff: time.Nanosecond}
+			t.Cleanup(func() { dispatch.WaitLimitsIdle(d2) })
+			must(t, d2.Reconcile(ctx))
+			if len(f.told()) != 1 || f.submits != 0 {
+				t.Fatalf("under the hold after a restart: nudges %q, Enter %d times", f.told(), f.submits)
+			}
+
+			// Lifted, the note is told, once.
+			if lifted, err := s.ClearNudgeHold(ctx, liveSession(t, s, b.ID)); err != nil || !lifted {
+				t.Fatalf("ClearNudgeHold = %v, %v; want the hold lifted", lifted, err)
+			}
+			must(t, d2.Reconcile(ctx))
+			must(t, d2.Reconcile(ctx))
+			notes, err = s.Notes(ctx, b.ID)
+			must(t, err)
+			if len(f.told()) != 2 || !notes[0].Told || len(eventKinds(t, s, b.ID, "note_told")) != 1 || f.submits != 0 {
+				t.Fatalf("after the hold was lifted: nudges %q, Enter %d times, note %+v; want the note told by one more nudge", f.told(), f.submits, notes)
+			}
+		})
+	}
+}
+
+// plainNoteRunner is a noteRunner that cannot submit through herdr
+// (no NudgeDirect): the telling of a pane with no prompt is typed.
+type plainNoteRunner struct {
+	*fakeRunner
+	f *noteRunner
+}
+
+func (p plainNoteRunner) Status(ctx context.Context, h map[string]any) (string, error) {
+	return p.f.Status(ctx, h)
+}
+func (p plainNoteRunner) Nudge(ctx context.Context, h map[string]any, text string) error {
+	return p.f.Nudge(ctx, h, text)
+}
+func (p plainNoteRunner) HarnessScreen(ctx context.Context, h map[string]any) (bool, bool) {
+	return p.f.HarnessScreen(ctx, h)
+}
+func (p plainNoteRunner) PromptTyped(ctx context.Context, h map[string]any, t string) (bool, error) {
+	return p.f.PromptTyped(ctx, h, t)
+}
+func (p plainNoteRunner) SubmitPrompt(ctx context.Context, h map[string]any) error {
+	return p.f.SubmitPrompt(ctx, h)
 }

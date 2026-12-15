@@ -56,11 +56,9 @@ import (
 // limit no source knows of are the yardmaster's as before. While a session
 // waits, its group starts no other with its model (holdBack, stall.go).
 //
-// Whatever the case, yardr types into a pane only when the error still ends
-// it, its input is empty and no first prompt is on its way, and
-// HarnessRetries times in a session's life, both cases counted together:
-// an agent that works for a moment after each prompt is not prompted for
-// ever.
+// Yardr retries only while the error still ends the pane and no first
+// prompt is on its way. HarnessRetries counts both kinds of retry over the
+// session's life, so brief work after each prompt cannot keep retries going.
 
 // Reasons a session_harness_error gives: those an error line of a harness
 // file may give (store.Reasons).
@@ -449,16 +447,19 @@ func (d *Dispatcher) harnessRetry(ctx context.Context, r Runner, s *store.Sessio
 	if tries >= HarnessRetries {
 		return false
 	}
-	prompt := d.harnessPrompt(ctx, r, s)
+	prompt := d.firstPromptAgain(ctx, r, s)
 	if prompt == "" {
 		return false
 	}
 	next := now.Add(harnessRetryWait)
 	h := withHandle(s.Handle, harnessRetryAt, next.UTC().Format(time.RFC3339Nano))
+	stalled := false
 	if waits {
-		// One the agent did not start on was typed all the same: ownInput
-		// finds it in the input on a later pass.
-		if _, err := typeText(ctx, r.(Nudger), s.Handle, prompt); err != nil {
+		if s.Handle[store.NudgeStalled] != nil { // a stalled send holds the session: try again next pass
+			return true
+		}
+		var err error
+		if stalled, err = typeText(ctx, r.(Nudger), s.Handle, prompt); err != nil {
 			d.Log.Warn("give a session at capacity its first prompt again", "session", s.ID, "err", err)
 			return true // try again next pass
 		}
@@ -470,6 +471,9 @@ func (d *Dispatcher) harnessRetry(ctx context.Context, r Runner, s *store.Sessio
 		return !waits // a try that is not counted is not made again: raised
 	}
 	s.Handle = h
+	if stalled {
+		d.holdStalled(ctx, s, "the first prompt again")
+	}
 	d.lookAt(next)
 	if !waits {
 		return true
@@ -482,19 +486,6 @@ func (d *Dispatcher) harnessRetry(ctx context.Context, r Runner, s *store.Sessio
 		d.Log.Warn("session_harness_retry event", "session", s.ID, "err", err)
 	}
 	return true
-}
-
-// harnessPrompt is the prompt a try gives s's agent, "" when yardr may not
-// prompt it: the first prompt, of a session that has done nothing with it
-// yet (worked, as a stall asks) and whose input is empty. Whether it did
-// anything is asked before each try, so a session a person got going and
-// that stopped again mid-work is not sent back to its brief.
-func (d *Dispatcher) harnessPrompt(ctx context.Context, r Runner, s *store.Session) string {
-	prompt := d.firstPromptAgain(ctx, r, s)
-	if prompt == "" || !inputEmpty(ctx, r, s.Handle) {
-		return ""
-	}
-	return prompt
 }
 
 // firstPromptAgain is s's first prompt when it is the right thing to give
@@ -520,18 +511,6 @@ func (d *Dispatcher) firstPromptAgain(ctx context.Context, r Runner, s *store.Se
 func mayType(r Runner, handle map[string]any) bool {
 	_, nudges := r.(Nudger)
 	return nudges && handle[store.PendingPrompt] == nil
-}
-
-// inputEmpty reports whether nothing is typed in the input of handle's
-// agent. Text there is someone's (see inputHeld): nothing is typed after
-// it, and the session is theirs. A runner that cannot look says nothing.
-func inputEmpty(ctx context.Context, r Runner, handle map[string]any) bool {
-	if ir, ok := r.(InputReader); ok {
-		if text, known, err := ir.InputText(ctx, handle); err == nil && known && strings.TrimSpace(text) != "" {
-			return false
-		}
-	}
-	return true
 }
 
 // harnessOver ends the spell a session_harness_error was raised in, or a

@@ -344,3 +344,22 @@ esac`)}
 		t.Errorf("tail = %q, want %q", tail, want)
 	}
 }
+
+// A nudge sitting in the input while an earlier copy of it is still echoed
+// above is found there: PromptTyped asks the input alone.
+func TestPromptTypedFindsACopyInTheInputBesideAnEarlierEcho(t *testing.T) {
+	t.Parallel()
+	prompt := "Check your inbox."
+	pane := filepath.Join(t.TempDir(), "pane")
+	text := "❯ " + prompt + "\n⏺ Done.\n────\n❯ " + prompt + "\n────\n  ? for shortcuts\n"
+	if err := os.WriteFile(pane, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := &Herdr{Bin: fakeHerdrBin(t, `case "$1 $2" in
+  "pane read") cat `+pane+` ;;
+esac`)}
+	handle := map[string]any{"pane": "p1", harnessKind: "claude"}
+	if typed, err := h.PromptTyped(context.Background(), handle, prompt); err != nil || !typed {
+		t.Fatalf("PromptTyped = %v, %v; want true with the copy in the input", typed, err)
+	}
+}

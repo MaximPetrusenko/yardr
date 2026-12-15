@@ -933,13 +933,11 @@ func TestPromptTakenWithTheOldErrorAboveItRaisesNothing(t *testing.T) {
 	}
 }
 
-// What yardr does not prompt at the wake: a session with text in its input,
-// which is someone's, and one whose pane no longer ends in the limit. The
-// provider is not asked for either, and the wait is over.
+// The wait ends without a prompt or another provider call when the pane
+// no longer ends in the usage limit.
 func TestSessionNotPromptedAtTheReset(t *testing.T) {
 	t.Parallel()
 	for name, at := range map[string]func(r *retryRunner){
-		"text in its input":    func(r *retryRunner) { r.mu.Lock(); r.input = "wait, I am looking"; r.mu.Unlock() },
 		"the limit has left":   func(r *retryRunner) { r.show("idle", kimiIdle) },
 		"another error stands": func(r *retryRunner) { r.show("idle", " Error: [auth.login_required] Please log in.\n"+kimiIdle) },
 	} {
@@ -1055,7 +1053,7 @@ func TestCrewMemberAtItsUsageLimitIsPromptedWhenTheWindowHasReset(t *testing.T) 
 	// Codex's offer to switch models (yardr-dzjx) holds the reset prompt:
 	// the word is codex's (recognition is the runner's test), told of
 	// once with the decline, and typed nothing; answered, the prompt at
-	// the reset goes out as it does with the input empty.
+	// the reset goes out.
 	f.mu.Lock()
 	f.input, f.dialog, f.line = "1. Switch to gpt-6-luna", "rate_limit_switch", "Approaching rate limits"
 	f.mu.Unlock()
@@ -1402,4 +1400,29 @@ type sourcesUnavailable struct{ store.API }
 
 func (sourcesUnavailable) Sources(context.Context) ([]store.Source, error) {
 	return nil, errors.New("sources unavailable")
+}
+
+// A reset prompt that stalls (herdr saw the agent start on nothing) holds the
+// session, as any nudge that stalls does: no Enter follows it, it is not
+// typed again, and the stall is told once.
+func TestCrewResetPromptThatStallsHoldsTheSession(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, f, d, p, now, _ := crewAtItsLimit(t, 42*time.Minute)
+	p.say(kimiOpen)
+	*now = noon().Add(43*time.Minute + time.Second)
+	primeLimits(t, d, "kimi", "", nil)
+	f.mu.Lock()
+	f.stalls, f.typed = true, true
+	f.mu.Unlock()
+	for range 3 {
+		must(t, d.Reconcile(ctx))
+	}
+	m, err := s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	if n, ev := kindCount(t, s, m.Journal, "session_stalled"); len(f.nudges) != 2 || f.submits != 0 || n != 1 || ev.Data["what"] != "a nudge" ||
+		m.Handle[store.NudgeStalled] == nil {
+		t.Fatalf("nudges %q, Enter %d times, session_stalled %d times, handle %v; want the inbox's nudge and the reset prompt, no Enter and the hold told once",
+			f.nudges, f.submits, n, m.Handle)
+	}
 }

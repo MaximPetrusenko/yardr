@@ -33,7 +33,6 @@ const PromptTries = 3
 const (
 	defaultPromptSettle = 3 * time.Second
 	defaultPromptWait   = 10 * time.Second
-	defaultDraftWait    = 10 * time.Minute
 )
 
 // PromptWatcher is implemented by runners that can see whether a prompt
@@ -104,9 +103,9 @@ var (
 
 // typeText has n type text into the agent of handle as its next prompt.
 // stalled says the text was typed and the runner did not see the agent
-// start on it (ErrPromptStalled): typed like any other, and where the
-// runner can tell its own text in the input, due its Enter at once and not
-// a settle later, the runner having waited already.
+// start on it (ErrPromptStalled): it may sit in the input beside a person's
+// words, so no Enter follows and the caller holds the session (holdStalled),
+// unless it can tell from the pane that the text is not there.
 func typeText(ctx context.Context, n Nudger, handle map[string]any, text string) (stalled bool, err error) {
 	done := askTimer(ctx, askNudge)
 	err = n.Nudge(ctx, handle, text)
@@ -115,14 +114,6 @@ func typeText(ctx context.Context, n Nudger, handle map[string]any, text string)
 		return true, nil
 	}
 	return false, err
-}
-
-// InputReader is implemented by runners that can read what is typed in the
-// input of a session's agent and not sent (a herdr pane shows it). known is
-// false when the runner cannot tell the agent's input from the rest of its
-// pane, and an error says it could not look; both tell nothing.
-type InputReader interface {
-	InputText(ctx context.Context, handle map[string]any) (text string, known bool, err error)
 }
 
 // DialogReader is implemented by runners that know questions a harness
@@ -134,6 +125,17 @@ type DialogReader interface {
 	InputDialog(ctx context.Context, handle map[string]any) (dialog, line string, err error)
 }
 
+// DialogPeeker is implemented by DialogReaders that read without sending Esc.
+type DialogPeeker interface {
+	PeekDialog(ctx context.Context, handle map[string]any) (dialog, line string, err error)
+}
+
+// StartupDialogPeeker is implemented by runners that recognize a harness's
+// startup dialogs (folder trust, API key, onboarding) without answering them.
+type StartupDialogPeeker interface {
+	PeekStartupDialog(ctx context.Context, handle map[string]any) (dialog, line string, err error)
+}
+
 // LoginReader is implemented by runners that know the login screen a
 // harness draws in place of its input (the herdr runner, from the kind's
 // file): line is the line of it the pane of handle shows, "" when it shows
@@ -142,135 +144,56 @@ type LoginReader interface {
 	InputLogin(ctx context.Context, handle map[string]any) (line string, err error)
 }
 
-// draft is text seen in an agent's input on a pass that had something to
-// type there.
-type draft struct {
-	since time.Time // when it was first seen
-	said  bool      // the nudge_held event of this wait is logged
-}
-
-// hold is what the one nudge_held event of a wait has to say, on the pass
-// that is to say it (see inputHeld): waited and text give the draft's age
-// and collapsed words, dialog names a harness dialog with line its first
-// line, or login gives the line of the harness's login screen. The zero
-// hold says nothing.
+// hold carries what a nudge_held event has to say on the pass that is to
+// say it (see inputHeld): a blocking harness dialog or login screen.
 type hold struct {
-	waited       time.Duration
-	text         string
 	dialog, line string
 	login        string
 }
 
-func (h hold) tells() bool { return h.waited > 0 || h.dialog != "" || h.login != "" }
+func (h hold) tells() bool { return h.dialog != "" || h.login != "" }
 
-type ownNudge struct {
-	text string
-	at   time.Time
-}
-
-// inputHeld reports whether the input of the session of handle holds text,
-// so that nothing may be typed there on this pass; key names the session
-// in the dispatcher's memory. why tells on the one pass of a wait that is
-// to say so: the text has then been there for DraftWait, or it is a dialog
-// of the harness, which is said at once.
-//
-// Found live (yardr-ps05): a person was typing in the yardmaster's pane when
-// the yardmaster was nudged about its inbox. The nudge was typed after their
-// words and its Enter sent both as one message; what they had still meant to
-// write was lost. Text in an input is someone's, so yardr types nothing after
-// it and looks again on the next pass: what it had to say stays due.
-//
-// Text that stays is a draft someone left. It is never cleared and never
-// typed after, however long it sits: both would send or destroy words a
-// person wrote, to deliver a line that is still true and still due once
-// they are gone. What a long wait costs is that the agent is not told, so
-// after DraftWait one nudge_held event says who is waiting on whose input,
-// once per wait.
-//
-// The one text yardr sends is its own, alone in the input because its Enter
-// was not taken: that is ownInput's, which looks before anything is typed.
-//
-// Found live (yardr-vsen): what holds the input may be the harness's own
-// question, drawn where the input is. One asks an agent that sat idle past
-// its model's cache how to go on, and marks the answer Enter would choose
-// as an input is marked (the dialog cache_menu of harnesses/kimi.yaml). Nobody is typing there, so nobody will
-// clear it, and the agent sits until someone answers: that is said at
-// once, and DraftWait is not waited for (see dialogAt).
-//
-// Found live (yardr-m519): a harness that is not logged in draws its login
-// screen where its input is, and Claude Code's menu of methods carries the
-// mark of the input before its selected option. Read as an input it is
-// text someone left, and read for its screen it is up, so the first prompt
-// was typed into the menu; with another status the daemon waited for a
-// human. A pane at a login screen is its own state (see loginAt): nothing
-// is typed there, and the event names the login, not the text.
-//
-// A runner that cannot look, or a harness whose input it cannot tell, says
-// nothing: yardr then types as it did before it looked.
+// inputHeld reports whether handle sits at a login screen or blocking dialog,
+// or cannot be proven clear of one due to a failed safety read.
 func (d *Dispatcher) inputHeld(ctx context.Context, r Runner, key string, handle map[string]any) (held bool, why hold) {
-	if at, why := d.loginAt(ctx, r, key, handle); at {
+	at, why, loginErr := d.loginCheck(ctx, r, key, handle)
+	if at {
 		return true, why
-	}
-	ir, ok := r.(InputReader)
-	if !ok {
-		return false, hold{}
-	}
-	done := askTimer(ctx, askPane)
-	text, known, err := ir.InputText(ctx, handle)
-	done()
-	if err != nil || !known || strings.TrimSpace(text) == "" {
-		delete(d.drafts, key)
-		if err == nil && known {
-			// A notice may stand over an empty input (agy's, which the
-			// runner cancels with Esc): nothing is typed while it shows.
-			return d.dialogAt(ctx, r, key, handle)
-		}
-		if err == nil {
-			delete(d.dialogs, key) // no mark: no dialog is there
-		}
-		return false, hold{}
-	}
-	now := d.now()
-	w := d.drafts[key]
-	if w == nil {
-		w = &draft{since: now}
-		d.drafts[key] = w
 	}
 	if at, why := d.dialogAt(ctx, r, key, handle); at {
-		w.said = true // the dialog's event is this wait's
 		return true, why
 	}
-	if !w.said && now.Sub(w.since) >= d.DraftWait {
-		w.said = true
-		return true, hold{waited: now.Sub(w.since), text: strings.Join(strings.Fields(text), " ")}
+	if loginErr != nil {
+		return true, hold{}
 	}
-	return true, hold{}
+	return false, hold{}
 }
 
-// dialogAt reports whether the agent of handle is at a dialog its harness
-// drew in place of its input, one the runner knows (DialogReader). why
-// tells of it on the first pass that finds it, and on no later one: the
-// dialog is remembered under key until a look finds the input without it,
-// or the agent is seen at work again. So one event tells of a dialog,
-// however many nudges come to it while it is open.
-//
-// yardr answers no such dialog except three the runner cancels with Esc:
-// one that only offers to change the operator's settings, Codex's offer to
-// switch models at its rate limit (Esc keeps the session's model), and
-// agy's start-up notice over an empty input. The cache menu asks whether
-// to compact a session or send its whole history again at full price,
-// which is for whoever runs the agent to choose.
+// dialogAt reports whether handle is at a harness dialog (DialogReader) or a
+// startup menu (StartupDialogPeeker), telling once per appearance.
 func (d *Dispatcher) dialogAt(ctx context.Context, r Runner, key string, handle map[string]any) (at bool, why hold) {
-	dr, ok := r.(DialogReader)
-	if !ok {
-		return false, hold{}
+	var dialog, line string
+	var dialogErr error
+	if dr, ok := r.(DialogReader); ok {
+		done := askTimer(ctx, askPane)
+		dialog, line, dialogErr = dr.InputDialog(ctx, handle)
+		done()
 	}
-	done := askTimer(ctx, askPane)
-	dialog, line, err := dr.InputDialog(ctx, handle)
-	done()
+	if dialog == "" {
+		if sp, ok := r.(StartupDialogPeeker); ok {
+			done := askTimer(ctx, askPane)
+			var err error
+			dialog, line, err = sp.PeekStartupDialog(ctx, handle)
+			done()
+			if err != nil {
+				return true, hold{}
+			}
+		}
+	}
+	if dialog == "" && dialogErr != nil {
+		return true, hold{}
+	}
 	switch {
-	case err != nil:
-		return false, hold{}
 	case dialog == "":
 		delete(d.dialogs, key)
 		return false, hold{}
@@ -281,64 +204,38 @@ func (d *Dispatcher) dialogAt(ctx context.Context, r Runner, key string, handle 
 	return true, hold{dialog: dialog, line: line}
 }
 
-// loginAt reports whether the agent of handle sits at its harness's login
-// screen, one the runner knows (LoginReader). why tells of it on the first
-// pass that finds it, and on no later one: the login is remembered under
-// key, with its line, until a look finds the pane without it. So one event
-// tells of a login screen, however many nudges come to it while it sits
-// there. The line is kept fresh while it sits there, for the mark on the
-// handle (HarnessLoginKey), which is set from it whenever the pane is at
-// the screen, told or not.
-//
-// yardr types nothing into a login screen: the keys would answer the
-// harness's menu. Logging in is the person's to do, in the pane or in
-// another terminal (see nudgeHeld).
+// loginAt reports whether handle sits at its harness's login screen, telling
+// once per appearance and keeping the latest line under d.logins[key].
 func (d *Dispatcher) loginAt(ctx context.Context, r Runner, key string, handle map[string]any) (at bool, why hold) {
+	at, why, _ = d.loginCheck(ctx, r, key, handle)
+	return at, why
+}
+
+func (d *Dispatcher) loginCheck(ctx context.Context, r Runner, key string, handle map[string]any) (at bool, why hold, err error) {
 	lr, ok := r.(LoginReader)
 	if !ok {
-		return false, hold{}
+		return false, hold{}, nil
 	}
 	done := askTimer(ctx, askPane)
 	line, err := lr.InputLogin(ctx, handle)
 	done()
 	switch {
 	case err != nil:
-		return false, hold{}
+		return false, hold{}, err
 	case line == "":
 		delete(d.logins, key)
-		return false, hold{}
+		return false, hold{}, nil
 	case d.logins[key] != "":
 		d.logins[key] = line
-		return true, hold{}
+		return true, hold{}, nil
 	}
 	d.logins[key] = line
-	return true, hold{login: line}
+	return true, hold{login: line}, nil
 }
 
-// InputMarker is implemented by runners that find an agent's input by the
-// mark its harness begins it with and know that mark for some kinds of
-// harness only. InputMarked reports whether the agent of handle is of such
-// a kind. In the pane of any other, a line that begins like an input may be
-// one the harness printed: enough to type nothing after it (inputHeld), not
-// enough to send Enter for it (ownInput).
-type InputMarker interface {
-	InputMarked(handle map[string]any) bool
-}
-
-// nudgeHeld logs the one event of a wait on text in an agent's input (see
-// inputHeld): what, a nudge or the first prompt, is not typed, for whom
-// (a crew member or a bead's session, as who names it), on bead. For a
-// dialog of the harness the reason is the word "dialog", `dialog` the
-// dialog's own word and `text` its first line. For the harness's login
-// screen the reason is not_logged_in and `line` its line, with the command
-// that logs in.
+// nudgeHeld logs a nudge_held event for a blocking dialog or login screen.
 func (d *Dispatcher) nudgeHeld(ctx context.Context, bead string, who, handle map[string]any, what string, why hold) {
-	waited := why.waited
-	data := map[string]any{
-		"waited": waited.Round(time.Second).String(),
-		"reason": fmt.Sprintf("the agent's input has held text for %s, so %s is not typed there; "+
-			"it is typed once the input is empty. Send or clear the text in its pane",
-			waited.Round(time.Second), what)}
+	var data map[string]any
 	if why.dialog != "" {
 		hint := fmt.Sprintf("the agent's harness asks this in place of its input, and yardr leaves this dialog to you: "+
 			"%s waits until it is answered in the agent's pane", what)
@@ -368,6 +265,9 @@ func (d *Dispatcher) nudgeHeld(ctx context.Context, bead string, who, handle map
 				"For a crew member of a yard with an operator, the yard leads the login itself and asks the operator (a login_led event names the ask).",
 				kind, what, exe, fresh)}
 	}
+	if data == nil {
+		return
+	}
 	if pane, _ := handle["pane"].(string); pane != "" {
 		data["pane"] = pane
 	}
@@ -380,8 +280,6 @@ func (d *Dispatcher) nudgeHeld(ctx context.Context, bead string, who, handle map
 		d.Log.Warn(kind+" is not logged in: "+what+" is not typed into its login screen", "bead", bead, "who", who, "line", why.login)
 	case why.dialog != "":
 		d.Log.Warn("a dialog of the agent's harness holds back "+what, "bead", bead, "who", who, "dialog", why.dialog, "line", why.line)
-	default:
-		d.Log.Warn("text in the agent's input holds back "+what, "bead", bead, "who", who, "waited", waited.Round(time.Second))
 	}
 	_ = d.Store.LogDispatch(ctx, bead, "nudge_held", actor, data)
 }
@@ -424,6 +322,7 @@ type promptPass struct {
 	held    hold           // what holds the prompt back in the input, other text or a dialog, on the pass that says so
 	submits int            // times the dispatcher submitted the prompt typed in the input
 	typed   int            // the submit this pass made of it, 0 for none
+	stalled bool           // the delivery stalled: the handle carries the hold, and the pass tells it
 	unsent  bool           // gaveUp, of a prompt that is in the input and was never taken
 	// starting is the pass that first found the harness's screen not up, so
 	// that the prompt is not typed; tail is what its pane showed instead.
@@ -522,6 +421,9 @@ type promptPass struct {
 // has no status history in the store to rest the answer on.
 func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, handle map[string]any, p, status string, cfg map[string]any, trustAllowed, trustBypass, ends bool) promptPass {
 	pass := promptPass{sends: handleInt(handle[promptSends]), submits: handleInt(handle[promptSubmits])}
+	if handle[store.NudgeStalled] != nil {
+		return pass // a stalled send holds the session: nothing is typed or pressed
+	}
 	// Login can look idle, blocked, or like a harness still starting. Read
 	// it before trusting the runtime status or the input marker.
 	if at, why := d.loginAt(ctx, r, key, handle); at {
@@ -548,7 +450,6 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 	sent := pass.sends > 0 || handle[PromptUnconfirmed] == true
 	if shown || ((sent || typed) && status == "working") || (sent && !known) {
 		delete(d.promptIdle, key)
-		delete(d.drafts, key)
 		delete(d.dialogs, key)
 		delete(d.logins, key)
 		pass.arrived, pass.shown, pass.handle = true, shown, withoutPending(handle)
@@ -606,25 +507,10 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 		// too, and keep their memory until a later read sees them gone. A
 		// login screen's line stays told for a crew member's wait.
 		delete(d.promptIdle, key)
-		delete(d.drafts, key)
 		if status != "working" {
-			_, pass.held = d.dialogAt(ctx, r, key, handle)
-			// The dialog may have drawn only after the start looked, or
-			// over the delivery itself: before the wait is declared a
-			// human's, the runner answers the trust dialog when that is
-			// what the pane shows (see TrustAcceptor). A working agent is
-			// past it. So is one that took its prompt: what it does with
-			// it reaches its pane, and a dialog's text there (a file
-			// shown, at a permission question Enter would answer) is not
-			// the harness's. A send herdr reported blocked at a dialog
-			// counts no delivery only when a readable pane has no prompt
-			// echo (see above); an echo or an uncertain look keeps this
-			// answer closed. A send the session demonstrably never took
-			// is answered too when the caller allows it (see above): a
-			// delivery the agent dropped, or a start that could not look,
-			// on a session whose history says it never worked and whose
-			// live pane has no echo of the prompt.
-			tryTrust()
+			if !tryTrust() {
+				_, pass.held = d.dialogAt(ctx, r, key, handle)
+			}
 		}
 		return pass
 	}
@@ -637,7 +523,6 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 			// Idle counts from the screen, which a harness may still be
 			// drawing when it first shows.
 			delete(d.promptIdle, key)
-			delete(d.drafts, key)
 			d.lookAt(now.Add(d.PromptWait))
 			// A login screen is no harness still starting: the prompt
 			// waits on the login, told once as nudge_held and kept on the
@@ -704,7 +589,6 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 		// it, and it is not in the input. That the pane does not show it
 		// says only that it is not on the screen (see the comment above).
 		delete(d.promptIdle, key)
-		delete(d.drafts, key)
 		delete(d.dialogs, key)
 		delete(d.logins, key)
 		pass.arrived, pass.left, pass.handle = true, true, withoutPending(handle)
@@ -735,8 +619,8 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 		pass.arrived, pass.handle = true, withoutPending(handle)
 		return pass
 	}
-	// Text in the input that is not the prompt (that one was submitted
-	// above) is someone's: the prompt waits for it to go (see inputHeld).
+	// The prompt waits while the pane is at a dialog or login screen (see
+	// inputHeld). Text in the input does not hold it: yardr guards none.
 	if held, why := d.inputHeld(ctx, r, key, handle); held {
 		pass.lost = 0 // said once it is sent again
 		pass.held = why
@@ -780,24 +664,20 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 	if sub == nil {
 		return pass
 	}
-	// The runner waited for the agent to start on it and saw nothing: text
-	// that is in the input now has had the time its Enter needs, and gets a
-	// second one on this pass, not on one PromptSettle later.
+	// The runner waited for the agent to start on it and saw nothing. Text
+	// that is in the input now may share it with a person's words, so it is
+	// pressed no Enter and the session is held (store.NudgeStalled), as it is
+	// for a nudge. A prompt that is not there was taken or dropped, which the
+	// pane tells on a later pass, as for any delivery, and a hold would only
+	// keep a dropped one from being sent again.
 	done := askTimer(ctx, askPane)
-	typedNow, _ := sub.PromptTyped(ctx, handle, p)
+	typedNow, err := sub.PromptTyped(ctx, handle, p)
 	done()
-	if !typedNow {
+	if err == nil && !typedNow {
 		return pass
 	}
-	done = askTimer(ctx, askNudge)
-	err = sub.SubmitPrompt(ctx, handle)
-	done()
-	if err != nil {
-		return pass
-	}
-	pass.submits++
-	pass.typed = pass.submits
-	pass.handle = withHandle(withHandle(pass.handle, promptSubmits, pass.submits), promptSubmitAt, now.UTC().Format(time.RFC3339Nano))
+	pass.stalled = true
+	pass.handle = withHandle(pass.handle, store.NudgeStalled, now.UTC().Format(time.RFC3339))
 	return pass
 }
 
@@ -853,6 +733,9 @@ func (d *Dispatcher) promptEvents(ctx context.Context, r Runner, bead string, wh
 	}
 	if pass.held.tells() {
 		d.nudgeHeld(ctx, bead, who, handle, "the first prompt", pass.held)
+	}
+	if pass.stalled {
+		d.tellStall(ctx, bead, who, handle, "the first prompt")
 	}
 	if pass.typed > 0 {
 		d.Log.Warn("first prompt was typed and not submitted", "bead", bead, "who", who, "submit", pass.typed, "of", PromptTries)
