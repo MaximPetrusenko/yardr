@@ -1569,10 +1569,11 @@ fresh home costs no first execution per file. The author stays the
 operator's git identity.
 
 What an exec session's command prints, stdout and stderr, is appended to
-the group's `log`, one file for all its sessions. A group with no `log`
-gets a file per session, `<home>/logs/sessions/yard-<session>.log`, in the
-yard's home so that it goes when the home does. The session's handle names
-the file either way (`yardr --json session list --all`, `handle.log`).
+the group's `log`, one file for all its sessions. A leading `~/` in `log`
+means the daemon user's home. A group with no `log` gets a file per session,
+`<home>/logs/sessions/yard-<session>.log`, in the yard's home so that it
+goes when the home does. The session's handle names the file either way
+(`yardr --json session list --all`, `handle.log`).
 Nothing prunes these files.
 
 An exec group takes `env_file` as a herdr group does
@@ -2124,12 +2125,14 @@ routed to another stage, in the role file. Stages no agent works (`backlog`,
 A herdr group whose agents need a credential to act outside the yard (a
 review bot's GitHub token, say), or an exec group whose script does
 ([above](#runners)), names an env file with `--set
-env_file=~/.yardr/groups/<group>.env`. The rules are the crew's
-([crew.md](crew.md#outbound-credentials)): `KEY=VALUE` lines, `#`
-comments, no expansion, mode `0600` or stricter, and the store never holds
-the values (BDP serves it, backups copy it, every builder reads it). Each
-entry joins the agent's tab environment next to `YARDR_ACTOR` and the rest;
-a key yardr sets itself is ignored.
+env_file=~/.yardr/groups/<group>.env`. A leading `~/` means the daemon
+user's home. The rules are the crew's ([crew.md](crew.md#outbound-credentials)):
+`KEY=VALUE` lines, `#` comments, no expansion, mode `0600` or stricter.
+Yardr trims surrounding white space from each value and removes one pair of
+matching single or double quotes. The store never holds the values (BDP
+serves it, backups copy it, every builder reads it). Each entry joins the
+agent's tab environment next to `YARDR_ACTOR` and the rest. Yardr ignores a
+key it sets itself.
 
 ```sh
 yardr group add yardr-reviewers --runner herdr --set kind=codex … \

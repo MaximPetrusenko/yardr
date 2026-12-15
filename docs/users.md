@@ -904,8 +904,11 @@ they name some. `notify` is the source.
 `env_file` is a file of `KEY=VALUE` lines that sets
 the variable the source's file names for a person's address
 (`notify.address.env`; for Pushover `PUSHOVER_USER`, the person's own user
-key). It is held to the rule of every env file: a regular file of mode 0600
-or stricter, read at each send. The store keeps the path, never what is in
+key). A leading `~/` in the path means the home directory of the account
+running the yard. Yardr trims surrounding white space from each value and
+removes one pair of matching single or double quotes. The file must be a
+regular file of mode 0600 or stricter. Yardr reads it at each send.
+The store keeps the path, never what is in
 it, and a file that is open to others or does not set the name is refused
 when it is set. The source's own credential is the yard's and in another
 file (`yardr source key <source>`): the application's token is one thing,

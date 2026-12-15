@@ -154,9 +154,11 @@ func TestExecSaysWhatCmdIsWhenItIsNoString(t *testing.T) {
 // one file per session in /tmp that removing the yard did not take
 // (yardr-q2g8). config.log still wins.
 func TestExecLogsUnderTheHome(t *testing.T) {
-	// Serial: sets TMPDIR.
+	// Serial: sets HOME and TMPDIR.
 	ctx := context.Background()
 	home, tmp := filepath.Join(t.TempDir(), "home"), t.TempDir()
+	userHome := t.TempDir()
+	t.Setenv("HOME", userHome)
 	t.Setenv("TMPDIR", tmp)
 	e := &Exec{Home: home, noReap: true}
 	start := func(session string, cfg map[string]any) string {
@@ -182,6 +184,9 @@ func TestExecLogsUnderTheHome(t *testing.T) {
 	set := filepath.Join(t.TempDir(), "own.log")
 	if got := start("s-2", map[string]any{"cmd": "echo said", "log": set}); got != set {
 		t.Errorf("log with config.log = %s, want %s", got, set)
+	}
+	if got, want := start("s-3", map[string]any{"cmd": "echo said", "log": "~/x.log"}), filepath.Join(userHome, "x.log"); got != want {
+		t.Errorf("log with config.log = %s, want %s", got, want)
 	}
 	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
 		t.Errorf("the temp dir holds %v (%v), want nothing", left, err)

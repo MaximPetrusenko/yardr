@@ -23,16 +23,31 @@ func writeEnv(t *testing.T, body string, mode os.FileMode) string {
 
 func TestReadEnvFile(t *testing.T) {
 	t.Parallel()
-	p := writeEnv(t, "# Linear\n\nLINEAR_API_KEY=lin_api_s3cret\n  SPACED = a b=c  \nRAW=$HOME/x\nEMPTY=\n", 0o600)
+	p := writeEnv(t, `# Linear
+
+LINEAR_API_KEY=lin_api_s3cret
+  SPACED = a b=c
+RAW=$HOME/x
+EMPTY=
+A="v"
+B='v'
+C="v
+D=""
+E="a"b"
+F="v'
+G=  " $HOME\n "
+H="
+`, 0o600)
 	f, err := ReadEnvFile(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"LINEAR_API_KEY=lin_api_s3cret", "SPACED= a b=c", "RAW=$HOME/x", "EMPTY="}
+	want := []string{"LINEAR_API_KEY=lin_api_s3cret", "SPACED=a b=c", "RAW=$HOME/x", "EMPTY=",
+		"A=v", "B=v", `C="v`, "D=", `E=a"b`, `F="v'`, `G= $HOME\n `, `H="`}
 	if !slices.Equal(f.Env, want) {
 		t.Fatalf("env = %q, want %q", f.Env, want)
 	}
-	if keys := f.Keys(); !slices.Equal(keys, []string{"LINEAR_API_KEY", "SPACED", "RAW", "EMPTY"}) {
+	if keys := f.Keys(); !slices.Equal(keys, []string{"LINEAR_API_KEY", "SPACED", "RAW", "EMPTY", "A", "B", "C", "D", "E", "F", "G", "H"}) {
 		t.Fatalf("keys = %v", keys)
 	}
 	if _, err := ReadEnvFile(writeEnv(t, "A=1\n", 0o400)); err != nil {
@@ -203,6 +218,7 @@ func TestWriteEnvFileRefuses(t *testing.T) {
 		"a line break":    {writeEnv(t, body, 0o600), map[string]string{"TOKEN": "new-s3cret\nOTHER=x"}, "the value for TOKEN has a line break in it", false},
 		"a carriage":      {writeEnv(t, body, 0o600), map[string]string{"TOKEN": "new-s3cret\rx"}, "the value for TOKEN has a line break in it", false},
 		"white space":     {writeEnv(t, body, 0o600), map[string]string{"TOKEN": "new-s3cret "}, "the value for TOKEN begins or ends with white space", false},
+		"quoted value":    {writeEnv(t, body, 0o600), map[string]string{"TOKEN": `"new-s3cret"`}, "the value for TOKEN is enclosed in matching quotes", false},
 		"no name":         {writeEnv(t, body, 0o600), map[string]string{"A B": "new-s3cret"}, `"A B" is no name of a variable`, false},
 		"a locked folder": {locked, good, "permission denied", true},
 		"one bad of two":  {writeEnv(t, body, 0o600), map[string]string{"TOKEN": "new-s3cret", "OTHER": ""}, "the value for OTHER is empty", false},
@@ -245,7 +261,7 @@ func TestWriteEnvFileRefuses(t *testing.T) {
 func TestEnvValueProblemIsTheWritesRefusalWithoutTheFile(t *testing.T) {
 	t.Parallel()
 	p := writeEnv(t, "TOKEN=old\n", 0o600)
-	for _, value := range []string{"", "a\nb", "a\rb", " a", "a "} {
+	for _, value := range []string{"", "a\nb", "a\rb", " a", "a ", `"s3cret"`, `'s3cret'`} {
 		why := EnvValueProblem("TOKEN", value)
 		if why == "" || strings.Contains(why, p) || strings.Contains(why, "env_file") {
 			t.Errorf("%q: the problem is %q, want words that name the variable and no file", value, why)
@@ -254,8 +270,10 @@ func TestEnvValueProblemIsTheWritesRefusalWithoutTheFile(t *testing.T) {
 			t.Errorf("%q: the write says %v, want the file's name and %q", value, err, why)
 		}
 	}
-	if why := EnvValueProblem("TOKEN", "s3cret"); why != "" {
-		t.Errorf("a value the file holds is a problem: %q", why)
+	for _, value := range []string{"s3cret", `"`, `"s3cret`, `"s3cret'`, `s3"cret`} {
+		if why := EnvValueProblem("TOKEN", value); why != "" {
+			t.Errorf("%q can be read back as written: %q", value, why)
+		}
 	}
 }
 

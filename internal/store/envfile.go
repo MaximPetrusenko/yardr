@@ -49,11 +49,11 @@ func ExpandPath(p string) (string, error) {
 	return filepath.Abs(p)
 }
 
-// ReadEnvFile reads the env file at path (~ expanded). Lines are KEY=VALUE;
-// blank lines and # comments are skipped, and nothing is expanded: the value
-// is the rest of the line as written. The file must be a regular file no one
-// but its owner can read or write (0600 or stricter), since it holds
-// secrets. Errors name the file and a line number, never a value.
+// ReadEnvFile reads KEY=VALUE lines from path (~ expanded). It skips blank
+// lines and # comments, trims value whitespace and removes one matching
+// pair of outer quotes. Values are never expanded. The file holds secrets
+// and must be regular and private (0600 or stricter). Errors name the file
+// and, for invalid lines, a line number. They never include a value.
 func ReadEnvFile(path string) (*EnvFile, error) {
 	f, p, err := openPrivate("env_file", path)
 	if err != nil {
@@ -67,14 +67,10 @@ func ReadEnvFile(path string) (*EnvFile, error) {
 	return &EnvFile{Path: p, Env: env}, nil
 }
 
-// ReadEnvFileEntries reads the env file at path as ReadEnvFile does, and
-// returns its entries and resolved path as plain values: the file reader
-// for the packages that cannot name EnvFile because they cannot import
-// the store (internal/source, which the store imports, and
-// internal/config, which source imports, so an edge back would be a
-// cycle). They ask for it as a func, and their callers pass this one. The
-// resolved path is reported even when the read fails, expanded where the
-// path expands, as the file a crew member's environment names is.
+// ReadEnvFileEntries returns the entries from ReadEnvFile and reports the
+// resolved path even on a read error. Packages that cannot import the store
+// without a cycle (internal/source and internal/config) accept this function
+// from their callers.
 func ReadEnvFileEntries(path string) (env []string, resolved string, err error) {
 	resolved = path
 	if p, err := ExpandPath(path); err == nil {
@@ -92,9 +88,9 @@ func ReadEnvFileEntries(path string) (env []string, resolved string, err error) 
 // came from in errors, which carry a line number and never a value.
 func ParseEnv(r io.Reader, what string) ([]string, error) { return parseEnv(r, what) }
 
-// parseEnv reads KEY=VALUE lines from r, an env_file or what an env_command
-// printed: the one reader of both. what names the source in errors, which
-// carry a line number and never a value.
+// parseEnv reads both env_file and env_command output. It trims values and
+// removes one matching pair of outer quotes without interpreting the contents.
+// Errors name the source (what) and any invalid line by number.
 func parseEnv(r io.Reader, what string) ([]string, error) {
 	var env []string
 	sc := bufio.NewScanner(r)
@@ -109,12 +105,20 @@ func parseEnv(r io.Reader, what string) ([]string, error) {
 		if !ok || !envKey.MatchString(k) {
 			return nil, fmt.Errorf("%s line %d: want KEY=VALUE", what, n)
 		}
+		v = strings.TrimSpace(v)
+		if envValueQuoted(v) {
+			v = v[1 : len(v)-1]
+		}
 		env = append(env, k+"="+v)
 	}
 	if err := sc.Err(); err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}
 	return env, nil
+}
+
+func envValueQuoted(v string) bool {
+	return len(v) >= 2 && v[0] == v[len(v)-1] && (v[0] == '\'' || v[0] == '"')
 }
 
 // ReadSecretFile reads the file holding one secret (a hook's --secret-file)
@@ -166,15 +170,11 @@ func openPrivate(what, path string) (*os.File, string, error) {
 	return f, p, nil
 }
 
-// WriteEnvFile sets each name of values to its value in the env file at
-// path (~ expanded), the one writer of the format parseEnv reads: the line
-// of a given name is replaced, or added at the end where the file has none,
-// and every other line and comment is kept as written. A file that is not
-// there is made, with its directory. One that is there is held to the rule
-// it is read under (openPrivate) and is refused, not repaired, when it
-// breaks it; so is a symbolic link, whatever it points to: the write is a
-// rename over the path, which would leave the link's file as it was and
-// read the lines to keep from a file the rule was never asked about.
+// WriteEnvFile sets values at path (~ expanded), replacing or appending
+// each named line and keeping the other lines and comments. It creates a
+// missing file and directory. An existing file must meet openPrivate's
+// rules. A symbolic link is also refused because renaming over it would
+// replace the link and leave its target unchanged.
 //
 // The new content is written whole to a second file beside it (EnvFileNew,
 // mode 0600), synced and renamed into place, so a reader sees the old file
@@ -192,12 +192,9 @@ func WriteEnvFile(path string, values map[string]string, remove ...string) (reso
 	return writeEnvFile(path, values, remove, true)
 }
 
-// EnvValueProblem says why value cannot be the value of the variable name in
-// an env file, and "" when it can: what the reader would not give back as it
-// was given, since it reads a line and trims it. The words name the variable
-// and never the value or a file, so a refusal made before any file is looked
-// at (a device's giving, which is told no path of the yard's) reads as the
-// write's does after its file's name.
+// EnvValueProblem returns "" for values the writer can store and the reader
+// can give back as written. A refusal names the variable alone so callers
+// without access to the file path can give the same reason as WriteEnvFile.
 func EnvValueProblem(name, value string) string {
 	switch {
 	case value == "":
@@ -206,6 +203,8 @@ func EnvValueProblem(name, value string) string {
 		return fmt.Sprintf("the value for %s has a line break in it", name)
 	case strings.TrimSpace(value) != value:
 		return fmt.Sprintf("the value for %s begins or ends with white space", name)
+	case envValueQuoted(value):
+		return fmt.Sprintf("the value for %s is enclosed in matching quotes", name)
 	}
 	return ""
 }

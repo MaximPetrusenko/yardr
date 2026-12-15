@@ -183,7 +183,7 @@ func (e *Exec) Start(ctx context.Context, job dispatch.Job) (map[string]any, err
 // test's) still logs there.
 func (e *Exec) logPath(job dispatch.Job) (string, error) {
 	if p := str(job.Group.Config, "log", ""); p != "" {
-		return p, nil
+		return store.ExpandPath(p)
 	}
 	name := "yard-" + job.Session.ID + ".log"
 	if e.Home == "" {

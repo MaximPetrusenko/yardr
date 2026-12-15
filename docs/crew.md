@@ -950,10 +950,11 @@ yardr crew set yardmaster env_file=~/.yardr/crew/yardmaster.env
 yardr crew show yardmaster     # env_file …/yardmaster.env (LINEAR_API_KEY)
 ```
 
-- Lines are `KEY=VALUE`; blank lines and `#` comments are skipped. Nothing is
-  expanded: the value is the rest of the line as written. `~` in the
-  `env_file` path is the daemon user's home; a variable is not expanded
-  there, so a yard with its own `YARDR_HOME` writes the path out.
+- The file contains `KEY=VALUE` lines. Yardr skips blank lines and `#`
+  comments, trims surrounding white space from each value and removes one
+  pair of matching single or double quotes. Values are never expanded.
+  A leading `~/` in the `env_file` path means the daemon user's home. Write
+  out the path for a yard with its own `YARDR_HOME`.
 - Each entry joins the pane environment next to `YARDR_CREW`,
   `YARDR_ACTOR`, `YARDR_HOME` and `GIT_EDITOR=true` (no editor opens in a
   pane, so a `git rebase --continue` takes the message git prepared). A key
@@ -984,9 +985,9 @@ yardr crew show yardmaster     # env_command ~/.yardr/crew/yardmaster-env (LINEA
 ```
 
 The contract is one line: **the command prints `KEY=VALUE` lines on its
-stdout and exits 0.** What it prints is read exactly as an `env_file` is
-(the same reader): blank lines and `#` comments are skipped, nothing is
-expanded or unquoted, a key yardr sets itself is ignored.
+stdout and exits 0.** Yardr reads its output with the same rules as an
+[`env_file`](#outbound-credentials), including the removal of one pair of
+matching quotes from each value. Yardr ignores a key it sets itself.
 
 - The command is run without a shell. A string is split at white space and
   nothing in it is expanded (no quotes, `$VAR`, pipes or `~` in an
@@ -1018,12 +1019,12 @@ expanded or unquoted, a key yardr sets itself is ignored.
   does not find. It does not run it.
 
 **varlock** ([CLI reference](https://varlock.dev/reference/cli/load-and-run/):
-`varlock load`). Not `varlock load --format env`: run on 14 Oct 2026
-with varlock 1.22.0, it prints every value in double quotes
-(`KEY="value"`), and yardr passes the quotes on as part of the value, so
-every credential would be wrong. The provider is a script beside the crew
-member's `.env.schema`, named as `env_command` by its path, which takes
-`--format json` and prints the values raw:
+`varlock load`). Its env format emits dotenv lines with quoted values.
+Yardr removes one matching outer quote pair but does not interpret escapes,
+so use that format only for values that need no escape handling. The
+provider below instead asks for JSON and prints the values raw. It is a
+script beside the crew member's `.env.schema`, named as `env_command` by its
+path:
 
 ```sh
 #!/bin/sh
@@ -1066,10 +1067,12 @@ yardr crew set yardmaster 'env_command=["op","inject","-i","/Users/jo/.yardr/cre
 The 1Password command is taken from the tool's documentation as linked;
 it was not run against a real vault for this page.
 Check yours with `yardr crew show yardmaster`, which lists the names it got
-or says why it got none. If a tool quotes its values, the quotes are part
-of the value yardr passes on: have it print them raw. Not checked at all:
-sops, the macOS keychain, any other tool. For those, and for anything that
-needs a shell, the provider is a script of yours that keeps the contract:
+or says why it got none. Yardr removes one matching pair of outer single or
+double quotes from each value, but does not interpret backslash escapes;
+have a tool print values raw if its quoting format escapes special
+characters. Not checked at all: sops, the macOS keychain, any other tool.
+For those, and for anything that needs a shell, the provider is a script of
+yours that keeps the contract:
 
 ```sh
 #!/bin/sh
