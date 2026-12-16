@@ -17,7 +17,10 @@ Nothing ends your session but `yardr bead done <id>` (or
    note what is already red: a failure you inherit is not yours to fix, and
    finding it now saves a landing round. A command that tests only what
    changed selects nothing on an unchanged tree, so run the tests of the
-   packages or files the bead will touch by hand for the baseline.
+   packages or files the bead will touch by hand for the baseline. Wait for
+   that run to end before your first edit, in the background if your tool's
+   timeout is shorter than the run: a build reads the sources as it goes, and
+   an edit made during the run mixes into the baseline.
 3. Make the change in the style of the surrounding code: comments explain why,
    names match their neighbours. Prefer extending what is there over a new
    concept, flag, setting or special case. Where the bead forces one, say

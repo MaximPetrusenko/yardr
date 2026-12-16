@@ -214,6 +214,10 @@ it lists every exported name with its comment, faster than grepping.
   `apiCalls` in `internal/rpc/api_test.go`; the test writes its place in
   `docs/api.md` when run as
   `YARDR_UPDATE_GOLDEN=1 go test ./internal/rpc -run TestAPIDoc`.
+  A field the doc promises, optional ones too, must be in at least one answer
+  of the test yard (TestAPIContract, checkFields in internal/rpc/api_test.go):
+  give the yard runAPI builds something that fills it. Check with
+  `go test ./internal/rpc -run 'TestAPIDoc|TestAPIContract'`.
 - New web page: a handler in `internal/web/<area>.go` plus a route in
   `server.go`'s `routes()`; static files live in `internal/web/assets/`.
 - New TUI: the bubbletea model in `internal/chat/`; the command that opens
@@ -285,6 +289,12 @@ it lists every exported name with its comment, faster than grepping.
   volume it writes to under its free-space floor (`floorgib`) prints one
   line and exits 2, with no test line: that is the machine's disk, not the
   change (docs/testing.md, The disk floor).
+- A test in internal/cli or internal/web that cannot be `t.Parallel()`, because
+  it sets PATH, the environment, a package's state or the working directory,
+  needs a row in that package's `allowSerial` (parallel_test.go) naming the
+  seam that keeps it serial. Check with
+  `go test ./internal/cli -run TestOnlyAllowedTestsStaySerial`, which finds a
+  missing row in under a second.
 - A non-test Go file over 1000 lines has a ceiling that only falls (the
   `filesizes` table in `.yardr/test`), so a listed file cannot grow by a line
   and one with no row fails at 1000. A generated file, whose first line is the

@@ -133,9 +133,9 @@ func Brief(job dispatch.Job, actor, workdir, home string, st store.API) (string,
 		// Builders never push: the branch is landed from this worktree (the
 		// assembly reads it here; a train's integrator pushes the train's).
 		// The brief is the one place that says when a push is allowed, so
-		// the role prompts defer to it: a section below grants one when it
-		// says "you may push".
-		fmt.Fprintf(&b, "Work in `%s` (branch `%s`). Commit your work there. Do not push it unless a section below says you may: the branch is landed from this worktree.\n\n", workdir, Branch(bead))
+		// the role prompts defer to it: a section of the brief grants one
+		// when it says "you may push", including the depot's rules.
+		fmt.Fprintf(&b, "Work in `%s` (branch `%s`). Commit your work there. Do not push it unless a section of this brief says you may: the branch is landed from this worktree.\n\n", workdir, Branch(bead))
 	}
 	switch {
 	case job.Train != "" && dirDepot:

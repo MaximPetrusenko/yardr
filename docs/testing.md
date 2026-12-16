@@ -312,12 +312,12 @@ wants the detector sooner runs `YARDR_LANDING=1 sh .yardr/test`, which
 queues on the lock as a landing does.
 A builder or review stage runs the plain suite once per sha. A stage whose
 branch is unchanged since a green test line on that sha does not rerun it;
-a stage that committed -- a review fix, a security fix -- still runs it on
-its new sha. That covers a repeat builder pass too: a pass with no new
-commit since a green line does not rerun (yardr-dx5f ran one sha three times
-across a hold and unhold). Every note says `reran` or `names this tip`, so
-the re-measure can tell a fresh run from a quoted line. A stage that
-committed runs over its own commits alone, `YARDR_BASE=<the commit the last
+a stage that committed -- a builder's later commit, a review fix, a security
+fix -- still runs it on its new sha. That covers a repeat builder pass too:
+a pass with no new commit since a green line does not rerun (yardr-dx5f ran
+one sha three times across a hold and unhold). Every note says `reran` or
+`names this tip`, so the re-measure can tell a fresh run from a quoted line.
+A stage that committed runs over its own commits alone, `YARDR_BASE=<the commit the last
 test line names> sh .yardr/test`, so its selection is what those commits
 changed and whatever imports or reads it (yardr-0cw8): a fix in a leaf
 package takes seconds. A review base left behind by a rebase is compared

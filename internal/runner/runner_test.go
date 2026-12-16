@@ -61,7 +61,7 @@ func TestBriefIncludesPromptAndCommands(t *testing.T) {
 	// to the brief.
 	for _, want := range []string{"You build things.", "Add login", "Use OAuth.", "/wt/web-3",
 		"yardr bead advance web-3 --to", "YARDR_ACTOR=web-3-new",
-		"Commit your work there. Do not push it unless a section below says you may"} {
+		"Commit your work there. Do not push it unless a section of this brief says you may"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("brief missing %q:\n%s", want, b)
 		}

@@ -40,6 +40,10 @@ run, unless its step covered the whole suite), and the base the run selected
 from with the number of files changed since it, which a reviewer holds against
 the diff. A note carries it whole.
 
+The baseline (builder step 2) is not `sh .yardr/test`: on an unchanged tree it selects nothing. Run `go test` on the packages the bead names, `go test ./internal/<pkg>/...` for each, before your first edit. Wait for it to end before you change a file, since go test compiles the sources as it reads them. If your tool's timeout is shorter than the run, run it in the background, but edit nothing until it has ended. Note what was red.
+
+Once a test line on this branch is green, run each later commit of yours from it: `YARDR_BASE=<the commit that line names> sh .yardr/test`. Its selection is then what those commits changed, what imports it and what reads it, as docs/testing.md says for a stage that committed. Name both lines on your note. If you rebased since that line, run from the session's base instead.
+
 Before it selects anything the run reads the free space of the volumes it
 writes to (GOCACHE's, GOTMPDIR's, TMPDIR's), and under its floor on any of
 them it prints one line, `test: cannot run: <n> GiB free on the volume of ...`,
