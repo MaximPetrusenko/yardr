@@ -158,10 +158,11 @@ type EdgeMemberState struct {
 
 // EdgePreviewReport is one preview report as the edge took it.
 type EdgePreviewReport struct {
-	// Key is the yard's, from the signature's header; App, Port, Kind and
-	// State are the body's, and Time and Sig the signature's own.
+	// Key is the yard's, from the signature's header; App, Port, Kind,
+	// State and Shared are the body's, and Time and Sig the signature's own.
 	Key, App, Kind, State, Time, Sig string
 	Port                             int
+	Shared                           bool
 }
 
 // EdgeState is what the edge has been asked.
@@ -475,10 +476,11 @@ func (e *Edge) previewReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		App   string `json:"app"`
-		Port  int    `json:"port"`
-		Kind  string `json:"kind"`
-		State string `json:"state"`
+		App    string `json:"app"`
+		Port   int    `json:"port"`
+		Kind   string `json:"kind"`
+		State  string `json:"state"`
+		Shared bool   `json:"shared"`
 	}
 	bad := json.Unmarshal(body, &in) != nil || store.CheckPreviewApp(in.App) != nil || in.State == ""
 	switch in.Kind {
@@ -498,7 +500,7 @@ func (e *Edge) previewReport(w http.ResponseWriter, r *http.Request) {
 	yard := r.Header.Get(yardkey.HeaderKey)
 	e.mu.Lock()
 	e.state.PreviewReports = append(e.state.PreviewReports, EdgePreviewReport{
-		Key: yard, App: in.App, Port: in.Port, Kind: in.Kind, State: in.State,
+		Key: yard, App: in.App, Port: in.Port, Kind: in.Kind, State: in.State, Shared: in.Shared,
 		Time: r.Header.Get(yardkey.HeaderTime), Sig: r.Header.Get(yardkey.HeaderSig)})
 	b := e.b
 	if e.previews == nil {

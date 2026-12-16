@@ -336,11 +336,36 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 		walls(rest, res.Header)
 	}
 	headResponse := httptest.NewRecorder()
-	web.KeptPageHandler(st, pf.home, nil)(headResponse, httptest.NewRequest(http.MethodHead, "/", nil), priv1.Bead.ID, "")
+	web.KeptPageHandler(st, pf.home, nil)(headResponse, httptest.NewRequest(http.MethodHead, "/", nil), priv1.Bead.ID, "", false)
 	if headResponse.Code != http.StatusOK || headResponse.Body.Len() != 0 {
 		t.Errorf("HEAD of a page's address = %d with %d body bytes, want 200 and no body", headResponse.Code, headResponse.Body.Len())
 	}
 	walls("HEAD", headResponse.Header())
+	// A member's read, which the supervisor asks inert, is answered under the
+	// page policy, as a device shows the page: no script runs, so no
+	// Connection-Allowlist takes its links. A version that does not exist is
+	// 404 under the same walls.
+	for _, read := range []struct{ method, rest, want string }{
+		{http.MethodGet, "", string(privV2HTML)}, {http.MethodGet, "v/1/", string(privHTML)},
+		{http.MethodHead, "", ""}, {http.MethodGet, "v/9/", "404 page not found\n"},
+	} {
+		rec := httptest.NewRecorder()
+		web.KeptPageHandler(st, pf.home, nil)(rec, httptest.NewRequest(read.method, "/", nil), priv1.Bead.ID, read.rest, true)
+		what := "a member's " + read.method + " of + " + read.rest
+		if want := map[bool]int{true: http.StatusNotFound, false: http.StatusOK}[read.rest == "v/9/"]; rec.Code != want || rec.Body.String() != read.want {
+			t.Errorf("%s = %d %q, want %d %q", what, rec.Code, rec.Body.String(), want, read.want)
+		}
+		h := rec.Header()
+		assertPagePolicy(t, h.Get("Content-Security-Policy"))
+		for name, want := range map[string]string{
+			"Connection-Allowlist": "", "Cache-Control": "no-store", "X-Robots-Tag": "noindex",
+			"Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
+		} {
+			if got := h.Get(name); got != want {
+				t.Errorf("%s: %s = %q, want %q", what, name, got, want)
+			}
+		}
+	}
 	for _, rest := range []string{"v/3/", "v/0/", "v/01/", "v/+1/", "v/1", "v//", "/", "report.html", "v/2/chart.png", "blobs/" + imgRef.Hash} {
 		res, body := at(http.MethodGet, rest)
 		if res.StatusCode != http.StatusNotFound || strings.Contains(body, "Private Report") {

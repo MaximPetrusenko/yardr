@@ -722,11 +722,14 @@ const PreviewForgotten = "forgotten"
 // loopback port it binds in the yard (0 for a watch or a kept page, which bind
 // none), its kind (empty for an app, which has none) and its state as the yard's
 // registry holds it, or PreviewForgotten for one the registry no longer holds.
+// Shared is set for a kept page its yard's members read (page:shared), whose
+// host the edge then opens to them as well as to the owner.
 type PreviewReport struct {
-	App   string `json:"app"`
-	Port  int    `json:"port"`
-	Kind  string `json:"kind,omitempty"`
-	State string `json:"state"`
+	App    string `json:"app"`
+	Port   int    `json:"port"`
+	Kind   string `json:"kind,omitempty"`
+	State  string `json:"state"`
+	Shared bool   `json:"shared,omitempty"`
 }
 
 // PreviewAnswer is the edge's answer to a preview report it took: the id it

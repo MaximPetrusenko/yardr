@@ -939,10 +939,14 @@ func TestPreviewReportAsksSignedAndReadsTheAnswer(t *testing.T) {
 	}
 
 	// The wire is the router's own example for an app, and a watch's kind
-	// beside it: an app names no kind at all.
+	// beside it: an app names no kind at all. A shared page says so, and a
+	// page that is not shared says nothing of it, as an edge before the
+	// field reads it.
 	for r, wire := range map[PreviewReport]string{
-		{App: "demo", Port: 8080, State: "running"}:          `{"app":"demo","port":8080,"state":"running"}`,
-		{App: "yardr-1a2b", Kind: "watch", State: "running"}: `{"app":"yardr-1a2b","port":0,"kind":"watch","state":"running"}`,
+		{App: "demo", Port: 8080, State: "running"}:                       `{"app":"demo","port":8080,"state":"running"}`,
+		{App: "yardr-1a2b", Kind: "watch", State: "running"}:              `{"app":"yardr-1a2b","port":0,"kind":"watch","state":"running"}`,
+		{App: "yardr-3c4d", Kind: "page", State: "running"}:               `{"app":"yardr-3c4d","port":0,"kind":"page","state":"running"}`,
+		{App: "yardr-3c4d", Kind: "page", State: "running", Shared: true}: `{"app":"yardr-3c4d","port":0,"kind":"page","state":"running","shared":true}`,
 	} {
 		if b, err := json.Marshal(r); err != nil || string(b) != wire {
 			t.Errorf("%+v is sent as %s (%v), want %s", r, b, err, wire)

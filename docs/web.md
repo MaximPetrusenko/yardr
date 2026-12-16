@@ -2440,14 +2440,16 @@ open.
 So the origin sends `Connection-Allowlist: (response-origin)` beside
 the policy, which limits the connections a document makes to the origin
 it came from. Chromium 152 and later honour it. There, probed in
-HeadlessChrome 157 against the origin as served:
+HeadlessChrome 157 against the origin as served, and in HeadlessChrome
+159 for WebRTC:
 
 - A script, a meta refresh and a reader's click can no longer navigate
   the page away. Chrome shows its own error page and nothing reaches
   the address the page chose.
 - `<link rel="preconnect">` opens no connection.
-- WebRTC forms no candidate, but one STUN request still leaves. The
-  header narrows WebRTC and does not close it.
+- WebRTC sends no STUN request in 159. In 157 it formed no candidate,
+  but one STUN request still left, so how far the header closes WebRTC
+  has moved with the browser.
 
 The price is the page's links. Chrome does not tell a reader's click
 from a script's navigation, so on a page opened with run every link that
@@ -2633,7 +2635,15 @@ loopback port than the page:
 | `script`, every way out | 2 TCP connections, 6 STUN requests | no connection, 2 STUN requests |
 
 In both columns `script` found every way out closed but preconnect and
-WebRTC, and no HTTP request reached the sink. `static` opened on the
+WebRTC, and no HTTP request reached the sink.
+
+Measured again for WebRTC alone on 16 Dec 2026 in HeadlessChrome 159,
+with a page of its own rather than `rtc`: one peer connection to a STUN
+server that was a UDP socket on another loopback port, the page served
+under the scripted policy with and without the header, each opening in
+a fresh profile for six seconds, twice. Without the header the socket
+took 5 STUN binding requests, `webrtc 'block'` notwithstanding; with it,
+none. The page made its offer in both, with no exception. `static` opened on the
 view, under the page policy and no header, made 2 TCP connections with
 its `preconnect` and asked for nothing else.
 
@@ -3005,11 +3015,13 @@ At the boundary (the web view and device calls) a published page is private to i
 
 Published pages are dressed when published (`--page`), with no serve-time dressing or policy changes: they open inert under `pagePolicy` on the view and run under `scriptedPolicy` on the local sandbox origin, exactly as a note's page does. As with a note's page, running a page on the sandbox origin is trusting its author: the sandbox withholds the yard's cookies, storage and API and blocks fetches, frames, workers, forms and popups, but top-level self-navigation and WebRTC connections are not contained by the browser.
 
-A published page has an address of its own at the [edge](edge.md#previews-through-the-edge) too. The yard keeps a preview row of kind `page` for each one (`yardr preview list`), made when the page is published, or when the server starts for a page published before pages had one, and dropped when the page is erased (`yardr page delete`). The row runs nothing: it takes none of the places an app preview takes, is never stopped for being idle or old, and `yardr preview stop` refuses it. The edge gives it a host, as for any preview, and lets in the account that owns the yard alone. The edge sends the yard no identity, so the yard asks for no reading leg there.
+A published page has an address of its own at the [edge](edge.md#previews-through-the-edge) too. The yard keeps a preview row of kind `page` for each one (`yardr preview list`), made when the page is published, or when the server starts for a page published before pages had one, and dropped when the page is erased (`yardr page delete`). The row runs nothing: it takes none of the places an app preview takes, is never stopped for being idle or old, and `yardr preview stop` refuses it. The edge gives it a host, as for any preview. The yard tells the edge which pages are shared (`page:shared`) with each report, and tells it again on its next report after a share or an unshare.
 
-`/pages/<id>` shows that address as a link beside Open to an operator alone: the edge lets in the account that owns the yard, so a user who reads the page because it is shared, or who made it and is no operator, is shown no link and no reason. An operator whose page has no host yet is told why in its place: the yard is connected to no edge, or the edge has not answered yet, with its refusal after that where it refused. The JSON answer carries `host` on the same terms, as do the rows of `/pages` and the device call `Pages` ([api.md](api.md#pages)). A version of several files has the link beside the first that is a page, which is the file the address serves.
+Two people read a page at its address. The account that owns the yard is let in by the edge alone: its requests come down the link with no identity, and the yard asks for no reading leg. A member of the yard, signed in at the edge with their own account, is let in by the edge only to a page the yard reported shared, and their requests come down the link on a path of their own with their address. The yard maps that address to a user as it maps a pairing's presenter (`web_jwt_users`) and serves the page only when that user still holds a reading leg to it, by the rule above, so a page unshared since its last report, a user the yard removed and an address that maps to no one are refused on the next request, whatever the edge believes. An address that maps to no one is logged once by the page, never the address. Every refusal there is the same 404 as a version that does not exist, and only `GET` and `HEAD` are served.
 
-On that host `/` is the current version's page and `/v/<n>/` is version `<n>`'s, numbered as `/pages/<id>` numbers them. A version's page is the first of its files that is a page; a version without one, and every other path, is a 404. A version's other files stay on the view. A page runs there as it does on the sandbox origin, under `scriptedPolicy` with `Connection-Allowlist: (response-origin)`, `Referrer-Policy: no-referrer` and `nosniff`, and every answer also says `Cache-Control: no-store` and `X-Robots-Tag: noindex`.
+`/pages/<id>` shows that address as a link beside Open to an operator alone, so a user who reads the page because it is shared, or who made it and is no operator, is shown no link and no reason. An operator whose page has no host yet is told why in its place: the yard is connected to no edge, or the edge has not answered yet, with its refusal after that where it refused. The JSON answer carries `host` on the same terms, as do the rows of `/pages` and the device call `Pages` ([api.md](api.md#pages)). A version of several files has the link beside the first that is a page, which is the file the address serves.
+
+On that host `/` is the current version's page and `/v/<n>/` is version `<n>`'s, numbered as `/pages/<id>` numbers them. A version's page is the first of its files that is a page; a version without one, and every other path, is a 404. A version's other files stay on the view. For the owner a page runs there as it does on the sandbox origin, under `scriptedPolicy` with `Connection-Allowlist: (response-origin)`, `Referrer-Policy: no-referrer` and `nosniff`. For a member it opens inert, as a device shows it, under `pagePolicy` with `Referrer-Policy: no-referrer` and `nosniff` and no `Connection-Allowlist`, so its links work: the page's author is not the member, and a running script could tell its author who read the page, when and from where. Every answer also says `Cache-Control: no-store` and `X-Robots-Tag: noindex`.
 
 ## Health
 

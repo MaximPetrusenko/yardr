@@ -45,7 +45,9 @@ func (s *Supervisor) socketRefresh() time.Duration {
 }
 
 // serveSocket serves one socket the edge opened on the link, as
-// previewHandler offers it. It returns when the socket ends.
+// previewHandler offers it. It returns when the socket ends. Only the
+// owner's path carries sockets: a page serves none, so a socket on the
+// member path is refused 404 with every other path.
 func (s *Supervisor) serveSocket(req *edgelink.SocketRequest, sock *edgelink.Socket) {
 	ctx := sock.Context()
 	u, err := url.Parse(req.Path)

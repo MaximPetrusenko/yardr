@@ -10,9 +10,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"time"
 
+	"yardr.dev/yardr/internal/presenter"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/yardkey"
 )
@@ -77,7 +77,7 @@ type Paired struct {
 // neither is named the code redeems as with no presenter, which rests on
 // every presenter the edge forwards being the owner or an active member and
 // every active member being mapped.
-const PresenterHeader = "X-Edge-Presenter"
+const PresenterHeader = presenter.Header
 
 // SetChannelKeyFile tells the server the file of the yard's channel
 // key (config's ChannelKey), the X25519 static the pairing QR's fourth
@@ -583,42 +583,19 @@ func (u *UserServer) redeemKeyed(r *http.Request, code, deviceKey string) (*stor
 	return u.st.DevicePairRedeemUnmapped(r.Context(), code, mapped)
 }
 
-// presenter is the yard user the address in a PresenterHeader maps to in
-// web_jwt_users, matched as the web view matches a token's email, without
-// regard to case, with the users the mapping names for an address that maps
-// to nobody. ok is false for a header sent twice or empty and for a mapping
-// that cannot be read, each refused the strict way, which is the safe way
-// to fail where the header can only narrow. An unmapped address is ok with
-// "" and its mapping, non-nil even where the yard set none; the store
-// refuses it only for a pairing whose user the mapping names, and logs it
-// there, so no warn here would know whether it redeems. The presenter is
-// told a wrong code, so the log is where the operator learns why; it holds
-// no address.
+// presenter is presenter.User for a pairing's redemption, with its
+// refusals logged: the presenter is told a wrong code, so the log is where
+// the operator learns why, and it holds no address. An unmapped address is ok
+// with "" and its mapping; the store refuses it only for a pairing whose user
+// the mapping names, and logs it there, so no warn here would know whether it
+// redeems.
 func (u *UserServer) presenter(ctx context.Context, named []string) (user string, mapped map[string]bool, ok bool) {
-	if len(named) != 1 {
-		return "", nil, false
-	}
-	if strings.TrimSpace(named[0]) == "" {
+	user, mapped, err := presenter.User(ctx, u.st, named)
+	switch {
+	case errors.Is(err, presenter.ErrBlank):
 		u.log.Warn("a pairing's presenter maps to no user", "setting", store.WebJWTUsersSetting)
-		return "", nil, false
-	}
-	all, err := u.st.Settings(ctx)
-	var users map[string]string
-	// ParseWebJWTUsers takes no empty mapping; a yard that set none maps
-	// nobody.
-	if mapping := all[store.WebJWTUsersSetting]; err == nil && mapping != "" {
-		users, err = store.ParseWebJWTUsers(mapping)
-	}
-	if err != nil {
+	case err != nil && !errors.Is(err, presenter.ErrNone):
 		u.log.Error("a pairing's presenter could not be mapped", "setting", store.WebJWTUsersSetting, "err", err)
-		return "", nil, false
 	}
-	if user := users[strings.ToLower(strings.TrimSpace(named[0]))]; user != "" {
-		return user, nil, true
-	}
-	mapped = map[string]bool{}
-	for _, name := range users {
-		mapped[name] = true
-	}
-	return "", mapped, true
+	return user, mapped, err == nil
 }

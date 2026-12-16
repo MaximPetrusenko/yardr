@@ -127,13 +127,34 @@ func (s *Supervisor) keepReported(ctx context.Context) {
 
 // reportOf is p as the edge is told of it, and whether the edge is told of its
 // state at all. A watch and a page bind no port, so their rows have none to
-// report.
-func reportOf(p store.Preview) (edgelink.PreviewReport, bool) {
+// report. shared is whether p is a kept page that carries page:shared, which
+// the edge is told so that it lets the yard's members through to its host.
+func reportOf(p store.Preview, shared bool) (edgelink.PreviewReport, bool) {
 	switch p.State {
 	case store.PreviewApproved, store.PreviewRunning, store.PreviewStopped:
-		return edgelink.PreviewReport{App: p.App, Port: p.Port, Kind: p.Kind, State: p.State}, true
+		return edgelink.PreviewReport{App: p.App, Port: p.Port, Kind: p.Kind, State: p.State,
+			Shared: shared && p.Kind == store.PreviewKindPage}, true
 	}
 	return edgelink.PreviewReport{}, false
+}
+
+// sharedPages are the kept pages that carry page:shared, by id, read once for
+// a report pass: a share or an unshare is a change of the label alone, which
+// the pass then reports as it does a change of the row. A pass runs after
+// every reconcile, so where rows hold no page the beads are not read.
+func (s *Supervisor) sharedPages(ctx context.Context, rows []store.Preview) (map[string]bool, error) {
+	if !slices.ContainsFunc(rows, func(p store.Preview) bool { return p.Kind == store.PreviewKindPage }) {
+		return nil, nil
+	}
+	beads, err := s.Store.ListBeads(ctx, store.BeadFilter{All: true, Type: store.TypePage, Label: store.LabelPageShared})
+	if err != nil {
+		return nil, err
+	}
+	shared := make(map[string]bool, len(beads))
+	for _, b := range beads {
+		shared[b.ID] = true
+	}
+	return shared, nil
 }
 
 // reportPass brings the edge in line with the registry: each preview whose
@@ -167,12 +188,16 @@ func (s *Supervisor) reportPass(ctx context.Context) {
 		s.dropAddresses(ctx, rows)
 		return
 	}
+	shared, err := s.sharedPages(ctx, rows)
+	if err != nil {
+		return
+	}
 
 	var work []edgelink.PreviewReport
 	seen := make(map[string]bool, len(rows))
 	for _, p := range rows {
 		seen[p.App] = true
-		want, ok := reportOf(p)
+		want, ok := reportOf(p, shared[p.Bead])
 		switch a, was := told[p.App]; {
 		case !ok:
 		case was && a.report == want:
@@ -276,7 +301,9 @@ func isRefusal(detail string) bool { return strings.HasPrefix(detail, refusedDet
 // restart finishRestart waits for, and an earlier refusal goes when the edge
 // takes the report.
 func (s *Supervisor) keepAnswer(ctx context.Context, p store.Preview, a answered) {
-	if want, ok := reportOf(p); !ok || want != a.report {
+	// Whether a page is shared does not change the host the edge gives it, and
+	// the row does not hold it, so the answer is taken as the report's.
+	if want, ok := reportOf(p, a.report.Shared); !ok || want != a.report {
 		return
 	}
 	host, detail := p.Host, p.StateDetail

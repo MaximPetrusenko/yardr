@@ -39,6 +39,9 @@ type Store interface {
 	GetBead(ctx context.Context, id string) (*store.Bead, error)
 	LogPreviewEvent(ctx context.Context, app, kind, detail string) error
 	Settings(ctx context.Context) (map[string]string, error)
+	ListBeads(ctx context.Context, f store.BeadFilter) ([]store.Bead, error)
+	GetUser(ctx context.Context, name string) (*store.User, error)
+	KeptPageCanSee(ctx context.Context, viewer, handle string) (bool, error)
 }
 
 // Defaults: a Supervisor field left at its zero value takes the default

@@ -421,9 +421,21 @@ The path `/preview/<app>/` is no address: it is the endpoint on the yard that
 the edge forwards to over the preview link, and the web view serves nothing at
 it.
 
+Who reads a kept page at its address: the account that owns the yard, with the
+page running, as for every preview; and a member of the yard it is shared with,
+signed in at the edge with their own account, with the page inert, as a device
+shows it ([Published pages](web.md#published-pages)). The edge sends a member's
+request down the link on a path of its own, `/member/<app>/`, with the member's
+address in `X-Edge-Presenter`, and the yard serves it only to a user that
+address maps to who still reads the page; every other request on that path,
+and a socket there, is a 404. A yard from before the member path answers 404
+on it too, so no member is served by a yard that does not check them. The yard
+takes `X-Edge-Presenter` out of every request it forwards to an app, so no app
+learns who reads it. Apps and watches stay the owner's alone.
+
 What is reported is the app, the port it binds (a watch and a kept page bind
 none), its kind and its state, for a preview that is approved, running or
-stopped. A proposal
+stopped, and for a kept page whether it is shared. A proposal
 that waits for approval, and a refused, crashed or failed preview, have no
 address, and the edge keeps what it was last told of one. A preview the yard
 forgets is reported forgotten, and the edge drops its address. The yard's own

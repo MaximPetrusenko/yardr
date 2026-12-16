@@ -445,6 +445,7 @@ func TestApprovedPreviewStartsAndAnswersThroughEndpoint(t *testing.T) {
 	headers.Set("X-Edge-Token", "token")
 	headers.Set("X-Edge-JWT", "jwt")
 	headers.Set("X-Edge-Yard", "yard")
+	headers.Set("X-Edge-Presenter", "ada@example.com")
 	headers.Set("Cookie", "app=one; ory_kratos_session=kratos; "+yardPathCookieName+"=yard; __Host-edge_preview=edge; theme=dark")
 	stripEdgeCredentials(headers)
 	// Each header above but the cookies is one the edge sends, under the name

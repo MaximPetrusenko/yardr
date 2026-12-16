@@ -370,6 +370,26 @@ func (l *EdgeLink) Frame(method, path string, header http.Header, body []byte, q
 	return f
 }
 
+// PreviewFrame is the next request frame for a preview's host, as the router
+// sends one down the preview link: the owner's on /preview/<app>/<rest> with
+// no presenter, and, where presenter is not empty, a member's on
+// /member/<app>/<rest> with the membership's address as the only
+// X-Edge-Presenter. The router builds the path from the entry, and drops any
+// presenter the browser sent in header before it sets its own.
+func (l *EdgeLink) PreviewFrame(method, app, rest, presenter string, header http.Header) EdgeFrame {
+	header = header.Clone()
+	if header == nil {
+		header = http.Header{}
+	}
+	header.Del("X-Edge-Presenter")
+	path := "/preview/" + app + "/" + rest
+	if presenter != "" {
+		path = "/member/" + app + "/" + rest
+		header.Set("X-Edge-Presenter", presenter)
+	}
+	return l.Frame(method, path, header, nil, false)
+}
+
 // Sign is f's signature by key over this link's session; a nil key is the
 // edge's own.
 func (l *EdgeLink) Sign(key ed25519.PrivateKey, f EdgeFrame) string {

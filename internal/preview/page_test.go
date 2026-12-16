@@ -23,7 +23,7 @@ func TestAPageRowStandsAndIsAnsweredByThePageHandler(t *testing.T) {
 	must(t, err)
 	app := store.WatchApp(b.ID)
 	var got []string
-	y.sup.WithPages(func(w http.ResponseWriter, _ *http.Request, page, rest string) {
+	y.sup.WithPages(func(w http.ResponseWriter, _ *http.Request, page, rest string, _ bool) {
 		got = append(got, page+" "+rest)
 		w.WriteHeader(http.StatusTeapot)
 	})

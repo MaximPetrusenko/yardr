@@ -46,7 +46,7 @@ func (y *yard) connect(t *testing.T) *standin.Edge {
 }
 
 // told lists what the edge has been told, in order: the app, its kind where it
-// has one, the state and the port.
+// has one, the state and the port, and shared where the report says so.
 func told(edge *standin.Edge) []string {
 	var out []string
 	for _, r := range edge.State().PreviewReports {
@@ -54,7 +54,11 @@ func told(edge *standin.Edge) []string {
 		if r.Kind != "" {
 			line += " " + r.Kind
 		}
-		out = append(out, fmt.Sprintf("%s %s %d", line, r.State, r.Port))
+		line = fmt.Sprintf("%s %s %d", line, r.State, r.Port)
+		if r.Shared {
+			line += " shared"
+		}
+		out = append(out, line)
 	}
 	return out
 }
@@ -184,6 +188,24 @@ func TestReportPassTellsTheEdgeOfAWatchAndAPageWithNoPort(t *testing.T) {
 	must(t, err)
 	if slices.ContainsFunc(evs, func(e store.Event) bool { return e.Data["app"] == page }) {
 		t.Fatalf("the events of an address kept = %+v, want none that names the page", evs)
+	}
+	// A share and an unshare change the label alone, and each is reported on
+	// the next pass, with the host the page had.
+	for _, shared := range []bool{true, false} {
+		_, err := y.st.SharePage(ctx, pub.Bead.ID, shared, "ada")
+		must(t, err)
+		y.sup.reportPass(ctx)
+		line := page + " page running 0"
+		if shared {
+			line += " shared"
+		}
+		want = append(want, line)
+		if got := told(edge); !slices.Equal(got, want) {
+			t.Fatalf("shared %v: the edge was told %q, want %q", shared, got, want)
+		}
+		if got := y.state(page).Host; got != "p-2."+standin.PreviewBaseDefault {
+			t.Fatalf("shared %v: the host kept on the page's row = %q, want the one it had", shared, got)
+		}
 	}
 	must(t, y.st.ErasePage(ctx, pub.Bead.ID, "ada"))
 	y.sup.reportPass(ctx)

@@ -139,17 +139,25 @@ func (p PageViewer) FileSize(n int64) string {
 // KeptPageHandler answers a kept page at the address of its own that a yard
 // connected to an edge has for it (a preview of kind page, internal/preview,
 // which hands it what the edge carries): the current version's page at the
-// address itself and version n's at v/<n>/, under the sandbox origin's policy,
-// and anything else is 404. The edge lets in the account that owns the yard
-// alone and forwards no identity, so no reading leg is asked for here
-// (docs/web.md, "Published pages").
+// address itself and version n's at v/<n>/, and anything else is 404. Two
+// readers reach it. The account that owns the yard is let in by the edge
+// alone, forwarded with no identity, and is answered under the sandbox
+// origin's policy, with the page's scripts running. A member of the yard
+// reads a page shared with them, which the supervisor has held to the
+// yard's reading rule before it asks here (inert), and is answered under the
+// page policy, inert, as a device shows the page: the page's author is not
+// theirs to trust with a script (docs/web.md, "Published pages").
 func KeptPageHandler(st store.API, home string, log *slog.Logger) preview.PageServer {
 	if log == nil {
 		log = slog.Default()
 	}
-	return func(w http.ResponseWriter, r *http.Request, page, rest string) {
+	return func(w http.ResponseWriter, r *http.Request, page, rest string, inert bool) {
 		h := w.Header()
-		scriptedHeaders(h)
+		if inert {
+			inertHeaders(h)
+		} else {
+			scriptedHeaders(h)
+		}
 		h.Set("Cache-Control", "no-store")
 		h.Set("X-Robots-Tag", "noindex")
 		version, ok := keptPageVersion(rest)

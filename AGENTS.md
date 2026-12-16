@@ -128,6 +128,10 @@ it lists every exported name with its comment, faster than grepping.
   session's pane, a command left running in the background included.
 - `pprof`: Go's `net/http/pprof` on a unix socket of its own for the
   server (`YARDR_PPROF`) and the daemon (`YARDR_DAEMON_PPROF`); a leaf.
+- `presenter`: the edge's presenter header (`X-Edge-Presenter`), the
+  address of the account that presents a request on the link, mapped to a
+  yard user through `web_jwt_users`; one rule for a pairing's redemption
+  (`rpc`) and a member's read of a kept page (`preview`).
 - `preview`: the yard's preview supervisor (part of `yardr server`): starts
   approved previews, keeps them running under their caps, captures their
   logs and carries their traffic on its yard-side endpoint; serves the

@@ -13,13 +13,16 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/edgelink"
+	"yardr.dev/yardr/internal/presenter"
 	"yardr.dev/yardr/internal/store"
 )
 
 // Handler is the supervisor's yard-side endpoint: the edge reaches a
-// preview through it, never directly. It serves /preview/<app>/... —
-// the path past the app is forwarded whole, so an ordinary web app
-// written for / runs unmodified — checks the app is running (starting
+// preview through it, never directly. It serves the owner's requests on
+// /preview/<app>/..., and a member's read of a shared kept page on
+// /member/<app>/... (serveMember); any other path is 404. On /preview/ it
+// forwards the path past the app whole, so an ordinary web app
+// written for / runs unmodified, checks the app is running (starting
 // an approved, stopped one on demand) and answering (waiting for one
 // that has not bound its port yet), counts the preview's requests
 // in flight, records the request's moment, and streams the answer
@@ -49,13 +52,23 @@ func (h previewHandler) ServeSocket(req *edgelink.SocketRequest, sock *edgelink.
 }
 
 // edgeHeaders are the names a request through the edge carries that must
-// never reach the app.
-var edgeHeaders = []string{"X-Edge-Token", "X-Edge-JWT", "X-Edge-Yard", "X-Edge-Refusal"}
+// never reach the app: its credentials, and the presenter, which is a
+// reader's address.
+var edgeHeaders = []string{"X-Edge-Token", "X-Edge-JWT", "X-Edge-Yard", "X-Edge-Refusal", presenter.Header}
 
 var edgeCookies = []string{"ory_kratos_session", "__Host-edge_preview"}
 
 func (s *Supervisor) servePreview(w http.ResponseWriter, r *http.Request) {
-	app, rest, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/preview/"), "/")
+	if path, member := strings.CutPrefix(r.URL.Path, "/member/"); member {
+		s.serveMember(w, r, path)
+		return
+	}
+	path, owner := strings.CutPrefix(r.URL.Path, "/preview/")
+	if !owner {
+		http.NotFound(w, r)
+		return
+	}
+	app, rest, ok := strings.Cut(path, "/")
 	if !ok {
 		rest = ""
 	}
@@ -78,7 +91,7 @@ func (s *Supervisor) servePreview(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		s.servePreviewPage(w, r, p, rest)
+		s.servePreviewPage(w, r, p, rest, false)
 		return
 	}
 	if answerFromRow(w, r, p) {
