@@ -111,7 +111,11 @@ func (c *carrier) carryInvite(ctx context.Context, rec *store.Carry, run *store.
 			return "", fmt.Sprintf("the invite of %s stands at the yard, and the edge refused its report: %s", name, words), nil
 		}
 	}
-	return fmt.Sprintf("user %s added as a %s, %s is mapped to them, and the edge took the member add\n%s", name, role, email, mail), "", nil
+	made := "added"
+	if store.InviteStood(run) != "" {
+		made = "kept"
+	}
+	return fmt.Sprintf("user %s %s as a %s, %s is mapped to them, and the edge took the member add\n%s", name, made, role, email, mail), "", nil
 }
 
 func (c *carrier) carryUninvite(ctx context.Context, rec *store.Carry, run *store.AskRun) (string, string, error) {

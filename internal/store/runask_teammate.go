@@ -10,6 +10,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -144,10 +145,13 @@ func mappedEmails(m map[string]string, user string) []string {
 	return out
 }
 
-// userInviteCard is the card of user invite: who would be made, as what,
-// and where it is reported. It refuses, before any write, a name a user
-// or a crew member holds (userAddCard's words), an address the mapping
-// already maps to anyone (never re-pointed), and a yard with no edge to
+// userInviteCard is the card of user invite: who would be made or kept,
+// as what, and where it is reported. A plain user who stands already (one
+// the mapping names under no address) is taken as they stand: the card
+// changes neither their role nor their mark, and refuses an invite that
+// would. It refuses, before any write, a crew member's name, an address
+// the mapping already maps to anyone (never re-pointed), a user the
+// mapping already names (invited already), and a yard with no edge to
 // report to.
 func (w *wtx) userInviteCard(argv []string, asking bool) (AskRun, error) {
 	name, email, role, crewTalk := userInviteOf(argv)
@@ -157,11 +161,16 @@ func (w *wtx) userInviteCard(argv []string, asking bool) (AskRun, error) {
 	if name == OriginatorAny {
 		return AskRun{}, fmt.Errorf("user %s: that is a route keyword, not a user, and mail to a name reaches one party: choose another", name)
 	}
-	switch {
-	case w.Bucket(bUsers).Get([]byte(name)) != nil:
-		return AskRun{}, fmt.Errorf("%w: there is a user %s already", ErrConflict, name)
-	case w.Bucket(bCrew).Get([]byte(name)) != nil:
+	if w.Bucket(bCrew).Get([]byte(name)) != nil {
 		return AskRun{}, fmt.Errorf("user %s: that is a crew member's name, and mail to a name reaches one party: choose another", name)
+	}
+	var stood *User
+	if w.Bucket(bUsers).Get([]byte(name)) != nil {
+		u, err := getUser(w.Tx, name)
+		if err != nil {
+			return AskRun{}, err
+		}
+		stood = u
 	}
 	mapping, raw, err := w.webJWTUsers()
 	if err != nil {
@@ -170,6 +179,11 @@ func (w *wtx) userInviteCard(argv []string, asking bool) (AskRun, error) {
 	if other, taken := mapping[strings.ToLower(email)]; taken {
 		return AskRun{}, fmt.Errorf("email %s is mapped to %s in %s already, and an invite never re-points it: remove that mapping's user first if %s is to act as %s", email, other, WebJWTUsersSetting, email, name)
 	}
+	if asking && stood != nil {
+		if err := inviteKeeps(stood, mapping, role, crewTalk); err != nil {
+			return AskRun{}, err
+		}
+	}
 	edge, connected, err := EdgeOf(map[string]string{EdgeSetting: w.settingValue(EdgeSetting)})
 	if err != nil {
 		return AskRun{}, err
@@ -177,8 +191,19 @@ func (w *wtx) userInviteCard(argv []string, asking bool) (AskRun, error) {
 	if !connected {
 		return AskRun{}, fmt.Errorf("this yard is connected to no edge (the %s setting names none), so an invite has nowhere to report the membership: connect the yard to its edge first (yardr edge connect)", EdgeSetting)
 	}
+	// A new name's sentence is the one cards kept before a standing user
+	// could be invited, so a card filed then is not stale for its words.
+	makes := fmt.Sprintf("adds the user %s with the role %s, and maps %s to %s in %s: signed in at the edge as %s, they act as %s.", name, role, email, name, WebJWTUsersSetting, email, name)
+	if stood != nil {
+		mark := "not marked own-login-only"
+		if stood.OwnLoginOnly {
+			mark = "marked own-login-only"
+		}
+		devices := keys(w.Tx, bDevices, name+"\x00")
+		makes = fmt.Sprintf("keeps the user %s, who stands already, as they stand: their role %s, %s, their %s, settings, inbox and groups are kept and nothing of them is changed; it maps %s to %s in %s: signed in at the edge as %s, they act as %s.", name, stood.RoleOf(), mark, countNoun(len(devices), "device"), email, name, WebJWTUsersSetting, email, name)
+	}
 	does := []string{
-		fmt.Sprintf("adds the user %s with the role %s, and maps %s to %s in %s: signed in at the edge as %s, they act as %s.", name, role, email, name, WebJWTUsersSetting, email, name),
+		makes,
 		fmt.Sprintf("reports the invite to the edge for the yard %s/%s (member add): until the report lands the card reads as not yet at the edge, and nobody is admitted meanwhile.", edge.Handle, edge.Name),
 		"the edge mails this email a link to set a password unless an account there holds it already, and the result says which; they then sign in, and nothing the operator holds admits them.",
 	}
@@ -211,17 +236,66 @@ func (w *wtx) userInviteCard(argv []string, asking bool) (AskRun, error) {
 	if role == RoleOperator {
 		does = append(does, fmt.Sprintf("the user %s can approve and administer this yard: they hold the operator role, not only a member's.", name))
 	}
+	if stood != nil {
+		does = append(does, fmt.Sprintf("undoing this invite later (yardr user uninvite %s) removes the user %s whole, their devices with them, as it removes any invitee: not only the mapping.", name, name))
+	}
 	return AskRun{
 		Argv:   argv,
 		Does:   does,
 		Back:   runCommandLine([]string{"user", "uninvite", name}),
 		BackBy: "only the operator",
 		Seen: map[string]string{
-			"user " + name:  seen("no user", name),
+			"user " + name:  userInviteSeen(name, stood),
 			"web_jwt_users": seen(raw),
 			"edge":          seen(edge.Handle, edge.Name, edge.URL),
 		},
 	}, nil
+}
+
+// userInviteSeen is what an invite card keeps of the user standing under
+// its name: their role, their mark and when and by whom they were made,
+// or that none stands. The value for a new name is the one cards kept
+// before a standing user could be invited, so a card filed then compares.
+func userInviteSeen(name string, u *User) string {
+	if u == nil {
+		return seen("no user", name)
+	}
+	return seen("user", u.RoleOf(), u.OwnLoginOnly, u.CreatedAt, u.CreatedBy)
+}
+
+// InviteStood is the invite card's record of the user it was written for
+// as they stood, "" for a new name or no invite card: the carrier takes a
+// standing user only where the approved card was written for one.
+func InviteStood(was *AskRun) string {
+	if was == nil || len(was.Argv) < 3 || was.Argv[0] != "user" || was.Argv[1] != "invite" {
+		return ""
+	}
+	name := was.Argv[2]
+	if v := was.Seen["user "+name]; v != seen("no user", name) {
+		return v
+	}
+	return ""
+}
+
+// inviteKeeps refuses the invite of the standing user u that would do more
+// than map an address to them: one the mapping already names (invited
+// already), and an invite whose role or crew-talk answer differs from
+// what stands, since the card changes neither and the user set card
+// does.
+func inviteKeeps(u *User, mapping map[string]string, role string, crewTalk bool) error {
+	if emails := mappedEmails(mapping, u.Name); len(emails) > 0 {
+		return fmt.Errorf("user %s is invited already: %s maps %s to them, and an invite maps an address only to a plain user: uninvite them first (yardr user uninvite %s)", u.Name, WebJWTUsersSetting, strings.Join(emails, ", "), u.Name)
+	}
+	if u.RoleOf() != role {
+		return fmt.Errorf("user %s stands as a %s, and an invite keeps a standing user's role: invite them as a %s, or change the role first (yardr user set %s role=%s)", u.Name, u.RoleOf(), u.RoleOf(), u.Name, role)
+	}
+	if role == RoleMember && u.OwnLoginOnly == crewTalk {
+		if u.OwnLoginOnly {
+			return fmt.Errorf("user %s is marked own-login-only, and an invite keeps a standing user's mark: invite them without --crew-talk yes, or lift the mark first (yardr user set %s own_login_only=no)", u.Name, u.Name)
+		}
+		return fmt.Errorf("user %s is not marked own-login-only, and an invite keeps a standing user's mark: invite them with --crew-talk yes, or mark them first (yardr user set %s own_login_only=yes)", u.Name, u.Name)
+	}
+	return nil
 }
 
 // inviteServedCrew are the crew members serving name, sorted: bbolt
@@ -283,11 +357,24 @@ func (w *wtx) inviteBeadsSpend(name string) (bool, bool, error) {
 	return false, hasRoute, nil
 }
 
-// userInviteStale says why an invite approval is refused: the mapping or
-// the edge it was carded against stands otherwise now. A name taken
-// since is refused by the card itself, before this is read.
+// userInviteStale says why an invite approval is refused: the user, the
+// mapping or the edge it was carded against stands otherwise now. A user
+// added since under a new name's card is never taken over, and a standing
+// user changed or removed since is not the one the card kept.
 func (w *wtx) userInviteStale(seq uint64, was, now AskRun) error {
 	name, email, _, _ := userInviteOf(was.Argv)
+	if key := "user " + name; was.Seen[key] != now.Seen[key] {
+		none := seen("no user", name)
+		switch {
+		case was.Seen[key] == none:
+			e := lastEvent(w.Tx, "user_added", naming("user", name))
+			return fmt.Errorf("ask %d was written when there was no user %s: one was added since%s, and an invite written for a new name never takes over a user. %s", seq, name, since(e), nothingRan)
+		case now.Seen[key] == none:
+			return fmt.Errorf("ask %d was written to keep the user %s as they stood: they were removed since. %s", seq, name, nothingRan)
+		default:
+			return fmt.Errorf("ask %d was written to keep the user %s as they stood: their role or own-login-only mark changed since, or they were removed and added again. %s", seq, name, nothingRan)
+		}
+	}
 	if was.Seen["web_jwt_users"] != now.Seen["web_jwt_users"] {
 		return fmt.Errorf("ask %d was written when %s did not map %s to %s: the mapping was changed since. %s", seq, WebJWTUsersSetting, email, name, nothingRan)
 	}
@@ -541,13 +628,15 @@ func (w *wtx) claimedTeammateCarry(bead string, ask uint64, boot string) (*Carry
 
 // CarryInvite makes the yard writes of the claimed invite bead/ask once,
 // for the server that carries it out, and records that it made them in
-// the same write. The first time, a user standing under the name already
-// was added since the approval and is never taken over. Taken up again
-// while its report is owed, it writes nothing and holds the user and the
-// mapping to what it made: where the operator removed either since, the
-// invite is undone at the yard and its report must not admit anyone. The
-// guard holds the role and the mapping, not the mark: the edge report
-// carries membership, not the mark.
+// the same write. The first time, the approved card's own Seen says
+// whether it was written for a standing user: if not, a user standing
+// under the name was added since the approval and is never taken over;
+// if so, the user must stand as the card kept them, with no address
+// mapped to them since. Taken up again while its report is owed, it
+// writes nothing and holds the user and the mapping to what it made:
+// where the operator removed either since, the invite is undone at the
+// yard and its report must not admit anyone. The guard holds the role
+// and the mapping, not the mark: the edge report carries membership.
 func (s *Store) CarryInvite(ctx context.Context, bead string, ask uint64, boot, name, email, role string, crewTalk bool, actor string) error {
 	return s.write(func(w *wtx) error {
 		rec, err := w.claimedTeammateCarry(bead, ask, boot)
@@ -568,8 +657,24 @@ func (s *Store) CarryInvite(ctx context.Context, bead string, ask uint64, boot, 
 			}
 			return nil
 		}
-		if w.Bucket(bUsers).Get([]byte(name)) != nil {
+		row, err := w.loadBead(bead)
+		if err != nil {
+			return err
+		}
+		notes, err := beadNotes(w.Tx, row.UUID)
+		card, ferr := findAsk(row.ID, notes, ask, now())
+		if err != nil || ferr != nil {
+			return errors.Join(err, ferr)
+		}
+		stood := InviteStood(card.Ask.Run)
+		if u, err := getUser(w.Tx, name); stood == "" && err == nil {
 			return fmt.Errorf("%w: there is a user %s already, added since the invite was approved", ErrConflict, name)
+		} else if stood != "" && userInviteSeen(name, u) != stood {
+			return fmt.Errorf("user %s no longer stands as the invite was approved to keep them: they were changed or removed since, so nothing is written or reported", name)
+		} else if mapping, _, err := w.webJWTUsers(); err == nil && u != nil && stood != "" {
+			if err := inviteKeeps(u, mapping, role, crewTalk); err != nil {
+				return fmt.Errorf("%w, so nothing is written or reported", err)
+			}
 		}
 		if err := w.inviteTeammate(ctx, name, email, role, crewTalk, actor); err != nil {
 			return err

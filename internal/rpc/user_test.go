@@ -1816,8 +1816,13 @@ func testUserInviteTeammate(t *testing.T) {
 	if !strings.Contains(preview, "adds the user eve with the role member") || strings.Contains(preview, `"bead"`) {
 		t.Fatalf("the preview = %s, want the card's sentences and no bead", preview)
 	}
-	if got := localCall(t, h, token, "InviteTeammate", `{"name":"sam","email":"new@example.net","preview":true}`); !strings.Contains(got, "there is a user sam already") {
-		t.Errorf("a preview of a name taken = %s, want the card's refusal", got)
+	// sam stands as a plain member, not marked: a preview keeps them as
+	// they stand, and refuses an invite that would mark them.
+	if got := localCall(t, h, token, "InviteTeammate", `{"name":"sam","email":"new@example.net","crew_talk":true,"preview":true}`); !strings.Contains(got, "keeps the user sam, who stands already, as they stand") {
+		t.Errorf("a preview of a plain user = %s, want the card that keeps them", got)
+	}
+	if got := localCall(t, h, token, "InviteTeammate", `{"name":"sam","email":"new@example.net","preview":true}`); !strings.Contains(got, "user sam is not marked own-login-only, and an invite keeps a standing user's mark") {
+		t.Errorf("a preview that would mark a plain user = %s, want the card's refusal", got)
 	}
 	if now, _ := st.Head(ctx); now != head {
 		t.Fatalf("the previews wrote %d events", now-head)

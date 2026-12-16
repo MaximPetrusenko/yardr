@@ -252,7 +252,7 @@ func TestInviteTeammate(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ name, email, role, want string }{
-		{"ada", "new@example.net", "", "there is a user ada already"},
+		{"ada", "new@example.net", "", "user ada is invited already"},
 		{"zed", "ADA@example.net", "", "is mapped to ada in web_jwt_users already"},
 		{"zed", "zed@example.net", "boss", "a role is member or operator"},
 		{"zed --role operator", "zed@example.net", "", `"zed --role operator" is not one word`},

@@ -186,9 +186,11 @@ func TestInviteCardAndApprovalDefersToCarrier(t *testing.T) {
 		t.Errorf("the invite card says no route takes eve's beads beside a matching manual route:\n%s", joined6)
 	}
 	t.Run("crew-talk", func(t *testing.T) { inviteCrewTalkCards(t) })
+	t.Run("standing user", testInviteCardKeepsAStandingUser)
 }
 
-// The invite card refuses, before any write, a taken user or crew name,
+// The invite card refuses, before any write, a crew name, a user the
+// mapping names already, a standing user's role or mark it would change,
 // an address already mapped to anyone, and a yard with no edge.
 func TestInviteCardRefusals(t *testing.T) {
 	t.Parallel()
@@ -196,8 +198,25 @@ func TestInviteCardRefusals(t *testing.T) {
 	if err := y.SetSetting(y.ctx, WebJWTUsersSetting, "ada@example.net=ada", "mckean"); err != nil {
 		t.Fatal(err)
 	}
+	for _, name := range []string{"bob", "carl"} {
+		if _, err := y.AddUser(y.ctx, name, "mckean"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := y.SetUser(y.ctx, "bob", map[string]string{UserOwnLoginOnly: "yes"}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	head, err := y.Head(y.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct{ command, want string }{
-		{"user invite ada --email new@example.net", "there is a user ada already"},
+		{"user invite ada --email new@example.net", "user ada is invited already: web_jwt_users maps ada@example.net to them"},
+		{"user invite bob --email bob@example.net --role operator", "user bob stands as a member, and an invite keeps a standing user's role"},
+		{"user invite bob --email bob@example.net --role operator", "yardr user set bob role=operator"},
+		{"user invite bob --email bob@example.net --crew-talk yes", "user bob is marked own-login-only, and an invite keeps a standing user's mark"},
+		{"user invite carl --email carl@example.net", "yardr user set carl own_login_only=yes"},
+		{"user invite bob --email ada@example.net", "is mapped to ada in web_jwt_users already"},
 		{"user invite yardmaster --email new@example.net", "that is a crew member's name"},
 		{"user invite eve --email ada@example.net", "is mapped to ada in web_jwt_users already"},
 		{"user invite eve --email ADA@example.net", "is mapped to ada in web_jwt_users already"},
@@ -212,11 +231,107 @@ func TestInviteCardRefusals(t *testing.T) {
 	if notes, _ := y.Notes(y.ctx, y.bead); len(notes) != 0 {
 		t.Fatalf("refused invites left %d notes", len(notes))
 	}
-	// No edge: the card names the missing edge.
+	if now, _ := y.Head(y.ctx); now != head {
+		t.Fatalf("the refused invites wrote %d events", now-head)
+	}
+	// No edge: the card names the missing edge, for a standing user too.
 	y2, _ := runYard(t)
-	if _, err := y2.AddAsk(y2.ctx, y2.bead, teammateAsk("user invite eve --email eve@example.net"), "yardmaster"); err == nil ||
-		!strings.Contains(err.Error(), "connected to no edge") {
-		t.Fatalf("an invite with no edge = %v", err)
+	if _, err := y2.AddUser(y2.ctx, "bob", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	for _, command := range []string{"user invite eve --email eve@example.net", "user invite bob --email bob@example.net --crew-talk yes"} {
+		if _, err := y2.AddAsk(y2.ctx, y2.bead, teammateAsk(command), "yardmaster"); err == nil ||
+			!strings.Contains(err.Error(), "connected to no edge") {
+			t.Fatalf("%s with no edge = %v", command, err)
+		}
+	}
+}
+
+// The invite card takes a plain user who stands already: it says they are
+// kept as they stand and that undoing the invite removes them whole, and
+// its approval is refused where the user was changed or removed since, or
+// where a card written for a new name finds a user added since.
+func testInviteCardKeepsAStandingUser(t *testing.T) {
+	standing := func(t *testing.T) *askYard {
+		t.Helper()
+		y := teammateYard(t)
+		if _, err := y.AddUser(y.ctx, "bob", "mckean"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := y.SetUser(y.ctx, "bob", map[string]string{UserOwnLoginOnly: "yes"}, "mckean"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := y.AddDevice(y.ctx, "bob", "phone", "mckean"); err != nil {
+			t.Fatal(err)
+		}
+		return y
+	}
+	y := standing(t)
+	seq := y.ask(t, teammateAsk("user invite bob --email Bob@Example.net"), "yardmaster")
+	got := y.asked(t, seq).Ask.Run
+	joined := strings.Join(got.Does, " ")
+	for _, want := range []string{"keeps the user bob, who stands already, as they stand: their role member, marked own-login-only, their 1 device, settings, inbox and groups are kept and nothing of them is changed",
+		"it maps bob@example.net to bob in web_jwt_users", "reports the invite to the edge for the yard mckean/edgeyard (member add)",
+		"undoing this invite later (yardr user uninvite bob) removes the user bob whole, their devices with them"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("the standing user's card lacks %q:\n%s", want, joined)
+		}
+	}
+	if strings.Contains(joined, "adds the user") {
+		t.Errorf("the standing user's card says it adds them:\n%s", joined)
+	}
+	if InviteStood(got) == "" {
+		t.Fatalf("the card's Seen = %+v, want it to name the user it kept", got.Seen)
+	}
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	if rec, err := y.CarryOf(y.ctx, y.bead, seq); err != nil || rec == nil {
+		t.Fatalf("the carrying record = %+v, %v, want one for the carrier", rec, err)
+	}
+
+	for _, c := range []struct {
+		name, command string
+		change        func(y *askYard) error
+		want          string
+	}{
+		{"mark lifted", "user invite bob --email bob@example.net", func(y *askYard) error {
+			_, err := y.SetUser(y.ctx, "bob", map[string]string{UserOwnLoginOnly: "no"}, "mckean")
+			return err
+		}, "their role or own-login-only mark changed since"},
+		{"role changed", "user invite bob --email bob@example.net", func(y *askYard) error {
+			_, err := y.SetUser(y.ctx, "bob", map[string]string{UserRole: RoleOperator}, "mckean")
+			return err
+		}, "their role or own-login-only mark changed since"},
+		{"removed", "user invite bob --email bob@example.net", func(y *askYard) error {
+			return y.DeleteUser(y.ctx, "bob", "mckean")
+		}, "was written to keep the user bob as they stood: they were removed since"},
+		{"removed and added again", "user invite bob --email bob@example.net", func(y *askYard) error {
+			if err := y.DeleteUser(y.ctx, "bob", "mckean"); err != nil {
+				return err
+			}
+			if _, err := y.AddUser(y.ctx, "bob", "mckean"); err != nil {
+				return err
+			}
+			_, err := y.SetUser(y.ctx, "bob", map[string]string{UserOwnLoginOnly: "yes"}, "mckean")
+			return err
+		}, "their role or own-login-only mark changed since, or they were removed and added again"},
+		{"a new name's card, added since", "user invite eve --email eve@example.net --crew-talk yes", func(y *askYard) error {
+			_, err := y.AddUser(y.ctx, "eve", "mckean")
+			return err
+		}, "was written when there was no user eve: one was added since"},
+	} {
+		y := standing(t)
+		seq := y.ask(t, teammateAsk(c.command), "yardmaster")
+		if err := c.change(y); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: approving = %v, want %q", c.name, err, c.want)
+		}
+		if rec, _ := y.CarryOf(y.ctx, y.bead, seq); rec != nil {
+			t.Errorf("%s: the refused approval left a carrying record %+v", c.name, rec)
+		}
 	}
 }
 

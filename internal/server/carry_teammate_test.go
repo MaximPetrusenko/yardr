@@ -200,6 +200,97 @@ func TestCarryInviteReportsAfterUserAndMapping(t *testing.T) {
 	if u, err := st3.GetUser(ctx, "eve"); err != nil || u.IsOperator() || u.OwnLoginOnly {
 		t.Fatalf("the crew-talk invite made %+v, %v", u, err)
 	}
+	t.Run("standing user", testCarryInviteKeepsAStandingUser)
+}
+
+// An invite of a plain user who stands already keeps them as they stand,
+// their paired device, role and mark included, maps the address to them
+// and reports the invite to the edge after both, as for a new name. An
+// invite carded for a new name still refuses a user added under it
+// between the approval and the carrying out, writing and reporting
+// nothing.
+func testCarryInviteKeepsAStandingUser(t *testing.T) {
+	ctx := context.Background()
+	st, _, bead, edge, wrapped, c, _ := teammateCarrierYard(t)
+	if _, err := st.AddUser(ctx, "eve", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetUser(ctx, "eve", map[string]string{store.UserOwnLoginOnly: "yes"}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AddDevice(ctx, "eve", "phone", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	was, err := st.GetUser(ctx, "eve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seq := askApprove(t, st, bead, inviteAsk("user invite eve --email eve@example.net"))
+	if did, err := c.carryNext(ctx); err != nil || !did {
+		t.Fatalf("carryNext = %v, %v", did, err)
+	}
+	u, err := st.GetUser(ctx, "eve")
+	if err != nil || u.IsOperator() || !u.OwnLoginOnly || !u.CreatedAt.Equal(was.CreatedAt) {
+		t.Fatalf("the invited user = %+v, %v, want the marked member who stood", u, err)
+	}
+	if devices, err := st.Devices(ctx, "eve"); err != nil || len(devices) != 1 || devices[0].Name != "phone" {
+		t.Fatalf("eve's devices = %+v, %v, want the paired phone kept", devices, err)
+	}
+	if all, _ := st.Settings(ctx); all[store.WebJWTUsersSetting] != "eve@example.net=eve" {
+		t.Fatalf("the mapping = %q", all[store.WebJWTUsersSetting])
+	}
+	if adds := edge.State().MemberAdds; len(adds) != 1 || adds[0].Email != "eve@example.net" || adds[0].YardUser != "eve" {
+		t.Fatalf("the edge took %+v, want one add for eve", adds)
+	}
+	if calls := wrapped.calls(); len(calls) != 1 || calls[0] != "/member/add user=true mapping=true" {
+		t.Fatalf("at the report the yard stood as %v, want the user and the mapping already standing", calls)
+	}
+	if rec := carryState(t, st, bead, seq); rec.State != store.CarryDone || !strings.HasPrefix(rec.Result, "user eve kept as a member, eve@example.net is mapped to them") {
+		t.Fatalf("the record = %+v", rec)
+	}
+
+	// A card written for a new name: a user added under it after the
+	// approval is never taken over.
+	st2, _, bead2, edge2, _, c2, _ := teammateCarrierYard(t)
+	seq2 := askApprove(t, st2, bead2, inviteAsk("user invite eve --email eve@example.net"))
+	if _, err := st2.AddUser(ctx, "eve", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if did, _ := c2.carryNext(ctx); !did {
+		t.Fatal("the approved invite was not taken")
+	}
+	if rec := carryState(t, st2, bead2, seq2); rec.State != store.CarryFailed || !strings.Contains(rec.Result, "added since the invite was approved") {
+		t.Fatalf("the record = %+v, want it failed as a user added since", rec)
+	}
+	if all, _ := st2.Settings(ctx); all[store.WebJWTUsersSetting] != "" {
+		t.Fatalf("the refused invite mapped the address: %q", all[store.WebJWTUsersSetting])
+	}
+	if n := len(edge2.State().MemberAdds); n != 0 {
+		t.Fatalf("the edge took %d adds for a refused invite", n)
+	}
+
+	// A card kept a standing user: one changed after the approval is not
+	// the user it kept.
+	st3, _, bead3, edge3, _, c3, _ := teammateCarrierYard(t)
+	if _, err := st3.AddUser(ctx, "eve", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	seq3 := askApprove(t, st3, bead3, inviteAsk("user invite eve --email eve@example.net --crew-talk yes"))
+	if _, err := st3.SetUser(ctx, "eve", map[string]string{store.UserOwnLoginOnly: "yes"}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if did, _ := c3.carryNext(ctx); !did {
+		t.Fatal("the approved invite was not taken")
+	}
+	if rec := carryState(t, st3, bead3, seq3); rec.State != store.CarryFailed || !strings.Contains(rec.Result, "no longer stands as the invite was approved to keep them") {
+		t.Fatalf("the record = %+v, want it failed as a user changed since", rec)
+	}
+	if all, _ := st3.Settings(ctx); all[store.WebJWTUsersSetting] != "" {
+		t.Fatalf("the refused invite mapped the address: %q", all[store.WebJWTUsersSetting])
+	}
+	if n := len(edge3.State().MemberAdds); n != 0 {
+		t.Fatalf("the edge took %d adds for a refused invite", n)
+	}
 }
 
 // An invite approved while the edge answers nothing leaves the user

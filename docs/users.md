@@ -140,8 +140,9 @@ The operator's device files the same cards on a bead of their own with
 [`InviteTeammate`](api.md#inviteteammate) and
 [`UninviteTeammate`](api.md#uninviteteammate), and approves them as any
 card. `InviteTeammate` with `preview` files nothing and answers the
-invite card's sentences, or its refusal (a name taken, an address the
-mapping maps already, no edge), so a form can show them as the operator
+invite card's sentences, or its refusal (a crew member's name, a user
+invited already, a standing user's role or mark it would change, an
+address the mapping maps already, no edge), so a form can show them as the operator
 types. A hosted yard's web has that form on its People page, which also
 lists every user with where they stand ([web.md](web.md#pages)); the form
 files the card and opens its bead's page, where the operator approves it.
@@ -150,10 +151,11 @@ files the card and opens its bead's page, where the operator approves it.
 in by the invite card, and the operator's approval is the whole invite: no
 request to the people who make yardr is needed.
 
-An invite makes the user a member, or an operator with `--role
-operator` (the card then says the user can approve and administer this
-yard), maps the invited address to them in `web_jwt_users`, and only
-then reports the invite to the edge this yard is connected to. The
+An invite adds a new user as a member; with `--role operator` it makes
+them an operator (the card then says they can approve and administer
+this yard). It keeps a standing plain user as they stand. It maps the
+invited address to them in `web_jwt_users`, and only then reports the
+invite to the edge this yard is connected to. The
 card also says what the invited person can and cannot do: the crew
 members they can write to, by name (those serving them, normally the
 ones with `for=` unset; where none serves them, that they can write
@@ -171,15 +173,32 @@ yes the card says they are not marked, and they write as any member does.
 An operator is never marked.
 The mark is the member's `own_login_only`, which the operator sets by
 hand with `yardr user set <name> own_login_only=yes|no` (`yardr user
-show` names it); naming them an operator clears it. The
-card refuses, before anything is written, a name a user or crew member
-already holds, an address the mapping already maps to anyone (an
-address is never re-pointed to a new user), and a yard connected to no
-edge, which would have nowhere to report. Until the report lands the
+show` names it); naming them an operator clears it.
+
+A plain user made with `user add` (one `web_jwt_users` maps no address
+to) is invited as they stand, so there is no need to remove them first:
+they keep their record, devices, settings, inbox and groups, and the card
+maps the address to them and reports the invite to the edge as for a new
+name. The card says so, and it changes neither their role nor their
+mark: an invite whose `--role` or `--crew-talk` would change what stands
+is refused, naming the `yardr user set` that changes it, to be done
+first. The card also says that undoing the invite later is no unmapping:
+`user uninvite` removes the user whole, devices included, as it removes
+any invitee. The approval is refused where the user was changed or
+removed since the card was written; a card written for a new name never
+takes over a user added under it since, at approval or when carried out.
+
+The card refuses, before anything is written, a crew member's name, a
+user the mapping already names under any address (invited already:
+uninvite them first), an address the mapping already maps to anyone (an
+address is never re-pointed), and a yard connected to no edge, which
+would have nowhere to report. Until the report lands the
 card reads as not yet at the edge and nobody is admitted; if the link
 is down the user and the mapping stand and the yard retries the report
 until it lands. An uninvite refuses anyone the mapping does not name:
-that is a plain user, removed with `yardr user rm` instead. Its
+that is a plain user, removed with `yardr user rm` instead. A plain user
+once invited is a teammate like any other, and their uninvite removes
+them whole, devices included. An uninvite's
 approval reports the removal to the edge first; once that lands, the
 user, their devices and the mapping entry go in one write. If the edge
 cannot be reached the user and the mapping still go (from then on the
@@ -197,9 +216,8 @@ and `/member/remove`, and reads where its teammates stand at
 `/member/state`; the connected edge must support the reports, and an
 edge from before the read leaves every teammate `unknown`.
 
-A plain user already under the name goes first (`yardr user rm <name>`,
-on the general card); where the yard has no edge, a person comes in by `yardr
-user add` and a device pairing ([Devices](#devices)). A new address gets a
+Where the yard has no edge, a person comes in by `yardr user add` and a
+device pairing ([Devices](#devices)). A new address gets a
 set-password mail from the edge; an address with a verified account gets
 none, so whoever invited the person tells them to sign in, and the crew
 member says so when it reports the invite.

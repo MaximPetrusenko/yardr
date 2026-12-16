@@ -208,7 +208,7 @@ func TestPeopleInviteFormPreviewsAndFilesTheCard(t *testing.T) {
 		t.Errorf("the operator's draft as JSON: %d: %s", r.status, r.body)
 	}
 	for _, c := range []struct{ query, want string }{
-		{"name=sam&email=new%40example.net", "there is a user sam already"},
+		{"name=sam&email=new%40example.net", "user sam is invited already"},
 		{"name=zed&email=sam%40example.net", "is mapped to sam in web_jwt_users already"},
 		{"name=zed&email=zed%40example.net&role=boss", "adds the user zed with the role member"},
 		{"name=zed%20--role%20operator&email=zed%40example.net", "is not one word"},
@@ -287,7 +287,7 @@ func TestPeopleInviteFormPreviewsAndFilesTheCard(t *testing.T) {
 		form url.Values
 		want string
 	}{
-		{url.Values{"name": {"sam"}, "email": {"new@example.net"}}, "there is a user sam already"},
+		{url.Values{"name": {"sam"}, "email": {"new@example.net"}}, "user sam is invited already"},
 		{url.Values{"name": {"sam"}}, "Name the person and the address"},
 		{url.Values{"email": {"nobody@example.net"}}, "Name the person and the address"},
 		{url.Values{"name": {"kit"}, "email": {"not-an-address"}}, "is no address"},
