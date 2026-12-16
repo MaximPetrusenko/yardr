@@ -110,6 +110,13 @@ case "$1 $2" in
   exit "${FAKE_GH_CREATE_RC:-0}"
   ;;
 "run list")
+  if [ -n "${FAKE_GH_MOVE_REPO:-}" ] && [ ! -f "$FAKE_DIR/gh.move" ]; then
+    : >"$FAKE_DIR/gh.move"
+    printf 'v2\n' >>"$FAKE_GH_MOVE_REPO/file"
+    git -C "$FAKE_GH_MOVE_REPO" add file
+    git -C "$FAKE_GH_MOVE_REPO" commit -q -m "move main after tag"
+    git -C "$FAKE_GH_MOVE_REPO" push -q origin main
+  fi
   printf '%s\n' "${FAKE_GH_RUNS:-[]}"
   ;;
 "attestation verify")
@@ -141,7 +148,9 @@ const fakeInstaller = "fake installer\n"
 // which has none), and the checksums.txt over them, in the order and the
 // format the real script writes it.
 const fakeBuild = `#!/bin/sh
-printf 'build %s SOURCE_DATE_EPOCH=%s targets=%s identity=%s profile=%s\n' "$*" "${SOURCE_DATE_EPOCH:-}" "${YARDR_RELEASE_TARGETS:-}" "${YARDR_RELEASE_SIGN_IDENTITY:-}" "${YARDR_RELEASE_NOTARY_PROFILE:-}" >>"$FAKE_DIR/calls.log"
+cd "$(dirname "$0")/../.." || exit 1
+headtag=$(git describe --tags --exact-match HEAD 2>/dev/null || true)
+printf 'build %s SOURCE_DATE_EPOCH=%s targets=%s identity=%s profile=%s head=%s headtag=%s pwd=%s\n' "$*" "${SOURCE_DATE_EPOCH:-}" "${YARDR_RELEASE_TARGETS:-}" "${YARDR_RELEASE_SIGN_IDENTITY:-}" "${YARDR_RELEASE_NOTARY_PROFILE:-}" "$(git rev-parse --short HEAD)" "$headtag" "$PWD" >>"$FAKE_DIR/calls.log"
 out=$2
 mkdir -p "$out"
 targets=${YARDR_RELEASE_TARGETS:-darwin/arm64 darwin/amd64 linux/amd64 linux/arm64}
@@ -225,6 +234,23 @@ esac
 echo "$last: accepted" >&2
 echo "source=Notarized Developer ID" >&2
 echo "origin=Developer ID Application: Stand In (ABCDE12345)" >&2
+`
+
+// fakeGo answers go version -m for extracted binaries. Normal verifies use
+// the tag commit; a test can make one archive report another revision.
+const stageFakeGo = `#!/bin/sh
+printf 'go %s\n' "$*" >>"$FAKE_DIR/calls.log"
+if [ "$1" = version ] && [ "$2" = -m ]; then
+  for last; do :; done
+  dir=$(basename "$(dirname "$last")")
+  revision=${FAKE_GO_REVISION:-unknown}
+  if [ -n "${FAKE_GO_BAD_ARCHIVE:-}" ] && printf '%s' "$dir" | grep -F -q "${FAKE_GO_BAD_ARCHIVE}"; then
+    revision=${FAKE_GO_BAD_REVISION:-1111111111111111111111111111111111111111}
+  fi
+  printf '\tvcs.revision=%s\n\tvcs.modified=%s\n' "$revision" "${FAKE_GO_MODIFIED:-false}"
+  exit 0
+fi
+exit 1
 `
 
 // stage is one run's world: the stand-ins, their canned answers, and the
@@ -323,6 +349,7 @@ func newStageInner(t *testing.T) *stage {
 	write("minisign", fakeMinisign)
 	write("codesign", fakeCodesign)
 	write("spctl", fakeSpctl)
+	write("go", stageFakeGo)
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
 		if strings.HasPrefix(k, "YARDR_") || strings.HasPrefix(k, "GIT_") {
@@ -341,6 +368,15 @@ func newStageInner(t *testing.T) *stage {
 		"YARDR_BASE=main",
 		"YARDR_RELEASE_SIGN_IDENTITY="+standInIdentity,
 		"YARDR_RELEASE_NOTARY_PROFILE=stand-in-profile",
+	)
+	verifyCheckout, _ := s.repo()
+	s.git(verifyCheckout, "tag", "v1.2.3")
+	s.git(verifyCheckout, "push", "-q", "origin", "v1.2.3")
+	verifyCommit := strings.TrimSpace(s.git(verifyCheckout, "rev-parse", "refs/tags/v1.2.3"))
+	s.env = append(s.env,
+		"YARDR_DEPOT_PATH="+verifyCheckout,
+		"YARDR_RELEASE_REMOTE=origin",
+		"FAKE_GO_REVISION="+verifyCommit,
 	)
 	s.prime("done", "failed", "question")
 	return s
@@ -580,6 +616,7 @@ func TestStageBuildRefusesATagAtAnotherCommit(t *testing.T) {
 	s := newStage(t)
 	checkout, _ := s.repo()
 	s.git(checkout, "tag", "v1.2.3")
+	s.git(checkout, "push", "-q", "origin", "v1.2.3")
 	if err := os.WriteFile(filepath.Join(checkout, "file"), []byte("v2\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -690,13 +727,22 @@ func TestStageBuildTagsPushesAndWaitsForTheDraft(t *testing.T) {
 	s.view(viewAbsent, draftJSON(ciAssets[:1], true), draftJSON(ciAssets[:3], true), draftJSON(ciAssets, true))
 	body := "Release \"v1.2.3\"\n\n- fixes <bugs> & things"
 	s.show("yardr v1.2.3", body)
+	base := strings.TrimSpace(s.git(checkout, "rev-parse", "refs/heads/main"))
 	s.run("build", "YARDR_DEPOT_PATH="+checkout,
 		`FAKE_GH_RUNS=[{"status":"in_progress","conclusion":"","url":"https://example.com/run/1"}]`,
-		"YARDR_RELEASE_WAIT_SLEEP=0")
+		"YARDR_RELEASE_WAIT_SLEEP=0",
+		"FAKE_GH_MOVE_REPO="+checkout)
 	got := s.log()
+	// The hook moved main one commit past the tag while the stage waited for
+	// the draft; the build still ran in a tree at the tag, not in the checkout.
+	if moved := strings.TrimSpace(s.git(checkout, "rev-parse", "refs/heads/main")); moved == base {
+		t.Fatalf("main did not move while the stage waited; the test shows nothing")
+	}
+	s.mustContain(got, " headtag=v1.2.3 pwd=")
+	s.mustContain(got, " head="+strings.TrimSpace(s.git(checkout, "rev-parse", "--short", "refs/tags/v1.2.3"))+" ")
+	s.mustLack(got, " pwd="+checkout+"\n")
 	// The tag is at the base, here and on the remote.
 	at := strings.TrimSpace(s.git(checkout, "rev-parse", "refs/tags/v1.2.3"))
-	base := strings.TrimSpace(s.git(checkout, "rev-parse", "refs/heads/main"))
 	if at != base {
 		t.Fatalf("tag v1.2.3 is at %s, not at main", at)
 	}
@@ -1274,6 +1320,21 @@ func (s *stage) mustCountCalls(got, prefix string, want int) {
 	}
 }
 
+func TestStageVerifyQuestionsAnArchiveAtAnotherRevision(t *testing.T) {
+	s := newStage(t)
+	darwinRelease(t, s)
+	s.show("yardr v1.2.3", "notes")
+	s.run("verify",
+		"FAKE_GO_BAD_ARCHIVE=yardr_1.2.3_darwin_arm64",
+		"FAKE_GO_BAD_REVISION=2222222222222222222222222222222222222222")
+	got := s.log()
+	s.mustContain(got, "yardr bead done yardr-rel1 --outcome question --note -")
+	s.mustContain(got, darwinARM64)
+	s.mustContain(got, "2222222222222222222222222222222222222222")
+	s.mustContain(got, "tag v1.2.3's commit")
+	s.mustLack(got, "yardr bead done yardr-rel1 --note -")
+}
+
 func TestStageVerifyChecksASignedRelease(t *testing.T) {
 	s := newStage(t)
 	darwinRelease(t, s)
@@ -1492,6 +1553,7 @@ func TestStageVerifyHoldsTheInstallerToTheTag(t *testing.T) {
 					s.git(checkout, "commit", "-q", "-m", "installer")
 				}
 				s.git(checkout, "tag", "v1.2.3")
+				s.git(checkout, "push", "-q", "origin", "v1.2.3")
 				files := map[string]string{"a.tar.gz": "a\n"}
 				if named {
 					files["install.sh"] = tc.release
@@ -1508,6 +1570,8 @@ func TestStageVerifyHoldsTheInstallerToTheTag(t *testing.T) {
 				var extra []string
 				if !tc.noDepot {
 					extra = append(extra, "YARDR_DEPOT_PATH="+checkout)
+				} else {
+					extra = append(extra, "YARDR_DEPOT_PATH=")
 				}
 				s.run("verify", extra...)
 				got := s.log()

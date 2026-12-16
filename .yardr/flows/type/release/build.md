@@ -7,6 +7,8 @@ and the notary profile, in the group's `env_file`) is not whole; then it
 tags the depot's base commit, pushes the tag, and waits for the draft
 release CI's release workflow makes for the tag, bounded: the two linux
 archives and `checksums.txt`, with every file the checksums name present.
+The darwin archives are built in a detached worktree at the tag, so they
+cannot move to a later main commit while the stage waits for CI.
 The workflow runs the depot tests, builds the two linux archives and
 `checksums.txt` reproducibly
 (with `install.sh` copied beside them and named in `checksums.txt` too,

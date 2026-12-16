@@ -67,8 +67,8 @@
 # only moves the flow allows are tried, and a flow that names none holds
 # the bead instead.
 #
-# Needs on PATH: jq and git always; gh for build, verify and publish; go,
-# codesign, zip and xcrun (a Mac's, with the Xcode command line tools) for
+# Needs on PATH: jq and git always; gh for build, verify and publish; go for
+# build and verify; codesign, zip and xcrun (a Mac's, with the Xcode command line tools) for
 # build, which signs and notarizes the darwin binaries and needs this Mac
 # logged in, with the keychain that holds the identity unlocked; minisign,
 # shasum (or sha256sum), tar, codesign and spctl for verify. gh acts as
@@ -186,7 +186,13 @@ fi
 
 tmp=""
 cleanup() {
-  [ -z "$tmp" ] || rm -rf "$tmp"
+  if [ -n "$tmp" ]; then
+    if [ -n "${REPO:-}" ]; then
+      git -C "$REPO" worktree remove --force "$tmp/src" >/dev/null 2>&1 || :
+      git -C "$REPO" worktree prune >/dev/null 2>&1 || :
+    fi
+    rm -rf "$tmp"
+  fi
 }
 trap cleanup EXIT
 maketmp() {
@@ -263,7 +269,7 @@ darwin_archives() {
   mkdir -p "$tmp/dist" "$tmp/ci" "$tmp/merged" ||
     fail failed "cannot make a working directory; nothing was released"
   echo "== $BEAD: building the darwin archives of $v on this machine, signed and notarized (Apple's answer takes minutes)"
-  if ! SOURCE_DATE_EPOCH="$epoch" YARDR_RELEASE_TARGETS="darwin/arm64 darwin/amd64" "$REPO/contrib/release/build" "$v" "$tmp/dist" >"$tmp/build.log" 2>&1; then
+  if ! SOURCE_DATE_EPOCH="$epoch" YARDR_RELEASE_TARGETS="darwin/arm64 darwin/amd64" "$tmp/src/contrib/release/build" "$v" "$tmp/dist" >"$tmp/build.log" 2>&1; then
     fail failed "building the darwin archives of $v on this machine failed, and the draft holds CI's linux archives and no darwin one: fix the failure, then advance the bead back to build, which adopts the draft and builds them again" "$(tail -n 20 "$tmp/build.log")"
   fi
   for archive in $darwin; do
@@ -360,6 +366,8 @@ build() {
   [ -n "$tagat" ] || git -C "$REPO" tag "$v" "$base" || fail failed "tagging $at as $v failed; nothing was pushed"
   git -C "$REPO" push "$REMOTE" "$v" >"$tmp/push.log" 2>&1 ||
     fail failed "tag $v is made but pushing it to $REMOTE failed; push it by hand, then advance the bead back to build" "$(tail -n 10 "$tmp/push.log")"
+  worktree_out=$(git -C "$REPO" worktree add --detach "$tmp/src" "$v" 2>&1) ||
+    fail failed "adding a detached worktree at tag $v failed: $worktree_out"
   # Whatever is built on this machine is built reproducibly, from this
   # checkout at the pushed tag: SOURCE_DATE_EPOCH is the tagged commit's time,
   # as the workflow sets it.
@@ -371,7 +379,7 @@ build() {
     echo "== $BEAD: Actions is off on $GHREPO; building $v on this machine"
     mkdir -p "$tmp/dist" ||
       fail failed "cannot make a working directory; nothing was released"
-    if ! SOURCE_DATE_EPOCH="$epoch" "$REPO/contrib/release/build" "$v" "$tmp/dist" >"$tmp/build.log" 2>&1; then
+    if ! SOURCE_DATE_EPOCH="$epoch" "$tmp/src/contrib/release/build" "$v" "$tmp/dist" >"$tmp/build.log" 2>&1; then
       fail failed "building $v on this machine failed; fix the failure, delete the tag here and on $REMOTE, and advance the bead back to build" "$(tail -n 20 "$tmp/build.log")"
     fi
     n_dist=0
@@ -563,6 +571,8 @@ darwin_check() {
 
 verify() {
   command -v gh >/dev/null 2>&1 || fail question "gh is not on PATH (and logged in); the release group runs where jq, gh and minisign are"
+  command -v git >/dev/null 2>&1 || fail question "git is not on PATH; the release group runs where jq, git, gh and minisign are"
+  command -v go >/dev/null 2>&1 || fail question "go is not on PATH; the release group runs where go checks each archive's revision"
   command -v minisign >/dev/null 2>&1 || fail question "minisign is not on PATH; the release group runs where jq, gh and minisign are"
   if command -v shasum >/dev/null 2>&1; then
     sum="shasum -a 256"
@@ -623,6 +633,61 @@ verify() {
   elif tagged_installer >/dev/null; then
     fail question "tag $v has an install.sh and release $v holds none; it is remade by hand (the release and the tag deleted, the bead back to build)"
   fi
+  revisions=""
+  skipped_revisions=""
+  mismatches=""
+  revision_note=""
+  tagcommit=""
+  if [ -z "$REPO" ]; then
+    revision_note=" The depot is unknown, so archive revisions were not checked."
+  else
+    fetch_out=$(git -C "$REPO" fetch -q "$REMOTE" "refs/tags/$v:refs/tags/$v" 2>&1) ||
+      fail question "fetching tag $v from $REMOTE failed; the archive revisions were not checked" "$fetch_out"
+    tagcommit=$(git -C "$REPO" rev-parse --verify -q "refs/tags/$v^{commit}" 2>/dev/null) ||
+      fail question "tag $v does not name a commit in $REPO; the archive revisions were not checked"
+  fi
+  for b in $archives; do
+    [ -n "$tagcommit" ] || continue
+    dest=$tmp/revision-${b%.tar.gz}
+    mkdir "$dest" || fail question "cannot make a working directory; the revisions of $b were not checked"
+    tar -xzf "$tmp/$b" -C "$dest" yardr >"$tmp/revision.log" 2>&1 ||
+      { skipped_revisions="${skipped_revisions:+$skipped_revisions }$b"; continue; }
+    go_rc=0
+    go_out=$(go version -m "$dest/yardr" 2>&1) || go_rc=$?
+    case $go_out in
+    *"Go executable"* )
+      skipped_revisions="${skipped_revisions:+$skipped_revisions }$b"
+      continue
+      ;;
+    esac
+    if [ "$go_rc" -ne 0 ]; then
+      skipped_revisions="${skipped_revisions:+$skipped_revisions }$b"
+      continue
+    fi
+    revision=$(printf '%s\n' "$go_out" | sed -n 's/.*vcs\.revision=//p')
+    modified=$(printf '%s\n' "$go_out" | sed -n 's/.*vcs\.modified=//p')
+    if [ "$revision" != "$tagcommit" ] || [ "$modified" = true ]; then
+      mismatch="$b at $revision"
+      [ "$modified" != true ] || mismatch="$mismatch (vcs.modified=true)"
+      mismatches="${mismatches:+$mismatches; }$mismatch"
+      continue
+    fi
+    revisions="${revisions:+$revisions, }$b=$revision"
+  done
+  if [ -n "$mismatches" ]; then
+    fail question "the archive revisions of release $v do not match tag $v's commit $tagcommit: $mismatches; the release is remade by hand (the release and the tag deleted, the bead back to build)"
+  fi
+  if [ -n "$tagcommit" ]; then
+    revision_note=" The checked archive revisions match tag $v at $tagcommit:"
+    if [ -n "$revisions" ]; then
+      revision_note="$revision_note $revisions."
+    else
+      revision_note=" The release has no Go binary to hold a revision to tag $v."
+    fi
+    if [ -n "$skipped_revisions" ]; then
+      revision_note="$revision_note Skipped non-Go files: $skipped_revisions (another depot may run this script)."
+    fi
+  fi
   # The darwin archives are this machine's, whether or not Actions is on, so
   # they are checked by their signature either way.
   darwin_check
@@ -631,7 +696,7 @@ verify() {
   # binaries' signatures are the whole of it.
   if actions_off; then
     echo "== $BEAD: Actions is off on $GHREPO; skipping attestations"
-    done_with publish "verify: the signature on $v is good ($minisign_out), its $n archives match checksums.txt (no attestation: built on this machine).$installer_note $mac"
+    done_with publish "verify: the signature on $v is good ($minisign_out), its $n archives match checksums.txt (no attestation: built on this machine).$installer_note$revision_note $mac"
   fi
   # Each of CI's archives has an attestation that says CI's release workflow
   # built it; without one the files are not the workflow's, however well they
@@ -648,7 +713,7 @@ verify() {
       fail question "the attestation for $b on release $v is missing or bad: the files are not CI's build, or the check could not reach GitHub. It is remade by hand (the release and the tag deleted, the bead back to build), or checked again where the failure was the network" "$attest_out"
     attested=$((attested + 1))
   done
-  done_with publish "verify: the signature on $v is good ($minisign_out), its $n archives match checksums.txt, and the $attested archives CI built have attestations that verify.$installer_note $mac"
+  done_with publish "verify: the signature on $v is good ($minisign_out), its $n archives match checksums.txt, and the $attested archives CI built have attestations that verify.$installer_note$revision_note $mac"
 }
 
 publish() {
