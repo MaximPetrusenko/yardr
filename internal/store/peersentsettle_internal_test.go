@@ -61,6 +61,10 @@ func TestPeerSentSettlesAcrossClose(t *testing.T) {
 	if err := s.MarkRunning(ctx, sess.ID, map[string]any{"peer": "north"}); err != nil {
 		t.Fatal(err)
 	}
+	// Stop the opening sweep before ending the stay directly. The sweep
+	// may otherwise run late, settle this bead, and make the owed check race.
+	s.stop()
+	<-s.settled
 	// The stay ends as endSent leaves it, but written directly, with no
 	// nudge: the settler is owed a bead it was never woken for.
 	if err := s.write(func(w *wtx) error {
