@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/store"
@@ -104,14 +105,22 @@ func TestExpiredLoginInRunningCrewIsLedOnce(t *testing.T) {
 	s, f, d, _ := loginSetup(t)
 	f.login, f.input = "", "" // logged in at start
 	ctx := context.Background()
+	now := time.Now()
+	dispatch.SetClock(d, func() time.Time { return now })
 	must(t, d.Reconcile(ctx))
 	must(t, d.Reconcile(ctx))
 
-	f.show("❯ check your inbox\n  ⎿  Not logged in · Please run /login\n\n❯ ")
+	const loginLine = "● Login expired · Please run /login"
+	f.show(loginLine)
 	must(t, s.Mail(ctx, "yardmaster", "are you there?", "chris"))
 	for range 3 {
 		must(t, d.Reconcile(ctx))
 	}
+	// A later unread item after a long idle spell still gets a fresh look at
+	// the pane, even though the login error already stands on the session.
+	now = now.Add(3 * time.Hour)
+	const laterLoginLine = "● Login expired · Please run /login again"
+	f.show(laterLoginLine)
 	must(t, s.Mail(ctx, "yardmaster", "still there?", "chris"))
 	for range 3 {
 		must(t, d.Reconcile(ctx))
@@ -120,6 +129,13 @@ func TestExpiredLoginInRunningCrewIsLedOnce(t *testing.T) {
 	must(t, err)
 	if !r.LoginScreen || !r.LoginLed {
 		t.Errorf("Crew says login_screen %v, login_led %v, want both", r.LoginScreen, r.LoginLed)
+	}
+	if got := r.Handle[dispatch.HarnessLoginKey]; got != laterLoginLine {
+		t.Errorf("crew login mark = %v, want the line read after the later nudge: %q", got, laterLoginLine)
+	}
+	if n, ev := kindCount(t, s, r.Journal, "session_harness_error"); n != 1 || ev.Data["kind"] != "claude" ||
+		ev.Data["reason"] != dispatch.ReasonNotLoggedIn || ev.Data["line"] != loginLine || ev.Data["crew"] != "yardmaster" {
+		t.Errorf("session_harness_error events = %d, last %+v; want one Claude not_logged_in for the first line", n, ev.Data)
 	}
 	if evs := crewLogins(t, s); len(evs) == 0 || evs[len(evs)-1].Data["login_screen"] != true {
 		t.Errorf("crew_login events = %+v, want the last with login_screen", evs)

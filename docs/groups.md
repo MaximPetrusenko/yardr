@@ -1279,6 +1279,7 @@ before the general one:
 <!-- harness errors: made from harnesses/<kind>.yaml (`errors`), not by hand; YARDR_UPDATE_GOLDEN=1 go test ./internal/agents -run TestGroupsDocTables writes it again -->
 | kind | reason | a line that matches |
 |---|---|---|
+| `claude` | `not_logged_in` | `^Login expired\b` |
 | `claude` | `not_logged_in` | `^(Not logged in\|You are not logged in\|Invalid API key\|Please run /login)` |
 | `claude` | `not_logged_in` | `^(Your session has expired\|Session expired)\. Please run /login` |
 | `claude` | `not_logged_in` | `^API Error.*(Please run /login\|authentication_error)` |

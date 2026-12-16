@@ -466,6 +466,7 @@ func TestHarnessErrorLines(t *testing.T) {
 		{"copilot", "No authentication information found.", dispatch.ReasonNotLoggedIn},
 		{"copilot", "No authentication information found. The session has no login.", ""},
 		{"copilot", "Authentication failed because the token expired.", ""},
+		{"claude", "● Login expired · Please run /login", dispatch.ReasonNotLoggedIn},
 		{"claude", "Not logged in · Run /login", dispatch.ReasonNotLoggedIn},
 		{"claude", "  ⎿  Invalid API key · Please run /login", dispatch.ReasonNotLoggedIn},
 		{"claude", "⏺ API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"OAuth token has expired.\"}} · Please run /login", dispatch.ReasonNotLoggedIn},

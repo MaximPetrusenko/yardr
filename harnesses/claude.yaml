@@ -176,6 +176,8 @@ usage:
 # /login") is listed under the one that matters before the general one.
 errors:
   - reason: not_logged_in
+    pattern: '^Login expired\b'
+  - reason: not_logged_in
     pattern: '^(Not logged in|You are not logged in|Invalid API key|Please run /login)'
   - reason: not_logged_in
     pattern: '^(Your session has expired|Session expired)\. Please run /login'
