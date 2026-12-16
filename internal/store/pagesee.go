@@ -279,8 +279,8 @@ func (s *Store) KeptPageNoteFileBlob(ctx context.Context, viewer string, seq uin
 	return s.scanNoteFileBlob(seq, n, pageAllow(viewer))
 }
 
-// Pages lists the published pages viewer holds a boundary leg to, newest first,
-// each with the host the edge gave it, for an operator alone: the edge lets in the yard's owner.
+// Pages lists published pages viewer can read, newest first. It includes hosts
+// only for operators and shared-page readers because the edge admits them.
 func (s *Store) Pages(ctx context.Context, viewer string) ([]PageRow, error) {
 	out := []PageRow{}
 	if viewer == "" {
@@ -310,7 +310,7 @@ func (s *Store) Pages(ctx context.Context, viewer string) ([]PageRow, error) {
 				ID: row.ID, Title: row.Title, Originator: row.Originator, Version: len(vers),
 				PublishedAt: at, Author: author, Shared: slices.Contains(row.Labels, LabelPageShared),
 			}
-			if ops.is(viewer) {
+			if ops.is(viewer) || slices.Contains(row.Labels, LabelPageShared) {
 				p := Preview{}
 				if _, err = get(tx, bPreviews, WatchApp(row.ID), &p); err == nil && p.Kind == PreviewKindPage && p.Bead == row.ID {
 					page.Host = p.Host

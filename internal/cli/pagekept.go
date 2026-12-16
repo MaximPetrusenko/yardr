@@ -26,18 +26,21 @@ func (a *app) pageViewURL(ctx context.Context, st store.API, id string) string {
 	return strings.TrimRight(webURL(addr), "/") + "/pages/" + id
 }
 
-// pageAddress is the host the edge gave page id and what `address:` says of it:
-// where it opens, or why nothing does yet (preview.PageAddress). It returns no
-// error: a page just published has its address to wait for, and a row that
-// cannot be read is said in place of the address, so a publish that stood is
-// not made to fail by it.
-func pageAddress(ctx context.Context, st store.API, id string) (host, says string) {
-	host, why, err := preview.PageAddress(ctx, st, id)
+// pageAddress is the host the edge gave the page and what `address:` says of
+// it: where it opens, or why nothing does yet (preview.PageAddress). It returns
+// no error: a page just published may not have an address yet, and failing to
+// read preview state does not make a publish that stood fail.
+func pageAddress(ctx context.Context, st store.API, b *store.Bead) (host, says string) {
+	host, why, err := preview.PageAddress(ctx, st, b.ID)
 	switch {
 	case err != nil:
 		return "", "none (" + store.OneLine(err.Error()) + ")"
 	case host != "":
-		return host, opensAt(&store.Preview{Host: host})
+		address := opensAt(&store.Preview{Host: host})
+		if slices.Contains(b.Labels, store.LabelPageShared) {
+			return host, address + " (the yard's members open it too)"
+		}
+		return host, address + " (you alone)"
 	}
 	return "", "none (" + why + ")"
 }
@@ -189,7 +192,7 @@ show does: a new page is given its address a moment after it is published.`,
 				return err
 			}
 			url := a.pageViewURL(ctx, st, res.Bead.ID)
-			host, address := pageAddress(ctx, st, res.Bead.ID)
+			host, address := pageAddress(ctx, st, &res.Bead)
 			pageFrom, _ := res.Bead.Metadata[store.MetaPageFrom].(string)
 			out := pagePublishOut{
 				ID: res.Bead.ID, Title: res.Bead.Title, Version: res.Version,
@@ -350,7 +353,7 @@ func (a *app) showKeptPage(c *cobra.Command, id string) error {
 		return err
 	}
 	vers, comms := pageNoteParts(notes)
-	host, address := pageAddress(ctx, st, b.ID)
+	host, address := pageAddress(ctx, st, b)
 	out := keptPageShow{
 		ID: b.ID, Title: b.Title, Originator: b.Originator, Status: b.Status,
 		Shared: slices.Contains(b.Labels, store.LabelPageShared),
@@ -416,7 +419,7 @@ func (a *app) showKeptPage(c *cobra.Command, id string) error {
 func (a *app) pageShareCmd(shared bool) *cobra.Command {
 	use, short := "unshare <id>", "Make a shared page private again"
 	if shared {
-		use, short = "share <id>", "Share a page with the yard's users on their devices"
+		use, short = "share <id>", "Share a page with the yard's users on their devices and at its address"
 	}
 	return &cobra.Command{
 		Use:   use,
@@ -437,11 +440,9 @@ func (a *app) pageShareCmd(shared bool) *cobra.Command {
 			}
 			return a.out(c.OutOrStdout(), res, func(w io.Writer) {
 				if shared {
-					fmt.Fprintf(w, "page %s: shared with the yard's users on their devices\n", b.ID)
-				} else if b.Originator != "" {
-					fmt.Fprintf(w, "page %s: private to %s again\n", b.ID, b.Originator)
+					fmt.Fprintf(w, "page %s: shared with the yard's users on their devices and at its address\n", b.ID)
 				} else {
-					fmt.Fprintf(w, "page %s: private again\n", b.ID)
+					fmt.Fprintf(w, "page %s: the address is the owner's alone again\n", b.ID)
 				}
 			})
 		},

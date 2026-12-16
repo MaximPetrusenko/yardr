@@ -1220,7 +1220,7 @@ var apiCalls = []apiCall{
 			{"[].published_at", "time", "when the current version was published (or when the page was created if it has no version yet)"},
 			{"[].author", "string?", "who published the current version"},
 			{"[].shared", "bool?", "`true` when the page carries `page:shared`; absent when private"},
-			{"[].host", "string?", "the host the edge gave the page, where it opens (`https://<host>/`), behind the edge's login: told to an operator alone, since the edge lets in the account that owns the yard, so absent for any other reader and while the yard has none from the edge"},
+			{"[].host", "string?", "the host the edge gave the page, where it opens (`https://<host>/`), behind the edge's login: told to an operator and to every reader of a shared page, but absent for a non-operator reader of a private page and while the yard has none from the edge"},
 		},
 		after: "Published pages are stored as beads of type `kept-page` in stage `page` (a `created` event logged before schema 38 keeps the old `page` type word as written). Over the network, `Pages` is served for the device's own user (naming another user is refused as for `UserAsks`). Over the edge link or through the hosted router, a device is served as on the yard's own machine: `Pages`, `Bead`, the blob routes and `/user/events` answer by the same reading leg. Page scripts never run on a device. Open one row through [`Bead`](#bead) and read its files through `/user/blobs/<hash>` or `/user/blobs/note/<seq>/<n>`.",
 	},

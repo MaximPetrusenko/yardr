@@ -2229,7 +2229,8 @@ it sits on a note (`yardr bead note --page`, replaceable in place with
 page keeps its own id across versions (up to 100 versions, never replaced in
 place), tracks which bead published it (`page_from`), routes comments back to
 the publishing bead's live session, and can be shared with the yard's users
-or erased for good by its originator or an operator.
+on their devices and at its address, or erased for good by its originator or
+an operator.
 
 ```sh
 yardr page publish report.html --title "September in review" --note "first draft"
@@ -2248,16 +2249,17 @@ file, and may be published on its own or attached beside a page with `--file`.
 
 `yardr page show <id>` and `yardr page publish` print the page's address under
 the view's url. A yard connected to an [edge](edge.md#previews-through-the-edge)
-has one for each page, which the account that owns the yard opens in a browser
-behind the edge's login:
+has one for each page. The account that owns the yard opens it behind the
+edge's login, and the yard's members can open a shared page there too:
 
 ```text
   url: http://127.0.0.1:8791/pages/<id>
-  address: https://p-12.preview.example.net/
+  address: https://p-12.preview.example.net/ (the yard's members open it too)
 ```
 
 Where there is none, the line says why: `none (this yard is connected to no
 edge)`, or `none (no address from the edge yet)`, with the edge's refusal after
 it where it refused. A page just published has none for a moment, until the yard
-has told the edge of it; `yardr page show` then has it. With `--json` the host
-is `host`, left out while there is none.
+has told the edge of it; `yardr page show` then has it. A private page's address
+says `(you alone)`; after `yardr page unshare`, the address is the owner's alone
+again. With `--json` the host is `host`, left out while there is none.

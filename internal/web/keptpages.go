@@ -80,8 +80,8 @@ type PageViewer struct {
 	Missing    map[string]bool `json:"-"`
 	RunBase    string          `json:"-"`
 	// Host is the host the edge gave the page, and NoHost why there is none
-	// yet. Both are an operator's alone: the edge lets in the account that
-	// owns the yard, so a reader who is none is shown neither.
+	// yet. An operator sees Host or NoHost for private and shared pages; a
+	// reader of a shared page sees Host too.
 	Host   string `json:"host,omitempty"`
 	NoHost string `json:"-"`
 }
@@ -348,12 +348,14 @@ func (s *Server) pageViewer(ctx context.Context, id, hostport string) (*PageView
 		cur := d.Versions[len(d.Versions)-1]
 		d.Current = &cur
 	}
-	if s.isOperator(ctx) {
+	if s.isOperator(ctx) || d.Shared {
 		if d.Host, d.NoHost, err = preview.PageAddress(ctx, s.st, b.ID); err != nil {
 			return nil, err
 		}
-		if d.NoHost != "" {
+		if d.NoHost != "" && s.isOperator(ctx) {
 			d.NoHost = strings.ToUpper(d.NoHost[:1]) + d.NoHost[1:]
+		} else if d.NoHost != "" {
+			d.NoHost = ""
 		}
 	}
 	return d, nil

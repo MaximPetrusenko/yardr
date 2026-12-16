@@ -105,9 +105,8 @@ func TestKeptPageBoundaryLegsBlobsAndEvents(t *testing.T) {
 		t.Errorf("Pages(ada) = %+v, %v; want [pub2, priv] newest first", rows, err)
 	}
 
-	// A page's address is the host its own preview row holds, an operator's to
-	// read alone: the edge lets in the yard's owner, so a named user who reads a
-	// shared page, and the originator of a private one, are told none.
+	// A page's address is the host its own preview row holds: an operator reads
+	// every page's host, while a named user reads a shared page's host too.
 	host := "p-41.preview.example.net"
 	hostsOf := func(viewer string) map[string]string {
 		t.Helper()
@@ -139,8 +138,8 @@ func TestKeptPageBoundaryLegsBlobsAndEvents(t *testing.T) {
 	must(err)
 	for viewer, want := range map[string]map[string]string{
 		"op":  {pub2.Bead.ID: host, priv.Bead.ID: host, held.ID: ""},
-		"ada": {pub2.Bead.ID: "", priv.Bead.ID: ""},
-		"bob": {pub2.Bead.ID: ""},
+		"ada": {pub2.Bead.ID: host, priv.Bead.ID: ""},
+		"bob": {pub2.Bead.ID: host},
 	} {
 		if got := hostsOf(viewer); !maps.Equal(got, want) {
 			t.Errorf("Pages(%s) hosts = %q, want %q", viewer, got, want)

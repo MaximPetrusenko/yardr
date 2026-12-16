@@ -118,9 +118,10 @@ func (a *app) pageShowCmd() *cobra.Command {
 no id — prints the frame that dresses a page made with --page.
 
 A page has an address of its own once the yard is connected to an edge, at which
-the account that owns the yard opens it behind the edge's login. With an id,
-show prints it as address:, or says why there is none (this yard is connected
-to no edge, or the edge has not answered yet); --json carries it as host.
+the account that owns the yard and, for a shared page, the yard's members open it
+behind the edge's login. With an id, show prints it as address:, or says why
+there is none (this yard is connected to no edge, or the edge has not answered
+yet); --json carries it as host.
 
 With no id, prints the frame that applies: the depot's own, else the yard's,
 else yardr's default, with the line or frame it comes from, where it is

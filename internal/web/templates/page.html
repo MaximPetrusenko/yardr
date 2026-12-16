@@ -36,8 +36,7 @@
           <span class="wv-page-file__meta">HTML page · {{$p.FileSize .Bytes}}</span>
           {{- /* The page's address serves the first page of the current version:
                  an operator is shown where it opens, or why it does not yet.
-                 Another reader is shown neither, for the edge lets in the
-                 account that owns the yard alone. */}}
+                 A reader of a shared page is shown where the members open it. */}}
           {{- if and $p.NoHost ($p.AtAddress .)}}
           <span class="wv-page-file__meta">{{$p.NoHost}}</span>
           {{- end}}
@@ -49,6 +48,11 @@
           {{- end}}
           {{- if and $p.Host ($p.AtAddress .)}}
           <a class="wv-page-link" href="https://{{$p.Host}}/" hx-boost="false">{{$p.Host}}</a>
+          {{- if $p.Shared}}
+          <span class="wv-page-file__meta">(the yard's members open it too)</span>
+          {{- else}}
+          <span class="wv-page-file__meta">(you alone)</span>
+          {{- end}}
           {{- end}}
         </div>
       </div>

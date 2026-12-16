@@ -144,8 +144,12 @@ func TestKeptPageCLILifecycleAndJSON(t *testing.T) {
 
 	// share & unshare human & JSON.
 	shareOut, err := run(t, a.pageCmd(), "share", id)
-	if err != nil || !strings.Contains(shareOut, "shared with the yard's users") {
+	if err != nil || !strings.Contains(shareOut, "page "+id+": shared with the yard's users on their devices and at its address") {
 		t.Fatalf("page share = %v\n%s", err, shareOut)
+	}
+	unshareOut, err := run(t, a.pageCmd(), "unshare", id)
+	if err != nil || unshareOut != "page "+id+": the address is the owner's alone again\n" {
+		t.Fatalf("page unshare = %v\n%s", err, unshareOut)
 	}
 	a.json = true
 	unshareJSON, err := run(t, a.pageCmd(), "unshare", id)
@@ -260,13 +264,25 @@ func TestKeptPageCLILifecycleAndJSON(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := "  url: http://127.0.0.1:9123/pages/" + addrID + "\n  address: " + tc.want + "\n"
+		if tc.host != "" {
+			want = "  url: http://127.0.0.1:9123/pages/" + addrID + "\n  address: " + tc.want + " (you alone)\n"
+		}
 		if got, err := run(t, a.pageCmd(), "show", addrID); err != nil || !strings.Contains(got, want) {
 			t.Errorf("page show with row host %q and detail %q = %v, want %q in:\n%s", tc.host, tc.detail, err, want, got)
 		}
 	}
 	// A publish of the next version, and both commands' JSON, carry the host.
-	if got, err := run(t, a.pageCmd(), "publish", "--id", addrID, htmlFile); err != nil || !strings.Contains(got, ", version 2: http://127.0.0.1:9123/pages/"+addrID+"\n  address: https://"+host+"/\n") {
+	if got, err := run(t, a.pageCmd(), "publish", "--id", addrID, htmlFile); err != nil || !strings.Contains(got, ", version 2: http://127.0.0.1:9123/pages/"+addrID+"\n  address: https://"+host+"/ (you alone)\n") {
 		t.Errorf("publish of a page whose row has a host = %v\n%s", err, got)
+	}
+	if _, err := run(t, a.pageCmd(), "share", addrID); err != nil {
+		t.Fatalf("share addressed page: %v", err)
+	}
+	if got, err := run(t, a.pageCmd(), "show", addrID); err != nil || !strings.Contains(got, "address: https://"+host+"/ (the yard's members open it too)") {
+		t.Errorf("shared page show address words = %v\n%s", err, got)
+	}
+	if got, err := run(t, a.pageCmd(), "publish", "--id", addrID, htmlFile); err != nil || !strings.Contains(got, ", version 3: http://127.0.0.1:9123/pages/"+addrID+"\n  address: https://"+host+"/ (the yard's members open it too)\n") {
+		t.Errorf("publish of a shared page's address words = %v\n%s", err, got)
 	}
 	a.json = true
 	pubJSON, pubErr := run(t, a.pageCmd(), "publish", "--id", addrID, htmlFile)

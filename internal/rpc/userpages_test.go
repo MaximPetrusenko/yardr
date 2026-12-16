@@ -200,10 +200,20 @@ func TestUserPagesBoundaryOnEveryRoute(t *testing.T) {
 			if rows := decodePages(tok["bob"], remote); len(rows) != 1 || rows[0].ID != shared.Bead.ID {
 				t.Errorf("bob Pages = %+v, want only shared %s", rows, shared.Bead.ID)
 			}
+			for name, rows := range map[string][]store.PageRow{"ada": decodePages(tok["ada"], remote), "bob": decodePages(tok["bob"], remote)} {
+				for _, row := range rows {
+					if row.Shared && row.Host != host {
+						t.Errorf("%s's shared Pages row has host %q, want %q", name, row.Host, host)
+					}
+					if !row.Shared && row.Host != "" {
+						t.Errorf("%s's private Pages row has host %q, want none", name, row.Host)
+					}
+				}
+			}
 			if rec := userReq(t, h, http.MethodPost, "/user/call/Pages", tok["bob"], `{"viewer":"ada"}`, remote); !strings.Contains(rec.Body.String(), "this device calls as bob") {
 				t.Errorf("Pages(other viewer) = %s, want refusal", rec.Body.String())
 			}
-			for name, want := range map[string]bool{"op": true, "ada": false, "bob": false} {
+			for name, want := range map[string]bool{"op": true, "ada": true, "bob": true} {
 				rec := userReq(t, h, http.MethodPost, "/user/call/Pages", tok[name], `{}`, remote)
 				if got := strings.Contains(rec.Body.String(), `"host":"`+host+`"`); got != want || !want && strings.Contains(rec.Body.String(), `"host"`) {
 					t.Errorf("%s's Pages reply carries the host = %v, want %v: %s", name, got, want, rec.Body.String())

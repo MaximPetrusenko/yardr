@@ -377,9 +377,10 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 		t.Errorf("POST of a page's address = %d, want 405", res.StatusCode)
 	}
 
-	// 9b. The address on /pages/<id>: an operator is shown the host the edge gave the
-	// page's row beside Open, or why there is none; ada, who made the pages, and bob,
-	// who reads a shared one, are shown neither, for the edge lets in the yard's owner.
+	// 9b. The address on /pages/<id>: an operator is shown the host the edge gave
+	// the page's row beside Open, or why there is none. A named reader of a shared
+	// page is shown the same host with the members wording; private pages hide it
+	// from everyone but an operator.
 	rows := pf.st.(*store.Store)
 	host, refusal := "p-41.preview.example.net", "the edge refused the report: no room (503)"
 	link := `<a class="wv-page-link" href="https://` + host + `/" hx-boost="false">` + host + `</a>`
@@ -410,20 +411,41 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 		if body := op.get("/pages/" + priv1.Bead.ID).body; !strings.Contains(body, tc.want) {
 			t.Errorf("an operator's /pages/<id> with host %q and detail %q lacks %q:\n%.600s", tc.host, tc.detail, tc.want, body)
 		}
-		for _, r := range []resp{ada.get("/pages/" + priv1.Bead.ID), ada.get("/pages/" + shared.Bead.ID), bob.get("/pages/" + shared.Bead.ID)} {
-			for _, leak := range []string{host, "preview.example.net", "no address from the edge", "connected to no edge"} {
-				if r.status != http.StatusOK || strings.Contains(strings.ToLower(r.body), leak) {
-					t.Errorf("a reader who is no operator is shown %q on /pages/<id> with host %q (status %d)", leak, tc.host, r.status)
+		if tc.host != "" {
+			if body := op.get("/pages/" + priv1.Bead.ID).body; !strings.Contains(body, "(you alone)") {
+				t.Errorf("an operator's private /pages/<id> lacks the private address wording:\n%.600s", body)
+			}
+		}
+		if tc.host == "" {
+			for _, r := range []resp{ada.get("/pages/" + priv1.Bead.ID), ada.get("/pages/" + shared.Bead.ID), bob.get("/pages/" + shared.Bead.ID)} {
+				if r.status != http.StatusOK {
+					t.Errorf("a named reader's shared/private page status = %d, want 200/404 as its leg allows", r.status)
 				}
+			}
+		} else {
+			for _, r := range []resp{ada.get("/pages/" + priv1.Bead.ID), ada.get("/pages/" + shared.Bead.ID), bob.get("/pages/" + shared.Bead.ID)} {
+				if r.status != http.StatusOK {
+					t.Errorf("a named reader's shared/private page status = %d", r.status)
+				}
+			}
+			if body := ada.get("/pages/" + shared.Bead.ID).body; !strings.Contains(body, host) || !strings.Contains(body, "the yard's members open it too") {
+				t.Errorf("ada's shared /pages/<id> does not show the address and members wording:\n%.600s", body)
+			}
+			if body := bob.get("/pages/" + shared.Bead.ID).body; !strings.Contains(body, host) || !strings.Contains(body, "the yard's members open it too") {
+				t.Errorf("bob's shared /pages/<id> does not show the address and members wording:\n%.600s", body)
+			}
+			if body := ada.get("/pages/" + priv1.Bead.ID).body; strings.Contains(body, host) || strings.Contains(body, "you alone") {
+				t.Errorf("ada's private /pages/<id> shows the address:\n%.600s", body)
 			}
 		}
 	}
-	var opJSON, adaJSON, bobJSON web.PageViewer
+	var opJSON, adaJSON, adaSharedJSON, bobJSON web.PageViewer
 	op.getJSON("/pages/"+priv1.Bead.ID, &opJSON)
 	ada.getJSON("/pages/"+priv1.Bead.ID, &adaJSON)
+	ada.getJSON("/pages/"+shared.Bead.ID, &adaSharedJSON)
 	bob.getJSON("/pages/"+shared.Bead.ID, &bobJSON)
-	if opJSON.Host != host || adaJSON.Host != "" || bobJSON.Host != "" {
-		t.Errorf("the host of /pages/<id> in JSON: operator %q, ada %q, bob %q; want %q and none", opJSON.Host, adaJSON.Host, bobJSON.Host, host)
+	if opJSON.Host != host || adaJSON.Host != "" || adaSharedJSON.Host != host || bobJSON.Host != host {
+		t.Errorf("the host of /pages/<id> in JSON: operator %q, ada private %q, ada shared %q, bob shared %q; want %q and none/private", opJSON.Host, adaJSON.Host, adaSharedJSON.Host, bobJSON.Host, host)
 	}
 	// The rows of the list carry it on the same terms, for they are Pages' own.
 	var opRows, adaRows, bobRows web.PagesList
@@ -437,8 +459,11 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 	}
 	for name, rows := range map[string]web.PagesList{"ada": adaRows, "bob": bobRows} {
 		for _, r := range rows.Pages {
-			if r.Host != "" {
-				t.Errorf("%s's /pages row of %s has host %q, want none", name, r.ID, r.Host)
+			if r.Shared && r.Host != host {
+				t.Errorf("%s's shared /pages row of %s has host %q, want %q", name, r.ID, r.Host, host)
+			}
+			if !r.Shared && r.Host != "" {
+				t.Errorf("%s's private /pages row of %s has host %q, want none", name, r.ID, r.Host)
 			}
 		}
 	}
