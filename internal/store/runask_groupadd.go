@@ -46,8 +46,8 @@ type groupAddSpec struct {
 	name   string
 	runner string
 	limit  int
-	config map[string]any // dir, worktrees and prompt as absolute paths
-	prompt string         // the text the approval writes to the file config["prompt"] names; "" for none
+	config map[string]any // dir and worktrees absolute; prompt absolute or a role name
+	prompt string         // the text the approval writes to the file config["prompt"] names; "" for none or a role
 }
 
 // group is the group the proposal adds, as the terminal's group add saves it.
@@ -256,11 +256,17 @@ func (w *wtx) groupAddProposal(run AskRun) (groupAddSpec, error) {
 		}
 	}
 	if path, ok := sets["prompt"]; ok {
-		resolved, err := w.groupPrompt(name, path, run.Role)
-		if err != nil {
-			return groupAddSpec{}, err
+		if _, isRole := promptRoleName(path); isRole && run.Role == "" {
+			// A role prompt resolves per bead from the depot or yard's roles
+			// directory, so the card carries no new text and writes no file.
+			config["prompt"] = path
+		} else {
+			resolved, err := w.groupPrompt(name, path, run.Role)
+			if err != nil {
+				return groupAddSpec{}, err
+			}
+			config["prompt"], spec.prompt = resolved, run.Role
 		}
-		config["prompt"], spec.prompt = resolved, run.Role
 	} else if run.Role != "" {
 		return groupAddSpec{}, fmt.Errorf("group %s: the ask carries prompt text but names no prompt: name the file it was read from as --set prompt=<path>", name)
 	}
@@ -271,7 +277,7 @@ func (w *wtx) groupAddProposal(run AskRun) (groupAddSpec, error) {
 // text the ask carries (heldPrompt), and answers the path the group saves.
 func (w *wtx) groupPrompt(name, path, text string) (string, error) {
 	return w.heldPrompt(name, "group "+name, path, text, promptWords{
-		otherwise: "the group is added in a terminal", spelled: "--set prompt=<path>"})
+		otherwise: "name a role as --set prompt=roles/<name>.md, or add the group in a terminal", spelled: "--set prompt=<path>"})
 }
 
 // promptWords are the words of a refusal about a prompt that depend on the
@@ -438,6 +444,8 @@ func (w *wtx) groupAddCard(run AskRun, _ bool) (AskRun, error) {
 		seenMap["prompt "+str("prompt")] = hex.EncodeToString(sum[:])
 		does = append(does, promptWritten(str("prompt")))
 		does = append(does, textLines(spec.prompt)...)
+	} else if role, isRole := promptRoleName(str("prompt")); isRole {
+		does = append(does, fmt.Sprintf("Its prompt is the role %s: each bead's depot's .yardr/roles/%s, else the yard's roles/%s, as other groups that name it run.", role, role, role))
 	}
 	return AskRun{
 		Argv:   run.Argv,
@@ -470,7 +478,7 @@ func runGroupAdd(ctx context.Context, w *wtx, run AskRun, actor string, _ *appro
 	if err := putGroup(ctx, w, &g, actor, false); err != nil {
 		return "", err
 	}
-	if path, ok := spec.config["prompt"].(string); ok {
+	if path, ok := spec.config["prompt"].(string); ok && spec.prompt != "" {
 		if err := w.writePrompt("group "+g.Name, path, spec.prompt); err != nil {
 			return "", err
 		}

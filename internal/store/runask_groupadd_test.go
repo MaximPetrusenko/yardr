@@ -289,6 +289,44 @@ func TestRunAskGroupAddHerdrHoldsThePrompt(t *testing.T) {
 	if _, err := y.GetGroup(y.ctx, "other-builders"); err == nil {
 		t.Error("a refused approval made the group")
 	}
+	// A role prompt (roles/<name>.md) carries no text and writes no file: the
+	// card says how each bead finds it, with no Seen digest, and approval saves
+	// the role path as typed.
+	rolesDir := filepath.Join(y.Store.home, "roles")
+	beforeRoles, err := os.ReadDir(rolesDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roleSeq := y.ask(t, groupAddAsk("", "group", "add", "role-builders", "--runner", "herdr", "--set", "kind=claude", "--set", "prompt=roles/builder.md"), "yardmaster")
+	roleCard := y.asked(t, roleSeq)
+	roleJoined := strings.Join(roleCard.Ask.Run.Does, "\n")
+	wantRoleLine := "Its prompt is the role builder.md: each bead's depot's .yardr/roles/builder.md, else the yard's roles/builder.md, as other groups that name it run."
+	if !strings.Contains(roleJoined, wantRoleLine) {
+		t.Errorf("role card lacks %q:\n%s", wantRoleLine, roleJoined)
+	}
+	if len(roleCard.Ask.Run.Seen) != 0 {
+		t.Errorf("role card carries Seen %v, want none", roleCard.Ask.Run.Seen)
+	}
+	if roleCard.Ask.Run.Role != "" {
+		t.Errorf("role card carries Role %q, want empty", roleCard.Ask.Run.Role)
+	}
+	if _, err := y.ApproveAsk(y.ctx, y.bead, roleSeq, "mckean", true, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	rg, err := y.GetGroup(y.ctx, "role-builders")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rg.Config["prompt"] != "roles/builder.md" {
+		t.Errorf("role group prompt = %v, want roles/builder.md", rg.Config["prompt"])
+	}
+	afterRoles, err := os.ReadDir(rolesDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(afterRoles) != len(beforeRoles) {
+		t.Errorf("approving a role prompt wrote %d files in %s, want none", len(afterRoles)-len(beforeRoles), rolesDir)
+	}
 }
 
 // A name taken since the ask refuses the approval: this adds and never
@@ -455,6 +493,8 @@ func TestRunAskGroupAddRefusals(t *testing.T) {
 		{"prompt text of blanks", " \n", with(herdr, "--set", "prompt="+any), "carries no prompt text"},
 		{"prompt text with no prompt named", x, herdr, "carries prompt text but names no prompt"},
 		{"relative prompt", x, with(herdr, "--set", "prompt=roles/any.md"), "no absolute path"},
+		{"relative non-role prompt with no text", "", with(herdr, "--set", "prompt=notes/x.md"), "carries no prompt text"},
+		{"relative non-role prompt with text", x, with(herdr, "--set", "prompt=notes/x.md"), "no absolute path"},
 		{"prompt that is gone", x, with(herdr, "--set", "prompt="+filepath.Join(home, "roles", "gone.md")), "prompt file"},
 		{"prompt outside the home", x, with(herdr, "--set", "prompt="+outside), "outside the yard's home"},
 		// Said before the disk is asked, so a path that stands and one that
@@ -474,7 +514,7 @@ func TestRunAskGroupAddRefusals(t *testing.T) {
 		{"escape in prompt", "shown\x1b[8mhidden\n", with(herdr, "--set", "prompt="+any), "control characters"},
 		{"weight mark in prompt", "WEIGHTY · routine\n", with(herdr, "--set", "prompt="+any), "a mark the yard draws"},
 		{"files mark in prompt", NoteFilesMark + " dropped on a card\n", with(herdr, "--set", "prompt="+any), "a mark the yard draws"},
-		{"prompt past the bound", strings.Repeat("x", MaxRunCrewRole+1), with(herdr, "--set", "prompt="+any), "a card holds and shows whole"},
+		{"prompt past the bound", strings.Repeat("x", MaxRunCrewRole+1), with(herdr, "--set", "prompt="+any), "name a role as --set prompt=roles/<name>.md, or add the group in a terminal"},
 		// What the asker may run themselves needs no card.
 		{"a group of people", "", []string{"group", "add", "people", "--runner", "manual", "--limit", "3"}, "needs no approval: run it yourself"},
 	} {

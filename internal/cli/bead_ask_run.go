@@ -127,7 +127,7 @@ func askRunCarried(command string, words []string, test string, testSet bool, ro
 	// Group set and crew set carry the text of the prompt file their prompt=
 	// names the same way, when they name one.
 	if setPromptCommand(command) {
-		if run.Role, err = promptFileText(command); err != nil {
+		if run.Role, err = promptFileText(command, setPromptOtherwise(command)); err != nil {
 			return nil, err
 		}
 	}
@@ -186,12 +186,9 @@ func flowSetStageCarried(file string, fileSet bool) (string, error) {
 	if !fileSet {
 		return "", fmt.Errorf("the run ask flow set-stage <flow> <stage> carries its text beside the ask, in --run-flow <file>")
 	}
-	data, err := readCardText(file, store.MaxRunFlow, "stage file")
+	data, err := readCardText(file, store.MaxRunFlow, "stage file", "set it with yardr flow set-stage in a terminal")
 	if err != nil {
 		return "", err
-	}
-	if len(data) > store.MaxRunFlow {
-		return "", fmt.Errorf("%s exceeds %d bytes: a run ask carries at most that, so set it with yardr flow set-stage in a terminal", store.OneLine(file), store.MaxRunFlow)
 	}
 	return string(data), nil
 }
@@ -410,14 +407,28 @@ func groupSetCommand(command string) bool {
 
 // groupAddPrompt reads what a run ask of group add ... carries: the text
 // of the file its --set prompt=<file> names, once, so the store holds the
-// bytes the card shows. It answers "" for any other command, and for a
-// group add that names no prompt. A file that cannot be read is refused
-// here, and nothing is stored.
+// bytes the card shows. It answers "" for any other command, for a group
+// add that names no prompt, and for a relative prompt such as a role name.
+// A file that cannot be read or is past a card's bound is refused here, and
+// nothing is stored.
 func groupAddPrompt(command string) (string, error) {
 	if !groupAddCommand(command) {
 		return "", nil
 	}
-	return promptFileText(command)
+	return promptFileText(command, "name a role as --set prompt=roles/<name>.md, or add the group in a terminal")
+}
+
+// setPromptOtherwise is where a group set or crew set prompt past a card's
+// bound is set instead, matching the store's own refusal.
+func setPromptOtherwise(command string) string {
+	words := strings.Fields(command)
+	if len(words) > 0 && words[0] == "yardr" {
+		words = words[1:]
+	}
+	if len(words) >= 3 && (words[0] == "group" || words[0] == "crew") && words[1] == "set" {
+		return fmt.Sprintf("the prompt is set in a terminal, with yardr %s set %s prompt=<file>", words[0], words[2])
+	}
+	return "the prompt is set in a terminal"
 }
 
 // setPromptCommand reports whether command is the run ask group set <name>
@@ -434,18 +445,20 @@ func setPromptCommand(command string) bool {
 
 // promptFileText is the text of the file the prompt= of a --run command
 // names, once, so the store holds the bytes the card shows. It answers ""
-// for a command that names no prompt, and for one the store will refuse
-// before it reads any file. A file that cannot be read is refused here, and
-// nothing is stored.
-func promptFileText(command string) (string, error) {
+// for a command that names no prompt, for a relative prompt (the store
+// decides whether a relative value such as a role name is allowed), and
+// for one the store will refuse before it reads any file. A file that
+// cannot be read or is past a card's bound is refused here, and nothing
+// is stored.
+func promptFileText(command, otherwise string) (string, error) {
 	if !plainRunLine(command) {
 		return "", nil
 	}
 	file := crewPromptFile(command)
-	if file == "" {
+	if file == "" || !filepath.IsAbs(file) {
 		return "", nil
 	}
-	data, err := readCrewRoleFile(file)
+	data, err := readCrewRoleFile(file, otherwise)
 	if err != nil {
 		return "", err
 	}
@@ -483,11 +496,71 @@ func crewAddRole(command, runRole string, runRoleSet bool) (string, error) {
 	if file == "" {
 		return "", fmt.Errorf("--run-role needs a role file: the file whose text the crew add ask carries")
 	}
-	data, err := readCrewRoleFile(file)
+	data, err := readCrewRoleFile(file, crewAddOtherwise(command))
 	if err != nil {
 		return "", err
 	}
 	return string(data), nil
+}
+
+// crewAddOtherwise is the terminal command and preset hint a refusal for a
+// crew add role past a card's bound points at, matching crewAddProposal.
+func crewAddOtherwise(command string) string {
+	words := strings.Fields(command)
+	if len(words) > 0 && words[0] == "yardr" {
+		words = words[1:]
+	}
+	if len(words) < 3 || words[0] != "crew" || words[1] != "add" {
+		return "add the crew member in a terminal"
+	}
+	name := words[2]
+	var kind, model, preset, dir string
+	for i := 3; i < len(words); i++ {
+		w := words[i]
+		switch {
+		case w == "--dir" && i+1 < len(words):
+			i++
+			dir = words[i]
+			continue
+		case strings.HasPrefix(w, "--dir="):
+			dir = strings.TrimPrefix(w, "--dir=")
+			continue
+		case w == "--set" && i+1 < len(words):
+			i++
+			w = words[i]
+		case strings.HasPrefix(w, "--set="):
+			w = strings.TrimPrefix(w, "--set=")
+		}
+		k, v, ok := strings.Cut(w, "=")
+		if !ok {
+			continue
+		}
+		switch k {
+		case "kind":
+			kind = v
+		case "model":
+			model = v
+		case "preset":
+			preset = v
+		case "dir":
+			dir = v
+		}
+	}
+	parts := []string{"yardr crew add " + name}
+	if kind != "" {
+		parts = append(parts, "--set kind="+kind)
+	}
+	if model != "" {
+		parts = append(parts, "--set model="+model)
+	}
+	if dir != "" {
+		parts = append(parts, "--dir "+dir)
+	}
+	presetArgs := "no preset flags"
+	if preset != "" && store.PresetLabel(preset) != "none" {
+		presetArgs = "the " + preset + " preset's flags"
+	}
+	return fmt.Sprintf("write it to a file and type %s in a terminal, with --set prompt=<that file> and %s as its args", strings.Join(parts, " "), presetArgs)
 }
 
 // crewPromptFile is the file prompt= names in a crew add command, as
@@ -513,16 +586,16 @@ func crewPromptFile(command string) string {
 	return ""
 }
 
-func readCrewRoleFile(file string) ([]byte, error) {
-	return readCardText(file, store.MaxRunCrewRole, "role")
+func readCrewRoleFile(file, otherwise string) ([]byte, error) {
+	return readCardText(file, store.MaxRunCrewRole, "role", otherwise)
 }
 
 // readCardText reads the file a card carries as text, named what in its
 // refusals: a regular file, opened without blocking so that a pipe cannot
-// hold the ask, and no more than limit bytes and one more, so that the
-// caller can tell a file that fits from one that does not. What fits is
-// held to be UTF-8, which a card shows whole.
-func readCardText(file string, limit int, what string) ([]byte, error) {
+// hold the ask, and at most limit bytes, held to be UTF-8, which a card
+// shows whole. A file past limit is refused here with its true size, naming
+// otherwise where given, instead of handing limit+1 bytes to the store.
+func readCardText(file string, limit int, what, otherwise string) ([]byte, error) {
 	f, err := os.OpenFile(file, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %s", store.OneLine(file), store.OneLine(err.Error()))
@@ -535,11 +608,27 @@ func readCardText(file string, limit int, what string) ([]byte, error) {
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s: the %s is not a regular file", store.OneLine(file), what)
 	}
+	tooBig := func(size int64) error {
+		if otherwise != "" {
+			return fmt.Errorf("%s %s is %d bytes, past the %d a card holds and shows whole: %s", what, store.OneLine(file), size, limit, otherwise)
+		}
+		return fmt.Errorf("%s %s is %d bytes, past the %d a card holds and shows whole", what, store.OneLine(file), size, limit)
+	}
+	if info.Size() > int64(limit) {
+		return nil, tooBig(info.Size())
+	}
 	data, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %s", store.OneLine(file), store.OneLine(err.Error()))
 	}
-	if len(data) <= limit && !utf8.Valid(data) {
+	if len(data) > limit {
+		size := int64(len(data))
+		if after, err := f.Stat(); err == nil && after.Size() > size {
+			size = after.Size()
+		}
+		return nil, tooBig(size)
+	}
+	if !utf8.Valid(data) {
 		return nil, fmt.Errorf("the %s in %s is not valid UTF-8 text: a card carries text only", what, store.OneLine(file))
 	}
 	return data, nil

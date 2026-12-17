@@ -4,10 +4,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"yardr.dev/yardr/internal/store"
 )
 
 // yardPromptFile is the file the approval of a prompt writes the text of
@@ -117,6 +120,7 @@ func TestBeadAskRunGroupAdd(t *testing.T) {
 		{"group add cooks --runner herdr --set kind=claude --set prompt=" + filepath.Join(home, "roles", "gone.md"), "no such file"},
 		{"group add cooks --runner herdr --set kind=claude --set prompt=" + invalid, "not valid UTF-8"},
 		{"group add cooks --runner herdr --set kind=claude --set prompt=" + filepath.Join(home, "roles"), "not a regular file"},
+		{"group add cooks --runner herdr --set kind=claude --set prompt=notes/x.md", "carries no prompt text"},
 	} {
 		if _, err := y.as(t, "yardmaster", "ask", b.ID, "Add the cooks?", "--context", "the yard needs cooks", "--run", c.command); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s = %v, want it refused saying %q", c.command, err, c.want)
@@ -130,5 +134,58 @@ func TestBeadAskRunGroupAdd(t *testing.T) {
 	if _, err := y.as(t, "yardmaster", "ask", b.ID, "Add the poster?", "--context", "the yard needs a poster",
 		"--run", "group add poster --runner exec --set cmd=/srv/bin/post"); err != nil {
 		t.Errorf("group add of an exec group = %v", err)
+	}
+	// A role prompt carries no file text: prime names the role lookup, and
+	// approving saves the role path without writing a prompt file.
+	rolesDir := filepath.Join(home, "roles")
+	beforeRoles, err := os.ReadDir(rolesDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err = y.as(t, "yardmaster", "ask", b.ID, "Add the role builders?", "--context", "the yard needs role builders",
+		"--run", "group add role-builders --runner herdr --set kind=claude --set prompt=roles/builder.md")
+	if err != nil {
+		t.Fatalf("group add with a role prompt = %v", err)
+	}
+	var roleSeq int
+	if _, err := fmt.Sscanf(out, "ask %d", &roleSeq); err != nil {
+		t.Fatalf("role prompt ask printed %q: %v", out, err)
+	}
+	shown, err = run(t, y.a.primeCmd(), "--bead", b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "Its prompt is the role builder.md: each bead's depot's .yardr/roles/builder.md, else the yard's roles/builder.md, as other groups that name it run."; !strings.Contains(shown, want) {
+		t.Errorf("prime lacks %q:\n%s", want, shown)
+	}
+	if _, err := y.as(t, "jo", "answer", b.ID, fmt.Sprint(roleSeq), "--approve"); err != nil {
+		t.Fatal(err)
+	}
+	if rg, err := y.st.GetGroup(ctx, "role-builders"); err != nil || rg.Config["prompt"] != "roles/builder.md" {
+		t.Fatalf("role-builders holds %+v, %v", rg, err)
+	}
+	if afterRoles, err := os.ReadDir(rolesDir); err != nil || len(afterRoles) != len(beforeRoles) {
+		t.Errorf("approving a role prompt changed %s entries (%d -> %d, %v)", rolesDir, len(beforeRoles), len(afterRoles), err)
+	}
+	// A prompt file past the card bound is refused with its real size, naming
+	// the role form and the terminal command; one of exactly the bound is still
+	// carried.
+	bigPrompt := filepath.Join(home, "roles", "big.md")
+	if err := os.WriteFile(bigPrompt, []byte(strings.Repeat("x", 16405)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y.as(t, "yardmaster", "ask", b.ID, "Add big?", "--context", "why",
+		"--run", "group add big --runner herdr --set kind=claude --set prompt="+bigPrompt); err == nil ||
+		!strings.Contains(err.Error(), "is 16405 bytes, past the 8192") ||
+		!strings.Contains(err.Error(), "name a role as --set prompt=roles/<name>.md, or add the group in a terminal") {
+		t.Errorf("group add with 16405-byte prompt = %v, want real size, role form and terminal hint", err)
+	}
+	exactPrompt := filepath.Join(home, "roles", "exact.md")
+	if err := os.WriteFile(exactPrompt, []byte(strings.Repeat("x", store.MaxRunCrewRole)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y.as(t, "yardmaster", "ask", b.ID, "Add exact?", "--context", "why",
+		"--run", "group add exact --runner herdr --set kind=claude --set prompt="+exactPrompt); err != nil {
+		t.Errorf("group add with %d-byte prompt = %v, want it carried", store.MaxRunCrewRole, err)
 	}
 }
