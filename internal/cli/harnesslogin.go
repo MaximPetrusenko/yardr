@@ -19,6 +19,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"yardr.dev/yardr/internal/agents"
+	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -42,12 +43,12 @@ const (
 	needConfirm = "confirm"
 )
 
-// loginNeed is one line of yardr harness login --json: what the login needs
+// loginNeed is one line of a led login: what the login needs
 // of the person next, for the program that leads it to show.
 type loginNeed struct {
 	Need string `json:"need"` // choose open_url input confirm
 	// Text is the question, for choose and confirm, and the line the
-	// harness waits on, for input.
+	// command waits on, for input.
 	Text string `json:"text,omitempty"`
 	// Options are the methods to choose from, by their labels.
 	Options []string `json:"options,omitempty"`
@@ -57,7 +58,7 @@ type loginNeed struct {
 	// to enter on the page on a paired device.
 	Code string `json:"code,omitempty"`
 	// Secret says of an input that it is kept nowhere: yardr passes it to
-	// the harness and writes it down in no place, and so must its asker.
+	// the command and writes it down in no place, and so must its asker.
 	Secret bool `json:"secret,omitempty"`
 	// Login is the reference the input waits under in the yard: a secret
 	// ask naming it (`yardr bead ask --secret-login`) answers this input,
@@ -77,7 +78,7 @@ type loginAnswer struct {
 }
 
 // loginSecrets are values private to a led login: inputs yardr passed to the
-// harness and device codes it relays. A harness may echo one in a prompt or
+// command and device codes it relays. A program may echo one in a prompt or
 // an error; neither is a line yardr should repeat.
 type loginSecrets struct {
 	mu     sync.RWMutex
@@ -245,16 +246,30 @@ func newLoginID(kind string) string {
 	return kind + "-" + hex.EncodeToString(b[:])
 }
 
-// leadLogin plays h's login recipe with the harness at path: it starts the
-// harness's own login command on pipes, prints each need of it on out as a
-// JSON line and takes the answers from in, a JSON line each, until the
-// command ends. Then, on a yes, it makes the one real call that proves the
-// login (tryHarnessCall) and prints the end. An answer to a need that was
-// not asked, or is over, is passed by: the login may end in the browser
-// while the person still types. It still says a prompt the command printed
-// just before it ended, ahead of the end. env, when given, joins the
-// environment of both the login command and the proving call, over the
-// process's own: a login led for a group lands in the folder its env names.
+// leadLogin keeps the harness's environment and proving call together. A
+// connector gets only its declaration's command environment and names the
+// account itself when it succeeds.
+func leadLogin(ctx context.Context, h store.Harness, path string, in io.Reader, out io.Writer, env []string, group string, st store.API) error {
+	p := loginProgram{name: h.Kind, label: h.Label, recipe: h.LoginRecipe,
+		path: path, program: agents.Executable(h.Kind), args: h.LoginRecipe.Argv,
+		prove: func() tryCheck { return tryHarnessCall(ctx, h.Kind, path, env) }}
+	if env != nil {
+		p.env = append(os.Environ(), env...)
+	}
+	return p.lead(ctx, in, out, group, st)
+}
+
+type loginProgram struct {
+	name, label   string
+	recipe        *source.LoginRecipe
+	path, program string // executable path and the name shown on failure
+	args, env     []string
+	prove         func() tryCheck // only a harness asks to prove its login
+}
+
+// lead runs the login on pipes and says each need as one JSON line. An
+// answer can come too late, since a login may end in the browser while
+// the person types.
 //
 // With st, each input also waits in the yard under the reference its need
 // names: a secret ask naming it answers the input as a stdin answer does,
@@ -264,12 +279,19 @@ func newLoginID(kind string) string {
 // stdin leaves its wait, and one answered through the yard leaves stdin's; an
 // input neither answers within loginInputTimeout ends the login. With none
 // the login is led on stdin alone.
-func leadLogin(ctx context.Context, h store.Harness, path string, in io.Reader, out io.Writer, env []string, group string, st store.API) error {
-	r := h.LoginRecipe
+func (p loginProgram) lead(ctx context.Context, in io.Reader, out io.Writer, group string, st store.API) error {
+	r := p.recipe
 	enc := json.NewEncoder(out)
 	// An address is printed as it is, not with its & written as \u0026.
 	enc.SetEscapeHTML(false)
-	say := func(v any) { _ = enc.Encode(v) }
+	// A page from the stdout reader can arrive while the loop is
+	// announcing an input. Each need must still be one whole line.
+	var mu sync.Mutex
+	say := func(v any) {
+		mu.Lock()
+		defer mu.Unlock()
+		_ = enc.Encode(v)
+	}
 
 	over := make(chan struct{})
 	defer close(over)
@@ -294,13 +316,13 @@ func leadLogin(ctx context.Context, h store.Harness, path string, in io.Reader, 
 		}
 	}()
 
-	args := slices.Clone(r.Argv)
+	args := slices.Clone(p.args)
 	if len(r.Methods) > 0 {
 		var labels []string
 		for _, m := range r.Methods {
 			labels = append(labels, m.Label)
 		}
-		say(loginNeed{Need: needChoose, Text: "How do you log in to " + h.Label + "?", Options: labels})
+		say(loginNeed{Need: needChoose, Text: "How do you log in to " + p.label + "?", Options: labels})
 		var label string
 		for chosen := false; !chosen; {
 			ans, ok := <-answers
@@ -315,7 +337,7 @@ func leadLogin(ctx context.Context, h store.Harness, path string, in io.Reader, 
 		}
 		m, ok := r.Method(label)
 		if !ok {
-			return fmt.Errorf("%q is no login method of %s: %s", label, h.Kind, strings.Join(labels, ", "))
+			return fmt.Errorf("%q is no login method of %s: %s", label, p.name, strings.Join(labels, ", "))
 		}
 		args = append(args, m.Args...)
 	}
@@ -329,11 +351,9 @@ func leadLogin(ctx context.Context, h store.Harness, path string, in io.Reader, 
 	defer os.RemoveAll(dir)
 	loginCtx, stop := context.WithTimeout(ctx, loginTimeout)
 	defer stop()
-	cmd := exec.CommandContext(loginCtx, path, args...)
+	cmd := exec.CommandContext(loginCtx, p.path, args...)
 	cmd.Dir = dir
-	if env != nil {
-		cmd.Env = append(os.Environ(), env...)
-	}
+	cmd.Env = p.env
 	ownGroup(cmd)
 	typed, err := cmd.StdinPipe()
 	if err != nil {
@@ -347,8 +367,9 @@ func leadLogin(ctx context.Context, h store.Harness, path string, in io.Reader, 
 	// reads them: the loop below says each as the input need, with the
 	// reference it waits under where the yard has one.
 	prompts := make(chan string, 4)
-	cmd.Stdout, cmd.Stderr = io.MultiWriter(&loginScreen{recipe: r, say: say, secrets: secrets, prompts: prompts, over: over}, &printed), &errs
-	command := agents.Executable(h.Kind) + " " + strings.Join(args, " ")
+	screen := &loginScreen{recipe: r, say: say, secrets: secrets, prompts: prompts, over: loginCtx.Done()}
+	cmd.Stdout, cmd.Stderr = io.MultiWriter(screen, &printed), &errs
+	command := strings.Join(append([]string{p.program}, args...), " ")
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("%s: %w", command, err)
 	}
@@ -385,7 +406,7 @@ func leadLogin(ctx context.Context, h store.Harness, path string, in io.Reader, 
 				// that is over.
 				leave()
 				waiting, leave = "", func() {}
-				// A harness that ended meanwhile takes nothing: its end is
+				// A command that ended meanwhile takes nothing: its end is
 				// read next.
 				secrets.add(line)
 				_, _ = io.WriteString(typed, line+"\n")
@@ -395,10 +416,10 @@ func leadLogin(ctx context.Context, h store.Harness, path string, in io.Reader, 
 				say(loginNeed{Need: needInput, Text: text, Secret: true})
 				break
 			}
-			// A prompt past one still waiting supersedes it: the harness
+			// A prompt past one still waiting supersedes it: the command
 			// waits on this line now.
 			leave()
-			id := newLoginID(h.Kind)
+			id := newLoginID(p.name)
 			waitCtx, stopWait := context.WithTimeout(loginCtx, loginInputTimeout)
 			readyCtx, stopReady := context.WithCancel(waitCtx)
 			waiting, leave = id, func() { stopReady(); stopWait() }
@@ -452,7 +473,7 @@ func leadLogin(ctx context.Context, h store.Harness, path string, in io.Reader, 
 				}
 				leave()
 				waiting, leave = "", func() {}
-				// As a stdin answer: to the harness, and nowhere printed.
+				// As a stdin answer: to the command, and nowhere printed.
 				secrets.add(line)
 				_, _ = io.WriteString(typed, line+"\n")
 			}
@@ -485,7 +506,18 @@ func leadLogin(ctx context.Context, h store.Harness, path string, in io.Reader, 
 		return fmt.Errorf("%s: %v: %s", command, err, said)
 	}
 
-	say(loginNeed{Need: needConfirm, Text: fmt.Sprintf("Check that %s answers? That makes one real call to it, which costs a model call on your account with it.", h.Label)})
+	if p.prove == nil {
+		// Wait has joined the stdout reader. Its last line may have
+		// ended at EOF instead of a newline.
+		screen.readAccount()
+		if screen.account == "" || secrets.redact(screen.account) != screen.account {
+			return fmt.Errorf("%s ended without naming an account", command)
+		}
+		say(map[string]any{"done": true, "connector": p.name, "account": screen.account})
+		return nil
+	}
+
+	say(loginNeed{Need: needConfirm, Text: fmt.Sprintf("Check that %s answers? That makes one real call to it, which costs a model call on your account with it.", p.label)})
 	try := tryCheck{State: tryNotTried, Output: "stdin was closed before the check was answered"}
 	for ans := range answers {
 		if ans.err != nil {
@@ -495,11 +527,11 @@ func leadLogin(ctx context.Context, h store.Harness, path string, in io.Reader, 
 			continue
 		}
 		if try.Output = "the check was declined"; *ans.Confirm {
-			try = tryHarnessCall(ctx, h.Kind, path, env)
+			try = p.prove()
 		}
 		break
 	}
-	say(loginDone{Done: true, Kind: h.Kind, Proved: try.State == tryOK, Try: try})
+	say(loginDone{Done: true, Kind: p.name, Proved: try.State == tryOK, Try: try})
 	if try.State != tryOK && try.State != tryNotTried {
 		return errCheckFailed
 	}
@@ -509,17 +541,21 @@ func leadLogin(ctx context.Context, h store.Harness, path string, in io.Reader, 
 // loginScreen reads what a login command prints, as it comes, for the lines
 // its recipe names: an address is said as a need, and the line the command
 // waits on is handed to the loop on prompts, which says it as the input
-// need once the wait is registered. Only the command's stdout is written
-// here, by one goroutine, and the command has ended before anything else is
-// said.
+// need once the wait is registered. The command's stdout and stderr share
+// this screen, and Wait joins their writers before the result is read.
 type loginScreen struct {
-	recipe  *store.LoginRecipe
+	// os/exec copies stdout and stderr concurrently, and both streams use
+	// this parser.
+	mu      sync.Mutex
+	recipe  *source.LoginRecipe
 	say     func(any)
 	secrets *loginSecrets
 	// prompts carries the lines the command waits on to the loop; over ends
 	// the handing when the run is over.
 	prompts chan<- string
 	over    <-chan struct{}
+	// account is the last result the program reported.
+	account string
 	// line is the line being printed, which has not ended.
 	line []byte
 	// waits is whether line was said as the one the command waits on.
@@ -537,6 +573,8 @@ type loginScreen struct {
 const loginLineMax = 16 << 10
 
 func (s *loginScreen) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	for _, b := range p {
 		if b != '\n' {
 			if len(s.line) < loginLineMax {
@@ -546,11 +584,14 @@ func (s *loginScreen) Write(p []byte) (int, error) {
 		}
 		// An address is read from a whole line only: a line still being
 		// printed may hold half of it.
+		s.readAccount()
 		line := string(s.line)
 		if page := s.recipe.Page(line); page != "" && !slices.Contains(s.pages, page) {
 			s.pages = append(s.pages, page)
 		}
-		if code := s.recipe.CodeValue(line); code != "" && !slices.Contains(s.codes, code) {
+		// A device code is passed on in the clear. Never take an echo
+		// of a previous input for the code to show.
+		if code := s.recipe.CodeValue(line); code != "" && !slices.Contains(s.codes, code) && s.secrets.redact(code) == code {
 			s.codes = append(s.codes, code)
 			s.secrets.add(code)
 		}
@@ -574,6 +615,14 @@ func (s *loginScreen) Write(p []byte) (int, error) {
 	// The line the command waits on does not end: it is a prompt.
 	s.wait()
 	return len(p), nil
+}
+
+func (s *loginScreen) readAccount() {
+	if len(s.line) > 0 {
+		if account := s.recipe.Account(string(s.line)); account != "" {
+			s.account = account
+		}
+	}
 }
 
 // wait hands the line being printed, once, to the loop as the one the

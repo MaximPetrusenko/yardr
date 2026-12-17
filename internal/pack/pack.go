@@ -34,7 +34,7 @@ const File = "pack.yaml"
 // key is read, since an older yardr that read on would call a newer key
 // unknown instead of saying that it is too old. It rises by one in the
 // release that adds anything to what the page lists as stable.
-const API = 14
+const API = 15
 
 // Pack is a pack as written. Everything that has an order in the file
 // keeps it: flows, a flow's stages (the first is where a bead starts), a
@@ -137,7 +137,7 @@ var DeclarationKeys = []string{"name", "about", "base", "bases", "base_template"
 // declaration names, which a pack for a depot does not. limits stays
 // refused in every pack: what a harness kind's subscription still carries
 // is the yard's to ask, not a pack's to say.
-var SourceDeclarationKeys = []string{"name", "about", "base", "bases", "base_template", "path_template", "credential", "check", "idempotency", "calls", "notify", "hear", "hook", "thread", "link", "identity", "events", "git", "needs"}
+var SourceDeclarationKeys = []string{"name", "about", "base", "bases", "base_template", "path_template", "credential", "check", "idempotency", "calls", "notify", "hear", "hook", "thread", "link", "identity", "events", "git", "needs", "login_recipe"}
 
 type Flow struct {
 	Name string `json:"name"`
@@ -675,12 +675,12 @@ func (r *reader) pack(p *Pack, root *yaml.Node) {
 	// Last: a source names a crew member, and its map the flows' stages.
 	if sources != nil {
 		for _, e := range r.entries(sources.v, sources.path) {
-			// A pack for the yard declares every source it names. A pack
-			// for a depot declares one it names a file for, and says of
-			// any other what its flow's stages mean in it: the source
-			// itself is the yard's to have, from an integration pack.
+			// A connector declares every source. A line may instead map its stages.
 			if p.Kind == KindSource || hasDeclaration(e.v) {
 				if d, ok := r.declared(e, p.Kind); ok {
+					if d.Declaration.LoginRecipe != nil && p.API < 15 {
+						r.errf(e.k, e.path, "login_recipe requires api: 15 or higher (this connector says api: %d)", p.API)
+					}
 					p.Declared = append(p.Declared, d)
 				}
 				continue
@@ -806,7 +806,7 @@ func (r *reader) declared(e entry, kind string) (d Declared, ok bool) {
 	// The pack's own refusal first, and the reader's of the same key not
 	// after it: one mistake is one line.
 	keys := DeclarationKeys
-	refusal := fmt.Sprintf("a declaration in a line has %s and no other key: hear, hook, thread, link, identity, events, git and needs are for a connector, and what else a source may have is set in the yard, by its operator", strings.Join(keys, ", "))
+	refusal := fmt.Sprintf("a declaration in a line has %s and no other key: hear, hook, thread, link, identity, events, git, needs and login_recipe are for a connector, and what else a source may have is set in the yard, by its operator", strings.Join(keys, ", "))
 	if kind == KindSource {
 		keys = SourceDeclarationKeys
 		refusal = fmt.Sprintf("a declaration in a connector has %s and no other key: what else a source may have is set in the yard, by its operator", strings.Join(keys, ", "))

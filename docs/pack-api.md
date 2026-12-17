@@ -186,7 +186,7 @@ Not for an imported directory, whatever it happens to do today:
 | seam | | |
 |---|---|---|
 | every key of `pack.yaml` that the [table](lines.md#packyaml) lists, `api` among them, and what an imported directory is [refused for](lines.md#what-a-line-is-refused-for) | stable | |
-| every key of a declaration that [`packs/template/acme.yaml`](../packs/template/acme.yaml) shows, and the keys under them that [integrations.md](integrations.md#a-declared-source) gives. A line brings `name`, `about`, `base`, `bases`, `base_template`, `path_template`, `credential`, `check`, `idempotency`, `calls` and `notify`, and a connector of kind `source` also `hear`, `hook`, `thread`, `link`, `identity`, `events` and `needs` | stable | `limits` is not one: a line or connector may not bring it. `git` is not one either: a connector of kind `source` may carry it (the github connector does), and this page does not promise it |
+| every key of a declaration that [`packs/template/acme.yaml`](../packs/template/acme.yaml) shows, and the keys under them that [integrations.md](integrations.md#a-declared-source) gives. A line brings `name`, `about`, `base`, `bases`, `base_template`, `path_template`, `credential`, `check`, `idempotency`, `calls` and `notify`, and a connector of kind `source` also `hear`, `hook`, `thread`, `link`, `identity`, `events`, `needs` and [`login_recipe`](#api-15) | stable | `limits` is not one: a line or connector may not bring it. `git` is not one either: a connector of kind `source` may carry it (the github connector does), and this page does not promise it |
 | the placeholders `{{operator}}` and `{{<crew member>}}` in a role or stage file | stable | any other `{{...}}` there is refused |
 | a role, script, stage file, setup file, frame or declaration is a path relative to the imported directory, inside it, to a regular file. A command program is a file beside its declaration, inside that directory | stable | |
 | the frame (API 4): `frame: <file>` at the root of `pack.yaml`, one HTML file of at most 256 KiB with one `<title>` element in its head, one `<!--yardr:title-->` where the page's title block stands in its body and one `<!--yardr:content-->` where the page's content stands, each a comment of its own that a browser reads as a comment, and neither in the head, a `<script>`, a `<style>`, a `<template>`, a tag, nor where the title or the content could not stand | stable | what else is in the frame, its class names, its tokens and its script, is its author's: yardr holds the two markers and the `<title>`, nothing more. A connector of kind `source` carries no frame, and a frame's path is no other file's in its directory. The frame is copied as it stands, never filled in, and is no program |
@@ -229,7 +229,7 @@ three such sessions for one stage the bead is held for a person.
 
 ## What a source's command gets
 
-The commands a declaration names are `hook.normalize`, `thread.*`,
+The commands that take and return one JSON object are `hook.normalize`, `thread.*`,
 `events.pr` and `events.ci`, `notify.image`, `call.<name>.build`,
 `call.<name>.run` and `credential.mint_command`. Each is a program of the
 connector. yardr runs one without a shell, for one job, and stops it after 30 s.
@@ -606,6 +606,41 @@ token's. A refused token is answered 401, and a check that cannot be made
 (no keys, no `hook_public_url`) 503. [integrations.md](integrations.md#what-the-service-sends-in)
 says what is checked, and in what order. A connector whose declaration
 names the scheme says `api: 14`.
+
+### API 15
+
+A connector whose declaration names `login_recipe` says `api: 15`. The recipe
+lets [yardr connector login](doctor.md#a-connectors-login-led-by-a-program)
+lead a sign-in over pipes. The separate `credential.login` still gives the
+steps a person can follow in a terminal.
+
+```yaml
+login_recipe:
+  verified: {from: "acme-login 1", on: "2026-12-09"}
+  argv: [acme-login, mail]
+  open_url: '^(https://\S+)$'
+  input: '^Paste .+:$'
+  result: '^signed in: (\S+)$'
+```
+
+`verified` records the command and version the patterns came from and the
+day they were checked. The first word of `argv` names a file beside the
+declaration. The yard copies and hashes it with the other commands. The
+remaining words name services. A fresh sign-in can replace an existing
+login, so the command receives every service of every source in the yard
+that names the same program, including the connector being signed in.
+Sources contribute in source name order, each in argument order, with
+only the first occurrence of each word kept.
+
+The program runs in an empty directory with the command environment
+above, without the source credential. `--account` adds
+`YARDR_LOGIN_ACCOUNT`. The program reads one answer per line on stdin.
+The patterns are Go regular expressions over lines of stdout with outer
+whitespace trimmed. `open_url` captures an HTTPS address. An optional
+`code` captures the code to type on that page. An optional `input` matches
+a prompt, even before its newline. `result` captures the account. Each
+capture pattern has exactly one group. Success takes a result and exit 0.
+Keep secrets out of both output streams.
 
 ## Left out
 

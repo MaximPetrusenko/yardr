@@ -39,12 +39,6 @@ type Fetch struct {
 	Targets map[string]FetchFile `yaml:"targets" json:"targets"`
 }
 
-// Verified is where a Fetch was verified from and on which day.
-type Verified struct {
-	From string `yaml:"from" json:"from"`
-	On   string `yaml:"on" json:"on"` // 2006-01-02
-}
-
 // FetchFile is the one file of a Fetch for a system.
 type FetchFile struct {
 	URL    string `yaml:"url" json:"url"`

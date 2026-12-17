@@ -138,6 +138,48 @@ func TestParseCRM(t *testing.T) {
 	}
 }
 
+func TestParseLoginRecipe(t *testing.T) {
+	t.Parallel()
+	const login = `login_recipe:
+  verified: {from: "acme-login 1", on: "2026-12-09"}
+  argv: [acme-login, mail]
+  open_url: '^(https://\S+)$'
+  input: '^Paste .+:$'
+  result: '^signed in: (\S+) '
+`
+	d, err := Parse("crm.yaml", []byte(crm+login))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := d.LoginRecipe
+	if r == nil || r.Page("https://example.com") != "https://example.com" || r.Page("http://example.com") != "" ||
+		!r.Waits("Paste code:") || r.Account("signed in: ada@example.com (saved)") != "ada@example.com" {
+		t.Fatalf("login_recipe = %+v", r)
+	}
+	if cmds := d.Commands(); len(cmds) != 1 || cmds[0].Key != "login_recipe.argv" ||
+		!slices.Equal(cmds[0].Argv, []string{"acme-login", "mail"}) {
+		t.Fatalf("commands = %+v", cmds)
+	}
+	for _, tc := range []struct{ old, replacement, want string }{
+		{"verified: {from: \"acme-login 1\", on: \"2026-12-09\"}", "", "verified.from"},
+		{"2026-12-09", "2026-13-01", "verified.on"},
+		{"on:", "on: 2026-12-09, on:", "given twice"},
+		{"argv:", "methods: []\n  argv:", "unknown key"},
+		{"[acme-login, mail]", "[/bin/login]", "absolute"},
+		{"[acme-login, mail]", "[../login]", "segment"},
+		{"[acme-login, mail]", "[]", "empty list"},
+		{"(https://", "((", "open_url"},
+		{"^Paste", "^(", "input"},
+		{"result: '^signed in: (\\S+) '", "", "result"},
+		{"signed in: (\\S+)", "signed in: .*", "needs one group"},
+	} {
+		_, err := Parse("crm.yaml", []byte(crm+strings.Replace(login, tc.old, tc.replacement, 1)))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("replacing %q with %q: got %v, want %q", tc.old, tc.replacement, err, tc.want)
+		}
+	}
+}
+
 func TestParseNeeds(t *testing.T) {
 	d, err := Parse("crm.yaml", []byte(crm+"needs:\n  - { program: gws, env: GWS_BIN, any: [~/.local/bin/gws, /opt/gws/bin/gws], install: [install-gws] }\n  - { program: acme-cli, install: [/opt/acme/install, --quiet] }\n  - { program: jq }\n"))
 	if err != nil {

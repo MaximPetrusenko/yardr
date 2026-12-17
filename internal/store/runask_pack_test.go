@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -75,8 +76,11 @@ func (f *fakePack) reading() *PackReading {
 
 func askFilesOrdered(files map[string]string) []AskFile {
 	var out []AskFile
-	for _, prog := range []string{"wired/limits", "wired/thread", "wired/normalize", "wired/events"} {
-		body := files[prog]
+	for _, prog := range []string{"wired/login", "wired/limits", "wired/thread", "wired/normalize", "wired/events"} {
+		body, ok := files[prog]
+		if !ok {
+			continue
+		}
 		sum := sha256.Sum256([]byte(body))
 		out = append(out, AskFile{Program: prog, Text: body, SHA256: hex.EncodeToString(sum[:])})
 	}
@@ -161,7 +165,16 @@ func packAsk() Ask {
 func TestPackApplyAskStoresServerBytes(t *testing.T) {
 	t.Parallel()
 	y, _ := runYard(t)
-	y.setPack(&fakePack{label: "embedded in yardr test1"})
+	const decl = wiredDecl + `login_recipe:
+  verified: {from: wired login, on: 2026-12-09}
+  argv: [wired/login, mail]
+  open_url: '^(https://\S+)$'
+  result: '^signed in: (\S+)$'
+`
+	const program = "#!/bin/sh\necho 'signed in: ada@example.com'\n"
+	files := maps.Clone(wiredFiles)
+	files["wired/login"] = program
+	y.setPack(&fakePack{label: "embedded in yardr test1", sourceText: decl, files: files})
 	ask := packAsk()
 	ask.Run.Carried = []AskSource{{Name: "wired", Text: "name: forged\n", Files: []AskFile{{Program: "x", Text: "forged", SHA256: "0"}}}}
 	ask.Run.Does = []string{"a small apply, nothing to read here"}
@@ -171,8 +184,12 @@ func TestPackApplyAskStoresServerBytes(t *testing.T) {
 	if got.Ask.Run == nil || got.Ask.Run.Pack == nil || got.Ask.Run.Pack.Label != "embedded in yardr test1" {
 		t.Fatalf("the stored ask's pack = %+v", got.Ask.Run)
 	}
-	if len(got.Ask.Run.Carried) != 1 || got.Ask.Run.Carried[0].Text != wiredDecl {
+	if len(got.Ask.Run.Carried) != 1 || got.Ask.Run.Carried[0].Text != decl {
 		t.Fatalf("the stored ask carries %+v, want the server's declaration", got.Ask.Run.Carried)
+	}
+	sum := sha256.Sum256([]byte(program))
+	if f := got.Ask.Run.Carried[0].Files[0]; f.Program != "wired/login" || f.Text != program || f.SHA256 != hex.EncodeToString(sum[:]) {
+		t.Fatalf("carried login = %+v", f)
 	}
 	joined := strings.Join(got.Ask.Run.Does, "\n")
 	for _, want := range []string{
@@ -180,6 +197,7 @@ func TestPackApplyAskStoresServerBytes(t *testing.T) {
 		"source wired: its calls go to https://wired.example.com/v1",
 		"call ping (read): GET /me",
 		"command file wired/thread:",
+		"command file wired/login: [wired/login, mail] (login_recipe.argv, handed no credential): sha256 " + hex.EncodeToString(sum[:]),
 		"still owed after it: the credential, by a secret ask for wired",
 	} {
 		if !strings.Contains(joined, want) {

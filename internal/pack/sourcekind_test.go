@@ -70,6 +70,13 @@ sources:
     declaration: acme.yaml
 `
 
+const sourceLogin = `login_recipe:
+  verified: {from: acme-login, on: 2026-12-09}
+  argv: [acme/login, mail]
+  open_url: '^(https://\S+)$'
+  result: '^signed in: (\S+)$'
+`
+
 func sourcePackFiles() map[string]string {
 	return map[string]string{
 		"pack.yaml":      sourcePackYAML,
@@ -230,6 +237,9 @@ groups:
 		{name: "limits in the declaration",
 			files: map[string]string{"acme.yaml": cmdDecl + "limits:\n  command: [/opt/q, \"{provider}\"]\n  kinds: { kimi: kimi }\n"},
 			key:   "limits", line: 30, msg: "a declaration in a connector has"},
+		{name: "a login without its API",
+			files: map[string]string{"acme.yaml": cmdDecl + sourceLogin, "acme/login": "#!/bin/sh\n"},
+			key:   "sources.acme", line: 4, msg: "login_recipe requires api: 15"},
 		{name: "a missing command file",
 			files: map[string]string{"acme/thread": ""},
 			key:   "sources.acme.declaration", line: 5, msg: "names the command file acme/thread, which is not in the directory"},
@@ -279,7 +289,11 @@ groups:
 func TestSourcePackPlansIntoAYardWithNoDepot(t *testing.T) {
 	st := storetest.New(t)
 	o := pack.Options{Home: t.TempDir()}
-	p := load(t, writePack(t, sourcePackFiles()))
+	files := sourcePackFiles()
+	files["pack.yaml"] += "api: 15\n"
+	files["acme.yaml"] += sourceLogin
+	files["acme/login"] = "#!/bin/sh\necho login\n"
+	p := load(t, writePack(t, files))
 	plan, err := pack.Build(ctx, st, p, o)
 	if err != nil {
 		t.Fatal(err)
@@ -296,7 +310,9 @@ func TestSourcePackPlansIntoAYardWithNoDepot(t *testing.T) {
 	}
 	normalize := sha256.Sum256([]byte("#!/bin/sh\necho normalize\n"))
 	thread := sha256.Sum256([]byte("#!/bin/sh\necho thread\n"))
+	login := sha256.Sum256([]byte(files["acme/login"]))
 	want := []pack.CommandPlan{
+		{Key: "login_recipe.argv", Program: "acme/login", SHA256: hex.EncodeToString(login[:])},
 		{Key: "thread.reply", Program: "acme/thread", SHA256: hex.EncodeToString(thread[:])},
 		{Key: "thread.posted", Program: "acme/thread", SHA256: hex.EncodeToString(thread[:])},
 		{Key: "thread.read", Program: "acme/thread", SHA256: hex.EncodeToString(thread[:])},

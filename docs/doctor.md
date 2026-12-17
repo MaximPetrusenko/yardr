@@ -736,6 +736,44 @@ The login needs no yard, no server and no herdr: it runs on a home with no
 yard, before one is created. With `--group` it reads the yard for the
 group's env, so that run needs one.
 
+## A connector's login led by a program
+
+A connector can bring its own [login recipe](pack-api.md#api-15). Use
+the connector's name, even when it declares several sources.
+
+```sh
+yardr connector login acme
+yardr connector login acme --json
+yardr connector login acme --account ada@example.com --json
+```
+
+Without `--json` the command prints the terminal steps and starts no login.
+With it, yardr uses the installed program and the recipe the yard holds.
+A connector shipped with yardr can also sign in before it is applied.
+Apply any other connector first. The sign-in includes all the services
+of the yard's sources that name the same program, so replacing a login
+keeps the services the yard already uses. `--account` tells the program
+which account to expect.
+
+The same `open_url` and `input` lines as a harness's login appear on stdout.
+Keep stdin open. The yardmaster can relay each input to the operator with
+`yardr bead ask --secret-login` and the line's `login` reference. Include
+the page in the ask when the person needs it. An answer goes to the
+waiting program. Keep it out of chat and notes. A program leading the
+login directly can also answer on stdin with `{"input":"…"}`.
+
+Each input waits up to 10 minutes and the whole login has 15 minutes.
+Closing stdin stops the login. On success the program identifies the
+account and yardr prints a final line without asking for a proving call.
+
+```json
+{"done":true,"connector":"acme","account":"ada@example.com"}
+```
+
+A failed login ends with an `error` line and status 1. If the connector
+has no recipe, follow its terminal steps or read `yardr connector show
+acme` for its setup notes.
+
 ## yardr status
 
 `yardr status` answers another question than doctor: what runs right now,

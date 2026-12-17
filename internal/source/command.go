@@ -160,7 +160,7 @@ type Command struct {
 const MintCommandKey = "credential.mint_command"
 
 // Commands are the commands the declaration names: the mint command it
-// brings, the limits command, thread's reply, posted, read, file, open,
+// brings, the login, the limits command, thread's reply, posted, read, file, open,
 // opened and state, notify's image, hook.normalize, events' pr and ci,
 // the git credential helper, each need's install, and each call's build and run, in that order. The
 // mint command is one of them so that it is carried as every command file
@@ -172,6 +172,9 @@ func (d *Declaration) Commands() []Command {
 	var out []Command
 	if d.Credential != nil && len(d.Credential.MintCommand) > 0 {
 		out = append(out, Command{Key: MintCommandKey, Argv: d.Credential.MintCommand})
+	}
+	if d.LoginRecipe != nil {
+		out = append(out, Command{Key: "login_recipe.argv", Argv: d.LoginRecipe.Argv})
 	}
 	if d.Limits != nil && len(d.Limits.Command) > 0 {
 		out = append(out, Command{Key: "limits.command", Argv: d.Limits.Command})

@@ -82,6 +82,9 @@ type Declaration struct {
 	// another's. Empty for a service that scopes nothing by site.
 	PathTemplate string      `json:"path_template,omitempty"`
 	Credential   *Credential `json:"credential,omitempty"`
+	// LoginRecipe leads a connector's sign-in over pipes. Credential.Login
+	// holds the separate steps a person can follow at a terminal.
+	LoginRecipe *LoginRecipe `json:"login_recipe,omitempty"`
 	// Check names the call `yardr source check` makes: a read call that
 	// needs no parameter, sent as a request or answered by its run command
 	// (DoCheck). Empty when the file names none.

@@ -59,8 +59,8 @@ func join(key, name string) string {
 }
 
 // entries are a mapping's keys and values in file order. With allowed, a
-// key outside it is an error; a key YAML reads as a boolean, a non-string
-// key and a repeated key are errors always, and such an entry is left out.
+// key outside it is an error. A name YAML reads as a boolean, a non-string
+// key and a repeated key are errors, and such an entry is left out.
 func (r *reader) entries(n *yaml.Node, key string, allowed ...string) []entry {
 	if n.Kind != yaml.MappingNode {
 		r.errf(n, key, "want a mapping (key: value), got %s", describe(n))
@@ -72,7 +72,9 @@ func (r *reader) entries(n *yaml.Node, key string, allowed ...string) []entry {
 		k, v := n.Content[i], n.Content[i+1]
 		p := join(key, k.Value)
 		switch {
-		case booleanLike(k):
+		// A literal field such as verified.on is unambiguous. Names
+		// supplied by the author still have to be quoted.
+		case booleanLike(k) && !slices.Contains(allowed, k.Value):
 			r.errf(k, p, "YAML reads the bare key %s as a boolean, not a name: rename it, or quote it (%q)", k.Value, k.Value)
 		case k.Kind != yaml.ScalarNode || k.Tag != "!!str":
 			r.errf(k, p, "a key must be a string, got %s", describe(k))
@@ -146,7 +148,7 @@ func (r *reader) count(n *yaml.Node, key string, most int) (int, bool) {
 func (r *reader) declaration(d *Declaration, root *yaml.Node) {
 	var calls, check, notify, hear, base, bases, baseTemplate, pathTemplate, credential, idempotency, hook, git *entry
 	named := false
-	for _, e := range r.entries(root, "", "name", "about", "base", "bases", "base_template", "path_template", "credential", "check", "idempotency", "calls", "notify", "hear", "limits", "thread", "link", "hook", "identity", "events", "git", "needs") {
+	for _, e := range r.entries(root, "", "name", "about", "base", "bases", "base_template", "path_template", "credential", "check", "idempotency", "calls", "notify", "hear", "limits", "thread", "link", "hook", "identity", "events", "git", "needs", "login_recipe") {
 		switch e.key {
 		case "name":
 			named = true
@@ -176,6 +178,8 @@ func (r *reader) declaration(d *Declaration, root *yaml.Node) {
 		case "path_template":
 			pathTemplate = &e
 			d.PathTemplate = r.pathTemplate(e)
+		case "login_recipe":
+			d.LoginRecipe = r.loginRecipe(e)
 		case "credential":
 			credential = &e
 			d.Credential = r.credential(e)

@@ -42,6 +42,7 @@ var allowSerial = map[string]string{
 	"TestChatHookIsNotQuietBySilence":                       "stub:hookNow",
 	"TestChatNeedsATerminal":                                "assign:interactive,chatYard",
 	"TestChatWithoutCrew":                                   "chatYard",
+	"TestConnectorLogin":                                    "leadStandInAs,stub:loginTimeout,stub:loginInputTimeout,t.Setenv",
 	"TestCompute":                                           "noHome,stub:connect",
 	"TestCrewAddOnAnExistingCrew":                           "setInteractive,stubAsk",
 	"TestCrewAnswersWithAProvidersCredential":               "newAppYard,t.Setenv",

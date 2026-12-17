@@ -866,7 +866,7 @@ func (h *Harness) Check() error {
 		l.re = re
 	}
 	if h.LoginRecipe != nil {
-		if err := h.LoginRecipe.check(); err != nil {
+		if err := h.LoginRecipe.Check(); err != nil {
 			return fmt.Errorf("login_recipe: %w", err)
 		}
 	}
