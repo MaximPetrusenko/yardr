@@ -185,12 +185,15 @@ flags:
 # report, and gpt-6-astra is the live default in ~/.codex/config.toml, both
 # read on 2026-10-15. `codex --help` names no models for --model, only
 # "Model the agent should use" (codex-cli 0.160.1).
+# gpt-6.3-astra is the first model in ~/.codex/models_cache.json, read on 2026-12-17.
 offers:
   - model: gpt-6-luna
     label: GPT-6 Luna
     recommended: yardmaster
   - model: gpt-6-astra
     label: GPT-6 Astra
+  - model: gpt-6.3-astra
+    label: GPT-6.3 Astra
 
 # The model of the first turn_context.
 model:

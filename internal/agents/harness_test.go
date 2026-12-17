@@ -520,6 +520,7 @@ func TestOffers(t *testing.T) {
 		"codex": {
 			{Model: "gpt-6-luna", Label: "GPT-6 Luna", Recommended: "yardmaster"},
 			{Model: "gpt-6-astra", Label: "GPT-6 Astra"},
+			{Model: "gpt-6.3-astra", Label: "GPT-6.3 Astra"},
 		},
 		"kimi": {
 			{Model: "kimi-code/k3", Label: "K3", Recommended: "yardmaster"},

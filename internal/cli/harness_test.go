@@ -61,7 +61,7 @@ func TestHarnessListAndShow(t *testing.T) {
 		"Dialogs it draws in place of its input: told of at once (nudge_held); answered only where the row says",
 		"rate_limit_switch  ^Approaching rate limits                        Esc (cancelled)",
 		`rate_limit_switch  ^Switch to gpt-6-luna for lower credit usage\?  Esc (cancelled)`,
-		"Models it offers", "gpt-6-luna (GPT-6 Luna), recommended for a yardmaster", "gpt-6-astra (GPT-6 Astra)",
+		"Models it offers", "gpt-6-luna (GPT-6 Luna), recommended for a yardmaster", "gpt-6-astra (GPT-6 Astra)", "gpt-6.3-astra (GPT-6.3 Astra)",
 		"Tokens a session used, counted once it has stopped\n  ~/.codex (or $CODEX_HOME)/sessions/*/*/*/rollout-*-{session}.jsonl\n",
 		"  1. the last line whose payload.type is token_count that has numbers at payload.info.total_token_usage\n",
 		"     counts: input input_tokens (includes the cache read), output output_tokens, cache read cached_input_tokens, cache write cache_write_input_tokens\n",
@@ -327,7 +327,10 @@ func TestDoctorOffers(t *testing.T) {
 	if got := m["claude"].Offers; len(got) != 3 || got[0] != (store.Offer{Model: "opus", Label: "Opus 5.5", Recommended: "yardmaster"}) {
 		t.Errorf("claude offers: %+v", got)
 	}
-	if got := m["codex"].Offers; len(got) != 2 || got[0].Recommended != "yardmaster" || got[1].Recommended != "" {
+	if got := m["codex"].Offers; len(got) != 3 ||
+		got[0].Recommended != "yardmaster" ||
+		got[1] != (store.Offer{Model: "gpt-6-astra", Label: "GPT-6 Astra"}) ||
+		got[2] != (store.Offer{Model: "gpt-6.3-astra", Label: "GPT-6.3 Astra"}) {
 		t.Errorf("codex offers: %+v", got)
 	}
 	if got := m["kimi"].Offers; len(got) != 3 || got[0].Model != "kimi-code/k3" {
