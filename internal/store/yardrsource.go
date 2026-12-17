@@ -244,16 +244,13 @@ func (w *wtx) deliver(e *Event) error {
 	return w.endWatchesOn(e, row, nil)
 }
 
-// deliverBeadless decides, as a bead-less yard event e is logged (the
-// upgrade's failure kinds, a hook gone quiet: the only bead-less kinds
-// matched against subscriptions), which crew members it reaches through
-// yardr subscriptions and why, and records that on the event as
-// "deliveries"; the users it reaches the same way are recorded as
-// "notified", and each gets a notification (see Notification). It is
-// matched on kind alone: kind and actor are the event's own, and a
-// subscription that filters on any other key needs a bead, which e has
-// none of (beadlessWhere). Only scope all reaches without one (match,
-// with no mention in, assignment of, or part in nothing).
+// deliverBeadless decides, as a bead-less yard event e is logged, which
+// crew members it reaches through yardr subscriptions and why, and records
+// that on the event as "deliveries"; the users it reaches the same way are
+// recorded as "notified", and each gets a notification (see Notification).
+// Only scope all subscriptions whose filter names a kind (or attention)
+// and no bead keys (beadlessWhere) match: a bare yardr subscription does
+// not flood with bead-less events.
 func (w *wtx) deliverBeadless(e *Event) error {
 	type cand struct {
 		name string
@@ -283,11 +280,12 @@ func (w *wtx) deliverBeadless(e *Event) error {
 		return err
 	}
 	out, told := map[string]any{}, map[string]any{}
+	prevNotified, _ := e.Data["notified"].(map[string]any)
 	fields := map[string][]string{"kind": kindWords(e.Kind), "actor": {e.Actor}}
 	for _, c := range cands {
 		got := ""
 		for _, sub := range c.subs {
-			if sub.Source != SourceYardr || !beadlessWhere(sub.Where) {
+			if sub.Source != SourceYardr || sub.Where["kind"] == "" || !beadlessWhere(sub.Where) {
 				continue
 			}
 			if reason := match(sub.Subscription, fields, given(false), given(false), given(false)); reason != "" {
@@ -297,12 +295,18 @@ func (w *wtx) deliverBeadless(e *Event) error {
 		switch {
 		case got == "":
 		case c.user:
-			told[c.name] = got
+			if _, direct := prevNotified[c.name]; !direct {
+				told[c.name] = got
+			}
 		default:
 			out[c.name] = got
 		}
 	}
 	if len(out) > 0 {
+		// Preserve any pre-populated delivery (such as a fired crew timer).
+		if prev, _ := e.Data["deliveries"].(map[string]any); len(prev) > 0 {
+			maps.Copy(out, prev)
+		}
 		e.Data["deliveries"] = out
 	}
 	if len(told) > 0 {
@@ -312,6 +316,8 @@ func (w *wtx) deliverBeadless(e *Event) error {
 		if err := w.notify(forOperator, forOthers, told); err != nil {
 			return err
 		}
+		// Preserve direct recipients after notifying subscribers.
+		maps.Copy(told, prevNotified)
 	}
 	return nil
 }

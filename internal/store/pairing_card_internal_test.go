@@ -1283,6 +1283,10 @@ func TestPairingCardDecline(t *testing.T) {
 	// Sequential: the package's fake clock and Stretch (via newPairHost).
 	h := newCardHost(t)
 	tellOutside(t, h.Store, h.ctx)
+	if err := h.AddSubscription(h.ctx, "ada", Subscription{Source: SourceYardr, Scope: ScopeAll,
+		Where: map[string]string{"kind": "peer_pair_refused"}}, "jo"); err != nil {
+		t.Fatal(err)
+	}
 	opened, code := h.openCard(t)
 	tr, err := h.call(code, "laptop", newPublicKey(t))
 	if err != nil {
@@ -1308,6 +1312,13 @@ func TestPairingCardDecline(t *testing.T) {
 		t.Fatalf("refusals = %+v", evs)
 	} else {
 		assertPairAlarm(t, h.Store, h.ctx, evs[0], "pairing with laptop ended (declined): nothing was saved on this yard. If the other yard shows a link from this pairing, its operator can remove this yard there (yardr peer rm <name>) and pair again.")
+		if got := Notified(evs[0], "ada"); got != ReasonAll {
+			t.Errorf("the subscriber's reason = %q, want %s", got, ReasonAll)
+		}
+		ada, err := h.UserNotifications(h.ctx, "ada", 10, "ada")
+		if err != nil || len(ada.Notifications) != 1 || ada.Notifications[0].Seq != evs[0].Seq {
+			t.Errorf("ada's pairing notifications = %+v, %v; want one for event %d", ada, err, evs[0].Seq)
+		}
 	}
 
 	// A no said in a terminal ends it the same way, and takes the card back.

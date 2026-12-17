@@ -554,10 +554,10 @@ func OnInbox(member, word string) string {
 // SubInbox is the inbox an explicit subscription reaches: the holder's own,
 // or none for a yardr subscription naming only receipts that stay with
 // their reader. Those receipts are beadless and never match an explicit
-// yardr subscription (only the upgrade's failure kinds and a quiet hook
-// are matched without a bead), so such a filter reaches no inbox; one
-// naming another kind beside them still reaches. The subscription matrix
-// reports it, as deliverBeadless matches them.
+// yardr subscription (party-only kinds never reach deliverBeadless), so
+// such a filter reaches no inbox; one naming another kind beside them
+// still reaches. The subscription matrix reports it, as deliverBeadless
+// matches them.
 func SubInbox(holder string, sub Subscription) string {
 	if sub.Source == SourceYardr {
 		if kinds, ok := sub.Where["kind"]; ok {

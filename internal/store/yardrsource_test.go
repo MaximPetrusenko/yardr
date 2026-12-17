@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	bolt "go.etcd.io/bbolt"
 
@@ -749,5 +750,283 @@ func TestSubscriptionStoredBeforeSeveralValues(t *testing.T) {
 		if before[k] != v {
 			t.Errorf("%s was rewritten:\n%s\nwas\n%s", k, v, before[k])
 		}
+	}
+}
+
+// A yardr subscription naming a kind (or attention) delivers bead-less yard
+// events on kind and actor alone, to crew inboxes and user notifications
+// alike. A bare yardr subscription (no kind) receives bead events only and
+// never floods with bead-less events; a bead key still needs a bead.
+func TestYardrBeadlessSubscriptions(t *testing.T) {
+	t.Parallel()
+	s, own := storetest.NewOwned(t)
+	ctx := context.Background()
+	if err := s.SetSetting(ctx, store.OperatorSetting, "jo", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutDepot(ctx, store.Depot{Name: "yard", Base: "main"}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []string{"ada", "bob"} {
+		if _, err := s.AddUser(ctx, u, "jo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []string{"watcher", "plain", "byactor", "depotonly", "quiet", "att"} {
+		if _, err := s.PutCrew(ctx, store.CrewMember{Name: c, Runner: "herdr"}, "jo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sub := func(name string, where ...string) {
+		t.Helper()
+		if err := s.AddSubscription(ctx, name, yardrSub(store.ScopeAll, where...), "jo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sub("watcher", "kind="+store.JoinWhere([]string{"setting_changed", "source_added", store.HookRejected}))
+	sub("ada", "kind="+store.JoinWhere([]string{"setting_changed", "source_added", store.HookRejected}))
+	sub("jo", "kind=setting_changed")
+	sub("bob", "kind="+store.KindAttention)
+	sub("att", "kind="+store.KindAttention)
+	sub("depotonly", "kind="+store.KindAttention, "depot=yard")
+	sub("quiet", "kind="+store.JoinWhere([]string{store.QuietStarted, store.QuietPassed, store.QuietFailed, store.QuietUnjudged}))
+	sub("byactor", "kind=setting_changed", "actor=jo")
+	sub("plain")
+	// An actor filter without a kind must not match bead-less events either.
+	sub("plain", "actor=jo")
+
+	// setting_changed: operator-only value reaches jo's notification whole and
+	// is held back from non-operator ada; crew watcher and byactor hear it.
+	if err := s.SetSetting(ctx, store.NoteSetting, "quiet shift", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	// source_added: delivers to watcher and ada.
+	if _, err := s.PutSource(ctx, "pushover.yaml", sourceFile, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	// hook_rejected: delivers to watcher and ada.
+	if err := own.RejectHook(ctx, "linear", "unauthorized", 401, 1, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	// Quiet-run kinds: all four deliver to quiet, and only quiet_failed
+	// reaches kind=attention (bob and att, never depotonly).
+	for _, k := range []string{store.QuietStarted, store.QuietPassed, store.QuietFailed, store.QuietUnjudged} {
+		if err := s.LogDispatch(ctx, "", k, "yard", map[string]any{"depot": "yard", "base": "main"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Plain yardr all still receives bead events.
+	if _, err := s.CreateBead(ctx, store.NewBead{Title: "bead work", Depot: "yard"}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Crew inboxes.
+	for name, want := range map[string]string{
+		"watcher":   "setting_changed,source_added,hook_rejected",
+		"byactor":   "setting_changed",
+		"quiet":     "quiet_started,quiet_passed,quiet_failed,quiet_unjudged",
+		"att":       "quiet_failed",
+		"depotonly": "",
+		"plain":     "created",
+	} {
+		if got := inboxKinds(t, s, name); got != want {
+			t.Errorf("%s inbox kinds = %q, want %q", name, got, want)
+		}
+	}
+
+	// User notifications: ada gets all three, with operator-only setting value held back.
+	adaPage, err := s.UserNotifications(ctx, "ada", 10, "ada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var adaKinds []string
+	for _, n := range adaPage.Notifications {
+		adaKinds = append(adaKinds, n.Kind)
+		if n.Kind == "setting_changed" && strings.Contains(n.Text, "quiet shift") {
+			t.Errorf("non-operator notification leaked operator setting value: %q", n.Text)
+		}
+	}
+	if !slices.Equal(adaKinds, []string{"setting_changed", "source_added", store.HookRejected}) {
+		t.Errorf("ada notifications = %v, want setting_changed, source_added, hook_rejected", adaKinds)
+	}
+
+	// Operator jo subscribed to kind=setting_changed does not hear their own
+	// action; another setting change by a different actor notifies jo with value.
+	if err := s.SetSetting(ctx, store.StyleSetting, "terse", "ada"); err == nil {
+		t.Fatal("non-operator set style")
+	}
+	// Bob (kind=attention) receives quiet_failed alone among the quiet events.
+	bobPage, err := s.UserNotifications(ctx, "bob", 10, "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bobPage.Notifications) != 1 || bobPage.Notifications[0].Kind != store.QuietFailed {
+		t.Errorf("bob notifications = %+v, want one quiet_failed", bobPage.Notifications)
+	}
+	// Operator jo hears a setting change logged by someone else (another actor),
+	// and byactor (actor=jo) does not.
+	if err := s.SetSetting(ctx, store.NoteSetting, "handover", "yard"); err == nil {
+		t.Fatal("non-operator yard set note")
+	}
+	if _, err := s.SetUser(ctx, "bob", map[string]string{store.UserRole: store.RoleOperator}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetSetting(ctx, store.NoteSetting, "night shift", "bob"); err != nil {
+		t.Fatal(err)
+	}
+	joPage, err := s.UserNotifications(ctx, "jo", 10, "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(joPage.Notifications) != 1 || joPage.Notifications[0].Kind != "setting_changed" || !strings.Contains(joPage.Notifications[0].Text, "night shift") {
+		t.Errorf("jo notifications = %+v, want setting_changed carrying night shift", joPage.Notifications)
+	}
+	if got := inboxKinds(t, s, "byactor"); got != "setting_changed" {
+		t.Errorf("byactor inbox after bob's change = %q, want only jo's setting_changed", got)
+	}
+}
+
+// Party-only bead-less kinds (mail, reaction, mail_read, inbox_read,
+// inbox_shown) and hook events never run through deliverBeadless; a fired
+// crew timer keeps its own ReasonTimer delivery beside any kind=timer
+// subscriber.
+func TestYardrBeadlessExclusions(t *testing.T) {
+	t.Parallel()
+	s, own := storetest.NewOwned(t)
+	ctx := context.Background()
+	if err := s.SetSetting(ctx, store.OperatorSetting, "jo", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []string{"ada", "bob", "eavesdrop", "hookuser", "yarduser"} {
+		if _, err := s.AddUser(ctx, u, "jo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []string{"snooper", "hooker", "yardsnooper", "observer"} {
+		if _, err := s.PutCrew(ctx, store.CrewMember{Name: c, Runner: "herdr"}, "jo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.PutCrew(ctx, store.CrewMember{Name: "watcher", Runner: "herdr", On: []string{store.KindAttention}}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	partyKinds := store.JoinWhere([]string{"mail", "reaction", "mail_read", "inbox_read", "inbox_shown"})
+	for _, who := range []string{"snooper", "eavesdrop", "jo"} {
+		if err := s.AddSubscription(ctx, who, yardrSub(store.ScopeAll, "kind="+partyKinds), "jo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.AddSubscription(ctx, "hooker", store.Subscription{Source: "linear", Scope: store.ScopeAll}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddSubscription(ctx, "hookuser", store.Subscription{Source: "linear", Scope: store.ScopeAll}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	for _, who := range []string{"yardsnooper", "yarduser"} {
+		if err := s.AddSubscription(ctx, who, yardrSub(store.ScopeAll, "kind=hook"), "jo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, who := range []string{"observer", "watcher"} {
+		if err := s.AddSubscription(ctx, who, yardrSub(store.ScopeAll, "kind=timer"), "jo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Trigger all five party-only kinds between other parties.
+	if err := s.Mail(ctx, "bob", "private words", "ada"); err != nil {
+		t.Fatal(err)
+	}
+	evs, err := s.EventsOfKind(ctx, "mail", 10)
+	if err != nil || len(evs) != 1 {
+		t.Fatalf("mail events = %+v, %v", evs, err)
+	}
+	mailSeq := evs[0].Seq
+	if err := s.React(ctx, mailSeq, "👍", "bob"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AckUserInbox(ctx, "bob", mailSeq, "bob"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Mail(ctx, "watcher", "for watcher", "ada"); err != nil {
+		t.Fatal(err)
+	}
+	wMail := head(t, s)
+	if err := s.MarkNotifiedFor(ctx, "watcher", "", wMail); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AckInbox(ctx, "watcher", wMail); err != nil {
+		t.Fatal(err)
+	}
+	// Acking a non-mail event in watcher's inbox logs inbox_read.
+	if err := s.LogDispatch(ctx, "", store.QuietFailed, "yard", map[string]any{"depot": "yard"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AckInbox(ctx, "watcher", head(t, s)); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, kind := range []string{"mail", "reaction", "mail_read", "inbox_read", "inbox_shown"} {
+		got, err := s.EventsOfKind(ctx, kind, 10)
+		if err != nil || len(got) == 0 {
+			t.Fatalf("%s events = %+v, %v; want at least one", kind, got, err)
+		}
+		for _, e := range got {
+			if _, ok := e.Data["deliveries"]; ok {
+				t.Errorf("%s event %d got deliveries %v", kind, e.Seq, e.Data["deliveries"])
+			}
+			if _, ok := e.Data["notified"]; ok {
+				t.Errorf("%s event %d got notified %v", kind, e.Seq, e.Data["notified"])
+			}
+		}
+	}
+	if got := inboxKinds(t, s, "snooper"); got != "" {
+		t.Errorf("snooper inbox = %q, want empty", got)
+	}
+	for _, u := range []string{"eavesdrop", "jo"} {
+		if page, err := s.UserNotifications(ctx, u, 10, u); err != nil || len(page.Notifications) != 0 {
+			t.Errorf("%s notifications = %+v, %v; want none", u, page, err)
+		}
+	}
+
+	// A hook event keeps what hookDeliveries decided; kind=hook does not touch it.
+	hookSeq, _, err := own.RecordHook(ctx, "linear", map[string]any{"source": "linear", "type": "issue", "action": "create"}, []byte(`{}`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hookEvs, err := s.EventsOfKind(ctx, "hook", 10)
+	if err != nil || len(hookEvs) != 1 || hookEvs[0].Seq != hookSeq {
+		t.Fatalf("hook events = %+v, %v", hookEvs, err)
+	}
+	deliveries, _ := hookEvs[0].Data["deliveries"].(map[string]any)
+	if len(deliveries) != 1 || deliveries["hooker"] != "all" {
+		t.Errorf("hook deliveries = %v, want only hooker:all", deliveries)
+	}
+	notified, _ := hookEvs[0].Data["notified"].(map[string]any)
+	if len(notified) != 1 || notified["hookuser"] != "all" {
+		t.Errorf("hook notified = %v, want only hookuser:all", notified)
+	}
+	if got := inboxKinds(t, s, "yardsnooper"); got != "" {
+		t.Errorf("yardsnooper inbox = %q, want empty", got)
+	}
+	if page, err := s.UserNotifications(ctx, "yarduser", 10, "yarduser"); err != nil || len(page.Notifications) != 0 {
+		t.Errorf("yarduser notifications = %+v, %v; want none", page, err)
+	}
+
+	// A fired crew timer keeps its ReasonTimer delivery beside kind=timer subscribers.
+	due := time.Now().Add(time.Minute)
+	if _, err := own.AddTimer(ctx, store.NewTimer{To: "watcher", Reason: "check yard", Due: due}, "watcher"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := own.FireTimers(ctx, due.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	timerEvs, err := s.EventsOfKind(ctx, "timer", 10)
+	if err != nil || len(timerEvs) != 1 {
+		t.Fatalf("timer events = %+v, %v", timerEvs, err)
+	}
+	td, _ := timerEvs[0].Data["deliveries"].(map[string]any)
+	if td["watcher"] != store.ReasonTimer || td["observer"] != "all" {
+		t.Errorf("timer deliveries = %v, want watcher:%s and observer:all", td, store.ReasonTimer)
 	}
 }

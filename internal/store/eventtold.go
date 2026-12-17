@@ -409,6 +409,17 @@ func (e Event) WithoutHeld() (Event, bool) {
 	return e, true
 }
 
+// toldOnlyToParties reports whether kind goes only to its parties (EventFor):
+// mail, reactions and mail/inbox receipts. Kept beside EventFor so the stream
+// filter and the bead-less subscription guard share one list.
+func toldOnlyToParties(kind string) bool {
+	switch kind {
+	case "mail", "reaction", "mail_read", "inbox_read", "inbox_shown":
+		return true
+	}
+	return false
+}
+
 // EventFor is the event e as viewer is told it, and whether it is told at
 // all: the one decision the device stream and the web view share. Mail, a
 // read receipt and a reaction go out only to the parties of each, and

@@ -342,4 +342,18 @@ func TestEventFor(t *testing.T) {
 			}
 		})
 	}
+	// Party-only kinds are dropped for nobody ("") by EventFor and skipped by
+	// deliverBeadless (toldOnlyToParties); keep the two lists aligned.
+	t.Run("party-only kinds match toldOnlyToParties", func(t *testing.T) {
+		var dropped []string
+		for _, k := range store.EventDataToldKinds() {
+			if _, ok := store.EventFor("", false, store.Event{Kind: k}); !ok {
+				dropped = append(dropped, k)
+			}
+		}
+		want := []string{"inbox_read", "inbox_shown", "mail", "mail_read", "reaction"}
+		if !slices.Equal(dropped, want) {
+			t.Errorf("EventFor drops %v for an empty viewer, want %v (keep toldOnlyToParties in sync)", dropped, want)
+		}
+	})
 }
