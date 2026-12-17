@@ -416,14 +416,18 @@ names its person and its slice.
   summary of what happened since instead. Its "How you work" says what goes
   where: a rule for later sessions is a memory, what happened is the journal,
   what is next is the handoff.
-- **Memories:** `yardr remember - -b - [--expires 7d] [--scope all]` (the first
+- **Memories:** `yardr remember - -b - [--expires 7d] [--scope all] [--replaces <mem>]` (the first
   line on stdin is the title, the lines after it the body) and
   `yardr recall [words]`: lasting knowledge as beads. The title says the rule,
   since it is what a later session sees; memories retire automatically when
-  they expire. A memory that is spent or wrong is closed,
-  `yardr bead close <mem> --reason "replaced by <mem>"` (or with why it no
-  longer holds): a closed memory leaves the prime's titles and `yardr recall`,
-  and `yardr bead show` still reads it. A memory is corrected in place with
+  they expire. When a memory changes, write the new one with
+  `yardr remember - -b - --replaces <mem>` (repeatable, in the same scope): it
+  makes the new memory, closes each named memory as `replaced by <new>`, and
+  records a `replaces` edge from the new memory to each one (an already-closed
+  memory keeps its old reason). A memory that is spent or wrong is closed with
+  `yardr bead close <mem> --reason -` (why it no longer holds on stdin): a
+  closed memory leaves the prime's titles and `yardr recall`, and
+  `yardr bead show` still reads it. A memory is corrected in place with
   `yardr bead update <mem> -b -`. A memory that should hold in every session,
   not be looked up, belongs in the crew member's role: propose the changed
   role by a card, `yardr bead ask <name>-journal -` with `Q:`, `C:` and

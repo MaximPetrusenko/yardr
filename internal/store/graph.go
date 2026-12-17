@@ -24,12 +24,12 @@ const DepBlocks = "blocks"
 // blocks, and nothing routes, groups or lands by it.
 const DepDiscoveredFrom = "discovered-from"
 
-// DepFolded is the edge kind from a carrier to each bead a fold made it of
-// (FoldBeads): the member is closed "folded into" the carrier, and the edge
-// says what the fold took from it (FoldMoved). Only a fold makes one: it is
-// what says a bead is a carrier's member, so AddDep refuses the kind. Like
-// discovered-from it is a record; it never blocks.
+// DepFolded records what a carrier took from each member; only FoldBeads
+// creates it, so AddDep refuses it. Like discovered-from, it never blocks.
 const DepFolded = "folded"
+
+// DepReplaces links a new memory to each one it replaces.
+const DepReplaces = "replaces"
 
 type Dep struct {
 	From      string    `json:"from"` // must close first (for kind 'blocks')

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -29,7 +30,8 @@ func TestPrimeTeachesMemoryAndJournal(t *testing.T) {
 		`yardr recall <words>`,
 		"yardr bead show <mem-id> reads one memory",
 		"This session has no memory of its own",
-		`Close a memory that is spent or wrong: yardr bead close <mem> --reason "replaced by <mem>".`,
+		`When a memory changes, write the new one with yardr remember - -b - --replaces <mem>; close a memory`,
+		`that is spent or wrong with yardr bead close <mem> --reason - (with why on stdin).`,
 		"yardmaster-journal - with Q:, C: and R: crew set yardmaster prompt=<file> lines on stdin",
 		"close the memory once the card is carried out",
 	} {
@@ -48,7 +50,8 @@ func TestPrimeTeachesMemoryAndJournal(t *testing.T) {
 	// of what is held.
 	page = strings.Join(strings.Fields(page), " ")
 	for _, want := range []string{
-		`yardr bead close <mem> --reason "replaced by <mem>"`,
+		"`yardr remember - -b - --replaces <mem>`",
+		"`yardr bead close <mem> --reason -`",
 		"`yardr bead update <mem> -b -`",
 		"`R: crew set <name> prompt=<file>` lines on stdin",
 		"close the memory once the card is carried out",
@@ -266,5 +269,115 @@ func TestRememberStdin(t *testing.T) {
 	}
 	if now, err := st.Head(ctx); err != nil || now != head {
 		t.Fatalf("refused remembers logged %d events, %v", now-head, err)
+	}
+}
+
+// oldRememberServer simulates a server from before NewMemory.Replaces, which
+// ignores the unknown field on JSON decode and creates the new memory alone.
+type oldRememberServer struct{ store.API }
+
+func (o oldRememberServer) Remember(ctx context.Context, m store.NewMemory, actor string) (*store.Bead, error) {
+	m.Replaces = nil
+	return o.API.Remember(ctx, m, actor)
+}
+
+func TestRememberReplaces(t *testing.T) {
+	t.Parallel()
+	st := userYard(t)
+	ctx := context.Background()
+	yardEnv(t, st)["YARDR_CREW"] = "yardmaster"
+	a := appOn(st)
+	a.actor = "yardmaster"
+
+	old1, err := st.Remember(ctx, store.NewMemory{Title: "Backups run at midnight", Scope: "crew:yardmaster"}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old2, err := st.Remember(ctx, store.NewMemory{Title: "Backups run hourly", Scope: "crew:yardmaster"}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	already, err := st.Remember(ctx, store.NewMemory{Title: "Retired rule", Scope: "crew:yardmaster"}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CloseBead(ctx, already.ID, "already retired", store.Expect{}, "yardmaster"); err != nil {
+		t.Fatal(err)
+	}
+
+	runRemember := func(app *app, stdin string, args ...string) (string, string, error) {
+		t.Helper()
+		c := app.rememberCmd()
+		var errBuf bytes.Buffer
+		c.SetErr(&errBuf)
+		if stdin != "" {
+			c.SetIn(strings.NewReader(stdin))
+		}
+		out, err := run(t, c, args...)
+		return out, errBuf.String(), err
+	}
+
+	// Repeatable --replaces keeps stdout to the new id alone, reports each
+	// close on stderr, and records replaces edges that `dep list` prints.
+	out, stderr, err := runRemember(a, "Backups run at 03:00\n\nAfter the nightly rebuild.\n",
+		"-", "-b", "-", "--replaces", old1.ID, "--replaces", old2.ID)
+	if err != nil {
+		t.Fatalf("remember --replaces: %v", err)
+	}
+	newID := strings.TrimSpace(out)
+	if out != newID+"\n" {
+		t.Fatalf("stdout = %q, want only the new id line", out)
+	}
+	wantErr := fmt.Sprintf("closed %s: replaced by %s\nclosed %s: replaced by %s\n", old1.ID, newID, old2.ID, newID)
+	if stderr != wantErr {
+		t.Fatalf("stderr = %q, want %q", stderr, wantErr)
+	}
+	depsOut := mustAs(t, st, "yardmaster", "dep", "list", newID)
+	for _, oldID := range []string{old1.ID, old2.ID} {
+		wantEdge := fmt.Sprintf("%s -replaces-> %s", newID, oldID)
+		if !strings.Contains(depsOut, wantEdge) {
+			t.Errorf("dep list %s missing %q:\n%s", newID, wantEdge, depsOut)
+		}
+	}
+
+	// An already-closed memory stays closed with its old reason and is reported
+	// as already closed on stderr.
+	out, stderr, err = runRemember(a, "", "Replacement for retired rule", "--replaces", already.ID)
+	if err != nil {
+		t.Fatalf("remember replacing already closed: %v", err)
+	}
+	if id := strings.TrimSpace(out); out != id+"\n" {
+		t.Fatalf("stdout = %q, want only the new id line", out)
+	}
+	if want := already.ID + " was already closed\n"; stderr != want {
+		t.Fatalf("stderr = %q, want %q", stderr, want)
+	}
+	if got, err := st.GetBead(ctx, already.ID); err != nil || got.CloseReason == nil || *got.CloseReason != "already retired" {
+		t.Fatalf("already-closed memory = %+v, %v; want old reason preserved", got, err)
+	}
+
+	// A different scope is refused and writes nothing.
+	head, err := st.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := runRemember(a, "", "Wrong scope", "--scope", "all", "--replaces", newID); err == nil || !strings.Contains(err.Error(), newID) || !strings.Contains(err.Error(), "scope") {
+		t.Fatalf("remember with wrong scope = %v, want scope error naming %s", err, newID)
+	}
+	if now, err := st.Head(ctx); err != nil || now != head {
+		t.Fatalf("refused remember logged %d events (err=%v)", now-head, err)
+	}
+
+	// An older server that drops NewMemory.Replaces leaves the target open:
+	// reading it back catches it and fails non-zero.
+	oldApp := appOn(oldRememberServer{st})
+	oldApp.actor = "yardmaster"
+	oldApp.env = map[string]string{"YARDR_CREW": "yardmaster"}
+	out, _, err = runRemember(oldApp, "", "Dropped replaces", "--replaces", newID)
+	if err == nil || !strings.Contains(err.Error(), newID) || !strings.Contains(err.Error(), "stayed open") {
+		t.Fatalf("older server remember = %v, want stayed-open error naming %s", err, newID)
+	}
+	if strings.TrimSpace(out) == "" {
+		t.Fatalf("stdout = %q, want created memory id", out)
 	}
 }

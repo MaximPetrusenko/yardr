@@ -1266,55 +1266,6 @@ func blobFiles(refs []store.BlobRef) []store.BlobFile {
 	return out
 }
 
-func (a *app) rememberCmd() *cobra.Command {
-	var m store.NewMemory
-	var expires string
-	cmd := &cobra.Command{
-		Use:   "remember <title|->",
-		Short: "Keep a piece of knowledge as a memory (listed by title in primes)",
-		Example: `  yardr remember - -b - --expires 7d < freeze.md
-  yardr remember - --scope all < screenshots.md`,
-		Args: cobra.ExactArgs(1),
-		RunE: func(c *cobra.Command, args []string) error {
-			st, err := a.store(c.Context())
-			if err != nil {
-				return err
-			}
-			// A title quotes code as readily as a body, and inside double quotes the shell
-			// runs it, so - reads either from stdin, once: with both, the first line is the title.
-			if m.Title, m.Body, err = stdinTitleBody(c, args[0], m.Body); err != nil {
-				return err
-			}
-			if args[0] == "-" && strings.TrimSpace(m.Title) == "" {
-				return fmt.Errorf("nothing to remember: stdin gave no title (with -b - as well, the title is its first line)")
-			}
-			if m.Scope == "" {
-				m.Scope = "all"
-				if r := a.yardrenv("CREW"); r != "" {
-					m.Scope = "crew:" + r
-				}
-			}
-			if expires != "" {
-				d, err := parseDays(expires)
-				if err != nil {
-					return err
-				}
-				t := time.Now().Add(d)
-				m.Expires = &t
-			}
-			b, err := st.Remember(c.Context(), m, a.who())
-			if err != nil {
-				return err
-			}
-			return a.out(c.OutOrStdout(), b, func(w io.Writer) { fmt.Fprintln(w, b.ID) })
-		},
-	}
-	cmd.Flags().StringVarP(&m.Body, "body", "b", "", "the memory (- reads stdin; with the title - too, the lines after the first)")
-	cmd.Flags().StringVar(&m.Scope, "scope", "", "all, or crew:<name> (default: your crew member, else all)")
-	cmd.Flags().StringVar(&expires, "expires", "", "retire it after this long: 7d, 12h")
-	return cmd
-}
-
 // parseDays is time.ParseDuration plus a "d" (day) unit.
 func parseDays(s string) (time.Duration, error) {
 	if n, ok := strings.CutSuffix(s, "d"); ok {
@@ -1555,7 +1506,8 @@ Before you write a loop, a script or a file of your own, find the row; if there 
 - yardr remember - -b - with the words on stdin, the title its first line and the body (what, who
   said it and when, why) the lines after it: a rule or a fact that should change how you act in
   later sessions; the title is what a later session sees, so let it say the rule.
-  Close a memory that is spent or wrong: yardr bead close <mem> --reason "replaced by <mem>". A rule
+  When a memory changes, write the new one with yardr remember - -b - --replaces <mem>; close a memory
+  that is spent or wrong with yardr bead close <mem> --reason - (with why on stdin). A rule
   that should hold in every session goes into your role by a card to the operator: yardr bead ask
   %[1]s-journal - with Q:, C: and R: crew set %[1]s prompt=<file> lines on stdin, the file (under the
   yard's home) holding your whole role as it will be; close the memory once the card is carried out.
