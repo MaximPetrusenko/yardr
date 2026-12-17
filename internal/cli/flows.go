@@ -91,29 +91,40 @@ flow in a depot's repository has them beside it: ` + store.RepoFlowDir + `/<name
 	}
 	set.Flags().StringVarP(&file, "file", "f", "", "flow file (- reads stdin)")
 
+	var ref string
 	show := &cobra.Command{
-		Use:     "show <depot|flow>",
-		Short:   "Show the flows governing a depot (each stage's group, members, open beads, stage file, next), or one named flow",
-		Example: `  yardr flow show yardr`,
-		Args:    cobra.ExactArgs(1),
+		Use:   "show <depot|flow>",
+		Short: "Show the flows governing a depot (each stage's group, members, open beads, stage file, next), or one named flow",
+		Example: `  yardr flow show yardr
+  yardr flow show yardr --ref feature`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			st, err := a.store(c.Context())
 			if err != nil {
 				return err
 			}
-			if _, err := st.GetDepot(c.Context(), args[0]); errors.Is(err, store.ErrNotFound) {
+			d, err := st.GetDepot(c.Context(), args[0])
+			if errors.Is(err, store.ErrNotFound) {
+				if ref != "" {
+					return fmt.Errorf("--ref reads a depot's repository at that ref: %s is not a depot", args[0])
+				}
 				return a.showNamedFlow(c.OutOrStdout(), c.ErrOrStderr(), c.Context(), st, args[0])
+			} else if err != nil {
+				return err
 			}
-			views, err := flowViews(c.Context(), st, args[0], a.home(), a.who())
+			views, commit, err := flowViewsAt(c.Context(), st, args[0], a.home(), ref, a.who())
 			if err != nil {
 				return err
 			}
-			if len(views) == 0 {
-				return a.out(c.OutOrStdout(), views, func(w io.Writer) {
-					fmt.Fprintf(w, "depot %s has no flow: beads may move to a stage with a matching route\n", args[0])
-				})
-			}
+			base := or(d.Base, "origin/main")
 			return a.out(c.OutOrStdout(), views, func(w io.Writer) {
+				if ref != "" {
+					fmt.Fprintf(w, "depot %s at ref %s (%.7s): not the base (%s)\n", args[0], ref, commit, base)
+				}
+				if len(views) == 0 {
+					fmt.Fprintf(w, "depot %s has no flow: beads may move to a stage with a matching route\n", args[0])
+					return
+				}
 				for i, v := range views {
 					if i > 0 {
 						fmt.Fprintln(w)
@@ -123,6 +134,7 @@ flow in a depot's repository has them beside it: ` + store.RepoFlowDir + `/<name
 			})
 		},
 	}
+	show.Flags().StringVar(&ref, "ref", "", "read a depot's repository flows and stage files at this git ref instead of the base")
 
 	list := &cobra.Command{
 		Use:   "list",
@@ -406,16 +418,47 @@ func writeFlowView(w io.Writer, v flowView) {
 // file named after no stage is a warning: a store flow's in the home, and
 // any on the depot's base (store.RepoFlows.StrayStageFiles).
 func flowViews(ctx context.Context, st store.API, depot, home string, viewer ...string) ([]flowView, error) {
+	views, _, err := flowViewsAt(ctx, st, depot, home, "", viewer...)
+	return views, err
+}
+
+// flowViewsAt is flowViews reading depot's repository flows and stage files at
+// git ref ref when non-empty (display-only, bypassing the base cache), or at
+// the depot's base when empty. It also returns the commit read from the
+// repository.
+func flowViewsAt(ctx context.Context, st store.API, depot, home, ref string, viewer ...string) ([]flowView, string, error) {
 	if _, err := st.GetDepot(ctx, depot); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	all, err := st.DepotFlows(ctx, depot)
-	if err != nil {
-		return nil, err
+	var (
+		all  []store.DepotFlow
+		repo *store.RepoFlows
+		err  error
+	)
+	if ref != "" {
+		repo, err = st.RepoFlowsAt(ctx, depot, ref)
+		if err != nil {
+			return nil, "", err
+		}
+		all, err = depotFlowsFromRepo(ctx, st, depot, repo)
+		if err != nil {
+			return nil, "", err
+		}
+	} else {
+		all, err = st.DepotFlows(ctx, depot)
+		if err != nil {
+			return nil, "", err
+		}
+		// The depot's base, for what its stage files say: a broken ## Ask
+		// section warns under its stage, beside the stray files below.
+		repo, err = st.RepoFlows(ctx, depot)
+		if err != nil {
+			return nil, "", err
+		}
 	}
 	rt, err := readRouting(ctx, st)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	who := ""
 	if len(viewer) > 0 {
@@ -423,33 +466,32 @@ func flowViews(ctx context.Context, st store.API, depot, home string, viewer ...
 	}
 	beads, err := st.ListBeads(ctx, store.BeadFilter{Depot: depot, Viewer: who})
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	typed := map[string]bool{}
 	for _, rf := range all {
 		typed[rf.Type] = rf.Type != ""
-	}
-	// The depot's base, for what its stage files say: a broken ## Ask
-	// section warns under its stage, beside the stray files below.
-	repo, err := st.RepoFlows(ctx, depot)
-	if err != nil {
-		return nil, err
 	}
 	rd := viewReads{rt: rt, beads: beads, typed: typed, repo: repo, home: home}
 	views := []flowView{}
 	for _, rf := range all {
 		v, err := flowViewOf(ctx, st, depot, rf, rd)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		views = append(views, v)
 	}
 	attachStrays(views, repo)
 	// Beads in a stage their flow lacks, under the flow that lacks it; a
 	// bead pinning a flow the depot does not follow is told under the depot's.
-	stranded, err := st.Stranded(ctx, depot)
+	var stranded []store.StrandedBead
+	if ref != "" {
+		stranded, err = strandedAtRepo(ctx, st, beads, views, repo)
+	} else {
+		stranded, err = st.Stranded(ctx, depot)
+	}
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	for _, sb := range stranded {
 		i := slices.IndexFunc(views, func(v flowView) bool { return v.Flow.Name == sb.Flow && v.Source == sb.Source })
@@ -461,7 +503,198 @@ func flowViews(ctx context.Context, st store.API, depot, home string, viewer ...
 		}
 		views[i].Warnings = append(views[i].Warnings, strandedWarning(sb))
 	}
-	return views, nil
+	return views, repo.Commit, nil
+}
+
+// depotFlowsFromRepo resolves the flows governing depot's beads using repo
+// (read at a non-base ref) alongside the store's named flows and pointers,
+// matching store.DepotFlows without reading the base again.
+func depotFlowsFromRepo(ctx context.Context, st store.API, depot string, repo *store.RepoFlows) ([]store.DepotFlow, error) {
+	ptrs, err := st.FlowPointers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	saved, err := st.ListFlows(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byName := make(map[string]*store.Flow, len(saved))
+	for i := range saved {
+		byName[saved[i].Name] = &saved[i]
+	}
+	ptrByType := map[string]store.FlowPointer{}
+	var types []string
+	for _, p := range ptrs {
+		if p.Depot == depot {
+			ptrByType[p.Type] = p
+			if p.Type != "" {
+				types = append(types, p.Type)
+			}
+		}
+	}
+	for _, rf := range repo.Flows {
+		if rf.Type != "" {
+			types = append(types, rf.Type)
+		}
+	}
+	slices.Sort(types)
+	lookupNamed := func(name string, src store.FlowSource) (*store.Flow, store.FlowSource, error) {
+		for _, n := range flowAliasNames(name) {
+			if f, ok := byName[n]; ok {
+				return f, src, nil
+			}
+		}
+		for _, n := range flowAliasNames(name) {
+			for i := range repo.Flows {
+				if rf := &repo.Flows[i]; rf.Type == "" && rf.Name == n {
+					if rf.Error != "" {
+						return nil, store.FlowSource{}, fmt.Errorf("%s: %s", rf.Path, rf.Error)
+					}
+					src.Commit, src.Path = repo.Commit, rf.Path
+					return rf.Flow, src, nil
+				}
+			}
+		}
+		return nil, store.FlowSource{}, fmt.Errorf("flow %s: %w (not in the store, nor in depot %s's %s at %s)", name, store.ErrNotFound, depot, store.RepoFlowDir, repo.Base)
+	}
+	out := []store.DepotFlow{}
+	for _, t := range append([]string{""}, slices.Compact(types)...) {
+		var (
+			f        *store.Flow
+			src      store.FlowSource
+			resolved bool
+		)
+		for _, pt := range []string{t, ""} {
+			if p, ok := ptrByType[pt]; ok {
+				f, src, err = lookupNamed(p.Flow, store.FlowSource{Kind: "store", Type: pt})
+				if err != nil {
+					if errors.Is(err, store.ErrNotFound) {
+						err = fmt.Errorf("%s points at %w", p, err)
+					}
+					return nil, err
+				}
+				resolved = true
+				break
+			}
+		}
+		if !resolved {
+			for _, rt := range []string{t, ""} {
+				for i := range repo.Flows {
+					rf := &repo.Flows[i]
+					if (rt != "" && rf.Type == rt) || (rt == "" && rf.Type == "" && rf.Name == "default") {
+						if rf.Error != "" {
+							return nil, fmt.Errorf("%s: %s", rf.Path, rf.Error)
+						}
+						f = rf.Flow
+						src = store.FlowSource{Kind: "repo", Type: rt, Commit: repo.Commit, Path: rf.Path}
+						resolved = true
+						break
+					}
+				}
+				if resolved {
+					break
+				}
+			}
+		}
+		// A type's file shadowed by a depot pointer in the store does not govern.
+		if f != nil && src.Type == t {
+			var files map[string]string
+			if !src.InStore() {
+				for _, s := range f.Stages {
+					if sf := repo.StageFile(f.Name, s); sf != nil {
+						if files == nil {
+							files = map[string]string{}
+						}
+						files[s] = sf.Path
+					}
+				}
+			}
+			out = append(out, store.DepotFlow{Type: t, Flow: f, Source: src, StageFiles: files})
+		}
+	}
+	return out, nil
+}
+
+// strandedAtRepo checks open work beads against views and repo (at a non-base
+// ref), matching store.Stranded for display at that ref.
+func strandedAtRepo(ctx context.Context, st store.API, beads []store.Bead, views []flowView, repo *store.RepoFlows) ([]store.StrandedBead, error) {
+	var byName map[string]*store.Flow
+	var out []store.StrandedBead
+	for _, b := range beads {
+		if b.Status == "closed" || store.NotWork[b.Type] {
+			continue
+		}
+		var (
+			f   *store.Flow
+			src store.FlowSource
+		)
+		if pin := store.PinnedFlow(&b); pin != "" {
+			if byName == nil {
+				saved, err := st.ListFlows(ctx)
+				if err != nil {
+					return nil, err
+				}
+				byName = make(map[string]*store.Flow, len(saved))
+				for i := range saved {
+					byName[saved[i].Name] = &saved[i]
+				}
+			}
+			for _, n := range flowAliasNames(pin) {
+				if sf, ok := byName[n]; ok {
+					f, src = sf, store.FlowSource{Kind: "pin"}
+					break
+				}
+			}
+			if f == nil {
+				for _, n := range flowAliasNames(pin) {
+					for i := range repo.Flows {
+						if rf := &repo.Flows[i]; rf.Type == "" && rf.Name == n && rf.Error == "" {
+							f = rf.Flow
+							src = store.FlowSource{Kind: "pin", Commit: repo.Commit, Path: rf.Path}
+							break
+						}
+					}
+					if f != nil {
+						break
+					}
+				}
+			}
+		} else {
+			for i := range views {
+				if views[i].Type == b.Type {
+					f, src = &views[i].Flow, views[i].Source
+					break
+				}
+			}
+			if f == nil {
+				for i := range views {
+					if views[i].Type == "" {
+						f, src = &views[i].Flow, views[i].Source
+						break
+					}
+				}
+			}
+		}
+		if f != nil && !slices.Contains(f.Stages, b.Stage) {
+			out = append(out, store.StrandedBead{Bead: b.ID, Stage: b.Stage, Flow: f.Name, Source: src})
+		}
+	}
+	slices.SortFunc(out, func(a, b store.StrandedBead) int { return strings.Compare(a.Bead, b.Bead) })
+	return out, nil
+}
+
+// flowAliasNames mirrors store's wagon/car lookup fallback when resolving flow
+// names outside the store.
+func flowAliasNames(name string) []string {
+	i := strings.LastIndexAny(name, "./")
+	head, last := name[:i+1], name[i+1:]
+	switch last {
+	case store.TypeWagon:
+		return []string{name, head + "car"}
+	case "car":
+		return []string{name, head + store.TypeWagon}
+	}
+	return []string{name}
 }
 
 // viewReads is what one depot's views are built from, read once: the

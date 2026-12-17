@@ -384,6 +384,104 @@ func TestFlowShowWarnsOfBrokenAskTemplate(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(out), &v) != nil || len(v.Broken) != 1 || !strings.Contains(v.Broken[0], want) {
 		t.Fatalf("flow show code --json: %q, %+v, %v", out, v, err)
 	}
+	a.json = false
+
+	// --ref reads a depot's flows and stage files at that git ref: a branch
+	// whose stage file fixes the ## Ask warning shows no stage-file warning
+	// (nor a missing-##-Ask warning on a manual stage) where the base shows it.
+	if err := a.st.PutGroup(context.Background(), store.Group{Name: "reviewers", Runner: "manual", Members: []string{"ada"}}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	depotName := "web"
+	if _, err := a.st.AddRoute(context.Background(), store.Route{Stage: "review", Depot: &depotName, Group: "reviewers"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	baseOut, err := run(t, a.flowCmd(), "show", "web")
+	if err != nil || !strings.Contains(baseOut, "warning: "+broken) {
+		t.Fatalf("flow show web on base before --ref:\n%s\nerr=%v", baseOut, err)
+	}
+	git("checkout", "-q", "-b", "no-ask")
+	write(repo, map[string]string{
+		".yardr/flows/default/review.md": "Read the diff.\n",
+	})
+	git("add", "-A")
+	git("commit", "-q", "-m", "drop ask section")
+	if noAskOut, err := run(t, a.flowCmd(), "show", "web", "--ref", "no-ask"); err != nil || !strings.Contains(noAskOut, "warning: "+noAskWarning("review")) {
+		t.Fatalf("flow show web --ref no-ask:\n%s\nerr=%v", noAskOut, err)
+	}
+	git("checkout", "-q", "-b", "fix-ask")
+	write(repo, map[string]string{
+		".yardr/flows/default/review.md": "Read the diff.\n\n## Ask\nkind: choice\nquestion: Ready to merge?\ncontext:\n- Diff checked.\ndone: Merge it.\nchanges: Send back.\n",
+	})
+	git("add", "-A")
+	git("commit", "-q", "-m", "fix review ask template")
+	branchSHA := git("rev-parse", "HEAD")
+	// Uncommitted edits on top of the branch are ignored: --ref reads git.
+	write(repo, map[string]string{
+		".yardr/flows/default/review.md": "Broken uncommitted.\n\n## Ask\nkind: nope\n",
+	})
+	refOut, err := run(t, a.flowCmd(), "show", "web", "--ref", "fix-ask")
+	if err != nil {
+		t.Fatalf("flow show web --ref fix-ask: %v", err)
+	}
+	firstLine, rest, _ := strings.Cut(refOut, "\n")
+	wantBanner := fmt.Sprintf("depot web at ref fix-ask (%s): not the base (main)", branchSHA[:7])
+	if firstLine != wantBanner {
+		t.Errorf("banner = %q, want %q", firstLine, wantBanner)
+	}
+	if !strings.HasPrefix(rest, "flow default (repo@"+branchSHA[:7]+")\n") {
+		t.Errorf("second line = %q, want branch commit %s", strings.SplitN(rest, "\n", 2)[0], branchSHA[:7])
+	}
+	if strings.Contains(refOut, "warning: stage file") || strings.Contains(refOut, noAskWarning("review")) {
+		t.Errorf("flow show web --ref fix-ask still warns:\n%s", refOut)
+	}
+	// Without --ref, base still warns and reads base, not the branch.
+	baseAgain, err := run(t, a.flowCmd(), "show", "web")
+	if err != nil || !strings.Contains(baseAgain, "warning: "+broken) {
+		t.Errorf("flow show web after --ref:\n%s\nerr=%v", baseAgain, err)
+	}
+	// --json with --ref returns valid views at the ref's commit, no banner line.
+	a.json = true
+	jout, err := run(t, a.flowCmd(), "show", "web", "--ref", "fix-ask")
+	a.json = false
+	if err != nil {
+		t.Fatalf("flow show web --ref fix-ask --json: %v", err)
+	}
+	var refViews []flowView
+	if err := json.Unmarshal([]byte(jout), &refViews); err != nil || len(refViews) != 2 || refViews[0].Source.Commit != branchSHA {
+		t.Fatalf("--json views = %+v, err=%v\nraw=%s", refViews, err, jout)
+	}
+	// A branch that also changes default.flow renders the branch's stages.
+	git("checkout", "-q", "-f", "fix-ask")
+	write(repo, map[string]string{
+		".yardr/flows/default.flow": "new -> qa\nqa -> review\nreview -> merged on done | new on changes\nmerged terminal\n",
+	})
+	git("add", "-A")
+	git("commit", "-q", "-m", "add qa stage")
+	if qaOut, err := run(t, a.flowCmd(), "show", "web", "--ref", "fix-ask"); err != nil || !strings.Contains(qaOut, "\nqa ") {
+		t.Errorf("flow show web --ref fix-ask lacks added qa stage:\n%s\nerr=%v", qaOut, err)
+	}
+	// Unknown ref, unreadable checkout, dir depot and named flow are refused.
+	if _, err := run(t, a.flowCmd(), "show", "web", "--ref", "no-such-ref"); err == nil ||
+		!strings.Contains(err.Error(), "web") || !strings.Contains(err.Error(), "no-such-ref") || !strings.Contains(err.Error(), repo) {
+		t.Errorf("unknown ref err = %v, want depot, ref and path", err)
+	}
+	badDir := t.TempDir()
+	if err := a.st.PutDepot(context.Background(), store.Depot{Name: "unreadable", Path: badDir, Base: "main"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, a.flowCmd(), "show", "unreadable", "--ref", "main"); err == nil ||
+		!strings.Contains(err.Error(), "unreadable") || !strings.Contains(err.Error(), "main") || !strings.Contains(err.Error(), badDir) {
+		t.Errorf("unreadable checkout err = %v, want depot, ref and path", err)
+	}
+	if _, err := run(t, a.flowCmd(), "show", "api", "--ref", "main"); err == nil ||
+		!strings.Contains(err.Error(), "api") || !strings.Contains(err.Error(), "main") {
+		t.Errorf("dir depot --ref err = %v, want depot and ref", err)
+	}
+	if _, err := run(t, a.flowCmd(), "show", "code", "--ref", "main"); err == nil ||
+		!strings.Contains(err.Error(), "--ref reads a depot's repository") || !strings.Contains(err.Error(), "code is not a depot") {
+		t.Errorf("named flow --ref err = %v, want refusal naming --ref and flow", err)
+	}
 }
 
 // flow show <depot> warns of a stage file on the depot's base that belongs

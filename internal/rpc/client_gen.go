@@ -412,6 +412,9 @@ func (c *Client) FlowPointers(ctx context.Context) ([]store.FlowPointer, error) 
 func (c *Client) RepoFlows(ctx context.Context, depot string) (*store.RepoFlows, error) {
 	return callV[*store.RepoFlows](c, ctx, "RepoFlows", depot)
 }
+func (c *Client) RepoFlowsAt(ctx context.Context, depot, ref string) (*store.RepoFlows, error) {
+	return callV[*store.RepoFlows](c, ctx, "RepoFlowsAt", depot, ref)
+}
 func (c *Client) DepotFlows(ctx context.Context, depot string) ([]store.DepotFlow, error) {
 	return callV[[]store.DepotFlow](c, ctx, "DepotFlows", depot)
 }

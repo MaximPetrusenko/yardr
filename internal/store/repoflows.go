@@ -483,33 +483,60 @@ func (s *Store) RepoFlows(ctx context.Context, depot string) (*RepoFlows, error)
 		return nil, err
 	}
 	s.repoReads.Add(1)
-	return s.repos.load(ctx, *r)
+	return s.repos.load(ctx, *r, "")
 }
 
-func (c *repoCache) load(ctx context.Context, r Depot) (*RepoFlows, error) {
-	if r.IsDir() {
+// RepoFlowsAt reads depot's flows at git ref ref, bypassing the base cache.
+// For display only: governance reads the base via RepoFlows.
+func (s *Store) RepoFlowsAt(ctx context.Context, depot, ref string) (*RepoFlows, error) {
+	if ref == "" {
+		return nil, fmt.Errorf("depot %s: ref is required", depot)
+	}
+	r, err := s.GetDepot(ctx, depot)
+	if err != nil {
+		return nil, err
+	}
+	return s.repos.load(ctx, *r, ref)
+}
+
+func (c *repoCache) load(ctx context.Context, r Depot, ref string) (*RepoFlows, error) {
+	if ref == "" && r.IsDir() {
 		return c.loadDir(r)
 	}
-	base := or(r.Base, "origin/main")
+	if ref != "" {
+		if r.IsDir() || r.Path == "" {
+			return nil, fmt.Errorf("depot %s: resolving ref %s in %s: not a git checkout", r.Name, ref, or(r.Path, "(no path)"))
+		}
+		if strings.HasPrefix(ref, "-") {
+			return nil, fmt.Errorf("depot %s: resolving ref %s in %s: invalid ref", r.Name, ref, r.Path)
+		}
+	}
+	base := or(ref, or(r.Base, "origin/main"))
 	out := &RepoFlows{Depot: r.Name, Base: base, Flows: []RepoFlow{}}
 	if r.Path == "" {
 		return out, nil // git -C "" would read whatever the server runs in
 	}
 	sha, err := ResolveRef(ctx, r.Path, base+"^{commit}")
-	if errors.Is(err, errGitNotFound) {
+	if ref == "" && errors.Is(err, errGitNotFound) {
 		return out, nil
 	} else if err != nil {
-		return nil, fmt.Errorf("depot %s: resolving base %s in %s: %w", r.Name, base, r.Path, err)
+		what := "base"
+		if ref != "" {
+			what = "ref"
+		}
+		return nil, fmt.Errorf("depot %s: resolving %s %s in %s: %w", r.Name, what, base, r.Path, err)
 	}
 	out.Commit = strings.TrimSpace(string(sha))
 	key := join(r.Path, base)
-	c.mu.Lock()
-	hit := c.m[key]
-	c.mu.Unlock()
-	if hit != nil && hit.Commit == out.Commit {
-		cp := *hit // shared and read only; the depot's name may differ
-		cp.Depot = r.Name
-		return &cp, nil
+	if ref == "" {
+		c.mu.Lock()
+		hit := c.m[key]
+		c.mu.Unlock()
+		if hit != nil && hit.Commit == out.Commit {
+			cp := *hit // shared and read only; the depot's name may differ
+			cp.Depot = r.Name
+			return &cp, nil
+		}
 	}
 	list, err := git(ctx, r.Path, "ls-tree", "-r", "-z", "--name-only", out.Commit, "--", RepoFlowDir+"/")
 	if err != nil {
@@ -532,7 +559,9 @@ func (c *repoCache) load(ctx context.Context, r Depot) (*RepoFlows, error) {
 			out.StageFiles = append(out.StageFiles, StageFile{Path: p, Text: string(texts[i])})
 		}
 	}
-	c.put(key, out)
+	if ref == "" {
+		c.put(key, out)
+	}
 	cp := *out
 	return &cp, nil
 }

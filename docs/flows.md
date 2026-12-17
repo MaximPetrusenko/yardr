@@ -144,6 +144,18 @@ A file that does not parse is shown by `yardr flow list` with its error;
 a bead it would govern cannot be created or moved until the base is fixed,
 rather than silently running without its flow.
 
+To verify a branch's flow or stage-file changes before landing, pass `--ref`:
+
+```sh
+yardr flow show yardr --ref feature
+```
+
+`--ref` reads the depot's repository at that git ref (bypassing the base cache)
+and prints a leading banner naming the ref, the resolved commit and that it is
+not the base. It is display-only: moves, routes and claims still read the base.
+Uncommitted working-tree edits are not read; commit on the branch first. `--ref`
+applies only to a git depot, not a named flow or a directory depot.
+
 ## Copying a repository's flows into the store
 
 A flow in a depot's repository is changed on a branch and landed, and `yardr

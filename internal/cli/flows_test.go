@@ -675,4 +675,10 @@ func TestFlowShowNamedRepoFlow(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "nosuch is neither a depot nor a named flow") {
 		t.Errorf("flow show nosuch err = %v, want the neither-a-depot error", err)
 	}
+
+	// --ref is refused on a repository named flow too (depot path only).
+	if _, err := run(t, a.flowCmd(), "show", "posting.post", "--ref", "main"); err == nil ||
+		!strings.Contains(err.Error(), "--ref reads a depot's repository") || !strings.Contains(err.Error(), "posting.post is not a depot") {
+		t.Errorf("flow show posting.post --ref main err = %v, want refusal", err)
+	}
 }

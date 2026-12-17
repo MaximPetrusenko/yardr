@@ -253,6 +253,7 @@ var Access = map[string]Class{
 	"SetFlowPointer": Admin,
 	"FlowPointers":   Read,
 	"RepoFlows":      Read,
+	"RepoFlowsAt":    Read,
 	"DepotFlows":     Read,
 	"NextStages":     Read,
 	"FlowMap":        Read,

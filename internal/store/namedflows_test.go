@@ -214,7 +214,7 @@ func TestRepoFlowsReadFromBase(t *testing.T) {
 	// A bead branch that lowers the bar, checked out in the depot, plus an
 	// uncommitted edit on top.
 	runGit(t, dir, "checkout", "-q", "-b", "web/"+b.ID)
-	commitFiles(t, dir, map[string]string{".yardr/flows/default.flow": "new -> done\ndone terminal\n"})
+	branchSHA := commitFiles(t, dir, map[string]string{".yardr/flows/default.flow": "new -> done\ndone terminal\n"})
 	if err := os.WriteFile(filepath.Join(dir, ".yardr/flows/default.flow"), []byte("new -> shipped\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -224,6 +224,57 @@ func TestRepoFlowsReadFromBase(t *testing.T) {
 	next, err := s.NextStages(ctx, b.ID)
 	if err != nil || !slices.Equal(next.Stages, []string{"review"}) {
 		t.Fatalf("next = %+v, %v", next, err)
+	}
+	// RepoFlowsAt reads the committed branch ref for display, bypassing
+	// the base cache and leaving base governance untouched.
+	defaultStages := func(rf *store.RepoFlows) []string {
+		i := slices.IndexFunc(rf.Flows, func(f store.RepoFlow) bool { return f.Name == "default" })
+		if i < 0 || rf.Flows[i].Flow == nil {
+			return nil
+		}
+		return rf.Flows[i].Flow.Stages
+	}
+	atBranch, err := s.RepoFlowsAt(ctx, "web", "web/"+b.ID)
+	if err != nil || atBranch.Commit != branchSHA || !slices.Equal(defaultStages(atBranch), []string{"new", "done"}) {
+		t.Fatalf("RepoFlowsAt(branch) = %+v, %v", atBranch, err)
+	}
+	if baseRepo, err := s.RepoFlows(ctx, "web"); err != nil || baseRepo.Commit == branchSHA {
+		t.Fatalf("RepoFlows after RepoFlowsAt = %+v, %v (base cache polluted)", baseRepo, err)
+	}
+	if _, err := s.Advance(ctx, b.ID, "done", store.Expect{}, "me"); err == nil {
+		t.Fatal("RepoFlowsAt changed governance from base")
+	}
+	// Moving the branch and reading again bypasses the cache.
+	branchSHA2 := commitFiles(t, dir, map[string]string{".yardr/flows/default.flow": "new -> verify\nverify -> done\ndone terminal\n"})
+	if atBranch, err = s.RepoFlowsAt(ctx, "web", "web/"+b.ID); err != nil || atBranch.Commit != branchSHA2 || !slices.Equal(defaultStages(atBranch), []string{"new", "verify", "done"}) {
+		t.Fatalf("RepoFlowsAt(moved branch) = %+v, %v", atBranch, err)
+	}
+	// Unknown refs, flag-like refs, dir depots and unreadable checkouts fail
+	// loud naming depot, ref and path.
+	for _, badRef := range []string{"no-such-ref", "-b"} {
+		if _, err := s.RepoFlowsAt(ctx, "web", badRef); err == nil ||
+			!strings.Contains(err.Error(), "web") || !strings.Contains(err.Error(), badRef) || !strings.Contains(err.Error(), dir) {
+			t.Errorf("RepoFlowsAt(web, %q) err = %v, want depot, ref and path", badRef, err)
+		}
+	}
+	if _, err := s.RepoFlowsAt(ctx, "web", ""); err == nil {
+		t.Error("RepoFlowsAt with empty ref succeeded")
+	}
+	notGit := t.TempDir()
+	if err := s.PutDepot(ctx, store.Depot{Name: "broken", Path: notGit, Base: "main"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RepoFlowsAt(ctx, "broken", "main"); err == nil ||
+		!strings.Contains(err.Error(), "broken") || !strings.Contains(err.Error(), "main") || !strings.Contains(err.Error(), notGit) {
+		t.Errorf("RepoFlowsAt(broken, main) err = %v, want depot, ref and path", err)
+	}
+	dirDepot := t.TempDir()
+	if err := s.PutDepot(ctx, store.Depot{Name: "plaindir", Path: dirDepot, Kind: store.DepotDir}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RepoFlowsAt(ctx, "plaindir", "main"); err == nil ||
+		!strings.Contains(err.Error(), "plaindir") || !strings.Contains(err.Error(), "main") || !strings.Contains(err.Error(), dirDepot) {
+		t.Errorf("RepoFlowsAt(plaindir, main) err = %v, want depot, ref and path", err)
 	}
 
 	// Landing the change on main moves the base; the new flow applies.

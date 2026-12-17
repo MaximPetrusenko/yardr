@@ -183,6 +183,7 @@ type API interface {
 	SetFlowPointer(ctx context.Context, depot, typ, flow, actor string) error
 	FlowPointers(ctx context.Context) ([]FlowPointer, error)
 	RepoFlows(ctx context.Context, depot string) (*RepoFlows, error)
+	RepoFlowsAt(ctx context.Context, depot, ref string) (*RepoFlows, error)
 	DepotFlows(ctx context.Context, depot string) ([]DepotFlow, error)
 	NextStages(ctx context.Context, id string) (*NextStages, error)
 	FlowMap(ctx context.Context, id string) (*FlowMap, error)
