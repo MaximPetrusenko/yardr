@@ -256,20 +256,12 @@ never less. If the named base is ahead of
 `HEAD`, the merge base is `HEAD` and would select nothing, so the script
 says "cannot compare"; the reviewer then runs plainly from the session's
 base. A base that is not in the repository at all also says "cannot
-compare". On 22 Oct 2026 the reviewer's two runs
-of one bead waited 1530 s and 1447 s of about 2000 s each on the lock, and
-the security reviewer's run 1372 s, all to test the builder's whole change
-again after a review fix (yardr-a7sd).
+compare".
 
 The landing run is also the only one with the race detector, besides the
 quiet run's (since yardr-ghjv, 22 Oct 2026; [testing.md](testing.md), R4).
 The builder's and the reviewer's plain run tests the same selection without
-`-race`, and so takes no place in the race lock's queue for its race: of 170
-passing test lines measured that day, 66% of the gate's wall time was spent
-queued there. A plain run whose step covers the whole suite still queues on
-it as class 1, behind landings ([testing.md](testing.md), R5).
-A data race therefore shows at the landing, which sends the bead back, and
-not in a builder's or a reviewer's run.
+`-race`. A race found at landing sends the bead back to its builder.
 
 With `YARDR_LANDING=1` the script first asks what changed since
 `YARDR_BASE`, as a plain run does; the assembly has just rebased the
@@ -283,11 +275,7 @@ binary and drive it without importing the changed packages
 runs the plain selection alone (since yardr-bxh2, 13 Oct 2026:
 gofmt, vet, build, and the tests of the packages the table names for
 the changed files), and since yardr-57x5 (22 Oct 2026) without
-`-race`: the race detector looks at compiled code and none changed, so
-the run takes no place in the race lock's queue for its race either.
-A plain run does the same, whatever it changed, unless its step covers
-the whole suite, which queues as class 1 behind landings. A landing is
-the whole suite when what
+`-race`. A landing runs the whole suite when what
 changed cannot be selected, or there is nothing to select from:
 
 - `go.mod` or `go.sum`, which move every package;
@@ -326,8 +314,6 @@ no row knows keep `-race` at a landing. A run without it -- a plain run, or
 a landing of nothing compiled -- judges no package's time
 against the 60 s budget ([testing.md](testing.md), R1, which is defined
 under `-race`); the sleep budget reads the tree and is judged as ever.
-Before yardr-57x5 a design document waited 20 to 35 minutes on the race
-lock to run one root-package test, in each of three rounds (yardr-5dzn).
 On 12 Oct 2026 eleven of 66 landings were the whole suite
 for one file under `docs/design/`, 66 minutes of the day's 298
 ([the design](design/2026-10-12-yardr-1vt3-landing-several-at-once.md),
@@ -381,21 +367,12 @@ while sessions started mid-run is told as `quiet_unjudged` too, with the
 over-budget packages and the sessions that started, since the one-minute
 average lags and shows starters in neither sample.
 
-The runs that race take one machine-wide lock at a time, and a landing
-goes first in its queue (yardr-0cw8). The queue is a ticket for each
-waiter in `~/.yardr/race.queue/`, named by its class, `0-` for a run with
-`YARDR_LANDING` set (a landing, or the quiet run) and `1-` for any other,
-then the time it arrived and its pid. The first live ticket may take the
-lock, so landings are served before every other run, and each class in
-the order it came. A landing is what frees the next bead of a chain: on
-22 Oct 2026 an approved bead waited behind builders and reviewers on a
-queue of six. Since yardr-ghjv only a run with `YARDR_LANDING` set has a
-race leg, so this script makes class 0 tickets alone and the queue is
-first come, first served; class 1 is left for the tickets of a copy of the
-script from before it (a branch not yet rebased). The run that holds the
-lock is never pre-empted, so a landing waits for it to end. `sh
-.yardr/test --race-queue` shows the holder and the waiters in the order
-they take the lock, each with its class (`landing` or `plain`).
+After selection the gate takes one [compute ticket](compute.md) for its
+checks, tests and retries. A race run or a plain run covering at least
+70% of the packages asks for weight 2. Other runs ask for weight 1,
+including a run that selects no package. A landing always asks in class
+`landing`. The daemon takes the full count for a quiet run and the gate
+shares that ticket. Use `yardr compute list` to see holders and waiters.
 
 How many landing runs go at once is the assembly group's `limit`:
 every depot of this yard lands through one group
@@ -596,7 +573,7 @@ own ticket again.
    commit past the base, which has no head of its own to amend. The rewrite
    is bounded by `YARDR_REWRITE_TIMEOUT` (120 seconds unless set; if set, it
    must be a whole number of seconds, or the bead is held before the rewrite
-   runs), with no race lock to credit, since it waits on none: at the deadline
+   runs). The rewrite takes no ticket. At the deadline
    the run's whole process tree is killed. The bead is held when the rewrite
    outlasts its deadline, or fails, which says a row stands below its file
    (growth, or a row cut by hand, which no landing settles), with the last
@@ -629,9 +606,9 @@ own ticket again.
    killed with SIGTERM after every package printed `ok`): it is run once
    more on the same commit, after a note with the first run's output, and
    what the second run says counts; ended by a signal again, the bead is
-   held with both outputs. The script's own kill at its deadline
-   (`YARDR_TEST_TIMEOUT`, 1800 seconds besides what it waited for the race
-   lock) is not that: it is a red run. The rewrite of step 2 has a deadline of
+   held with both outputs. A run killed by the script at its own
+   deadline is red. The limit (`YARDR_TEST_TIMEOUT`, 1800 seconds) excludes
+   the wait for a compute ticket. The rewrite of step 2 has a deadline of
    its own, `YARDR_REWRITE_TIMEOUT`, and past it the bead is held. The
    tests start with no descriptor above 2 that the landing did not give them:
    merge-local closes what it inherited, and where its `sh` cannot name one
@@ -2102,8 +2079,8 @@ bead's tracks link and asks GitHub as the yard's App, as merge-pr does
   it cannot select (a dependency bump's `go.mod` or `go.sum`). The exit
   codes mean what they do in merge-local: 1 and the like are red, 2 is
   "could not run", above 128 is a signal and is run once more, and a run
-  past `YARDR_TEST_TIMEOUT` (1800 seconds besides what it waited for the
-  race lock) is killed and is red;
+  past `YARDR_TEST_TIMEOUT` (1800 seconds besides what it waited for a
+  compute ticket) is killed and is red;
 - on green, asks GitHub for the head once more. The same head commit is
   recorded on the bead as `ci_head` and reported `done`, to `approved`,
   with a note naming the commit and which test ran; another commit means
@@ -2188,7 +2165,7 @@ both, and the github source's `mint_command` is the mint, as there. The App
 needs Pull requests read on the repositories, for the head. The group is the
 yard's, made once, and `--group pr-ci=pr-ci` maps the line's group to it for
 every depot, so their runs queue one behind another, and a run of depot yardr
-waits for the test gate's race lock as a landing does, since it is raced (the
+asks for a compute ticket in class `landing` (the
 wait does not count against `YARDR_TEST_TIMEOUT`). A pull request to depot
 yardr that changes `go.mod` or `go.sum` runs the whole suite, so a machine
 that needs more than the default 1800 seconds for that sets a longer

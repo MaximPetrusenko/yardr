@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -18,6 +19,23 @@ import (
 )
 
 const heldKey = "YARDR_COMPUTE_HELD="
+
+var errOff = errors.New("tickets off")
+
+// TakeAll waits for the full count in effect at grant time. The daemon
+// supervises the command itself, so it needs the id to pass to the gate
+// and the release to call after the process group has stopped.
+func (p *Pool) TakeAll(ctx context.Context, command string) (string, func() error, error) {
+	o := p.ask(Request{Class: "landing", Weight: math.MaxInt, Command: oneLine(command)})
+	release := func() error { return o.finish(p) }
+	if err := o.wait(ctx, p, "", io.Discard, time.After); err != nil {
+		if errors.Is(err, errOff) {
+			return "", func() error { return nil }, release()
+		}
+		return "", nil, errors.Join(err, release())
+	}
+	return o.ID, release, nil
+}
 
 // Run borrows a live hold or waits for a new one, then returns the
 // command's status. A nonzero status needs no diagnostic of our own.
@@ -109,7 +127,7 @@ func (o *owner) wait(ctx context.Context, p *Pool, inherited string, w io.Writer
 				fmt.Fprintf(w, "compute: waited %d s\n", p.now().Sub(time.Unix(0, o.Asked))/time.Second)
 			}
 			if l.Off {
-				return errors.New("tickets off")
+				return errOff
 			}
 			return nil
 		}

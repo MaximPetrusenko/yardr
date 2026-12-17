@@ -23,8 +23,10 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"yardr.dev/yardr/internal/compute"
 	"yardr.dev/yardr/internal/diskkeep"
 	"yardr.dev/yardr/internal/scripttest"
+	"yardr.dev/yardr/internal/storetest"
 	"yardr.dev/yardr/internal/testload"
 )
 
@@ -93,6 +95,7 @@ func TestMain(m *testing.M) {
 	}
 	os.Setenv("GIT_CONFIG_GLOBAL", gitconfig)
 	testload.PreferRealGit()
+	storetest.NameTestBinary()
 	code := m.Run()
 	os.RemoveAll(gitDir)
 	scripttest.Remove()
@@ -266,8 +269,8 @@ func writeFile(t *testing.T, dir, name, text string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// The gate's script is executable, as it is in the checkout: the fake perl
-	// that stands in for the race lock's runs it as it is given.
+	// The gate's script is executable, as it is in the checkout: the worker
+	// re-enters the script by its path.
 	mode := os.FileMode(0o644)
 	if name == yardTest {
 		mode = 0o755
@@ -323,7 +326,7 @@ func goModTemplate(t *testing.T) (template, base, short string) {
 // the script it is part of: the base and the landing of an agent's session
 // or the assembly, the socket client and the GOOS of a landing's steps, the
 // GOFLAGS the run's own script set for its go (a case that checks the flags
-// the script sets would find them there already), a plan, the race lock the
+// the script sets would find them there already), a plan, the compute ticket the
 // run's own race leg holds, the load factor that leg was given
 // (YARDR_TEST_LOAD, which a case that checks what the script gives its go
 // would find there already), the beads a train's integration says its tests are
@@ -347,10 +350,9 @@ func goModTemplate(t *testing.T) (template, base, short string) {
 // a CI runner's without room, would refuse every case that runs it, and the
 // fake gos would see the go env call that reads it. The case that means the
 // floor sets it, against a stubbed df.
-// A case sets what it means the script to have, after these, so its own load
-// wins: one that runs the script sets YARDR_RACE_HELD, so its race step shares
-// the hold instead of taking the machine's lock, except the lock's own test,
-// which takes a lock of its own.
+// By default a fixture gives the gate an inherited ticket and a stand-in
+// yardr that borrows it, so a test inside the gate cannot queue behind its
+// own run. Queue tests clear it and provide their own yardr.
 func scriptEnv() []string {
 	return scriptEnvFrom(os.Environ())
 }
@@ -359,9 +361,9 @@ func scriptEnv() []string {
 func scriptEnvFrom(environ []string) []string {
 	env := slices.DeleteFunc(slices.Clone(environ), func(kv string) bool {
 		k, _, _ := strings.Cut(kv, "=")
-		return slices.Contains([]string{"YARDR_BASE", "YARDR_LANDING", "YARDR_TEST_PLAN", "YARDR_TEST_RPC", "GOOS", "GOFLAGS", "YARDR_RACE_HELD", "YARDR_R1_STRICT", "YARDR_QUIET_RUN", "YARDR_CONFORMANCE", "YARDR_TEST_LOAD", "YARDR_TEST_BEADS", "YARDR_HOME", "YARDR_BEAD", "YARDR_DEPOT", "YARDR_ACTOR", "YARDR_SESSION", "GITHUB_ACTIONS", "YARDR_TEST_DEADLINE", "YARDR_TEST_DEADLINE_GRACE", "YARDR_TEST_DEADLINE_HIT"}, k)
+		return slices.Contains([]string{"YARDR_BASE", "YARDR_LANDING", "YARDR_TEST_PLAN", "YARDR_TEST_RPC", "GOOS", "GOFLAGS", "YARDR_COMPUTE_HELD", "YARDR_R1_STRICT", "YARDR_QUIET_RUN", "YARDR_CONFORMANCE", "YARDR_TEST_LOAD", "YARDR_TEST_BEADS", "YARDR_HOME", "YARDR_BEAD", "YARDR_DEPOT", "YARDR_ACTOR", "YARDR_SESSION", "GITHUB_ACTIONS", "YARDR_TEST_DEADLINE", "YARDR_TEST_DEADLINE_GRACE", "YARDR_TEST_DEADLINE_HIT"}, k)
 	})
-	return append(env, "YARDR_TEST_LOADAVG=1.5", "YARDR_TEST_CORES=10", "YARDR_TEST_FLOOR_GIB=0", "YARDR_HOME="+noYardHome)
+	return append(env, "YARDR_COMPUTE_HELD=1", "YARDR_TEST_LOADAVG=1.5", "YARDR_TEST_CORES=10", "YARDR_TEST_FLOOR_GIB=0", "YARDR_HOME="+noYardHome)
 }
 
 // gateScript is the test command as this checkout has it.
@@ -476,7 +478,7 @@ func ciStaticcheck(t *testing.T) (command, call string) {
 // long", where macOS, which has no such cap, passed. The file is outside the
 // fixture a case runs in, so
 // the fixture's git sees nothing new, and it is named and made executable as
-// the checkout's is, so $0 is a path the race lock's holder can re-enter the
+// the checkout's is, so $0 is a path the ticket holder can re-enter the
 // script by, not the word sh that sh -c gave it. The caller sets the command's
 // directory and environment.
 func gateCmd(t *testing.T, script string) *exec.Cmd {
@@ -534,13 +536,46 @@ func writeBins(t *testing.T, dir string, bins map[string]string) {
 // nothing to say unless bins brings its own. The shellcheck is no stand-in
 // for the real one's work: a run against fakes would otherwise need the tool
 // on the machine and judge a fixture with it, where the gate's own run does
-// that over the checkout. The programs write down their calls in it, as FAKE
-// names it to them. A directory for the run's TMPDIR is in it, which the run
-// is to leave empty.
+// that over the checkout. Its default yardr borrows the fixture's inherited
+// ticket; queue cases replace it. The programs write down their calls in it,
+// as FAKE names it to them. A directory for the run's TMPDIR is in it, which
+// the run is to leave empty.
 func fakeBins(t *testing.T, bins map[string]string) (fake, tmp string) {
 	t.Helper()
 	fake = t.TempDir()
-	writeBins(t, fake, map[string]string{"gofmt": "#!/bin/sh\n", "shellcheck": "#!/bin/sh\n"})
+	yardr := `#!/bin/sh
+[ "$1" = compute ] || exit 1
+if [ "$2" = --help ]; then echo '  yardr compute [flags] -- <command>'; exit 0; fi
+[ -n "$YARDR_COMPUTE_HELD" ] || exit 1
+shift
+while [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done
+shift
+exec "$@"
+`
+	// A shell cannot undo INT and QUIT ignored on entry from the gate's
+	// background pipeline. Perl resets them before exec so the fake worker
+	// receives the signals these gate cases exercise.
+	if perl, err := exec.LookPath("perl"); err == nil {
+		yardr = "#!" + perl + "\n" + `$SIG{INT} = 'DEFAULT';
+$SIG{QUIT} = 'DEFAULT';
+$SIG{TERM} = 'DEFAULT';
+exit 1 unless shift @ARGV eq 'compute';
+if (@ARGV && $ARGV[0] eq '--help') {
+  print "  yardr compute [flags] -- <command>\n";
+  exit 0;
+}
+exit 1 unless $ENV{YARDR_COMPUTE_HELD};
+shift @ARGV while @ARGV && $ARGV[0] ne '--';
+shift @ARGV if @ARGV;
+exec @ARGV;
+die "exec: $!\n";
+`
+	}
+	writeBins(t, fake, map[string]string{
+		"gofmt":      "#!/bin/sh\n",
+		"shellcheck": "#!/bin/sh\n",
+		"yardr":      yardr,
+	})
 	writeBins(t, fake, bins)
 	tmp = filepath.Join(fake, "tmp")
 	if err := os.Mkdir(tmp, 0o755); err != nil {
@@ -638,7 +673,7 @@ func (m modGate) box(t *testing.T, bins map[string]string) gateBox {
 }
 
 // run is the script run in the copy: the template's commit is the base, and
-// the race lock is shared with the run this test is in (YARDR_RACE_HELD). The
+// the run shares the fixture ticket unless the row clears it. The
 // row's own variables come last, so a landing's nowhere base wins over the
 // commit.
 func (b gateBox) run(t *testing.T, env ...string) (string, int) {
@@ -652,7 +687,7 @@ func (b gateBox) runAfter(t *testing.T, ahead string, env ...string) (string, in
 	t.Helper()
 	cmd := gateCmd(t, ahead+string(b.script))
 	cmd.Dir = b.dir
-	cmd.Env = boxEnv(b.fake, b.tmp, append([]string{"YARDR_BASE=" + b.base, "YARDR_RACE_HELD=1"}, env...)...)
+	cmd.Env = append(boxEnv(b.fake, b.tmp, "YARDR_BASE="+b.base), env...)
 	return runCmd(t, cmd)
 }
 
@@ -1135,7 +1170,7 @@ esac
 			fake, tmp := fakeBins(t, map[string]string{"go": fakeCeilingsGo})
 			cmd := gateCmd(t, script)
 			cmd.Dir = dir
-			cmd.Env = boxEnv(fake, tmp, append([]string{"YARDR_BASE=main", "YARDR_RACE_HELD=1", "REAL_GO=" + realGo, callers, "FAKE_CEILINGS=" + c.failure}, c.env...)...)
+			cmd.Env = boxEnv(fake, tmp, append([]string{"YARDR_BASE=main", "REAL_GO=" + realGo, callers, "FAKE_CEILINGS=" + c.failure}, c.env...)...)
 			out, code := runCmd(t, cmd)
 			if fails := c.failure != "" || c.budget != nil; (code != 0) != fails {
 				t.Errorf("exit %d, want it to fail: %v, output:\n%s", code, fails, out)
@@ -1682,13 +1717,8 @@ func TestYardTestSelects(t *testing.T) {
 	// landing of nothing compiled: without vet for linux or socket suites.
 	// The selection is the packages the table's rows name for the changed
 	// files, the root package's among them; a file no row knows and go.mod
-	// make it every package. A leaf selection takes no race lock, and its
-	// home stays empty: a run that raced would make the lock there and
-	// queue for it. A selection that covers the whole suite queues on it
-	// as class 1, so those rows set YARDR_RACE_HELD, as the landing rows
-	// below do: the worker re-enters from the script's path and cannot
-	// start from this test's sh -c. The lock's own tests run those legs
-	// from a file and pin the queueing. The go it runs is the real
+	// make it every package. Each run shares the fixture's ticket. The go
+	// it runs is the real
 	// one for the list of packages, with this test's home, and writes down
 	// every other call. Each run's test line ends with the base it selected
 	// from and the number of files the row changed.
@@ -1718,13 +1748,13 @@ func TestYardTestSelects(t *testing.T) {
 			pre + "what changed" + sincePH + plainWhy,
 			[]string{"vet ./...", "build ./...", hostScanCall, staticCall, "test m.test/m/alone"},
 			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "go build ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test m.test/m/alone"}},
-		{"a plain run of a file no row knows tests every package without -race", []string{"YARDR_RACE_HELD=1"}, []string{"contrib/x.txt"},
+		{"a plain run of a file no row knows tests every package without -race", nil, []string{"contrib/x.txt"},
 			pre + "what changed" + sincePH + plainWhy,
 			[]string{"vet ./...", "build ./...", hostScanCall, staticCall, "test ./..."},
 			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "go build ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test ./..."}},
 		// A whole suite is marked when a path under conformance/ is among what
 		// changed, and was not for the file no row knows above.
-		{"a plain run of go.mod and a conformance script tests every package without -race, marked for conformance/bdp's test", []string{"YARDR_RACE_HELD=1"}, []string{"go.mod", "conformance/bdp/probe-core.sh"},
+		{"a plain run of go.mod and a conformance script tests every package without -race, marked for conformance/bdp's test", nil, []string{"go.mod", "conformance/bdp/probe-core.sh"},
 			pre + "what changed" + sincePH + plainWhy,
 			[]string{"conformance vet ./...", "conformance build ./...", "conformance " + hostScanCall, "conformance " + staticCall, "conformance test ./..."},
 			[]string{"gofmt -l .", "shellcheck", "go vet ./...", "go build ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test ./..."}},
@@ -1755,10 +1785,10 @@ func TestYardTestSelects(t *testing.T) {
 			// line: that one says which run it is.
 			wantSteps(t, rest, c.steps)
 			wantNear(t, rest)
-			// No lock: the home never saw the yard's directory, and the test
+			// No second ticket: the home never saw the yard's directory, and the test
 			// line says the run waited for nothing.
 			if _, err := os.Stat(filepath.Join(home, ".yardr")); !errors.Is(err, os.ErrNotExist) {
-				t.Errorf("the run made the yard's directory in its home, so it took the race lock: %v", err)
+				t.Errorf("the run made the yard's directory in its home, so it took a ticket: %v", err)
 			}
 			// The line closes with what the run compared with: the fixture's
 			// base, and the files this row changed, each counted once.
@@ -1818,7 +1848,7 @@ func TestYardTestSelects(t *testing.T) {
 			fake, _ := fakeBins(t, map[string]string{
 				"go": "#!/bin/sh\nif [ \"$1\" = list ]; then exec \"$REAL_GO\" \"$@\"; fi\necho \"${YARDR_TEST_RPC:+rpc }${GOOS:+$GOOS }$*\" >>\"$FAKE/calls\"\n",
 			})
-			first, rest, err := planned(t, &fx, script, append([]string{"YARDR_LANDING=1", "YARDR_TEST_PLAN=", "YARDR_RACE_HELD=1", "FAKE=" + fake, "REAL_GO=" + realGo, pathWith(fake)}, c.load...), c.changed)
+			first, rest, err := planned(t, &fx, script, append([]string{"YARDR_LANDING=1", "YARDR_TEST_PLAN=", "FAKE=" + fake, "REAL_GO=" + realGo, pathWith(fake)}, c.load...), c.changed)
 			if err != nil || first != landing+c.reason+fx.since+c.suffix {
 				t.Errorf("err %v, output:\n%s\n%s", err, first, rest)
 			}
@@ -1851,7 +1881,7 @@ func TestYardTestSelects(t *testing.T) {
 			"gofmt": "#!/bin/sh\necho testdata/near.go\n",
 		})
 		first, rest, err := planned(t, &fx, script, []string{
-			"YARDR_TEST_PLAN=", "YARDR_RACE_HELD=1", "FAKE=" + fake, pathWith(fake),
+			"YARDR_TEST_PLAN=", "FAKE=" + fake, pathWith(fake),
 		}, "docs/web.md")
 		if err == nil || !strings.HasPrefix(first, pre+"what changed ") {
 			t.Errorf("err %v, first line %q, want a failed gate run after its run description", err, first)
@@ -2136,6 +2166,14 @@ echo "ran ${YARDR_TEST_RPC:+rpc }$1"
 // YARDR_FAKE_REFUSE names ("bead list", "bead note", "bead create") fails, as
 // with the yard down.
 const fakeYardr = `#!/bin/sh
+if [ "$1" = compute ]; then
+  if [ "$2" = --help ]; then echo '  yardr compute [flags] -- <command>'; exit 0; fi
+  [ -n "$YARDR_COMPUTE_HELD" ] || exit 1
+  shift
+  while [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done
+  shift
+  exec "$@"
+fi
 echo "$*" >>"$FAKE/yardr-calls"
 if [ -n "$YARDR_FAKE_REFUSE" ] && [ "$1 $2" = "$YARDR_FAKE_REFUSE" ]; then
   echo "the yard is down" >&2
@@ -2806,6 +2844,9 @@ func TestYardTestRerunsFailedPackagesOnce(t *testing.T) {
 			}
 			env := []string{"LC_ALL=C", "YARDR_BEAD=", "YARDR_DEPOT=", "FAKE_STEP=test", "FAKE_TIMES=" + c.times, "FAKE_LINE=" + line}
 			if c.barePath {
+				if err := os.Remove(filepath.Join(b.fake, "yardr")); err != nil {
+					t.Fatal(err)
+				}
 				env = append(env, "PATH="+b.fake+string(os.PathListSeparator)+"/usr/bin"+string(os.PathListSeparator)+"/bin")
 			}
 			if c.nul {
@@ -4119,7 +4160,7 @@ printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n%s\n' "$line"
 
 // The run ends with its own test line (docs/testing.md R4), the line a note
 // carries whole: the result, the packages passed and failed, the wall
-// seconds, the seconds queued on the race lock, and what it compared with, at
+// seconds, the seconds queued for compute, and what it compared with, at
 // the short sha: the base it selected from and the number of files changed
 // since, or that it had no comparable base, which is a landing's whole suite,
 // and a red run says it too. A package that passed on rerun counts as passed;
@@ -4129,15 +4170,13 @@ func TestYardTestPrintsItsTestLine(t *testing.T) {
 	t.Parallel()
 	const flaky = "test: flaky: TestX (m.test/m/a) passed on rerun"
 	line := regexp.MustCompile(`^test: sh \.yardr/test @ ([0-9a-f]+): (pass|fail), ([0-9]+) packages ok, ([0-9]+) failed, ([0-9]+) s, waited ([0-9]+) s( \(.*\))$`)
-	// A go whose test step reports a wait the way the race lock would, then
-	// fails its first few runs with one package's FAIL lines and passes with
-	// two packages' ok lines. With FAKE_NUL it prints a line holding a NUL byte
+	// The go stand-in fails its first few runs with one package's FAIL
+	// lines and passes with two packages' ok lines. With FAKE_NUL it prints a line holding a NUL byte
 	// after the wait.
 	const testGo = "#!/bin/sh\n" + hostScanPasses + `if [ "$1" = test ]; then
   n=$(cat "$FAKE/n" 2>/dev/null || echo 0)
   n=$((n + 1))
   echo "$n" >"$FAKE/n"
-  [ -z "$FAKE_WAIT" ] || echo "test: waited $FAKE_WAIT s for the race lock"
   [ -z "$FAKE_NUL" ] || printf 'got {Targets:map[group\000builders:1]}\n'
   if [ "$n" -le "$FAKE_FAILS" ]; then
     echo "--- FAIL: TestX (0.00s)"
@@ -4178,7 +4217,7 @@ fi
 	for _, c := range []struct {
 		name  string
 		fails string // how often the test step fails: 0 (green), 1 (flaky), 2 (red)
-		wait  string // a race-lock wait the step reports, "" for none
+		wait  string // a wait compute reports, "" for none
 		code  int
 		res   string // want result
 		pok   string // want packages ok
@@ -4193,7 +4232,7 @@ fi
 		{"green", "0", "", 0, "pass", "2", "0", "0", false, nil, false, "", based},
 		{"a wait is summed", "0", "3", 0, "pass", "2", "0", "3", false, nil, false, "", based},
 		// A log that holds a NUL byte is counted as text (yardr-2147): a grep
-		// that took it for binary summed no wait.
+		// that took it for binary missed the packages.
 		{"a wait and the passed packages are counted from a log holding a NUL byte", "0", "3", 0, "pass", "2", "0", "3", false,
 			[]string{"FAKE_NUL=1"}, false, "", based},
 		{"a pass on rerun counts as passed", "1", "", 0, "pass", "2", "0", "0", true, nil, false, "", based},
@@ -4209,8 +4248,8 @@ fi
 			if c.bin != "" {
 				bin = c.bin
 			}
-			b := m.box(t, map[string]string{"go": bin})
-			out, code := b.run(t, append([]string{"FAKE_FAILS=" + c.fails, "FAKE_WAIT=" + c.wait}, c.env...)...)
+			b := m.box(t, map[string]string{"go": bin, "yardr": fakeCompute})
+			out, code := b.run(t, append([]string{"YARDR_COMPUTE_HELD=", "FAKE_FAILS=" + c.fails, "FAKE_WAIT=" + c.wait}, c.env...)...)
 			if code != c.code {
 				t.Errorf("exit %d, want %d", code, c.code)
 			}
@@ -4477,9 +4516,9 @@ func hangTest(t *testing.T, dir string) string {
 
 // A gate ended by a signal prints no `pass`: its test line agrees with the
 // non-zero status it ends with. The run below selects one package and is
-// TERM'd in its own process group once its go test step starts: it must exit
-// non-zero with no `: pass,` line. Where the shell runs the EXIT trap (bash)
-// the line says `fail`; where it runs none on signal death (dash) there is
+// TERM'd or INT'd in its own process group once its go test step starts: it
+// must exit non-zero with no `: pass,` line. Where the shell runs the EXIT
+// trap (bash) the line says `fail`; where it runs none on signal death (dash) there is
 // no line at all, so a test line is only required to say `fail` when one is
 // printed. Cleanup on signal death is the EXIT trap's, which dash skips, so
 // unlike its neighbours this test asserts nothing is left behind. Each row
@@ -4525,30 +4564,30 @@ func TestYardTestKilledGatePrintsNoPass(t *testing.T) {
 		wantCode    int
 	}{
 		{"TERM", true, -1},
-		{"INT", false, 130},
+		// The gate's INT handler ends the shared fixture group with TERM.
+		{"INT", true, -1},
 		{"deadline", false, 1},
 		{"stuck", false, 124},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			// The fake go answers the selection's list. For TERM it holds
-			// its test step at a marker; for INT it signals the gate shell
-			// and exits so the shell handles INT after the command returns;
-			// for the deadline it runs hang.test (hangTest), which sleeps under
+			// The fake go answers the selection's list. For TERM and INT it
+			// holds its test step at a marker; for the deadline it runs
+			// hang.test (hangTest), which sleeps under
 			// the name of a test binary, and fails the package it was ended in
 			// as go test does, saying how hang.test ended.
 			goFake := "#!/bin/sh\n" + hostScanPasses +
 				"if [ \"$1\" = list ]; then\n" + list.String() +
 				"elif [ \"$1\" = test ]; then\n" +
-				"  : >\"$FAKE/started\"\n" +
 				"  echo run >>\"$FAKE/test.runs\"\n" +
-				"  if [ \"$SIGNAL\" = INT ]; then kill -INT \"$(cat \"$FAKE/gate.pid\")\"\n" +
-				"  elif [ \"$SIGNAL\" = deadline ]; then\n" +
+				"  if [ \"$SIGNAL\" = deadline ]; then\n" +
+				"    : >\"$FAKE/started\"\n" +
 				"    \"$FAKE/hang.test\" -e 'sleep 30'; echo $? >\"$FAKE/quit.status\"\n" +
 				"    printf 'FAIL\\tm.test/m/a\\t0.1s\\n'; exit 1\n" +
 				"  elif [ \"$SIGNAL\" = stuck ]; then\n" +
+				"    : >\"$FAKE/started\"\n" +
 				"    sleep 30 & echo $! >\"$FAKE/sleep.pid\"; wait $!\n" +
-				"  else sleep 30; fi\n" +
+				"  else : >\"$FAKE/started\"; sleep 30; fi\n" +
 				"fi\n"
 			fake, tmp := fakeBins(t, map[string]string{"go": goFake})
 			if c.name == "deadline" {
@@ -4563,7 +4602,7 @@ func TestYardTestKilledGatePrintsNoPass(t *testing.T) {
 			// Its own process group, so the TERM below reaches the script and
 			// the go test it holds, and nothing else.
 			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-			cmd.Env = boxEnv(fake, tmp, "YARDR_BASE="+base, "SIGNAL="+c.name, "YARDR_RACE_HELD=1")
+			cmd.Env = boxEnv(fake, tmp, "YARDR_BASE="+base, "SIGNAL="+c.name)
 			// The deadline is given in whole seconds, scaled to the machine: a run
 			// that reaches its test step later than that is a deadline the
 			// run was late for, which the load makes of a short one.
@@ -4586,8 +4625,8 @@ func TestYardTestKilledGatePrintsNoPass(t *testing.T) {
 				runErr = cmd.Wait()
 				close(done)
 			}()
-			// Once the test step starts, signal the gate as a tree kill
-			// would, or let the fake go send INT to the waiting shell.
+			// Once the test step starts, signal the gate's process group as
+			// a tree kill would.
 			marker := filepath.Join(fake, "started")
 			pollUntil(t, 60*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
 				if _, err := os.Stat(marker); err == nil {
@@ -4761,165 +4800,172 @@ func testYardTestDeadlineListsTheRunsProcesses(t *testing.T) {
 	}
 }
 
-// The race leg runs under one machine-wide lock: a gate whose race step
-// starts while another holds the lock waits for it, holds it for the run,
-// then releases it, and says how long it waited. Only a landing has a race
-// leg (docs/testing.md R4); the one these tests run has no comparable base,
-// as CI's has not, so it picks no packages from the fake go. The test holds
-// the lock past the run's linux vet, its last go step before the race leg,
-// until the run says it waits, so the wait spans whole seconds however slowly
-// the run started under load; its own home stands in for the yard's, so no
-// real gate waits on it. Once the race leg starts, the lock is the run's until
-// its budget checks end: the test cannot take it during the race run or its
-// isolated rerun, and can once the leg has ended. The rerun is the quiet
-// run's, which sets YARDR_R1_STRICT, so the run is started as that one is. The
-// vets run before the lock is held.
-func TestYardTestRaceLegWaitsForTheLock(t *testing.T) {
-	t.Parallel()
-	needTool(t, "perl")
-	script := gateScript(t)
-	_, staticCall := ciStaticcheck(t)
-	home, held := holdRaceLock(t)
-	fake, tmp := fakeBins(t, map[string]string{
-		// The landing's socket step runs beside the race leg and holds no
-		// lock: this go ignores it, so the calls are the race leg's.
-		// Each go test waits for the test's release before it prints, so
-		// the leg cannot pass the observation window before the lock is
-		// checked; the bound caps the orphan where the run was killed
-		// first, as the plain-lock fake's does.
-		"go": `#!/bin/sh
-[ -z "$YARDR_TEST_RPC" ] || exit 0
-echo "${GOOS:+$GOOS }$*" >>"$FAKE/calls"
-` + hostScanPasses + `waitrelease() {
-  n=0
-  while [ ! -e "$1" ] && [ "$n" -lt 120 ]; do sleep 0.1; n=$((n+1)); done
-}
-if [ "$1" = test ]; then
-  case "$*" in
-  *"-count=1"*)
-    waitrelease "$FAKE/release2"
-    echo 'ok  yardr.dev/yardr/internal/dispatch 12.3s'
-    ;;
-  *)
-    waitrelease "$FAKE/release1"
-    echo 'ok  yardr.dev/yardr/internal/dispatch 1m1.2s'
-    ;;
-  esac
+// fakeCompute records just the request, so even a second ticket with
+// identical arguments shows up. Its command inherits a recognizable id.
+const fakeCompute = `#!/bin/sh
+[ "$1" = compute ] || exit 1
+if [ "$2" = --help ]; then echo '  yardr compute [flags] -- <command>'; exit 0; fi
+shift
+while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
+  flags="$flags $1"
+  shift
+done
+shift || exit 1
+echo "${flags# }" >>"$FAKE/tickets"
+if [ -n "$FAKE_WAIT" ]; then
+  echo "compute: waited $FAKE_WAIT s" >&2
 fi
-`,
-	})
-	// A landing with no comparable base tests every package, and asks go for
-	// no list of them.
-	dir, _ := gateRepo(t, map[string]string{".yardr/test": string(script), "go.mod": "module yardr.dev/yardr\n"})
-	// The output goes into a file, as plainLockStart's does, so the test reads
-	// it while the run goes: the lock is let go of when the output says the
-	// run waits.
-	out, err := os.CreateTemp("", "raceleg")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		out.Close()
-		os.Remove(out.Name())
-	})
-	cmd := exec.Command("sh", ".yardr/test")
-	cmd.Dir = dir
-	cmd.Env = boxEnv(fake, tmp, "YARDR_LANDING=1", "YARDR_R1_STRICT=1", "YARDR_BASE=nowhere", "HOME="+home)
-	cmd.Stdout, cmd.Stderr = out, out
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	// A failed poll must not leave the fake test waiting on its release file
-	// or leave the gate unreaped in the package test process.
-	t.Cleanup(func() {
-		if cmd.ProcessState != nil {
-			return
-		}
-		for _, name := range []string{"release1", "release2"} {
-			_ = os.WriteFile(filepath.Join(fake, name), []byte("go\n"), 0o644)
-		}
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-	})
-	// The run's staticcheck is its last go step before the race leg: hold the
-	// lock until the run says it waits, so the wait is real by construction
-	// and spans whole seconds.
-	callsPath := filepath.Join(fake, "calls")
-	waitFor := func(what string) {
-		t.Helper()
-		pollUntil(t, 60*time.Second, 100*time.Millisecond, func(_ time.Time) bool {
-			calls, _ := os.ReadFile(callsPath)
-			return strings.Contains(string(calls), what)
-		}, func(time.Duration) {
-			cmd.Process.Kill()
-			b, _ := os.ReadFile(out.Name())
-			t.Fatalf("the run never reached %s, output:\n%s", what, b)
-		})
-	}
-	waitFor(staticCall)
-	// Let go of the lock only once the run says it waits, however long the
-	// machine takes it to try.
-	plainLockWaitStarted(t, cmd, out)
-	if err := syscall.Flock(int(held.Fd()), syscall.LOCK_UN); err != nil {
-		t.Fatal(err)
-	}
-	// The race leg starts once it has the lock. It keeps it through the
-	// package-budget rerun, so the test cannot take it during either run.
-	// Each go test waits for its release, so the leg is still in the run
-	// the check names when the check runs.
-	waitFor("test -race")
-	if err := syscall.Flock(int(held.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
-		t.Errorf("took the lock while the race run holds it")
-	}
-	plainLockSettle(t, filepath.Join(fake, "release1"))
-	waitFor("test -race -count=1")
-	if err := syscall.Flock(int(held.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
-		t.Errorf("took the lock while the package-budget rerun holds it")
-	}
-	plainLockSettle(t, filepath.Join(fake, "release2"))
-	got, err := plainLockFinish(cmd, out)
-	if err != nil {
-		t.Fatalf("err %v, output:\n%s", err, got)
-	}
-	wantQueued(t, "the run", got)
-	calls, _ := os.ReadFile(callsPath)
-	if got, want := strings.TrimSpace(string(calls)), "vet ./...\nlinux vet ./...\n"+hostScanCall+"\n"+staticCall+"\ntest -race ./...\ntest -race -count=1 yardr.dev/yardr/internal/dispatch"; got != want {
-		t.Errorf("go was run as:\n%s\nwant:\n%s", got, want)
-	}
-	if err := syscall.Flock(int(held.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		t.Errorf("cannot take the lock after the run ended: %v", err)
-	}
-	wantEmpty(t, tmp)
-}
+export YARDR_COMPUTE_HELD=fixture
+"$@"
+rc=$?
+echo released >>"$FAKE/released"
+exit "$rc"
+`
 
-// holdRaceLock takes the race lock under a home of its own, as a run ahead in
-// the queue would, and returns the home and the lock's file, which the case
-// lets go of with Flock once the run behind it may have the lock.
-func holdRaceLock(t *testing.T) (home string, held *os.File) {
+func wantTicket(t *testing.T, fake, want string) {
 	t.Helper()
-	home = t.TempDir()
-	lock := filepath.Join(home, ".yardr", "race.lock")
-	if err := os.MkdirAll(filepath.Dir(lock), 0o755); err != nil {
+	if got := fakeLog(fake, "tickets"); got != want {
+		t.Errorf("ticket requests %q, want %q", got, want)
+	}
+}
+
+func TestYardTestRaceLegTakesLandingTicket(t *testing.T) {
+	t.Parallel()
+	b := newModGate(t).box(t, map[string]string{"yardr": fakeCompute, "go": `#!/bin/sh
+[ "$YARDR_COMPUTE_HELD" = fixture ] || exit 1
+echo "${YARDR_TEST_RPC:+rpc }$*" >>"$FAKE/calls"
+`})
+	out, code := b.run(t, "YARDR_LANDING=1", "YARDR_BASE=nowhere", "YARDR_COMPUTE_HELD=")
+	wantRun(t, out, code, 0, ": pass,")
+	wantTicket(t, b.fake, "--class landing --weight 2")
+	_, staticCall := ciStaticcheck(t)
+	wantGoCalls(t, b.fake, []string{"vet ./...", "vet ./...", hostScanCall, staticCall, "test -race ./...", "rpc test ./internal/store/ ./internal/dispatch/ ./internal/bdp/ ./internal/web/"})
+	wantEmpty(t, b.tmp)
+}
+
+// Only this case needs the built command. A private HOME isolates both
+// the ticket count and the queue from any gate running this suite.
+func TestYardTestComputeWait(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("builds yardr")
+	}
+	home := t.TempDir()
+	b := newModGate(t).box(t, map[string]string{"go": "#!/bin/sh\necho \"$*\" >>\"$FAKE/calls\"\n"})
+	binary := filepath.Join(b.fake, "yardr")
+	if err := os.Remove(binary); err != nil {
 		t.Fatal(err)
 	}
-	held, err := os.OpenFile(lock, os.O_RDWR|os.O_CREATE, 0o644)
+	build := exec.Command("go", "build", "-o", binary, ".")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	pool := compute.New(home, func(context.Context, string) (compute.Reading, error) { return compute.Reading{}, nil })
+	if err := pool.Set(t.Context(), "1", "ada", ""); err != nil {
+		t.Fatal(err)
+	}
+	hold := func() (string, func()) {
+		t.Helper()
+		id, release, err := pool.TakeAll(t.Context(), "holder")
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := false
+		end := func() {
+			if !done {
+				done = true
+				if err := release(); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		t.Cleanup(end)
+		return id, end
+	}
+	_, release := hold()
+	env := []string{"HOME=" + home, "YARDR_HOME=" + filepath.Join(home, "yard"), "YARDR_TEST_FLOOR_GIB=0", "YARDR_BASE=nowhere", "YARDR_LANDING=1", "FAKE=" + b.fake, "TMPDIR=" + b.tmp, "PATH=" + b.fake + ":/usr/bin:/bin"}
+	writeFile(t, b.dir, yardTest, string(b.script))
+	start := func(held string) (*exec.Cmd, *os.File) {
+		t.Helper()
+		runEnv := append(slices.Clone(env), "YARDR_COMPUTE_HELD="+held)
+		return raceStart(t, b.dir, runEnv)
+	}
+	for _, c := range []struct {
+		held string
+		stop bool
+	}{
+		{stop: true},
+		{held: "stale"},
+	} {
+		cmd, out := start(c.held)
+		log := fileText(out.Name())
+		pollUntil(t, time.Minute, 10*time.Millisecond, func(time.Time) bool {
+			if calls := fakeLog(b.fake, "calls"); calls != "" {
+				t.Fatalf("checks ran before the gate got its ticket: %s", calls)
+			}
+			return strings.Contains(log.String(), "compute: wait started at ")
+		}, func(time.Duration) { t.Fatalf("gate never queued:\n%s", log) })
+		if calls := fakeLog(b.fake, "calls"); calls != "" {
+			t.Fatalf("checks before grant: %s", calls)
+		}
+		if c.stop {
+			if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Wait(); err == nil {
+				t.Fatal("queued gate passed after TERM")
+			}
+			pollUntil(t, 2*time.Second, 10*time.Millisecond, func(time.Time) bool {
+				files, err := os.ReadDir(filepath.Join(home, ".yardr", "compute", "waiting"))
+				return err == nil && len(files) == 0
+			}, func(time.Duration) { t.Fatal("ticket left after TERM") })
+			continue
+		}
+		release()
+		if err := cmd.Wait(); err != nil {
+			t.Fatalf("gate: %v\n%s", err, log)
+		}
+		waits := regexp.MustCompile(`(?m)^compute: waited ([0-9]+) s$`).FindAllStringSubmatch(log.String(), -1)
+		if len(waits) != 1 || !strings.Contains(log.String(), ", waited "+waits[0][1]+" s (no comparable base)") || !strings.Contains(fakeLog(b.fake, "calls"), "test -race") {
+			t.Fatalf("gate after release:\n%s", log)
+		}
+	}
+	validID, validRelease := hold()
+	cmd, out := start(validID)
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("gate with inherited ticket: %v\n%s", err, fileText(out.Name()))
+	}
+	got := fileText(out.Name()).String()
+	list, err := pool.List(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { held.Close() })
-	if err := syscall.Flock(int(held.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		t.Fatalf("holding the lock: %v", err)
+	if strings.Contains(got, "wait started") || !strings.Contains(got, ": pass,") || len(list.Held) != 1 || list.Held[0].ID != validID || len(list.Waiting) != 0 {
+		t.Fatalf("gate did not borrow its live ticket:\n%s\npool: %+v", got, list)
 	}
-	return home, held
+	validRelease()
+	_, release = hold()
+	if err := pool.Set(t.Context(), "off", "ada", ""); err != nil {
+		t.Fatal(err)
+	}
+	cmd, out = start("")
+	if err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	got = fileText(out.Name()).String()
+	if strings.Contains(got, "wait started") || strings.Count(got, "tickets off") != 1 || !strings.Contains(got, ": pass,") {
+		t.Fatal(got)
+	}
 }
 
-// plainLockFixture builds a module the plain-lock tests run the gate
+// plainTicketFixture builds a module the plain ticket tests run the gate
 // against: every package the gate's reads table names (pick fails a row
 // whose package is gone), four leaf packages nothing imports, and the gate
 // script filed as .yardr/test, so a leg that queues re-enters from a path.
 // Every package is a leaf, so a change selects the changed set alone. It
 // returns the directory, its base commit and its package directories.
-func plainLockFixture(t *testing.T, script []byte) (dir, base string, pkgs []string) {
+func plainTicketFixture(t *testing.T, script []byte) (dir, base string, pkgs []string) {
 	t.Helper()
 	_, rows := yardTestRows(t)
 	files := map[string]string{"go.mod": "module m.test/m\n\ngo 1.21\n", ".yardr/test": string(script)}
@@ -4941,7 +4987,7 @@ func plainLockFixture(t *testing.T, script []byte) (dir, base string, pkgs []str
 	}
 	// The directories of the filesizes-listed files, which gateRepo writes,
 	// join the package list, which stays the suite's whole set: the
-	// whole-suite tests change over 70% of it (overPlainLine).
+	// whole-suite tests change over 70% of it in one case.
 	_, _, _, sizeRows := yardTestProbe(t)
 	for _, row := range sizeRows {
 		if d := row.path[:strings.LastIndex(row.path, "/")]; !seen[d] {
@@ -4953,388 +4999,124 @@ func plainLockFixture(t *testing.T, script []byte) (dir, base string, pkgs []str
 	return dir, base, pkgs
 }
 
-// overPlainLine is how many of the fixture's packages a plain selection
-// changes to queue on the race lock: one over the 70% wholeplain takes for
-// the whole suite, a margin against the fixture's count being off by one.
-// TestYardTestWholePlainThreshold says where the line is exactly; a retune of
-// it moves this count too.
-func overPlainLine(pkgs []string) int { return len(pkgs)*7/10 + 1 }
-
-// plainLockFake writes the go a plain-lock run drives: the real one for the
-// list of packages, and every other call written down, after "conformance"
-// when the run has the mark that a change under conformance/ gives it. A go
-// test also marks its start and end in ORDER (RUN names the run), waiting for
-// RELEASE first, and prints the ok lines OKS names, so two runs' legs order
-// themselves in one file.
-func plainLockFake(t *testing.T, realGo string) (fake string) {
+// Only selection needs the real go. Everything after it runs under
+// the stand-in's ticket or the one the caller already holds.
+func plainTicketRun(t *testing.T, dir, base string, env ...string) (string, string) {
 	t.Helper()
-	text := "#!/bin/sh\n" +
-		"if [ \"$1\" = list ]; then HOME=$REAL_HOME exec \"$REAL_GO\" \"$@\"; fi\n" +
-		"echo \"${YARDR_CONFORMANCE:+conformance }${GOOS:+$GOOS }$*\" >>\"$FAKE/calls\"\n" + hostScanPasses +
-		"if [ \"$1\" = test ]; then\n" +
-		"  echo \"start-$RUN\" >>\"$ORDER\"\n" +
-		"  n=0\n" +
-		"  while [ ! -e \"$RELEASE\" ] && [ \"$n\" -lt 600 ]; do sleep 0.1; n=$((n+1)); done\n" +
-		"  echo \"end-$RUN\" >>\"$ORDER\"\n" +
-		"  for p in $OKS; do echo \"ok  $p  0.1s\"; done\n" +
-		"fi\n"
-	fake, _ = fakeBins(t, map[string]string{"go": text})
-	return fake
-}
-
-// plainLockTicket waits for a ticket carrying this bead, and returns its
-// name: the queue publishes the wait as data.
-func plainLockTicket(t *testing.T, cmd *exec.Cmd, qdir, bead string) string {
-	t.Helper()
-	var found string
-	pollUntil(t, 60*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
-		for _, ticket := range raceQueue(t, qdir) {
-			if ticket.bead == bead {
-				found = ticket.name
-				return true
-			}
-		}
-		return false
-	}, func(fuse time.Duration) {
-		cmd.Process.Kill()
-		t.Fatalf("no ticket for %s in %s", bead, fuse)
-	})
-	return found
-}
-
-// plainLockWaitStarted waits until a started run prints the marker of its
-// wait's start, which it prints when its first attempt at the lock finds the
-// lock held. A case that holds the lock for the run, itself or in the run
-// ahead of it, lets go of it only then: a clock cannot say so, for the first
-// attempt follows the ticket by as long as the run's look at the queue takes
-// (a ps for each ticket where the system has no /proc), which a loaded
-// machine stretches past any hold. A lock let go of before that attempt is
-// taken at once, and the run prints no marker, though it counts the seconds
-// since its ticket as waited.
-func plainLockWaitStarted(t *testing.T, cmd *exec.Cmd, out *os.File) {
-	t.Helper()
-	pollUntil(t, 60*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
-		b, _ := os.ReadFile(out.Name())
-		return raceWaitStarted.Match(b)
-	}, func(fuse time.Duration) {
-		cmd.Process.Kill()
-		b, _ := os.ReadFile(out.Name())
-		t.Fatalf("no start marker for the race-lock wait in %s:\n%s", fuse, b)
-	})
-}
-
-// plainLockStart starts the gate in dir against base: under ctx, with a
-// home and fake go of its own, and the bead for its ticket. The caller
-// applies its changes first. The fake go test marks its start and end in
-// order, waiting for release first, and prints the ok lines oks names;
-// the caller settles release when the leg may pass.
-func plainLockStart(t *testing.T, ctx context.Context, dir, base, home, realGo, bead, order, release, oks string, env []string) (cmd *exec.Cmd, fake string, out *os.File) {
-	t.Helper()
-	fake = plainLockFake(t, realGo)
-	out, err := os.CreateTemp("", "wholeplain")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Remove(out.Name()) })
-	cmd = exec.CommandContext(ctx, "sh", ".yardr/test")
+	fake, tmp := fakeBins(t, map[string]string{"yardr": fakeCompute, "go": `#!/bin/sh
+if [ "$1" = list ]; then
+  echo list >>"$FAKE/lists"
+  exec "$REAL_GO" "$@"
+fi
+echo "${YARDR_CONFORMANCE:+conformance }${GOOS:+$GOOS }$* held=$YARDR_COMPUTE_HELD" >>"$FAKE/calls"
+`})
+	gitT(t, dir, "add", "-A")
+	cmd := exec.Command("sh", yardTest)
 	cmd.Dir = dir
-	cmd.Env = append(scriptEnv(),
-		pathWith(fake),
-		"YARDR_BASE="+base, "YARDR_BEAD="+bead,
-		"HOME="+home, "REAL_HOME="+os.Getenv("HOME"),
-		"FAKE="+fake, "REAL_GO="+realGo,
-		"RUN="+bead, "ORDER="+order, "RELEASE="+release, "OKS="+oks)
-	cmd.Env = append(cmd.Env, env...)
-	cmd.Stdout, cmd.Stderr = out, out
-	if err := cmd.Start(); err != nil {
-		out.Close()
-		t.Fatal(err)
+	cmd.Env = append(boxEnv(fake, tmp, "YARDR_BASE="+base, "YARDR_COMPUTE_HELD=", "REAL_GO="+needTool(t, "go")), env...)
+	out, code := runCmd(t, cmd)
+	wantRun(t, out, code, 0)
+	wantEmpty(t, tmp)
+	if strings.Count(fakeLog(fake, "lists"), "list") > 1 {
+		t.Fatal("worker repeated selection")
 	}
-	return cmd, fake, out
+	return fake, out
 }
 
-// plainLockFinish waits for a started gate and returns its output.
-func plainLockFinish(cmd *exec.Cmd, out *os.File) (string, error) {
-	err := cmd.Wait()
-	out.Close()
-	b, _ := os.ReadFile(out.Name())
-	return string(b), err
-}
-
-// plainLockSettle lets a started run's go test pass: the release its fake
-// go waits for.
-func plainLockSettle(t *testing.T, release string) {
-	t.Helper()
-	if err := os.WriteFile(release, []byte("go\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// Two whole-suite plain runs serialize on the race lock: the second queues
-// behind the first as class 1, waits, then runs. The selection is over
-// 70% of the fixture's packages, so the plain step queues; the first run's
-// go test waits for the test's release, which comes once the second says it
-// waits, so the second's wait is real by construction and spans whole
-// seconds. Each run has its own directory, worktree and bead, and the two
-// share one lock, as two builders' runs do.
-func TestYardTestWholePlainRunsSerialize(t *testing.T) {
-	t.Parallel()
-	needTool(t, "perl")
-	realGo := needTool(t, "go")
-	script := gateScript(t)
-	_, staticCall := ciStaticcheck(t)
-	home := t.TempDir()
-	order := filepath.Join(t.TempDir(), "order")
-	release := filepath.Join(t.TempDir(), "release")
-	ctx, cancel := context.WithTimeout(context.Background(), testload.Scale(90*time.Second))
-	defer cancel()
-	dir1, base1, pkgs := plainLockFixture(t, script)
-	// The second run's worktree is a copy of the first's: the same base
-	// and files in its own directory, as two builders' runs each have
-	// their own. Staging the fixture twice built the same repository
-	// twice.
-	dir2 := copyFixture(t, dir1)
-	base2 := base1
-	// Over 70% of the suite's packages, changed in both worktrees: the same
-	// step, the same queue. Nothing imports anything, so the selection is
-	// the changed set alone.
-	need := overPlainLine(pkgs)
-	changed := make([]string, 0, need)
-	oks := make([]string, 0, need)
-	for _, pkg := range pkgs[:need] {
-		changed = append(changed, pkg+"/p.go")
-		if pkg == "." {
-			oks = append(oks, "m.test/m")
-		} else {
-			oks = append(oks, "m.test/m/"+pkg)
-		}
-	}
-	change := func(dir string) {
-		t.Helper()
-		for i, name := range changed {
-			writeFile(t, dir, name, fmt.Sprintf("package p\n\nvar Changed%d int\n", i))
-		}
-		gitT(t, dir, "add", "-A")
-	}
-	change(dir1)
-	change(dir2)
-	cmd1, fake1, out1 := plainLockStart(t, ctx, dir1, base1, home, realGo, "run1", order, release, strings.Join(oks, " "), nil)
-	// The first run's go test marks its start once it holds the lock; the
-	// second starts only then, so the two legs cannot interleave by luck.
-	waitOrder := func(mark string) {
-		t.Helper()
-		pollUntil(t, 60*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
-			b, _ := os.ReadFile(order)
-			return strings.Contains(string(b), mark+"\n")
-		}, func(time.Duration) {
-			cmd1.Process.Kill()
-			b1, _ := os.ReadFile(out1.Name())
-			t.Fatalf("the order never holds %s:\n%s", mark, b1)
-		})
-	}
-	waitOrder("start-run1")
-	cmd2, fake2, out2 := plainLockStart(t, ctx, dir2, base2, home, realGo, "run2", order, release, strings.Join(oks, " "), nil)
-	qdir := filepath.Join(home, ".yardr", "race.queue")
-	ticket := plainLockTicket(t, cmd2, qdir, "run2")
-	if !strings.HasPrefix(ticket, "1-") {
-		t.Errorf("the second run's ticket is %s, want class 1", ticket)
-	}
-	// Let the first run's leg pass only once the second says it waits,
-	// however long the machine takes it to try.
-	plainLockWaitStarted(t, cmd2, out2)
-	if b, _ := os.ReadFile(order); strings.Contains(string(b), "start-run2\n") {
-		t.Errorf("the second run's leg started while the first holds the lock")
-	}
-	plainLockSettle(t, release)
-	b1, err1 := plainLockFinish(cmd1, out1)
-	b2, err2 := plainLockFinish(cmd2, out2)
-	if err1 != nil {
-		t.Errorf("the first run exits with %v:\n%s", err1, b1)
-	}
-	if err2 != nil {
-		t.Errorf("the second run exits with %v:\n%s", err2, b2)
-	}
-	slices.Sort(oks)
-	wantCalls := "vet ./...\nbuild ./...\n" + hostScanCall + "\n" + staticCall + "\ntest " + strings.Join(oks, " ")
-	for i, fake := range []string{fake1, fake2} {
-		if calls, _ := os.ReadFile(filepath.Join(fake, "calls")); strings.TrimSpace(string(calls)) != wantCalls {
-			t.Errorf("run %d's go was run as:\n%s\nwant:\n%s", i+1, calls, wantCalls)
-		}
-	}
-	if b, _ := os.ReadFile(order); string(b) != "start-run1\nend-run1\nstart-run2\nend-run2\n" {
-		t.Errorf("the legs ordered %q, want the first's whole leg before the second's", b)
-	}
-	// The second run queued: its wait-started line and its waited seconds.
-	// The first took the free lock and printed neither.
-	wantQueued(t, "the second run", b2)
-	if raceWaitStarted.MatchString(b1) {
-		t.Errorf("the first run queued for a free lock:\n%s", b1)
-	}
-	if entries, _ := os.ReadDir(qdir); len(entries) != 0 {
-		t.Errorf("tickets left behind: %v", entries)
-	}
-}
-
-// A plain run over go.mod, or over a file no row knows, tests every package,
-// and queues for it on the race lock as class 1: held here by the test until
-// the run says it waits, the run waits with its ticket out, then runs when
-// the lock is free, with the same wait line and waited seconds a landing's
-// wait prints. A change under conformance/ among them marks the run for
-// conformance/bdp's test, and the leg that queues, which a worker the lock's
-// holder starts runs, has the mark as the steps before it do.
 func TestYardTestWholePlainPathsQueue(t *testing.T) {
 	t.Parallel()
-	needTool(t, "perl")
-	realGo := needTool(t, "go")
-	script := gateScript(t)
+	template, base, pkgs := plainTicketFixture(t, gateScript(t))
 	_, staticCall := ciStaticcheck(t)
-	// One template fixture: each case copies it and changes its own copy,
-	// so the three do not stage the same repository twice.
-	template, base, _ := plainLockFixture(t, script)
-	changeGoMod := func(t *testing.T, dir string) {
-		t.Helper()
-		b, err := os.ReadFile(filepath.Join(dir, "go.mod"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "go.mod"), append(b, []byte("\n// changed\n")...), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
 	for _, c := range []struct {
-		name   string
-		change func(t *testing.T, dir string)
-		marked bool // the go calls of the run have the conformance mark
+		name, path string
+		marked     bool
 	}{
-		{"go.mod", changeGoMod, false},
-		{"a file no row knows", func(t *testing.T, dir string) {
-			t.Helper()
-			writeFile(t, dir, "contrib/x.txt", "changed\n")
-		}, false},
-		{"go.mod and a script under conformance/", func(t *testing.T, dir string) {
-			t.Helper()
-			changeGoMod(t, dir)
-			writeFile(t, dir, "conformance/bdp/probe-core.sh", "changed\n")
-		}, true},
+		{"go.mod", "go.mod", false},
+		{"unknown file", "contrib/x.txt", false},
+		{"module and conformance", "go.mod", true},
+		{"over 70 percent", "", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			home, held := holdRaceLock(t)
 			dir := copyFixture(t, template)
-			c.change(t, dir)
-			gitT(t, dir, "add", "-A")
-			// The context is a fuse against a hang, sized to the load: the run
-			// is awaited as work, and the gate's own steps before it queues
-			// take as long as the machine makes them.
-			ctx, cancel := context.WithTimeout(context.Background(), testload.Scale(2*time.Minute))
-			defer cancel()
-			order := filepath.Join(t.TempDir(), "order")
-			release := filepath.Join(t.TempDir(), "release")
-			cmd, fake, out := plainLockStart(t, ctx, dir, base, home, realGo, "whole-bead", order, release, "m.test/m/a m.test/m/b", nil)
-			plainLockSettle(t, release)
-			qdir := filepath.Join(home, ".yardr", "race.queue")
-			ticket := plainLockTicket(t, cmd, qdir, "whole-bead")
-			if !strings.HasPrefix(ticket, "1-") {
-				t.Errorf("the run's ticket is %s, want class 1", ticket)
+			test := "test ./..."
+			if c.path == "" {
+				var paths []string
+				for _, pkg := range pkgs[:len(pkgs)*7/10+1] {
+					writeFile(t, dir, filepath.Join(pkg, "change.go"), "package p\n")
+					paths = append(paths, filepath.ToSlash(filepath.Join("m.test/m", pkg)))
+				}
+				slices.Sort(paths)
+				test = "test " + strings.Join(paths, " ")
+			} else {
+				writeFile(t, dir, c.path, "changed\n")
 			}
-			if calls, _ := os.ReadFile(filepath.Join(fake, "calls")); strings.Contains(string(calls), "test ./...") {
-				t.Errorf("the run's leg started while the lock is held")
-			}
-			// Let go of the lock only once the run says it waits, however long
-			// the machine takes it to try.
-			plainLockWaitStarted(t, cmd, out)
-			if err := syscall.Flock(int(held.Fd()), syscall.LOCK_UN); err != nil {
-				t.Fatal(err)
-			}
-			got, err := plainLockFinish(cmd, out)
-			if err != nil {
-				t.Fatalf("err %v, output:\n%s", err, got)
-			}
-			wantQueued(t, "the run", got)
-			want := "vet ./...\nbuild ./...\n" + hostScanCall + "\n" + staticCall + "\ntest ./..."
 			if c.marked {
-				want = "conformance vet ./...\nconformance build ./...\nconformance " + hostScanCall + "\nconformance " + staticCall + "\nconformance test ./..."
+				writeFile(t, dir, "conformance/bdp/probe-core.sh", "changed\n")
 			}
-			if calls, _ := os.ReadFile(filepath.Join(fake, "calls")); strings.TrimSpace(string(calls)) != want {
-				t.Errorf("go was run as:\n%s\nwant:\n%s", calls, want)
+			fake, _ := plainTicketRun(t, dir, base)
+			wantTicket(t, fake, "--weight 2")
+			want := []string{"vet ./...", "build ./...", hostScanCall, staticCall, test}
+			for i := range want {
+				if c.marked {
+					want[i] = "conformance " + want[i]
+				}
+				want[i] += " held=fixture"
 			}
-			if entries, _ := os.ReadDir(qdir); len(entries) != 0 {
-				t.Errorf("tickets left behind: %v", entries)
+			wantGoCalls(t, fake, want)
+		})
+	}
+}
+
+func TestYardTestLeafPlainRunTakesOneTicket(t *testing.T) {
+	t.Parallel()
+	template, base, _ := plainTicketFixture(t, gateScript(t))
+	for _, c := range []struct{ name, file, landing, want, step string }{
+		{"leaf", "a/p.go", "", "--weight 1", "test m.test/m/a"},
+		{"docs only", ".yardr/depot.md", "", "--weight 1", "no tests to run"},
+		{"docs landing", ".yardr/depot.md", "1", "--class landing --weight 1", "no tests to run"},
+		{"unraced landing", "docs/design/change.md", "1", "--class landing --weight 1", "test m.test/m"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			dir := copyFixture(t, template)
+			writeFile(t, dir, c.file, "package p\n// changed\n")
+			fake, out := plainTicketRun(t, dir, base, "YARDR_LANDING="+c.landing)
+			wantTicket(t, fake, c.want)
+			calls := fakeLog(fake, "calls")
+			if !strings.Contains(calls, "vet ./... held=fixture") || !strings.Contains(out+calls, c.step) {
+				t.Fatalf("%s\n%s", calls, out)
 			}
 		})
 	}
 }
 
-// A plain run over one leaf package takes no ticket and finishes in
-// seconds: the lock is held here, so a run that queued would wait on it
-// instead of passing, and the queue stays empty, the output without a
-// wait line.
-func TestYardTestLeafPlainRunTakesNoTicket(t *testing.T) {
-	t.Parallel()
-	needTool(t, "perl")
-	realGo := needTool(t, "go")
-	script := gateScript(t)
-	_, staticCall := ciStaticcheck(t)
-	home, _ := holdRaceLock(t)
-	dir, base, _ := plainLockFixture(t, script)
-	writeFile(t, dir, "a/p.go", "package p\n\nvar Changed int\n")
-	gitT(t, dir, "add", "-A")
-	// The context is a fuse, and a kill by it reads as a queue, so it is sized
-	// to the load: the gate's own go list and scans take as long as the
-	// machine makes them, while a run that queued waits on the held lock for a
-	// fuse of any size.
-	ctx, cancel := context.WithTimeout(context.Background(), testload.Scale(2*time.Minute))
-	defer cancel()
-	order := filepath.Join(t.TempDir(), "order")
-	release := filepath.Join(t.TempDir(), "release")
-	cmd, fake, out := plainLockStart(t, ctx, dir, base, home, realGo, "leaf-bead", order, release, "m.test/m/a", nil)
-	plainLockSettle(t, release)
-	got, err := plainLockFinish(cmd, out)
-	if err != nil {
-		t.Fatalf("a leaf run under a held lock exits with %v, as if it queued:\n%s", err, got)
-	}
-	if entries, _ := os.ReadDir(filepath.Join(home, ".yardr", "race.queue")); len(entries) != 0 {
-		t.Errorf("the run queued tickets: %v", entries)
-	}
-	if raceWaitStarted.MatchString(got) {
-		t.Errorf("the run printed a race-lock wait line:\n%s", got)
-	}
-	want := "vet ./...\nbuild ./...\n" + hostScanCall + "\n" + staticCall + "\ntest m.test/m/a"
-	if calls, _ := os.ReadFile(filepath.Join(fake, "calls")); strings.TrimSpace(string(calls)) != want {
-		t.Errorf("go was run as:\n%s\nwant:\n%s", calls, want)
-	}
-}
-
-// A run nested in another's leg shares its hold instead of waiting on it:
-// a whole-suite plain run with YARDR_RACE_HELD set takes no ticket, though
-// the lock is held here and the selection queues without it.
 func TestYardTestHeldWholePlainRunNeverQueues(t *testing.T) {
 	t.Parallel()
-	needTool(t, "perl")
-	realGo := needTool(t, "go")
-	script := gateScript(t)
-	home, _ := holdRaceLock(t)
-	dir, base, pkgs := plainLockFixture(t, script)
-	changed := pkgs[:overPlainLine(pkgs)]
-	for i, pkg := range changed {
-		writeFile(t, dir, pkg+"/p.go", fmt.Sprintf("package p\n\nvar Changed%d int\n", i))
-	}
-	gitT(t, dir, "add", "-A")
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	order := filepath.Join(t.TempDir(), "order")
-	release := filepath.Join(t.TempDir(), "release")
-	cmd, _, out := plainLockStart(t, ctx, dir, base, home, realGo, "held-bead", order, release, "m.test/m/a", []string{"YARDR_RACE_HELD=1"})
-	plainLockSettle(t, release)
-	got, err := plainLockFinish(cmd, out)
-	if err != nil {
-		t.Fatalf("a held run under a held lock exits with %v, as if it queued:\n%s", err, got)
-	}
-	if entries, _ := os.ReadDir(filepath.Join(home, ".yardr", "race.queue")); len(entries) != 0 {
-		t.Errorf("the run queued tickets: %v", entries)
-	}
-	if raceWaitStarted.MatchString(got) {
-		t.Errorf("the run printed a race-lock wait line:\n%s", got)
+	m := newModGate(t)
+	for _, tc := range []struct{ name, env, bin, want string }{
+		{"held", "YARDR_COMPUTE_HELD=outer", `#!/bin/sh
+[ "$1" = compute ] || exit 1
+if [ "$2" = --help ]; then echo '  yardr compute [flags] -- <command>'; exit 0; fi
+[ -n "$YARDR_COMPUTE_HELD" ] || exit 1
+shift
+while [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done
+shift
+exec "$@"
+`, ": pass,"},
+		{"plan", "YARDR_TEST_PLAN=1", fakeCompute, "testing every package"},
+		{"old yardr", "YARDR_COMPUTE_HELD=", "#!/bin/sh\necho '  yardr [flags]'\n", "yardr compute unavailable, running without a ticket"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			b := m.box(t, map[string]string{"go": "#!/bin/sh\necho \"$YARDR_COMPUTE_HELD $*\" >>\"$FAKE/calls\"\n", "yardr": tc.bin})
+			out, code := b.run(t, "YARDR_COMPUTE_HELD=", tc.env)
+			wantRun(t, out, code, 0, tc.want)
+			wantTicket(t, b.fake, "")
+			if tc.name == "held" && !strings.Contains(fakeLog(b.fake, "calls"), "outer test ./...") {
+				t.Fatal(out)
+			}
+		})
 	}
 }
 
@@ -5422,169 +5204,8 @@ func TestYardTestWholePlainThreshold(t *testing.T) {
 	}
 }
 
-// The race lock is a file of the yard's: a gate that makes the yard's home
-// and the lock in it makes them as the yard makes its own, the home and the
-// ticket queue 0700 and the lock file 0600, whatever the umask.
-func TestYardTestRaceLockIsTheYards(t *testing.T) {
-	t.Parallel()
-	needTool(t, "perl")
-	script := gateScript(t)
-	home := t.TempDir()
-	fake, tmp := fakeBins(t, map[string]string{"go": "#!/bin/sh\n"})
-	// A landing with no comparable base tests every package: only a landing
-	// has a race leg.
-	dir, _ := gateRepo(t, map[string]string{".yardr/test": string(script), "go.mod": "module m.test/m\n"})
-	cmd := exec.Command("sh", "-c", "umask 022; sh .yardr/test")
-	cmd.Dir = dir
-	cmd.Env = boxEnv(fake, tmp, "YARDR_LANDING=1", "YARDR_BASE=nowhere", "HOME="+home)
-	if out, code := runCmd(t, cmd); code != 0 {
-		t.Fatalf("exit %d, output:\n%s", code, out)
-	}
-	for path, want := range map[string]os.FileMode{
-		filepath.Join(home, ".yardr"):               0o700,
-		filepath.Join(home, ".yardr", "race.lock"):  0o600,
-		filepath.Join(home, ".yardr", "race.queue"): 0o700,
-	} {
-		fi, err := os.Stat(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := fi.Mode().Perm(); got != want {
-			t.Errorf("%s is %o, want %o", path, got, want)
-		}
-	}
-}
-
-// The race lock dies with the run, whatever the run leaves behind: a run
-// under racelocked that backgrounds a long sleep and exits releases the
-// lock at once, so a second run gets it at its first attempt (an orphaned
-// sleep once held it past the run: yardr-tsms). A run that has to queue says
-// so before its first sleep. How long one takes is the machine's and is not
-// asserted: it starts a ps for every look at a pid, and those starts took a
-// second run 2.5 s beside a race suite (yardr-q9vn) and 1.0 to 3.4 s at load
-// 60 to 80, none of them queued. The holder also ends as a shell would: the
-// run's exit status, 128+n for a run ended by signal n, and a TERM to the
-// holder stops the run with it. The holder speaks the worker protocol, status
-// file first and the run re-execed with YARDR_TEST_RACE_LEG; the probe answers
-// as a worker that runs no leg, so it pins the holder alone. Its own home
-// stands in for the yard's, so no real gate waits on it.
-func TestYardTestRaceLockDiesWithTheRun(t *testing.T) {
-	// Its driver, home and the processes it kills are its own.
-	t.Parallel()
-	driver, home := raceLockDriver(t)
-	statusFile := filepath.Join(home, "status")
-	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
-	run := func(ctx context.Context, args ...string) (int, []byte) {
-		t.Helper()
-		// Into a file, not a pipe: a run that orphans a sleep would hold
-		// a pipe open past its own exit, and the wait below with it.
-		outFile, err := os.CreateTemp("", "racelocked")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer os.Remove(outFile.Name())
-		cmd := exec.CommandContext(ctx, driver, append([]string{statusFile}, args...)...)
-		cmd.Env = append(scriptEnv(), "HOME="+home)
-		cmd.Stdout, cmd.Stderr = outFile, outFile
-		err = cmd.Run()
-		outFile.Close()
-		out, _ := os.ReadFile(outFile.Name())
-		if err == nil {
-			return 0, out
-		}
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			return exit.ExitCode(), out
-		}
-		t.Fatalf("racelocked %v: %v\n%s", args, err, out)
-		return 0, nil
-	}
-	pidOf := func(path string) int {
-		t.Helper()
-		p, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("reading %s: %v", path, err)
-		}
-		pid, err := strconv.Atoi(strings.TrimSpace(string(p)))
-		if err != nil {
-			t.Fatalf("%s holds %q, not a pid", path, p)
-		}
-		return pid
-	}
-	// A run that backgrounds a long sleep and exits: the sleep outlives
-	// it, and the lock must not.
-	pidFile := filepath.Join(home, "sleeper")
-	t.Cleanup(func() {
-		if p, err := os.ReadFile(pidFile); err == nil {
-			if pid, err := strconv.Atoi(strings.TrimSpace(string(p))); err == nil {
-				_ = syscall.Kill(pid, syscall.SIGKILL)
-			}
-		}
-	})
-	if code, out := run(context.Background(), "sh", "-c", "sleep 300 & echo $! >"+quote(pidFile)); code != 0 {
-		t.Fatalf("the run that orphans a sleep exits %d, want 0:\n%s", code, out)
-	}
-	if pid := pidOf(pidFile); syscall.Kill(pid, 0) != nil {
-		t.Fatalf("the backgrounded sleep (pid %d) is already gone: the run below proves nothing", pid)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	code, out := run(ctx, "true")
-	if ctx.Err() != nil {
-		t.Fatalf("a second run waits past 30 s for a lock the first left behind:\n%s", out)
-	}
-	if code != 0 {
-		t.Fatalf("a second run exits %d, want 0:\n%s", code, out)
-	}
-	if raceWaitStarted.Match(out) {
-		t.Errorf("a second run had to queue for a lock the first left behind:\n%s", out)
-	}
-	// The holder reports the run's end as a shell would.
-	if code, out := run(context.Background(), "sh", "-c", "exit 3"); code != 3 {
-		t.Errorf("a run that exits 3 is reported as %d:\n%s", code, out)
-	}
-	if code, out := run(context.Background(), "sh", "-c", "kill -TERM $$"); code != 143 {
-		t.Errorf("a run ended by TERM is reported as %d, want 143:\n%s", code, out)
-	}
-	// A TERM to the holder stops the run with it: the run TERMs its
-	// parent, the holder, and the holder must stop the worker's whole
-	// process group, including a child the run leaves in the background.
-	victim := filepath.Join(home, "victim")
-	victimChild := filepath.Join(home, "victim-child")
-	t.Cleanup(func() {
-		for _, path := range []string{victim, victimChild} {
-			if p, err := os.ReadFile(path); err == nil {
-				if pid, err := strconv.Atoi(strings.TrimSpace(string(p))); err == nil {
-					_ = syscall.Kill(pid, syscall.SIGKILL)
-				}
-			}
-		}
-	})
-	code, out = run(context.Background(), "sh", "-c", "echo $$ >"+quote(victim)+"; sleep 30 & echo $! >"+quote(victimChild)+"; kill -TERM $PPID; wait")
-	if code != 143 {
-		t.Fatalf("a run that TERMs its holder is reported as %d, want 143:\n%s", code, out)
-	}
-	if pid := pidOf(victim); syscall.Kill(pid, 0) == nil {
-		t.Errorf("the run (pid %d) survived the TERM to its holder: it was not forwarded", pid)
-	}
-	// The child's parent is gone, so the init of the machine adopts it, and
-	// where that one does not wait for what it adopts (a container without an
-	// init) the killed child stays a zombie that kill -0 still answers for.
-	childPID := pidOf(victimChild)
-	pollUntil(t, 5*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
-		return !testload.Running(childPID)
-	}, func(time.Duration) {
-		t.Errorf("the run's child (pid %d) survived the TERM to its holder", childPID)
-	})
-}
-
-// The package budget is the quiet run's alone, which sets YARDR_R1_STRICT, and
-// its re-run shares the race leg's hold on the lock: a package over budget in
-// the run is run again alone, with the leg's flags and -count=1, and judged by
-// the re-run, and the leg takes the lock once, for the run, never again for
-// the re-run. The perl is a stand-in that logs every hold and runs the rest,
-// so the run takes no real lock. Every row runs the gate under its own home
-// and lock, so the rows run in parallel.
+// The package budget is the quiet run's alone. Every re-run shares the
+// ticket that covered the checks and the race leg.
 //
 // The rows without the setting are landings, which run nothing again and print
 // no R1 line however far over budget the leg ran a package: a landing's race
@@ -5671,14 +5292,12 @@ func TestYardTestBudgetRerunSharesTheRaceHold(t *testing.T) {
 			dir := copyFixture(t, template)
 			// A go whose race leg runs one package over budget and whose
 			// re-run of it reports FAKE_ALONE, writing down every call
-			// with YARDR_RACE_HELD, but for the landing's socket step beside
-			// the race leg, which holds no lock; a perl that logs every hold
-			// and runs the rest, as racelocked calls it. FAKE_SECOND runs a
+			// with its ticket id. FAKE_SECOND runs a
 			// second package over budget beside the first, and FAKE_FAIL
 			// fails that package's re-run.
 			goFake := `#!/bin/sh
 [ -z "$YARDR_TEST_RPC" ] || exit 0
-echo "${GOOS:+$GOOS }$* held=${YARDR_RACE_HELD-unset} lock=${FAKE_LOCK_HELD-unset} load=${YARDR_TEST_LOAD-unset}" >>"$FAKE/calls"
+echo "${GOOS:+$GOOS }$* held=${YARDR_COMPUTE_HELD-unset} load=${YARDR_TEST_LOAD-unset}" >>"$FAKE/calls"
 ` + hostScanPasses + `if [ "$1" = test ]; then
   case "$*" in
   *"-count=1"*)
@@ -5694,23 +5313,11 @@ echo "${GOOS:+$GOOS }$* held=${YARDR_RACE_HELD-unset} lock=${FAKE_LOCK_HELD-unse
   esac
 fi
 `
-			perlFake := `#!/bin/sh
-echo "hold $3" >>"$FAKE/locks"
-shift 3
-FAKE_LOCK_HELD=1
-export FAKE_LOCK_HELD
-YARDR_RACE_HELD=1
-YARDR_TEST_RACE_LEG=1
-export YARDR_RACE_HELD YARDR_TEST_RACE_LEG
-exec "$@"
-`
-			fake, tmp := fakeBins(t, map[string]string{"go": goFake, "perl": perlFake})
+			fake, tmp := fakeBins(t, map[string]string{"go": goFake, "yardr": fakeCompute})
 			home := t.TempDir()
 			cmd := exec.Command("sh", ".yardr/test")
 			cmd.Dir = dir
-			// No YARDR_RACE_HELD: the race leg takes the lock itself, as
-			// a top-level run does, and its worker keeps that hold through
-			// the package re-measurement. The load is pinned, quiet unless
+			// The load is pinned, quiet unless
 			// a case sets it, so the over-alone case fails however loaded
 			// the test machine is.
 			avg := c.avg
@@ -5719,7 +5326,7 @@ exec "$@"
 			}
 			cmd.Env = boxEnv(fake, tmp,
 				"YARDR_LANDING=1", "YARDR_BASE=nowhere",
-				"HOME="+home, "FAKE_ALONE="+c.alone,
+				"HOME="+home, "YARDR_COMPUTE_HELD=", "FAKE_ALONE="+c.alone,
 				"YARDR_TEST_LOADAVG="+avg, "YARDR_TEST_CORES=10")
 			if c.given != "" {
 				cmd.Env = append(cmd.Env, "YARDR_TEST_LOAD="+c.given)
@@ -5762,15 +5369,15 @@ exec "$@"
 			if c.par != "" {
 				race += " " + c.par
 			}
-			wantCalls := "vet ./... held=unset lock=unset load=unset\n" +
-				"linux vet ./... held=unset lock=unset load=unset\n" +
-				hostScanCall + " held=unset lock=unset load=unset\n" +
-				staticCall + " held=unset lock=unset load=unset\n" +
-				race + " ./... held=1 lock=1 load=" + c.factor
+			wantCalls := "vet ./... held=fixture load=unset\n" +
+				"linux vet ./... held=fixture load=unset\n" +
+				hostScanCall + " held=fixture load=unset\n" +
+				staticCall + " held=fixture load=unset\n" +
+				race + " ./... held=fixture load=" + c.factor
 			if c.strict {
-				wantCalls += "\n" + race + " -count=1 yardr.dev/yardr/internal/dispatch held=1 lock=1 load=unset"
+				wantCalls += "\n" + race + " -count=1 yardr.dev/yardr/internal/dispatch held=fixture load=unset"
 				if c.second != "" {
-					wantCalls += "\n" + race + " -count=1 " + c.second + " held=1 lock=1 load=unset"
+					wantCalls += "\n" + race + " -count=1 " + c.second + " held=fixture load=unset"
 				}
 			}
 			if got := fakeLog(fake, "calls"); got != wantCalls {
@@ -5790,10 +5397,7 @@ exec "$@"
 			if got := regexp.MustCompile(`(?m)^test: go test -p=.*$`).FindAllString(out, -1); !slices.Equal(got, wantPar) {
 				t.Errorf("the output's -p lines:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(wantPar, "\n"))
 			}
-			// One hold, for the race leg: the re-run waited on nothing.
-			if got, want := fakeLog(fake, "locks"), "hold "+filepath.Join(home, ".yardr", "race.lock"); got != want {
-				t.Errorf("the lock was held as:\n%s\nwant:\n%s", got, want)
-			}
+			wantTicket(t, fake, "--class landing --weight 2")
 			if t.Failed() {
 				t.Logf("output:\n%s", out)
 			}
@@ -5802,535 +5406,31 @@ exec "$@"
 	}
 }
 
-// raceTicketName matches a queue ticket: <class>-<seconds><nanoseconds>-<pid>,
-// the class 0 for a landing and 1 for any other run.
-var raceTicketName = regexp.MustCompile(`^[01]-\d+-\d+$`)
-
-// raceWaitStarted matches the line a run prints when its first attempt at the
-// race lock failed, before its first sleep: the one sign that it queued. The
-// "waited N s" line is not, for it counts whole seconds on the clock and a
-// run that never queued says it beside a loaded machine when its starts cross
-// a second.
-var raceWaitStarted = regexp.MustCompile(`(?m)^test: race lock wait started at \d+$`)
-
-// comparedEnd closes a run's test line, whatever the run: the base it selected
-// from and how many files had changed since, or that it had no comparable base,
-// as a landing's whole suite has none. The rows whose fixture knows both say
-// them exactly (TestYardTestPrintsItsTestLine and the plain runs of
-// TestYardTestSelects); a caller that only needs the line found takes this.
-const comparedEnd = ` \((?:base [0-9a-f]+, [0-9]+ files changed|no comparable base)\)`
-
-// wantQueued fails the case unless the output of a run that queued on the race
-// lock says so, as who did: the marker of its wait's start, one line of the
-// seconds it waited, and a test line whose waited seconds are positive.
-func wantQueued(t *testing.T, who, out string) {
+// raceStart gives each gate a process group of its own and a file the
+// test can read while the gate runs.
+func raceStart(t *testing.T, dir string, env []string) (*exec.Cmd, *os.File) {
 	t.Helper()
-	if !raceWaitStarted.MatchString(out) {
-		t.Errorf("%s has no start marker for its race-lock wait:\n%s", who, out)
-	}
-	if waits := regexp.MustCompile(`(?m)^test: waited \d+ s for the race lock$`).FindAllString(out, -1); len(waits) != 1 {
-		t.Errorf("%s has %d wait lines, want 1:\n%s", who, len(waits), out)
-	}
-	if !regexp.MustCompile(`(?m)^test: sh \.yardr/test @ [0-9a-f]+: pass, [0-9]+ packages ok, 0 failed, [0-9]+ s, waited [1-9][0-9]* s` + comparedEnd + `$`).MatchString(out) {
-		t.Errorf("the summary of %s does not include the race-lock wait:\n%s", who, out)
-	}
-}
-
-// raceLockDriver cuts racelocked out of .yardr/test into a driver script,
-// failing when the script no longer holds that shape, and returns the
-// driver with a home for it to lock under. Each test locks under its own
-// home, never the yard's.
-func raceLockDriver(t *testing.T) (driver, home string) {
-	t.Helper()
-	needTool(t, "perl")
-	b := gateScript(t)
-	_, fn, ok := strings.Cut(string(b), "racelocked() {")
-	if ok {
-		fn, _, ok = strings.Cut("racelocked() {"+fn, "\nagain() {")
-	}
-	if !ok || !strings.Contains(fn, "race.lock") || !strings.Contains(fn, "flock(") || !strings.Contains(fn, "race.queue") || !strings.Contains(fn, "YARDR_TEST_RACE_LEG") {
-		t.Fatalf("cannot cut racelocked out of %s: move the probe with the script", yardTest)
-	}
-	home = t.TempDir()
-	driver = filepath.Join(t.TempDir(), "driver.sh")
-	// The worker re-enters this driver with YARDR_TEST_RACE_LEG set. Drop
-	// its status path and run the command, as the real script's worker does.
-	// A stand-in: the tests that run the driver run beside forking tests,
-	// and Linux refuses to start a file a fork beside its writing still
-	// holds open (ETXTBSY).
-	scripttest.Write(t, driver, "#!/bin/sh\n"+fn+"\nif [ -n \"$YARDR_TEST_RACE_LEG\" ]; then shift; exec \"$@\"; fi\nracelocked \"$@\"\n")
-	return driver, home
-}
-
-// raceTicket is one ticket queued for the race lock: its file's name and
-// the bead its content names.
-type raceTicket struct {
-	name string
-	bead string
-}
-
-// raceQueue lists the queue's tickets: the names in qdir matching
-// raceTicketName, sorted, each with the bead its content names. A queue
-// that is not there holds none, and a ticket gone between the listing and
-// the read is already gone.
-func raceQueue(t *testing.T, qdir string) []raceTicket {
-	t.Helper()
-	entries, err := os.ReadDir(qdir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		t.Fatal(err)
-	}
-	var tickets []raceTicket
-	for _, e := range entries {
-		if !raceTicketName.MatchString(e.Name()) {
-			continue
-		}
-		b, err := os.ReadFile(filepath.Join(qdir, e.Name()))
-		if err != nil {
-			continue
-		}
-		ticket := raceTicket{name: e.Name()}
-		for _, line := range strings.Split(string(b), "\n") {
-			if bead, ok := strings.CutPrefix(line, "bead="); ok {
-				ticket.bead = bead
-			}
-		}
-		tickets = append(tickets, ticket)
-	}
-	slices.SortFunc(tickets, func(a, b raceTicket) int { return strings.Compare(a.name, b.name) })
-	return tickets
-}
-
-// raceStart starts a race-lock process in its own process group: path with
-// args in dir, stdin from in (nil for none), output to a temp file, dying
-// with ctx (nil for none). The group is killed at cleanup. It returns the
-// started command and the output file.
-func raceStart(t *testing.T, ctx context.Context, dir, path string, env []string, in *os.File, args ...string) (*exec.Cmd, *os.File) {
-	t.Helper()
-	out, err := os.CreateTemp("", "raceproc")
+	out, err := os.CreateTemp(t.TempDir(), "output")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.Remove(out.Name()) })
-	var cmd *exec.Cmd
-	if ctx == nil {
-		cmd = exec.Command(path, args...)
-	} else {
-		cmd = exec.CommandContext(ctx, path, args...)
-		cmd.Cancel = func() error {
-			if cmd.Process == nil {
-				return os.ErrProcessDone
-			}
-			err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-			if errors.Is(err, syscall.ESRCH) {
-				return os.ErrProcessDone
-			}
-			return err
-		}
-	}
-	cmd.Dir = dir
-	cmd.Env = env
-	if in != nil {
-		cmd.Stdin = in
-	}
+	ctx, cancel := context.WithTimeout(t.Context(), testload.Scale(4*time.Minute))
+	t.Cleanup(cancel)
+	cmd := exec.CommandContext(ctx, "sh", yardTest)
+	cmd.Dir, cmd.Env = dir, env
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		out.Close()
-		if in != nil {
-			in.Close()
-		}
 		t.Fatal(err)
 	}
-	pgid := cmd.Process.Pid
-	t.Cleanup(func() { _ = syscall.Kill(-pgid, syscall.SIGKILL) })
+	t.Cleanup(func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); out.Close() })
 	return cmd, out
 }
 
-// The race lock serves waiters in arrival order, landings first, and says
-// so: waiters queued behind a held lock in a known order take it in that
-// order, a landing (YARDR_LANDING set and not empty) before the plain runs
-// that queued earlier, and two of a class in the order they came, each
-// printing its place and the holder. A waiter killed with KILL while
-// queued leaves a ticket the next waiter skips and removes, and one killed
-// with TERM removes its own ticket and exits 143. A waiter whose ps dies
-// without an answer keeps the holder's ticket (yardr-5766). A ticket carries
-// the waiter's bead and worktree. Its own home stands in for the yard's, so no
-// real gate waits on it.
-func TestYardTestRaceLockServesWaitersInOrder(t *testing.T) {
-	// Its home, driver, queue and waiters are its own.
-	t.Parallel()
-	if _, err := exec.LookPath("perl"); err != nil {
-		t.Skip("no perl in PATH")
-	}
-	driver, home := raceLockDriver(t)
-	qdir := filepath.Join(home, ".yardr", "race.queue")
-	wt, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	order := filepath.Join(t.TempDir(), "order")
-	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	type raceRun struct {
-		cmd *exec.Cmd
-		out *os.File
-		in  *os.File
-	}
-	startWith := func(bead string, env []string, args ...string) raceRun {
-		t.Helper()
-		in, release, err := os.Pipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		cmd, out := raceStart(t, ctx, wt, driver,
-			append(append(scriptEnv(), "HOME="+home, "YARDR_BEAD="+bead), env...),
-			in, append([]string{filepath.Join(home, "worker.status")}, args...)...)
-		in.Close()
-		return raceRun{cmd, out, release}
-	}
-	start := func(bead string, args ...string) raceRun { return startWith(bead, nil, args...) }
-	finish := func(q raceRun) (int, []byte) {
-		t.Helper()
-		q.in.Close()
-		err := q.cmd.Wait()
-		q.out.Close()
-		out, _ := os.ReadFile(q.out.Name())
-		if ctx.Err() != nil {
-			t.Fatalf("a run waits past 60 s:\n%s", out)
-		}
-		if err == nil {
-			return 0, out
-		}
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			return exit.ExitCode(), out
-		}
-		t.Fatalf("racelocked: %v\n%s", err, out)
-		return 0, nil
-	}
-	tickets := func() []string {
-		t.Helper()
-		var names []string
-		for _, ticket := range raceQueue(t, qdir) {
-			names = append(names, ticket.name)
-		}
-		return names
-	}
-	// waitTicket waits for a ticket beyond those known. Starting each
-	// waiter after the last one's ticket is visible queues them in a
-	// known order, whatever the clock's grain.
-	waitTicket := func(known []string) []string {
-		t.Helper()
-		seen := map[string]bool{}
-		for _, n := range known {
-			seen[n] = true
-		}
-		var fresh []string
-		pollUntil(t, 30*time.Second, 50*time.Millisecond, func(_ time.Time) bool {
-			got := tickets()
-			for _, n := range got {
-				if !seen[n] {
-					fresh = got
-					return true
-				}
-			}
-			return false
-		}, func(time.Duration) {
-			t.Fatalf("no new ticket after %v", known)
-		})
-		return fresh
-	}
-	// waitPlace waits for a waiter to print its place, which it does once it
-	// has looked at the queue. The place counts the tickets there are as it
-	// looks, so a waiter is started only after the one before it has printed
-	// its own, and the holder is released only after all have.
-	waitPlace := func(q raceRun) {
-		t.Helper()
-		pollUntil(t, 30*time.Second, 20*time.Millisecond, func(_ time.Time) bool {
-			b, _ := os.ReadFile(q.out.Name())
-			return strings.Contains(string(b), " in line, ")
-		}, func(time.Duration) {
-			b, _ := os.ReadFile(q.out.Name())
-			t.Fatalf("a waiter printed no place in 30 s:\n%s", b)
-		})
-	}
-	killTicket := func(name string, sig syscall.Signal) {
-		t.Helper()
-		pid, err := strconv.Atoi(name[strings.LastIndex(name, "-")+1:])
-		if err != nil {
-			t.Fatalf("ticket %q names no pid", name)
-		}
-		if err := syscall.Kill(pid, sig); err != nil {
-			t.Fatalf("kill %d: %v", pid, err)
-		}
-	}
-	newest := func(names []string) string { return names[len(names)-1] }
-	// The holder takes the lock first and waits for the test to release it.
-	holder := start("holder-bead", "sh", "-c", "read _ || true")
-	known := waitTicket(nil)
-	holderFile := filepath.Join(home, ".yardr", "race.holder")
-	pollUntil(t, 30*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
-		b, err := os.ReadFile(holderFile)
-		return err == nil && strings.Contains(string(b), "bead=holder-bead\n")
-	}, func(time.Duration) {
-		_, err := os.ReadFile(holderFile)
-		t.Fatalf("the holder never acquired the lock and recorded itself: %v", err)
-	})
-	// A ps that dies without an answer says nothing of a pid. The TERM that
-	// stops a waiter reaches the ps it has in flight beside it, and a waiter
-	// that took that silence for the holder's death removed the holder's
-	// ticket as it died (yardr-5766). Which of the two the waiter reads first
-	// is the scheduler's, and shows only now and then on a loaded macOS
-	// runner, so a stand-in stands for the TERM. It answers as the real ps
-	// does, except that its first question about the holder ends in TERM, and
-	// it logs each question about the holder: the second is asked once the
-	// verdict on the first is in. A helper that reads /proc, as Linux has,
-	// runs no ps.
-	realPS, psErr := exec.LookPath("ps")
-	if _, err := os.Stat("/proc/self/stat"); err != nil && psErr == nil {
-		holderTicket := known[0]
-		fake := t.TempDir()
-		writeBins(t, fake, map[string]string{"ps": `#!/bin/sh
-case " $* " in
-*" $HOLDER_PID "*)
-  echo "$$" >>"$FAKE/asked"
-  mkdir "$FAKE/killed" 2>/dev/null && kill -TERM $$ ;;
-esac
-exec "$REAL_PS" "$@"
-`})
-		unanswered := startWith("ps-bead", []string{
-			pathWith(fake), "FAKE=" + fake, "REAL_PS=" + realPS,
-			"HOLDER_PID=" + holderTicket[strings.LastIndex(holderTicket, "-")+1:],
-		}, "sh", "-c", "echo ps >>"+quote(order))
-		known = waitTicket(known)
-		psTicket := newest(known)
-		pollUntil(t, 30*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
-			b, _ := os.ReadFile(filepath.Join(fake, "asked"))
-			return strings.Count(string(b), "\n") >= 2
-		}, func(time.Duration) {
-			b, _ := os.ReadFile(unanswered.out.Name())
-			t.Fatalf("the waiter asked ps about the holder fewer than twice in 30 s:\n%s", b)
-		})
-		if !slices.Contains(tickets(), holderTicket) {
-			b, _ := os.ReadFile(unanswered.out.Name())
-			t.Fatalf("a ps that died unanswered made the waiter remove the live holder's ticket; queued: %v\n%s", tickets(), b)
-		}
-		killTicket(psTicket, syscall.SIGTERM)
-		if code, out := finish(unanswered); code != 143 {
-			t.Errorf("the waiter whose ps died exits %d, want 143:\n%s", code, out)
-		}
-	}
-	// A waiter killed with KILL leaves its ticket behind; the queue
-	// must skip it.
-	dead := start("dead-bead", "sh", "-c", "echo dead >>"+quote(order))
-	known = waitTicket(known)
-	killTicket(newest(known), syscall.SIGKILL)
-	if code, _ := finish(dead); code != 137 {
-		t.Errorf("a waiter killed with KILL exits %d, want 137", code)
-	}
-	// ticketOf is the ticket a bead's waiter queued under, "" for none.
-	ticketOf := func(bead string) string {
-		t.Helper()
-		for _, n := range tickets() {
-			if b, _ := os.ReadFile(filepath.Join(qdir, n)); strings.Contains(string(b), "bead="+bead+"\n") {
-				return n
-			}
-		}
-		return ""
-	}
-	w2 := start("w2-bead", "sh", "-c", "echo w2 >>"+quote(order))
-	known = waitTicket(known)
-	waitPlace(w2)
-	// A YARDR_LANDING that is set and empty is no landing, as the script reads it.
-	w3 := startWith("w3-bead", []string{"YARDR_LANDING="}, "sh", "-c", "echo w3 >>"+quote(order))
-	known = waitTicket(known)
-	waitPlace(w3)
-	// A ticket carries the waiter's bead and worktree.
-	if n := ticketOf("w2-bead"); n == "" {
-		t.Errorf("no ticket carries bead=w2-bead")
-	} else if b, _ := os.ReadFile(filepath.Join(qdir, n)); !strings.Contains(string(b), "dir="+wt+"\n") {
-		t.Errorf("the w2 ticket names no worktree %q:\n%s", wt, b)
-	}
-	// A waiter killed with TERM removes its own ticket and exits 143.
-	term := start("term-bead", "sh", "-c", "echo term >>"+quote(order))
-	known = waitTicket(known)
-	termTicket := newest(known)
-	killTicket(termTicket, syscall.SIGTERM)
-	if code, _ := finish(term); code != 143 {
-		t.Errorf("a waiter killed with TERM exits %d, want 143", code)
-	}
-	// Its handler removes the ticket before the process exits, so it is gone
-	// the moment the waiter is, with no later pass to reap it (a TERM that
-	// came as the ticket showed once left it, which
-	// TestYardTestRaceLockTermAsTheTicketShowsLeavesNoTicket pins). The
-	// directory is the oracle, not --race-queue, which skips dead tickets
-	// without removing them.
-	if slices.Contains(tickets(), termTicket) {
-		t.Errorf("the TERM killed waiter's ticket is still queued")
-	}
-	// Two landings queue after both plain waiters. They take the lock before
-	// them, in the order they came, and the holder, a plain run, is not
-	// pre-empted: it still holds the lock until the test lets it go. Each
-	// counts the holder in its place, as a plain waiter does, though its
-	// ticket sorts behind theirs.
-	l1 := startWith("l1-bead", []string{"YARDR_LANDING=1"}, "sh", "-c", "echo l1 >>"+quote(order))
-	known = waitTicket(known)
-	waitPlace(l1)
-	l2 := startWith("l2-bead", []string{"YARDR_LANDING=1"}, "sh", "-c", "echo l2 >>"+quote(order))
-	waitTicket(known)
-	waitPlace(l2)
-	// The class is the first part of the ticket's name.
-	for bead, class := range map[string]string{"holder-bead": "1-", "w2-bead": "1-", "w3-bead": "1-", "l1-bead": "0-", "l2-bead": "0-"} {
-		if n := ticketOf(bead); !strings.HasPrefix(n, class) {
-			t.Errorf("the ticket of %s is %q, want one of class %s", bead, n, class)
-		}
-	}
-	if code, out := finish(holder); code != 0 {
-		t.Fatalf("the holder exits %d, want 0:\n%s", code, out)
-	}
-	type waiter struct {
-		bead string
-		run  raceRun
-		want string
-	}
-	waiters := []waiter{
-		{"w2-bead", w2, `(?m)^test: race lock: 2nd in line, held by holder-bead for \d+ s$`},
-		{"w3-bead", w3, `(?m)^test: race lock: 3rd in line, held by holder-bead for \d+ s$`},
-		{"l1-bead", l1, `(?m)^test: race lock: 2nd in line, held by holder-bead for \d+ s$`},
-		{"l2-bead", l2, `(?m)^test: race lock: 3rd in line, held by holder-bead for \d+ s$`},
-	}
-	for _, w := range waiters {
-		code, out := finish(w.run)
-		if code != 0 {
-			t.Fatalf("%s exits %d, want 0:\n%s", w.bead, code, out)
-		}
-		// Each printed its place and the holder while it waited.
-		if ok, _ := regexp.MatchString(w.want, string(out)); !ok {
-			t.Errorf("%s printed no %q:\n%s", w.bead, w.want, out)
-		}
-		if !strings.Contains(string(out), "test: waited ") {
-			t.Errorf("%s printed no waited line:\n%s", w.bead, out)
-		}
-	}
-	// The landings ran first, then the plain runs, each class in arrival
-	// order, past the killed tickets.
-	if body, _ := os.ReadFile(order); string(body) != "l1\nl2\nw2\nw3\n" {
-		t.Errorf("the runs ordered %q, want %q", body, "l1\nl2\nw2\nw3\n")
-	}
-	// Nothing is left behind: no ticket, live or dead, and no holder.
-	if got := tickets(); len(got) != 0 {
-		t.Errorf("tickets left behind: %v", got)
-	}
-	if _, err := os.Stat(filepath.Join(home, ".yardr", "race.holder")); !os.IsNotExist(err) {
-		t.Errorf("the holder file is left behind")
-	}
-	// Pre-seeded dead tickets at the back of the queue are absent after the
-	// next acquisition: the acquirer's fullclean reaps them. The first sorts
-	// last by a future timestamp; the second is named as an older copy of the
-	// script named its tickets, with no class, which sorts after every
-	// classed one. So front does not reach either, and a live ticket
-	// lingering here would convict the perl instead.
-	if err := os.MkdirAll(qdir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	deadPID := raceDeadPID(t)
-	now := time.Now().Unix()
-	seedNames := []string{
-		fmt.Sprintf("1-%010d%09d-%d", now+3600, 999999999, deadPID),
-		fmt.Sprintf("%010d%09d-%d", now+3600, 999999999, deadPID),
-	}
-	seed := fmt.Sprintf("pid=%d\nstart=0\nbead=dead-seed\ndir=%s\ncreated=%d\n", deadPID, wt, now)
-	for _, name := range seedNames {
-		if err := os.WriteFile(filepath.Join(qdir, name), []byte(seed), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// No holder blocks it: the waiter takes the lock at once, so its
-	// ticket may come and go before a poll sees it. Finish it and read
-	// the queue it leaves.
-	seedWaiter := start("seed-bead", "true")
-	if code, out := finish(seedWaiter); code != 0 {
-		t.Fatalf("the seed waiter exits %d, want 0:\n%s", code, out)
-	}
-	for _, name := range seedNames {
-		if _, err := os.Stat(filepath.Join(qdir, name)); !os.IsNotExist(err) {
-			t.Errorf("the pre-seeded dead ticket %s is still queued after the next acquisition: %v", name, err)
-		}
-	}
-}
-
-// A waiter that gets TERM while its ticket is being made leaves no queue file
-// behind: before the rename it is a .tmp file, after it a ticket. A TERM in
-// either gap can be handled between the filesystem operation and the next
-// assignment, so the probes send the signal at each point instead of waiting
-// for chance. Its own home stands in for the yard's, so no real gate waits on
-// it.
-func TestYardTestRaceLockTermDuringTicketCreationLeavesNoQueueFiles(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name  string
-		point string
-	}{
-		{"before rename", "      $mine = $name;\n"},
-		{"after rename", "      return $name;\n"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			// Each probe locks under its own home: run beside each
-			// other, one would read the other's ticket as left behind.
-			driver, home := raceLockDriver(t)
-			// The driver's text is the body beside its link.
-			b, err := os.ReadFile(driver + ".sh")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if strings.Count(string(b), tc.point) != 1 {
-				t.Fatalf("cannot find the %s point in %s: move the probe with the script", tc.name, yardTest)
-			}
-			probe := filepath.Join(t.TempDir(), "probe.sh")
-			patched := strings.Replace(string(b), tc.point, "      kill(\"TERM\", $$);\n"+tc.point, 1)
-			// A stand-in: the probe runs beside forking tests, and Linux
-			// refuses to start a file a fork beside its writing still
-			// holds open (ETXTBSY).
-			scripttest.Write(t, probe, patched)
-			cmd := exec.Command(probe, filepath.Join(home, "worker.status"), "true")
-			cmd.Env = append(scriptEnv(), "HOME="+home)
-			out, err := cmd.CombinedOutput()
-			var exit *exec.ExitError
-			if !errors.As(err, &exit) || exit.ExitCode() != 143 {
-				t.Fatalf("a waiter that TERMs itself %s: %v, want exit 143:\n%s", tc.name, err, out)
-			}
-			entries, err := os.ReadDir(filepath.Join(home, ".yardr", "race.queue"))
-			if err != nil {
-				t.Fatalf("no queue: the TERM came before mkticket made one: %v", err)
-			}
-			for _, e := range entries {
-				if raceTicketName.MatchString(e.Name()) || strings.HasPrefix(e.Name(), ".tmp-") {
-					t.Errorf("queue file %s remains after the waiter was TERMed %s", e.Name(), tc.name)
-				}
-			}
-		})
-	}
-}
-
-// A TERM to the shell of a gate queued on the race lock stops it at once:
-// the shell waits for the lock pipeline, where its trap runs, instead of
-// running the pipeline in the foreground, where the trap waits for the leg
-// to end (yardr-k9mv). The gate ends within 2 s of the signal, after it
-// names the TERM and lists its process group on stderr, and its ticket is
-// gone from the queue while the holder's stays. The signal goes
-// to the shell's pid alone, as the one in the evidence did: to the whole
-// group the lock helper would get one too and clean up whatever the shell
-// does. Where the helper has no /proc, that group's TERM also kills the ps the
-// helper has in flight, and the holder's ticket must survive its silence
-// (yardr-5766): TestYardTestRaceLockServesWaitersInOrder pins that, with a ps
-// that dies on cue. Its own home stands in for the yard's, so no real gate
-// waits on it.
-func TestYardTestRaceLockTermToQueuedGateStopsItAtOnce(t *testing.T) {
+// TERM to the gate's pid alone must reach a queued command even if
+// another member of the group ignores it.
+func TestYardTestTermToQueuedGateStopsItAtOnce(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		ignorer bool
@@ -6341,79 +5441,32 @@ func TestYardTestRaceLockTermToQueuedGateStopsItAtOnce(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			raceLockTermToQueuedGate(t, tc.ignorer)
+			termToQueuedGate(t, tc.ignorer)
 		})
 	}
 }
 
-// raceLockTermToQueuedGate TERMs the shell of a gate queued behind a holder
-// of the race lock, with a member of its group that ignores TERM where
-// ignorer is set, and holds the gate to its TERM report, its exit and its
-// ticket's leaving.
-func raceLockTermToQueuedGate(t *testing.T, ignorer bool) {
-	needTool(t, "perl")
-	script := gateScript(t)
-	driver, home := raceLockDriver(t)
-	qdir := filepath.Join(home, ".yardr", "race.queue")
-	// beads are the queued tickets by name, each with the bead its
-	// content names.
-	beads := func() map[string]string {
-		t.Helper()
-		got := map[string]string{}
-		for _, ticket := range raceQueue(t, qdir) {
-			got[ticket.name] = ticket.bead
-		}
-		return got
-	}
-	// The holder keeps the lock until the test ends.
-	in, release, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { release.Close() })
-	holder, holderOut := raceStart(t, nil, t.TempDir(), driver,
-		append(scriptEnv(), "HOME="+home, "YARDR_BEAD=holder-bead"),
-		in, filepath.Join(home, "holder.status"), "sh", "-c", "read _ || true")
-	in.Close()
-	holderDone := make(chan error, 1)
-	go func() { holderDone <- holder.Wait() }()
-	pollUntil(t, 30*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
-		if len(beads()) == 1 {
-			return true
-		}
-		select {
-		case err := <-holderDone:
-			out, _ := os.ReadFile(holderOut.Name())
-			t.Fatalf("the holder exited %v before it queued:\n%s", err, out)
-		default:
-		}
-		return false
-	}, func(time.Duration) {
-		out, _ := os.ReadFile(holderOut.Name())
-		t.Fatalf("the holder queued nothing in 30 s:\n%s", out)
-	})
-	// go.mod changed: the whole suite, so the step queues on the race
-	// lock (lockplain) without asking go for any list. The gate's own
-	// process group, so the TERM below names its shell's pid alone. The
-	// ignorer is started by the gate's first go step, before it queues, and
-	// holds none of its output.
-	goBin := "#!/bin/sh\nexit 0\n"
-	if ignorer {
-		goBin = `#!/bin/sh
-if [ ! -e "$FAKE/ignorer.pid" ]; then
-  sh -c 'trap "" TERM; exec sleep 30' </dev/null >/dev/null 2>&1 &
-  echo $! > "$FAKE/ignorer.pid"
+func termToQueuedGate(t *testing.T, ignorer bool) {
+	t.Helper()
+	// The stand-in leaves a marker only while queued. The built binary
+	// case checks the corresponding ticket on disk.
+	fake, tmp := fakeBins(t, map[string]string{"yardr": `#!/bin/sh
+if [ "$2" = --help ]; then echo '  yardr compute [flags] -- <command>'; exit 0; fi
+trap 'unlink "$FAKE/waiting"; exit 143' TERM
+if [ "$IGNORE" = true ]; then
+  sh -c 'trap "" TERM; echo $$ >"$FAKE/ignorer.pid"; exec sleep 30' </dev/null >/dev/null 2>&1 &
+  while [ ! -s "$FAKE/ignorer.pid" ]; do sleep 0.01; done
 fi
-exit 0
-`
-	}
-	fake, tmp := fakeBins(t, map[string]string{"go": goBin})
+: >"$FAKE/waiting"
+sleep 30 &
+wait
+`})
 	dir, base := gateRepo(t, map[string]string{"go.mod": "module m.test/m\n"})
-	writeFile(t, dir, "go.mod", "module m.test/m\n\n// touched\n")
-	gate := gateCmd(t, "echo $$ > \"$FAKE/gate.pid\"\n"+string(script))
+	writeFile(t, dir, "go.mod", "module m.test/m\n// touched\n")
+	gate := gateCmd(t, string(gateScript(t)))
 	gate.Dir = dir
 	gate.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	gate.Env = boxEnv(fake, tmp, "YARDR_BASE="+base, "YARDR_BEAD=gate-bead", "HOME="+home)
+	gate.Env = boxEnv(fake, tmp, "YARDR_BASE="+base, "YARDR_COMPUTE_HELD=", "IGNORE="+strconv.FormatBool(ignorer))
 	// Where a member ignores TERM the gate's output goes to files, so its
 	// Wait is the shell's exit alone, not the watcher's, which keeps stderr
 	// open while it looks for what outlived the group kill.
@@ -6443,29 +5496,16 @@ exit 0
 	gateDone := make(chan error, 1)
 	go func() { gateDone <- gate.Wait() }()
 	t.Cleanup(func() { _ = syscall.Kill(-gatePG, syscall.SIGKILL) })
-	// The gate's ticket beside the holder's: its shell is blocked in the
-	// lock pipeline, which is the only way that ticket's process runs.
-	pollUntil(t, 60*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
-		if len(beads()) == 2 {
-			return true
-		}
+	waiting := func() bool { _, err := os.Stat(filepath.Join(fake, "waiting")); return err == nil }
+	pollUntil(t, time.Minute, 10*time.Millisecond, func(time.Time) bool {
 		select {
 		case err := <-gateDone:
-			t.Fatalf("the gate exited %v before it queued, output:\n%s%s", err, stdout.String(), stderr.String())
+			t.Fatalf("exited before queuing: %v", err)
 		default:
 		}
-		return false
-	}, func(time.Duration) {
-		t.Fatalf("the gate queued nothing in 60 s, output:\n%s%s", stdout.String(), stderr.String())
-	})
-	pidB, err := os.ReadFile(filepath.Join(fake, "gate.pid"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(pidB)))
-	if err != nil {
-		t.Fatal(err)
-	}
+		return waiting()
+	}, func(time.Duration) { t.Fatal("gate did not queue") })
+	pid := gatePG
 	start := time.Now()
 	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
 		t.Fatalf("TERM the gate's shell: %v", err)
@@ -6504,32 +5544,9 @@ exit 0
 		t.Errorf("the TERM report does not list the gate's shell (pid %d) in its group %d; stderr:\n%s", pid, gatePG, stderr.String())
 	}
 	if ignorer {
-		raceLockIgnorerKilled(t, fake, gatePG, stderr)
+		gateIgnorerKilled(t, fake, gatePG, stderr)
 	}
-	// The shell's TERM cleanup removes the queued helper's ticket before it
-	// ends the group, leaving the holder's ticket alone.
-	pollUntil(t, 10*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
-		got := beads()
-		gateLeft := false
-		for _, bead := range got {
-			gateLeft = gateLeft || bead == "gate-bead"
-		}
-		if gateLeft {
-			return false
-		}
-		if len(got) != 1 {
-			t.Errorf("tickets left: %v, want the holder's alone", got)
-			return true
-		}
-		for _, bead := range got {
-			if bead != "holder-bead" {
-				t.Errorf("the ticket left names %q, want the holder's", bead)
-			}
-		}
-		return true
-	}, func(time.Duration) {
-		t.Fatalf("the gate's ticket is still queued 10 s after TERM: %v", beads())
-	})
+	pollUntil(t, 2*time.Second, 10*time.Millisecond, func(time.Time) bool { return !waiting() }, func(time.Duration) { t.Fatal("queued command missed TERM") })
 }
 
 // A process of the gate's group that the TERM does not end is named a moment
@@ -6728,16 +5745,16 @@ func (f fileText) String() string {
 	return string(b)
 }
 
-// raceLockIgnorerKilled holds a gate's TERM report (stderr, which its watcher
-// writes on after the shell's exit) to the ignorer the fake go in fake
+// gateIgnorerKilled holds a gate's TERM report (stderr, which its watcher
+// writes on after the shell's exit) to the ignorer the fake yardr in fake
 // started in group pg: listed after the group kill under the heading of its
 // signal masks, in its own row, then named as KILLed and gone within 2 s of
 // that.
-func raceLockIgnorerKilled(t *testing.T, fake string, pg int, stderr fmt.Stringer) {
+func gateIgnorerKilled(t *testing.T, fake string, pg int, stderr fmt.Stringer) {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(fake, "ignorer.pid"))
 	if err != nil {
-		t.Fatalf("the fake go started no ignorer: %v", err)
+		t.Fatalf("the fake yardr started no ignorer: %v", err)
 	}
 	ign, err := strconv.Atoi(strings.TrimSpace(string(b)))
 	if err != nil {
@@ -6779,526 +5796,6 @@ func raceLockIgnorerKilled(t *testing.T, fake string, pg int, stderr fmt.Stringe
 			t.Fatalf("the ignorer (pid %d) still runs 2 s after the KILL line; stderr:\n%s", ign, out)
 		}
 		time.Sleep(10 * time.Millisecond)
-	}
-}
-
-// raceOwnStart is this process's start time as the queue's perl reads it:
-// the lstart ps reports, or the starttime in /proc/<pid>/stat.
-func raceOwnStart(t *testing.T, pid int) string {
-	t.Helper()
-	if b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat"); err == nil {
-		s := string(b)
-		i := strings.LastIndexByte(s, ')')
-		if i < 0 {
-			t.Fatalf("unexpected /proc stat %q", s)
-		}
-		if f := strings.Fields(s[i+1:]); len(f) >= 20 {
-			return f[19]
-		}
-		t.Fatalf("unexpected /proc stat %q", s)
-	}
-	out, err := exec.Command("ps", "-p", strconv.Itoa(pid), "-o", "lstart=").Output()
-	if err != nil {
-		t.Fatalf("ps: %v", err)
-	}
-	if start := strings.TrimSpace(string(out)); start != "" {
-		return start
-	}
-	t.Fatalf("ps tells no start time for pid %d", pid)
-	return ""
-}
-
-// raceDeadPID is a pid with no process behind it: a child already reaped.
-func raceDeadPID(t *testing.T) int {
-	t.Helper()
-	cmd := exec.Command("true")
-	if err := cmd.Run(); err != nil {
-		t.Fatal(err)
-	}
-	return cmd.Process.Pid
-}
-
-// The --race-queue view prints the holder and waiters with their classes,
-// beads and ages, in the order they take the lock (a landing first, even when
-// it is the newest; a ticket from an older copy of the script, which has no
-// class, among the plain runs by the time it came), skipping dead tickets
-// without leaving a ticket or lock behind. Synthetic tickets stand in for
-// queued runs: a helper process stands in for the holder, the test's own pid
-// for live waiters, and a reaped child for a dead waiter. Its own home stands
-// in for the yard's, so no real gate waits on it.
-func TestYardTestRaceQueueView(t *testing.T) {
-	// Its home, tickets and holder process are its own.
-	t.Parallel()
-	if _, err := exec.LookPath("perl"); err != nil {
-		t.Skip("no perl in PATH")
-	}
-	driver, home := raceLockDriver(t)
-	yard := filepath.Join(home, ".yardr")
-	qdir := filepath.Join(yard, "race.queue")
-	if err := os.MkdirAll(qdir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	self := os.Getpid()
-	now := time.Now().Unix()
-	holderProc := exec.Command("sleep", "30")
-	if err := holderProc.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_ = holderProc.Process.Kill()
-		_ = holderProc.Wait()
-	})
-	holderPID := holderProc.Process.Pid
-	holderStart := raceOwnStart(t, holderPID)
-	write := func(dir, name, body string) {
-		t.Helper()
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// class is the first part of a ticket's name: 0 for a landing, 1 for any
-	// other run, none for a ticket an older copy of the script made.
-	ticket := func(class string, when int64, pid int, start, bead, dir string) {
-		t.Helper()
-		name := strconv.FormatInt(when, 10) + "000000000-" + strconv.Itoa(pid)
-		if class != "" {
-			name = class + "-" + name
-		}
-		write(qdir, name,
-			"pid="+strconv.Itoa(pid)+"\nstart="+start+"\nbead="+bead+"\ndir="+dir+"\ncreated="+strconv.FormatInt(when, 10)+"\n")
-	}
-	live := raceOwnStart(t, self)
-	ticket("1", now-400, raceDeadPID(t), "bogus", "gone-bead", "/wt/gone")
-	ticket("1", now-350, holderPID, holderStart, "holder-bead", "/wt/holder")
-	ticket("1", now-300, self, live, "old-bead", "/wt/old")
-	ticket("", now-200, self, live, "legacy-bead", "/wt/legacy")
-	ticket("0", now-30, self, live, "new-bead", "/wt/new")
-	// A ticket whose content says nothing is a waiter all the same: its pid is
-	// in its name. Its age reads "1 m" from 60 s to 119 s, and the view
-	// measures it after the setup above and the script's start, which take tens
-	// of seconds on a busy Mac, so it is written 65 s back, near the start of
-	// its minute: 55 s of slack, where 100 s left 20. It still sorts last of
-	// the plain runs, after legacy's.
-	write(qdir, "1-"+strconv.FormatInt(now-65, 10)+"000000000-"+strconv.Itoa(self), "")
-	write(yard, "race.holder",
-		"pid="+strconv.Itoa(holderPID)+"\nstart="+holderStart+"\nbead=holder-bead\ndir=/wt/holder\nsince="+strconv.FormatInt(now-360, 10)+"\n")
-	view := func() string {
-		t.Helper()
-		cmd := exec.Command(driver, "--show-queue")
-		cmd.Env = append(scriptEnv(), "HOME="+home)
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("--show-queue: %v\n%s", err, out)
-		}
-		return string(out)
-	}
-	// The lock held for real: holder and waiters, the dead skipped.
-	lock, err := os.OpenFile(filepath.Join(yard, "race.lock"), os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		t.Fatal(err)
-	}
-	out := view()
-	want := []string{
-		`^test: race lock: held by holder-bead for 6 m \(/wt/holder\)$`,
-		// The age is measured at the view, after the ticket writes, the
-		// flock and the script's start, which take seconds on a loaded
-		// Mac: 30 s of slack, as the minute rows have.
-		`^test: race lock: 1st in line \(landing\): new-bead waiting [3-5]\d s \(/wt/new\)$`,
-		`^test: race lock: 2nd in line \(plain\): old-bead waiting 5 m \(/wt/old\)$`,
-		`^test: race lock: 3rd in line \(plain\): legacy-bead waiting 3 m \(/wt/legacy\)$`,
-		`^test: race lock: 4th in line \(plain\): pid ` + strconv.Itoa(self) + ` waiting 1 m \(\?\)$`,
-	}
-	if lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n"); len(lines) != len(want) {
-		t.Errorf("the view prints %d lines, want %d:\n%s", len(lines), len(want), out)
-	} else {
-		for i, w := range want {
-			if ok, _ := regexp.MatchString(w, lines[i]); !ok {
-				t.Errorf("line %d of the view is %q, want one matching %q", i+1, lines[i], w)
-			}
-		}
-	}
-	if strings.Contains(out, "gone-bead") {
-		t.Errorf("the view lists the dead ticket:\n%s", out)
-	}
-	if strings.Contains(out, "holder-bead waiting") {
-		t.Errorf("the view lists the holder as a waiter:\n%s", out)
-	}
-	// The lock free and no holder recorded: free, the waiters still listed.
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_UN); err != nil {
-		t.Fatal(err)
-	}
-	lock.Close()
-	if err := os.Remove(filepath.Join(yard, "race.holder")); err != nil {
-		t.Fatal(err)
-	}
-	out = view()
-	if !strings.Contains(out, "test: race lock: free\n") {
-		t.Errorf("the free lock views as:\n%s", out)
-	}
-	for _, bead := range []string{"old-bead", "new-bead", "legacy-bead"} {
-		if !strings.Contains(out, bead) {
-			t.Errorf("the view lost %s:\n%s", bead, out)
-		}
-	}
-	// Nothing anywhere: free alone, and the view took nothing.
-	if err := os.Remove(filepath.Join(yard, "race.lock")); err != nil {
-		t.Fatal(err)
-	}
-	entries, err := os.ReadDir(qdir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range entries {
-		if err := os.Remove(filepath.Join(qdir, e.Name())); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if out := view(); out != "test: race lock: free\n" {
-		t.Errorf("the empty view prints %q", out)
-	}
-	if entries, _ := os.ReadDir(qdir); len(entries) != 0 {
-		t.Errorf("the view left %d queue entries", len(entries))
-	}
-	if _, err := os.Stat(filepath.Join(yard, "race.holder")); !os.IsNotExist(err) {
-		t.Errorf("the view left a holder file")
-	}
-	if _, err := os.Stat(filepath.Join(yard, "race.lock")); !os.IsNotExist(err) {
-		t.Errorf("the view left a lock file")
-	}
-	// The script's own flag reaches the view without a base and prints
-	// no test line, leaving the home it looked at untouched.
-	empty := t.TempDir()
-	cmd := exec.Command("sh", yardTest, "--race-queue")
-	cmd.Env = append(scriptEnv(), "HOME="+empty)
-	outb, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("sh .yardr/test --race-queue: %v\n%s", err, outb)
-	}
-	if string(outb) != "test: race lock: free\n" {
-		t.Errorf("sh .yardr/test --race-queue prints %q", outb)
-	}
-	if entries, _ := os.ReadDir(empty); len(entries) != 0 {
-		t.Errorf("--race-queue made %d entries in the home", len(entries))
-	}
-}
-
-// holdScript is the gate's absolute path, for runs that start in a directory of
-// their own: --hold records that directory as the worktree, and its worker
-// re-enters the script by the path it was started with.
-func holdScript(t *testing.T) string {
-	t.Helper()
-	script, err := filepath.Abs(yardTest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return script
-}
-
-// raceHeldBySelf makes this process the holder of the race lock under home, as
-// a run that holds it shows: the flock on the lock file, the holder's record
-// beside it and its ticket in the queue, both naming this process, which is
-// live. It returns the queue's directory. The lock is let go when the test ends.
-func raceHeldBySelf(t *testing.T, home string) (qdir string) {
-	t.Helper()
-	yard := filepath.Join(home, ".yardr")
-	qdir = filepath.Join(yard, "race.queue")
-	if err := os.MkdirAll(qdir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	self := os.Getpid()
-	now := strconv.FormatInt(time.Now().Unix(), 10)
-	who := "pid=" + strconv.Itoa(self) + "\nstart=" + raceOwnStart(t, self) + "\nbead=holder-bead\ndir=/wt/holder\n"
-	for path, body := range map[string]string{
-		filepath.Join(qdir, "1-"+now+"000000000-"+strconv.Itoa(self)): who + "created=" + now + "\n",
-		filepath.Join(yard, "race.holder"):                            who + "since=" + now + "\n",
-	} {
-		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	lock, err := os.OpenFile(filepath.Join(yard, "race.lock"), os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { lock.Close() })
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		t.Fatal(err)
-	}
-	return qdir
-}
-
-// gateTestLine matches the test line a run of the gate ends with: a run of a
-// command, which ran no step, prints none, whatever happens to it.
-var gateTestLine = regexp.MustCompile(`(?m)^test: sh \.yardr/test @ `)
-
-// sh .yardr/test --hold runs a command under the machine race lock, as one of
-// the gate's own steps takes it: the queue shows the hold as the holder, under
-// a ticket of the caller's class (a landing's when YARDR_LANDING is set, which
-// the entry leaves as it is) that names the bead and the worktree. The command
-// has YARDR_RACE_HELD, so a gate it starts shares the hold, and not
-// YARDR_TEST_RACE_LEG, which the worker drops before the exec: a script the
-// command starts that runs this one, as root's tests do, would see it set and
-// re-enter as a race leg with no step to run. The command keeps an open stdin,
-// which a job the shell puts in the background starts without, and runs with
-// stdin closed if its caller closed it. When it ends the queue is empty, the
-// holder's record gone, the lock free and nothing left in the run's TMPDIR. Its
-// own home stands in for the yard's, so no real gate waits on it.
-func TestYardTestHoldRunsTheCommandUnderTheLock(t *testing.T) {
-	// Its home, queue and processes are its own.
-	t.Parallel()
-	needTool(t, "perl")
-	script := holdScript(t)
-	for _, c := range []struct {
-		name       string
-		env        []string // the caller's, as the gate finds them
-		class      string   // the first part of the ticket's name
-		closeStdin bool
-	}{
-		{"a plain run", nil, "1", false},
-		{"a landing", []string{"YARDR_LANDING=1"}, "0", false},
-		{"stdin already closed", nil, "1", true},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			home, tmp, seen := t.TempDir(), t.TempDir(), t.TempDir()
-			wt, err := filepath.EvalSymlinks(t.TempDir())
-			if err != nil {
-				t.Fatal(err)
-			}
-			// What the command sees, written from inside it: its variables, its
-			// stdin, the queue as it stands and the --race-queue view of it.
-			inside := `printf 'held=%s leg=%s\n' "${YARDR_RACE_HELD-unset}" "${YARDR_TEST_RACE_LEG-unset}" >"$SEEN/env"
-cat >"$SEEN/stdin" 2>/dev/null || :
-cp -R "$HOME/.yardr/race.queue" "$SEEN/queue"
-sh "$GATE" --race-queue >"$SEEN/view"`
-			args := []string{script, "--hold", "sh", "-c", inside}
-			var cmd *exec.Cmd
-			if c.closeStdin {
-				cmd = exec.Command("sh", append([]string{"-c", `exec 0<&-; exec "$@"`, "closed-stdin"}, args...)...)
-			} else {
-				cmd = exec.Command("sh", args...)
-			}
-			cmd.Dir = wt
-			cmd.Env = append(scriptEnv(), append([]string{"HOME=" + home, "TMPDIR=" + tmp, "YARDR_BEAD=hold-bead", "SEEN=" + seen, "GATE=" + script}, c.env...)...)
-			cmd.Stdin = strings.NewReader("trial")
-			out, code := runCmd(t, cmd)
-			if code != 0 {
-				t.Fatalf("exit %d, output:\n%s", code, out)
-			}
-			if gateTestLine.MatchString(out) {
-				t.Errorf("a hold printed a test line, though it ran no step:\n%s", out)
-			}
-			read := func(name string) string {
-				t.Helper()
-				b, err := os.ReadFile(filepath.Join(seen, name))
-				if err != nil {
-					t.Fatalf("the command left no %s: %v\noutput:\n%s", name, err, out)
-				}
-				return string(b)
-			}
-			if got := read("env"); got != "held=1 leg=unset\n" {
-				t.Errorf("the command saw %q, want the hold's YARDR_RACE_HELD and no YARDR_TEST_RACE_LEG", got)
-			}
-			wantStdin := "trial"
-			if c.closeStdin {
-				wantStdin = ""
-			}
-			if got := read("stdin"); got != wantStdin {
-				t.Errorf("the command read %q from its stdin, want %q", got, wantStdin)
-			}
-			// The hold is the holder, and the only one in line: a ticket of
-			// the caller's class with the bead it was run for.
-			tickets := raceQueue(t, filepath.Join(seen, "queue"))
-			if len(tickets) != 1 || !strings.HasPrefix(tickets[0].name, c.class+"-") || tickets[0].bead != "hold-bead" {
-				t.Errorf("the queue under the hold is %+v, want one ticket of class %s for hold-bead", tickets, c.class)
-			}
-			if want := regexp.MustCompile(`^test: race lock: held by hold-bead for \d+ [a-z]+ \(` + regexp.QuoteMeta(wt) + `\)\n$`); !want.MatchString(read("view")) {
-				t.Errorf("--race-queue under the hold prints %q, want the hold as the holder, from %s", read("view"), wt)
-			}
-			yard := filepath.Join(home, ".yardr")
-			if tickets := raceQueue(t, filepath.Join(yard, "race.queue")); len(tickets) != 0 {
-				t.Errorf("the queue still holds %+v after the hold", tickets)
-			}
-			if _, err := os.Stat(filepath.Join(yard, "race.holder")); !os.IsNotExist(err) {
-				t.Errorf("the holder's record is still there after the hold: %v", err)
-			}
-			lock, err := os.Open(filepath.Join(yard, "race.lock"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer lock.Close()
-			if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-				t.Errorf("the lock is still held after the hold: %v", err)
-			}
-			wantEmpty(t, tmp)
-		})
-	}
-}
-
-// --hold ends with the status of its command as a shell reports it: the
-// command's own, 128+n for one ended by signal n, 127 for one that is not there.
-// With no command it is exit 2 and the usage line, and nothing is made: no
-// ticket, no file. None of them prints a test line, which would pass for the
-// record of a run that ran no step; a command that cannot be started is the one
-// a leftover exit trap would print it for. Its own home stands in for the
-// yard's, so no real gate waits on it.
-func TestYardTestHoldKeepsTheCommandsStatus(t *testing.T) {
-	// Its home and processes are its own.
-	t.Parallel()
-	needTool(t, "perl")
-	script := holdScript(t)
-	const usage = "usage: sh .yardr/test --hold <cmd> [args...]\n"
-	for _, c := range []struct {
-		name string
-		args []string
-		code int
-		out  string // all it prints, for a run that never reaches the lock
-	}{
-		{"a command that succeeds", []string{"true"}, 0, ""},
-		{"a command that fails", []string{"sh", "-c", "exit 7"}, 7, ""},
-		{"a command ended by TERM", []string{"sh", "-c", "kill -TERM $$"}, 143, ""},
-		{"a command that is not there", []string{"no-such-command-yardr"}, 127, ""},
-		{"no command", nil, 2, usage},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			home, tmp := t.TempDir(), t.TempDir()
-			cmd := exec.Command("sh", append([]string{script, "--hold"}, c.args...)...)
-			cmd.Dir = t.TempDir()
-			cmd.Env = append(scriptEnv(), "HOME="+home, "TMPDIR="+tmp, "YARDR_BEAD=hold-bead")
-			out, code := runCmd(t, cmd)
-			if code != c.code {
-				t.Errorf("exit %d, want %d, output:\n%s", code, c.code, out)
-			}
-			if gateTestLine.MatchString(out) {
-				t.Errorf("a hold printed a test line, though it ran no step:\n%s", out)
-			}
-			if c.out != "" && out != c.out {
-				t.Errorf("output %q, want %q", out, c.out)
-			}
-			if tickets := raceQueue(t, filepath.Join(home, ".yardr", "race.queue")); len(tickets) != 0 {
-				t.Errorf("the queue still holds %+v", tickets)
-			}
-			if c.args == nil {
-				if entries, _ := os.ReadDir(home); len(entries) != 0 {
-					t.Errorf("a hold with no command made %d entries in the home", len(entries))
-				}
-			}
-			wantEmpty(t, tmp)
-		})
-	}
-}
-
-// A hold nested in another's (YARDR_RACE_HELD: its command has it, and so a
-// gate or a hold that command starts) runs its command at once, as a nested leg
-// does: it takes no ticket and does not wait on the run that holds the lock,
-// which here is held for as long as the test runs, so a hold that queued would
-// never return. It prints nothing, having waited on nothing.
-func TestYardTestHoldInsideAHoldTakesNoTicket(t *testing.T) {
-	// Its home, holder and process are its own.
-	t.Parallel()
-	needTool(t, "perl")
-	script := holdScript(t)
-	home, seen := t.TempDir(), t.TempDir()
-	qdir := raceHeldBySelf(t, home)
-	ctx, cancel := context.WithTimeout(context.Background(), testload.Scale(30*time.Second))
-	defer cancel()
-	cmd, outFile := raceStart(t, ctx, t.TempDir(), "sh",
-		append(scriptEnv(), "HOME="+home, "TMPDIR="+t.TempDir(), "YARDR_BEAD=nested-bead", "YARDR_RACE_HELD=1", "SEEN="+seen),
-		nil, script, "--hold", "sh", "-c", `echo ran >"$SEEN/ran"`)
-	err := cmd.Wait()
-	out, _ := os.ReadFile(outFile.Name())
-	if ctx.Err() != nil {
-		t.Fatalf("a hold inside a hold waits on the run that holds the lock:\n%s", out)
-	}
-	if err != nil {
-		t.Fatalf("a hold inside a hold ends %v, output:\n%s", err, out)
-	}
-	if got, _ := os.ReadFile(filepath.Join(seen, "ran")); string(got) != "ran\n" {
-		t.Errorf("the command of a hold inside a hold wrote %q, want it to have run:\n%s", got, out)
-	}
-	if len(out) != 0 {
-		t.Errorf("a hold inside a hold printed:\n%s", out)
-	}
-	if tickets := raceQueue(t, qdir); len(tickets) != 1 || tickets[0].bead != "holder-bead" {
-		t.Errorf("the queue is %+v, want the holder's ticket alone", tickets)
-	}
-}
-
-// A TERM to the shell of a hold queued behind another run stops it at once, as
-// it does a gate's (yardr-k9mv): the shell waits for the lock's helper in the
-// background, where its trap runs, instead of running it in the foreground,
-// where the trap would wait for the command to end. The hold's ticket is gone
-// from the queue and the holder's stays, and the run prints no test line, which
-// the gate's own exit trap would print for a run that ended this way. The signal
-// goes to the shell's pid alone, as the evidence of yardr-k9mv had it. Where the
-// shell dies of the signal its status file stays in TMPDIR, as the gate's files
-// do, so that is not asked here. Its own home stands in for the yard's, so no
-// real gate waits on it.
-func TestYardTestHoldTermWhileQueuedStopsItAtOnce(t *testing.T) {
-	// Its home, holder and process are its own.
-	t.Parallel()
-	needTool(t, "perl")
-	script := holdScript(t)
-	home := t.TempDir()
-	qdir := raceHeldBySelf(t, home)
-	ctx, cancel := context.WithTimeout(context.Background(), testload.Scale(90*time.Second))
-	defer cancel()
-	cmd, outFile := raceStart(t, ctx, t.TempDir(), "sh",
-		append(scriptEnv(), "HOME="+home, "TMPDIR="+t.TempDir(), "YARDR_BEAD=hold-bead"),
-		nil, script, "--hold", "true")
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	output := func() string {
-		b, _ := os.ReadFile(outFile.Name())
-		return string(b)
-	}
-	// The hold's ticket beside the holder's: the shell is past its trap and
-	// its helper has started.
-	pollUntil(t, 30*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
-		select {
-		case err := <-done:
-			t.Fatalf("the hold ended %v before it queued, output:\n%s", err, output())
-		default:
-		}
-		return len(raceQueue(t, qdir)) == 2
-	}, func(scaled time.Duration) {
-		t.Fatalf("the hold queued nothing in %s, output:\n%s", scaled, output())
-	})
-	if err := syscall.Kill(cmd.Process.Pid, syscall.SIGTERM); err != nil {
-		t.Fatalf("TERM the hold's shell: %v", err)
-	}
-	var runErr error
-	select {
-	case runErr = <-done:
-	case <-time.After(testload.Scale(10 * time.Second)):
-		t.Fatalf("the hold is still queued 10 s after TERM, output:\n%s", output())
-	}
-	// onterm re-sends TERM to its group, itself included at the default
-	// disposition, so the shell may die of the signal; one that reached the
-	// exit it then calls reports 143. Either is the trap running.
-	var ee *exec.ExitError
-	if !errors.As(runErr, &ee) {
-		t.Fatalf("the hold ended %v, want ended by TERM", runErr)
-	}
-	if st, _ := ee.ProcessState.Sys().(syscall.WaitStatus); ee.ExitCode() != 143 && !(st.Signaled() && st.Signal() == syscall.SIGTERM) {
-		t.Errorf("the hold ended %v, want exit 143 or death by TERM", runErr)
-	}
-	if gateTestLine.MatchString(output()) {
-		t.Errorf("a hold ended by TERM printed a test line:\n%s", output())
-	}
-	// The shell's TERM cleanup removes the queued helper's ticket before it
-	// ends the group, leaving the holder's ticket alone.
-	pollUntil(t, 10*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
-		return len(raceQueue(t, qdir)) == 1
-	}, func(scaled time.Duration) {
-		t.Fatalf("the hold's ticket is still queued %s after TERM: %+v", scaled, raceQueue(t, qdir))
-	})
-	if tickets := raceQueue(t, qdir); tickets[0].bead != "holder-bead" {
-		t.Errorf("the ticket left names %q, want the holder's", tickets[0].bead)
 	}
 }
 
@@ -7406,10 +5903,8 @@ func yardTestProbe(t *testing.T) (probe string, overDirs []string, sleepSites in
 	return took + runlogfn + over + machinefn + loadfn + sizefn + eitherfn + gatefn + legfn + pkgfn + long + sleepfn + sizes + sizelinefn + genfn + viewfn + warnfn + filesizefn + markfn + hostfn + shellfn + "\n\"$@\"\n", overDirs, sites, sizeRows
 }
 
-// The race lock is released when the race-leg command and its R1 checks end,
-// even if a test leaves a background process holding stdout open. The worker
-// logs each command to a regular file so an inherited pipe cannot keep tee
-// and the lock holder alive after go test exits.
+// A test that leaves an orphan holding stdout open must still let go
+// of the run and its ticket.
 func TestYardTestRaceLegLockDiesWithOrphan(t *testing.T) {
 	t.Parallel()
 	testYardTestRaceLegLockDiesWithOrphan(t, false)
@@ -7424,12 +5919,9 @@ func TestYardTestRaceLegLockDiesWithOrphanDeadline(t *testing.T) {
 
 func testYardTestRaceLegLockDiesWithOrphan(t *testing.T, forceDeadline bool) {
 	t.Helper()
-	needTool(t, "perl")
 	script := gateScript(t)
-	home := t.TempDir()
 	fake, tmp := fakeBins(t, map[string]string{
-		// The landing's socket step runs beside the race leg and holds no
-		// lock: this go ignores it, so only the race leg leaves an orphan.
+		"yardr": fakeCompute,
 		"go": `#!/bin/sh
 [ -z "$YARDR_TEST_RPC" ] || exit 0
 ` + hostScanPasses + `if [ "$1" = test ]; then
@@ -7454,10 +5946,10 @@ fi
 	dir, _ := gateRepo(t, map[string]string{".yardr/test": string(script), "go.mod": "module m.test/m\n"})
 	// YARDR_TEST_PID is the test binary's own pid: the fake go's waits end
 	// when it is gone, since a killed binary runs no cleanup.
-	cmd, outFile := raceStart(t, nil, dir, "sh", boxEnv(fake, tmp,
-		"YARDR_LANDING=1", "YARDR_BASE=nowhere", "HOME="+home,
+	cmd, outFile := raceStart(t, dir, boxEnv(fake, tmp,
+		"YARDR_LANDING=1", "YARDR_BASE=nowhere", "YARDR_COMPUTE_HELD=",
 		"FORCE_ORPHAN_DEADLINE="+strconv.FormatBool(forceDeadline),
-		"YARDR_TEST_PID="+strconv.Itoa(os.Getpid())), nil, ".yardr/test")
+		"YARDR_TEST_PID="+strconv.Itoa(os.Getpid())))
 	defer outFile.Close()
 	proc := cmd.Process
 	done := make(chan error, 1)
@@ -7561,53 +6053,22 @@ fi
 	if err := syscall.Kill(sleeperPID, 0); err != nil {
 		t.Fatalf("the fake test's stdout-holding sleeper (pid %d) is already gone: %v", sleeperPID, err)
 	}
-	lock, err := os.OpenFile(filepath.Join(home, ".yardr", "race.lock"), os.O_RDWR, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A fuse, not a measurement: after go test exits the worker still has
-	// to finish and release the lock, and a loaded machine can hold it
-	// past seconds (docs/testing.md R2).
-	pollUntil(t, time.Minute, 10*time.Millisecond, func(deadline time.Time) bool {
-		return time.Now().Before(deadline) && syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil
-	}, func(time.Duration) {
-		if b, readErr := os.ReadFile(pidPath); readErr == nil {
-			if pid, parseErr := strconv.Atoi(strings.TrimSpace(string(b))); parseErr == nil {
-				_ = syscall.Kill(pid, syscall.SIGKILL)
-			}
-		}
-		select {
-		case <-done:
-			runFinished = true
-		case <-time.After(time.Minute):
-			killProcessTree(proc.Pid)
-		}
-		outFile.Seek(0, 0)
-		b, _ := io.ReadAll(outFile)
-		t.Fatalf("the race lock stayed held after go test exited; output:\n%s", b)
-	})
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_UN); err != nil {
-		t.Fatal(err)
-	}
-	if err := lock.Close(); err != nil {
-		t.Fatal(err)
-	}
 	select {
 	case err := <-done:
 		runFinished = true
-		if err != nil {
-			outFile.Seek(0, 0)
-			b, _ := io.ReadAll(outFile)
-			t.Fatalf("run failed: %v\n%s", err, b)
+		if err != nil || fakeLog(fake, "released") != "released" {
+			t.Fatalf("gate did not return its ticket: %v\n%s", err, fileText(outFile.Name()))
 		}
-	case <-time.After(time.Minute):
+		wantTicket(t, fake, "--class landing --weight 2")
+	case <-time.After(testload.Scale(time.Minute)):
 		killProcessTree(proc.Pid)
-		t.Fatal("race-leg worker did not finish after releasing the lock")
+		waitDone()
+		t.Fatal("gate stayed alive after go test exited")
 	}
 }
 
 // killProcessTree SIGKILLs root and every process descended from it. The
-// gate's perl starts its worker in a new process group (setpgid), so
+// compute command starts its worker in a new process group (setpgid), so
 // killing root's group alone leaves the worker, a fake go waiting on its
 // barrier, and the sleeper behind. ps names every pid with its parent and
 // group; the groups named are the tree's own, so killing them reaches
@@ -7687,12 +6148,12 @@ func runProbe(t *testing.T, probePath, dir string, inheritedEnv, env []string, a
 // a wall clock fails on a loaded machine. FAKE_SLEEP sleeps that long in
 // every re-run, long enough for re-runs started together to overlap.
 // FAKE_CACHED prints no seconds, as a cached re-run would. It writes
-// down every call with YARDR_RACE_HELD.
+// down every call with YARDR_COMPUTE_HELD.
 func r1go(t *testing.T) (fake string, env []string) {
 	t.Helper()
 	fake = t.TempDir()
 	goFake := `#!/bin/sh
-echo "$* held=${YARDR_RACE_HELD-unset}" >>"$FAKE/calls"
+echo "$* held=${YARDR_COMPUTE_HELD-unset}" >>"$FAKE/calls"
 # The journal keeps no count and takes no lock. A line appended with >> is one
 # write at the end of the file, made by the shell itself, so the lines are in the
 # order the events happened and no re-run reads or rewrites what another wrote. A
@@ -7720,7 +6181,7 @@ esac
 printf 'ok  \t%s\t%s\n' "$pkg" "$secs"
 `
 	writeBins(t, fake, map[string]string{"go": goFake})
-	return fake, []string{pathWith(fake), "FAKE=" + fake, "YARDR_RACE_HELD=1"}
+	return fake, []string{pathWith(fake), "FAKE=" + fake}
 }
 
 // The budgets .yardr/test enforces (docs/testing.md R1 and R2), through the
@@ -8284,7 +6745,7 @@ func TestYardTestBudgets(t *testing.T) {
 		if got, want := strings.TrimSpace(fn("staticchecked")), "again "+command; got != want {
 			t.Errorf("%s runs %q in its staticchecked step: move it with CI's command %q", yardTest, got, command)
 		}
-		for _, run := range []string{"built", "whole"} {
+		for _, run := range []string{"built", "racedrun"} {
 			if !strings.Contains(fn(run)+"\n", "\n  staticchecked\n") {
 				t.Errorf("the %s function of %s does not call staticchecked: a run that judges the tree skips it", run, yardTest)
 			}

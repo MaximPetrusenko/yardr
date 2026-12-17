@@ -66,10 +66,9 @@ committed nothing, or you ran it yourself and your note ends with its line,
 commits alone: `YARDR_BASE=<commit the last test line on the bead names> sh
 .yardr/test` in the worktree, and say in the note that you did. The earlier
 runs tested the rest of the branch at that commit, and the script tests what
-changed since its base and whatever imports or reads that, so a fix in a leaf
-package takes seconds, and the run is never raced, so it takes no place in
-the race lock's queue (docs/testing.md R4). If there is no such line, or
-the script says it cannot compare with that commit, run it plainly (`sh
+changed since its base and whatever imports or reads that. The plain run
+takes its own compute ticket and tests without `-race` (docs/testing.md R4).
+If there is no such line, or the script says it cannot compare with that commit, run it plainly (`sh
 .yardr/test`, from your session's base). The whole suite is not this stage's:
 the yard runs the landing run in `ciwait`, on the head you recorded. One note
 on the bead says how the review ended.

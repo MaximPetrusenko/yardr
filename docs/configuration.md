@@ -511,10 +511,10 @@ to run it in the worktree before handing on. Its merge script, `merge-local`,
 runs it on the rebased commit before the base moves, with `YARDR_LANDING=1`
 in the environment (unset for a wagon landing on its train's branch) and
 for at most `YARDR_TEST_TIMEOUT` seconds (1800), besides what it waited for
-the race lock. Where the field is a file of the branch that carries a file
+a compute ticket. Where the field is a file of the branch that carries a file
 size table (depot yardr's `.yardr/test` does), it first has that file lower the
 table to the branch's files, for at most `YARDR_REWRITE_TIMEOUT` seconds (120),
-a run that waits on no race lock. Exit 0 lands the bead.
+a run that takes no ticket. Exit 0 lands the bead.
 Exit 2, the command saying it could not run, holds it. Any other exit sends
 it back to its builder with the end of the output in a note. A depot with no
 test command lands untested, and the note says so. Where the field is the
@@ -541,41 +541,22 @@ script stage that runs a heavy step of its own wraps that step the same way,
 with `--class` where the script knows its class (`yardr compute --class
 landing -- <command>`).
 
-**How many run at once.** The heavy run is the landing's, and a group's
-`limit` bounds it. Route the landing stage of every depot to one script
-group, and that group's limit is how many landings, and so how many whole
-suites, run at once across those depots
-([groups.md](groups.md)). The runs builders and reviewers make in their
-worktrees are bounded only by how many such sessions there are, so keep
-what the test command does when it is run plainly cheap, and leave the whole
-suite to `YARDR_LANDING`. Two yards on one machine are not bounded together.
-Depot yardr's own gate serialises its race leg per machine: one `go test
--race` run at a time, under a lock file in the yard's home, and a gate that
-has to wait says so (`test: waited 312 s for the race lock`). Only a landing
-(`YARDR_LANDING=1`) and the quiet run have a race leg: a run without it, a
-builder's or a reviewer's, whatever it changed, tests without `-race` and
-says so in its first line, queuing only when its step covers the whole
-suite. The deadline of
-a landing, and of a train's integration, does not count that wait:
-`merge-local` and `integrate-train` credit the waited seconds, so one late in
-the queue is killed only when its own run outlasts `YARDR_TEST_TIMEOUT`. The
-rewrite of the file size table, which they run first, has a deadline of its
-own, `YARDR_REWRITE_TIMEOUT` (120 seconds), and nothing is credited to it: it
-waits on no race lock. Race suites
-run side by side slow each other past Go's per-package timeout while one
-alone takes a third of the time, so the queue costs less wall time than the
-contention. Waiters take the lock in arrival order, landings first (a run
-with `YARDR_LANDING` set goes ahead of any other, each class in the order
-it came, and nothing pre-empts the run that holds the lock; only such a run
-races, and the other class is the whole-suite plain runs' (and the tickets
-of a copy of the script from before that)), on tickets in
-`~/.yardr/race.queue/` named by class and
-arrival (a dead waiter's ticket is skipped and removed, never blocking); a
-waiting gate says its place and the holder, at once and then each minute
-(`test: race lock: 3rd in line, held by yardr-cayh for 6 m`), and `sh
-.yardr/test --race-queue` shows the holder and the queue in the order they
-take the lock, each waiter with its class (`landing` or `plain`), without
-waiting for or leaving the lock held.
+**How many run at once.** A [group's limit](groups.md) bounds the sessions
+it runs. For example, routing all landings to one script group puts a
+single limit on simultaneous landings in that yard. [Compute tickets](compute.md)
+share capacity across groups and across yards run by the same user.
+
+Depot yardr's gate asks for a ticket after selecting the packages and
+before the whole-tree checks. Race runs and plain runs covering at least
+70% of the packages ask for weight 2. Every other run asks for weight 1.
+Landings use `--class landing`, even when nothing compiled changed.
+
+The wait starts with `compute: wait started at <epoch>` and ends with
+`compute: waited N s`. The gate reports its place in line at once and
+each minute. `yardr compute list` shows holders and waiters in order.
+`merge-local`, `integrate-train` and `pr-ci` credit both ongoing and
+completed waits against `YARDR_TEST_TIMEOUT`. The file size table
+rewrite takes no ticket and has its own deadline, `YARDR_REWRITE_TIMEOUT`.
 
 ## Briefs are not config
 

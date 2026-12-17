@@ -33,8 +33,8 @@ the machine itself, so the alone re-runs after it cleared or excused every
 package they measured -- all ten on the landing measured, 453 s of package
 time (yardr-n03h).
 The wall is the slowest package. When a non-allow-listed package takes over
-60 s in the quiet run's race leg, the gate runs it again alone under the leg's
-lock, one package after another in sorted order, each judged by the load
+60 s in the quiet run's race leg, the gate runs it again alone under the run's
+ticket, one package after another in sorted order, each judged by the load
 sampled around its own re-run, so a package's line names the load that package
 sat in: race suites side by side make a load and times of their own, and a
 time over 60 s must be the package's own to judge it by (yardr-t4c0). Over 60 s
@@ -46,8 +46,8 @@ files the bead, and its fix deletes the row it adds to the list in
 `.yardr/test`.
 Load multiplies package times up to ~2.5x, so the first run's time by
 itself does not fail the gate.
-The re-measurement can be loaded too: the race lock holds off the other
-gate legs, not every test on the machine. Over 60 s alone on a loaded
+The re-measurement can be loaded too. Work outside the compute queue can
+still load the machine. Over 60 s alone on a loaded
 machine -- the one-minute load average past the core count -- is refused the
 verdict, in a `test: R1:` line naming both times and the load, and the run ends
 neither passed nor failed (exit 3, yardr-wq5h); over 60 s alone on a quiet
@@ -291,25 +291,29 @@ quiet whole-suite run (R6). A builder or reviewer can request an earlier race
 check with `contrib/burn/burn -r` (R2). A plain `.yardr/test` run by a builder
 or reviewer tests the same selection without `-race`, says so in its first
 line (`testing without -race (race runs at landing only, docs/testing.md
-R4)`), and so never takes the machine-wide race lock for its race, nor
-judges R1, which is defined under `-race`. A plain run whose step covers
-the whole suite -- `go.mod` or `go.sum`, a file no row knows, or a selection
-of at least 70% of the suite's packages -- still queues on that lock as class
-1, behind landings (R5): two whole-suite runs at once overload the machine,
-while a leaf run beside them is the normal tolerated load (yardr-f4tr).
-The line was half the suite until yardr-13mx counted who waited: since
-yardr-f4tr, 211 plain runs of half the suite or more had queued as class 1,
-a median of 33 of 57 packages and only 18 of them 40 or more, and they
-account for 11.4 of the 11.9 hours that builders and reviewers waited on the
-lock. If two runs under the line overload the machine again, lower it.
-Measured on 22 Oct 2026 over the last 200 beads'
-notes: of 170 passing test lines, 66% of the gate's wall time (129k of
-193k s) was queued on that lock, and 107 runs waited over half their run;
-no bead or note among 1370 reports `WARNING: DATA RACE`. The detector still
-stands in front of `main`: a race fails the landing without a rerun, and the
-bead comes back to its builder. A builder who changes concurrent code and
-wants the detector sooner runs `YARDR_LANDING=1 sh .yardr/test`, which
-queues on the lock as a landing does.
+R4)`), and leaves R1 to the quiet run. A race fails the landing without a
+rerun and sends the bead back to its builder. A builder checking concurrent
+code can run `YARDR_LANDING=1 sh .yardr/test` to check for races earlier.
+The reason for leaving the detector to landing was the cost of waiting.
+On 22 Oct 2026, across 170 passing test lines, runs spent 66% of their
+wall time waiting to run in sequence. Of those runs, 107 spent more than
+half their time waiting.
+
+After choosing the packages, the gate asks for one [compute ticket](compute.md).
+It covers the whole-tree checks, both test legs and any retries. A race run
+asks for weight 2. So does a plain run that tests every package (`go.mod`,
+`go.sum` or a file no row knows) or selects at least 70% of the packages.
+Other runs ask for weight 1. Even a change that selects no package still
+builds and vets the whole tree. For example, with three tickets in effect,
+a light run fits beside a heavy run, and two heavy runs run in sequence.
+
+A plan (`YARDR_TEST_PLAN=1`) and a size report or rewrite take no ticket.
+A gate started under `YARDR_COMPUTE_HELD` shares the caller's ticket.
+If `yardr` is absent or lacks `compute`, the gate prints one line and
+runs without a ticket. With `yardr compute tickets off`, commands run
+without waiting. Use `yardr compute tickets auto` or restore the previous
+count to resume queuing.
+
 A builder or review stage runs the plain suite once per sha. A stage whose
 branch is unchanged since a green test line on that sha does not rerun it;
 a stage that committed -- a builder's later commit, a review fix, a security
@@ -333,15 +337,12 @@ will land, every time"), and its landing gate differs from any plain
 run (`whole()` in `.yardr/test`: the selection plus the six black-box
 suites with `-race`, vet for linux too, the socket leg beside), so no
 plain test line ever satisfies it. The test line carries the run's wall time,
-race-lock wait and what it compared with, written by `.yardr/test` itself so
+compute wait and what it compared with, written by `.yardr/test` itself so
 every note holds them: `test: sh .yardr/test @ <sha>: pass, <n> packages ok,
 0 failed, 112 s, waited 40 s (base <base>, 7 files changed)`. The fields
 are the result, the packages passed and failed, the run's wall seconds, the
-seconds it queued on the machine-wide race lock (`waited 0 s` on most builder
-and review lines -- a leaf selection takes no lock -- and a wait on a
-landing's, or on a whole-suite plain run's that queued behind one), and what
-it compared with: the base it selected from and how many files had changed
-since. A reviewer holds those two against the branch's diff
+seconds it waited for its ticket, the base it selected from and how many
+files had changed since. A reviewer holds the last two against the branch's diff
 (`git diff --no-renames --name-only <base> | wc -l`), so a run that selected
 from less than the branch changed shows in its line, and not only in a
 landing that finds what the run missed. A landing with no comparable base
@@ -370,9 +371,7 @@ so the pick alone misses them. A landing that changed nothing compiled
 runs the plain selection alone, as before, without `-race`: no `.go` file,
 embedded file or deletion is in it, so the binaries are the base's and only
 a test that opens a changed file by path can differ, which the selection
-holds. If that selection covers at least 70% of the suite's packages, its
-plain go-test step queues as class 1; a smaller selection takes no ticket
-(R4, yardr-f4tr). A landing whose change cannot be selected (go.mod or
+holds. A landing whose change cannot be selected (go.mod or
 go.sum, a deletion, a file no row knows) and one with nothing to compare
 with still run the whole suite. The whole suite otherwise runs only when
 the yard is quiet (R6 below).
@@ -393,14 +392,12 @@ a broken seed through to CI's conformance job after the landing. The script
 takes about half a minute, so the package has no R1 allow-list row. CI's
 conformance job runs it too, and runs `probe-core.sh`, which needs BDP's
 checkout and the network and stays CI's.
-A landing's race leg takes the machine-wide race lock ahead of any other
-run's (yardr-0cw8). A ticket is class 0 for a landing's race leg and class
-1 for a whole-suite plain step, including an unraced landing's plain
-selection; class 1 also accommodates tickets from a copy of the script
-from before R4 (a branch not yet rebased). The first live ticket may take
-the lock, so class 0 goes first and each class keeps its arrival order.
-The run that holds the lock is never pre-empted. `sh .yardr/test
---race-queue` shows each waiter's class.
+
+Every landing asks in class `landing`, even when nothing compiled changed.
+Other runs use the session group's class, defaulting to `build`. Priority 0
+beads go first. Among those beads, and again among all others, the order
+is `landing`, `review`, then `build`, with ties in arrival order. A running command keeps its
+ticket. Use `yardr compute list` to see the holders and waiters.
 
 R6. The whole suite still runs, but when the yard is quiet, not on a timer
 and not as a gate on any bead. The daemon's trigger
@@ -427,12 +424,10 @@ here waits for low load, and the run starts however loaded the host,
 which is why it judges R1 strictly: a package over 60 s on a loaded host
 is refused the verdict, never excused with a pass. The run tests the depot's base in a worktree of
 its own with `YARDR_LANDING=1`, `YARDR_R1_STRICT=1` and
-`YARDR_QUIET_RUN=1`, holding the
-machine-wide race lock for its whole length, so it never overlaps a
-landing leg, and it is
-single-flight: while one quiet run runs, a further event does not start
-a second, and the trigger re-arms only when the first finishes. A green
-run is logged and told as `quiet_passed`, a red base as `quiet_failed`
+`YARDR_QUIET_RUN=1`. The daemon asks for the full compute count in
+effect at grant time and passes the ticket id to the gate in
+`YARDR_COMPUTE_HELD`. The trigger starts one run at a time and re-arms
+only when the run finishes. A green run is logged and told as `quiet_passed`, a red base as `quiet_failed`
 naming the failing packages, the failing tests and the base commit, each
 with its wall time and starting load. The strict setting, which only the
 quiet run sets, is what turns R1 on: the gate re-runs the packages over
@@ -651,26 +646,13 @@ Where the case needs more:
   for a cut deadline. The note names both runs, each with the image, the
   variables as set, and the counts it printed.
 
-The race lock (R4, R5) is the gate's. `racelocked` in `.yardr/test` takes it
-for a race leg, a landing's or the quiet run's, and for a plain step that
-covers most of the suite. An outside command takes it only through `sh
-.yardr/test --hold <cmd> [args...]`, as class 1 unless `YARDR_LANDING` is set:
-a measurement or a trial that must not run beside a race leg or a landing
-queues there, on the ticket and holder record a leg has, instead of copying the
-lock's code into a script of its own. The command runs under the hold with its
-status as the call's (128+n for a signal), and with `YARDR_RACE_HELD` set, so a
-gate it starts shares the hold. It runs in the gate's environment, not the
-caller's: `GOFLAGS` gains `-trimpath`, so a `go` it starts caches as a gate step
-does, and `YARDR_TEST_LOAD` and the yard server's own settings are unset, so
-a command that needs one sets it itself (`--hold env YARDR_TEST_LOAD=4 go test
-...`). `contrib/burn` runs beside the lock, and so does a leaf gate run. A run
-of this recipe is a leaf run, one package or a few in one stream on three cpus,
-and takes no ticket. `sh .yardr/test --race-queue` shows who holds the lock and
-who waits without taking a place, and is worth a look before a run of minutes.
-A run that would cover the whole suite, or most of it, is the load the lock
-exists for, and a container run still cannot queue for it: the lock is a file in
-the yard's home on the machine, which a container does not mount. CI's Linux
-legs run the whole suite after the landing.
+Run a heavy measurement, build or burn as `yardr compute -- <command>`
+on the host. For a container, wrap the command that starts it so the
+ticket comes from the host's pool. The command inherits your environment
+and returns its own exit status. Set any gate flags you need explicitly,
+for example `yardr compute --weight 2 -- go test -trimpath -race ./...`.
+A nested gate shares the ticket, so ask for the largest weight up front.
+See [compute.md](compute.md) for the count and the queue.
 
 ## The disk floor
 
@@ -714,11 +696,11 @@ knows, and what it cannot see. A rotation of
 GOCACHE that nothing has built in yet does not exist, so each volume is read at
 the nearest directory that does. A `df` or
 `go env` that cannot be read lets the run go on, since a gate that cannot see
-the disk must not refuse a healthy one. A plan (`YARDR_TEST_PLAN`), `sizes`,
-`--race-queue` and `--hold` run no step and are never refused, nor is a CI
+the disk must not refuse a healthy one. A plan (`YARDR_TEST_PLAN`) and
+`sizes` run no step and are never refused, nor is a CI
 runner (`GITHUB_ACTIONS`), which is not the yard's shared machine and whose free
 space is its provider's. The floor is read once, at the start: a run that waits
-on the race lock is not read again, and several gates that start together each
+for a ticket makes no second check, and several gates that start together each
 see the same free space.
 
 A disk that fills after the floor was read still fails tests, and the gate does
@@ -782,8 +764,8 @@ rows alone. The rewrite has a deadline of its own, `YARDR_REWRITE_TIMEOUT`
 seconds, 120 unless set. A value that is not a whole number of seconds
 holds the bead, or the train, before the rewrite runs. The tests that
 follow have a deadline too, `YARDR_TEST_TIMEOUT`, which leaves out the
-seconds the run queued on the race lock. The rewrite waits on no race
-lock, so the script credits nothing to its deadline. Past the deadline the
+seconds the run waited for a compute ticket. The rewrite takes no
+ticket, so the script credits nothing to its deadline. Past the deadline the
 script kills the run's whole process tree and holds the bead, or the train
 under `integrate-train`, with a note that carries the last 4000 bytes of
 what the rewrite printed.

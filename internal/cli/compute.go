@@ -18,26 +18,7 @@ import (
 
 func computePool() *compute.Pool {
 	home, _ := os.UserHomeDir()
-	return compute.New(home, func(ctx context.Context, _ string) (compute.Reading, error) {
-		var reading compute.Reading
-		// Status can ask before the pool directory exists.
-		report, err := limits.MachineReport(ctx, home)
-		if err != nil {
-			return reading, err
-		}
-		for _, w := range report.Windows {
-			if w.UsedPercent == nil {
-				continue
-			}
-			switch w.Label {
-			case "load":
-				reading.Load = int(*w.UsedPercent)
-			case "pressure":
-				reading.Pressure = int(*w.UsedPercent)
-			}
-		}
-		return reading, nil
-	})
+	return limits.ComputePool(home)
 }
 
 // The queue works through a server replacement. Ask the socket directly

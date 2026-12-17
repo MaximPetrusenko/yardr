@@ -106,7 +106,7 @@ func TestQuietCommandCancelsItsProcessGroup(t *testing.T) {
 
 // quietDepot is a repository whose base holds check.sh, the depot's test
 // command, with the script as its text. HOME is a directory of the test's own,
-// which the quiet run's race lock is under. It returns the depot and git in
+// which the quiet run's compute pool is under. It returns the depot and git in
 // its repository.
 func quietDepot(t *testing.T, script string) (store.Depot, func(args ...string) string) {
 	t.Helper()

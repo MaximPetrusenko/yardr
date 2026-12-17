@@ -192,6 +192,25 @@ func TestQueue(t *testing.T) {
 	if rows := logOf(t, p); len(rows) != 7 {
 		t.Fatal(rows)
 	}
+
+	id, release, err := p.TakeAll(t.Context(), "quiet run")
+	check(t, err)
+	l = list(t, p)
+	if len(l.Held) != 1 || l.Held[0].ID != id || l.Held[0].Weight != 3 {
+		t.Fatal(l)
+	}
+	light = ask("build", false, 1)
+	turn(light, 1)
+	check(t, release())
+	turn(light, 0)
+	check(t, light.finish(p))
+	check(t, p.Set(t.Context(), "off", "ada", ""))
+	id, release, err = p.TakeAll(t.Context(), "quiet run")
+	check(t, err)
+	if id != "" || len(list(t, p).Held) != 0 {
+		t.Fatal(id)
+	}
+	check(t, release())
 }
 
 func TestScratch(t *testing.T) {
@@ -245,6 +264,22 @@ func TestScratch(t *testing.T) {
 		}
 		return nil
 	}))
+
+	// A cancellation during creation must clean up even before the
+	// next scan has had a chance to reap abandoned tickets.
+	ctx, cancel = context.WithCancel(t.Context())
+	defer cancel()
+	p.beforeLock = cancel
+	if _, _, err := p.TakeAll(ctx, "cancelled"); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	for _, sub := range []string{"scratch", "waiting"} {
+		files, err := os.ReadDir(filepath.Join(p.dir, sub))
+		check(t, err)
+		if len(files) != 0 {
+			t.Fatalf("%s: %v", sub, files)
+		}
+	}
 }
 
 func TestLog(t *testing.T) {

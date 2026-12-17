@@ -100,6 +100,11 @@ func TestCompute(t *testing.T) {
 		t.Fatal(out)
 	}
 	run(yardB, 0, "tickets", "1")
+	if out, err := run(yardA, 37, "--", "sh", "-c", `test -n "$YARDR_COMPUTE_HELD" || exit 1
+printf '%s' "$1"
+exit 37`, "sh", "--json"); out != "--json" || err != "" {
+		t.Fatal(out, err)
+	}
 	t.Run("queue", func(t *testing.T) {
 		// Hold a real ticket until the list has seen both callers. A pipe
 		// gives each child a way to announce its state without polling.

@@ -13,17 +13,16 @@
 # seconds of tests. It is also what a wagon of a train passes to land on
 # its train's branch. A plain run is never raced: the race detector runs at
 # landing only (docs/testing.md R4), so a plain run tests with a plain go
-# test. A plain run that covers the whole suite (70% of its packages or
-# more, wholeplain below) still queues on the race lock, as class 1 behind
-# landings (see lockplain below): two whole-suite runs at once overload the
-# machine. A smaller selection takes no ticket, whatever it changed.
+# test. After selection, one compute ticket covers the checks and tests.
+# A race run or a plain run covering at least 70% of the packages asks
+# for weight 2. Every other run asks for 1, even just the checks.
 #
 # With YARDR_LANDING=1, as the assembly sets it for what lands on main, a
 # landing that changes code runs the plain selection plus always the six
 # black-box suites (docs/testing.md R5), vet for linux too, and, when the
 # plain selection holds store, dispatch, bdp or web, those suites again
 # over the socket, beside the first run of the tests. That first run is the
-# one under -race, and the only one in the race lock. The whole suite still
+# one under -race. The whole suite still
 # runs when there is no comparable base, when nothing changed, and when
 # what changed cannot be selected: go.mod or go.sum, a deletion, or a
 # file no row knows, each of which the selection itself would test as
@@ -31,9 +30,7 @@
 # program and every test binary is built from the source the base
 # passed with, only a test that opens a changed file by path can
 # differ, and the run is the plain selection alone, without -race: it
-# has no race to look for. It still queues when its selection covers the
-# whole suite, as any plain run does (lockplain); otherwise it waits for
-# no race lock. The whole suite otherwise runs only when
+# has no race to look for. The whole suite otherwise runs only when
 # the yard is quiet (docs/testing.md R6) and where someone runs
 # YARDR_LANDING=1 on the base itself. The first line says which run it
 # is, and why. A loaded machine runs the race leg with go test's -p set from
@@ -114,7 +111,7 @@
 # <sha>: pass, <n> packages ok, 0 failed, 112 s, waited 40 s (base <base>, 7
 # files changed)` -- the result, the packages go test printed `ok` and `FAIL`
 # for across the run's legs, the wall seconds, the seconds queued on the
-# machine-wide race lock, and what the run compared with: the base it selected
+# compute queue, and what the run compared with: the base it selected
 # from and how many files had changed since it, or `(no comparable base)` for a
 # landing that had none and ran the whole suite (docs/testing.md R4 names the
 # fields). A plan (YARDR_TEST_PLAN=1) and a run that could not start (exit 2)
@@ -197,7 +194,7 @@ unset YARDR_TEST_DEADLINE YARDR_TEST_DEADLINE_GRACE
 # file would be one more go call. With the flag a trace, and runtime.Caller,
 # name a file by import path, so a test finds a repo file from its package
 # directory.
-GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath"
+if [ "$1" != --selected ]; then GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath"; fi
 export GOFLAGS
 # mktemp makes the gate's files in TMPDIR, as GNU mktemp does. macOS's, given
 # no template, makes them in the user's own temp directory and ignores TMPDIR,
@@ -213,7 +210,7 @@ mktemp() {
   fi
 }
 # The run's own test line is printed by finish, on exit, from these: the wall
-# seconds since started, the race-lock seconds the legs waited, the packages go
+# seconds since started, the seconds in the compute queue, the packages go
 # test printed `ok` and `FAIL` for, and what the run compared with. tmp is
 # pick's, below.
 # compared is empty until the run has compared, and is set where it knows what
@@ -224,6 +221,7 @@ started=$(date +%s)
 waited_total=0 pkgs_ok=0 pkgs_failed=0
 compared=
 tmp=
+worker=
 ceilingsdir=
 beside=
 beside_counts=
@@ -240,12 +238,17 @@ finish() {
   # last command's status was when it arrived.
   [ -n "$killed" ] && rc=$killed
   trap - EXIT
-  [ -z "$tmp" ] || [ ! -d "$tmp" ] || rm -rf "$tmp"
+  if [ -n "$worker" ]; then
+    printf '%s %s\n' "$pkgs_ok" "$pkgs_failed" >"$tmp/counts"
+  else
+    [ -z "$tmp" ] || [ ! -d "$tmp" ] || rm -rf "$tmp"
+  fi
   [ -z "$ceilingsdir" ] || [ ! -d "$ceilingsdir" ] || rm -rf "$ceilingsdir"
   [ -z "$beside" ] || [ ! -e "$beside" ] || rm -f "$beside"
   [ -z "$beside_counts" ] || [ ! -e "$beside_counts" ] || rm -f "$beside_counts"
   [ -z "$deadline_pid" ] || kill "$deadline_pid" 2>/dev/null || true
   [ -z "$deadline_file" ] || [ ! -e "$deadline_file" ] || rm -f "$deadline_file"
+  [ -z "$worker" ] || exit "$rc"
   [ -z "$deadline_stage_file" ] || [ ! -e "$deadline_stage_file" ] || rm -f "$deadline_stage_file"
   # No line for a plan, which stops before the steps, or for exit 2, which is
   # "could not run": the base is not there, and nothing ran.
@@ -295,30 +298,9 @@ termlist() {
   # shellcheck disable=SC2086
   ps -A -o pid -o ppid -o pgid -o stat $tsigs -o args 2>/dev/null
 }
-# termcleanup removes tickets owned by waiters in this process group.  A TERM
-# trap in the Perl waiter is not the only cleanup path: a harness or supervisor
-# can leave a waiter dead before that handler runs.  The shell owns the gate
-# group and can remove only its waiter's ticket, by the pid in the ticket,
-# while the holder's process group and ticket remain.
-termcleanup() {
-  [ -n "$tpg" ] || return 0
-  qdir=$HOME/.yardr/race.queue
-  [ -d "$qdir" ] || return 0
-  for q in "$qdir"/[01]-*-* "$qdir"/[0-9]*-[0-9]*; do
-    [ -f "$q" ] || continue
-    pid=$(sed -n 's/^pid=\([0-9][0-9]*\)$/\1/p' "$q" 2>/dev/null | head -1)
-    [ -n "$pid" ] || continue
-    pgid=$(ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ')
-    [ "$pgid" = "$tpg" ] && [ "$pid" != "$$" ] || continue
-    # KILL precedes unlink.  A waiter in a loop may recreate its ticket after
-    # it sees the shell remove it, and TERM can leave the handler unable to run.
-    kill -KILL "$pid" 2>/dev/null || true
-    rm -f "$q"
-  done
-}
 # termsurvivors lists, a moment after the group kill, the processes of the
 # first listing that still live in the group, with their state and signal
-# masks, and nothing when all are gone: a lock waiter or tee seen living on 10
+# masks, and nothing when all are gone: a waiter or tee seen living on 10
 # to 30 s after a group TERM, in one harness's shell alone, left no trace of
 # whether it was stopped or never got the signal. It polls for up to a second,
 # so a group that dies at once costs a tenth of one. It runs beside the shell,
@@ -350,7 +332,6 @@ onterm() {
   killed=143
   trap - TERM
   termreport
-  termcleanup
   # Ignored while it forks, so the watcher cannot take the TERM below before
   # it runs; a subshell keeps an ignored signal ignored. HUP too: once this
   # shell is gone the group may have no member left whose parent is outside
@@ -365,8 +346,6 @@ onint() {
   killed=130
   trap - INT
   trap '' TERM
-  tpg=$(ps -o pgid= -p $$ 2>/dev/null | tr -d ' ') || tpg=
-  termcleanup
   kill -TERM 0 2>/dev/null || true
   trap - TERM
   exit 130
@@ -390,7 +369,7 @@ took() { echo "test: $2 took $(($(date +%s) - $1)) s"; }
 listing=
 listed() { [ -z "$listing" ] || echo "$listing"; }
 # deadlinehit says whether the run's deadline has passed: deadlinewatch writes
-# the file the run named in YARDR_TEST_DEADLINE_HIT, which the race leg's worker
+# the file the run named in YARDR_TEST_DEADLINE_HIT, which the worker
 # and every go step the run starts inherit.
 deadlinehit() { [ -n "$YARDR_TEST_DEADLINE_HIT" ] && [ -s "$YARDR_TEST_DEADLINE_HIT" ]; }
 # gatephase records the current gate step for the deadline report. The value is
@@ -459,496 +438,23 @@ gatephase() {
 # third time or logged.
 # Do not retry more than once: a cache retry consumes the one retry, and a
 # second failure stands.
-# A step's output is kept in its log and printed. Outside the race worker it
-# streams through tee; inside it is captured in a file first. A test can leave
-# an orphan holding stdout open, so the worker must not use a pipe for go
-# commands: that would keep tee and the lock holder alive after go test exits.
-# Then the line that says how long the step took, both runs of it where there
-# were two. A step that failed for good is followed by what of its output says so.
+# A test can leave a process holding its output open. A regular file
+# lets the run give back its ticket as soon as go test itself has ended.
 runlogged() {
   runlog=$1
   shift
-  if [ -n "$race_leg_child" ]; then
-    runstatus=0
-    "$@" >"$runlog" 2>&1 || runstatus=$?
-    cat "$runlog"
-    return "$runstatus"
-  fi
-  { runstatus=0; "$@" 2>&1 || runstatus=$?; echo "$runstatus" >"$runlog.rc"; } | tee "$runlog"
-  runstatus=$(cat "$runlog.rc")
+  case " $* " in
+    *" go test "*)
+      runstatus=0
+      "$@" >"$runlog" 2>&1 || runstatus=$?
+      cat "$runlog"
+      ;;
+    *)
+      { runstatus=0; "$@" 2>&1 || runstatus=$?; echo "$runstatus" >"$runlog.rc"; } | tee "$runlog"
+      runstatus=$(cat "$runlog.rc")
+      ;;
+  esac
   return "$runstatus"
-}
-# racelocked runs a leg under the machine-wide race lock: one go test -race
-# run at a time on this machine, and no whole-suite plain run beside it.
-# Five worktrees' race suites side by
-# side on ten cores slow each other past Go's per-package timeout, while one
-# alone takes a third of the time, so the queue costs less than the
-# contention (yardr-cecb). The lock is an flock on one file under the yard's
-# home, which every worktree's gate shares, so a gate that dies releases it;
-# never a file the gate removes again, which a dead gate leaves behind
-# blocking every landing. The file is the yard's, 0600 in a 0700 home, as
-# its other files are. macOS has no flock binary; perl's flock is the
-# same call.
-# In front of the flock is a ticket queue, so waiters take the lock in
-# arrival order, landings first: each writes a ticket with its class, a
-# timestamp, its pid, start time, bead and worktree, and only the first live
-# ticket may take the flock. The class is the ticket name's first part, 0 for
-# a landing's race leg and 1 for any other lock-taking step, including an
-# unraced landing's plain selection. The caller clears YARDR_LANDING for that
-# step, so the names sort landings first and each class in arrival order. A
-# landing is what frees the next bead of a chain, and there are only as many
-# as there are approved beads, so landings cannot starve the other runs.
-# Nothing pre-empts the
-# holder: a landing waits for the run that holds the lock. A dead waiter's
-# ticket is skipped and removed; a ticket is dead only when the OS says its
-# pid is gone, and a ps that was killed or could not run says nothing, so kill
-# is asked too (yardr-5766). Waiting gates print their place and the
-# holder at once and then each minute. The holder records itself beside the
-# lock for that line.
-# sh .yardr/test --race-queue shows the holder and waiters, each with its
-# class, in the order they take the lock, without creating a ticket or
-# leaving a lock held.
-# The perl holds the lock itself while the worker it forked runs
-# the race leg under it: the worker closes the lock's fd before it execs,
-# so nothing the leg starts can hold the lock past the leg, however long it
-# outlives it (an orphaned sleep once did: yardr-tsms). It runs in its own
-# process group, so TERM and INT stop its children too. One hold covers the
-# leg, its failed-test retry and the package-budget re-measurement, which
-# share it through YARDR_RACE_HELD instead of waiting on it again. The perl
-# exits with the worker's status, 128+n for a worker ended by signal n, and
-# forwards TERM and INT to it, so a killed gate still stops the leg. It
-# waits without a limit, and says so, with the seconds, when it waited.
-# A run nested in another's race leg shares its hold instead of waiting on
-# it (YARDR_RACE_HELD, which the run's own tests set too): without that the
-# tests, which run this script, would wait on the run they are in.
-# sh .yardr/test --hold <cmd> is the one entry for a command that is no step of
-# the gate: the worker runs the command in place of the leg. The worker drops
-# YARDR_TEST_RACE_LEG before that exec, since a script the command starts that
-# runs this one, as root's tests do, would see it set and re-enter as a race leg
-# with no step to run.
-racelocked() {
-  lock=$HOME/.yardr/race.lock
-  if [ "$1" = "--show-queue" ]; then
-    mode=--show-queue
-  else
-    mode=
-    status=$1
-    shift
-    mkdir -p "$HOME/.yardr"
-    chmod 700 "$HOME/.yardr"
-  fi
-  # The perl holds $vars the shell must not expand: single quotes intended.
-  # shellcheck disable=SC2016
-  race_perl='use POSIX qw(:sys_wait_h setpgid);
-use Fcntl qw(:DEFAULT :flock);
-use Errno qw(EINTR EWOULDBLOCK EAGAIN);
-use Time::HiRes qw(gettimeofday);
-$lock = shift;
-$yard = $lock;
-$yard =~ s{/[^/]+$}{};
-$yard = "." if $yard eq $lock;
-$qdir = "$yard/race.queue";
-$holder = "$yard/race.holder";
-# How a queued pid is told live: /proc where the kernel has it, else ps
-# where ps can stat this process, else a bare kill, as the yard liveness
-# checks do where the OS tells no start time.
-$have_proc = (-d "/proc" && -f "/proc/self/stat") ? 1 : 0;
-$have_ps = 0;
-if (!$have_proc) {
-  my $probe = qx(ps -p $$ -o lstart= 2>/dev/null);
-  $have_ps = 1 if defined($probe) && $probe =~ /\S/;
-}
-# proc_stat is what the OS says of a pid: its state letter, its start
-# time (compared for equality only) and whether a process is there at
-# all. An undef start means the OS told none: the pid stands alone.
-sub proc_stat {
-  my ($pid) = @_;
-  return (undef, undef, 0) unless defined($pid) && $pid =~ /^\d+$/ && $pid > 0;
-  if ($have_proc) {
-    open(my $fh, "<", "/proc/$pid/stat") or return (undef, undef, 0);
-    my $line = <$fh>;
-    close($fh);
-    if (defined($line) && $line =~ /\)\s+(.*)$/) {
-      my @f = split(/\s+/, $1);
-      return (substr($f[0], 0, 1), $f[19], 1) if @f >= 20;
-    }
-    return (undef, undef, 1);
-  }
-  if ($have_ps) {
-    my $out = qx(ps -p $pid -o state= -o lstart= 2>/dev/null);
-    # Only a ps that ended well and printed a line has said anything of the
-    # pid. One that printed nothing may be saying the pid is gone (it exits 1
-    # then), but a ps that was killed or could not run prints nothing too, and
-    # the TERM that stops a waiter reaches the ps it has in flight beside it:
-    # a waiter that took that silence for a death removed the live holder
-    # ticket as it died (yardr-5766). Whatever ps leaves unanswered, kill is
-    # asked, and only both saying gone makes the pid gone.
-    if ($? != 0 || !defined($out) || $out !~ /\S/) {
-      return (undef, undef, kill(0, $pid) ? 1 : 0);
-    }
-    if ($out =~ /^\s*(\S+)\s+(.+?)\s*$/) {
-      return (substr($1, 0, 1), $2, 1);
-    }
-    return (undef, undef, 1);
-  }
-  return (undef, undef, kill(0, $pid) ? 1 : 0);
-}
-# alive tells a queued pid from a later process that reused it: the pid
-# is there, not a zombie, and where both start times are known they
-# match. A recorded start of "" is from where the OS told none.
-sub alive {
-  my ($pid, $recorded) = @_;
-  my ($state, $start, $exists) = proc_stat($pid);
-  return 0 unless $exists;
-  return 0 if defined($state) && $state eq "Z";
-  if (defined($recorded) && $recorded ne "" && defined($start) && $start ne "") {
-    return 0 unless $start eq $recorded;
-  }
-  return 1;
-}
-sub my_start {
-  my (undef, $start, undef) = proc_stat($$);
-  return defined($start) ? $start : "";
-}
-# read_kv parses a ticket or holder file, key=value a line; undef when
-# the file is gone.
-sub read_kv {
-  my ($path) = @_;
-  open(my $fh, "<", $path) or return undef;
-  my %kv;
-  while (my $line = <$fh>) {
-    chomp($line);
-    $kv{$1} = $2 if $line =~ /^([a-z]+)=(.*)$/;
-  }
-  close($fh);
-  return \%kv;
-}
-# ids is the pid and recorded start a queue entry names: from its
-# content, or the filename pid where the content is not readable.
-sub ids {
-  my ($name) = @_;
-  my $kv = read_kv("$qdir/$name");
-  my ($fpid) = $name =~ /^(?:[01]-)?\d+-(\d+)$/;
-  my $pid = (defined($kv) && defined($kv->{pid}) && $kv->{pid} =~ /^\d+$/) ? $kv->{pid} : $fpid;
-  my $start = (defined($kv) && defined($kv->{start})) ? $kv->{start} : "";
-  return ($pid, $start, $kv);
-}
-# qkey is what queue entries sort by: the name, which starts with the class
-# (0 for a landing, 1 for any other run), then zero-padded seconds and
-# nanoseconds, then the pid, so landings sort first and each class in arrival
-# order. A ticket made by an older copy of this script has no class: it is a
-# plain run, in its place by the time it came.
-sub qkey {
-  my ($name) = @_;
-  return $name =~ /^[01]-/ ? $name : "1-$name";
-}
-# queued names the queue entries in the order they take the lock. A ticket an
-# older copy of this script made is queued among the plain runs, so its run
-# keeps its turn and stays in the view, and the ticket is removed once dead.
-# That older copy lists no classed ticket, so between the two kinds the flock
-# alone decides who takes the lock.
-sub queued {
-  opendir(my $dh, $qdir) or return ();
-  my @names = sort { qkey($a) cmp qkey($b) } grep(/^(?:[01]-)?\d+-\d+$/, readdir($dh));
-  closedir($dh);
-  return @names;
-}
-# front is the first live ticket, dead ones ahead of it removed; ()
-# when the queue is empty.
-sub front {
-  for my $n (queued()) {
-    my ($pid, $start, $kv) = ids($n);
-    return ($n, $kv) if alive($pid, $start);
-    unlink("$qdir/$n");
-  }
-  return ();
-}
-# fullclean removes every dead ticket but $mine, which needs no check.
-sub fullclean {
-  my ($mine) = @_;
-  for my $n (queued()) {
-    next if defined($mine) && $n eq $mine;
-    my ($pid, $start) = ids($n);
-    unlink("$qdir/$n") unless alive($pid, $start);
-  }
-}
-# is_holder tells whether a ticket, by its pid and recorded start, is the
-# one the holder file names ($hkv, undef where there is none): the holder
-# keeps its ticket until it exits. Where either start is unknown the pid
-# stands alone.
-sub is_holder {
-  my ($hkv, $pid, $start) = @_;
-  return 0 unless defined($hkv) && defined($hkv->{pid}) && defined($pid) && $pid eq $hkv->{pid};
-  return !defined($hkv->{start}) || $hkv->{start} eq "" || !defined($start) || $start eq "" || $start eq $hkv->{start};
-}
-# place counts the runs that take the lock before $mine, plus one: the live
-# tickets ahead of it in the queue, and the holder, whose ticket sorts behind
-# every landing when the holder is not one, so queued runs count it in their
-# place whatever their class. Dead tickets found ahead of $mine are removed.
-sub place {
-  my ($mine) = @_;
-  my $hkv = read_kv($holder);
-  my $n = 1;
-  my $ahead = 1;
-  for my $t (queued()) {
-    if ($t eq $mine) { $ahead = 0; next }
-    my ($pid, $start) = ids($t);
-    next unless $ahead || is_holder($hkv, $pid, $start);
-    if (alive($pid, $start)) { $n++ } elsif ($ahead) { unlink("$qdir/$t") }
-  }
-  return $n;
-}
-sub ordinal {
-  my ($n) = @_;
-  return "${n}th" if $n % 100 >= 11 && $n % 100 <= 13;
-  my $d = $n % 10;
-  return "${n}st" if $d == 1;
-  return "${n}nd" if $d == 2;
-  return "${n}rd" if $d == 3;
-  return "${n}th";
-}
-sub fmt_age {
-  my ($s) = @_;
-  $s = 0 if !defined($s) || $s < 0;
-  return "$s s" if $s < 60;
-  return sprintf("%d m", int($s / 60)) if $s < 3600;
-  return sprintf("%d h %d m", int($s / 3600), int(($s % 3600) / 60));
-}
-# who names a ticket or holder for a line: its bead, else its pid.
-sub who {
-  my ($kv, $pid) = @_;
-  my $bead = (defined($kv) && defined($kv->{bead})) ? $kv->{bead} : "";
-  return $bead if $bead ne "";
-  return "pid $pid";
-}
-# holder_info names the live holder and its age, or () when none is recorded.
-sub holder_info {
-  my $kv = read_kv($holder);
-  return () unless defined($kv);
-  return () unless alive($kv->{pid}, $kv->{start});
-  my $since = (defined($kv->{since}) && $kv->{since} =~ /^\d+$/) ? $kv->{since} : time;
-  return (who($kv, $kv->{pid}), fmt_age(time - $since));
-}
-# identity is the bead and worktree this run records in its ticket and
-# its holder file.
-sub identity {
-  my $bead = defined($ENV{YARDR_BEAD}) ? $ENV{YARDR_BEAD} : "";
-  my $dir = POSIX::getcwd();
-  $dir = defined($ENV{PWD}) ? $ENV{PWD} : "" unless defined($dir);
-  $bead =~ s/[\r\n]+/ /g;
-  $dir =~ s/[\r\n]+/ /g;
-  return ($bead, $dir);
-}
-# mkticket queues this waiter behind the tickets of its class: a file
-# <class>-<seconds><nanoseconds>-<pid> holding its pid and start time, its
-# bead and its worktree. The class is 0 for a run with YARDR_LANDING set (as
-# the script reads it: non-empty) and 1 for any other. It arrives by rename,
-# so a listing never sees it half written.
-sub mkticket {
-  if (!-d $qdir) {
-    mkdir($qdir, 0700) or $!{EEXIST} or die "test: cannot make $qdir: $!\n";
-  }
-  my ($s, $us) = gettimeofday();
-  my $class = (defined($ENV{YARDR_LANDING}) && $ENV{YARDR_LANDING} ne "") ? 0 : 1;
-  my $name = sprintf("%d-%010d%09d-%d", $class, $s, $us * 1000, $$);
-  my ($bead, $dir) = identity();
-  my $start = my_start();
-  for (1..10) {
-    my $tmp = "$qdir/.tmp-$$-$s-" . int(rand(1000000));
-    if (sysopen(my $fh, $tmp, O_WRONLY | O_CREAT | O_EXCL, 0600)) {
-      print $fh "pid=$$\nstart=$start\nbead=$bead\ndir=$dir\ncreated=$s\n";
-      if (!close($fh)) { unlink($tmp); die "test: cannot write $tmp: $!\n"; }
-      # The ticket is named in $mine before it shows, not by the caller once
-      # mkticket returns: cleanup goes by $mine, and a TERM handled between
-      # the rename and that assignment left the ticket in the queue (once in
-      # 300 waiters killed as their ticket showed, on a loaded machine;
-      # yardr-m1br).
-      $mine = $name;
-      if (!rename($tmp, "$qdir/$name")) { unlink($tmp); die "test: cannot queue in $qdir: $!\n"; }
-      return $name;
-    }
-    die "test: cannot write in $qdir: $!\n" unless $!{EEXIST};
-  }
-  die "test: cannot write in $qdir: no name free\n";
-}
-# write_holder records this holder beside the lock: its pid and start,
-# its bead, its worktree and when it took the lock. It is read for
-# display only: a reader that finds it half written or stale says the
-# holder is unknown, and the queue never waits on it.
-sub write_holder {
-  my ($bead, $dir) = identity();
-  sysopen(my $fh, $holder, O_WRONLY | O_CREAT | O_TRUNC, 0600) or do { cleanup(); die "test: cannot write $holder: $!\n"; };
-  print $fh "pid=$$\nstart=" . my_start() . "\nbead=$bead\ndir=$dir\nsince=" . time . "\n";
-  close($fh) or do { cleanup(); die "test: cannot write $holder: $!\n"; };
-}
-# cleanup leaves the queue as this waiter found it: its ticket and any
-# temporary file it was writing are gone, and the holder file is gone
-# where it names this holder. The pid in temporary names lets a TERM or
-# INT remove one created before it had a ticket name; a KILL leaves a
-# ticket the next waiter skips and removes.
-sub cleanup {
-  unlink("$qdir/$mine") if defined($mine);
-  if (opendir(my $dh, $qdir)) {
-    for my $name (readdir($dh)) {
-      unlink("$qdir/$name") if $name =~ /^\Q.tmp-$$-\E/;
-    }
-    closedir($dh);
-  }
-  my $kv = read_kv($holder);
-  if (defined($kv) && defined($kv->{pid}) && $kv->{pid} eq $$) {
-    my $ms = my_start();
-    my $hs = defined($kv->{start}) ? $kv->{start} : "";
-    unlink($holder) if $hs eq "" || $ms eq "" || $hs eq $ms;
-  }
-}
-# status_line says where this waiter stands and who holds the lock, as
-# in: test: race lock: 3rd in line, held by yardr-cayh for 6 m.
-sub status_line {
-  my ($me) = @_;
-  my $ord = ordinal(place($me));
-  my ($who, $age) = holder_info();
-  if (defined($who)) {
-    warn "test: race lock: $ord in line, held by $who for $age\n";
-  } else {
-    warn "test: race lock: $ord in line, holder unknown\n";
-  }
-}
-# show_queue prints the holder and the waiters with their classes, beads and
-# ages, in the order they take the lock, without waiting for or leaving the
-# lock held: the --race-queue view. Dead tickets are skipped, not removed.
-sub show_queue {
-  my $hkv = read_kv($holder);
-  my $live = defined($hkv) && alive($hkv->{pid}, $hkv->{start});
-  my $held;
-  my $why = "";
-  if (sysopen(my $fh, $lock, O_RDONLY)) {
-    if (flock($fh, LOCK_EX | LOCK_NB)) {
-      $held = 0;
-      flock($fh, LOCK_UN);
-    } elsif ($!{EWOULDBLOCK} || $!{EAGAIN}) {
-      $held = 1;
-    } else {
-      $held = undef;
-      $why = "$!";
-    }
-    close($fh);
-  } elsif ($!{ENOENT}) {
-    $held = 0;
-  } else {
-    $held = undef;
-    $why = "$!";
-  }
-  if ($live) {
-    my $since = (defined($hkv->{since}) && $hkv->{since} =~ /^\d+$/) ? $hkv->{since} : time;
-    my $hdir = defined($hkv->{dir}) ? $hkv->{dir} : "?";
-    print "test: race lock: held by " . who($hkv, $hkv->{pid}) . " for " . fmt_age(time - $since) . " ($hdir)\n";
-  } elsif ($held) {
-    print "test: race lock: held, holder unknown\n";
-  } elsif (defined($held) && !$held) {
-    print "test: race lock: free\n";
-  } else {
-    print "test: race lock: state unknown: cannot probe $lock: $why\n";
-  }
-  my $i = 0;
-  for my $n (queued()) {
-    my ($pid, $start, $kv) = ids($n);
-    next unless alive($pid, $start);
-    # The holder keeps its ticket until exit so queued runs count it in
-    # their place. Show it above as the holder, not again as a waiter.
-    next if $live && is_holder($hkv, $pid, $start);
-    $i++;
-    my ($class, $cs) = $n =~ /^(?:([01])-)?(\d{10})/;
-    my $age = defined($cs) ? time - $cs : 0;
-    my $dir = (defined($kv) && defined($kv->{dir})) ? $kv->{dir} : "?";
-    my $kind = (defined($class) && $class eq "0") ? "landing" : "plain";
-    print "test: race lock: " . ordinal($i) . " in line ($kind): " . who($kv, $pid) . " waiting " . fmt_age($age) . " ($dir)\n";
-  }
-}
-if (@ARGV && $ARGV[0] eq "--show-queue") {
-  show_queue();
-  exit(0);
-}
-$script = shift;
-$status = shift;
-sysopen(my $fh, $lock, O_WRONLY | O_APPEND | O_CREAT, 0600) or die "test: cannot open $lock: $!\n";
-$SIG{TERM} = sub { cleanup(); exit(143); };
-$SIG{INT} = sub { cleanup(); exit(130); };
-$t = time;
-$mine = mkticket();
-$waiting = 0;
-$status_at = 0;
-for (;;) {
-  if (!-e "$qdir/$mine") {
-    $mine = mkticket();
-    next;
-  }
-  my ($first) = front();
-  if (defined($first) && $first eq $mine) {
-    if (flock($fh, LOCK_EX | LOCK_NB)) {
-      fullclean($mine);
-      my ($again) = front();
-      if (defined($again) && $again eq $mine) {
-        last;
-      }
-      flock($fh, LOCK_UN);
-    } elsif ($!{EINTR} || $!{EWOULDBLOCK} || $!{EAGAIN}) {
-      # Busy or interrupted: wait.
-    } else {
-      my $e = "$!";
-      cleanup();
-      die "test: cannot lock $lock: $e\n";
-    }
-  }
-  if (!$waiting) {
-    # The landing timeout needs to credit a lock wait even when it lasts
-    # longer than the timeout, before this process can print its final wait.
-    warn "test: race lock wait started at $t\n";
-    $waiting = 1;
-  }
-  if ($status_at == 0 || time - $status_at >= 60) {
-    status_line($mine);
-    $status_at = time;
-  }
-  sleep(1);
-}
-$w = time - $t;
-warn "test: waited $w s for the race lock\n" if $w > 0 || $waiting;
-write_holder();
-$ENV{YARDR_RACE_HELD} = 1;
-$ENV{YARDR_TEST_RACE_LEG} = 1;
-# The worker must not inherit the lock: the child closes it before it
-# execs, so the lock dies with this process, whatever the worker leaves
-# behind. TERM and INT go to the worker too, so a killed gate still stops
-# the leg.
-sub forward {
-  my $signal = shift;
-  if ($pid) { kill($signal, -$pid) || kill($signal, $pid) }
-}
-$SIG{TERM} = sub { forward("TERM") };
-$SIG{INT} = sub { forward("INT") };
-$pid = fork();
-if (!defined($pid)) { cleanup(); die "test: cannot fork: $!\n"; }
-if ($pid == 0) {
-  setpgid(0, 0) or die "test: cannot set worker process group: $!\n";
-  close($fh);
-  $SIG{TERM} = "DEFAULT";
-  $SIG{INT} = "DEFAULT";
-  exec("/bin/sh", $script, $status, @ARGV);
-  die "test: cannot run $script: $!\n";
-}
-do { $kid = waitpid($pid, 0) } while ($kid == -1 && $! == EINTR);
-$st = $?;
-$pid = 0;
-cleanup();
-$SIG{TERM} = "DEFAULT";
-$SIG{INT} = "DEFAULT";
-if (WIFSIGNALED($st)) { exit(128 + WTERMSIG($st)) }
-exit(WEXITSTATUS($st));'
-  if [ -n "$mode" ]; then
-    perl -e "$race_perl" "$lock" "$mode"
-  else
-    perl -e "$race_perl" "$lock" "$0" "$status" "$@"
-  fi
 }
 # splitflag prints the first word of a go test step ($@) that is a flag with
 # its value in the next word: a dash word after test with no = that is none
@@ -997,76 +503,18 @@ again() {
   t0=$(date +%s)
   log=$(mktemp)
   acc=$(mktemp)
-  # The race leg runs under the machine-wide lock, and so does a plain
-  # go-test step that covers the whole suite (lockplain, which the driver
-  # sets): two whole-suite runs at once overload the machine, while a leaf
-  # run beside them is the normal tolerated load. go vet, go build and the
-  # socket leg beside the first run wait for nothing. A race leg's output is
-  # also kept whole across runs, for the package budget.
-  under='env'
+  # Read the load when the leg starts, after any wait for a ticket.
+  # Failed packages run again in the same factor. Keep the race output
+  # across retries for the package budget.
+  under="env"
   race=0
-  take_lock=0
   case " $* " in
-    *" go test -race "*)
-      race=1
-      if [ -z "$YARDR_RACE_HELD" ]; then
-        take_lock=1
-      else
-        # The leg runs here, under the lock (its holder re-entered the script, or
-        # the run held it already), so the machine is read now: the wait for the
-        # lock is over, and the load is the one the leg starts in. The failed
-        # packages below run again in the same factor, as the question is
-        # whether they fail in the load that failed them.
-        sizewaits
-      fi
-      ;;
-    *" go test "*)
-      # A run nested in another's leg shares its hold instead of waiting on
-      # it (YARDR_RACE_HELD), as a race leg does: without that a whole-suite
-      # run's own fixtures would wait on the run they are in.
-      if [ -n "$lockplain" ] && [ -z "$YARDR_RACE_HELD" ]; then
-        take_lock=1
-      fi
-      ;;
+    *" go test -race "*) race=1; sizewaits ;;
   esac
-  if [ "$take_lock" = 1 ]; then
-    status=$(mktemp)
-    # Run the leg and its retries and package-budget checks in the lock
-    # holder. The worker writes package counts back; this process owns
-    # the summary and accounts for the lock wait.
-    # A plain step queues as class 1, behind landings: the ticket's class is
-    # read from YARDR_LANDING, which a plain run never sets and an unraced
-    # landing's plain step empties for the call.
-    land=$YARDR_LANDING
-    [ "$race" = 1 ] || YARDR_LANDING=
-    # In the background, waited for: a shell runs no trap while it waits on a
-    # foreground command, and this pipeline waits on the race lock and then
-    # runs the whole leg, so a TERM or INT to a queued gate ran only when the
-    # leg ended (yardr-k9mv). In a wait the traps run at once, as the R1
-    # re-runs already rely on. The wait names the pipeline ($!, its
-    # tee), not every child: in a landing the socket leg whole() started
-    # beside the first run is still unreaped here, and a bare wait would reap
-    # it and fail that leg's own wait below.
-    { rc=0; racelocked "$status" "$@" 2>&1 || rc=$?; echo "$rc" >"$log.rc"; } | tee "$log" &
-    wait $!
-    YARDR_LANDING=$land
-    rc=$(cat "$log.rc")
-    waited_total=$((waited_total + $(waitcount "$log")))
-    child_ok=0 child_failed=0
-    if [ -s "$status" ]; then read -r child_ok child_failed <"$status"; fi
-    pkgs_ok=$((pkgs_ok + child_ok))
-    pkgs_failed=$((pkgs_failed + child_failed))
-    took "$t0" "$*"
-    # A run the budget refused to judge (3) names no failure, as below.
-    [ "$rc" = 0 ] || [ "$rc" = 3 ] || failed "$log" "$@"
-    rm -f "$log" "$log.rc" "$acc" "$status"
-    return "$rc"
-  fi
   rc=0
   # shellcheck disable=SC2086
   runlogged "$log" $under "$@" || rc=$?
   if [ "$race" = 1 ]; then cat "$log" >>"$acc"; fi
-  waited_total=$((waited_total + $(waitcount "$log")))
   step_ok=0
   case " $* " in
     *" go test "*)
@@ -1099,7 +547,6 @@ again() {
     # shellcheck disable=SC2086
     runlogged "$log" $under "$@" || rc=$?
     if [ "$race" = 1 ]; then cat "$log" >>"$acc"; fi
-    waited_total=$((waited_total + $(waitcount "$log")))
     case " $* " in
       *" go test "*)
         # The first run is discarded with its log: count this one instead.
@@ -1224,7 +671,6 @@ again() {
             # shellcheck disable=SC2086
             runlogged "$log" $under $prefix $flags $pkgs || rc=$?
             if [ "$race" = 1 ]; then cat "$log" >>"$acc"; fi
-            waited_total=$((waited_total + $(waitcount "$log")))
             # The rerun ran only the failed packages: its passes add to the
             # first run's.
             step_ok=$((step_ok + $(okcount "$log")))
@@ -1331,7 +777,7 @@ again() {
         ;;
     esac
   fi
-  [ -n "$race_leg_child" ] || took "$t0" "$*"
+  took "$t0" "$*"
   # The package budget, after a green race leg: a leg whose tests failed
   # is already red without it. Only the quiet run judges it, which sets
   # YARDR_R1_STRICT: the re-runs of a landing, made in the load its own race
@@ -1344,7 +790,7 @@ again() {
   # A run the budget refused to judge (3) names no failure: the re-runs'
   # own lines say what it would not judge, and a FAILED header would accuse
   # a package of what the run would not say of it.
-  [ -n "$race_leg_child" ] || [ "$rc" = 0 ] || [ "$rc" = 3 ] || failed "$log" "$@"
+  [ "$rc" = 0 ] || [ "$rc" = 3 ] || failed "$log" "$@"
   case " $* " in
     *" go test "*)
       # The failures are the final log's: a package that passed on rerun is
@@ -1373,9 +819,6 @@ failed() {
     flakyfails --human "$f"
   } | sed -n 1,60p || true
 }
-# waitcount prints the race-lock seconds one step's log ($1) holds: the
-# `test: waited N s` lines its race legs printed, 0 when there are none.
-waitcount() { grep -a -E '^test: waited [0-9]+ s for the race lock$' "$1" | awk '{s+=$3} END {print s+0}'; }
 # okcount prints the packages one go test log ($1) passed: the `ok` lines. A
 # package with no tests prints `?`, not `ok`, and is not counted.
 okcount() { grep -a -c -E '^ok[[:space:]]' "$1" || true; }
@@ -1883,7 +1326,7 @@ flakyfile() {
 }
 # summary prints the run's test line ($1 is its exit status: 0 passed, 3 not
 # judged): the result, the packages passed and failed, the wall seconds, the
-# seconds queued on the race lock, and what the run compared with (compared),
+# seconds queued for compute, and what the run compared with (compared),
 # which closes the line: the base it selected from and the number of files that
 # had changed since it. A note carries it whole (docs/testing.md R4), so a
 # reviewer holds the base and the count against the branch's diff, and a run
@@ -1935,8 +1378,8 @@ machineload() {
   echo "load $avg on $cores cores"
 }
 # loadedmachine prints what machineload says when the machine is too loaded
-# for a timing verdict: the average past the core count. The race lock holds
-# off the other gate legs, not every test on the machine, so the budget's
+# for a timing verdict: the average past the core count. Even with the
+# full compute count, work outside the queue can load the budget's
 # alone re-run can be loaded too (yardr-wq5h: release and web over budget
 # alone beside a Go test and a cargo test). Where the machine is quiet, or
 # its load unknown, it prints nothing and fails: unknown load never passes
@@ -2022,12 +1465,9 @@ gatepar() {
 # runner, so the load it reads is the job's own setup and go vet, and the cores
 # the throttle leaves go to no one (yardr-ayj6: -p=2 on four cores); it was made
 # for the yard's shared machine (yardr-y6js) and stays there. The runner's load
-# is still read and named: the wait factor reads it as before. The load is read
-# when the leg is queued, before the lock, because -p is part of the command the
-# lock holder runs and again re-runs from; a wait of a minute or two leaves the
-# one-minute average much as it was. -p=N is one word, so the dash-words again
-# and packagebudget carry to a re-run keep it whole; a bare -p would reach it as
-# -p -count=1, so again refuses it (splitflag).
+# is still read and named when the leg starts. -p=N is one word, so the
+# dash-words again and packagebudget carry to a re-run keep it whole.
+# A bare -p would reach it as -p -count=1, so again refuses it (splitflag).
 legflag() {
   legpar=
   legload=$(loadedmachine) || return 0
@@ -2064,8 +1504,7 @@ legflag() {
 # after another, in sorted order, so that a time over 60 s is the package's
 # own and not what suites side by side made of it: the quiet run's alone times
 # were 60-84 s for packages that took 30-57 s one after another (yardr-t4c0).
-# They share the leg's hold on the race lock (YARDR_RACE_HELD, which the leg
-# set): they wait on nothing again. A re-run that fails, or prints no
+# They share the run's ticket. A re-run that fails, or prints no
 # seconds, fails the run: the leg saw an over-budget package the re-run did
 # not clear.
 packagebudget() {
@@ -3017,10 +2456,9 @@ nomarkers() {
 # whatever was selected, as nomarkers does, so the step runs that one test: the
 # words are digests in main_test.go, the one place that holds them, and none is
 # copied here. It runs go directly and not through again: a scan of a second or
-# so must not queue on the race lock behind landings, nor add a package to the
-# run's counts, and the scan is deterministic, so a second run would say
-# nothing. A failure prints the test's output, which names the file and the line
-# and never the word.
+# so must not add a package to the run's counts. A second run of this
+# deterministic check would say nothing. A failure prints the test's
+# output, which names the file and the line and never the word.
 nohostnames() {
   gatephase "host name scan"
   t0=$(date +%s)
@@ -3174,8 +2612,14 @@ whole() {
     fi
     exit 0
   fi
-  filesizewarnings
   listed
+  ticket 2 "$leg" "$2"
+  exit 0
+}
+racedrun() {
+  leg=$1
+  gatephase "preparing the landing test run"
+  filesizewarnings
   # gofmt first: CI fails on it, so this must too. shellcheck next, for the
   # same reason.
   formatted
@@ -3260,88 +2704,6 @@ whole() {
   fi
   exit 0
 }
-# The lock holder re-enters the script here to run the race leg, or a plain
-# whole-suite leg, with its normal failed-test retries, and packagebudget()
-# under one hold. Keep the test counts for the caller, which prints the run's
-# summary.
-if [ -n "$YARDR_TEST_RACE_LEG" ]; then
-  status=$1
-  shift
-  unset YARDR_TEST_RACE_LEG
-  YARDR_RACE_HELD=1
-  export YARDR_RACE_HELD
-  # The command of --hold below, run here in place of a leg: under the hold
-  # (YARDR_RACE_HELD, so a gate it starts shares it) and without
-  # YARDR_TEST_RACE_LEG, which a script it starts would take for the re-entry of
-  # a leg. It writes no counts: nothing ran.
-  if [ "$1" = "--hold-run" ]; then
-    shift
-    trap - EXIT
-    exec "$@"
-  fi
-  race_leg_child=1
-  rc=0
-  again "$@" || rc=$?
-  printf '%s %s\n' "$pkgs_ok" "$pkgs_failed" >"$status"
-  trap - EXIT
-  exit "$rc"
-fi
-# A read-only look at the machine race lock: who holds it and waits, in the
-# order they take it. It takes no ticket and holds no lock, so it runs
-# anywhere, without a base, and prints no test line: it looked, it ran
-# nothing.
-if [ "$1" = "--race-queue" ]; then
-  racelocked --show-queue
-  rc=$?
-  trap - EXIT
-  exit "$rc"
-fi
-# An outside command under the machine race lock: a measurement or a trial that
-# must not run beside a race leg or a landing queues here, on the ticket, flock,
-# holder record and signal forwarding a leg has, instead of copying racelocked's
-# perl into a script of its own. The ticket's class is the caller's, 0 where
-# YARDR_LANDING is set and else 1: the entry leaves the variable alone, where a
-# plain step's call empties it. It runs no step, so it needs no base and no
-# selection, the disk floor does not read it, and it prints no test line. Its
-# status is the command's, or 128+n for one ended by signal n, which the perl
-# gives. The command runs in the environment the top of this script has made
-# (docs/testing.md, the race lock, says which). Nested in a hold
-# (YARDR_RACE_HELD) it runs the command at once, as a nested leg does.
-if [ "$1" = "--hold" ]; then
-  shift
-  if [ "$#" = 0 ]; then
-    echo "usage: sh .yardr/test --hold <cmd> [args...]" >&2
-    trap - EXIT
-    exit 2
-  fi
-  if [ -n "$YARDR_RACE_HELD" ]; then
-    trap - EXIT
-    exec "$@"
-  fi
-  status=$(mktemp)
-  # In place of finish, which would print a test line when a TERM or INT ends
-  # the shell: a hold ran no step, and its status file is all there is to take
-  # away. A TERM that kills the shell before any trap runs leaves the file, as
-  # it leaves a leg's.
-  trap 'rm -f "$status"' EXIT
-  # In the background, waited for, as again does for a leg: a shell runs no trap
-  # while a foreground command waits, so a TERM to a hold queued behind another
-  # run would run only when the command ended (yardr-k9mv). A background job
-  # starts with stdin on /dev/null, which a command that reads its input would
-  # take for an empty one, so keep the caller's open stdin on fd 3. Check in a
-  # subshell first: a caller may have closed stdin, and dash exits on a failed
-  # `exec 3<&0` instead of running the command.
-  rc=0
-  if ( : 3<&0 ) 2>/dev/null; then
-    exec 3<&0
-    racelocked "$status" --hold-run "$@" <&3 3<&- &
-  else
-    racelocked "$status" --hold-run "$@" <&- &
-  fi
-  wait $! || rc=$?
-  exit "$rc"
-fi
-# The watchdog of a run with a deadline is this script run again as
 # `--watch-deadline <the run's pid> <when it started> <its seconds> <its grace>`:
 # a process of its own, so that what it lists of the run is the run's and not
 # itself, and that a hang in the run's shell cannot stop it. While the run lasts
@@ -3577,10 +2939,102 @@ diskfloor() {
   echo "test: cannot run: $shown GiB free on the volume of $what, under the floor of $gib GiB: the disk is too full to start, which says nothing of the change" >&2
   exit 2
 }
+built() {
+  [ -z "$YARDR_TEST_PLAN" ] || return 0
+  gatephase "preparing the build checks"
+  filesizewarnings
+  formatted
+  shellchecked
+  again go vet ./...
+  again go build ./...
+  sleepbudget
+  filesizebudget
+  mainceilings
+  tellsitebudget
+  nomarkers
+  nohostnames
+  staticchecked
+}
+plainrun() {
+  built
+  if [ "$1" = module ]; then
+    echo "test: go.mod or go.sum changed; testing every package"
+    [ -z "$YARDR_TEST_PLAN" ] || exit 0
+    again go test ./...
+    exit 0
+  fi
+  if [ -s "$tmp/stray" ]; then
+    { read -r file; read -r more || more=; } <"$tmp/stray"
+    echo "test: $file${more:+ (and $more more)} is read by no known package: testing everything"
+    [ -z "$YARDR_TEST_PLAN" ] || exit 0
+    again go test ./...
+    exit 0
+  fi
+  [ ! -s "$tmp/rows" ] || cat "$tmp/rows"
+  pkgs=$(sort "$tmp/run")
+  if [ -z "$pkgs" ]; then
+    echo "test: no package changed since $fromshort; no tests to run"
+    exit 0
+  fi
+  # A run that gets here tests without -race: a plain run always does, and a
+  # landing gets here only when nothing compiled changed, every other landing
+  # having ended in whole.
+  # shellcheck disable=SC2086
+  echo "test: testing, without -race, what changed, what imports it and what reads it:" $pkgs
+  [ -z "$YARDR_TEST_PLAN" ] || exit 0
+  # shellcheck disable=SC2086
+  again go test $pkgs
+}
+# The outer gate owns the selection, watchdog and summary. The worker
+# runs only the chosen steps, even when compute ran it without a ticket
+# (tickets off). A nested gate inherits the ticket but selects for itself.
+selected() {
+  if [ "$1" = plain ]; then
+    plainrun "$2"
+  else
+    racedrun "$1" "$2"
+  fi
+  exit 0
+}
+ticket() {
+  if [ -n "$YARDR_TEST_PLAN" ]; then
+    selected "$2" "$3"
+  fi
+  # An older yardr can answer an unknown command's --help with root
+  # help and success. Require the command's own usage.
+  if ! yardr compute --help 2>&1 | grep '^  yardr compute ' >/dev/null; then
+    echo "test: yardr compute unavailable, running without a ticket" >&2
+    selected "$2" "$3"
+  fi
+  gatephase "waiting for a compute ticket"
+  [ -n "$tmp" ] || tmp=$(mktemp -d)
+  set -- --weight "$1" -- sh "$0" --selected "$tmp" "$base" "$said" "$from" "$fromshort" "$deadline_stage_file" "$2" "$3"
+  if [ -n "$YARDR_LANDING" ]; then set -- --class landing "$@"; fi
+  # Only compute's stderr carries the wait. Stream it to the assembly,
+  # leaving stdout on its original descriptor. Waiting in the background
+  # lets the gate's TERM trap run while the ticket is still queued.
+  {
+    {
+      rc=0
+      yardr compute "$@" 2>&1 >&3 3>&- || rc=$?
+      echo "$rc" >"$tmp/status"
+    } | tee "$tmp/compute" >&2 &
+    wait $!
+  } 3>&1
+  waited_total=$(awk '/^compute: waited [0-9]+ s$/ { waited=$3; exit } END { print waited+0 }' "$tmp/compute")
+  if [ -s "$tmp/counts" ]; then read -r pkgs_ok pkgs_failed <"$tmp/counts"; fi
+  rc=$(cat "$tmp/status")
+  return "$rc"
+}
+if [ "$1" = --selected ]; then
+  worker=1
+  tmp=$2 base=$3 said=$4 from=$5 fromshort=$6 deadline_stage_file=$7
+  selected "$8" "$9"
+fi
 diskfloor
 # A run with a deadline (YARDR_TEST_DEADLINE, read at the top) starts its
 # watchdog here, before the first step, and names it a file to write once the
-# deadline has passed, which the steps and the race leg's worker read from
+# deadline has passed, which the steps read from
 # their environment (deadlinehit). A plan stops before its steps and has none. A
 # value that is no number of seconds is said, and the run goes on without a
 # deadline, since a typo that failed the run would fail it for what is no
@@ -3607,8 +3061,7 @@ fi
 # when) is the run's to give and never the caller's: one the run was started
 # with would run the script in every whole suite. So it starts empty, ahead of
 # the base, and a run that cannot compare has none. It is exported so that the
-# race leg's worker, which re-enters this script above this point, has the
-# run's value.
+# worker inherits the run's value when it re-enters above this point.
 YARDR_CONFORMANCE=
 export YARDR_CONFORMANCE
 # What the branch changed: against the base, from where the branch left it.
@@ -3789,22 +3242,6 @@ CLAUDE.md                      -
 .gitignore                     -
 conformance/                   conformance/bdp
 '
-built() {
-  [ -z "$YARDR_TEST_PLAN" ] || return 0
-  gatephase "preparing the build checks"
-  filesizewarnings
-  formatted
-  shellchecked
-  again go vet ./...
-  again go build ./...
-  sleepbudget
-  filesizebudget
-  mainceilings
-  tellsitebudget
-  nomarkers
-  nohostnames
-  staticchecked
-}
 # No renames, here and in the two diffs below: a move is the deletion of the
 # old path and the addition of the new, and both are judged. git's rename
 # detection lists a pure rename's new path alone, under --name-only and
@@ -3998,21 +3435,14 @@ awk -F'|' -v root="$toplevel" -v rows="$tmp/rows" -v stray="$tmp/stray" -v embed
 # least 70% of the suite's packages, counted from pick's lists -- its package
 # list ($1, test variants folded to their package, as pick's base does)
 # against the selection ($2). It reads two files, so the gate's own tests
-# feed it canned pairs. The line is 70% and not half (yardr-13mx): nearly all
-# the time builders and reviewers waited on the lock went to plain runs of
-# half the suite or more, and most of those stopped short of 70% of it, where
-# the overload the queue guards against (yardr-f4tr) is two runs of the whole
-# suite. If runs under the line overload the machine again, lower it.
+# feed it canned pairs.
 wholeplain() {
   total=$(awk -F'|' '{ p=$1; sub(/ \[.*/, "", p); sub(/\.test$/, "", p); sub(/_test$/, "", p); if (!(p in seen)) { seen[p]=1; n++ } } END { print n+0 }' "$1")
   sel=$(awk 'END { print NR }' "$2")
   [ "$((100 * sel))" -ge "$((70 * total))" ]
 }
 # The race detector is the landing's (docs/testing.md R4, which has the
-# measurement): a run without YARDR_LANDING is never raced. A plain go test
-# takes no race lock for its race, there being none; a plain run whose step
-# covers the whole suite still queues on it as class 1, behind landings
-# (lockplain), since two whole-suite runs at once overload the machine.
+# measurement): a run without YARDR_LANDING is never raced.
 # plainwhy is what the first line of such a run says when it has
 # something to test.
 plainwhy="testing without -race (race runs at landing only, docs/testing.md R4)"
@@ -4036,6 +3466,7 @@ unraced() {
   fi
   [ ! -s "$tmp/deleted" ] && [ ! -s "$tmp/embedded" ] && [ ! -s "$tmp/stray" ]
 }
+modchanged=
 if [ -n "$YARDR_LANDING" ]; then
   # A landing that changes code runs the selection plus the six
   # black-box suites (docs/testing.md R5). What cannot be selected
@@ -4080,15 +3511,12 @@ if [ -n "$YARDR_LANDING" ]; then
   else
     echo "test: YARDR_LANDING is set, and nothing compiled changed $since"
   fi
-  listed
-  built
 else
   # go.mod or go.sum moves every package, which asks go for no list of them.
   # Any other change asks first, since a file no row knows moves every
   # package too and the first line says what is tested. It says how only when
   # something is: a run with nothing to test makes no claim about it, as a
   # landing of nothing compiled does not. Every go test below is plain.
-  modchanged=
   if inlist go.mod "$changed" || inlist go.sum "$changed"; then
     modchanged=1
   else
@@ -4099,45 +3527,14 @@ else
   else
     echo "test: what changed $since"
   fi
-  listed
-  built
-  if [ -n "$modchanged" ]; then
-    echo "test: go.mod or go.sum changed; testing every package"
-    [ -z "$YARDR_TEST_PLAN" ] || exit 0
-    # The whole suite, so the step queues on the race lock (lockplain).
-    lockplain=1
-    again go test ./...
-    exit 0
-  fi
-  if [ -s "$tmp/stray" ]; then
-    { read -r file; read -r more || more=; } <"$tmp/stray"
-    echo "test: $file${more:+ (and $more more)} is read by no known package: testing everything"
-    [ -z "$YARDR_TEST_PLAN" ] || exit 0
-    # The whole suite, so the step queues on the race lock (lockplain).
-    lockplain=1
-    again go test ./...
-    exit 0
-  fi
 fi
-[ ! -s "$tmp/rows" ] || cat "$tmp/rows"
-pkgs=$(sort "$tmp/run")
-if [ -z "$pkgs" ]; then
-  echo "test: no package changed since $(git rev-parse --short "$from"); no tests to run"
-  exit 0
+listed
+weight=1
+scope=selection
+if [ -n "$modchanged" ]; then
+  weight=2
+  scope=module
+elif [ -s "$tmp/stray" ] || { [ -s "$tmp/run" ] && wholeplain "$tmp/pkgs" "$tmp/run"; }; then
+  weight=2
 fi
-# A run that gets here tests without -race: a plain run always does, and a
-# landing gets here only when nothing compiled changed, every other landing
-# having ended in whole.
-# shellcheck disable=SC2086
-echo "test: testing, without -race, what changed, what imports it and what reads it:" $pkgs
-[ -z "$YARDR_TEST_PLAN" ] || exit 0
-# lockplain queues the step below on the race lock, as class 1 behind
-# landings: a selection that covers the whole suite is the overload two of
-# them at once are (wholeplain). Smaller selections take no ticket, as ever.
-# A run nested in another's leg never queues (YARDR_RACE_HELD, in again).
-lockplain=
-if wholeplain "$tmp/pkgs" "$tmp/run"; then
-  lockplain=1
-fi
-# shellcheck disable=SC2086
-again go test $pkgs
+ticket "$weight" plain "$scope"

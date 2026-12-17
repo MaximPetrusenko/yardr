@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/config"
+	"yardr.dev/yardr/internal/limits"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/version"
 )
@@ -44,9 +45,8 @@ import (
 //
 // One run at a time, over every depot: while one runs, a further event
 // starts no second, and the trigger re-arms only when the first finishes.
-// The run holds the machine-wide race lock ($HOME/.yardr/race.lock, the
-// flock .yardr/test's race legs hold) for its whole length and tells the
-// test command so (YARDR_RACE_HELD), so it never overlaps a landing leg.
+// The run asks for the full compute count and passes its ticket to the
+// test command so the gate shares it instead of waiting behind itself.
 // A green run is told as quiet_passed, a red base as quiet_failed naming
 // the failing packages, the failing tests and the base commit; each
 // carries the wall time and the load the run started under. A run the
@@ -68,7 +68,7 @@ import (
 // packages in NotJudged; Packages stays empty, as no FAIL line names one,
 // and the whole output is kept under quietRunKey, as a red run that names
 // no package keeps it. Exit is the gate's exit code where the gate ran;
-// a run that never reached it (no base, no worktree, no race lock) keeps
+// a run that never reached it (no base, no worktree, no ticket) keeps
 // the zero value, as a passing run does.
 type QuietResult struct {
 	Commit    string
@@ -758,37 +758,9 @@ func quietLoad() string {
 	return f[0]
 }
 
-// quietRaceLock holds the machine-wide race lock (.yardr/test's flock)
-// until the returned release, so a quiet run never overlaps a landing
-// leg. The wait is the kernel's, like the script's: a landing leg ahead
-// is waited out, never polled. The lock is under the process user's home,
-// even when this yard has a custom home of its own.
-func quietRaceLock() (release func(), err error) {
-	userHome, err := os.UserHomeDir()
-	if err != nil {
-		return nil, err
-	}
-	home := filepath.Join(userHome, ".yardr")
-	if err := os.MkdirAll(home, 0o700); err != nil {
-		return nil, err
-	}
-	f, err := os.OpenFile(filepath.Join(home, "race.lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
-		f.Close()
-		return nil, err
-	}
-	return func() {
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-		f.Close()
-	}, nil
-}
-
 // quietCommand gives a test command its own process group. CommandContext
 // otherwise kills only the shell running .yardr/test; a go test below it
-// could outlive the daemon, after the daemon had released the race lock.
+// could outlive the daemon, after the daemon had released its ticket.
 func quietCommand(ctx context.Context, name string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -812,7 +784,7 @@ const quietUnjudgedExit = 3
 
 // execQuietRun is the real quiet run: the depot's base in a worktree of
 // its own, tested as a landing tests it (the depot's test command with
-// YARDR_LANDING=1), under the race lock throughout, except that R1 is
+// YARDR_LANDING=1), under one compute ticket, except that R1 is
 // judged only here, with YARDR_R1_STRICT (the quiet run alone sets it; a
 // landing does not judge R1 at all): a package over 60 s alone on a
 // loaded machine is refused the verdict, and the run ends neither passed
@@ -852,11 +824,19 @@ func (d *Dispatcher) execQuietRun(ctx context.Context, depot store.Depot) (Quiet
 		}
 	}()
 
-	release, err := quietRaceLock()
+	home, err := os.UserHomeDir()
 	if err != nil {
-		return QuietResult{Commit: commit, Load: quietLoad()}, fmt.Errorf("quiet run: race lock: %w", err)
+		return QuietResult{Commit: commit, Load: quietLoad()}, err
 	}
-	defer release()
+	id, release, err := limits.ComputePool(home).TakeAll(ctx, "quiet run of "+depot.Name)
+	if err != nil {
+		return QuietResult{Commit: commit, Load: quietLoad()}, fmt.Errorf("quiet run: compute ticket: %w", err)
+	}
+	defer func() {
+		if err := release(); err != nil && d.Log != nil {
+			d.Log.Warn("quiet run: release compute ticket", "err", err)
+		}
+	}()
 	load := quietLoad()
 
 	var cmd *exec.Cmd
@@ -870,7 +850,7 @@ func (d *Dispatcher) execQuietRun(ctx context.Context, depot store.Depot) (Quiet
 	// as the runner withholds for a session or a script): the daemon's own
 	// server settings are not the suite's, and a server a test starts from
 	// them would listen on this yard's webhook, web or BDP address.
-	cmd.Env = append(config.WithoutServerSettings(os.Environ()), "YARDR_LANDING=1", "YARDR_BASE="+base, "YARDR_RACE_HELD=1", "YARDR_R1_STRICT=1", "YARDR_QUIET_RUN=1")
+	cmd.Env = append(config.WithoutServerSettings(os.Environ()), "YARDR_LANDING=1", "YARDR_BASE="+base, "YARDR_COMPUTE_HELD="+id, "YARDR_R1_STRICT=1", "YARDR_QUIET_RUN=1")
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	// The tests start with nothing of the daemon's above stdio, as a

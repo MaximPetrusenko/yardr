@@ -37,7 +37,7 @@ head, so a change that shrinks a listed file never edits its row
 skips it, since integrate-train lowers the rows once for the train, and so
 does a branch with no commit past the base, which has no head to amend. The
 rewrite is bounded (`YARDR_REWRITE_TIMEOUT`, in seconds; 120 when unset), and
-it waits on no race lock, so none is credited to it: at the deadline it and
+it takes no ticket. At the deadline it and
 everything it started is killed. The bead is held when the rewrite outlasts
 its deadline, or fails (a row stands below its file: growth, or a row cut by
 hand, which no landing settles), with the last 4000 bytes of what it printed in
@@ -76,7 +76,7 @@ The note of a red run starts with the branch, the commit, the base and what
 ran, and carries the last 200 lines of the output: what matters of a long
 run is the test command's to print at its end.
 The run is bounded (`YARDR_TEST_TIMEOUT`, in seconds; 1800 when unset),
-besides what it waited for the race lock: at the deadline the command and
+excluding the wait for a compute ticket. At the deadline the command and
 everything it started is killed, and the run is red. A run ended by a signal
 from outside (exit 128+N, e.g. 143 for SIGTERM)
 is neither red nor "could not run": it is run once more on the same commit,
@@ -148,7 +148,7 @@ is a child's landed commit and not the assembly's to amend; held on the same
 grounds and past the same `YARDR_REWRITE_TIMEOUT`), and runs the depot's test
 command on the result, with `YARDR_LANDING=1` and from the base's copy where
 the command is a file the base has, as merge-local does, and for at most
-`YARDR_TEST_TIMEOUT` seconds besides what it waited for the race lock (a run
+`YARDR_TEST_TIMEOUT` seconds besides what it waited for a compute ticket (a run
 killed at the deadline is red); a depot
 with no test command goes to review untested. The command's `YARDR_BEAD` is
 the train, which is no change of its own, so the run also sets
@@ -343,9 +343,9 @@ mailed when that push fails (default the yard's `yardmaster` setting, else
 lands, read by merge-local and pr-merge (a copy of merge-local's message
 writer is in pr-merge, held equal by a test) and by merge-pr for a branch of the
 repository's own, `YARDR_TEST_TIMEOUT`, the seconds the test command may run
-besides what it waited for the race lock (1800 when unset), read by
+besides what it waited for a compute ticket (1800 when unset), read by
 merge-local, integrate-train and pr-ci, `YARDR_REWRITE_TIMEOUT`, the seconds
-the file size table rewrite may run (120 when unset, with no race lock to
+the file size table rewrite may run (120 when unset, with no ticket wait to
 credit), read by merge-local and integrate-train, and `YARDR_PR=1`, the switch
 for the pull-request path, read by integrate-train, pr-train and pr-merge.
 

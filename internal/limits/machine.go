@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"yardr.dev/yardr/internal/compute"
 	"yardr.dev/yardr/internal/source"
 )
 
@@ -39,6 +40,31 @@ func MachineAnswerer(home string) Answerer {
 // has no command: the yard answers it in process.
 func MachineDeclaration() *source.Declaration {
 	return &source.Declaration{Name: MachineSource, About: MachineAbout, Limits: &source.Limits{Kinds: map[string]string{}}}
+}
+
+// ComputePool gives the daemon and the command the same load and pressure
+// readings, even when the yard has a home of its own.
+func ComputePool(home string) *compute.Pool {
+	return compute.New(home, func(ctx context.Context, _ string) (compute.Reading, error) {
+		var reading compute.Reading
+		// Status can ask before the pool directory exists.
+		report, err := MachineReport(ctx, home)
+		if err != nil {
+			return reading, err
+		}
+		for _, w := range report.Windows {
+			if w.UsedPercent == nil {
+				continue
+			}
+			switch w.Label {
+			case "load":
+				reading.Load = int(*w.UsedPercent)
+			case "pressure":
+				reading.Pressure = int(*w.UsedPercent)
+			}
+		}
+		return reading, nil
+	})
 }
 
 // MachineReport is what the yard's own machine carries: load, swap, disk

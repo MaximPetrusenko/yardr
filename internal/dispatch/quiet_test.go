@@ -1281,7 +1281,7 @@ func TestQuietExecRunEnvironment(t *testing.T) {
 			// is what makes the gate judge R1 at all, so a package over
 			// 60 s alone on a loaded machine is refused the verdict.
 			name:   "SetsStrictR1",
-			script: "[ \"$YARDR_R1_STRICT\" = 1 ] && [ \"$YARDR_LANDING\" = 1 ] && [ \"$YARDR_RACE_HELD\" = 1 ]\n",
+			script: "[ \"$YARDR_R1_STRICT\" = 1 ] && [ \"$YARDR_LANDING\" = 1 ] && [ -n \"$YARDR_COMPUTE_HELD\" ]\n",
 		},
 		{
 			// YARDR_QUIET_RUN=1 is what lets a test that costs minutes
@@ -1303,23 +1303,22 @@ func TestQuietExecRunEnvironment(t *testing.T) {
 			// spelling as from the resolved one (TestYardTestSelects), so
 			// the script pins neither and names where it runs by pwd -P: a
 			// linked worktree (not the depot's checkout) directly under
-			// TMPDIR. The race lock the run holds is the machine's, under
+			// TMPDIR. The compute pool is the user's, under
 			// HOME, not the yard's home.
 			name:    "RunsInItsWorktree",
 			tmpLink: true,
 			script: `[ "$(git rev-parse --git-dir)" != "$(git rev-parse --git-common-dir)" ] &&
 [ "$(dirname "$(pwd -P)")" = "$(cd "$TMPDIR" && pwd -P)" ] &&
-[ -f "$HOME/.yardr/race.lock" ] && [ ! -e "$YARDR_HOME/race.lock" ]
+[ -n "$YARDR_COMPUTE_HELD" ] && [ -f "$HOME/.yardr/compute/held/"*-"$YARDR_COMPUTE_HELD" ]
 `,
 			yardHome: true,
 			check: func(t *testing.T, home, yard, repo string) {
 				t.Helper()
-				lock, err := os.Stat(filepath.Join(home, ".yardr", "race.lock"))
-				if err != nil || lock.Mode().Perm() != 0o600 {
-					t.Fatalf("machine race lock = %v, %v; want mode 0600 under HOME", lock, err)
+				if files, err := os.ReadDir(filepath.Join(home, ".yardr", "compute", "held")); err != nil || len(files) != 0 {
+					t.Fatalf("tickets left after quiet run: %v, %v", files, err)
 				}
-				if _, err := os.Stat(filepath.Join(yard, "race.lock")); !os.IsNotExist(err) {
-					t.Fatalf("race lock appeared under the configured yard home: %v", err)
+				if _, err := os.Stat(filepath.Join(yard, "compute")); !os.IsNotExist(err) {
+					t.Fatalf("compute pool appeared under the configured yard home: %v", err)
 				}
 				// The worktree went with the run, taken away by the path it
 				// was made at: nothing is left in the temp directory, and
