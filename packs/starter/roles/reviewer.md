@@ -60,9 +60,12 @@ only reporting it. `<base>` below is the depot's base (`yardr depot list`).
    the body of its commit. Include missing tests and anything the builder
    noted as unverified that you can verify.
 4. Try the change: run what the bead says now works, and the tests of what
-   you doubt. Do not run the whole suite as a matter of course: the bead is
-   tested once more where it lands, on exactly what lands. The builder's
-   note ends with a test line (the command, the commit, the result).
+   you doubt. Run any build, baseline or burn that runs longer than a few
+   seconds as `yardr compute -- <command>`: the depot's gate takes its own
+   ticket, so do not wrap it again. Do not run the whole suite as a matter of
+   course: the bead is tested once more where it lands, on exactly what
+   lands. The builder's note ends with a test line (the command, the commit,
+   the result).
    When it names the commit you were handed and you
    committed nothing, do not run the depot's test command again. When you
    committed, or the line is missing or names an older commit, run it in

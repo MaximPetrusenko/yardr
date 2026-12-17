@@ -522,6 +522,20 @@ Anything else it runs as a command, as the branch has it
 That is the line's choice, not yardr's: another line may test in a stage of
 its own before a plain merge ([flows.md](flows.md)), or nowhere.
 
+**Sharing the machine with `yardr compute`.** A depot with no gate of its own
+wraps its test command once in its depot setting ([compute.md](compute.md)):
+
+```sh
+yardr depot test <depot> 'yardr compute -- <command>'
+```
+
+`yardr prime --bead` prints that command as `test:`, so builders, reviewers
+and `merge-local` run it under a ticket without wrapping it again. A depot
+whose gate script takes its own ticket keeps the script path bare, and a
+script stage that runs a heavy step of its own wraps that step the same way,
+with `--class` where the script knows its class (`yardr compute --class
+landing -- <command>`).
+
 **How many run at once.** The heavy run is the landing's, and a group's
 `limit` bounds it. Route the landing stage of every depot to one script
 group, and that group's limit is how many landings, and so how many whole

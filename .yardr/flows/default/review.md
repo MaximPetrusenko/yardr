@@ -22,7 +22,10 @@ package takes seconds, and the run is never raced, so it takes no place in
 the race lock's queue (docs/testing.md R4). If there is no such line, or
 the script says it cannot compare with that commit, run it plainly (`sh
 .yardr/test`, from your session's base). The landing run is not the review's:
-it runs once, on what lands. One note on the bead says how the review ended.
+it runs once, on what lands. Run any build, baseline or burn that runs longer
+than a few seconds as `yardr compute -- <command>`: the depot's gate takes its
+own ticket, so do not wrap it again. One note on the bead says how the review
+ended.
 Outcomes:
 
 - `done`, approved, and it needs the security review: the note says what

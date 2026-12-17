@@ -53,6 +53,33 @@ next check, normally within a second. Set a number or use `auto` to turn
 the queue back on. If the home directory is unusable, the command runs
 without a ticket and says so.
 
+## In depots, roles and script stages
+
+For a depot with no gate of its own, wrap its test command once in the depot
+setting ([configuration.md](configuration.md#tests)):
+
+```sh
+yardr depot test <depot> 'yardr compute -- <command>'
+```
+
+`yardr prime --bead` prints that command as `test:`, so builders, reviewers
+and landing scripts run it under a ticket as written. A depot whose gate
+script takes its own ticket keeps the script path bare so it is not wrapped
+again.
+
+The starter builder and reviewer roles require running any other build,
+baseline or burn that runs longer than a few seconds as
+`yardr compute -- <command>`, with group build caps kept as the backstop for
+commands run outside the queue.
+
+A script stage (`exec` group) wraps a heavy build or test step of its own the
+same way, passing `--class` where the script knows its class (`landing`,
+`review` or `build`):
+
+```sh
+yardr compute --class landing -- make test
+```
+
 ## What the command inherits
 
 The child gets your working directory, terminal and environment.

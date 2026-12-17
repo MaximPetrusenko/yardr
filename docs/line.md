@@ -220,9 +220,12 @@ merges), runs the depot's test command on the last commit (`sh .yardr/test`
 in its worktree, which its brief prints as `test:`: `gofmt`, `go vet`,
 `go build`, then `go test` on the packages the branch changed and their
 importers, without `-race`: the race detector runs at landing only, see
-below), leaves a note with what it changed and verified, ending
-in a test line (the command, the commit, the result with counts), and
-reports `yardr bead done`, which the flow sends to `review`.
+below), runs any other build, baseline or burn that takes longer than a few
+seconds as `yardr compute -- <command>` ([compute.md](compute.md); the depot's
+gate takes its own ticket so it is not wrapped again), leaves a note with
+what it changed and verified, ending in a test line (the command, the commit,
+the result with counts), and reports `yardr bead done`, which the flow sends
+to `review`.
 
 ### The landing run, and the whole suite on a quiet machine
 
@@ -423,7 +426,8 @@ says, so it fixes what it can on the branch (commits subject
 runs the depot's test command if it committed (over its own commits, with
 `YARDR_BASE` at the commit the last test line names) or the builder's test
 line is not for the commit under review (the landing run is the assembly's),
-and then:
+runs any other build, baseline or burn that takes longer than a few seconds as
+`yardr compute -- <command>` without wrapping the depot's gate again, and then:
 
 - **approves**: a note with what it checked and fixed, then `yardr bead
   done` (to `review-security`) when the diff touches anything
@@ -534,6 +538,19 @@ and the step before it is taking away what the script made and started: the
 files of a test run, a directory it works in, the test command and everything
 below it. A script stopped sooner, by TERM or INT, does the same before it
 exits.
+
+A script stage that runs a heavy build or test step of its own wraps that step
+with `yardr compute` ([compute.md](compute.md)), passing `--class` where the
+script knows its class (`landing`, `review` or `build`):
+
+```sh
+yardr compute --class landing -- make test
+```
+
+A depot with no gate of its own wraps its test command once in its depot
+setting (`yardr depot test <depot> 'yardr compute -- <command>'`,
+[configuration.md](configuration.md#tests)); do not wrap a gate that takes its
+own ticket again.
 
 **merge-local.** For each bead it:
 
