@@ -196,6 +196,79 @@ func TestPruneRemovesOldEventsButTheHead(t *testing.T) {
 	}
 }
 
+// The block that keeps a crew session from starting outlives its age, under its
+// old name too, and holds no other event back; a block that a later event of
+// the same session has ended, or whose crew member is gone, goes at its age.
+func TestPruneKeepsAStandingCrewBlock(t *testing.T) {
+	t.Parallel()
+	type ev struct{ kind, user string }
+	for _, c := range []struct {
+		name string
+		evs  []ev
+		want []int // the evs that stay
+	}{
+		{"line", []ev{{"crew_blocked", ""}}, []int{0}},
+		{"conversation", []ev{{"crew_blocked", "hal"}}, []int{0}},
+		{"old name", []ev{{"resident_blocked", ""}}, []int{0}},
+		{"superseded", []ev{{"crew_blocked", ""}, {"crew_blocked", ""}}, []int{1}},
+		{"each session its own", []ev{{"crew_blocked", ""}, {"crew_blocked", "hal"}, {"crew_started", "hal"}}, []int{0}},
+		{"started", []ev{{"crew_blocked", ""}, {"crew_started", ""}}, nil},
+		{"started, old name", []ev{{"resident_blocked", ""}, {"resident_started", ""}}, nil},
+		{"failed", []ev{{"crew_blocked", "hal"}, {"crew_start_failed", "hal"}}, nil},
+		{"given up", []ev{{"crew_blocked", ""}, {"crew_gave_up", ""}}, nil},
+		{"stopped", []ev{{"crew_blocked", ""}, {"crew_stopped", ""}}, nil},
+		{"deleted", []ev{{"crew_blocked", "hal"}, {"crew_deleted", ""}}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			s, own := storetest.NewOwned(t)
+			ctx := context.Background()
+			r, err := s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "me")
+			if err != nil {
+				t.Fatal(err)
+			}
+			first := head(t, s) + 1
+			for _, e := range c.evs {
+				data := map[string]any{"crew": "yardmaster"}
+				if e.user != "" {
+					data["user"] = e.user
+				}
+				if err := own.LogEvent(ctx, r.Journal, e.kind, "yard", data); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// Over one batch, so a kept event is passed by each batch.
+			if err := own.BulkEvents(1500, "noise", nil); err != nil {
+				t.Fatal(err)
+			}
+			h := head(t, s)
+			if err := own.Backdate(1, h, time.Now().Add(-100*24*time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+			res, err := s.Prune(ctx, keep90, "me")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Events != int(h-1)-len(c.want) || res.HeldBy != "" {
+				t.Errorf("pruned %+v, want %d events and nothing held", res, int(h-1)-len(c.want))
+			}
+			evs, err := s.EventsSince(ctx, 0, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []int
+			for _, e := range evs {
+				if e.Seq < h {
+					got = append(got, int(e.Seq-first))
+				}
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("kept %v of %v, want %v", got, c.evs, c.want)
+			}
+		})
+	}
+}
+
 // An event a running crew member has not read stays, however old, and so does
 // all after it; a crew member with nothing unread holds nothing back.
 func TestPruneKeepsWhatACrewHasNotRead(t *testing.T) {

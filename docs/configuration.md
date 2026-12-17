@@ -1763,6 +1763,9 @@ Values are days (`90d`), Go durations (`720h`), or `off` (or `0`) to keep
 everything. Whatever its age, an event is kept when:
 
 - it is the newest event (sequences continue from it);
+- it is the `crew_blocked` that says why a crew member's session does not
+  start, until that session starts, fails to start or stops, or the crew
+  member is removed; it holds no other event back;
 - it is in a *running* crew member's inbox, not yet acknowledged and younger
   than the inbox retention, and so is every event after it; a crew member with
   nothing unread holds nothing back, and neither does one that is stopped or

@@ -101,6 +101,7 @@ var allowSerial = map[string]string{
 	"TestDoctorVersionCheck":                                "fakeTools,stub:goos,stub:versionTimeout",
 	"TestDoctorWebView":                                     "holdDaemon,statusYard,stubServices",
 	"TestDoctorYardmasterGivenUpAfterSessionsGoneAtOnce":    "answeredTools",
+	"TestDoctorYardmasterStartBlocked":                      "answeredTools,holdDaemon",
 	"TestDownAsksInATerminal":                               "downYard,stub:ask,stub:interactive",
 	"TestDownDeclineStopsInspectionServer":                  "downYard,stub:ask,stub:interactive,stub:serverRunning",
 	"TestDownDoesNotAskAboutIdleAgents":                     "downYard",

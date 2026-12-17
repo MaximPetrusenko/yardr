@@ -51,7 +51,7 @@ const CrewDir = "crew"
 // wagon a part until schema 10, the crew were the residents until schema
 // 11, and a depot was a rig until schema 12. Events already in the log keep
 // the old kind, so what reads the log goes by these (EventKind,
-// kindSpellings) until the log is rewritten or pruned. Nothing else reads
+// KindSpellings) until the log is rewritten or pruned. Nothing else reads
 // an old word: a kind given in a filter or an --on list is today's.
 var (
 	oldTrainKinds = map[string]string{
@@ -84,9 +84,9 @@ func EventKind(kind string) string {
 	return kind
 }
 
-// kindSpellings are the kinds an event of kind is in the log under: kind
+// KindSpellings are the kinds an event of kind is in the log under: kind
 // as new events carry it, and what an earlier release called it.
-func kindSpellings(kind string) []string {
+func KindSpellings(kind string) []string {
 	out := []string{kind}
 	for _, olds := range oldKinds {
 		for old, k := range olds {
@@ -1228,7 +1228,7 @@ func inboxKeysBetween(tx *bolt.Tx, r *CrewMember, cursor, through uint64) []stri
 	for _, word := range r.On {
 		for _, kind := range KindsOf(word) {
 			// An event logged before the upgrade has the kind's old word.
-			for _, k := range kindSpellings(kind) {
+			for _, k := range KindSpellings(kind) {
 				scan(bEventsKd, k)
 			}
 		}

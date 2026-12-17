@@ -1206,6 +1206,80 @@ func TestDoctorYardmasterGivenUpAfterSessionsGoneAtOnce(t *testing.T) {
 	wantText(t, cmd("doctor"), "FAULT  yardmaster  yardmaster is not running: the daemon gave up after 5 tries, the last with: "+reason)
 }
 
+// A start the daemon will not make, because another agent already is the
+// crew member, is told by crew list, doctor and crew start (#94) while no
+// start has followed the block, and by none of them once one has.
+func TestDoctorYardmasterStartBlocked(t *testing.T) {
+	home := newHomeDir(t)
+	answeredTools(t, "git", "herdr", "claude")
+	st := storetest.New(t)
+	testYard(t, st, home)
+	ctx := context.Background()
+	cmd := func(args ...string) string {
+		t.Helper()
+		a := appOn(st)
+		a.actor = "me"
+		out, err := run(t, a.rootCmd(), args...)
+		if err != nil && !errors.Is(err, errCheckFailed) {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		return out
+	}
+	cmd("init", "--harness", "claude")
+	holdDaemon(t, home)
+	ym, err := st.GetCrew(ctx, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const reason = `agent "yardr-yardmaster" in pane w10:p1 already is this crew member's line session; end it and the session starts`
+	if err := st.LogDispatch(ctx, ym.Journal, "crew_blocked", "yard", map[string]any{
+		"crew": "yardmaster", "reason": reason, "agent": "yardr-yardmaster", "pane": "w10:p1"}); err != nil {
+		t.Fatal(err)
+	}
+	// The journal's other traffic does not bury the block.
+	for range 60 {
+		if err := st.LogDispatch(ctx, ym.Journal, "session_idle", "yard", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Nor does a prune take it, though everything before it is past its age.
+	if res, err := st.Prune(ctx, store.Retention{Events: time.Nanosecond}, "me"); err != nil || res.Events == 0 {
+		t.Fatalf("prune = %+v %v, want events removed", res, err)
+	}
+	wantText(t, cmd("crew", "list"), "stopped (blocked: "+reason+")")
+	wantText(t, cmd("doctor"), "FAULT  yardmaster  yardmaster is not running: the daemon does not start it: "+reason)
+	wantText(t, cmd("crew", "start", "yardmaster"), "yardmaster: start\n  blocked: "+reason+"\n")
+
+	if err := st.CrewStarted(ctx, "yardmaster", yardmasterHandle()); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CrewStopped(ctx, "yardmaster", "the session is gone"); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"crew", "list"}, {"doctor"}, {"crew", "start", "yardmaster"}} {
+		if out := cmd(args...); strings.Contains(out, "blocked") {
+			t.Errorf("%v after a start still says blocked:\n%s", args, out)
+		}
+	}
+	wantText(t, cmd("doctor"), "yardmaster is not running, and no start has failed: the daemon may still be at it")
+
+	// A running session's wait in its pane is logged as a block too; it
+	// blocks no start once the session has ended.
+	if err := st.CrewStarted(ctx, "yardmaster", yardmasterHandle()); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.LogDispatch(ctx, ym.Journal, "crew_blocked", "yard", map[string]any{
+		"crew": "yardmaster", "reason": "not ready at startup; answer it in its pane"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CrewStopped(ctx, "yardmaster", "the session is gone"); err != nil {
+		t.Fatal(err)
+	}
+	if out := cmd("crew", "list"); strings.Contains(out, "blocked") {
+		t.Errorf("crew list after a stopped session's wait says blocked:\n%s", out)
+	}
+}
+
 // The depots a launchd agent cannot read are named once the daemon runs as a
 // login service, on macOS, as a note and never as a fault.
 func TestDoctorLoginServiceDepots(t *testing.T) {

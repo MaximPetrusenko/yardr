@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"slices"
 	"time"
 
 	bolt "go.etcd.io/bbolt"
@@ -56,8 +58,9 @@ const pruneBatch = 1000
 
 // Prune removes events older than keep.Events, the sessions that ended
 // before then, and webhook bodies older than keep.HookPayloads. It never
-// removes the newest event (the head that sequences continue from), an
-// event in a running crew member's inbox it has yet to read (unless older than
+// removes the newest event (the head that sequences continue from), the block
+// a crew session has not got past (blockStands), an event in a running crew
+// member's inbox it has yet to read (unless older than
 // keep.Inbox) nor any event after that, nor anything since the oldest live
 // session or running crew member session began (its prime and history read
 // back to there). A stopped or disabled crew member holds nothing back: what
@@ -238,19 +241,10 @@ type sliceCursorAt struct {
 	cursor uint64
 }
 
-// liveSlices are the inbox positions of r's live sessions: the line
-// session's where it runs, and each live conversation's.
+// liveSlices are those of slicesAll whose session is live. A conversation the
+// config no longer declares is not among them: the daemon stops it.
 func liveSlices(r *CrewMember) []sliceCursorAt {
-	var out []sliceCursorAt
-	if r.CrewSession.Live() {
-		out = append(out, sliceCursorAt{cursor: r.Cursor})
-	}
-	for _, user := range r.ConversationUsers() {
-		if cs := r.Conversations[user]; cs.Live() {
-			out = append(out, sliceCursorAt{user: user, cursor: cs.Cursor})
-		}
-	}
-	return out
+	return slices.DeleteFunc(slicesAll(r), func(sc sliceCursorAt) bool { return !r.Session(sc.user).Live() })
 }
 
 // slicesAll are the inbox positions of every session that may hold unread:
@@ -263,23 +257,6 @@ func slicesAll(r *CrewMember) []sliceCursorAt {
 			cursor = cs.Cursor
 		}
 		out = append(out, sliceCursorAt{user: user, cursor: cursor})
-	}
-	return out
-}
-
-// liveSessions are the runtime states of r's live sessions: the line
-// session's where it runs, and each live conversation's. A row whose
-// conversation the config no longer declares reads as no session: the
-// daemon stops it on its next pass.
-func liveSessions(r *CrewMember) []CrewSession {
-	var out []CrewSession
-	if r.CrewSession.Live() {
-		out = append(out, r.CrewSession)
-	}
-	for _, user := range r.ConversationUsers() {
-		if cs := r.Conversations[user]; cs.Live() {
-			out = append(out, cs)
-		}
 	}
 	return out
 }
@@ -310,9 +287,9 @@ func (s *Store) pruneFloor(cutoff, unreadBound time.Time) (floor uint64, _ time.
 			} else if ok && seq < floor {
 				floor, held = seq, "crew member "+r.Name+" has not read event "+fmt.Sprint(seq)
 			}
-			for _, st := range liveSessions(r) {
-				if st.StartedAt != nil && st.StartedAt.Before(cutoff) {
-					cutoff, held = *st.StartedAt, "crew member "+r.Name+" has run since "+st.StartedAt.Format(time.RFC3339)
+			for _, sc := range liveSlices(r) {
+				if at := r.Session(sc.user).StartedAt; at != nil && at.Before(cutoff) {
+					cutoff, held = *at, "crew member "+r.Name+" has run since "+at.Format(time.RFC3339)
 				}
 			}
 			return nil
@@ -340,10 +317,36 @@ func (s *Store) pruneFloor(cutoff, unreadBound time.Time) (floor uint64, _ time.
 	return floor, cutoff, held, err
 }
 
+// CrewBlockEnds are the kinds that end a crew_blocked of the same session.
+var CrewBlockEnds = []string{"crew_started", "crew_start_failed", "crew_gave_up", "crew_stopped"}
+
+// blockStands reports whether e is the last crew_blocked of a crew session and
+// nothing has ended it. The daemon logs a block once, so its event is all that
+// says why the session does not start, however long that lasts.
+func blockStands(tx *bolt.Tx, e Event) (bool, error) {
+	if EventKind(e.Kind) != "crew_blocked" || e.Bead == nil {
+		return false, nil
+	}
+	user, _ := e.Data["user"].(string)
+	journal, c := []byte(*e.Bead+"\x00"), tx.Bucket(bEventsBy).Cursor()
+	for k, _ := c.Seek([]byte(join(*e.Bead, seqKey(e.Seq+1)))); bytes.HasPrefix(k, journal); k, _ = c.Next() {
+		var later Event
+		if _, err := get(tx, bEvents, string(k[len(journal):]), &later); err != nil {
+			return false, err
+		}
+		kind := EventKind(later.Kind)
+		who, _ := later.Data["user"].(string)
+		if kind == "crew_deleted" || who == user && (kind == "crew_blocked" || slices.Contains(CrewBlockEnds, kind)) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
 // pruneEvents removes up to pruneBatch of the oldest events that are both
-// before floor and older than cutoff, with their index entries and webhook
-// bodies; more reports that a full batch went. An inbox entry a crew member
-// had not read yet is counted against it in expired.
+// before floor and older than cutoff, a block that stands aside, with their
+// index entries and webhook bodies; more reports that a full batch went. An
+// inbox entry a crew member had not read yet is counted against it in expired.
 func (s *Store) pruneEvents(floor uint64, cutoff time.Time, expired map[string]int) (n int, more bool, err error) {
 	var counted map[string]int
 	err = s.write(func(w *wtx) error {
@@ -370,7 +373,11 @@ func (s *Store) pruneEvents(floor uint64, cutoff time.Time, expired map[string]i
 				more = true
 				break
 			}
-			dead = append(dead, e)
+			if stands, err := blockStands(w.Tx, e); err != nil {
+				return err
+			} else if !stands {
+				dead = append(dead, e)
+			}
 		}
 		for _, e := range dead {
 			k := seqKey(e.Seq)
