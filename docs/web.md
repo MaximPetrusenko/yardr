@@ -2447,9 +2447,10 @@ HeadlessChrome 157 against the origin as served, and in HeadlessChrome
   the page away. Chrome shows its own error page and nothing reaches
   the address the page chose.
 - `<link rel="preconnect">` opens no connection.
-- WebRTC sends no STUN request in 159. In 157 it formed no candidate,
-  but one STUN request still left, so how far the header closes WebRTC
-  has moved with the browser.
+- The header [blocks WebRTC peer connections](https://developer.chrome.com/docs/modern-web-guidance/guides/security/restrict-outbound-connections)
+  because it omits `webrtc=allow`. In the probe with one peer connection,
+  HeadlessChrome 157 formed no candidate, but one STUN request still left.
+  The probe in HeadlessChrome 159 saw no STUN request.
 
 The price is the page's links. Chrome does not tell a reader's click
 from a script's navigation, so on a page opened with run every link that

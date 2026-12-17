@@ -186,9 +186,10 @@ func TestSandboxServesNoteBlobs(t *testing.T) {
 	if r := f.getPages("/blobs/note/" + itoa(notes[0].Seq) + "/9"); r.status != 404 || !strings.Contains(r.body, "no such blob") {
 		t.Errorf("a bad number on the sandbox: status %d, want a plain 404: %s", r.status, r.body)
 	}
-	// Connection-Allowlist is held by its presence alone: what it stops (a
-	// script's navigation away, a preconnect, most of WebRTC) shows only in
-	// Chromium 152 or later, so docs/web.md keeps the probe that shows it.
+	// Only a browser that honours Connection-Allowlist can show what it
+	// stops (a script's navigation away, a preconnect and, without
+	// webrtc=allow, WebRTC peer connections). The probe in docs/web.md
+	// records the STUN request that still left in Chromium 157.
 	for _, h := range [][2]string{
 		{"Connection-Allowlist", "(response-origin)"},
 		{"Cross-Origin-Resource-Policy", "same-origin"},

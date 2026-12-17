@@ -417,6 +417,11 @@ func TestProviderStatusReadsTheStoreAlone(t *testing.T) {
 		must(st.LogDispatch(ctx, "", "limits_read", "yard", map[string]any{
 			"source": "quokka", "provider": provider, "login": login, "plan": plan, "windows": windows, "unknown": unknown}))
 	}
+	// Without a daemon start only the latest 500 readings count.
+	told("moonshot", "env:old", "Pro", "")
+	for range 500 {
+		told("anthropic", "ambient", "Max", "")
+	}
 	resets := "2026-12-01T17:00:00Z"
 	told("anthropic", "ambient", "Max", "", map[string]any{"label": "5h", "used_percent": 42, "resets_at": resets})
 	told("anthropic", "env:2f8a", "Pro", "", map[string]any{"label": "5h", "used_percent": 7})
@@ -528,6 +533,13 @@ func TestProviderStatusReadsTheStoreAlone(t *testing.T) {
 	limitsAre("a start whose logins are no list of strings", "anthropic ambient", "anthropic env:2f8a", "anthropic env:7b3e", "moonshot ambient")
 	start("daemon_started", map[string]any{"to": "v5", "logins": []any{"ambient", nil}})
 	limitsAre("a start whose logins contain null", "anthropic ambient", "anthropic env:2f8a", "anthropic env:7b3e", "moonshot ambient")
+
+	start("daemon_started", map[string]any{"logins": []string{"ambient"}})
+	told("moonshot", "ambient", "Pro", "")
+	for range 600 {
+		told("anthropic", "ambient", "Max", "")
+	}
+	limitsAre("a quiet provider since the last start", "anthropic ambient", "moonshot ambient")
 
 	if len(board.Kinds) != len(agents.Harnesses) {
 		t.Fatalf("kinds = %+v, want one for each of the %d harness kinds", board.Kinds, len(agents.Harnesses))

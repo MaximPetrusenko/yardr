@@ -311,12 +311,13 @@ it lists every exported name with its comment, faster than grepping.
   `docs/contracts/raises/<bead id>.md`, never an edit of the table), run
   `sh .yardr/test sizes [path...]`: it reports
   each file's lines, ceiling and room in seconds, and after them the same for
-  the package of each path under `internal/` that has a row in that table (with
-  no path, for the listed files, the files with little room left and every
-  package of the table), runs no gate step and exits 0. The gate fails a
-  package over its ceiling in its "core package ceilings" step, after vet and
-  before staticcheck and any go test. It also warns of every file with fewer
-  than 50 lines of room under its ceiling, including listed files.
+  the package of each path under `internal/` that has a row in that table.
+  A file names the package it is in and a directory names its own package.
+  With no path it reports the listed files, the files with little room left
+  and every package of the table. It runs no gate step and exits 0. The gate
+  fails a package over its ceiling in its "core package ceilings" step, after
+  vet and before staticcheck and any go test. It also warns of every file
+  with fewer than 50 lines of room under its ceiling, including listed files.
 - The gate sets `GOFLAGS=-trimpath`, so one worktree's cached builds and
   test results serve the others. A source file's path in a trace or from
   `runtime.Caller` is then its import path: a test finds a repo file from

@@ -490,10 +490,10 @@ func scriptedHeaders(h http.Header) {
 	// page away with its words in the address, from opening a
 	// preconnect, or from WebRTC. Where a browser honours this header
 	// (Chromium 152 and later) the navigation and the preconnect are
-	// stopped, and WebRTC is too: Chrome 159 sends no STUN request
-	// under it, where without it the same page's requests leave
-	// whatever webrtc 'block' says (Chrome 157 still let one out). The
-	// price is the page's links, since a click cannot be told from a
+	// stopped. The header blocks WebRTC peer connections because it
+	// omits webrtc=allow. In the yard's single-connection probe one
+	// STUN request still left in Chrome 157 and none in Chrome 159.
+	// The price is the page's links, since a click cannot be told from a
 	// script. A browser that does not know it ignores it. Only what
 	// runs a page carries it: a page opened on the view runs no script
 	// and keeps its links (docs/web.md).

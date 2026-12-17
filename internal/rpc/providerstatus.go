@@ -11,10 +11,9 @@ import (
 	"yardr.dev/yardr/internal/store"
 )
 
-// providerStatusEvents is how many of the latest events of a kind
-// ProviderStatus reads for what it says of the log: the log keeps more, and
-// a provider or a kind that none of the latest events of its kind names is
-// not said.
+// providerStatusEvents is the window for sign-in events and the minimum
+// window for limits. A quiet provider may have been heard from only when
+// the daemon started, since it tells the store only of changes.
 const providerStatusEvents = 500
 
 // providerStatus answers ProviderStatus from the store alone: the sources'
@@ -51,13 +50,19 @@ func eventString(e store.Event, key string) string {
 // gets no more events, and its last answer would stand until others pushed it
 // out.
 func providerLimits(ctx context.Context, st *store.Store) ([]ProviderLimits, error) {
-	events, err := st.EventsOfKind(ctx, "limits_read", providerStatusEvents)
-	if err != nil {
-		return nil, err
-	}
 	start, err := store.LastDaemonStartEvent(ctx, st)
 	if err != nil {
 		return nil, err
+	}
+	var events []store.Event
+	for limit := providerStatusEvents; ; limit *= 2 {
+		events, err = st.EventsOfKind(ctx, "limits_read", limit)
+		if err != nil {
+			return nil, err
+		}
+		if start == nil || len(events) < limit || events[0].Seq <= start.Seq {
+			break
+		}
 	}
 	carried := startLogins(start)
 	latest := map[[3]string]ProviderLimits{}

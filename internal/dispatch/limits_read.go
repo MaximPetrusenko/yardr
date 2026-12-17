@@ -24,10 +24,9 @@ import (
 //
 // What a source says of itself, the machine's load among it, is told by the
 // same rule as a source_read event, not as limits_read, and in steps of
-// sourceReadBand points: ProviderStatus reads only the latest limits_read
-// events, and a load that moves every few minutes would push the providers
-// that say little out of them. Routes reads the latest source_read of each
-// source (internal/eta).
+// sourceReadBand points. A changing load is not a provider limit, so it has
+// its own event kind. Routes reads the latest source_read of each source
+// (internal/eta).
 
 // limitsReadBand is the width, in points of used percent, of one step: a
 // window that moves within one says nothing a person reading it would miss.

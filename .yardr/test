@@ -147,11 +147,12 @@
 # none, a file with no row fails at 1000 lines, so run it before planning a
 # change to a file near or over 1000 lines, not after the gate has failed it. A
 # generated file (generatedfiles) has no ceiling at any size, and the report
-# names it exempt. With paths it reports each of those files alone, in the
-# order given, and then the room of each package that a path under internal/ is
-# in and that has a row in the Line ceilings table of docs/contracts/core.md,
-# once, in the table's order (packagesizeview), its ceiling the row's cell and
-# the raise files' lines. Without a path it ends with the room of every package
+# names it exempt. With paths it reports each named file in the order given,
+# then the room of each package named under internal/ that has a row in the
+# Line ceilings table of docs/contracts/core.md. A file names the package it
+# is in and a directory names its own package. Each appears once, in table
+# order (packagesizeview), its ceiling the row's cell and the raise files'
+# lines. Without a path it ends with the room of every package
 # of that table. The gate fails a package over its
 # ceiling in its core package ceilings step (mainceilings), which comes ahead
 # of every go test, where TestCorePackagesKeepUnderTheirCeilings holds the tree
@@ -2869,6 +2870,7 @@ if [ "$1" = sizes ]; then
       case $p in "$PWD"/*) p=${p#"$PWD"/} ;; esac
       case $p in
         internal/*)
+          p=${p%/}
           if [ -d "$p" ]; then
             pkgs=$pkgs$nl$p
           else

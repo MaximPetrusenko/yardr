@@ -7513,7 +7513,7 @@ func TestYardTestSizes(t *testing.T) {
 			"internal/roomy/a_test.go":  strings.Repeat("x\n", 100),
 			"internal/roomy/sub/c.go":   strings.Repeat("x\n", 50),
 			"internal/crowded/a.go":     strings.Repeat("x\n", 30),
-			"internal/generated/gen.go": generatedGo(1004),
+			"internal/roomy/gen/gen.go": generatedGo(1004),
 		})
 	}
 	dir := t.TempDir()
@@ -7521,7 +7521,7 @@ func TestYardTestSizes(t *testing.T) {
 	page := corePage(corePageList, corePageTypes,
 		"| `internal/roomy` | 1,040 | 11 lines at abc1234 |",
 		"| `internal/crowded` | 25 | 20 lines at abc1234 |",
-		"| `internal/generated` | 50 | 0 lines at abc1234 |",
+		"| `internal/roomy/gen` | 50 | 0 lines at abc1234 |",
 		"| `internal/vanished` | 500 | 400 lines at abc1234 |",
 		"| `internal/lots` | lots | 7 lines at abc1234 |")
 	writeFile(t, dir, "docs/contracts/core.md", page)
@@ -7558,7 +7558,7 @@ func TestYardTestSizes(t *testing.T) {
 		// only carries the marker lower down is a file with no row.
 		"gen.go":                    generated("gen.go", 1004),
 		"gen_small.go":              generated("gen_small.go", 12),
-		"internal/generated/gen.go": generated("internal/generated/gen.go", 1004),
+		"internal/roomy/gen/gen.go": generated("internal/roomy/gen/gen.go", 1004),
 		"internal/roomy/gen.go":     generated("internal/roomy/gen.go", 1004),
 		"fake.go":                   noRow("fake.go", 1001),
 	}
@@ -7581,7 +7581,7 @@ func TestYardTestSizes(t *testing.T) {
 	packages := []string{
 		"test: sizes: package internal/roomy 11/60 (+49)",
 		"test: sizes: package internal/crowded 30/30 (+0)",
-		"test: sizes: package internal/generated 0/50 (+50)",
+		"test: sizes: package internal/roomy/gen 0/50 (+50)",
 		"test: sizes: package internal/vanished gone",
 		"test: sizes: package `internal/lots` has a row the report cannot read: TestCorePackagesKeepUnderTheirCeilings says why",
 	}
@@ -7725,6 +7725,11 @@ func TestYardTestSizes(t *testing.T) {
 			[]string{noRow("internal/roomy/sub/c.go", 50)}},
 		{"a package directory", []string{"internal/roomy"},
 			[]string{packages[0]}},
+		{"a package directory with a trailing slash", []string{"internal/roomy/"},
+			[]string{packages[0]}},
+		{"a nested package directory with its own row", []string{"internal/roomy/gen"},
+			[]string{packages[2]}},
+		{"a directory with no row", []string{"internal/roomy/sub"}, nil},
 		{"a file outside internal/ beside a package's", []string{"small.go", roomyA},
 			[]string{noRow("small.go", 12), noRow(roomyA, 10), packages[0]}},
 		{"paths of a row that is gone and one that cannot be read", []string{"internal/vanished/x.go", "internal/lots/x.go"},

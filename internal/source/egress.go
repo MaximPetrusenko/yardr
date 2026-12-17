@@ -10,7 +10,7 @@ import (
 // is reached without it, in the two cases tools read them in (Go reads
 // either, the upper case first; curl, and git with it, reads only the lower
 // case http_proxy), and the roots a proxy that inspects TLS signs with:
-// SSL_CERT_FILE and SSL_CERT_DIR for Go on Linux and for OpenSSL,
+// SSL_CERT_FILE and SSL_CERT_DIR for Go (on Linux and macOS) and for OpenSSL,
 // NODE_EXTRA_CA_CERTS for a harness that runs on Node, which does not read
 // the system's store. yardr sets none and runs no proxy: it hands on what
 // the operator's environment has (docs/configuration.md, "Behind an egress
