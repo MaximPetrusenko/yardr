@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -12,6 +14,17 @@ import (
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
 )
+
+type moveViewFailure struct {
+	store.API
+	routesCalls int
+	routesErr   error
+}
+
+func (m *moveViewFailure) Routes(context.Context) ([]store.Route, error) {
+	m.routesCalls++
+	return nil, m.routesErr
+}
 
 // An agent's yardr commands carry its session (YARDR_SESSION, set on its
 // pane): once the bead has moved on to a session that owns it now, a kept
@@ -196,6 +209,43 @@ func TestBeadAdvanceStdinNote(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(out), &moved) != nil || moved.ID != jsonBead.ID || moved.Stage != "new" || strings.Contains(out, "goes to ") {
 		t.Fatalf("advance --json = %q, %v; want the moved bead without route text", out, err)
 	}
+
+	textBead, err := st.CreateBead(ctx, store.NewBead{Title: "text failure", Depot: "yard", Stage: "new"}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed := &moveViewFailure{API: st, routesErr: errors.New("routes unavailable")}
+	var textOut, textErr bytes.Buffer
+	textCmd := (&app{st: failed, actor: "me"}).beadCmd()
+	textCmd.SetOut(&textOut)
+	textCmd.SetErr(&textErr)
+	if _, err := run(t, textCmd, "advance", textBead.ID, "--to", "review"); err != nil {
+		t.Fatalf("advance with a failed destination read: %v", err)
+	}
+	if textOut.String() != textBead.ID+" → review\n" {
+		t.Errorf("advance fallback output = %q", textOut.String())
+	}
+	if want := "yardr: " + textBead.ID + " moved; where it goes could not be read: routes unavailable\n"; textErr.String() != want {
+		t.Errorf("advance fallback warning = %q, want %q", textErr.String(), want)
+	}
+
+	jsonBead, err = st.CreateBead(ctx, store.NewBead{Title: "json failure", Depot: "yard", Stage: "new"}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed = &moveViewFailure{API: st, routesErr: errors.New("routes unavailable")}
+	var jsonOut bytes.Buffer
+	jsonCmd := (&app{st: failed, actor: "me", json: true}).beadCmd()
+	jsonCmd.SetOut(&jsonOut)
+	if _, err := run(t, jsonCmd, "advance", jsonBead.ID, "--to", "review"); err != nil {
+		t.Fatalf("advance --json with a failed destination read: %v", err)
+	}
+	if err := json.Unmarshal(jsonOut.Bytes(), &moved); err != nil || moved.ID != jsonBead.ID || moved.Stage != "review" {
+		t.Fatalf("advance --json fallback = %q, %v", jsonOut.String(), err)
+	}
+	if failed.routesCalls != 0 {
+		t.Errorf("advance --json made %d destination reads, want none", failed.routesCalls)
+	}
 }
 
 // bead done --note - takes the note from the command's stdin,
@@ -267,6 +317,44 @@ func TestBeadDoneStdinNote(t *testing.T) {
 	notes, err = st.Notes(ctx, q.ID)
 	if err != nil || len(notes) != 1 || notes[0].Text != "Suggest new: the goal is clear.\nWhich file first?" {
 		t.Fatalf("notes = %+v, %v", notes, err)
+	}
+
+	textBead, err := st.CreateBead(ctx, store.NewBead{Title: "text done failure", Depot: "yard", Stage: "new"}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed := &moveViewFailure{API: st, routesErr: errors.New("routes unavailable")}
+	var textOut, textErr bytes.Buffer
+	textCmd := (&app{st: failed, actor: "me"}).beadCmd()
+	textCmd.SetOut(&textOut)
+	textCmd.SetErr(&textErr)
+	if _, err := run(t, textCmd, "done", textBead.ID); err != nil {
+		t.Fatalf("done with a failed destination read: %v", err)
+	}
+	if textOut.String() != textBead.ID+" → review\n" {
+		t.Errorf("done fallback output = %q", textOut.String())
+	}
+	if want := "yardr: " + textBead.ID + " moved; where it goes could not be read: routes unavailable\n"; textErr.String() != want {
+		t.Errorf("done fallback warning = %q, want %q", textErr.String(), want)
+	}
+
+	jsonBead, err := st.CreateBead(ctx, store.NewBead{Title: "json done failure", Depot: "yard", Stage: "new"}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed = &moveViewFailure{API: st, routesErr: errors.New("routes unavailable")}
+	var jsonOut bytes.Buffer
+	jsonCmd := (&app{st: failed, actor: "me", json: true}).beadCmd()
+	jsonCmd.SetOut(&jsonOut)
+	if _, err := run(t, jsonCmd, "done", jsonBead.ID); err != nil {
+		t.Fatalf("done --json with a failed destination read: %v", err)
+	}
+	var moved store.Bead
+	if err := json.Unmarshal(jsonOut.Bytes(), &moved); err != nil || moved.ID != jsonBead.ID || moved.Stage != "review" {
+		t.Fatalf("done --json fallback = %q, %v", jsonOut.String(), err)
+	}
+	if failed.routesCalls != 0 {
+		t.Errorf("done --json made %d destination reads, want none", failed.routesCalls)
 	}
 }
 

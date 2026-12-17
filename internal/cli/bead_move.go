@@ -34,16 +34,7 @@ func (a *app) newBeadAdvanceCmd(rev *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			y, err := waitViewOf(c.Context(), st)
-			if err != nil {
-				return err
-			}
-			return a.out(c.OutOrStdout(), b, func(w io.Writer) {
-				fmt.Fprintf(w, "%s → %s\n", b.ID, b.Stage)
-				for _, line := range routeNow(*b, y.routes, y.groups, y.def, y.operator, y.active) {
-					fmt.Fprintf(w, "  %s\n", line)
-				}
-			})
+			return a.printBeadMove(c, st, b)
 		},
 	}
 	advance.Flags().StringVar(&to, "to", "", "next stage")
@@ -103,21 +94,33 @@ gets quotes its first lines, whatever notes the session wrote before.`,
 			if err != nil {
 				return err
 			}
-			y, err := waitViewOf(c.Context(), st)
-			if err != nil {
-				return err
-			}
-			return a.out(c.OutOrStdout(), b, func(w io.Writer) {
-				fmt.Fprintf(w, "%s → %s\n", b.ID, b.Stage)
-				for _, line := range routeNow(*b, y.routes, y.groups, y.def, y.operator, y.active) {
-					fmt.Fprintf(w, "  %s\n", line)
-				}
-			})
+			return a.printBeadMove(c, st, b)
 		},
 	}
 	done.Flags().StringVar(&outcome, "outcome", store.DefaultOutcome, "how the work ended, one of the stage's outcomes")
 	done.Flags().StringVar(&doneNote, "note", "", "attach a note with the move (- reads stdin; use a quoted heredoc so the shell does not expand backticks or $( ) in double-quoted words; one with no words is refused)")
 	return done
+}
+
+// printBeadMove prints the moved bead. Text mode reads the destination view
+// for the explanatory lines, but a move is not undone or failed if that view
+// cannot be read. JSON mode already carries the moved bead and needs no view.
+func (a *app) printBeadMove(c *cobra.Command, st store.API, b *store.Bead) error {
+	if a.json {
+		return a.out(c.OutOrStdout(), b, nil)
+	}
+	y, err := waitViewOf(c.Context(), st)
+	if err != nil {
+		fmt.Fprintf(c.OutOrStdout(), "%s → %s\n", b.ID, b.Stage)
+		fmt.Fprintf(c.ErrOrStderr(), "yardr: %s moved; where it goes could not be read: %v\n", b.ID, err)
+		return nil
+	}
+	return a.out(c.OutOrStdout(), b, func(w io.Writer) {
+		fmt.Fprintf(w, "%s → %s\n", b.ID, b.Stage)
+		for _, line := range routeNow(*b, y.routes, y.groups, y.def, y.operator, y.active) {
+			fmt.Fprintf(w, "  %s\n", line)
+		}
+	})
 }
 
 // moveNote is the note a move carries from its --note flag, "" for a move
