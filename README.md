@@ -17,9 +17,9 @@ worked: a git repository, or a plain directory. Roles are not built in:
 
 ## How you use it
 
-Once the yard runs, you talk to the yardmaster: in a terminal (`yardr chat`), in the web view
-(`yardr web start`, then `yardr web open`), or in [footplate](https://github.com/yardr-dev/footplate),
-the desktop app, which also answers the yard's questions and shows the line. What waits for you shows in each.
+Once the yard runs, you use it from [footplate](https://github.com/yardr-dev/footplate), the desktop app,
+which answers the yard's questions and shows the line; from the web view (`yardr web start`, then `yardr web open`);
+or by talking to the yardmaster in a terminal (`yardr chat`). What waits for you shows in each.
 
 ## Principles
 
@@ -97,9 +97,9 @@ yardr bead show "$id"                   # the bead, its notes and where it stand
 yardr doctor                            # at any time: what the yard has and what it lacks
 ```
 
-[docs/setup.md](docs/setup.md) has the setup as forms and as a script,
-[docs/line.md](docs/line.md) how a bead moves and how one is worked, and
-[docs/README.md](docs/README.md) every page and the code's layout.
+Once it runs, use the yard from footplate, the web view or `yardr chat`: [How you use it](#how-you-use-it).
+
+[docs/setup.md](docs/setup.md) has the setup as forms and as a script, [docs/line.md](docs/line.md) how a bead moves and how one is worked, and [docs/README.md](docs/README.md) every page and the code's layout.
 
 ## Commands
 

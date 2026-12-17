@@ -909,10 +909,10 @@ func (r *initResult) printNext(w io.Writer) {
 		"reviews, and a first bead to try it on. Talk to it in any terminal, or take\n"+
 		"the same steps yourself as a short run of forms:\n\n  %s chat\n  %s setup\n", r.Yardmaster, yardr, yardr)
 	// How the yard is used once it runs, which a first run otherwise finds
-	// by accident: the terminal, the browser, or the desktop app. A service's
+	// by accident: the desktop app, the browser, or the terminal. A service's
 	// URL is a pack's to name, so footplate's link is the setup page's.
-	fmt.Fprintf(w, "\nDay to day: talk in %s chat, watch and answer in the browser with %s web start\n"+
-		"and %s web open, or use footplate, the desktop app (%s docs setup links it).\n", yardr, yardr, yardr, yardr)
+	fmt.Fprintf(w, "\nDay to day: use footplate, the desktop app (%s docs setup links it), watch and\n"+
+		"answer in the browser with %s web start and %s web open, or talk in %s chat.\n", yardr, yardr, yardr, yardr)
 }
 
 // onboardForm asks for the harness, the yardmaster's name, its directory and

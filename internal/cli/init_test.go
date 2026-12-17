@@ -124,10 +124,14 @@ func TestInitHarnessClaude(t *testing.T) {
 	}
 	// The yardmaster takes it from here; the commands are in init --help.
 	for _, s := range []string{"harness    claude", "naming Jo", "roles      " + filepath.Dir(prompt) + " (the yard's own)", "frozen as written", hereAt(home, "yardr daemon"), "\n  " + hereAt(home, "yardr chat") + "\n  " + hereAt(home, "yardr setup") + "\n",
-		hereAt(home, "yardr web open"), "footplate, the desktop app (" + hereAt(home, "yardr docs setup") + " links it)"} {
+		"Day to day: use footplate, the desktop app (" + hereAt(home, "yardr docs setup") + " links it)", hereAt(home, "yardr web start"), hereAt(home, "yardr web open"), "or talk in " + hereAt(home, "yardr chat")} {
 		if !strings.Contains(out, s) {
 			t.Errorf("summary lacks %q:\n%s", s, out)
 		}
+	}
+	_, day, _ := strings.Cut(out, "Day to day:")
+	if iFoot, iWeb, iChat := strings.Index(day, "footplate"), strings.Index(day, "web start"), strings.Index(day, " chat"); iFoot < 0 || iFoot >= iWeb || iWeb >= iChat {
+		t.Errorf("day-to-day order: footplate=%d web start=%d chat=%d in:\n%s", iFoot, iWeb, iChat, day)
 	}
 	if strings.Contains(out, "route add") {
 		t.Errorf("summary still lists the setup commands:\n%s", out)
