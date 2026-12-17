@@ -206,9 +206,9 @@ func (a *app) pageScope(ctx context.Context, st store.API, depot string, given b
 	return "the yard", "", nil
 }
 
-// print is the human form: the facts yardr knows of the frame, then what a
-// fragment is, then the pack's own words, each line of them marked so that
-// none can be taken for a line of yardr's.
+// print is the human form: the facts yardr knows of the frame, what a fragment
+// is and when a whole page is welcome, then the pack's own words, each line of
+// them marked so that none can be taken for a line of yardr's.
 func (p pageShow) print(w io.Writer) {
 	noun := or(p.Noun, "frame")
 	fmt.Fprintf(w, "frame for %s: %s of %s %s\n", p.Scope, p.File, noun, p.Pack)
@@ -240,6 +240,12 @@ frame's content marker stands:
   yardr bead note <bead> - --page <fragment> --title "<title>" <<'NOTE'
   what the page shows
   NOTE
+
+A whole page of your own (yardr page publish <file>) is welcome when the
+frame's classes cannot carry what the page must show. It is served with no
+network, so everything is inline: styles in the file, images as data:
+addresses, no web fonts (use the reader's system faces, or the frame's font
+stacks), and nothing may need a script to be read.
 `)
 	if p.Contract == "" {
 		fmt.Fprintf(w, "\nThe frame declares no contract in an opening comment: ask whoever wrote %s %s what its components are.\n", noun, p.Pack)
