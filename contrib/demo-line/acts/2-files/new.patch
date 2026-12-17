@@ -1,5 +1,5 @@
 diff --git a/README.md b/README.md
-index 3ec8d2fd7bbd60d84894103814e35cba419169d4..f9bd6b6df99b1c92e3502c9f88c34862e0bdc035 100644
+index 3ec8d2f..f9bd6b6 100644
 --- a/README.md
 +++ b/README.md
 @@ -6,9 +6,11 @@ tally counts the words of its input.
@@ -17,10 +17,10 @@ index 3ec8d2fd7bbd60d84894103814e35cba419169d4..f9bd6b6df99b1c92e3502c9f88c34862
  
 diff --git a/files_test.go b/files_test.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..6ba83952bb5fdf140ff2898a1dbb72a1bfd8d141
+index 0000000..a1c99e7
 --- /dev/null
 +++ b/files_test.go
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,58 @@
 +package main
 +
 +import (
@@ -52,6 +52,26 @@ index 0000000000000000000000000000000000000000..6ba83952bb5fdf140ff2898a1dbb72a1
 +	}
 +}
 +
++func TestInputJoinsFilesWithoutAddingNewlines(t *testing.T) {
++	dir := t.TempDir()
++	withNewline := writeFile(t, dir, "with.txt", "one\n")
++	withoutNewline := writeFile(t, dir, "without.txt", "two three")
++	next := writeFile(t, dir, "next.txt", "four\n")
++
++	got, err := input([]string{withNewline, withoutNewline, next}, strings.NewReader(""))
++	if err != nil {
++		t.Fatal(err)
++	}
++	if want := "one\ntwo three four\n"; string(got) != want {
++		t.Errorf("input joined files as %q, want %q", got, want)
++	}
++
++	stdout, stderr, status := tally(t, "", withNewline, withoutNewline)
++	if stdout != "3\n" || stderr != "" || status != 0 {
++		t.Errorf("got stdout %q, stderr %q, status %d; want \"3\\n\", \"\", 0", stdout, stderr, status)
++	}
++}
++
 +func TestRunSaysWhenAFileCannotBeOpened(t *testing.T) {
 +	missing := filepath.Join(t.TempDir(), "missing.txt")
 +	stdout, stderr, status := tally(t, "", missing)
@@ -60,10 +80,10 @@ index 0000000000000000000000000000000000000000..6ba83952bb5fdf140ff2898a1dbb72a1
 +	}
 +}
 diff --git a/input.go b/input.go
-index 2a074aec9a7955a7e066856c366e9b37e3fc7454..cde2b356ca7420243fd769036c5f4e8a4aa1fefe 100644
+index 2a074ae..f85db23 100644
 --- a/input.go
 +++ b/input.go
-@@ -1,16 +1,26 @@
+@@ -1,16 +1,33 @@
  package main
  
  import (
@@ -71,14 +91,17 @@ index 2a074aec9a7955a7e066856c366e9b37e3fc7454..cde2b356ca7420243fd769036c5f4e8a
 +	"bytes"
  	"io"
 +	"os"
++	"unicode"
++	"unicode/utf8"
  )
  
 -// input returns everything tally has to count. It reads standard input; a
 -// file named as an argument is refused rather than ignored, so that a
 -// command line that names one does not sit waiting for a terminal.
 +// input returns everything tally has to count: the files named as arguments,
-+// one after the other, else standard input. A newline follows each file, so
-+// that the last word of one never runs into the first word of the next.
++// one after the other, else standard input. Between two files, a single space
++// is added when the text so far does not end in white space, so the last word
++// of one never runs into the first word of the next without adding a line.
  func input(args []string, stdin io.Reader) ([]byte, error) {
 -	if len(args) > 0 {
 -		return nil, errors.New("reading files is not supported")
@@ -92,8 +115,12 @@ index 2a074aec9a7955a7e066856c366e9b37e3fc7454..cde2b356ca7420243fd769036c5f4e8a
 +		if err != nil {
 +			return nil, err
 +		}
++		if all.Len() > 0 && len(text) > 0 {
++			if r, _ := utf8.DecodeLastRune(all.Bytes()); !unicode.IsSpace(r) {
++				all.WriteByte(' ')
++			}
++		}
 +		all.Write(text)
-+		all.WriteByte('\n')
 +	}
 +	return all.Bytes(), nil
  }

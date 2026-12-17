@@ -49,6 +49,41 @@ func trustDialog(on string) string {
 `
 }
 
+// worktreeTrustDialog is Claude Code 2.1.346's folder-trust dialog in a git
+// worktree as a pty read it at 80 columns, the cursor on the answer `on`.
+// Unlike a plain folder, the accepting answer also trusts the repository.
+func worktreeTrustDialog(on string) string {
+	claude, _ := agents.Lookup("claude")
+	mark := func(answer string) string {
+		if answer == on {
+			return " ❯ " + answer
+		}
+		return "   " + answer
+	}
+	return `────────────────────────────────────────────────────────────────────────────────
+ Accessing workspace:
+
+ /private/tmp/y1z/wt/r1/b1
+
+ Quick safety check: Is this a project you created or one you trust? (Like your
+ own code, a well-known open source project, or work from your team). If not,
+ take a moment to review what's in this folder first.
+
+ Claude Code'll be able to read, edit, and execute files here.
+
+ Security guide
+
+ This folder is part of the repository at:
+ │ /private/tmp/y1z/r1
+ Saying yes trusts that whole repository, including anything added there later,
+ and its settings can run commands.
+
+` + mark("No, exit") + "\n" + mark(claude.Trust.Answers[1]) + `
+
+ enter to confirm · esc to cancel
+`
+}
+
 // narrowTrustDialog is Claude Code's dialog at a pane narrow enough that
 // the question fits one row: the mark matches there too.
 func narrowTrustDialog(on string) string {
@@ -375,6 +410,8 @@ func TestStartAgentAcceptsFolderTrust(t *testing.T) {
 		moves    bool // the cursor starts off the answer, so down is sent
 	}{
 		{"claude", *claude.Trust, trustDialog, "No, exit", claude.Trust.Answers[0], "No, exit", true},
+		{"claude worktree, cursor off the answer", *claude.Trust, worktreeTrustDialog, "No, exit", claude.Trust.Answers[1], "No, exit", true},
+		{"claude worktree, cursor on the answer", *claude.Trust, worktreeTrustDialog, "No, exit", claude.Trust.Answers[1], claude.Trust.Answers[1], false},
 		{"kimi, cursor on the answer", *kimi.Trust, kimiTrustDialog, "Don't trust", kimi.Trust.Answers[0], kimi.Trust.Answers[0], false},
 		{"kimi, cursor off the answer", *kimi.Trust, kimiTrustDialog, "Don't trust", kimi.Trust.Answers[0], "Don't trust", true},
 		{"kimi 2.2.0, cursor on the answer", *kimi.Trust, kimiTrustDialog22, "Exit", kimi.Trust.Answers[1], kimi.Trust.Answers[1], false},
@@ -625,6 +662,7 @@ func TestStartAgentLeavesOtherQuestions(t *testing.T) {
 		{"the answer's words inside other text", "I typed: Yes, I trust this folder, honest\n", claude.Trust, ""},
 		{"the answer at the end of a decorated line", "Quick safety check: " + claude.Trust.Dialog + "\n❯ Please choose " + claude.Trust.Answers[0] + "\n", claude.Trust, ""},
 		{"the answer without the question", "❯ Yes, I trust this folder\n", claude.Trust, ""},
+		{"the worktree answer without the question", "❯ Yes, I trust this folder and its repository\n", claude.Trust, ""},
 		{"kimi's answer without its title", "I typed: Trust this folder\n", kimi.Trust, ""},
 		{"kimi 2.2.0's answer without its title", "I typed: Trust and continue\n", kimi.Trust, ""},
 		{"kimi's title without its answer", "Trust this folder?\n", kimi.Trust, ""},

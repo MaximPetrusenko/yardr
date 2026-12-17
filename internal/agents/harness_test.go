@@ -194,9 +194,11 @@ func TestLoadOrderAndAliases(t *testing.T) {
 // The trust dialogs yardr answers itself: Claude Code's folder-trust
 // question, Kimi's, Codex's, Muse's and agy's, each the text that marks
 // it, the answers that accept it and the mark of its selected answer, as
-// the harness prints them (yardr-bgnn, yardr-mdz4, yardr-q7rd). Kimi names
-// two answers: 2.2.0 renamed 'Trust this folder' to 'Trust and continue'
-// (yardr-k9ew). No other kind names one.
+// the harness prints them (yardr-bgnn, yardr-mdz4, yardr-q7rd). Claude
+// Code names two answers: 2.1.346 prints 'Yes, I trust this folder and its
+// repository' in a git worktree and 'Yes, I trust this folder' elsewhere.
+// Kimi names two answers: 2.2.0 renamed 'Trust this folder' to 'Trust and
+// continue' (yardr-k9ew). No other kind names one.
 func TestTrust(t *testing.T) {
 	for _, h := range Harnesses {
 		if (h.Trust != nil) != (h.Kind == "claude" || h.Kind == "kimi" || h.Kind == "codex" || h.Kind == "muse" || h.Kind == "agy") {
@@ -204,7 +206,7 @@ func TestTrust(t *testing.T) {
 		}
 	}
 	claude, _ := Lookup("claude")
-	if claude.Trust == nil || claude.Trust.Dialog != "Quick safety check:" || !slices.Equal(claude.Trust.Answers, []string{"Yes, I trust this folder"}) || claude.Trust.Cursor != "❯" {
+	if claude.Trust == nil || claude.Trust.Dialog != "Quick safety check:" || !slices.Equal(claude.Trust.Answers, []string{"Yes, I trust this folder", "Yes, I trust this folder and its repository"}) || claude.Trust.Cursor != "❯" {
 		t.Errorf("claude: trust %+v", claude.Trust)
 	}
 	kimi, _ := Lookup("kimi")
@@ -1150,6 +1152,7 @@ func TestTrustAnswerForms(t *testing.T) {
 func TestTrustShowsLines(t *testing.T) {
 	claude, _ := Lookup("claude")
 	yes := claude.Trust.Answers[0]
+	yesRepo := claude.Trust.Answers[1]
 	for line, want := range map[string]bool{
 		"Quick safety check:": true,
 		"Quick safety check: Is this a project you created or one you trust?": true,
@@ -1157,6 +1160,7 @@ func TestTrustShowsLines(t *testing.T) {
 		"Quick safety checklist:":                                             false,
 		"the Quick safety check: is over":                                     false,
 		" ❯ " + yes:                                                           false,
+		" ❯ " + yesRepo:                                                       false,
 	} {
 		if got := claude.Trust.ShowsDialog(line); got != want {
 			t.Errorf("ShowsDialog(%q) = %v, want %v", line, got, want)
@@ -1170,6 +1174,9 @@ func TestTrustShowsLines(t *testing.T) {
 		{" ❯ " + yes, yes, true},
 		{"   " + yes, yes, false},
 		{yes, yes, false},
+		{" ❯ " + yesRepo, yesRepo, true},
+		{"   " + yesRepo, yesRepo, false},
+		{yesRepo, yesRepo, false},
 		{"   No, exit", "", false},
 		{"❯ Please choose " + yes, "", false},
 		{"I typed: " + yes + ", honest", "", false},

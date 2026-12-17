@@ -285,6 +285,112 @@ func landInAnyOrder(t *testing.T, a *actsYard) {
 	}
 }
 
+// With both 1-lines and 2-files landed, in either order, tally -l and plain
+// tally on files print the same totals as wc -l and wc -w over those files:
+// joining two files never adds a newline, and adds a single space only where
+// the first does not end in white space.
+func TestActsLinesAndFilesMatchWC(t *testing.T) {
+	t.Parallel()
+	for _, tool := range []string{"go", "wc"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Fatalf("%s is not on PATH", tool)
+		}
+	}
+	a := newActsYard(t)
+	for _, id := range []string{"demo-t1", "demo-t2"} {
+		if _, err := a.play(id, "new"); err != nil {
+			t.Fatalf("play %s: %v", id, err)
+		}
+	}
+
+	filesDir := t.TempDir()
+	mk := func(name, body string) string {
+		path := filepath.Join(filesDir, name)
+		write(t, path, body)
+		return path
+	}
+	one := mk("one.txt", "x\n")
+	noNL := mk("a.txt", "one two")
+	withNL := mk("b.txt", "three\n")
+	multi := mk("multi.txt", "alpha\nbeta gamma\n")
+	tail := mk("tail.txt", "delta\nepsilon")
+	space := mk("space.txt", "end ")
+	empty := mk("empty.txt", "")
+
+	cases := []struct {
+		name  string
+		files []string
+	}{
+		{"one file with newline", []string{one}},
+		{"no newline then newline", []string{noNL, withNL}},
+		{"newline then no newline", []string{withNL, noNL}},
+		{"two files without newlines", []string{noNL, tail}},
+		{"trailing space then newline", []string{space, withNL}},
+		{"empty file between words", []string{noNL, empty, withNL}},
+		{"several files", []string{one, noNL, multi, tail, withNL}},
+	}
+
+	wcTotal := func(flag string, files []string) string {
+		t.Helper()
+		out, err := exec.Command("wc", append([]string{flag}, files...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("wc %s %v: %v\n%s", flag, files, err, out)
+		}
+		lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+		fields := strings.Fields(lines[len(lines)-1])
+		if len(fields) == 0 {
+			t.Fatalf("wc %s %v printed %q", flag, files, out)
+		}
+		return fields[0]
+	}
+
+	orders := [][]string{
+		{"demo-t1", "demo-t2"},
+		{"demo-t2", "demo-t1"},
+	}
+	for _, order := range orders {
+		t.Run(strings.Join(order, "_then_"), func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			clone := filepath.Join(dir, "repo")
+			scripttest.Git(t, dir, "clone", "-q", a.repo, clone)
+			for _, id := range order {
+				scripttest.Git(t, clone, "checkout", "-q", "-B", "work", "origin/yard/"+id)
+				scripttest.Git(t, clone, "rebase", "-q", "main")
+				scripttest.Git(t, clone, "checkout", "-q", "main")
+				scripttest.Git(t, clone, "merge", "-q", "--ff-only", "work")
+			}
+			bin := filepath.Join(dir, "tally")
+			build := exec.Command("go", "build", "-o", bin, ".")
+			build.Dir = clone
+			if out, err := build.CombinedOutput(); err != nil {
+				t.Fatalf("go build tally: %v\n%s", err, out)
+			}
+
+			for _, c := range cases {
+				for _, mode := range []struct {
+					name      string
+					tallyArgs []string
+					wcFlag    string
+				}{
+					{"lines", append([]string{"-l"}, c.files...), "-l"},
+					{"words", c.files, "-w"},
+				} {
+					gotOut, err := exec.Command(bin, mode.tallyArgs...).CombinedOutput()
+					if err != nil {
+						t.Fatalf("%s (%s): tally %v: %v\n%s", c.name, mode.name, mode.tallyArgs, err, gotOut)
+					}
+					got := strings.TrimSpace(string(gotOut))
+					want := wcTotal(mode.wcFlag, c.files)
+					if got != want {
+						t.Errorf("%s (%s): tally printed %q, wc %s printed %q", c.name, mode.name, got, mode.wcFlag, want)
+					}
+				}
+			}
+		})
+	}
+}
+
 // Where an act cannot play its stage the bead is held, with a note that says so:
 // a session that does nothing is what the yard takes for an agent that stalled.
 func TestActsHoldWhatTheyCannotPlay(t *testing.T) {
