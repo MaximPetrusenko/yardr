@@ -289,10 +289,8 @@ func (d *Dispatcher) keepSession(ctx context.Context, runner Runner, starter Cre
 				// with the failure. The handle is marked, so the next
 				// start closes what it left even as the latest: nothing of
 				// the diagnosis is lost with it.
-				if t, ok := runner.(Tailer); ok && len(s.st.Handle) > 0 {
-					done := askTimer(ctx, askPane)
-					tail, _ = t.Tail(ctx, s.st.Handle, stallTail)
-					done()
+				if len(s.st.Handle) > 0 {
+					tail, _ = tailPane(ctx, runner, s.st.Handle)
 				}
 				if _, ok := runner.(CrewCloser); ok && len(s.st.Handle) > 0 {
 					d.setCrewHandle(ctx, s, withHandle(s.st.Handle, earlyExit, true))
@@ -769,7 +767,7 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 	}
 	if maxAge := durationOr(def.MaxAge, 0); maxAge > 0 && s.st.StartedAt != nil && d.now().Sub(*s.st.StartedAt) > maxAge {
 		switch {
-		case s.st.RotationAskedAt == nil && idle:
+		case s.st.RotationAskedAt == nil && idle && !d.stallHeld(key, s.st.Handle):
 			typed, stopPass, err := d.crewGatedNudge(ctx, runner, s, crewNudgeRotation, nil, fmt.Sprintf(
 				"Your session is due for rotation. Write your handoff now: yardr crew handoff %s - with the words on stdin: what you are doing, what is next, what to watch. "+
 					"yardr then starts your next session from it.", def.Name))
@@ -805,7 +803,7 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 	} else if err == nil {
 		d.crewHarnessOver(ctx, s, true)
 	}
-	if err != nil || page.Total == 0 || !d.crewNudgeDue(s, page) || d.crewNudgeHeld(s) {
+	if err != nil || page.Total == 0 || s.st.RestartRequested != "" || !d.crewNudgeDue(s, page) || d.crewNudgeHeld(s) {
 		delete(d.gateHeld, key)
 		return err
 	}

@@ -139,15 +139,9 @@ func (d *Dispatcher) crewHarnessDialog(ctx context.Context, r Runner, s *memberS
 	if s.st.Handle[HarnessDialogKey] != nil || s.st.Handle[store.PendingPrompt] == nil {
 		return
 	}
-	t, ok := r.(Tailer)
+	tail, ok := tailPane(ctx, r, s.st.Handle)
 	if !ok {
-		return
-	}
-	done := askTimer(ctx, askPane)
-	tail, err := t.Tail(ctx, s.st.Handle, stallTail)
-	done()
-	if err != nil {
-		return // a pane that cannot be read says nothing either way
+		return // no pane, or a pane that cannot be read says nothing either way
 	}
 	kind := harnessKind(s.member.Config)
 	dialog, ok := HarnessDialog(kind, tail)

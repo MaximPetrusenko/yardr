@@ -474,12 +474,7 @@ func (d *Dispatcher) crewPromptTaken(ctx context.Context, runner Runner, s *memb
 		return
 	}
 	kind := harnessKind(s.member.Config)
-	tail := ""
-	if t, ok := runner.(Tailer); ok {
-		done := askTimer(ctx, askPane)
-		tail, _ = t.Tail(ctx, s.st.Handle, stallTail)
-		done()
-	}
+	tail, _ := tailPane(ctx, runner, s.st.Handle)
 	if shown, known := promptShown(ctx, runner, s.st.Handle, prompt); known && !shown {
 		if !looks {
 			return // told already

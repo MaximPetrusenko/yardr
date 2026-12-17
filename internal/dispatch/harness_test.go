@@ -2,6 +2,7 @@ package dispatch_test
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"sync"
 	"testing"
@@ -547,6 +548,20 @@ func TestHarnessErrorLines(t *testing.T) {
 		{"muse input hint", "muse", museStop + "\n❯ Send a message", "│ This turn stopped because your usage limit was reached."},
 		{"muse empty message", "muse", museStop + "\n❯ \n◆ Work completed\n❯ ", "│ This turn stopped because your usage limit was reached."},
 		{"claude took a continuation", "claude", "⎿ You've hit your limit · resets 3pm\n❯ continue\n⏺ Work completed\n❯ ", ""},
+		{"claude not logged in with filled input and status line", "claude",
+			"❯ yardr: 9 new in your inbox (mail, hook, timer, …). Run yardr inbox to read them, …\n" +
+				"  ⎿  Not logged in · Please run /login\n\n" +
+				"❯ Once fixed, resend your message\n" +
+				"  ⏵⏵ auto mode on (shift+tab to cycle)\n" +
+				"                         Not logged in · run /login\n" +
+				"             ✔ Update installed · Restart to update",
+			"Not logged in · run /login"},
+		{"claude not logged in above filled input", "claude",
+			"❯ yardr: 9 new in your inbox (mail, hook, timer, …). Run yardr inbox to read them, …\n" +
+				"  ⎿  Not logged in · Please run /login\n\n" +
+				"❯ Once fixed, resend your message\n" +
+				"  ⏵⏵ auto mode on (shift+tab to cycle)",
+			"⎿  Not logged in · Please run /login"},
 		{"codex took a continuation", "codex", "■ You've hit your usage limit.\n› continue\n• Work completed\n› ", ""},
 		{"kimi took a continuation", "kimi", "Error: [provider.rate_limit] 429 Too many requests\n✨ continue\n● Work completed\n> ", ""},
 		{"pi has no message mark", "pi", "Error: Retry failed after 3 attempts: 529:\n❯ continue\nWork completed\n❯ ", "Error: Retry failed after 3 attempts: 529:"},
@@ -568,7 +583,7 @@ func TestHarnessErrorLines(t *testing.T) {
 				wantReason = ""
 			} else if tc.kind == "pi" {
 				wantReason = dispatch.ReasonOther
-			} else if tc.kind == "copilot" {
+			} else if tc.kind == "copilot" || strings.HasPrefix(tc.name, "claude not logged in") {
 				wantReason = dispatch.ReasonNotLoggedIn
 			}
 			if reason != wantReason || line != tc.want || ok != (tc.want != "") {
@@ -1043,6 +1058,7 @@ func TestCrewMemberPaneIsReadAgainAfterANudge(t *testing.T) {
 	if n := told(); n != 1 {
 		t.Fatalf("session_harness_error events = %d, want 1 for the error under the nudge", n)
 	}
+	t.Run("stall-held after the look window", stallHeldCrewAtExpiredLoginPastHarnessLook)
 }
 
 // retryRunner is an agentRunner whose agents can be told their first prompt
@@ -1231,4 +1247,228 @@ func TestHarnessErrorThatIsNotPromptedAgain(t *testing.T) {
 			}
 		})
 	}
+}
+
+// stallHeldCrewAtExpiredLoginIsMarkedAndLed checks the expired-login case
+// under the existing crew login test.
+func stallHeldCrewAtExpiredLoginIsMarkedAndLed(t *testing.T) {
+	t.Parallel()
+	const expired = "● Login expired · Please run /login"
+	s, f, d := crewSetup(t, store.CrewMember{MaxAge: "24h", Config: map[string]any{"kind": "claude"}})
+	ctx := context.Background()
+	must(t, s.SetSetting(ctx, store.OperatorSetting, "op", "op"))
+	must(t, d.Reconcile(ctx))
+	must(t, d.Reconcile(ctx))
+	r, err := s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	held := maps.Clone(r.Handle)
+	held[store.NudgeStalled] = time.Now().UTC().Format(time.RFC3339)
+	must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", held))
+	f.show(expired)
+	must(t, s.Mail(ctx, "yardmaster", "are you there?", "op"))
+
+	// Fresh dispatcher, 32h past start (past 24h max_age).
+	d2 := &dispatch.Dispatcher{Store: s, Runners: map[string]dispatch.Runner{"fake": f}, PromptSettle: -1, PromptWait: -1,
+		HarnessInstalled: func(kind string) bool { return kind == "claude" }}
+	now := r.StartedAt.Add(32 * time.Hour)
+	dispatch.SetClock(d2, func() time.Time { return now })
+
+	must(t, d2.Reconcile(ctx))
+	r, err = s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	if r.Handle[dispatch.HarnessLoginKey] != expired {
+		t.Fatalf("after first pass: HarnessLoginKey = %v, want %q", r.Handle[dispatch.HarnessLoginKey], expired)
+	}
+	if r.Handle[store.NudgeStalled] == nil {
+		t.Fatalf("hold was lifted before any restart: handle = %v", r.Handle)
+	}
+	if len(f.nudges) != 0 {
+		t.Fatalf("typed into a stall-held pane: %q", f.nudges)
+	}
+	if n := len(eventKinds(t, s, r.Journal, "session_harness_error")); n != 1 {
+		t.Fatalf("session_harness_error events = %d, want 1", n)
+	}
+
+	// Next pass files the one sign-in ask; a pass after writes no new handle
+	// and files no second ask.
+	must(t, d2.Reconcile(ctx))
+	if asks := openAsks(t, s); len(asks) != 1 {
+		t.Fatalf("open asks = %d, want 1", len(asks))
+	}
+	r, err = s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	rev := r.Revision
+	must(t, d2.Reconcile(ctx))
+	r, err = s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	if r.Revision != rev {
+		t.Fatalf("second pass after ask rewrote crew record: rev %s -> %s", rev, r.Revision)
+	}
+	if asks := openAsks(t, s); len(asks) != 1 {
+		t.Fatalf("open asks after repeat pass = %d, want 1", len(asks))
+	}
+	if len(f.nudges) != 0 || r.Handle[store.NudgeStalled] == nil {
+		t.Fatalf("nudges = %q, hold = %v; want none typed and hold kept", f.nudges, r.Handle[store.NudgeStalled])
+	}
+}
+
+// stallHeldCrewAtExpiredLoginPastHarnessLook checks the aged pane look under
+// the existing crew pane look test.
+func stallHeldCrewAtExpiredLoginPastHarnessLook(t *testing.T) {
+	t.Parallel()
+	const expired = "● Login expired · Please run /login"
+	s, f, d := crewSetup(t, store.CrewMember{Config: map[string]any{"kind": "claude"}})
+	ctx := context.Background()
+	now := time.Now()
+	dispatch.SetClock(d, func() time.Time { return now })
+	must(t, d.Reconcile(ctx))
+	must(t, d.Reconcile(ctx))
+	r, err := s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	held := maps.Clone(r.Handle)
+	held[store.NudgeStalled] = now.UTC().Format(time.RFC3339)
+	must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", held))
+	f.show("❯ ")
+	must(t, s.Mail(ctx, "yardmaster", "check in", "op"))
+
+	// First pass starts the idle look window while the pane is still clean.
+	must(t, d.Reconcile(ctx))
+	r, err = s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	if r.Handle[dispatch.HarnessLoginKey] != nil {
+		t.Fatalf("marked before login expired: %v", r.Handle)
+	}
+
+	// Past harnessLook (2m), the login expires: still read and marked.
+	now = now.Add(10 * time.Minute)
+	f.show(expired)
+	must(t, d.Reconcile(ctx))
+	r, err = s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	if r.Handle[dispatch.HarnessLoginKey] != expired {
+		t.Fatalf("past harnessLook: HarnessLoginKey = %v, want %q", r.Handle[dispatch.HarnessLoginKey], expired)
+	}
+	if len(f.nudges) != 0 {
+		t.Fatalf("typed into a stall-held pane: %q", f.nudges)
+	}
+}
+
+// stallHeldCrewRestartsAfterProvedLoginBeforeDaemonStart checks the restart
+// case under the existing crew login test.
+func stallHeldCrewRestartsAfterProvedLoginBeforeDaemonStart(t *testing.T) {
+	t.Parallel()
+	const expired = "● Login expired · Please run /login"
+	s, f, d := crewSetup(t, store.CrewMember{MaxAge: "24h", Config: map[string]any{"kind": "claude"}})
+	ctx := context.Background()
+	must(t, s.SetSetting(ctx, store.OperatorSetting, "op", "op"))
+	must(t, d.Reconcile(ctx))
+	must(t, d.Reconcile(ctx))
+	first := agentOf(t, s)
+	// Give the session a prior working turn before the sign-in expires.
+	f.set(first, "working")
+	must(t, d.Reconcile(ctx))
+	f.set(first, "idle")
+	must(t, d.Reconcile(ctx))
+	r, err := s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	held := maps.Clone(r.Handle)
+	held[store.NudgeStalled] = time.Now().UTC().Format(time.RFC3339)
+	must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", held))
+	f.show(expired)
+	must(t, s.Mail(ctx, "yardmaster", "are you there?", "op"))
+
+	// Proved led sign-in happened before the fresh daemon starts.
+	must(t, s.LogDispatch(ctx, r.Journal, "login_led", "yard", map[string]any{
+		"kind": "claude", "step": "logged_in", "proved": true, "restarted": nil,
+	}))
+
+	d2 := &dispatch.Dispatcher{Store: s, Runners: map[string]dispatch.Runner{"fake": f}, PromptSettle: -1, PromptWait: -1,
+		HarnessInstalled: func(kind string) bool { return kind == "claude" }}
+	now := r.StartedAt.Add(32 * time.Hour)
+	dispatch.SetClock(d2, func() time.Time { return now })
+
+	// First pass requests restart without marking or filing an ask.
+	must(t, d2.Reconcile(ctx))
+	r, err = s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	if r.RestartRequested == "" {
+		t.Fatalf("RestartRequested is empty after proved led sign-in")
+	}
+	if r.Handle[dispatch.HarnessLoginKey] != nil || len(openAsks(t, s)) != 0 || len(f.nudges) != 0 {
+		t.Fatalf("mark = %v, asks = %d, nudges = %q; want none before restart", r.Handle[dispatch.HarnessLoginKey], len(openAsks(t, s)), f.nudges)
+	}
+
+	// Next pass stops the old session and starts a fresh one with no hold.
+	f.show("❯ ")
+	must(t, d2.Reconcile(ctx))
+	second := agentOf(t, s)
+	if second == first {
+		t.Fatalf("session did not restart: still %s", second)
+	}
+	r, err = s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	if r.Handle[store.NudgeStalled] != nil {
+		t.Fatalf("stall hold remained after restart: %v", r.Handle)
+	}
+	if asks := openAsks(t, s); len(asks) != 0 {
+		t.Fatalf("open asks after restart = %d, want 0", len(asks))
+	}
+
+	// If the restarted session comes back at the same line, it does not loop
+	// on the old proved sign-in: it marks the handle and files the card.
+	now = r.StartedAt.Add(time.Minute)
+	f.show(expired)
+	must(t, s.Mail(ctx, "yardmaster", "still out?", "op"))
+	for range 3 {
+		must(t, d2.Reconcile(ctx))
+	}
+	if got := agentOf(t, s); got != second {
+		t.Fatalf("restarted session looped into a third session: %s -> %s", second, got)
+	}
+	r, err = s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	if r.Handle[dispatch.HarnessLoginKey] != expired || len(openAsks(t, s)) != 1 {
+		t.Fatalf("after comeback: mark = %v, asks = %d; want mark and 1 ask", r.Handle[dispatch.HarnessLoginKey], len(openAsks(t, s)))
+	}
+
+	// A session that worked after a proved led sign-in and later expires is
+	// not restarted on that older sign-in: it marks the handle and files a card.
+	t.Run("worked after proved sign-in", func(t *testing.T) {
+		t.Parallel()
+		s, f, d := crewSetup(t, store.CrewMember{Config: map[string]any{"kind": "claude"}})
+		must(t, s.SetSetting(ctx, store.OperatorSetting, "op", "op"))
+		must(t, d.Reconcile(ctx))
+		must(t, d.Reconcile(ctx))
+		agent := agentOf(t, s)
+		r, err := s.GetCrew(ctx, "yardmaster")
+		must(t, err)
+		must(t, s.LogDispatch(ctx, r.Journal, "login_led", "yard", map[string]any{
+			"kind": "claude", "step": "logged_in", "proved": true, "restarted": nil,
+		}))
+		// The session answers after the proved sign-in, then later expires.
+		f.set(agent, "working")
+		must(t, d.Reconcile(ctx))
+		f.set(agent, "idle")
+		must(t, d.Reconcile(ctx))
+		r, err = s.GetCrew(ctx, "yardmaster")
+		must(t, err)
+		held := maps.Clone(r.Handle)
+		held[store.NudgeStalled] = time.Now().UTC().Format(time.RFC3339)
+		must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", held))
+		f.show(expired)
+		must(t, s.Mail(ctx, "yardmaster", "expired later", "op"))
+		d3 := &dispatch.Dispatcher{Store: s, Runners: map[string]dispatch.Runner{"fake": f}, PromptSettle: -1, PromptWait: -1,
+			HarnessInstalled: func(kind string) bool { return kind == "claude" }}
+		for range 3 {
+			must(t, d3.Reconcile(ctx))
+		}
+		if got := agentOf(t, s); got != agent {
+			t.Fatalf("session restarted on a proved sign-in older than its last answer: %s -> %s", agent, got)
+		}
+		r, err = s.GetCrew(ctx, "yardmaster")
+		must(t, err)
+		if r.Handle[dispatch.HarnessLoginKey] != expired || len(openAsks(t, s)) != 1 {
+			t.Fatalf("mark = %v, asks = %d; want mark and 1 ask", r.Handle[dispatch.HarnessLoginKey], len(openAsks(t, s)))
+		}
+	})
 }

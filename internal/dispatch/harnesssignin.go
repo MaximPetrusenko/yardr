@@ -151,3 +151,23 @@ func (s loginSeat) keyRestart() string {
 	}
 	return "The yard starts " + s.member + ", and every other session not logged in on your login, again on it at once."
 }
+
+// seatsForLoggedIn marks live crew sessions of kind whose pane ends in a
+// not_logged_in error, whatever their hold or idle time, and includes them.
+func (d *Dispatcher) seatsForLoggedIn(ctx context.Context, rs []store.CrewMember, kind, def string) []loginSeat {
+	seats := seatsAtLogin(rs, def)
+	for _, r := range rs {
+		for _, u := range append([]string{""}, slices.Sorted(maps.Keys(r.Conversations))...) {
+			if st := r.Session(u); st.Live() && st.Handle[HarnessLoginKey] == nil && seatKind(r, st.Handle, def) == kind {
+				if tail, ok := tailPane(ctx, d.Runners[r.Runner], st.Handle); ok {
+					if reason, line, _ := HarnessError(kind, tail); reason == ReasonNotLoggedIn {
+						s := newMemberSession(r, u)
+						d.markCrewLogin(ctx, &s, line)
+						seats = append(seats, loginSeat{member: r.Name, user: u, journal: r.Journal, kind: kind})
+					}
+				}
+			}
+		}
+	}
+	return seats
+}

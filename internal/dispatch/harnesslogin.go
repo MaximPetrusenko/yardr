@@ -910,7 +910,7 @@ func (d *Dispatcher) loggedIn(ctx context.Context, l *harnessLead) {
 	settings, _ := d.Store.Settings(ctx)
 	operator := settings[store.OperatorSetting]
 	if rs, err := d.Store.Crew(ctx); err == nil {
-		seats = seatsAtLogin(rs, settings[store.DefaultKindSetting])
+		seats = d.seatsForLoggedIn(ctx, rs, l.kind, settings[store.DefaultKindSetting])
 		sort.SliceStable(seats, func(i, j int) bool { return seats[i].key() < seats[j].key() })
 		for _, seat := range seats {
 			if seat.kind != l.kind && !slices.Contains(l.switched, seat.member) {

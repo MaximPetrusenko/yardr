@@ -3,6 +3,8 @@ package dispatch_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -185,9 +187,29 @@ func TestProvidersSignsInAKindNothingRuns(t *testing.T) {
 // Picking API key on the sign-in from Providers asks for the key as the
 // crew's lead does, with no crew member named: giving it writes the
 // operator's key file of the kind, and the sign-in is made with no leader.
+// An unmarked, stall-held crew pane at that kind's login error is found and
+// restarted as part of the same sign-in.
 func TestProvidersSignsInByAPIKey(t *testing.T) {
 	s, d, l, step := signInYard(t)
 	ctx := context.Background()
+	const expired = "■ Your access token could not be refreshed. Please log out and sign in again."
+	f := &crewRunner{yard: s, status: map[string]string{}}
+	d.Runners["fake"] = f
+	_, err := s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "fake", MaxAge: "24h", Config: map[string]any{"kind": "codex"}}, "op")
+	must(t, err)
+	must(t, d.Reconcile(ctx))
+	must(t, d.Reconcile(ctx))
+	first := agentOf(t, s)
+	r, err := s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	held := maps.Clone(r.Handle)
+	held[store.NudgeStalled] = "2026-12-16T22:45:00Z"
+	must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", held))
+	f.show(expired)
+	if r, err = s.GetCrew(ctx, "yardmaster"); err != nil || r.Handle[dispatch.HarnessLoginKey] != nil {
+		t.Fatalf("before sign-in: handle = %v, %v; want unmarked held pane", r.Handle, err)
+	}
+
 	bead, seq, refusal := step("codex")
 	if refusal != "" {
 		t.Fatal(refusal)
@@ -217,6 +239,20 @@ func TestProvidersSignsInByAPIKey(t *testing.T) {
 	})
 	if l.count() != 0 {
 		t.Errorf("a leader ran for a key")
+	}
+	_, ev := kindCount(t, s, bead, "login_led")
+	if got := fmt.Sprint(ev.Data["restarted"]); got != "[crew:yardmaster]" {
+		t.Fatalf("logged_in restarted = %s, want [crew:yardmaster]", got)
+	}
+	f.show("❯ ")
+	passUntil(t, d, "yardmaster restarted without stall hold", func() bool {
+		cur, err := s.GetCrew(ctx, "yardmaster")
+		return err == nil && cur.Live() && cur.Handle["agent"] != first
+	})
+	r, err = s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	if r.Handle[store.NudgeStalled] != nil {
+		t.Fatalf("stall hold remained after Providers sign-in restart: %v", r.Handle)
 	}
 }
 

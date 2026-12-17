@@ -79,7 +79,7 @@ func (d *Dispatcher) crewContext(ctx context.Context, runner Runner, s *memberSe
 		return false, err
 	}
 	threshold := contextThreshold(def.ContextHandoff)
-	if !idle || threshold <= 0 || pct < threshold || s.st.ContextAskedAt != nil || s.st.RotationAskedAt != nil {
+	if !idle || threshold <= 0 || pct < threshold || s.st.ContextAskedAt != nil || s.st.RotationAskedAt != nil || d.stallHeld(s.key(), s.st.Handle) {
 		return false, nil
 	}
 	typed, stopPass, err := d.crewGatedNudge(ctx, runner, s, crewNudgeContext, nil, fmt.Sprintf(

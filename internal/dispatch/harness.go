@@ -245,6 +245,18 @@ func (d *Dispatcher) paneTail(ctx context.Context, r Runner, s store.Session) (t
 	return tail, true
 }
 
+// tailPane reads the last stallTail lines of handle's pane when r supports it.
+func tailPane(ctx context.Context, r Runner, handle map[string]any) (string, bool) {
+	t, ok := r.(Tailer)
+	if !ok {
+		return "", false
+	}
+	done := askTimer(ctx, askPane)
+	tail, err := t.Tail(ctx, handle, stallTail)
+	done()
+	return tail, err == nil
+}
+
 // handleTime reads the time a handle keeps under key, and whether it keeps
 // one.
 func handleTime(h map[string]any, key string) (at time.Time, ok bool) {
@@ -522,14 +534,8 @@ func mayType(r Runner, handle map[string]any) bool {
 func (d *Dispatcher) harnessOver(ctx context.Context, r Runner, s *store.Session, g store.Group) {
 	if quotaHeld(s.Handle) {
 		// A fresh runner may call an unchanged quota-stop pane working.
-		t, ok := r.(Tailer)
+		tail, ok := tailPane(ctx, r, s.Handle)
 		if !ok {
-			return
-		}
-		done := askTimer(ctx, askPane)
-		tail, err := t.Tail(ctx, s.Handle, stallTail)
-		done()
-		if err != nil {
 			return
 		}
 		if reason, _, _ := HarnessError(harnessKind(g.Config), tail); reason == ReasonRateLimited {
@@ -597,29 +603,26 @@ func (d *Dispatcher) markHarnessError(ctx context.Context, s *store.Session, rea
 // a usage limit has reset (harness_reset.go); at capacity it has no first
 // prompt to be given again.
 func (d *Dispatcher) crewHarnessError(ctx context.Context, runner Runner, s *memberSession) {
-	t, ok := runner.(Tailer)
-	if !ok {
-		return
-	}
 	key := s.key()
 	since, ok := d.idleSince[key]
-	if !ok {
-		since = d.now()
-		d.idleSince[key] = since
+	if !ok || d.stallHeld(key, s.st.Handle) {
+		d.crewHarnessLook(s)
+		since = d.idleSince[key]
 	}
 	if d.now().Sub(since) > harnessLook {
 		return
 	}
-	done := askTimer(ctx, askPane)
-	tail, err := t.Tail(ctx, s.st.Handle, stallTail)
-	done()
-	if err != nil {
-		return // a pane that cannot be read says nothing either way
+	tail, ok := tailPane(ctx, runner, s.st.Handle)
+	if !ok {
+		return // no pane, or a pane that cannot be read says nothing either way
 	}
 	kind := harnessKind(s.member.Config)
 	provider, _ := s.member.Config["provider"].(string)
 	reason, line, _ := HarnessError(kind, tail)
 	if reason == ReasonNotLoggedIn { // an expired login, with no screen
+		if d.crewRestartProvedLogin(ctx, s, kind) {
+			return
+		}
 		d.markCrewLogin(ctx, s, line)
 	}
 	if told, _ := s.st.Handle[HarnessErrorKey].(string); reason == told {
@@ -654,6 +657,38 @@ func (d *Dispatcher) crewHarnessError(ctx context.Context, runner Runner, s *mem
 		d.noteSignedOut(kind, reason)
 	}
 	d.markCrewHarnessError(ctx, s, reason, wake)
+}
+
+// crewRestartProvedLogin restarts s when a proved led sign-in for kind
+// followed s's start and last working turn, avoiding a second ask.
+func (d *Dispatcher) crewRestartProvedLogin(ctx context.Context, s *memberSession, kind string) bool {
+	var led store.Event
+	if leds, err := d.Store.EventsOfKind(ctx, "login_led", 500); err == nil {
+		for i := len(leds) - 1; i >= 0 && led.Seq == 0; i-- {
+			if e := leds[i]; e.Data["kind"] == kind && e.Data["step"] == "logged_in" && e.Data["proved"] == true {
+				led = e
+			}
+		}
+	}
+	if led.Seq == 0 || (s.st.StartedAt != nil && led.At.Before(*s.st.StartedAt)) {
+		return false
+	}
+	evs, err := d.Store.EventsSince(ctx, led.Seq, 0)
+	if err != nil {
+		return false
+	}
+	for _, e := range evs {
+		if crewSessionEvent(e, s.member.Name, s.user) && (e.Kind == "crew_started" || (e.Kind == "crew_status" && (e.Data["status"] == "working" || e.Data["was"] == "working"))) {
+			return false
+		}
+	}
+	reason := kind + " was logged in through the yard's asks"
+	if err := d.Store.RequestRestartFor(ctx, s.member.Name, s.user, reason, "", actor); err != nil {
+		d.Log.Warn("restart a crew session after its login", "crew", s.member.Name, "err", err)
+		return false
+	}
+	s.st.RestartRequested = reason
+	return true
 }
 
 // crewHarnessLook starts the time the session's pane is read in anew:

@@ -161,6 +161,8 @@ func TestExpiredLoginInRunningCrewIsLedOnce(t *testing.T) {
 	if evs := crewLogins(t, s); len(evs) == 0 || evs[len(evs)-1].Data["login_screen"] != false {
 		t.Errorf("crew_login events after the login = %+v, want the last without login_screen", evs)
 	}
+	t.Run("stall-held past rotation age on a fresh dispatcher", stallHeldCrewAtExpiredLoginIsMarkedAndLed)
+	t.Run("proved sign-in before daemon start", stallHeldCrewRestartsAfterProvedLoginBeforeDaemonStart)
 }
 
 // Claude's selected login option can make herdr report idle. The crew state
