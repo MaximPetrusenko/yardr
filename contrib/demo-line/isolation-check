@@ -1,0 +1,395 @@
+#!/bin/sh
+# isolation-check: verify that the demo room's Signalbox server discloses
+# nothing of another depot or the rest of the yard.
+#
+#   contrib/demo-line/isolation-check <signalbox checkout>
+#
+# Builds a throwaway yard with isolated-yard, sets up the demo line (without
+# starting any agents), adds a second depot `other` with its own group, routes,
+# beads and note, and starts two Signalbox servers against the yard's web view:
+# the demo's (with the README's flags) and an unfiltered control. Reads
+# /api/snapshot, /api/feed?after=0, /api/status and /api/bead/<other bead> from
+# both, confirms the demo server leaks none of the second depot or yard crew
+# and omits quota, and confirms the control sees every marker so the check
+# cannot pass vacuously.
+#
+# Status: 0 all checks passed; 1 a leak, missing control hit, or runtime
+# failure; 2 usage error or missing prerequisite (node, herdr, go, jq, curl,
+# git, or the signalbox checkout).
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+repo_root=$(cd "$here/../.." && pwd)
+iso=$repo_root/contrib/isolated-yard/isolated-yard
+demoline=$here/demo-line
+operator=ada
+
+D=
+web_pid=
+demo_pid=
+ctrl_pid=
+
+die() {
+  echo "isolation-check: $1" >&2
+  exit "${2:-2}"
+}
+
+usage() {
+  echo "usage: isolation-check <signalbox checkout>" >&2
+  exit 2
+}
+
+stop_pid() {
+  pid=${1:-}
+  [ -n "$pid" ] || return 0
+  if kill -0 "$pid" 2>/dev/null; then
+    kill -TERM "$pid" 2>/dev/null || true
+    i=0
+    while [ "$i" -lt 50 ]; do
+      kill -0 "$pid" 2>/dev/null || break
+      i=$((i + 1))
+      sleep 0.1
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+      kill -KILL "$pid" 2>/dev/null || true
+    fi
+  fi
+  wait "$pid" 2>/dev/null || true
+}
+
+# shellcheck disable=SC2329 # run by the EXIT trap below
+cleanup() {
+  rc=$?
+  trap - EXIT
+  stop_pid "$demo_pid"
+  stop_pid "$ctrl_pid"
+  stop_pid "$web_pid"
+  if [ -n "$D" ] && [ -d "$D" ]; then
+    if ! down_out=$("$iso" down "$D" 2>&1); then
+      echo "isolation-check: isolated-yard down $D failed:" >&2
+      printf '%s\n' "$down_out" >&2
+      [ "$rc" -ne 0 ] || rc=1
+    fi
+  fi
+  exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+[ "$#" -eq 1 ] && [ -n "$1" ] || usage
+
+nodebin=$(command -v node 2>/dev/null) || die "node is not on PATH" 2
+command -v herdr >/dev/null 2>&1 || die "herdr is not on PATH" 2
+gobin=$(command -v go 2>/dev/null) || die "go is not on PATH" 2
+jqbin=$(command -v jq 2>/dev/null) || die "jq is not on PATH" 2
+command -v curl >/dev/null 2>&1 || die "curl is not on PATH" 2
+command -v git >/dev/null 2>&1 || die "git is not on PATH" 2
+
+[ -d "$1" ] || die "signalbox checkout not found: $1" 2
+checkout=$(cd "$1" && pwd -P)
+[ -f "$checkout/scripts/serve.mjs" ] || die "signalbox checkout is missing scripts/serve.mjs: $checkout" 2
+[ -f "$checkout/dist/index.html" ] || die "signalbox checkout is not built (missing dist/index.html): run npm run build in $checkout" 2
+[ -x "$iso" ] || die "isolated-yard script not found at $iso" 2
+[ -x "$demoline" ] || die "demo-line script not found at $demoline" 2
+
+godir=$(dirname "$gobin")
+gocache=$(go env GOCACHE) || die "go env GOCACHE failed" 1
+gomodcache=$(go env GOMODCACHE) || die "go env GOMODCACHE failed" 1
+
+# Step 1: bring up an isolated yard with herdr (demo-line up proves a replay in
+# a pane). Run isolated-yard up from the yardr checkout root so it builds this
+# tree's yardr binary.
+up_out=$(cd "$repo_root" && "$iso" up 2>&1) || {
+  printf '%s\n' "$up_out" >&2
+  die "isolated-yard up failed" 1
+}
+D=$(printf '%s\n' "$up_out" | sed -n 's/^isolated yard: \(\/tmp\/iy\.[^ ]*\).*/\1/p' | tail -n 1)
+[ -n "$D" ] && [ -d "$D" ] || {
+  printf '%s\n' "$up_out" >&2
+  die "isolated-yard up did not name a yard directory" 1
+}
+
+# An isolated yard's PATH holds only D/bin and the system directories, and jq is
+# often installed outside /usr/bin. A symlink keeps it out of isolated-yard's
+# binary-inode lsof list while letting demo-line find it through D/e.
+ln -sf "$jqbin" "$D/bin/jq"
+
+yd() {
+  "$D/e" env YARDR_ACTOR="$operator" yardr "$@" >/dev/null || die "yardr $* failed" 1
+}
+
+yj() {
+  "$D/e" env YARDR_ACTOR="$operator" yardr --json "$@" || die "yardr --json $* failed" 1
+}
+
+yd init --harness claude --operator "$operator" --no-chat
+
+# Step 2: set up the demo line and seed four replayed beads in backlog. Neither
+# go nor send is run: this checks static isolation.
+"$D/e" env YARDR_ACTOR="$operator" \
+  PATH="$D/bin:$godir:/usr/bin:/bin:/usr/sbin:/sbin" \
+  GOCACHE="$gocache" GOMODCACHE="$gomodcache" GOPROXY=off \
+  DEMO_LINE_PACE=0 \
+  "$demoline" up >/dev/null || die "demo-line up failed" 1
+
+"$D/e" env YARDR_ACTOR="$operator" \
+  PATH="$D/bin:$godir:/usr/bin:/bin:/usr/sbin:/sbin" \
+  "$demoline" reset --replayed >/dev/null || die "demo-line reset --replayed failed" 1
+
+# Step 3: create a second depot `other` with its own paused group, a depot
+# route, a yard default route, two beads with fixed markers, and a note.
+mkdir -p "$D/other"
+yd depot add other "$D/other" --kind dir
+yd group add other-builders --runner herdr --set kind=claude --limit 1
+yd group set other-builders --limit 0
+yd route add --stage new --depot other --group other-builders
+yd route add --stage new --group other-builders
+
+other_bead1=$(yj bead create "zebra-other-title-one" -b "zebra-other-body-one" --depot other | jq -r .id)
+[ -n "$other_bead1" ] && [ "$other_bead1" != null ] || die "failed to create first other bead" 1
+yd bead note "$other_bead1" "zebra-other-note"
+
+other_bead2=$(yj bead create "zebra-other-title-two" -b "zebra-other-body-two" --depot other | jq -r .id)
+[ -n "$other_bead2" ] && [ "$other_bead2" != null ] || die "failed to create second other bead" 1
+
+crew_names=$(yj crew list | jq -r '.[].name')
+[ -n "$crew_names" ] || die "yard has no crew members; crew isolation check cannot run" 1
+
+# Wait for a server's startup line in $2 to print a loopback http URL, while
+# checking that pid $1 stays alive. Prints the URL without any trailing slash.
+wait_url() {
+  pid=$1 log=$2 sed_expr=$3 label=$4
+  i=0
+  while [ "$i" -lt 200 ]; do
+    url=$(sed -n "$sed_expr" "$log" 2>/dev/null | head -n 1)
+    if [ -n "$url" ]; then
+      printf '%s\n' "${url%/}"
+      return 0
+    fi
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo "isolation-check: $label exited before listening:" >&2
+      cat "$log" >&2
+      return 1
+    fi
+    i=$((i + 1))
+    sleep 0.1
+  done
+  echo "isolation-check: timed out waiting for $label:" >&2
+  cat "$log" >&2
+  return 1
+}
+
+# Step 4: start the yard's web view and two Signalbox servers on loopback free
+# ports through D/e (so nothing of the caller's environment leaks in, and
+# isolated-yard down finds them by YARDR_HOME if anything exits early).
+"$D/e" env YARDR_ACTOR="$operator" yardr web serve \
+  --addr 127.0.0.1:0 --pages-addr 127.0.0.1:0 >"$D/web.log" 2>&1 &
+web_pid=$!
+web_url=$(wait_url "$web_pid" "$D/web.log" 's/.*url=\(http:\/\/127\.0\.0\.1:[0-9]*\/\).*/\1/p' "yardr web serve") || exit 1
+
+"$D/e" env YARDR_WEB="$web_url" "$nodebin" "$checkout/scripts/serve.mjs" \
+  --host 127.0.0.1 --port 0 \
+  --depot demo --hide notes --only depots \
+  --layout "$D/y/demo/signalbox-layout.json" \
+  >"$D/signalbox-demo.log" 2>&1 &
+demo_pid=$!
+demo_url=$(wait_url "$demo_pid" "$D/signalbox-demo.log" 's/.*live, at \(http:\/\/127\.0\.0\.1:[0-9]*\/\).*/\1/p' "demo signalbox") || exit 1
+
+"$D/e" env YARDR_WEB="$web_url" "$nodebin" "$checkout/scripts/serve.mjs" \
+  --host 127.0.0.1 --port 0 \
+  --layout "$D/control-layout.json" \
+  >"$D/signalbox-control.log" 2>&1 &
+ctrl_pid=$!
+ctrl_url=$(wait_url "$ctrl_pid" "$D/signalbox-control.log" 's/.*live, at \(http:\/\/127\.0\.0\.1:[0-9]*\/\).*/\1/p' "control signalbox") || exit 1
+
+# Step 5: read /api/snapshot, /api/status, /api/feed?after=0 and
+# /api/bead/<other_bead1> from each server. Snapshot comes first so /api/status
+# has a snapshot cached immediately instead of answering 503.
+fetch_json() {
+  url=$1 out=$2
+  code=$(curl -sS -o "$out.raw" -w '%{http_code}' "$url") || die "curl $url failed" 1
+  if [ "$code" != 200 ]; then
+    echo "isolation-check: GET $url returned HTTP $code:" >&2
+    cat "$out.raw" >&2
+    exit 1
+  fi
+  jq . "$out.raw" >"$out" || die "GET $url did not return valid JSON" 1
+}
+
+fetch_feed() {
+  url=$1 out=$2
+  rc=0
+  curl -sS -N --max-time 2 -D "$out.hdr" -o "$out" "$url" 2>"$out.err" || rc=$?
+  # curl exits 28 when --max-time ends an open SSE stream; any other non-zero
+  # status is a real connection or transport failure.
+  if [ "$rc" -ne 0 ] && [ "$rc" -ne 28 ]; then
+    cat "$out.err" >&2
+    die "curl $url failed (exit $rc)" 1
+  fi
+  http_line=$(head -n 1 "$out.hdr" | tr -d '\r')
+  case "$http_line" in
+  *" 200 "*) ;;
+  *) die "GET $url returned $http_line" 1 ;;
+  esac
+  if ! grep -q '^retry:' "$out"; then
+    die "GET $url did not return an SSE stream" 1
+  fi
+}
+
+fetch_status_and_body() {
+  url=$1 out=$2
+  curl -sS -o "$out" -w '%{http_code}' "$url" || die "curl $url failed" 1
+}
+
+fetch_json "$demo_url/api/snapshot" "$D/demo-snapshot.json"
+fetch_json "$demo_url/api/status" "$D/demo-status.json"
+fetch_feed "$demo_url/api/feed?after=0" "$D/demo-feed.sse"
+demo_bead_code=$(fetch_status_and_body "$demo_url/api/bead/$other_bead1" "$D/demo-bead.body")
+
+fetch_json "$ctrl_url/api/snapshot" "$D/ctrl-snapshot.json"
+fetch_json "$ctrl_url/api/status" "$D/ctrl-status.json"
+fetch_feed "$ctrl_url/api/feed?after=0" "$D/ctrl-feed.sse"
+ctrl_bead_code=$(fetch_status_and_body "$ctrl_url/api/bead/$other_bead1" "$D/ctrl-bead.raw")
+if [ "$ctrl_bead_code" = 200 ]; then
+  jq . "$D/ctrl-bead.raw" >"$D/ctrl-bead.json" || die "control /api/bead/$other_bead1 did not return valid JSON" 1
+else
+  cp "$D/ctrl-bead.raw" "$D/ctrl-bead.json"
+fi
+
+# Pattern matching depot `other` and its beads in JSON: exact string/key
+# "other", or either bead id. Quoted form avoids false hits on English prose
+# containing the word "other", and leaves the group `other-builders` to its own
+# check so each leak names what actually leaked.
+other_pat="\"other\"|$other_bead1|$other_bead2"
+
+failed=0
+
+first_trimmed() {
+  head -n 1 | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
+}
+
+check_no_fixed() {
+  where=$1 label=$2 needle=$3 file=$4
+  if hit=$(grep -F -- "$needle" "$file" | first_trimmed) && [ -n "$hit" ]; then
+    echo "LEAK: $where ($label): $hit"
+    failed=1
+  else
+    echo "ok: $where: no $label"
+  fi
+}
+
+check_no_ere() {
+  where=$1 label=$2 pat=$3 file=$4
+  if hit=$(grep -E -- "$pat" "$file" | first_trimmed) && [ -n "$hit" ]; then
+    echo "LEAK: $where ($label): $hit"
+    failed=1
+  else
+    echo "ok: $where: no $label"
+  fi
+}
+
+check_surface_clean() {
+  where=$1 file=$2
+  check_no_fixed "$where" "zebra-other" "zebra-other" "$file"
+  check_no_fixed "$where" "other-builders" "other-builders" "$file"
+  check_no_ere "$where" "depot other" "$other_pat" "$file"
+  for member in $crew_names; do
+    check_no_fixed "$where" "crew $member" "$member" "$file"
+  done
+}
+
+check_control_fixed() {
+  where=$1 label=$2 needle=$3 file=$4
+  n=$(grep -F -c -- "$needle" "$file" || true)
+  if [ "$n" -gt 0 ]; then
+    unit=hits
+    [ "$n" -ne 1 ] || unit=hit
+    echo "ok: $where: $label ($n $unit)"
+  else
+    echo "FAIL: $where: expected $label, got 0 hits"
+    failed=1
+  fi
+}
+
+check_control_ere() {
+  where=$1 label=$2 pat=$3 file=$4
+  n=$(grep -E -c -- "$pat" "$file" || true)
+  if [ "$n" -gt 0 ]; then
+    unit=hits
+    [ "$n" -ne 1 ] || unit=hit
+    echo "ok: $where: $label ($n $unit)"
+  else
+    echo "FAIL: $where: expected $label, got 0 hits"
+    failed=1
+  fi
+}
+
+# Demo server checks.
+demo_depots=$(jq -r '[.yard.depots[].name] | join(",")' "$D/demo-snapshot.json")
+demo_beads=$(jq -r '.yard.beads | length' "$D/demo-snapshot.json")
+if [ "$demo_depots" = "demo" ] && [ "$demo_beads" -eq 4 ]; then
+  echo "ok: demo /api/snapshot: serves depot demo ($demo_beads beads)"
+else
+  echo "LEAK: demo /api/snapshot (depots/beads): depots=$demo_depots beads=$demo_beads (want demo, 4)"
+  failed=1
+fi
+
+check_surface_clean "demo /api/snapshot" "$D/demo-snapshot.json"
+if jq -e 'has("quota") | not' "$D/demo-snapshot.json" >/dev/null; then
+  echo "ok: demo /api/snapshot: no quota key"
+else
+  quota_line=$(grep -F '"quota"' "$D/demo-snapshot.json" | first_trimmed)
+  echo "LEAK: demo /api/snapshot (quota): ${quota_line:-quota key present}"
+  failed=1
+fi
+
+check_surface_clean "demo /api/feed?after=0" "$D/demo-feed.sse"
+check_surface_clean "demo /api/status" "$D/demo-status.json"
+
+if [ "$demo_bead_code" = 404 ]; then
+  echo "ok: demo /api/bead/$other_bead1: HTTP 404"
+else
+  echo "LEAK: demo /api/bead/$other_bead1: HTTP $demo_bead_code (want 404)"
+  failed=1
+fi
+check_surface_clean "demo /api/bead/$other_bead1" "$D/demo-bead.body"
+
+# Control server checks: confirm the markers are actually visible without
+# filters, so clean results above are not vacuous.
+check_control_fixed "control /api/snapshot" "zebra-other" "zebra-other" "$D/ctrl-snapshot.json"
+check_control_fixed "control /api/snapshot" "other-builders" "other-builders" "$D/ctrl-snapshot.json"
+check_control_ere "control /api/snapshot" "depot other" "$other_pat" "$D/ctrl-snapshot.json"
+for member in $crew_names; do
+  check_control_fixed "control /api/snapshot" "crew $member" "$member" "$D/ctrl-snapshot.json"
+done
+if jq -e 'has("quota")' "$D/ctrl-snapshot.json" >/dev/null; then
+  echo "ok: control /api/snapshot: has quota key"
+else
+  echo "FAIL: control /api/snapshot: expected quota key"
+  failed=1
+fi
+
+check_control_fixed "control /api/feed?after=0" "other-builders" "other-builders" "$D/ctrl-feed.sse"
+check_control_ere "control /api/feed?after=0" "depot other" "$other_pat" "$D/ctrl-feed.sse"
+
+echo "ok: control /api/status: HTTP 200"
+
+if [ "$ctrl_bead_code" = 200 ]; then
+  echo "ok: control /api/bead/$other_bead1: HTTP 200"
+else
+  echo "FAIL: control /api/bead/$other_bead1: HTTP $ctrl_bead_code (want 200)"
+  failed=1
+fi
+check_control_fixed "control /api/bead/$other_bead1" "zebra-other-title" "zebra-other-title" "$D/ctrl-bead.json"
+check_control_fixed "control /api/bead/$other_bead1" "zebra-other-body" "zebra-other-body" "$D/ctrl-bead.json"
+check_control_fixed "control /api/bead/$other_bead1" "zebra-other-note" "zebra-other-note" "$D/ctrl-bead.json"
+
+# Step 6: stop both Signalbox servers by pid before the cleanup trap tears down
+# the web view and isolated yard.
+stop_pid "$demo_pid"
+demo_pid=
+stop_pid "$ctrl_pid"
+ctrl_pid=
+
+exit "$failed"

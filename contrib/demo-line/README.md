@@ -11,6 +11,7 @@ and it says how the demo is shown to a room (The room and Showing it, below).
 | Path | What it is |
 |---|---|
 | `demo-line` | the script: `up`, `reset`, `send`, `go`, `stop` and `status` (below) |
+| `isolation-check` | checks that the demo's Signalbox discloses nothing of another depot or the rest of the yard, in an isolated yard against a signalbox checkout (The room, below) |
 | `pack.yaml`, `roles/`, `flows/`, `scripts/` | the line: the flow `demo`, its groups, the roles of the agents, a text for each stage, and the assembly's script, a copy of `contrib/assembly/merge-local` |
 | `seed/` | the project, `tally`: a Go command that counts the words of its input, with its tests and a `test` script |
 | `beads/` | the four pieces of work, one Markdown file each |
@@ -252,6 +253,23 @@ change to yardr that the demo does not make. The operator makes the picks on a
 personal device, where the demo's cards wait in Decide because `demo-decisions`
 lists the operator alone, or in a terminal (Showing it, below). The room sees
 each pick as the bead's move on the demo's Signalbox.
+
+**Checking the isolation.** Run `isolation-check` after any change to the demo
+room's flags, `demo-line`, yardr's web-view JSON or stream, or Signalbox's
+filters:
+
+```sh
+contrib/demo-line/isolation-check /path/to/signalbox
+```
+
+It needs `node`, `herdr` and a built signalbox checkout (`npm run build`), so
+it is not part of yardr's test gate. In an isolated yard, it sets up the demo
+line (`up` and `reset --replayed`, without starting any agents) beside a second
+depot with its own group, routes, beads and note, starts both the demo's
+Signalbox and an unfiltered control against the yard, and checks `/api/snapshot`,
+`/api/feed?after=0`, `/api/status` and `/api/bead/<id>` for leaks before
+stopping the servers and removing the yard. It prints one line per check and
+exits 0 only when the demo leaks nothing and the control sees every marker.
 
 ## Showing it
 
