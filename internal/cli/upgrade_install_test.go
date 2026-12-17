@@ -288,6 +288,9 @@ func TestUpgradeInstall(t *testing.T) {
 		target := binary(t, bin)
 		t.Setenv("GOBIN", gobin)
 		t.Setenv("GOPATH", gopath)
+		if testGoCache != "" {
+			t.Setenv("GOCACHE", testGoCache)
+		}
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 
@@ -330,6 +333,9 @@ func TestUpgradeInstall(t *testing.T) {
 		}
 		target := binary(t, bin)
 		before := mustStat(t, target)
+		if testGoCache != "" {
+			t.Setenv("GOCACHE", testGoCache)
+		}
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 

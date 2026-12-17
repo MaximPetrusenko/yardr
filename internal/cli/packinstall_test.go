@@ -319,8 +319,8 @@ func TestPackInstallToolGeneralCard(t *testing.T) {
 	ctx := context.Background()
 	yardrBin := filepath.Join(t.TempDir(), "yardr")
 	build := exec.CommandContext(ctx, "go", "build", "-o", yardrBin, "yardr.dev/yardr")
-	if testRealHome != "" {
-		build.Env = append(os.Environ(), "HOME="+testRealHome)
+	if testGoCache != "" {
+		build.Env = append(os.Environ(), "GOCACHE="+testGoCache, "GOMODCACHE="+testGoModCache, "GOPROXY=off")
 	}
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build yardr: %v\n%s", err, out)

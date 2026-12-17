@@ -178,6 +178,9 @@ var releaseBuilt = sync.OnceValues(func() ([]byte, error) {
 	bin := filepath.Join(dir, "yardr")
 	build := exec.CommandContext(ctx, "go", "build", "-o", bin, ".")
 	build.Dir = dir
+	if testGoCache != "" {
+		build.Env = append(os.Environ(), "GOCACHE="+testGoCache)
+	}
 	if out, err := build.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("go build: %v\n%s", err, out)
 	}

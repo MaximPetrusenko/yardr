@@ -208,6 +208,9 @@ func TestUpgradeCodesignSetsIdentifier(t *testing.T) {
 	bin := filepath.Join(dir, "hello")
 	build := exec.CommandContext(ctx, "go", "build", "-o", bin, "main.go")
 	build.Dir = dir
+	if testGoCache != "" {
+		build.Env = append(os.Environ(), "GOCACHE="+testGoCache)
+	}
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}

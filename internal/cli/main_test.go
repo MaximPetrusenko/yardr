@@ -64,9 +64,13 @@ const gitConfig = "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n"
 // before the tests run, read only after, so no test assigns it.
 var gitConfigFile string
 
-// testRealHome is the process's HOME before TestMain replaces it with an empty
-// directory, so a test that invokes `go build` can still reach Go's caches.
-var testRealHome string
+// testGoCache is Go's build cache before TestMain replaces HOME, so the
+// tests that build programs need not recompile the standard library.
+var testGoCache string
+
+// The pack install test builds yardr itself. Its dependencies live under
+// HOME too when Go chooses the default GOPATH.
+var testGoModCache string
 
 func TestMain(m *testing.M) {
 	// A test of a command without arguments runs `server run` from
@@ -146,8 +150,13 @@ func TestMain(m *testing.M) {
 	if err := os.Setenv(config.Key("HOME"), filepath.Join(nowhere, "y")); err != nil {
 		panic(err)
 	}
-	testRealHome = os.Getenv("HOME")
+	testRealHome := os.Getenv("HOME")
 	os.Setenv("HOME", nowhere)
+	goEnv := exec.Command("go", "env", "GOCACHE", "GOMODCACHE")
+	goEnv.Env = append(os.Environ(), "HOME="+testRealHome)
+	if out, err := goEnv.Output(); err == nil {
+		testGoCache, testGoModCache, _ = strings.Cut(strings.TrimSpace(string(out)), "\n")
+	}
 	// No test starts a real daemon or talks to a real herdr: the test
 	// binary is not yardr, and the herdr on PATH is somebody's own. A test
 	// of the start replaces these (stubStart).
