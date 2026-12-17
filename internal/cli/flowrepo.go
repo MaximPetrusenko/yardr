@@ -67,7 +67,7 @@ type namedFlowView struct {
 // depot whose repository carries one, each under its own depot heading,
 // depots sorted, in the view flow show <depot> prints for that flow. A
 // name no depot's repository carries keeps the store miss's error.
-func (a *app) showRepoNamedFlow(w, warn io.Writer, ctx context.Context, st store.API, name string) error {
+func (a *app) showRepoNamedFlow(w, warn io.Writer, ctx context.Context, st store.API, name string, path bool) error {
 	hits, err := repoFlowHits(warn, ctx, st, name)
 	if err != nil {
 		return err
@@ -88,8 +88,12 @@ func (a *app) showRepoNamedFlow(w, warn io.Writer, ctx context.Context, st store
 			if i > 0 {
 				fmt.Fprintln(w)
 			}
-			fmt.Fprintf(w, "depot %s:\n", v.Depot)
-			writeFlowView(w, v.flowView)
+			if path {
+				writeFlowPath(w, v.flowView, v.Depot)
+			} else {
+				fmt.Fprintf(w, "depot %s:\n", v.Depot)
+				writeFlowView(w, v.flowView)
+			}
 		}
 	})
 }

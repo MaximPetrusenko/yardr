@@ -682,3 +682,123 @@ func TestFlowShowNamedRepoFlow(t *testing.T) {
 		t.Errorf("flow show posting.post --ref main err = %v, want refusal", err)
 	}
 }
+
+func TestFlowPath(t *testing.T) {
+	t.Parallel()
+	f, err := store.ParseFlow("backlog -> siding | new\nnew -> review on done\nreview -> review-security on done | approved on done-safe\nreview-security -> approved on done\napproved -> merged on done\nmerged terminal\ndecide -> backlog")
+	if err != nil {
+		t.Fatal(err)
+	}
+	line, marked := flowLine(f)
+	if got := strings.Join(line, " > "); got != "backlog > siding > new > review > review-security > approved > merged" {
+		t.Fatalf("line = %q", got)
+	}
+	if !marked["siding"] || !marked["review-security"] || marked["decide"] {
+		t.Fatalf("marked = %v, want siding and review-security only", marked)
+	}
+	for _, tt := range []struct {
+		name string
+		flow *store.Flow
+		want string
+	}{
+		{
+			name: "no done outcome",
+			flow: &store.Flow{
+				Stages: []string{"backlog", "new", "review", "approved"},
+				Transitions: map[string][]string{
+					"backlog": {"new"},
+					"new":     {"review"},
+					"review":  {"approved"},
+				},
+				Outcomes: map[string][]store.Outcome{
+					"review": {{Name: "question", To: "approved"}},
+				},
+			},
+			want: "backlog > new > review",
+		},
+		{
+			name: "stop at a repeated stage",
+			flow: &store.Flow{
+				Stages: []string{"backlog", "siding", "new", "review"},
+				Transitions: map[string][]string{
+					"backlog": {"new"},
+					"new":     {"siding"},
+				},
+			},
+			want: "backlog > new > siding",
+		},
+	} {
+		line, _ := flowLine(tt.flow)
+		if got := strings.Join(line, " > "); got != tt.want {
+			t.Errorf("%s path = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+
+	depot := "yard"
+	labels := []string{"eyes", "other1", "other2", "other3", "difficulty:3"}
+	ids := []string{"r1", "r2", "r3", "r4", "r5"}
+	groups := []string{"g1", "g2", "g3", "g4", "g5"}
+	routes := []store.Route{{ID: "base", Stage: "new", Depot: &depot, Group: "builders"}}
+	for i, label := range labels {
+		label := label
+		routes = append(routes, store.Route{
+			ID: ids[i], Stage: "new", Label: &label, Group: groups[i],
+		})
+	}
+	rt := &routing{routes: routes, byName: map[string]store.Group{}}
+	exceptions := flowStageExceptions(viewReads{rt: rt}, depot, "new", rt.take(&depot, "", "new"))
+	if len(exceptions) != len(labels) {
+		t.Fatalf("new exceptions = %v, want %d", exceptions, len(labels))
+	}
+
+	var out bytes.Buffer
+	writeFlowPath(&out, flowView{Flow: *f, Stages: []stageView{
+		{Stage: "backlog", Human: true},
+		{Stage: "siding", Human: true, Members: []string{"ada", "hal"}},
+		{Stage: "new", Group: "builders", Else: []string{"muse-builders"}, exceptions: exceptions},
+		{Stage: "review", Group: "reviewers"},
+		{Stage: "review-security", Group: "yardr-security"},
+		{Stage: "approved", exec: true, Group: "yardr-assembly"},
+		{Stage: "merged", Terminal: true},
+	}}, "yard")
+	text := out.String()
+	for _, want := range []string{
+		"backlog > siding? > new > review > review-security? > approved > merged",
+		"siding",
+		"ada, hal",
+		"script yardr-assembly",
+		"label eyes: g1",
+		"and 2 more: yardr route list --depot yard",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("path missing %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestFlowPathJSONRefused(t *testing.T) {
+	t.Parallel()
+	st := storetest.New(t)
+	ctx := context.Background()
+	if err := st.PutDepot(ctx, store.Depot{Name: "yard"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	f, err := store.ParseFlow("backlog -> merged on done\nmerged terminal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Name = "named"
+	if _, err := st.PutFlow(ctx, *f, "me"); err != nil {
+		t.Fatal(err)
+	}
+	a := &app{st: st, actor: "me", cfg: &config.Config{}}
+	a.json = true
+	if _, err := run(t, a.flowCmd(), "show", "yard", "--path"); err == nil ||
+		err.Error() != "--path prints text; leave out --json" {
+		t.Errorf("flow show --path --json err = %v", err)
+	}
+	a.json = false
+	if _, err := run(t, a.flowCmd(), "show", "named", "--path"); err == nil || err.Error() != "--path requires a depot" {
+		t.Errorf("flow show named --path err = %v", err)
+	}
+}

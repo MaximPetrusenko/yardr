@@ -92,13 +92,18 @@ flow in a depot's repository has them beside it: ` + store.RepoFlowDir + `/<name
 	set.Flags().StringVarP(&file, "file", "f", "", "flow file (- reads stdin)")
 
 	var ref string
+	var path bool
 	show := &cobra.Command{
 		Use:   "show <depot|flow>",
 		Short: "Show the flows governing a depot (each stage's group, members, open beads, stage file, next), or one named flow",
 		Example: `  yardr flow show yardr
-  yardr flow show yardr --ref feature`,
+  yardr flow show yardr --ref feature
+  yardr flow show yardr --path`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
+			if path && a.json {
+				return fmt.Errorf("--path prints text; leave out --json")
+			}
 			st, err := a.store(c.Context())
 			if err != nil {
 				return err
@@ -108,7 +113,7 @@ flow in a depot's repository has them beside it: ` + store.RepoFlowDir + `/<name
 				if ref != "" {
 					return fmt.Errorf("--ref reads a depot's repository at that ref: %s is not a depot", args[0])
 				}
-				return a.showNamedFlow(c.OutOrStdout(), c.ErrOrStderr(), c.Context(), st, args[0])
+				return a.showNamedFlow(c.OutOrStdout(), c.ErrOrStderr(), c.Context(), st, args[0], path)
 			} else if err != nil {
 				return err
 			}
@@ -129,12 +134,17 @@ flow in a depot's repository has them beside it: ` + store.RepoFlowDir + `/<name
 					if i > 0 {
 						fmt.Fprintln(w)
 					}
-					writeFlowView(w, v)
+					if path {
+						writeFlowPath(w, v, args[0])
+					} else {
+						writeFlowView(w, v)
+					}
 				}
 			})
 		},
 	}
 	show.Flags().StringVar(&ref, "ref", "", "read a depot's repository flows and stage files at this git ref instead of the base")
+	show.Flags().BoolVar(&path, "path", false, "print each flow as a stage path with who works it")
 
 	list := &cobra.Command{
 		Use:   "list",
@@ -178,12 +188,15 @@ flow in a depot's repository has them beside it: ` + store.RepoFlowDir + `/<name
 // showNamedFlow prints a named flow from the store and the depots and types
 // pointing at it, or the repositories' flows of that name when the store
 // has none.
-func (a *app) showNamedFlow(w, warn io.Writer, ctx context.Context, st store.API, name string) error {
+func (a *app) showNamedFlow(w, warn io.Writer, ctx context.Context, st store.API, name string, path bool) error {
 	f, err := st.GetFlow(ctx, name)
 	if errors.Is(err, store.ErrNotFound) {
-		return a.showRepoNamedFlow(w, warn, ctx, st, name)
+		return a.showRepoNamedFlow(w, warn, ctx, st, name, path)
 	} else if err != nil {
 		return err
+	}
+	if path {
+		return fmt.Errorf("--path requires a depot")
 	}
 	ptrs, err := st.FlowPointers(ctx)
 	if err != nil {
@@ -233,6 +246,10 @@ func (a *app) showNamedFlow(w, warn io.Writer, ctx context.Context, st store.API
 		v["stages_without_ask"] = unasked
 	}
 	return a.out(w, v, func(w io.Writer) {
+		if path {
+			writeFlowPath(w, flowView{Flow: *f, Source: store.FlowSource{Kind: "store"}}, "")
+			return
+		}
 		var with []string
 		for _, s := range f.Stages {
 			if have[s] != "" {
@@ -344,7 +361,9 @@ type stageView struct {
 	StageFile string `json:"stage_file,omitempty"`
 	// Siding is set when Group is a siding (store.SidingOf): what it folds by
 	// and what waits in the stage now.
-	Siding *sidingView `json:"siding,omitempty"`
+	Siding     *sidingView `json:"siding,omitempty"`
+	exec       bool
+	exceptions []flowException
 }
 
 // sidingView is a siding stage as flow show says it: the numbers its group
@@ -734,7 +753,8 @@ func flowViewOf(ctx context.Context, st store.API, depot string, rf store.DepotF
 		}
 		// A depot flow is shown for the default type.
 		var siding *store.Siding
-		if r := rd.rt.take(&depot, rf.Type, s); r != nil {
+		r := rd.rt.take(&depot, rf.Type, s)
+		if r != nil {
 			sv.Group, sv.Else = r.Worker(), r.Further()
 			if i := slices.IndexFunc(groups, func(g store.Group) bool { return g.Name == sv.Group }); i >= 0 && groups[i].Runner == "manual" {
 				sv.Human, sv.Members = true, groups[i].Members
@@ -743,10 +763,12 @@ func flowViewOf(ctx context.Context, st store.API, depot string, rf store.DepotF
 				}
 			} else if i >= 0 {
 				sv.Yard = groups[i].AtPeer()
+				sv.exec = groups[i].Runner == "exec"
 			}
 		} else if !sv.Terminal {
 			v.Warnings = append(v.Warnings, fmt.Sprintf("stage %s has no route: beads there wait for a human", s))
 		}
+		sv.exceptions = flowStageExceptions(rd, depot, s, r)
 		var waiting []string
 		for _, b := range rd.beads {
 			// A bead that pins its flow follows that one instead.
