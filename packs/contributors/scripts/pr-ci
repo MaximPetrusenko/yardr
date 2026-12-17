@@ -81,7 +81,7 @@
 # Option, set in the group's cmd:
 #
 #   YARDR_TEST_TIMEOUT  seconds the test command may run, besides what it
-#                       waited for the race lock (default 1800)
+#                       waited for a compute ticket or the race lock (default 1800)
 #
 # The test command is the one every landing runs, run as merge-local runs it,
 # in the checkout of the merge and with YARDR_LANDING=1. This run is the pull
@@ -610,7 +610,7 @@ gradle_fails() {
 # in $lines, the failing tests in $fails (the full log's FAIL and XCTest
 # lines, and the Gradle names, deduped, at most $FAILS, only when the log
 # runs past the tail), and $late set when it ran past $LIMIT seconds besides
-# what it waited for the race lock. It adds the seconds the run took to $secs,
+# what it waited for a compute ticket or the race lock. It adds the seconds the run took to $secs,
 # which a second run after a signal adds to. A red run's full log stays in
 # $log until the outcome attaches it to the bead; a green run's is removed
 # at once, as ever. The bound is sh's own, as in merge-local, which says why
@@ -653,15 +653,15 @@ runtest() {
     # close stays open here, and the test command's start above refuses it,
     # so a watcher left holding one belongs to a run that is already over.
     closefds
-    # The deadline counts only time not spent waiting for the race lock: a
-    # run late in the queue would otherwise be killed with every test
-    # green. Sleep $LIMIT, then sleep again for the waited seconds not yet
-    # credited, repeating until no new wait is found; only then mark late
-    # and kill. The gate prints a start marker while it waits and a final
-    # `test: waited N s` line when it acquires the lock; account for the
-    # elapsed active wait too, since it may outlast LIMIT. The loop is
-    # merge-local's, copied: the scripts are installed one file each, and
-    # merge-local also ships in the packs, so there is no shared file for
+    # The deadline counts only time not spent waiting for a compute ticket or
+    # the race lock: a run late in the queue would otherwise be killed with
+    # every test green. Sleep $LIMIT, then sleep again for the waited seconds
+    # not yet credited, repeating until no new wait is found; only then mark
+    # late and kill. Both `yardr compute` and the gate's race lock print a
+    # start marker while waiting and a final waited line when the wait ends;
+    # account for the elapsed active wait too, since it may outlast LIMIT. The
+    # loop is merge-local's, copied: the scripts are installed one file each,
+    # and merge-local also ships in the packs, so there is no shared file for
     # them to source. A fix to one is made in all (a test holds them equal).
     credited=0
     parred=0
@@ -673,7 +673,9 @@ runtest() {
       wait "$nap"
       waited=$(awk -v now="$(date +%s)" '
         /^test: race lock wait started at [0-9]+$/ { active=$NF; next }
+        /^compute: wait started at [0-9]+$/ { active=$NF; next }
         /^test: waited [0-9]+ s for the race lock$/ { total+=$3; active="" }
+        /^compute: waited [0-9]+ s$/ { total+=$3; active="" }
         END { if (active != "") total += now-active; print total+0 }
       ' "$log" 2>/dev/null)
       case "$waited" in ''|*[!0-9]*) waited=0 ;; esac

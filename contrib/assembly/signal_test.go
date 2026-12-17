@@ -264,75 +264,111 @@ func TestMergeLocalRedRunNamesTheLoad(t *testing.T) {
 	}
 }
 
-// The deadline counts only time not spent waiting for the race lock: a run
-// that prints `test: waited N s` and then runs past LIMIT but within
-// LIMIT+N lands, not killed. Here LIMIT is 2, the wait 10, and the run 4.
+// The deadline counts only time not spent waiting for a compute ticket or the
+// race lock: a run that prints either waited line and then runs past LIMIT
+// but within LIMIT+N lands, not killed. Here LIMIT is 2, the wait 10, and the
+// run 4.
 func TestMergeLocalTestsDeadlineExcludesRaceLockWait(t *testing.T) {
-	y := newYard(t)
-	tip := y.commit(y.wt, "b.txt", "bead\n")
-	y.tests(`echo "test: waited 10 s for the race lock"; sleep 4`)
-	y.opts = "YARDR_TEST_TIMEOUT=2"
+	t.Parallel() // as its subtests are: see TestMain
+	for _, tc := range []struct {
+		name string
+		test string
+	}{
+		{"race lock", `echo "test: waited 10 s for the race lock"; sleep 4`},
+		{"compute", `echo "compute: waited 10 s"; sleep 4`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			y := newYard(t)
+			tip := y.commit(y.wt, "b.txt", "bead\n")
+			y.tests(tc.test)
+			y.opts = "YARDR_TEST_TIMEOUT=2"
 
-	y.assembly()
+			y.assembly()
 
-	if b := y.bead(); b.Stage != "merged" || b.Status != "closed" || b.Hold {
-		t.Fatalf("bead %s/%s hold=%v, want merged and closed", b.Stage, b.Status, b.Hold)
-	}
-	if main := y.git(y.repo, "rev-parse", "main"); main != tip {
-		t.Fatalf("main %s, want the tested commit %s", main, tip)
-	}
-	if notes := y.notes(); strings.Contains(notes, "ran past their deadline") {
-		t.Fatalf("a run within its deadline plus its wait was killed:\n%s", notes)
+			if b := y.bead(); b.Stage != "merged" || b.Status != "closed" || b.Hold {
+				t.Fatalf("bead %s/%s hold=%v, want merged and closed", b.Stage, b.Status, b.Hold)
+			}
+			if main := y.git(y.repo, "rev-parse", "main"); main != tip {
+				t.Fatalf("main %s, want the tested commit %s", main, tip)
+			}
+			if notes := y.notes(); strings.Contains(notes, "ran past their deadline") {
+				t.Fatalf("a run within its deadline plus its wait was killed:\n%s", notes)
+			}
+		})
 	}
 }
 
-// A lock wait longer than LIMIT is still excluded before the gate can print
-// its final wait line. Here it marks the wait at the start, waits 4 seconds,
-// then runs for 1 second: 5 seconds total is within LIMIT+the wait (7).
+// A wait longer than LIMIT is still excluded before the command prints its
+// final wait line, for either spelling. Here it marks the wait at the start,
+// waits 4 seconds, then runs for 1 second: 5 seconds total is within
+// LIMIT+the wait (7).
 func TestMergeLocalTestsDeadlineExcludesRaceLockWaitLongerThanLimit(t *testing.T) {
-	y := newYard(t)
-	tip := y.commit(y.wt, "b.txt", "bead\n")
-	y.tests(`echo "test: race lock wait started at $(date +%s)"; sleep 4; echo "test: waited 4 s for the race lock"; sleep 1`)
-	y.opts = "YARDR_TEST_TIMEOUT=3"
+	t.Parallel() // as its subtests are: see TestMain
+	for _, tc := range []struct {
+		name string
+		test string
+	}{
+		{"race lock", `echo "test: race lock wait started at $(date +%s)"; sleep 4; echo "test: waited 4 s for the race lock"; sleep 1`},
+		{"compute", `echo "compute: wait started at $(date +%s)"; sleep 4; echo "compute: waited 4 s"; sleep 1`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			y := newYard(t)
+			tip := y.commit(y.wt, "b.txt", "bead\n")
+			y.tests(tc.test)
+			y.opts = "YARDR_TEST_TIMEOUT=3"
 
-	y.assembly()
+			y.assembly()
 
-	if b := y.bead(); b.Stage != "merged" || b.Status != "closed" || b.Hold {
-		t.Fatalf("bead %s/%s hold=%v, want merged and closed", b.Stage, b.Status, b.Hold)
-	}
-	if main := y.git(y.repo, "rev-parse", "main"); main != tip {
-		t.Fatalf("main %s, want the tested commit %s", main, tip)
-	}
-	if notes := y.notes(); strings.Contains(notes, "ran past their deadline") {
-		t.Fatalf("a lock wait longer than the deadline was not credited:\n%s", notes)
+			if b := y.bead(); b.Stage != "merged" || b.Status != "closed" || b.Hold {
+				t.Fatalf("bead %s/%s hold=%v, want merged and closed", b.Stage, b.Status, b.Hold)
+			}
+			if main := y.git(y.repo, "rev-parse", "main"); main != tip {
+				t.Fatalf("main %s, want the tested commit %s", main, tip)
+			}
+			if notes := y.notes(); strings.Contains(notes, "ran past their deadline") {
+				t.Fatalf("a lock wait longer than the deadline was not credited:\n%s", notes)
+			}
+		})
 	}
 }
 
-// Past LIMIT plus its waited seconds, the run is killed as before: here
-// LIMIT is 2, the wait 2, and the run 30, killed at 4. The run outlasts
-// the kill by 26 s, not 6: under a pileup's load the watcher's spawns
-// stall past a 10 s run, which then lands instead of going back to new
-// (yardr-d6wj). A green run still ends at the kill, so the longer sleep
-// costs it nothing, and a run that finishes fails the assertions below,
+// Past LIMIT plus its waited seconds, the run is killed as before, for either
+// spelling (including after a start marker, proving the final waited line
+// ends the active wait): here LIMIT is 2, the wait 2, and the run 30, killed
+// at 4. The run outlasts the kill by 26 s, not 6: under a pileup's load the
+// watcher's spawns stall past a 10 s run, which then lands instead of going
+// back to new (yardr-d6wj). A green run still ends at the kill, so the longer
+// sleep costs it nothing, and a run that finishes fails the assertions below,
 // well short of the exec fuse.
 func TestMergeLocalTestsDeadlinePastRaceLockWaitIsRed(t *testing.T) {
-	y := newYard(t)
-	y.commit(y.wt, "b.txt", "bead\n")
-	ran := filepath.Join(y.home, "ran")
-	y.tests(`echo run >> ` + ran + `; echo "test: waited 2 s for the race lock"; sleep 30`)
-	y.opts = "YARDR_TEST_TIMEOUT=2"
+	t.Parallel() // as its subtests are: see TestMain
+	for _, tc := range []struct {
+		name string
+		wait string
+	}{
+		{"race lock", `echo "test: waited 2 s for the race lock"`},
+		{"compute", `echo "compute: wait started at $(date +%s)"; echo "compute: waited 2 s"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			y := newYard(t)
+			y.commit(y.wt, "b.txt", "bead\n")
+			ran := filepath.Join(y.home, "ran")
+			y.tests(`echo run >> ` + ran + `; ` + tc.wait + `; sleep 30`)
+			y.opts = "YARDR_TEST_TIMEOUT=2"
 
-	y.assembly()
+			y.assembly()
 
-	if b := y.bead(); b.Stage != "new" || b.Hold {
-		t.Fatalf("bead %s hold=%v, want back in new", b.Stage, b.Hold)
-	}
-	if n := runs(t, ran); n != 1 {
-		t.Fatalf("the tests ran %d times, want 1", n)
-	}
-	notes := y.notes()
-	if !strings.Contains(notes, "the tests failed") || !strings.Contains(notes, "ran past their deadline of 2s and were killed") {
-		t.Fatalf("the deadline past its wait is not reported as a red run:\n%s", notes)
+			if b := y.bead(); b.Stage != "new" || b.Hold {
+				t.Fatalf("bead %s hold=%v, want back in new", b.Stage, b.Hold)
+			}
+			if n := runs(t, ran); n != 1 {
+				t.Fatalf("the tests ran %d times, want 1", n)
+			}
+			notes := y.notes()
+			if !strings.Contains(notes, "the tests failed") || !strings.Contains(notes, "ran past their deadline of 2s and were killed") {
+				t.Fatalf("the deadline past its wait is not reported as a red run:\n%s", notes)
+			}
+		})
 	}
 }
 
@@ -507,40 +543,63 @@ func wantIntegrated(t *testing.T, y *yard) {
 	}
 }
 
-// integrate-train's deadline counts only time not spent waiting for the race
-// lock, as merge-local's does (TestMergeLocalTestsDeadlineExcludesRaceLockWait):
-// a run that prints `test: waited N s` and then runs past LIMIT but within
-// LIMIT+N goes to review, not killed. Here LIMIT is 2, the wait 10, and the
-// run 4.
+// integrate-train's deadline counts only time not spent waiting for a compute
+// ticket or the race lock, as merge-local's does
+// (TestMergeLocalTestsDeadlineExcludesRaceLockWait): a run that prints either
+// waited line and then runs past LIMIT but within LIMIT+N goes to review, not
+// killed. Here LIMIT is 2, the wait 10, and the run 4.
 func TestTrainTestsDeadlineExcludesRaceLockWait(t *testing.T) {
-	y := landedTrainYard(t, "true")
-	y.tests(`echo "test: waited 10 s for the race lock"; sleep 4`)
-	y.opts = "YARDR_TEST_TIMEOUT=2"
+	t.Parallel() // as its subtests are: see TestMain
+	for _, tc := range []struct {
+		name string
+		test string
+	}{
+		{"race lock", `echo "test: waited 10 s for the race lock"; sleep 4`},
+		{"compute", `echo "compute: waited 10 s"; sleep 4`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			y := landedTrainYard(t, "true")
+			y.tests(tc.test)
+			y.opts = "YARDR_TEST_TIMEOUT=2"
 
-	y.exec("integrate-train", "yard-integrators", "r-e")
+			y.exec("integrate-train", "yard-integrators", "r-e")
 
-	wantIntegrated(t, y)
+			wantIntegrated(t, y)
+		})
+	}
 }
 
-// A lock wait longer than LIMIT is still excluded before the gate can print
-// its final wait line (TestMergeLocalTestsDeadlineExcludesRaceLockWaitLongerThanLimit).
-// Here it marks the wait at the start, waits 4 seconds, then runs for 1
-// second: 5 seconds total is within LIMIT+the wait (7).
+// A wait longer than LIMIT is still excluded before the command prints its
+// final wait line, for either spelling
+// (TestMergeLocalTestsDeadlineExcludesRaceLockWaitLongerThanLimit). Here it
+// marks the wait at the start, waits 4 seconds, then runs for 1 second: 5
+// seconds total is within LIMIT+the wait (7).
 func TestTrainTestsDeadlineExcludesRaceLockWaitLongerThanLimit(t *testing.T) {
-	y := landedTrainYard(t, "true")
-	y.tests(`echo "test: race lock wait started at $(date +%s)"; sleep 4; echo "test: waited 4 s for the race lock"; sleep 1`)
-	y.opts = "YARDR_TEST_TIMEOUT=3"
+	t.Parallel() // as its subtests are: see TestMain
+	for _, tc := range []struct {
+		name string
+		test string
+	}{
+		{"race lock", `echo "test: race lock wait started at $(date +%s)"; sleep 4; echo "test: waited 4 s for the race lock"; sleep 1`},
+		{"compute", `echo "compute: wait started at $(date +%s)"; sleep 4; echo "compute: waited 4 s"; sleep 1`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			y := landedTrainYard(t, "true")
+			y.tests(tc.test)
+			y.opts = "YARDR_TEST_TIMEOUT=3"
 
-	y.exec("integrate-train", "yard-integrators", "r-e")
+			y.exec("integrate-train", "yard-integrators", "r-e")
 
-	wantIntegrated(t, y)
+			wantIntegrated(t, y)
+		})
+	}
 }
 
-// Past LIMIT plus its waited seconds, the run is killed as before, and a
-// killed run is red: the train goes back to open with a child to fix it, and
-// the tests are not run again. Here LIMIT is 2, the wait 2, and the run 30,
-// killed at 4. The run outlasts the kill by 26 s, not 6: between the
-// deadline and the kill the watcher starts a few processes (date and the
+// Past LIMIT plus its waited seconds, the run is killed as before, for either
+// spelling, and a killed run is red: the train goes back to open with a child
+// to fix it, and the tests are not run again. Here LIMIT is 2, the wait 2, and
+// the run 30, killed at 4. The run outlasts the kill by 26 s, not 6: between
+// the deadline and the kill the watcher starts a few processes (date and the
 // awks that read the log, ps for the tree), and under a pileup's load those
 // stall past a 10 s run, which then ends green and sends the train to review
 // instead of back to open (yardr-hrd1, as yardr-d6wj for merge-local's twin
@@ -548,25 +607,36 @@ func TestTrainTestsDeadlineExcludesRaceLockWaitLongerThanLimit(t *testing.T) {
 // costs it nothing, and a run that finishes fails the assertions below, well
 // short of the exec fuse.
 func TestTrainTestsDeadlinePastRaceLockWaitIsRed(t *testing.T) {
-	y := landedTrainYard(t, "true")
-	ran := filepath.Join(y.home, "ran")
-	y.tests(`echo run >> ` + ran + `; echo "test: waited 2 s for the race lock"; sleep 30`)
-	y.opts = "YARDR_TEST_TIMEOUT=2"
+	t.Parallel() // as its subtests are: see TestMain
+	for _, tc := range []struct {
+		name string
+		wait string
+	}{
+		{"race lock", `echo "test: waited 2 s for the race lock"`},
+		{"compute", `echo "compute: wait started at $(date +%s)"; echo "compute: waited 2 s"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			y := landedTrainYard(t, "true")
+			ran := filepath.Join(y.home, "ran")
+			y.tests(`echo run >> ` + ran + `; ` + tc.wait + `; sleep 30`)
+			y.opts = "YARDR_TEST_TIMEOUT=2"
 
-	y.exec("integrate-train", "yard-integrators", "r-e")
+			y.exec("integrate-train", "yard-integrators", "r-e")
 
-	if e := y.beadOf("r-e"); e.Stage != "open" || e.Hold {
-		t.Fatalf("train %s hold=%v, want back in open", e.Stage, e.Hold)
-	}
-	if n := runs(t, ran); n != 1 {
-		t.Fatalf("the tests ran %d times, want 1", n)
-	}
-	notes := y.notesOf("r-e")
-	if !strings.Contains(notes, "the tests failed") || !strings.Contains(notes, "ran past their deadline of 2s and were killed") {
-		t.Fatalf("the deadline past its wait is not reported as a red run:\n%s", notes)
-	}
-	if f := y.familyOf("r-e"); len(f.Children) != 3 {
-		t.Fatalf("train children %v, want r-1, r-2 and a fix", f.Children)
+			if e := y.beadOf("r-e"); e.Stage != "open" || e.Hold {
+				t.Fatalf("train %s hold=%v, want back in open", e.Stage, e.Hold)
+			}
+			if n := runs(t, ran); n != 1 {
+				t.Fatalf("the tests ran %d times, want 1", n)
+			}
+			notes := y.notesOf("r-e")
+			if !strings.Contains(notes, "the tests failed") || !strings.Contains(notes, "ran past their deadline of 2s and were killed") {
+				t.Fatalf("the deadline past its wait is not reported as a red run:\n%s", notes)
+			}
+			if f := y.familyOf("r-e"); len(f.Children) != 3 {
+				t.Fatalf("train children %v, want r-1, r-2 and a fix", f.Children)
+			}
+		})
 	}
 }
 
