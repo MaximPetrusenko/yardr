@@ -3761,6 +3761,7 @@ contrib/byhand/take-branch     internal/cli
 contrib/byhand/                contrib/byhand .
 contrib/isolated-yard/sources/crm.yaml internal/cli
 contrib/isolated-yard/         contrib/isolated-yard contrib/demo-line .
+contrib/linux-test/            contrib/linux-test .
 contrib/server-yard/           contrib/server-yard contrib/isolated-yard .
 contrib/release/               contrib/release .
 README.md                      contrib/release .

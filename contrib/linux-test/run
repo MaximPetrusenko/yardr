@@ -1,0 +1,113 @@
+#!/bin/sh
+# Runs go test for a package pattern at a commit inside an Ubuntu 24.04
+# container approximating CI's Linux runner.
+#
+#   contrib/linux-test/run <commit> <package pattern> [go test flags...]
+#
+# Reads the Go version from <commit>:go.mod, builds or reuses the image
+# yardr-linux-test:<go version>, exports <commit> with git archive into a
+# temporary directory mounted read-write at /src, mounts named volumes for
+# GOMODCACHE and GOCACHE, prints the commit, image, go version and /usr/bin/go
+# version, and runs go test <flags> <pattern>. Exits with go test's status, or
+# 2 with one line when Docker is missing or not running.
+set -eu
+
+fail() {
+  echo "linux-test: $*" >&2
+  exit 2
+}
+
+usage() {
+  echo "usage: run <commit> <package pattern> [go test flags...]" >&2
+  exit 2
+}
+
+[ $# -ge 2 ] || usage
+commit=$1
+pattern=$2
+shift 2
+
+command -v docker >/dev/null 2>&1 || fail "docker is not on PATH"
+docker info >/dev/null 2>&1 || fail "docker is not running"
+command -v git >/dev/null 2>&1 || fail "git is not on PATH"
+
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || fail "not inside a git repository"
+full_commit=$(git -C "$repo_root" rev-parse --verify "${commit}^{commit}" 2>/dev/null) || fail "unknown commit: $commit"
+short=$(git -C "$repo_root" rev-parse --short "$full_commit")
+
+gomod=$(git -C "$repo_root" show "${full_commit}:go.mod" 2>/dev/null) || fail "cannot read go.mod at $commit"
+go_version=$(printf '%s\n' "$gomod" | awk '
+  $1 == "toolchain" && $2 ~ /^go[0-9]/ { tc = substr($2, 3) }
+  $1 == "go" && !gv { gv = $2 }
+  END { print (tc ? tc : gv) }
+')
+case $go_version in
+  '' | .* | *. | *[!0-9.]*) fail "cannot read go version from go.mod at $commit" ;;
+  *.*) ;;
+  *) fail "cannot read go version from go.mod at $commit" ;;
+esac
+
+image="yardr-linux-test:${go_version}"
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+  docker build \
+    --build-arg "GO_VERSION=$go_version" \
+    -f "$script_dir/Dockerfile" \
+    -t "$image" \
+    "$script_dir" >&2 || fail "docker build failed for $image"
+fi
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/yardr-linux-test.XXXXXXXX")
+# shellcheck disable=SC2329 # run by the EXIT trap below
+cleanup() {
+  [ -z "${tmp:-}" ] || [ ! -d "$tmp" ] || rm -rf "$tmp"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+# Export with git archive because a worktree's .git points to a host path
+# outside the container, then initialize a self-contained repository so tests
+# that run git ls-files find the tracked tree.
+git -C "$repo_root" archive "$full_commit" | tar -x -C "$tmp"
+chmod 755 "$tmp"
+(
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+  export GIT_CONFIG_NOSYSTEM=1
+  export GIT_CONFIG_GLOBAL=/dev/null
+  git -C "$tmp" init -q
+  git -C "$tmp" add -A
+  git -C "$tmp" \
+    -c user.name=linux-test \
+    -c user.email=linux-test@example.com \
+    -c commit.gpgsign=false \
+    -c core.hooksPath=/dev/null \
+    commit -q -m "archive $short"
+)
+
+printf 'linux-test: commit %s image %s\n' "$short" "$image"
+
+# The command runs inside the container's sh, so single quotes are intended.
+# shellcheck disable=SC2016
+container_cmd='
+printf "linux-test: go: %s (%s)\n" "$(go version)" "$(command -v go)"
+if [ -x /usr/bin/go ]; then
+  printf "linux-test: /usr/bin/go: %s\n" "$(/usr/bin/go version)"
+fi
+exec go test "$@"
+'
+
+set -- "$image" sh -eu -c "$container_cmd" linux-test "$@" "$pattern"
+if [ -n "${YARDR_TEST_RPC:-}" ]; then
+  set -- -e "YARDR_TEST_RPC=$YARDR_TEST_RPC" "$@"
+fi
+
+rc=0
+docker run --rm \
+  -v "$tmp:/src" \
+  -v "yardr-linux-test-gomod:/home/ubuntu/go/pkg/mod" \
+  -v "yardr-linux-test-gocache:/home/ubuntu/.cache/go-build" \
+  -w /src \
+  "$@" || rc=$?
+exit "$rc"
