@@ -2285,7 +2285,7 @@ sleepbudget() {
 # rows to non-test Go files, and to none that is generated (generatedfiles):
 # a ceiling that only falls cannot follow what a generator reads.
 filesizes='
-internal/cli/beads.go 1027 the bead show, list and history commands and their printing
+internal/cli/beads.go 1026 the bead show, list and history commands and their printing
 internal/cli/crew.go 1800 the crew, inbox, mail and memory commands
 internal/cli/doctor.go 1163 the doctor examinations and its report
 internal/cli/init.go 1507 yard init, onboarding and settings

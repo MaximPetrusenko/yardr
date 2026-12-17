@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"strings"
 	"testing"
@@ -164,6 +165,36 @@ func TestBeadAdvanceStdinNote(t *testing.T) {
 	notes, err := st.Notes(ctx, b.ID)
 	if err != nil || len(notes) != 1 || notes[0].Text != "looks good" {
 		t.Fatalf("notes = %+v, %v", notes, err)
+	}
+	out, err := run(t, a.beadCmd(), "advance", b.ID, "--to", "new")
+	if err != nil {
+		t.Fatalf("advance to an agent stage: %v\n%s", err, out)
+	}
+	routes, err := st.Routes(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var newRoute string
+	for _, route := range routes {
+		if route.Stage == "new" {
+			newRoute = route.ID
+			break
+		}
+	}
+	want := b.ID + " → new\n  goes to builders by route " + newRoute + "\n"
+	if newRoute == "" || out != want {
+		t.Fatalf("advance output = %q, want %q", out, want)
+	}
+
+	jsonBead, err := st.CreateBead(ctx, store.NewBead{Title: "json", Depot: "yard", Stage: "review"}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jsonApp := &app{st: st, actor: "me", json: true}
+	out, err = run(t, jsonApp.beadCmd(), "advance", jsonBead.ID, "--to", "new")
+	var moved store.Bead
+	if err != nil || json.Unmarshal([]byte(out), &moved) != nil || moved.ID != jsonBead.ID || moved.Stage != "new" || strings.Contains(out, "goes to ") {
+		t.Fatalf("advance --json = %q, %v; want the moved bead without route text", out, err)
 	}
 }
 

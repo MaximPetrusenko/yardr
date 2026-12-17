@@ -94,7 +94,7 @@ func beadRows(bs []store.Bead) [][]string {
 const beadHeader = "ID\tTRAIN\tPRI\tTYPE\tSTAGE\tSTATUS\tGROUP\tDEPOT\tTITLE"
 
 func (a *app) printBead(w io.Writer, b *store.Bead) error {
-	return a.printBeadFlow(w, b, "", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, "")
+	return a.printBeadFlow(w, b, "", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, "")
 }
 
 // printLinks adds the outside issues a bead is linked to (yardr link) to
@@ -117,13 +117,7 @@ func printLinks(w io.Writer, ls []store.Link) {
 // folded into and the beads folded into it; holding, when given, the blocks
 // edges holding it, with the stages they name. test, when given, is the test
 // command of the bead's depot, for whoever is about to work the bead (prime).
-// routed, when given, is why the bead went to its group or what it waits
-// for, where the route had a choice to make. waited, when given, is the
-// group it waits for behind a full group. est, when given, is the
-// bead's ETA and late mark, each printed when it has anything to say.
-// toks, when given, is what the bead's agent sessions used, printed after
-// labels; taken, what the owner line adds for a take (takenWords).
-func (a *app) printBeadFlow(w io.Writer, b *store.Bead, test string, next *store.NextStages, flowErr error, fam *store.Family, disc *store.Discovery, folds *beadFolds, holding []store.Dep, routed *beadRouting, waited *groupWait, est *eta.Result, toks *beadTokens, taken string, links ...store.Link) error {
+func (a *app) printBeadFlow(w io.Writer, b *store.Bead, test string, next *store.NextStages, flowErr error, fam *store.Family, disc *store.Discovery, folds *beadFolds, holding []store.Dep, routed *beadRouting, waited *groupWait, routePredictions []string, est *eta.Result, toks *beadTokens, taken string, links ...store.Link) error {
 	return a.out(w, b, func(w io.Writer) {
 		// The title, the body and the reason it closed are a writer's
 		// words, and stand in the output its notes stand in. The title
@@ -179,6 +173,9 @@ func (a *app) printBeadFlow(w io.Writer, b *store.Bead, test string, next *store
 			fmt.Fprintf(w, "  %s\n", line)
 		}
 		if line := waited.line(); line != "" {
+			fmt.Fprintf(w, "  %s\n", line)
+		}
+		for _, line := range routePredictions {
 			fmt.Fprintf(w, "  %s\n", line)
 		}
 		if len(b.Labels) > 0 {
@@ -425,11 +422,12 @@ same as the eta and late objects, absent likewise.`,
 			if err != nil {
 				return err
 			}
-			// A bead its blockers hold waits for them, not for its
-			// group: only a ready bead waits behind a full one.
+			// Blockers hold a bead; only an unblocked ready bead routes to a group.
 			var waited *groupWait
+			var y *waitView
 			if len(holding) == 0 {
-				y, err := waitViewOf(c.Context(), st)
+				var err error
+				y, err = waitViewOf(c.Context(), st)
 				if err != nil {
 					return err
 				}
@@ -490,7 +488,8 @@ same as the eta and late objects, absent likewise.`,
 				}{b, fam, disc, train, links, notes, folds.Into, folds.From, routed, etaObj, lateObj, toks}, nil)
 			}
 			next, err := st.NextStages(c.Context(), b.ID)
-			if err := a.printBeadFlow(c.OutOrStdout(), b, "", next, err, fam, disc, folds, holding, routed, waited, est, toks, taken, links...); err != nil {
+			routePredictions := routePredictionsForShow(b, next, y)
+			if err := a.printBeadFlow(c.OutOrStdout(), b, "", next, err, fam, disc, folds, holding, routed, waited, routePredictions, est, toks, taken, links...); err != nil {
 				return err
 			}
 			// An author from another yard says whose word the note is, as
@@ -934,7 +933,7 @@ func (a *app) primeCmd() *cobra.Command {
 				}
 			}
 			return a.out(c.OutOrStdout(), v, func(w io.Writer) {
-				_ = a.printBeadFlow(w, b, test, next, flowErr, fam, disc, nil, nil, nil, nil, est, nil, "")
+				_ = a.printBeadFlow(w, b, test, next, flowErr, fam, disc, nil, nil, nil, nil, nil, est, nil, "")
 				if pullHead != "" {
 					fmt.Fprintf(w, "\nWORKTREE: the head of the pull request %s at %s, detached (fetched when the session started)\n", pull, pullHead)
 				}

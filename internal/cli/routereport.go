@@ -121,7 +121,7 @@ type routeReport struct {
 	Rows   []routeReportRow `json:"rows"`
 	ByKind []routeKindRow   `json:"by_kind"`
 	Crew   []routeCrewRow   `json:"crew"`
-	Now    []routeNow       `json:"now"`
+	Now    []routeReportNow `json:"now"`
 	best   []routeBest
 }
 
@@ -129,7 +129,7 @@ type routeReport struct {
 // the yard default a bead with the label and no depot matches, nil when
 // no default takes it; SetAside the depots whose own routes set that
 // default aside, sorted.
-type routeNow struct {
+type routeReportNow struct {
 	Label    string       `json:"label"`
 	Route    *routeNowHop `json:"route"`
 	SetAside []string     `json:"set_aside"`
@@ -502,7 +502,7 @@ func bestBuilders(cells map[string]*routeCell) []routeBest {
 // the claim passed, and a claim with no count yet is pending; CREW reads
 // crew_usage, which belongs to no bead and keeps only the time filter.
 func summarizeRouteEvents(evs []store.Event, beads map[string]store.Bead, o routeReportOpts, notes map[string][]store.Note) *routeReport {
-	rep := &routeReport{Rows: []routeReportRow{}, ByKind: []routeKindRow{}, Crew: []routeCrewRow{}, Now: []routeNow{}}
+	rep := &routeReport{Rows: []routeReportRow{}, ByKind: []routeKindRow{}, Crew: []routeCrewRow{}, Now: []routeReportNow{}}
 	if len(evs) > 0 {
 		from := evs[0].At
 		rep.From = &from
@@ -1098,8 +1098,8 @@ func reportStages(ctx context.Context, st store.API, stage string) (map[string]b
 // whose own routes set that default aside. Labels arrive sorted; "-" has
 // no line, since it names no label. Current routing only: --stage,
 // --since and --originator do not reach it.
-func routeNowLines(routes []store.Route, labels []string, operator string) []routeNow {
-	now := []routeNow{}
+func routeNowLines(routes []store.Route, labels []string, operator string) []routeReportNow {
+	now := []routeReportNow{}
 	asideBy := map[string][]string{}
 	depots := map[string]bool{}
 	for _, r := range routes {
@@ -1116,7 +1116,7 @@ func routeNowLines(routes []store.Route, labels []string, operator string) []rou
 	}
 	for _, l := range labels {
 		probe := store.Bead{Stage: "new", Labels: []string{l}, Priority: store.DefaultPriority}
-		n := routeNow{Label: l, SetAside: []string{}}
+		n := routeReportNow{Label: l, SetAside: []string{}}
 		if r := store.MatchRoute(routes, probe, operator, nil); r != nil {
 			n.Route = &routeNowHop{ID: r.ID, Groups: r.GroupList()}
 			n.SetAside = append(n.SetAside, asideBy[r.ID]...)

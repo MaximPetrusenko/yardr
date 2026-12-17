@@ -231,6 +231,7 @@ type waitView struct {
 	groups   map[string]store.Group
 	active   map[string]int
 	operator string
+	def      string
 }
 
 // waitViewOf reads the yard the group wait is computed from. The counts
@@ -256,7 +257,7 @@ func waitViewOf(ctx context.Context, st store.API) (*waitView, error) {
 		return nil, err
 	}
 	y := &waitView{routes: routes, groups: map[string]store.Group{}, active: map[string]int{},
-		operator: settings[store.OperatorSetting]}
+		operator: settings[store.OperatorSetting], def: settings[store.DefaultKindSetting]}
 	for _, g := range groups {
 		y.groups[g.Name] = g
 	}

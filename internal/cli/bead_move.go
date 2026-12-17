@@ -34,7 +34,16 @@ func (a *app) newBeadAdvanceCmd(rev *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return a.out(c.OutOrStdout(), b, func(w io.Writer) { fmt.Fprintf(w, "%s → %s\n", b.ID, b.Stage) })
+			y, err := waitViewOf(c.Context(), st)
+			if err != nil {
+				return err
+			}
+			return a.out(c.OutOrStdout(), b, func(w io.Writer) {
+				fmt.Fprintf(w, "%s → %s\n", b.ID, b.Stage)
+				for _, line := range routeNow(*b, y.routes, y.groups, y.def, y.operator, y.active) {
+					fmt.Fprintf(w, "  %s\n", line)
+				}
+			})
 		},
 	}
 	advance.Flags().StringVar(&to, "to", "", "next stage")
@@ -94,7 +103,16 @@ gets quotes its first lines, whatever notes the session wrote before.`,
 			if err != nil {
 				return err
 			}
-			return a.out(c.OutOrStdout(), b, func(w io.Writer) { fmt.Fprintf(w, "%s → %s\n", b.ID, b.Stage) })
+			y, err := waitViewOf(c.Context(), st)
+			if err != nil {
+				return err
+			}
+			return a.out(c.OutOrStdout(), b, func(w io.Writer) {
+				fmt.Fprintf(w, "%s → %s\n", b.ID, b.Stage)
+				for _, line := range routeNow(*b, y.routes, y.groups, y.def, y.operator, y.active) {
+					fmt.Fprintf(w, "  %s\n", line)
+				}
+			})
 		},
 	}
 	done.Flags().StringVar(&outcome, "outcome", store.DefaultOutcome, "how the work ended, one of the stage's outcomes")

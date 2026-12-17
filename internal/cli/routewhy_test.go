@@ -31,6 +31,38 @@ func TestBeadShowSaysWhyABeadWentWhereItWent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := st.PutDepot(ctx, store.Depot{Name: "yard"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	f, err := store.ParseFlow("backlog -> new\nnew terminal\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Name = "preview"
+	if _, err := st.PutFlow(ctx, *f, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetFlowPointer(ctx, "yard", "", f.Name, "me"); err != nil {
+		t.Fatal(err)
+	}
+	peopleRoute, err := st.AddRoute(ctx, store.Route{Stage: "backlog", Group: "people"}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	backlog, err := st.CreateBead(ctx, store.NewBead{Title: "waiting", Depot: "yard", Stage: "backlog"}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := run(t, a.beadCmd(), "show", backlog.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prediction := "  if sent to new now:\n    goes to the first of a, b whose condition holds at the claim, by route " + r.ID + "\n"
+	waitLine := strings.Index(out, "waits for people (paused) by route "+peopleRoute.ID)
+	predictionLine := strings.Index(out, "if sent to new now:")
+	if !strings.Contains(out, prediction) || predictionLine < 0 || (waitLine >= 0 && waitLine > predictionLine) {
+		t.Fatalf("backlog bead show does not put its next-stage route after the waits-for line:\n%s", out)
+	}
 	b, err := st.CreateBead(ctx, store.NewBead{Title: "x"}, "me")
 	if err != nil {
 		t.Fatal(err)
@@ -39,7 +71,7 @@ func TestBeadShowSaysWhyABeadWentWhereItWent(t *testing.T) {
 	if _, err := st.Claim(ctx, b.ID, "b", "new", "yardr", store.Routed{Route: r.ID, Passed: passed}); err != nil {
 		t.Fatal(err)
 	}
-	out, err := run(t, a.beadCmd(), "show", b.ID)
+	out, err = run(t, a.beadCmd(), "show", b.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +98,9 @@ func TestBeadShowSaysWhyABeadWentWhereItWent(t *testing.T) {
 		if _, err := st.Advance(ctx, b.ID, stage, store.Expect{}, "me"); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if out, err = run(t, a.beadCmd(), "show", b.ID); err != nil || strings.Contains(out, "if sent to ") {
+		t.Fatalf("bead show of an agent-stage bead predicts a route: %v\n%s", err, out)
 	}
 	if out, err = run(t, a.beadCmd(), "show", b.ID); err != nil || strings.Contains(out, "routed to") {
 		t.Fatalf("bead show of a bead back in its stage, unclaimed, still says where it went: %v\n%s", err, out)
