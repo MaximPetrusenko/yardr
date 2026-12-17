@@ -1267,10 +1267,10 @@ func stallHeldCrewAtExpiredLoginIsMarkedAndLed(t *testing.T) {
 	f.show(expired)
 	must(t, s.Mail(ctx, "yardmaster", "are you there?", "op"))
 
-	// Fresh dispatcher, 32h past start (past 24h max_age).
+	// Fresh dispatcher, under the 24h max_age: scan and mark the held pane.
 	d2 := &dispatch.Dispatcher{Store: s, Runners: map[string]dispatch.Runner{"fake": f}, PromptSettle: -1, PromptWait: -1,
 		HarnessInstalled: func(kind string) bool { return kind == "claude" }}
-	now := r.StartedAt.Add(32 * time.Hour)
+	now := r.StartedAt.Add(2 * time.Hour)
 	dispatch.SetClock(d2, func() time.Time { return now })
 
 	must(t, d2.Reconcile(ctx))
@@ -1309,6 +1309,16 @@ func stallHeldCrewAtExpiredLoginIsMarkedAndLed(t *testing.T) {
 	}
 	if len(f.nudges) != 0 || r.Handle[store.NudgeStalled] == nil {
 		t.Fatalf("nudges = %q, hold = %v; want none typed and hold kept", f.nudges, r.Handle[store.NudgeStalled])
+	}
+
+	// Past max_age a stall hold still rotates: no handoff nudge can be taken.
+	now = r.StartedAt.Add(32 * time.Hour)
+	dispatch.SetClock(d2, func() time.Time { return now })
+	must(t, d2.Reconcile(ctx))
+	r, err = s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	if r.RestartRequested != "rotation (stall held past max age)" {
+		t.Fatalf("RestartRequested = %q, want stalled max-age rotation", r.RestartRequested)
 	}
 }
 
@@ -1471,4 +1481,60 @@ func stallHeldCrewRestartsAfterProvedLoginBeforeDaemonStart(t *testing.T) {
 			t.Fatalf("mark = %v, asks = %d; want mark and 1 ask", r.Handle[dispatch.HarnessLoginKey], len(openAsks(t, s)))
 		}
 	})
+}
+
+// stallHeldCrewRestartsAfterProvedLoginAfterDaemonStart checks the order in
+// which a fresh daemon scans the held pane before a led sign-in proves login.
+func stallHeldCrewRestartsAfterProvedLoginAfterDaemonStart(t *testing.T) {
+	t.Parallel()
+	const expired = "● Login expired · Please run /login"
+	s, f, d := crewSetup(t, store.CrewMember{MaxAge: "24h", Config: map[string]any{"kind": "claude"}})
+	ctx := context.Background()
+	must(t, s.SetSetting(ctx, store.OperatorSetting, "op", "op"))
+	must(t, d.Reconcile(ctx))
+	must(t, d.Reconcile(ctx))
+	first := agentOf(t, s)
+	r, err := s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	held := maps.Clone(r.Handle)
+	held[store.NudgeStalled] = time.Now().UTC().Format(time.RFC3339)
+	must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", held))
+	f.show(expired)
+	must(t, s.Mail(ctx, "yardmaster", "are you there?", "op"))
+
+	d2 := &dispatch.Dispatcher{Store: s, Runners: map[string]dispatch.Runner{"fake": f}, PromptSettle: -1, PromptWait: -1,
+		HarnessInstalled: func(kind string) bool { return kind == "claude" }}
+	now := r.StartedAt.Add(2 * time.Hour)
+	dispatch.SetClock(d2, func() time.Time { return now })
+
+	must(t, d2.Reconcile(ctx))
+	now = now.Add(10 * time.Minute)
+	must(t, d2.Reconcile(ctx))
+	r, err = s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	if r.Handle[dispatch.HarnessLoginKey] != expired {
+		t.Fatalf("fresh daemon did not scan held pane: HarnessLoginKey = %v", r.Handle[dispatch.HarnessLoginKey])
+	}
+
+	must(t, s.LogDispatch(ctx, r.Journal, "login_led", "yard", map[string]any{
+		"kind": "claude", "step": "logged_in", "proved": true, "restarted": nil,
+	}))
+	must(t, d2.Reconcile(ctx))
+	r, err = s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	if r.RestartRequested == "" {
+		t.Fatalf("proved sign-in after daemon start did not request restart")
+	}
+
+	f.show("❯ ")
+	must(t, d2.Reconcile(ctx))
+	second := agentOf(t, s)
+	if second == first {
+		t.Fatalf("session did not restart after proved sign-in: still %s", second)
+	}
+	r, err = s.GetCrew(ctx, "yardmaster")
+	must(t, err)
+	if r.Handle[store.NudgeStalled] != nil {
+		t.Fatalf("stall hold remained after restart: %v", r.Handle)
+	}
 }

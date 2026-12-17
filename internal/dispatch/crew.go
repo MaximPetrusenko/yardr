@@ -766,6 +766,9 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 		return nil
 	}
 	if maxAge := durationOr(def.MaxAge, 0); maxAge > 0 && s.st.StartedAt != nil && d.now().Sub(*s.st.StartedAt) > maxAge {
+		if d.stallHeld(key, s.st.Handle) {
+			return d.Store.RequestRestartFor(ctx, def.Name, s.user, "rotation (stall held past max age)", "", "yard")
+		}
 		switch {
 		case s.st.RotationAskedAt == nil && idle && !d.stallHeld(key, s.st.Handle):
 			typed, stopPass, err := d.crewGatedNudge(ctx, runner, s, crewNudgeRotation, nil, fmt.Sprintf(
