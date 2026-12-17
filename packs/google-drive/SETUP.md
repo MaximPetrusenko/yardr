@@ -8,11 +8,70 @@ connector's sources to fill, a file's comments listed and replied to,
 a local file's bytes uploaded into an empty file made for it, a stored
 file's bytes downloaded into the working directory, and a Doc, Sheet
 or Slides file exported to another format there.
-Each call goes out with a short-lived token minted
-from a gws login on this machine, so no new copy of a secret is
-stored anywhere. The login, the
-account, the mint and calling as a user are the five google connectors'
-shared setup, said once in `yardr docs google`.
+Each call goes out with a short-lived token minted either through yardr's
+consent flow at the edge or from a `gws` login on this machine, so no new
+copy of a secret is stored on the yard. The shared setup — both sign-in
+ways, the account, the local mint and calling as a user — is said once in
+`yardr docs google`.
+
+## Sign in with yardr
+
+On a yard connected to an edge (`yardr edge connect <url>`), this is the
+shortest way: no `gws` install and no Google Cloud project.
+
+1. **Run the setup card and pick `yardr`.** Have a crew member ask for the
+   connector's setup card (or run `yardr connector setup` in a terminal):
+   ```sh
+   yardr bead ask <bead> - <<'ASK'
+   Q: Set up Drive for the yardmaster?
+   C: The yardmaster lists and reads Drive files to work beads.
+   R: connector setup google-drive --crew yardmaster --preset read --account new
+   ASK
+   ```
+   On a connected yard, the card offers `yardr` first (the default) and
+   `gws` second; on a hosted yard it offers `gws` first and `yardr` second,
+   so pass `--sign-in yardr` to pick yardr there (or with `--account keep`
+   to switch an existing source). Use `--account <source>` instead of
+   `--account new` if another Google source already holds `GOOGLE_ACCOUNT`.
+2. **Open the connect link and approve.** Open the edge's Google connection
+   page (`https://<edge>/connectors/google`, such as
+   `https://my.yardr.dev/connectors/google`), review the scopes shown on the
+   disclosure page, and approve Google's consent screen for your account.
+   The hosted mint checks `https://www.googleapis.com/auth/drive.file`, so
+   the yard reaches only the files it creates or you open with it, not your
+   whole Drive.
+3. **Approve the setup card.** Approve the card in footplate or in `yardr
+   chat` (`ctrl+o`). Approving applies the connector, takes the
+   account, probes `google-drive` through the edge, sets its hosted mint
+   (which the yard's server mints in-process for each call), and grants the
+   preset. If `GOOGLE_ACCOUNT` was not set yet (`--account new`) or your
+   account was not connected at the edge yet when the card ran, give
+   `GOOGLE_ACCOUNT` on the secret card (`yardr bead ask <bead> - --secret
+   google-drive`), connect at the edge if needed, and finish with
+   `yardr edge setup-google <edge>` and the grants the failure note names.
+4. **Record your model provider's terms.** Before an agent can call
+   `google-drive` through yardr's hosted mint, read your model provider's
+   terms page and record that those terms bar general training:
+   ```sh
+   yardr edge setup-google https://my.yardr.dev --terms-read --terms-url https://provider.example/terms --bars-general-training=true
+   ```
+
+**Agent calls need a card per call, and answers pass a screen.** Every call
+a session or crew member makes through yardr's hosted Google mint needs an
+operator-approved card per call (`R: call google-drive <call> k=v ...`);
+approving lets that agent make that exact call once within 30 minutes. Each
+read answer returned to an agent then passes a screen before the agent sees
+it: text matching patterns aimed at the agent is marked `screened:`, and
+spoofed system or developer instructions or unparseable JSON are withheld.
+A paraphrase evades those patterns — it is a screen, and the control is the
+person's card per call. The operator's own typed `yardr call` takes no card
+and no screen. See `yardr docs google` for the shared details, and Grants,
+check and try below for presets and examples.
+
+## Use your own Google login
+
+To mint from a `gws` login on this machine instead (with full `drive` scope
+across your Drive), follow the local steps below.
 
 1. **The gws login.** It needs the Drive scope,
    `https://www.googleapis.com/auth/drive`, else the calls come back
@@ -22,21 +81,23 @@ shared setup, said once in `yardr docs google`.
 2. **The setup card.** One run card carries the connector's whole setup:
    the connector, the account and a preset's grants. Have a crew member
    ask for it, and approve it, in footplate or in `yardr chat`
-   (`ctrl+o`); a person sets up the connectors they want, one card each:
+   (`ctrl+o`); a person sets up the connectors they want, one card each.
+   On a yard connected to an edge where `yardr` is offered first, pass
+   `--sign-in gws` to stay on the local `gws` login:
    ```sh
    yardr bead ask <bead> - <<'ASK'
    Q: Set up Drive for the yardmaster?
    C: The yardmaster lists and reads Drive files to work beads.
-   R: connector setup google-drive --crew yardmaster --preset read --account new
+   R: connector setup google-drive --crew yardmaster --preset read --sign-in gws --account new
    ASK
    ```
    The card shows the connector's declarations whole with their mint,
    where the account comes from (step 3) and what the preset grants
-   (step 5). Another preset is asked on another card: decline this one
+   (below). Another preset is asked on another card: decline this one
    with why, and the crew member asks again.
    By hand it is the operator's to type, as one command
    (`yardr connector setup google-drive --crew yardmaster --preset read
-   --account new`) or step by step, starting with the connector:
+   --sign-in gws --account new`) or step by step, starting with the connector:
    ```sh
    yardr connector apply google-drive
    # applied connector google-drive to the yard: 1 created, 0 changed, 0 unchanged
@@ -53,7 +114,10 @@ shared setup, said once in `yardr docs google`.
    `google-drive`, its sha256 on the card. What it needs and refuses,
    and how a mint of the operator's own replaces it, are in
    `yardr docs google`.
-5. **The grants.** A connector of kind source asks none at import, so what
+
+## Grants, check and try
+
+1. **The grants.** A connector of kind source asks none at import, so what
    a crew member may call is named on the setup card as one preset (`--preset`).
    The connector's presets, as `yardr connector show google-drive` prints them
    numbered:
@@ -128,14 +192,14 @@ shared setup, said once in `yardr docs google`.
    give.
    `yardr source show google-drive` lists each call with its kind
    and who may make it, plain and `as` each user.
-6. **Check it.** The drive source's check call lists the drive's
+2. **Check it.** The drive source's check call lists the drive's
    files, minted and live:
    ```sh
    yardr source check google-drive
    # google-drive: credential: GOOGLE_ACCOUNT is set in /Users/me/.yardr/sources/google.env, minted, good until 16:59
    # google-drive: check call files (GET /drive/v3/files): 200 in 412ms, 1834 bytes
    ```
-7. **Try it.** As the operator, who may make any call: a folder with
+3. **Try it.** As the operator, who may make any call: a folder with
    an empty doc in it, which the google-docs connector's sources then
    fill:
    ```sh

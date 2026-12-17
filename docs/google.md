@@ -14,17 +14,25 @@ is applied alone, and a yard takes only the Google access it needs.
 
 The `google-chat` connector is not one of them. It hears and answers a Chat
 app, which acts as itself with the key of its own service account, so it
-shares no gws login with these six, and nothing on this page sets it up
+shares no Google sign-in with these six, and nothing on this page sets it up
 ([integrations.md](integrations.md#google-chat-where-it-differs)).
+
+Drive (`google-drive`), Docs and Slides (`google-docs`), Calendar
+(`google-calendar`) and Sheets (`google-sheets`) can sign in through yardr's
+consent flow at the edge ([Sign in with yardr](#sign-in-with-yardr)) or from
+your own `gws` login on the yard's machine
+([Use your own Google login](#use-your-own-google-login)). Gmail
+(`google-mail`) and Shared Drives (`google-drive-shared`) stay on a local
+`gws` login alone.
 
 Each connector's own steps are its setup notes (`yardr connector show
 google-mail`, `yardr connector show google-drive`, `yardr connector show
 google-drive-shared`, `yardr connector show google-docs`, `yardr connector
-show google-calendar` and `yardr connector show google-sheets`): the
-connector itself (step 2), its grants (step 5), and the operator trying
-what they set up (steps 6 and 7). This page has what the six share: the
-gws login every call mints from (step 1), the account (step 3), the mint
-(step 4), and calling as a user. The steps
+show google-calendar` and `yardr connector show google-sheets`): its setup
+card, its presets and grants, and the operator checking and trying what they
+set up. This page has what the six share: signing in with yardr, using your
+own `gws` login, the account (step 3), the mint (step 4), and calling as a
+user. The steps
 use `ada` for a second person, `mckean` for the operator's user name
 and `yardmaster` for the crew member; replace each with this yard's
 where they differ.
@@ -42,45 +50,89 @@ person's (step 3).
 Everything a crew member asks for — a user added, a connector's whole
 setup, a grant plain or `as` — is a card, answered in
 footplate or in `yardr chat` (`ctrl+o`). Setting a connector up is one
-run card per connector: the apply, the account and the grants together
-(`connector setup`), the address given once, then taken. The
-sign-in itself (step 1) happens on the yard's machine with gws, or
-at the edge's Google connection on a hosted yard. The operator tries
-what they set up in the yard's terminal (steps 6 and 7). The mint (step 4)
-comes with the connector.
+run card per connector: the apply, the account, the sign-in and the grants
+together (`connector setup`), the address given once, then taken. The
+sign-in happens through yardr's consent flow at the edge, or on the yard's
+machine with `gws`. The operator tries what they set up in the yard's
+terminal. The local mint (step 4) comes with the connector.
 
-## Step 0. The person is a user
+## Sign in with yardr
 
-Nothing can be asked of ada or granted as her until she is a user of
-the yard: both refuse a name it has not. Have a crew member ask for
-it, and approve its card:
+On a yard connected to an edge (`yardr edge connect <url>`,
+[edge.md](edge.md)), the shortest way to wire in Drive, Docs and Slides,
+Calendar or Sheets is yardr's consent flow at the edge. You install no `gws`
+and configure no Google Cloud project. (`google-mail` and
+`google-drive-shared` declare no hosted scopes and stay on a local `gws`
+login, below.)
 
-```sh
-yardr bead ask <bead> - <<'ASK'
-Q: Add ada as a user of the yard
-C: Ada's Google account is set up next; the yard needs her as a user first.
-R: user add ada
-ASK
-```
+1. **Run the connector's setup card and pick `yardr`.** Have a crew member
+   ask for the connector's setup card (`R: connector setup <connector> --crew
+   <name> --preset <preset> --account <source>|new|keep`), or run `yardr
+   connector setup` in a terminal. On a connected yard, the card offers
+   `yardr` first (the default) and `gws` second; on a hosted yard it offers
+   `gws` first and `yardr` second, so pass `--sign-in yardr` to pick yardr
+   there. With `--account keep` and no `--sign-in`, each source keeps the
+   mint it already has; pass `--sign-in yardr` to switch it.
+2. **Open the connect link and approve.** Open the edge's Google connection
+   page (`https://<edge>/connectors/google`, such as
+   `https://my.yardr.dev/connectors/google`), review the scopes shown on the
+   disclosure page, and approve Google's consent screen for your account.
+   The edge keeps your account's refresh token encrypted and mints
+   short-lived access tokens on demand when the yard asks for them
+   ([edge.md](edge.md#what-the-edge-reads-and-what-it-never-holds)).
+3. **Approve the setup card.** When the card is approved, the yard applies
+   the connector, takes `GOOGLE_ACCOUNT`, probes each source through the
+   edge for its declared scopes — `drive.file` for Drive (so Drive reaches
+   only the files the yard creates or you open with it, not your whole
+   Drive), `documents` and `presentations` for Docs and Slides,
+   `calendar.events` and `calendar.calendarlist.readonly` for Calendar, and
+   `spreadsheets` for Sheets — sets each source's hosted mint
+   (`yardr edge mint-google <edge> <source>`, which the yard's server mints
+   in-process for each call), and grants the preset. If `GOOGLE_ACCOUNT` was
+   not set yet (`--account new`) or your account was not connected at the
+   edge yet when the card ran, the carry stops before the grants: give
+   `GOOGLE_ACCOUNT` on the secret card (step 3), connect at the edge if
+   needed, then finish in a terminal with `yardr edge setup-google <edge>`
+   and the preset's grants the failure note names.
+4. **Record your model provider's terms.** Before an agent can call a source
+   using yardr's hosted Google mint, read your model provider's terms page
+   and record that those terms bar general training:
 
-The card is the operator's to approve (`yardr bead answer <bead>
-<ask> --approve`, or the card's button in footplate). By hand it is
-one command:
+   ```sh
+   yardr edge setup-google https://my.yardr.dev --terms-read --terms-url https://provider.example/terms --bars-general-training=true
+   ```
 
-```sh
-yardr user add ada
-```
+**Agent calls need a card per call, and answers pass a screen.** A standing
+preset grant is not enough for an agent to call a source that mints through
+yardr's hosted Google mint: every call from a session or crew member needs a
+card per call. The agent's first attempt is refused with the ask to file
+(`yardr bead ask <bead> -` with `Q:`, `C:` and
+`R: call <source> <call> k=v ...` on stdin). The card names who asks, the
+exact call and values, and the model provider and model that will read the
+answer. Only an operator approves it; approving makes no call itself, and
+lets that agent make that exact call once within 30 minutes. Each read
+answer returned to an agent then passes a screen before the agent sees it: a
+pattern screen over the answer's text for wording aimed at the agent. Orders
+to act, secrecy or exfiltration phrases, and requests for credentials come
+under a `screened:` marking; spoofed system, developer or operator markers
+and answers the screen cannot judge are withheld (`withheld: <n> bytes, …`).
+A paraphrase or wording outside its patterns evades it — it is a screen,
+never a barrier against prompt injection, and the control is the person's
+card per call. The operator's own typed `yardr call` takes no card and no
+screen ([integrations.md](integrations.md#a-call-by-a-session-or-a-crew-member)).
 
-The yard's own account needs no user; the operator needs one only
-to be called as (step 3).
+Disconnecting Google at the edge deletes and revokes the stored refresh
+token. To switch a source back to the connector's local `google-mint`, clear
+its `mint_command` (`yardr source set <source> mint_command=`) or approve a
+setup card with `--sign-in gws`.
 
-## Step 1. The gws login
+## Use your own Google login
 
-Sign in with `gws auth login` on the yard's machine, or connect Google
-at the edge on a hosted yard. On a hosted yard, open the edge's Google
-connection page (`https://<edge>/connectors/google`) and sign in there;
-the hosted mint reads that connection. The connector's setup card takes
-that sign-in (`--sign-in yardr`) where the yard is connected to an edge.
+To mint from a `gws` login on the yard's own machine — the second way for
+Drive, Docs and Slides, Calendar and Sheets, and the only way for Gmail and
+Shared Drives — sign in with `gws auth login`. When a connector's setup card
+offers a sign-in choice, pick `gws` (`--sign-in gws` on a connected yard; it
+is the default on a hosted yard).
 
 The six connectors are optional: a yard without Google needs none of
 this. The local steps below start from a yard machine with no gws.
@@ -167,8 +219,34 @@ GOOGLE_WORKSPACE_CLI_CONFIG_DIR="$HOME/.config/gws-accounts/<account>" gws auth 
 
 The mint tries the default login first, then that account's directory.
 On a local yard where the person has no shell, the operator runs the login
-for an account the yard holds. On a hosted yard, the person uses the edge's
-Google connection.
+for an account the yard holds. On a connected yard, the person can use
+yardr's consent flow at the edge ([Sign in with yardr](#sign-in-with-yardr))
+instead.
+
+## Step 0. The person is a user
+
+Nothing can be asked of ada or granted as her until she is a user of
+the yard: both refuse a name it has not. Have a crew member ask for
+it, and approve its card:
+
+```sh
+yardr bead ask <bead> - <<'ASK'
+Q: Add ada as a user of the yard
+C: Ada's Google account is set up next; the yard needs her as a user first.
+R: user add ada
+ASK
+```
+
+The card is the operator's to approve (`yardr bead answer <bead>
+<ask> --approve`, or the card's button in footplate). By hand it is
+one command:
+
+```sh
+yardr user add ada
+```
+
+The yard's own account needs no user; the operator needs one only
+to be called as (step 3).
 
 ## Step 3. The account
 
@@ -183,7 +261,7 @@ their own.
 
 The yard's own first: one card per connector. The first connector's card
 leaves the account to a secret card after it (`--account new`): a crew
-member asks for `GOOGLE_ACCOUNT`, the address step 1 showed, and the
+member asks for `GOOGLE_ACCOUNT`, the account's Google address, and the
 operator gives it where the field shows dots, into that connector's first
 source's own file (`~/.yardr/sources/google-mail.env`), which the yard
 chooses and records, so no `env_file` is set by anyone. Every connector
@@ -195,12 +273,12 @@ the yard uses:
 ```sh
 yardr bead ask <bead> - <<'ASK'
 Q: Set up Gmail for the crew?
-C: The address step 1 showed is given on the secret card that follows.
+C: The account's Google address is given on the secret card that follows.
 R: connector setup google-mail --crew <name> --preset read --account new
 ASK
 yardr bead ask <bead> - --secret google-mail <<'ASK'
 Q: The yard's Google address
-C: The address step 1 showed: the address alone, no token.
+C: The account's Google address: the address alone, no token.
 ASK
 yardr bead ask <bead> - <<'ASK'
 Q: Set up Drive for the crew?
@@ -250,7 +328,7 @@ umask 077
 ```
 
 ```sh
-printf 'GOOGLE_ACCOUNT=%s\n' '<the address step 1 showed>' > ~/.yardr/sources/google.env
+printf 'GOOGLE_ACCOUNT=%s\n' '<the account address>' > ~/.yardr/sources/google.env
 ```
 
 ```sh
@@ -275,7 +353,7 @@ source instead:
 ```sh
 yardr bead ask <bead> - --secret google-mail --as ada <<'ASK'
 Your Google account for your mail
-The address of the login step 1 made for you: the address alone, no token.
+The address of the login made for you: the address alone, no token.
 The yard reads your Gmail as you once you grant it (step 5).
 ASK
 ```
@@ -292,7 +370,7 @@ yardr source key google-mail --as ada
 The operator called as needs an address of his own: once he is a
 user (step 0), the same card with `--as mckean` gives his second
 address into `~/.yardr/users/mckean.env`, with its own login under
-step 1's directory for that address. The yard's address cannot be
+`~/.config/gws-accounts/<account>` for that address. The yard's address cannot be
 given again as his — it is the yard's already, and the giving is
 refused — so calls as him take a second Google account, or are not
 set up at all: with only the yard's address, drop the `--as` card
@@ -360,7 +438,7 @@ printable ASCII characters. Where neither login mints and the default
 one has lapsed, the line names the default one. The third is the token
 endpoint refusing the refresh, which a lapsed login can get too. It
 gives the status code and never the response body. To sign in again,
-follow step 1.
+follow [Use your own Google login](#use-your-own-google-login).
 
 Which program runs with a person's login stays the operator's:
 
@@ -388,10 +466,10 @@ credential: the yardmaster reading ada's mail, not the operator's.
 It takes three things, beside the connector and its grants:
 
 1. The person is a user of the yard (step 0), and their Google
-   account is signed in (step 1), with the scopes the calls need:
-   pasted by card from their own machine, or a login of its own on
-   the yard's machine. The mint reads that sign-in for their calls
-   and the yard's own for the yard's.
+   account is signed in ([Use your own Google login](#use-your-own-google-login)),
+   with the scopes the calls need:
+   a login of its own on the yard's machine. The mint reads that sign-in
+   for their calls and the yard's own for the yard's.
 2. Their account's address goes into their env file, not the
    source's: one `--as` card, however many sources (step 3).
 3. The grant as them is theirs alone to give, on a card addressed
