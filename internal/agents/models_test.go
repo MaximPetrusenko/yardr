@@ -112,6 +112,41 @@ func TestModelsErrors(t *testing.T) {
 	}
 }
 
+func TestModelsKept(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	fresh := store.Harness{
+		Kind: "kept-test",
+		HarnessWords: store.HarnessWords{
+			Models: &store.ModelList{List: []string{"opus", "sonnet"}},
+		},
+	}
+	got, earlier, err := ModelsKept(fresh, ctx)
+	if err != nil || earlier != "" || !slices.Equal(got, []string{"opus", "sonnet"}) {
+		t.Fatalf("first list: models %v, earlier %q, err %v", got, earlier, err)
+	}
+	failing := store.Harness{
+		Kind: "kept-test",
+		HarnessWords: store.HarnessWords{
+			Models: &store.ModelList{File: filepath.Join(t.TempDir(), "missing.json"), Pick: `"id": "([^"]+)"`},
+		},
+	}
+	got, earlier, err = ModelsKept(failing, ctx)
+	if err != nil || !strings.Contains(earlier, "no such file or directory") || !slices.Equal(got, []string{"opus", "sonnet"}) {
+		t.Fatalf("kept list: models %v, earlier %q, err %v", got, earlier, err)
+	}
+	never := store.Harness{
+		Kind: "never-kept-test",
+		HarnessWords: store.HarnessWords{
+			Models: &store.ModelList{File: filepath.Join(t.TempDir(), "missing.json"), Pick: `"id": "([^"]+)"`},
+		},
+	}
+	got, earlier, err = ModelsKept(never, ctx)
+	if err == nil || earlier != "" || got != nil {
+		t.Fatalf("never kept: models %v, earlier %q, err %v", got, earlier, err)
+	}
+}
+
 func TestPresetsAreHerdrKinds(t *testing.T) {
 	for _, p := range Harnesses {
 		if !slices.Contains(HerdrKinds, p.Kind) {

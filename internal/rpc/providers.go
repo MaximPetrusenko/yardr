@@ -130,6 +130,7 @@ type ProviderKind struct {
 	Crew          []ProviderUse `json:"crew"`
 	Models        []string      `json:"models"`
 	ModelsUnknown string        `json:"models_unknown"`
+	ModelsEarlier string        `json:"models_earlier"`
 }
 
 // ProviderUse names a group or crew member, the model it requests and the

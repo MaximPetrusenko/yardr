@@ -144,14 +144,14 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 		providersModels, providersHasModelLister = oldModels, oldLister
 	})
 	providersHasModelLister = func(kind string) bool { return kind == "claude" || kind == "codex" }
-	providersModels = func(h store.Harness, ctx context.Context) ([]string, error) {
+	providersModels = func(h store.Harness, ctx context.Context) ([]string, string, error) {
 		if h.Kind == "claude" {
-			return []string{"opus", "sonnet"}, nil
+			return []string{"opus", "sonnet"}, "", nil
 		}
 		if h.Kind == "codex" {
-			return nil, errors.New("codex models unavailable")
+			return nil, "", errors.New("codex models unavailable")
 		}
-		return nil, nil
+		return nil, "", nil
 	}
 
 	board, err := providersBoard(ctx, st, false)
@@ -201,9 +201,29 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 	if len(claude.Models) != 2 || claude.ModelsUnknown != "" {
 		t.Fatalf("claude models = %v, unknown %q", claude.Models, claude.ModelsUnknown)
 	}
-	providersModels = func(h store.Harness, ctx context.Context) ([]string, error) {
+	providersModels = func(h store.Harness, ctx context.Context) ([]string, string, error) {
+		if h.Kind == "claude" {
+			return []string{"opus", "sonnet"}, "claude list timed out", nil
+		}
+		return nil, "", nil
+	}
+	earlierBoard, err := providersBoard(ctx, st, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var earlierClaude *ProviderKind
+	for i := range earlierBoard.Kinds {
+		if earlierBoard.Kinds[i].Kind == "claude" {
+			earlierClaude = &earlierBoard.Kinds[i]
+		}
+	}
+	if earlierClaude == nil || !slices.Equal(earlierClaude.Models, []string{"opus", "sonnet"}) ||
+		earlierClaude.ModelsUnknown != "" || earlierClaude.ModelsEarlier != "claude list timed out" {
+		t.Fatalf("earlier claude row = %+v", earlierClaude)
+	}
+	providersModels = func(h store.Harness, ctx context.Context) ([]string, string, error) {
 		t.Fatalf("providersModels called for %s with skip_models", h.Kind)
-		return nil, nil
+		return nil, "", nil
 	}
 	api := newAPI(st, time.Second)
 	result, _, err := invoke(ctx, api.methods["Providers"], json.RawMessage(`{"skip_models":true}`))
@@ -230,14 +250,14 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 			t.Errorf("short %s models = %#v, unknown %q", shortRow.Kind, shortRow.Models, shortRow.ModelsUnknown)
 		}
 	}
-	providersModels = func(h store.Harness, ctx context.Context) ([]string, error) {
+	providersModels = func(h store.Harness, ctx context.Context) ([]string, string, error) {
 		if h.Kind == "claude" {
-			return []string{"opus", "sonnet"}, nil
+			return []string{"opus", "sonnet"}, "", nil
 		}
 		if h.Kind == "codex" {
-			return nil, errors.New("codex models unavailable")
+			return nil, "", errors.New("codex models unavailable")
 		}
-		return nil, nil
+		return nil, "", nil
 	}
 	var codex *ProviderKind
 	for i := range board.Kinds {
@@ -283,6 +303,7 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 			Kind          string          `json:"kind"`
 			Models        json.RawMessage `json:"models"`
 			ModelsUnknown string          `json:"models_unknown"`
+			ModelsEarlier string          `json:"models_earlier"`
 		} `json:"kinds"`
 	}
 	if err := json.Unmarshal(data, &encoded); err != nil {

@@ -41,7 +41,7 @@ import (
 	"yardr.dev/yardr/internal/store"
 )
 
-var providersModels = agents.Models
+var providersModels = agents.ModelsKept
 
 var providersHasModelLister = agents.HasModelLister
 
@@ -365,9 +365,10 @@ func providersBoard(ctx context.Context, st *store.Store, skipModels bool) (*Pro
 		return board, nil
 	}
 	type modelResult struct {
-		index  int
-		models []string
-		err    error
+		index   int
+		models  []string
+		earlier string
+		err     error
 	}
 	results := make(chan modelResult)
 	var wg sync.WaitGroup
@@ -385,8 +386,8 @@ func providersBoard(ctx context.Context, st *store.Store, skipModels bool) (*Pro
 		wg.Add(1)
 		go func(index int, harness store.Harness) {
 			defer wg.Done()
-			models, err := providersModels(harness, ctx)
-			results <- modelResult{index: index, models: models, err: err}
+			models, earlier, err := providersModels(harness, ctx)
+			results <- modelResult{index: index, models: models, earlier: earlier, err: err}
 		}(i, h)
 	}
 	go func() {
@@ -398,6 +399,7 @@ func providersBoard(ctx context.Context, st *store.Store, skipModels bool) (*Pro
 		if result.models != nil {
 			row.Models = result.models
 		}
+		row.ModelsEarlier = result.earlier
 		if result.err != nil {
 			row.ModelsUnknown = result.err.Error()
 		}

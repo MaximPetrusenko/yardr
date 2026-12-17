@@ -1397,7 +1397,7 @@ var apiOperatorCalls = []apiCall{
 	},
 	{
 		method: "Providers",
-		says:   "Lists the yard's harness kinds in display order with where each is used, and the maker of each provider word the yard's sources map a kind to. One row names the kind, label and provider (its maker), whether a herdr group or crew member runs it, the groups and crew members on it with each one's model (empty when the harness's own default applies) and the provider it burns, and the installed agent's available models. Model listers run only for kinds in use, concurrently, under the lister's 20-second bound. A kind not in use has no models and `models_unknown` is `not in use`; a kind in use has no lister or a failing lister names that result in `models_unknown`. With `skip_models` true, it stops before those listers and every row has `models` empty and `models_unknown` `not asked`; a yard from before the argument refuses it as it refuses any unknown argument. It changes nothing. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller.",
+		says:   "Lists the yard's harness kinds in display order with where each is used, and the maker of each provider word the yard's sources map a kind to. One row names the kind, label and provider (its maker), whether a herdr group or crew member runs it, the groups and crew members on it with each one's model (empty when the harness's own default applies) and the provider it burns, and the installed agent's available models. Model listers run only for kinds in use, concurrently, under the lister's 20-second bound. A kind not in use has no models and `models_unknown` is `not in use`; a kind in use with no lister names that in `models_unknown`. If a kind's lister has never listed successfully, `models_unknown` carries the error; if a successful list is kept and a later read fails, `models` keeps the earlier list and `models_earlier` names the refresh failure. With `skip_models` true, it stops before those listers and every row has `models` empty and `models_unknown` `not asked`; a yard from before the argument refuses it as it refuses any unknown argument. It changes nothing. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller.",
 		args: []field{
 			{"skip_models", "bool", "`true` leaves out model listers and returns every row with `models` empty and `models_unknown` `not asked`; left out, `false`, keeps the listers and answer of today"},
 		},
@@ -1424,6 +1424,7 @@ var apiOperatorCalls = []apiCall{
 			{"kinds[].crew[].routed", "bool", "always false: routes name groups, not crew members"},
 			{"kinds[].models", "array", "models the installed agent offers, empty while not in use or unavailable"},
 			{"kinds[].models_unknown", "string", "`not in use`, `no model lister`, `not asked`, or the lister's error; empty when models were listed"},
+			{"kinds[].models_earlier", "string", "the later lister error when models keep a successfully listed list from earlier; empty for a fresh or never-listed list"},
 			{"providers", "array", "each provider word a source's limits table maps a kind to, by name; empty where none does"},
 			{"providers[].name", "string", "the word"},
 			{"providers[].label", "string", "the maker of the first kind that maps to the word and has one, such as `Anthropic`"},
@@ -3882,11 +3883,11 @@ func runAPI(t *testing.T, network bool) *apiRun {
 		providerGOOS, providerGOARCH = oldGOOS, oldGOARCH
 	})
 	providersHasModelLister = func(kind string) bool { return kind == "claude" }
-	providersModels = func(h store.Harness, ctx context.Context) ([]string, error) {
+	providersModels = func(h store.Harness, ctx context.Context) ([]string, string, error) {
 		if h.Kind == "claude" {
-			return []string{"opus", "sonnet"}, nil
+			return []string{"opus", "sonnet"}, "claude list timed out", nil
 		}
-		return nil, nil
+		return nil, "", nil
 	}
 	providerInstalled = func(kind string) bool { return kind == "claude" }
 	providerGOOS, providerGOARCH = "darwin", "arm64"

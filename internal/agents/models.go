@@ -12,10 +12,14 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"yardr.dev/yardr/internal/store"
 )
+
+var modelsKeptMu sync.Mutex
+var modelsKept = map[string][]string{}
 
 // Models lists the installed agent's models as its file's models word says,
 // bounded in time. A kind whose file names no way lists none, with no
@@ -41,6 +45,28 @@ func Models(h store.Harness, ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return pickModels(m, text)
+}
+
+// ModelsKept keeps successful non-empty model lists for this server run.
+// A later lister failure returns the kept list with the reason it could not
+// refresh, while a kind that has never listed returns the original error.
+func ModelsKept(h store.Harness, ctx context.Context) ([]string, string, error) {
+	models, err := Models(h, ctx)
+	if err == nil && len(models) > 0 {
+		modelsKeptMu.Lock()
+		modelsKept[h.Kind] = append([]string{}, models...)
+		modelsKeptMu.Unlock()
+		return models, "", nil
+	}
+	if err != nil {
+		modelsKeptMu.Lock()
+		kept := append([]string{}, modelsKept[h.Kind]...)
+		modelsKeptMu.Unlock()
+		if len(kept) > 0 {
+			return kept, err.Error(), nil
+		}
+	}
+	return models, "", err
 }
 
 // modelText is what m's command prints or its files hold.
