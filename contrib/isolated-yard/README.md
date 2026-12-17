@@ -37,7 +37,9 @@ agents in its panes do not look for the owner; the yard's watchdog does (see
 yard's login shell, which yardr asks for a program its PATH lacks (`yardr
 doctor`, and `yardr up` for herdr), finds nothing of the machine's own: a
 trial of that lookup writes the file itself, with directories that hold no
-real herdr or agent. Use agent kind `claude` only: `D/agents.log` shows what each
+real herdr or agent. Use agent kind `claude` only for groups and crew. The optional
+[Copilot in a yard](#copilot-in-a-yard) is for reading its pane.
+`D/agents.log` shows what each
 stand-in was started with. Started as `claude -p <prompt>` (what `yardr
 doctor --try` and the onboarding's "Check that claude answers?" run) the
 stand-in prints `ok` and exits; with a file
@@ -131,6 +133,76 @@ With `-edge` it is an edge too, for a yard to connect to with `yardr edge
 connect http://A`: it approves the yard at once, with no code, as the yard
 `kestrel` of the account `ada`, and answers a preview or a kept page with the
 host an edge gives it ("A page that shows what an edge gave", below).
+
+## Copilot in a yard
+
+Use this yard to read the real Copilot CLI's pane. Groups and crew still
+use `claude`. You need herdr and the Copilot launcher on PATH, and a
+downloaded Copilot package for your platform in the usual cache
+(`~/Library/Caches/copilot` on macOS, `$XDG_CACHE_HOME/copilot` or
+`~/.cache/copilot` on Linux).
+
+```sh
+contrib/isolated-yard/isolated-yard up --copilot
+```
+
+Check the printed stand-in path and empty agent list as above. Set `D` to
+the printed directory. The yard copies the launcher and newest package,
+sets `COPILOT_HOME` and `COPILOT_CACHE_HOME` inside D and runs offline.
+No login is copied or used. The model `mock-1` answers on a free loopback
+port (`$D/provider.port`). Each request leaves a line in `$D/provider.log`.
+
+A pane started before a client attaches draws the plain prompt. For the
+rail, attach a client with colours first. `term` runs herdr in a
+pseudo-terminal, answers its queries and discards its drawing. The
+argument after D is seconds to stay attached. Optionally give rows and
+columns after that (defaults 45 and 170).
+
+```sh
+"$D/e" "$D/bin/term" "$D" 600 &
+grep 'client connected' "$D/c/herdr/herdr-server.log"
+```
+
+Once the log shows the connection, start Copilot in the empty work
+directory. Take `P` from `result.root_pane.pane_id` (here with jq).
+Only the provider's sleep command needs permission.
+
+```sh
+P=$("$D/e" herdr workspace create --cwd "$D/work" --label copilot --no-focus |
+    jq -r .result.root_pane.pane_id)
+"$D/e" herdr pane run "$P" "$D/e copilot --allow-tool='shell(sleep:*)'"
+read_pane() {
+  "$D/e" herdr pane read "$P" --source recent-unwrapped --lines 120 --format ansi
+}
+read_pane
+```
+
+When the trust dialog names D's work directory, accept the selected
+`Yes` for this session. Wait for `/ commands` in the footer before sending
+the prompt.
+
+```sh
+"$D/e" herdr pane send-keys "$P" Enter
+read_pane
+"$D/e" herdr pane run "$P" LONG
+read_pane
+```
+
+Repeat `read_pane` to see `ctrl+c interrupt` on the last line during the
+turn, then `All done.` and the idle footer. The provider looks for these
+uppercase words anywhere in the latest user message.
+
+- `LONG` streams text, asks the shell to sleep, then streams again after
+  each tool result.
+- `ASK` calls `ask_user` to choose red or blue.
+- `THINK` streams reasoning for six seconds before the text.
+- `RETRY` answers the first two requests for that message with HTTP 503.
+
+Set `MOCK_WAIT` (seconds before text, default 5), `MOCK_TEXT` (seconds
+streaming each answer, 8), `MOCK_NAP` (whole seconds per sleep, 15) and
+`MOCK_TOOLS` (number of sleeps, 2) on the `up --copilot` command to
+change the pace. Finish with `contrib/isolated-yard/isolated-yard down "$D"`
+to stop the provider, terminal and yard and remove D.
 
 ## Rehearsing the Telegram pack
 

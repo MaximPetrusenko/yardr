@@ -25,6 +25,8 @@
 // range that one run at a time may have, so it skips on the same variable:
 //
 //	YARDR_QUIET_RUN=1 go test -run TestStockMapping ./contrib/isolated-yard
+//
+// TestCopilot runs where herdr, Copilot and its cached package are installed.
 package isolatedyard
 
 import (
@@ -116,6 +118,11 @@ func up(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("isolated-yard up: %v\n%s", err, out)
 	}
+	return provedYard(t, out)
+}
+
+func provedYard(t *testing.T, out string) string {
+	t.Helper()
 	m := regexp.MustCompile(`(?m)^isolated yard: (/tmp/iy\.\S+)\s`).FindStringSubmatch(out)
 	if m == nil {
 		t.Fatalf("isolated-yard up named no yard:\n%s", out)

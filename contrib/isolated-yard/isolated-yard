@@ -1,9 +1,10 @@
 #!/bin/sh
 # isolated-yard: a throwaway yard with its own herdr server, for testing
-# anything that starts agents. It is built so that a real agent cannot start
-# and the caller's own herdr and yard cannot be reached:
+# anything that starts agents. By default only a stand-in agent can start.
+# The caller's own herdr and yard cannot be reached:
 #
 #   isolated-yard up            builds it, proves it, prints its directory D
+#   isolated-yard up --copilot  adds the offline Copilot CLI for reading its pane
 #   D/e <command> ...           runs a command inside it (D/e yardr init ...)
 #   isolated-yard down D        stops everything in it by pid and removes D
 #   isolated-yard bare          the yard without a herdr server: prints D
@@ -43,7 +44,7 @@
 #     the real agent in Homebrew's bin ahead of any fake; a non-login shell
 #     keeps the server's PATH.
 #   - D/bin/claude is the stand-in from ./fake. Use kind claude for groups and
-#     crew members (`yardr init --harness claude`): no other agent kind is on
+#     crew members (`yardr init --harness claude`): by default no other kind is on
 #     the pane's PATH, so any other kind fails to start instead of starting
 #     the real one. An agent kind "the machine does not have" is no
 #     protection: it may be installed tomorrow.
@@ -64,7 +65,7 @@
 set -eu
 
 usage() {
-  echo "usage: isolated-yard up | isolated-yard bare | isolated-yard down <dir>" >&2
+  echo "usage: isolated-yard up [--copilot] | isolated-yard bare | isolated-yard down <dir>" >&2
   exit 2
 }
 
@@ -416,6 +417,73 @@ watchdog() {
   echo "isolated-yard: no yard at $d any more; nothing to watch"
 }
 
+# Only the launcher's platform package goes into the yard. The caller's
+# Copilot home holds the login and is never read.
+copilot=
+copilotarg=
+find_copilot() {
+  copilot=$(command -v copilot) || { echo "isolated-yard: copilot not found" >&2; exit 2; }
+  case $(uname -s) in
+    Darwin) os=darwin cache=$HOME/Library/Caches/copilot ;;
+    Linux) os=linux cache=${XDG_CACHE_HOME:-$HOME/.cache}/copilot ;;
+    *) usage ;;
+  esac
+  case $(uname -m) in
+    arm64|aarch64) arch=arm64 ;;
+    x86_64) arch=x64 ;;
+    *) arch=$(uname -m) ;;
+  esac
+  platform=$os-$arch
+  packages=$cache/pkg/$platform
+  version=$(
+    for pkg in "$packages"/[0-9]*; do
+      [ -f "$pkg/package.json" ] && basename "$pkg"
+    done | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -t . -k1,1n -k2,2n -k3,3n | tail -1
+  )
+  if [ -z "$version" ]; then
+    echo "isolated-yard: no cached copilot package in $packages" >&2
+    exit 2
+  fi
+}
+
+start_copilot_provider() {
+  (cd "$src" && go build -o "$d/bin/" ./provider ./term)
+  mkdir -p "$d/work" "$d/copilot" "$d/copilot-cache/pkg/$platform"
+  cp "$copilot" "$d/bin/copilot"
+  cp -R "$packages/$version" "$d/copilot-cache/pkg/$platform/"
+  # Only the provider gets the timing knobs. Start it through the clean
+  # wrapper, then give the yard the address it actually bound.
+  "$d/e" env MOCK_WAIT="${MOCK_WAIT:-}" MOCK_TEXT="${MOCK_TEXT:-}" \
+    MOCK_NAP="${MOCK_NAP:-}" MOCK_TOOLS="${MOCK_TOOLS:-}" \
+    provider "$d" </dev/null >"$d/provider.err" 2>&1 &
+  provider=$!
+  echo "$provider" >"$d/provider.pid"
+  i=0
+  until [ -s "$d/provider.port" ]; do
+    i=$((i + 1))
+    if ! kill -0 "$provider" 2>/dev/null || [ "$i" -gt 300 ]; then
+      echo "isolated-yard: provider did not start" >&2
+      cat "$d/provider.err" >&2
+      exit 1
+    fi
+    sleep 0.1
+  done
+  port=$(cat "$d/provider.port")
+  copilotarg=" COPILOT_HOME=$d/copilot COPILOT_CACHE_HOME=$d/copilot-cache COPILOT_OFFLINE=true"
+  copilotarg="$copilotarg COPILOT_PROVIDER_BASE_URL=http://127.0.0.1:$port/v1 COPILOT_PROVIDER_API_KEY=stand-in COPILOT_MODEL=mock-1"
+  wrapper
+}
+
+wrapper() {
+  cat >"$d/e" <<WRAP
+#!/bin/sh
+exec /usr/bin/env -i HOME=$d/h PATH=$d/bin:/usr/bin:/bin:/usr/sbin:/sbin \\
+  XDG_CONFIG_HOME=$d/c XDG_STATE_HOME=$d/s YARDR_HOME=$d/y \\
+  TERM=xterm-256color SHELL=/bin/sh LANG=en_US.UTF-8$cfarg$testarg$copilotarg "\$@"
+WRAP
+  chmod +x "$d/e"
+}
+
 # build makes the yard's directory d: yardr from the current directory, the
 # stand-in agent, the wrapper D/e.
 build() {
@@ -463,13 +531,10 @@ build() {
   [ -z "${YARDR_TEST_OWNER:-}" ] || testarg=" YARDR_TEST_OWNER='$YARDR_TEST_OWNER'"
   [ -z "${YARDR_TEST_HOME_CHECK:-}" ] || testarg="$testarg YARDR_TEST_HOME_CHECK='$YARDR_TEST_HOME_CHECK'"
   [ -z "${YARDR_TEST_START_WAIT:-}" ] || testarg="$testarg YARDR_TEST_START_WAIT='$YARDR_TEST_START_WAIT'"
-  cat >"$d/e" <<WRAP
-#!/bin/sh
-exec /usr/bin/env -i HOME=$d/h PATH=$d/bin:/usr/bin:/bin:/usr/sbin:/sbin \\
-  XDG_CONFIG_HOME=$d/c XDG_STATE_HOME=$d/s YARDR_HOME=$d/y \\
-  TERM=xterm-256color SHELL=/bin/sh LANG=en_US.UTF-8$cfarg$testarg "\$@"
-WRAP
-  chmod +x "$d/e"
+  wrapper
+  if [ -n "$copilot" ]; then
+    start_copilot_provider
+  fi
   # Run each file the watchdog and a down start once, before the watchdog is
   # there. The first run of a file written a moment ago, a script included,
   # waits behind the machine's other first runs (macOS checks a new
@@ -581,7 +646,13 @@ if [ -n "${YARDR_HOME:-}" ] && [ "${1:-}" != watchdog ]; then
 fi
 
 case "${1:-}" in
-up) [ $# -eq 1 ] || usage; up ;;
+up)
+  if [ "$#" -eq 2 ] && [ "$2" = --copilot ]; then
+    find_copilot
+  elif [ "$#" -ne 1 ]; then
+    usage
+  fi
+  up ;;
 bare) [ $# -eq 1 ] || usage; bare ;;
 down) [ $# -eq 2 ] || usage; down "$2" ;;
 # For tests and for looking before a down; neither signals anything.

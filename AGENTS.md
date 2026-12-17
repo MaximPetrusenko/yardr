@@ -39,6 +39,9 @@ worked); user docs live in `docs/` and are not repeated here.
   github-standin, linear-standin). google-mint is no longer here: each
   google connector under `packs/` that acts as a Google account carries
   it as its declarations' mint command.
+  `contrib/isolated-yard/provider` answers the offline Copilot CLI in a
+  throwaway yard. `contrib/isolated-yard/term` gives its herdr client a
+  terminal with colours.
   `contrib/server-yard/managers` installs the stand-in service managers
   that the server-yard suite and the yard-shape matrix
   (`contrib/isolated-yard/matrix_test.go`, run by the quiet run alone) both
