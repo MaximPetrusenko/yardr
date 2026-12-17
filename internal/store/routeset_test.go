@@ -207,6 +207,62 @@ func TestSetAsideRoutesNamesTheOwnRouteThatSetsEachAside(t *testing.T) {
 	}
 }
 
+func TestRouteNamesAddSetAndClear(t *testing.T) {
+	t.Parallel()
+	s, ctx := defaultsYard(t)
+	first, err := s.AddRoute(ctx, store.Route{Stage: "new", Group: "builders", Name: "Footplate Screens"}, "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Name != "Footplate Screens" {
+		t.Fatalf("added route name = %q", first.Name)
+	}
+	for _, tc := range []struct {
+		name string
+		want string
+	}{
+		{"footplate screens", "already named"},
+		{first.ID, "cannot equal route id"},
+		{"x" + strings.Repeat("x", 40), "1 to 40"},
+		{" leading", "start with a letter"},
+		{"two  spaces", "double spaces"},
+	} {
+		if _, err := s.AddRoute(ctx, store.Route{Stage: "review", Group: "people", Name: tc.name}, "jo"); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("route name %q: %v, want %q", tc.name, err, tc.want)
+		}
+	}
+	second, err := s.AddRoute(ctx, store.Route{Stage: "review", Group: "people"}, "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	duplicate := "footplate screens"
+	if _, err := s.SetRoute(ctx, second.ID, store.RouteEdit{Name: &duplicate}, "jo"); err == nil || !strings.Contains(err.Error(), "already named") {
+		t.Fatalf("set duplicate route name: %v", err)
+	}
+	name := "Another Route"
+	ch, err := s.SetRoute(ctx, first.ID, store.RouteEdit{Name: &name}, "jo")
+	if err != nil || ch.Is.Name != name {
+		t.Fatalf("set route name: %+v, %v", ch, err)
+	}
+	clear := ""
+	if _, err := s.SetRoute(ctx, first.ID, store.RouteEdit{Name: &clear}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if got := routeByID(t, s, ctx, first.ID); got.Name != "" {
+		t.Fatalf("cleared route name = %q", got.Name)
+	}
+	evs, err := s.EventsOfKind(ctx, "route_added", 50)
+	addedName := false
+	for _, event := range evs {
+		if event.Data["id"] == first.ID && event.Data["name"] == "Footplate Screens" {
+			addedName = true
+		}
+	}
+	if err != nil || !addedName {
+		t.Fatalf("route_added name = %+v, %v", evs, err)
+	}
+}
+
 // A bead claimed through the route keeps its group until its session
 // ends; the next claim takes the new chain.
 func TestClaimedBeadKeepsItsGroupWhileTheNextClaimTakesTheNewChain(t *testing.T) {

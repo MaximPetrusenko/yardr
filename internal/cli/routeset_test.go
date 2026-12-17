@@ -99,7 +99,7 @@ func TestRouteSetRefusesIdentityChanges(t *testing.T) {
 		}
 	}
 	if _, err := run(t, a.routeCmd(), "set", id); err == nil ||
-		!strings.Contains(err.Error(), "nothing to set: give --group, --else or --note") {
+		!strings.Contains(err.Error(), "nothing to set: give --group, --else, --note or --name") {
 		t.Errorf("route set with nothing to change: %v", err)
 	}
 	if _, err := run(t, a.routeCmd(), "set", "no-such-route", "--note", "x"); err == nil ||
@@ -116,6 +116,41 @@ func TestRouteSetRefusesIdentityChanges(t *testing.T) {
 	routes, err := st.Routes(ctx)
 	if err != nil || len(routes) != 1 || routes[0].Note != "" {
 		t.Errorf("a refused set moved the route: %+v, %v", routes, err)
+	}
+}
+
+func TestRouteNameSetAndRemoveByName(t *testing.T) {
+	t.Parallel()
+	a, st, _ := quotaCLI(t)
+	id, err := run(t, a.routeCmd(), "add", "--stage", "new", "--group", "a", "--name", "Footplate Screens")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id = strings.TrimSpace(id)
+	if _, err := run(t, a.routeCmd(), "set", "footplate screens", "--note", "x"); err != nil {
+		t.Fatal(err)
+	}
+	routes, err := st.Routes(context.Background())
+	if err != nil || len(routes) != 1 || routes[0].Name != "Footplate Screens" || routes[0].Note != "x" {
+		t.Fatalf("set by name: %+v, %v", routes, err)
+	}
+	out, err := run(t, a.routeCmd(), "list")
+	if err != nil || !strings.Contains(out, "NAME") || !strings.Contains(out, "Footplate Screens") {
+		t.Fatalf("route list named route: %q, %v", out, err)
+	}
+	out, err = run(t, a.routeCmd(), "set", "FOOTPLATE SCREENS", "--name", "")
+	if err != nil || !strings.Contains(out, "--name: Footplate Screens -> (dropped)") || strings.Contains(out, "unchanged") {
+		t.Fatalf("clear route name output: %q, %v", out, err)
+	}
+	out, err = run(t, a.routeCmd(), "list")
+	if err != nil || !strings.Contains(out, "NAME") || !strings.Contains(out, id) || !strings.Contains(out, " -") {
+		t.Fatalf("route list name column: %q, %v", out, err)
+	}
+	if _, err := run(t, a.routeCmd(), "set", id, "--name", "Footplate Screens"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, a.routeCmd(), "rm", "footplate screens"); err != nil {
+		t.Fatal(err)
 	}
 }
 

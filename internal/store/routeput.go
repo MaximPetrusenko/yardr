@@ -8,18 +8,27 @@ import (
 	"slices"
 )
 
-// SetRoute changes what e names of the route id and keeps the rest, in one
-// transaction, and keeps its id: a retune of where the route's beads go,
-// not of which beads they are. The groups are held to what AddRoute holds
-// them to. No set ties a route of the same scope: which beads a route
-// takes is its key, which a set never changes, and the add refuses a
-// second route of one scope and key (checkRouteTie). A route that is so
-// already is not written and logs nothing; one that changes logs route_set
-// with the route as it was and as it is. A bead claimed through the route
-// keeps its group until its session ends; the new chain serves the next
-// claim. Adding a route's rule is the set's: from a session's or a crew
-// member's pane the write is recorded as that session's actor or that crew
-// member, whatever actor says; from anywhere else, as given (paneAuthor).
+// RouteEdit is what SetRoute changes of a route: the first group (Group,
+// with its condition), the further groups (Else), the Note and Name. An
+// empty Else drops the further groups. What it does not name is kept. Which
+// beads the route takes — its stage, type, depot, labels, bead priority and
+// originator — is not changed here: that is a different route, removed and
+// added anew.
+type RouteEdit struct {
+	Group *RouteGroup   `json:"group,omitempty"`
+	Else  *[]RouteGroup `json:"else,omitempty"`
+	Note  *string       `json:"note,omitempty"`
+	Name  *string       `json:"name,omitempty"`
+}
+
+// RouteChange is a route as SetRoute found it and as it left it.
+type RouteChange struct {
+	Was Route `json:"was"`
+	Is  Route `json:"is"`
+}
+
+// SetRoute changes a route's chain, name or note and keeps its id and
+// bead match. It logs route_set only when the route changes.
 func (s *Store) SetRoute(ctx context.Context, id string, e RouteEdit, actor string) (*RouteChange, error) {
 	var ch *RouteChange
 	err := s.write(func(w *wtx) error {
@@ -61,6 +70,19 @@ func (w *wtx) setRoute(id string, e RouteEdit, actor string) (*RouteChange, erro
 	if e.Note != nil {
 		r.Note = *e.Note
 	}
+	if e.Name != nil {
+		r.Name = *e.Name
+	}
+	routes := []Route{}
+	if err := each(w.Tx, bRoutes, "", func(_ []byte, route *Route) error {
+		routes = append(routes, *route)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	if err := checkRouteName(r.Name, routes, id); err != nil {
+		return nil, err
+	}
 	// Compared as stored, as SetGroup compares.
 	was, err := json.Marshal(ch.Was)
 	if err != nil {
@@ -81,9 +103,7 @@ func (w *wtx) setRoute(id string, e RouteEdit, actor string) (*RouteChange, erro
 	return ch, w.event("", "route_set", actor, map[string]any{"was": routeEvent(ch.Was), "is": routeEvent(*r)})
 }
 
-// DeleteRoute removes a route and logs route_removed with what it matched.
-// A route that was not there logs nothing. Removing a route is the
-// operator's or the yardmaster's to do (operatorOrYardmaster).
+// DeleteRoute removes a route and logs route_removed.
 func (s *Store) DeleteRoute(ctx context.Context, id, actor string) error {
 	return s.write(func(w *wtx) error {
 		resolved, err := paneAuthor(w.Tx, callerOf(ctx), actor)
@@ -109,19 +129,7 @@ func (w *wtx) deleteRoute(ctx context.Context, id, actor string) error {
 	return w.event("", "route_removed", actor, routeEvent(r))
 }
 
-// PutRoute changes a yard-default route as the operator's paired device does,
-// at once and with no card: set changes the chain and note of the route id as
-// SetRoute does, add makes the route add as AddRoute does, rm removes the route
-// id. Each moves where work goes and what it costs, so a call without weighed
-// is refused before anything is read. A depot's own routes are set in its Line
-// window, so no op changes one.
-//
-// set and rm are held to the route as the device read it (expect, which they
-// must give): a route whose group chain or note moved since is refused, naming
-// both. An add needs none, since the tie of AddRoute refuses a second route of
-// one key. The answer holds the route as it was and as it is, an empty one
-// where an add or an rm has none, so one more call undoes it: the Was chain and
-// note set back, the added id removed, a removed route added anew (a new id).
+// PutRoute adds, changes or removes a yard-default route with no card.
 func (s *Store) PutRoute(ctx context.Context, op, id string, add Route, e RouteEdit, expect *Route, actor string, weighed bool) (*RouteChange, error) {
 	if err := weighedWriteRefusal("changing a route", weighed); err != nil {
 		return nil, err

@@ -79,11 +79,11 @@ func TestRouteAddTakesSeveralLabelsAndABeadPriority(t *testing.T) {
 		rows = append(rows, strings.Join(strings.Fields(line), " "))
 	}
 	want := []string{
-		"ID SCOPE STAGE TYPE LABEL BEADS ORIGINATOR GROUP NOTE",
-		ids["urgent"] + " default new - - P0-P1 any people",
-		ids["two"] + " default new - difficulty:3, size:large - - b",
-		ids["one"] + " default new - difficulty:3 - - a",
-		ids["plain"] + " default new - - - - a",
+		"ID NAME SCOPE STAGE TYPE LABEL BEADS ORIGINATOR GROUP NOTE",
+		ids["urgent"] + " - default new - - P0-P1 any people",
+		ids["two"] + " - default new - difficulty:3, size:large - - b",
+		ids["one"] + " - default new - difficulty:3 - - a",
+		ids["plain"] + " - default new - - - - a",
 	}
 	if strings.Join(rows, "\n") != strings.Join(want, "\n") {
 		t.Errorf("route list =\n%s\nwant\n%s", strings.Join(rows, "\n"), strings.Join(want, "\n"))

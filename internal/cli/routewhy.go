@@ -26,8 +26,9 @@ type beadRouting struct {
 	// Kind is the event: claimed, quota_wait, limits_wait or group_wait.
 	Kind string `json:"kind,omitempty"`
 	// Group took the bead; "" while it waits.
-	Group string `json:"group,omitempty"`
-	Route string `json:"route,omitempty"`
+	Group     string `json:"group,omitempty"`
+	Route     string `json:"route,omitempty"`
+	RouteName string `json:"route_name,omitempty"`
 	// Passed are the groups the route passed over, each with why.
 	Passed []store.PassedGroup `json:"passed,omitempty"`
 	// Reason is, of a wait, why it waits in the event's own words: of a
@@ -126,7 +127,7 @@ func (r *beadRouting) line(now time.Time) string {
 		// start the bead; it passed over none.
 		if r.Kind == "group_wait" {
 			return fmt.Sprintf("waits since %s for a group of route %s that can start it: %s",
-				limits.Clock(r.At, now), r.Route, r.Reason)
+				limits.Clock(r.At, now), r.routeWord(), r.Reason)
 		}
 		if r.Kind == "limits_wait" {
 			if r.Reason != "" {
@@ -139,7 +140,7 @@ func (r *beadRouting) line(now time.Time) string {
 			parts = append(parts, "the first of those windows "+resetText(r.ResetsAt, now))
 		}
 		return fmt.Sprintf("waits since %s for a group of route %s whose condition holds: %s",
-			limits.Clock(r.At, now), r.Route, strings.Join(parts, "; "))
+			limits.Clock(r.At, now), r.routeWord(), strings.Join(parts, "; "))
 	}
 	parts = append(parts, r.Held...)
 	if r.Unknown != "" {
@@ -151,7 +152,11 @@ func (r *beadRouting) line(now time.Time) string {
 	if len(parts) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("routed to %s by route %s: %s", r.Group, r.Route, strings.Join(parts, "; "))
+	return fmt.Sprintf("routed to %s by route %s: %s", r.Group, r.routeWord(), strings.Join(parts, "; "))
+}
+
+func (r *beadRouting) routeWord() string {
+	return routeWord(store.Route{ID: r.Route, Name: r.RouteName})
 }
 
 // groupWait is why a ready bead no group owns waits for its group: the
@@ -168,8 +173,9 @@ type groupWait struct {
 	Active int
 	Limit  int
 	// Route matched the bead; Match is what of it matched.
-	Route string
-	Match string
+	Route     string
+	RouteName string
+	Match     string
 	// Quota is the stored quota_wait's why, where one of this route and
 	// stage still holds the bead; "" otherwise.
 	Quota string
@@ -191,11 +197,15 @@ func (w *groupWait) line() string {
 		slots = "paused"
 	}
 	s := fmt.Sprintf("waits for %s (%s) by route %s%s",
-		w.Group, slots, w.Route, by)
+		w.Group, slots, w.routeWord(), by)
 	if w.Quota != "" {
 		s += "; quota: " + w.Quota
 	}
 	return s
+}
+
+func (w *groupWait) routeWord() string {
+	return routeWord(store.Route{ID: w.Route, Name: w.RouteName})
 }
 
 // routeMatch is what of a bead r matched, as the group wait names it:
@@ -295,7 +305,7 @@ func (y *waitView) waitFor(b *store.Bead, routed *beadRouting) *groupWait {
 		return nil
 	}
 	w := &groupWait{Group: g, Active: y.active[g], Limit: grp.Limit,
-		Route: r.ID, Match: routeMatch(*r)}
+		Route: r.ID, RouteName: r.Name, Match: routeMatch(*r)}
 	// A quota the stored wait says holds it, from the stored event, never
 	// by asking the provider: only where it is of this route, in this
 	// stage as routingOf already holds. Only a quota_wait says one: the

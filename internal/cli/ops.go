@@ -1090,6 +1090,7 @@ cannot: why this route is there. route list prints it.`,
 	f.IntVar(&beadPriority, "bead-priority", 0, "only beads of this priority or more urgent: 1 is P0 and P1")
 	f.StringVar(&originator, "originator", "", "only beads for this user, or any for every originator's; unset: the operator's, or any when the first group starts no agents")
 	f.StringVar(&r.Note, "note", "", "why this route is there, in words; route list prints it")
+	f.StringVar(&r.Name, "name", "", "a short name a person can say instead of the route id")
 
 	var listDepot string
 	list := &cobra.Command{
@@ -1125,7 +1126,7 @@ missing group named underneath.`,
 						}
 						rows = append(rows, routeRow(r, scope, operator))
 					}
-					table(w, "ID\tSCOPE\tSTAGE\tTYPE\tLABEL\tBEADS\tORIGINATOR\tGROUP\tNOTE", rows)
+					table(w, "ID\tNAME\tSCOPE\tSTAGE\tTYPE\tLABEL\tBEADS\tORIGINATOR\tGROUP\tNOTE", rows)
 				})
 			}
 			// As depot show fails for a depot that is not there.
@@ -1163,7 +1164,7 @@ missing group named underneath.`,
 				for _, m := range marked {
 					rows = append(rows, routeRow(m.Route, m.Effective, operator))
 				}
-				table(w, "ID\tOWN/DEFAULT\tSTAGE\tTYPE\tLABEL\tBEADS\tORIGINATOR\tGROUP\tNOTE", rows)
+				table(w, "ID\tNAME\tOWN/DEFAULT\tSTAGE\tTYPE\tLABEL\tBEADS\tORIGINATOR\tGROUP\tNOTE", rows)
 				saySetAside(w, listDepot, aside, operator)
 				sayUnserved(w, listDepot, unserved)
 			})
@@ -1171,10 +1172,10 @@ missing group named underneath.`,
 	}
 	list.Flags().StringVarP(&listDepot, "depot", "d", "", "list this depot's effective routes: its own plus the defaults none sets aside")
 	rm := &cobra.Command{
-		Use: "rm <id>", Short: "Delete a route", Args: cobra.ExactArgs(1),
-		Long: `Deletes a route. <id> is the whole id, or its first characters when there
-are at least ` + fmt.Sprint(store.MinPrefix) + ` of them and only one route's id begins with them. An id
-no route has is refused, and a start that fits several routes names them, so
+		Use: "rm <id|name>", Short: "Delete a route", Args: cobra.ExactArgs(1),
+		Long: `Deletes a route. <id|name> is the whole id, its exact name (case-insensitive), or the
+first characters of an id when there are at least ` + fmt.Sprint(store.MinPrefix) + ` of them and only one route's id begins
+with them. A ref that names no route is refused, and a start that fits several routes names them, so
 a mistyped id cannot pass for a removal.
 
 Beads already claimed through the route keep its group until their
@@ -1221,9 +1222,10 @@ sessions end; only new claims follow the remaining routes.`,
 	return cmd
 }
 
-// routeByRef is the route ref names among routes: its whole id, or the
-// first characters of one id alone when there are at least store.MinPrefix
-// of them, as a bead handle may be cut short. route rm goes through it
+// routeByRef is the route ref names among routes: its whole id, exact name
+// without regard to case, or the first characters of one id alone when
+// there are at least store.MinPrefix of them, as a bead handle may be cut short.
+// route rm goes through it
 // because the store counts deleting a route that is not there as done (pack
 // apply prunes by id and may run again), so an id the operator mistyped or
 // cut short would otherwise print nothing and exit 0.
@@ -1233,6 +1235,13 @@ func routeByRef(routes []store.Route, ref string) (store.Route, error) {
 		if r.ID == ref {
 			return r, nil
 		}
+	}
+	for _, r := range routes {
+		if r.Name != "" && strings.EqualFold(r.Name, ref) {
+			return r, nil
+		}
+	}
+	for _, r := range routes {
 		if strings.HasPrefix(r.ID, ref) {
 			starts = append(starts, r)
 		}
@@ -1241,7 +1250,7 @@ func routeByRef(routes []store.Route, ref string) (store.Route, error) {
 	case len(starts) == 0:
 		return store.Route{}, fmt.Errorf("no route %s: %w", ref, store.ErrNotFound)
 	case len(ref) < store.MinPrefix:
-		return store.Route{}, fmt.Errorf("route %s: give at least %d characters of its id, or all of it", ref, store.MinPrefix)
+		return store.Route{}, fmt.Errorf("route %s: give its exact name or at least %d characters of its id", ref, store.MinPrefix)
 	case len(starts) > 1:
 		ids := make([]string, len(starts))
 		for i, r := range starts {
@@ -1260,7 +1269,11 @@ func routeRow(r store.Route, mark, operator string) []string {
 	if r.Originator != nil {
 		orig = *r.Originator
 	}
-	return []string{r.ID, mark, r.Stage, deref(r.Type), or(r.LabelList(), "-"),
+	name := r.Name
+	if name == "" {
+		name = "-"
+	}
+	return []string{r.ID, name, mark, r.Stage, deref(r.Type), or(r.LabelList(), "-"),
 		or(r.BeadPriorities(), "-"), or(orig, "-"), r.GroupList(), store.OneLine(r.Note)}
 }
 
@@ -1350,108 +1363,8 @@ func sayUnserved(w io.Writer, depot string, unserved []store.UnservedRoute) {
 	}
 }
 
-// routeSetCmd is yardr route set: where a route's beads go changed, which
-// beads they are kept, as group set does for a group. The route keeps its
-// id, so events and bead show lines that cite it still name this route.
-func (a *app) routeSetCmd() *cobra.Command {
-	var group, note string
-	var further []string
-	cmd := &cobra.Command{
-		Use:   "set <id>",
-		Short: "Change where a route's beads go and keep the rest",
-		Long: `Changes where a route's beads go and keeps which beads they are:
---group with its quota condition, the further groups with --else, and
---note. What is not named is kept, and the route keeps its
-id, so events and bead show lines that cite it still name this route.
---else replaces the further groups, so name every one wanted; --else ''
-drops them, and --note '' drops the note. A set that changes nothing
-writes nothing. A set that would tie a route of the same scope already
-standing is refused, as an add is.
-
-The stage, type, depot, labels, bead priority and originator are the
-route's identity, and are not changed here: restate them with yardr route
-rm <id> and yardr route add. A bead claimed through the route keeps its
-group until its session ends; the next claim takes the new chain.`,
-		Example: `  yardr route set 57h28dx9dx9cmydnrzj9 --group 'yardr-builders@Weekly<target' --else muse-builders
-  yardr route set 57h28dx9dx9cmydnrzj9 --note "P0 reserve: strong group whatever the week says"`,
-		Args: cobra.ExactArgs(1),
-		RunE: func(c *cobra.Command, args []string) error {
-			fl := c.Flags()
-			if !fl.Changed("group") && !fl.Changed("else") && !fl.Changed("note") {
-				return fmt.Errorf("nothing to set: give --group, --else or --note")
-			}
-			var e store.RouteEdit
-			if fl.Changed("group") {
-				if strings.TrimSpace(group) == "" {
-					return fmt.Errorf("give a group: --group <group>[@<condition>]")
-				}
-				g := store.ParseRouteGroup(group)
-				e.Group = &g
-			}
-			if fl.Changed("else") {
-				// Empty and non-nil: a pointer to a nil slice marshals
-				// as null, which the server reads as not named.
-				tail := []store.RouteGroup{}
-				for _, s := range further {
-					// --else '' drops the further groups; anything else
-					// replaces them, so every one wanted is named.
-					if strings.TrimSpace(s) == "" {
-						continue
-					}
-					tail = append(tail, store.ParseRouteGroup(s))
-				}
-				e.Else = &tail
-			}
-			if fl.Changed("note") {
-				e.Note = &note
-			}
-			st, err := a.store(c.Context())
-			if err != nil {
-				return err
-			}
-			ch, err := st.SetRoute(c.Context(), args[0], e, a.who())
-			if err != nil {
-				return err
-			}
-			// As route add says what cannot work as it reads.
-			for _, w := range routeWarnings(c.Context(), st, ch.Is) {
-				fmt.Fprintf(c.ErrOrStderr(), "warning: route %s: %s\n", ch.Is.ID, w)
-			}
-			changes := routeChanges(ch.Was, ch.Is)
-			return a.out(c.OutOrStdout(), ch.Is, func(w io.Writer) {
-				if len(changes) == 0 {
-					fmt.Fprintf(w, "route %s unchanged: it is set so already\n", args[0])
-					return
-				}
-				fmt.Fprintf(w, "route %s saved\n%s\n", args[0], changeLines(changes))
-			})
-		},
-	}
-	f := cmd.Flags()
-	f.StringVarP(&group, "group", "g", "", "the group to send to, with an optional quota condition: 'builders@Weekly<80'")
-	f.StringArrayVar(&further, "else", nil, "a further group, tried when the ones before it are passed over; replaces the further groups, so name every one wanted (--else '' drops them)")
-	f.StringVar(&note, "note", "", "why this route ranks as it does, in words (--note '' drops it)")
-	// The route's identity is no flag of route set, so naming one fails
-	// the parse before RunE: the failure carries the remove-and-add
-	// spelling instead of the unknown flag. No flag is hidden to do it:
-	// help lists every flag yardr takes.
-	cmd.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
-		name, ok := strings.CutPrefix(err.Error(), "unknown flag: --")
-		if !ok || !slices.Contains([]string{"stage", "type", "depot", "label", "bead-priority", "originator"}, name) {
-			return err
-		}
-		id := "<id>"
-		if args := c.Flags().Args(); len(args) == 1 {
-			id = args[0]
-		}
-		return fmt.Errorf("--%s is which beads the route takes, which route set does not change; restate the route with yardr route rm %s and yardr route add", name, id)
-	})
-	return cmd
-}
-
-// routeChanges lists what a route set changed: the first group, the
-// further groups and the note, as groupChanges does for a
-// group.
+// routeChanges lists what a route set changed: the first group, further
+// groups, note and name, as groupChanges does for a group.
 func routeChanges(was, is store.Route) []defChange {
 	var out []defChange
 	wg, ig := was.Groups()[0], is.Groups()[0]
@@ -1470,6 +1383,9 @@ func routeChanges(was, is store.Route) []defChange {
 	}
 	if was.Note != is.Note {
 		out = append(out, defChange{"--note", store.OneLine(was.Note), store.OneLine(is.Note)})
+	}
+	if was.Name != is.Name {
+		out = append(out, defChange{"--name", was.Name, is.Name})
 	}
 	return out
 }

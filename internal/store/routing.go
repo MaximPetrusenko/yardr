@@ -129,6 +129,7 @@ func DefaultLimit(runner string) int {
 // second being one with a label or none; they are read through Labels.
 type Route struct {
 	ID    string  `json:"id"`
+	Name  string  `json:"name,omitempty"`
 	Stage string  `json:"stage"`
 	Type  *string `json:"type,omitempty"`
 	Depot *string `json:"depot,omitempty"`
@@ -658,14 +659,12 @@ func marginText(margin float64) string {
 	return ""
 }
 
-// routeEvent is a route as route_added, route_removed and each half of
-// route_set carry it: its id and what it matches, the filters it does
-// not set left out. `group` is the first group, as it always was;
-// `groups` is all of them with their conditions, for a route that names
-// more than a group. `label` and `labels` are the same for a route that
-// asks for more than a label.
+// routeEvent is the route fields carried by route_added, route_removed and route_set.
 func routeEvent(r Route) map[string]any {
 	data := map[string]any{"id": r.ID, "stage": r.Stage, "group": r.Worker()}
+	if r.Name != "" {
+		data["name"] = r.Name
+	}
 	if r.Quotaed() {
 		data["groups"] = r.Groups()
 	}
@@ -728,6 +727,16 @@ func (s *Store) AddRoute(ctx context.Context, r Route, actor string) (*Route, er
 			return err
 		}
 		actor = resolved
+		routes := []Route{}
+		if err := each(w.Tx, bRoutes, "", func(_ []byte, route *Route) error {
+			routes = append(routes, *route)
+			return nil
+		}); err != nil {
+			return err
+		}
+		if err := checkRouteName(r.Name, routes, ""); err != nil {
+			return err
+		}
 		first, err := w.packCheckRoute(ctx, r, actor)
 		if err != nil {
 			return err
@@ -920,24 +929,6 @@ func checkRouteGroups(tx *bolt.Tx, r Route) (Group, error) {
 		}
 	}
 	return groups[ResolveGroup(first, serving[0])], nil
-}
-
-// RouteEdit is what SetRoute changes of a route: the first group (Group,
-// with its condition), the further groups (Else, replacing the route's; an
-// empty list drops them) and the Note. What it does not name
-// is kept. Which beads the route takes — its stage, type, depot, labels,
-// bead priority and originator — is not changed here: that is a different
-// route, removed and added anew.
-type RouteEdit struct {
-	Group *RouteGroup   `json:"group,omitempty"`
-	Else  *[]RouteGroup `json:"else,omitempty"`
-	Note  *string       `json:"note,omitempty"`
-}
-
-// RouteChange is a route as SetRoute found it and as it left it.
-type RouteChange struct {
-	Was Route `json:"was"`
-	Is  Route `json:"is"`
 }
 
 // sameScope reports whether a and b stand in one scope: both yard
@@ -2023,6 +2014,12 @@ func (s *Store) Claim(ctx context.Context, beadID, group, stage, actor string, v
 		for _, v := range via {
 			if v.Route != "" {
 				data["route"] = v.Route
+				var route Route
+				if ok, err := get(w.Tx, bRoutes, v.Route, &route); err != nil {
+					return err
+				} else if ok && route.Name != "" {
+					data["route_name"] = route.Name
+				}
 			}
 			if len(v.Passed) > 0 {
 				data["passed"] = v.Passed

@@ -236,7 +236,7 @@ func printRouteExplanation(w io.Writer, exp routeExplanation, operator string) {
 	} else {
 		fmt.Fprintf(w, "matches in %s, in order:\n", scope)
 		for i, m := range exp.Matches {
-			s := fmt.Sprintf("  %d. %s  %s  %s  -> %s", i+1, m.ID, m.Effective, explainRouteDesc(m.Route), m.GroupList())
+			s := fmt.Sprintf("  %d. %s  %s  %s  -> %s", i+1, routeWord(m.Route), m.Effective, explainRouteDesc(m.Route), m.GroupList())
 			if i == 0 {
 				fmt.Fprintln(w, s+"  WINNER")
 				continue
@@ -249,7 +249,7 @@ func printRouteExplanation(w io.Writer, exp routeExplanation, operator string) {
 	} else {
 		fmt.Fprintln(w, "considered and not matching:")
 		for _, m := range exp.NonMatching {
-			fmt.Fprintf(w, "  %s  %s  %s: %s\n", m.ID, m.Effective, explainRouteDesc(m.Route), m.Reason)
+			fmt.Fprintf(w, "  %s  %s  %s: %s\n", routeWord(m.Route), m.Effective, explainRouteDesc(m.Route), m.Reason)
 		}
 	}
 	printExplainSetAside(w, exp, operator)

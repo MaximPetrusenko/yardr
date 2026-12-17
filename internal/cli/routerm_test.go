@@ -30,9 +30,9 @@ func (s *routeIDs) DeleteRoute(_ context.Context, id, _ string) error {
 	return nil
 }
 
-// route rm takes a route's whole id, or the start of it that only that
-// route's id has, and hands the store the whole id. An id no route has, a
-// start that fits several routes and one too short to go by are refused
+// route rm takes a route's whole id, exact name without regard to case, or
+// the start of its id that only that route has, and hands the store the id.
+// A ref no route has, a start that fits several routes and one too short to go by are refused
 // with nothing deleted. The store takes the removal of a route that is not
 // there for done, so a mistyped id used to print nothing and exit 0
 // (yardr-fsqg).
@@ -56,7 +56,7 @@ func TestRouteRmResolvesTheIdTyped(t *testing.T) {
 		{name: "a start that fits two routes", ref: "k3f9", exit: 1,
 			refused: "route k3f9 matches 2 routes: k3f9m2aaaaaaaaaaaaaa, k3f9m2bbbbbbbbbbbbbb; give more of its id"},
 		{name: "a start too short to go by", ref: "q7t", exit: 1,
-			refused: "route q7t: give at least 4 characters of its id, or all of it"},
+			refused: "route q7t: give its exact name or at least 4 characters of its id"},
 		{name: "a start no route has, however short", ref: "u", refused: "no route u", exit: 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -38,6 +38,27 @@ func (l *waitLog) told() []string {
 	return kinds
 }
 
+func TestRouteNameOnGroupWait(t *testing.T) {
+	t.Parallel()
+	l := &waitLog{}
+	d := &Dispatcher{Store: l}
+	d.defaults()
+	b := store.Bead{ID: "yd-aaaa", Stage: "new"}
+	d.reportGroupWait(context.Background(), b, &store.Route{ID: "r1", Name: "Footplate Screens"}, []waitedGroup{{Group: "a", Reason: "paused"}})
+	if len(l.events) != 1 || l.events[0].Data["route_name"] != "Footplate Screens" {
+		t.Fatalf("named group_wait = %+v", l.events)
+	}
+	l.events = nil
+	d.reported = map[string]map[string]string{"yd-aaaa": {}}
+	d.reportGroupWait(context.Background(), b, &store.Route{ID: "r1"}, []waitedGroup{{Group: "a", Reason: "paused"}})
+	if len(l.events) != 1 {
+		t.Fatalf("unnamed group_wait events = %+v", l.events)
+	}
+	if _, ok := l.events[0].Data["route_name"]; ok {
+		t.Fatalf("unnamed group_wait carries route_name: %+v", l.events[0].Data)
+	}
+}
+
 // A limits_wait ends the group and quota waits told before it: the one the
 // bead meets once the answer lands is told again, newer than the limits_wait,
 // by this daemon and by a new one that reads the log. Without a limits_wait

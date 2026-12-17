@@ -154,6 +154,9 @@ func (d *Dispatcher) chooseGroup(ctx context.Context, b store.Bead, r *store.Rou
 		hint += fmt.Sprintf("; the first of those windows resets at %s", at.UTC().Format(time.RFC3339))
 	}
 	data["hint"] = hint + " (yardr limits; yardr route list)"
+	if r.Name != "" {
+		data["route_name"] = r.Name
+	}
 	d.Log.Warn("quota_wait", "bead", b.ID, "route", r.ID, "reason", c.Why())
 	_ = d.Store.LogDispatch(ctx, b.ID, "quota_wait", actor, data)
 	return c, false
@@ -322,9 +325,13 @@ func (d *Dispatcher) reportGroupWait(ctx context.Context, b store.Bead, r *store
 	}
 	reason := strings.Join(reasons, "; ")
 	d.Log.Warn("group_wait", "bead", b.ID, "route", r.ID, "reason", reason)
-	_ = d.Store.LogDispatch(ctx, b.ID, "group_wait", actor, map[string]any{
+	data := map[string]any{
 		"stage": b.Stage, "route": r.ID, "groups": groups, "reason": reason,
-		"hint": "the bead waits until a group of its route can start it (yardr session list; yardr group list)"})
+		"hint": "the bead waits until a group of its route can start it (yardr session list; yardr group list)"}
+	if r.Name != "" {
+		data["route_name"] = r.Name
+	}
+	_ = d.Store.LogDispatch(ctx, b.ID, "group_wait", actor, data)
 }
 
 // routeQuota is what the yard's limits source says of the provider the

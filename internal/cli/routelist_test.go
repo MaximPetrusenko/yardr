@@ -58,9 +58,9 @@ func TestRouteAddTakesNoteAndListPrintsScopeAndNote(t *testing.T) {
 		rows = append(rows, strings.Join(strings.Fields(line), " "))
 	}
 	want := []string{
-		"ID SCOPE STAGE TYPE LABEL BEADS ORIGINATOR GROUP NOTE",
-		own + " web new - - - - b",
-		def + " default new - - - - a the plain line: whatever the week says",
+		"ID NAME SCOPE STAGE TYPE LABEL BEADS ORIGINATOR GROUP NOTE",
+		own + " - web new - - - - b",
+		def + " - default new - - - - a the plain line: whatever the week says",
 	}
 	if strings.Join(rows, "\n") != strings.Join(want, "\n") {
 		t.Errorf("route list =\n%s\nwant\n%s", strings.Join(rows, "\n"), strings.Join(want, "\n"))
@@ -126,10 +126,10 @@ func TestRouteListDepotShowsEffectiveRoutes(t *testing.T) {
 	// asks less of the rest, then the review default; the new defaults
 	// are set aside below the table.
 	want := []string{
-		"ID OWN/DEFAULT STAGE TYPE LABEL BEADS ORIGINATOR GROUP NOTE",
-		ownTyped + " own new bug - - me b",
-		ownPlain + " own new - - - me b",
-		review + " default review - - - any people",
+		"ID NAME OWN/DEFAULT STAGE TYPE LABEL BEADS ORIGINATOR GROUP NOTE",
+		ownTyped + " - own new bug - - me b",
+		ownPlain + " - own new - - - me b",
+		review + " - default review - - - any people",
 		"2 defaults set aside in web:",
 		"new (type bug, no label, the operator's beads) is stated by " + ownTyped + " to b",
 		"new (no label, the operator's beads) is stated by " + ownPlain + " to b",

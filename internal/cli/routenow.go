@@ -73,6 +73,9 @@ func routeNow(b store.Bead, rs []store.Route, groups map[string]store.Group, def
 }
 
 func routeWord(r store.Route) string {
+	if r.Name != "" {
+		return r.Name
+	}
 	return r.ID
 }
 

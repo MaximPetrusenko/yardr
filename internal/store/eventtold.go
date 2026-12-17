@@ -75,7 +75,7 @@ var eventDataTold = map[string][]string{
 	// Sessions: the claim of a bead, and what the daemon found out about the
 	// agent that works it. The handle, the worktree, the pane and what its
 	// screen shows are held, with the hints, which name commands.
-	"claimed":                  {"group", "kind", "model", "route", "session", "stage", "was"},
+	"claimed":                  {"group", "kind", "model", "route", "route_name", "session", "stage", "was"},
 	"started":                  {"session"},
 	"session_died":             {"session"},
 	"session_failed":           {"session"},
@@ -129,8 +129,8 @@ var eventDataTold = map[string][]string{
 	"bad_train":           {"stage"},
 	"wagon_without_train": {"stage"},
 	"stranded":            {"stage", "flow", "source"},
-	"quota_wait":          {"stage", "route", "resets_at", "cause"},
-	"group_wait":          {"stage", "route"},
+	"quota_wait":          {"stage", "route", "route_name", "resets_at", "cause"},
+	"group_wait":          {"stage", "route", "route_name"},
 	"limits_wait":         {"stage", "route"},
 	"waited":              {"group", "since", "stage", "waited"},
 	"hook_rule":           {"action", "bead", "depot", "event", "hook", "linked_author", "originator_rule", "outcome", "route", "seq", "stage", "train", "worker"},
@@ -231,8 +231,8 @@ var eventDataTold = map[string][]string{
 	"group_set":            {"changed.effort", "changed.limit", "changed.login_for", "changed.model", "limit", "members", "name", "runner"},
 	"group_removed":        {"name", "released", "routes"},
 	"group_renamed":        {"beads", "from", "grants", "members", "packs", "routes", "sessions", "subscriptions", "to"},
-	"route_added":          {"id", "stage", "group", "priority", "label", "labels", "bead_priority", "type", "depot", "originator"},
-	"route_removed":        {"id", "stage", "group", "priority", "label", "labels", "bead_priority", "type", "depot", "originator"},
+	"route_added":          {"id", "name", "stage", "group", "priority", "label", "labels", "bead_priority", "type", "depot", "originator"},
+	"route_removed":        {"id", "name", "stage", "group", "priority", "label", "labels", "bead_priority", "type", "depot", "originator"},
 	"route_set":            {},
 	"setting_changed":      {"key", "approved", "reason"},
 

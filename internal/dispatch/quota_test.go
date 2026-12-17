@@ -530,6 +530,11 @@ func TestBeadWaitsWhileNoGroupsConditionHolds(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	s, _, d, p, r, now := quotaYard(t, "a@Weekly<80,5h<50")
+	name := "New builders"
+	if _, err := s.SetRoute(ctx, r.ID, store.RouteEdit{Name: &name}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	r.Name = name
 	p.say(weekly(85, 60))
 	primeGroupLimits(t, s, d, "a")
 	b := newBead(t, s, "x")
@@ -556,6 +561,9 @@ func TestBeadWaitsWhileNoGroupsConditionHolds(t *testing.T) {
 		reason != "a passed over (Kimi's Weekly window is 85% used, the route asks under 80; Kimi's 5h window is 60% used, the route asks under 50)" {
 		t.Fatalf("quota_wait = %v", data)
 	}
+	if data["route_name"] != r.Name {
+		t.Fatalf("quota_wait route_name = %v, want %q", data["route_name"], r.Name)
+	}
 	// The 5h window resets first.
 	if want := noon().Add(time.Hour).UTC().Format(time.RFC3339); data["resets_at"] != want {
 		t.Fatalf("resets_at = %v, want the earliest reset %s", data["resets_at"], want)
@@ -569,6 +577,17 @@ func TestBeadWaitsWhileNoGroupsConditionHolds(t *testing.T) {
 	must(t, d.Reconcile(ctx))
 	if evs := eventKinds(t, s, b.ID, "quota_wait"); len(evs) != 1 {
 		t.Fatalf("quota_wait events after a restart = %v, want still one", evs)
+	}
+	clear := ""
+	if _, err := s.SetRoute(ctx, r.ID, store.RouteEdit{Name: &clear}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	unnamed := newBead(t, s, "unnamed route")
+	must(t, d.Reconcile(ctx))
+	if evs := eventKinds(t, s, unnamed.ID, "quota_wait"); len(evs) != 1 {
+		t.Fatalf("unnamed quota_wait events = %v, want one", evs)
+	} else if _, ok := evs[0].Data["route_name"]; ok {
+		t.Fatalf("unnamed quota_wait carries route_name: %+v", evs[0].Data)
 	}
 
 	p.say(weekly(20, 10))

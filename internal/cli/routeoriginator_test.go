@@ -58,7 +58,7 @@ func TestRouteAddTakesOriginator(t *testing.T) {
 			row = strings.Join(strings.Fields(line), " ")
 		}
 	}
-	if want := id + " default new - - - hal hal-builders"; row != want {
+	if want := id + " - default new - - - hal hal-builders"; row != want {
 		t.Errorf("route list row = %q, want %q", row, want)
 	}
 	out, err = run(t, a.groupCmd(), "show", "hal-builders")

@@ -505,6 +505,14 @@ originator, as the dispatcher reads them.
 
 ## Changing a route
 
+A route may have a name from 1 to 40 letters, digits, spaces or hyphens,
+starting with a letter, with no leading, trailing or double spaces. Names
+are unique in the yard, compared case-insensitively, and cannot equal a route
+id. `yardr route add --name <name>` sets it when a route is added.
+`yardr route set <id|name> --name <name>` sets or renames it, and
+`--name ''` clears it. An unnamed route shows its id. Every command that
+takes a route id also takes its name, case-insensitively.
+
 `yardr route set <id>` changes where a route's beads go and keeps which
 beads they are: `--group` with its condition, the further groups with
 `--else`, and `--note`. What is not named is kept, and the

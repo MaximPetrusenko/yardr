@@ -50,7 +50,7 @@ func TestRouteExplainNamesTheWinnerAndEveryLeg(t *testing.T) {
 		}
 		return saved
 	}
-	reserve := add(store.Route{BeadPriority: &p0, Group: "a"})
+	reserve := add(store.Route{BeadPriority: &p0, Group: "a", Name: "Urgent reserve"})
 	named := add(store.Route{Label: &claude, Group: "a"})
 	other := add(store.Route{Label: &muse, Group: "b"})
 	both := add(store.Route{Label: &hard, AndLabels: []string{large}, Group: "b"})
@@ -86,7 +86,7 @@ func TestRouteExplainNamesTheWinnerAndEveryLeg(t *testing.T) {
 	want := []string{
 		"bead " + b.ID + ": stage new, type bug, depot web, labels claude, difficulty:3, muse, size:large, priority P0, originator me (the operator)",
 		"matches in web's effective routes, in order:",
-		"  1. " + reserve.ID + "  default  new, beads P0  -> a  WINNER",
+		"  1. " + reserve.Name + "  default  new, beads P0  -> a  WINNER",
 		"  2. " + second.ID + "  default  " + secondDesc + "  -> " + secondGroup + "  (below 1: urgency)",
 		"  3. " + third.ID + "  default  " + thirdDesc + "  -> " + thirdGroup + "  (below 2: id)",
 		"  4. " + both.ID + "  default  new, labels difficulty:3, size:large  -> b  (below 3: asked for by name)",

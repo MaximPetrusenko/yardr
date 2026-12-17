@@ -27,7 +27,7 @@ func TestBeadShowSaysWhyABeadWentWhereItWent(t *testing.T) {
 	if err := st.PutGroup(ctx, store.Group{Name: "a", Runner: "herdr", Limit: 8, Config: map[string]any{"kind": "claude"}}, "me"); err != nil {
 		t.Fatal(err)
 	}
-	r, err := st.AddRoute(ctx, store.Route{Stage: "new", Group: "a", When: "Weekly<80", Else: []store.RouteGroup{{Name: "b"}}}, "me")
+	r, err := st.AddRoute(ctx, store.Route{Stage: "new", Group: "a", When: "Weekly<80", Else: []store.RouteGroup{{Name: "b"}}, Name: "New builders"}, "me")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestBeadShowSaysWhyABeadWentWhereItWent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prediction := "  if sent to new now:\n    goes to the first of a, b whose condition holds at the claim, by route " + r.ID + "\n"
+	prediction := "  if sent to new now:\n    goes to the first of a, b whose condition holds at the claim, by route " + r.Name + "\n"
 	waitLine := strings.Index(out, "waits for people (paused) by route "+peopleRoute.ID)
 	predictionLine := strings.Index(out, "if sent to new now:")
 	if !strings.Contains(out, prediction) || predictionLine < 0 || (waitLine >= 0 && waitLine > predictionLine) {
@@ -75,7 +75,7 @@ func TestBeadShowSaysWhyABeadWentWhereItWent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "\n  routed to b by route " + r.ID + ": a passed over (" + weeklyReason + ")\n"; !strings.Contains(out, want) {
+	if want := "\n  routed to b by route " + r.Name + ": a passed over (" + weeklyReason + ")\n"; !strings.Contains(out, want) {
 		t.Fatalf("bead show does not say why the bead went to b, want %q:\n%s", want, out)
 	}
 	js := &app{st: st, actor: "me", json: true}
@@ -88,7 +88,8 @@ func TestBeadShowSaysWhyABeadWentWhereItWent(t *testing.T) {
 		Routing *beadRouting
 	}
 	if err := json.Unmarshal([]byte(out), &shown); err != nil || shown.ID != b.ID || shown.Routing == nil ||
-		shown.Routing.Group != "b" || shown.Routing.Route != r.ID || len(shown.Routing.Passed) != 1 || shown.Routing.Passed[0].Reason != weeklyReason {
+		shown.Routing.Group != "b" || shown.Routing.Route != r.ID || shown.Routing.RouteName != r.Name ||
+		len(shown.Routing.Passed) != 1 || shown.Routing.Passed[0].Reason != weeklyReason {
 		t.Fatalf("bead show --json routing = %+v, %v\n%s", shown.Routing, err, out)
 	}
 
@@ -109,7 +110,7 @@ func TestBeadShowSaysWhyABeadWentWhereItWent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if out, err = run(t, a.beadCmd(), "show", b.ID); err != nil ||
-		!strings.Contains(out, "\n  routed to a by route "+r.ID+": b held it in this stage before\n") {
+		!strings.Contains(out, "\n  routed to a by route "+r.Name+": b held it in this stage before\n") {
 		t.Fatalf("bead show does not name the group that held the bead before: %v\n%s", err, out)
 	}
 
@@ -122,7 +123,7 @@ func TestBeadShowSaysWhyABeadWentWhereItWent(t *testing.T) {
 	if _, err := st.Claim(ctx, unknown.ID, "a", "new", "yardr", store.Routed{Route: r.ID, Unknown: why}); err != nil {
 		t.Fatal(err)
 	}
-	if out, err = run(t, a.beadCmd(), "show", unknown.ID); err != nil || !strings.Contains(out, "\n  routed to a by route "+r.ID+": "+why+"\n") {
+	if out, err = run(t, a.beadCmd(), "show", unknown.ID); err != nil || !strings.Contains(out, "\n  routed to a by route "+r.Name+": "+why+"\n") {
 		t.Fatalf("bead show does not say the limits were not known: %v\n%s", err, out)
 	}
 
@@ -146,7 +147,7 @@ func TestBeadShowSaysWhyABeadWentWhereItWent(t *testing.T) {
 		if _, err := st.Claim(ctx, bead.ID, "a", "new", "yardr", tc.via); err != nil {
 			t.Fatal(err)
 		}
-		if out, err = run(t, a.beadCmd(), "show", bead.ID); err != nil || !strings.Contains(out, "\n  routed to a by route "+r.ID+": "+tc.line+"\n") {
+		if out, err = run(t, a.beadCmd(), "show", bead.ID); err != nil || !strings.Contains(out, "\n  routed to a by route "+r.Name+": "+tc.line+"\n") {
 			t.Fatalf("bead show does not say which windows held, want %q: %v\n%s", tc.line, err, out)
 		}
 		out, err = run(t, js.beadCmd(), "show", bead.ID)
@@ -179,7 +180,7 @@ func TestBeadShowSaysWhatAWaitingBeadWaitsFor(t *testing.T) {
 	t.Parallel()
 	a, st, _ := quotaCLI(t)
 	ctx := context.Background()
-	r, err := st.AddRoute(ctx, store.Route{Stage: "new", Group: "a", When: "Weekly<80"}, "me")
+	r, err := st.AddRoute(ctx, store.Route{Stage: "new", Group: "a", When: "Weekly<80", Name: "New builders"}, "me")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +193,7 @@ func TestBeadShowSaysWhatAWaitingBeadWaitsFor(t *testing.T) {
 	}
 	resets := time.Now().Add(26 * time.Hour).Truncate(time.Second)
 	if err := st.LogDispatch(ctx, b.ID, "quota_wait", "yardr", map[string]any{
-		"stage": "new", "route": r.ID, "reason": "a passed over (" + weeklyReason + ")",
+		"stage": "new", "route": r.ID, "route_name": r.Name, "reason": "a passed over (" + weeklyReason + ")",
 		"passed":    []store.PassedGroup{{Group: "a", Reason: weeklyReason, ResetsAt: &resets}},
 		"resets_at": resets.UTC().Format(time.RFC3339),
 	}); err != nil {
@@ -208,7 +209,7 @@ func TestBeadShowSaysWhatAWaitingBeadWaitsFor(t *testing.T) {
 			line = l
 		}
 	}
-	if !strings.Contains(line, " for a group of route "+r.ID+" whose condition holds: a passed over ("+weeklyReason+"); the first of those windows resets ") ||
+	if !strings.Contains(line, " for a group of route "+r.Name+" whose condition holds: a passed over ("+weeklyReason+"); the first of those windows resets ") ||
 		!strings.HasSuffix(line, " (in 1d 2h)") {
 		t.Fatalf("bead show of a waiting bead says %q:\n%s", line, out)
 	}
@@ -219,7 +220,7 @@ func TestBeadShowSaysWhatAWaitingBeadWaitsFor(t *testing.T) {
 	}
 	var shown struct{ Routing *beadRouting }
 	if err := json.Unmarshal([]byte(out), &shown); err != nil || shown.Routing == nil || shown.Routing.Group != "" ||
-		shown.Routing.ResetsAt == nil || !shown.Routing.ResetsAt.Equal(resets) {
+		shown.Routing.RouteName != r.Name || shown.Routing.ResetsAt == nil || !shown.Routing.ResetsAt.Equal(resets) {
 		t.Fatalf("bead show --json routing of a waiting bead = %+v, %v", shown.Routing, err)
 	}
 
@@ -233,12 +234,12 @@ func TestBeadShowSaysWhatAWaitingBeadWaitsFor(t *testing.T) {
 	}
 	pause(0)
 	if err := st.LogDispatch(ctx, b.ID, "group_wait", "yardr", map[string]any{
-		"stage": "new", "route": r.ID, "reason": "group a is paused (limit 0)",
+		"stage": "new", "route": r.ID, "route_name": r.Name, "reason": "group a is paused (limit 0)",
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := run(t, a.beadCmd(), "show", b.ID); err != nil || strings.Contains(out, "waits since") ||
-		!strings.Contains(out, "  waits for a (paused) by route "+r.ID) {
+		!strings.Contains(out, "  waits for a (paused) by route "+r.Name) {
 		t.Fatalf("bead show of a bead with a group_wait beside its live wait: %v\n%s", err, out)
 	}
 	pause(5)
