@@ -1371,9 +1371,12 @@ var apiOperatorCalls = []apiCall{
 		},
 	},
 	{
-		method:   "Providers",
-		says:     "Lists the yard's harness kinds in display order with where each is used, and the maker of each provider word the yard's sources map a kind to. One row names the kind, label and provider (its maker), whether a herdr group or crew member runs it, the groups and crew members on it with each one's model (empty when the harness's own default applies) and the provider it burns, and the installed agent's available models. Model listers run only for kinds in use, concurrently, under the lister's 20-second bound. A kind not in use has no models and `models_unknown` is `not in use`; a kind in use has no lister or a failing lister names that result in `models_unknown`. It changes nothing. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller.",
-		requests: []string{`{}`},
+		method: "Providers",
+		says:   "Lists the yard's harness kinds in display order with where each is used, and the maker of each provider word the yard's sources map a kind to. One row names the kind, label and provider (its maker), whether a herdr group or crew member runs it, the groups and crew members on it with each one's model (empty when the harness's own default applies) and the provider it burns, and the installed agent's available models. Model listers run only for kinds in use, concurrently, under the lister's 20-second bound. A kind not in use has no models and `models_unknown` is `not in use`; a kind in use has no lister or a failing lister names that result in `models_unknown`. With `skip_models` true, it stops before those listers and every row has `models` empty and `models_unknown` `not asked`; a yard from before the argument refuses it as it refuses any unknown argument. It changes nothing. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller.",
+		args: []field{
+			{"skip_models", "bool", "`true` leaves out model listers and returns every row with `models` empty and `models_unknown` `not asked`; left out, `false`, keeps the listers and answer of today"},
+		},
+		requests: []string{`{}`, `{"skip_models":true}`},
 		fields: []field{
 			{"kinds", "array", "the harness kinds in display order"},
 			{"kinds[].kind", "string", "the harness kind"},
@@ -1395,7 +1398,7 @@ var apiOperatorCalls = []apiCall{
 			{"kinds[].crew[].provider", "string", "the provider the crew member burns, as a group's is"},
 			{"kinds[].crew[].routed", "bool", "always false: routes name groups, not crew members"},
 			{"kinds[].models", "array", "models the installed agent offers, empty while not in use or unavailable"},
-			{"kinds[].models_unknown", "string", "`not in use`, `no model lister`, or the lister's error; empty when models were listed"},
+			{"kinds[].models_unknown", "string", "`not in use`, `no model lister`, `not asked`, or the lister's error; empty when models were listed"},
 			{"providers", "array", "each provider word a source's limits table maps a kind to, by name; empty where none does"},
 			{"providers[].name", "string", "the word"},
 			{"providers[].label", "string", "the maker of the first kind that maps to the word and has one, such as `Anthropic`"},

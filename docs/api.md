@@ -8182,7 +8182,11 @@ POST /call/InterruptSession
 
 ### `Providers`
 
-Lists the yard's harness kinds in display order with where each is used, and the maker of each provider word the yard's sources map a kind to. One row names the kind, label and provider (its maker), whether a herdr group or crew member runs it, the groups and crew members on it with each one's model (empty when the harness's own default applies) and the provider it burns, and the installed agent's available models. Model listers run only for kinds in use, concurrently, under the lister's 20-second bound. A kind not in use has no models and `models_unknown` is `not in use`; a kind in use has no lister or a failing lister names that result in `models_unknown`. It changes nothing. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller.
+Lists the yard's harness kinds in display order with where each is used, and the maker of each provider word the yard's sources map a kind to. One row names the kind, label and provider (its maker), whether a herdr group or crew member runs it, the groups and crew members on it with each one's model (empty when the harness's own default applies) and the provider it burns, and the installed agent's available models. Model listers run only for kinds in use, concurrently, under the lister's 20-second bound. A kind not in use has no models and `models_unknown` is `not in use`; a kind in use has no lister or a failing lister names that result in `models_unknown`. With `skip_models` true, it stops before those listers and every row has `models` empty and `models_unknown` `not asked`; a yard from before the argument refuses it as it refuses any unknown argument. It changes nothing. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller.
+
+| argument | type | |
+|---|---|---|
+| `skip_models` | bool | `true` leaves out model listers and returns every row with `models` empty and `models_unknown` `not asked`; left out, `false`, keeps the listers and answer of today |
 
 ```
 POST /call/Providers
@@ -8378,6 +8382,200 @@ POST /call/Providers
 }
 ```
 
+```
+POST /call/Providers
+{"skip_models":true}
+
+{
+  "result": {
+    "kinds": [
+      {
+        "kind": "claude",
+        "label": "Claude Code",
+        "provider": "Anthropic",
+        "installed": true,
+        "fetch": true,
+        "ways": ["Claude subscription", "Anthropic Console (API usage billing)", "API key"],
+        "signed_in": "key",
+        "in_use": true,
+        "groups": [
+          {
+            "name": "builders",
+            "model": "opus",
+            "provider": "claude",
+            "routed": true
+          },
+          {
+            "name": "keepers",
+            "model": "",
+            "provider": "claude",
+            "routed": true
+          },
+          {
+            "name": "workers",
+            "model": "",
+            "provider": "claude",
+            "routed": true
+          }
+        ],
+        "crew": [
+          {
+            "name": "signalman",
+            "model": "sonnet",
+            "provider": "claude",
+            "routed": false
+          },
+          {
+            "name": "yardmaster",
+            "model": "opus",
+            "provider": "claude",
+            "routed": false
+          }
+        ],
+        "models": [],
+        "models_unknown": "not asked"
+      },
+      {
+        "kind": "codex",
+        "label": "Codex",
+        "provider": "OpenAI",
+        "installed": false,
+        "fetch": true,
+        "ways": ["ChatGPT", "API key"],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not asked"
+      },
+      {
+        "kind": "grok",
+        "label": "Grok",
+        "provider": "xAI",
+        "installed": false,
+        "fetch": false,
+        "ways": [],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not asked"
+      },
+      {
+        "kind": "kimi",
+        "label": "Kimi",
+        "provider": "Moonshot",
+        "installed": false,
+        "fetch": false,
+        "ways": [],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not asked"
+      },
+      {
+        "kind": "opencode",
+        "label": "opencode",
+        "provider": "",
+        "installed": false,
+        "fetch": false,
+        "ways": [],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not asked"
+      },
+      {
+        "kind": "pi",
+        "label": "pi",
+        "provider": "",
+        "installed": false,
+        "fetch": false,
+        "ways": [],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not asked"
+      },
+      {
+        "kind": "agy",
+        "label": "Antigravity",
+        "provider": "Google",
+        "installed": false,
+        "fetch": false,
+        "ways": [],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not asked"
+      },
+      {
+        "kind": "copilot",
+        "label": "Copilot",
+        "provider": "GitHub",
+        "installed": false,
+        "fetch": false,
+        "ways": [],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not asked"
+      },
+      {
+        "kind": "kiro",
+        "label": "Kiro",
+        "provider": "AWS",
+        "installed": false,
+        "fetch": false,
+        "ways": [],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not asked"
+      },
+      {
+        "kind": "muse",
+        "label": "Muse Code",
+        "provider": "Meta",
+        "installed": false,
+        "fetch": false,
+        "ways": [],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not asked"
+      }
+    ],
+    "providers": [
+      {
+        "name": "claude",
+        "label": "Anthropic"
+      },
+      {
+        "name": "moonshot",
+        "label": "Moonshot"
+      }
+    ]
+  }
+}
+```
+
 | field of the result | type | |
 |---|---|---|
 | `kinds` | array | the harness kinds in display order |
@@ -8400,7 +8598,7 @@ POST /call/Providers
 | `kinds[].crew[].provider` | string | the provider the crew member burns, as a group's is |
 | `kinds[].crew[].routed` | bool | always false: routes name groups, not crew members |
 | `kinds[].models` | array | models the installed agent offers, empty while not in use or unavailable |
-| `kinds[].models_unknown` | string | `not in use`, `no model lister`, or the lister's error; empty when models were listed |
+| `kinds[].models_unknown` | string | `not in use`, `no model lister`, `not asked`, or the lister's error; empty when models were listed |
 | `providers` | array | each provider word a source's limits table maps a kind to, by name; empty where none does |
 | `providers[].name` | string | the word |
 | `providers[].label` | string | the maker of the first kind that maps to the word and has one, such as `Anthropic` |

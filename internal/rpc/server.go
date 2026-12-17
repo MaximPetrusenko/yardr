@@ -197,8 +197,8 @@ func newAPI(st *store.Store, writeTimeout time.Duration) *api {
 		methods[name] = method{name, reflect.ValueOf(fn)}
 	}
 	methods["Providers"] = method{"Providers", reflect.ValueOf(
-		func(ctx context.Context) (*ProvidersBoard, error) {
-			return providersBoard(ctx, st)
+		func(ctx context.Context, skipModels bool) (*ProvidersBoard, error) {
+			return providersBoard(ctx, st, skipModels)
 		})}
 	// What the daemon last told of the providers' limits, read from the store
 	// alone: no agent and no limits command, unlike Providers.
@@ -281,7 +281,7 @@ func (a *api) readLimits(lim *limits.Reader) {
 // SetLimits shares the socket's reader with the listener before it starts.
 func (u *UserServer) SetLimits(lim *limits.Reader) { u.api.readLimits(lim) }
 
-func providersBoard(ctx context.Context, st *store.Store) (*ProvidersBoard, error) {
+func providersBoard(ctx context.Context, st *store.Store, skipModels bool) (*ProvidersBoard, error) {
 	board := &ProvidersBoard{Kinds: []ProviderKind{}, Providers: []ProviderName{}}
 	if st == nil {
 		return board, nil
@@ -356,6 +356,13 @@ func providersBoard(ctx context.Context, st *store.Store) (*ProvidersBoard, erro
 	}
 	for i := range board.Kinds {
 		board.Kinds[i].SignedIn = signedIn[board.Kinds[i].Kind]
+	}
+	if skipModels {
+		for i := range board.Kinds {
+			board.Kinds[i].Models = []string{}
+			board.Kinds[i].ModelsUnknown = "not asked"
+		}
+		return board, nil
 	}
 	type modelResult struct {
 		index  int

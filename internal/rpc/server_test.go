@@ -62,7 +62,7 @@ func checkProvidersKindsSayInstallLoginAndKeyStatus(t *testing.T) {
 	must(os.MkdirAll(filepath.Dir(key), 0o700))
 	must(os.WriteFile(key, []byte("ANTHROPIC_API_KEY=stand-in-key\n"), 0o600))
 
-	board, err := providersBoard(ctx, st)
+	board, err := providersBoard(ctx, st, false)
 	must(err)
 	byKind := map[string]ProviderKind{}
 	for _, row := range board.Kinds {
@@ -111,7 +111,7 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 	}
 	defer st.Close(context.Background())
 	ctx := context.Background()
-	empty, err := providersBoard(ctx, st)
+	empty, err := providersBoard(ctx, st, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 		return nil, nil
 	}
 
-	board, err := providersBoard(ctx, st)
+	board, err := providersBoard(ctx, st, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,6 +201,44 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 	if len(claude.Models) != 2 || claude.ModelsUnknown != "" {
 		t.Fatalf("claude models = %v, unknown %q", claude.Models, claude.ModelsUnknown)
 	}
+	providersModels = func(h store.Harness, ctx context.Context) ([]string, error) {
+		t.Fatalf("providersModels called for %s with skip_models", h.Kind)
+		return nil, nil
+	}
+	api := newAPI(st, time.Second)
+	result, _, err := invoke(ctx, api.methods["Providers"], json.RawMessage(`{"skip_models":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	short, ok := result.(*ProvidersBoard)
+	if !ok {
+		t.Fatalf("short Providers result = %T", result)
+	}
+	if !slices.Equal(board.Providers, short.Providers) {
+		t.Fatalf("short providers = %v, want %v", short.Providers, board.Providers)
+	}
+	for i := range board.Kinds {
+		full := board.Kinds[i]
+		shortRow := short.Kinds[i]
+		if full.Kind != shortRow.Kind || full.Label != shortRow.Label || full.Provider != shortRow.Provider ||
+			full.Installed != shortRow.Installed || full.Fetch != shortRow.Fetch || !slices.Equal(full.Ways, shortRow.Ways) ||
+			full.SignedIn != shortRow.SignedIn || full.InUse != shortRow.InUse ||
+			!slices.Equal(full.Groups, shortRow.Groups) || !slices.Equal(full.Crew, shortRow.Crew) {
+			t.Errorf("short row changed: full %+v, short %+v", full, shortRow)
+		}
+		if shortRow.Models == nil || len(shortRow.Models) != 0 || shortRow.ModelsUnknown != "not asked" {
+			t.Errorf("short %s models = %#v, unknown %q", shortRow.Kind, shortRow.Models, shortRow.ModelsUnknown)
+		}
+	}
+	providersModels = func(h store.Harness, ctx context.Context) ([]string, error) {
+		if h.Kind == "claude" {
+			return []string{"opus", "sonnet"}, nil
+		}
+		if h.Kind == "codex" {
+			return nil, errors.New("codex models unavailable")
+		}
+		return nil, nil
+	}
 	var codex *ProviderKind
 	for i := range board.Kinds {
 		if board.Kinds[i].Kind == "codex" {
@@ -223,7 +261,7 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 	declare("bee", "{ grok: shared, copilot: github, pi: bare }")
 	wantProviders := []ProviderName{{Name: "claude", Label: "Anthropic"}, {Name: "github", Label: "GitHub"}, {Name: "shared", Label: "OpenAI"}}
 	for range 20 {
-		ordered, err := providersBoard(ctx, st)
+		ordered, err := providersBoard(ctx, st, false)
 		if err != nil {
 			t.Fatal(err)
 		}
