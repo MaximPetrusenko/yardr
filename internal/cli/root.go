@@ -128,6 +128,10 @@ func execute(a *app, args []string) int {
 	if a.st != nil {
 		_ = a.st.Close(context.Background())
 	}
+	var status commandExit
+	if errors.As(err, &status) {
+		return int(status)
+	}
 	if err != nil && !errors.Is(err, errCheckFailed) { // a red check has reported itself
 		if a.json {
 			_ = json.NewEncoder(root.OutOrStdout()).Encode(map[string]string{"error": err.Error()})
@@ -209,7 +213,7 @@ func (a *app) rootCmd() *cobra.Command {
 		a.packFamily("line", "Check, apply and read the lines of this yard", []string{"check", "apply", "show", "list", "needs", "install", "export"}, isLine),
 		a.packFamily("connector", "Check, apply and read the connectors of this yard", []string{"check", "apply", "show", "list", "install", "setup"}, isConnector),
 		a.pageCmd(), a.docsCmd(), a.previewCmd(), a.mcpCmd(), a.mcpChannelCmd(),
-		a.initCmd(), a.settingsCmd(), a.doctorCmd(), a.statusCmd(), a.upgradeCmd(), a.upCmd(), a.downCmd(), a.uninstallCmd(), a.setupCmd(), a.otelCmd(), a.diskCmd(), a.versionCmd(),
+		a.initCmd(), a.settingsCmd(), a.doctorCmd(), a.statusCmd(), a.upgradeCmd(), a.upCmd(), a.downCmd(), a.uninstallCmd(), a.setupCmd(), a.otelCmd(), a.diskCmd(), a.computeCmd(), a.versionCmd(),
 		a.delegationCmd())
 	if depot, _, err := root.Find([]string{"depot"}); err == nil {
 		depot.AddCommand(a.depotFieldCmds()...)

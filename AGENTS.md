@@ -80,6 +80,8 @@ it lists every exported name with its comment, faster than grepping.
   reads through.
 - `cli`: cobra commands, one file per area, registered in `root.go`; no
   business logic, which lives in the package the command calls.
+- `compute`: the per-user ticket queue, its count and log, and running a
+  command under a ticket without a yard server.
 - `config`: yard settings, the home layout, `YARDR_*` environment, and
   running operator-configured commands for what they print.
 - `depotfile`: reads a depot's standing working-rules file.

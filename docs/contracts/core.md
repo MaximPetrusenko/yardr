@@ -245,17 +245,17 @@ Each cross-concept verb is owned by exactly one interface:
 
 ## Layers
 
-42 packages under `internal/`, each in one layer (41 before `presenter`; 40 at 0df71115a before
+43 packages under `internal/`, each in one layer (42 before `compute`; 41 before `presenter`; 40 at 0df71115a before
 `jwtkeys`; 39 at eb0423ab7 before `cards`; 38 at f75abf88; `shared` and
 `udiff` folded into `store` since, `pprof` moved out of `server`, `mcp`,
 `previewtest` and `blobpart` added, `flowdraw` removed, `runner/herdr` split
 out of `runner`):
 
-- leaves, importing no internal package (8): `jwtkeys`, `pairing`, `peer`, `pprof`, `previewtest`, `rpc/clientgen`, `scripttest`, `version`.
+- leaves, importing no internal package (9): `compute`, `jwtkeys`, `pairing`, `peer`, `pprof`, `previewtest`, `rpc/clientgen`, `scripttest`, `version`.
 - store (1): `store`. Measured: 220 non-test Go files, a 310-method `store.API`, 2 internal imports — the peer and source exceptions under the rules. Shared types the leaf splits move stay in store itself: there is no separate types package.
 - services (28): `agents`, `bdp`, `blobpart`, `cards`, `chat`, `config`, `depotfile`, `diskkeep`, `edgelink`, `eta`, `hooks`, `limits`, `mcp`, `notify`, `otel`, `pack`, `presenter`, `preview`, `rpc`, `rpc/gen`, `source`, `standin`, `storetest`, `telemetry`, `testload`, `web`, `yardkey`, `yards`. (`storetest` and `testload` are test-only helpers; `rpc/gen` is a generator.)
 - `dispatch`, `runner`, `runner/herdr`, `server` (4): the control loop and the process owners.
-- cli (1): `cli`. Measured: imports 29 of the 42 internal packages.
+- cli (1): `cli`. Measured: imports 30 of the 43 internal packages.
 - main: the root package, the binary; the only importer of `cli`.
 
 ## Import rules

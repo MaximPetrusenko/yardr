@@ -53,6 +53,7 @@ const (
 // leaf that gains an internal import fails rule (b) below; a rename updates
 // this list with it.
 var leafPkgs = []string{
+	internalPrefix + "compute",
 	peerPkg,
 	internalPrefix + "jwtkeys",
 	internalPrefix + "pairing",

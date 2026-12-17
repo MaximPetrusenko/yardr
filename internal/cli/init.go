@@ -130,7 +130,7 @@ var lookPath = exec.LookPath
 // it needs the yard: for a pack given by name, and for the plan, and
 // harness and docs, which print what this build was made with and
 // carries, and telemetry, which reads the store and the state file itself.
-var noOnboarding = []string{"server", "init", "daemon", "settings", "telemetry", "doctor", "status", "upgrade", "up", "down", "uninstall", "version", "harness", "docs", "help", "completion",
+var noOnboarding = []string{"server", "init", "daemon", "settings", "telemetry", "doctor", "status", "upgrade", "up", "down", "uninstall", "version", "harness", "compute", "docs", "help", "completion",
 	cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd, "store compact", "pack check", "pack show", "line check", "line show", "connector check", "connector show"}
 
 // firstRun runs before every command: on a home with no yard yet it runs the
