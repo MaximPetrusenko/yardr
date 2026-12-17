@@ -308,6 +308,13 @@ Mail was sent within the yard, or came from a linked yard for one of this yard. 
         "hash": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
         "name": "shed.png",
         "type": "image/png"
+      },
+      {
+        "bytes": 145,
+        "hash": "ca3b83466be94b6ccf7850d3c782f5d4219ea6ac443dd2b33019423ecac5a5b2",
+        "name": "weekly-summary.html",
+        "page_kind": "deck",
+        "type": "text/html; charset=utf-8"
       }
     ],
     "text": "The shed is painted. Shall I land it?",
@@ -333,6 +340,7 @@ Mail was sent within the yard, or came from a linked yard for one of this yard. 
 | `data.files[].type` | string | what the bytes say: `image/png` or `image/jpeg` for an image, `text/html; charset=utf-8` for a page |
 | `data.files[].name` | string, may be absent | the file's base name as the sender gave it; absent on a paste and on a letter from before names |
 | `data.files[].bytes` | number | how many bytes it is |
+| `data.files[].page_kind` | string, may be absent | the page's declared kind (`deck` or `board`), read from `<meta name="yardr:kind" content="...">` in the page's head; absent on a document page and on non-pages |
 | `data.via` | string, may be absent | the [device](#over-the-network) the sender wrote through; absent on mail written on the yard's own machine. Every event a device's call writes as its user carries it, a `noted` and a `mail_read` too |
 | `data.on` | string, may be absent | the sender's client's word on what its window showed when the mail was written, as [`Mail`](#mail) folds it; absent when it said nothing. Shown as stored, never checked |
 | `data.answered` | number, may be absent | the seq of the mail this answers; absent on mail that starts a conversation |
@@ -1899,6 +1907,13 @@ POST /call/UserInbox
             "type": "image/png",
             "bytes": 70,
             "name": "shed.png"
+          },
+          {
+            "hash": "ca3b83466be94b6ccf7850d3c782f5d4219ea6ac443dd2b33019423ecac5a5b2",
+            "type": "text/html; charset=utf-8",
+            "bytes": 145,
+            "name": "weekly-summary.html",
+            "page_kind": "deck"
           }
         ]
       },
@@ -1936,6 +1951,7 @@ POST /call/UserInbox
 | `mail[].files[].type` | string | what the bytes say: `image/png` or `image/jpeg` for an image, `text/html; charset=utf-8` for a page |
 | `mail[].files[].name` | string, may be absent | the file's base name as the sender gave it; absent on a paste and on a letter from before names |
 | `mail[].files[].bytes` | number | how many bytes it is |
+| `mail[].files[].page_kind` | string, may be absent | the page's declared kind (`deck` or `board`), read from `<meta name="yardr:kind" content="...">` in the page's head; absent on a document page and on non-pages |
 | `unread` | number | all the unread, shown or not |
 | `last` | number | the seq of the newest unread, `0` when none is |
 | `from` | array of string | who the unread are from, in the order they first wrote |
@@ -1950,13 +1966,14 @@ Gives the yard a file, so that mail or a note can carry it. `Mail`, `MailPeer` a
 
 ```
 POST /call/PutBlob
-{"data":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="}
+{"data":"PCFkb2N0eXBlIGh0bWw+PGh0bWw+PGhlYWQ+PG1ldGEgbmFtZT0ieWFyZHI6a2luZCIgY29udGVudD0iZGVjayI+PHRpdGxlPldlZWtseSBzdW1tYXJ5PC90aXRsZT48L2hlYWQ+PGJvZHk+PGgxPldlZWtseSBzdW1tYXJ5PC9oMT48L2JvZHk+PC9odG1sPg=="}
 
 {
   "result": {
-    "hash": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
-    "type": "image/png",
-    "bytes": 70
+    "hash": "ca3b83466be94b6ccf7850d3c782f5d4219ea6ac443dd2b33019423ecac5a5b2",
+    "type": "text/html; charset=utf-8",
+    "bytes": 145,
+    "page_kind": "deck"
   }
 }
 ```
@@ -1966,6 +1983,7 @@ POST /call/PutBlob
 | `hash` | string | the file's name: the SHA-256 of its bytes, in hex |
 | `type` | string | what the bytes say |
 | `bytes` | number | how many bytes it is |
+| `page_kind` | string, may be absent | the page's declared kind (`deck` or `board`), read from `<meta name="yardr:kind" content="...">` in the page's head; absent on a document page and on non-pages |
 
 ### `PutBlobPart`
 
@@ -1980,7 +1998,7 @@ Gives the yard a file in parts, each part one call, as `PutBlob` gives it whole.
 
 ```
 POST /call/PutBlobPart
-{"hash":"497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581","bytes":70,"offset":0,"data":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQQ=="}
+{"hash":"ca3b83466be94b6ccf7850d3c782f5d4219ea6ac443dd2b33019423ecac5a5b2","bytes":145,"offset":0,"data":"PCFkb2N0eXBlIGh0bWw+PGh0bWw+PGhlYWQ+PG1ldGEgbmFtZT0ieQ=="}
 
 {
   "result": {
@@ -1991,15 +2009,16 @@ POST /call/PutBlobPart
 
 ```
 POST /call/PutBlobPart
-{"hash":"497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581","bytes":70,"offset":40,"data":"VHjaY2Rg+F8PAAKHAYDrR7qSAAAAAElFTkSuQmCC"}
+{"hash":"ca3b83466be94b6ccf7850d3c782f5d4219ea6ac443dd2b33019423ecac5a5b2","bytes":145,"offset":40,"data":"YXJkcjpraW5kIiBjb250ZW50PSJkZWNrIj48dGl0bGU+V2Vla2x5IHN1bW1hcnk8L3RpdGxlPjwvaGVhZD48Ym9keT48aDE+V2Vla2x5IHN1bW1hcnk8L2gxPjwvYm9keT48L2h0bWw+"}
 
 {
   "result": {
-    "received": 70,
+    "received": 145,
     "blob": {
-      "hash": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
-      "type": "image/png",
-      "bytes": 70
+      "hash": "ca3b83466be94b6ccf7850d3c782f5d4219ea6ac443dd2b33019423ecac5a5b2",
+      "type": "text/html; charset=utf-8",
+      "bytes": 145,
+      "page_kind": "deck"
     }
   }
 }
@@ -2012,6 +2031,7 @@ POST /call/PutBlobPart
 | `blob.hash` | string | the file's name: the SHA-256 of its bytes, in hex |
 | `blob.type` | string | what the bytes say |
 | `blob.bytes` | number | how many bytes it is |
+| `blob.page_kind` | string, may be absent | the page's declared kind (`deck` or `board`), read from `<meta name="yardr:kind" content="...">` in the page's head; absent on a document page and on non-pages |
 
 The yard keeps what it is sent of a file, for each user and hash, until the file is whole. A part that starts where the bytes it holds end is added to them. A part that lies within them is a resend: it is answered with how many the yard holds and nothing is written, so a part sent again after its answer was lost does no harm. A part with no `data` is a resend too, and is how a client asks where the yard is: send one at `offset` 0. Any other part is refused, with the number of bytes held in the words, and the client sends the part that starts there. A part that would run past `bytes` is refused. A file over the yard's cap is refused at its first part, in the words `PutBlob` refuses one in.
 
@@ -2132,6 +2152,13 @@ POST /call/Conversation
           "type": "image/png",
           "bytes": 70,
           "name": "shed.png"
+        },
+        {
+          "hash": "ca3b83466be94b6ccf7850d3c782f5d4219ea6ac443dd2b33019423ecac5a5b2",
+          "type": "text/html; charset=utf-8",
+          "bytes": 145,
+          "name": "weekly-summary.html",
+          "page_kind": "deck"
         }
       ]
     },
@@ -2276,6 +2303,7 @@ POST /call/Conversation
 | `[].files[].type` | string | what the bytes say: `image/png` or `image/jpeg` for an image, `text/html; charset=utf-8` for a page |
 | `[].files[].name` | string, may be absent | the file's base name as the sender gave it; absent on a paste and on a letter from before names |
 | `[].files[].bytes` | number | how many bytes it is |
+| `[].files[].page_kind` | string, may be absent | the page's declared kind (`deck` or `board`), read from `<meta name="yardr:kind" content="...">` in the page's head; absent on a document page and on non-pages |
 | `[].delivery` | string, may be absent | on mail to a linked yard only, whose reading of it this yard never learns of: `queued` while it waits here for the peer, `sent` once the peer has it, `failed` when it was given up |
 
 `more`, beside `result` in the reply and not in it, is `true` when `limit` left out mail older than the oldest letter answered (and newer than `after`, when that is given). It is absent otherwise: on the oldest page, and on every call without `limit`.
@@ -5565,10 +5593,11 @@ POST /call/Bead
         "at": "2026-10-08T09:30:00Z",
         "files": [
           {
-            "hash": "5e9de0287688badd345b2ef72092ca8117defb024af55c367014d4cec583fc99",
+            "hash": "2eb34443539107277df704afc7275027e14d69bd3ee1543169629657bb276098",
             "type": "text/html; charset=utf-8",
-            "bytes": 67,
-            "name": "summary.html"
+            "bytes": 119,
+            "name": "summary.html",
+            "page_kind": "deck"
           }
         ],
         "ref": "yd-page-src"
@@ -5629,6 +5658,7 @@ POST /call/Bead
 | `notes[].files[].type` | string | what the bytes say: `image/png` or `image/jpeg` for an image, `text/html; charset=utf-8` for a page |
 | `notes[].files[].name` | string, may be absent | the file's base name as the sender gave it; absent on a paste and on a letter from before names |
 | `notes[].files[].bytes` | number | how many bytes it is |
+| `notes[].files[].page_kind` | string, may be absent | the page's declared kind (`deck` or `board`), read from `<meta name="yardr:kind" content="...">` in the page's head; absent on a document page and on non-pages |
 | `notes[].ref` | string, may be absent | the bead this note points at: the publishing bead on a page version, or the page bead on a publish or comment pointer note; absent otherwise |
 | `asks[].ask` | number | the ask note's seq: what an answer names |
 | `asks[].to` | string | who must answer |
@@ -5642,7 +5672,7 @@ POST /call/Bead
 | `asks[].options[].consequence` | string | what picking it does, in a line; an option with a limit ends in it, as `(good once)` |
 | `asks[].options[].uses` | number, may be absent | how many acts a pick of the option is good for (`yardr bead ask --uses`); absent on an option with no count. The yard records no use of it |
 | `asks[].options[].until` | time, may be absent | when a pick of the option stops being good (`yardr bead ask --until`): from then a pick of it is refused. Absent on an option with no end |
-| `asks[].options[].file` | object, may be absent | the picture or text the option carries (`yardr bead ask --option-file`), as the yard holds it: `hash`, `type`, `bytes` and `name`, as `notes[].files[]` has them. `GET /blobs/<hash>` answers the bytes, and `GET /blobs/<hash>/<name>` under its name. Draw it by `type`: `image/png` and `image/jpeg` a picture, `text/plain; charset=utf-8` a text to show, any other type, `text/html` included, a link to open. Read a text's first 64 KiB, as the web card does. A client that does not know the field draws the label and the line alone, which stay the option's own words; absent on an option with none, and on `you decide` |
+| `asks[].options[].file` | object, may be absent | the picture or text the option carries (`yardr bead ask --option-file`), as the yard holds it: `hash`, `type`, `bytes`, `name` and optional `page_kind`, as `notes[].files[]` has them. `GET /blobs/<hash>` answers the bytes, and `GET /blobs/<hash>/<name>` under its name. Draw it by `type`: `image/png` and `image/jpeg` a picture, `text/plain; charset=utf-8` a text to show, any other type, `text/html` included, a link to open. Read a text's first 64 KiB, as the web card does. A client that does not know the field draws the label and the line alone, which stay the option's own words; absent on an option with none, and on `you decide` |
 | `asks[].files` | array, may be absent | the ask's context files, a before and an after (`yardr bead ask --file`), each as `asks[].options[].file`; absent on an ask with none. Files stay in the yard that asks: a question another yard asked carries none |
 | `asks[].recommend` | number, may be absent | the recommended option's number; absent when nothing is recommended |
 | `asks[].why` | string, may be absent | why the recommended option, in a line; absent with `recommend`; one why for every recommended option of an ask that takes several |
@@ -6671,6 +6701,12 @@ POST /call/DeliveryFiles
 {
   "result": [
     {
+      "hash": "ca3b83466be94b6ccf7850d3c782f5d4219ea6ac443dd2b33019423ecac5a5b2",
+      "type": "text/html; charset=utf-8",
+      "bytes": 145,
+      "page_kind": "deck"
+    },
+    {
       "hash": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
       "type": "image/png",
       "bytes": 70
@@ -6692,6 +6728,7 @@ POST /call/DeliveryFiles
 | `[].type` | string | what the bytes say: `image/png` or `image/jpeg` for an image, `text/html; charset=utf-8` for a page. `""` on a file not taken |
 | `[].bytes` | number | how many bytes it is; on a file not taken, the size the source gave, `0` where it gave none |
 | `[].name` | string, may be absent | the file's base name as the source gave it; absent where it gave none, as for a photo |
+| `[].page_kind` | string, may be absent | the page's declared kind (`deck` or `board`), read from `<meta name="yardr:kind" content="...">` in the page's head; absent on a document page, non-pages and files not taken |
 | `[].not_taken` | string, may be absent | why the yard did not take the file, in its words; absent on a file the yard holds |
 
 The list is in the order the source named the files. A file is recorded once the fetch of all the delivery's files has ended, so the list is whole when it is there at all.
@@ -7464,6 +7501,13 @@ POST /call/MailExchange
             "type": "image/png",
             "bytes": 70,
             "name": "shed.png"
+          },
+          {
+            "hash": "ca3b83466be94b6ccf7850d3c782f5d4219ea6ac443dd2b33019423ecac5a5b2",
+            "type": "text/html; charset=utf-8",
+            "bytes": 145,
+            "name": "weekly-summary.html",
+            "page_kind": "deck"
           }
         ]
       },
@@ -7499,6 +7543,7 @@ POST /call/MailExchange
 | `letters[].files[].type` | string | what the bytes say: `image/png` or `image/jpeg` for an image, `text/html; charset=utf-8` for a page |
 | `letters[].files[].name` | string, may be absent | the file's base name as the sender gave it; absent on a paste and on a letter from before names |
 | `letters[].files[].bytes` | number | how many bytes it is |
+| `letters[].files[].page_kind` | string, may be absent | the page's declared kind (`deck` or `board`), read from `<meta name="yardr:kind" content="...">` in the page's head; absent on a document page and on non-pages |
 | `letters[].answered` | number, may be absent | the seq of the mail this answers; absent on mail that starts a conversation |
 | `letters[].answered_preview` | string, may be absent | the answered mail's first-line preview, at most 60 runes plus `…` when cut; absent on old replies and replies written without one |
 | `truncated` | bool | `true` when an ancestor was pruned from the log, so earlier mail of the thread is no longer in the yard |

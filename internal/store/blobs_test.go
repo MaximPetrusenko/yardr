@@ -159,6 +159,59 @@ func TestPutBlobPage(t *testing.T) {
 	if got := blobFiles(t, s); len(got) != 3 {
 		t.Errorf("what was refused was stored, or what was kept was not: %v", got)
 	}
+
+	// A page declaring yardr:kind in its head carries page_kind on PutBlob,
+	// Blob and noteFiles; unknown kinds, body-only metas and non-pages do not.
+	deckHTML := []byte(`<!DOCTYPE html><html><head><meta name="yardr:kind" content="deck"><title>deck</title></head><body></body></html>`)
+	boardHTML := []byte(`<!DOCTYPE html><html><head>` + strings.Repeat(" ", 1024) + `<META CONTENT="board" NAME="yardr:kind"></head><body></body></html>`)
+	unknownHTML := []byte(`<!DOCTYPE html><html><head><meta name="yardr:kind" content="slides"></head><body></body></html>`)
+	bodyOnlyHTML := []byte(`<!DOCTYPE html><html><head><title>doc</title></head><body><meta name="yardr:kind" content="deck"></body></html>`)
+	plainWithMeta := []byte(`just text <meta name="yardr:kind" content="deck">`)
+	b, err := api.CreateBead(ctx, store.NewBead{Title: "page kinds"}, "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		data []byte
+		want string
+	}{
+		{"deck.html", deckHTML, "deck"},
+		{"board.html", boardHTML, "board"},
+		{"unknown.html", unknownHTML, ""},
+		{"body.html", bodyOnlyHTML, ""},
+		{"plain.txt", plainWithMeta, ""},
+	} {
+		putRef, err := api.PutBlob(ctx, tc.data)
+		if err != nil {
+			t.Fatalf("%s PutBlob: %v", tc.name, err)
+		}
+		if putRef.PageKind != tc.want {
+			t.Errorf("%s PutBlob PageKind = %q, want %q", tc.name, putRef.PageKind, tc.want)
+		}
+		gotRef, err := s.Blob(putRef.Hash)
+		if err != nil {
+			t.Fatalf("%s Blob: %v", tc.name, err)
+		}
+		if gotRef.PageKind != tc.want {
+			t.Errorf("%s Blob PageKind = %q, want %q", tc.name, gotRef.PageKind, tc.want)
+		}
+		note, err := api.AddNotedAs(ctx, b.ID, "attached "+tc.name, "jo", "", store.BlobFile{Hash: putRef.Hash, Name: tc.name})
+		if err != nil {
+			t.Fatalf("%s AddNotedAs: %v", tc.name, err)
+		}
+		if len(note.Files) != 1 || note.Files[0].PageKind != tc.want {
+			t.Errorf("%s noteFiles = %+v, want PageKind %q", tc.name, note.Files, tc.want)
+		}
+		raw, err := json.Marshal(note.Files[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		hasKey := strings.Contains(string(raw), `"page_kind"`)
+		if hasKey != (tc.want != "") {
+			t.Errorf("%s JSON = %s, want page_kind present=%v", tc.name, raw, tc.want != "")
+		}
+	}
 }
 
 // A page counts toward the note and mail bounds as a file does, and a

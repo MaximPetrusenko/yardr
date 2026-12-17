@@ -162,6 +162,27 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 	if viewerJSON.Version != 2 || len(viewerJSON.Versions) != 2 || viewerJSON.PageFrom != work.ID {
 		t.Errorf("viewer JSON = %+v", viewerJSON)
 	}
+	if viewerJSON.Current == nil || len(viewerJSON.Current.Files) != 3 || viewerJSON.Current.Files[0].PageKind != "" {
+		t.Errorf("document page JSON files = %+v, want empty page_kind", viewerJSON.Current)
+	}
+
+	// Deck and board pages carry page_kind in /pages/<id> JSON; unknown/body-only do not.
+	deckRef := put([]byte(`<!doctype html><head><meta name="yardr:kind" content="deck"><title>Deck</title></head><body></body>`))
+	boardRef := put([]byte(`<!doctype html><head><meta name="yardr:kind" content="board"><title>Board</title></head><body></body>`))
+	deckPub, err := st.PublishPage(ctx, store.NewPage{
+		Title: "Q4 Deck", For: "ada", Note: "slides and board",
+		Files: []store.BlobFile{
+			{Hash: deckRef.Hash, Name: "deck.html"},
+			{Hash: boardRef.Hash, Name: "board.html"},
+		},
+	}, "ada")
+	must(t, err)
+	var deckJSON web.PageViewer
+	ada.getJSON("/pages/"+deckPub.Bead.ID, &deckJSON)
+	if deckJSON.Current == nil || len(deckJSON.Current.Files) != 2 ||
+		deckJSON.Current.Files[0].PageKind != "deck" || deckJSON.Current.Files[1].PageKind != "board" {
+		t.Errorf("/pages/%s JSON files = %+v, want [deck, board]", deckPub.Bead.ID, deckJSON.Current)
+	}
 
 	// 3. Comment from viewer via POST /pages/<id>: stands on bead and writes comment pointer on work.
 	if r := bob.postForm("/pages/"+priv1.Bead.ID, url.Values{"comment": {"sneak"}}, "Origin", bob.ts.URL); r.status != http.StatusNotFound {

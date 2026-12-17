@@ -14,13 +14,14 @@ import (
 // and what the yard keeps of the blob. ref is what a text row says of it,
 // the same words the note's marked line says, and no part of the array.
 type beadFile struct {
-	Seq   uint64 `json:"seq"`
-	N     int    `json:"n"`
-	Hash  string `json:"hash"`
-	Type  string `json:"type"`
-	Bytes int64  `json:"bytes"`
-	Name  string `json:"name"`
-	ref   store.BlobRef
+	Seq      uint64 `json:"seq"`
+	N        int    `json:"n"`
+	Hash     string `json:"hash"`
+	Type     string `json:"type"`
+	Bytes    int64  `json:"bytes"`
+	Name     string `json:"name"`
+	PageKind string `json:"page_kind,omitempty"`
+	ref      store.BlobRef
 }
 
 func (a *app) newBeadFilesCmd() *cobra.Command {
@@ -39,10 +40,10 @@ under the yard's home, and <path> is where the yard keeps it, with the name it
 was attached under in parentheses after it. A bead whose notes carry no file
 prints nothing.
 
---json prints an array of {seq, n, hash, type, bytes, name} instead, one object
-for each file in the same order, type being the file's media type, and [] for a
-bead with none. It prints no file's bytes: the path holds them, and the web
-serves them at /blobs/<hash>.`,
+--json prints an array of {seq, n, hash, type, bytes, name} (with page_kind on a
+deck or board page) instead, one object for each file in the same order, type
+being the file's media type, and [] for a bead with none. It prints no file's
+bytes: the path holds them, and the web serves them at /blobs/<hash>.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			st, err := a.store(c.Context())
@@ -62,7 +63,7 @@ serves them at /blobs/<hash>.`,
 			list := []beadFile{}
 			for _, n := range notes {
 				for i, f := range n.Files {
-					list = append(list, beadFile{n.Seq, i + 1, f.Hash, f.Type, f.Bytes, f.Name, f})
+					list = append(list, beadFile{n.Seq, i + 1, f.Hash, f.Type, f.Bytes, f.Name, f.PageKind, f})
 				}
 			}
 			home := a.mailHome()

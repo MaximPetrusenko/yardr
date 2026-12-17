@@ -148,4 +148,30 @@ func TestBeadFiles(t *testing.T) {
 	if out, err := as(t, st, "jo", "bead", "files", "yd-nope"); err == nil || err.Error() != shown.Error() || out != "" {
 		t.Errorf("bead files yd-nope = %q, %v, want %v", out, err, shown)
 	}
+
+	// Pages declaring yardr:kind carry page_kind in --json; unknown or body-only omit it.
+	kinds, err := api.CreateBead(ctx, store.NewBead{Title: "the slides"}, "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deck := file("deck.html", `<!DOCTYPE html><html><head><meta name="yardr:kind" content="deck"><title>deck</title></head><body></body></html>`)
+	board := file("board.html", `<!DOCTYPE html><html><head><meta name="yardr:kind" content="board"><title>board</title></head><body></body></html>`)
+	unknown := file("slides.html", `<!DOCTYPE html><html><head><meta name="yardr:kind" content="slides"></head><body></body></html>`)
+	bodyOnly := file("body.html", `<!DOCTYPE html><html><head><title>doc</title></head><body><meta name="yardr:kind" content="deck"></body></html>`)
+	mustAs(t, st, "jo", "bead", "note", kinds.ID, "kinds attached", "--file", deck, "--file", board, "--file", unknown, "--file", bodyOnly)
+	var kindRows []map[string]any
+	kindJSON := mustAs(t, st, "jo", "bead", "files", kinds.ID, "--json")
+	if err := json.Unmarshal([]byte(kindJSON), &kindRows); err != nil || len(kindRows) != 4 {
+		t.Fatalf("bead files --json (kinds) = %q, %v", kindJSON, err)
+	}
+	for i, want := range []string{"deck", "board", "", ""} {
+		got, present := kindRows[i]["page_kind"]
+		if want == "" {
+			if present {
+				t.Errorf("bead files --json[%d] unexpectedly has page_kind=%v", i, got)
+			}
+		} else if got != want {
+			t.Errorf("bead files --json[%d] page_kind = %v, want %q", i, got, want)
+		}
+	}
 }

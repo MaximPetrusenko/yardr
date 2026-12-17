@@ -235,8 +235,36 @@ func TestMailWithAPageCrosses(t *testing.T) {
 	if err := south.caller().Push(ctx, toNorth, store.PeerMessage{ID: "m9", Kind: "mail", Body: mailBody}); err != nil {
 		t.Fatal(err)
 	}
-	if _, files := mailed(t, north); len(files) != 1 || !files[0].IsPage() || files[0].Type != "text/html; charset=utf-8" {
+	if _, files := mailed(t, north); len(files) != 1 || !files[0].IsPage() || files[0].Type != "text/html; charset=utf-8" || files[0].PageKind != "" {
 		t.Fatalf("mail that claims an image of page bytes has %+v", files)
+	}
+
+	// A peer page declaring yardr:kind keeps its kind after takeFile, read from
+	// the received bytes rather than the sender's claim.
+	e2, _ := mailed(t, north)
+	if err := north.api.AckInbox(ctx, "yardmaster", e2.Seq); err != nil {
+		t.Fatal(err)
+	}
+	deckPage := []byte(`<!DOCTYPE html><html><head><meta name="yardr:kind" content="deck"><title>slides</title></head><body><p>slide 1</p></body></html>`)
+	spoofDoc := []byte(`<!DOCTYPE html><html><head><title>plain</title></head><body><p>doc</p></body></html>`)
+	deckClaimed := store.BlobRef{Hash: hashOf(deckPage), Type: "image/png", Bytes: int64(len(deckPage))}
+	spoofClaimed := store.BlobRef{Hash: hashOf(spoofDoc), Type: "text/html; charset=utf-8", Bytes: int64(len(spoofDoc)), PageKind: "deck"}
+	for i, pf := range []struct {
+		id   string
+		ref  store.BlobRef
+		data []byte
+	}{{"f10", deckClaimed, deckPage}, {"f11", spoofClaimed, spoofDoc}} {
+		body, _ := json.Marshal(peerFileForTest(pf.ref, pf.data))
+		if err := south.caller().Push(ctx, toNorth, store.PeerMessage{ID: pf.id, Kind: "file", Body: body}); err != nil {
+			t.Fatalf("push file %d: %v", i, err)
+		}
+	}
+	kindMail, _ := json.Marshal(map[string]any{"to": "yardmaster", "from": "jo", "text": "kinds", "files": []store.BlobRef{deckClaimed, spoofClaimed}})
+	if err := south.caller().Push(ctx, toNorth, store.PeerMessage{ID: "m10", Kind: "mail", Body: kindMail}); err != nil {
+		t.Fatal(err)
+	}
+	if _, files := mailed(t, north); len(files) != 2 || files[0].PageKind != "deck" || files[1].PageKind != "" {
+		t.Fatalf("peer page kinds = %+v, want [deck, \"\"]", files)
 	}
 }
 

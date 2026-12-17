@@ -119,7 +119,7 @@ func TestUserPagesBoundaryOnEveryRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	privateHTML := []byte("<!doctype html><title>Secret</title><h1>Secret</h1>")
+	privateHTML := []byte(`<!doctype html><head><meta name="yardr:kind" content="deck"><title>Secret</title></head><h1>Secret</h1>`)
 	put := userReq(t, h, http.MethodPost, "/user/call/PutBlob", tok["ada"],
 		fmt.Sprintf(`{"data":%q}`, base64.StdEncoding.EncodeToString(privateHTML)), "")
 	if put.Code != http.StatusOK {
@@ -133,13 +133,20 @@ func TestUserPagesBoundaryOnEveryRoute(t *testing.T) {
 		t.Fatalf("Ada PutBlob reply = %s (%v)", put.Body.String(), err)
 	}
 	privBlob := &uploaded.Result
+	if privBlob.PageKind != "deck" {
+		t.Fatalf("Ada PutBlob page_kind = %q, want deck", privBlob.PageKind)
+	}
+	boardBlob, err := st.PutBlob(ctx, []byte(`<!doctype html><head><meta name="yardr:kind" content="board"><title>Board</title></head><h1>Board</h1>`))
+	if err != nil {
+		t.Fatal(err)
+	}
 	sharedBlob, err := st.PutBlob(ctx, []byte("<!doctype html><title>Shared</title><h1>Shared</h1>"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	priv, err := st.PublishPage(ctx, store.NewPage{
 		Title: "Secret report", For: "ada", FromBead: work.ID, Note: "secret v1",
-		Files: []store.BlobFile{{Hash: privBlob.Hash, Name: "secret.html"}},
+		Files: []store.BlobFile{{Hash: privBlob.Hash, Name: "secret.html"}, {Hash: boardBlob.Hash, Name: "board.html"}},
 	}, "ada")
 	if err != nil {
 		t.Fatal(err)
@@ -238,6 +245,11 @@ func TestUserPagesBoundaryOnEveryRoute(t *testing.T) {
 			}
 			if bv, err := beadCall(tok["ada"], priv.Bead.ID, remote); err != nil || bv.PageFrom != work.ID || len(bv.Notes) != 2 {
 				t.Errorf("ada Bead(priv) = %+v, %+v", bv, err)
+			} else if len(bv.Notes[0].Files) != 2 || bv.Notes[0].Files[0].PageKind != "deck" || bv.Notes[0].Files[1].PageKind != "board" {
+				t.Errorf("ada Bead(priv) files = %+v, want [deck, board]", bv.Notes[0].Files)
+			}
+			if bv, err := beadCall(tok["bob"], shared.Bead.ID, remote); err != nil || len(bv.Notes) != 1 || len(bv.Notes[0].Files) != 1 || bv.Notes[0].Files[0].PageKind != "" {
+				t.Errorf("bob Bead(shared) = %+v, %+v, want empty page_kind", bv, err)
 			}
 			if bv, err := beadCall(tok["ada"], shared.Bead.ID, remote); err != nil || bv.ID != shared.Bead.ID {
 				t.Errorf("ada Bead(shared) = %+v, %+v", bv, err)

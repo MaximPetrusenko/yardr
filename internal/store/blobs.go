@@ -21,6 +21,8 @@ import (
 	"unicode/utf8"
 
 	bolt "go.etcd.io/bbolt"
+
+	"yardr.dev/yardr/internal/source"
 )
 
 // A blob is a file mail or a bead's note carries: any bytes under the
@@ -98,6 +100,7 @@ type BlobRef struct {
 	Name     string      `json:"name,omitempty"`
 	NotTaken string      `json:"not_taken,omitempty"`
 	Framed   *FramedPage `json:"framed,omitempty"`
+	PageKind string      `json:"page_kind,omitempty"` // "deck" or "board" for a page that declares it
 }
 
 // IsPage is whether the blob is a page: HTML, as the bytes say.
@@ -470,6 +473,9 @@ func (s *Store) PutBlob(ctx context.Context, data []byte) (*BlobRef, error) {
 // A failure is the yard's own file failing, marked (OperationalError), not
 // a refusal of what was sent: the words name the file.
 func (s *Store) keepBlob(ref *BlobRef, data []byte) (*BlobRef, error) {
+	if ref.IsPage() {
+		ref.PageKind = source.PageKindOf(data)
+	}
 	path := s.BlobPath(ref.Hash)
 	if existing, err := os.ReadFile(path); err == nil {
 		if !bytes.Equal(existing, data) {
@@ -525,12 +531,16 @@ func (s *Store) Blob(hash string) (*BlobRef, error) {
 	if err != nil {
 		return nil, &OperationalError{Err: err}
 	}
-	head := make([]byte, 512)
+	head := make([]byte, min(st.Size(), 64<<10))
 	n, err := io.ReadFull(f, head)
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
 		return nil, &OperationalError{Err: err}
 	}
-	return &BlobRef{Hash: hash, Type: blobType(head[:n]), Bytes: st.Size()}, nil
+	ref := &BlobRef{Hash: hash, Type: blobType(head[:n]), Bytes: st.Size()}
+	if ref.IsPage() {
+		ref.PageKind = source.PageKindOf(head[:n])
+	}
+	return ref, nil
 }
 
 // NoteBlob is the blob hash as the web view serves it to anyone: one a

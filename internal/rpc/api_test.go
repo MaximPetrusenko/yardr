@@ -110,6 +110,7 @@ func sentLetter(prefix string) []field {
 		{prefix + "files[].type", "string", "what the bytes say: `image/png` or `image/jpeg` for an image, `text/html; charset=utf-8` for a page"},
 		{prefix + "files[].name", "string?", "the file's base name as the sender gave it; absent on a paste and on a letter from before names"},
 		{prefix + "files[].bytes", "number", "how many bytes it is"},
+		{prefix + "files[].page_kind", "string?", "the page's declared kind (`deck` or `board`), read from `<meta name=\"yardr:kind\" content=\"...\">` in the page's head; absent on a document page and on non-pages"},
 	}
 }
 
@@ -135,6 +136,26 @@ var apiPNGParts = func() []string {
 	}
 	part := func(offset int, chunk []byte) string {
 		return fmt.Sprintf(`{"hash":%q,"bytes":%d,"offset":%d,"data":%q}`, apiPNGHash, len(data), offset, base64.StdEncoding.EncodeToString(chunk))
+	}
+	return []string{part(0, data[:40]), part(40, data[40:])}
+}()
+
+// apiDeck is the doc's declared page, for the calls whose answers carry a
+// BlobRef. apiDeckParts is what PutBlobPart takes: its first 40 bytes, then
+// the rest.
+const apiDeckHTML = `<!doctype html><html><head><meta name="yardr:kind" content="deck"><title>Weekly summary</title></head><body><h1>Weekly summary</h1></body></html>`
+
+var apiDeck = base64.StdEncoding.EncodeToString([]byte(apiDeckHTML))
+
+var apiDeckHash = func() string {
+	sum := sha256.Sum256([]byte(apiDeckHTML))
+	return hex.EncodeToString(sum[:])
+}()
+
+var apiDeckParts = func() []string {
+	data := []byte(apiDeckHTML)
+	part := func(offset int, chunk []byte) string {
+		return fmt.Sprintf(`{"hash":%q,"bytes":%d,"offset":%d,"data":%q}`, apiDeckHash, len(data), offset, base64.StdEncoding.EncodeToString(chunk))
 	}
 	return []string{part(0, data[:40]), part(40, data[40:])}
 }()
@@ -407,11 +428,12 @@ var apiCalls = []apiCall{
 		method:   "PutBlob",
 		says:     "Gives the yard a file, so that mail or a note can carry it. `Mail`, `MailPeer` and `AddNote` name files by the hash this answers, each with a name; `yardr bead note --file` attaches a blob to a note. The bytes go in the JSON of the call, in base64. What kind it is is read from the bytes themselves: a PNG or a JPEG is an image, HTML a page, anything else a file. One over the yard's cap is refused (`blob_max_bytes` of `Settings`). The yard keeps a file once, under the SHA-256 of its bytes: putting the same bytes again answers the same and stores nothing new. A file no mail or note names is removed by `yardr store prune`, though not within an hour of being put, so put it when the mail or note is about to be written, and put it again when that was longer ago.",
 		args:     []field{{"data", "string", "the file's bytes, in base64 (the standard alphabet, padded)"}},
-		requests: []string{`{"data":"` + apiPNG + `"}`},
+		requests: []string{`{"data":"` + apiDeck + `"}`},
 		fields: []field{
 			{"hash", "string", "the file's name: the SHA-256 of its bytes, in hex"},
 			{"type", "string", "what the bytes say"},
 			{"bytes", "number", "how many bytes it is"},
+			{"page_kind", "string?", "the page's declared kind (`deck` or `board`), read from `<meta name=\"yardr:kind\" content=\"...\">` in the page's head; absent on a document page and on non-pages"},
 		},
 	},
 	{
@@ -423,13 +445,14 @@ var apiCalls = []apiCall{
 			{"offset", "number", "where this part starts in the file, from 0"},
 			{"data", "string", "this part's bytes, in base64 (the standard alphabet, padded); at most 384 KiB of them"},
 		},
-		requests: apiPNGParts,
+		requests: apiDeckParts,
 		fields: []field{
 			{"received", "number", "how many bytes of the file the yard holds from its start, which is where the next part starts"},
 			{"blob", "object?", "the file as `PutBlob` answers for it, with the part that makes the file whole; absent in the answer to any other part"},
 			{"blob.hash", "string", "the file's name: the SHA-256 of its bytes, in hex"},
 			{"blob.type", "string", "what the bytes say"},
 			{"blob.bytes", "number", "how many bytes it is"},
+			{"blob.page_kind", "string?", "the page's declared kind (`deck` or `board`), read from `<meta name=\"yardr:kind\" content=\"...\">` in the page's head; absent on a document page and on non-pages"},
 		},
 		after: "The yard keeps what it is sent of a file, for each user and hash, until the file is whole. A part that starts where the bytes it holds end is added to them. A part that lies within them is a resend: it is answered with how many the yard holds and nothing is written, so a part sent again after its answer was lost does no harm. A part with no `data` is a resend too, and is how a client asks where the yard is: send one at `offset` 0. Any other part is refused, with the number of bytes held in the words, and the client sends the part that starts there. A part that would run past `bytes` is refused. A file over the yard's cap is refused at its first part, in the words `PutBlob` refuses one in.\n\n" +
 			"When the bytes held are the whole file, the yard checks their SHA-256 against `hash`. If they differ, the yard drops what it held of the file and refuses the part, and the client sends the file again from `offset` 0. If they match, the file is kept as [`PutBlob`](#putblob) keeps one, its kind read from the bytes, and the answer carries its `blob`. A file no mail or note names is pruned, though not within an hour of the last part. What the yard holds of a file that no part has been added to for an hour is removed, and the client then sends it again from `offset` 0.\n\n" +
@@ -733,6 +756,7 @@ var apiCalls = []apiCall{
 			{"notes[].files[].type", "string", "what the bytes say: `image/png` or `image/jpeg` for an image, `text/html; charset=utf-8` for a page"},
 			{"notes[].files[].name", "string?", "the file's base name as the sender gave it; absent on a paste and on a letter from before names"},
 			{"notes[].files[].bytes", "number", "how many bytes it is"},
+			{"notes[].files[].page_kind", "string?", "the page's declared kind (`deck` or `board`), read from `<meta name=\"yardr:kind\" content=\"...\">` in the page's head; absent on a document page and on non-pages"},
 			{"notes[].ref", "string?", "the bead this note points at: the publishing bead on a page version, or the page bead on a publish or comment pointer note; absent otherwise"},
 			{"asks[].ask", "number", "the ask note's seq: what an answer names"},
 			{"asks[].to", "string", "who must answer"},
@@ -746,7 +770,7 @@ var apiCalls = []apiCall{
 			{"asks[].options[].consequence", "string", "what picking it does, in a line; an option with a limit ends in it, as `(good once)`"},
 			{"asks[].options[].uses", "number?", "how many acts a pick of the option is good for (`yardr bead ask --uses`); absent on an option with no count. The yard records no use of it"},
 			{"asks[].options[].until", "time?", "when a pick of the option stops being good (`yardr bead ask --until`): from then a pick of it is refused. Absent on an option with no end"},
-			{"asks[].options[].file", "object?", "the picture or text the option carries (`yardr bead ask --option-file`), as the yard holds it: `hash`, `type`, `bytes` and `name`, as `notes[].files[]` has them. `GET /blobs/<hash>` answers the bytes, and `GET /blobs/<hash>/<name>` under its name. Draw it by `type`: `image/png` and `image/jpeg` a picture, `text/plain; charset=utf-8` a text to show, any other type, `text/html` included, a link to open. Read a text's first 64 KiB, as the web card does. A client that does not know the field draws the label and the line alone, which stay the option's own words; absent on an option with none, and on `you decide`"},
+			{"asks[].options[].file", "object?", "the picture or text the option carries (`yardr bead ask --option-file`), as the yard holds it: `hash`, `type`, `bytes`, `name` and optional `page_kind`, as `notes[].files[]` has them. `GET /blobs/<hash>` answers the bytes, and `GET /blobs/<hash>/<name>` under its name. Draw it by `type`: `image/png` and `image/jpeg` a picture, `text/plain; charset=utf-8` a text to show, any other type, `text/html` included, a link to open. Read a text's first 64 KiB, as the web card does. A client that does not know the field draws the label and the line alone, which stay the option's own words; absent on an option with none, and on `you decide`"},
 			{"asks[].files", "array?", "the ask's context files, a before and an after (`yardr bead ask --file`), each as `asks[].options[].file`; absent on an ask with none. Files stay in the yard that asks: a question another yard asked carries none"},
 			{"asks[].recommend", "number?", "the recommended option's number; absent when nothing is recommended"},
 			{"asks[].why", "string?", "why the recommended option, in a line; absent with `recommend`; one why for every recommended option of an ask that takes several"},
@@ -997,6 +1021,7 @@ var apiCalls = []apiCall{
 			{"[].type", "string", "what the bytes say: `image/png` or `image/jpeg` for an image, `text/html; charset=utf-8` for a page. `\"\"` on a file not taken"},
 			{"[].bytes", "number", "how many bytes it is; on a file not taken, the size the source gave, `0` where it gave none"},
 			{"[].name", "string?", "the file's base name as the source gave it; absent where it gave none, as for a photo"},
+			{"[].page_kind", "string?", "the page's declared kind (`deck` or `board`), read from `<meta name=\"yardr:kind\" content=\"...\">` in the page's head; absent on a document page, non-pages and files not taken"},
 			{"[].not_taken", "string?", "why the yard did not take the file, in its words; absent on a file the yard holds"},
 		},
 		after: "The list is in the order the source named the files. A file is recorded once the fetch of all the delivery's files has ended, so the list is whole when it is there at all.",
@@ -2115,6 +2140,7 @@ var apiEvents = []apiEvent{
 			{"data.files[].type", "string", "what the bytes say: `image/png` or `image/jpeg` for an image, `text/html; charset=utf-8` for a page"},
 			{"data.files[].name", "string?", "the file's base name as the sender gave it; absent on a paste and on a letter from before names"},
 			{"data.files[].bytes", "number", "how many bytes it is"},
+			{"data.files[].page_kind", "string?", "the page's declared kind (`deck` or `board`), read from `<meta name=\"yardr:kind\" content=\"...\">` in the page's head; absent on a document page and on non-pages"},
 			{"data.via", "string?", "the [device](#over-the-network) the sender wrote through; absent on mail written on the yard's own machine. Every event a device's call writes as its user carries it, a `noted` and a `mail_read` too"},
 			{"data.on", "string?", "the sender's client's word on what its window showed when the mail was written, as [`Mail`](#mail) folds it; absent when it said nothing. Shown as stored, never checked"},
 			{"data.answered", "number?", "the seq of the mail this answers; absent on mail that starts a conversation"},
@@ -2477,8 +2503,11 @@ func apiStore(t *testing.T) (*store.Store, string) {
 	must(err)
 	shed, err := st.PutBlob(ctx, png)
 	must(err)
+	page, err := st.PutBlob(ctx, []byte(apiDeckHTML))
+	must(err)
 	must(st.SetSetting(ctx, store.BlobMaxSetting, "8388608", "jo"))
-	must(st.Mail(ctx, "jo", "The shed is painted. Shall I land it?", "yardmaster", store.BlobFile{Hash: shed.Hash, Name: "shed.png"}))
+	must(st.Mail(ctx, "jo", "The shed is painted. Shall I land it?", "yardmaster",
+		store.BlobFile{Hash: shed.Hash, Name: "shed.png"}, store.BlobFile{Hash: page.Hash, Name: "weekly-summary.html"}))
 	// Jo reacts to the mail, so the letters the doc shows carry reactions.
 	joBox, err := st.UserInbox(ctx, "jo", 1, "jo")
 	must(err)
@@ -2907,7 +2936,7 @@ func apiStore(t *testing.T) (*store.Store, string) {
 	// above.
 	apiDelivery, _, err = st.RecordHook(ctx, "telegram", map[string]any{"source": "telegram", "type": "message", "text": "[photo]"}, []byte(`{}`), nil)
 	must(err)
-	must(st.RecordDeliveryFiles(ctx, apiDelivery, []store.BlobRef{{Hash: shed.Hash},
+	must(st.RecordDeliveryFiles(ctx, apiDelivery, []store.BlobRef{*page, {Hash: shed.Hash},
 		{Name: "shed-plans.pdf", Bytes: 1048576, NotTaken: "document of 1048576 bytes, over the yard's limit of 8192"}}))
 
 	// A hook add the yard registers itself, asking for the project's id
@@ -3398,7 +3427,7 @@ func apiTakeFixture(t *testing.T, st *store.Store) {
 func apiPagesFixture(t *testing.T, st *store.Store) string {
 	t.Helper()
 	ctx := context.Background()
-	ref, err := st.PutBlob(ctx, []byte("<!doctype html><title>Weekly summary</title><h1>Weekly summary</h1>"))
+	ref, err := st.PutBlob(ctx, []byte("<!doctype html><head><meta name=\"yardr:kind\" content=\"deck\"><title>Weekly summary</title></head><h1>Weekly summary</h1>"))
 	if err != nil {
 		t.Fatal(err)
 	}
