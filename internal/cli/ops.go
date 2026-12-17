@@ -146,15 +146,15 @@ func (a *app) daemonCmd() *cobra.Command {
 				return err
 			}
 			bin := daemonBinary(cfg, log)
-			runners := daemonRunners(a.cfg.Home, st, log, onError)
 			d := &dispatch.Dispatcher{
 				Store:       st,
-				Runners:     runners,
+				Runners:     daemonRunners(a.cfg.Home, st, log, onError),
 				Log:         log,
 				Home:        a.cfg.Home,
 				Interval:    interval,
 				MaxAttempts: attempts,
 				Binary:      bin,
+				Queued:      computePool().Queued,
 				Retention:   keep,
 				PeerKey:     a.cfg.PeerKey(),
 				// The server it connected to may be gone mid-run: as any
@@ -182,7 +182,7 @@ func (a *app) daemonCmd() *cobra.Command {
 				// from exiting.
 				closeCtx, cancel := context.WithTimeout(context.Background(), stopWait)
 				defer cancel()
-				closeHomeSessions(closeCtx, d.HomeSessions(), runners, log)
+				closeHomeSessions(closeCtx, d.HomeSessions(), d.Runners, log)
 			}
 			return runErr
 		},

@@ -261,6 +261,17 @@ func (d *Dispatcher) limits(ctx context.Context, r Runner, s *store.Session, g s
 
 	if ageOn {
 		ranFor := now.Sub(s.StartedAt)
+		if ranFor >= age && d.Queued != nil {
+			// A paused ticket owner must not hold up the whole pass.
+			read, cancel := context.WithTimeout(ctx, time.Second)
+			queued, err := d.Queued(read, s.ID, now)
+			cancel()
+			if err != nil {
+				d.Log.Warn("read compute wait", "session", s.ID, "err", err)
+			} else {
+				ranFor -= queued
+			}
+		}
 		hardCap := AgeCapFactor * age
 		if ranFor >= age && s.Handle[AgedAt] == nil {
 			d.Log.Warn("session aged", "session", s.ID, "bead", s.Bead, "age", round(ranFor))

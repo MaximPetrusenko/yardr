@@ -106,16 +106,16 @@ type Dispatcher struct {
 	Log     *slog.Logger
 	// Interval is the safety-net reconcile period (default 30s).
 	Interval time.Duration
-	// MaxAttempts failed or died sessions for one bead+stage before the bead
-	// is put on hold for a human (default 3).
+	// MaxAttempts failures or deaths in one stage hold the bead for a human (default 3).
 	MaxAttempts int
+	// Queued reports the time to take off a session's age for compute waits.
+	Queued func(ctx context.Context, session string, now time.Time) (time.Duration, error)
 	// Backoff before re-dispatching a bead whose session failed (default
 	// 30s). It is also the first wait before a bead its flow sent back to
 	// the stage it was in (open -> open on failed) is dispatched there
 	// again; that wait doubles with each such return in a row, up to
-	// BackoffMax (default 1h), so an outage the stage's script keeps
-	// running into (the source down) is retried less and less often rather
-	// than on every pass.
+	// BackoffMax (default 1h), so a script that keeps hitting an outage
+	// (the source down) retries less often.
 	Backoff, BackoffMax time.Duration
 	// RuntimeBackoff is how long a group whose runtime is down (a Start
 	// failed with a RuntimeError) is left alone before the next try

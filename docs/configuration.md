@@ -157,6 +157,11 @@ sets applies, and `idle` and `still` never do, since they cannot tell idle from 
 The idle clock is the daemon's: one that replaces itself starts it again,
 while the age is counted from the session's start and reported only once.
 
+The daemon subtracts time spent waiting for [compute tickets](compute.md)
+when it checks `max_age`, the grace after it and the cap at twice
+`max_age`. If two waits overlap, the shared time comes off once. This
+leaves the idle clock and an exec group's `timeout` unchanged.
+
 A manual group has no session to go idle. Its `wait` is how long a bead may
 be in a stage of the group before a `waited` event, once per stay:
 [groups.md](groups.md#a-bead-that-waits-long).
@@ -195,8 +200,8 @@ counts as a failed session, so a bead whose agents keep running into the cap
 is held after three like any other repeat failure, and the bead is released
 with a note naming the session, the cap and the fix (raise the group's
 `max_age`), so the next agent and the yardmaster see why. The `session_aged`
-event's `stop_after` says how long after the event the session is stopped,
-with or without a grace.
+event's `stop_after` gives the additional session age allowed after the
+limit, with or without a grace.
 
 These events, `runtime_down` (below) and `held` (a stuck agent holds its bead
 for the yardmaster) are in a new crew member's default `--on`, so the

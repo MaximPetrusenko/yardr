@@ -140,7 +140,21 @@ func TestQueue(t *testing.T) {
 	landing := ask("landing", false, 2)
 	turn(landing, 1)
 	urgent := ask("build", true, 4)
+	urgent.Session = "other"
 	turn(urgent, 1)
+	queued := func(session string, want time.Duration) {
+		t.Helper()
+		got, err := p.Queued(t.Context(), session, now)
+		check(t, err)
+		if got != want {
+			t.Fatalf("%s queued %s, want %s", session, got, want)
+		}
+	}
+	// Four waits overlap from the heavy ticket's ask to now. The
+	// count change in the log belongs to the same session.
+	queued("session", 4*time.Second)
+	now = now.Add(time.Minute)
+	queued("other", time.Minute)
 	order := []*owner{urgent, landing, review, heavy, light}
 	s, err := p.Status(t.Context())
 	check(t, err)
@@ -164,6 +178,7 @@ func TestQueue(t *testing.T) {
 		now = now.Add(time.Minute)
 		turn(o, 0)
 		now = now.Add(2 * time.Minute)
+		queued("other", 2*time.Minute)
 		l = list(t, p)
 		if len(l.Held) != 1 || l.At-l.Held[0].Granted != int64(2*time.Minute) || filepath.Base(o.path) != fmt.Sprintf("%020d-%s", l.Held[0].Granted, o.ID) {
 			t.Fatal(l)
@@ -172,6 +187,7 @@ func TestQueue(t *testing.T) {
 			t.Fatal(l)
 		}
 		check(t, o.finish(p))
+		queued("other", 2*time.Minute)
 	}
 	if rows := logOf(t, p); len(rows) != 7 {
 		t.Fatal(rows)
@@ -255,6 +271,11 @@ func TestLog(t *testing.T) {
 	}
 	first := now.UnixNano()
 	now = now.Add(time.Minute)
+	got, err := p.Queued(t.Context(), "two", now)
+	check(t, err)
+	if got != time.Minute {
+		t.Fatalf("dead waiter queued %s, want 1m", got)
+	}
 	if l := list(t, p); len(l.Held)+len(l.Waiting) != 0 {
 		t.Fatal(l)
 	}

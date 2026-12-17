@@ -208,15 +208,6 @@ func (p *Pool) Status(ctx context.Context) (Status, error) {
 }
 
 func (p *Pool) scan(ctx context.Context) (List, error) {
-	scratch, err := os.ReadDir(filepath.Join(p.dir, "scratch"))
-	if err != nil {
-		return List{}, err
-	}
-	for _, e := range scratch {
-		if err := os.Remove(filepath.Join(p.dir, "scratch", e.Name())); err != nil {
-			return List{}, err
-		}
-	}
 	count, err := p.count(ctx, true)
 	if err != nil {
 		return List{}, err
@@ -226,10 +217,27 @@ func (p *Pool) scan(ctx context.Context) (List, error) {
 		return List{}, err
 	}
 	defer lock.Close()
+	l, err := p.tickets()
+	l.Count = count
+	return l, err
+}
+
+// Both locks are held so a ticket can neither move nor end during the scan.
+// A reader of waits alone needs no machine reading.
+func (p *Pool) tickets() (List, error) {
+	scratch, err := os.ReadDir(filepath.Join(p.dir, "scratch"))
+	if err != nil {
+		return List{}, err
+	}
+	for _, e := range scratch {
+		if err := os.Remove(filepath.Join(p.dir, "scratch", e.Name())); err != nil {
+			return List{}, err
+		}
+	}
 	if err := p.trimLog(); err != nil {
 		return List{}, err
 	}
-	l := List{Count: count, At: p.now().UnixNano()}
+	l := List{At: p.now().UnixNano()}
 	if l.Held, err = p.live("held", true); err != nil {
 		return List{}, err
 	}

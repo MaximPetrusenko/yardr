@@ -35,6 +35,12 @@ grant. Those beside a waiter start when it asked. The JSON answer has
 `held` and `waiting` arrays and gives `at`, `asked` and `granted` in
 nanoseconds since the Unix epoch.
 
+Time in line is taken off a session's age. For example, a session that
+spent three of its first five hours waiting for tickets is two hours old
+for [session limits](configuration.md#session-limits-and-outages).
+Overlapping waits count once. Each wait ends when the command gets its
+ticket or gives up its place. Time running the command counts toward age.
+
 ## Choosing the count
 
 ```sh

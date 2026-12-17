@@ -2,14 +2,19 @@ package dispatch_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
+	"yardr.dev/yardr/internal/compute"
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
@@ -393,7 +398,14 @@ func TestAgedSessionIsReportedOnce(t *testing.T) {
 
 	// With a grace it is stopped as failed.
 	must(t, s.PutGroup(ctx, store.Group{Name: "g", Runner: "fake",
-		Config: map[string]any{"max_age": "2s", "grace": "1ms"}}, "me"))
+		Config: map[string]any{"max_age": "2s", "grace": "2s"}}, "me"))
+	// A wait during grace puts the stop back too.
+	now = now.Add(time.Second)
+	d.Queued = func(context.Context, string, time.Time) (time.Duration, error) { return time.Second, nil }
+	must(t, d.Reconcile(ctx))
+	if st, _ := s.GetSession(ctx, sess); st.State != "running" {
+		t.Fatalf("session stopped before its credited grace ended: %s", st.State)
+	}
 	now = now.Add(time.Second)
 	must(t, d.Reconcile(ctx))
 	if st, _ := s.GetSession(ctx, sess); st.State != "failed" {
@@ -406,18 +418,114 @@ func TestAgedSessionIsReportedOnce(t *testing.T) {
 // with a note saying why, so the next agent and the yardmaster see it.
 func TestAgedSessionIsCappedWithoutGrace(t *testing.T) {
 	t.Parallel()
+	for _, ticket := range []string{"none", "waiting", "held", "ended", "gave up", "cleared twice", "overlap", "apart"} {
+		t.Run(ticket, func(t *testing.T) { checkAgeCap(t, ticket) })
+	}
+}
+
+func checkAgeCap(t *testing.T, ticket string) {
 	s, _, d := setup(t)
 	d.Backoff = time.Hour // keep the bead released, not restarted, for the checks
-	ctx := context.Background()
-	must(t, s.PutGroup(ctx, store.Group{Name: "g", Runner: "fake", Config: map[string]any{"max_age": "20ms"}}, "me"))
+	ctx := t.Context()
+	now := time.Now()
+	dispatch.SetClock(d, func() time.Time { return now })
+	must(t, s.PutGroup(ctx, store.Group{Name: "g", Runner: "fake", Config: map[string]any{"max_age": "4h"}}, "me"))
 	_, _ = s.AddRoute(ctx, store.Route{Stage: "new", Group: "g"}, "me")
 	b, _ := s.CreateBead(ctx, store.NewBead{Title: "long"}, "me")
 
 	must(t, d.Reconcile(ctx))
 	got, _ := s.GetBead(ctx, b.ID)
 	sess := *got.Session
-	time.Sleep(50 * time.Millisecond)
-	must(t, d.Reconcile(ctx))
+	started, err := s.GetSession(ctx, sess)
+	must(t, err)
+	at := func(hour int) time.Time { return started.StartedAt.Add(time.Duration(hour) * time.Hour) }
+	pass := func(hour int) {
+		t.Helper()
+		now = at(hour)
+		must(t, d.Reconcile(ctx))
+	}
+	home := t.TempDir()
+	dir := filepath.Join(home, ".yardr", "compute")
+	d.Queued = compute.New(home, nil).Queued
+	pass(3)
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("pool touched below max_age: %v", err)
+	}
+
+	// Each session with completed waits spent three hours in line.
+	// A held file has the grant only in its name.
+	must(t, os.MkdirAll(dir, 0700))
+	var log strings.Builder
+	end := func(id string, ask, grant, finish int) {
+		var granted int64
+		if grant != 0 {
+			granted = at(grant).UnixNano()
+		}
+		fmt.Fprintf(&log, `{"session":%q,"id":%q,"asked":%d,"granted":%d,"ended":%d}`+"\n",
+			sess, id, at(ask).UnixNano(), granted, at(finish).UnixNano())
+	}
+	switch ticket {
+	case "waiting", "held":
+		asked := at(2).UnixNano()
+		name := fmt.Sprintf("1-2-%020d-a", asked)
+		if ticket == "held" {
+			name = fmt.Sprintf("%020d-a", at(5).UnixNano())
+		}
+		must(t, os.Mkdir(filepath.Join(dir, ticket), 0700))
+		f, err := os.Create(filepath.Join(dir, ticket, name))
+		must(t, err)
+		defer f.Close()
+		must(t, syscall.Flock(int(f.Fd()), syscall.LOCK_EX))
+		must(t, json.NewEncoder(f).Encode(compute.Ticket{ID: "a", Asked: asked, Request: compute.Request{Session: sess}}))
+	case "ended":
+		end("a", 1, 4, 5)
+	case "gave up":
+		end("a", 1, 0, 4)
+	case "cleared twice":
+		end("a", 1, 0, 4)
+		end("a", 1, 0, 5)
+	case "overlap":
+		end("a", 1, 0, 3)
+		end("b", 2, 0, 4)
+	case "apart":
+		end("a", 1, 0, 2)
+		end("b", 3, 0, 5)
+	}
+	if log.Len() > 0 {
+		must(t, os.WriteFile(filepath.Join(dir, "log"), []byte(log.String()), 0600))
+	}
+	aged := func(want string) {
+		t.Helper()
+		events := eventKinds(t, s, b.ID, "session_aged")
+		if want == "" && len(events) == 0 {
+			return
+		}
+		if want == "" || len(events) != 1 || events[0].Data["age"] != want {
+			t.Fatalf("at %s: aged events %+v, want age %q", now, events, want)
+		}
+	}
+	pass(5)
+	if ticket == "none" {
+		aged("5h0m0s")
+		pass(8)
+	} else {
+		aged("")
+		if ticket == "waiting" {
+			pass(8)
+			aged("")
+			if st, _ := s.GetSession(ctx, sess); st.State != "running" {
+				t.Fatalf("stopped in line: %s", st.State)
+			}
+			return
+		}
+		pass(7)
+		aged("4h0m0s")
+		pass(8)
+		if st, _ := s.GetSession(ctx, sess); st.State != "running" {
+			t.Fatalf("stopped at the uncredited cap: %s", st.State)
+		}
+		pass(11)
+	}
 
 	st, err := s.GetSession(ctx, sess)
 	must(t, err)
