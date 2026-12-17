@@ -53,6 +53,14 @@ func TestGroupSetKeepsTheRest(t *testing.T) {
 		t.Fatalf("after the second set: %+v", g)
 	}
 
+	if g.ComputeClass() != "build" {
+		t.Fatalf("default compute class = %q", g.ComputeClass())
+	}
+	mustAs(t, st, "jo", "group", "set", "agents", "compute=review")
+	if got := group(t, st, "agents").ComputeClass(); got != "review" {
+		t.Fatalf("compute class = %q", got)
+	}
+
 	// Set so already: said, and neither written nor logged.
 	ctx := context.Background()
 	before, err := st.EventsOfKind(ctx, "group_set", 50)
@@ -133,6 +141,7 @@ func TestGroupSetRefuses(t *testing.T) {
 		`group tick: exec runner needs config.cmd as a string, got the JSON boolean true; write 'cmd="true"'`:           {"tick", "cmd=true"},
 		"group tick: exec runner needs config.cmd":                                                                      {"tick", "--unset", "cmd"},
 		`group tick: exec runner needs config.timeout as a duration such as 40m, 12h or 7d, got the JSON string "soon"`: {"tick", "timeout=soon"},
+		`group tick: exec runner needs config.compute as landing, review or build, got the JSON string "x"`:             {"tick", "compute=x"},
 		`group tick: exec runner needs config.nice as a whole number from 0 to 19, got the JSON number 20`:              {"tick", "nice=20"},
 		`group tick: exec runner needs config.nice as a whole number from 0 to 19, got the JSON string "soon"`:          {"tick", "nice=soon"},
 	} {

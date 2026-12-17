@@ -108,9 +108,10 @@ that text to a read-only file of the yard's own, `roles/<name>.<digest>.md`
 under the home (the digest is the text's SHA-256), which is the group's
 prompt: a later change to the file the ask named reaches no session, and a
 file the yard wrote is not one to name, since a new prompt is a new file.
-`env_file`, `log`, `timeout` and `nice` stay out of that card and are set once
-the group stands, in a terminal, with `group set`; a peer group needs no card; and a
-name in use is refused, since the card adds and never replaces. A crew
+Set `env_file`, `log`, `timeout`, `nice` and `compute` in a terminal with
+`group set` after the group is added. The card leaves those keys out.
+A peer group needs no card. The card only adds groups, so it refuses a
+name already in use. A crew
 member that needs any other of those asks the operator for it, with the
 command whole in the ask, except what the yardmaster may run for the
 operator on their mail instead. Where `yardmaster_delegation` is on
@@ -1541,8 +1542,8 @@ key sets them.
 | runner | starts | config |
 |---|---|---|
 | `manual` | nothing; the bead waits on the group | `notify`, `wait` ([below](#a-bead-that-waits-long)), `ask_crew_first` ([below](#a-crew-member-asked-first)), `outside` (no one of the yard works the group), `fold`, `fold_after`, `fold_max` ([below](#a-siding)) |
-| `exec` | `sh -c cmd` in the depot, with `YARDR_BEAD`, `YARDR_SESSION`, `YARDR_STAGE`, `YARDR_GROUP`, `YARDR_ACTOR` (the group), `YARDR_KIND` (`exec`), `YARDR_MODEL` and `YARDR_GIT_SYSTEM_CLEAN`; for a bead with a depot also `YARDR_DEPOT`, `YARDR_DEPOT_PATH`, `YARDR_BASE` (what the bead lands on: the depot's base, or its train's branch, see [line.md](line.md#trains); for a bead from a linked yard that named where its work starts, that commit, see [peers.md](peers.md#code-that-comes-back)), `YARDR_BRANCH` (`yard/<bead>`), `YARDR_WORKTREE` (where herdr groups check that branch out); `YARDR_TEST` (the depot's test command, unset when it has none, see [configuration.md](configuration.md#registering-a-depot)); `YARDR_TYPE` (the bead's type) and `YARDR_TRAIN` (the train it is a child of, empty for none), by which merge-local knows a wagon of a train ([line.md](line.md#wagons)); and `YARDR_BIN`, `YARDR_HOME` for the script's own `yardr` commands; `YARDR_DEPOT_KIND` is `git`, or `dir` for a dir depot, whose beads get no base, branch or worktree. An assembly is one ([line.md](line.md#4-approved-the-assembly-lands-it-on-main)), and so is an integrator such as `yardr-integrators`, which integrates a train's branch once its children have landed ([line.md](line.md#the-trains-own-flow)) | `cmd`, `dir`, `log`, `worktrees`, `env_file`, `timeout`, `exit` ([below](#a-scripts-exit-as-its-outcome)), `nice` ([below](#sessions-that-give-way)) |
-| `herdr` | a herdr worktree workspace on branch `yard/<bead>` (from the bead's base) at `~/.yardr/worktrees/<depot>/<bead>` (reopened for later stages, one tab per stage), an agent in it, in a tab of its own with `YARDR_ACTOR` (the agent), `YARDR_BEAD`, `YARDR_SESSION`, `YARDR_STAGE`, `YARDR_GROUP`, `YARDR_KIND` (its harness kind), `YARDR_MODEL`, `YARDR_GIT_SYSTEM_CLEAN`, `YARDR_BASE` (what it branches from: the depot's base, or its train's branch), `YARDR_HOME`, `YARDR_BIN` and `GIT_EDITOR=true` (no editor opens in a pane, so a `git rebase --continue` takes the message git prepared) in its environment, prompted with a brief in the worktree's git dir (`git rev-parse --git-path yardr`); a dir depot's bead works in the directory itself (see [Dir depots](#dir-depots)) | `kind`, `prompt`, `args`, `model`, `keep`, `worktrees`, `idle`, `max_age`, `grace`, `stall`, `still`, `label`, `env_file`, `trust`, `nice` ([below](#sessions-that-give-way)) |
+| `exec` | `sh -c cmd` in the depot, with `YARDR_BEAD`, `YARDR_SESSION`, `YARDR_STAGE`, `YARDR_GROUP`, `YARDR_ACTOR` (the group), `YARDR_KIND` (`exec`), `YARDR_MODEL` and `YARDR_GIT_SYSTEM_CLEAN`; for a bead with a depot also `YARDR_DEPOT`, `YARDR_DEPOT_PATH`, `YARDR_BASE` (what the bead lands on: the depot's base, or its train's branch, see [line.md](line.md#trains); for a bead from a linked yard that named where its work starts, that commit, see [peers.md](peers.md#code-that-comes-back)), `YARDR_BRANCH` (`yard/<bead>`), `YARDR_WORKTREE` (where herdr groups check that branch out); `YARDR_TEST` (the depot's test command, unset when it has none, see [configuration.md](configuration.md#registering-a-depot)); `YARDR_TYPE` (the bead's type) and `YARDR_TRAIN` (the train it is a child of, empty for none), by which merge-local knows a wagon of a train ([line.md](line.md#wagons)); and `YARDR_BIN`, `YARDR_HOME` for the script's own `yardr` commands; `YARDR_DEPOT_KIND` is `git`, or `dir` for a dir depot, whose beads get no base, branch or worktree. An assembly is one ([line.md](line.md#4-approved-the-assembly-lands-it-on-main)), and so is an integrator such as `yardr-integrators`, which integrates a train's branch once its children have landed ([line.md](line.md#the-trains-own-flow)) | `cmd`, `dir`, `log`, `worktrees`, `env_file`, `timeout`, `exit` ([below](#a-scripts-exit-as-its-outcome)), `nice` ([below](#sessions-that-give-way)), `compute` ([below](#compute-tickets)) |
+| `herdr` | a herdr worktree workspace on branch `yard/<bead>` (from the bead's base) at `~/.yardr/worktrees/<depot>/<bead>` (reopened for later stages, one tab per stage), an agent in it, in a tab of its own with `YARDR_ACTOR` (the agent), `YARDR_BEAD`, `YARDR_SESSION`, `YARDR_STAGE`, `YARDR_GROUP`, `YARDR_KIND` (its harness kind), `YARDR_MODEL`, `YARDR_GIT_SYSTEM_CLEAN`, `YARDR_BASE` (what it branches from: the depot's base, or its train's branch), `YARDR_HOME`, `YARDR_BIN` and `GIT_EDITOR=true` (no editor opens in a pane, so a `git rebase --continue` takes the message git prepared) in its environment, prompted with a brief in the worktree's git dir (`git rev-parse --git-path yardr`); a dir depot's bead works in the directory itself (see [Dir depots](#dir-depots)) | `kind`, `prompt`, `args`, `model`, `keep`, `worktrees`, `idle`, `max_age`, `grace`, `stall`, `still`, `label`, `env_file`, `trust`, `nice` ([below](#sessions-that-give-way)), `compute` ([below](#compute-tickets)) |
 | `peer` | nothing here: the bead is sent to a linked yard, which works it in a flow of its own and returns how it ended ([Peer groups](#peer-groups)) | `peer`, `tries`, `remote`, `max_age` |
 
 An exec script acts as its group, whatever actor it names: a command
@@ -1730,6 +1731,25 @@ The setting is read on every pass of the daemon, so raising it starts the
 beads that wait on the next pass. `yardr status` shows it on its `work`
 line, with how many sessions count against it:
 `3 sessions running (web/assembly 1, web/builders 2), 3 of max_sessions 4`.
+
+### Compute tickets
+
+An `exec` or `herdr` group's `compute` key sets the class its sessions
+ask for when they run [`yardr compute`](compute.md). This gives reviewers
+a place ahead of builders in the queue.
+
+```sh
+yardr group set reviewers compute=review
+```
+
+The classes in order are `landing`, `review` and `build` (the default).
+Priority 0 beads go first across all classes. An explicit `--class`
+overrides the group for one command and keeps the bead's urgency.
+Without a session or an answering server, the command defaults to
+`build` with ordinary priority. It never starts a server.
+
+The `compute` line of `yardr status` shows the tickets in effect and how
+many commands hold tickets or wait for them, even with the server stopped.
 
 ### Sessions that give way
 

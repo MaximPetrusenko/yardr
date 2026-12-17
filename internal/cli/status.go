@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"yardr.dev/yardr/internal/chat"
+	"yardr.dev/yardr/internal/compute"
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/edgelink"
 	"yardr.dev/yardr/internal/hooks"
@@ -62,7 +63,8 @@ type statusReport struct {
 	// in place: the devices part then carries the footer's warning, as
 	// yardr user device list does. Read with the devices, never sent.
 	inPlaceDevice bool
-	Work          *workCounts `json:"work,omitempty"`
+	Work          *workCounts     `json:"work,omitempty"`
+	Compute       *compute.Status `json:"compute,omitempty"`
 	// Backups are the dated copies of the store the daemon keeps. The
 	// settings are read from the server when it runs, or from the store
 	// file read-only when it does not.
@@ -231,6 +233,8 @@ func (a *app) statusCmd() *cobra.Command {
              a person in each manual group, and how many beads are held;
              with max_sessions set (yardr settings), how many of the
              sessions count against it, or that the yard is paused at 0
+  compute    tickets in effect, held and waiting across your yards, even
+             when the server is stopped
   backups    how often the daemon copies the store, how many dated copies it
              keeps and where (the settings backup_every, backup_keep and
              backup_dir), and when the last was made; or that none is kept
@@ -292,6 +296,13 @@ func (a *app) status(ctx context.Context, cfg *config.Config) (*statusReport, er
 		HerdrLogin: herdrLoginState(ctx, true),
 		Web:        webStatus{Views: webViews(cfg), Service: stateOf(ctx, cfg, svcWeb)},
 		Server:     serverStatus{CLI: version.Describe()}}
+	// A stalled ticket holder must not keep the rest of status waiting.
+	poolCtx, cancel := context.WithTimeout(ctx, time.Second)
+	pool, err := computePool().Status(poolCtx)
+	cancel()
+	if err == nil {
+		rep.Compute = &pool
+	}
 	if !serverRunning(ctx, cfg) {
 		if settings, err := store.SettingsFrom(cfg.DBPath()); err == nil {
 			rep.Backups = readBackups(settings, cfg.Home)
@@ -632,7 +643,11 @@ func (r *statusReport) parts() []statusPart {
 		line += fmt.Sprintf("; %d held", w.Held)
 		parts = append(parts, statusPart{"work", []string{line}})
 	}
-	return parts
+	line := "unavailable"
+	if r.Compute != nil {
+		line = r.Compute.String()
+	}
+	return append(parts, statusPart{"compute", []string{line}})
 }
 
 // byGroup is the sum of counts by group and the groups with theirs, in

@@ -26,6 +26,17 @@ func (c Count) String() string {
 	return fmt.Sprintf("tickets: %d (%s), %d in effect (%s)", c.Tickets, source, c.Effective, c.reason())
 }
 
+func (c Count) inEffect() string {
+	if c.Off {
+		return "tickets off"
+	}
+	return fmt.Sprintf("%d of %d tickets in effect (%s)", c.Effective, c.Tickets, c.reason())
+}
+
+func (s Status) String() string {
+	return fmt.Sprintf("%s, %d held, %d waiting", s.inEffect(), s.Held, s.Waiting)
+}
+
 func ordinal(n int) string {
 	suffix := "th"
 	if n%100 < 11 || n%100 > 13 {
@@ -57,7 +68,7 @@ func (l List) waitLine(place int) string {
 	for _, t := range l.Held {
 		held = append(held, fmt.Sprintf("%s, weight %d, %s, %d m", t.label(), t.Weight, t.Command, t.minutes(l.At)))
 	}
-	line := fmt.Sprintf("compute: %s in line. %d of %d tickets in effect (%s).", ordinal(place), l.Effective, l.Tickets, l.reason())
+	line := fmt.Sprintf("compute: %s in line. %s.", ordinal(place), l.inEffect())
 	if len(held) > 0 {
 		line += " Held: " + strings.Join(held, ". ") + "."
 	}

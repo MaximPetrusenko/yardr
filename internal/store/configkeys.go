@@ -48,6 +48,8 @@ const (
 	// can raise its own niceness and not lower it without privilege, so a
 	// number below 0 is not one a group can ask for.
 	ConfigNice = "a whole number from 0 to 19"
+	// ConfigCompute names a class in the user's compute queue.
+	ConfigCompute = "landing, review or build"
 	// ConfigNames is names separated by commas, or a list of them.
 	ConfigNames = "names separated by commas, or a list"
 	// ConfigWord is one word: a string, or the number or boolean --set
@@ -86,6 +88,7 @@ var ConfigKeys = []ConfigKey{
 	{"log", ConfigString, []string{"exec"}, GroupConfig, "the file the command's output is appended to"},
 	{"worktrees", ConfigString, []string{"exec", "herdr"}, GroupConfig, "the directory a bead's worktree is made under; default: the home's worktrees"},
 	{"nice", ConfigNice, []string{"exec", "herdr"}, GroupConfig, "the niceness a session and everything it starts run at, so that the daemon is served first when the machine is full; unset: the one it would start with"},
+	{"compute", ConfigCompute, []string{"exec", "herdr"}, GroupConfig, "the class a session asks for with yardr compute (landing, review or build, default build)"},
 	{"kind", ConfigString, []string{"herdr"}, "", "the agent kind herdr starts; default: the yard's default_kind"},
 	{"model", ConfigString, []string{"herdr"}, "", "the agent's model; default: the harness's own"},
 	{"fallback_model", ConfigString, []string{"herdr"}, CrewConfig, "the model of the same kind its sessions restart on when the model's own usage window is used up; unset: they wait for the reset"},
@@ -299,6 +302,8 @@ func configTyped(want string, v any) bool {
 	case ConfigNice:
 		_, ok := wholeNice(v)
 		return ok
+	case ConfigCompute:
+		return s == "landing" || s == "review" || s == "build"
 	case ConfigWord:
 		return isString || isBool || isNumber
 	}
@@ -325,6 +330,15 @@ func wholeNice(v any) (int, bool) { return wholeBetween(v, 0, MaxNice) }
 func (g Group) Nice() int {
 	n, _ := wholeNice(g.Config["nice"])
 	return n
+}
+
+// ComputeClass defaults to build even for a value stored before the key was checked.
+func (g Group) ComputeClass() string {
+	class, _ := g.Config["compute"].(string)
+	if configTyped(ConfigCompute, class) {
+		return class
+	}
+	return "build"
 }
 
 // wholeBetween is v, a decoded JSON number or a Go int, as a whole number

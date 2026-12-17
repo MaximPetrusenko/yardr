@@ -88,7 +88,11 @@ func (p *Pool) grantLock(ctx context.Context) (*os.File, error) {
 // reading or a paused creator. Only the scan and the log need to exclude
 // releases. Where both locks are needed, grant.lock always comes first.
 func (p *Pool) lock(ctx context.Context, name string) (*os.File, error) {
-	f, err := os.OpenFile(filepath.Join(p.dir, name), os.O_CREATE|os.O_RDWR, 0600)
+	return p.openLock(ctx, name, os.O_CREATE|os.O_RDWR)
+}
+
+func (p *Pool) openLock(ctx context.Context, name string, flags int) (*os.File, error) {
+	f, err := os.OpenFile(filepath.Join(p.dir, name), flags, 0600)
 	if err != nil {
 		return nil, err
 	}
@@ -167,6 +171,42 @@ func (p *Pool) List(ctx context.Context) (List, error) {
 	return p.scan(ctx)
 }
 
+type Status struct {
+	Count
+	Held    int `json:"held"`
+	Waiting int `json:"waiting"`
+}
+
+// Status leaves an unused pool uncreated and dead tickets for the next
+// grant or list to log. A ticket can only appear after both locks exist.
+func (p *Pool) Status(ctx context.Context) (Status, error) {
+	if p.dir == "" {
+		return Status{}, errors.New("HOME is unset")
+	}
+	count, err := p.count(ctx, false)
+	s := Status{Count: count}
+	if err != nil {
+		return s, err
+	}
+	for _, name := range []string{"grant.lock", "log.lock"} {
+		lock, err := p.openLock(ctx, name, os.O_RDONLY)
+		if errors.Is(err, os.ErrNotExist) {
+			return s, nil
+		}
+		if err != nil {
+			return s, err
+		}
+		defer lock.Close()
+	}
+	held, err := p.live("held", false)
+	if err != nil {
+		return s, err
+	}
+	waiting, err := p.live("waiting", false)
+	s.Held, s.Waiting = len(held), len(waiting)
+	return s, err
+}
+
 func (p *Pool) scan(ctx context.Context) (List, error) {
 	scratch, err := os.ReadDir(filepath.Join(p.dir, "scratch"))
 	if err != nil {
@@ -177,7 +217,7 @@ func (p *Pool) scan(ctx context.Context) (List, error) {
 			return List{}, err
 		}
 	}
-	count, err := p.count(ctx)
+	count, err := p.count(ctx, true)
 	if err != nil {
 		return List{}, err
 	}
@@ -190,15 +230,15 @@ func (p *Pool) scan(ctx context.Context) (List, error) {
 		return List{}, err
 	}
 	l := List{Count: count, At: p.now().UnixNano()}
-	if l.Held, err = p.live("held"); err != nil {
+	if l.Held, err = p.live("held", true); err != nil {
 		return List{}, err
 	}
-	l.Waiting, err = p.live("waiting")
+	l.Waiting, err = p.live("waiting", true)
 	return l, err
 }
 
 // ReadDir gives both the grant order and the queue order by name.
-func (p *Pool) live(sub string) ([]Ticket, error) {
+func (p *Pool) live(sub string, reap bool) ([]Ticket, error) {
 	dir := filepath.Join(p.dir, sub)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -207,7 +247,7 @@ func (p *Pool) live(sub string) ([]Ticket, error) {
 	live := make([]Ticket, 0, len(entries))
 	for _, e := range entries {
 		path := filepath.Join(dir, e.Name())
-		f, err := os.OpenFile(path, os.O_RDWR, 0)
+		f, err := os.Open(path)
 		if err != nil {
 			return nil, err
 		}
@@ -223,7 +263,7 @@ func (p *Pool) live(sub string) ([]Ticket, error) {
 			case errors.Is(err, syscall.EWOULDBLOCK):
 				live = append(live, t)
 				err = nil
-			case err == nil:
+			case err == nil && reap:
 				err = p.end(path, t)
 			}
 		}

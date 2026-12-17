@@ -15,15 +15,22 @@ that needs twice the room. Any positive whole weight works. If the
 weight exceeds the count in effect, the command takes that count and
 runs alone.
 
-The queue serves `--class landing` first, then `--class review`, then
-`--class build` (the default). Within a class, the first to ask goes
-first. A lighter job waits behind a heavier one even if the lighter job
-would fit. New landings can keep a build waiting. Running commands keep
-their tickets until they finish.
+The queue serves priority 0 beads first. Among those beads, and again
+among all others, `landing` goes before `review`, then `build`. Ties go
+to the first to ask. A lighter job waits behind a heavier one even if
+the lighter job would fit. New landings can keep a build waiting.
+Running commands keep their tickets until they finish.
+
+Inside a session, `yardr compute` asks the running server for the
+[group's class](groups.md#compute-tickets) and the bead's priority.
+Without a session or an answering server, it asks as `build` with
+ordinary priority. It never starts a server. Use `--class` to choose
+the class for one command. The bead's urgency still applies.
 
 While you wait, stderr shows your place, the count in effect and who
-holds tickets, immediately and once a minute. Use `yardr compute list`
-to see everyone in order. The minutes beside a holder start at the
+holds tickets, immediately and once a minute. Use `yardr status` for
+the counts across your yards, even with the server stopped, or
+`yardr compute list` to see everyone in order. The minutes beside a holder start at the
 grant. Those beside a waiter start when it asked. The JSON answer has
 `held` and `waiting` arrays and gives `at`, `asked` and `granted` in
 nanoseconds since the Unix epoch.

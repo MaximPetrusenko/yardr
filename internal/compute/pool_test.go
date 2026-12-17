@@ -52,6 +52,14 @@ func TestCount(t *testing.T) {
 	})
 	now := time.Now()
 	p.now = func() time.Time { return now }
+	s, err := p.Status(t.Context())
+	check(t, err)
+	if !s.Auto || s.Effective != max(1, s.Cores/3) {
+		t.Fatal(s)
+	}
+	if _, err := os.Stat(p.dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("status created a pool", err)
+	}
 	set := func(s string) error { return p.Set(t.Context(), s, "ada", "session") }
 	for _, s := range []string{"0", "-1", "word", ""} {
 		if set(s) == nil {
@@ -76,6 +84,11 @@ func TestCount(t *testing.T) {
 		now = now.Add(time.Second)
 	}
 	check(t, set("off"))
+	s, err = p.Status(t.Context())
+	check(t, err)
+	if s.String() != "tickets off, 0 held, 0 waiting" {
+		t.Fatal(s)
+	}
 	if !list(t, p).Off {
 		t.Fatal("still on")
 	}
@@ -129,6 +142,11 @@ func TestQueue(t *testing.T) {
 	urgent := ask("build", true, 4)
 	turn(urgent, 1)
 	order := []*owner{urgent, landing, review, heavy, light}
+	s, err := p.Status(t.Context())
+	check(t, err)
+	if s.String() != "3 of 3 tickets in effect (load 0%), 1 held, 5 waiting" {
+		t.Fatal(s)
+	}
 	l := list(t, p)
 	if len(l.Held) != 1 || len(l.Waiting) != len(order) {
 		t.Fatal(l)
@@ -230,6 +248,11 @@ func TestLog(t *testing.T) {
 	check(t, p.appendLog(record{Ticket: holder.Ticket}))
 	check(t, holder.file.Close())
 	check(t, waiter.file.Close())
+	s, err := p.Status(t.Context())
+	check(t, err)
+	if s.Held != 0 || s.Waiting != 0 || len(logOf(t, p)) != 2 {
+		t.Fatal("status counted or logged dead tickets", s)
+	}
 	first := now.UnixNano()
 	now = now.Add(time.Minute)
 	if l := list(t, p); len(l.Held)+len(l.Waiting) != 0 {

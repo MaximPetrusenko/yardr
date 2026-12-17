@@ -83,7 +83,7 @@ func (p *Pool) replace(path string, data []byte) error {
 	return os.Rename(f.Name(), path)
 }
 
-func (p *Pool) count(ctx context.Context) (Count, error) {
+func (p *Pool) count(ctx context.Context, save bool) (Count, error) {
 	c := Count{Cores: runtime.NumCPU()}
 	b, err := os.ReadFile(filepath.Join(p.dir, "tickets"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -101,7 +101,7 @@ func (p *Pool) count(ctx context.Context) (Count, error) {
 		c.Invalid = err == nil
 		c.Tickets = max(1, c.Cores/3)
 	}
-	c.Reading, err = p.reading(ctx)
+	c.Reading, err = p.reading(ctx, save)
 	c.Effective = max(1, c.Tickets-max(0, c.Load/100-1))
 	if c.Pressure >= 50 {
 		c.Effective = 1
@@ -111,7 +111,7 @@ func (p *Pool) count(ctx context.Context) (Count, error) {
 
 // The reading belongs to the pool so a line of waiters costs one
 // machine measurement, even when they all look once a second.
-func (p *Pool) reading(ctx context.Context) (Reading, error) {
+func (p *Pool) reading(ctx context.Context, save bool) (Reading, error) {
 	path := filepath.Join(p.dir, "reading")
 	var saved struct {
 		Reading
@@ -131,6 +131,9 @@ func (p *Pool) reading(ctx context.Context) (Reading, error) {
 	}
 	if ctx.Err() != nil {
 		return Reading{}, ctx.Err()
+	}
+	if !save {
+		return saved.Reading, nil
 	}
 	saved.At = p.now()
 	b, err = json.Marshal(saved)

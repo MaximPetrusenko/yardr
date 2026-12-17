@@ -6,19 +6,22 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"yardr.dev/yardr/internal/compute"
 	"yardr.dev/yardr/internal/limits"
 	"yardr.dev/yardr/internal/peer"
+	"yardr.dev/yardr/internal/rpc"
 )
 
 func computePool() *compute.Pool {
 	home, _ := os.UserHomeDir()
-	return compute.New(home, func(ctx context.Context, dir string) (compute.Reading, error) {
+	return compute.New(home, func(ctx context.Context, _ string) (compute.Reading, error) {
 		var reading compute.Reading
-		report, err := limits.MachineReport(ctx, dir)
+		// Status can ask before the pool directory exists.
+		report, err := limits.MachineReport(ctx, home)
 		if err != nil {
 			return reading, err
 		}
@@ -37,6 +40,37 @@ func computePool() *compute.Pool {
 	})
 }
 
+// The queue works through a server replacement. Ask the socket directly
+// so a missing server neither starts one nor costs the usual retry wait.
+func (a *app) computeOrder(ctx context.Context, r *compute.Request, explicit bool) {
+	if r.Session == "" {
+		return
+	}
+	cfg, err := a.configReadOnly()
+	if err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	client := rpc.NewClient(cfg.Socket())
+	client.Session, client.Retry = r.Session, 0
+	// The worktree can name a different session than the shell's, so
+	// take both the group and the bead from the resolved session.
+	s, err := client.GetSession(ctx, r.Session)
+	if err != nil {
+		return
+	}
+	r.Bead = s.Bead
+	if !explicit {
+		if g, err := client.GetGroup(ctx, s.Group); err == nil {
+			r.Class = g.ComputeClass()
+		}
+	}
+	if b, err := client.GetBead(ctx, s.Bead); err == nil {
+		r.Urgent = b.Priority == 0
+	}
+}
+
 // commandExit carries a child's status past cobra without a second
 // diagnostic or a JSON envelope around the command's own output.
 type commandExit int
@@ -50,7 +84,9 @@ func (a *app) computeCmd() *cobra.Command {
 		Short: "Run a command under a compute ticket shared across yards",
 		Long: `Wait for room in the user's compute queue, then run the command
 with its own arguments, streams and exit status. The queue works without
-a yard server. See yardr docs compute for the count and order.`,
+a yard server. When the server answers, a session takes its group's
+compute class and a priority 0 bead goes first. See yardr docs compute
+for the count and order.`,
 		Args: func(c *cobra.Command, args []string) error {
 			if c.ArgsLenAtDash() < 0 {
 				return groupArgs(c, args)
@@ -63,6 +99,7 @@ a yard server. See yardr docs compute for the count and order.`,
 		RunE: func(c *cobra.Command, args []string) error {
 			id := a.identity()
 			r.Bead, r.Session = id.bead, id.session
+			a.computeOrder(c.Context(), &r, c.Flags().Changed("class"))
 			stat, _ := peer.Describe(os.Getpid())
 			r.Start = stat.Start
 			child := exec.Command(args[0], args[1:]...)
@@ -76,7 +113,7 @@ a yard server. See yardr docs compute for the count and order.`,
 		},
 	}
 	cmd.Flags().IntVar(&r.Weight, "weight", 1, "how many tickets the command needs")
-	cmd.Flags().StringVar(&r.Class, "class", "build", "queue class (landing, review or build)")
+	cmd.Flags().StringVar(&r.Class, "class", "build", "override the group's queue class (landing, review or build)")
 	cmd.Flags().StringVar(&r.Command, "why", "", "show this text in the queue and log in place of the command's first words")
 	cmd.AddCommand(&cobra.Command{
 		Use: "list", Short: "Show holders and waiters in queue order", Args: cobra.NoArgs,

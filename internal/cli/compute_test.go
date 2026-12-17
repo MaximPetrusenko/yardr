@@ -3,7 +3,10 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,12 +14,69 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/compute"
+	"yardr.dev/yardr/internal/config"
+	"yardr.dev/yardr/internal/rpc"
+	"yardr.dev/yardr/internal/store"
 )
 
-// noHome puts the process's HOME apart from both yard homes. Neither
-// yard has a server or has been initialized.
+// noHome puts the process's HOME apart from the yard homes.
 func TestCompute(t *testing.T) {
 	home := noHome(t)
+	t.Run("order", func(t *testing.T) {
+		yard := shortDir(t, "yc")
+		st, own, ctx := reviewYardOwned(t, yard)
+		if _, err := st.SetGroup(ctx, "builders", store.GroupEdit{Set: map[string]any{"compute": "review"}}, "me"); err != nil {
+			t.Fatal(err)
+		}
+		b, err := st.CreateBead(ctx, store.NewBead{Title: "check", Depot: "yard", Stage: "new", Priority: 0}, "me")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := st.Claim(ctx, b.ID, "builders", "new", "yard")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ln, err := net.Listen("unix", config.At(yard).Socket())
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv := &http.Server{Handler: rpc.Handler(own, nil), ConnContext: rpc.ConnContext}
+		go srv.Serve(ln)
+		t.Cleanup(func() { srv.Close() })
+		stub(t, &connect, func(context.Context, *config.Config) (store.API, error) {
+			t.Fatal("compute tried to start the server")
+			return nil, nil
+		})
+		check := func(class string, urgent bool, flags ...string) {
+			t.Helper()
+			a := &app{env: testEnv(t, yard, "YARDR_SESSION="+s.ID)}
+			args := append([]string{"compute"}, flags...)
+			if out, code := executeOut(a, append(args, "--", "true")...); code != 0 {
+				t.Fatalf("exit %d: %s", code, out)
+			}
+			data, err := os.ReadFile(filepath.Join(home, ".yardr", "compute", "log"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := bytes.Split(bytes.TrimSpace(data), []byte("\n"))
+			var got compute.Request
+			if err := json.Unmarshal(lines[len(lines)-1], &got); err != nil || got.Session != s.ID || got.Class != class || got.Urgent != urgent {
+				t.Fatalf("want %s urgent=%t, got %+v (%v)", class, urgent, got, err)
+			}
+		}
+		check("review", true)
+		check("build", true, "--class", "build")
+		priority := 1
+		if _, err := st.UpdateBead(ctx, b.ID, store.BeadPatch{Priority: &priority}, store.Expect{}, "me"); err != nil {
+			t.Fatal(err)
+		}
+		check("review", false)
+		if err := srv.Close(); err != nil {
+			t.Fatal(err)
+		}
+		check("build", false)
+		check("landing", false, "--class", "landing")
+	})
 	yardA, yardB := t.TempDir(), t.TempDir()
 	caller := func(yard string) *app {
 		return &app{env: testEnv(t, yard, "YARDR_ACTOR=ada", "YARDR_SESSION=one")}
