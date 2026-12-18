@@ -10,9 +10,9 @@ never into a depot.
 ## A connector
 
 ```yaml
-# packs/linear/pack.yaml
+# packs/linear/connector.yaml
 name: linear
-kind: source
+kind: connector
 ```
 
 This example imports one named service into the yard. A connector has setup
@@ -38,9 +38,9 @@ A connector has a name, a kind, optional setup notes and declared
 sources:
 
 ```yaml
-# packs/linear/pack.yaml
+# packs/linear/connector.yaml
 name: linear
-kind: source
+kind: connector
 setup: SETUP.md
 
 sources:

@@ -15,7 +15,7 @@
 # alone.
 name: cloudflare
 api: 13
-kind: source
+kind: connector
 setup: SETUP.md
 
 sources:

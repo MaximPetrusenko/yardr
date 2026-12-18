@@ -18,7 +18,7 @@ change, and `yardr line apply starter --depot <depot>` imports it. yardr
 carries this line in its binary, so the name is enough; `packs/starter`, with
 the separator, is this directory in a checkout.
 
-- `pack.yaml`: the flows (stages), the groups that work them, and the crew.
+- `line.yaml`: the flows (stages), the groups that work them, and the crew.
 - `roles/`: the prompts. `merger.md` belongs to no group of the line: it is
   for a flow with a `merge` stage, and a group is given it with
   `yardr group set <group> prompt=roles/<name>.md` once the file is in the
@@ -54,7 +54,7 @@ or a reviewer titles it for what the change does, and a change that breaks a
 user carries a `BREAKING CHANGE:` line.
 
 This line lands by squash: `assembly` has `env: { YARDR_LAND: squash }` in
-`pack.yaml`, and the import writes it before the script in the cmd of the
+`line.yaml`, and the import writes it before the script in the cmd of the
 group it creates, so a depot set up from the line gets `YARDR_LAND=squash
 <script>`. A group the yard has is never changed by it: once a group is made
 the assignments before its script are the operator's, so an import of this
@@ -97,7 +97,7 @@ for the person's yes: `done` lands it, `changes` sends it back to the builder,
 
 The import asks nothing for `security-reviewers`. It runs the agent, model and
 permission arguments `reviewers` has, as the yard has them or as the import
-binds them (`binds_as: reviewers` in `pack.yaml`). `--bind
+binds them (`binds_as: reviewers` in `line.yaml`). `--bind
 security-reviewers=<kind>[:<model>]` gives it an agent of its own, so that the
 second review is not made by the agent that made the first.
 
@@ -145,7 +145,7 @@ The train flow has no limit. Its rounds back to `open` come from the events of
 a pull request and from rebases, and the yard that runs trains is the one to
 choose a number for them.
 
-The limits are `max` and `then` on the outcomes in `pack.yaml`, and
+The limits are `max` and `then` on the outcomes in `line.yaml`, and
 `yardr flow show` prints them as `max 3 then decide`. A yard that wants other
 numbers changes them in its copy of the line, or in the flow it keeps
 (`yardr flow set`). Importing the line again gives a yard these limits, and

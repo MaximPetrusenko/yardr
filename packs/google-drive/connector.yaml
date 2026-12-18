@@ -30,7 +30,7 @@
 # new address as asked on its own card.
 name: google-drive
 api: 15
-kind: source
+kind: connector
 setup: SETUP.md
 
 sources:

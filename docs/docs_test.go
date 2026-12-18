@@ -97,12 +97,12 @@ func TestSection(t *testing.T) {
 	}
 
 	// The ask template's `## Ask` and an integration pack's
-	// `# packs/linear/pack.yaml` stand in fences of their sections, which run
+	// `# packs/linear/connector.yaml` stand in fences of their sections, which run
 	// on past them: to the fence's close, and the text after it. (yardr-z53c:
 	// each section ended at that line, with its fence open.)
 	for _, c := range []struct{ page, words, fenced string }{
 		{"flows", "ask template", "\n## Ask\nkind: choice\n"},
-		{"connectors", "connector", "\n# packs/linear/pack.yaml\nname: linear\n"},
+		{"connectors", "connector", "\n# packs/linear/connector.yaml\nname: linear\n"},
 	} {
 		section, ok := Section(c.page, c.words)
 		if !ok {

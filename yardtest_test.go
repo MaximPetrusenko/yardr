@@ -1371,7 +1371,7 @@ func TestYardTestSelects(t *testing.T) {
 		// As packs does: it embeds starter, which the table rows to
 		// internal/pack and internal/cli, and one package imports it.
 		write("packs/p.go", "package p\n\nimport \"embed\"\n\n//go:embed starter\nvar FS embed.FS\n")
-		write("packs/starter/pack.yaml", "pack\n")
+		write("packs/starter/line.yaml", "pack\n")
 		write("packs/starter/roles/reviewer.md", "reviewer\n")
 		write("packtop/p.go", "package packtop\n\nimport _ \"m.test/m/packs\"\n")
 		dir, base := gateRepo(t, files)
@@ -1459,8 +1459,8 @@ func TestYardTestSelects(t *testing.T) {
 		{"the starter pack", []string{"packs/starter/roles/builder.md"}, []string{
 			pre + "packs/starter/roles/builder.md changed: read by the tests of internal/pack internal/cli",
 			testedNoRace + " m.test/m/internal/cli m.test/m/internal/pack m.test/m/packs m.test/m/packtop"}},
-		{"two files of the starter pack", []string{"packs/starter/roles/builder.md", "packs/starter/pack.yaml"}, []string{
-			pre + "packs/starter/pack.yaml and 1 more under packs/starter/ changed: read by the tests of internal/pack internal/cli",
+		{"two files of the starter pack", []string{"packs/starter/roles/builder.md", "packs/starter/line.yaml"}, []string{
+			pre + "packs/starter/line.yaml and 1 more under packs/starter/ changed: read by the tests of internal/pack internal/cli",
 			testedNoRace + " m.test/m/internal/cli m.test/m/internal/pack m.test/m/packs m.test/m/packtop"}},
 		{"a deleted embedded file under a rowed directory", []string{"-packs/starter/roles/reviewer.md"}, []string{
 			pre + "packs/starter/roles/reviewer.md changed: read by the tests of internal/pack internal/cli",

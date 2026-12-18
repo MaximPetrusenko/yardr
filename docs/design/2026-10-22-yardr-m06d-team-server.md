@@ -137,7 +137,7 @@ way.
 
 `harnesses/` holds claude, codex, grok, kimi, kiro, muse, opencode and pi;
 `agents.DefaultKind` is `claude` (`internal/agents/harness.go`). No shipped
-pack names a kind or a model (`packs/starter/pack.yaml`: "It names no agent
+pack names a kind or a model (`packs/starter/line.yaml`: "It names no agent
 product, model, depot, person or secret"); a group's kind is answered at
 import by `--bind <group>=<kind>[:<model>]` or the `default_kind` setting
 (`internal/cli/pack.go`, `internal/pack/apply.go`). The brakeman and the

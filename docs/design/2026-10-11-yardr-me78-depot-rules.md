@@ -25,7 +25,7 @@ replacing them?
 **Roles, and where they are read from.** The starter pack's roles live at
 `packs/starter/roles/` (`builder.md`, `merger.md`, `reviewer.md`,
 `yardmaster.md`); the pack's groups point at them
-(`packs/starter/pack.yaml`, `groups.<name>` with `agent: roles/<file>`).
+(`packs/starter/line.yaml`, `groups.<name>` with `agent: roles/<file>`).
 Importing a pack installs its roles filled under
 `~/.yardr/packs/<pack>/roles/`, and the new groups' `prompt` is that
 absolute path (docs/packs.md; docs/configuration.md "What lives where").

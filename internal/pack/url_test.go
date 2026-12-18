@@ -24,7 +24,7 @@ import (
 	"yardr.dev/yardr/internal/storetest"
 )
 
-// servePack serves dir as the pack at /starter/: pack.yaml and the files it
+// servePack serves dir as the pack at /starter/: its manifest and the files it
 // names, as a web server holds a pack's directory.
 func servePack(t *testing.T, dir string) *httptest.Server {
 	t.Helper()
@@ -197,8 +197,8 @@ func TestURLFSErrors(t *testing.T) {
 	srv := servePack(t, starter)
 	base := srv.URL + "/starter/"
 	fsys := pack.URLFS(base)
-	if _, err := fs.ReadFile(fsys, "pack.yaml"); err != nil {
-		t.Fatalf("pack.yaml: %v", err)
+	if _, err := fs.ReadFile(fsys, "line.yaml"); err != nil {
+		t.Fatalf("line.yaml: %v", err)
 	}
 	if _, err := fsys.Open("roles/no-such.md"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a missing file: %v", err)
@@ -212,8 +212,8 @@ func TestURLFSErrors(t *testing.T) {
 		http.Error(w, "try later", http.StatusBadGateway)
 	}))
 	defer bad.Close()
-	if _, err := fs.ReadFile(pack.URLFS(bad.URL+"/starter/"), "pack.yaml"); err == nil ||
-		!strings.Contains(err.Error(), bad.URL+"/starter/pack.yaml") || !strings.Contains(err.Error(), "502") {
+	if _, err := fs.ReadFile(pack.URLFS(bad.URL+"/starter/"), "line.yaml"); err == nil ||
+		!strings.Contains(err.Error(), bad.URL+"/starter/line.yaml") || !strings.Contains(err.Error(), "502") {
 		t.Errorf("a bad status: %v", err)
 	}
 
@@ -243,9 +243,9 @@ func TestURLFSErrors(t *testing.T) {
 	defer away.Close()
 	mux := http.NewServeMux()
 	mux.Handle("/starter/", http.StripPrefix("/starter/", http.FileServer(http.FS(os.DirFS(starter)))))
-	mux.Handle("/moved/pack.yaml", http.RedirectHandler("/starter/pack.yaml", http.StatusMovedPermanently))
+	mux.Handle("/moved/line.yaml", http.RedirectHandler("/starter/line.yaml", http.StatusMovedPermanently))
 	mux.HandleFunc("/away/pack.yaml", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, away.URL+"/starter/pack.yaml", http.StatusFound)
+		http.Redirect(w, r, away.URL+"/starter/line.yaml", http.StatusFound)
 	})
 	// A body is read to MaxURLFile and no further: a file of exactly that
 	// is a file, and a server that never stops is refused at the first byte
@@ -263,11 +263,11 @@ func TestURLFSErrors(t *testing.T) {
 	})
 	site := httptest.NewServer(mux)
 	defer site.Close()
-	want, err := os.ReadFile(filepath.Join(starter, "pack.yaml"))
+	want, err := os.ReadFile(filepath.Join(starter, "line.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := fs.ReadFile(pack.URLFS(site.URL+"/moved/"), "pack.yaml"); err != nil || !bytes.Equal(got, want) {
+	if got, err := fs.ReadFile(pack.URLFS(site.URL+"/moved/"), "line.yaml"); err != nil || !bytes.Equal(got, want) {
 		t.Errorf("a redirect within the host: %d bytes, %v", len(got), err)
 	}
 	if _, err := fs.ReadFile(pack.URLFS(site.URL+"/away/"), "pack.yaml"); err == nil ||
@@ -307,7 +307,7 @@ func TestURLPackPlansFromTheBytesItReadFirst(t *testing.T) {
 	site := http.StripPrefix("/starter/", http.FileServer(http.FS(os.DirFS(writePack(t, smallFiles(small))))))
 	var gets, manifests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/starter/pack.yaml" {
+		if r.URL.Path == "/starter/line.yaml" {
 			manifests.Add(1)
 		}
 		if strings.HasSuffix(r.URL.Path, "/roles/builder.md") {
@@ -369,7 +369,7 @@ func TestURLPackFetchesWithAuth(t *testing.T) {
 		without.Add(1)
 		http.Error(w, "who are you", http.StatusUnauthorized)
 	}))
-	mux.Handle("/moved/pack.yaml", http.RedirectHandler("/starter/pack.yaml", http.StatusMovedPermanently))
+	mux.Handle("/moved/line.yaml", http.RedirectHandler("/starter/line.yaml", http.StatusMovedPermanently))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	base := srv.URL + "/starter/"
@@ -406,11 +406,11 @@ func TestURLPackFetchesWithAuth(t *testing.T) {
 	}
 	// A redirect within the host keeps the header: the moved file is the
 	// pack's, served to no GET without it.
-	moved, err := fs.ReadFile(pack.URLFSAuth(srv.URL+"/moved/", pack.Header{Field: "Authorization", Value: value}), "pack.yaml")
+	moved, err := fs.ReadFile(pack.URLFSAuth(srv.URL+"/moved/", pack.Header{Field: "Authorization", Value: value}), "line.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if dir, err := os.ReadFile(filepath.Join(starter, "pack.yaml")); err != nil || !bytes.Equal(moved, dir) {
+	if dir, err := os.ReadFile(filepath.Join(starter, "line.yaml")); err != nil || !bytes.Equal(moved, dir) {
 		t.Errorf("the moved file is %d bytes, %v", len(moved), err)
 	}
 	if n := without.Load(); n != 1 {

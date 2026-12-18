@@ -69,11 +69,11 @@ func TestPackNameIsNeverADirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The directory's pack is told apart by its name.
-	file := filepath.Join(here, "starter", "pack.yaml")
+	file := filepath.Join(here, "starter", "line.yaml")
 	text, _ := os.ReadFile(file)
 	renamed := strings.Replace(string(text), "name: starter\n", "name: local\n", 1)
 	if renamed == string(text) {
-		t.Fatal("pack.yaml has no name: starter line")
+		t.Fatal("line.yaml has no name: starter line")
 	}
 	if err := os.WriteFile(file, []byte(renamed), 0o644); err != nil {
 		t.Fatal(err)
@@ -279,9 +279,6 @@ func TestPackByNameOfAnImport(t *testing.T) {
 	out, err := run(t, a.packCmd(), "check", "starter", "--depot", "web")
 	if err != nil || !strings.HasPrefix(out, "line starter ("+dir+"), kind git, into depot web\n") || !strings.Contains(out, "0 to create, 0 to change, ") {
 		t.Fatalf("check starter after importing %s: %v\n%s", dir, err, out)
-	}
-	if err := os.Rename(filepath.Join(dir, "pack.yaml"), filepath.Join(dir, "line.yaml")); err != nil {
-		t.Fatal(err)
 	}
 	// Another depot has no import of its own: the name is still the yard's
 	// imported pack.

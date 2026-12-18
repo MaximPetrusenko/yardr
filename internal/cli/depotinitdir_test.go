@@ -385,7 +385,7 @@ func TestDepotInitPackIsForTheDepotsKind(t *testing.T) {
 	if err := os.CopyFS(own, sub); err != nil {
 		t.Fatal(err)
 	}
-	manifest := filepath.Join(own, "pack.yaml")
+	manifest := filepath.Join(own, "line.yaml")
 	writeFile(t, manifest, strings.Replace(string(mustRead(t, manifest)), "name: dir\n", "name: ledgers\n", 1))
 	if out, err := run(t, a.depotCmd(), append([]string{"init", "notes", "--pack", own, "--yes"}, dirFlags...)...); err != nil ||
 		!strings.Contains(out, "applied line ledgers to depot notes") {
@@ -418,7 +418,7 @@ func TestDepotInitGoesByThePacksDeclaredKind(t *testing.T) {
 		if err := os.CopyFS(d, sub); err != nil {
 			t.Fatal(err)
 		}
-		manifest := filepath.Join(d, "pack.yaml")
+		manifest := filepath.Join(d, "line.yaml")
 		text := string(mustRead(t, manifest))
 		for old, new := range map[string]string{"name: dir\n": "name: " + name + "\n", "kind: dir\n": kind} {
 			if !strings.Contains(text, old) {
@@ -434,8 +434,8 @@ func TestDepotInitGoesByThePacksDeclaredKind(t *testing.T) {
 		depot, pack string
 		want        []string
 	}{
-		{"web", own("ledgers", "kind: dir\n"), []string{"depot web is a git depot, and line ledgers declares kind: dir in its pack.yaml", "nothing built on a branch would land"}},
-		{"notes", own("ships", "kind: git\n"), []string{"depot notes is a directory depot, and line ships declares kind: git in its pack.yaml", "nothing merges in a directory"}},
+		{"web", own("ledgers", "kind: dir\n"), []string{"depot web is a git depot, and line ledgers declares kind: dir in its line.yaml", "nothing built on a branch would land"}},
+		{"notes", own("ships", "kind: git\n"), []string{"depot notes is a directory depot, and line ships declares kind: git in its line.yaml", "nothing merges in a directory"}},
 		{"web", kindPack(t), []string{"depot web is set up from a line, and connector acme-pack is imported into the yard, not into a depot (yardr connector apply acme-pack)"}},
 	} {
 		out, err := run(t, a.depotCmd(), append([]string{"init", tc.depot, "--pack", tc.pack, "--yes"}, dirFlags...)...)

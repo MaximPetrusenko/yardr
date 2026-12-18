@@ -7,7 +7,7 @@
 #
 # The source is named acme: the skeleton's name for the service.
 name: acme
-kind: source
+kind: connector
 setup: SETUP.md
 
 sources:

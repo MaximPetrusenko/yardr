@@ -8,7 +8,7 @@
 #
 # The source is named posthog: yardr knows PostHog as this connector alone.
 name: posthog
-kind: source
+kind: connector
 setup: SETUP.md
 
 sources:

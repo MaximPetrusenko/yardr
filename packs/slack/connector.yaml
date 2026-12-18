@@ -10,10 +10,10 @@
 # paste where Slack creates an app from a manifest; it is no declaration
 # and yardr never reads it.
 # No stored checksum covers this connector: the digest `connector check` prints is
-# computed at apply time over pack.yaml and the files it names alone
+# computed at apply time over connector.yaml and the files it names alone
 # (docs/lines.md, Pinning a connector), and app-manifest.yaml is none of them.
 name: slack
-kind: source
+kind: connector
 setup: SETUP.md
 
 sources:

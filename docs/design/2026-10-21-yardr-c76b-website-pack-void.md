@@ -26,7 +26,7 @@ So this is the second deploy script, not the first deploy stage. What is new is 
 
 ### 2.2. The starter pack and how a pack carries a flow
 
-packs/starter/pack.yaml declares two flows: `default` for the depot (backlog, new, review, review-security, approved, decide, merged) and `train` for beads of type train; both end `merged: { end: true }`. Its groups are builders, reviewers, security-reviewers (agents), `assembly` (`run: scripts/merge-local`, limit 1), backlog and decisions (people).
+packs/starter/line.yaml declares two flows: `default` for the depot (backlog, new, review, review-security, approved, decide, merged) and `train` for beads of type train; both end `merged: { end: true }`. Its groups are builders, reviewers, security-reviewers (agents), `assembly` (`run: scripts/merge-local`, limit 1), backlog and decisions (people).
 
 What an import does, read in internal/pack:
 

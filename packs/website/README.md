@@ -14,7 +14,7 @@ enough; `packs/website`, with the separator, is this directory in a
 checkout. The format and how a line maps to a yard are in
 [docs/lines.md](../../docs/lines.md).
 
-- `pack.yaml`: the flow, the groups that work it, and the crew.
+- `line.yaml`: the flow, the groups that work it, and the crew.
 - `roles/`, `flows/default/` except `merged.md`, and `scripts/merge-local`
   are the starter's, copied: a line names a group together with the role or
   the script it runs, and these are the starter's groups. A test fails when a
@@ -26,7 +26,7 @@ checkout. The format and how a line maps to a yard are in
 - `flows/default/merged.md`: the deploy stage, worked by the deploy group.
 - `scripts/deploy-void` is a copy of `contrib/deploy/deploy-void`; a test
   fails when the two drift.
-- `SETUP.md`: the setup notes the import prints (`setup:` in `pack.yaml`),
+- `SETUP.md`: the setup notes the import prints (`setup:` in `line.yaml`),
   the checklist for the person whose website it is: the platform, the
   token, the first deploy, the way back.
 

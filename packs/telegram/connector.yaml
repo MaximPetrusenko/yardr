@@ -7,7 +7,7 @@
 #
 # The source is named telegram: yardr knows Telegram as this connector alone.
 name: telegram
-kind: source
+kind: connector
 setup: SETUP.md
 
 sources:

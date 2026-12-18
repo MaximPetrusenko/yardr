@@ -35,10 +35,10 @@ func openPack(t *testing.T, sources string) string {
 // for sources; "" drops the key.
 func setOpenThreads(t *testing.T, dir, old, sources string) string {
 	t.Helper()
-	path := filepath.Join(dir, "pack.yaml")
+	path := filepath.Join(dir, "line.yaml")
 	text, err := os.ReadFile(path)
 	if err != nil || !strings.Contains(string(text), old) {
-		t.Fatalf("pack.yaml lacks %q: %v", old, err)
+		t.Fatalf("line.yaml lacks %q: %v", old, err)
 	}
 	line := ""
 	if sources != "" {

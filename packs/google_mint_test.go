@@ -952,7 +952,7 @@ func TestGoogleMintCopiesAgree(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"google-mail", "google-drive", "google-drive-shared", "google-docs", "google-calendar", "google-sheets"} {
-		raw, err := fs.ReadFile(packs.FS, name+"/pack.yaml")
+		raw, err := fs.ReadFile(packs.FS, name+"/connector.yaml")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -960,7 +960,7 @@ func TestGoogleMintCopiesAgree(t *testing.T) {
 			API int `yaml:"api"`
 		}
 		if err := yaml.Unmarshal(raw, &manifest); err != nil {
-			t.Fatalf("%s/pack.yaml: %v", name, err)
+			t.Fatalf("%s/connector.yaml: %v", name, err)
 		}
 		wantAPI := 12 // needs.any
 		if name != "google-drive-shared" {

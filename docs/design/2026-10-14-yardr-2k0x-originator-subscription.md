@@ -48,7 +48,7 @@ Design yardr-8wxe §2.10 (Anthropic's page, read 12 Oct 2026): each end user aut
 
 ### 2.9. Reviewers burn a subscription; the refinery burns none
 
-The starter pack's build and review stages run agents (groups `builders`, `reviewers`); the landing stage runs a script (group `assembly`, `run: scripts/merge-local`; packs/starter/pack.yaml). The yardr depot's own line is the same shape: `approved` goes to `yardr-refinery`, an exec group running merge-local (docs/line.md, docs/flows.md). A review session burns its harness's subscription like a build session; an exec group's script burns no model subscription of its own.
+The starter pack's build and review stages run agents (groups `builders`, `reviewers`); the landing stage runs a script (group `assembly`, `run: scripts/merge-local`; packs/starter/line.yaml). The yardr depot's own line is the same shape: `approved` goes to `yardr-refinery`, an exec group running merge-local (docs/line.md, docs/flows.md). A review session burns its harness's subscription like a build session; an exec group's script burns no model subscription of its own.
 
 ## 3. The proposal
 

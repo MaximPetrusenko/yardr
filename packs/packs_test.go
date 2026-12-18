@@ -2300,7 +2300,7 @@ func TestContributorsPack(t *testing.T) {
 	flatRole := strings.Join(strings.Fields(string(role)), " ")
 	for path, want := range map[string]string{
 		"README.md": "github connector's `pr-review` preset names them",
-		"pack.yaml": "github connector's pr-review preset also names",
+		"line.yaml": "github connector's pr-review preset also names",
 	} {
 		content, err := fs.ReadFile(packs.FS, packs.Contributors+"/"+path)
 		if err != nil {

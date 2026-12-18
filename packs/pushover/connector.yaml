@@ -11,7 +11,7 @@
 # the command that sends a picture, and the need of jq, which it runs (the
 # page's file has neither, for there is no command by hand).
 name: pushover
-kind: source
+kind: connector
 setup: SETUP.md
 
 sources:

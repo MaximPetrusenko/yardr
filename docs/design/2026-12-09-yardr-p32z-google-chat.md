@@ -85,7 +85,7 @@ mckean's rule for everything Google here is that it comes as a connector, a line
 ### 3.1 The connector
 
 ```text
-packs/google-chat/pack.yaml                # name: google-chat, kind: source, setup: SETUP.md, api: the number bead 2 adds
+packs/google-chat/connector.yaml                # name: google-chat, kind: connector, setup: SETUP.md, api: the number bead 2 adds
 packs/google-chat/google-chat.yaml         # the declaration, below
 packs/google-chat/google-chat/normalize    # an add-on event to the envelope (jq)
 packs/google-chat/google-chat/thread       # reply, posted, read, file (curl and jq)

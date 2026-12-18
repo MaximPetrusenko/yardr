@@ -74,8 +74,8 @@ the dispatcher holds the bead (`SetHold`) and logs `gave_up` with `stage`,
 **Packs.** `internal/pack/pack.go` `Stage.Outcomes []store.Outcome`;
 `reader.stage` reads `outcomes:` as a map of outcome name to a stage name
 (a string, nothing else). `internal/pack/export.go` writes it back the
-same way. `packs/starter/pack.yaml` has `changes: new` on review and
-review-security and `failed: new` on approved; `packs/design/pack.yaml`
+same way. `packs/starter/line.yaml` has `changes: new` on review and
+review-security and `failed: new` on approved; `packs/design/line.yaml`
 has `changes: draft` on critique and `failed: draft` on approved. Neither
 pack limits anything.
 
@@ -471,7 +471,7 @@ as a change to the flow in its plan. Behaviours: 5.
 **5. Default limits in the starter and design packs, and this yard's flows.**
 Depends on 3 and 4.
 Goal: the limits in section 3.5's table, as open questions 4 and 5 decide.
-Where: `packs/starter/pack.yaml`, `packs/design/pack.yaml`, their READMEs
+Where: `packs/starter/line.yaml`, `packs/design/line.yaml`, their READMEs
 and the comment block above `flows:` in each, `.yardr/flows/default.flow`;
 the note to the operator names the `yardr flow set` or
 `yardr pack apply` that updates the stored `design.design`.

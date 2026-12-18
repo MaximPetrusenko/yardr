@@ -739,7 +739,7 @@ func TestStageMapPlanWritesNothing(t *testing.T) {
 	}
 }
 
-// githubSays is the starter's block for github, as its pack.yaml has it.
+// githubSays is the starter's block for github, as its line.yaml has it.
 const githubSays = `  github:
     as: yardmaster
     says:
@@ -1074,7 +1074,7 @@ func TestPackImportKeepsTheHooksOtherLines(t *testing.T) {
 	}
 
 	// Dropping the says table altogether leaves every existing line standing.
-	path := filepath.Join(dir, "pack.yaml")
+	path := filepath.Join(dir, "line.yaml")
 	text, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)

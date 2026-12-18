@@ -10,7 +10,7 @@
 # The source is named linear: yardr knows Linear as this connector alone. The
 # apply folds what the yard recorded under linear-declared into linear.
 name: linear
-kind: source
+kind: connector
 setup: SETUP.md
 
 sources:

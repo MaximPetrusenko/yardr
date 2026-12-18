@@ -3119,7 +3119,7 @@ fi
 fromshort=$(git rev-parse --short "$from")
 since="since $base ($said), from $fromshort"
 # Files a test reads by path. go list knows what a package imports and
-# embeds, not what its tests open (os.ReadFile("../../packs/starter/pack.yaml")),
+# embeds, not what its tests open (os.ReadFile("../../packs/starter/line.yaml")),
 # so that is written down here: a path, then the directories of the packages
 # whose tests read it, or - when no test does. A path ending in / is
 # everything under that directory; any other is that one file. Every row a

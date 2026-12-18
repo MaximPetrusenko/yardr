@@ -20,7 +20,7 @@ this line in its binary, so the name is enough; `packs/contributors`, with
 the separator, is this directory in a checkout. The format and how a line
 maps to a yard are in [docs/lines.md](../../docs/lines.md).
 
-- `pack.yaml`: the two flows, the groups, the crew member, and what
+- `line.yaml`: the two flows, the groups, the crew member, and what
   GitHub's events make and say (`sources.github`).
 - `roles/pr-reviewer.md`: the prompt of the reviewer of a pull request.
   `roles/builder.md`, `roles/reviewer.md`, `roles/review-security.md` and
@@ -66,7 +66,7 @@ reviewer (approve this, skip the second review) has no say in the outcome. The
 flow sets no limit on the rounds back to `new`; the stage files tell a
 reviewer to hold a bead that has come back from review twice.
 
-Everything a maintainer chooses is in `pack.yaml`: the stages, the label,
+Everything a maintainer chooses is in `line.yaml`: the stages, the label,
 who is trusted. yardr knows three verbs and none of the choices:
 
 | verb | direction | here |

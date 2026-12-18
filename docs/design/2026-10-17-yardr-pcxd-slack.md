@@ -78,7 +78,7 @@ The smallest version that answers the wish: a pack `packs/slack` declares a sour
 ### 3.1. The pack
 
 ```text
-packs/slack/pack.yaml        # name: slack, kind: source, setup: SETUP.md
+packs/slack/connector.yaml        # name: slack, kind: connector, setup: SETUP.md
 packs/slack/slack.yaml       # the declaration below
 packs/slack/SETUP.md         # section 3.7 as steps
 packs/slack/slack/normalize  # Events API body -> envelope

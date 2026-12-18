@@ -413,15 +413,15 @@ func TestPackCheckShowsTheLinesItAddsAndKeeps(t *testing.T) {
 	if err := os.CopyFS(dir, os.DirFS("../../packs/contributors")); err != nil {
 		t.Fatal(err)
 	}
-	text, err := os.ReadFile(filepath.Join(dir, "pack.yaml"))
+	text, err := os.ReadFile(filepath.Join(dir, "line.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	const gone = `      - { where: "event=issues action=closed stage=triage stage=backlog stage=new stage=review stage=review-security stage=decide type=issue", outcome: dropped }` + "\n"
 	if !strings.Contains(string(text), gone) {
-		t.Fatalf("pack.yaml lacks %q", gone)
+		t.Fatalf("line.yaml lacks %q", gone)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "pack.yaml"), []byte(strings.Replace(string(text), gone, "", 1)), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "line.yaml"), []byte(strings.Replace(string(text), gone, "", 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if out, err = run(t, a.packCmd(), append([]string{"check", dir}, check...)...); err != nil {

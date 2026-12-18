@@ -821,7 +821,7 @@ func TestSecondImportChangesNothing(t *testing.T) {
 		t.Fatalf("%d routes, want 11", len(routes))
 	}
 
-	text, err := os.ReadFile(filepath.Join(dir, "pack.yaml"))
+	text, err := os.ReadFile(filepath.Join(dir, "line.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -832,7 +832,7 @@ func TestSecondImportChangesNothing(t *testing.T) {
 	if envChanged == string(text) {
 		t.Fatal("the starter's assembly env is not what this test replaces")
 	}
-	if err := os.WriteFile(filepath.Join(dir, "pack.yaml"), []byte(envChanged), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "line.yaml"), []byte(envChanged), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cmd := "YARDR_LAND=squash " + filepath.Join(config.At(o.Home).Pack("starter"), "scripts", "merge-local")
@@ -854,7 +854,7 @@ func TestSecondImportChangesNothing(t *testing.T) {
 	if changed == string(text) {
 		t.Fatal("the starter's builders line is not what this test replaces")
 	}
-	if err := os.WriteFile(filepath.Join(dir, "pack.yaml"), []byte(changed), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "line.yaml"), []byte(changed), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "roles", "reviewer.md"), []byte("review harder\n"), 0o644); err != nil {
@@ -1297,9 +1297,9 @@ func TestChangedFlowIsShownByStage(t *testing.T) {
 	st, o := yard(t)
 	apply(t, st, build(t, st, load(t, starter), o), answers)
 	dir := copyStarter(t)
-	text, _ := os.ReadFile(filepath.Join(dir, "pack.yaml"))
+	text, _ := os.ReadFile(filepath.Join(dir, "line.yaml"))
 	changed := strings.Replace(string(text), "manual: [backlog, new] }", "manual: [backlog] }", 1)
-	if err := os.WriteFile(filepath.Join(dir, "pack.yaml"), []byte(changed), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "line.yaml"), []byte(changed), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	plan := build(t, st, load(t, dir), o)

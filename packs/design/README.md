@@ -16,7 +16,7 @@ yardr carries this line in its binary, so the name is enough;
 format and how a line maps to a yard are in
 [docs/lines.md](../../docs/lines.md).
 
-- `pack.yaml`: the flow, the groups that work it, and the crew member its
+- `line.yaml`: the flow, the groups that work it, and the crew member its
   roles name.
 - `flows/design/`: a stage file for every stage a bead waits or is worked
   in. What a design asks of a builder and a reviewer is here, not in their

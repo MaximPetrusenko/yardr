@@ -10,7 +10,7 @@
 # The source is named webhook. token is a name yardr has built in, so this
 # connector cannot take it.
 name: webhook
-kind: source
+kind: connector
 setup: SETUP.md
 
 sources:

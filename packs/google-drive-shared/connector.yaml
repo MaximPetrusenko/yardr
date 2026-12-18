@@ -23,7 +23,7 @@
 # file), plain by the operator and as a user by that user alone.
 name: google-drive-shared
 api: 12
-kind: source
+kind: connector
 setup: SETUP.md
 
 sources:

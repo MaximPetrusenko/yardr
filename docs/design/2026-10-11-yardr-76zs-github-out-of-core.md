@@ -42,7 +42,7 @@ The runner's brief knows GitHub too. internal/runner/runner.go writePR writes a 
 
 ### 2.4. Around it
 
-The contributors pack (packs/contributors/pack.yaml) is GitHub's main user and already speaks pure data: sources.github.makes (trust as a where: association=OWNER/MEMBER skips triage), says (labels, closes, merges, pushes as outcomes) and hears (issue: new=started, merged/done=done; pr: closed=done). It needs no change beyond what any github source provides.
+The contributors pack (packs/contributors/line.yaml) is GitHub's main user and already speaks pure data: sources.github.makes (trust as a where: association=OWNER/MEMBER skips triage), says (labels, closes, merges, pushes as outcomes) and hears (issue: new=started, merged/done=done; pr: closed=done). It needs no change beyond what any github source provides.
 
 The token source (internal/hooks/token.go) is yardr's own: Bearer-token equality, bodies repeat. It stays in Go; this design does not touch it. internal/standin keeps serving the services' APIs for tests and isolated yards, as it kept Linear's. contrib/assembly's integrate-train, pr-train and pr-merge drive gh directly; they are operator scripts already outside Go and stay where they are. About seventy non-test Go files mention GitHub; outside internal/hooks and internal/dispatch they are help texts and examples (notably hook add, thread state, thread open, subscribe) plus small Doc mentions, of the kind yardr-ecan generalized for Linear.
 

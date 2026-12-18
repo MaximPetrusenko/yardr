@@ -10,7 +10,7 @@
 # The source is named routine, as the adapter is: the connector's source
 # wins the name for giving, and telling reads the adapter.
 name: routine
-kind: source
+kind: connector
 setup: SETUP.md
 
 sources:

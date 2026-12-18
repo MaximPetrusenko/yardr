@@ -13,7 +13,7 @@
 # person's login. api 14 is the hook scheme jwt (docs/pack-api.md).
 name: google-chat
 api: 14
-kind: source
+kind: connector
 setup: SETUP.md
 
 sources:

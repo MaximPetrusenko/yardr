@@ -10,7 +10,7 @@ import (
 	"io/fs"
 )
 
-// FS holds each embedded pack as a directory of its name: starter/pack.yaml
+// FS holds each embedded pack as a directory of its name: starter/line.yaml
 // and the files it names. starter is written for a depot that is a git
 // repository, dir for one that is a plain directory. contributors is for a
 // git depot too, beside the flow the depot follows: what comes to its

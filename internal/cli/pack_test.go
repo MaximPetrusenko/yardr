@@ -457,7 +457,7 @@ func TestPackCheckRefusedPlanFails(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "roles", "yardmaster.md"), []byte("# Yardmaster\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	yamlFile := filepath.Join(dir, "pack.yaml")
+	yamlFile := filepath.Join(dir, "line.yaml")
 	text, err := os.ReadFile(yamlFile)
 	if err != nil {
 		t.Fatal(err)
@@ -477,7 +477,7 @@ func TestPackCheckRefusedPlanFails(t *testing.T) {
 	}
 	out, err = run(t, a.packCmd(), "check", dir, "--depot", "web")
 	if !errors.Is(err, errCheckFailed) || !strings.Contains(out, "an import would be refused") || !strings.Contains(out, "section sections/yardmaster.md holds") ||
-		!strings.Contains(out, "roles/yardmaster.md is no longer read: lines no longer set the yardmaster prompt — move these words to a section (pack.yaml crew section:, at most 2048 bytes, first line saying when it applies)") {
+		!strings.Contains(out, "roles/yardmaster.md is no longer read: lines no longer set the yardmaster prompt — move these words to a section (line.yaml crew section:, at most 2048 bytes, first line saying when it applies)") {
 		t.Fatalf("a yardmaster role and an oversized section: err = %v\nout:\n%s", err, out)
 	}
 }

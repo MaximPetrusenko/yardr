@@ -44,7 +44,10 @@ func head(t *testing.T, st store.API) uint64 {
 // edit rewrites the copied pack's pack.yaml, each old text by its new.
 func edit(t *testing.T, dir string, pairs ...string) {
 	t.Helper()
-	path := filepath.Join(dir, "pack.yaml")
+	path := filepath.Join(dir, "line.yaml")
+	if _, err := os.Stat(path); err != nil {
+		path = filepath.Join(dir, "pack.yaml")
+	}
 	text, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)

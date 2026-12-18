@@ -249,7 +249,7 @@ func TestDelegatedApplyPastInlineBeforeStateRestores(t *testing.T) {
 	}
 	// Changing a group limit and role in the pack reports differs and leaves
 	// both untouched; adding the starter's missing says lines writes the hook.
-	manifest := filepath.Join(dir, "pack.yaml")
+	manifest := filepath.Join(dir, "line.yaml")
 	text, err := os.ReadFile(manifest)
 	if err != nil {
 		t.Fatal(err)

@@ -12,7 +12,7 @@ carries this line in its binary, so the name is enough; `packs/dir`, with
 the separator, is this directory in a checkout. The format and how a line
 maps to a yard are in [docs/lines.md](../../docs/lines.md).
 
-- `pack.yaml`: two flows, the depot's and its trains', the two groups that
+- `line.yaml`: two flows, the depot's and its trains', the two groups that
   work them, builders and reviewers, and the two a bead waits for a person
   in, `backlog` and `decisions`. No group lands anything, and there is no
   crew.

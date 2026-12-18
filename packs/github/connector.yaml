@@ -12,7 +12,7 @@
 # the declared one wins every lookup when the yard has it; the apply
 # folds what the yard recorded under github-declared into github.
 name: github
-kind: source
+kind: connector
 setup: SETUP.md
 api: 16
 

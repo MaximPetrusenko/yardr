@@ -20,7 +20,7 @@
 # by that user alone.
 name: google-calendar
 api: 15
-kind: source
+kind: connector
 setup: SETUP.md
 
 sources:

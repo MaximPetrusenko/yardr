@@ -101,11 +101,11 @@ func TestCloudflarePackDeclaresItsSource(t *testing.T) {
 		t.Errorf("cache_rules_set rules max = %d, want at least cache_rules' answer max", rulesMax)
 	}
 	// Every file the pack ships is named, so the pack's digest covers
-	// it and an apply installs it: pack.yaml, the setup notes, each
+	// it and an apply installs it: connector.yaml, the setup notes, each
 	// declaration, and the program of each command a declaration
 	// names, beside its declaration. A file named by none of them
 	// (a program the declaration never mentions) ships uncovered.
-	named := map[string]bool{pack.File: true, p.Setup: true}
+	named := map[string]bool{p.Manifest: true, p.Setup: true}
 	for _, declared := range p.Declared {
 		named[declared.File] = true
 		for _, c := range declared.Declaration.Commands() {

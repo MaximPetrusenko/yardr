@@ -23,10 +23,10 @@ import (
 func exposePack(t *testing.T) string {
 	t.Helper()
 	dir := openPack(t, "linear")
-	path := filepath.Join(dir, "pack.yaml")
+	path := filepath.Join(dir, "line.yaml")
 	text, err := os.ReadFile(path)
 	if err != nil || !strings.Contains(string(text), "    open_threads: [linear]\n") {
-		t.Fatalf("pack.yaml: %v", err)
+		t.Fatalf("line.yaml: %v", err)
 	}
 	if err := os.WriteFile(path, []byte(strings.Replace(string(text), "    open_threads: [linear]\n", "    expose_to_peers: true\n", 1)), 0o644); err != nil {
 		t.Fatal(err)
