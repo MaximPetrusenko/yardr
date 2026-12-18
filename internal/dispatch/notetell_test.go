@@ -890,21 +890,24 @@ func TestIdleSessionIgnoresPriorAttemptTestNote(t *testing.T) {
 	}
 }
 
-// A note's nudge that stalls (herdr saw nothing start) is not a telling: the
-// note stays due, untold and not untold-marked, no Enter is pressed whatever
-// the pane shows, and nothing more is typed to the session while the hold
-// stands, however many passes look. The stall is told once on the bead, as
-// session_stalled, without the text. Once a person lifts the hold the note is
-// told.
+// A note's nudge that stalls is checked against the input before it is held.
+// A held nudge remains due until a person lifts it or the dispatcher sees the
+// input empty after the agent works.
 func TestStalledNoteNudgeIsNotToldAndStaysDue(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
-		name  string
-		up    bool // pane shows the prompt (typed), else herdr's own way
-		plain bool // a runner with no direct way, so the nudge is typed either way
+		name     string
+		up       bool // pane shows the prompt (typed), else herdr's own way
+		plain    bool // no direct submitter: exercise the typed fallback
+		typed    bool
+		held     bool
+		autoLift bool
 	}{
-		{"typed", true, false},
-		{"no direct way", false, true},
+		{"typed input holds", true, false, true, true, false},
+		{"typed fallback holds", false, true, true, true, false},
+		{"empty input is delivered", true, false, false, false, false},
+		{"empty input through typed fallback is delivered", false, true, false, false, false},
+		{"working session lifts the hold", true, false, true, true, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -918,7 +921,7 @@ func TestStalledNoteNudgeIsNotToldAndStaysDue(t *testing.T) {
 				d.Runners["note"] = plainNoteRunner{f.fakeRunner, f}
 			}
 			f.screen(c.up, true)
-			f.stalls, f.typed = true, true // the nudge is the whole input: an Enter would submit it
+			f.stalls, f.typed = true, c.typed
 			_, err = s.AddNotedAs(ctx, b.ID, "x", "yardmaster", "")
 			must(t, err)
 			for range 3 {
@@ -927,6 +930,17 @@ func TestStalledNoteNudgeIsNotToldAndStaysDue(t *testing.T) {
 			notes, err := s.Notes(ctx, b.ID)
 			must(t, err)
 			stalled := eventKinds(t, s, b.ID, "session_stalled")
+			if !c.held {
+				sess := liveSession(t, s, b.ID)
+				h, err := s.GetSession(ctx, sess)
+				must(t, err)
+				if f.submits != 0 || len(f.told()) != 1 || len(notes) != 1 || !notes[0].Told || notes[0].Untold != "" ||
+					len(eventKinds(t, s, b.ID, "note_told")) != 1 || len(stalled) != 0 || h.Handle[store.NudgeStalled] != nil {
+					t.Fatalf("empty input: Enter %d times, nudges %q, note %+v, handle %v, session_stalled %+v; want one delivered note and no hold",
+						f.submits, f.told(), notes, h.Handle, stalled)
+				}
+				return
+			}
 			if f.submits != 0 || len(f.told()) != 1 || len(notes) != 1 || notes[0].Told || notes[0].Untold != "" ||
 				len(eventKinds(t, s, b.ID, "note_told")) != 0 || len(stalled) != 1 || stalled[0].Data["what"] != "a nudge" {
 				t.Fatalf("Enter %d times, nudges %q, note %+v, session_stalled %+v; want no Enter, one nudge, the note due (untold, not marked), the hold told once",
@@ -936,8 +950,36 @@ func TestStalledNoteNudgeIsNotToldAndStaysDue(t *testing.T) {
 				t.Fatalf("the nudge's text is in the event: %s", raw)
 			}
 
-			// A restart forgets nothing: a fresh dispatcher on the same store
-			// types nothing, however the pane looks.
+			if c.autoLift {
+				// Empty input alone is not enough; the agent must work after the hold.
+				f.typed = false
+				must(t, d.Reconcile(ctx))
+				h, err := s.GetSession(ctx, liveSession(t, s, b.ID))
+				must(t, err)
+				if h.Handle[store.NudgeStalled] == nil {
+					t.Fatalf("empty input without work: handle %v; want the hold to stay", h.Handle)
+				}
+				f.set(liveSession(t, s, b.ID), "working")
+				must(t, d.Reconcile(ctx))
+				h, err = s.GetSession(ctx, liveSession(t, s, b.ID))
+				must(t, err)
+				unstalled := eventKinds(t, s, b.ID, "session_unstalled")
+				if h.Handle[store.NudgeStalled] != nil || len(unstalled) != 1 || unstalled[0].Actor != "yard" ||
+					!strings.Contains(fmt.Sprint(unstalled[0].Data["why"]), "input empty, agent worked at") {
+					t.Fatalf("after work and empty input: handle %v, session_unstalled %+v; want one yard lift with its reason", h.Handle, unstalled)
+				}
+				f.set(liveSession(t, s, b.ID), "idle")
+				f.stalls = false
+				must(t, d.Reconcile(ctx))
+				notes, err = s.Notes(ctx, b.ID)
+				must(t, err)
+				if len(f.told()) != 2 || !notes[0].Told || len(eventKinds(t, s, b.ID, "note_told")) != 1 {
+					t.Fatalf("after automatic lift: nudges %q, note %+v; want the due note told once", f.told(), notes)
+				}
+				return
+			}
+
+			// A restart forgets the text, so a fresh dispatcher keeps the hold.
 			f.stalls = false
 			d2 := &dispatch.Dispatcher{Store: s, Runners: d.Runners, Backoff: time.Nanosecond}
 			t.Cleanup(func() { dispatch.WaitLimitsIdle(d2) })

@@ -743,7 +743,7 @@ func (d *Dispatcher) promptEvents(ctx context.Context, r Runner, key, bead strin
 		d.nudgeHeld(ctx, bead, who, handle, "the first prompt", pass.held)
 	}
 	if pass.stalled {
-		d.stalledOnce(ctx, key, nil, nil, func(ctx context.Context) error { return d.tellStall(ctx, bead, who, handle, "the first prompt") })
+		d.stalledOnce(ctx, key, nil, nil, "", func(ctx context.Context) error { return d.tellStall(ctx, bead, who, handle, "the first prompt") })
 	}
 	if pass.typed > 0 {
 		d.Log.Warn("first prompt was typed and not submitted", "bead", bead, "who", who, "submit", pass.typed, "of", PromptTries)

@@ -239,14 +239,16 @@ func (d *Dispatcher) holdBack(ctx context.Context, s store.Session, g store.Grou
 // holdStalled puts the hold of a stalled send on the bead session s
 // (store.NudgeStalled) and tells it: herdr did not see the agent start on
 // what yardr typed, so a person's words may be in its input, and yardr types
-// nothing more into the session until a person has looked and lifted the hold.
-// The hold stands from here, whether the store took it or not (stallsUntaken).
-func (d *Dispatcher) holdStalled(ctx context.Context, s *store.Session, what string) {
+func (d *Dispatcher) holdStalled(ctx context.Context, s *store.Session, what string, text ...string) {
 	at := d.now().UTC().Format(time.RFC3339)
 	h := withHandle(s.Handle, store.NudgeStalled, at)
 	err := d.Store.SetHandle(ctx, s.ID, h)
 	s.Handle = h
 	id, pane := s.ID, h["pane"]
+	heldText := ""
+	if len(text) > 0 {
+		heldText = text[0]
+	}
 	hold := func(ctx context.Context) error {
 		cur, err := d.Store.GetSession(ctx, id)
 		if err != nil || cur.Handle["pane"] != pane {
@@ -255,16 +257,20 @@ func (d *Dispatcher) holdStalled(ctx context.Context, s *store.Session, what str
 		return d.Store.SetHandle(ctx, id, withHandle(cur.Handle, store.NudgeStalled, at))
 	}
 	who := map[string]any{"session": s.ID}
-	d.stalledOnce(ctx, s.ID, err, hold, func(ctx context.Context) error { return d.tellStall(ctx, s.Bead, who, h, what) })
+	d.stalledOnce(ctx, s.ID, err, hold, heldText, func(ctx context.Context) error { return d.tellStall(ctx, s.Bead, who, h, what) })
 }
 
 // holdCrewStalled is holdStalled for a crew member's session.
-func (d *Dispatcher) holdCrewStalled(ctx context.Context, s *memberSession, what string) {
+func (d *Dispatcher) holdCrewStalled(ctx context.Context, s *memberSession, what string, text ...string) {
 	at := d.now().UTC().Format(time.RFC3339)
 	h := withHandle(s.st.Handle, store.NudgeStalled, at)
 	err := d.Store.SetCrewHandleFor(ctx, s.member.Name, s.user, h)
 	s.st.Handle = h
 	name, user, pane := s.member.Name, s.user, h["pane"]
+	heldText := ""
+	if len(text) > 0 {
+		heldText = text[0]
+	}
 	hold := func(ctx context.Context) error {
 		r, err := d.Store.GetCrew(ctx, name)
 		if err != nil || r.Session(user).Handle["pane"] != pane {
@@ -273,7 +279,41 @@ func (d *Dispatcher) holdCrewStalled(ctx context.Context, s *memberSession, what
 		return d.Store.SetCrewHandleFor(ctx, name, user, withHandle(r.Session(user).Handle, store.NudgeStalled, at))
 	}
 	who, journal := s.who(map[string]any{}), s.member.Journal
-	d.stalledOnce(ctx, s.key(), err, hold, func(ctx context.Context) error { return d.tellStall(ctx, journal, who, h, what) })
+	d.stalledOnce(ctx, s.key(), err, hold, heldText, func(ctx context.Context) error { return d.tellStall(ctx, journal, who, h, what) })
+}
+func (d *Dispatcher) heldNudgeText(key string, working bool) (string, time.Time) {
+	set := d.stallSet()
+	set.mu.Lock()
+	defer set.mu.Unlock()
+	u := set.m[key]
+	if u == nil {
+		return "", time.Time{}
+	}
+	if working && u.workedAt.IsZero() {
+		u.workedAt = d.now().UTC()
+	}
+	return u.text, u.workedAt
+}
+func (d *Dispatcher) liftHeldNudge(ctx context.Context, r Runner, key string, handle map[string]any, worked bool, journal string, who map[string]any, clear func() (bool, error)) {
+	text, workedAt := d.heldNudgeText(key, worked)
+	sub, prompt := r.(PromptSubmitter)
+	if workedAt.IsZero() || text == "" || !prompt {
+		return
+	}
+	typed, err := sub.PromptTyped(ctx, handle, text)
+	if err != nil || typed {
+		return
+	}
+	lifted, err := clear()
+	if err != nil || !lifted {
+		return
+	}
+	set := d.stallSet()
+	set.mu.Lock()
+	delete(set.m, key)
+	set.mu.Unlock()
+	who["why"] = "input empty, agent worked at " + workedAt.Format(time.RFC3339)
+	d.Store.LogDispatch(ctx, journal, "session_unstalled", "yard", who)
 }
 
 // gone is err, but none for a session the store no longer has: nothing is
@@ -299,7 +339,11 @@ type stallsUntaken struct {
 }
 
 // stallUntaken is what of one stall is left; a step is nil once taken.
-type stallUntaken struct{ hold, tell func(context.Context) error }
+type stallUntaken struct {
+	hold, tell func(context.Context) error
+	text       string
+	workedAt   time.Time
+}
 
 func (d *Dispatcher) stallSet() *stallsUntaken {
 	if d.host != nil {
@@ -308,8 +352,8 @@ func (d *Dispatcher) stallSet() *stallsUntaken {
 	return &d.stalls
 }
 
-// stallHeld reports whether a stalled send holds the session of key, whose
-// handle is h: by the hold on h, or by one the store has not taken yet.
+// stallHeld reports whether h holds key or the store has not taken its hold;
+// a nil h probes only the latter.
 func (d *Dispatcher) stallHeld(key string, h map[string]any) bool {
 	if h[store.NudgeStalled] != nil {
 		return true
@@ -317,19 +361,22 @@ func (d *Dispatcher) stallHeld(key string, h map[string]any) bool {
 	set := d.stallSet()
 	set.mu.Lock()
 	defer set.mu.Unlock()
+	if h != nil && set.m[key] != nil && set.m[key].hold == nil && set.m[key].text != "" {
+		delete(set.m, key)
+	}
 	return set.m[key] != nil && set.m[key].hold != nil
 }
 
 // stalledOnce settles the stall the session of key just had, whose hold
 // the store took unless err; hold is nil for one whose handle the caller
 // writes, and tell says it.
-func (d *Dispatcher) stalledOnce(ctx context.Context, key string, err error, hold, tell func(context.Context) error) {
+func (d *Dispatcher) stalledOnce(ctx context.Context, key string, err error, hold func(context.Context) error, text string, tell func(context.Context) error) {
 	if err != nil {
 		d.Log.Warn("hold a session whose send stalled: the session is held all the same, and the hold written again", "session", key, "err", err)
 	} else {
 		hold = nil
 	}
-	u := &stallUntaken{hold: hold, tell: tell}
+	u := &stallUntaken{hold: hold, tell: tell, text: text}
 	set := d.stallSet()
 	set.mu.Lock()
 	if set.m == nil {
@@ -354,18 +401,26 @@ func (d *Dispatcher) retryStalls(ctx context.Context) {
 // settleStall does what of u is left for key, the hold before its telling,
 // and keeps the rest for a later pass, unless a newer stall replaced u.
 func (d *Dispatcher) settleStall(ctx context.Context, key string, u *stallUntaken) {
+	set := d.stallSet()
+	set.mu.Lock()
+	if set.m[key] != u {
+		set.mu.Unlock()
+		return
+	}
 	next := *u
+	set.mu.Unlock()
 	if next.hold != nil && next.hold(ctx) == nil {
 		next.hold = nil
 	}
-	if next.hold == nil && next.tell(ctx) == nil {
+	if next.hold == nil && next.tell != nil && next.tell(ctx) == nil {
 		next.tell = nil
 	}
-	set := d.stallSet()
 	set.mu.Lock()
 	if set.m[key] == u {
 		if set.m[key] = &next; next.tell == nil {
-			delete(set.m, key)
+			if next.text == "" {
+				delete(set.m, key)
+			}
 		}
 	}
 	set.mu.Unlock()
@@ -394,6 +449,17 @@ func (d *Dispatcher) tellStall(ctx context.Context, journal string, who, handle 
 		d.Log.Warn("tell a stalled send: told again next pass", "who", who, "err", err)
 	} else {
 		d.Log.Warn("what yardr typed stalled: nothing more is typed into the session until its hold is lifted", "who", who, "what", what)
+		if crew, _ := who["crew"].(string); crew == "yardmaster" {
+			if operator := d.operatorName(ctx); operator != "" {
+				line := "the yardmaster's pane has a stalled nudge hold; look at it, then run `yardr session nudge yardmaster --clear`"
+				if pane, _ := data["pane"].(string); pane != "" {
+					line += " on pane " + pane
+				}
+				if mailErr := d.Store.Mail(ctx, operator, line, actor); mailErr != nil {
+					d.Log.Warn("mail the operator about a stalled yardmaster nudge", "operator", operator, "err", mailErr)
+				}
+			}
+		}
 	}
 	return err
 }

@@ -255,6 +255,10 @@ func (d *Dispatcher) keepSession(ctx context.Context, runner Runner, starter Cre
 		idle := status == "idle" || status == "done"
 		d.crewSeen(ctx, s, status)
 		d.crewBlocked(ctx, runner, s, status)
+		if d.stallHeld(s.key(), s.st.Handle) {
+			d.liftHeldNudge(ctx, runner, s.key(), s.st.Handle, status == "working", s.member.Journal,
+				s.who(map[string]any{}), func() (bool, error) { return d.Store.ClearNudgeHold(ctx, s.member.Name) })
+		}
 		grace := durationOr(def.HandoffGrace, defaultHandoffGrace)
 		// A session that has lived MinSessionLife started for good, running
 		// still or gone since: the starts that failed before it are over.
@@ -925,10 +929,19 @@ func (d *Dispatcher) typeCrewNudge(ctx context.Context, runner Runner, s *member
 		delete(d.status, key)
 	}
 	if stalled {
-		// herdr did not see the agent take it, and a person's words may be
-		// in its input: the session is held, and what the nudge was about
-		// stays unnotified, to be told once a person lifts the hold.
-		d.holdCrewStalled(ctx, s, "a nudge")
+		if sub, ok := runner.(PromptSubmitter); ok {
+			typed, lookErr := sub.PromptTyped(ctx, s.st.Handle, text)
+			if lookErr == nil && !typed {
+				if _, why := d.dialogAt(ctx, runner, key, s.st.Handle); why.tells() {
+					d.status[key] = nudgeAtDialog
+					d.nudgeHeld(ctx, s.member.Journal, s.who(map[string]any{}), s.st.Handle, "the nudge yardr typed", why)
+					return false, nil
+				}
+				d.stampNudge(key, d.now())
+				return true, nil
+			}
+		}
+		d.holdCrewStalled(ctx, s, "a nudge", text)
 		if _, why := d.dialogAt(ctx, runner, key, s.st.Handle); why.tells() {
 			d.nudgeHeld(ctx, s.member.Journal, s.who(map[string]any{}), s.st.Handle, "the nudge yardr typed", why)
 		}

@@ -27,6 +27,7 @@ func stalledSetup(t *testing.T) (s store.API, f *crewRunner, d *dispatch.Dispatc
 func stalledSetupOn(t *testing.T, s store.API) (_ store.API, f *crewRunner, d *dispatch.Dispatcher, r *store.CrewMember, later func(time.Duration)) {
 	t.Helper()
 	s, f, d = crewSetupOn(t, s, store.CrewMember{})
+	f.typed = true
 	ctx := context.Background()
 	now := time.Now()
 	dispatch.SetClock(d, func() time.Time { return now })
@@ -50,6 +51,9 @@ func TestStalledNudgeHoldsTheSessionAndTypesNothingMore(t *testing.T) {
 	t.Parallel()
 	s, f, _, r, later := stalledSetup(t)
 	ctx := context.Background()
+	must(t, s.SetSetting(ctx, store.OperatorSetting, "chris", "chris"))
+	r.Handle["pane"] = "p-1"
+	must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", r.Handle))
 	agent := agentOf(t, s)
 	f.stalls = true
 	before, _ := s.GetCrew(ctx, "yardmaster")
@@ -81,12 +85,82 @@ func TestStalledNudgeHoldsTheSessionAndTypesNothingMore(t *testing.T) {
 	if n != 1 || ev.Data["crew"] != "yardmaster" || ev.Data["what"] != "a nudge" || !strings.Contains(fmt.Sprint(ev.Data["hint"]), "yardr session nudge yardmaster --clear") {
 		t.Fatalf("session_stalled %d times, last %+v; want once, naming the crew member and the command that lifts the hold", n, ev.Data)
 	}
+	box, err := s.UserInbox(ctx, "chris", 0, "chris")
+	if err != nil || box.Unread != 1 || len(box.Mail) != 1 ||
+		!strings.Contains(box.Mail[0].Text, "yardr session nudge yardmaster --clear") ||
+		!strings.Contains(box.Mail[0].Text, "pane p-1") {
+		t.Fatalf("operator inbox = %+v, %v; want the stalled yardmaster's pane and clear command", box, err)
+	}
 	// No text is stored: neither on the handle nor in the event.
 	text := strings.TrimPrefix(f.nudges[0], agent+": ")
 	for what, v := range map[string]any{"the handle": got.Handle, "the event": ev.Data} {
 		if raw, _ := json.Marshal(v); strings.Contains(string(raw), text) {
 			t.Fatalf("%s holds the nudge's text %q: %s", what, text, raw)
 		}
+	}
+}
+
+func TestStalledNudgeEmptyInputDoesNotHoldAndCanLift(t *testing.T) {
+	t.Parallel()
+	s, f, _, r, later := stalledSetup(t)
+	ctx := context.Background()
+	f.mu.Lock()
+	f.typed, f.stalls = false, true
+	f.mu.Unlock()
+	later(0)
+	got, _ := s.GetCrew(ctx, "yardmaster")
+	if got.Handle[store.NudgeStalled] != nil || len(f.nudges) != 1 {
+		t.Fatalf("empty input: nudges %q, handle %v; want no hold", f.nudges, got.Handle)
+	}
+	stalled, _ := kindCount(t, s, r.Journal, "session_stalled")
+	if stalled != 0 {
+		t.Fatalf("empty input: session_stalled %d times, want 0", stalled)
+	}
+
+	f.mu.Lock()
+	f.typed, f.stalls = true, true
+	f.mu.Unlock()
+	must(t, s.Mail(ctx, "yardmaster", "second", "chris"))
+	later(time.Second)
+	got, _ = s.GetCrew(ctx, "yardmaster")
+	if got.Handle[store.NudgeStalled] == nil {
+		t.Fatalf("text in input: handle %v; want a hold", got.Handle)
+	}
+	f.mu.Lock()
+	f.typed = false
+	f.mu.Unlock()
+	later(time.Second)
+	got, _ = s.GetCrew(ctx, "yardmaster")
+	if got.Handle[store.NudgeStalled] == nil {
+		t.Fatalf("empty input before the agent worked: handle %v; want the hold to stay", got.Handle)
+	}
+	f.set(agentOf(t, s), "working")
+	later(time.Second)
+	got, _ = s.GetCrew(ctx, "yardmaster")
+	if got.Handle[store.NudgeStalled] != nil {
+		t.Fatalf("after the input emptied and the agent worked: handle %v; want the hold lifted", got.Handle)
+	}
+	un, ev := kindCount(t, s, r.Journal, "session_unstalled")
+	if un != 1 || ev.Actor != "yard" || !strings.Contains(fmt.Sprint(ev.Data["why"]), "input empty, agent worked at") {
+		t.Fatalf("session_unstalled %d times, last %+v; want one yard lift", un, ev.Data)
+	}
+
+	// Work before a later hold does not qualify as work since that hold.
+	f.set(agentOf(t, s), "idle")
+	must(t, s.Mail(ctx, "yardmaster", "third", "chris"))
+	f.mu.Lock()
+	f.typed = true
+	f.stalls = true
+	f.mu.Unlock()
+	later(time.Second)
+	f.mu.Lock()
+	f.typed = false
+	f.mu.Unlock()
+	later(time.Second)
+	got, _ = s.GetCrew(ctx, "yardmaster")
+	un, _ = kindCount(t, s, r.Journal, "session_unstalled")
+	if got.Handle[store.NudgeStalled] == nil || un != 1 {
+		t.Fatalf("empty input without work since the new hold: handle %v, session_unstalled %d; want the hold to stay", got.Handle, un)
 	}
 }
 
@@ -374,6 +448,7 @@ func TestStalledContextNudgeHoldsTheSession(t *testing.T) {
 	now := time.Now()
 	dispatch.SetClock(d, func() time.Time { return now })
 	f.ctxOK, f.ctxUsed, f.stalls, f.took = true, 120000, true, true
+	f.typed = true
 	must(t, d.Reconcile(ctx)) // start
 	must(t, d.Reconcile(ctx)) // idle at 60%: asked, stalls
 	for range 3 {

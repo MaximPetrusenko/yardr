@@ -34,10 +34,17 @@ import (
 // hears it (note_untold is of the class attention): the note then says
 // "could not be told", and "will be told" is said no more. A session whose
 // first prompt was given up is ended before it is told anything (see
-// promptGaveUp). A telling that stalls, typed with herdr seeing the agent
-// start on nothing, is no telling: the session is held (see holdStalled),
-// the note stays due, and it is told once a person lifts the hold.
+// promptGaveUp). A stalled telling leaves its note due under the hold.
 func (d *Dispatcher) tellNotes(ctx context.Context, r Runner, s *store.Session) error {
+	if d.stallHeld(s.ID, s.Handle) {
+		worked := d.status[s.ID] == "working"
+		if st, ok := r.(Statuser); ok && !worked {
+			status, err := st.Status(ctx, s.Handle)
+			worked = err == nil && status == "working"
+		}
+		d.liftHeldNudge(ctx, r, s.ID, s.Handle, worked, s.Bead,
+			map[string]any{"session": s.ID}, func() (bool, error) { return d.Store.ClearNudgeHold(ctx, s.ID) })
+	}
 	notes, err := d.Store.Notes(ctx, s.Bead)
 	if err != nil {
 		return err
@@ -166,8 +173,13 @@ func (d *Dispatcher) nudgeSession(ctx context.Context, r Runner, s *store.Sessio
 	}
 	delete(d.status, "noteheld:"+key)
 	if stalled {
-		// Not seen taken, so not told: the note stays due.
-		d.holdStalled(ctx, s, "a nudge")
+		if sub, ok := r.(PromptSubmitter); ok {
+			typed, lookErr := sub.PromptTyped(ctx, s.Handle, text)
+			if lookErr == nil && !typed {
+				return true, DeliveryTyped, nil
+			}
+		}
+		d.holdStalled(ctx, s, "a nudge", text)
 		if _, why := d.dialogAt(ctx, r, key, s.Handle); why.tells() {
 			d.nudgeHeld(ctx, s.Bead, who, s.Handle, "the nudge yardr typed", why)
 		}
@@ -198,7 +210,13 @@ func (d *Dispatcher) nudgeDirect(ctx context.Context, r Runner, s *store.Session
 		return false, "", err
 	}
 	if stalled {
-		d.holdStalled(ctx, s, "a nudge")
+		if sub, ok := r.(PromptSubmitter); ok {
+			typed, lookErr := sub.PromptTyped(ctx, s.Handle, text)
+			if lookErr == nil && !typed {
+				return true, DeliveryAgentPrompt, nil
+			}
+		}
+		d.holdStalled(ctx, s, "a nudge", text)
 		return false, "", nil
 	}
 	delete(d.status, "noteheld:"+s.ID)

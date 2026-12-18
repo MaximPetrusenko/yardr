@@ -125,6 +125,7 @@ func TestADialogThatAnswersTheNudgeIsToldOfOnThePassThatTypedIt(t *testing.T) {
 	must(t, err)
 
 	f.asks, f.line = "cache_menu", cacheMenuLine
+	f.typed = true
 	must(t, s.Mail(ctx, "yardmaster", "deploy freeze", "chris"))
 	must(t, d.Reconcile(ctx))
 	n, ev := kindCount(t, s, r.Journal, "nudge_held")

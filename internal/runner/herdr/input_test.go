@@ -328,9 +328,7 @@ esac`)}
 }
 
 // Kimi's idle cache menu holds nudges back and logs one nudge_held until answered.
-// A nudge it was typed nothing of is typed once the menu is gone; one it
-// answered with the menu stalled, so the session is held (session_stalled)
-// and nothing is typed until a person lifts the hold.
+// A nudge text no longer in the input is typed again once the menu is gone.
 func TestNudgeAtKimisCacheMenuIsToldOfOnce(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -339,7 +337,7 @@ func TestNudgeAtKimisCacheMenuIsToldOfOnce(t *testing.T) {
 		stalls     int // session_stalled events: the holds it sets
 	}{
 		{"the menu is open when the nudge is due", "menu", 0, 0},
-		{"the nudge is what Kimi answers with the menu", "asks", 1, 1},
+		{"the nudge is what Kimi answers with the menu", "asks", 1, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -416,10 +414,9 @@ func TestNudgeAtKimisCacheMenuIsToldOfOnce(t *testing.T) {
 					stalls++
 				}
 			}
-			// Where the menu took the nudge's place the session is held, and
-			// the mail stays due: nothing is typed on the passes after the menu
-			// is gone. Where nothing was typed the nudge is typed at once.
-			const want = 2
+			// The menu holds the nudge back; once it is gone the nudge is typed
+			// again if its text is no longer in the input.
+			want := 2 + c.typed
 			if n, _ := held(); n != 1 || nudges() != want || stalls != c.stalls || keys() != 0 {
 				t.Fatalf("after menu: held %d, nudged %d (want %d), session_stalled %d (want %d), keys %d\n%s", n, nudges(), want, stalls, c.stalls, keys(), calls())
 			}
