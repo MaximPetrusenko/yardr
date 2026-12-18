@@ -165,28 +165,45 @@ const (
 // last such line counts until a message the agent took since ends the scan,
 // making an error above it history; the last input line may hold a draft.
 func HarnessError(kind, tail string) (reason, line string, ok bool) {
+	return scanHarnessError(kind, tail, false)
+}
+
+// A stalled inbox nudge can be echoed above the input without an answer.
+// Only that one echo, with at most the pane's decorations below it, can
+// leave the preceding login error current. Other errors may trigger retries.
+var unansweredInbox = regexp.MustCompile(strings.ReplaceAll(
+	`^yardr: [0-9]+ new in your inbox \([^)]+\)\. `+regexp.QuoteMeta(inboxInstruction), " ", `\s+`) +
+	`( +Jump to bottom[^\n]*)?(\n *✘ Auto-update failed:[^\n]*)?(\n *─+)?$`)
+
+func scanHarnessError(kind, tail string, stalled bool) (reason, line string, ok bool) {
 	h, _ := agents.Lookup(kind)
 	if len(h.Errors) == 0 {
 		return "", "", false
 	}
 	marks := " \t" + h.Marks.Error
 	lines := strings.Split(tail, "\n")
-	input := false
+	input, pastEcho := -1, false
 	for i, seen := len(lines)-1, 0; i >= 0 && seen < harnessLines; i-- {
 		l := strings.TrimSpace(lines[i])
 		if l == "" {
 			continue
 		}
 		seen++
-		if _, _, begins := agents.InputMark(h.Marks.Input, l); begins && !input {
-			input = true
-		} else if h.Marks.Message != "" && strings.HasPrefix(l, h.Marks.Message) &&
-			strings.TrimSpace(strings.TrimPrefix(l, h.Marks.Message)) != "" {
-			return "", "", false
+		if _, _, begins := agents.InputMark(h.Marks.Input, l); begins && input < 0 {
+			input = i
+		} else if msg, found := strings.CutPrefix(l, h.Marks.Message); found && h.Marks.Message != "" && strings.TrimSpace(msg) != "" {
+			if !stalled || pastEcho || input < 0 ||
+				!unansweredInbox.MatchString(strings.TrimSpace(msg+"\n"+strings.Join(lines[i+1:input], "\n"))) {
+				return "", "", false
+			}
+			pastEcho = true
 		}
 		said := strings.TrimLeft(l, marks)
 		for _, e := range h.Errors {
 			if e.Matches(said) {
+				if pastEcho && e.Reason != ReasonNotLoggedIn {
+					return "", "", false
+				}
 				return e.Reason, l, true
 			}
 		}
@@ -604,12 +621,10 @@ func (d *Dispatcher) markHarnessError(ctx context.Context, s *store.Session, rea
 // prompt to be given again.
 func (d *Dispatcher) crewHarnessError(ctx context.Context, runner Runner, s *memberSession) {
 	key := s.key()
-	since, ok := d.idleSince[key]
-	if !ok || d.stallHeld(key, s.st.Handle) {
+	stalled := d.stallHeld(key, s.st.Handle)
+	if since, ok := d.idleSince[key]; !ok || stalled {
 		d.crewHarnessLook(s)
-		since = d.idleSince[key]
-	}
-	if d.now().Sub(since) > harnessLook {
+	} else if d.now().Sub(since) > harnessLook {
 		return
 	}
 	tail, ok := tailPane(ctx, runner, s.st.Handle)
@@ -618,7 +633,7 @@ func (d *Dispatcher) crewHarnessError(ctx context.Context, runner Runner, s *mem
 	}
 	kind := harnessKind(s.member.Config)
 	provider, _ := s.member.Config["provider"].(string)
-	reason, line, _ := HarnessError(kind, tail)
+	reason, line, _ := scanHarnessError(kind, tail, stalled)
 	if reason == ReasonNotLoggedIn { // an expired login, with no screen
 		if d.crewRestartProvedLogin(ctx, s, kind) {
 			return

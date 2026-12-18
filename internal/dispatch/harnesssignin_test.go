@@ -205,7 +205,7 @@ func TestProvidersSignsInByAPIKey(t *testing.T) {
 	held := maps.Clone(r.Handle)
 	held[store.NudgeStalled] = "2026-12-16T22:45:00Z"
 	must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", held))
-	f.show(expired)
+	f.show(expired + "\n› " + inboxEcho + "\n› ")
 	if r, err = s.GetCrew(ctx, "yardmaster"); err != nil || r.Handle[dispatch.HarnessLoginKey] != nil {
 		t.Fatalf("before sign-in: handle = %v, %v; want unmarked held pane", r.Handle, err)
 	}

@@ -663,6 +663,8 @@ func flatMailWords(s string) string {
 	return strings.ReplaceAll(store.OneLine(s), "\t", " ")
 }
 
+const inboxInstruction = "Run yardr inbox to read them, and yardr inbox --ack <seq> through the last you handled."
+
 func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSession, status string, grace time.Duration) error {
 	def := s.member
 	key := s.key()
@@ -838,8 +840,7 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 	if page.Total > len(page.Events) {
 		more = ", …"
 	}
-	msg := fmt.Sprintf("yardr: %d new in your inbox (%s%s). Run yardr inbox to read them, and yardr inbox --ack <seq> through the last you handled.",
-		page.Total, strings.Join(kinds, ", "), more)
+	msg := fmt.Sprintf("yardr: %d new in your inbox (%s%s). "+inboxInstruction, page.Total, strings.Join(kinds, ", "), more)
 	if line, ok := inlineNudgeMail(page); ok {
 		msg = line
 	}

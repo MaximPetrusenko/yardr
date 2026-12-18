@@ -547,6 +547,7 @@ func TestHarnessErrorLines(t *testing.T) {
 		{"muse input draft", "muse", museStop + "\n❯ half a thought", "│ This turn stopped because your usage limit was reached."},
 		{"muse input hint", "muse", museStop + "\n❯ Send a message", "│ This turn stopped because your usage limit was reached."},
 		{"muse empty message", "muse", museStop + "\n❯ \n◆ Work completed\n❯ ", "│ This turn stopped because your usage limit was reached."},
+		{"claude took an inbox nudge", "claude", "● Login expired · Please run /login\n❯ " + inboxEcho + "\n❯ ", ""},
 		{"claude took a continuation", "claude", "⎿ You've hit your limit · resets 3pm\n❯ continue\n⏺ Work completed\n❯ ", ""},
 		{"claude not logged in with filled input and status line", "claude",
 			"❯ yardr: 9 new in your inbox (mail, hook, timer, …). Run yardr inbox to read them, …\n" +
@@ -1483,30 +1484,54 @@ func stallHeldCrewRestartsAfterProvedLoginBeforeDaemonStart(t *testing.T) {
 	})
 }
 
+const inboxEcho = "yardr: 16 new in your inbox (timer, …). Run yardr inbox to read them, and yardr inbox --ack <seq> through the last\n  you handled."
+
 // stallHeldCrewRestartsAfterProvedLoginAfterDaemonStart checks the order in
 // which a fresh daemon scans the held pane before a led sign-in proves login.
 func stallHeldCrewRestartsAfterProvedLoginAfterDaemonStart(t *testing.T) {
 	t.Parallel()
 	const expired = "● Login expired · Please run /login"
-	s, f, d := crewSetup(t, store.CrewMember{MaxAge: "24h", Config: map[string]any{"kind": "claude"}})
+	s, f, d := crewSetup(t, store.CrewMember{MaxAge: "24h", On: []string{"attention"}, Config: map[string]any{"kind": "claude"}})
 	ctx := context.Background()
 	must(t, s.SetSetting(ctx, store.OperatorSetting, "op", "op"))
 	must(t, d.Reconcile(ctx))
 	must(t, d.Reconcile(ctx))
 	first := agentOf(t, s)
+	f.set(first, "done")
 	r, err := s.GetCrew(ctx, "yardmaster")
 	must(t, err)
 	held := maps.Clone(r.Handle)
 	held[store.NudgeStalled] = time.Now().UTC().Format(time.RFC3339)
 	must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", held))
-	f.show(expired)
 	must(t, s.Mail(ctx, "yardmaster", "are you there?", "op"))
+
+	// A real continuation, an answered nudge and a different error must
+	// all leave the login alone, even while a stalled send holds the pane.
+	for _, pane := range []string{
+		expired + "\n❯ continue\n❯ ",
+		expired + "\n❯ " + inboxEcho + "\n● Work completed\n❯ ",
+		expired + "\n❯ continue\n❯ " + inboxEcho + "\n❯ ",
+		expired + "\n❯ " + inboxEcho + "\n❯ " + inboxEcho + "\n❯ ",
+		"● You've hit your limit · resets 3pm\n❯ " + inboxEcho + "\n❯ ",
+	} {
+		f.show(pane)
+		must(t, d.Reconcile(ctx))
+		r, err = s.GetCrew(ctx, "yardmaster")
+		must(t, err)
+		if r.LoginScreen || r.Handle[dispatch.HarnessErrorKey] != nil {
+			t.Fatalf("stale error on %q: %v", pane, r.Handle)
+		}
+	}
 
 	d2 := &dispatch.Dispatcher{Store: s, Runners: map[string]dispatch.Runner{"fake": f}, PromptSettle: -1, PromptWait: -1,
 		HarnessInstalled: func(kind string) bool { return kind == "claude" }}
 	now := r.StartedAt.Add(2 * time.Hour)
 	dispatch.SetClock(d2, func() time.Time { return now })
 
+	// The last nudge is echoed above the input, with no answer below it.
+	f.show(expired + "\n✻ Crunched for 0s · done Wednesday 7:20 PM\n❯ " + inboxEcho +
+		"    Jump to bottom (ctrl+End) ↓\n    ✘ Auto-update failed: no write permission to npm prefix · Run claude doctor\n" +
+		"────────\n❯ \n────────\n  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← for agents")
 	must(t, d2.Reconcile(ctx))
 	now = now.Add(10 * time.Minute)
 	must(t, d2.Reconcile(ctx))
