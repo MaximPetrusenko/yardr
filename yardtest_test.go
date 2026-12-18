@@ -2061,8 +2061,9 @@ func wantGoCalls(t *testing.T, fake string, want []string) {
 	}
 }
 
-// tookLine is the line a run prints of the seconds a step took.
-var tookLine = regexp.MustCompile(`(?m)^test: (.*) took \d+ s$`)
+// tookLine finds a step's timing even when a fake or a step leaves it beside
+// other text on the same line.
+var tookLine = regexp.MustCompile(`(?m)test: ([^\r\n]*?) took \d+ s`)
 
 // wantSteps checks the steps a run's output says it timed, in the order it ran
 // them.
@@ -2074,6 +2075,39 @@ func wantSteps(t *testing.T, out string, want []string) {
 	}
 	if !slices.Equal(took, want) {
 		t.Errorf("the steps the output times:\n%s\nwant:\n%s", strings.Join(took, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// quoteFixtureOutput keeps fixture text from looking like go test reports in
+// an outer gate's log parsing.
+func quoteFixtureOutput(out string) string {
+	lines := strings.Split(out, "\n")
+	for i := range lines {
+		lines[i] = "| " + lines[i]
+	}
+	return strings.Join(lines, "\n")
+}
+
+func logFixtureOutput(t *testing.T, out string) {
+	t.Helper()
+	t.Logf("output:\n%s", quoteFixtureOutput(out))
+}
+
+func TestWantStepsMatchesTookLinesBesideOtherText(t *testing.T) {
+	t.Parallel()
+	wantSteps(t,
+		"prefix test: gofmt -l . took 1 s suffix\n"+
+			"test: shellcheck took 2 s suffix",
+		[]string{"gofmt -l .", "shellcheck"})
+}
+
+func TestFixtureOutputIsQuoted(t *testing.T) {
+	t.Parallel()
+	quoted := quoteFixtureOutput("--- FAIL: TestX (0.00s)\npanic: boom\nFAIL")
+	for _, line := range strings.Split(quoted, "\n") {
+		if strings.HasPrefix(line, "--- FAIL:") || strings.HasPrefix(line, "FAIL") || strings.HasPrefix(line, "panic:") {
+			t.Errorf("quoted fixture line starts with a go test report: %q", line)
+		}
 	}
 }
 
@@ -2419,7 +2453,7 @@ func TestYardTestRunsAgainWhenTheBuildCacheLostAFile(t *testing.T) {
 				}
 			}
 			if t.Failed() {
-				t.Logf("output:\n%s", out)
+				logFixtureOutput(t, out)
 			}
 			// The log the step's output was kept in is gone again.
 			wantEmpty(t, b.tmp)
@@ -3203,7 +3237,7 @@ func TestYardTestRerunsFailedPackagesOnce(t *testing.T) {
 				}
 			}
 			if t.Failed() {
-				t.Logf("output:\n%s", out)
+				logFixtureOutput(t, out)
 			}
 			wantEmpty(t, b.tmp)
 		})
@@ -3348,15 +3382,13 @@ func utf8Locale() string {
 	return ""
 }
 
-// TestYardTestKeepsTheFailingLinesOfAFlake checks what the flaky log line
-// keeps of the first run (flakyfails), the tests a failure names without a FAIL
-// line (flakystuck), which of its lines name a test (flakylines), the beads it
-// says it tested (flakybeads), which open bead stands for a test (flakyopen)
-// and what a repeat does with it (flakyfile), through the script's own
-// functions, cut out of it and run on output as go prints it and on a listing
-// as yardr prints it: a shell and an awk a case, where a gate run costs
-// seconds. That the gate writes the log line and reads it back is
-// TestYardTestRerunsFailedPackagesOnce's.
+// TestYardTestKeepsTheFailingLinesOfAFlake checks the gate's flaky-log
+// helpers: what lines it keeps (flakyfails), which tests it names (flakytests,
+// flakystuck, flakylines), which beads it tested (flakybeads), and what it
+// does with repeats (flakyopen, flakyfile). It cuts the functions from the
+// script and runs them on output as go prints it and on a listing as yardr
+// prints it. That the gate writes and reads the log line is checked by
+// TestYardTestRerunsFailedPackagesOnce.
 // A block is a test's `--- FAIL:` line and the lines indented deeper
 // than it, so a subtest has a block of its own and its parent's holds it;
 // output between reports ends a block; a panic's line, which go prints
@@ -3385,11 +3417,11 @@ func TestYardTestKeepsTheFailingLinesOfAFlake(t *testing.T) {
 	if ok {
 		fns, _, ok = strings.Cut("flaky_sep="+fns, "\n# summary prints the run's test line")
 	}
-	for _, fn := range []string{"flakyfails", "flakystuck", "diskfailed", "inlist", "briefly", "diskvolumes", "diskstate", "flakylines", "flakybeads", "flakyopen", "flakyfile"} {
+	for _, fn := range []string{"flakytests", "flakyfails", "flakystuck", "diskfailed", "inlist", "briefly", "diskvolumes", "diskstate", "flakylines", "flakybeads", "flakyopen", "flakyfile"} {
 		ok = ok && strings.Contains(fns, "\n"+fn+"() {")
 	}
 	if !ok {
-		t.Fatalf("cannot cut flakyfails, flakystuck, diskfailed, inlist, briefly, diskvolumes, diskstate, flakylines, flakybeads, flakyopen and flakyfile out of %s: move the probe with the script", yardTest)
+		t.Fatalf("cannot cut flakytests, flakyfails, flakystuck, diskfailed, inlist, briefly, diskvolumes, diskstate, flakylines, flakybeads, flakyopen and flakyfile out of %s: move the probe with the script", yardTest)
 	}
 	dir := t.TempDir()
 	writeFile(t, dir, "probe.sh", fns+"\n\"$@\"\n")
@@ -3421,6 +3453,18 @@ func TestYardTestKeepsTheFailingLinesOfAFlake(t *testing.T) {
 		}
 		return strings.TrimSuffix(string(out), "\n")
 	}
+	t.Run("fixture failures add no test report", func(t *testing.T) {
+		t.Parallel()
+		fixture := "--- FAIL: TestX (0.00s)\npanic: boom\nFAIL"
+		logged := "--- FAIL: TestOuter (0.00s)\n    yardtest_test.go:1: output:\n"
+		for _, line := range strings.Split(quoteFixtureOutput(fixture), "\n") {
+			logged += "    " + line + "\n"
+		}
+		logged += "FAIL\tm.test/m 0.001s\n"
+		if got := run(t, logged, "flakytests"); got != "TestOuter" {
+			t.Errorf("quoted fixture output added a test name to the gate head: %q, want TestOuter", got)
+		}
+	})
 	// The cases below share the probe, the stub and the tables, all
 	// read-only once built; each writes its own temp dir, so they run in
 	// parallel.
@@ -4278,7 +4322,7 @@ fi
 				t.Errorf("the output has the flaky line: %v, want %v", !c.flaky, c.flaky)
 			}
 			if t.Failed() {
-				t.Logf("output:\n%s", out)
+				logFixtureOutput(t, out)
 			}
 			wantEmpty(t, b.tmp)
 		})
@@ -4744,7 +4788,7 @@ func TestYardTestKilledGatePrintsNoPass(t *testing.T) {
 					func(time.Duration) { t.Errorf("the step's sleep, pid %d, is still running after the run ended", pid) })
 			}
 			if t.Failed() {
-				t.Logf("output:\n%s", out)
+				logFixtureOutput(t, out)
 			}
 		})
 	}
@@ -5430,7 +5474,7 @@ fi
 			}
 			wantTicket(t, fake, "--class landing --weight 2")
 			if t.Failed() {
-				t.Logf("output:\n%s", out)
+				logFixtureOutput(t, out)
 			}
 			wantEmpty(t, tmp)
 		})

@@ -584,7 +584,7 @@ again() {
               echo "test: not running the failed packages again: DATA RACE reported; failed packages: $pkgs_line" >&2
             fi
           else
-            tests=$(sed -n 's/.*--- FAIL: \([^ ][^ ]*\).*/\1/p' "$log" | sort -u || true)
+            tests=$(flakytests "$log" || true)
             if [ -z "$tests" ]; then
               # No test failed by name: a timeout names the tests it
               # caught running, a fatal error or panic the test it
@@ -850,6 +850,11 @@ pkgof() {
 # kept (flakyfails), this separator and those lines. No head holds the
 # separator: test names and package paths have no spaces.
 flaky_sep=' | '
+# flakytests prints test names from --- FAIL: report lines in a go test log.
+# Quoted fixture output starts with a bar, so its report marker cannot match.
+flakytests() {
+  sed -n 's/^ *--- FAIL: \([^ ][^ ]*\).*/\1/p' "$1" | sort -u
+}
 # flaky_disk is the text a test's output holds when the disk it wrote to was
 # full: what Go prints for ENOSPC, which a failed build, a link or a file a test
 # wrote all end in. Only that exact text says the disk failed the test.
