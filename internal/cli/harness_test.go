@@ -35,7 +35,7 @@ func TestHarnessListAndShow(t *testing.T) {
 		"kimi      Kimi         v1    pane marks, error lines, dialogs told of, hints, trust dialog, trust environment, unattended flags,",
 		"agy       Antigravity  v1    pane marks, error lines, dialogs told of, context use, trust dialog, model flag, effort flag, permission presets, version flag, one-shot call",
 		"pi        pi           v1    error lines, reported model, context use, model flag, version flag, one-shot call\n",
-		"opencode  opencode     v1    model environment, permission presets, version flag, one-shot call, where to get it",
+		"opencode  opencode     v1    pane marks, dialogs told of, onboarding screens answered, model environment, flags always passed, permission presets, version flag, one-shot call, where to get it",
 		"No file, so started as herdr starts it and nothing more known: gemini, cursor,")
 	var listed struct {
 		Harnesses []store.Harness `json:"harnesses"`
@@ -103,6 +103,18 @@ func TestHarnessListAndShow(t *testing.T) {
 	wantText(t, ask(0, "harness", "show", "agy"),
 		"Dialogs it draws in place of its input: told of at once (nudge_held); answered only where the row says",
 		"notice  ^┃ esc to dismiss$  Esc (cancelled)")
+	// opencode's file names the bar of its pane for its input and its messages,
+	// the flag that gives a session a server of its own, its update dialog,
+	// which is cancelled with Esc, and the notes of what is new that yardr
+	// answers at the first start: the lines of `yardr harness show opencode`
+	// that the herdr runner acts on (yardr-crfh).
+	wantText(t, ask(0, "harness", "show", "opencode"),
+		"input begins with:    ┃", "a message it took:    ┃", "before an error line: any of ⚠",
+		"always:     --standalone",
+		"Dialogs it draws in place of its input: told of at once (nudge_held); answered only where the row says",
+		`update  \bUpdat(?:e(?: available)?|ing OpenCode)\s{3,}esc(?:\s|$)  Esc (cancelled)`,
+		"First-start screens, drawn before its input is up: yardr answers each once, in turn\n"+
+			`  "What's new in": Enter, once "ok enter" shows`+"\n")
 	// Claude's file names a context, two entries of usage and three
 	// first-start screens: each is printed in the order the file has it, with
 	// what yardr does with it.

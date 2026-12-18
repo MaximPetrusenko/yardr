@@ -251,6 +251,8 @@ func (d *Dispatcher) nudgeHeld(ctx context.Context, bead string, who, handle map
 		case "notice":
 			hint = fmt.Sprintf("the agent's harness shows a notice above its input, and yardr dismisses it with Esc: "+
 				"%s waits until the notice is gone", what)
+		case "update":
+			hint = fmt.Sprintf("the agent's harness shows its update dialog, and yardr closes it with Esc and presses none of its buttons: %s waits until the dialog is gone", what)
 		}
 		data = map[string]any{"reason": "dialog", "dialog": why.dialog, "text": why.line,
 			"hint": hint}

@@ -9,12 +9,23 @@ flags:
   # its help and exits on --model, issue 41), and 1.x's flag goes unserved.
   # The model goes in the environment instead: OPENCODE_CONFIG_CONTENT
   # carries a whole config as JSON and is its highest-priority config, so
-  # {"model":"<id>"} there selects the model with no flag beside it. No
-  # --standalone is named: that flag is in no 1.x help, and the config
-  # content needs none to take effect.
+  # {"model":"<id>"} there selects the model with no flag beside it, where
+  # the session's own server reads it (see always).
   model_env:
     var: OPENCODE_CONFIG_CONTENT
     value: '{"model":"{model}"}'
+  # --standalone gives a session a server of its own, `opencode serve
+  # --stdio` under its pane's shell. Without it opencode 2.x hands the work
+  # to a background service that every session of the user shares and that
+  # keeps the environment it started in (read in 2.5.1 on 2026-12-18, in a
+  # yard of its own): two panes given two models in the config content both
+  # ran the service's, and a command the agent ran had the service above it
+  # in the process tree, not its pane, which is how the store recognises a
+  # session's calls (internal/peer). With the flag each pane ran its own
+  # model and a command had its pane's shell above it, as with Codex's
+  # --no-daemon (docs/groups.md). The flag is 2.x's: 1.19.6 prints its help
+  # and exits on it.
+  always: [--standalone]
   version: [--version]
   one_shot: [run]
   permissions:
@@ -22,6 +33,80 @@ flags:
       args: [--auto]
       description: auto-approves anything not explicitly denied
       strong: true
+
+# opencode's pane as 2.5.1 drew it on 2026-12-18 in a herdr pane (1.19.6 draws
+# its input alike). The input is a box whose every row begins with the bar
+# "┃": an empty row, the rows of the text, an empty row and the row that
+# names the agent and the model ("┃  Build · Model One"), over a rule that
+# begins "╹▀▀▀". A message it took is drawn with the same bar, and its
+# answers under it with no mark. So the input is the last line that begins
+# with the bar, the row of the agent and the model, and a prompt typed and
+# not yet sent, in the box above that row, reads as one it took: the pane
+# does not tell the two apart.
+#
+# Its error lines are of two kinds. A call it tries again says so in a line
+# that begins "⚠" ("⚠ Retrying in 7s · attempt 4 · <what the provider said>";
+# a 500 is tried again for as long as it lasts). A call refused for good ends
+# the turn with "Error: <what the provider said>", which has no mark (a 401).
+# `error` names the first alone: the longer set the other files name has "┃"
+# in it, which begins the user's own messages here.
+marks:
+  input: "┃"
+  message: "┃"
+  error: "⚠"
+
+# opencode's update dialog, read in 2.5.1 on 2026-12-18 (/update, with an
+# update to install, in a yard of its own), is a frame drawn over the middle
+# of the screen. Its first row is a title that names its state, with "esc" at
+# the right end:
+#
+#    Update available    buttons "Skip  Update", or "Skip" alone with the
+#                        words "Could not detect the installation method"
+#                        once the install has failed
+#    Update              buttons "Skip  Restart", once it is installed
+#    Updating OpenCode   no buttons; the install took two seconds, so this
+#                        one is read in the program's text, not seen
+#
+# Enter presses the last button: Update installs, and Restart ends opencode,
+# whose pane is the shell again. So a nudge sent while the dialog stands is an
+# Enter that does either, and the yard must not send it (a nudge typed into
+# the dialog over a session did press Update, in the yard this was read in).
+# Esc closes the dialog in the three states seen, and opencode goes on, with
+# the update still offered ("/update to install v2.6.3" on the home screen).
+# Nothing in 2.5.1 opens the dialog by itself: the /update command does, and
+# a click on that line of the home screen.
+#
+# The dialog is in the middle of the screen, where the home screen has its
+# input and a session has only the words of the conversation: the title is
+# further above the input the taller the pane is, so for a kind that names an
+# update dialog the runner reads every row above the input (inputDialog), and
+# the pattern is all that tells the dialog from what the agent printed. A
+# session's words show at both sides of each row of the dialog, so the title
+# neither begins the line nor ends it: "esc" ends it where the home screen is
+# empty, and is followed by the words of the session in a session.
+dialogs:
+  - dialog: update
+    pattern: '\bUpdat(?:e(?: available)?|ing OpenCode)\s{3,}esc(?:\s|$)'
+
+# After an upgrade opencode tells what is new when it first starts, in a
+# dialog drawn over the home screen before its input takes keys (read in 2.5.1
+# on 2026-12-18; it keeps the version it has shown in `latest/tui/
+# highlights.json` under its state directory, and a home with no such file
+# shows none):
+#
+#    What's new in 2.5.1                               esc
+#    Faster desktop tab strip
+#    ...
+#                                                ok enter
+#
+# A first prompt typed into it was lost (session_prompt_lost). The title
+# carries the version, so it is told by its first words. Enter closes it and
+# nothing else: opencode goes on and the version is recorded as seen. Esc
+# does the same.
+onboarding:
+  - dialog: "What's new in"
+    answers: ["ok enter"]
+    cursor: ""
 
 # opencode lists one provider/model id per line.
 models:

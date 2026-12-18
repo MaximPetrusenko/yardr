@@ -1146,6 +1146,23 @@ func TestPromptPlace(t *testing.T) {
 		// the input's first row is the one under the rail's top.
 		{"Copilot, a scrollbar above the rail", "copilot", strings.Repeat(strings.Repeat(" ", 40)+"┃\n", 3) + copilotRail(prompt), false, true, false},
 		{"Copilot, a scrollbar above an empty rail", "copilot", strings.Repeat(strings.Repeat(" ", 40)+"┃\n", 3) + copilotRail(""), false, false, false},
+		// opencode 2.5.1 (yardr-crfh): the bar "┃" begins every row of its box,
+		// and a message it took begins with the same one, so what is typed and
+		// not sent in the box reads as a message taken, as it did before its
+		// marks were known; the pane does not tell the two apart. What
+		// the marks give is that no box means the prompt is the pane's echo.
+		{"opencode, typed in the box (reads as taken)", "opencode", opencodeBox(prompt), true, false, false},
+		{"opencode, typed in the box and wrapped (reads as taken)", "opencode",
+			opencodeBox("Read /Users/x/repo/.git/worktrees/b1/yardr/brief-1x7.md", "and follow it."), true, false, false},
+		{"opencode, taken", "opencode", opencodeSent(prompt) + opencodeBox(""), true, false, false},
+		{"opencode, taken and wrapped", "opencode",
+			opencodeSent("Read /Users/x/repo/.git/worktrees/b1/yardr/brief-1x7.md", "and follow it.") + opencodeBox(""), true, false, false},
+		{"opencode, taken after an earlier message", "opencode",
+			opencodeSent("hello") + opencodeSent(prompt) + opencodeBox(""), true, false, false},
+		{"opencode, an empty box", "opencode", opencodeBox(""), false, false, false},
+		{"opencode, still coming up", "opencode", "$ opencode --standalone\n" + prompt + "\n", false, false, true},
+		{"opencode, come up with the keys dropped", "opencode", "$ opencode --standalone\n" + prompt + "\n" + opencodeBox(""), false, false, false},
+		{"opencode, a message that only holds the prompt", "opencode", opencodeSent("what does \""+prompt+"\" mean?") + opencodeBox(""), false, false, false},
 	} {
 		if taken, typed, bare := promptPlace(c.text, prompt, c.kind); taken != c.taken || typed != c.typed || bare != c.bare {
 			t.Errorf("%s: taken %v, typed %v, bare %v; want %v, %v, %v", c.name, taken, typed, bare, c.taken, c.typed, c.bare)
@@ -1311,6 +1328,14 @@ func TestHarnessDialogsKeepThePromptBehindThem(t *testing.T) {
 			line: "This session has been idle for 44m and is ~198k tokens.", otherKind: "claude",
 			empty:    kimiWelcome + kimiBox(">"),
 			accepted: " ✨ PROMPT\n ● Going on with the review.\n" + kimiBox(">"),
+		},
+		// opencode's update dialog, over its home screen: the Enter of its
+		// last button would install an update or end opencode. Esc closes it.
+		"opencode update dialog": {
+			kind: "opencode", prompt: "Say hello to the yard, in a few words",
+			menu: opencodeUpdate, selected: "Update", dialog: "update",
+			line: "Update available" + strings.Repeat(" ", 35) + "esc", otherKind: "claude",
+			empty: opencodeHome, accepted: opencodeTaken,
 		},
 		"codex rate-limit switch": {
 			kind: "codex", prompt: "yardr: the usage limit your harness stopped on (codex, 5h window) has reset. Go on where you stopped.",
@@ -1527,11 +1552,17 @@ func TestHarnessScreen(t *testing.T) {
 		{"copilot at its folder trust dialog", "copilot", copilotTrust, false, true},
 		{"copilot's status line is no input", "copilot", " ● No Copilot instructions found for this repository.", false, true},
 		{"copilot's prompt mark is not claude's own", "claude", "┃ half a thought", false, true},
+		// opencode's bar shows on the rows of its box, on its home screen and
+		// at the edge of the notes drawn over it; before it is drawn, the shell.
+		{"opencode's home screen", "opencode", opencodeHome, true, true},
+		{"opencode's home screen with a prompt typed in", "opencode", opencodeTyped, true, true},
+		{"opencode's notes of what is new", "opencode", opencodeWhatsNew, true, true},
+		{"opencode before its screen", "opencode", "$ opencode --standalone", false, true},
 		{"a kind with no known mark", "acme", "$ acme", false, false},
 		{"a handle with no kind", "", "❯ ", false, false},
 		{"unreadable", "codex", "", false, false},
 	} {
-		read := `printf '%s\n' '` + c.pane + `'`
+		read := `printf '%s\n' '` + strings.ReplaceAll(c.pane, "'", `'\''`) + `'`
 		if c.name == "unreadable" {
 			read = `echo '{"error":{"code":"timeout","message":"no answer"}}' >&2; exit 1`
 		}

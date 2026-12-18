@@ -99,11 +99,12 @@ esac`)}
 }
 
 // These harness offers are dismissed with Esc as soon as they appear, once
-// per appearance.
+// per appearance. opencode's update dialog is one: its Enter installs an
+// update or, once one is installed, ends opencode, and its Esc closes it.
 func TestInputDialogDismissesOffersWithEsc(t *testing.T) {
 	t.Parallel()
 	for word, want := range map[string]bool{
-		"auto_mode_setup": true, "rate_limit_switch": true, "notice": true, "cache_menu": false, "": false,
+		"auto_mode_setup": true, "rate_limit_switch": true, "notice": true, "update": true, "cache_menu": false, "": false,
 	} {
 		if got := CancelsDialog(word); got != want {
 			t.Errorf("CancelsDialog(%q) = %v; want %v", word, got, want)
@@ -134,6 +135,23 @@ func TestInputDialogDismissesOffersWithEsc(t *testing.T) {
 		"agy notice": {
 			kind: "agy", empty: agyNarrowEmpty, offer: agyNotice,
 			dialog: "notice", line: "┃ esc to dismiss",
+		},
+		// opencode's update dialog is drawn over the middle of its screen:
+		// near its box on the home screen, where a session starts, and a
+		// pane's height from it over a session, where the words of the
+		// session show at both sides of its rows. Its title says the state:
+		// an update to install, and one installed.
+		"opencode update available": {
+			kind: "opencode", empty: opencodeHome, offer: opencodeUpdate,
+			dialog: "update", line: "Update available" + strings.Repeat(" ", 35) + "esc",
+		},
+		"opencode update installed": {
+			kind: "opencode", empty: opencodeHome, offer: opencodeUpdateInstalled,
+			dialog: "update", line: "Update" + strings.Repeat(" ", 45) + "esc",
+		},
+		"opencode update over a session": {
+			kind: "opencode", empty: opencodeTaken, offer: opencodeUpdateInSession,
+			dialog: "update", line: "┃  you handled. Answer mail    Update available" + strings.Repeat(" ", 35) + "esc   h.",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -796,6 +796,7 @@ esac`)}
 func TestStartAgentAnswersDialogShownAtStart(t *testing.T) {
 	t.Parallel()
 	claude, _ := agents.Lookup("claude")
+	opencode, _ := agents.Lookup("opencode")
 	yes := claude.Trust.Answers[0]
 	drawing := " Quick safety check: Is this a project you\n ❯ \n"
 	for _, c := range []struct {
@@ -804,21 +805,39 @@ func TestStartAgentAnswersDialogShownAtStart(t *testing.T) {
 		key          *store.Trust
 		mark         bool // the answer lands on the handle
 		moves        bool // down is sent before enter
+		// What opencode's rows say beside Claude Code's: its kind and its
+		// onboarding, the mark its answer leaves, and how many Escapes are
+		// sent. A screen it answers has no cursor to move, and Enter is
+		// sent on the screen as it is.
+		opencode bool
+		escapes  int
 	}{
-		{"cursor off the answer", trustDialog("No, exit"), claude.Trust, nil, true, true},
-		{"cursor on the answer", trustDialog(yes), claude.Trust, nil, true, false},
-		{"trust=false gates the delivery", trustDialog("No, exit"), nil, claude.ApiKey, false, false},
-		{"the dialog still drawing", drawing, claude.Trust, nil, false, false},
+		{"cursor off the answer", trustDialog("No, exit"), claude.Trust, nil, true, true, false, 0},
+		{"cursor on the answer", trustDialog(yes), claude.Trust, nil, true, false, false, 0},
+		{"trust=false gates the delivery", trustDialog("No, exit"), nil, claude.ApiKey, false, false, false, 0},
+		{"the dialog still drawing", drawing, claude.Trust, nil, false, false, false, 0},
+		// The notes of what is new, drawn over opencode's home screen before it
+		// takes keys: the prompt typed there was lost (session_prompt_lost).
+		{"opencode's notes of what is new", opencodeWhatsNew, nil, nil, true, false, true, 0},
+		// Its update dialog is no screen to answer: the Enter of its last
+		// button installs an update or ends opencode. It is closed with
+		// Esc, and the prompt waits for the dialog to be gone.
+		{"opencode's update dialog", opencodeUpdate, nil, nil, false, false, true, 1},
+		{"opencode's update dialog, installed", opencodeUpdateInstalled, nil, nil, false, false, true, 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			h, calls := shownDialogHerdr(t, trustDialog("No, exit"), trustDialog(yes), c.screen)
+			kind, onboarding, mark, no, answer := "claude", []store.Trust(nil), "trust_accepted", trustDialog("No, exit"), trustDialog(yes)
+			if c.opencode {
+				kind, onboarding, mark, no, answer = "opencode", opencode.Onboarding, dispatch.OnboardingAccepted(0), c.screen, c.screen
+			}
+			h, calls := shownDialogHerdr(t, no, answer, c.screen)
 			handle, err := h.startAgent(context.Background(), []string{"agent", "start", "b1"}, "b1", "read the brief",
-				map[string]any{"agent": "b1", "pane": "w1:p1", harnessKind: "claude"}, c.trust, c.key, nil)
+				map[string]any{"agent": "b1", "pane": "w1:p1", harnessKind: kind}, c.trust, c.key, onboarding)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if handle[store.PendingPrompt] != "read the brief" || (handle["trust_accepted"] == true) != c.mark {
+			if handle[store.PendingPrompt] != "read the brief" || (handle[mark] == true) != c.mark {
 				t.Fatalf("handle = %v\n%s", handle, calls())
 			}
 			got := calls()
@@ -832,6 +851,8 @@ func TestStartAgentAnswersDialogShownAtStart(t *testing.T) {
 				t.Fatalf("down sent = %v, want moves = %v:\n%s", down >= 0, c.moves, got)
 			case c.moves && enter < down:
 				t.Fatalf("enter before down:\n%s", got)
+			case strings.Count(got, "pane send-keys w1:p1 escape") != c.escapes:
+				t.Fatalf("escape sent %d times, want %d:\n%s", strings.Count(got, "pane send-keys w1:p1 escape"), c.escapes, got)
 			}
 		})
 	}
@@ -857,6 +878,12 @@ func TestStartupShown(t *testing.T) {
 		// keeps a first prompt from being typed into it, where Enter would
 		// take Yes.
 		{"fullscreen offer", "claude", fullscreenOffer("1. Yes, try it"), true},
+		// opencode's notes of what is new, over its home screen: the bar of its
+		// box shows beside them, so they read as its screen too. Its update
+		// dialog is no screen of its first start: it is told as a dialog.
+		{"opencode's notes of what is new", "opencode", opencodeWhatsNew, true},
+		{"opencode's home screen", "opencode", opencodeHome, false},
+		{"opencode's update dialog", "opencode", opencodeUpdate, false},
 		{"another question", "claude", " Do you want to allow this?\n ❯ Yes\n", false},
 		{"the bare input", "claude", " ❯ \n", false},
 		{"unknown kind", "nope", trustDialog("No, exit"), false},

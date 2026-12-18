@@ -361,19 +361,22 @@ func (h *Herdr) InputDialog(ctx context.Context, handle map[string]any) (dialog,
 
 // CancelsDialog reports whether the dialog a harness file's `dialogs` calls
 // word is one the runner dismisses with Esc as soon as InputDialog reads it.
-// Every dialog a file names is told of (dispatch.DialogReader); three are
+// Every dialog a file names is told of (dispatch.DialogReader); four are
 // cancelled as well, and the runner answers no other. `yardr harness show`
 // reads the list from here, so that what it prints is what the runner does.
-// The three are Claude Code's auto mode setup, which only asks whether it may
+// The four are Claude Code's auto mode setup, which only asks whether it may
 // change the operator's settings; Codex's offer to switch models at its
 // rate limit, whose picker has no cancel action, so Esc dismisses it without
-// choosing and the session keeps its model (harnesses/codex.yaml); and agy's
+// choosing and the session keeps its model (harnesses/codex.yaml); agy's
 // start-up notice, an announcement whose Esc only dismisses it and changes
-// nothing in agy's settings (harnesses/agy.yaml). Esc changes nothing for
-// any of them, and leaving one open can make an otherwise idle session look
-// stuck, or hold its first prompt.
+// nothing in agy's settings (harnesses/agy.yaml); and opencode's update
+// dialog, whose Enter presses its last button, which installs an update or,
+// once one is installed, ends opencode, and whose Esc only closes it in every
+// state (harnesses/opencode.yaml). Esc changes nothing for any of them, and
+// leaving one open can make an otherwise idle session look stuck, or hold
+// its first prompt.
 func CancelsDialog(word string) bool {
-	return word == "auto_mode_setup" || word == "rate_limit_switch" || word == "notice"
+	return word == "auto_mode_setup" || word == "rate_limit_switch" || word == "notice" || word == "update"
 }
 
 var _ dispatch.LoginReader = (*Herdr)(nil)
@@ -408,7 +411,13 @@ func (h *Herdr) InputLogin(ctx context.Context, handle map[string]any) (line str
 //
 // A kind whose file names a notice draws it above the rule over its input
 // (agy's start-up notice, harnesses/agy.yaml), so for that kind the scan
-// steps over that one rule and stops at the next.
+// steps over that one rule and stops at the next. A kind whose file names an
+// update dialog draws it over its transcript, in the middle of the screen
+// and not where its input is (opencode, harnesses/opencode.yaml): the taller
+// the pane, the further above the input its title is, and the words of the
+// session show at both sides of its rows, so for that kind the scan covers
+// every row above the input, and the dialog's own pattern is what tells it
+// from what the agent printed.
 func inputDialog(text, kind string) (dialog, line string) {
 	hn, _ := agents.Lookup(kind)
 	if len(hn.Dialogs) == 0 {
@@ -420,12 +429,18 @@ func inputDialog(text, kind string) (dialog, line string) {
 	if input < 0 {
 		return "", ""
 	}
+	named := func(word string) bool {
+		return slices.ContainsFunc(hn.Dialogs, func(d store.Dialog) bool { return d.Dialog == word })
+	}
 	from := input
-	if input > 0 && isRule(plain[input-1]) && slices.ContainsFunc(hn.Dialogs, func(d store.Dialog) bool { return d.Dialog == "notice" }) {
+	if input > 0 && isRule(plain[input-1]) && named("notice") {
 		from--
 	}
 	for from > 0 && input-from < dialogScan && !isRule(plain[from-1]) {
 		from--
+	}
+	if named("update") {
+		from = 0
 	}
 	for i := from; i < len(plain); i++ {
 		if i > input && (strings.TrimSpace(plain[i]) == "" || isRule(plain[i]) || isBottom(plain[i])) {

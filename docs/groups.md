@@ -1013,7 +1013,9 @@ A herdr group's `model` goes to its agent as `--model`; a bead's
 it. A kind whose file names no model flag but a model environment takes
 it there instead (opencode: its interactive command takes no `--model`
 in 2.x, so yardr sets `OPENCODE_CONFIG_CONTENT` to `{"model":"<id>"}`
-in its pane, which is that harness's highest-priority config). A kind
+in its pane, which is that harness's highest-priority config, and starts it
+with `--standalone` so that the server that does the work reads it:
+[opencode](#opencode)). A kind
 whose file names neither refuses the key where the group is added or set,
 and a start with one set anyway fails with the remedy instead of timing
 out. Nothing but the
@@ -2201,7 +2203,7 @@ built into the binary and read once when yardr starts:
 | `fetch` | how the harness gets onto a Mac that has no package manager and nobody at a terminal: one file of one version at its maker's address, with its sha256 ([doctor.md](doctor.md#a-program-fetched)). Printed, never fetched by yardr. Claude Code and Codex have one; a kind with none is installed by hand | `yardr doctor --json`, `yardr harness show --json`, for a program that fetches |
 | `trust` | the folder-trust dialog yardr answers: `dialog` (the text that marks it), `answers` (those that accept it, one string or a list, one entry per harness version that renamed it; the old `answer` reads as one), `cursor` (the mark of its selected answer), and optional `env` (`KEY=VALUE` entries that let the harness skip the dialog). The runner sets the values only when trust is automatic; with `trust=false` it clears them, and a group's `env_file` cannot override them. A kind with no `trust` is left for a person | the herdr runner, at start |
 | `marks` | `input`, `message`, `edge`: what its pane is read by ([herdr setup](#herdr-setup)); `error`: the marks taken off a line before it is read for an error; `placeholder` and `placeholder_sgr` remain optional v1 fields | the herdr runner; the daemon |
-| `flags` | `model` (selects the model), `model_env` (how a kind with no model flag takes a group's `model=<id>` in its pane's environment instead: `var`, the variable's name, and `value`, its value with `{model}` where the id goes, JSON-string escaped, as `{"model":"{model}"}`; opencode names `OPENCODE_CONFIG_CONTENT`, and a kind with neither `model` nor `model_env` refuses the key), `effort` (how the kind takes a reasoning effort, a group's `effort=<level>`: `args`, the words added to the agent's arguments with `{level}` in one of them (`--effort {level}`, or `-c`, `model_reasoning_effort={level}` where the harness takes a setting), `levels` it takes, weakest first (never `default`, which a group's `effort=default` reads as the harness's own effort and no file may list as a level), and `aliases`, other flags of the harness that set the same effort, which a group's `args` are held to as to the flag itself; Claude Code, Codex and Muse have one, a kind with none refuses the key), `unattended` (what `yardr init` gives the yardmaster and the forms preselect), `version` (prints its version and exits), `version_contains` (what that output must contain for the program to be this harness, since any executable can be called `claude`: plain text, looked for anywhere in everything the flag printed. A program that exits 0 from the flag without it is [another program](doctor.md#a-program-that-answers-as-another), not found by doctor, not chosen by the onboarding and not called by `--try`. Claude Code's is `Claude Code` and Codex's `codex-cli`, each read from the real program; a kind with none takes any program that answers), `one_shot` (answers one prompt and exits: `yardr doctor --try`), `always` (added first to every agent of the kind, before the group's own: [Codex](#codex)'s `--no-daemon` and its update check off, [Kiro](#kiro)'s `chat` subcommand), `permissions` (named flag sets, each with `label`, `args`, `description` and, on a preset whose flags skip the agent's permission prompts, `strong: true`, the mark that has a card approve a group or a crew member before it starts with the preset; only yardr's own files may set it). `{socket}` in an argument, a preset's or a group's own `args`, is the path of the yard's socket, put in by the runner when the agent starts: for a kind whose sandbox denies unix sockets and can be told of one to let through (the `read only` presets). `{workdir}` is the directory the session works in (a bead's worktree, a crew member's directory), put in the same way: for a sandbox that is told what to deny by an absolute path (Claude Code's `read only`). `{tmpdir}` is a private temporary directory the runner makes for the session when an argument names it, beside the worktrees and for the yard's user alone, and removes when the session ends; `TMPDIR` and `TMPPREFIX` (zsh's) name it in the session's environment: for a sandbox that writes nowhere else and must still let a shell make the file of a here-document (Codex's `read only`) | `yardr init`, `group add`, `line apply`, `doctor`; the herdr runner |
+| `flags` | `model` (selects the model), `model_env` (how a kind with no model flag takes a group's `model=<id>` in its pane's environment instead: `var`, the variable's name, and `value`, its value with `{model}` where the id goes, JSON-string escaped, as `{"model":"{model}"}`; opencode names `OPENCODE_CONFIG_CONTENT`, and a kind with neither `model` nor `model_env` refuses the key), `effort` (how the kind takes a reasoning effort, a group's `effort=<level>`: `args`, the words added to the agent's arguments with `{level}` in one of them (`--effort {level}`, or `-c`, `model_reasoning_effort={level}` where the harness takes a setting), `levels` it takes, weakest first (never `default`, which a group's `effort=default` reads as the harness's own effort and no file may list as a level), and `aliases`, other flags of the harness that set the same effort, which a group's `args` are held to as to the flag itself; Claude Code, Codex and Muse have one, a kind with none refuses the key), `unattended` (what `yardr init` gives the yardmaster and the forms preselect), `version` (prints its version and exits), `version_contains` (what that output must contain for the program to be this harness, since any executable can be called `claude`: plain text, looked for anywhere in everything the flag printed. A program that exits 0 from the flag without it is [another program](doctor.md#a-program-that-answers-as-another), not found by doctor, not chosen by the onboarding and not called by `--try`. Claude Code's is `Claude Code` and Codex's `codex-cli`, each read from the real program; a kind with none takes any program that answers), `one_shot` (answers one prompt and exits: `yardr doctor --try`), `always` (added first to every agent of the kind, before the group's own: [Codex](#codex)'s `--no-daemon` and its update check off, [Kiro](#kiro)'s `chat` subcommand, [opencode](#opencode)'s `--standalone`), `permissions` (named flag sets, each with `label`, `args`, `description` and, on a preset whose flags skip the agent's permission prompts, `strong: true`, the mark that has a card approve a group or a crew member before it starts with the preset; only yardr's own files may set it). `{socket}` in an argument, a preset's or a group's own `args`, is the path of the yard's socket, put in by the runner when the agent starts: for a kind whose sandbox denies unix sockets and can be told of one to let through (the `read only` presets). `{workdir}` is the directory the session works in (a bead's worktree, a crew member's directory), put in the same way: for a sandbox that is told what to deny by an absolute path (Claude Code's `read only`). `{tmpdir}` is a private temporary directory the runner makes for the session when an argument names it, beside the worktrees and for the yard's user alone, and removes when the session ends; `TMPDIR` and `TMPPREFIX` (zsh's) name it in the session's environment: for a sandbox that writes nowhere else and must still let a shell make the file of a here-document (Codex's `read only`) | `yardr init`, `group add`, `line apply`, `doctor`; the herdr runner |
 | `offers` | the models to pick from: each a `model` id the kind's `--model` flag takes, a `label` a person reads, and what it is `recommended` for (`yardmaster` on the one frontier model a yardmaster should run on). A suggestion, not a check: `init --model` takes any id, whether the file names it or not. Claude Code, Codex, Kimi, Muse and Kiro name one each; a kind with none suggests no model | `yardr harness show`, `yardr doctor --json`, for a program that offers them |
 | `model` | where the model an agent reports is read ([Models](#models)): `home` and `home_env` (the harness's own directory), `glob` (the session file, `{session}` being the id herdr reports, or the segment of the file's path that stands there where herdr names a session by that path, as pi's file name), `type` and `field` (which line, and where in it; `type_field` names the key that holds the type when it is not `type`), and `workspace` (how the file of a session herdr reports no id for is found instead: `type` and `field` name the line that holds the worktree, or, for a harness whose lines name none, a whole `{workspace}` segment of `glob` holds it percent-encoded, in place of both; `at` is the line's own time as `usage` reads it; Muse and Copilot name a field, Grok the segment) | the daemon |
 | `session` | where the agent's own session file is when the kind declares no `model` source: `home` and `home_env` (the harness's own directory), `glob` (the session file, `{session}` being the id), and `index` (how the id of a live session is found instead: `file`, a JSON object under the same home keyed by exact directory path, `field`, the dot path to the id in its value, or `.` when the value is the id, `at`, the line's own time as `usage` reads it, and `prompt`, the launch's first prompt as the transcript holds it: `type`, the first user line's type, `field`, the key of its text, and `open` and `close`, the wrapper around the prompt). The id is pinned on a live pass of a crew session, never after the end, when the transcript's first timed line is at or after the session's start and its first prompt is that launch's. Antigravity names one | the herdr runner; the daemon |
@@ -2209,12 +2211,12 @@ built into the binary and read once when yardr starts:
 | `usage` | what a whole session used, in tokens, read from the session file `model` finds once the session has ended ([the design](design/2026-10-21-yardr-qbqq-session-tokens.md#33-how-a-harness-file-declares-it-question-3)): a list of entries, tried in order, and the first that finds a line is the reading. An entry names its lines as `context` does, with `type`, `type_field` and `usage` (`type_field` may be a path, and a `*` in `usage` takes every value of a map: Claude Code's `modelUsage.*` adds up every model it called). `read` says which lines count (`last`, the default, takes the last line with numbers; `sum` adds up every line), and `key`, a path to a string, makes `sum` take the last line for each value found there. `at` is the path to the line's own time, a string read as RFC 3339 or a number read as Unix time in the unit `at_unit` names (`s` by default, `ms` or `us`); a count that stops at a time cannot use an entry with no `at`. `input`, `output`, `cache_read` and `cache_write` each name the field that holds that count, and one with no field reads as 0. `cache_in_input` says `input` includes the cache reads, as Codex's, Muse's and Grok's do, so they come off it to give the fresh input. `partial` says the entry falls short of what the session used, as a fallback does. Claude Code and Copilot name two entries each, Codex, Muse and Grok one each; a kind with none has no count | the herdr runner |
 | `forget` | how the yard makes the harness forget a session it started, once the session has ended, is stopped and its tokens are counted ([below](#what-happens-to-a-sessions-record-afterwards)): `after_days`, the whole days after it ended (1 or more), and `args`, the arguments of the kind's own program, with `{session}` as one word of its own, once, where the id of the agent's session goes. The file names no program: what runs is the kind's own, as for `flags.version`, and never through a shell. Codex names one, `delete --force {session}` after 7 days; a kind that names none keeps what it keeps | the daemon |
 | `errors` | the lines it stops on, each a `pattern` and a `reason` ([above](#a-harness-that-stopped-on-an-error)) | the daemon |
-| `dialogs` | the questions it draws in place of its input, each a `pattern` for a line of the question and the word for it, `dialog` (yardr cancels Claude Code's auto mode offer and Codex's model switch at its rate limit with Esc; other dialogs are told of and left for a person; [Claude Code](#claude-code), [Codex](#codex) and [Kimi](#kimi) have them) | the herdr runner |
+| `dialogs` | the questions it draws in place of its input, each a `pattern` for a line of the question and the word for it, `dialog` (yardr cancels Claude Code's auto mode offer, Codex's model switch at its rate limit, Antigravity's start-up notice and opencode's update dialog with Esc; other dialogs are told of and left for a person; [Claude Code](#claude-code), [Codex](#codex), [Kimi](#kimi), [Antigravity](#antigravity) and [opencode](#opencode) have them) | the herdr runner |
 | `login` | the lines of its login screen, drawn in place of its input when it has no login, which yardr types nothing into and tells of as not logged in: each a `pattern` for a line of the screen (Claude Code and Muse have one) | the herdr runner |
 | `login_recipe` | how a program leads its login for a person with no terminal ([doctor.md](doctor.md#a-harnesss-login-led-by-a-program)): the harness's own login command (`argv`), the ways to log in it has flags for (`methods`, each a `label` and its `args`), patterns for the line with the page to sign in on (`open_url`, whose one group is the address), the paired-device code (`code`, whose one group is the code), and the line it takes input on (`input`), with the command and version they were read from (`verified`). Claude Code and Codex have one; a kind with none is logged in in a terminal | `yardr harness login <kind> --json`; `yardr doctor --json`, `yardr harness show --json`, for a program that leads it |
 | `login_env` | the variables of an API key the harness runs with when they are set in its session's environment. A kind that names them gets an API key choice on the yard's first-login ask ([crew.md](crew.md#the-yard-leads-a-harnesss-login)), which writes the given key into the crew member's environment and leads no login program; a kind with none gets no such choice. Claude Code and Codex name one each | the daemon |
 | `api_key` | the dialog the harness draws on its first start with such a key set and no login, which yardr answers with the accepting answer, as it answers folder trust: `dialog`, `answers`, `cursor`, as `trust` has them, and no `env`. A kind with none is left for a person | the herdr runner, at start |
-| `onboarding` | the screens the harness draws on a start before its input is up (onboarding in a fresh home, and the offers it makes behind it), which yardr answers in turn as it answers folder trust: a list of `dialog`, `answers`, `cursor`, as `trust` has them, and no `env`; an entry with no cursor is answered with Enter alone. Each entry is answered once, under its own mark. Claude Code names three: its theme picker, its security notes and its [offer of the fullscreen renderer](#claude-code), answered "Not now"; a kind with none is left for a person | the herdr runner, at start and on later passes |
+| `onboarding` | the screens the harness draws on a start before its input is up (onboarding in a fresh home, and the offers it makes behind it), which yardr answers in turn as it answers folder trust: a list of `dialog`, `answers`, `cursor`, as `trust` has them, and no `env`; an entry with no cursor is answered with Enter alone. Each entry is answered once, under its own mark. Claude Code names three: its theme picker, its security notes and its [offer of the fullscreen renderer](#claude-code), answered "Not now"; [opencode](#opencode) names one, the notes of what is new, answered with Enter; a kind with none is left for a person | the herdr runner, at start and on later passes |
 | `background` | the lines it draws under its input while a command its agent started in the background still runs, each a `pattern`: a session whose pane shows one at its `idle` limit is not told of as idle ([above](#a-command-runs-in-the-background); Claude Code and Muse have one each) | the daemon |
 | `hints` | what the kind adds to a hint of yardr's, a sentence each. `reset`: what the harness may ask before it takes the prompt given at a usage limit's reset, for the event that says the prompt [was not taken](#a-window-that-resets-within-six-hours-is-waited-for) ([Kimi](#kimi) has one; no other kind has any) | the daemon |
 | `models` | how the installed harness's models are listed, for the group form: exactly one of `run` (a command whose output lists them), `file` (a file, or a glob of files, `~` being the home) and `list` (a fixed list); for `run` and `file`, `pick`, a pattern each of whose matches is a model, its groups joined with `/`, and optional `from` and `to`, patterns of the line the read begins at (that line included) and the later line it stops before. A command that fails and prints nothing, a single file that cannot be read and a glob that matches none fail the list; a command that fails with output is read, a glob skips a file it cannot read, and nothing picked is no models. Every kind with a file names one; a kind with none lists none | the group form, the Providers call |
@@ -2519,6 +2521,79 @@ in the pinned transcript supplies input tokens, cache-read tokens, and the
 model whose window applies. A `CHECKPOINT` clears the reading until a fresh
 response gives usage for a known model.
 
+### opencode
+
+opencode 2.x is started with `--standalone`, bead agent and
+crew member alike, whatever the group's `args` say. Without it opencode 2.x
+hands its work to a background service that all of the user's sessions share
+(`opencode serve --service`) and that keeps the environment it was started
+in. A group's `model=` reaches the agent as `OPENCODE_CONFIG_CONTENT` in its
+pane ([Models](#models)), which that service never reads, so two sessions
+given two models both run the service's; and a command the agent runs has
+the service above it in the process tree, not its pane, which is how the
+store recognises a session's calls
+([line.md](line.md#2-new-a-builder-implements-it)). `--standalone` gives
+each session a server of its own, under its own pane. The installed opencode
+must know the flag (`opencode --help`): 1.x prints its help and exits on it.
+`yardr harness show opencode` lists it as `always`. yardr leaves opencode's
+own update setting as it is.
+
+Its pane draws the input as a box whose every row begins with the bar `┃`:
+an empty row, the text, an empty row and the row that names the agent and the
+model, over a rule that begins `╹▀▀▀`. A message it took begins with the same
+bar, and its answers carry no mark:
+
+```text
+  ┃
+  ┃  Say hello to the yard, in a few words
+  ┃
+
+     Hello.
+
+     Build · Model One · 84ms
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Model One
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+```
+
+So the input is the last line that begins with the bar, the row of the agent
+and the model, and a prompt typed and not yet sent, in the box above it, reads
+as one taken: the pane does not tell the two apart. What the marks give is
+that a pane with no such line is no opencode screen yet, and a prompt shown
+there is the terminal's echo of the keys, not taken (see [herdr
+setup](#herdr-setup)). A call opencode tries again is told by a line that
+begins with `⚠` (`⚠ Retrying in 7s · attempt 4 · …`); one it refuses for good
+ends the turn with `Error: …` and no mark. yardr names no error lines for it.
+
+Two things opencode draws over its screen are known by its file:
+
+- **The notes of what is new.** The first time a version starts in a home that
+  has not shown it, opencode draws `What's new in <version>` over its home
+  screen, with an `ok enter` button, before its input takes keys, and a
+  prompt typed into it is lost (`session_prompt_lost`). The file's
+  `onboarding` names it, so yardr sends Enter once `ok enter` shows, which
+  closes it and nothing else, and the first prompt goes in. A home that has
+  never run opencode shows no notes: it records the version it runs.
+- **The update dialog.** When an update is there, opencode says so in a line
+  of its home screen (`/update to install v…`) and does not install it by
+  itself. The `/update` command, or a click on that line, draws a dialog
+  whose first row is its title, `Update available`, `Updating OpenCode` or
+  `Update`, with `esc` at its right end. The button that Enter presses is the
+  last: Update installs the update, and, once it is installed, Restart ends
+  opencode. So the file names it in `dialogs` and yardr cancels it with Esc,
+  which closes it in the states seen and leaves the session going on, and
+  never sends the Enter. It is told of as any dialog is (`nudge_held`, with
+  `dialog: update`), and what yardr would type waits until it is gone. The
+  dialog is drawn in the middle of the screen, and in a session the box is at
+  the bottom: the taller the pane, the further above the box its title is,
+  with the session's words at both sides of it. So for a kind that names an
+  update dialog yardr reads every row above the box, where it reads the few
+  above the input for the other kinds, and the dialog's own pattern tells it
+  from what the agent printed.
+
 ### herdr setup
 
 - **Folder trust.** Claude Code, Codex, Kimi and Antigravity ask whether they may trust
@@ -2630,6 +2705,7 @@ response gives usage for a known model.
   | `codex` | `›` | `›` |
   | `grok` | `❯` after `│`, the edge of the box its input is drawn in; the edges are no part of the text | `❯` |
   | `kimi` | `>` after `│`, the edge of the box its input is drawn in; the edges are no part of the text | `✨` |
+  | `opencode` | `┃` | `┃` |
   | `agy` | `>` | `>` |
   | `copilot` | `┃` or `❯` | `❯` |
   | `kiro` | `›` | no mark: the prompt anywhere above the input |
@@ -2642,9 +2718,12 @@ response gives usage for a known model.
   every row, where its terminal tells it the background colour (herdr's does
   once a client has been attached to its server), and its plain prompt `❯`
   where the terminal does not. Its file names both marks, and its input
-  begins on the first row of the rail. A harness that is still starting has
+  begins on the first row of the rail. opencode's bar `┃` is on every row of
+  its input too, and begins a message it took as well, so it is no rail
+  there: a prompt typed and not sent reads as one taken ([opencode](#opencode)).
+  A harness that is still starting has
   drawn no input yet, and the pane's terminal echoes keys that come then.
-  So in the pane of a `claude`, `codex`, `kimi`, `grok`, `copilot`, `muse`, `kiro` or `agy` session only that kind's marks
+  So in the pane of a `claude`, `codex`, `kimi`, `grok`, `opencode`, `copilot`, `muse`, `kiro` or `agy` session only that kind's marks
   tell: without its input mark the text proves nothing, and the look ends
   as `no input`, the prompt pending; and above the input the prompt shows
   only where it begins a line with the message mark, as a message the agent
@@ -2673,7 +2752,7 @@ response gives usage for a known model.
   itself before it starts (`brew upgrade --cask codex` on a Mac, its
   installer's upgrade elsewhere), a slow start. Keys
   typed then go to whatever runs there. So for a `claude`, `codex`, `kimi`,
-  `copilot`, `muse`, `kiro` or `agy` session, a pane that shows no line beginning with the kind's input mark is
+  `opencode`, `copilot`, `muse`, `kiro` or `agy` session, a pane that shows no line beginning with the kind's input mark is
   typed no first prompt, by `yardr` at the start (`prompt_look` is `no
   screen, not typed`) or by the daemon later: the prompt stays pending, no
   delivery is counted and none is lost, and one `session_harness_starting`

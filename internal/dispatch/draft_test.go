@@ -93,6 +93,24 @@ func TestADialogInPlaceOfTheInputIsToldOfAtOnceAndOnce(t *testing.T) {
 	if len(f.nudges) != 3 {
 		t.Fatalf("nudges after third menu = %q, want 3", f.nudges)
 	}
+
+	// The runner closes opencode's update dialog with Esc (yardr-crfh), as
+	// it does the offers whose words dispatch names, and the hint says it
+	// did and that no button was pressed, not that the dialog is left to
+	// the person.
+	f.mu.Lock()
+	f.dialog, f.line = "update", "Update available"+strings.Repeat(" ", 35)+"esc"
+	f.mu.Unlock()
+	must(t, s.Mail(ctx, "yardmaster", "fourth", "chris"))
+	must(t, d.Reconcile(ctx))
+	n, ev = kindCount(t, s, r.Journal, "nudge_held")
+	if hint := fmt.Sprint(ev.Data["hint"]); n != 4 || ev.Data["dialog"] != "update" ||
+		!strings.Contains(hint, "closes it with Esc and presses none of its buttons") || strings.Contains(hint, "leaves this dialog to you") {
+		t.Fatalf("at the update dialog: nudge_held %d times: %+v", n, ev.Data)
+	}
+	if len(f.nudges) != 3 {
+		t.Fatalf("nudges at the update dialog = %q, want none typed into it", f.nudges)
+	}
 }
 
 // A dialog that answers the nudge yardr just typed is told of on that pass.

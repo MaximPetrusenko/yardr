@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -47,10 +48,16 @@ func TestHarnessFiles(t *testing.T) {
 			}
 		}
 		// opencode takes its model in its environment instead; no other
-		// kind names one today.
+		// kind names one today. Its pane has the bar "┃" on every row of its
+		// input and on the messages it took, as 2.5.1 drew it (the same
+		// glyph, so its input is no rail), and a "⚠" before the line that
+		// says a call is tried again; a refusal for good has no mark.
 		if h.Kind == "opencode" {
 			if e := h.Flags.ModelEnv; e == nil || e.Var != "OPENCODE_CONFIG_CONTENT" || e.Value != `{"model":"{model}"}` {
 				t.Errorf("opencode model environment %+v, want OPENCODE_CONFIG_CONTENT={\"model\":\"{model}\"}", e)
+			}
+			if want := (store.Marks{Input: "┃", Message: "┃", Error: "⚠"}); !reflect.DeepEqual(h.Marks, want) {
+				t.Errorf("opencode marks %+v, want %+v", h.Marks, want)
 			}
 		} else if h.Flags.ModelEnv != nil {
 			t.Errorf("%s names a model environment %+v, want none", h.Kind, h.Flags.ModelEnv)
@@ -150,6 +157,8 @@ func TestAlwaysFlags(t *testing.T) {
 			want = []string{"--no-daemon", "--config=check_for_update_on_startup=false"}
 		case "kiro":
 			want = []string{"chat"}
+		case "opencode":
+			want = []string{"--standalone"}
 		}
 		if !slices.Equal(h.Flags.Always, want) {
 			t.Errorf("%s: always %v, want %v", h.Kind, h.Flags.Always, want)
@@ -289,16 +298,16 @@ func TestMemoryDir(t *testing.T) {
 	}
 }
 
-// Four kinds name a dialog their harness draws in place of its input:
+// Five kinds name a dialog their harness draws in place of its input:
 // Kimi's question to a session that sat idle past its cache (yardr-vsen),
 // Claude Code's auto mode offer (yardr-xk55), Codex's offer to switch
-// models at its rate limit (yardr-dzjx) and agy's start-up notice
-// (yardr-7xf1). Either of the lines a question may begin with is its
-// dialog's, and no other kind has a dialog.
+// models at its rate limit (yardr-dzjx), agy's start-up notice (yardr-7xf1)
+// and opencode's update dialog (yardr-crfh). Either of the lines a question
+// may begin with is its dialog's, and no other kind has a dialog.
 func TestDialogs(t *testing.T) {
 	for _, h := range Harnesses {
-		if (len(h.Dialogs) > 0) != (h.Kind == "kimi" || h.Kind == "claude" || h.Kind == "codex" || h.Kind == "agy") {
-			t.Errorf("%s: dialogs %+v; only kimi's, claude's, codex's and agy's files name one", h.Kind, h.Dialogs)
+		if (len(h.Dialogs) > 0) != (h.Kind == "kimi" || h.Kind == "claude" || h.Kind == "codex" || h.Kind == "agy" || h.Kind == "opencode") {
+			t.Errorf("%s: dialogs %+v; only kimi's, claude's, codex's, agy's and opencode's files name one", h.Kind, h.Dialogs)
 		}
 	}
 	// agy's notice by its dismiss line, whatever it announces; the words
@@ -318,6 +327,42 @@ func TestDialogs(t *testing.T) {
 		}
 		if got != want {
 			t.Errorf("agy: %q is of dialog %q, want %q", line, got, want)
+		}
+	}
+	// opencode's update dialog by the row of its title, whatever the state it
+	// names, as 2.5.1 drew it (yardr-crfh): the title, then "esc" at the right
+	// end of the dialog. What is on the same row beside it, drawn under the
+	// dialog, is not part of it, and over a session it is on both sides; the
+	// dialog's body, its buttons and the line that offers the update are not
+	// it, nor is the title with no "esc" or a word that only begins with it.
+	gap := func(n int) string { return strings.Repeat(" ", n) }
+	opencode, _ := Lookup("opencode")
+	for line, want := range map[string]string{
+		"Update available" + gap(35) + "esc":                                                       "update",
+		"Update" + gap(45) + "esc":                                                                 "update",
+		"Updating OpenCode" + gap(34) + "esc":                                                      "update",
+		"┃  Ask anything…" + gap(5) + "Update available" + gap(8) + "esc":                          "update",
+		"ok from m-one." + gap(12) + "Update" + gap(20) + "esc":                                    "update",
+		"you handled. Answer mail" + gap(4) + "Update available" + gap(35) + "esc" + gap(3) + "h.": "update",
+		"An update is available. After installing, you'll be":                                      "",
+		"Update successful! Restart closes OpenCode, then run":                                     "",
+		"Skip  Update":                          "",
+		"Skip  Restart":                         "",
+		"/update to install v2.6.3":             "",
+		"Update available":                      "",
+		"Update available esc":                  "",
+		"update available" + gap(35) + "esc":    "",
+		"Please Update" + gap(2) + "esc":        "",
+		"Update available" + gap(35) + "escape": "",
+	} {
+		got := ""
+		for _, d := range opencode.Dialogs {
+			if d.Matches(line) {
+				got = d.Dialog
+			}
+		}
+		if got != want {
+			t.Errorf("opencode: %q is of dialog %q, want %q", line, got, want)
 		}
 	}
 	// Claude Code's offer to set auto mode up (yardr-xk55), by its title as
@@ -729,8 +774,8 @@ func TestLoginEntries(t *testing.T) {
 // No other kind names any.
 func TestOnboarding(t *testing.T) {
 	for _, h := range Harnesses {
-		if (len(h.Onboarding) > 0) != (h.Kind == "claude") {
-			t.Errorf("%s: onboarding %+v; only claude's file names any", h.Kind, h.Onboarding)
+		if (len(h.Onboarding) > 0) != (h.Kind == "claude" || h.Kind == "opencode") {
+			t.Errorf("%s: onboarding %+v; only claude's and opencode's files name any", h.Kind, h.Onboarding)
 		}
 	}
 	claude, _ := Lookup("claude")
@@ -746,6 +791,42 @@ func TestOnboarding(t *testing.T) {
 		got := claude.Onboarding[i]
 		if got.Dialog != w.Dialog || !slices.Equal(got.Answers, w.Answers) || got.Cursor != w.Cursor || len(got.Env) != 0 {
 			t.Errorf("claude's onboarding entry %d: %+v, want %+v", i+1, got, w)
+		}
+	}
+	// opencode's notes of what is new (yardr-crfh), which 2.5.1 draws over its
+	// home screen when a home has not seen its version: the title carries the
+	// version, so it is told by its first words, and the answer is the
+	// button's row, which Enter presses. It takes no cursor, as the security
+	// notes take none. Esc closes it too, but is no answer yardr gives.
+	opencode, _ := Lookup("opencode")
+	if len(opencode.Onboarding) != 1 {
+		t.Fatalf("opencode's onboarding: %+v, want one entry", opencode.Onboarding)
+	}
+	notes := opencode.Onboarding[0]
+	if notes.Dialog != "What's new in" || !slices.Equal(notes.Answers, []string{"ok enter"}) || notes.Cursor != "" || len(notes.Env) != 0 {
+		t.Errorf("opencode's onboarding entry: %+v, want What's new in, ok enter, no cursor", notes)
+	}
+	for line, want := range map[string]bool{
+		"What's new in 2.5.1" + strings.Repeat(" ", 32) + "esc": true,
+		"What's new in 2.6.0":         true,
+		"What's new in":               true,
+		"What's newer in my code":     false,
+		"I asked what's new in 2.5.1": false,
+		"Faster desktop tab strip":    false,
+	} {
+		if got := notes.ShowsDialog(line); got != want {
+			t.Errorf("opencode: ShowsDialog(%q) = %v, want %v", line, got, want)
+		}
+	}
+	for line, want := range map[string]string{
+		"                                      ok enter": "ok enter",
+		"ok enter":       "ok enter",
+		"ok":             "",
+		"press ok enter": "",
+		"┃  ok enter":    "",
+	} {
+		if got, selected := notes.ShowsAnswer(line); got != want || selected {
+			t.Errorf("opencode: ShowsAnswer(%q) = %q, %v; want %q, not selected", line, got, selected, want)
 		}
 	}
 }
