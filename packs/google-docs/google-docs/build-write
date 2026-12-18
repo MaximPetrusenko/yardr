@@ -1,21 +1,6 @@
 #!/bin/bash
-# build-write: the body of the google-docs write call, built per call. One
-# JSON object on stdin ({"params": {"docId", "paragraphs"}}), the
-# batchUpdate body on stdout. GOOGLE_TOKEN and YARDR_SOURCE_BASE, the
-# declaration's base, are in the environment. Needs curl and jq.
-#
-# paragraphs is one JSON array of text/style pairs; the script reads the
-# document for its body's end index, works out each paragraph's range
-# itself, and prints the one batchUpdate that appends them all. The
-# document is read for its end indices alone, not its text. Indices are
-# UTF-16 code units, so an astral character counts double: jq's length
-# counts codepoints, and the script adds one per codepoint past U+FFFF.
-# The first appended character sits at E-1, before the body's last
-# newline, and each paragraph starts past the newline before it; the
-# first pair continues the doc's last paragraph. The write is pinned to
-# the revision read, so a collaborator's intervening edit cannot shift the
-# ranges. Anything the body cannot be built from is a refusal: words on
-# stderr, exit 1, nothing sent.
+# Append before the last newline and pin styles to the revision read.
+# Docs counts UTF-16 units, so add one per codepoint past U+FFFF.
 set -euo pipefail
 in=$(cat)
 docId=$(jq -r '.params.docId // ""' <<<"$in")
@@ -24,9 +9,7 @@ paras=$(jq -c '.params.paragraphs | fromjson? // null' <<<"$in")
 [ "$paras" != "null" ] || { echo "paragraphs is no JSON array of text/style pairs" >&2; exit 1; }
 : "${GOOGLE_TOKEN:?GOOGLE_TOKEN is not set}"
 : "${YARDR_SOURCE_BASE:?YARDR_SOURCE_BASE is not set}"
-# The pairs are checked before the document is read, so a refusal for
-# bad paragraphs sends nothing. Docs drops some control and private-use
-# characters on insertion; refusing them keeps later style ranges aligned.
+# Reject text Docs would strip, since that would shift later ranges.
 checked=$(jq -c -n --argjson paras "$paras" '
   def styles: ["NORMAL_TEXT", "TITLE", "HEADING_1", "HEADING_2"];
   def check($i; $p):
@@ -47,9 +30,7 @@ checked=$(jq -c -n --argjson paras "$paras" '
 ')
 refusal=$(jq -r '.refusal // empty' <<<"$checked")
 [ -z "$refusal" ] || { echo "$refusal" >&2; exit 1; }
-# An argument can be read by every process on the machine while curl runs,
-# so the token goes to curl as a config line on its stdin, written by the
-# shell itself, as the other packs' scripts hand theirs over.
+# Keep the token out of argv.
 doc=$(printf 'header = "Authorization: Bearer %s"\n' "$GOOGLE_TOKEN" \
   | curl -sS --fail-with-body --get -K - \
   --data-urlencode "fields=revisionId,body(content(endIndex))" \

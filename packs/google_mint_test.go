@@ -931,6 +931,10 @@ func TestGoogleMintCopiesAgree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	wantLogin, err := fs.ReadFile(packs.FS, "google-mail/google-login")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, p := range []string{"google-drive", "google-drive-shared", "google-docs", "google-calendar", "google-sheets"} {
 		got, err := fs.ReadFile(packs.FS, p+"/google-mint")
 		if err != nil {
@@ -958,8 +962,16 @@ func TestGoogleMintCopiesAgree(t *testing.T) {
 		if err := yaml.Unmarshal(raw, &manifest); err != nil {
 			t.Fatalf("%s/pack.yaml: %v", name, err)
 		}
-		if manifest.API != 12 {
-			t.Errorf("%s pack API = %d, want 12 for needs.any", name, manifest.API)
+		wantAPI := 12 // needs.any
+		if name != "google-drive-shared" {
+			wantAPI = 15 // login_recipe
+			got, err := fs.ReadFile(packs.FS, name+"/google-login")
+			if err != nil || !bytes.Equal(got, wantLogin) {
+				t.Errorf("%s/google-login differs from google-mail's: %v", name, err)
+			}
+		}
+		if manifest.API != wantAPI {
+			t.Errorf("%s pack API = %d, want %d", name, manifest.API, wantAPI)
 		}
 	}
 	// A machine with no gws on PATH and none named by GWS_BIN is missing it
@@ -969,7 +981,7 @@ func TestGoogleMintCopiesAgree(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	bin := t.TempDir()
-	for _, program := range []string{"jq", "curl"} {
+	for _, program := range []string{"jq", "curl", "openssl"} {
 		if err := os.WriteFile(filepath.Join(bin, program), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -991,6 +1003,25 @@ func TestGoogleMintCopiesAgree(t *testing.T) {
 		}
 		if got := d.Credential.Bound; len(got) != 1 || got[0] != "GOOGLE_ACCOUNT" {
 			t.Errorf("%s: credential.bound = %q, want [GOOGLE_ACCOUNT]: the account belongs to one holder", file, got)
+		}
+		if d.Name != "google-drive-shared" {
+			service := strings.TrimPrefix(d.Name, "google-")
+			if service == "mail" {
+				service = "gmail"
+			}
+			r := d.LoginRecipe
+			if r == nil || !slices.Equal(r.Argv, []string{"google-login", service}) {
+				t.Fatalf("%s: want google-login %s, got %+v", file, service, r)
+			}
+			for _, prompt := range []string{"Paste the OAuth client ID:", "Paste the OAuth client secret:", "Paste the address your browser could not open:"} {
+				if !r.Waits(prompt) {
+					t.Errorf("%s: recipe misses %q", file, prompt)
+				}
+			}
+			const page = "https://accounts.google.com/o/oauth2/v2/auth?client_id=example"
+			if r.Page(page) != page || r.Account("signed in: ada@example.com (directory)") != adaAccount {
+				t.Errorf("%s: recipe misses the page or signed-in account", file)
+			}
 		}
 		// gws leads, since the mint runs it. Bare needs follow it in
 		// declaration order, with no variable or install.

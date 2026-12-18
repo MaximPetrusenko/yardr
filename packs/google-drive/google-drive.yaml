@@ -286,3 +286,11 @@ calls:
 needs:
   - { program: gws, env: GWS_BIN, any: [~/.local/bin/gws, ~/.cargo/bin/gws, /opt/homebrew/bin/gws, /usr/local/bin/gws], install: [install-gws] }
   - { program: curl }
+  - { program: openssl }
+
+login_recipe:
+  verified: {from: "google-login 1", on: "2026-12-18"}
+  argv: [google-login, drive]
+  open_url: '^(https://accounts\.google\.com/o/oauth2/v2/auth\?\S+)$'
+  input: '^Paste (the OAuth client ID|the OAuth client secret|the address your browser could not open):$'
+  result: '^signed in: (\S+) '

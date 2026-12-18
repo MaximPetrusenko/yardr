@@ -19,7 +19,7 @@
 # reads, each update by its name, plain by the operator and as a user
 # by that user alone.
 name: google-sheets
-api: 12
+api: 15
 kind: source
 setup: SETUP.md
 

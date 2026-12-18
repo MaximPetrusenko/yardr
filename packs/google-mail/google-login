@@ -1,0 +1,192 @@
+#!/bin/sh
+# google-login 1 uses a pasted redirect. Nothing listens on that port.
+set -eu
+umask 077
+export LC_ALL=C
+
+fail() { printf 'google-login: %s\n' "$*" >&2; exit 1; }
+refuse() { printf 'google-login: %s\n' "$*" >&2; }
+
+# Match the scopes of gws auth login -s.
+scopes=
+for service do
+  case $service in
+    gmail) scope=gmail.modify ;;
+    drive|calendar) scope=$service ;;
+    docs) scope=documents ;;
+    slides) scope=presentations ;;
+    sheets) scope=spreadsheets ;;
+    *) fail "unknown service (give gmail, drive, docs, slides, calendar or sheets)" ;;
+  esac
+  scope=https://www.googleapis.com/auth/$scope
+  case " $scopes " in *" $scope "*) ;; *) scopes="$scopes $scope" ;; esac
+done
+[ -n "$scopes" ] || fail "give at least one service"
+asked="${scopes# } openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile"
+
+endpoint=${GOOGLE_TOKEN_ENDPOINT:-https://oauth2.googleapis.com/token}
+case $endpoint in
+  https://oauth2.googleapis.com/token) ;;
+  http://127.0.0.1:*)
+    port=${endpoint#http://127.0.0.1:}
+    case $port in ''|*[!0-9]*) fail "GOOGLE_TOKEN_ENDPOINT is only allowed for a loopback test endpoint" ;; esac ;;
+  *) fail "GOOGLE_TOKEN_ENDPOINT is only allowed for a loopback test endpoint" ;;
+esac
+expect=${YARDR_LOGIN_ACCOUNT:-}
+case $expect in *[!A-Za-z0-9._@+-]*) fail "YARDR_LOGIN_ACCOUNT is no address" ;; esac
+case ${HOME:-} in /*) ;; *) fail "needs an absolute HOME for the gws login" ;; esac
+command -v openssl >/dev/null 2>&1 || fail "needs openssl on PATH"
+command -v curl >/dev/null 2>&1 || fail "needs curl on PATH"
+if [ -n "${GWS_BIN:-}" ]; then
+  case $GWS_BIN in \~/*) GWS_BIN=$HOME/${GWS_BIN#\~/} ;; \~) GWS_BIN=$HOME ;; esac
+  [ -x "$GWS_BIN" ] || fail "GWS_BIN=$GWS_BIN is no program to run"
+  GWS=$GWS_BIN
+elif command -v gws >/dev/null 2>&1; then
+  GWS=gws
+else
+  # Use the mint's search order even with a service's short PATH.
+  GWS=
+  for dir in "${HOME:-}/.local/bin" "${HOME:-}/.cargo/bin" /opt/homebrew/bin /usr/local/bin; do
+    if [ -x "$dir/gws" ]; then
+      GWS=$dir/gws
+      break
+    fi
+  done
+  [ -n "$GWS" ] || fail "needs gws on PATH or in a common install directory (or GWS_BIN=/path/to/gws)"
+fi
+
+# These fields contain no escaped quotes.
+first() {
+  printf '%s' "$1" | grep -o "\"$2\"[[:space:]]*:[[:space:]]*\"[^\"]*\"" |
+    head -n 1 | sed 's/^[^:]*:[[:space:]]*"//;s/"$//'
+}
+
+# Pipes echo nothing. The leader offers one secret ask per line.
+cfg=$HOME/.config/gws
+if [ -f "$cfg/client_secret.json" ]; then
+  client=$(tr -d '\r\n' <"$cfg/client_secret.json") || fail "cannot read client_secret.json"
+  printf '%s' "$client" | grep -q '^[[:space:]]*{[[:space:]]*"installed"[[:space:]]*:' || fail "client_secret.json needs a Desktop client"
+  cid=$(first "$client" client_id)
+  secret=$(first "$client" client_secret)
+else
+  printf 'Paste the OAuth client ID:'
+  IFS= read -r cid || fail "stdin closed before the client ID was given"
+  echo
+  printf 'Paste the OAuth client secret:'
+  IFS= read -r secret || fail "stdin closed before the client secret was given"
+  echo
+  client=$(printf '{"installed":{"client_id":"%s","client_secret":"%s","project_id":"","auth_uri":"https://accounts.google.com/o/oauth2/auth","token_uri":"https://oauth2.googleapis.com/token","auth_provider_x509_cert_url":"https://www.googleapis.com/oauth2/v1/certs","redirect_uris":["http://localhost"]}}' "$cid" "$secret")
+fi
+case $cid in ''|*[!A-Za-z0-9._-]*) fail "that is no client ID" ;; esac
+case $secret in ''|*[!A-Za-z0-9._-]*) fail "that is no client secret" ;; esac
+
+# Encode even the public client ID. The leader redacts literal inputs.
+enc() { printf '%s' "$1" | od -An -v -tx1 | tr -d ' \n' | sed 's/../%&/g'; }
+b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+verifier=$(head -c 48 /dev/urandom | b64url)
+challenge=$(printf '%s' "$verifier" | openssl dgst -sha256 -binary | b64url)
+state=$(head -c 18 /dev/urandom | b64url)
+n=$(od -An -N2 -tu2 /dev/urandom | tr -d ' ')
+[ "${#verifier}" -eq 64 ] && [ "${#challenge}" -eq 43 ] && [ "${#state}" -eq 24 ] && [ -n "$n" ] || fail "could not make random values"
+redirect=http://127.0.0.1:$((49152 + n % 16384))
+uri=$(enc "$redirect")
+hint=
+[ -z "$expect" ] || hint="&login_hint=$(enc "$expect")"
+printf '%s\n' "https://accounts.google.com/o/oauth2/v2/auth?client_id=$(enc "$cid")&redirect_uri=$uri&response_type=code&scope=$(enc "$asked")&state=$state&code_challenge=$challenge&code_challenge_method=S256&access_type=offline&prompt=select_account%20consent$hint"
+
+tries=0
+while :; do
+  [ "$tries" -lt 4 ] || fail "no usable address was pasted"
+  tries=$((tries+1))
+  printf 'Paste the address your browser could not open:'
+  IFS= read -r pasted || fail "stdin closed before an address was pasted"
+  echo
+  case $pasted in
+    4/*|4%2[Ff]*) code=$pasted ;;
+    "$redirect"/\?*|"$redirect"\?*)
+      query=${pasted#*\?}
+      query=${query%%#*}
+      unset code st
+      err=
+      while [ -n "$query" ]; do
+        field=${query%%&*}
+        case $field in
+          state=*) [ -z "${st+set}" ] || err="two states"; st=${field#state=} ;;
+          code=*) [ -z "${code+set}" ] || err="two codes"; code=${field#code=} ;;
+          error=access_denied) err=access_denied ;;
+          error=*) err="an error" ;;
+        esac
+        case $query in *'&'*) query=${query#*&} ;; *) break ;; esac
+      done
+      if [ -n "$err" ]; then
+        refuse "Google said $err: open the page again and approve"
+        continue
+      fi
+      if [ "${st:-}" != "$state" ]; then
+        refuse "that address is from another page: open this sign-in's page again"
+        continue
+      fi ;;
+    *) refuse "paste the address starting $redirect/ or the code alone"; continue ;;
+  esac
+  # Google binds even a bare code to this page through the verifier.
+  code=$(printf '%s' "${code:-}" | sed 's|%2[Ff]|/|g')
+  case $code in ''|4/|*[!A-Za-z0-9._~/-]*) refuse "the address holds no usable code"; continue ;; esac
+  # Keep the form out of argv and ignore the user's curl config.
+  out=$(printf 'grant_type=authorization_code&code=%s&client_id=%s&client_secret=%s&redirect_uri=%s&code_verifier=%s' \
+    "$code" "$cid" "$secret" "$uri" "$verifier" |
+    curl -q -s --max-time 20 -w '\n%{http_code}' -d @- "$endpoint") || fail "could not reach $endpoint (curl exit $?)"
+  if [ "$(printf '%s' "$out" | tail -n 1)" = 200 ]; then break; fi
+  refuse "Google refused the code: open the page again and paste a fresh address"
+done
+
+refresh=$(first "$out" refresh_token)
+case $refresh in ''|*[!A-Za-z0-9._~/-]*) fail "Google gave no usable refresh token" ;; esac
+granted=$(first "$out" scope)
+for scope in $asked; do
+  case " $granted " in *" $scope "*) ;; *) fail "you did not grant $scope: nothing was kept" ;; esac
+done
+
+# Wait until the person has answered before staging any secrets.
+accounts=$HOME/.config/gws-accounts
+stage=$accounts/.signin.$$
+mkdir -p "$accounts" || fail "cannot make the accounts directory"
+mkdir "$stage" || fail "cannot make the staging directory"
+trap 'rm -rf "$stage"' EXIT
+trap 'exit 1' HUP INT TERM
+printf '%s\n' "$client" >"$stage/client_secret.json"
+printf '{"type":"authorized_user","client_id":"%s","client_secret":"%s","refresh_token":"%s"}\n' \
+  "$cid" "$secret" "$refresh" >"$stage/credentials.json"
+status=$(GOOGLE_WORKSPACE_CLI_CONFIG_DIR=$stage "$GWS" auth status 2>/dev/null) || fail "gws auth status failed"
+[ "$(first "$status" storage)" = plaintext ] || fail "gws does not read the plain login"
+user=$(first "$status" user)
+case $user in
+  *[!A-Za-z0-9._@+-]*|*@*@*) fail "gws named an invalid account" ;;
+  ?*@?*) ;;
+  *) fail "gws named no account" ;;
+esac
+if [ -n "$expect" ] && [ "$user" != "$expect" ]; then
+  fail "you signed in as $user, and this sign-in is for $expect: nothing was kept"
+fi
+
+# A lapsed default names no one. The mint tries the account's own
+# directory then too, so leave the default alone.
+dest=$cfg
+if [ -f "$cfg/credentials.enc" ] || [ -f "$cfg/credentials.json" ]; then
+  current=$(GOOGLE_WORKSPACE_CLI_CONFIG_DIR=$cfg "$GWS" auth status 2>/dev/null) || current=
+  if [ "$(first "$current" user)" != "$user" ]; then
+    dest=$accounts/$user
+    # A link could lead back to the default or another login.
+    if [ -L "$dest" ] || [ "$dest" -ef "$cfg" ]; then
+      fail "cannot keep a separate account through a symbolic link"
+    fi
+  fi
+fi
+if [ "$dest" != "$cfg" ] && [ ! -d "$dest" ]; then
+  mv "$stage" "$dest" || fail "could not keep the login"
+else
+  # gws prefers encrypted credentials and may cache the old scopes.
+  mkdir -p "$dest" || fail "cannot make the login directory"
+  mv "$stage/client_secret.json" "$stage/credentials.json" "$dest/" || fail "could not keep the login"
+  rm -f "$dest/credentials.enc" "$dest/token_cache.json" || fail "could not remove the previous login"
+fi
+printf 'signed in: %s (%s)\n' "$user" "$dest"

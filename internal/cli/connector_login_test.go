@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -12,10 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"yardr.dev/yardr/internal/scripttest"
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
 	"yardr.dev/yardr/internal/testload"
+	"yardr.dev/yardr/packs"
 )
 
 const loginSource = `name: files
@@ -136,6 +139,55 @@ echo "signed in: $YARDR_LOGIN_ACCOUNT"
 		}
 		if strings.Contains(l.printed.String(), "-secret") || !strings.Contains(l.printed.String(), "[redacted]") {
 			t.Fatalf("echoed input: %s", l.printed.String())
+		}
+	})
+	t.Run("Google Drive before apply with Gmail in the yard", func(t *testing.T) {
+		mail, err := packs.FS.ReadFile("google-mail/google-mail.yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.PutSource(ctx, "google-mail.yaml", string(mail), "op"); err != nil {
+			t.Fatal(err)
+		}
+		const scopes = "https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/gmail.modify openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile"
+		bin := t.TempDir()
+		scripttest.Write(t, filepath.Join(bin, "curl"), `read -r form || :
+case "$form" in *'code=4/sample&'*'client_secret=client-secret&'*) ;; *) exit 1 ;; esac
+echo '{"refresh_token":"refresh-token","scope":"`+scopes+`"}'
+echo 200
+`)
+		scripttest.Write(t, filepath.Join(bin, "gws"), `[ "$*" = "auth status" ] || exit 1
+grep -q refresh-token "$GOOGLE_WORKSPACE_CLI_CONFIG_DIR/credentials.json" || exit 1
+echo '{"storage":"plaintext","user":"ada@example.com"}'
+`)
+		t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+		l := leadStandInAs(t, appForLogin(t), "exit 1", "connector", "login", "google-drive", "--account", "ada@example.com", "--json")
+		answer := func(prompt, value string) {
+			t.Helper()
+			if need := l.need("input"); need["text"] != prompt || need["secret"] != true {
+				t.Fatalf("want secret prompt %q, got %v", prompt, need)
+			}
+			l.answer(`{"input":"` + value + `"}`)
+		}
+		answer("Paste the OAuth client ID:", "example.apps.googleusercontent.com")
+		answer("Paste the OAuth client secret:", "client-secret")
+		// The leader redacts earlier answers. The page it actually gives
+		// the browser must still identify the public client.
+		page, _ := l.need("open_url")["url"].(string)
+		u, err := url.Parse(page)
+		if err != nil || u.Query().Get("client_id") != "example.apps.googleusercontent.com" ||
+			u.Query().Get("scope") != scopes || u.Query().Get("login_hint") != "ada@example.com" {
+			t.Fatalf("page = %q, %v", page, err)
+		}
+		q := u.Query()
+		answer("Paste the address your browser could not open:", q.Get("redirect_uri")+"/?code=4%2Fsample&state="+q.Get("state"))
+		if done := l.next(); done["account"] != "ada@example.com" || done["done"] != true || l.ends() != 0 {
+			t.Fatalf("done = %v", done)
+		}
+		for _, secret := range []string{"client-secret", "refresh-token", "4%2Fsample"} {
+			if strings.Contains(l.printed.String(), secret) {
+				t.Errorf("login repeated %s", secret)
+			}
 		}
 	})
 	t.Run("stdout and stderr can be copied concurrently", func(t *testing.T) {

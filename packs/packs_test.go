@@ -26,11 +26,12 @@ var commandProgramPatterns = []struct {
 	program string
 	pattern *regexp.Regexp
 }{
-	// The jq and curl patterns match a word at the start of a line or after
+	// The jq, curl and openssl patterns match a word at the start of a line or after
 	// a shell separator or opening parenthesis, and before a whitespace or
 	// the line's end.
 	{"jq", regexp.MustCompile("(?m)(?:^|[|;&(\x60\t ])jq(?:[ \t]|$)")},
 	{"curl", regexp.MustCompile("(?m)(?:^|[|;&(\x60\t ])curl(?:[ \t]|$)")},
+	{"openssl", regexp.MustCompile("(?m)(?:^|[|;&(\x60\t ])openssl(?:[ \t]|$)")},
 	// file needs a flag: prose that names a file, including comments, is not
 	// evidence that the command runs the program.
 	{"file", regexp.MustCompile(`(?m)(?:^|[|;&( \t])file -`)},
@@ -42,7 +43,7 @@ var commentLine = regexp.MustCompile(`^\s*#`)
 // is the name it is found by, and they are the ones yardr carries. A file the
 // embed left out (a role, a script, a stage file, a command file) fails here:
 // the pack names it and Load looks for it. A declaration whose command files
-// run jq, curl or file with a flag names it among its needs, so that doctor
+// run jq, curl, openssl or file with a flag names it among its needs, so that doctor
 // and the setup card say it is missing before a call fails.
 func TestEmbeddedPacksAreValid(t *testing.T) {
 	entries, err := fs.ReadDir(packs.FS, ".")

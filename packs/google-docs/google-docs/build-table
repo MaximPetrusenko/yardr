@@ -1,60 +1,11 @@
 #!/bin/bash
-# build-table: the body of the google-docs table call, built per call. One
-# JSON object on stdin ({"params": {"docId", "find", "cells", "borders"}}),
-# the batchUpdate body that fills the table's cells on stdout.
-# GOOGLE_TOKEN and YARDR_SOURCE_BASE, the declaration's base, are in the
-# environment. Needs curl and jq.
-#
-# A table and its cells' texts take two batchUpdates: an insertion index
-# past a table inserted in the same batch is shifted past it, so the cells
-# cannot be filled in the one that places it. The script reads the
-# document, finds the one place the placeholder stands, sends the place
-# itself - a deleteContentRange of the placeholder and an insertTable at
-# its start, pinned to the revision read - reads the document again for
-# the new revision and to see the table where it put it, and prints the
-# fill: an insertText per non-empty cell, from the last cell backwards so
-# no index shifts under it, and with borders=false one
-# updateTableCellStyle taking every border away. The caller never passes
-# an index. The table stands one index past where the placeholder stood, a
-# newline before it, and an empty cell runs two units, so cell (r, c) of a
-# table of C columns is filled at S+4+r(1+2C)+2c for a placeholder at S.
-# The match is literal and case-sensitive, as image's is, over the body of
-# every tab (child tabs too) and nowhere else: a header, a footer or a
-# footnote is not searched. More than one match is refused, as is none: a
-# table goes in one place.
-#
-# A border taken away is sent whole. The reference says a table cell
-# border cannot be transparent, that a color left unset is transparent,
-# and that a field the mask names is replaced whole, so a border given
-# with its width alone is left with no color. Google answered 400 to that
-# body (12 November 2026), and the fill it refused took the cells' texts
-# with it, since a batchUpdate applies all of its requests or none. Each
-# border therefore carries an opaque color beside its width of 0, which
-# is what hides it, and the dash style the reference gives as the
-# default. The color's value is of no account. That these three fields
-# are all Google wants is the reference's silence, not its word, since it
-# marks no field required: a live call on a copy of a document is what
-# shows it.
-#
-# Where the place lands and the fill cannot be printed, the empty table
-# stands: the refusal says to remove it, restore the placeholder, and call
-# table again. A fill the service refuses leaves it standing too, and the
-# yard's refusal of that one says only the status. The script never
-# removes it itself: a table that moved under a collaborator's edit is not
-# at the index it would delete.
-#
-# Indices are UTF-16 code units. The index code is build-image's, copied:
-# each body's text runs are laid out against their start indices, one code
-# unit at a time (a character past U+FFFF is two), with a gap marker for
-# every index no text run covers. Anything the body cannot be built from
-# is a refusal: words on stderr, exit 1, nothing further sent. find and
-# the cells' texts stay out of the arguments of every process the script
-# starts: an argument can be read by every process on the machine while it
-# runs.
+# Place the table here and let the yard send the fill. In one batch
+# the insertion would shift the fill indices. As in build-image,
+# count UTF-16 units across runs with gaps for non-text.
+# A masked border is replaced whole. Even at zero width it needs
+# an opaque color or Google refuses the entire fill.
 set -euo pipefail
 in=$(cat)
-# What is wrong with the parameters alone is refused before the document is
-# read. The yard has checked docId's characters and the lengths already.
 checked=$(jq -c '
   .params as $p
   | (($p.cells // "") | fromjson? // "bad") as $cells
@@ -93,10 +44,7 @@ refusal=$(jq -r '.refusal // empty' <<<"$checked")
 docId=$(jq -r '.params.docId' <<<"$in")
 : "${GOOGLE_TOKEN:?GOOGLE_TOKEN is not set}"
 : "${YARDR_SOURCE_BASE:?YARDR_SOURCE_BASE is not set}"
-# The token goes to curl as a config line on its stdin, written by the shell
-# itself, as the other scripts of the pack hand theirs over. The read is the
-# one replace makes, so the calls that find their place ask Google for a
-# document the same way.
+# Keep the token out of argv.
 doc=$(printf 'header = "Authorization: Bearer %s"\n' "$GOOGLE_TOKEN" \
   | curl -sS --fail-with-body --get -K - \
   --data-urlencode "includeTabsContent=true" \
@@ -104,9 +52,7 @@ doc=$(printf 'header = "Authorization: Bearer %s"\n' "$GOOGLE_TOKEN" \
   "$YARDR_SOURCE_BASE/v1/documents/$docId") || {
   echo "document $docId could not be read (curl exit $?)" >&2; exit 1
 }
-# The parameters and the document go to jq as two values on its stdin, not as
-# arguments: the document can be far past what one argument may hold. What
-# comes back is the match with the place it asks for, and the table's size.
+# The document may exceed the argument size limit.
 found=$(printf '%s\n%s\n' "$in" "$doc" | jq -c -s '
   def units: explode | map(if . > 65535
       then [55296 + ((. - 65536) / 1024 | floor), 56320 + ((. - 65536) % 1024)]
@@ -154,17 +100,15 @@ found=$(printf '%s\n%s\n' "$in" "$doc" | jq -c -s '
 refusal=$(jq -r '.refusal // empty' <<<"$found")
 [ -z "$refusal" ] || { echo "$refusal" >&2; exit 1; }
 place=$(jq -c '.place' <<<"$found")
-# The place goes itself, pinned to the revision read: the fill the script
-# prints is a second batchUpdate, which the yard sends. The body reaches
-# curl through a pipe, not an argument, as the token does.
+# Pin the placement to the revision that held the placeholder.
 printf 'header = "Authorization: Bearer %s"\n' "$GOOGLE_TOKEN" \
   | curl -sS --fail-with-body -K - -H 'Content-Type: application/json' \
       --data-binary @<(printf '%s' "$place") \
   "$YARDR_SOURCE_BASE/v1/documents/$docId:batchUpdate" >/dev/null || {
   echo "the table could not be placed in document $docId (curl exit $?)" >&2; exit 1
 }
-# Past the place every refusal leaves the empty table standing, to be
-# removed by hand with the placeholder restored.
+# Leave a failed fill for manual repair. An intervening edit may
+# have moved the table, so deleting by index could remove other text.
 cleanup="remove the empty table, restore the placeholder, and call table again"
 doc2=$(printf 'header = "Authorization: Bearer %s"\n' "$GOOGLE_TOKEN" \
   | curl -sS --fail-with-body --get -K - \
@@ -173,10 +117,9 @@ doc2=$(printf 'header = "Authorization: Bearer %s"\n' "$GOOGLE_TOKEN" \
   "$YARDR_SOURCE_BASE/v1/documents/$docId") || {
   echo "the table was placed but the document could not be read again (curl exit $?): $cleanup" >&2; exit 1
 }
-# The second read pins the fill and proves the table stands where the
-# script put it: a table one index past the placeholder's start, with the
-# rows and columns asked for. The fill's cell indices follow from that
-# place, from the last cell backwards.
+# Check the new revision before filling from the last cell backwards.
+# A newline precedes the table and each empty cell spans two units,
+# so cell (r,c) of C columns starts at S+4+r(1+2C)+2c for a match at S.
 built=$(printf '%s\n%s\n%s\n' "$in" "$found" "$doc2" | jq -c -s '
   .[0].params as $p
   | .[1] as $f

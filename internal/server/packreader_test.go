@@ -675,12 +675,12 @@ func TestPackApplyGoogleCardsFit(t *testing.T) {
 		sources []string
 		lines   int
 	}{
-		{"google-mail", []string{"google-mail"}, 23},
-		{"google-drive", []string{"google-drive"}, 36},
+		{"google-mail", []string{"google-mail"}, 24},
+		{"google-drive", []string{"google-drive"}, 37},
 		{"google-drive-shared", []string{"google-drive-shared"}, 14},
-		{"google-docs", []string{"google-docs", "google-slides"}, 33},
-		{"google-calendar", []string{"google-calendar"}, 16},
-		{"google-sheets", []string{"google-sheets"}, 14},
+		{"google-docs", []string{"google-docs", "google-slides"}, 35},
+		{"google-calendar", []string{"google-calendar"}, 17},
+		{"google-sheets", []string{"google-sheets"}, 15},
 	} {
 		t.Run(tc.pack, func(t *testing.T) {
 			seq, err := st.AddAsk(ctx, b.ID, store.Ask{Question: "Add the " + tc.pack + " sources?", To: "mckean",
@@ -709,6 +709,9 @@ func TestPackApplyGoogleCardsFit(t *testing.T) {
 				t.Errorf("the %s card runs to %d lines, want the pinned %d", tc.pack, len(does), tc.lines)
 			}
 			joined := strings.Join(does, "\n")
+			if tc.pack != "google-drive-shared" && strings.Count(joined, "command file google-login:") != len(tc.sources) {
+				t.Errorf("the %s card should show a login command per source:\n%s", tc.pack, joined)
+			}
 			for _, name := range tc.sources {
 				if !strings.Contains(joined, "source "+name) {
 					t.Errorf("the %s card names no source %s:\n%s", tc.pack, name, joined)
@@ -841,13 +844,11 @@ func TestPackApplyGoogleDocsChangeCardFits(t *testing.T) {
 	if len(does) > store.MaxRunSourceCardLines {
 		t.Fatalf("the google-docs change card runs to %d lines, over the %d a card holds", len(does), store.MaxRunSourceCardLines)
 	}
-	// 37 of the 40 a card holds: the credential line of the change says the
-	// mint command the pack now brings (yardr-66qd), each of the six build
-	// files' changes has its line, the install file of the pack's needs
-	// (yardr-199c) has its, and what a source lacks is one line and not
-	// nine (sourceDoesChanged), which leaves room for the pack's next calls.
-	if len(does) != 37 {
-		t.Errorf("the google-docs change card runs to %d lines, want the pinned 37", len(does))
+	// Docs and Slides each carry the mint, login and install files.
+	// With no old copies, each costs its whole text and an addition diff
+	// against the card's byte limit, even for the unchanged declaration.
+	if len(does) != 39 {
+		t.Errorf("the google-docs change card runs to %d lines, want the pinned 39", len(does))
 	}
 	joined := strings.Join(does, "\n")
 	for _, want := range []string{

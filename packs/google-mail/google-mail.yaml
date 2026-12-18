@@ -24,7 +24,7 @@
 # downloads them as they are, so the one call that answers with a file,
 # attachment_file, is made by a command: save-attachment, the file beside
 # this one, decodes the answer into a file in the directory the yard gives
-# it. It needs curl and jq on this machine, and the connector says api: 11,
+# it. It needs curl and jq on this machine, and the connector needs API 11 or later,
 # the pack API that lets a call that names run answer with a file.
 #
 # A credential that expires is minted, not kept: GOOGLE_ACCOUNT names
@@ -174,3 +174,11 @@ needs:
   - { program: gws, env: GWS_BIN, any: [~/.local/bin/gws, ~/.cargo/bin/gws, /opt/homebrew/bin/gws, /usr/local/bin/gws], install: [install-gws] }
   - { program: jq }
   - { program: curl }
+  - { program: openssl }
+
+login_recipe:
+  verified: {from: "google-login 1", on: "2026-12-18"}
+  argv: [google-login, gmail]
+  open_url: '^(https://accounts\.google\.com/o/oauth2/v2/auth\?\S+)$'
+  input: '^Paste (the OAuth client ID|the OAuth client secret|the address your browser could not open):$'
+  result: '^signed in: (\S+) '
