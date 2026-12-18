@@ -299,8 +299,22 @@ func TestLog(t *testing.T) {
 	check(t, p.appendLog(record{Ticket: holder.Ticket}))
 	check(t, holder.file.Close())
 	check(t, waiter.file.Close())
-	s, err := p.Status(t.Context())
-	check(t, err)
+	// A flock lives on the open file description. A parallel test's fork can keep
+	// a copy until that child execs.
+	var s Status
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var err error
+		s, err = p.Status(t.Context())
+		check(t, err)
+		if s.Held == 0 && s.Waiting == 0 {
+			break
+		}
+		if !time.Now().Before(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	if s.Held != 0 || s.Waiting != 0 || len(logOf(t, p)) != 2 {
 		t.Fatal("status counted or logged dead tickets", s)
 	}
