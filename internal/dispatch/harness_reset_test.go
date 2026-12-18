@@ -1054,6 +1054,10 @@ func TestCrewMemberAtItsUsageLimitIsPromptedWhenTheWindowHasReset(t *testing.T) 
 	// the word is codex's (recognition is the runner's test), told of
 	// once with the decline, and typed nothing; answered, the prompt at
 	// the reset goes out.
+	m, getErr := s.GetCrew(ctx, "yardmaster")
+	must(t, getErr)
+	m.Handle[store.HandleKind] = "codex"
+	must(t, s.SetCrewHandle(ctx, "yardmaster", m.Handle))
 	f.mu.Lock()
 	f.input, f.dialog, f.line = "1. Switch to gpt-6-luna", "rate_limit_switch", "Approaching rate limits"
 	f.mu.Unlock()
@@ -1062,7 +1066,7 @@ func TestCrewMemberAtItsUsageLimitIsPromptedWhenTheWindowHasReset(t *testing.T) 
 		t.Fatalf("with the menu open at the wake: nudges = %q, want the inbox's nudge alone", f.nudges)
 	}
 	checkInboxShown(t, s, shown.Last)
-	m, err := s.GetCrew(ctx, "yardmaster")
+	m, err = s.GetCrew(ctx, "yardmaster")
 	must(t, err)
 	n, ev := kindCount(t, s, m.Journal, "nudge_held")
 	if n != 1 || ev.Data["reason"] != "dialog" || ev.Data["dialog"] != "rate_limit_switch" || ev.Data["text"] != "Approaching rate limits" ||

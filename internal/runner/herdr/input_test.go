@@ -103,11 +103,20 @@ esac`)}
 // update or, once one is installed, ends opencode, and its Esc closes it.
 func TestInputDialogDismissesOffersWithEsc(t *testing.T) {
 	t.Parallel()
-	for word, want := range map[string]bool{
-		"auto_mode_setup": true, "rate_limit_switch": true, "notice": true, "update": true, "cache_menu": false, "": false,
+	for _, tc := range []struct {
+		kind, word string
+		want       bool
+	}{
+		{"claude", "auto_mode_setup", true},
+		{"codex", "rate_limit_switch", true},
+		{"agy", "notice", true},
+		{"opencode", "update", true},
+		{"kimi", "cache_menu", false},
+		{"claude", "", false},
 	} {
-		if got := CancelsDialog(word); got != want {
-			t.Errorf("CancelsDialog(%q) = %v; want %v", word, got, want)
+		got := agents.DialogEsc(tc.kind, tc.word) != ""
+		if got != tc.want {
+			t.Errorf("DialogEsc(%q, %q) cancels = %v; want %v", tc.kind, tc.word, got, tc.want)
 		}
 	}
 	for name, tc := range map[string]struct {

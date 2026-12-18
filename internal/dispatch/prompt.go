@@ -241,18 +241,10 @@ func (d *Dispatcher) nudgeHeld(ctx context.Context, bead string, who, handle map
 	if why.dialog != "" {
 		hint := fmt.Sprintf("the agent's harness asks this in place of its input, and yardr leaves this dialog to you: "+
 			"%s waits until it is answered in the agent's pane", what)
-		switch why.dialog {
-		case "auto_mode_setup":
-			hint = fmt.Sprintf("the agent's harness asks this in place of its input, and yardr cancels the auto mode offer with Esc: "+
-				"%s waits until the dialog is gone", what)
-		case "rate_limit_switch":
-			hint = fmt.Sprintf("the agent's harness asks this in place of its input, and yardr declines the offer to switch models with Esc: "+
-				"%s waits until the dialog is gone", what)
-		case "notice":
-			hint = fmt.Sprintf("the agent's harness shows a notice above its input, and yardr dismisses it with Esc: "+
-				"%s waits until the notice is gone", what)
-		case "update":
-			hint = fmt.Sprintf("the agent's harness shows its update dialog, and yardr closes it with Esc and presses none of its buttons: %s waits until the dialog is gone", what)
+		kind, _ := loginKind(handle)
+		if esc := agents.DialogEsc(kind, why.dialog); esc != "" {
+			hint = fmt.Sprintf("the agent's harness asks this in place of its input, and yardr %s: "+
+				"%s waits until the dialog is gone", esc, what)
 		}
 		data = map[string]any{"reason": "dialog", "dialog": why.dialog, "text": why.line,
 			"hint": hint}

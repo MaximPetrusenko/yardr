@@ -310,6 +310,15 @@ func TestDialogs(t *testing.T) {
 			t.Errorf("%s: dialogs %+v; only kimi's, claude's, codex's, agy's and opencode's files name one", h.Kind, h.Dialogs)
 		}
 	}
+	for _, h := range Harnesses {
+		escByWord := map[string]string{}
+		for _, d := range h.Dialogs {
+			if old, ok := escByWord[d.Dialog]; ok && old != d.Esc {
+				t.Errorf("%s: dialog %q entries disagree on esc: %q, %q", h.Kind, d.Dialog, old, d.Esc)
+			}
+			escByWord[d.Dialog] = d.Esc
+		}
+	}
 	// agy's notice by its dismiss line, whatever it announces; the words
 	// in a message are not it.
 	agy, _ := Lookup("agy")

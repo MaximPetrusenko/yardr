@@ -337,7 +337,11 @@ func (h *Herdr) InputDialog(ctx context.Context, handle map[string]any) (dialog,
 	// the cancel until a read sees the dialog go away, since the pane may
 	// take a pass to redraw after the key.
 	h.dialogMu.Lock()
-	if CancelsDialog(dialog) {
+	kind, _ := handle["kind"].(string)
+	if kind == "" {
+		kind = agents.DefaultKind
+	}
+	if agents.DialogEsc(kind, dialog) != "" {
 		if h.dismissedDialogs == nil {
 			h.dismissedDialogs = map[string]string{}
 		}
@@ -357,26 +361,6 @@ func (h *Herdr) InputDialog(ctx context.Context, handle map[string]any) (dialog,
 	delete(h.dismissedDialogs, pane)
 	h.dialogMu.Unlock()
 	return dialog, line, nil
-}
-
-// CancelsDialog reports whether the dialog a harness file's `dialogs` calls
-// word is one the runner dismisses with Esc as soon as InputDialog reads it.
-// Every dialog a file names is told of (dispatch.DialogReader); four are
-// cancelled as well, and the runner answers no other. `yardr harness show`
-// reads the list from here, so that what it prints is what the runner does.
-// The four are Claude Code's auto mode setup, which only asks whether it may
-// change the operator's settings; Codex's offer to switch models at its
-// rate limit, whose picker has no cancel action, so Esc dismisses it without
-// choosing and the session keeps its model (harnesses/codex.yaml); agy's
-// start-up notice, an announcement whose Esc only dismisses it and changes
-// nothing in agy's settings (harnesses/agy.yaml); and opencode's update
-// dialog, whose Enter presses its last button, which installs an update or,
-// once one is installed, ends opencode, and whose Esc only closes it in every
-// state (harnesses/opencode.yaml). Esc changes nothing for any of them, and
-// leaving one open can make an otherwise idle session look stuck, or hold
-// its first prompt.
-func CancelsDialog(word string) bool {
-	return word == "auto_mode_setup" || word == "rate_limit_switch" || word == "notice" || word == "update"
 }
 
 var _ dispatch.LoginReader = (*Herdr)(nil)

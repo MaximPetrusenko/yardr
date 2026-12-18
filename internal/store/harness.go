@@ -72,7 +72,7 @@ type Harness struct {
 	Errors []ErrorLine   `yaml:"errors" json:"errors,omitempty"`
 	// Dialogs are the questions the harness is known to draw in place of
 	// its input. yardr tells of each one and answers none, except those the
-	// herdr runner cancels with Esc (herdr.CancelsDialog).
+	// entries whose Esc phrase names how the herdr runner cancels them.
 	Dialogs []Dialog `yaml:"dialogs" json:"dialogs,omitempty"`
 	// Login are the lines of the harness's login screen, drawn in place
 	// of its input when it has no login, which yardr types nothing into
@@ -679,7 +679,11 @@ func (e ErrorLine) Matches(line string) bool { return e.re.MatchString(line) }
 type Dialog struct {
 	Dialog  string `yaml:"dialog" json:"dialog"`
 	Pattern string `yaml:"pattern" json:"pattern"`
-	re      *regexp.Regexp
+	// Esc is the hint words for what yardr does with Esc, without its full
+	// stop. A dialog with Esc is cancelled by the herdr runner; one without
+	// is left for a person.
+	Esc string `yaml:"esc,omitempty" json:"esc,omitempty"`
+	re  *regexp.Regexp
 }
 
 // Matches reports whether line is of this dialog.

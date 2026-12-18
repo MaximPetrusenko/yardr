@@ -61,6 +61,22 @@ func Lookup(kind string) (store.Harness, bool) {
 	return h, ok
 }
 
+// DialogEsc returns the Esc phrase of the first entry of word in kind's
+// harness file. It is empty when the kind has no such entry or leaves the
+// dialog to a person.
+func DialogEsc(kind, word string) string {
+	h, ok := Lookup(kind)
+	if !ok {
+		return ""
+	}
+	for _, d := range h.Dialogs {
+		if d.Dialog == word {
+			return d.Esc
+		}
+	}
+	return ""
+}
+
 // LoginWays is the sign-in choices the first-login ask offers for h: each
 // login_recipe method's label, then API key when h names login_env.
 func LoginWays(h store.Harness) []string {
@@ -236,6 +252,9 @@ type guardedHarness struct {
 	Seed      yaml.Node `yaml:"seed"`
 	MemoryOff yaml.Node `yaml:"memory_off"`
 	BriefArgs yaml.Node `yaml:"brief_args"`
+	Dialogs   []struct {
+		Esc yaml.Node `yaml:"esc"`
+	} `yaml:"dialogs"`
 }
 
 // keyAt is path, as the one place a file sets the key whose value is n, or no
@@ -247,15 +266,14 @@ func keyAt(path string, n yaml.Node) []string {
 	return []string{path}
 }
 
-// guardedKeys are the keys of guardedKey: strong, and the words that make the
+// guardedKeys are the keys of guardedKey: strong, the words that make the
 // yard run a command (models.run), write a file in a session's home (seed),
-// set a program's environment or arguments (memory_off) and add arguments to
-// a start (brief_args). A yard's own harness file is for matchers and models,
-// never for what starts a program or answers its dialogs (design yardr-h5wn
-// 3.2.1, decision 6), and the keys it may not set join this list as that
-// reader lands. The other words only read, to list models or to find a
-// program's memory (models.file, list, from, to and pick, and memory_dir), and
-// stay open to a yard's file.
+// set a program's environment or arguments (memory_off), add arguments to a
+// start (brief_args), and answer a dialog (dialogs[i].esc). A yard's own
+// harness file is for matchers and models, never for what starts a program or
+// answers its dialogs (design 3.2.1, decision 6). The other words only read,
+// to list models or to find a program's memory (models.file, list, from, to
+// and pick, and memory_dir), and stay open to a yard's file.
 var guardedKeys = []guardedKey{{
 	set: func(h guardedHarness) (paths []string) {
 		for i, p := range h.Flags.Permissions {
@@ -278,6 +296,16 @@ var guardedKeys = []guardedKey{{
 }, {
 	set: func(h guardedHarness) []string { return keyAt("brief_args", h.BriefArgs) },
 	why: "only yardr's own harness files add arguments to a start",
+}, {
+	set: func(h guardedHarness) (paths []string) {
+		for i, d := range h.Dialogs {
+			if d.Esc.Kind != 0 {
+				paths = append(paths, fmt.Sprintf("dialogs[%d].esc", i))
+			}
+		}
+		return paths
+	},
+	why: "only yardr's own harness files answer a dialog",
 }}
 
 // Load reads every <kind>.yaml of fsys into a Harness, in display order. Its

@@ -361,6 +361,7 @@ onboarding:
 dialogs:
   - dialog: auto_mode_setup
     pattern: '^Teach auto mode about your environment\?'
+    esc: cancels the auto mode offer with Esc
 
 # What Claude Code draws under its input while a command its agent started in
 # the background still runs (seen in two builders' panes, 13 Oct 2026, Claude

@@ -308,8 +308,10 @@ errors:
 dialogs:
   - dialog: rate_limit_switch
     pattern: '^Approaching rate limits'
+    esc: declines the offer to switch models with Esc
   - dialog: rate_limit_switch
     pattern: '^Switch to gpt-6-luna for lower credit usage\?'
+    esc: declines the offer to switch models with Esc
 
 # Codex has no list command: the model its config uses is offered.
 models:

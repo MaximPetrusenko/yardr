@@ -139,9 +139,24 @@ func TestYardFileMayNotMarkStrong(t *testing.T) {
 	}
 	// The words that are guarded besides strong are taken out too, or the copy
 	// is refused for them.
-	unmarked := fstest.MapFS{"claude.yaml": {Data: withoutKeys(t, []byte(strings.ReplaceAll(string(body), "      strong: true\n", "")), guardedWordKeys...)}}
+	plain := strings.ReplaceAll(string(body), "      strong: true\n", "")
+	plain = strings.ReplaceAll(plain, "    esc: cancels the auto mode offer with Esc\n", "")
+	unmarked := fstest.MapFS{"claude.yaml": {Data: withoutKeys(t, []byte(plain), guardedWordKeys...)}}
 	if _, err := load(unmarked, false); err != nil {
 		t.Errorf("a yard's file that marks nothing strong: %v", err)
+	}
+
+	// A yard harness file may not set the Esc action of a dialog.
+	const esc = "dialogs[0].esc"
+	wantEsc := "claude.yaml: " + esc + ": only yardr's own harness files answer a dialog"
+	marked := []byte("version: 1\nlabel: Claude\ndialogs:\n  - dialog: auto_mode_setup\n    pattern: '^Teach auto mode'\n    esc: dismisses it with Esc\n")
+	if _, err := load(fstest.MapFS{"claude.yaml": {Data: marked}}, false); err == nil || err.Error() != wantEsc {
+		t.Errorf("a yard's file that sets dialogs[0].esc: %v, want %q", err, wantEsc)
+	}
+	if hs, err := load(fstest.MapFS{"claude.yaml": {Data: marked}}, true); err != nil {
+		t.Errorf("the Esc phrase as built-in bytes: %v", err)
+	} else if len(hs) != 1 || hs[0].Dialogs[0].Esc != "dismisses it with Esc" {
+		t.Errorf("a built-in file's dialogs[0].esc was not read: %+v", hs)
 	}
 
 	// strong is guarded too, and the first guarded key a file sets is the one

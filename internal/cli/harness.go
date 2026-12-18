@@ -9,7 +9,6 @@ import (
 
 	"io"
 	"yardr.dev/yardr/internal/agents"
-	"yardr.dev/yardr/internal/runner/herdr"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -398,7 +397,7 @@ func printHarness(w io.Writer, h store.Harness, has bool) {
 		rows = nil
 		for _, d := range h.Dialogs {
 			answer := "never"
-			if herdr.CancelsDialog(d.Dialog) {
+			if d.Esc != "" {
 				answer = "Esc (cancelled)"
 			}
 			rows = append(rows, []string{"  " + d.Dialog, d.Pattern, answer})

@@ -32,13 +32,15 @@ const cacheMenuLine = "This session has been idle for 44m and is ~198k tokens."
 // long as it is open, and is typed nothing; one that opens later is told of again.
 func TestADialogInPlaceOfTheInputIsToldOfAtOnceAndOnce(t *testing.T) {
 	t.Parallel()
-	s, f, d := crewSetup(t, store.CrewMember{})
+	s, f, d := crewSetup(t, store.CrewMember{Config: map[string]any{"kind": "opencode"}})
 	ctx := context.Background()
 	now := time.Now()
 	dispatch.SetClock(d, func() time.Time { return now })
 	must(t, d.Reconcile(ctx))
 	r, err := s.GetCrew(ctx, "yardmaster")
 	must(t, err)
+	r.Handle[store.HandleKind] = "opencode"
+	must(t, s.SetCrewHandle(ctx, "yardmaster", r.Handle))
 	menu := func(on bool) {
 		f.mu.Lock()
 		defer f.mu.Unlock()

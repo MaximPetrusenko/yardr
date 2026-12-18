@@ -87,6 +87,7 @@ marks:
 dialogs:
   - dialog: update
     pattern: '\bUpdat(?:e(?: available)?|ing OpenCode)\s{3,}esc(?:\s|$)'
+    esc: closes it with Esc and presses none of its buttons
 
 # After an upgrade opencode tells what is new when it first starts, in a
 # dialog drawn over the home screen before its input takes keys (read in 2.5.1

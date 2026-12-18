@@ -132,10 +132,11 @@ marks:
 #
 # The notice is matched by its dismiss line, not its words, which change
 # with each announcement. The herdr runner sends it Esc and types the first
-# prompt once it is gone (herdr.CancelsDialog).
+# prompt once it is gone (the dialog entry's esc key).
 dialogs:
   - dialog: notice
     pattern: '^┃ esc to dismiss$'
+    esc: dismisses it with Esc
 
 # The one stop seen (21 Nov 2026, a pane herdr kept calling working):
 # "⚠ Individual quota reached. Please upgrade your subscription to
