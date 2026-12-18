@@ -361,6 +361,11 @@ func scriptEnv() []string {
 func scriptEnvFrom(environ []string) []string {
 	env := slices.DeleteFunc(slices.Clone(environ), func(kv string) bool {
 		k, _, _ := strings.Cut(kv, "=")
+		// Copilot exports this shell function as a kill guard. It can block the
+		// gate's TERM to the queued process group, so a gate run cannot inherit it.
+		if k == "BASH_FUNC_kill%%" {
+			return true
+		}
 		return slices.Contains([]string{"YARDR_BASE", "YARDR_LANDING", "YARDR_TEST_PLAN", "YARDR_TEST_RPC", "GOOS", "GOFLAGS", "YARDR_COMPUTE_HELD", "YARDR_R1_STRICT", "YARDR_QUIET_RUN", "YARDR_CONFORMANCE", "YARDR_TEST_LOAD", "YARDR_TEST_BEADS", "YARDR_HOME", "YARDR_BEAD", "YARDR_DEPOT", "YARDR_ACTOR", "YARDR_SESSION", "GITHUB_ACTIONS", "YARDR_TEST_DEADLINE", "YARDR_TEST_DEADLINE_GRACE", "YARDR_TEST_DEADLINE_HIT"}, k)
 	})
 	return append(env, "YARDR_COMPUTE_HELD=1", "YARDR_TEST_LOADAVG=1.5", "YARDR_TEST_CORES=10", "YARDR_TEST_FLOOR_GIB=0", "YARDR_HOME="+noYardHome)
@@ -7068,6 +7073,17 @@ func TestYardTestBudgets(t *testing.T) {
 			k, _, _ := strings.Cut(kv, "=")
 			if k == "YARDR_R1_STRICT" || k == "YARDR_QUIET_RUN" || k == "YARDR_CONFORMANCE" || k == "YARDR_TEST_LOAD" {
 				t.Fatalf("scriptEnv carries %q from the run", kv)
+			}
+		}
+	})
+
+	t.Run("the Copilot kill wrapper does not reach the script", func(t *testing.T) {
+		t.Parallel()
+		inheritedEnv := append(os.Environ(), "BASH_FUNC_kill%%=() { builtin kill \"$@\"; }")
+		for _, kv := range scriptEnvFrom(inheritedEnv) {
+			k, _, _ := strings.Cut(kv, "=")
+			if k == "BASH_FUNC_kill%%" {
+				t.Fatalf("scriptEnv carries the Copilot kill wrapper")
 			}
 		}
 	})
