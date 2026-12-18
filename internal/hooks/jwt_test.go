@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -116,6 +117,7 @@ func newJWTServer(t *testing.T, keys ...jwtKey) *jwtServer {
 		_ = json.NewEncoder(w).Encode(map[string]any{"keys": set})
 	}))
 	t.Cleanup(s.srv.Close)
+	t.Cleanup(func() { hooks.ForgetJWKS(s.srv.URL) })
 	// Every TLS stand-in httptest makes has one certificate, so any of
 	// their clients trusts them all.
 	hooks.SetJWKSTransport(s.srv.Client().Transport)
@@ -171,6 +173,50 @@ func verifyJWT(ctx context.Context, d *source.Declaration, hookURL, header strin
 		req.Header.Set("Authorization", header)
 	}
 	return hooks.Declared{D: d, HookURL: hookURL}.Verify(req, chatBody("spaces/S/messages/M", "t"), []byte(jwtEmail), now)
+}
+
+// testJWTReusedAddress verifies that closing a key server forgets its cache
+// when the loopback port is handed to another server.
+func testJWTReusedAddress(t *testing.T) {
+	t.Helper()
+	keys := jwtKeys()
+	a := keys[0]
+	var address string
+
+	t.Run("first server", func(t *testing.T) {
+		srv := newJWTServer(t, a)
+		address = srv.srv.URL
+		d := jwtDeclaration(t, address)
+		now := time.Now()
+		if _, err := verifyJWT(context.Background(), d, jwtHookURL, "Bearer "+a.sign(t, now), now); err != nil {
+			t.Fatalf("first server: %v", err)
+		}
+	})
+
+	host := strings.TrimPrefix(address, "https://")
+	listener, err := net.Listen("tcp", host)
+	if err != nil {
+		t.Skipf("listen at reused address %s: %v", host, err)
+	}
+	var fetches atomic.Int64
+	second := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fetches.Add(1)
+		_ = json.NewEncoder(w).Encode(map[string]any{"keys": []map[string]any{jwkOf(a)}})
+	}))
+	second.Listener = listener
+	second.StartTLS()
+	t.Cleanup(second.Close)
+	t.Cleanup(func() { hooks.ForgetJWKS(second.URL) })
+	hooks.SetJWKSTransport(second.Client().Transport)
+
+	d := jwtDeclaration(t, second.URL)
+	now := time.Now()
+	if _, err := verifyJWT(context.Background(), d, jwtHookURL, "Bearer "+a.sign(t, now), now); err != nil {
+		t.Fatalf("second server: %v", err)
+	}
+	if n := fetches.Load(); n != 1 {
+		t.Errorf("the second server at a reused address fetched %d times, want 1", n)
+	}
 }
 
 // testDeclaredVerifyJWT is the JWT scheme's step in TestDeclaredVerify: a

@@ -13,6 +13,11 @@ type jwksRoundTripFunc func(*http.Request) (*http.Response, error)
 func (f jwksRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestJWKSSetLoadsBeforeReturning(t *testing.T) {
+	t.Cleanup(func() {
+		jwksMu.Lock()
+		delete(jwksSets, "https://keys.example.net/certs")
+		jwksMu.Unlock()
+	})
 	var calls atomic.Int64
 	jwksMu.Lock()
 	old := jwksTransport
@@ -37,6 +42,11 @@ func TestJWKSSetLoadsBeforeReturning(t *testing.T) {
 // abort that fetch: the set would then hold no keys and refuse every other
 // sender with 503 for the cooldown that follows a failed fetch.
 func TestJWKSSetLoadOutlivesTheFirstCaller(t *testing.T) {
+	t.Cleanup(func() {
+		jwksMu.Lock()
+		delete(jwksSets, "https://keys.example.net/hangup")
+		jwksMu.Unlock()
+	})
 	jwksMu.Lock()
 	old := jwksTransport
 	jwksTransport = jwksRoundTripFunc(func(r *http.Request) (*http.Response, error) {

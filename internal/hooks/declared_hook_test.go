@@ -959,6 +959,7 @@ func TestDeclaredVerify(t *testing.T) {
 		}
 	}
 	t.Run("JWT", testDeclaredVerifyJWT)
+	t.Run("JWT reused address", testJWTReusedAddress)
 }
 
 // A delivery the edge kept while the yard was away is checked against

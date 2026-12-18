@@ -2,6 +2,7 @@ package hooks
 
 import (
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -19,4 +20,15 @@ func SetJWKSTransport(rt http.RoundTripper) {
 	jwksMu.Lock()
 	defer jwksMu.Unlock()
 	jwksTransport = rt
+}
+
+// ForgetJWKS drops cached key sets for the stand-in at url.
+func ForgetJWKS(url string) {
+	jwksMu.Lock()
+	defer jwksMu.Unlock()
+	for cached := range jwksSets {
+		if cached == url || strings.HasPrefix(cached, url+"/") {
+			delete(jwksSets, cached)
+		}
+	}
 }
