@@ -63,9 +63,9 @@
 #
 # Two budgets (docs/testing.md R1 and R2): a package's tests finish in 60 s
 # under -race, and a test sleeps no more than 500 ms at a site. Each has its
-# allow-list below, naming why each entry is over and which bead brings it
-# under; the fix beads delete the rows. R1 is judged in the quiet run alone,
-# which sets YARDR_R1_STRICT (docs/testing.md R6): a package its race leg ran
+# allow-list below. Each entry says why; it names a bead that brings it under
+# or explains why none will. A fix removes its entry. R1 is judged in the
+# quiet run alone, which sets YARDR_R1_STRICT (docs/testing.md R6): a package its race leg ran
 # over budget and not allow-listed runs again by itself, one after another and
 # each judged by the load around its own re-run, so that a time over budget is
 # not made by the re-runs' own contention. Over budget alone on a quiet
@@ -1338,22 +1338,21 @@ summary() {
   if [ "$1" = 0 ]; then res=pass; elif [ "$1" = 3 ]; then res="not judged"; else res=fail; fi
   echo "test: sh .yardr/test @ $(git rev-parse --short HEAD): $res, $pkgs_ok packages ok, $pkgs_failed failed, $(($(date +%s) - started)) s, waited $waited_total s$compared"
 }
-# The packages over the 60 s budget (docs/testing.md R1): a directory, the
-# bead that brings it under, and why it is over. One row is a package
-# measured over budget with a fix bead; the other is the quiet run's
-# yard-shape matrix, an acceptance test that runs only where
+# The packages over the 60 s budget (docs/testing.md R1): a directory, a
+# bead field, and why it is over. Rows may name a fix bead or explain that
+# the package stays over budget on purpose. The quiet run's yard-shape matrix,
+# an acceptance test that runs only where
 # YARDR_QUIET_RUN is set.
 # The quiet run's race leg that runs one of these over 60 s still passes;
 # any other package over 60 s is run again alone (packagebudget), and fails
 # the run when over 60 s again on a quiet machine; over again on a loaded one
 # (loaded as the re-run started or as it ended) it is not judged (exit 3).
-# The fix beads delete the rows;
-# a row whose package is gone fails nothing, since no result line maps to
-# it, but delete it anyway.
+# Delete an over-budget row when its package is brought under budget or is
+# gone; a missing package fails nothing, since no result line maps to it.
 over60='
 contrib/isolated-yard yardr-n9ss TestYardShapes (the yard-shape matrix) walks three yards, 35-50 s beside one another, and runs only where YARDR_QUIET_RUN is set, which is the quiet run (docs/testing.md R6); the package is 18 s without it. No bead brings it under: it is an acceptance test, not a slow unit test
 contrib/demo-line yardr-47kr TestReplayedRunLandsAllFour plays the four beads of the demo twice with the stand-in agent, through the herdr and the daemon of a yard, in 3 to 4 minutes, and runs only where YARDR_QUIET_RUN is set, which is the quiet run (docs/testing.md R6); the package is about 40 s without it. No bead brings it under: it is an acceptance test, not a slow unit test
-internal/cli yardr-2xke the 390 serial tests, sharing process or package state through about 15 seams, take over 60 s by themselves (76.6 s alone at R1-quiet); threading each seam is its own bead under yardr-2xke
+internal/cli yardr-2xke the 390 serial tests share process or package state through about 15 seams and take over 60 s by themselves (76.6 s alone at R1-quiet). No bead brings it under: threading the seams is product change for test speed, which was not asked for
 '
 # machineload prints the machine's one-minute load average and core count,
 # as "load <avg> on <cores> cores", whatever they are: the flaky log line

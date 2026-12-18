@@ -9,13 +9,14 @@ on every run, R1 on the quiet run's race leg alone (R6); the rest are rules
 the gate, the roles and the assembly keep between them.
 
 An allow-list in `.yardr/test` names what is over budget today. Each entry
-says why; entries with a fix name the bead that brings them under. A fix
-deletes its entries; a row whose site is gone is deleted with the fix, not
-left for later. One row has a fix bead: `internal/cli`'s (yardr-2xke).
-Two rows have none: `contrib/isolated-yard`'s, since the yard-shape matrix
-is long by design and runs only in the quiet run (R6), and
-`contrib/demo-line`'s, for the same reason: its replay test plays the demo's
-four beads through a yard's daemon, twice.
+says why; it may name the bead that brings it under or say why no bead will.
+A fix deletes its entry; a row whose site is gone is deleted too. The
+`contrib/isolated-yard` and `contrib/demo-line` entries explain why their
+acceptance tests stay over budget: the yard-shape matrix runs only in the
+quiet run (R6), and the replay test plays the demo's four beads through a
+yard's daemon twice. The `internal/cli` row keeps yardr-2xke as the
+measurement record and says no bead brings it under: threading its seams is
+product change for test speed, which was not asked for.
 
 R1. A package's tests finish in 60 s under `-race`, or the quiet run fails.
 Only a race leg is judged, and only the landing and the quiet run (R6) have
