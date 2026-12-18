@@ -14,9 +14,10 @@ YARDR_TEST_RPC=1 contrib/linux-test/run HEAD ./internal/store -race
 ## How it matches CI
 
 The image (`contrib/linux-test/Dockerfile`, tagged
-`yardr-linux-test:<go version>`) starts from `ubuntu:24.04`, installs standard
-runner packages (`golang-go`, `git`, `ca-certificates`, `jq`, `curl`, `gcc`,
-`libc6-dev`), and unpacks Go from `go.dev` at the version `<commit>:go.mod`
+`yardr-linux-test:<go version>-<12-character Dockerfile sha256>`) starts from
+`ubuntu:24.04`, installs standard runner packages (`golang-go`, `git`,
+`ca-certificates`, `jq`, `curl`, `file`, `gcc`, `libc6-dev`), and unpacks Go
+from `go.dev` at the version `<commit>:go.mod`
 names into `/usr/local/go` first on `PATH` with `GOTOOLCHAIN=local`. Apt's older
 `/usr/bin/go` stays installed behind it, as on CI's runner. It runs as the
 non-root `ubuntu` user with no yardr-specific tools.
@@ -28,8 +29,8 @@ it read-write at `/src`, and keeps `GOMODCACHE` and `GOCACHE` in two named
 Docker volumes (`yardr-linux-test-gomod`, `yardr-linux-test-gocache`). It prints
 the commit, image, container `go version`, and `/usr/bin/go version` before
 running `go test`, and forwards `YARDR_TEST_RPC` when set. If Docker is missing
-or not running, it prints one line to stderr and exits 2. To rebuild the image
-after editing `Dockerfile`, remove the tag with `docker rmi yardr-linux-test:<version>`.
+or not running, it prints one line to stderr and exits 2. Changing `Dockerfile`
+changes the image tag, so the image rebuilds automatically.
 
 ## What it does not do
 

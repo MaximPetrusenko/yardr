@@ -5,7 +5,7 @@
 #   contrib/linux-test/run <commit> <package pattern> [go test flags...]
 #
 # Reads the Go version from <commit>:go.mod, builds or reuses the image
-# yardr-linux-test:<go version>, exports <commit> with git archive into a
+# yardr-linux-test:<go version>-<Dockerfile sha>, exports <commit> with git archive into a
 # temporary directory mounted read-write at /src, mounts named volumes for
 # GOMODCACHE and GOCACHE, prints the commit, image, go version and /usr/bin/go
 # version, and runs go test <flags> <pattern>. Exits with go test's status, or
@@ -48,7 +48,14 @@ case $go_version in
   *) fail "cannot read go version from go.mod at $commit" ;;
 esac
 
-image="yardr-linux-test:${go_version}"
+if command -v sha256sum >/dev/null 2>&1; then
+  dockerfile_hash=$(sha256sum "$script_dir/Dockerfile" | awk '{ print substr($1, 1, 12) }')
+elif command -v shasum >/dev/null 2>&1; then
+  dockerfile_hash=$(shasum -a 256 "$script_dir/Dockerfile" | awk '{ print substr($1, 1, 12) }')
+else
+  fail "sha256sum or shasum is needed to version the Linux test image"
+fi
+image="yardr-linux-test:${go_version}-${dockerfile_hash}"
 if ! docker image inspect "$image" >/dev/null 2>&1; then
   docker build \
     --build-arg "GO_VERSION=$go_version" \

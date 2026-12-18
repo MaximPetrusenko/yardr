@@ -727,6 +727,9 @@ func TestTelegramPackTell(t *testing.T) {
 	if _, err := exec.LookPath("curl"); err != nil {
 		t.Skip("curl is not installed, and the pack's notify command calls the service with it")
 	}
+	if _, err := exec.LookPath("file"); err != nil {
+		t.Skip("file is not installed, and the pack's notify command reads a picture's type with it")
+	}
 	ad, home := telegramDecl(t)
 	if strings.Join(ad.D.Notify.Image, " ") != "telegram/thread tell" {
 		t.Fatalf("notify.image = %q", ad.D.Notify.Image)

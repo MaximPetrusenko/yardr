@@ -6,12 +6,13 @@ FROM ubuntu:24.04
 ARG GO_VERSION
 
 # Keep apt's golang-go so /usr/bin/go holds an older Go, as on CI's runner.
-# jq, curl, gcc and libc6-dev are standard on ubuntu-latest and needed by
-# contrib tests (demo-line, shot) and go test -race.
+# jq, curl, gcc, file and libc6-dev are standard on ubuntu-latest and needed by
+# contrib tests (demo-line, shot), packs' thread commands and go test -race.
 RUN DEBIAN_FRONTEND=noninteractive apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
+        file \
         gcc \
         git \
         golang-go \
