@@ -10,6 +10,13 @@ mint and calling as a user — is said once in `yardr docs google`.
 
 ## Sign in with yardr
 
+On a hosted yard, choose `gws` on the setup card. The yardmaster relays the
+Google client ID, the client secret and the pasted redirect address on
+secret cards, while the person's own browser performs the consent. Google may
+show "Google hasn't verified this app"; choose "Go to <the app name>
+(unsafe)" and not "Back to safety". `yardr docs google` has the console
+steps and the four cards as of 9 December 2026.
+
 On a yard connected to an edge (`yardr edge connect <url>`), this is the
 shortest way: no `gws` install and no Google Cloud project.
 

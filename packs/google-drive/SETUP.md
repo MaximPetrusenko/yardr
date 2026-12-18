@@ -16,6 +16,15 @@ ways, the account, the local mint and calling as a user — is said once in
 
 ## Sign in with yardr
 
+On a hosted yard, choose `gws` on the setup card. The yardmaster makes no
+Google login itself: it leads the connector's login recipe and files a card
+for the person's Google client ID, a card for the client secret, and a card
+for the address the browser could not open. Google may show the External-app
+"Google hasn't verified this app" warning; choose "Go to <the app name>
+(unsafe)", not "Back to safety". The whole sign-in is in
+`yardr docs google` ("Hosted yard: make a Google client once" and "Hosted
+yard: sign in by cards").
+
 On a yard connected to an edge (`yardr edge connect <url>`), this is the
 shortest way: no `gws` install and no Google Cloud project.
 

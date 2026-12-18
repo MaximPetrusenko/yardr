@@ -8,6 +8,17 @@ login on this machine, so no new copy of a secret is stored anywhere. The
 login, the account, the mint and calling as a user are the five google
 connectors' shared setup, said once in `yardr docs google`.
 
+## Sign in with yardr
+
+On a hosted yard, this connector offers `gws` first and `yardr` second.
+Choose `gws`. The yardmaster leads the person's own Google sign-in with
+cards: make or choose a Desktop app client, paste its ID and secret into
+separate secret cards, approve Google's consent page in the person's browser,
+and paste the address that browser could not open. Google may show
+"Google hasn't verified this app"; choose "Go to <the app name> (unsafe)",
+not "Back to safety". The complete console steps and card flow are in
+`yardr docs google`.
+
 1. **The gws login.** It needs the Sheets scope,
    `https://www.googleapis.com/auth/spreadsheets`, else the calls come
    back 403. The shared login instructions in `yardr docs google` start

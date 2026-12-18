@@ -8,6 +8,17 @@ a gws login on this machine, so no new copy of a secret is stored
 anywhere. The login, the account, the mint and calling as a user are
 the five google connectors' shared setup, said once in `yardr docs google`.
 
+## Sign in on a hosted yard
+
+Gmail is gws-only on a hosted yard: there is no hosted `yardr` consent
+choice. The setup card offers gws alone. The yardmaster leads the person's
+own Google client by cards: a Desktop app client made in Google's console,
+separate secret cards for its ID and secret, Google's consent page, and the
+redirect address the person's browser could not open. Google may show
+"Google hasn't verified this app"; choose "Go to <the app name> (unsafe)",
+not "Back to safety". The console steps and warning are in
+`yardr docs google`.
+
 1. **The gws login.** It needs the Gmail scope,
    `https://www.googleapis.com/auth/gmail.modify`, else the calls
    come back 403. The shared login instructions in `yardr docs google`

@@ -13,6 +13,14 @@ ways, the account, the local mint and calling as a user — is said once in
 
 ## Sign in with yardr
 
+On a hosted yard, choose `gws` on the setup card. The yardmaster leads the
+person through the hosted Google sign-in cards: make or choose a Google
+Desktop app client, paste its client ID and secret into separate secret
+cards, open the sign-in page, approve it, and paste the address the browser
+could not open. Google may show "Google hasn't verified this app"; choose
+"Go to <the app name> (unsafe)", not "Back to safety". The console steps,
+cards and warning are in `yardr docs google`.
+
 On a yard connected to an edge (`yardr edge connect <url>`), this is the
 shortest way: no `gws` install and no Google Cloud project. Both
 `google-docs` and `google-slides` are set up together by this connector.

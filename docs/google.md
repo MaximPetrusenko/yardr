@@ -58,12 +58,116 @@ terminal. The local mint (step 4) comes with the connector.
 
 ## Sign in with yardr
 
+### Hosted yard: make a Google client once
+
+On a hosted yard, the person makes the OAuth client in their own Google Cloud
+project once. The yard does not run `gws auth setup` and does not need gcloud
+on the hosted box.
+
+These console steps follow Google's pages as of 9 December 2026. Labels may
+move, so match them by meaning. A hand proof on a hosted yard will check and
+correct this text where Google changes its labels or screens.
+
+1. In Google Cloud Console, choose a project or make one.
+2. Open Menu, then Google Auth platform. If Google says it is not configured,
+   choose Get Started.
+3. Enter an app name you will recognize later in Google's linked-apps list,
+   your Google address as the support email and the contact email. Under
+   Audience, choose Internal if the account belongs to a Google Workspace
+   organization; otherwise choose External. Agree to the policy and choose
+   Create.
+4. If the audience is External, open Audience and add the person's Google
+   address under Test users.
+5. Open Menu, Google Auth platform, Clients. Choose Create Client, choose
+   Desktop app as the application type, give the client a name and create it.
+6. Copy the client ID and client secret. Keep the window open until the
+   sign-in has used both. A Desktop app client is appropriate here; Google
+   calls a Desktop app's secret no secret and does not treat it as confidential.
+
+Choose Internal for a Workspace organization. Otherwise publish the External
+app to Testing or In production as the organization's rules require. Google
+has a 7-day refresh-token limit for an External app in Testing; the person
+must renew its sign-in if it lapses. The hand proof will also record the
+publishing status and the words on the consent page. The API list needs no
+enabling before this first sign-in unless Google's console or gws names an
+API to enable.
+
+### Hosted yard: sign in by cards
+
+The yardmaster leads the first sign-in with four cards. It applies the setup
+card for the connector, and the person answers it through footplate or chat.
+
+1. **Set up the connector.** On a hosted yard, a setup card offers `gws`
+   first and `yardr` second for Drive, Docs, Slides, Calendar and Sheets.
+   Gmail offers `gws` alone, so it has no hosted `yardr` sign-in. The setup
+   card takes the Google address in `GOOGLE_ACCOUNT`; it names the account
+   in the later cards. Its sign-in line says `the sign-in is gws, of gws or
+   yardr. You sign in to Google in your own browser with a client of your own,
+   and paste back the address your browser could not open into a secret card
+   the yardmaster asks for.` Gmail's line begins `the sign-in is gws.` and
+   then gives the same browser and client instructions. After approving the
+   setup card, lead the login with
+   `yardr connector login google-drive --account ada@example.com --json`;
+   use the connector being signed in and the Google address for that account
+   (`google-mail` for Gmail). The `open_url` need shows the page, and each
+   `input` need is answered with a secret card.
+2. **Paste the OAuth client ID:** This is a secret card. The ID ends in
+   `.apps.googleusercontent.com`. It goes to the sign-in process on the
+   hosted yard and is written to `client_secret.json`, mode 0600.
+3. **Paste the OAuth client secret:** This is another secret card. The yard
+   keeps it in `client_secret.json` beside the plain login, with mode 0600,
+   and no card or note records the value.
+4. **Paste the address your browser could not open:** This is a secret card.
+   The sign-in page lists the Google account to choose and asks for the
+   connector's scopes. Open
+   its `https://accounts.google.com/...` link, sign in and approve it.
+
+For an External app Google has not verified, its warning read this way on
+9 December 2026:
+
+> **Google hasn't verified this app**
+>
+> The app is requesting access to some sensitive info in your Google Account.
+> Until the developer (<the developer's address>) verifies this app with
+> Google, you shouldn't use it.
+>
+> Continue only if you understand the risks and trust the developer
+> (<the developer's address>).
+>
+> Link: "Go to <the app's name> (unsafe)". Button: "Back to safety".
+
+For the app you created, choose the link "Go to <the app's name> (unsafe)".
+The app name may be yardr or another name you chose. Google then sends the
+browser to `http://127.0.0.1:<port>/...`; nothing listens there, so the page
+cannot open. Copy the whole address bar and paste it into the secret card.
+The code alone also works.
+
+For a later sign-in, `--account` names the Google address the login should
+verify. The held client is reused, so the only input card is for the redirect
+address. Until person-specific login support arrives, sign-ins are led for
+the yard's account or the account that belongs to the operator.
+
+### Yardr and gws sign-in choices
+
 On a yard connected to an edge (`yardr edge connect <url>`,
 [edge.md](edge.md)), the shortest way to wire in Drive, Docs and Slides,
 Calendar or Sheets is yardr's consent flow at the edge. You install no `gws`
 and configure no Google Cloud project. (`google-mail` and
 `google-drive-shared` declare no hosted scopes and stay on a local `gws`
 login, below.)
+
+The result is kept in the yard user's plain `credentials.json`, mode 0600,
+under `~/.config/gws` or `~/.config/gws-accounts/<account>`. A hosting
+service and every agent on the hosted box can read the yard user's home.
+The login is not in the store or in a bead, and `client_secret.json` is kept
+beside it. A store backup restores the sources but not necessarily the login;
+run the same cards again if the mint reports `sign-in needed`.
+
+When a login lapses, a crew member reads the mint's
+`google-mint: sign-in needed for <account>: <why>` result and stops calling
+the source. It starts a fresh setup-card sign-in for that account. Until the
+daemon leads the login, the yardmaster relays the setup card and each secret
+input; a refused or declined pasted address does not end the sign-in.
 
 1. **Run the connector's setup card and pick `yardr`.** Have a crew member
    ask for the connector's setup card (`R: connector setup <connector> --crew

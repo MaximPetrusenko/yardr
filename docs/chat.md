@@ -712,6 +712,18 @@ preset, each verified back. To get another preset, decline the card with why,
 and it is asked again. `yardr connector setup` in a terminal does the same,
 as the operator, with the same flags.
 
+On a hosted yard, a setup card offers gws first for Google connectors that
+support a hosted mint. Drive, Docs, Slides, Calendar and Sheets offer `gws`
+and `yardr`; the yardmaster or person can choose `gws` for the person's own
+Google client and sign in by cards. Gmail offers gws alone, because its
+connector cannot mint through the hosted edge. The relay asks for the client
+ID and secret on separate secret cards, then asks for the address that
+Google sent to the browser and could not open. It gives those answers only
+to the waiting login process and records neither in chat or bead notes. The
+yardmaster starts the login with `yardr connector login google-drive --account ada@example.com --json`,
+using the connector and Google address being signed in (`google-mail` for
+Gmail).
+
 #### Answering a question
 
 `ctrl+r` in a conversation that shows a question that waits (open, or put

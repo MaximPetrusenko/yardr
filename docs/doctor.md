@@ -774,6 +774,22 @@ A failed login ends with an `error` line and status 1. If the connector
 has no recipe, follow its terminal steps or read `yardr connector show
 acme` for its setup notes.
 
+For a hosted Google connector, use its name and the Google address to lead
+the login. For example, this leads Gmail's gws login on the hosted yard:
+
+```sh
+yardr connector login google-mail --account ada@example.com --json
+```
+
+This does not run gcloud or replace the person's OAuth client. The yardmaster
+relays the command's `open_url` and `input` needs on secret cards: the
+person's Google client ID, client secret, and the address their browser
+could not open. Gmail has no hosted `yardr` choice; its gws login is made on
+the hosted yard through the same cards. The login file is plain
+`credentials.json`, mode 0600, under the yard user's Google gws directory;
+the hosting service and every agent on the box can read it. If a login lapses,
+run the same connector login again for that Google address.
+
 ## yardr status
 
 `yardr status` answers another question than doctor: what runs right now,
