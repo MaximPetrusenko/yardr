@@ -35,6 +35,9 @@ const PromptTries = 3
 const (
 	defaultPromptSettle = 3 * time.Second
 	defaultPromptWait   = 10 * time.Second
+	stallOwnSubmitWait  = 30 * time.Second
+	stallUnreadableWait = 5 * time.Minute
+	stallUnchangedWait  = 10 * time.Minute
 )
 
 // PromptWatcher is implemented by runners that can see whether a prompt
@@ -57,6 +60,11 @@ type PromptSubmitter interface {
 }
 type InputEmptier interface {
 	InputEmpty(ctx context.Context, handle map[string]any) (bool, error)
+}
+
+// InputBodyReader returns a stable input-body hash and whether the read was clean.
+type InputBodyReader interface {
+	InputBody(ctx context.Context, handle map[string]any) (hash string, clean bool, err error)
 }
 
 // ScreenWatcher is implemented by runners that can tell whether the harness
@@ -576,6 +584,9 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 			}
 		} else if !d.settled(key, now) {
 			// Its own Enter may still be on its way.
+			return pass
+		}
+		if d.stallHeld(key, handle) {
 			return pass
 		}
 		done := askTimer(ctx, askNudge)

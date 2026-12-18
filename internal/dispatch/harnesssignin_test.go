@@ -188,7 +188,7 @@ func TestProvidersSignsInAKindNothingRuns(t *testing.T) {
 // crew's lead does, with no crew member named: giving it writes the
 // operator's key file of the kind, and the sign-in is made with no leader.
 // An unmarked, stall-held crew pane at that kind's login error is found and
-// restarted as part of the same sign-in.
+// its hold is lifted as part of the same sign-in.
 func TestProvidersSignsInByAPIKey(t *testing.T) {
 	s, d, l, step := signInYard(t)
 	ctx := context.Background()
@@ -199,7 +199,6 @@ func TestProvidersSignsInByAPIKey(t *testing.T) {
 	must(t, err)
 	must(t, d.Reconcile(ctx))
 	must(t, d.Reconcile(ctx))
-	first := agentOf(t, s)
 	r, err := s.GetCrew(ctx, "yardmaster")
 	must(t, err)
 	held := maps.Clone(r.Handle)
@@ -241,18 +240,14 @@ func TestProvidersSignsInByAPIKey(t *testing.T) {
 		t.Errorf("a leader ran for a key")
 	}
 	_, ev := kindCount(t, s, bead, "login_led")
-	if got := fmt.Sprint(ev.Data["restarted"]); got != "[crew:yardmaster]" {
-		t.Fatalf("logged_in restarted = %s, want [crew:yardmaster]", got)
+	if got := fmt.Sprint(ev.Data["restarted"]); got != "<nil>" {
+		t.Fatalf("logged_in restarted = %s, want no restart after the login lifted the hold", got)
 	}
 	f.show("❯ ")
-	passUntil(t, d, "yardmaster restarted without stall hold", func() bool {
-		cur, err := s.GetCrew(ctx, "yardmaster")
-		return err == nil && cur.Live() && cur.Handle["agent"] != first
-	})
 	r, err = s.GetCrew(ctx, "yardmaster")
 	must(t, err)
 	if r.Handle[store.NudgeStalled] != nil {
-		t.Fatalf("stall hold remained after Providers sign-in restart: %v", r.Handle)
+		t.Fatalf("stall hold remained after Providers sign-in: %v", r.Handle)
 	}
 }
 

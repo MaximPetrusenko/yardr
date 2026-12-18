@@ -1109,8 +1109,9 @@ The same kind is raised for a second thing, a send of the daemon's that
 stalled: the text was typed and the agent was not seen to start on it, so it
 may sit in the input beside a person's words. That event has `what` and no
 `model`, on a bead's session or a crew member's journal, and the session is
-held, with nothing typed into it, until a person runs `yardr session nudge
-<session> --clear` ([crew.md](crew.md#text-in-the-input)).
+held, with nothing typed into it, until the input bounds lift it or
+`yardr session nudge <session> --clear` lifts it at once
+([crew.md](crew.md#text-in-the-input)).
 
 ### What a session used
 

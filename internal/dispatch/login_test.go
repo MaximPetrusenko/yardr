@@ -163,7 +163,7 @@ func TestExpiredLoginInRunningCrewIsLedOnce(t *testing.T) {
 	}
 	t.Run("stall-held past rotation age on a fresh dispatcher", stallHeldCrewAtExpiredLoginIsMarkedAndLed)
 	t.Run("proved sign-in before daemon start", stallHeldCrewRestartsAfterProvedLoginBeforeDaemonStart)
-	t.Run("proved sign-in after daemon start", stallHeldCrewRestartsAfterProvedLoginAfterDaemonStart)
+	t.Run("proved sign-in after daemon start lifts hold", stallHeldCrewLiftsLoginHoldAfterDaemonStart)
 }
 
 // Claude's selected login option can make herdr report idle. The crew state

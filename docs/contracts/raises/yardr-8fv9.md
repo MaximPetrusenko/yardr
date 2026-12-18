@@ -1,0 +1,1 @@
+`internal/dispatch` +40: yardmaster, note 43115 (granted up to +40 for the nudge-hold self-rescue table): held nudge lifts classify live input, keep only input hashes in memory, and remove the operator mail.

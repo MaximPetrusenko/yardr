@@ -37,12 +37,7 @@ import (
 // promptGaveUp). A stalled telling leaves its note due under the hold.
 func (d *Dispatcher) tellNotes(ctx context.Context, r Runner, s *store.Session) error {
 	if d.stallHeld(s.ID, s.Handle) {
-		worked := d.status[s.ID] == "working"
-		if st, ok := r.(Statuser); ok && !worked {
-			status, err := st.Status(ctx, s.Handle)
-			worked = err == nil && status == "working"
-		}
-		d.liftHeldNudge(ctx, r, s.ID, s.Handle, worked, s.Bead,
+		d.liftHeldNudge(ctx, r, s.ID, s.Handle, s.Bead,
 			map[string]any{"session": s.ID}, func() (bool, error) { return d.Store.ClearNudgeHold(ctx, s.ID) })
 	}
 	notes, err := d.Store.Notes(ctx, s.Bead)

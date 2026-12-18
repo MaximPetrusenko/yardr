@@ -16,9 +16,9 @@ func (a *app) newSessionNudgeCmd() *cobra.Command {
 		Long: `When yardr types a prompt, a nudge or a note's telling into an agent's pane and
 herdr does not see the agent start on it, a person's unfinished words may be in
 the input. yardr then types nothing more into that session, and says so once as
-a session_stalled event: the hold stands until someone lifts it, across a
-daemon restart, and it keeps no text. What was due stays due: mail stays
-unread and a note stays untold.
+a session_stalled event: the hold ends itself within its input bounds, across a
+daemon restart, and it keeps no text. What was due stays due until it lifts:
+mail stays unread and a note stays untold.
 
 --clear lifts it, once you have looked at the pane the event names and its
 input is as you want it. The argument is the session's id, or a crew member's

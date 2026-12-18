@@ -256,7 +256,7 @@ func (d *Dispatcher) keepSession(ctx context.Context, runner Runner, starter Cre
 		d.crewSeen(ctx, s, status)
 		d.crewBlocked(ctx, runner, s, status)
 		if d.stallHeld(s.key(), s.st.Handle) {
-			d.liftHeldNudge(ctx, runner, s.key(), s.st.Handle, status == "working", s.member.Journal,
+			d.liftHeldNudge(ctx, runner, s.key(), s.st.Handle, s.member.Journal,
 				s.who(map[string]any{}), func() (bool, error) { return d.Store.ClearNudgeHold(ctx, s.member.Name) })
 		}
 		grace := durationOr(def.HandoffGrace, defaultHandoffGrace)

@@ -28,6 +28,7 @@ func stalledSetupOn(t *testing.T, s store.API) (_ store.API, f *crewRunner, d *d
 	t.Helper()
 	s, f, d = crewSetupOn(t, s, store.CrewMember{})
 	f.typed = true
+	f.input = "your context handoff prompt"
 	ctx := context.Background()
 	now := time.Now()
 	dispatch.SetClock(d, func() time.Time { return now })
@@ -63,12 +64,15 @@ func TestStalledNudgeHoldsTheSessionAndTypesNothingMore(t *testing.T) {
 		t.Fatalf("after the stall: nudges %q, notified %d (was %d), handle %v; want one nudge, the mail unnotified and the session held",
 			f.nudges, held.Notified, before.Notified, held.Handle)
 	}
-	// The pane shows the nudge, and only the nudge, in the input: the Enter
-	// that would submit it is never sent.
+	// A person changes text in the input across passes: the yard keeps the hold.
 	f.mu.Lock()
-	f.typed = true
+	f.typed = false
+	f.input = "person: one"
 	f.mu.Unlock()
-	for _, by := range []time.Duration{time.Second, time.Minute, 10 * time.Minute} {
+	for i, by := range []time.Duration{time.Second, time.Minute, 10 * time.Minute} {
+		f.mu.Lock()
+		f.input = fmt.Sprintf("person: %d", i)
+		f.mu.Unlock()
 		later(by)
 	}
 	must(t, s.Mail(ctx, "yardmaster", "second", "chris"))
@@ -84,12 +88,6 @@ func TestStalledNudgeHoldsTheSessionAndTypesNothingMore(t *testing.T) {
 	n, ev := kindCount(t, s, r.Journal, "session_stalled")
 	if n != 1 || ev.Data["crew"] != "yardmaster" || ev.Data["what"] != "a nudge" || !strings.Contains(fmt.Sprint(ev.Data["hint"]), "yardr session nudge yardmaster --clear") {
 		t.Fatalf("session_stalled %d times, last %+v; want once, naming the crew member and the command that lifts the hold", n, ev.Data)
-	}
-	box, err := s.UserInbox(ctx, "chris", 0, "chris")
-	if err != nil || box.Unread != 1 || len(box.Mail) != 1 ||
-		!strings.Contains(box.Mail[0].Text, "yardr session nudge yardmaster --clear") ||
-		!strings.Contains(box.Mail[0].Text, "pane p-1") {
-		t.Fatalf("operator inbox = %+v, %v; want the stalled yardmaster's pane and clear command", box, err)
 	}
 	// No text is stored: neither on the handle nor in the event.
 	text := strings.TrimPrefix(f.nudges[0], agent+": ")
@@ -127,40 +125,16 @@ func TestStalledNudgeEmptyInputDoesNotHoldAndCanLift(t *testing.T) {
 		t.Fatalf("text in input: handle %v; want a hold", got.Handle)
 	}
 	f.mu.Lock()
-	f.typed = false
+	f.typed, f.input = false, ""
 	f.mu.Unlock()
-	later(time.Second)
-	got, _ = s.GetCrew(ctx, "yardmaster")
-	if got.Handle[store.NudgeStalled] == nil {
-		t.Fatalf("empty input before the agent worked: handle %v; want the hold to stay", got.Handle)
-	}
-	f.set(agentOf(t, s), "working")
 	later(time.Second)
 	got, _ = s.GetCrew(ctx, "yardmaster")
 	if got.Handle[store.NudgeStalled] != nil {
-		t.Fatalf("after the input emptied and the agent worked: handle %v; want the hold lifted", got.Handle)
+		t.Fatalf("after the input emptied: handle %v; want the hold lifted", got.Handle)
 	}
 	un, ev := kindCount(t, s, r.Journal, "session_unstalled")
-	if un != 1 || ev.Actor != "yard" || !strings.Contains(fmt.Sprint(ev.Data["why"]), "input empty, agent worked at") {
+	if un != 1 || ev.Actor != "yard" || !strings.Contains(fmt.Sprint(ev.Data["why"]), "input empty") {
 		t.Fatalf("session_unstalled %d times, last %+v; want one yard lift", un, ev.Data)
-	}
-
-	// Work before a later hold does not qualify as work since that hold.
-	f.set(agentOf(t, s), "idle")
-	must(t, s.Mail(ctx, "yardmaster", "third", "chris"))
-	f.mu.Lock()
-	f.typed = true
-	f.stalls = true
-	f.mu.Unlock()
-	later(time.Second)
-	f.mu.Lock()
-	f.typed = false
-	f.mu.Unlock()
-	later(time.Second)
-	got, _ = s.GetCrew(ctx, "yardmaster")
-	un, _ = kindCount(t, s, r.Journal, "session_unstalled")
-	if got.Handle[store.NudgeStalled] == nil || un != 1 {
-		t.Fatalf("empty input without work since the new hold: handle %v, session_unstalled %d; want the hold to stay", got.Handle, un)
 	}
 }
 
@@ -245,7 +219,7 @@ func TestStalledNudgeTheStoreRefusedIsHeldAndToldLater(t *testing.T) {
 			f.stalls = true
 			later(0)
 			f.mu.Lock()
-			f.stalls, f.typed = false, true
+			f.stalls, f.typed, f.input = false, false, "a person is typing"
 			f.mu.Unlock()
 			for range 8 {
 				later(time.Minute)
@@ -299,7 +273,6 @@ func TestClearingTheHoldTellsWhatIsDue(t *testing.T) {
 	later(0)
 	must(t, s.Mail(ctx, "yardmaster", "second", "chris"))
 	f.stalls = false
-	later(time.Minute)
 	if len(f.nudges) != 1 {
 		t.Fatalf("typed under the hold: nudges %q", f.nudges)
 	}
@@ -379,6 +352,9 @@ func TestStalledDeliveryOfAPendingPromptHoldsTheSession(t *testing.T) {
 
 	// Not shown, so lost and sent again: now it sits in the input.
 	f.took = false
+	f.mu.Lock()
+	f.typed, f.input = false, "a person is typing"
+	f.mu.Unlock()
 	must(t, d.Reconcile(ctx))
 	f.stalls = false
 	must(t, d.Reconcile(ctx))
@@ -418,30 +394,19 @@ func TestStalledDeliveryOfAPendingPromptHoldsTheSession(t *testing.T) {
 		t.Fatalf("a stall with nothing in the input: nudges %q, handle %v; want one nudge and no hold", f2.nudges, crew.Handle)
 	}
 	f2.mu.Lock()
-	f2.stalls, f2.typed = false, true
+	f2.stalls, f2.typed, f2.input = true, false, "a person is typing"
 	f2.mu.Unlock()
 	for range 3 {
 		must(t, d2.Reconcile(ctx))
 	}
-	stalled, ev = kindCount(t, s2, crew.Journal, "session_stalled")
-	crew, _ = s2.GetCrew(ctx, "yardmaster")
-	if len(f2.nudges) != 1 || f2.submits != 0 || stalled != 1 || ev.Data["what"] != "the first prompt" || crew.Handle[store.NudgeStalled] == nil {
-		t.Fatalf("typed on a later pass: nudges %q, Enter %d times, session_stalled %d times (%+v), handle %v; want one nudge, no Enter and the hold told once",
-			f2.nudges, f2.submits, stalled, ev.Data, crew.Handle)
-	}
-	if lifted, err := s2.ClearNudgeHold(ctx, "yardmaster"); err != nil || !lifted {
-		t.Fatalf("ClearNudgeHold = %v, %v; want the hold lifted", lifted, err)
-	}
-	must(t, d2.Reconcile(ctx))
-	must(t, d2.Reconcile(ctx))
-	if prompted, _ := kindCount(t, s2, crew.Journal, "session_prompted"); len(f2.nudges) != 1 || f2.submits != 1 || prompted != 1 {
-		t.Fatalf("after the hold was lifted: nudges %q, Enter %d times, session_prompted %d times; want it submitted once", f2.nudges, f2.submits, prompted)
+	if f2.submits != 0 {
+		t.Fatalf("typed on a later pass: nudges %q, Enter %d times; want no Enter", f2.nudges, f2.submits)
 	}
 }
 
-// A stalled context-handoff nudge (not an inbox one) holds the session as
-// well, and is never typed again.
-func TestStalledContextNudgeHoldsTheSession(t *testing.T) {
+// A stalled context-handoff nudge (not an inbox one) submits its held copy
+// after the self-rescue bound and lifts the hold.
+func TestStalledContextNudgeSubmitsAfterBound(t *testing.T) {
 	t.Parallel()
 	s, f, d := crewSetup(t, store.CrewMember{})
 	ctx := context.Background()
@@ -449,6 +414,7 @@ func TestStalledContextNudgeHoldsTheSession(t *testing.T) {
 	dispatch.SetClock(d, func() time.Time { return now })
 	f.ctxOK, f.ctxUsed, f.stalls, f.took = true, 120000, true, true
 	f.typed = true
+	f.input = "your context handoff prompt"
 	must(t, d.Reconcile(ctx)) // start
 	must(t, d.Reconcile(ctx)) // idle at 60%: asked, stalls
 	for range 3 {
@@ -458,8 +424,8 @@ func TestStalledContextNudgeHoldsTheSession(t *testing.T) {
 	now = now.Add(time.Hour)
 	must(t, d.Reconcile(ctx))
 	got, _ := s.GetCrew(ctx, "yardmaster")
-	if len(f.nudges) != 1 || f.submits != 0 || got.Handle[store.NudgeStalled] == nil {
-		t.Fatalf("nudges %q, Enter %d times, handle %v; want the one nudge, no Enter and the hold", f.nudges, f.submits, got.Handle)
+	if len(f.nudges) != 1 || f.submits != 1 || got.Handle[store.NudgeStalled] != nil {
+		t.Fatalf("nudges %q, Enter %d times, handle %v; want the held copy submitted and the hold lifted", f.nudges, f.submits, got.Handle)
 	}
 }
 

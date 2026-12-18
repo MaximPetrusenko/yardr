@@ -3,6 +3,7 @@ package dispatch_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -219,6 +220,26 @@ func (f *crewRunner) PromptTyped(ctx context.Context, _ map[string]any, text str
 		c.Store("", fmt.Sprint(f.typed), 1)
 	}
 	return f.typed, f.typedErr
+}
+
+func (f *crewRunner) InputBody(context.Context, map[string]any) (string, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.blind || f.promptBlind || f.noScreen {
+		return "", false, nil
+	}
+	normalized := strings.Join(strings.Fields(f.input), "")
+	sum := sha256.Sum256([]byte(normalized))
+	return fmt.Sprintf("%x", sum), true, nil
+}
+
+func (f *crewRunner) InputEmpty(context.Context, map[string]any) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.blind || f.promptBlind || f.noScreen {
+		return false, nil
+	}
+	return strings.Join(strings.Fields(f.input), "") == "", nil
 }
 
 func (f *crewRunner) CheckNudgePane(context.Context, map[string]any) error {

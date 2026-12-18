@@ -652,14 +652,19 @@ hand off when its conversation allows.
   so, and it is typed once the dialog is gone.
 - If herdr reports a stalled nudge, the text was typed and the agent was
   not seen to start on it, so it may sit in the input beside what a person
-  has typed. The session is held: yardr types nothing more into it and
-  presses no Enter, and the mail stays unread and due. One `session_stalled`
+  has typed. The session is held: yardr types no more text into it, and the
+  mail stays unread and due. One `session_stalled`
   event on the crew member's journal says what stalled (`what`), in which
-  pane, and in `hint` the command that lifts the hold. The text is not
-  kept. The hold is in the store, so a restarted daemon keeps it, and it
-  ends with the session. Look at the pane, send or clear what is in the
-  input, then run `yardr session nudge <name> --clear`, with the crew
-  member's name; the next pass then tells what is due, once. A first prompt
+  pane, and in `hint` the command that lifts the hold at once. The text is not
+  kept. The hold is in the store, so a restarted daemon keeps it. If the input
+  still holds its exact prompt after 30 seconds, yardr presses Enter and lifts
+  the hold. It lifts at once for empty input, a dialog or login, after five
+  minutes for unreadable input, and after ten for other unchanged text. It also
+  ends with the session.
+  A daemon restart starts the input bounds again.
+  `yardr session nudge <name> --clear`, with the crew member's name, still lifts
+  it at once after the pane is checked. The next pass then tells what is due,
+  once. A first prompt
   found in the input after it stalled, a context or rotation request, a
   capacity retry and the prompt at a usage limit's reset hold the session
   the same way, and so does a note's nudge to a bead's session, which stays

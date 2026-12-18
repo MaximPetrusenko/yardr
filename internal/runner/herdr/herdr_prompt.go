@@ -2,6 +2,7 @@ package herdr
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -404,7 +405,6 @@ func (h *Herdr) InputEmpty(ctx context.Context, handle map[string]any) (bool, er
 	if dialog, _ := inputDialog(styled, kind); dialog != "" || loginLine(styled, kind) != "" {
 		return false, nil
 	}
-	harness, _ := agents.Lookup(kind)
 	_, typed := unstyledBy(styled, func(faint bool, fg string) bool {
 		return faint || fg != ""
 	})
@@ -413,18 +413,66 @@ func (h *Herdr) InputEmpty(ctx context.Context, handle map[string]any) (bool, er
 	if !found || !clean {
 		return false, nil
 	}
+	return inputBodyEmpty(got, kind), nil
+}
+
+func inputBodyEmpty(got, kind string) bool {
 	normalized := strings.Join(strings.Fields(got), "")
 	if normalized == "" || normalized == "↵" {
-		return true, nil
+		return true
 	}
+	harness, _ := agents.Lookup(kind)
 	placeholder := strings.Join(strings.Fields(harness.Marks.Placeholder), "")
-	if placeholder != "" {
-		got = strings.TrimSuffix(got, "↵")
-		if strings.Join(strings.Fields(got), "") == placeholder {
-			return true, nil
-		}
+	if placeholder == "" {
+		return false
 	}
-	return false, nil
+	got = strings.TrimSuffix(got, "↵")
+	return strings.Join(strings.Fields(got), "") == placeholder
+}
+
+// InputBody returns a SHA-256 hash of the live harness input body and whether
+// the pane read was clean. Dialog, login, unknown-kind and unsure reads are
+// not clean. The input text itself is never returned.
+func (h *Herdr) InputBody(ctx context.Context, handle map[string]any) (string, bool, error) {
+	pane, _ := handle["pane"].(string)
+	if pane == "" {
+		return "", false, fmt.Errorf("handle has no pane")
+	}
+	status, err := h.Status(ctx, handle)
+	if err != nil {
+		return "", false, err
+	}
+	if status != "idle" && status != "done" {
+		return "", false, nil
+	}
+	pane = h.livePane(ctx, handle)
+	if pane == "" {
+		return "", false, nil
+	}
+	kind, _ := handle[harnessKind].(string)
+	if _, known := marksOf(kind); !known {
+		return "", false, nil
+	}
+	styled, err := h.readPaneStyled(ctx, pane, promptScan)
+	if err != nil {
+		return "", false, err
+	}
+	if dialog, _ := inputDialog(styled, kind); dialog != "" || loginLine(styled, kind) != "" {
+		return "", false, nil
+	}
+	_, typed := unstyledBy(styled, func(faint bool, fg string) bool {
+		return faint || fg != ""
+	})
+	got, found, clean := inputBody(strings.Join(typed, "\n"), kind)
+	if !found || !clean {
+		return "", false, nil
+	}
+	normalized := strings.Join(strings.Fields(got), "")
+	if inputBodyEmpty(got, kind) {
+		normalized = ""
+	}
+	sum := sha256.Sum256([]byte(normalized))
+	return fmt.Sprintf("%x", sum), true, nil
 }
 
 // SubmitPrompt presses Enter in the session's pane: what a prompt that is

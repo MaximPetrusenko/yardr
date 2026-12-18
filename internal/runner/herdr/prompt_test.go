@@ -2,6 +2,8 @@ package herdr
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -1705,6 +1707,23 @@ esac`)}
 					})
 					if err != nil || got != state.empty {
 						t.Fatalf("InputEmpty = %v, %v; want %v, nil", got, err, state.empty)
+					}
+					hash, clean, err := h.InputBody(context.Background(), map[string]any{
+						"agent": "a1", "pane": "p1", harnessKind: c.kind,
+					})
+					wantClean := state.name != "login" && state.name != "dialog"
+					if err != nil || clean != wantClean {
+						t.Fatalf("InputBody clean = %v, %v; want %v, nil", clean, err, wantClean)
+					}
+					if clean {
+						body := ""
+						if state.name == "typed" {
+							body = "words"
+						}
+						want := sha256.Sum256([]byte(body))
+						if hash != hex.EncodeToString(want[:]) {
+							t.Fatalf("InputBody hash = %q; want SHA-256 of input body", hash)
+						}
 					}
 				})
 			}
