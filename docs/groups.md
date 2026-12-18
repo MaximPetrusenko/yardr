@@ -588,6 +588,10 @@ prints them as `builders@Weekly<80,5h<90 else spare-builders`.
   gate, and the others do not.
 
   The machine source reports `load`, `swap`, `disk`, `mem` and `pressure`.
+  `load` is the one-minute load average as a percent of the cores and reads past
+  100 on a busy machine, while a condition's number is at most 100, so a route
+  cannot hold back only past a load of 100; heavy commands are paced by
+  [compute tickets](compute.md) instead.
   `swap` is how full the swap files are: on macOS it can stay high long after
   memory is free, so it is not a signal of pressure and should not hold
   builders. `pressure` is the window to use: on macOS it reads 0 at normal,

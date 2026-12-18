@@ -346,6 +346,7 @@ I would take the proposal.
 
 ### 5.6 The floor on routes
 
+On 18 Dec, card 42751 dropped `machine.load` from all 32 routes instead of raising it; a condition cannot exceed 100, so this yard could not hold a floor above that level.
 Options. Edit the 32 routes with a script, `machine.load<80` to `machine.load<400`, keeping the memory and pressure terms, which is the proposal. Or one yard-wide floor setting that every route obeys except the urgent ones, which needs changes in the store and the dispatcher where the room is 1 and 16 lines. Or drop the load term and rely on the tickets with memory and pressure.
 
 Editing leaves 32 copies of one number that drift when someone adds a route by hand. One setting is the better shape and costs raises. Dropping the term leaves nothing to hold session starts when something outside the tickets, such as an uncapped hand-run build or a runaway process, drives the load to 1800 percent. The 400 is a guess.
@@ -499,6 +500,7 @@ Depends on. 6.1. It lands before 6.7, the step that lets sessions start into a q
 
 ### 6.7 Raise the routes' load condition to a floor
 
+On 18 Dec, card 42751 removed `machine.load` from the 32 routes and kept `machine.mem<90` and `machine.pressure<50`, because route conditions are capped at 100 and compute tickets pace heavy commands.
 Goal. Apply the answer to question 5.6 to the yard's routes, and update the examples in `docs/groups.md` and the sentence in `.yardr/depot.md`.
 
 Where to look. `yardr route list` and `yardr route set`; `judge` in `internal/store/routequota.go` and its tests.
