@@ -374,6 +374,59 @@ func (h *Herdr) PromptTyped(ctx context.Context, handle map[string]any, prompt s
 	return exact, err
 }
 
+// InputEmpty reports whether the live harness input is cleanly empty.
+// It refuses dialog, login, unknown-kind and unsure reads, and replaces
+// faint or coloured placeholder runs with blanks before reading the input.
+func (h *Herdr) InputEmpty(ctx context.Context, handle map[string]any) (bool, error) {
+	pane, _ := handle["pane"].(string)
+	if pane == "" {
+		return false, fmt.Errorf("handle has no pane")
+	}
+	status, err := h.Status(ctx, handle)
+	if err != nil {
+		return false, err
+	}
+	if status != "idle" && status != "done" {
+		return false, nil
+	}
+	pane = h.livePane(ctx, handle)
+	if pane == "" {
+		return false, nil
+	}
+	kind, _ := handle[harnessKind].(string)
+	if _, known := marksOf(kind); !known {
+		return false, nil
+	}
+	styled, err := h.readPaneStyled(ctx, pane, promptScan)
+	if err != nil {
+		return false, err
+	}
+	if dialog, _ := inputDialog(styled, kind); dialog != "" || loginLine(styled, kind) != "" {
+		return false, nil
+	}
+	harness, _ := agents.Lookup(kind)
+	_, typed := unstyledBy(styled, func(faint bool, fg string) bool {
+		return faint || fg != ""
+	})
+	text := strings.Join(typed, "\n")
+	got, found, clean := inputBody(text, kind)
+	if !found || !clean {
+		return false, nil
+	}
+	normalized := strings.Join(strings.Fields(got), "")
+	if normalized == "" || normalized == "↵" {
+		return true, nil
+	}
+	placeholder := strings.Join(strings.Fields(harness.Marks.Placeholder), "")
+	if placeholder != "" {
+		got = strings.TrimSuffix(got, "↵")
+		if strings.Join(strings.Fields(got), "") == placeholder {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // SubmitPrompt presses Enter in the session's pane: what a prompt that is
 // typed in the agent's input still needs. The text is not sent again, which
 // would put it in the input twice.

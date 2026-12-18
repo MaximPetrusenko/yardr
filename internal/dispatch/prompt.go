@@ -55,6 +55,9 @@ type PromptSubmitter interface {
 	PromptTyped(ctx context.Context, handle map[string]any, prompt string) (bool, error)
 	SubmitPrompt(ctx context.Context, handle map[string]any) error
 }
+type InputEmptier interface {
+	InputEmpty(ctx context.Context, handle map[string]any) (bool, error)
+}
 
 // ScreenWatcher is implemented by runners that can tell whether the harness
 // of a session has drawn its own screen (a herdr pane shows the mark of its

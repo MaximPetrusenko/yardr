@@ -296,8 +296,28 @@ func (d *Dispatcher) heldNudgeText(key string, working bool) (string, time.Time)
 }
 func (d *Dispatcher) liftHeldNudge(ctx context.Context, r Runner, key string, handle map[string]any, worked bool, journal string, who map[string]any, clear func() (bool, error)) {
 	text, workedAt := d.heldNudgeText(key, worked)
+	if text == "" {
+		if worked {
+			return
+		}
+		empty, ok := r.(InputEmptier)
+		if !ok {
+			return
+		}
+		isEmpty, err := empty.InputEmpty(ctx, handle)
+		if err != nil || !isEmpty {
+			return
+		}
+		lifted, err := clear()
+		if err != nil || !lifted {
+			return
+		}
+		who["why"] = "input empty after restart"
+		d.Store.LogDispatch(ctx, journal, "session_unstalled", "yard", who)
+		return
+	}
 	sub, prompt := r.(PromptSubmitter)
-	if workedAt.IsZero() || text == "" || !prompt {
+	if workedAt.IsZero() || !prompt {
 		return
 	}
 	typed, err := sub.PromptTyped(ctx, handle, text)
@@ -316,8 +336,7 @@ func (d *Dispatcher) liftHeldNudge(ctx context.Context, r Runner, key string, ha
 	d.Store.LogDispatch(ctx, journal, "session_unstalled", "yard", who)
 }
 
-// gone is err, but none for a session the store no longer has: nothing is
-// left to hold.
+// gone says whether a missing session leaves nothing left to hold.
 func gone(err error) error {
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
@@ -325,9 +344,8 @@ func gone(err error) error {
 	return err
 }
 
-// stallsUntaken are the stalls the store has not taken all of yet, by the
-// session's key (a bead session's id, a crew session's key): the write of
-// the hold, or the session_stalled that tells it. A session whose hold the
+// stallsUntaken are stalls the store has not taken all of by session key:
+// the hold's write or telling. A session whose hold the
 // store refused is held all the same (stallHeld), and each pass tries what
 // is left again (retryStalls), the hold before its telling, so a failed
 // write neither lets a later pass type into the pane nor leaves the session

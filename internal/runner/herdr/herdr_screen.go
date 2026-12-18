@@ -453,7 +453,7 @@ func loginLine(text, kind string) string {
 	if len(hn.Login) == 0 {
 		return ""
 	}
-	lines := strings.Split(text, "\n")
+	lines := strings.Split(ansi.Strip(text), "\n")
 	for i, seen := len(lines)-1, 0; i >= 0 && seen < loginLines; i-- {
 		l := strings.TrimSpace(lines[i])
 		if l == "" {
@@ -563,6 +563,8 @@ func applySGR(params string, faint *bool, fg *string) {
 			*faint = true
 		case "22":
 			*faint = false
+		case "30", "31", "32", "33", "34", "35", "36", "37", "90", "91", "92", "93", "94", "95", "96", "97":
+			*fg = code
 		case "39":
 			*fg = ""
 		case "38", "48", "58":

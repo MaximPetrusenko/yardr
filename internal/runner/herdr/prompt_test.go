@@ -3,6 +3,7 @@ package herdr
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -1633,4 +1634,101 @@ func TestInputIsExactlyThePrompt(t *testing.T) {
 			t.Errorf("%s: inputIs = %v, want %v", c.name, got, c.want)
 		}
 	}
+}
+
+func TestInputEmptyStyledFixtures(t *testing.T) {
+	for _, c := range []struct {
+		kind        string
+		empty       string
+		placeholder string
+		typed       string
+		login       string
+		dialog      string
+	}{
+		{
+			kind: "claude", empty: "────\n❯ \n────\n",
+			placeholder: "────\n❯ \x1b[2mDescribe a task\x1b[22m\n────\n",
+			typed:       "────\n❯ words\n────\n",
+			login:       "\x1b[31mSelect login method:\x1b[0m\n────\n❯ \n────\n",
+		},
+		{
+			kind: "codex", empty: "› \n\n  gpt-5 · 90% left",
+			placeholder: "› \x1b[2mAsk a question\x1b[22m\n\n  gpt-5 · 90% left",
+			typed:       "› words\n\n  gpt-5 · 90% left",
+		},
+		{kind: "agy", empty: "> \n", placeholder: "> \x1b[2mDescribe a task\x1b[22m\n", typed: "> words\n"},
+		{kind: "kimi", empty: "│ >  │\n", placeholder: "│ > \x1b[2mDescribe a task\x1b[22m │\n", typed: "│ > words │\n"},
+		{kind: "grok", empty: " │ ❯  │\n", placeholder: " │ ❯ \x1b[31mDescribe a task\x1b[39m │\n", typed: " │ ❯ words │\n"},
+		{
+			kind: "muse", empty: "❯ \n", placeholder: "❯ \x1b[2mAsk a question\x1b[22m\n",
+			typed: "❯ words\n", login: "\x1b[31mLog in with browser\x1b[0m\n❯ \n",
+		},
+		{kind: "kiro", empty: "›  \n", placeholder: "›  ask a question or describe a task ↵\n", typed: "›  words\n"},
+		{
+			kind: "copilot", empty: "╻▄▄▄\n┃ \n╹▀▀▀\n",
+			placeholder: "╻▄▄▄\n┃ \x1b[2mDescribe a task\x1b[22m\n╹▀▀▀\n",
+			typed:       "╻▄▄▄\n┃ words\n╹▀▀▀\n",
+		},
+		{
+			kind: "opencode", empty: "┃  \n╰─\n",
+			placeholder: "┃ \x1b[2mDescribe a task\x1b[22m\n╰─\n",
+			typed:       "┃ words\n╰─\n",
+			dialog:      "\x1b[35mUpdate available" + strings.Repeat(" ", 35) + "esc\x1b[39m\n┃ \n╰─\n",
+		},
+	} {
+		t.Run(c.kind, func(t *testing.T) {
+			for _, state := range []struct {
+				name  string
+				text  string
+				empty bool
+			}{
+				{name: "empty", text: c.empty, empty: true},
+				{name: "typed", text: c.typed},
+				{name: "placeholder", text: c.placeholder, empty: c.placeholder != ""},
+				{name: "login", text: c.login},
+				{name: "dialog", text: c.dialog},
+			} {
+				if state.text == "" {
+					continue
+				}
+				t.Run(state.name, func(t *testing.T) {
+					pane := filepath.Join(t.TempDir(), "pane")
+					if err := os.WriteFile(pane, []byte(state.text), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					h := &Herdr{Bin: deafHerdrBin(t, `case "$1 $2" in
+  "agent get") echo '{"result":{"agent":{"agent_status":"idle","pane_id":"p1"}}}' ;;
+  "pane read") cat `+pane+` ;;
+esac`)}
+					got, err := h.InputEmpty(context.Background(), map[string]any{
+						"agent": "a1", "pane": "p1", harnessKind: c.kind,
+					})
+					if err != nil || got != state.empty {
+						t.Fatalf("InputEmpty = %v, %v; want %v, nil", got, err, state.empty)
+					}
+				})
+			}
+		})
+	}
+	t.Run("moved pane with typed text", func(t *testing.T) {
+		oldPane := filepath.Join(t.TempDir(), "old-pane")
+		livePane := filepath.Join(t.TempDir(), "live-pane")
+		if err := os.WriteFile(oldPane, []byte("────\n❯ \n────\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(livePane, []byte("────\n❯ words\n────\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		h := &Herdr{Bin: deafHerdrBin(t, `case "$1 $2 $3" in
+  "agent get a1") echo '{"result":{"agent":{"agent_status":"idle","pane_id":"p2"}}}' ;;
+  "pane read p1") cat `+oldPane+` ;;
+  "pane read p2") cat `+livePane+` ;;
+esac`)}
+		got, err := h.InputEmpty(context.Background(), map[string]any{
+			"agent": "a1", "pane": "p1", harnessKind: "claude",
+		})
+		if err != nil || got {
+			t.Fatalf("InputEmpty on moved pane = %v, %v; want false, nil", got, err)
+		}
+	})
 }
