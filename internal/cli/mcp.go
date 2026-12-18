@@ -36,7 +36,8 @@ your work, filing a request, adding a note to a piece of work,
 rewording or withdrawing a request you filed, the questions
 waiting for you and your answers to them, writing to the
 yardmaster, reading your mail, and answering one message by
-number with mail to its sender. It is one more window like
+number with mail to its sender. You can wait for mail or for a piece
+of work to reach a stage (wait_until). It is one more window like
 the browser view and yardr chat: every call is made as the one user
 named below, and the yard's own rules decide each one.
 

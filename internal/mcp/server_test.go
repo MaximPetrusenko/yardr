@@ -95,6 +95,13 @@ func (f *fakeYard) Mail(context.Context, string, string, string, ...store.BlobFi
 func (f *fakeYard) ReplyMail(_ context.Context, mail uint64, _ string, _ string) (*store.RepliedMail, error) {
 	return &store.RepliedMail{To: "bob", ReplyTo: mail}, nil
 }
+func (f *fakeYard) OwnBeads(context.Context, string, time.Time, string) ([]store.OwnBead, error) {
+	return nil, nil
+}
+func (f *fakeYard) Subscribe(context.Context, uint64) (<-chan store.Event, error) {
+	return nil, context.Canceled
+}
+
 func (f *fakeYard) Head(context.Context) (uint64, error) { return 0, nil }
 func (f *fakeYard) UserInbox(context.Context, string, int, string) (*store.Mailbox, error) {
 	return &store.Mailbox{Mail: []store.Letter{}, From: []string{}}, nil
@@ -466,6 +473,7 @@ func TestModernClientListsAndCallsTheContract(t *testing.T) {
 	// that change a request act on the one this person files in the loop,
 	// which the contract's order reaches first: reword before withdraw.
 	args := map[string]map[string]any{
+		mcp.ToolWaitUntil:        {"work": bead, "stage": "review"},
 		mcp.ToolWhatIsHappening:  {"work": bead},
 		mcp.ToolAskForSomething:  {"request": "Tidy the links"},
 		mcp.ToolWhatWaitsForMe:   {},
@@ -654,6 +662,7 @@ func TestNoUserOverTheWire(t *testing.T) {
 		name string
 		args map[string]any
 	}{
+		{mcp.ToolWaitUntil, map[string]any{"mail_from": "yardmaster"}},
 		{mcp.ToolWhatIsHappening, map[string]any{}},
 		{mcp.ToolAskForSomething, map[string]any{"request": "a thing"}},
 		{mcp.ToolWhatWaitsForMe, map[string]any{}},
@@ -779,7 +788,7 @@ func TestAskTheYardmasterProgressOverTheWire(t *testing.T) {
 		return y.st.Mail(ctx, actor, "done: it is filed", to)
 	}}
 	svc := &mcp.Service{Yard: serviceYard, User: "ada", Wait: 5 * time.Second,
-		PollInterval: 10 * time.Millisecond, ProgressInterval: 10 * time.Millisecond}
+		ProgressInterval: 10 * time.Millisecond}
 	var mu sync.Mutex
 	var progress []string
 	client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "stand-in", Version: "1"}, &sdkmcp.ClientOptions{

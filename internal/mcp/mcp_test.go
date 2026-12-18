@@ -2202,7 +2202,7 @@ func TestAskTheYardmasterWait(t *testing.T) {
 		return y.st.Mail(ctx, actor, "the answer is 42", to)
 	}}
 	s := &mcp.Service{Yard: replyYard, User: "ada", Wait: 5 * time.Second,
-		PollInterval: 10 * time.Millisecond, ProgressInterval: time.Hour}
+		ProgressInterval: time.Hour}
 	settingsErr := errors.New("settings unavailable")
 	s.Yard = readErrorYard{Yard: y.st, settingsErr: settingsErr}
 	if _, err := s.AskTheYardmaster(y.ctx, "what is the answer?", true, nil); !errors.Is(err, settingsErr) {

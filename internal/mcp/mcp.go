@@ -12,11 +12,12 @@
 // one, as it decides footplate's and chat's: this package is a window,
 // not a new permission.
 //
-// The design's seven tools live here, and four it does not name:
+// The design's seven tools live here, and five it does not name:
 // reword and withdraw, the person's own say over a request they filed,
 // reply_to_mail, which answers one mail by its number, and
 // take_this_work, which takes a piece waiting for the person to work it
-// on their own machine (design yardr-w0wz).
+// on their own machine (design yardr-w0wz), and wait_until, which waits
+// for mail or for work to reach a stage.
 //
 // No secret passes through MCP, on any path: a question that asks for
 // one is refused by Service.Answer before any secret call could be
@@ -47,6 +48,7 @@ const (
 	ToolReword           = "reword"
 	ToolWithdraw         = "withdraw"
 	ToolTakeThisWork     = "take_this_work"
+	ToolWaitUntil        = "wait_until"
 )
 
 // FloorVersion is the oldest MCP revision this server speaks: every
@@ -118,7 +120,7 @@ type ToolDef struct {
 	OutputSchema json.RawMessage
 }
 
-// Tools is the contract: the eleven tools, in the order a client lists
+// Tools is the contract: the twelve tools, in the order a client lists
 // them. Adding a tool is a contract change (a new ToolDef here, a
 // Service method, and the parity both adapters check), never an
 // adapter-local one.
@@ -255,7 +257,7 @@ func Tools() []ToolDef {
 			Name: ToolAskTheYardmaster,
 			Description: "Write to the person who runs this yard for you (the yardmaster) and wait a little for the reply, as writing in the yard's chat does. " +
 				"If the reply takes longer than the wait, it comes as mail: read_my_mail reads it then. Stopping the wait never takes the message back. " +
-				"Pass wait as false for a note or an FYI that needs no answer now: the message is sent, the call returns at once, and any reply comes as mail.",
+				"Pass wait as false for a note or an FYI that needs no answer now: the message is sent, the call returns at once, and any reply comes as mail. To wait later without sending again, pass mail_from and after from the result to wait_until.",
 			InputSchema: schema(`{
 				"type": "object",
 				"properties": {
@@ -267,6 +269,8 @@ func Tools() []ToolDef {
 			}`),
 			OutputSchema: output(`
 				"waiting": {"type": "boolean", "description": "true while the reply has not come; it will come as mail"},
+				"mail_from": {"type": "string", "description": "the sender to wait for with wait_until"},
+				"after": {"type": "integer", "description": "the position just before sending, for wait_until"},
 				"reply": {"type": "string", "description": "the yardmaster's reply, where it came"}`),
 		},
 		{
@@ -389,6 +393,32 @@ func Tools() []ToolDef {
 				"repeat": {"type": "boolean", "description": "true where this person had taken it already, and this answered that take again"},
 				"question": {"type": "integer", "description": "the number of the question to answer, with the person's pick, when the work is done"}`),
 		},
+		{
+			Name: ToolWaitUntil,
+			Description: "Wait once for your work to reach a named stage, or for mail from a sender. Give work and stage together, or mail_from alone. " +
+				"A stage already reached and still current matches immediately. Closing also ends the wait. " +
+				"For mail, pass after from ask_the_yardmaster to catch a reply even if it already arrived. Otherwise wait from now. " +
+				"This never sends mail or marks it read. Use read_my_mail with the returned mail number to read it. " +
+				"The first message from that sender counts, even if it concerns another subject. The client may stop a long call early.",
+			InputSchema: schema(`{
+				"type":"object",
+				"properties":{
+					"work":{"type":"string","minLength":1,"description":"your work's name"},
+					"stage":{"type":"string","minLength":1,"description":"the exact stage name to wait for"},
+					"mail_from":{"type":"string","minLength":1,"description":"the sender's exact name"},
+					"after":{"type":"integer","minimum":0,"description":"a mail position returned by ask_the_yardmaster or wait_until"},
+					"timeout_seconds":{"type":"integer","minimum":1,"maximum":1800,"description":"how long to wait, in seconds (default the client's usual wait)"}
+				},
+				"additionalProperties":false
+			}`),
+			OutputSchema: output(`
+				"reason":{"type":"string","enum":["condition_met","closed","timeout"]},
+				"work":{"type":"string"},
+				"stage":{"type":"string","description":"the current stage, which may have advanced again"},
+				"mail_from":{"type":"string"},
+				"mail":{"type":"integer","description":"the message number for read_my_mail"},
+				"after":{"type":"integer","description":"resume waiting for mail after this position"}`),
+		},
 	}
 }
 
@@ -423,6 +453,8 @@ func output(properties string) json.RawMessage {
 // Notably absent is any call that gives a secret: the MCP gate (no
 // secret through MCP) is that there is no call here to make.
 type Yard interface {
+	store.Subscriber
+	OwnBeads(ctx context.Context, user string, since time.Time, actor string) ([]store.OwnBead, error)
 	Settings(ctx context.Context) (map[string]string, error)
 	Crew(ctx context.Context) ([]store.CrewMember, error)
 	CreateBead(ctx context.Context, nb store.NewBead, actor string) (*store.Bead, error)
@@ -480,10 +512,8 @@ type Service struct {
 	// adapter sets it per client (DefaultWait or ShortWait), and
 	// zero here is DefaultWait.
 	Wait time.Duration
-	// PollInterval is how often the wait looks for the reply, and
-	// ProgressInterval how often it says it is still waiting; zero
-	// is a second and fifteen seconds. Tests shorten both.
-	PollInterval     time.Duration
+	// ProgressInterval is how often a waiting ask tells the client it
+	// is still waiting. Zero is fifteen seconds.
 	ProgressInterval time.Duration
 }
 

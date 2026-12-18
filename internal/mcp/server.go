@@ -195,6 +195,8 @@ func (s *Server) call(ctx context.Context, req *sdkmcp.CallToolRequest, name str
 // dispatch runs the Service method the tool name names.
 func (s *Server) dispatch(ctx context.Context, req *sdkmcp.CallToolRequest, svc *Service, name string, args map[string]any) (*Result, error) {
 	switch name {
+	case ToolWaitUntil:
+		return svc.waitUntil(ctx, args, s.progress(ctx, req))
 	case ToolWhatIsHappening:
 		filedByMe, err := filedByMeArg(args)
 		if err != nil {
@@ -338,15 +340,15 @@ func waitFor(client string) time.Duration {
 	return ShortWait
 }
 
-// progress is the line ask_the_yardmaster stands under while its call
+// progress is the line a waiting tool stands under while its call
 // waits: a notification tied to that call, carrying its progress
 // token where the client gave one.
 func (s *Server) progress(ctx context.Context, req *sdkmcp.CallToolRequest) func(string) {
 	token := req.Params.GetProgressToken()
+	if token == nil || req.Session == nil {
+		return nil
+	}
 	return func(msg string) {
-		if token == nil || req.Session == nil {
-			return
-		}
 		_ = req.Session.NotifyProgress(ctx, &sdkmcp.ProgressNotificationParams{
 			ProgressToken: token,
 			Message:       msg,

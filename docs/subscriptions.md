@@ -418,6 +418,28 @@ link. [users.md](users.md#told-outside-the-yard) has what is sent, when,
 and what happens when the source fails; [pushover.md](pushover.md) sets one
 up.
 
+**One wait in an MCP client.** With `yardr mcp`, ask the client to call
+`wait_until` with `{"work":"example-123","stage":"review","timeout_seconds":1800}`.
+Give the work's exact name and a stage on its line. Only your own work
+can be watched. The current stage counts. The call also catches a visit
+so brief that the work has already moved on when the answer comes back.
+The result says `condition_met`, `closed` or `timeout`. The stage in the
+answer is where the work stands when read again.
+
+For a reply, call `ask_the_yardmaster` once with `wait` false. Pass the
+returned `mail_from` and `after` to `wait_until`. The first retained
+message from that sender after that position counts, including one that
+arrived between calls, even if it answers something else. Without `after`
+the wait starts now. Read the returned `mail` number with `read_my_mail`.
+Waiting acknowledges nothing. After a timeout use the returned sender
+and position to keep waiting without sending again.
+
+A wait follows the yard's event stream for one open tool call. It ends
+on cancellation or a lost stream. A stopped client receives no later
+notification. The usual limit is 50 seconds (100 for Claude Code).
+Choose 1 to 1800 seconds with `timeout_seconds` and allow longer in the
+client and any proxy. A client that times out sooner can end the call.
+
 **Told to a Claude Code session.** `yardr mcp-channel` is a channel Claude
 Code can load beside `yardr mcp`: it tells the session, as it happens, what a
 person would want to hear of between turns, in the words the `yardr mcp` tools

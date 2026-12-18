@@ -666,78 +666,38 @@ func (s *Service) AskTheYardmaster(ctx context.Context, message string, waitForR
 	if err := s.Yard.Mail(ctx, to, message, s.User); err != nil {
 		return nil, err
 	}
-	// No wait, no progress line and no look at the inbox: the message
-	// stands, and waiting stays true because a reply, if the yardmaster
-	// gives one, comes as mail.
+	// A sent message stands even if the connection drops. Give the
+	// client the original cursor so it can wait again without resending.
+	pending := func(text string) *Result {
+		return &Result{Text: text, Structured: map[string]any{"waiting": true, "mail_from": to, "after": head}}
+	}
 	if !waitForReply {
-		return &Result{
-			Text:       "Sent to the yardmaster; the reply comes by mail. Ask me to read your mail later.",
-			Structured: map[string]any{"waiting": true},
-		}, nil
+		return pending("Sent to the yardmaster; the reply comes by mail. Ask me to read your mail later."), nil
 	}
 	wait := s.Wait
 	if wait <= 0 {
 		wait = DefaultWait
 	}
-	poll := s.PollInterval
-	if poll <= 0 {
-		poll = time.Second
-	}
-	progressEvery := s.ProgressInterval
-	if progressEvery <= 0 {
-		progressEvery = 15 * time.Second
-	}
 	if progress != nil {
 		progress("asked; waiting for the answer")
 	}
-	deadline := time.NewTimer(wait)
-	defer deadline.Stop()
-	pollTick := time.NewTicker(poll)
-	defer pollTick.Stop()
-	progressTick := time.NewTicker(progressEvery)
-	defer progressTick.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return &Result{
-				Text:       "You stopped the wait; your message is still with the yardmaster, and the answer will come. Ask me to read your mail later, and I will tell you what it says.",
-				Structured: map[string]any{"waiting": true},
-			}, nil
-		case <-deadline.C:
-			return &Result{
-				Text:       "Your question is with the yardmaster. The answer will come; ask me to read your mail later, and I will tell you what it says.",
-				Structured: map[string]any{"waiting": true},
-			}, nil
-		case <-progressTick.C:
-			if progress != nil {
-				progress("asked; waiting for the answer")
-			}
-		case <-pollTick.C:
-			box, err := s.Yard.UserInbox(ctx, s.User, 0, s.User)
-			if err != nil {
-				continue
-			}
-			// The reply is the first letter from the yardmaster after the
-			// question, read or not: another reader of this person's mail
-			// (footplate on their phone or laptop) may have marked it read
-			// before this poll, and a reply passed over for that is lost to
-			// the connection both ways, since read_my_mail shows unread
-			// mail only. The inbox lists unread letters first, so the
-			// first match is not the oldest: the lowest seq is.
-			var reply *store.Letter
-			for i, l := range box.Mail {
-				if l.From == to && l.Seq > head && (reply == nil || l.Seq < reply.Seq) {
-					reply = &box.Mail[i]
+	waiting, cancel := context.WithTimeout(ctx, wait)
+	e, err := s.nextEvent(waiting, waitSpec{from: to, after: head}, progress, "asked; waiting for the answer")
+	cancel()
+	if ctx.Err() != nil {
+		return pending("You stopped the wait; your message is still with the yardmaster, and the answer will come. Ask me to read your mail later, and I will tell you what it says."), nil
+	}
+	if err == nil {
+		// Read only the actual letter, including one read elsewhere.
+		if ex, err := s.Yard.MailExchange(ctx, s.User, e.Seq, s.User); err == nil {
+			for _, l := range ex.Letters {
+				if l.Seq == e.Seq && l.From == to && l.To == s.User {
+					return &Result{Text: fmt.Sprintf("The yardmaster replied (%s):\n%s", when(l.At, s.now()), l.Text), Structured: map[string]any{"waiting": false, "reply": l.Text}}, nil
 				}
-			}
-			if reply != nil {
-				return &Result{
-					Text:       fmt.Sprintf("The yardmaster replied (%s):\n%s", when(reply.At, s.now()), reply.Text),
-					Structured: map[string]any{"waiting": false, "reply": reply.Text},
-				}, nil
 			}
 		}
 	}
+	return pending("Your question is with the yardmaster. The answer will come; ask me to read your mail later, and I will tell you what it says."), nil
 }
 
 // yardmaster is who ask_the_yardmaster writes to: the yard's
