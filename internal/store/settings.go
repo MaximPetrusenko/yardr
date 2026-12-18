@@ -163,9 +163,10 @@ func MaxSessions(settings map[string]string) (max int, capped bool) {
 // to the least. What each means is the CLI's to say (its form and primes).
 var OperatorStyles = []string{"guide", "show", "work", "report"}
 
-// packFile is the file that makes a directory a pack (pack.File, which
-// imports this package).
 const packFile = "pack.yaml"
+
+// packFiles mirrors pack.Manifests, whose package imports this one.
+var packFiles = []string{"connector.yaml", "line.yaml", packFile}
 
 // Setting is one of the yard's settings: what it means, what it accepts,
 // and what the yard goes by while it is unset.
@@ -621,10 +622,8 @@ func ParseWebJWTUsers(value string) (map[string]string, error) {
 	return out, nil
 }
 
-// checkDefaultPack takes what names a pack wherever a later command runs:
-// a name, a directory written absolute, or a pack's URL. A relative
-// directory would mean another pack in every directory depot init is run
-// from.
+// A relative directory would give depot init a different default line
+// depending on where it runs.
 func checkDefaultPack(v string) error {
 	if strings.HasPrefix(v, "http://") || strings.HasPrefix(v, "https://") {
 		return nil
@@ -638,10 +637,14 @@ func checkDefaultPack(v string) error {
 	if !filepath.IsAbs(v) {
 		return fmt.Errorf("%s %q: a directory is given as an absolute path, since the setting is read wherever yardr depot init is run", DefaultPackSetting, v)
 	}
-	if _, err := os.Stat(filepath.Join(v, packFile)); err != nil {
-		return fmt.Errorf("%s %q: no line there: %w", DefaultPackSetting, v, err)
+	for _, file := range packFiles {
+		if _, err := os.Stat(filepath.Join(v, file)); err == nil {
+			return nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%s %q: no line there: %w", DefaultPackSetting, v, err)
+		}
 	}
-	return nil
+	return fmt.Errorf("%s %q: no line there: want %s", DefaultPackSetting, v, strings.Join(packFiles, " or "))
 }
 
 // CheckHookAddr refuses what the webhook receiver could not listen on: an

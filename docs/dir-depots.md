@@ -84,7 +84,7 @@ commits, name your files by path.
   for whoever runs the yard.
 
 The starter line is refused on a dir depot, and `dir` on a git depot: each
-of the two declares the kind it is written for (`kind` in its pack.yaml,
+of the two declares the kind it is written for (`kind` in its manifest,
 [lines.md](lines.md#packyaml)).
 
 The bead flow:

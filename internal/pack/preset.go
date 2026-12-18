@@ -3,10 +3,11 @@
 // and as a run ask. The preset is resolved against the packs yardr embeds:
 // the one pack of kind source declaring the source, and its preset of that
 // name with the calls it grants of the source. The presets key of a pack's
-// pack.yaml is read here too, beside what resolves it.
+// manifest is read here too, beside what resolves it.
 package pack
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"slices"
@@ -36,12 +37,15 @@ func PresetOfSource(fsys fs.FS, source, preset string) (string, []string, error)
 	presets := map[string][]Preset{}
 	kinds := map[string]string{}
 	for _, e := range entries {
-		if _, err := fs.Stat(fsys, e.Name()+"/"+File); err != nil {
-			continue
-		}
 		sub, err := fs.Sub(fsys, e.Name())
 		if err != nil {
 			continue
+		}
+		if _, err := Manifest(sub); err != nil {
+			if errors.Is(err, errNoManifest) {
+				continue
+			}
+			return "", nil, err
 		}
 		p, err := Load(sub, e.Name())
 		if err != nil {

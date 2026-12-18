@@ -45,7 +45,7 @@ func newBoot() string {
 // embeddedPack loads the pack yardr embeds of a name, as the server's
 // reading does: never a directory, a URL or an earlier import's record.
 func embeddedPack(name string) (*pack.Pack, fs.FS, error) {
-	if _, err := fs.Stat(packs.FS, name+"/pack.yaml"); err != nil {
+	if !packs.Carries(name) {
 		return nil, nil, fmt.Errorf("%s: yardr embeds no line or connector of that name", name)
 	}
 	sub, err := fs.Sub(packs.FS, name)

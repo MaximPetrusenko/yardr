@@ -1,7 +1,9 @@
 # Connectors
 
-A connector is a service yardr calls or hears. Its directory declares
-`kind: source` in `pack.yaml`; see [lines.md](lines.md#packyaml) for the shared
+A connector is a service yardr calls or hears. Declare `kind: connector` in
+`connector.yaml` ([API 17](pack-api.md#api-17)). The file name `pack.yaml`
+and the spelling `kind: source` remain valid. Use only one manifest in a
+directory. See [lines.md](lines.md#packyaml) for the shared
 directory, naming, URL and digest rules. A connector is imported into the yard,
 never into a depot.
 
@@ -32,7 +34,7 @@ Apply the connector first, then apply the line whose flow uses it.
 ## pack.yaml
 
 
-A connector has a name, `kind: source`, optional setup notes and declared
+A connector has a name, a kind, optional setup notes and declared
 sources:
 
 ```yaml

@@ -52,6 +52,33 @@ func allFiles(p *pack.Pack) []string {
 // A pack at a URL loads as the same pack in its directory: its names, its
 // flows, groups and crew, and the contents of every file it reads.
 func TestURLPackLoadsLikeItsDirectory(t *testing.T) {
+	// A frame alone has no kind. Only the manifest path changes its pin.
+	const text = "name: mine\nframe: page.html\n"
+	dir := writePack(t, map[string]string{"pack.yaml": text, "page.html": pageFrame})
+	url := servePack(t, dir).URL + "/starter/"
+	prev, pin := "pack.yaml", ""
+	for _, name := range []string{"pack.yaml", "connector.yaml", "line.yaml"} {
+		if name != prev {
+			if err := os.Rename(filepath.Join(dir, prev), filepath.Join(dir, name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want := recordsDigest(map[string]string{name: text, "page.html": pageFrame})
+		for where, fsys := range map[string]fs.FS{dir: os.DirFS(dir), url: pack.URLFS(url)} {
+			p, err := pack.Load(fsys, where)
+			if err != nil || p.Manifest != name || p.Name != "mine" || p.Kind != "" || p.Frame == nil || p.Frame.File != "page.html" {
+				t.Fatalf("%s/%s: %+v, %v", where, name, p, err)
+			}
+			if err := p.CheckDigest(want); err != nil {
+				t.Fatal(err)
+			}
+			if pin != "" && p.CheckDigest(pin) == nil {
+				t.Errorf("%s: %s accepted the pin for %s", where, name, prev)
+			}
+		}
+		prev, pin = name, want
+	}
+
 	srv := servePack(t, starter)
 	base := srv.URL + "/starter/"
 	got, err := pack.Load(pack.URLFS(base), base)
@@ -278,8 +305,11 @@ func TestURLFSErrors(t *testing.T) {
 func TestURLPackPlansFromTheBytesItReadFirst(t *testing.T) {
 	t.Parallel()
 	site := http.StripPrefix("/starter/", http.FileServer(http.FS(os.DirFS(writePack(t, smallFiles(small))))))
-	var gets atomic.Int32
+	var gets, manifests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/starter/pack.yaml" {
+			manifests.Add(1)
+		}
 		if strings.HasSuffix(r.URL.Path, "/roles/builder.md") {
 			fmt.Fprintf(w, "build, answer %d\n", gets.Add(1))
 			return
@@ -296,6 +326,9 @@ func TestURLPackPlansFromTheBytesItReadFirst(t *testing.T) {
 	first := build(t, st, p, o)
 	asked := gets.Load()
 	second := build(t, st, p, o)
+	if n := manifests.Load(); n != 1 {
+		t.Errorf("manifest fetched %d times, want once", n)
+	}
 	if first.Digest != second.Digest {
 		t.Errorf("the second plan has digest %s after %d answers of the server, the first %s after %d", second.Digest, gets.Load(), first.Digest, asked)
 	}

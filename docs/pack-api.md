@@ -1,10 +1,10 @@
 # The line and connector API
 
 A directory the yard imports ([lines.md](lines.md)) is a **line** (a way of
-working for a depot), a **connector** (`kind: source`, a service the yard
+working for a depot), a **connector** (`kind: connector`, a service the yard
 calls or hears), or a **frame alone** (`pageframe`, a page frame and nothing
-else). The commands (`yardr pack`) and `pack.yaml` keep the word `pack` for
-all three, and the record a connector declares stays a `source`. The
+else). Each has one [manifest](#api-17) at its root. The record a connector
+declares stays a `source`. The
 directories in yardr's binary change with it. A line, connector or frame
 alone built elsewhere, read from a directory or a URL, has to keep working when
 the Go inside yardr changes, and this page is the promise that lets it. It
@@ -87,7 +87,7 @@ empty member list meaning anyone, still decide who may move a bead by hand.
 
 ## The API number
 
-`api` is a key at the root of `pack.yaml`:
+`api` is a key at the root of the manifest:
 
 ```yaml
 name: mine
@@ -152,7 +152,7 @@ and the rule above.
 
 Stable, for an imported directory to build on:
 
-- the keys of `pack.yaml`, the keys of a declaration, the placeholders, the
+- the manifest names and keys, the keys of a declaration, the placeholders, the
   path rules, the digest and the rules for fetching an imported directory from a URL, as
   [The files](#the-files) gives them;
 - the variables an exec group's script is started with, its stdin, and what
@@ -185,17 +185,17 @@ Not for an imported directory, whatever it happens to do today:
 
 | seam | | |
 |---|---|---|
-| every key of `pack.yaml` that the [table](lines.md#packyaml) lists, `api` among them, and what an imported directory is [refused for](lines.md#what-a-line-is-refused-for) | stable | |
+| one manifest named `connector.yaml`, `line.yaml` or `pack.yaml` ([API 17](#api-17)), and every key that the [table](lines.md#packyaml) lists, `api` among them, and what an imported directory is [refused for](lines.md#what-a-line-is-refused-for) | stable | |
 | every key of a declaration that [`packs/template/acme.yaml`](../packs/template/acme.yaml) shows, and the keys under them that [integrations.md](integrations.md#a-declared-source) gives. A line brings `name`, `about`, `base`, `bases`, `base_template`, `path_template`, `credential`, `check`, `idempotency`, `calls` and `notify`, and a connector of kind `source` also `hear`, `hook`, `thread`, `link`, `identity`, `events`, `needs` and [`login_recipe`](#api-15) | stable | `limits` is not one: a line or connector may not bring it. `git` is not one either: a connector of kind `source` may carry it (the github connector does), and this page does not promise it |
 | the placeholders `{{operator}}` and `{{<crew member>}}` in a role or stage file | stable | any other `{{...}}` there is refused |
 | a role, script, stage file, setup file, frame or declaration is a path relative to the imported directory, inside it, to a regular file. A command program is a file beside its declaration, inside that directory | stable | |
-| the frame (API 4): `frame: <file>` at the root of `pack.yaml`, one HTML file of at most 256 KiB with one `<title>` element in its head, one `<!--yardr:title-->` where the page's title block stands in its body and one `<!--yardr:content-->` where the page's content stands, each a comment of its own that a browser reads as a comment, and neither in the head, a `<script>`, a `<style>`, a `<template>`, a tag, nor where the title or the content could not stand | stable | what else is in the frame, its class names, its tokens and its script, is its author's: yardr holds the two markers and the `<title>`, nothing more. A connector of kind `source` carries no frame, and a frame's path is no other file's in its directory. The frame is copied as it stands, never filled in, and is no program |
-| the publisher (API 5): `author: <name>` and `id: <address>` at the root of `pack.yaml`, each optional. The author is one line of printable characters that is not blank. The id is an https URL with a host, in ASCII with no space, and with no user, password, query or fragment. Each is kept as written | stable | both are the imported directory's own words, and yardr holds them to their form alone: it shows them in `pack show`, marked as that directory's, and decides nothing by them. There is no registry, two directories may say one id, and nothing checks that an imported directory is its author's or is served at its id. A plan prints neither, and the digest covers them as it covers the rest of `pack.yaml` |
+| the frame (API 4): `frame: <file>` at the root of the manifest, one HTML file of at most 256 KiB with one `<title>` element in its head, one `<!--yardr:title-->` where the page's title block stands in its body and one `<!--yardr:content-->` where the page's content stands, each a comment of its own that a browser reads as a comment, and neither in the head, a `<script>`, a `<style>`, a `<template>`, a tag, nor where the title or the content could not stand | stable | what else is in the frame, its class names, its tokens and its script, is its author's: yardr holds the two markers and the `<title>`, nothing more. A connector of kind `source` carries no frame, and a frame's path is no other file's in its directory. The frame is copied as it stands, never filled in, and is no program |
+| the publisher (API 5): `author: <name>` and `id: <address>` at the root of the manifest, each optional. The author is one line of printable characters that is not blank. The id is an https URL with a host, in ASCII with no space, and with no user, password, query or fragment. Each is kept as written | stable | both are the imported directory's own words, and yardr holds them to their form alone: it shows them in `pack show`, marked as that directory's, and decides nothing by them. There is no registry, two directories may say one id, and nothing checks that an imported directory is its author's or is served at its id. A plan prints neither, and the digest covers them as it covers the rest of the manifest |
 | the digest: sha256 over each file the imported directory names, as its path, a NUL, its length, a NUL and its bytes, in path order | stable | |
 | an imported directory at a URL: one GET per file, over https, or plain http to this machine alone. A redirect stays within the host and never goes down to http. A file is at most 1 MiB and takes at most 10 s. `pack check` and `pack apply` take `--auth <name>`, which sends the header in `<home>/packs/<name>.auth` with every GET, to the directory's host alone; the record keeps the name, never the value | stable | |
 | the start of a mistake, `file:line: key:`, and its JSON form in `pack check --json` (`file`, `line`, `key`, `error`) | stable | |
 | the words after that start | internal | |
-| a file the imported directory does not name | not read | no file is found by convention |
+| any file beyond the manifest candidates and the files the manifest names | not read | |
 
 ## What an exec group's script gets
 
@@ -481,7 +481,7 @@ caller leaves it out, yardr sends the default.
 
 ### API 4
 
-The `frame` key at the root of `pack.yaml`: one HTML file used as the page
+The `frame` key at the root of the manifest: one HTML file used as the page
 frame for pages made in the scope that applies the import (`frame:
 frames/page.html`). It is held to [what the files table above says of
 it](#the-files), pinned by the digest and named on its own line of the plan,
@@ -489,7 +489,7 @@ and it is no program. An imported directory that carries a frame says `api: 4`.
 
 ### API 5
 
-The `author` and `id` keys at the root of `pack.yaml`: who published the
+The `author` and `id` keys at the root of the manifest: who published the
 imported directory, and the address it is published at (`author: Ada Lovelace`, `id:
 https://packs.example.com/acme`). Both are optional and kept as written, and
 [the files table above says what each is held to](#the-files). `pack show`
@@ -528,7 +528,7 @@ declares a file call says `api: 8`.
 
 ### API 9
 
-The `needs` key at the root of `pack.yaml` on a line (refused on a connector of
+The `needs` key at the root of a line's manifest (refused on a connector of
 kind `source`, which keeps its declaration's own `needs`): one non-empty list
 of tools and connectors the line needs. Each entry is a bare tool name, a
 mapping with `name` and optional `any` (list of program names on PATH or
@@ -651,6 +651,24 @@ It names no optional parameter without a default and names no `credential`.
 The minted credential for that call is scoped to the filled text. A call
 with no `mint_scope` is unscoped. A connector whose declaration names
 `mint_scope` on a call says `api: 16`.
+
+### API 17
+
+Use `line.yaml` for a line or `connector.yaml` for a connector. A connector
+can declare `kind: connector` or `kind: source`. Both spellings give the same
+kind, `source`, in records and API replies. The original name `pack.yaml`
+remains valid for every kind, and yardr will keep reading both `pack.yaml`
+and `kind: source` without a warning.
+
+A directory must contain exactly one of the three manifests. The file name
+does not set the kind. yardr refuses `git` or `dir` in `connector.yaml` and
+`connector` or `source` in `line.yaml`. A frame alone can use any of the
+three names. At a URL, yardr tries each name with a GET. Serve a 404 for
+each name you do not use.
+
+The digest includes the manifest's name and bytes. Renaming the file changes
+the digest even if the contents stay the same. Check the new digest before
+pinning it again or approving a fresh apply.
 
 ## Left out
 

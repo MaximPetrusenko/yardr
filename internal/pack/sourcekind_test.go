@@ -89,6 +89,14 @@ func sourcePackFiles() map[string]string {
 // A pack of kind source is sources alone: each with a declaration, which
 // may name commands, and the files those commands name beside it.
 func TestSourcePackLoads(t *testing.T) {
+	for _, name := range []string{"connector.yaml", "pack.yaml"} {
+		files := sourcePackFiles()
+		delete(files, "pack.yaml")
+		files[name] = strings.Replace(sourcePackYAML, "kind: source", "kind: connector", 1)
+		if p := load(t, writePack(t, files)); p.Kind != pack.KindSource || len(p.Declared) != 1 {
+			t.Errorf("%s: got kind %q and %d declarations", name, p.Kind, len(p.Declared))
+		}
+	}
 	p := load(t, writePack(t, sourcePackFiles()))
 	if p.Kind != pack.KindSource || len(p.Flows) != 0 || len(p.Groups) != 0 || len(p.Crew) != 0 {
 		t.Fatalf("pack = %+v", p)

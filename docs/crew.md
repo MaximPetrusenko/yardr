@@ -1384,7 +1384,7 @@ Widening a grant is proposed with a run ask
 apart from the rest of the definition.
 
 A line can ask for it: `open_threads: [linear]` under a crew member in
-`pack.yaml`. That sets nothing by itself. `yardr line apply` asks the
+its manifest. That sets nothing by itself. `yardr line apply` asks the
 operator, `Let yardmaster open threads in linear?` with no as the default (or
 takes `--open-threads yardmaster=linear`), only for a source the yard has a hook
 and the crew member a credential for, and only when the operator is the one

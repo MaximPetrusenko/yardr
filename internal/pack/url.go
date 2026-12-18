@@ -123,7 +123,7 @@ func validHeaderField(s string) bool {
 // URLFS is the pack at base URL as an fs.FS: what Load reads a pack from,
 // over HTTP. Open GETs base with the file's slash path on it, so base is
 // the pack's directory on a web server, with or without its trailing slash:
-// pack.yaml is at its root, and the files the pack names under it. Each
+// the manifest is at its root, and the files it names under it. Each
 // file is held to what a pack from a stranger must be: over https (plain
 // http only to this machine), from the host the pack is served from, and of
 // at most MaxURLFile bytes. A file is fetched every time it is opened, so a

@@ -581,11 +581,11 @@ func TestStrictness(t *testing.T) {
 		// this yardr reads is the pack's one mistake, wherever the key
 		// stands and whatever else is wrong with the pack: the rest would
 		// be this yardr's mistakes, not the pack's.
-		{name: "api above what this yardr reads", old: "name: small\n", new: "name: small\napi: 17\n", key: "api", msg: "this file is written for API 17, and this yardr reads up to 16: upgrade yardr (yardr upgrade)", line: 2},
-		{name: "api far above", old: "name: small\n", new: "name: small\napi: 1000\n", key: "api", msg: "this file is written for API 1000, and this yardr reads up to 16", line: 2},
-		{name: "api above, beside a key this yardr lacks", old: "name: small\n", new: "name: small\napi: 17\nmodel: opus\n", key: "api", msg: "upgrade yardr", line: 2},
-		{name: "api above, beside a file that is missing", old: "name: small\n", new: "name: small\napi: 17\n", files: map[string]string{"roles/builder.md": ""}, key: "api", msg: "upgrade yardr", line: 2},
-		{name: "api above, last in the file and beside a scope that is wrong", old: "      linear: involved\n", new: "      linear: everything\napi: 17\n", key: "api", msg: "this file is written for API 17", line: 22},
+		{name: "api above what this yardr reads", old: "name: small\n", new: "name: small\napi: 18\n", key: "api", msg: "this file is written for API 18, and this yardr reads up to 17: upgrade yardr (yardr upgrade)", line: 2},
+		{name: "api far above", old: "name: small\n", new: "name: small\napi: 1000\n", key: "api", msg: "this file is written for API 1000, and this yardr reads up to 17", line: 2},
+		{name: "api above, beside a key this yardr lacks", old: "name: small\n", new: "name: small\napi: 18\nmodel: opus\n", key: "api", msg: "upgrade yardr", line: 2},
+		{name: "api above, beside a file that is missing", old: "name: small\n", new: "name: small\napi: 18\n", files: map[string]string{"roles/builder.md": ""}, key: "api", msg: "upgrade yardr", line: 2},
+		{name: "api above, last in the file and beside a scope that is wrong", old: "      linear: involved\n", new: "      linear: everything\napi: 18\n", key: "api", msg: "this file is written for API 18", line: 22},
 		{name: "api of none", old: "name: small\n", new: "name: small\napi: 0\n", key: "api", msg: "want a whole number, 1 or more (the API this file is written for, docs/pack-api.md), got int 0", line: 2},
 		{name: "api below zero", old: "name: small\n", new: "name: small\napi: -1\n", key: "api", msg: "got int -1", line: 2},
 		{name: "api is a string", old: "name: small\n", new: "name: small\napi: \"1\"\n", key: "api", msg: `got "1"`, line: 2},
@@ -716,6 +716,16 @@ func TestGroupEnvIsRead(t *testing.T) {
 // A pack says which kind of depot it is for, or says nothing and fits
 // either: the two yardr carries each say theirs.
 func TestKindIsTheDepotKindThePackIsFor(t *testing.T) {
+	for _, tc := range []struct{ file, kind string }{
+		{"connector.yaml", "dir"}, {"connector.yaml", "git"},
+		{"line.yaml", "connector"}, {"line.yaml", "source"},
+	} {
+		dir := writePack(t, map[string]string{tc.file: "name: mine\nkind: " + tc.kind + "\n"})
+		_, err := pack.LoadDir(dir)
+		if err == nil || !strings.Contains(err.Error(), tc.file+`:2: kind: kind "`+tc.kind+`"`) {
+			t.Errorf("%s with kind %s: %v", tc.file, tc.kind, err)
+		}
+	}
 	for text, want := range map[string]string{
 		small: "",
 		strings.Replace(small, "name: small\n", "name: small\nkind: git\n", 1): store.DepotGit,
@@ -741,8 +751,8 @@ func TestKindIsTheDepotKindThePackIsFor(t *testing.T) {
 // A pack says which pack API it is written for, or says nothing and is
 // written for API 1, as every pack was before the key.
 func TestAPIIsTheNumberThePackSaysItIsWrittenFor(t *testing.T) {
-	if pack.API != 16 {
-		t.Fatalf("pack.API = %d: this test knows APIs 1 to 16, and so does the page's list of what each number added", pack.API)
+	if pack.API != 17 {
+		t.Fatalf("pack.API = %d: this test knows APIs 1 to 17, and so does the page's list of what each number added", pack.API)
 	}
 	for name, tc := range map[string]struct {
 		text string
@@ -765,6 +775,7 @@ func TestAPIIsTheNumberThePackSaysItIsWrittenFor(t *testing.T) {
 		"api 14":               {text: strings.Replace(small, "name: small\n", "name: small\napi: 14\n", 1), api: 14},
 		"api 15":               {text: strings.Replace(small, "name: small\n", "name: small\napi: 15\n", 1), api: 15},
 		"api 16":               {text: strings.Replace(small, "name: small\n", "name: small\napi: 16\n", 1), api: 16},
+		"api 17":               {text: strings.Replace(small, "name: small\n", "name: small\napi: 17\n", 1), api: 17},
 		"api last in the file": {text: small + "api: 1\n", api: 1},
 	} {
 		if p, err := pack.LoadDir(writePack(t, smallFiles(tc.text))); err != nil || p.API != tc.api {
@@ -904,7 +915,11 @@ func TestRoleMustBeARegularFile(t *testing.T) {
 }
 
 func TestNoPackFile(t *testing.T) {
-	if _, err := pack.LoadDir(t.TempDir()); err == nil || !strings.Contains(err.Error(), "a directory must contain pack.yaml") {
+	dir := writePack(t, map[string]string{"line.yaml": "name: mine\n", "pack.yaml": "name: mine\n"})
+	if _, err := pack.LoadDir(dir); err == nil || !strings.Contains(err.Error(), "line.yaml") || !strings.Contains(err.Error(), "pack.yaml") {
+		t.Fatalf("two manifests: %v", err)
+	}
+	if _, err := pack.LoadDir(t.TempDir()); err == nil || !strings.Contains(err.Error(), "a directory must contain connector.yaml, line.yaml or pack.yaml") {
 		t.Fatalf("Load = %v", err)
 	}
 }

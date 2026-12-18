@@ -93,9 +93,16 @@ const Cloudflare = "cloudflare"
 // here and not from a directory; the yardr build follows it.
 const Embedded = "embedded"
 
+// Manifests are shared with the reader, which itself imports packs.
+var Manifests = []string{"connector.yaml", "line.yaml", "pack.yaml"}
+
 // Carries reports whether the binary carries a pack of that name: a
 // yard without its source is told `yardr pack apply <name>` brings it.
 func Carries(name string) bool {
-	_, err := fs.Stat(FS, name+"/pack.yaml")
-	return err == nil
+	for _, file := range Manifests {
+		if _, err := fs.Stat(FS, name+"/"+file); err == nil {
+			return true
+		}
+	}
+	return false
 }

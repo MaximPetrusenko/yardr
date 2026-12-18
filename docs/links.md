@@ -121,7 +121,7 @@ yardr events --bead webapp-k3f9 # thread_state, thread_state_skipped
 ```
 
 A line can carry the map with the flow it speaks about (`sources.<source>`
-in `pack.yaml`): `yardr line apply` then sets it on the yard's hook of that
+in its manifest): `yardr line apply` then sets it on the yard's hook of that
 source, and neither makes the hook nor grants `set_state`
 ([lines.md](lines.md#how-a-line-maps-to-the-yard)).
 
@@ -377,7 +377,7 @@ table as an event of its own, `event=ci` with `conclusion=success` or
 trains in the stages those lines name.
 
 A line carries the table beside the map (`sources.<source>.says` in
-`pack.yaml`), and `yardr line apply` sets it on the yard's hook of the
+its manifest), and `yardr line apply` sets it on the yard's hook of the
 source; the outcome is reported as the hook's `as` crew member when it has
 one, so a table whose outcomes cross a stage of people needs that member
 to belong to it, while a table with `event=ci` lines needs the `as`

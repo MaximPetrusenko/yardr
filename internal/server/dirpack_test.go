@@ -152,6 +152,18 @@ func TestDirectoryPackApplyEndToEnd(t *testing.T) {
 	if _, err := st.AddAsk(ctx, bead, wrong, "yardmaster"); err == nil || !strings.Contains(err.Error(), "the pin is") {
 		t.Errorf("another digest pins an ask: %v", err)
 	}
+	// A rename alone changes the digest even though the plan's objects agree.
+	renamed, err := st.AddAsk(ctx, bead, packAskOf(dir), "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(dir, "pack.yaml"), filepath.Join(dir, "line.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ApproveAsk(ctx, bead, renamed, "mckean", true, nil, 0); err == nil ||
+		!strings.Contains(err.Error(), "whose bytes differ") || !strings.Contains(err.Error(), "Nothing ran") {
+		t.Fatalf("a renamed manifest: ApproveAsk = %v", err)
+	}
 	// A file changed since the ask stales the approval, and nothing runs.
 	stale := packAskOf(dir)
 	staleSeq, err := st.AddAsk(ctx, bead, stale, "yardmaster")

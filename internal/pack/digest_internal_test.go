@@ -23,7 +23,7 @@ func TestDigestRecordsKeepTheirBoundaries(t *testing.T) {
 		for name, text := range files {
 			fsys[name] = &fstest.MapFile{Data: []byte(text)}
 		}
-		p := &Pack{Dir: "d", reads: newReads(fsys),
+		p := &Pack{Dir: "d", Manifest: File, reads: newReads(fsys),
 			Groups: []Group{{Name: "g", Agent: agent}}, Crew: []CrewMember{{Name: "c", Role: role}}}
 		return p.digest()
 	}

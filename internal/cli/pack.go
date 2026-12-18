@@ -195,18 +195,16 @@ func resolvePack(ctx context.Context, st store.API, arg, depot, auth, home strin
 			if want == "" {
 				want = rec.Auth
 			}
-			fsys, name, err := urlPackFS(rec.Source, want, home)
+			p, err := loadURLPack(rec.Source, want, home)
 			if err != nil {
+				// A discovery error names the directory. A mistake in a
+				// file names that file and keeps its own diagnostic.
+				var errs pack.Errors
+				if errors.As(err, &errs) && len(errs) == 1 && errs[0].File == rec.Source {
+					return nil, fmt.Errorf("%s %s was imported into %s from %s, which is gone or has no single readable manifest (%s)", pack.RecordNoun(*rec), arg, inDepot(rec.Depot), rec.Source, errs[0].Msg)
+				}
 				return nil, err
 			}
-			if _, err := fs.ReadFile(fsys, pack.File); err != nil {
-				return nil, fmt.Errorf("%s %s was imported into %s from %s, which is gone (%v)", pack.RecordNoun(*rec), arg, inDepot(rec.Depot), rec.Source, err)
-			}
-			p, err := pack.Load(fsys, rec.Source)
-			if err != nil {
-				return nil, err
-			}
-			p.Auth = name
 			if p.Name != arg {
 				return nil, fmt.Errorf("%s %s was imported into %s from %s, which now holds %s %s", pack.RecordNoun(*rec), arg, inDepot(rec.Depot), rec.Source, p.Noun(), p.Name)
 			}
@@ -215,8 +213,8 @@ func resolvePack(ctx context.Context, st store.API, arg, depot, auth, home strin
 		if auth != "" {
 			return nil, fmt.Errorf("--auth %q is for a URL: %s %s was imported into %s from the directory %s", auth, pack.RecordNoun(*rec), arg, inDepot(rec.Depot), rec.Source)
 		}
-		if _, err := os.Stat(filepath.Join(rec.Source, pack.File)); err != nil {
-			return nil, fmt.Errorf("%s %s was imported into %s from %s, which is gone (%v): give the directory it is in now", pack.RecordNoun(*rec), arg, inDepot(rec.Depot), rec.Source, err)
+		if _, err := pack.Manifest(os.DirFS(rec.Source)); err != nil {
+			return nil, fmt.Errorf("%s %s was imported into %s from %s, which is gone or has no single readable manifest (%v): give the directory it is in now", pack.RecordNoun(*rec), arg, inDepot(rec.Depot), rec.Source, err)
 		}
 		p, err := pack.LoadDir(rec.Source)
 		if err == nil && p.Name != arg {
@@ -224,7 +222,7 @@ func resolvePack(ctx context.Context, st store.API, arg, depot, auth, home strin
 		}
 		return p, err
 	}
-	if _, err := fs.Stat(packs.FS, arg+"/"+pack.File); err == nil {
+	if packs.Carries(arg) {
 		if auth != "" {
 			return nil, fmt.Errorf("--auth %q is for a URL: %s is one yardr embeds", auth, arg)
 		}

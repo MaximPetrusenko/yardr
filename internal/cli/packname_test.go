@@ -280,6 +280,9 @@ func TestPackByNameOfAnImport(t *testing.T) {
 	if err != nil || !strings.HasPrefix(out, "line starter ("+dir+"), kind git, into depot web\n") || !strings.Contains(out, "0 to create, 0 to change, ") {
 		t.Fatalf("check starter after importing %s: %v\n%s", dir, err, out)
 	}
+	if err := os.Rename(filepath.Join(dir, "pack.yaml"), filepath.Join(dir, "line.yaml")); err != nil {
+		t.Fatal(err)
+	}
 	// Another depot has no import of its own: the name is still the yard's
 	// imported pack.
 	if err := a.st.PutDepot(context.Background(), store.Depot{Name: "api", Base: "main"}, "me"); err != nil {
@@ -296,7 +299,7 @@ func TestPackByNameOfAnImport(t *testing.T) {
 		t.Fatalf("check starter with its source gone: %v", err)
 	}
 	// The directory, given as one, is still read.
-	if _, err := run(t, a.packCmd(), "check", dir, "--depot", "web"); err == nil || !strings.Contains(err.Error(), "not found: a directory must contain pack.yaml") {
+	if _, err := run(t, a.packCmd(), "check", dir, "--depot", "web"); err == nil || !strings.Contains(err.Error(), "not found: a directory must contain connector.yaml, line.yaml or pack.yaml") {
 		t.Fatalf("check %s: %v", dir, err)
 	}
 }

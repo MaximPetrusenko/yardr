@@ -7,7 +7,7 @@ depot; applying it imports its settings into the yard for that depot. The
 directory names no person, secret or agent setup that belongs to the yard: the
 apply answers those choices.
 
-The file name `pack.yaml` stays part of the API. Connectors are described in
+A line has one manifest, `line.yaml` or `pack.yaml`. See also
 [connectors.md](connectors.md).
 
 The lines yardr carries are:
@@ -24,8 +24,12 @@ The lines yardr carries are:
 
 ## pack.yaml
 
-An embedded or external line uses `pack.yaml`, a YAML file. The top-level keys
-are:
+Use `line.yaml` for a new line and `connector.yaml` for a new connector
+([API 17](pack-api.md#api-17)). The name `pack.yaml` remains valid for
+both. Keep just one manifest in the directory. A frame alone can use any
+of the three names.
+
+The manifest accepts these top-level keys.
 
 | key | meaning |
 |---|---|
@@ -33,7 +37,7 @@ are:
 | `author` | optional publisher name |
 | `id` | optional published address |
 | `api` | the API number; omitted means API 1 |
-| `kind` | `git`, `dir`, or `source`; `source` makes a connector |
+| `kind` | `git` or `dir` for a line, `connector` or `source` for a connector |
 | `setup` | setup notes in a markdown file |
 | `frame` | an HTML page frame |
 | `needs` | tools and connectors the line uses |
@@ -103,8 +107,9 @@ The compatibility command `yardr pack` still runs. Its old line verbs remain
 accepted.
 
 **Pinning a line.** `yardr line check` prints `digest sha256:<hex>`. The digest
-covers `pack.yaml` and every file it names. Apply with `--sha256 <digest>` to
-accept only that content. An HTTP URL is refused except for loopback stand-ins.
+covers the manifest and every file it names. Renaming the manifest changes
+the digest. Apply with `--sha256 <digest>` to accept only that content.
+An HTTP URL is refused except for loopback stand-ins.
 Redirects may stay on the original host only.
 
 ## yardr line check
@@ -141,7 +146,7 @@ time.
 
 **Files.** The roles and scripts the line's groups and crew members name are
 copied to `<home>/packs/<line>/...` (`~/.yardr/packs/starter/roles/builder.md`)
-and referred to by that absolute path. Files that `pack.yaml` does not name are
+and referred to by that absolute path. Files that the manifest does not name are
 not copied. A role is installed with its placeholders filled for the operator
 and crew names; a script is copied byte for byte.
 
@@ -151,7 +156,7 @@ left alone until replaced with `--replace <file>`. A role copy under
 `~/.yardr/packs/<line>/...` is the line's copy, not a file a bead branch can
 change.
 
-**Stage files.** A flow in `pack.yaml` is stored in the yard, and each stage
+**Stage files.** A flow in the manifest is stored in the yard, and each stage
 file is copied to `<home>/flows/<line>.<flow>/<stage>.md`
 (`~/.yardr/flows/starter.default/review.md`). The destination uses the stage
 name, whatever file name the line uses. Only the flows the import uses get
@@ -320,9 +325,9 @@ later with `yardr source revoke`.
 **Replacing files.** `--replace <file>` is repeatable and replaces one
 differing copied file: a role copy, script or page frame. It never replaces a
 store stage file; use `yardr flow set-stage` for that. It refuses missing or
-matching files, paths outside the line, stage files and `kind: source`
-connectors. `--yes` confirms the apply but never replaces a differing file
-unless `--replace` names it.
+matching files, paths outside the line, stage files and connectors.
+`--yes` confirms the apply but never replaces a differing file unless
+`--replace` names it.
 
 **Pruning and refusal.** `--prune` is for connectors only and is refused for
 a line. The apply first checks the plan, digest, answers and files. A refusal
@@ -396,8 +401,8 @@ The command then applies the selected line. A dir depot gets no guess and
 receives no repository files.
 
 `kind: git` and `kind: dir` restrict which depot kind a line fits. A line
-without `kind` fits both. `kind: source` is a connector and is not accepted
-by `yardr depot init`.
+without `kind` fits both. `yardr depot init` refuses connectors under both
+spellings, `kind: connector` and `kind: source`.
 
 ### The default line
 

@@ -56,7 +56,7 @@ func (a *app) packCheckCmd(naming, use string) *cobra.Command {
 	check := &cobra.Command{
 		Use:   "check <name> [--depot <depot>]",
 		Short: "Read a line, connector or frame and show what importing it would change",
-		Long: `Reads the line, connector or frame (pack.yaml and its files), checks it, and prints
+		Long: `Reads the line, connector or frame (the manifest and its files), checks it, and prints
 what importing it into the yard or a depot would do, object by object:
 create, change (field: old -> new), unchanged, differs (the yard has its
 own version and an import leaves it alone; --replace <file> overwrites a
@@ -135,7 +135,7 @@ and key, and on a plan an import would refuse (open beads in a stage the
 line's flow lacks). A directory is read and checked before
 the yard is asked anything, so its mistakes are named on a home with no yard
 too; a valid one stops there for the yard its plan is made against. After the plan
-come setup notes (pack.yaml's setup), when it has any: the author's words
+come setup notes (the manifest's setup), when it has any: the author's words
 about what a setup takes, marked as its own, not checked by yardr. --diff
 prints, for each differing object, the yard's version, the original
 and their unified diff. --json prints the plan as data, carrying yard_text,

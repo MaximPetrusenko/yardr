@@ -10,7 +10,7 @@ A flow is the stages a bead passes through and the moves allowed between them, a
 
 **In the store**, a flow is saved under a name (`Store.PutFlow`, `internal/store/flows.go:Store.PutFlow`), a depot or a bead type points at it (`Store.SetFlowPointer`, `internal/store/flows.go:Store.SetFlowPointer`), and a bead may pin one by name in its `flow` metadata. The stage files of a stored flow are in the yard's home, `<home>/flows/<name>/<stage>.md`.
 
-**In a line**, `pack.yaml` has a `flows:` key (`internal/pack/pack.go:reader.pack`). Each flow names its `type`, if it is for one bead type, and its `stages`; each stage has `group`, `file`, `outcomes`, `manual` and `end`, and an outcome may be written as a mapping that limits its rounds (`to`, `max` and `then`). `reader.flow` (`internal/pack/pack.go:reader.flow`) reads it and `pack.Flow.StoreFlow` (`internal/pack/pack.go:Flow.StoreFlow`) turns it into a `store.Flow`.
+**In a line**, its manifest has a `flows:` key (`internal/pack/pack.go:reader.pack`). Each flow names its `type`, if it is for one bead type, and its `stages`; each stage has `group`, `file`, `outcomes`, `manual` and `end`, and an outcome may be written as a mapping that limits its rounds (`to`, `max` and `then`). `reader.flow` (`internal/pack/pack.go:reader.flow`) reads it and `pack.Flow.StoreFlow` (`internal/pack/pack.go:Flow.StoreFlow`) turns it into a `store.Flow`.
 
 **Which flow governs a bead** is decided by `resolveFlow` (`internal/store/flows.go:resolveFlow`): the bead's pin, else the store's pointer for its type, else the store's pointer for its depot, else the repository's `type/<type>.flow`, else its `default.flow`, else none, and a bead that no flow governs may move to any stage.
 
@@ -57,4 +57,4 @@ Flows, flow pointers, the flow a bead pins, each bead's stage, and its history i
 
 ## Planned
 
-- **planned** (design 3.2.4): the line flow versioned by the pack API. A flow that arrives in a line is versioned by the pack API, and this page says so: a change to the keys of `flows:` in `pack.yaml` raises `pack.API` in the release that makes it, as a change to any other stable key of a line does. Today the flows keys are part of the pack API's first number and no number has added to them.
+- **planned** (design 3.2.4): the line flow versioned by the pack API. A flow that arrives in a line is versioned by the pack API, and this page says so: a change to the keys of `flows:` in a manifest raises `pack.API` in the release that makes it, as a change to any other stable key of a line does. Today the flows keys are part of the pack API's first number and no number has added to them.

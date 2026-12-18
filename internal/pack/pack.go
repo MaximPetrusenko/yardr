@@ -1,5 +1,5 @@
 // Package pack reads a pack, a directory holding one yard's way of working
-// (pack.yaml, roles/, scripts/, flows/), and plans what importing it into a yard
+// (a manifest, roles/, scripts/, flows/), and plans what importing it into a yard
 // would change. It writes nothing: see docs/lines.md. The directory is read
 // as an fs.FS, so it may as well be one yardr embeds (package packs).
 package pack
@@ -25,19 +25,20 @@ import (
 	"yardr.dev/yardr/internal/store"
 )
 
-// File is the pack's one declarative file, at the root of its directory.
+// File is the oldest manifest name, also used by export.
 const File = "pack.yaml"
 
 // API is the highest pack API this yardr reads, defined in docs/pack-api.md.
 // A pack names its API with api; one above this is refused before other keys.
 // It rises by one in a release that adds stable pack API.
-const API = 16
+const API = 17
 
 // Pack keeps every ordered part of a pack: flows, stages, outcomes, groups and crew.
 type Pack struct {
 	// Dir is the absolute directory, or the location Load was told for no directory.
-	Dir  string `json:"dir"`
-	Name string `json:"name"`
+	Dir      string `json:"dir"`
+	Name     string `json:"name"`
+	Manifest string `json:"-"`
 	// Auth is the name of the credential the pack was fetched with (--auth),
 	// "" for a pack read without one. Whoever reads a pack at a URL sets it;
 	// the record of an import keeps it, so a later import reads the pack with
@@ -76,7 +77,7 @@ type Pack struct {
 	// Frame is the pack's page frame, the one HTML file pages are made in
 	// (frame), nil for a pack without one.
 	Frame *FrameFile `json:"frame,omitempty"`
-	// Needs are the tools and connectors a line says it needs (pack.yaml's
+	// Needs are the tools and connectors a line says it needs (the manifest's
 	// needs, API 9), in file order.
 	Needs []LineNeed `json:"needs,omitempty"`
 	// fsys is the pack's directory: every path in the pack is a slash path
@@ -309,23 +310,23 @@ func LoadDir(dir string) (*Pack, error) {
 // import give as the source. A pack with anything wrong is not returned: the
 // error is an Errors naming each mistake.
 func Load(fsys fs.FS, dir string) (*Pack, error) {
-	file := joinName(dir, File)
 	rd := newReads(fsys)
-	text, err := rd.file(File)
+	manifest, err := findManifest(func(name string) error {
+		_, err := rd.file(name)
+		return err
+	})
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, Errors{{File: file, Msg: "not found: a directory must contain " + File}}
-		}
-		return nil, Errors{{File: file, Msg: err.Error()}}
+		return nil, Errors{{File: dir, Msg: err.Error()}}
 	}
+	file := joinName(dir, manifest)
 	r := &reader{file: file, dir: dir, fsys: fsys, reads: rd}
 	var doc yaml.Node
-	if err := yaml.Unmarshal(text, &doc); err != nil {
+	if err := yaml.Unmarshal(rd.files[manifest], &doc); err != nil {
 		return nil, Errors{{File: file, Msg: err.Error()}}
 	}
-	p := &Pack{Dir: dir, API: 1, fsys: fsys, reads: rd}
+	p := &Pack{Dir: dir, Manifest: manifest, API: 1, fsys: fsys, reads: rd}
 	if len(doc.Content) == 0 {
-		r.errs = append(r.errs, Error{File: file, Msg: "empty: a " + File + " has at least a name"})
+		r.errs = append(r.errs, Error{File: file, Msg: "empty: a " + manifest + " has at least a name"})
 	} else {
 		// First of all, before a key, a file or a placeholder is read: what
 		// a pack written for a later API says may be what this yardr has no
@@ -354,7 +355,7 @@ type reader struct {
 	reads *reads
 	errs  Errors
 	// late are the errors of the declaration files the pack names: they
-	// follow those of pack.yaml, whose lines theirs are not.
+	// follow those of the manifest, whose lines theirs are not.
 	late Errors
 	// asked are the calls the pack's groups and crew ask for, each where it
 	// stands: what a source of the pack declares is known only once the
@@ -470,7 +471,7 @@ func describe(n *yaml.Node) string {
 	case yaml.SequenceNode:
 		return "a list"
 	case yaml.AliasNode:
-		return "an alias (not read in " + File + ")"
+		return "an alias (not read in a manifest)"
 	case yaml.ScalarNode:
 		if n.Tag == "!!null" {
 			return "nothing"
@@ -600,13 +601,7 @@ func (r *reader) pack(p *Pack, root *yaml.Node) {
 		case "id":
 			p.ID = r.publishedAt(e)
 		case "kind":
-			if s, ok := r.str(e.v, e.path); ok {
-				if !slices.Contains(Kinds, s) && s != KindSource {
-					r.errf(e.v, e.path, "kind %q: a line is for a depot of kind %s or says none and fits either depot; a connector is kind %s", s, strings.Join(Kinds, " or "), KindSource)
-					break
-				}
-				p.Kind = s
-			}
+			p.Kind = r.kind(e, p.Manifest)
 		case "flows":
 			flows = &e
 		case "groups":

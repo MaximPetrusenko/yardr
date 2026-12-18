@@ -115,7 +115,7 @@ func (a *app) delegatedPack(c *cobra.Command, name string, f *importFlags) (*pac
 	if store.IsPackDir(name) {
 		return nil, fmt.Errorf("%s: a delegated run takes an embedded name or a yardr-packs URL with --sha256; a directory is the operator's to type in a terminal", name)
 	}
-	if _, err := fs.Stat(packs.FS, name+"/pack.yaml"); err != nil {
+	if !packs.Carries(name) {
 		return nil, fmt.Errorf("%s: yardr embeds none of that name (it embeds %s): one from the yardr-packs repository is named by its URL (%s<name>/) and pinned with --sha256, and anything read from elsewhere is the operator's to type in a terminal", name, strings.Join(embeddedPacks(), ", "), pack.Repository)
 	}
 	if err := refuseFlags(c, name, "<name>", ""); err != nil {

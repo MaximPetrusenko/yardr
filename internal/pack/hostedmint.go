@@ -24,9 +24,6 @@ func HostedMintPack(fsys fs.FS, source string) string {
 	}
 	var declaring []string
 	for _, e := range entries {
-		if _, err := fs.Stat(fsys, e.Name()+"/"+File); err != nil {
-			continue
-		}
 		sub, err := fs.Sub(fsys, e.Name())
 		if err != nil {
 			continue

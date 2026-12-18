@@ -88,6 +88,9 @@ func TestDepotInitUsesTheDefaultPack(t *testing.T) {
 	// The setting names another pack: a second git depot gets that one, and
 	// the command says where the pack came from.
 	own := ownPack(t, packs.Starter, "research")
+	if err := os.Rename(filepath.Join(own, "pack.yaml"), filepath.Join(own, "line.yaml")); err != nil {
+		t.Fatal(err)
+	}
 	if out, err := run(t, a.settingsCmd(), "set", "default_pack", own); err != nil {
 		t.Fatalf("settings set default_pack: %v\n%s", err, out)
 	}

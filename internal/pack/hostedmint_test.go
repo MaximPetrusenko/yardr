@@ -43,6 +43,10 @@ func hostedDeclaration(name string, scoped bool) *fstest.MapFile {
 // is no rival to the one that declares them, two that declare them are, and a
 // pack that cannot be read names nothing and does not fail the lookup.
 func TestHostedMintPack(t *testing.T) {
+	renamed := hostedPackFS()
+	renamed["scoped-pack/connector.yaml"] = renamed["scoped-pack/pack.yaml"]
+	delete(renamed, "scoped-pack/pack.yaml")
+
 	both := hostedPackFS()
 	both["second-pack/pack.yaml"] = hostedPackFile("second-pack", "acme")
 	both["second-pack/acme.yaml"] = hostedDeclaration("acme", true)
@@ -65,6 +69,7 @@ func TestHostedMintPack(t *testing.T) {
 		want   string
 	}{
 		{"the one pack that declares the scopes", hostedPackFS(), "acme", "scoped-pack"},
+		{"a connector manifest", renamed, "acme", "scoped-pack"},
 		{"a source its pack declares without scopes", hostedPackFS(), "mail", ""},
 		{"a source no pack declares", hostedPackFS(), "crm", ""},
 		{"two packs that declare the scopes", both, "acme", ""},

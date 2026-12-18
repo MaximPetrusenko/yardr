@@ -56,7 +56,7 @@ func (b *planner) crew() error {
 			}
 		}
 		if pr.Name == "yardmaster" && pr.Role != "" {
-			b.plan.Refused = append(b.plan.Refused, fmt.Sprintf("%s is no longer read: lines no longer set the yardmaster prompt — move these words to a section (pack.yaml crew section:, at most %d bytes, first line saying when it applies)", pr.Role, maxSection))
+			b.plan.Refused = append(b.plan.Refused, fmt.Sprintf("%s is no longer read: lines no longer set the yardmaster prompt — move these words to a section (%s crew section:, at most %d bytes, first line saying when it applies)", pr.Role, b.p.Manifest, maxSection))
 		}
 		name, told := b.plan.Crew[pr.Name], b.told[pr.Name]
 		i := slices.IndexFunc(have, func(r store.CrewMember) bool { return r.Name == name })

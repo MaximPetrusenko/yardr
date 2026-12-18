@@ -200,7 +200,7 @@ func (a *app) depotInitPack(w, warn io.Writer, ctx context.Context, depot store.
 }
 
 // packFits refuses a pack for a depot of the other kind than the one it
-// declares (kind in pack.yaml). A git pack's flow lands a bead on a base
+// declares (kind in the manifest). A git pack's flow lands a bead on a base
 // branch through an assembly, which a directory has not; a dir pack's roles
 // commit nothing and its flow ends at review, so in a repository nothing a
 // bead built would ever land. A pack that declares no kind fits either: it
@@ -233,7 +233,7 @@ func packFits(p *pack.Pack, depot store.Depot) error {
 			depot.Name, depotIs, p.Noun(), p.Name, packIs, its, depotIs, fits, depot.Name, fits)
 	}
 	return fmt.Errorf("depot %s is %s, and %s %s declares kind: %s in its %s: %s. A line with no kind fits either",
-		depot.Name, depotIs, p.Noun(), p.Name, p.Kind, pack.File, such)
+		depot.Name, depotIs, p.Noun(), p.Name, p.Kind, p.Manifest, such)
 }
 
 // testCommand is the command line that sets, or changes, the test command

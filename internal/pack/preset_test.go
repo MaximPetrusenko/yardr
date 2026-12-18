@@ -71,6 +71,7 @@ crew:
 `)},
 		"team-pack/roles/builder.md":    &fstest.MapFile{Data: []byte("build\n")},
 		"team-pack/roles/yardmaster.md": &fstest.MapFile{Data: []byte("run\n")},
+		"notes/README.md":               &fstest.MapFile{Data: []byte("not a manifest\n")},
 	}
 }
 
@@ -80,6 +81,8 @@ crew:
 // without declaring it is no part of it.
 func TestPresetOfSource(t *testing.T) {
 	fsys := presetFS()
+	fsys["acme-pack/connector.yaml"] = fsys["acme-pack/pack.yaml"]
+	delete(fsys, "acme-pack/pack.yaml")
 	name, calls, err := pack.PresetOfSource(fsys, "acme", "all")
 	if err != nil || name != "acme-pack" || strings.Join(calls, ",") != "read,note" {
 		t.Fatalf("acme all = %q %v, %v", name, calls, err)
@@ -101,6 +104,8 @@ sources:
     declaration: acme.yaml
 `)}
 	fsys["second-pack/acme.yaml"] = fsys["acme-pack/acme.yaml"]
+	duplicateManifest := presetFS()
+	duplicateManifest["acme-pack/connector.yaml"] = duplicateManifest["acme-pack/pack.yaml"]
 	for _, c := range []struct {
 		source, preset string
 		fsys           fstest.MapFS
@@ -109,6 +114,7 @@ sources:
 		{"acme", "nosuch", presetFS(), []string{"connector acme-pack has no preset nosuch", "yardr pack show acme-pack", "in a terminal", "yardr source grant acme read|<call>"}},
 		{"crm", "read", presetFS(), []string{"source crm: no embedded connector declares it", "in a terminal", "yardr source grant crm read|<call>"}},
 		{"acme", "read", fsys, []string{"the source acme is declared by acme-pack, second-pack", "in a terminal", "yardr source grant acme read|<call>"}},
+		{"acme", "read", duplicateManifest, []string{"only one manifest", "connector.yaml", "pack.yaml"}},
 		{"acme-too", "beta-only", presetFS(), []string{"the preset beta-only of connector beta-pack grants nothing of the source acme-too", "in a terminal"}},
 	} {
 		if _, _, err := pack.PresetOfSource(c.fsys, c.source, c.preset); err == nil {

@@ -57,6 +57,13 @@ func TestPackShowPrintsPresets(t *testing.T) {
 		t.Fatalf("show prints:\n%s", out)
 	}
 
+	if err := os.Rename(filepath.Join(dir, "pack.yaml"), filepath.Join(dir, "connector.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := run(t, a.rootCmd(), "connector", "show", dir); err != nil || got != out {
+		t.Fatalf("connector show: %v\n%s", err, got)
+	}
+
 	a.json = true
 	out, err = run(t, a.packCmd(), "show", dir)
 	if err != nil {

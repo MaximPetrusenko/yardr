@@ -1,7 +1,7 @@
 # Lines, connectors and frames
 
 A directory the yard imports is a line, a connector, or a frame alone. It has
-`pack.yaml` and the flows, groups, roles, scripts, declarations and other
+one manifest and the flows, groups, roles, scripts, declarations and other
 files it names. This contract says what an imported directory may say, run
 and hear, and the API number it is written for. On one side is the core,
 which owns the format and the number and keeps the records an import leaves
@@ -19,8 +19,9 @@ the rules that page's promises rest on, and the checks that hold them.
 An imported directory is a file format and a directory layout, with the
 commands and scripts it may call beside them.
 
-- **The file.** An imported directory has `pack.yaml` at its root
-  (`pack.File`, `internal/pack/pack.go:File`). `pack.Load` reads and checks
+- **The file.** An imported directory has one manifest at its root,
+  `line.yaml`, `connector.yaml` or `pack.yaml` (`pack.Manifests`,
+  `internal/pack/manifest.go`). `pack.Load` reads and checks
   it (`internal/pack/pack.go:Load`) and refuses it with every mistake named
   by file, line and key. `LoadDir` reads one from a directory
   (`internal/pack/pack.go:LoadDir`), `URLFS` serves one from a URL
@@ -29,13 +30,13 @@ commands and scripts it may call beside them.
   carries the entries of `packs/` (`packs/packs.go:FS`). Each reads the directory
   through `Load`.
 - **The kinds.** A line is for one kind of depot, `git` or `dir`
-  (`pack.Kinds`, `internal/pack/pack.go:Kinds`); a connector is of kind
-  `source` and is imported into the yard itself (`pack.KindSource`,
+  (`pack.Kinds`, `internal/pack/pack.go:Kinds`); a connector declares
+  `connector` or `source` and is imported into the yard as `source` (`pack.KindSource`,
   `internal/pack/pack.go:KindSource`); a frame alone has no kind.
-- **The number.** `api:` at the root of `pack.yaml` says which API the directory is
+- **The number.** `api:` at the root of the manifest says which API the directory is
   written for. `pack.API` is the highest the build reads
   (`internal/pack/pack.go:API`).
-- **The pin.** An imported directory's digest is a sha256 over each file it names, as
+- **The pin.** An imported directory's digest is a sha256 over the manifest and each file it names, as
   its path, a NUL, its length, a NUL and its bytes, in path order
   (`internal/pack/digest.go:Pack.digest`). `pack apply --sha256` holds an imported directory
   to it (`CheckDigest`, `internal/pack/digest.go:Plan.CheckDigest`).
@@ -59,7 +60,7 @@ Authors own what is in their imported directories.
 
 ## Version
 
-`api:` at the root of `pack.yaml` is the API an imported directory is written
+`api:` at the root of the manifest is the API an imported directory is written
 for. It is a whole number of 1 or more, and it is optional. A directory that
 names none is API 1, so every directory written before the key reads as it
 did. An imported directory says the lowest number whose list holds everything

@@ -88,9 +88,10 @@ func (a *app) packFamily(use, short string, verbs []string, keep func(store.Pack
 <name> is a directory when it has a path separator in it
 (packs/starter, ./mine, ~/lines/team), or a URL: the directory on a
 web server (https://yardr.dev/packs/starter/), fetched when the command
-runs; plain http is for a server on this machine only. Applied with
+runs. Plain http is for a loopback server only. Give the directory one
+manifest named line.yaml, connector.yaml or pack.yaml. Applied with
 --yes it is read by no one: ` + use + ` check prints the digest
-(digest sha256:<hex>, over pack.yaml and every file it names), and ` + use + ` apply
+(digest sha256:<hex>, over the manifest and every file it names), and ` + use + ` apply
 --sha256 <hex> refuses another digest. A bare word is a name:
 of one this yard has imported (yardr ` + use + ` list), read again from where it
 was imported from, else of one yardr carries in the binary (` + strings.Join(embeddedPacks(), ", ") + `). A name is never

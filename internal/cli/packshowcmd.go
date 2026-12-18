@@ -18,13 +18,13 @@ func (a *app) packShowCmd(naming, use string) *cobra.Command {
 	var sf packFlags
 	return &cobra.Command{
 		Use: "show <name>", Short: "Print who published a line, connector or frame, its setup notes, yardmaster section, presets and script options (and, for starter, the yardmaster base)",
-		Long: `Prints setup notes (pack.yaml's setup): the author's words
+		Long: `Prints setup notes (the manifest's setup): the author's words
 about what a setup takes — where in the service a webhook is made and which
 events it needs, what an identity wants, how to test. They are the line's,
 connector's or frame's, not checked by yardr, and are marked so, as an answer from a source is
 marked as data. One without any says so. Then its yardmaster section
 (crew's section), whole, under the same marking. Then its presets
-(pack.yaml's presets), if it has any: its suggested grants, numbered in
+(the manifest's presets), if it has any: its suggested grants, numbered in
 file order, each with the calls it grants of each source. Then the env of
 its script groups (groups.<group>.env), if it has any: the options an
 import sets in the cmd of a group it creates.
@@ -35,7 +35,7 @@ text a new yard's <home>/roles/yardmaster.md is seeded from (with
 seeded keeps its own file: comparing it with this is how an operator
 sees that the base has moved, and takes it by hand if they want it.
 
-When it says who published it (pack.yaml's author and id: a name, and
+When it says who published it (the manifest's author and id: a name, and
 the address it is published at), that comes first, marked as its own
 words, which yardr does not check.
 ` + naming,

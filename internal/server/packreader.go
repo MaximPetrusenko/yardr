@@ -74,7 +74,7 @@ func presetReaderFor() store.PresetReader {
 // mappings, or, naming neither, against the depot that already holds
 // the pack, as a re-apply always has.
 func readEmbeddedPack(ctx context.Context, name string, depot string, mappings store.Mappings, yard store.API, home string) (*store.PackReading, error) {
-	if _, err := fs.Stat(packs.FS, name+"/pack.yaml"); err != nil {
+	if !packs.Carries(name) {
 		// The sentinel is the word a setup card goes on from, to the
 		// directory the operator applied the pack from (appliedReaderFor).
 		return nil, fmt.Errorf("%s: %w: a line or connector that is a directory, a URL or an earlier import's record is the operator's to apply in a terminal (yardr line check %s or yardr connector check %s shows its plan there)", name, store.ErrNotEmbedded, name, name)
