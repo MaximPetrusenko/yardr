@@ -78,12 +78,19 @@ func (w *wtx) settleCopies(row *beadRow, ans Answer, by *Peer, name string) erro
 		if settled != SettledAside {
 			copies[i].Ended = true
 		}
-		if by != nil && c.Key == by.Key && c.Name == name {
-			continue
-		}
 		p, err := peerByKey(w.Tx, c.Key)
 		if err != nil {
 			return err
+		}
+		if settled != SettledAside && p != nil {
+			if dropped, err := dropPeerCopy(w, p, c.Message); err != nil {
+				return err
+			} else if dropped {
+				continue
+			}
+		}
+		if by != nil && c.Key == by.Key && c.Name == name {
+			continue
 		}
 		switch {
 		case p == nil || !p.carries(PeerAsk, false):
@@ -106,6 +113,20 @@ func (w *wtx) settleCopies(row *beadRow, ans Answer, by *Peer, name string) erro
 		return put(w.Tx, bAskCopies, key, copies)
 	}
 	return nil
+}
+
+func dropPeerCopy(w *wtx, p *Peer, id string) (dropped bool, err error) {
+	err = each(w.Tx, bPeerOut, join(p.Name, ""), func(_ []byte, m *PeerOut) error {
+		if dropped || m.Failed != nil || m.ID != id {
+			return nil
+		}
+		if err := w.Bucket(bPeerOut).Delete([]byte(join(p.Name, seqKey(m.Seq)))); err != nil {
+			return err
+		}
+		dropped = true
+		return w.event("", "peer_message_dropped", "yard", peerEvent(p.Name, m.PeerMessage, map[string]any{"reason": "the ask ended here before it was sent"}))
+	})
+	return
 }
 
 // laterReturn is when the put-aside ask seq on the bead row comes back:

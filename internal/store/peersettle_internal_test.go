@@ -96,6 +96,12 @@ func TestAskSettledWhereCopied(t *testing.T) {
 	pinClock(t, &y.now)
 	bead, seq := y.asked(t, linksAsk())
 	north, south := y.copyOf(t, "north", seq), y.copyOf(t, "south", seq)
+	if err := y.PeerDelivered(y.ctx, "north", north.Seq); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.PeerDelivered(y.ctx, "south", south.Seq); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := y.DeferAsk(y.ctx, bead, seq, "mckean"); err != nil {
 		t.Fatal(err)
@@ -136,6 +142,13 @@ func TestAskSettledWhereCopied(t *testing.T) {
 
 	// A decline, and words on an ask with no options.
 	bead2, seq := y.asked(t, linksAsk())
+	north, south = y.copyOf(t, "north", seq), y.copyOf(t, "south", seq)
+	if err := y.PeerDelivered(y.ctx, "north", north.Seq); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.PeerDelivered(y.ctx, "south", south.Seq); err != nil {
+		t.Fatal(err)
+	}
 	if err := y.DeclineAsk(y.ctx, bead2, seq, "not mine to decide", "mckean"); err != nil {
 		t.Fatal(err)
 	}
@@ -145,6 +158,10 @@ func TestAskSettledWhereCopied(t *testing.T) {
 	words := linksAsk()
 	words.Options, words.Recommend, words.Why = nil, 0, ""
 	bead3, seq := y.asked(t, words)
+	south = y.copyOf(t, "south", seq)
+	if err := y.PeerDelivered(y.ctx, "south", south.Seq); err != nil {
+		t.Fatal(err)
+	}
 	if err := y.AnswerAsk(y.ctx, bead3, seq, 0, "move them on Friday", "mckean", false, nil, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -161,6 +178,9 @@ func TestAskSettledFromThirdYard(t *testing.T) {
 	y := twoReach(t)
 	bead, seq := y.asked(t, linksAsk())
 	south := y.copyOf(t, "south", seq)
+	if err := y.PeerDelivered(y.ctx, "south", south.Seq); err != nil {
+		t.Fatal(err)
+	}
 	if got := y.take(t, y.answer(peerAnswer{From: "mckean", Bead: bead, Seq: seq, Option: 2})); got.Refused != "" {
 		t.Fatalf("north's answer = %+v", got)
 	}
@@ -173,6 +193,9 @@ func TestAskSettledFromThirdYard(t *testing.T) {
 	// nothing; its decline is a decline.
 	bead, seq = y.asked(t, linksAsk())
 	southCopy := y.copyOf(t, "south", seq)
+	if err := y.PeerDelivered(y.ctx, "south", southCopy.Seq); err != nil {
+		t.Fatal(err)
+	}
 	if got := y.take(t, y.answer(peerAnswer{From: "mckean", Bead: bead, Seq: seq, Later: true})); got.Refused != "" {
 		t.Fatalf("north's Later = %+v", got)
 	}
@@ -242,6 +265,173 @@ func TestAskSettledOnlyWhereCopied(t *testing.T) {
 	if got := y.refusals(t, RefusedKind); got != 0 {
 		t.Fatalf("a settle not sent was logged as refused %d times", got)
 	}
+}
+
+// An ask that has not reached a peer loses only its waiting copy when it
+// ends here. Delivered copies keep their settle, while put-aside keeps both
+// the copy and its later settle.
+func TestAskEndingDropsUndeliveredCopy(t *testing.T) {
+	t.Parallel()
+	y := twoReach(t)
+	y.allow(t, PeerAllow{Reach: map[string]string{"mckean": "mckean"}})
+	dropCount := len(y.kinds(t, "peer_message_dropped"))
+	assertDropped := func(copies ...PeerOut) {
+		t.Helper()
+		got := y.kinds(t, "peer_message_dropped")
+		if len(got) != dropCount+len(copies) {
+			t.Fatalf("peer_message_dropped = %d, want %d", len(got)-dropCount, len(copies))
+		}
+		want := make(map[string]string, len(copies))
+		for _, copy := range copies {
+			want[copy.ID] = copy.Peer
+		}
+		for _, e := range got[dropCount:] {
+			id, _ := e.Data["id"].(string)
+			peer, _ := e.Data["peer"].(string)
+			if want[id] != peer || e.Data["kind"] != PeerAsk ||
+				e.Data["reason"] != "the ask ended here before it was sent" {
+				t.Fatalf("peer_message_dropped = %+v, want copy %s for %s", e, id, peer)
+			}
+			delete(want, id)
+		}
+		if len(want) != 0 {
+			t.Fatalf("peer_message_dropped omitted copies: %v", want)
+		}
+		dropCount = len(got)
+	}
+	checkCopies := func(copies []PeerOut, present bool) {
+		t.Helper()
+		for _, copy := range copies {
+			out, err := y.PeerOutbox(y.ctx, copy.Peer, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			found := false
+			for _, m := range out {
+				found = found || m.ID == copy.ID
+			}
+			if found != present {
+				t.Fatalf("copy %s for %s present = %t, want %t", copy.ID, copy.Peer, found, present)
+			}
+		}
+	}
+	assertPullDoesNotHandOver := func(copies ...PeerOut) {
+		t.Helper()
+		for _, copy := range copies {
+			peer, err := y.GetPeer(y.ctx, copy.Peer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			page, err := y.PeerHandOver(y.ctx, copy.Peer, peer.Key, 0, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range page.Messages {
+				if m.ID == copy.ID {
+					t.Fatalf("a pull handed over ended ask %s to %s", copy.ID, copy.Peer)
+				}
+			}
+		}
+	}
+
+	bead, seq := y.asked(t, linksAsk())
+	north, south := y.copyOf(t, "north", seq), y.copyOf(t, "south", seq)
+	if err := y.AnswerAsk(y.ctx, bead, seq, 1, "", "mckean", false, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	assertDropped(north, south)
+	checkCopies([]PeerOut{north, south}, false)
+	assertPullDoesNotHandOver(north, south)
+	if got := y.settles(t, "north"); len(got) != 0 {
+		t.Fatalf("a waiting copy got a settle: %q", got)
+	}
+	if got := y.settles(t, "south"); len(got) != 0 {
+		t.Fatalf("a second waiting copy got a settle: %q", got)
+	}
+
+	// A revoked reach does not make its waiting ask safe to send later.
+	bead, seq = y.asked(t, linksAsk())
+	north, south = y.copyOf(t, "north", seq), y.copyOf(t, "south", seq)
+	y.allow(t, PeerAllow{NoReach: []string{"mckean"}})
+	if err := y.AnswerAsk(y.ctx, bead, seq, 1, "", "mckean", false, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	assertDropped(north, south)
+	checkCopies([]PeerOut{north, south}, false)
+	assertPullDoesNotHandOver(north, south)
+	if got := y.settles(t, "north"); len(got) != 0 {
+		t.Fatalf("a waiting copy with revoked reach got a settle: %q", got)
+	}
+	if got := y.settles(t, "south"); len(got) != 0 {
+		t.Fatalf("a second waiting copy with revoked reach got a settle: %q", got)
+	}
+	y.allow(t, PeerAllow{Reach: map[string]string{"mckean": "mckean"}})
+
+	bead, seq = y.asked(t, linksAsk())
+	north, south = y.copyOf(t, "north", seq), y.copyOf(t, "south", seq)
+	if err := y.TakeBackAsk(y.ctx, bead, seq, "asked no more", "yardmaster"); err != nil {
+		t.Fatal(err)
+	}
+	assertDropped(north, south)
+	checkCopies([]PeerOut{north, south}, false)
+	assertPullDoesNotHandOver(north, south)
+	if got := y.settles(t, "north"); len(got) != 0 {
+		t.Fatalf("a taken-back waiting copy got a settle: %q", got)
+	}
+	if got := y.settles(t, "south"); len(got) != 0 {
+		t.Fatalf("a second taken-back waiting copy got a settle: %q", got)
+	}
+
+	// A given-up copy is inert: peers.go leaves it in bPeerOut out of
+	// sending and its failed-message pruning removes it later. This drops
+	// only copies still waiting, so it does not retain an askCopy for a
+	// row that hurts nobody.
+
+	bead, seq = y.asked(t, linksAsk())
+	north, south = y.copyOf(t, "north", seq), y.copyOf(t, "south", seq)
+	if err := y.DeclineAsk(y.ctx, bead, seq, "not mine to decide", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	assertDropped(north, south)
+	checkCopies([]PeerOut{north, south}, false)
+	assertPullDoesNotHandOver(north, south)
+	if got := y.settles(t, "north"); len(got) != 0 {
+		t.Fatalf("a declined waiting copy got a settle: %q", got)
+	}
+	if got := y.settles(t, "south"); len(got) != 0 {
+		t.Fatalf("a second declined waiting copy got a settle: %q", got)
+	}
+
+	bead, seq = y.asked(t, linksAsk())
+	north, south = y.copyOf(t, "north", seq), y.copyOf(t, "south", seq)
+	if err := y.PeerDelivered(y.ctx, "north", north.Seq); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.AnswerAsk(y.ctx, bead, seq, 1, "", "mckean", false, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	assertDropped(south)
+	checkCopies([]PeerOut{north, south}, false)
+	if got := y.settles(t, "north"); len(got) != 1 {
+		t.Fatalf("a delivered copy did not get a settle: %q", got)
+	}
+	if got := y.settles(t, "south"); len(got) != 0 {
+		t.Fatalf("a delivered copy got a settle where its original was not sent: %q", got)
+	}
+
+	bead, seq = y.asked(t, linksAsk())
+	north, south = y.copyOf(t, "north", seq), y.copyOf(t, "south", seq)
+	if err := y.DeferAsk(y.ctx, bead, seq, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	assertDropped()
+	if got := y.settles(t, "north"); len(got) != 2 {
+		t.Fatalf("put-aside did not keep a settle: %q", got)
+	}
+	if got := y.settles(t, "south"); len(got) != 1 {
+		t.Fatalf("put-aside did not keep the second settle: %q", got)
+	}
+	checkCopies([]PeerOut{north, south}, true)
 }
 
 // A settle given up tells nobody: an older build refuses it as no ask, and

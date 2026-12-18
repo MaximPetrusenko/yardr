@@ -253,6 +253,7 @@ var eventDataTold = map[string][]string{
 	"peer_trust_dropped":    {"names", "peer", "reason"},
 	"peer_reach_dropped":    {"names", "peer", "reason"},
 	"peer_message_sent":     {"attempts", "id", "kind", "peer", "re", "way"},
+	"peer_message_dropped":  {"id", "kind", "peer", "re", "reason"},
 	"peer_message_received": {"id", "kind", "peer", "re", "way"},
 	"peer_message_failed":   {"attempts", "id", "kind", "peer", "re", "way"},
 	"peer_message_refused":  {"ask", "bead", "direction", "here", "id", "kind", "known", "limit", "open", "peer", "re", "reason", "seq", "stage", "to", "until", "v", "way", "yards"},

@@ -1224,6 +1224,9 @@ func TestStageAskReachCopy(t *testing.T) {
 	if sent.To != "ada" || sent.From != "yard" || sent.Ask.To != "ada@north" || sent.Ask.Stage != "review" || sent.Ask.Entry != got[0].Ask.Entry {
 		t.Fatalf("reach ask = %+v", sent)
 	}
+	if err := s.PeerDelivered(ctx, "north", out[0].Seq); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.Advance(ctx, b.ID, "approved", store.Expect{}, "ada"); err != nil {
 		t.Fatal(err)
 	}
@@ -1232,13 +1235,13 @@ func TestStageAskReachCopy(t *testing.T) {
 		t.Fatalf("ask after hand move = %+v", got)
 	}
 	out, err = s.PeerOutbox(ctx, "north", 0)
-	if err != nil || len(out) != 2 || out[1].Re != out[0].ID {
+	if err != nil || len(out) != 1 {
 		t.Fatalf("settled reach outbox = %+v, %v", out, err)
 	}
 	var settled struct {
 		Settled string `json:"settled"`
 	}
-	if err := json.Unmarshal(out[1].Body, &settled); err != nil || settled.Settled != "taken_back" {
+	if err := json.Unmarshal(out[0].Body, &settled); err != nil || settled.Settled != "taken_back" {
 		t.Fatalf("reach settle = %+v, %v", settled, err)
 	}
 }
