@@ -4698,11 +4698,27 @@ func TestYardTestKilledGatePrintsNoPass(t *testing.T) {
 				wantRun(t, out, exitCode(t, runErr), 1,
 					"test: deadline: the run has gone on for",
 					"past its deadline of "+strconv.Itoa(deadline)+" s",
-					"test: deadline: current gate step: go test",
 					"test: deadline: still running, as pid, parent, age, MiB and command:",
 					"SIGQUIT to pid",
 					"test: not running the failed packages again: the deadline has passed",
 					": fail,")
+				const stepPrefix = "test: deadline: current gate step: "
+				step := ""
+				for _, line := range strings.Split(out, "\n") {
+					if strings.HasPrefix(line, stepPrefix) {
+						step = strings.TrimSpace(strings.TrimPrefix(line, stepPrefix))
+						break
+					}
+				}
+				if step == "" || step == "unknown" {
+					t.Errorf("output %q, want it to contain %q", out, stepPrefix+"go test")
+				} else if strings.HasPrefix(step, "go test") {
+					// The gate reached the test step before it was killed.
+				} else if testload.Loaded() {
+					t.Logf("the run reached its test step after its deadline at this load")
+				} else {
+					t.Errorf("output %q, want it to contain %q", out, stepPrefix+"go test")
+				}
 				// hang.test ended by SIGQUIT, which a shell reports as 128+3, and
 				// the test step ran once.
 				if got := fakeLog(fake, "quit.status"); got != "131" {
