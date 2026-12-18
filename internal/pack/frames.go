@@ -1,10 +1,10 @@
 package pack
 
 import (
+	"bytes"
 	"fmt"
-	"maps"
+	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -189,36 +189,42 @@ func lookup(m *yaml.Node, key string) (k, v *yaml.Node) {
 	return nil, nil
 }
 
-// isKindFrame reports whether path is a deck or a board frame the record names.
-func isKindFrame(rec store.PackImport, path string) bool {
-	return slices.Contains(slices.Collect(maps.Values(rec.Frames)), path)
-}
-
-// leftFrames says in the export's Left each deck and board frame that an
-// import of the depot's brought, and the one of each kind that the yard's
-// active line brings where the depot's own has none, since that is the frame
-// the depot's decks and boards are made in: an export carries the page frame
-// alone, and what it leaves is never left unsaid, as a page frame the depot
-// does not use is not.
-func (e *exporter) leftFrames(all []store.PackImport) {
-	active, _ := activeFrame(all, e.depot.Name)
-	yard, hasYard := activeFrame(all, "")
-	for _, kind := range FrameKinds[1:] {
-		var brought []store.PackImport
-		for _, rec := range all {
-			if rec.Depot == e.depot.Name && rec.Frames[kind] != "" {
-				brought = append(brought, rec)
+// leftFrames names the depot's unused frames and any frame of the yard's
+// active line that the depot's own line covers.
+func (e *exporter) leftFrames(all []store.PackImport, carried map[string]string) {
+	for _, rec := range all {
+		if rec.Depot != e.depot.Name && !(rec.Depot == "" && rec.FrameActive) {
+			continue
+		}
+		dir := config.At(e.o.Home).Pack(rec.Pack)
+		left := func(kind, rel string) {
+			e.left("frame: %s: not in the line: %s %s brought the %s frame %s, which an export does not carry: it is not the frame depot %s uses for that kind", rec.Pack, RecordNoun(rec), rec.Pack, kind, filepath.ToSlash(rel), e.depot.Name)
+		}
+		for _, kind := range FrameKinds {
+			file := recordedFrame(rec, kind)
+			if file == "" || file == carried[kind] {
+				continue
 			}
-		}
-		if hasYard && yard.Frames[kind] != "" && active.Frames[kind] == "" {
-			brought = append(brought, yard)
-		}
-		for _, rec := range brought {
-			rel, err := filepath.Rel(config.At(e.o.Home).Pack(rec.Pack), rec.Frames[kind])
+			rel, err := filepath.Rel(dir, file)
 			if err != nil {
-				rel = rec.Frames[kind]
+				rel = file
 			}
-			e.left("frame: %s: not in the line: %s %s brought the %s frame %s, which an export does not carry: it carries the page frame alone, so a %s made under an import of the export is made in the %s frame of the yard's line, or else of the default line", rec.Pack, RecordNoun(rec), rec.Pack, kind, filepath.ToSlash(rel), kind, kind)
+			left(kind, rel)
+		}
+		// Older records name only the files the import brought. A file
+		// quoting a marker costs a line too many, but missing a frame
+		// would leave its omission unsaid.
+		if rec.Depot != e.depot.Name || rec.Frame != "" || len(rec.Frames) != 0 {
+			continue
+		}
+		for _, po := range rec.Objects {
+			rel, err := filepath.Rel(dir, po.Name)
+			if po.Kind != "file" || err != nil || !filepath.IsLocal(rel) || po.Name == carried[FrameKindPage] {
+				continue
+			}
+			if text, err := os.ReadFile(po.Name); err == nil && (bytes.Contains(text, []byte(titleMarker)) || bytes.Contains(text, []byte(contentMarker))) {
+				left(FrameKindPage, rel)
+			}
 		}
 	}
 }

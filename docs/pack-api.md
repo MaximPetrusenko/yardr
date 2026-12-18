@@ -702,8 +702,13 @@ The plan and `pack check --json` name the page frame as `frame`, as they
 always have, and the deck and board frames as `frames`, a mapping of the kind
 to the file and its size; each has a line of its own in the plan, after the
 digest, that names its kind. A page made in a frame records the kind it was
-made for. An export carries the page frame alone, and lists in what it leaves
-out each deck or board frame the depot's pages are made in.
+made for.
+
+`yardr line export` copies each kind's frame as installed by the depot's
+or the yard's active line. If the export includes a deck or board frame,
+it writes `api: 18` and lists all the frames it copies under `frames`, with
+the page frame first when present. An export with only a page frame keeps
+`api: 4` and `frame`. Embedded defaults stay in the binary.
 
 ## Left out
 

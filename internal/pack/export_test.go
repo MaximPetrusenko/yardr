@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io/fs"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -165,8 +164,8 @@ func TestExportRoundTrip(t *testing.T) {
 	if p := load(t, yardDir); p.Frame == nil || p.Frame.File != "frames/page.html" || string(mustRead(t, filepath.Join(yardDir, "frames", "page.html"))) != frameVariant("brand-yard") {
 		t.Fatalf("the exported pack's frame = %+v, want the yard's brand-yard frame written", p.Frame)
 	}
-	if leftHas(ex, "frame: pageframe: not in the line") {
-		t.Errorf("left out names the default the depot no longer uses:\n%s", strings.Join(ex.Left, "\n"))
+	if leftHas(ex, "frame: pageframe: not in the line", "default page frame") {
+		t.Errorf("left out names the default page frame the depot no longer uses:\n%s", strings.Join(ex.Left, "\n"))
 	}
 
 	// A pack that brings a page frame, imported beside the starter: it is
@@ -932,44 +931,76 @@ func TestExportRefusesAStageFileOutsideItsFlowsDirectory(t *testing.T) {
 	}
 }
 
-// An export carries the page frame alone. A deck or a board frame that the
-// depot's pages are made in is named in Left, as the line that brought it
-// and the file, and no file of it is written, so what the export leaves is
-// never left unsaid. Where the depot's line has none, the yard's is the one
-// its decks are made in; where it has one, the yard's is not the depot's.
-func TestExportSaysTheDeckAndBoardFramesItLeaves(t *testing.T) {
+// An import of an export dresses each kind of page in the same bytes,
+// even where the depot and yard supply different kinds at the same path.
+func TestExportFrameRoundTrip(t *testing.T) {
 	st, o := yard(t)
 	apply(t, st, build(t, st, load(t, starter), o), answers)
-	apply(t, st, build(t, st, load(t, writePack(t, kindsFiles("brand-yard", "deck"))), pack.Options{Home: o.Home}), nil)
-	ex, _ := export(t, st, "web", o.Home, "mine-yard")
-	if !leftHas(ex, "frame: brand-yard: not in the line", "frame brand-yard brought the deck frame frames/deck.html", "does not carry") {
-		t.Errorf("left out lacks the yard's deck frame the depot's decks are made in:\n%s", strings.Join(ex.Left, "\n"))
-	}
-	if leftHas(ex, "board frame") {
-		t.Errorf("left out names a board frame no line brings:\n%s", strings.Join(ex.Left, "\n"))
+	roundTrip := func(frames string, kinds ...string) *pack.Exported {
+		t.Helper()
+		ex, dir := export(t, st, "web", o.Home, "mine")
+		if text := mustRead(t, filepath.Join(dir, "pack.yaml")); !strings.Contains(text, "api: 18\nframes: {"+frames+"}\n") {
+			t.Fatalf("want api 18 and frames {%s} in pack.yaml:\n%s", frames, text)
+		}
+		fresh, dest := yard(t)
+		apply(t, fresh, build(t, fresh, load(t, dir), dest), nil)
+		for _, kind := range kinds {
+			want, err := pack.FrameFor(ctx, st, o.Home, o.Depot, kind)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := pack.FrameFor(ctx, fresh, dest.Home, dest.Depot, kind)
+			if err != nil || got.Chosen != "depot" || got.SHA256 != want.SHA256 {
+				t.Errorf("imported %s frame = %s from %s, %v, want %s from %s", kind, got.SHA256, got.Chosen, err, want.SHA256, want.Pack)
+			}
+			if leftHas(ex, "frame: "+want.Pack+":", "brought the "+kind+" frame") {
+				t.Errorf("left out names the %s frame the export carried:\n%s", kind, strings.Join(ex.Left, "\n"))
+			}
+		}
+		return ex
 	}
 
-	// The depot's own line brings a page, a deck and a board frame, and a
-	// second line it does not use brings a deck frame.
+	// The yard's deck keeps its path until the depot's page needs it.
+	deck := framePack(t, "name: brand-yard\napi: 18\nframes: {deck: frames/page.html}\n", frameText("brand-yard", "deck"))
+	apply(t, st, build(t, st, load(t, deck), pack.Options{Home: o.Home}), nil)
+	ex := roundTrip("deck: frames/page.html", "deck")
+	if !leftHas(ex, "default page frame") {
+		t.Errorf("left out lacks the default page frame: %v", ex.Left)
+	}
+	if _, err := pack.FrameFor(ctx, st, o.Home, o.Depot, "board"); leftHas(ex, "default board frame") != (err == nil) {
+		t.Errorf("board resolution returned %v, left out = %v", err, ex.Left)
+	}
+	apply(t, st, build(t, st, load(t, framedDir(t, "kinds")), o), nil)
+	roundTrip("page: frames/page.html, deck: frames/deck.html", "page", "deck")
+
+	// With a deck of its own, the depot leaves both the yard's and a
+	// second line's deck behind. A hand edit to the installed board travels.
 	apply(t, st, build(t, st, load(t, writePack(t, kindsFiles("kinds", "page", "deck", "board"))), o), nil)
 	apply(t, st, build(t, st, load(t, writePack(t, kindsFiles("spare", "deck"))), o), nil)
-	ex, dir := export(t, st, "web", o.Home, "mine")
-	p := load(t, dir)
-	if p.Frame == nil || p.Frame.File != "frames/page.html" || p.Frames != nil || p.API != 4 {
-		t.Fatalf("the exported pack's frame = %+v, frames %+v, api %d: want the page frame under api 4 and no other", p.Frame, p.Frames, p.API)
+	board := recordOf(t, st, "kinds", "web").Frames["board"]
+	if err := os.WriteFile(board, []byte(frameText("edited", "board")), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	if got := tree(t, dir); got["frames/page.html"] != frameText("kinds", "page") || got["frames/deck.html"] != "" || got["frames/board.html"] != "" {
-		t.Errorf("the export's files = %v: want the page frame alone", slices.Sorted(maps.Keys(got)))
+	ex = roundTrip("page: frames/page.html, deck: frames/deck.html, board: frames/board.html", pack.FrameKinds...)
+	if !leftHas(ex, "frame: spare: not in the line", "line spare brought the deck frame frames/deck.html") ||
+		!leftHas(ex, "frame: brand-yard: not in the line", "frame brand-yard brought the deck frame frames/page.html") {
+		t.Errorf("left out lacks an unused deck frame:\n%s", strings.Join(ex.Left, "\n"))
 	}
-	for _, kind := range []string{"deck", "board"} {
-		if !leftHas(ex, "frame: kinds: not in the line", "line kinds brought the "+kind+" frame frames/"+kind+".html", "does not carry") {
-			t.Errorf("left out lacks the %s frame:\n%s", kind, strings.Join(ex.Left, "\n"))
-		}
+
+	// A missing installed frame is a read error, not an absent kind.
+	if err := os.Remove(board); err != nil {
+		t.Fatal(err)
 	}
-	if !leftHas(ex, "frame: spare: not in the line", "line spare brought the deck frame frames/deck.html") {
-		t.Errorf("left out lacks the deck frame of a line the depot does not use:\n%s", strings.Join(ex.Left, "\n"))
+	if _, err := pack.Export(ctx, st, pack.ExportOptions{Depot: o.Depot, Home: o.Home, Dir: t.TempDir()}); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("export without the installed board frame: %v, want the read error", err)
 	}
-	if leftHas(ex, "brand-yard") {
-		t.Errorf("left out names the yard's deck frame the depot's own deck frame wins over:\n%s", strings.Join(ex.Left, "\n"))
-	}
+
+	// A page frame named "frames" takes the directory the yard's deck
+	// and its fallback would both need.
+	st, o = yard(t)
+	apply(t, st, build(t, st, load(t, starter), o), answers)
+	page := writePack(t, map[string]string{"pack.yaml": "name: brand\napi: 4\nframe: frames\n", "frames": pageFrame})
+	apply(t, st, build(t, st, load(t, page), o), nil)
+	apply(t, st, build(t, st, load(t, deck), pack.Options{Home: o.Home}), nil)
+	roundTrip("page: frames, deck: frames-2/deck.html", "page", "deck")
 }

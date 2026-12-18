@@ -1,17 +1,15 @@
 package pack
 
 import (
-	"bytes"
+	"errors"
 	"fmt"
-	"os"
 	"path"
-	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
 
-	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/packs"
 )
 
@@ -138,70 +136,79 @@ func (p *Pack) pathUses(rel string) []string {
 	return uses
 }
 
-// frames writes the depot's effective frame into the pack, as frameFor
-// resolves it for the depot: where the frame came from a pack, its file is
-// copied as installed and the exported pack names it (head writes the key);
-// where it is the embedded default, no pack file carries it, so it is listed
-// in Left, which is there to keep a drop from going unsaid. A frame a depot
-// imported but does not use (another pack is its active frame, or none is)
-// is likewise listed, not carried: an export carries the one frame the depot
-// uses. A deck or a board frame is never carried, and leftFrames lists each.
-// The record now names its import's frame (PackImport.Frame), so no
-// marker scan is needed for a frame an export writes; one is still used to
-// name a frame it leaves, since a record from before the field says only
-// which files its import brought, and a file that only quotes a marker costs
-// a line too many where a frame left out would cost the line it needs.
+// frames copies the installed bytes a new page of each kind would use.
+// The embedded defaults have no installed file to carry.
 func (e *exporter) frames() error {
-	eff, err := frameFor(e.ctx, e.st, e.o.Home, e.depot.Name, FrameKindPage)
-	if err != nil {
-		return err
-	}
-	if eff.Path != "" {
-		if rel, err := filepath.Rel(config.At(e.o.Home).Pack(eff.Pack), eff.Path); err == nil && filepath.IsLocal(rel) {
-			rel = filepath.ToSlash(rel)
-			// Export writes its own roles, scripts and stage files under
-			// their conventional directories. A valid frame may use one of
-			// those paths in its source pack, so give the exported frame its
-			// own path instead of overwriting another exported file.
-			if _, exists := e.files[rel]; exists {
-				rel = "frames/page.html"
-			}
-			e.p.Frame = &FrameFile{File: rel, Bytes: len(eff.Bytes)}
-			e.files[rel] = exportFile{text: eff.Bytes, mode: 0o644, from: eff.Path}
+	carried := map[string]string{}
+	for _, kind := range FrameKinds {
+		eff, err := frameFor(e.ctx, e.st, e.o.Home, e.depot.Name, kind)
+		if errors.Is(err, errNoFrame) {
+			continue
 		}
-	} else {
-		e.left("frame: %s: not in the line: depot %s uses the default page frame of frame %s, which is read from the binary and stands in no line file: an import of this line falls back to it", packs.PageFrame, e.depot.Name, packs.PageFrame)
+		if err != nil {
+			return err
+		}
+		if eff.Path == "" {
+			e.left("frame: %s: not in the line: depot %s uses the default %s frame of frame %s, which is read from the binary and stands in no line file: an import of this line falls back to it", packs.PageFrame, e.depot.Name, kind, packs.PageFrame)
+			continue
+		}
+		rel := e.framePath(eff)
+		f := &FrameFile{File: rel, Bytes: len(eff.Bytes)}
+		if kind == FrameKindPage {
+			e.p.Frame = f
+		} else {
+			if e.p.Frames == nil {
+				e.p.Frames = map[string]*FrameFile{}
+			}
+			e.p.Frames[kind] = f
+		}
+		e.files[rel] = exportFile{text: eff.Bytes, mode: 0o644, from: eff.Path}
+		carried[kind] = eff.Path
 	}
 	all, err := e.st.Packs(e.ctx)
 	if err != nil {
 		return err
 	}
-	for _, rec := range all {
-		if rec.Depot != e.depot.Name {
-			continue
-		}
-		dir := config.At(e.o.Home).Pack(rec.Pack)
-		for _, po := range rec.Objects {
-			rel, err := filepath.Rel(dir, po.Name)
-			if po.Kind != "file" || err != nil || !filepath.IsLocal(rel) || po.Name == eff.Path || isKindFrame(rec, po.Name) {
-				continue
-			}
-			if text, err := os.ReadFile(po.Name); err == nil && (bytes.Contains(text, []byte(titleMarker)) || bytes.Contains(text, []byte(contentMarker))) {
-				e.left("frame: %s: not in the line: %s %s brought the page frame %s, which an export does not carry: it is not the frame depot %s uses, and an export carries only that one", rec.Pack, RecordNoun(rec), rec.Pack, filepath.ToSlash(rel), e.depot.Name)
-			}
-		}
-	}
-	e.leftFrames(all)
+	e.leftFrames(all, carried)
 	return nil
 }
 
-// head writes the pack's name into root, its pack.yaml node, and with it the
-// frame the depot uses where frames found one in a pack: the frame key and
-// the api number that first carries it, as a shipped pack with a frame says
-// them. A pack without a frame gets the name alone, byte for byte as before.
+// A role, script, stage file or frame from another line may already
+// use the frame's path, even as a directory. The usual fallback can
+// itself be the path another kind brought.
+func (e *exporter) framePath(f ResolvedFrame) string {
+	taken := func(rel string) bool {
+		for file := range e.files {
+			if file == rel || strings.HasPrefix(file, rel+"/") || strings.HasPrefix(rel, file+"/") {
+				return true
+			}
+		}
+		return false
+	}
+	if !taken(f.File) {
+		return f.File
+	}
+	rel := "frames/" + f.Kind + ".html"
+	for n := 2; taken(rel); n++ {
+		rel = fmt.Sprintf("frames-%d/%s.html", n, f.Kind)
+	}
+	return rel
+}
+
+// head uses the oldest API that can name all the exported frames, so a
+// line with a page frame alone still reads under API 4.
 func (e *exporter) head(root *yaml.Node) {
 	add(root, "name", str(e.p.Name))
-	if e.p.Frame != nil {
+	if len(e.p.Frames) > 0 {
+		add(root, "api", scalar("!!int", strconv.Itoa(framesAPI)))
+		frames := mapping(true)
+		for _, kind := range FrameKinds {
+			if f := e.p.frameOf(kind); f != nil {
+				add(frames, kind, str(f.File))
+			}
+		}
+		add(root, "frames", frames)
+	} else if e.p.Frame != nil {
 		add(root, "api", scalar("!!int", "4"))
 		add(root, "frame", str(e.p.Frame.File))
 	}

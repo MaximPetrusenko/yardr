@@ -2,6 +2,7 @@ package pack
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -82,6 +83,10 @@ func frameFor(ctx context.Context, st store.API, home, depot, kind string) (Reso
 	return frameForIn(ctx, st, home, depot, kind, sub)
 }
 
+// An export can skip a kind with no frame, but must report a frame it
+// cannot read, even when the installed file is missing.
+var errNoFrame = errors.New("the depot's line and the yard's bring none")
+
 // frameForIn is frameFor with the default line read from defaults, the
 // directory of a line as packs.FS holds pageframe's. Each kind resolves on
 // its own, by the three steps: the depot's active line's frame for the kind,
@@ -126,7 +131,7 @@ func frameForIn(ctx context.Context, st store.API, home, depot, kind string, def
 	case kind == FrameKindPage:
 		return ResolvedFrame{}, fmt.Errorf("the embedded frame %s carries no frame, which is a mistake of yardr, not of the yard", packs.PageFrame)
 	default:
-		return ResolvedFrame{}, fmt.Errorf("no %s frame applies: the depot's line and the yard's bring none, and the default line %s carries none", kind, p.Name)
+		return ResolvedFrame{}, fmt.Errorf("no %s frame applies: %w, and the default line %s carries none", kind, errNoFrame, p.Name)
 	}
 	text, err := fs.ReadFile(defaults, frame.File)
 	if err != nil {

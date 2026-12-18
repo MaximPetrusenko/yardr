@@ -387,6 +387,12 @@ The command writes the depot's way of working as a line in a new or empty
 directory. It writes `pack.yaml`, the governing flows and stage files, the
 groups that work them, and agent or script files.
 
+For each of `page`, `deck` and `board`, the export copies the installed
+[frame](#page-frames) the depot uses. For example, if the depot's line
+supplies the page frame and the yard's line supplies the deck frame, the
+export includes both files. It lists unused frames and any embedded defaults
+the depot uses among the files it leaves out.
+
 It never exports a bead, note, setting, secret, environment file, depot test
 command or people members. It refuses groups worked by another yard, ambiguous
 names, unreadable prompts or files containing unresolved placeholders.
