@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -909,6 +910,7 @@ func TestStalledNoteNudgeIsNotToldAndStaysDue(t *testing.T) {
 			t.Parallel()
 			s, f, d := noteSetup(t)
 			ctx := context.Background()
+			must(t, s.SetSetting(ctx, store.OperatorSetting, "jo", "jo"))
 			b, err := s.CreateBead(ctx, store.NewBead{Title: "x", Stage: "new"}, "me")
 			must(t, err)
 			must(t, d.Reconcile(ctx))
@@ -945,8 +947,16 @@ func TestStalledNoteNudgeIsNotToldAndStaysDue(t *testing.T) {
 			}
 
 			// Lifted, the note is told, once.
-			if lifted, err := s.ClearNudgeHold(ctx, liveSession(t, s, b.ID)); err != nil || !lifted {
+			session := liveSession(t, s, b.ID)
+			if lifted, err := s.ClearNudgeHold(ctx, session); err != nil || !lifted {
 				t.Fatalf("ClearNudgeHold = %v, %v; want the hold lifted", lifted, err)
+			}
+			events, err := s.Events(ctx, "", 1000)
+			must(t, err)
+			if !slices.ContainsFunc(events, func(e store.Event) bool {
+				return e.Kind == "nudge_hold_lifted" && e.Actor == "jo" && e.Data["session"] == session
+			}) {
+				t.Fatalf("nudge_hold_lifted event = %+v, want actor jo and session %s", events, session)
 			}
 			must(t, d2.Reconcile(ctx))
 			must(t, d2.Reconcile(ctx))

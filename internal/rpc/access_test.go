@@ -1,13 +1,21 @@
 package rpc
 
 import (
+	"bufio"
 	"context"
+	"io"
 	"net"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
 	"testing"
 
 	"yardr.dev/yardr/internal/agents"
+	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -79,6 +87,96 @@ func TestClassAllows(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestEveryOperatorCallRefusesEveryHarnessCrewPane(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(filepath.Join(t.TempDir(), "yard.db"), agents.Catalogue())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close(context.Background()) })
+	owner := store.WithCaller(context.Background(), 0)
+	for _, harness := range agents.Harnesses {
+		// Herdr starts each client under the pane shell. A standalone
+		// OpenCode server adds another process between the client and its
+		// tool command; the other clients run tools under the client itself.
+		layers := 1
+		if slices.Contains(harness.Flags.Always, "--standalone") {
+			layers++
+		}
+		shell, command, stop := paneToolProcesses(t, layers)
+		ps, err := peer.Describe(shell)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := "crew-" + harness.Kind
+		handle := map[string]any{"shell_pid": shell, "shell_start": ps.Start}
+		if _, err = st.PutCrew(owner, store.CrewMember{Name: name, Runner: "herdr", Config: map[string]any{"kind": harness.Kind}}, "jo"); err != nil {
+			t.Fatal(err)
+		}
+		if err = st.CrewStartedFor(owner, name, "", handle); err != nil {
+			t.Fatal(err)
+		}
+		ctx := store.WithCaller(context.Background(), command)
+		if got, err := st.CallerOf(ctx); err != nil || got != store.CallerCrew {
+			t.Fatalf("harness %s caller = %v, %v; want crew", harness.Kind, got, err)
+		}
+		if got, err := st.PaneAuthor(ctx, "jo"); err != nil || got != name {
+			t.Fatalf("harness %s pane author = %q, %v; want %q", harness.Kind, got, err, name)
+		}
+		for name, class := range Access {
+			if class == Operator || class == DaemonOrOperator {
+				if err := allowed(ctx, st, name); err == nil || !strings.Contains(err.Error(), "is the operator's alone; this is a crew member's pane") {
+					t.Errorf("%s from harness %s crew pane: %v; want the operator-only refusal", name, harness.Kind, err)
+				}
+			}
+		}
+		stop()
+	}
+}
+
+// paneToolProcesses runs a tool command below a pane shell with the given
+// number of client or server processes in between, as a harness does.
+func paneToolProcesses(t *testing.T, layers int) (shell, command int, stop func()) {
+	t.Helper()
+	script := "sleep 300 & echo $!; wait"
+	for range layers {
+		script = "sh -c " + shellQuote(script) + " & wait"
+	}
+	cmd := exec.Command("sh", "-c", script)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Stderr = io.Discard
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	stopped := false
+	stop = func() {
+		if stopped {
+			return
+		}
+		stopped = true
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		_ = cmd.Wait()
+	}
+	t.Cleanup(stop)
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	if err != nil {
+		t.Fatalf("read pane tool pid: %v", err)
+	}
+	command, err = strconv.Atoi(strings.TrimSpace(line))
+	if err != nil {
+		t.Fatalf("parse pane tool pid %q: %v", line, err)
+	}
+	return cmd.Process.Pid, command, stop
+}
+
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'"
 }
 
 func TestSocketPeerWithoutCredentialsCanOnlyRead(t *testing.T) {

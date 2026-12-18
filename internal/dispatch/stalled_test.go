@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -219,6 +220,7 @@ func TestClearingTheHoldTellsWhatIsDue(t *testing.T) {
 	t.Parallel()
 	s, f, _, _, later := stalledSetup(t)
 	ctx := context.Background()
+	must(t, s.SetSetting(ctx, store.OperatorSetting, "chris", "chris"))
 	f.stalls = true
 	later(0)
 	must(t, s.Mail(ctx, "yardmaster", "second", "chris"))
@@ -230,8 +232,26 @@ func TestClearingTheHoldTellsWhatIsDue(t *testing.T) {
 	if lifted, err := s.ClearNudgeHold(ctx, "yardmaster"); err != nil || !lifted {
 		t.Fatalf("ClearNudgeHold = %v, %v; want the hold lifted", lifted, err)
 	}
+	evs, err := s.Events(ctx, "", 100)
+	must(t, err)
+	if !slices.ContainsFunc(evs, func(e store.Event) bool {
+		return e.Kind == "nudge_hold_lifted" && e.Actor == "chris" && e.Data["crew"] == "yardmaster"
+	}) {
+		t.Fatalf("nudge_hold_lifted event = %+v, want actor chris and crew yardmaster", evs)
+	}
 	if lifted, err := s.ClearNudgeHold(ctx, "yardmaster"); err != nil || lifted {
 		t.Fatalf("ClearNudgeHold again = %v, %v; want no hold to lift", lifted, err)
+	}
+	after, err := s.Events(ctx, "", 100)
+	must(t, err)
+	liftedEvents := 0
+	for _, e := range after {
+		if e.Kind == "nudge_hold_lifted" {
+			liftedEvents++
+		}
+	}
+	if liftedEvents != 1 {
+		t.Fatalf("nudge_hold_lifted events after a no-op clear = %+v; want one event", after)
 	}
 	later(time.Second)
 	got, _ := s.GetCrew(ctx, "yardmaster")

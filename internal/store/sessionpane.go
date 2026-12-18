@@ -111,6 +111,8 @@ func (s *Store) InterruptSession(ctx context.Context, session string) (*SessionI
 // never the text, and ends with the session.
 const NudgeStalled = "nudge_stalled_at"
 
+const nudgeHoldLiftedEvent = "nudge_hold_lifted"
+
 // ClearNudgeHold lifts the hold on the session session names, a bead
 // session's id or a crew member's name (all of its sessions), and says
 // whether there was one. The person who calls it has looked at the pane first,
@@ -118,7 +120,22 @@ const NudgeStalled = "nudge_stalled_at"
 func (s *Store) ClearNudgeHold(ctx context.Context, session string) (lifted bool, err error) {
 	lift := func(h map[string]any) { lifted = lifted || h[NudgeStalled] != nil; delete(h, NudgeStalled) }
 	if _, err = s.GetSession(ctx, session); err == nil {
-		err = s.changeSession(session, func(_ *wtx, st *Session) error { lift(st.Handle); return nil })
+		err = s.changeSession(session, func(w *wtx, st *Session) error {
+			if st.Handle[NudgeStalled] == nil {
+				lift(st.Handle)
+				return nil
+			}
+			lift(st.Handle)
+			operator, err := operatorIn(w.Tx)
+			if err != nil {
+				return err
+			}
+			actor, err := paneAuthor(w.Tx, callerOf(ctx), operator)
+			if err != nil {
+				return err
+			}
+			return w.event("", nudgeHoldLiftedEvent, actor, map[string]any{"session": session})
+		})
 		return lifted, err
 	} else if !errors.Is(err, ErrNotFound) {
 		return false, err
@@ -127,11 +144,31 @@ func (s *Store) ClearNudgeHold(ctx context.Context, session string) (lifted bool
 	if err != nil {
 		return false, err
 	}
+	logged := false
 	for _, user := range append([]string{""}, slices.Sorted(maps.Keys(r.Conversations))...) {
 		if r.Session(user).Handle[NudgeStalled] == nil {
 			continue
 		}
-		if err = s.changeCrewSession(session, user, func(_ *wtx, _ *CrewMember, st *CrewSession) error { lift(st.Handle); return nil }); err != nil {
+		if err = s.changeCrewSession(session, user, func(w *wtx, _ *CrewMember, st *CrewSession) error {
+			if st.Handle[NudgeStalled] == nil {
+				lift(st.Handle)
+				return nil
+			}
+			lift(st.Handle)
+			if logged {
+				return nil
+			}
+			logged = true
+			operator, err := operatorIn(w.Tx)
+			if err != nil {
+				return err
+			}
+			actor, err := paneAuthor(w.Tx, callerOf(ctx), operator)
+			if err != nil {
+				return err
+			}
+			return w.event("", nudgeHoldLiftedEvent, actor, map[string]any{"crew": session})
+		}); err != nil {
 			break
 		}
 	}

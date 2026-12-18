@@ -93,6 +93,7 @@ var eventDataTold = map[string][]string{
 	"session_prompt_lost":      {"crew", "user", "delivery", "n", "of", "session", "stage"},
 	"session_prompt_typed":     {"crew", "user", "n", "of", "session", "stage", "submit", "times"},
 	"session_prompt_gave_up":   {"agent", "crew", "user", "deliveries", "session", "submits", "typed"},
+	"nudge_hold_lifted":        {"session", "crew"},
 	"session_harness_starting": {"crew", "user", "session"},
 	"session_harness_dialog":   {"crew", "user", "group", "kind", "prompt_look", "session", "stage", "version"},
 	"session_harness_error":    {"crew", "user", "group", "kind", "model", "fallback_model", "prompt_shown", "reason", "resets_at", "session", "stage", "tries", "wakes_at", "window"},
