@@ -845,6 +845,10 @@ func TestParseRefuses(t *testing.T) {
 		}
 		return strings.Replace(crm, old, new, 1)
 	}
+	withMintScope := func(scope string) string {
+		return with("  customer:\n    kind: read\n",
+			fmt.Sprintf("  customer:\n    kind: read\n    mint_scope: %q\n", scope))
+	}
 	// withFile is the CRM file with a file parameter f on the note call
 	// and its request's tail replaced by tail.
 	withFile := func(tail string) string {
@@ -891,6 +895,14 @@ func TestParseRefuses(t *testing.T) {
 			"calls.customer.request.path", "{other} is no parameter of the call customer"},
 		{"a parameter that is not declared, in a body", with(`body: { text: "{text}" }`, `body: { text: "{text}", by: [ "{who}" ] }`),
 			"calls.note.request.body.by", "{who} is no parameter of the call note"},
+		{"a mint scope parameter that is not declared", withMintScope("{missing}"),
+			"calls.customer.mint_scope", "which is no parameter of the call"},
+		{"a mint scope names the credential", withMintScope("{credential}"),
+			"calls.customer.mint_scope", "source's own credential"},
+		{"a mint scope names an optional parameter without a default", strings.Replace(withMintScope("{repo}"),
+			`params: { id: { type: string, pattern: "^[0-9]{1,12}$" } }`,
+			`params: { id: { type: string, pattern: "^[0-9]{1,12}$" }, repo: { type: string, optional: true } }`, 1),
+			"calls.customer.mint_scope", "optional parameter repo without a default"},
 		{"a file in a path", with(`params: { id: { type: string, pattern: "^[0-9]{1,12}$" } }`, `params: { id: { type: file } }`),
 			"calls.customer.request.path", "{id} is a file: it stands as a value of the body, which is sent as one upload, not in a path"},
 		{"a file in a query", withFile(`body: { text: "{text}" }, query: { doc: "{f}" } }`),
@@ -1536,6 +1548,41 @@ func TestParseCredentialMintSecretFalse(t *testing.T) {
 	}
 	if len(ud.Credential.Bound) != 0 || len(d.Credential.Bound) != 0 {
 		t.Fatalf("bound false or absent binds: %+v, %+v", ud.Credential, d.Credential)
+	}
+}
+
+func TestParseCallMintScope(t *testing.T) {
+	const text = `name: repo
+base: https://repo.example.com
+calls:
+  repo_read:
+    kind: read
+    mint_scope: "{owner}/{repo}"
+    params:
+      owner: { type: string }
+      repo: { type: string, default: "web" }
+    request: { method: GET, path: "/repos/{owner}/{repo}" }
+`
+	d, err := Parse("repo.yaml", []byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	call, ok := d.Call("repo_read")
+	if !ok {
+		t.Fatal("missing read call")
+	}
+	scope, err := call.FillMintScope(map[string]string{"owner": "acme"})
+	if err != nil || scope != "acme/web" {
+		t.Fatalf("mint scope = %q, %v", scope, err)
+	}
+	empty := strings.Replace(text, `mint_scope: "{owner}/{repo}"`, `mint_scope: ""`, 1)
+	d, err = Parse("repo.yaml", []byte(empty))
+	if err != nil {
+		t.Fatal(err)
+	}
+	call, _ = d.Call("repo_read")
+	if scope, err := call.FillMintScope(nil); err != nil || scope != "" {
+		t.Fatalf("empty mint scope = %q, %v", scope, err)
 	}
 }
 

@@ -135,9 +135,9 @@ git:
 # Who the credential acts as, and the whole text of a pull request for
 # its reviewer: the file's calls are what keep its base and credential
 # (a file with none has neither), one read call per kind of credential
-# for who it acts as. A personal token answers for itself at /user,
-# which refuses the JWT an App credential's calls run as (a scope-free
-# mint); /app answers for that one instead. It names no check call on
+# for who it acts as. A personal token answers for itself at /user; an
+# App's unscoped JWT answers at /app instead. Its pr_ calls below mint
+# for the repository. It names no check call on
 # purpose: no one endpoint answers for both kinds, so
 # `yardr source check` looks at the credential and the thread commands
 # above, and sends nothing.
@@ -171,6 +171,7 @@ calls:
   pr_body:
     kind: read
     about: Read one pull request whole, its description uncropped
+    mint_scope: "{owner}/{repo}"
     params:
       owner: { type: string, pattern: "^[A-Za-z0-9](?:-?[A-Za-z0-9])*$", max: 39, log: true }
       repo: { type: string, pattern: "^[A-Za-z0-9._-]+$", max: 100, log: true }
@@ -180,6 +181,7 @@ calls:
   pr_reviews:
     kind: read
     about: Read one pull request's reviews, each with its author and time
+    mint_scope: "{owner}/{repo}"
     params:
       owner: { type: string, pattern: "^[A-Za-z0-9](?:-?[A-Za-z0-9])*$", max: 39, log: true }
       repo: { type: string, pattern: "^[A-Za-z0-9._-]+$", max: 100, log: true }
@@ -189,6 +191,7 @@ calls:
   pr_comments:
     kind: read
     about: Read one pull request's inline comments, each with its author, file, line and time
+    mint_scope: "{owner}/{repo}"
     params:
       owner: { type: string, pattern: "^[A-Za-z0-9](?:-?[A-Za-z0-9])*$", max: 39, log: true }
       repo: { type: string, pattern: "^[A-Za-z0-9._-]+$", max: 100, log: true }

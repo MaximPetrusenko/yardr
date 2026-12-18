@@ -87,5 +87,5 @@ func (a *app) readUserBound(ctx context.Context, st store.API, src *store.Source
 	if err != nil {
 		return "", "", err
 	}
-	return d.ReadUserCredentialBound(ctx, u.Name, u.EnvFile, src.Mint, source.Read, store.ReadEnvFileEntries, holder, yardBound)
+	return d.ReadUserCredentialBound(ctx, u.Name, u.EnvFile, src.Mint, source.Read, "", store.ReadEnvFileEntries, holder, yardBound)
 }

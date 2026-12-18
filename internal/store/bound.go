@@ -172,12 +172,12 @@ func (s *Store) boundLookup(src *Source) (source.BoundHolder, map[string]bool, e
 // envFile for a call of kind, refused before anything mints where a
 // mint input bound anywhere in the yard names another holder's value,
 // and refused where a declaration of the yard does not read.
-func (s *Store) readUserBound(ctx context.Context, d *source.Declaration, src *Source, user, envFile, kind string) (string, string, error) {
+func (s *Store) readUserBound(ctx context.Context, d *source.Declaration, src *Source, user, envFile, kind, scope string) (string, string, error) {
 	holder, yardBound, err := s.boundLookup(src)
 	if err != nil {
 		return "", "", err
 	}
-	return d.ReadUserCredentialBound(ctx, user, envFile, src.mintIn(s.home), kind, ReadEnvFileEntries, holder, yardBound)
+	return d.ReadUserCredentialBound(ctx, user, envFile, src.mintIn(s.home), kind, scope, ReadEnvFileEntries, holder, yardBound)
 }
 
 // BoundHolderIn is who holds value of input among the yard and users,

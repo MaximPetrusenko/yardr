@@ -642,6 +642,16 @@ a prompt, even before its newline. `result` captures the account. Each
 capture pattern has exactly one group. Success takes a result and exit 0.
 Keep secrets out of both output streams.
 
+### API 16
+
+A declared call may name `mint_scope`, a text template whose `{name}` parts
+are parameters of that call. The template is filled from the call's validated
+parameters, including declared defaults, as plain text without URL escaping.
+It names no optional parameter without a default and names no `credential`.
+The minted credential for that call is scoped to the filled text. A call
+with no `mint_scope` is unscoped. A connector whose declaration names
+`mint_scope` on a call says `api: 16`.
+
 ## Left out
 
 These are not in the API, and each can join it by a rise of the number if a

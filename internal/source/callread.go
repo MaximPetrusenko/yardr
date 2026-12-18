@@ -19,9 +19,9 @@ import (
 func (r *reader) call(e entry, credential, inPath, address bool) Call {
 	c := Call{Name: e.key, Answer: Answer{Max: AnswerMax}}
 	var request, build, run *entry
-	var fileE, selectE *entry
+	var fileE, selectE, mintScopeE *entry
 	kind := false
-	for _, f := range r.entries(e.v, e.path, "kind", "about", "params", "request", "build", "run", "answer") {
+	for _, f := range r.entries(e.v, e.path, "kind", "about", "params", "mint_scope", "request", "build", "run", "answer") {
 		switch f.key {
 		case "kind":
 			kind = true
@@ -32,6 +32,16 @@ func (r *reader) call(e entry, credential, inPath, address bool) Call {
 			}
 		case "about":
 			c.About, _ = r.str(f.v, f.path)
+		case "mint_scope":
+			if f.v.Kind == yaml.ScalarNode && f.v.Tag == "!!str" && f.v.Value == "" {
+				// An empty template names no scope, like an absent key.
+				c.MintScope = ""
+			} else {
+				c.MintScope, _ = r.str(f.v, f.path)
+			}
+			c.mintScopeSet = true
+			ms := f
+			mintScopeE = &ms
 		case "params":
 			for _, p := range r.entries(f.v, f.path) {
 				switch {
@@ -79,6 +89,20 @@ func (r *reader) call(e entry, credential, inPath, address bool) Call {
 	}
 	if !kind {
 		r.errf(e.v, join(e.path, "kind"), "missing: %s or %s", Read, Update)
+	}
+	if mintScopeE != nil {
+		for _, m := range mark.FindAllStringSubmatch(c.MintScope, -1) {
+			name := m[1]
+			p, ok := c.param(name)
+			switch {
+			case name == "credential":
+				r.errf(mintScopeE.k, mintScopeE.path, "mint_scope names credential: it is the source's own credential, never a call parameter")
+			case !ok:
+				r.errf(mintScopeE.k, mintScopeE.path, "mint_scope names %s, which is no parameter of the call", name)
+			case p.Optional && len(p.Default) == 0:
+				r.errf(mintScopeE.k, mintScopeE.path, "mint_scope names optional parameter %s without a default", name)
+			}
+		}
 	}
 	// A file answer is held to what makes it one, beside what the call names
 	// for its answer, a request or a command: a read, with no JSON to select.

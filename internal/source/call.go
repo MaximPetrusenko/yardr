@@ -498,6 +498,36 @@ func (c *Call) ParamsWithDefaults(params map[string]string) (map[string]string, 
 	return out, nil
 }
 
+// HasMintScope reports whether the declaration names mint_scope.
+func (c *Call) HasMintScope() bool { return c.mintScopeSet }
+
+// FillMintScope fills a call's mint scope from its validated params. It
+// adds declared defaults and leaves template text alone without URL escaping.
+func (c *Call) FillMintScope(params map[string]string) (string, error) {
+	if c.MintScope == "" {
+		return "", nil
+	}
+	vals, err := c.ParamsWithDefaults(params)
+	if err != nil {
+		return "", err
+	}
+	out := mark.ReplaceAllStringFunc(c.MintScope, func(marked string) string {
+		m := mark.FindStringSubmatch(marked)
+		if len(m) == 2 {
+			if value, ok := vals[m[1]]; ok {
+				return value
+			}
+		}
+		return marked
+	})
+	for _, m := range mark.FindAllStringSubmatch(c.MintScope, -1) {
+		if _, ok := vals[m[1]]; !ok {
+			return "", fmt.Errorf("mint_scope names parameter %s, which is not given", m[1])
+		}
+	}
+	return out, nil
+}
+
 // ReadInputs reads the file-backed values of a call once. Its bytes are for
 // in-memory request execution only: a caller must not store or show them.
 func (c *Call) ReadInputs(params map[string]string, readSecret func(path string) (secret []byte, resolved string, err error)) (map[string][]byte, error) {

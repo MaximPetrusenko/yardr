@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -152,6 +153,98 @@ func lastCall(t *testing.T, s store.API) (store.Event, string) {
 	}
 	raw, _ := json.Marshal(evs[len(evs)-1].Data)
 	return evs[len(evs)-1], string(raw)
+}
+
+func TestSourceCallMintScope(t *testing.T) {
+	t.Parallel()
+	_, s := storetest.NewOwned(t)
+	ctx := context.Background()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer scoped-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		io.WriteString(w, `{"ok":true}`)
+	}))
+	t.Cleanup(api.Close)
+	dir := t.TempDir()
+	input := filepath.Join(dir, "stdin")
+	script := filepath.Join(dir, "mint")
+	text := "#!/bin/sh\ncat >> " + strconv.Quote(input) + "\nprintf '%s\\n' '{\"token\":\"scoped-token\",\"expires_at\":\"2030-01-01T00:00:00Z\"}'\n"
+	if err := os.WriteFile(script, []byte(text), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	declaration := `name: repo
+base: BASE
+credential:
+  env: REPO_TOKEN
+  header: "Authorization: Bearer {credential}"
+  mint:
+    - REPO_APP
+calls:
+  pr:
+    kind: read
+    mint_scope: "{owner}/{repo}"
+    params:
+      owner: { type: string }
+      repo: { type: string }
+    request: { method: GET, path: "/repos/{owner}/{repo}" }
+    answer: { select: [ok] }
+  plain:
+    kind: read
+    request: { method: GET, path: /plain }
+    answer: { select: [ok] }
+`
+	declaration = strings.Replace(declaration, "BASE", api.URL, 1)
+	if _, err := s.PutSource(ctx, "repo.yaml", declaration, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	env := filepath.Join(dir, "repo.env")
+	if err := os.WriteFile(env, []byte("REPO_APP=app-1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetSource(ctx, "repo", store.SourceEnvFile, env, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetSource(ctx, "repo", store.SourceMintCommand, script, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CallSource(ctx, store.SourceCall{Source: "repo", Call: "pr", Actor: "jo", Params: map[string]string{"owner": "acme", "repo": "web"}}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"scope":"acme/web"`) {
+		t.Fatalf("mint stdin = %q", raw)
+	}
+	if _, err := s.CallSource(ctx, store.SourceCall{Source: "repo", Call: "plain", Actor: "jo"}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(string(raw), `"scope":""}`) {
+		t.Fatalf("unscoped mint stdin = %q", raw)
+	}
+	if _, err := s.AddUser(ctx, "ada", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.KeyUserCredential(ctx, "ada", "repo", map[string]string{"REPO_APP": "app-2"}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CallSource(ctx, store.SourceCall{Source: "repo", Call: "pr", Actor: "jo", As: "ada", Params: map[string]string{"owner": "acme", "repo": "web"}}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"inputs":{"REPO_APP":"app-2"},"scope":"acme/web"`) {
+		t.Fatalf("--as mint stdin = %q", raw)
+	}
 }
 
 // A session of a group that was granted read makes a read call from its

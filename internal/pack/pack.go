@@ -28,20 +28,14 @@ import (
 // File is the pack's one declarative file, at the root of its directory.
 const File = "pack.yaml"
 
-// API is the highest pack API this yardr reads: the contract between a yard
-// and a pack, written down in docs/pack-api.md. A pack says which it is
-// written for with the api key; one above this is refused before any other
-// key is read, since an older yardr that read on would call a newer key
-// unknown instead of saying that it is too old. It rises by one in the
-// release that adds anything to what the page lists as stable.
-const API = 15
+// API is the highest pack API this yardr reads, defined in docs/pack-api.md.
+// A pack names its API with api; one above this is refused before other keys.
+// It rises by one in a release that adds stable pack API.
+const API = 16
 
-// Pack is a pack as written. Everything that has an order in the file
-// keeps it: flows, a flow's stages (the first is where a bead starts), a
-// stage's outcomes, groups and crew members.
+// Pack keeps every ordered part of a pack: flows, stages, outcomes, groups and crew.
 type Pack struct {
-	// Dir is where the pack was read from: a directory, absolute, or for a
-	// pack in no directory what Load was told it is from.
+	// Dir is the absolute directory, or the location Load was told for no directory.
 	Dir  string `json:"dir"`
 	Name string `json:"name"`
 	// Auth is the name of the credential the pack was fetched with (--auth),
@@ -680,6 +674,11 @@ func (r *reader) pack(p *Pack, root *yaml.Node) {
 				if d, ok := r.declared(e, p.Kind); ok {
 					if d.Declaration.LoginRecipe != nil && p.API < 15 {
 						r.errf(e.k, e.path, "login_recipe requires api: 15 or higher (this connector says api: %d)", p.API)
+					}
+					for i := range d.Declaration.Calls {
+						if d.Declaration.Calls[i].HasMintScope() && p.API < 16 {
+							r.errf(e.k, e.path, "mint_scope requires api: 16 or higher (this connector says api: %d)", p.API)
+						}
 					}
 					p.Declared = append(p.Declared, d)
 				}

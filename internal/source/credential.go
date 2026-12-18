@@ -18,6 +18,12 @@ import (
 // the value; err says why there is none, with the command that sets it up.
 // readEnv is SelectCredential's.
 func (d *Declaration) ReadCredential(ctx context.Context, envFile string, mint []string, kind string, readEnv func(path string) (env []string, resolved string, err error)) (value, state string, err error) {
+	return d.ReadCredentialIn(ctx, envFile, mint, kind, "", readEnv)
+}
+
+// ReadCredentialIn reads a declared call's credential for scope. An empty
+// scope keeps the unscoped credential path and hosted mint behavior unchanged.
+func (d *Declaration) ReadCredentialIn(ctx context.Context, envFile string, mint []string, kind, scope string, readEnv func(path string) (env []string, resolved string, err error)) (value, state string, err error) {
 	if d.Credential == nil {
 		return "", "none: the file names no credential", nil
 	}
@@ -25,7 +31,7 @@ func (d *Declaration) ReadCredential(ctx context.Context, envFile string, mint [
 	if err != nil {
 		return "", "", err
 	}
-	return d.resolveSelected(ctx, sel, mint, kind)
+	return d.resolveSelected(ctx, sel, mint, kind, scope)
 }
 
 // Holder is a party that holds a bound mint input's value: the yard
@@ -57,7 +63,7 @@ type BoundHolder func(name, value string, except Holder) (Holder, error)
 // state says are ReadCredential's; err says why there is none, with the
 // card that gives it. readEnv is SelectCredential's.
 func (d *Declaration) ReadUserCredential(ctx context.Context, user, envFile string, mint []string, kind string, readEnv func(path string) (env []string, resolved string, err error)) (value, state string, err error) {
-	return d.readUserCredential(ctx, user, envFile, mint, kind, readEnv, nil, nil)
+	return d.readUserCredential(ctx, user, envFile, mint, kind, "", readEnv, nil, nil)
 }
 
 // ReadUserCredentialBound is ReadUserCredential held to the bound inputs:
@@ -69,11 +75,11 @@ func (d *Declaration) ReadUserCredential(ctx context.Context, user, envFile stri
 // held where another source binds its name. A mint input bound nowhere
 // is never asked for. A static credential names no bound value and
 // reads as ReadUserCredential does.
-func (d *Declaration) ReadUserCredentialBound(ctx context.Context, user, envFile string, mint []string, kind string, readEnv func(path string) (env []string, resolved string, err error), holder BoundHolder, yardBound map[string]bool) (value, state string, err error) {
-	return d.readUserCredential(ctx, user, envFile, mint, kind, readEnv, holder, yardBound)
+func (d *Declaration) ReadUserCredentialBound(ctx context.Context, user, envFile string, mint []string, kind, scope string, readEnv func(path string) (env []string, resolved string, err error), holder BoundHolder, yardBound map[string]bool) (value, state string, err error) {
+	return d.readUserCredential(ctx, user, envFile, mint, kind, scope, readEnv, holder, yardBound)
 }
 
-func (d *Declaration) readUserCredential(ctx context.Context, user, envFile string, mint []string, kind string, readEnv func(path string) (env []string, resolved string, err error), holder BoundHolder, yardBound map[string]bool) (value, state string, err error) {
+func (d *Declaration) readUserCredential(ctx context.Context, user, envFile string, mint []string, kind, scope string, readEnv func(path string) (env []string, resolved string, err error), holder BoundHolder, yardBound map[string]bool) (value, state string, err error) {
 	if d.Credential == nil {
 		return "", "none: the file names no credential", nil
 	}
@@ -88,7 +94,7 @@ func (d *Declaration) readUserCredential(ctx context.Context, user, envFile stri
 	if err := d.CheckBound(user, sel, holder, yardBound); err != nil {
 		return "", "", err
 	}
-	return d.resolveSelected(ctx, sel, mint, kind)
+	return d.resolveSelected(ctx, sel, mint, kind, scope)
 }
 
 // CheckBound refuses a selected credential whose mint input names
@@ -132,12 +138,12 @@ func (d *Declaration) CheckBound(user string, sel *Selected, holder BoundHolder,
 
 // resolveSelected is what a selected credential is for a call of kind: the
 // static value, or the token the mint's inputs mint.
-func (d *Declaration) resolveSelected(ctx context.Context, sel *Selected, mint []string, kind string) (value, state string, err error) {
+func (d *Declaration) resolveSelected(ctx context.Context, sel *Selected, mint []string, kind, scope string) (value, state string, err error) {
 	if sel.Inputs == nil {
 		name := d.Credential.EnvOf(kind)
 		return sel.Value, name + " is set in " + sel.File, nil
 	}
-	token, expires, err := Mint(ctx, d, mint, sel.Inputs, "")
+	token, expires, err := Mint(ctx, d, mint, sel.Inputs, scope)
 	if err != nil {
 		return "", "", err
 	}

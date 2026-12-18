@@ -224,8 +224,9 @@ func MintHosted(ctx context.Context, d *Declaration, argv []string, inputs map[s
 
 // Mint is the token inputs mints with scope, and when it expires: the named
 // values read from the acting env, and the caller's scope (the thread, or
-// the place for an open), so the token narrows where the service allows, ""
-// where the caller has none. argv is the source's mint_command, one line
+// the place for an open, or a declared call's repository), so the token
+// narrows where the service allows, "" where the caller has none. argv is
+// the source's mint_command, one line
 // split on spaces, run without a shell: it reads {inputs, scope} on stdin
 // and answers {token, expires_at}. The token is kept in this process's
 // memory only and asked for again shortly before it expires; a token the

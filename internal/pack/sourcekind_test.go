@@ -108,6 +108,17 @@ func TestSourcePackLoads(t *testing.T) {
 	if len(p.Files()) != 0 {
 		t.Fatalf("files = %v", p.Files())
 	}
+
+	files := sourcePackFiles()
+	files["pack.yaml"] += "api: 16\n"
+	files["acme.yaml"] = strings.Replace(cmdDecl,
+		"  ping: { kind: read, request: { method: GET, path: /me } }\n",
+		"  ping:\n    kind: read\n    mint_scope: \"\"\n    request: { method: GET, path: /me }\n", 1)
+	p = load(t, writePack(t, files))
+	ping, ok := p.Declared[0].Declaration.Call("ping")
+	if !ok || !ping.HasMintScope() || ping.MintScope != "" {
+		t.Fatalf("empty mint scope = %+v, want an explicit empty template", ping)
+	}
 }
 
 // A pack of kind source may bring how its source's identity keys fold,
@@ -240,6 +251,16 @@ groups:
 		{name: "a login without its API",
 			files: map[string]string{"acme.yaml": cmdDecl + sourceLogin, "acme/login": "#!/bin/sh\n"},
 			key:   "sources.acme", line: 4, msg: "login_recipe requires api: 15"},
+		{name: "a mint scope without its API",
+			files: map[string]string{"acme.yaml": strings.Replace(cmdDecl,
+				"  ping: { kind: read, request: { method: GET, path: /me } }\n",
+				"  ping:\n    kind: read\n    mint_scope: \"{owner}/{repo}\"\n    params:\n      owner: { type: string }\n      repo: { type: string }\n    request: { method: GET, path: \"/repo/{owner}/{repo}\" }\n", 1)},
+			key: "sources.acme", line: 4, msg: "mint_scope requires api: 16"},
+		{name: "an empty mint scope without its API",
+			files: map[string]string{"acme.yaml": strings.Replace(cmdDecl,
+				"  ping: { kind: read, request: { method: GET, path: /me } }\n",
+				"  ping:\n    kind: read\n    mint_scope: \"\"\n    request: { method: GET, path: /me }\n", 1)},
+			key: "sources.acme", line: 4, msg: "mint_scope requires api: 16"},
 		{name: "a missing command file",
 			files: map[string]string{"acme/thread": ""},
 			key:   "sources.acme.declaration", line: 5, msg: "names the command file acme/thread, which is not in the directory"},

@@ -103,21 +103,33 @@ func TestGitHubCallsAgainstTheStandin(t *testing.T) {
 	d := githubDeclaration(t, srv.URL)
 	pr := map[string]string{"owner": "acme", "repo": "web", "number": "38"}
 	for _, tc := range []struct {
-		call       string
-		params     map[string]string
-		path       string
-		wantAnswer string
+		call            string
+		params          map[string]string
+		path            string
+		wantAnswer      string
+		mintScope       string
+		filledMintScope string
 	}{
-		{"user", nil, "GET /user", `{"login":"ada","type":"User"}`},
-		{"app", nil, "GET /app", `{"id":456,"slug":"yard"}`},
+		{"user", nil, "GET /user", `{"login":"ada","type":"User"}`, "", ""},
+		{"app", nil, "GET /app", `{"id":456,"slug":"yard"}`, "", ""},
 		{"pr_body", pr, "GET /repos/acme/web/pulls/38",
-			`{"body":` + strconv.Quote(longPRBody) + `,"number":38,"title":"A long pull request","user.login":"ada"}`},
+			`{"body":` + strconv.Quote(longPRBody) + `,"number":38,"title":"A long pull request","user.login":"ada"}`, "{owner}/{repo}", "acme/web"},
 		{"pr_reviews", pr, "GET /repos/acme/web/pulls/38/reviews?per_page=100",
 			`[{"body":"Four findings on the diff.","state":"COMMENTED","submitted_at":"2026-11-21T07:00:00Z","user.login":"coderabbit"},` +
-				`{"body":"","state":"APPROVED","submitted_at":"2026-11-21T08:00:00Z","user.login":"hal"}]`},
+				`{"body":"","state":"APPROVED","submitted_at":"2026-11-21T08:00:00Z","user.login":"hal"}]`, "{owner}/{repo}", "acme/web"},
 		{"pr_comments", pr, "GET /repos/acme/web/pulls/38/comments?per_page=100",
-			`[{"body":"This line leaks the file.","created_at":"2026-11-21T07:01:00Z","line":12,"path":"main.go","user.login":"coderabbit"}]`},
+			`[{"body":"This line leaks the file.","created_at":"2026-11-21T07:01:00Z","line":12,"path":"main.go","user.login":"coderabbit"}]`, "{owner}/{repo}", "acme/web"},
 	} {
+		call, ok := d.Call(tc.call)
+		if !ok {
+			t.Fatalf("missing call %s", tc.call)
+		}
+		if call.MintScope != tc.mintScope {
+			t.Errorf("call %s mint_scope = %q, want %q", tc.call, call.MintScope, tc.mintScope)
+		}
+		if scope, err := call.FillMintScope(tc.params); err != nil || scope != tc.filledMintScope {
+			t.Errorf("call %s filled mint scope = %q, %v; want %q", tc.call, scope, err, tc.filledMintScope)
+		}
 		res, err := source.Do(context.Background(), d, tc.call, tc.params, ghToken, store.ReadSecretFile)
 		if err != nil {
 			t.Errorf("call %s: %v", tc.call, err)

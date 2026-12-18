@@ -313,11 +313,14 @@ func (c *Credential) Concealed(names []string) bool {
 // Call is one request the yard may make of the source, or one command it may
 // run in place of a request.
 type Call struct {
-	Name    string  `json:"name"`
-	Kind    string  `json:"kind"`
-	About   string  `json:"about,omitempty"`
-	Params  []Param `json:"params,omitempty"` // in file order
-	Request Request `json:"request"`
+	Name      string  `json:"name"`
+	Kind      string  `json:"kind"`
+	About     string  `json:"about,omitempty"`
+	Params    []Param `json:"params,omitempty"` // in file order
+	MintScope string  `json:"mint_scope,omitempty"`
+	Request   Request `json:"request"`
+	// mintScopeSet keeps an empty template visible to pack API checks.
+	mintScopeSet bool
 	// Build is the command that prints the request's body, instead of
 	// Request.Body. Its program is always a file beside the declaration's.
 	Build []string `json:"build,omitempty"`

@@ -1157,19 +1157,19 @@ func (s *Store) CallSource(ctx context.Context, req SourceCall) (*SourceAnswer, 
 	if key != nil {
 		sentWith, attempt = key.Key, key.Attempts
 	}
-	// The call goes to the source's chosen base: the declaration with
-	// the base setting in place of its own, so the credential, the mint
-	// and the request all go to one address.
 	d = src.Resolved(d)
 	var cred string
+	scope, err := call.FillMintScope(req.Params)
+	if err != nil {
+		return nil, fmt.Errorf("source %s, call %s: %w", d.Name, call.Name, err)
+	}
 	if argv := src.mintIn(s.home); isHostedMint(argv) {
-		// The hosted mint is not run: the server mints it in-process
-		// (hostedCredential), for an agent only on the allowance spent above.
+		// The hosted mint is server-minted in-process for the agent allowance.
 		cred, err = s.hostedCredential(ctx, d, src, asFile, req, call, argv)
 	} else if req.As == "" {
-		cred, _, err = d.ReadCredential(ctx, src.EnvFile, src.mintIn(s.home), call.Kind, ReadEnvFileEntries)
+		cred, _, err = d.ReadCredentialIn(ctx, src.EnvFile, src.mintIn(s.home), call.Kind, scope, ReadEnvFileEntries)
 	} else {
-		cred, _, err = s.readUserBound(ctx, d, src, req.As, asFile, call.Kind)
+		cred, _, err = s.readUserBound(ctx, d, src, req.As, asFile, call.Kind, scope)
 	}
 	if err != nil {
 		err = fmt.Errorf("source %s, call %s: %w", d.Name, call.Name, err)
