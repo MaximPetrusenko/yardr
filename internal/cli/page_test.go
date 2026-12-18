@@ -6,8 +6,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -70,6 +72,44 @@ func (a *app) installFrame(t *testing.T, name, text, depot string) string {
 		t.Fatalf("apply %s: %v\n%s", name, err, out)
 	}
 	return filepath.Join(config.At(a.cfg.Home).Pack(name), "frames", "page.html")
+}
+
+// kindFrame is brandFrame for a deck or a board: its head says its kind, as
+// the head of each page made in it must.
+func kindFrame(kind, comment string) string {
+	return strings.Replace(brandFrame(comment), "<title>untitled</title>\n", "<title>untitled</title>\n<meta name=\"yardr:kind\" content=\""+kind+"\">\n", 1)
+}
+
+// installFrames applies a line called name that brings a frame for each kind
+// in texts (frames:, API 18) to the depot, or to the yard where depot is "",
+// and answers where the yard installed each, by kind.
+func (a *app) installFrames(t *testing.T, name, depot string, texts map[string]string) map[string]string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "frames"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	yaml := "name: " + name + "\napi: 18\nframes:\n"
+	files, installed := map[string]string{}, map[string]string{}
+	for _, kind := range slices.Sorted(maps.Keys(texts)) {
+		yaml += "  " + kind + ": frames/" + kind + ".html\n"
+		files["frames/"+kind+".html"] = texts[kind]
+		installed[kind] = filepath.Join(config.At(a.cfg.Home).Pack(name), "frames", kind+".html")
+	}
+	files["pack.yaml"] = yaml
+	for file, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	args := []string{"apply", dir, "--yes"}
+	if depot != "" {
+		args = append(args, "--depot", depot)
+	}
+	if out, err := run(t, a.packCmd(), args...); err != nil {
+		t.Fatalf("apply %s: %v\n%s", name, err, out)
+	}
+	return installed
 }
 
 // blobNames are the names in the yard's blobs directory.
@@ -190,6 +230,64 @@ func TestPageShow(t *testing.T) {
 	var broken pageShow
 	if err := json.Unmarshal([]byte(showJSON(t, a, "--depot", "web")), &broken); err != nil || len(broken.Problems) != 1 {
 		t.Errorf("page show --json of a broken frame = %+v, %v", broken, err)
+	}
+
+	// --kind names the kind of page whose frame to print, page unless given,
+	// and each kind is resolved on its own: the depot docs has a line with a
+	// frame for a page and one for a deck, and prints the one asked for, with
+	// the flag in the command it gives to write a fragment against it.
+	if err := a.st.PutDepot(context.Background(), store.Depot{Name: "docs", Base: "main"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	docs := a.installFrames(t, "deckbrand", "docs", map[string]string{"page": brandFrame("Classes: .doc"), "deck": kindFrame("deck", "Classes: .slide")})
+	out = show("--depot", "docs", "--kind", "deck")
+	want("page show --kind deck", out,
+		"deck frame for depot docs: frames/deck.html of line deckbrand\n",
+		"  chosen by: the depot's own active frame\n", "  installed at: "+docs["deck"]+"\n",
+		"  yardr bead note <bead> - --kind deck --page <fragment> --title \"<title>\" <<'NOTE'\n",
+		"\nA whole deck of your own is shown as one only where its head holds <meta name=\"yardr:kind\" content=\"deck\">.\n",
+		"| Classes: .slide\n")
+	if strings.Contains(out, "does not meet") || strings.Contains(out, "Classes: .doc") {
+		t.Errorf("the deck frame is faulted or the page's contract is shown:\n%s", out)
+	}
+	for _, kind := range []string{"", "page"} {
+		args := []string{"--depot", "docs"}
+		if kind != "" {
+			args = append(args, "--kind", kind)
+		}
+		out = show(args...)
+		want("page show of a page frame", out, "frame for depot docs: frames/page.html of line deckbrand\n", "  yardr bead note <bead> - --page <fragment>", "| Classes: .doc\n")
+		if strings.Contains(out, "--kind") || strings.Contains(out, "yardr:kind") {
+			t.Errorf("page show %v names a kind:\n%s", args, out)
+		}
+	}
+	var deck pageShow
+	if err := json.Unmarshal([]byte(showJSON(t, a, "--depot", "docs", "--kind", "deck")), &deck); err != nil || deck.Kind != "deck" || deck.File != "frames/deck.html" || deck.Chosen != "depot" || deck.Path != docs["deck"] || len(deck.Problems) != 0 {
+		t.Errorf("page show --kind deck --json = %+v, %v", deck, err)
+	}
+	var page pageShow
+	if err := json.Unmarshal([]byte(showJSON(t, a, "--depot", "docs")), &page); err != nil || page.Kind != "page" || page.File != "frames/page.html" {
+		t.Errorf("page show --json = %+v, %v", page, err)
+	}
+	// A deck frame a hand took its kind out of is told what is wrong, as a
+	// page frame is, and only as the frame of a deck: the same bytes are a
+	// page frame's without fault.
+	if err := os.WriteFile(docs["deck"], []byte(brandFrame("Classes: .slide")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want("page show of a deck frame with no kind", show("--depot", "docs", "--kind", "deck"),
+		"This frame does not meet what a frame is held to", `does not say it is a deck: its head holds no <meta name="yardr:kind" content="deck">`)
+	for _, c := range []struct {
+		want string
+		args []string
+	}{
+		{`--kind is one of page, deck, board, not "slides"`, []string{"show", "--kind", "slides"}},
+		{`--kind is one of page, deck, board, not ""`, []string{"show", "--kind", ""}},
+		{"--kind prints the frame of a kind of page and takes no page id", []string{"show", "p-1", "--kind", "deck"}},
+	} {
+		if out, err := run(t, a.pageCmd(), c.args...); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("page %v = %v, want %q\n%s", c.args, err, c.want, out)
+		}
 	}
 }
 

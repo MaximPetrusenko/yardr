@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"yardr.dev/yardr/internal/pack"
+	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
 	"yardr.dev/yardr/packs"
@@ -366,7 +367,11 @@ func TestBeadNoteReplace(t *testing.T) {
 	}
 	frag1 := write("one.html", `<p class="lede">One.</p>`)
 	frag2 := write("two.html", `<p class="lede">Two.</p>`)
+	frag3 := write("three.html", `<p class="lede">Three.</p>`)
 	whole := write("whole.html", "<!DOCTYPE html><html><body>whole</body></html>")
+	// The yard's line brings a deck frame, which the bead of depot web (with
+	// no line of its own) is dressed in when it asks for a deck.
+	a.installFrames(t, "yarddeck", "", map[string]string{"page": brandFrame("Classes: .doc"), "deck": kindFrame("deck", "Classes: .slide")})
 	if _, err := run(t, a.beadCmd(), "note", b.ID, "the shed, dressed", "--page", frag1, "--title", "One"); err != nil {
 		t.Fatal(err)
 	}
@@ -396,6 +401,18 @@ func TestBeadNoteReplace(t *testing.T) {
 	if !found {
 		t.Errorf("no note_replaced by me among %+v", evs)
 	}
+	if f := notes[0].Files[0]; f.Framed.Kind != "page" || f.Framed.Frame != "frames/page.html" {
+		t.Fatalf("the page after a dressed replace = %+v, want the page frame, kind page", f.Framed)
+	}
+	// A deck replaces it by --kind deck, dressed in the deck frame, and the
+	// record names the kind.
+	if _, err := run(t, a.beadCmd(), "note", b.ID, "--replace", seq, "--page", frag3, "--title", "Three", "--kind", "deck"); err != nil {
+		t.Fatal(err)
+	}
+	notes, _ = a.st.Notes(ctx, b.ID)
+	if f := notes[0].Files[0]; f.Framed == nil || f.Framed.Title != "Three" || f.Framed.Kind != "deck" || f.Framed.Frame != "frames/deck.html" || f.Framed.Pack != "yarddeck" {
+		t.Fatalf("the note after a replace by a deck = %+v", notes[0].Files[0])
+	}
 	// A whole-file page replaces the dressed one, clearing its record.
 	if _, err := run(t, a.beadCmd(), "note", b.ID, "--replace", seq, "--file", whole); err != nil {
 		t.Fatal(err)
@@ -417,6 +434,8 @@ func TestBeadNoteReplace(t *testing.T) {
 		{"not a page", []string{"note", b.ID, "--replace", seq, "--file", write("prose.html", "just some prose")}},
 		{"over the yard's limit", []string{"note", b.ID, "--replace", seq, "--file", write("big.html", "<!DOCTYPE html><html><body>big</body></html>"+strings.Repeat("x", 9<<20))}},
 		{"needs the new page", []string{"note", b.ID, "--replace", seq}},
+		{"--kind is the kind of the page --page dresses: give --page with it", []string{"note", b.ID, "--replace", seq, "--file", whole, "--kind", "deck"}},
+		{`--kind is one of page, deck, board, not "slides"`, []string{"note", b.ID, "--replace", seq, "--page", frag2, "--title", "T", "--kind", "slides"}},
 	} {
 		if out, err := run(t, a.beadCmd(), c.args...); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("bead %v = %q, %v, want a refusal holding %q", c.args, out, err, c.want)
@@ -530,8 +549,8 @@ func TestBeadNoteDressesAFragment(t *testing.T) {
 		t.Fatalf("the note = %+v", notes)
 	}
 	rec := *page.Framed
-	if rec.Title != title || rec.Pack != "pageframe" || rec.Frame != "frames/page.html" || rec.FrameSHA256 != sum256(dflt) || rec.Fragment != sum256([]byte(fragment)) || len(rec.Versions) != 0 {
-		t.Errorf("the record = %+v, want the default frame %s and the fragment %s", rec, sum256(dflt), sum256([]byte(fragment)))
+	if rec.Title != title || rec.Pack != "pageframe" || rec.Frame != "frames/page.html" || rec.Kind != "page" || rec.FrameSHA256 != sum256(dflt) || rec.Fragment != sum256([]byte(fragment)) || len(rec.Versions) != 0 {
+		t.Errorf("the record = %+v, want the default frame %s, of kind page, and the fragment %s", rec, sum256(dflt), sum256([]byte(fragment)))
 	}
 	dressed := blob(page.Hash)
 	if got := blob(rec.Fragment); got != fragment {
@@ -542,7 +561,7 @@ func TestBeadNoteDressesAFragment(t *testing.T) {
 	}
 	// The record is all a rebuild needs: the same frame and the kept
 	// fragment make the same bytes, so the same hash.
-	frame, err := pack.FrameFor(ctx, a.st, a.cfg.Home, "web")
+	frame, err := pack.FrameFor(ctx, a.st, a.cfg.Home, "web", pack.FrameKindPage)
 	if err != nil || frame.SHA256 != rec.FrameSHA256 {
 		t.Fatalf("the frame now = %+v, %v", frame, err)
 	}
@@ -627,6 +646,44 @@ func TestBeadNoteDressesAFragment(t *testing.T) {
 		t.Errorf("a bead with no depot dressed in %s, want the yard's brand", got)
 	}
 
+	// --kind picks the frame by the kind of page, each kind resolved on its
+	// own: a depot whose line brings a page frame and a deck frame dresses a
+	// fragment in the deck's with --kind deck and in the page's without it,
+	// and the record names the kind, so that the page is dressed again in the
+	// frame of its own kind.
+	if err := a.st.PutDepot(ctx, store.Depot{Name: "docs", Base: "main"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	docs := a.installFrames(t, "deckbrand", "docs", map[string]string{"page": brandFrame("Classes: .doc"), "deck": kindFrame("deck", "Classes: .slide")})
+	inDocs, err := a.st.CreateBead(ctx, store.NewBead{Title: "the slides", Depot: "docs"}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deckText, err := os.ReadFile(docs["deck"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	deck := note(inDocs.ID, "--page", frag, "--title", title, "--kind", "deck")
+	if got := *deck.Framed; got.Pack != "deckbrand" || got.Frame != "frames/deck.html" || got.Kind != "deck" || got.FrameSHA256 != sum256(deckText) || got.Title != title {
+		t.Errorf("a deck's record = %+v, want deckbrand's frames/deck.html of kind deck, sum %s", got, sum256(deckText))
+	}
+	if kind := source.PageKindOf([]byte(blob(deck.Hash))); kind != "deck" || strings.Count(blob(deck.Hash), fragment) != 1 {
+		t.Errorf("the deck's page reads as a %q, want a deck holding the fragment once:\n%.1500s", kind, blob(deck.Hash))
+	}
+	for _, args := range [][]string{{"--page", frag, "--title", title}, {"--page", frag, "--title", title, "--kind", "page"}} {
+		if got := *note(inDocs.ID, args...).Framed; got.Frame != "frames/page.html" || got.Kind != "page" || got.Pack != "deckbrand" {
+			t.Errorf("bead note %v dressed in %+v, want the page frame of deckbrand, kind page", args, got)
+		}
+	}
+	// The record is all a rebuild needs, the kind with it.
+	frame, err = pack.FrameFor(ctx, a.st, a.cfg.Home, "docs", deck.Framed.Kind)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := pack.Dress(frame, []byte(blob(deck.Framed.Fragment)), deck.Framed.Title); err != nil || sum256(again) != deck.Hash {
+		t.Errorf("dressing the deck's kept fragment again made %s, %v; the page is %s", sum256(again), err, deck.Hash)
+	}
+
 	// What is refused leaves nothing: no note, and no blob, the fragment's
 	// among them.
 	blobs, notes := blobNames(t, s), 0
@@ -645,7 +702,12 @@ func TestBeadNoteDressesAFragment(t *testing.T) {
 	refuse("--page needs --title", "words", "--page", frag)
 	refuse("--title is the title of the page --page dresses: give --page with it", "words", "--title", "T")
 	refuse("a note dresses one fragment, not 2: two pages are two notes", "words", "--page", frag, "--page", frag, "--title", "T")
-	refuse("it takes no --file, --page or --title", "--ack", "1", "--page", frag, "--title", "T")
+	refuse("it takes no --file, --page, --title or --kind", "--ack", "1", "--page", frag, "--title", "T")
+	refuse("it takes no --file, --page, --title or --kind", "--ack", "1", "--kind", "deck")
+	refuse("--kind is the kind of the page --page dresses: give --page with it", "words", "--kind", "deck")
+	refuse("--kind is the kind of the page --page dresses: give --page with it", "words", "--file", write("kind.png", "\x89PNG\r\n\x1a\n"), "--kind", "page")
+	refuse(`--kind is one of page, deck, board, not "slides"`, "words", "--page", frag, "--title", "T", "--kind", "slides")
+	refuse(`--kind is one of page, deck, board, not ""`, "words", "--page", frag, "--title", "T", "--kind", "")
 	refuse("a note with --page needs words: say what the page shows", " \n", "--page", frag, "--title", "T")
 	refuse("the title is empty", "words", "--page", frag, "--title", " ")
 	refuse("one line of plain text", "words", "--page", frag, "--title", "one\ntwo")

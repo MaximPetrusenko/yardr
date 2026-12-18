@@ -150,6 +150,57 @@ func TestPackCheckPrintsThePlan(t *testing.T) {
 		t.Errorf("the json plan of a pack without a frame names one: %v\n%s", err, out)
 	}
 
+	// A pack that brings a frame for each kind of page (frames:, API 18) says
+	// each on a line of its own: the page's as it always has been, the deck's
+	// and the board's naming their kind, all after the digest that pins them.
+	deck := strings.Replace(frame, "<title>t</title>\n", "<title>t</title>\n<meta name=\"yardr:kind\" content=\"deck\">\n", 1)
+	board := strings.Replace(deck, `content="deck"`, `content="board"`, 1)
+	withKinds := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(withKinds, "frames"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{
+		"pack.yaml":         "name: kinds\napi: 18\nframes:\n  page: frames/page.html\n  deck: frames/deck.html\n  board: frames/board.html\n",
+		"frames/page.html":  frame,
+		"frames/deck.html":  deck,
+		"frames/board.html": board,
+	} {
+		if err := os.WriteFile(filepath.Join(withKinds, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.json = false
+	out, err = run(t, a.packCmd(), "check", withKinds, "--depot", "web")
+	var lines []string
+	for _, kind := range []string{"", "deck ", "board "} {
+		text := map[string]string{"": frame, "deck ": deck, "board ": board}[kind]
+		what := strings.TrimSpace(kind)
+		if what == "" {
+			what = "page"
+		}
+		lines = append(lines, fmt.Sprintf("\n%sframe frames/%s.html (%d,%03d bytes): copied into each new %s made under this frame; its script runs in a reader's browser only when the reader chooses run\n", kind, what, len(text)/1000, len(text)%1000, what))
+	}
+	at := strings.Index(out, "\ndigest sha256:")
+	for _, line := range lines {
+		i := strings.Index(out, line)
+		if err != nil || i < at || at < 0 {
+			t.Errorf("a pack with a frame for each kind: %v\nwant the digest, then %q:\n%s", err, line, out)
+		}
+		at = i
+	}
+	a.json = true
+	out, err = run(t, a.packCmd(), "check", withKinds, "--depot", "web")
+	var kindsPlan pack.Plan
+	if err != nil || json.Unmarshal([]byte(out), &kindsPlan) != nil || kindsPlan.Frame == nil || len(kindsPlan.Frames) != 2 || len(kindsPlan.Programs) != 0 ||
+		*kindsPlan.Frames["deck"] != (pack.FrameFile{File: "frames/deck.html", Bytes: len(deck)}) || *kindsPlan.Frames["board"] != (pack.FrameFile{File: "frames/board.html", Bytes: len(board)}) {
+		t.Errorf("the json plan of a pack with a frame for each kind: %v, frame %+v, frames %+v\n%s", err, kindsPlan.Frame, kindsPlan.Frames, out)
+	}
+	// The plan of a pack with a page frame alone is what an API 4 plan was: no
+	// frames key.
+	if framed, err := json.Marshal(framedPlan); err != nil || strings.Contains(string(framed), `"frames"`) || !strings.Contains(out, `"frames"`) {
+		t.Errorf("a plan with a page frame alone names frames, or one with three does not: %v\n%s", err, framed)
+	}
+
 	// The flags that answer a plan fill it in: an answered line shows
 	// its value, and what an import would ask shrinks to what is still
 	// open. The digest and the counts are the answered import's, and
@@ -264,7 +315,7 @@ func TestPackApplyFrameOnlyPackToTheYard(t *testing.T) {
 	if err != nil || len(recs) != 1 || recs[0].Pack != "brand" || recs[0].Depot != "" || recs[0].Frame != installed || !recs[0].FrameActive {
 		t.Fatalf("records = %+v, %v", recs, err)
 	}
-	if f, err := pack.FrameFor(ctx, a.st, a.cfg.Home, "web"); err != nil || f.Pack != "brand" || f.Path != installed {
+	if f, err := pack.FrameFor(ctx, a.st, a.cfg.Home, "web", pack.FrameKindPage); err != nil || f.Pack != "brand" || f.Path != installed {
 		t.Fatalf("web's frame = %+v, %v: want the yard's brand", f, err)
 	}
 	// Again unchanged: the choice already stands, and nothing is written.
@@ -281,7 +332,7 @@ func TestPackApplyFrameOnlyPackToTheYard(t *testing.T) {
 	if out, err := run(t, a.packCmd(), "apply", "pageframe", "--yes"); err != nil || strings.Contains(out, "would use pageframe's frame") {
 		t.Fatalf("applying pageframe with no depot: %v\n%s", err, out)
 	}
-	if f, err := pack.FrameFor(ctx, a.st, a.cfg.Home, "web"); err != nil || f.Pack != "brand" || f.Path != installed {
+	if f, err := pack.FrameFor(ctx, a.st, a.cfg.Home, "web", pack.FrameKindPage); err != nil || f.Pack != "brand" || f.Path != installed {
 		t.Fatalf("web's frame = %+v, %v: want brand still active", f, err)
 	}
 

@@ -15,9 +15,9 @@ func (a *app) newBeadNoteCmd() *cobra.Command {
 	var ackSeq, replaceSeq uint64
 	var fileN int
 	var noteFiles, pages []string
-	var title string
+	var title, kind string
 	note := &cobra.Command{
-		Use:   "note <id> <text> [--file <path>]... [--page <fragment> --title <title>] | note <id> --ack <seq> | note <id> --replace <seq> [--file-n <n>] (--page <fragment> --title <title> | --file <path>)",
+		Use:   "note <id> <text> [--file <path>]... [--page <fragment> --title <title> [--kind <kind>]] | note <id> --ack <seq> | note <id> --replace <seq> [--file-n <n>] (--page <fragment> --title <title> [--kind <kind>] | --file <path>)",
 		Short: "Attach a note (evidence) to a bead",
 		Long: `Attaches a note (evidence) to a bead: what was done, seen or decided, in
 words. The bead's live session is told of it, unless the writer is that
@@ -56,6 +56,11 @@ and reads as --file's pages do. It is given once for a note, and the
 fragment, the title and the frame it was made in are kept apart from the
 page. yardr page show prints the frame, and what it offers a fragment, before
 you write one. --title is required with --page and refused without it.
+--kind <page|deck|board> picks which frame dresses the fragment, page unless
+given: a line may bring a frame for each kind of page (frames:), and each kind
+is resolved on its own, the depot's own line first, then the yard's, then
+yardr's default. It is refused without --page; yardr page show --kind <kind>
+prints that frame's contract.
 
 --ack <seq> writes nothing: it records that this session read note <seq>,
 and takes no text, no --file and no --page. A note told to a session that has
@@ -79,8 +84,8 @@ the new bytes, and one note_replaced event is the record of the swap.`,
 				return fmt.Errorf("note takes one form: --ack records a read, --replace replaces a page")
 			}
 			if c.Flags().Changed("ack") {
-				if c.Flags().Changed("file") || c.Flags().Changed("page") || c.Flags().Changed("title") || c.Flags().Changed("file-n") {
-					return fmt.Errorf("note --ack records that this session read the note: it takes no --file, --page or --title")
+				if c.Flags().Changed("file") || c.Flags().Changed("page") || c.Flags().Changed("title") || c.Flags().Changed("kind") || c.Flags().Changed("file-n") {
+					return fmt.Errorf("note --ack records that this session read the note: it takes no --file, --page, --title or --kind")
 				}
 				if len(args) != 1 {
 					return fmt.Errorf("note --ack records that this session read the note: it takes the bead and no text")
@@ -104,6 +109,8 @@ the new bytes, and one note_replaced event is the record of the swap.`,
 					return fmt.Errorf("--page needs --title: it stands in the page's title block and in its <title>")
 				case len(pages) == 0 && c.Flags().Changed("title"):
 					return fmt.Errorf("--title is the title of the page --page dresses: give --page with it")
+				case len(pages) == 0 && c.Flags().Changed("kind"):
+					return fmt.Errorf("--kind is the kind of the page --page dresses: give --page with it")
 				case c.Flags().Changed("file-n") && fileN < 1:
 					return fmt.Errorf("--file-n counts a note's files from 1, not %d", fileN)
 				}
@@ -119,6 +126,8 @@ the new bytes, and one note_replaced event is the record of the swap.`,
 				return fmt.Errorf("--page needs --title: it stands in the page's title block and in its <title>")
 			case len(pages) == 0 && c.Flags().Changed("title"):
 				return fmt.Errorf("--title is the title of the page --page dresses: give --page with it")
+			case len(pages) == 0 && c.Flags().Changed("kind"):
+				return fmt.Errorf("--kind is the kind of the page --page dresses: give --page with it")
 			case len(noteFiles)+len(pages) > store.MaxNoteFiles:
 				return fmt.Errorf("a note carries at most %d files, not %d", store.MaxNoteFiles, len(noteFiles)+len(pages))
 			}
@@ -172,7 +181,7 @@ the new bytes, and one note_replaced event is the record of the swap.`,
 				// then the yard's limit on the put.
 				var file store.BlobFile
 				if len(pages) > 0 {
-					dressed, err := a.dressPage(c.Context(), st, depot, pages[0], title)
+					dressed, err := a.dressPage(c.Context(), st, depot, kind, pages[0], title)
 					if err != nil {
 						return err
 					}
@@ -222,7 +231,7 @@ the new bytes, and one note_replaced event is the record of the swap.`,
 			// frame counting in it, and nothing of the files is left behind.
 			var page *store.BlobRef
 			if len(pages) > 0 {
-				dressed, err := a.dressPage(c.Context(), st, depot, pages[0], title)
+				dressed, err := a.dressPage(c.Context(), st, depot, kind, pages[0], title)
 				if err != nil {
 					return err
 				}
@@ -295,5 +304,6 @@ the new bytes, and one note_replaced event is the record of the swap.`,
 	note.Flags().StringArrayVar(&noteFiles, "file", nil, "a file the note carries (repeatable)")
 	note.Flags().StringArrayVar(&pages, "page", nil, "a fragment of body content to dress in the frame that applies, and attach as a page (once; needs --title; see yardr page show)")
 	note.Flags().StringVar(&title, "title", "", "the title of the page --page dresses, one line of plain text")
+	kindFlag(note, &kind, "the kind of page --page dresses, which picks its frame")
 	return note
 }

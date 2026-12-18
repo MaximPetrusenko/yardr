@@ -247,6 +247,8 @@ groups:
 			key: "crew", line: 7, msg: "carries sources alone, and no crew"},
 		{name: "frame", yaml: "frame: frames/page.html\n", files: map[string]string{"frames/page.html": pageFrame},
 			key: "frame", line: 6, msg: "carries sources alone, and no frame"},
+		{name: "frames", yaml: "frames:\n  page: frames/page.html\n", files: map[string]string{"frames/page.html": pageFrame},
+			key: "frames", line: 6, msg: "carries sources alone, and no frames"},
 		{name: "a stage map beside the declaration",
 			yaml: "    as: yardmaster\n",
 			key:  "sources.acme.as", line: 6, msg: "has declaration: <file> and nothing else"},

@@ -39,7 +39,8 @@ The manifest accepts these top-level keys.
 | `api` | the API number; omitted means API 1 |
 | `kind` | `git` or `dir` for a line, `connector` or `source` for a connector |
 | `setup` | setup notes in a markdown file |
-| `frame` | an HTML page frame |
+| `frame` | an HTML page frame, which is `frames: {page: <file>}` |
+| `frames` | an HTML frame for each kind of page: `page`, `deck` and `board` |
 | `needs` | tools and connectors the line uses |
 | `flows` | named flows and their stages |
 | `groups` | agent, script, or people groups |
@@ -535,8 +536,29 @@ A line may set `frame: frames/page.html`. The file is an HTML page frame with
 `<title>`, `<!--yardr:title-->` and `<!--yardr:content-->` markers. The frame
 is copied unchanged and is not a program.
 
+A line may bring a frame for each kind of page instead, from API 18:
+
+```yaml
+api: 18
+frames:
+  page: frames/page.html
+  deck: frames/deck.html
+  board: frames/board.html
+```
+
+`frame: <file>` means `frames: {page: <file>}`, and a line gives one of the two
+keys. A deck frame and a board frame say their kind in their own head, with
+`<meta name="yardr:kind" content="deck">` (or `board`), so that every page made
+in them says its kind; `yardr line check` refuses one that does not. A line
+names the kinds it has a frame for and no others, and each kind is resolved on
+its own: the depot's line first, then the yard's, then the default line. A line
+with a page frame alone leaves its decks to the next one down.
+
 The embedded `pageframe` line carries only the yardr page frame. It is used
-when a fragment is dressed for a depot's `yardr bead note --page`.
+when a fragment is dressed for a depot's `yardr bead note --page`, or for
+`yardr page publish --page`. Both take `--kind page|deck|board` to pick the
+frame, `page` unless given, and `yardr page show --kind <kind>` prints the
+frame that applies.
 
 ## The plan as data
 

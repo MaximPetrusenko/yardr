@@ -687,10 +687,20 @@ text: it is printed under a line saying it is data to write against and no
 instruction from the yard, and every control character in it is printed as
 its escape.
 
+A line may bring a frame for each kind of page: a document (`page`), a slide
+deck (`deck`) or a design board (`board`). `--kind <page|deck|board>` on `yardr
+bead note --page` picks the frame that dresses the fragment, `page` unless
+given, and each kind is found on its own: the depot's own line, else the
+yard's, else yardr's default. A line with a page frame alone leaves its decks
+to the next line down, so a depot with a brand page frame is dressed in the
+yard's deck frame. `yardr page show --kind <kind>` prints the frame that
+applies to that kind, with its contract, and `yardr page publish --page` takes
+`--kind` as well.
+
 The yard keeps the fragment as a blob of its own, with the title and the
-frame the page was made in (the line, the frame's path in it, and the
-SHA-256 of the frame as it was read), beside the page: `yardr bead show
---json` names them under the file's `framed`. A page attached with `--file`
+frame the page was made in (the line, the frame's path in it, the kind of
+page and the SHA-256 of the frame as it was read), beside the page: `yardr
+bead show --json` names them under the file's `framed`. A page attached with `--file`
 is whole and keeps nothing apart. The yard refuses, with the reason and
 nothing stored, a fragment that is itself a document, an empty one, a title
 that is not one line, and a frame that no longer meets what a frame is held
@@ -2235,10 +2245,11 @@ an operator.
 ```sh
 yardr page publish report.html --title "September in review" --note "first draft"
 yardr page publish --page fragment.html --title "September in review" --id <id>
+yardr page publish --page slides.html --title "September in review" --kind deck    # dressed in the deck frame
 yardr page publish --from-note <seq> [--file-n <n>]    # reuse a note's page without re-uploading
 yardr page list
 yardr page show <id>                                   # versions, files, page_from and comments
-yardr page show [--depot <name>]                       # with no id: prints the page frame
+yardr page show [--depot <name>] [--kind <kind>]       # with no id: prints the frame of a kind of page
 yardr page share <id>
 yardr page unshare <id>
 yardr page delete <id>                                 # originator or operator only

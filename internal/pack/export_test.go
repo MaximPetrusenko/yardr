@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -928,5 +929,47 @@ func TestExportRefusesAStageFileOutsideItsFlowsDirectory(t *testing.T) {
 	}
 	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the refused export wrote %s: %v", dir, err)
+	}
+}
+
+// An export carries the page frame alone. A deck or a board frame that the
+// depot's pages are made in is named in Left, as the line that brought it
+// and the file, and no file of it is written, so what the export leaves is
+// never left unsaid. Where the depot's line has none, the yard's is the one
+// its decks are made in; where it has one, the yard's is not the depot's.
+func TestExportSaysTheDeckAndBoardFramesItLeaves(t *testing.T) {
+	st, o := yard(t)
+	apply(t, st, build(t, st, load(t, starter), o), answers)
+	apply(t, st, build(t, st, load(t, writePack(t, kindsFiles("brand-yard", "deck"))), pack.Options{Home: o.Home}), nil)
+	ex, _ := export(t, st, "web", o.Home, "mine-yard")
+	if !leftHas(ex, "frame: brand-yard: not in the line", "frame brand-yard brought the deck frame frames/deck.html", "does not carry") {
+		t.Errorf("left out lacks the yard's deck frame the depot's decks are made in:\n%s", strings.Join(ex.Left, "\n"))
+	}
+	if leftHas(ex, "board frame") {
+		t.Errorf("left out names a board frame no line brings:\n%s", strings.Join(ex.Left, "\n"))
+	}
+
+	// The depot's own line brings a page, a deck and a board frame, and a
+	// second line it does not use brings a deck frame.
+	apply(t, st, build(t, st, load(t, writePack(t, kindsFiles("kinds", "page", "deck", "board"))), o), nil)
+	apply(t, st, build(t, st, load(t, writePack(t, kindsFiles("spare", "deck"))), o), nil)
+	ex, dir := export(t, st, "web", o.Home, "mine")
+	p := load(t, dir)
+	if p.Frame == nil || p.Frame.File != "frames/page.html" || p.Frames != nil || p.API != 4 {
+		t.Fatalf("the exported pack's frame = %+v, frames %+v, api %d: want the page frame under api 4 and no other", p.Frame, p.Frames, p.API)
+	}
+	if got := tree(t, dir); got["frames/page.html"] != frameText("kinds", "page") || got["frames/deck.html"] != "" || got["frames/board.html"] != "" {
+		t.Errorf("the export's files = %v: want the page frame alone", slices.Sorted(maps.Keys(got)))
+	}
+	for _, kind := range []string{"deck", "board"} {
+		if !leftHas(ex, "frame: kinds: not in the line", "line kinds brought the "+kind+" frame frames/"+kind+".html", "does not carry") {
+			t.Errorf("left out lacks the %s frame:\n%s", kind, strings.Join(ex.Left, "\n"))
+		}
+	}
+	if !leftHas(ex, "frame: spare: not in the line", "line spare brought the deck frame frames/deck.html") {
+		t.Errorf("left out lacks the deck frame of a line the depot does not use:\n%s", strings.Join(ex.Left, "\n"))
+	}
+	if leftHas(ex, "brand-yard") {
+		t.Errorf("left out names the yard's deck frame the depot's own deck frame wins over:\n%s", strings.Join(ex.Left, "\n"))
 	}
 }

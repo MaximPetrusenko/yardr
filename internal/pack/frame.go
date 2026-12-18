@@ -31,16 +31,8 @@ type FrameFile struct {
 	Bytes int    `json:"bytes"`
 }
 
-// frameFile is the path of the pack's frame, "" for a pack without one.
-func (p *Pack) frameFile() string {
-	if p.Frame == nil {
-		return ""
-	}
-	return p.Frame.File
-}
-
-// isFrame reports whether rel is the pack's frame.
-func (p *Pack) isFrame(rel string) bool { return p.Frame != nil && p.Frame.File == rel }
+// isFrame reports whether rel is one of the pack's frames, of any kind.
+func (p *Pack) isFrame(rel string) bool { return slices.Contains(p.frameFiles(), rel) }
 
 // script reports whether the pack's file rel is a script: what a run: group
 // names, which runs as the user who runs the yard, and so is copied
@@ -50,52 +42,57 @@ func (p *Pack) script(rel string) bool {
 	return slices.ContainsFunc(p.Groups, func(g Group) bool { return g.Run == rel })
 }
 
-// frame reads the pack's frame key, where e is it: the file as rel reads a
-// role, then what only this file is held to. It must have something in it,
-// hold at most MaxFrame bytes and meet the title contract, which names where
-// the page's title and content go (frameFaults). Its path may be no other
-// file's of the pack, since the frame is copied as it stands and a role is
-// filled in, a script run, so one path read two ways would be one of them
-// wrongly. A pack of kind source has its own refusal of the key, and the file
-// is not read.
+// frame reads the pack's frame of kind, where e is it (the frame key, or the
+// kind's entry of frames): the file as rel reads a role, then what only this
+// file is held to. It must have something in it, hold at most MaxFrame bytes
+// and meet the title contract, which names where the page's title and content
+// go (frameFaults), and a deck or a board frame must say its kind in its head
+// (kindProblem). Its path may be no other file's of the pack, since the frame
+// is copied as it stands and a role is filled in, a script run, so one path
+// read two ways would be one of them wrongly. A pack of kind source has its
+// own refusal of the key, and the file is not read.
 //
 // A mistake of the whole file is told at the frame key, where the pack names
 // it. One at a place in it is told at that line of the frame, for the author
 // who has the frame open.
-func (r *reader) frame(p *Pack, e *entry) *FrameFile {
+func (r *reader) frame(p *Pack, e *entry, kind string) *FrameFile {
 	if e == nil || p.Kind == KindSource {
 		return nil
 	}
-	clean := r.rel(e.v, e.path, "frame")
+	what := frameWhat(kind)
+	clean := r.rel(e.v, e.path, what)
 	if clean == "" {
 		return nil
 	}
 	if uses := p.pathUses(clean); len(uses) > 0 {
-		r.errf(e.v, e.path, "frame %s is also %s: a path is one thing, and the frame is copied as it stands where that would have it filled in or run", clean, strings.Join(uses, " and "))
+		r.errf(e.v, e.path, "%s %s is also %s: a path is one thing, and the frame is copied as it stands where that would have it filled in or run", what, clean, strings.Join(uses, " and "))
 	}
 	text, err := r.reads.file(clean)
 	switch {
 	case err != nil:
-		r.errf(e.v, e.path, "frame %s: %v", clean, err)
+		r.errf(e.v, e.path, "%s %s: %v", what, clean, err)
 		return nil
 	case strings.TrimSpace(string(text)) == "":
-		r.errf(e.v, e.path, "frame %s is empty: a frame is a whole page, with a place for its title and one for its content", clean)
+		r.errf(e.v, e.path, "%s %s is empty: a frame is a whole page, with a place for its title and one for its content", what, clean)
 		return nil
 	case len(text) > MaxFrame:
-		r.errf(e.v, e.path, "frame %s holds %d bytes: at most %d, since it is copied into every page made under it", clean, len(text), MaxFrame)
+		r.errf(e.v, e.path, "%s %s holds %d bytes: at most %d, since it is copied into every page made under it", what, clean, len(text), MaxFrame)
 		return nil
 	}
 	faults := frameFaults(text)
 	for i, f := range faults {
 		if i == maxFrameFaults {
-			r.errf(e.v, e.path, "frame %s has %d more faults than these: mend these, and check again", clean, len(faults)-i)
+			r.errf(e.v, e.path, "%s %s has %d more faults than these: mend these, and check again", what, clean, len(faults)-i)
 			break
 		}
 		if f.line == 0 {
-			r.errf(e.v, e.path, "frame %s %s", clean, f.msg)
+			r.errf(e.v, e.path, "%s %s %s", what, clean, f.msg)
 			continue
 		}
 		r.late = append(r.late, Error{File: joinName(r.dir, clean), Line: f.line, Key: e.path, Msg: f.msg})
+	}
+	if msg := kindProblem(kind, text); msg != "" {
+		r.errf(e.v, e.path, "%s %s %s", what, clean, msg)
 	}
 	return &FrameFile{File: clean, Bytes: len(text)}
 }
@@ -148,13 +145,14 @@ func (p *Pack) pathUses(rel string) []string {
 // in Left, which is there to keep a drop from going unsaid. A frame a depot
 // imported but does not use (another pack is its active frame, or none is)
 // is likewise listed, not carried: an export carries the one frame the depot
-// uses. The record now names its import's frame (PackImport.Frame), so no
+// uses. A deck or a board frame is never carried, and leftFrames lists each.
+// The record now names its import's frame (PackImport.Frame), so no
 // marker scan is needed for a frame an export writes; one is still used to
 // name a frame it leaves, since a record from before the field says only
 // which files its import brought, and a file that only quotes a marker costs
 // a line too many where a frame left out would cost the line it needs.
 func (e *exporter) frames() error {
-	eff, err := frameFor(e.ctx, e.st, e.o.Home, e.depot.Name)
+	eff, err := frameFor(e.ctx, e.st, e.o.Home, e.depot.Name, FrameKindPage)
 	if err != nil {
 		return err
 	}
@@ -185,7 +183,7 @@ func (e *exporter) frames() error {
 		dir := config.At(e.o.Home).Pack(rec.Pack)
 		for _, po := range rec.Objects {
 			rel, err := filepath.Rel(dir, po.Name)
-			if po.Kind != "file" || err != nil || !filepath.IsLocal(rel) || po.Name == eff.Path {
+			if po.Kind != "file" || err != nil || !filepath.IsLocal(rel) || po.Name == eff.Path || isKindFrame(rec, po.Name) {
 				continue
 			}
 			if text, err := os.ReadFile(po.Name); err == nil && (bytes.Contains(text, []byte(titleMarker)) || bytes.Contains(text, []byte(contentMarker))) {
@@ -193,6 +191,7 @@ func (e *exporter) frames() error {
 			}
 		}
 	}
+	e.leftFrames(all)
 	return nil
 }
 

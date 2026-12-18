@@ -48,7 +48,8 @@ prints no such line, and its digest remains the plan's last line.
 `pack check --json` carries the same list as
 `programs`, an empty array for none.
 
-A page frame (`frame:`, [API 4](#api-4)) is not a program. yardr never runs
+A page frame (`frame:`, [API 4](#api-4), or an entry of `frames:`, [API 18](#api-18))
+is not a program. yardr never runs
 it: a reader's browser does, when the reader chooses to run a page, and
 applying the line or connector lets that script into every page made under it. The plan
 names it on a line of its own after the programs, and the digest pins it
@@ -57,6 +58,9 @@ with the rest:
 ```
 frame frames/page.html (11,842 bytes): copied into each new page made under this line or connector; its script runs in a reader's browser only when the reader chooses run
 ```
+
+A deck or a board frame has such a line too, naming its kind: `deck frame
+frames/deck.html (…): copied into each new deck made under this line`.
 
 Applying is the consent. The digest makes sure that the code which runs is
 the code that was read. It covers every file the line or connector names, the programs
@@ -189,7 +193,7 @@ Not for an imported directory, whatever it happens to do today:
 | every key of a declaration that [`packs/template/acme.yaml`](../packs/template/acme.yaml) shows, and the keys under them that [integrations.md](integrations.md#a-declared-source) gives. A line brings `name`, `about`, `base`, `bases`, `base_template`, `path_template`, `credential`, `check`, `idempotency`, `calls` and `notify`, and a connector of kind `source` also `hear`, `hook`, `thread`, `link`, `identity`, `events`, `needs` and [`login_recipe`](#api-15) | stable | `limits` is not one: a line or connector may not bring it. `git` is not one either: a connector of kind `source` may carry it (the github connector does), and this page does not promise it |
 | the placeholders `{{operator}}` and `{{<crew member>}}` in a role or stage file | stable | any other `{{...}}` there is refused |
 | a role, script, stage file, setup file, frame or declaration is a path relative to the imported directory, inside it, to a regular file. A command program is a file beside its declaration, inside that directory | stable | |
-| the frame (API 4): `frame: <file>` at the root of the manifest, one HTML file of at most 256 KiB with one `<title>` element in its head, one `<!--yardr:title-->` where the page's title block stands in its body and one `<!--yardr:content-->` where the page's content stands, each a comment of its own that a browser reads as a comment, and neither in the head, a `<script>`, a `<style>`, a `<template>`, a tag, nor where the title or the content could not stand | stable | what else is in the frame, its class names, its tokens and its script, is its author's: yardr holds the two markers and the `<title>`, nothing more. A connector of kind `source` carries no frame, and a frame's path is no other file's in its directory. The frame is copied as it stands, never filled in, and is no program |
+| the frame (API 4): `frame: <file>` at the root of the manifest, one HTML file of at most 256 KiB with one `<title>` element in its head, one `<!--yardr:title-->` where the page's title block stands in its body and one `<!--yardr:content-->` where the page's content stands, each a comment of its own that a browser reads as a comment, and neither in the head, a `<script>`, a `<style>`, a `<template>`, a tag, nor where the title or the content could not stand | stable | what else is in the frame, its class names, its tokens and its script, is its author's: yardr holds the two markers and the `<title>`, nothing more. A connector of kind `source` carries no frame, and a frame's path is no other file's in its directory. The frame is copied as it stands, never filled in, and is no program. From [API 18](#api-18) a line may bring one for each kind of page, `frames`, and each file is held to the same |
 | the publisher (API 5): `author: <name>` and `id: <address>` at the root of the manifest, each optional. The author is one line of printable characters that is not blank. The id is an https URL with a host, in ASCII with no space, and with no user, password, query or fragment. Each is kept as written | stable | both are the imported directory's own words, and yardr holds them to their form alone: it shows them in `pack show`, marked as that directory's, and decides nothing by them. There is no registry, two directories may say one id, and nothing checks that an imported directory is its author's or is served at its id. A plan prints neither, and the digest covers them as it covers the rest of the manifest |
 | the digest: sha256 over each file the imported directory names, as its path, a NUL, its length, a NUL and its bytes, in path order | stable | |
 | an imported directory at a URL: one GET per file, over https, or plain http to this machine alone. A redirect stays within the host and never goes down to http. A file is at most 1 MiB and takes at most 10 s. `pack check` and `pack apply` take `--auth <name>`, which sends the header in `<home>/packs/<name>.auth` with every GET, to the directory's host alone; the record keeps the name, never the value | stable | |
@@ -669,6 +673,37 @@ each name you do not use.
 The digest includes the manifest's name and bytes. Renaming the file changes
 the digest even if the contents stay the same. Check the new digest before
 pinning it again or approving a fresh apply.
+
+### API 18
+
+The `frames` key at the root of a line's manifest: one frame for each kind of
+page a line brings, `frames: {page: frames/page.html, deck: frames/deck.html,
+board: frames/board.html}`. The kinds are `page`, `deck` and `board`, and a line
+names any of them. `frame: <file>` stays valid and means `frames: {page:
+<file>}`; a line gives one of the two keys, and is refused for giving both. A
+line that carries `frames` says `api: 18` or higher and is refused if it says
+less, and a connector carries none.
+
+Each file is held to what [the files table](#the-files) says of a frame, and no
+path stands for two kinds. A deck or a board frame must also say its kind in
+its own head, `<meta name="yardr:kind" content="deck">` (or `board`), so that
+each page made in it says its kind in its own bytes, where a view or a peer
+reads it. `pack check` refuses a frame that does not. A page frame is held to
+no such line.
+
+Each kind resolves on its own, by the three steps a page frame always has: the
+depot's active line, then the yard's, then yardr's default line. A line that
+brings a page frame alone brings no deck, so a deck made under it comes from
+the next step down. `yardr page show --kind <kind>` prints the frame that
+applies, and `--kind` on `yardr page publish --page` and `yardr bead note
+--page` picks the frame a fragment is dressed in, `page` where it is not given.
+
+The plan and `pack check --json` name the page frame as `frame`, as they
+always have, and the deck and board frames as `frames`, a mapping of the kind
+to the file and its size; each has a line of its own in the plan, after the
+digest, that names its kind. A page made in a frame records the kind it was
+made for. An export carries the page frame alone, and lists in what it leaves
+out each deck or board frame the depot's pages are made in.
 
 ## Left out
 

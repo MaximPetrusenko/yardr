@@ -581,11 +581,11 @@ func TestStrictness(t *testing.T) {
 		// this yardr reads is the pack's one mistake, wherever the key
 		// stands and whatever else is wrong with the pack: the rest would
 		// be this yardr's mistakes, not the pack's.
-		{name: "api above what this yardr reads", old: "name: small\n", new: "name: small\napi: 18\n", key: "api", msg: "this file is written for API 18, and this yardr reads up to 17: upgrade yardr (yardr upgrade)", line: 2},
-		{name: "api far above", old: "name: small\n", new: "name: small\napi: 1000\n", key: "api", msg: "this file is written for API 1000, and this yardr reads up to 17", line: 2},
-		{name: "api above, beside a key this yardr lacks", old: "name: small\n", new: "name: small\napi: 18\nmodel: opus\n", key: "api", msg: "upgrade yardr", line: 2},
-		{name: "api above, beside a file that is missing", old: "name: small\n", new: "name: small\napi: 18\n", files: map[string]string{"roles/builder.md": ""}, key: "api", msg: "upgrade yardr", line: 2},
-		{name: "api above, last in the file and beside a scope that is wrong", old: "      linear: involved\n", new: "      linear: everything\napi: 18\n", key: "api", msg: "this file is written for API 18", line: 22},
+		{name: "api above what this yardr reads", old: "name: small\n", new: "name: small\napi: 19\n", key: "api", msg: "this file is written for API 19, and this yardr reads up to 18: upgrade yardr (yardr upgrade)", line: 2},
+		{name: "api far above", old: "name: small\n", new: "name: small\napi: 1000\n", key: "api", msg: "this file is written for API 1000, and this yardr reads up to 18", line: 2},
+		{name: "api above, beside a key this yardr lacks", old: "name: small\n", new: "name: small\napi: 19\nmodel: opus\n", key: "api", msg: "upgrade yardr", line: 2},
+		{name: "api above, beside a file that is missing", old: "name: small\n", new: "name: small\napi: 19\n", files: map[string]string{"roles/builder.md": ""}, key: "api", msg: "upgrade yardr", line: 2},
+		{name: "api above, last in the file and beside a scope that is wrong", old: "      linear: involved\n", new: "      linear: everything\napi: 19\n", key: "api", msg: "this file is written for API 19", line: 22},
 		{name: "api of none", old: "name: small\n", new: "name: small\napi: 0\n", key: "api", msg: "want a whole number, 1 or more (the API this file is written for, docs/pack-api.md), got int 0", line: 2},
 		{name: "api below zero", old: "name: small\n", new: "name: small\napi: -1\n", key: "api", msg: "got int -1", line: 2},
 		{name: "api is a string", old: "name: small\n", new: "name: small\napi: \"1\"\n", key: "api", msg: `got "1"`, line: 2},
@@ -607,6 +607,26 @@ func TestStrictness(t *testing.T) {
 		{name: "frame is a crew member's role", old: "name: small\n", new: framed("roles/yardmaster.md"), also: []string{"  yardmaster:\n", "  yardmaster:\n    role: roles/yardmaster.md\n"}, files: map[string]string{"roles/yardmaster.md": pageFrame}, key: "frame", msg: "frame roles/yardmaster.md is also the role of crew member yardmaster", line: 3},
 		{name: "frame is a stage file", old: "name: small\n", new: framed("frames/page.html"), also: []string{"review: { group: assembly,", "review: { group: assembly, file: frames/page.html,"}, files: map[string]string{"frames/page.html": pageFrame}, key: "frame", msg: "frame frames/page.html is also the stage file of stage review of flow default", line: 3},
 		{name: "frame is the setup notes", old: "name: small\n", new: "name: small\napi: 4\nsetup: frames/page.html\nframe: frames/page.html\n", files: map[string]string{"frames/page.html": pageFrame}, key: "frame", msg: "frame frames/page.html is also the setup notes", line: 4},
+		// frames (API 18): each kind's file is read as frame is, and a deck or a
+		// board frame must also say its kind in its own head.
+		{name: "frames below api 18", old: "name: small\n", new: "name: small\napi: 17\nframes:\n  page: frames/page.html\n", files: map[string]string{"frames/page.html": pageFrame}, key: "frames", msg: "frames requires api: 18 or higher (this line says api: 17; docs/pack-api.md)", line: 3},
+		{name: "frames with no api", old: "name: small\n", new: "name: small\nframes:\n  page: frames/page.html\n", files: map[string]string{"frames/page.html": pageFrame}, key: "frames", msg: "this line says api: 1;", line: 2},
+		{name: "frames beside frame, both the page", old: "name: small\n", new: "name: small\napi: 18\nframe: frames/page.html\nframes:\n  page: frames/page.html\n", files: map[string]string{"frames/page.html": pageFrame}, key: "frames", msg: "frames and frame both name the page frame: frame: <file> is frames: {page: <file>}, so give one of them", line: 4},
+		{name: "frames beside frame, for a deck", old: "name: small\n", new: "name: small\napi: 18\nframe: frames/page.html\nframes:\n  deck: frames/deck.html\n", files: map[string]string{"frames/page.html": pageFrame, "frames/deck.html": kindFrame("deck")}, key: "frames", msg: "frames and frame both name the page frame", line: 4},
+		{name: "frames is empty", old: "name: small\n", new: "name: small\napi: 18\nframes: {}\n", key: "frames", msg: "empty: name a frame for a kind of page (page, deck, board), or leave frames out", line: 3},
+		{name: "frames is a list", old: "name: small\n", new: "name: small\napi: 18\nframes: [frames/page.html]\n", key: "frames", msg: "want a mapping (key: value), got a list", line: 3},
+		{name: "frames is a path", old: "name: small\n", new: "name: small\napi: 18\nframes: frames/page.html\n", key: "frames", msg: "want a mapping (key: value), got \"frames/page.html\"", line: 3},
+		{name: "a kind of page that is none", old: "name: small\n", new: "name: small\napi: 18\nframes:\n  slides: frames/slides.html\n", key: "frames.slides", msg: "unknown key (known here: page, deck, board)", line: 4},
+		{name: "a kind given twice", old: "name: small\n", new: "name: small\napi: 18\nframes:\n  deck: frames/deck.html\n  deck: frames/deck.html\n", files: map[string]string{"frames/deck.html": kindFrame("deck")}, key: "frames.deck", msg: "given twice", line: 5},
+		{name: "a deck frame is missing", old: "name: small\n", new: "name: small\napi: 18\nframes:\n  deck: frames/deck.html\n", key: "frames.deck", msg: "deck frame frames/deck.html is missing (looked for", line: 4},
+		{name: "a board frame is absolute", old: "name: small\n", new: "name: small\napi: 18\nframes:\n  board: /etc/passwd\n", key: "frames.board", msg: "board frame /etc/passwd: paths are relative to the directory, not absolute", line: 4},
+		{name: "a deck frame is over 256 KiB", old: "name: small\n", new: "name: small\napi: 18\nframes:\n  deck: frames/deck.html\n", files: map[string]string{"frames/deck.html": strings.Repeat("x", 256<<10+1)}, key: "frames.deck", msg: "deck frame frames/deck.html holds 262145 bytes: at most 262144", line: 4},
+		{name: "a deck frame is a group's role", old: "name: small\n", new: "name: small\napi: 18\nframes:\n  deck: roles/builder.md\n", files: map[string]string{"roles/builder.md": kindFrame("deck")}, key: "frames.deck", msg: "deck frame roles/builder.md is also the role of group builders", line: 4},
+		{name: "a deck frame says no kind", old: "name: small\n", new: "name: small\napi: 18\nframes:\n  deck: frames/deck.html\n", files: map[string]string{"frames/deck.html": pageFrame}, key: "frames.deck", msg: `deck frame frames/deck.html does not say it is a deck: its head holds no <meta name="yardr:kind" content="deck">`, line: 4},
+		{name: "a deck frame says it is a board", old: "name: small\n", new: "name: small\napi: 18\nframes:\n  deck: frames/deck.html\n", files: map[string]string{"frames/deck.html": kindFrame("board")}, key: "frames.deck", msg: `deck frame frames/deck.html does not say it is a deck`, line: 4},
+		{name: "a deck frame says its kind in the body", old: "name: small\n", new: "name: small\napi: 18\nframes:\n  deck: frames/deck.html\n", files: map[string]string{"frames/deck.html": strings.Replace(pageFrame, "<h1>", `<meta name="yardr:kind" content="deck"><h1>`, 1)}, key: "frames.deck", msg: `deck frame frames/deck.html does not say it is a deck`, line: 4},
+		{name: "a board frame says no kind", old: "name: small\n", new: "name: small\napi: 18\nframes:\n  board: frames/board.html\n", files: map[string]string{"frames/board.html": pageFrame}, key: "frames.board", msg: `board frame frames/board.html does not say it is a board: its head holds no <meta name="yardr:kind" content="board">`, line: 4},
+		{name: "a path for two kinds", old: "name: small\n", new: "name: small\napi: 18\nframes:\n  page: frames/deck.html\n  deck: frames/deck.html\n", files: map[string]string{"frames/deck.html": kindFrame("deck")}, key: "frames.deck", msg: "deck frame frames/deck.html is also the page frame: a path is one thing, and a frame is for one kind of page", line: 5},
 		// author and id (API 5): the pack's own words, held to their form
 		// alone, each mistake named at its key.
 		{name: "author is empty", old: "name: small\n", new: "name: small\napi: 5\nauthor: \"\"\n", key: "author", msg: "empty: name who published it", line: 3},
@@ -751,8 +771,8 @@ func TestKindIsTheDepotKindThePackIsFor(t *testing.T) {
 // A pack says which pack API it is written for, or says nothing and is
 // written for API 1, as every pack was before the key.
 func TestAPIIsTheNumberThePackSaysItIsWrittenFor(t *testing.T) {
-	if pack.API != 17 {
-		t.Fatalf("pack.API = %d: this test knows APIs 1 to 17, and so does the page's list of what each number added", pack.API)
+	if pack.API != 18 {
+		t.Fatalf("pack.API = %d: this test knows APIs 1 to 18, and so does the page's list of what each number added", pack.API)
 	}
 	for name, tc := range map[string]struct {
 		text string
@@ -776,6 +796,7 @@ func TestAPIIsTheNumberThePackSaysItIsWrittenFor(t *testing.T) {
 		"api 15":               {text: strings.Replace(small, "name: small\n", "name: small\napi: 15\n", 1), api: 15},
 		"api 16":               {text: strings.Replace(small, "name: small\n", "name: small\napi: 16\n", 1), api: 16},
 		"api 17":               {text: strings.Replace(small, "name: small\n", "name: small\napi: 17\n", 1), api: 17},
+		"api 18":               {text: strings.Replace(small, "name: small\n", "name: small\napi: 18\n", 1), api: 18},
 		"api last in the file": {text: small + "api: 1\n", api: 1},
 	} {
 		if p, err := pack.LoadDir(writePack(t, smallFiles(tc.text))); err != nil || p.API != tc.api {

@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/pack"
@@ -32,6 +34,34 @@ const pageFrame = `<!DOCTYPE html>
 </body>
 </html>
 `
+
+// kindFrame is pageFrame as the frame of a deck or a board: its head says its
+// kind, as the head of each page made in it must.
+func kindFrame(kind string) string {
+	return strings.Replace(pageFrame, "<title>untitled</title>\n", "<title>untitled</title>\n<meta name=\"yardr:kind\" content=\""+kind+"\">\n", 1)
+}
+
+// frameText is the frame of kind in the pack called name: its title says
+// which pack, and a deck's or a board's says its kind.
+func frameText(name, kind string) string {
+	if kind == pack.FrameKindPage {
+		return frameVariant(name)
+	}
+	return strings.Replace(kindFrame(kind), "untitled", name, 1)
+}
+
+// kindsFiles are the files of a pack for API 18 called name that brings the
+// frames of kinds, each in frames/<kind>.html.
+func kindsFiles(name string, kinds ...string) map[string]string {
+	yaml := "name: " + name + "\napi: 18\nframes:\n"
+	files := map[string]string{}
+	for _, kind := range kinds {
+		yaml += "  " + kind + ": frames/" + kind + ".html\n"
+		files["frames/"+kind+".html"] = frameText(name, kind)
+	}
+	files["pack.yaml"] = yaml
+	return files
+}
 
 func framePack(t *testing.T, yaml, frame string) string {
 	t.Helper()
@@ -209,7 +239,7 @@ func recordOf(t *testing.T, st store.API, packName, depot string) store.PackImpo
 // resolve is the frame depot's pages would be made in.
 func resolve(t *testing.T, st store.API, home, depot string) pack.ResolvedFrame {
 	t.Helper()
-	f, err := pack.FrameFor(ctx, st, home, depot)
+	f, err := pack.FrameFor(ctx, st, home, depot, pack.FrameKindPage)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +346,7 @@ func TestFrameForReadsOnlyInsideThePacksDirectory(t *testing.T) {
 		if _, err := st.RecordPack(ctx, rec, true, "me"); err != nil {
 			t.Fatal(err)
 		}
-		f, err := pack.FrameFor(ctx, st, o.Home, "web")
+		f, err := pack.FrameFor(ctx, st, o.Home, "web", pack.FrameKindPage)
 		if err == nil || strings.Contains(string(f.Bytes), "a key") {
 			t.Fatalf("pack %q, frame %q resolved to %q, %v: want it refused", rec.Pack, rec.Frame, f.Bytes, err)
 		}
@@ -546,4 +576,169 @@ func TestAFrameOnlyPackAppliesToTheYard(t *testing.T) {
 	if _, err := pack.LoadDir(source); err == nil || !strings.Contains(err.Error(), "a connector carries sources alone, and no frame") {
 		t.Fatalf("a source pack with a frame: %v", err)
 	}
+}
+
+// A line may bring a frame for each kind of page (frames:, API 18). Each file
+// is copied as the page frame is, as it stands, pinned by the digest and never
+// filled in, and the record names every installed copy: the page's as it
+// always has, the deck's and the board's beside it by kind. Each kind then
+// resolves to its own file, a hand edit that takes the kind out of a deck
+// frame is refused where a page is dressed, and the record of a line that
+// names a page frame alone is what an API 4 import has always written.
+func TestAFramePerKindIsCopiedAndRecorded(t *testing.T) {
+	st, o := yard(t)
+	files := kindsFiles("kinds", "page", "deck", "board")
+	dir := writePack(t, files)
+	install := config.At(o.Home).Pack("kinds")
+	installed := func(kind string) string { return filepath.Join(install, "frames", kind+".html") }
+
+	p := load(t, dir)
+	if p.API != 18 || p.Frame == nil || p.Frame.File != "frames/page.html" || len(p.Frames) != 2 ||
+		*p.Frames["deck"] != (pack.FrameFile{File: "frames/deck.html", Bytes: len(files["frames/deck.html"])}) ||
+		*p.Frames["board"] != (pack.FrameFile{File: "frames/board.html", Bytes: len(files["frames/board.html"])}) {
+		t.Fatalf("pack = api %d, frame %+v, frames %+v", p.API, p.Frame, p.Frames)
+	}
+	if want := []string{"frames/board.html", "frames/deck.html", "frames/page.html"}; !slices.Equal(p.Files(), want) {
+		t.Fatalf("files = %v, want %v", p.Files(), want)
+	}
+	plan := build(t, st, p, o)
+	if plan.Frame == nil || len(plan.Frames) != 2 || plan.Programs == nil || len(plan.Programs) != 0 {
+		t.Fatalf("plan frame %+v, frames %+v, programs %#v: want each frame named and no program", plan.Frame, plan.Frames, plan.Programs)
+	}
+	if want := recordsDigest(files); plan.Digest != want {
+		t.Errorf("digest = %s, want %s: pack.yaml and the three frames", plan.Digest, want)
+	}
+	for _, kind := range pack.FrameKinds {
+		f := find(t, plan, "file", "frames/"+kind+".html")
+		if f.Action != pack.Create || f.File.Mode != "0644" || f.File.Fill || f.File.To != installed(kind) {
+			t.Errorf("the %s frame's file object = %+v %+v", kind, f, f.File)
+		}
+	}
+
+	if res := apply(t, st, plan, nil); res.Created != 3 || !res.Recorded {
+		t.Fatalf("first import = %+v", res)
+	}
+	rec := recordOf(t, st, "kinds", "web")
+	if want := map[string]string{"deck": installed("deck"), "board": installed("board")}; rec.Frame != installed("page") || !maps.Equal(rec.Frames, want) || !rec.FrameActive {
+		t.Fatalf("the record = frame %q, frames %v, active %v, want the page's alone in Frame and the others by kind", rec.Frame, rec.Frames, rec.FrameActive)
+	}
+	for _, kind := range pack.FrameKinds {
+		text := frameText("kinds", kind)
+		if f, err := pack.FrameFor(ctx, st, o.Home, "web", kind); err != nil || f.Pack != "kinds" || f.Chosen != "depot" || f.Kind != kind ||
+			f.Path != installed(kind) || f.File != "frames/"+kind+".html" || string(f.Bytes) != text || f.SHA256 != sumOf(text) {
+			t.Errorf("the %s frame for web = %+v, %v", kind, f, err)
+		}
+	}
+
+	// Again, with nothing changed.
+	before := head(t, st)
+	plan = build(t, st, load(t, dir), o)
+	if got := slices.Sorted(slices.Values(actions(plan, pack.Unchanged))); !slices.Equal(got, []string{"file frames/board.html", "file frames/deck.html", "file frames/page.html"}) {
+		t.Fatalf("second plan unchanged = %v", got)
+	}
+	if res := apply(t, st, plan, nil); res.Wrote() || res.Recorded {
+		t.Fatalf("second import = %+v", res)
+	}
+	if got := kinds(t, st, before); !slices.Equal(got, []string{"pack_unchanged"}) {
+		t.Fatalf("the second import logged %v, want pack_unchanged alone", got)
+	}
+
+	// An installed deck frame whose kind a hand took out is used as it stands,
+	// as any hand edit is, and refused where a page is dressed in it.
+	if err := os.WriteFile(installed("deck"), []byte(frameVariant("kinds")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := pack.FrameFor(ctx, st, o.Home, "web", pack.FrameKindDeck)
+	if err != nil || string(f.Bytes) != frameVariant("kinds") {
+		t.Fatalf("the edited deck frame = %q, %v: want it as it stands", f.Bytes, err)
+	}
+	if got, err := pack.Dress(f, []byte("<p>hi</p>"), "T"); err == nil || !strings.Contains(err.Error(), `does not say it is a deck`) || len(got) != 0 {
+		t.Fatalf("Dress in the edited deck frame = %d bytes, %v: want a refusal naming the kind", len(got), err)
+	}
+	if got := pack.FrameProblems(f.Bytes, pack.FrameKindDeck); len(got) != 1 || !strings.Contains(got[0], `<meta name="yardr:kind" content="deck">`) {
+		t.Errorf("the edited deck frame's problems = %q, want the missing meta line", got)
+	}
+	if got := pack.FrameProblems(f.Bytes, pack.FrameKindPage); len(got) != 0 {
+		t.Errorf("the same bytes as a page frame have problems %q", got)
+	}
+
+	// A line that names a page frame alone writes the record it always has:
+	// a frame, no frames.
+	apply(t, st, build(t, st, load(t, framedDir(t, "brand-a")), pack.Options{Home: o.Home}), nil)
+	if rec := recordOf(t, st, "brand-a", ""); rec.Frame == "" || rec.Frames != nil {
+		t.Errorf("the record of a line with frame: = frame %q, frames %v", rec.Frame, rec.Frames)
+	}
+}
+
+// Each kind resolves on its own, by the three steps: the depot's line, then
+// the yard's, then the default line. A line that names the page frame alone,
+// as an API 4 line does, brings no deck, so a deck made under it comes from
+// the next step down, and the last step is the default line, here one the
+// test stands in, since the embedded default gains its decks and boards in
+// the changes that write them.
+func TestFrameForResolvesEachKindOnItsOwn(t *testing.T) {
+	st, o := yard(t)
+	defaults := fstest.MapFS{
+		"line.yaml":        {Data: []byte(kindsFiles("standin", "page", "deck")["pack.yaml"])},
+		"frames/page.html": {Data: []byte(frameText("standin", "page"))},
+		"frames/deck.html": {Data: []byte(frameText("standin", "deck"))},
+	}
+	in := func(depot, kind string) (pack.ResolvedFrame, error) {
+		return pack.FrameForIn(ctx, st, o.Home, depot, kind, defaults)
+	}
+	// want is what depot's pages of kind are made in: the pack, the step that
+	// chose it and the file.
+	want := func(depot, kind, packName, chosen string) {
+		t.Helper()
+		f, err := in(depot, kind)
+		text := frameText(packName, kind)
+		if err != nil || f.Pack != packName || f.Chosen != chosen || f.Kind != kind || string(f.Bytes) != text || f.SHA256 != sumOf(text) {
+			t.Errorf("the %s frame for %q = %+v, %v, want %s's, chosen at %s", kind, depot, f, err, packName, chosen)
+		}
+	}
+
+	// Nothing imported: the default line's frame of each kind it has, and no
+	// frame of a kind it has not.
+	for _, depot := range []string{"web", ""} {
+		want(depot, "page", "standin", "default")
+		want(depot, "deck", "standin", "default")
+		_, err := in(depot, "board")
+		if wantMsg := "no board frame applies: the depot's line and the yard's bring none, and the default line standin carries none"; err == nil || !strings.Contains(err.Error(), wantMsg) {
+			t.Errorf("a board frame for %q = %v, want %q", depot, err, wantMsg)
+		}
+	}
+	if _, err := in("web", "slides"); err == nil || !strings.Contains(err.Error(), `no frame is made for "slides": a frame is for one of page, deck, board`) {
+		t.Errorf("a frame of a kind that is none = %v", err)
+	}
+	if _, err := in("web", ""); err == nil {
+		t.Errorf("a frame of no kind resolved: the kind is asked for by name")
+	}
+
+	// The depot's line names the page frame alone (frame:, API 4): its pages
+	// are made in it, and its decks in the default line's.
+	apply(t, st, build(t, st, load(t, framedDir(t, "brand-a")), o), nil)
+	want("web", "page", "brand-a", "depot")
+	want("web", "deck", "standin", "default")
+	want("", "page", "standin", "default")
+
+	// The yard's line brings a page frame and a deck: it is the yard's, and
+	// the depot's decks are the yard's while its pages stay its own.
+	apply(t, st, build(t, st, load(t, writePack(t, kindsFiles("brand-yard", "page", "deck"))), pack.Options{Home: o.Home}), nil)
+	want("web", "page", "brand-a", "depot")
+	want("web", "deck", "brand-yard", "yard")
+	want("", "page", "brand-yard", "yard")
+	want("", "deck", "brand-yard", "yard")
+	want("other", "deck", "brand-yard", "yard")
+
+	// A line that brings a deck and no page frame, in a depot with no frame yet:
+	// its decks are the depot's own, and its pages are the next step's.
+	if err := st.PutDepot(ctx, store.Depot{Name: "docs", Base: "main"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	apply(t, st, build(t, st, load(t, writePack(t, kindsFiles("brand-b", "deck"))), pack.Options{Depot: "docs", Home: o.Home}), nil)
+	if rec := recordOf(t, st, "brand-b", "docs"); rec.Frame != "" || len(rec.Frames) != 1 || !rec.FrameActive {
+		t.Fatalf("the record of a line with only a deck = frame %q, frames %v, active %v", rec.Frame, rec.Frames, rec.FrameActive)
+	}
+	want("docs", "deck", "brand-b", "depot")
+	want("docs", "page", "brand-yard", "yard")
 }

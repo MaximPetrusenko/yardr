@@ -43,11 +43,12 @@ type PackImport struct {
 	Flow string `json:"flow,omitempty"`
 	// Frame is the absolute path of the installed page frame the import
 	// brought (<home>/packs/<pack>/<the pack's frame>), "" for an import
-	// whose pack names none. The file is the one copy every scope that
-	// chose this pack shares, and a hand edit of it stands as it is until
-	// the next import. A record written before the field reads back with
-	// it empty, which is the truth about that import.
-	Frame string `json:"frame,omitempty"`
+	// whose pack names none, and Frames those of its deck and board frames,
+	// by kind. A file is the one copy every scope that chose this pack shares,
+	// and a hand edit of it stands as it is until the next import. A record
+	// written before a field reads back with it empty, the truth about it.
+	Frame  string            `json:"frame,omitempty"`
+	Frames map[string]string `json:"frames,omitempty"`
 	// FrameActive says this import's frame is the chosen one for its
 	// scope (its depot, or the yard where Depot is empty). At most one
 	// record per scope is active: RecordPack clears the flag on the

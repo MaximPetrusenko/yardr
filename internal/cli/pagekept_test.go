@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -237,6 +238,45 @@ func TestKeptPageCLILifecycleAndJSON(t *testing.T) {
 	}
 	if _, err := run(t, a.beadCmd(), "note", full.Bead.ID, "comment still works"); err != nil {
 		t.Errorf("comment on full page via CLI = %v", err)
+	}
+
+	// --kind picks the frame by the kind of page, each resolved on its own: the
+	// maker's depot has a page frame alone, so a deck is dressed in the deck
+	// frame of the yard's line, and its record says it is one.
+	yard := a.installFrames(t, "yarddeck", "", map[string]string{"page": brandFrame("Classes: .doc"), "deck": kindFrame("deck", "Classes: .slide")})
+	a.env["YARDR_BEAD"] = maker.ID
+	a.json = true
+	deckOut, err := run(t, a.pageCmd(), "publish", "--page", fragFile, "--title", "A deck", "--kind", "deck")
+	a.json = false
+	var deckPub pagePublishOut
+	if err != nil || json.Unmarshal([]byte(deckOut), &deckPub) != nil || len(deckPub.Files) != 1 || deckPub.Files[0].Framed == nil {
+		t.Fatalf("page publish --kind deck = %v\n%s", err, deckOut)
+	}
+	deckText, err := os.ReadFile(yard["deck"])
+	if got := *deckPub.Files[0].Framed; err != nil || got.Pack != "yarddeck" || got.Frame != "frames/deck.html" || got.Kind != "deck" || got.FrameSHA256 != sum256(deckText) || got.Title != "A deck" {
+		t.Errorf("the deck's record = %+v, %v, want the yard's deck frame, kind deck", got, err)
+	}
+	if page, err := os.ReadFile(s.BlobPath(deckPub.Files[0].Hash)); err != nil || source.PageKindOf(page) != "deck" {
+		t.Errorf("the published deck reads as a %q, %v", source.PageKindOf(page), err)
+	}
+	a.json = true
+	pageOut, err := run(t, a.pageCmd(), "publish", "--page", fragFile, "--title", "A page", "--kind", "page")
+	a.json = false
+	var pagePub pagePublishOut
+	if err != nil || json.Unmarshal([]byte(pageOut), &pagePub) != nil || len(pagePub.Files) != 1 || pagePub.Files[0].Framed == nil ||
+		pagePub.Files[0].Framed.Kind != "page" || pagePub.Files[0].Framed.Pack != "webbrand" {
+		t.Errorf("page publish --kind page = %v\n%s: want the depot's own page frame, kind page", err, pageOut)
+	}
+	for _, c := range []struct {
+		want string
+		args []string
+	}{
+		{"--kind is the kind of the page --page dresses: give --page with it", []string{"publish", htmlFile, "--kind", "deck"}},
+		{`--kind is one of page, deck, board, not "slides"`, []string{"publish", "--page", fragFile, "--title", "T", "--kind", "slides"}},
+	} {
+		if out, err := run(t, a.pageCmd(), c.args...); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("page %v = %v, want %q\n%s", c.args, err, c.want, out)
+		}
 	}
 
 	// A page's address is the host the edge gave its row, or why there is none: on

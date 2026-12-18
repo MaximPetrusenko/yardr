@@ -368,7 +368,7 @@ func TestEventFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := store.FramedPage{Fragment: frag.Hash, Title: "The shed", Pack: "pageframe", Frame: "frames/page.html", FrameSHA256: hashOf([]byte("a frame"))}
+	rec := store.FramedPage{Fragment: frag.Hash, Title: "The shed", Pack: "pageframe", Frame: "frames/page.html", FrameSHA256: hashOf([]byte("a frame")), Kind: "page"}
 	if err := api.Mail(ctx, "ada", "dressed", "clerk", store.BlobFile{Hash: html.Hash, Framed: &rec}); err != nil {
 		t.Fatal(err)
 	}
@@ -736,7 +736,7 @@ func TestAddNoteFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := store.FramedPage{Fragment: frag.Hash, Title: "The shed", Pack: "pageframe", Frame: "frames/page.html", FrameSHA256: hashOf([]byte("a frame"))}
+	rec := store.FramedPage{Fragment: frag.Hash, Title: "The shed", Pack: "pageframe", Frame: "frames/page.html", FrameSHA256: hashOf([]byte("a frame")), Kind: "page"}
 	before, _ := api.Notes(ctx, b.ID)
 	if _, err := api.AddNotedAs(ctx, b.ID, "the shed, dressed", "jo", "", store.BlobFile{Hash: page.Hash, Framed: &rec}); err != nil {
 		t.Fatal(err)
@@ -768,6 +768,8 @@ func TestAddNoteFiles(t *testing.T) {
 		{"a title over the bound", with(func(r *store.FramedPage) { r.Title = strings.Repeat("t", store.MaxPageTitle+1) }), "at most 200 bytes"},
 		{"no pack", with(func(r *store.FramedPage) { r.Pack = "" }), "a framed page's line or frame"},
 		{"a frame path with a control character", with(func(r *store.FramedPage) { r.Frame = "frames/\x00page.html" }), "a framed page's frame path"},
+		{"a page kind with a control character", with(func(r *store.FramedPage) { r.Kind = "de\x00ck" }), "a framed page's page kind"},
+		{"a page kind over the bound", with(func(r *store.FramedPage) { r.Kind = strings.Repeat("k", store.MaxBlobName+1) }), "a framed page's page kind"},
 		{"a superseded version, which only a rebuild makes", with(func(r *store.FramedPage) {
 			r.Versions = []store.PageVersion{{Hash: png.Hash, Pack: "pageframe", Frame: "frames/page.html", FrameSHA256: rec.FrameSHA256}}
 		}), "a new framed page has no superseded version"},
@@ -778,6 +780,20 @@ func TestAddNoteFiles(t *testing.T) {
 	}
 	if after, _ := api.Notes(ctx, b.ID); len(after) != len(before)+1 {
 		t.Errorf("what was refused was written: %d notes, want %d", len(after), len(before)+1)
+	}
+
+	// A record made before kinds names none, and is a page's: it is kept as
+	// it stands, and a page published from its note carries it over, so no
+	// note the yard already holds is refused for lacking a kind.
+	older := rec
+	older.Kind = ""
+	n, err := api.AddNotedAs(ctx, b.ID, "an older record", "jo", "", store.BlobFile{Hash: page.Hash, Framed: &older})
+	if err != nil || len(n.Files) != 1 || n.Files[0].Framed == nil || !reflect.DeepEqual(*n.Files[0].Framed, older) {
+		t.Fatalf("a framed record with no kind = %+v, %v, want it kept as it stands", n, err)
+	}
+	pub, err := api.PublishPage(ctx, store.NewPage{FromNote: n.Seq}, "jo")
+	if err != nil || len(pub.Files) != 1 || pub.Files[0].Framed == nil || !reflect.DeepEqual(*pub.Files[0].Framed, older) {
+		t.Errorf("a page published from the older record's note = %+v, %v, want the record carried over", pub, err)
 	}
 }
 
@@ -877,7 +893,7 @@ func TestPruneBlobsKeepsNoteFiles(t *testing.T) {
 			return ref
 		}
 		page, frag, older = put("<!DOCTYPE html><p>"+tag+"</p>"), put("<p>"+tag+" fragment</p>"), put("<!DOCTYPE html><p>"+tag+" older</p>")
-		rec = store.FramedPage{Fragment: frag.Hash, Title: tag, Pack: "pageframe", Frame: "frames/page.html", FrameSHA256: hashOf([]byte("a frame"))}
+		rec = store.FramedPage{Fragment: frag.Hash, Title: tag, Pack: "pageframe", Frame: "frames/page.html", FrameSHA256: hashOf([]byte("a frame")), Kind: "page"}
 		return page, frag, older, rec
 	}
 	nPage, nFrag, nOlder, nRec := framed("note")
@@ -1332,7 +1348,7 @@ func TestReplaceNotePage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := &store.FramedPage{Fragment: frag.Hash, Title: "The door", Pack: "pageframe", Frame: "frames/page.html", FrameSHA256: hashOf([]byte("frame"))}
+	rec := &store.FramedPage{Fragment: frag.Hash, Title: "The door", Pack: "pageframe", Frame: "frames/page.html", FrameSHA256: hashOf([]byte("frame")), Kind: "page"}
 	got, err = api.ReplaceNotePage(ctx, b.ID, note.Seq, 2, store.BlobFile{Hash: framedRef.Hash, Framed: rec}, "sam")
 	if err != nil || got.Framed == nil || got.Framed.Title != "The door" || len(got.Framed.Versions) != 0 {
 		t.Fatalf("ReplaceNotePage(framed) = %+v, %v", got, err)

@@ -33,7 +33,7 @@ func RecordNoun(rec store.PackImport) string {
 			return "connector"
 		}
 	}
-	if rec.Frame != "" {
+	if len(recordedFrames(rec)) > 0 {
 		return "frame"
 	}
 	return "line"

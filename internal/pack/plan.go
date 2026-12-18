@@ -92,11 +92,12 @@ type Plan struct {
 	// too; check prints them in a line after the digest. Empty for a pack
 	// that has none, and then the text says nothing.
 	Programs []string `json:"programs"`
-	// Frame is the pack's page frame, which an import copies beside its
-	// roles: its file in the pack and its size. It is no program, since only
-	// a reader's browser runs it, so check says it on a line of its own, after
-	// the digest that pins it. Absent for a pack without one.
-	Frame *FrameFile `json:"frame,omitempty"`
+	// Frame is the pack's page frame and Frames its deck and board frames,
+	// which an import copies beside its roles: each file in the pack and its
+	// size. None is a program, since only a reader's browser runs one, so
+	// check says each on a line of its own after the digest that pins it.
+	Frame  *FrameFile            `json:"frame,omitempty"`
+	Frames map[string]*FrameFile `json:"frames,omitempty"`
 	// FrameUse is the plan's frame line where applying the pack would
 	// move its scope's frame choice: whose frame the depot, or the yard
 	// for a yard-wide plan, would use, and whose it uses now (pageframe,
@@ -714,7 +715,7 @@ func Build(ctx context.Context, st store.API, p *Pack, o Options) (*Plan, error)
 		return nil, err
 	}
 	b := &planner{ctx: ctx, st: st, p: p, o: o, depot: depot, plan: &Plan{
-		Pack: p.Name, Dir: p.Dir, Auth: p.Auth, Kind: p.Kind, frameOnly: p.FrameOnly(), src: p.fsys, Depot: o.Depot, Home: o.Home, Install: config.At(o.Home).Pack(p.Name), StageFiles: store.FlowsDir(o.Home), Setup: p.SetupText, SetupFile: p.Setup, Frame: p.Frame,
+		Pack: p.Name, Dir: p.Dir, Auth: p.Auth, Kind: p.Kind, frameOnly: p.FrameOnly(), src: p.fsys, Depot: o.Depot, Home: o.Home, Install: config.At(o.Home).Pack(p.Name), StageFiles: store.FlowsDir(o.Home), Setup: p.SetupText, SetupFile: p.Setup, Frame: p.Frame, Frames: p.Frames,
 		Groups: map[string]string{}, Crew: map[string]string{}, Fill: map[string]string{},
 		Objects: []Object{}, Questions: []Question{}, Governs: []Governs{}, Sources: []SourceNeeds{}, OpenThreads: []OpenThreads{}, Maps: []MapPlan{}, Optional: []OptionalSource{}, Declared: []DeclaredPlan{}, Calls: []Calls{}, Expose: []Expose{}, Notes: []string{}, Refused: []string{},
 	}}
@@ -824,7 +825,7 @@ func buildWithoutDepot(ctx context.Context, st store.API, p *Pack, o Options) (*
 		return nil, fmt.Errorf("%s %s has no flow (--flow %s)", p.Noun(), p.Name, o.Flow)
 	}
 	b := &planner{ctx: ctx, st: st, p: p, o: o, plan: &Plan{
-		Pack: p.Name, Dir: p.Dir, Kind: p.Kind, frameOnly: p.FrameOnly(), src: p.fsys, Home: o.Home, Install: config.At(o.Home).Pack(p.Name), StageFiles: store.FlowsDir(o.Home), Setup: p.SetupText, SetupFile: p.Setup, Frame: p.Frame,
+		Pack: p.Name, Dir: p.Dir, Kind: p.Kind, frameOnly: p.FrameOnly(), src: p.fsys, Home: o.Home, Install: config.At(o.Home).Pack(p.Name), StageFiles: store.FlowsDir(o.Home), Setup: p.SetupText, SetupFile: p.Setup, Frame: p.Frame, Frames: p.Frames,
 		Groups: map[string]string{}, Crew: map[string]string{}, Fill: map[string]string{},
 		Objects: []Object{}, Questions: []Question{}, Governs: []Governs{}, Sources: []SourceNeeds{}, OpenThreads: []OpenThreads{}, Maps: []MapPlan{}, Optional: []OptionalSource{}, Declared: []DeclaredPlan{}, Calls: []Calls{}, Expose: []Expose{}, Notes: []string{}, Refused: []string{},
 	}}

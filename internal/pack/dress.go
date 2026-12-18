@@ -44,7 +44,7 @@ func Dress(frame ResolvedFrame, fragment []byte, title string) ([]byte, error) {
 	if doc := scanFrame(fragment).document; len(doc) > 0 {
 		return nil, fmt.Errorf("the fragment is a whole document, with %s in it: give the page's body content alone, since the frame is the document and yardr puts the title in it (yardr page show)", doc[0])
 	}
-	s, problems := checkedFrame(frame.Bytes)
+	s, problems := checkedFrame(frame.Bytes, frame.Kind)
 	if len(problems) > 0 {
 		where := ""
 		if frame.Path != "" {
@@ -103,11 +103,12 @@ func Dress(frame ResolvedFrame, fragment []byte, title string) ([]byte, error) {
 	return out, nil
 }
 
-// checkedFrame scans text and answers the scan with the ways text breaks
-// what a frame is held to, in the words pack check gives them: a size over
-// MaxFrame, and each fault of the title contract with its line. A frame over
-// the bound is not scanned: it is refused for its size, as a pack's is.
-func checkedFrame(text []byte) (*frameScan, []string) {
+// checkedFrame scans text, the frame of kind, and answers the scan with the
+// ways text breaks what a frame is held to, in the words pack check gives
+// them: a size over MaxFrame, each fault of the title contract with its line,
+// and for a deck or a board the kind it does not say (kindProblem). A frame
+// over the bound is not scanned: it is refused for its size, as a pack's is.
+func checkedFrame(text []byte, kind string) (*frameScan, []string) {
 	if len(text) > MaxFrame {
 		return nil, []string{fmt.Sprintf("holds %d bytes: at most %d, since it is copied into every page made under it", len(text), MaxFrame)}
 	}
@@ -124,15 +125,19 @@ func checkedFrame(text []byte) (*frameScan, []string) {
 		}
 		out = append(out, fmt.Sprintf("line %d: %s", f.line, f.msg))
 	}
+	if msg := kindProblem(kind, text); msg != "" {
+		out = append(out, msg)
+	}
 	return s, out
 }
 
-// FrameProblems are the ways a frame's bytes break what a frame is held to,
-// each as one line of words (checkedFrame): none for a frame that dresses a
-// page. An installed frame is checked again where it is read, since a hand
-// edit is the operator's and is used as it stands.
-func FrameProblems(text []byte) []string {
-	_, problems := checkedFrame(text)
+// FrameProblems are the ways a frame's bytes, as the frame of kind (one of
+// FrameKinds), break what a frame is held to, each as one line of words
+// (checkedFrame): none for a frame that dresses a page. An installed frame is
+// checked again where it is read, since a hand edit is the operator's and is
+// used as it stands.
+func FrameProblems(text []byte, kind string) []string {
+	_, problems := checkedFrame(text, kind)
 	return problems
 }
 

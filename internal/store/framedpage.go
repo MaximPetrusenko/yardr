@@ -25,15 +25,16 @@ type FramedPage struct {
 	// Title is the title as the author gave it, which the frame put in the
 	// page's <title> and in its title block.
 	Title string `json:"title"`
-	// Pack, Frame and FrameSHA256 name the frame the page was made with:
-	// the pack it came from, the frame's slash path in that pack, and the
-	// SHA-256 of the frame bytes actually read when the page was made. An
+	// Pack, Frame, FrameSHA256 and Kind name the frame the page was made
+	// with: the pack it came from, the frame's slash path in that pack, the
+	// SHA-256 of the frame bytes actually read when the page was made (an
 	// installed frame edited by hand since its import is used as it stands,
-	// so this sum can differ from the one the import recorded; the page
-	// names what it was made from.
+	// so it can differ from the import's), and the kind of page the frame is
+	// for (page, deck or board; a record made before kinds names none: a page).
 	Pack        string `json:"pack"`
 	Frame       string `json:"frame"`
 	FrameSHA256 string `json:"frame_sha256"`
+	Kind        string `json:"kind"`
 	// Versions are the dressed pages this one superseded, each with the
 	// full identity of the frame that made it. Only a rebuild writes them.
 	Versions []PageVersion `json:"versions,omitempty"`
@@ -112,7 +113,7 @@ func (s *Store) framedRecord(ref *BlobRef, rec *FramedPage) (*FramedPage, error)
 	if err := CheckPageTitle(rec.Title); err != nil {
 		return nil, err
 	}
-	for _, n := range []struct{ what, v string }{{"line or frame", rec.Pack}, {"frame path", rec.Frame}} {
+	for _, n := range []struct{ what, v string }{{"line or frame", rec.Pack}, {"frame path", rec.Frame}, {"page kind", or(rec.Kind, "page")}} {
 		if n.v == "" || len(n.v) > MaxBlobName || !utf8.ValidString(n.v) || strings.ContainsFunc(n.v, unicode.IsControl) {
 			return nil, fmt.Errorf("a framed page's %s is a name of at most %d bytes with no control character, not %q", n.what, MaxBlobName, n.v)
 		}

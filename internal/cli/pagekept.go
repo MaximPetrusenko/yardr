@@ -70,11 +70,11 @@ type pagePublishOut struct {
 
 func (a *app) pagePublishCmd() *cobra.Command {
 	var extraFiles []string
-	var pageFrag, title, note, id, forUser string
+	var pageFrag, title, note, id, forUser, kind string
 	var fromNote uint64
 	var fileN int
 	cmd := &cobra.Command{
-		Use:   "publish [<file>] [--file <path>]... [--page <fragment> --title <t>] [--from-note <seq> [--file-n <n>]] [--title <t>] [--note <words>] [--id <id>] [--for <user>]",
+		Use:   "publish [<file>] [--file <path>]... [--page <fragment> --title <t> [--kind <kind>]] [--from-note <seq> [--file-n <n>]] [--title <t>] [--note <words>] [--id <id>] [--for <user>]",
 		Short: "Publish a page or file, creating a page or adding its next version",
 		Long: `Publishes a page (or file) into the yard with kept versions under one stable id.
 
@@ -84,7 +84,9 @@ next version to that page. Note words default to "version <n>".
 Give a whole file as the positional argument (with further files via --file),
 --page <fragment> --title <t> to dress a fragment in the page's depot frame
 (or the yard's frame), or --from-note <seq> [--file-n <n>] to publish a page
-already on a note without uploading it again.
+already on a note without uploading it again. --kind <page|deck|board> picks
+which frame dresses the fragment, page unless given; it is refused without
+--page, and yardr page show --kind <kind> prints that frame's contract.
 
 It prints the page's address at the edge beside the view's url, as yardr page
 show does: a new page is given its address a moment after it is published.`,
@@ -114,6 +116,8 @@ show does: a new page is given its address a moment after it is published.`,
 				if !c.Flags().Changed("title") || strings.TrimSpace(title) == "" {
 					return fmt.Errorf("--page needs --title: it stands in the page's title block and in its <title>")
 				}
+			} else if c.Flags().Changed("kind") {
+				return fmt.Errorf("--kind is the kind of the page --page dresses: give --page with it")
 			}
 			if !hasFromNote && !hasPage && len(args) == 0 && len(extraFiles) == 0 {
 				return fmt.Errorf("publish needs a file, --page <fragment>, or --from-note <seq>")
@@ -161,7 +165,7 @@ show does: a new page is given its address a moment after it is published.`,
 			var files []store.BlobFile
 			if !c.Flags().Changed("from-note") {
 				if c.Flags().Changed("page") {
-					dressed, err := a.dressPage(ctx, st, depot, pageFrag, title)
+					dressed, err := a.dressPage(ctx, st, depot, kind, pageFrag, title)
 					if err != nil {
 						return err
 					}
@@ -207,6 +211,7 @@ show does: a new page is given its address a moment after it is published.`,
 	cmd.Flags().StringArrayVar(&extraFiles, "file", nil, "an additional file for this version (repeatable)")
 	cmd.Flags().StringVar(&pageFrag, "page", "", "a fragment of body content to dress in the frame that applies (needs --title; see yardr page show)")
 	cmd.Flags().StringVar(&title, "title", "", "the page's title (required with --page)")
+	kindFlag(cmd, &kind, "the kind of page --page dresses, which picks its frame")
 	cmd.Flags().StringVar(&note, "note", "", `words for this version (default "version <n>")`)
 	cmd.Flags().StringVar(&id, "id", "", "publish a new version of an existing page")
 	cmd.Flags().StringVar(&forUser, "for", "", "originator of a new page (default: this bead's originator or actor)")

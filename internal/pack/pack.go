@@ -31,7 +31,7 @@ const File = "pack.yaml"
 // API is the highest pack API this yardr reads, defined in docs/pack-api.md.
 // A pack names its API with api; one above this is refused before other keys.
 // It rises by one in a release that adds stable pack API.
-const API = 17
+const API = 18
 
 // Pack keeps every ordered part of a pack: flows, stages, outcomes, groups and crew.
 type Pack struct {
@@ -74,9 +74,9 @@ type Pack struct {
 	// pack without any. SetupText is what the file holds.
 	Setup     string `json:"setup,omitempty"`
 	SetupText string `json:"setup_text,omitempty"`
-	// Frame is the pack's page frame, the one HTML file pages are made in
-	// (frame), nil for a pack without one.
-	Frame *FrameFile `json:"frame,omitempty"`
+	// Frame is the pack's page frame (frame), Frames its deck and board frames by kind.
+	Frame  *FrameFile            `json:"frame,omitempty"`
+	Frames map[string]*FrameFile `json:"frames,omitempty"`
 	// Needs are the tools and connectors a line says it needs (the manifest's
 	// needs, API 9), in file order.
 	Needs []LineNeed `json:"needs,omitempty"`
@@ -573,7 +573,7 @@ func (r *reader) later(root *yaml.Node) (Error, bool) {
 func (r *reader) pack(p *Pack, root *yaml.Node) {
 	var flows, groups, crew, sources, presets, frame, needs *entry
 	named := false
-	for _, e := range r.entries(root, "", "name", "author", "id", "api", "kind", "setup", "frame", "needs", "flows", "groups", "crew", "sources", "presets") {
+	for _, e := range r.entries(root, "", "name", "author", "id", "api", "kind", "setup", "frame", "frames", "needs", "flows", "groups", "crew", "sources", "presets") {
 		switch e.key {
 		case "api":
 			// Not above API: later has refused the pack before this.
@@ -718,8 +718,8 @@ func (r *reader) pack(p *Pack, root *yaml.Node) {
 			r.errf(a.n, a.key, "%s declares no call %s (it has: %s): ask for %s, every read call, or a call by its name", p.Declared[i].File, a.call, strings.Join(names, ", "), store.GrantRead)
 		}
 	}
-	// Last: the frame's path may be none of the files read above.
-	p.Frame = r.frame(p, frame)
+	// Last: a frame's path may be none of the files read above.
+	p.Frame, p.Frames = r.frames(p, root, frame)
 	p.Needs = r.needs(p, needs)
 }
 
@@ -1614,7 +1614,7 @@ func (p *Pack) Files() []string {
 	for _, r := range p.Crew {
 		out = append(out, r.Role)
 	}
-	out = append(out, p.frameFile())
+	out = append(out, p.frameFiles()...)
 	slices.Sort(out)
 	out = slices.Compact(out)
 	return slices.DeleteFunc(out, func(s string) bool { return s == "" })

@@ -134,7 +134,7 @@ func TestDressTheDefaultFrameAndItsContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if problems := pack.FrameProblems(text); len(problems) > 0 {
+	if problems := pack.FrameProblems(text, pack.FrameKindPage); len(problems) > 0 {
 		t.Fatalf("the default frame: %v", problems)
 	}
 	got, err := pack.Dress(pack.ResolvedFrame{Pack: packs.PageFrame, File: "frames/page.html", Bytes: text}, []byte(`<p class="lede">hello</p>`), "Two weeks <in> the yard")

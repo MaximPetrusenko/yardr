@@ -350,8 +350,8 @@ func (p *Plan) ImportRecord(o ApplyOptions) store.PackImport {
 	}
 	// The frame the import brought, and its choice for the scope: chosen
 	// only where the scope had none yet or this pack was already active.
-	if p.Frame != nil {
-		rec.Frame, rec.FrameActive = p.installedFrame(), p.frameActive
+	if p.hasFrames() {
+		rec.Frame, rec.Frames, rec.FrameActive = p.installedFrame(FrameKindPage), p.installedFrames(), p.frameActive
 	}
 	// A pack in no directory (one yardr embeds) has no commit of its own:
 	// its source names the build it came in.

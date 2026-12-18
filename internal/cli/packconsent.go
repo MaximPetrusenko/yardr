@@ -29,6 +29,11 @@ func printPlanConsent(w io.Writer, p *pack.Plan) {
 	if p.Frame != nil {
 		fmt.Fprintf(w, "\nframe %s (%s bytes): copied into each new page made under this %s; its script runs in a reader's browser only when the reader chooses run\n", p.Frame.File, grouped(p.Frame.Bytes), p.Noun())
 	}
+	for _, kind := range pack.FrameKinds[1:] {
+		if f := p.Frames[kind]; f != nil {
+			fmt.Fprintf(w, "\n%s frame %s (%s bytes): copied into each new %s made under this %s; its script runs in a reader's browser only when the reader chooses run\n", kind, f.File, grouped(f.Bytes), kind, p.Noun())
+		}
+	}
 	// Whose frame the scope would use is the choice an apply makes, settled
 	// from its active record: said here, before anything is written, and an
 	// apply that only moves the choice shows this line as its change. The
