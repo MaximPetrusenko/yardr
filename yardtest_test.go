@@ -5437,21 +5437,23 @@ func raceStart(t *testing.T, dir string, env []string) (*exec.Cmd, *os.File) {
 // another member of the group ignores it.
 func TestYardTestTermToQueuedGateStopsItAtOnce(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		ignorer bool
+		name     string
+		ignorer  bool
+		extraEnv []string
 	}{
 		{name: "ordinary group", ignorer: false},
 		{name: "TERM-ignoring process", ignorer: true},
+		{name: "exported kill function", extraEnv: []string{"BASH_FUNC_kill%%=() { return 0; }"}},
 	} {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			termToQueuedGate(t, tc.ignorer)
+			termToQueuedGate(t, tc.ignorer, tc.extraEnv)
 		})
 	}
 }
 
-func termToQueuedGate(t *testing.T, ignorer bool) {
+func termToQueuedGate(t *testing.T, ignorer bool, extraEnv []string) {
 	t.Helper()
 	// The stand-in leaves a marker only while queued. The built binary
 	// case checks the corresponding ticket on disk.
@@ -5471,7 +5473,9 @@ wait
 	gate := gateCmd(t, string(gateScript(t)))
 	gate.Dir = dir
 	gate.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	gate.Env = boxEnv(fake, tmp, "YARDR_BASE="+base, "YARDR_COMPUTE_HELD=", "IGNORE="+strconv.FormatBool(ignorer))
+	gateEnv := []string{"YARDR_BASE=" + base, "YARDR_COMPUTE_HELD=", "IGNORE=" + strconv.FormatBool(ignorer)}
+	gateEnv = append(gateEnv, extraEnv...)
+	gate.Env = boxEnv(fake, tmp, gateEnv...)
 	// Where a member ignores TERM the gate's output goes to files, so its
 	// Wait is the shell's exit alone, not the watcher's, which keeps stderr
 	// open while it looks for what outlived the group kill.
