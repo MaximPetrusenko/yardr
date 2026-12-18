@@ -65,9 +65,10 @@ func TestCommandTimeout(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				calls := 0
 				var kills []int
+				// The generous timeout gives Start time to run: if the context ends first, no process or signal occurs.
 				c := Command{
-					What: "test command", Argv: []string{"sleep", "0.2"},
-					Dir: t.TempDir(), Timeout: 20 * time.Millisecond, Max: 1024,
+					What: "test command", Argv: []string{"sleep", "30"},
+					Dir: t.TempDir(), Timeout: 200 * time.Millisecond, waitDelay: 50 * time.Millisecond, Max: 1024,
 					describe: func(pid int) (peer.Stat, error) {
 						calls++
 						if calls == 1 {
@@ -84,7 +85,7 @@ func TestCommandTimeout(t *testing.T) {
 					},
 				}
 				_, err := c.Output(context.Background())
-				if err == nil || !strings.Contains(err.Error(), "no answer within 20ms") {
+				if err == nil || !strings.Contains(err.Error(), "no answer within 200ms") {
 					t.Fatalf("err = %v, want the timeout", err)
 				}
 				if len(kills) != tc.wantKills {
