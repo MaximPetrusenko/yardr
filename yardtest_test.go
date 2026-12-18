@@ -4776,7 +4776,17 @@ func testYardTestDeadlineListsTheRunsProcesses(t *testing.T) {
 		listed, bins, _ := strings.Cut(string(out), "---\n")
 		tree = strings.Split(strings.TrimSpace(listed), "\n")
 		binaries = strings.Fields(bins)
-		return len(tree) >= 4
+		if len(tree) < 4 {
+			return false
+		}
+		for _, line := range tree {
+			f := strings.Split(line, "\t")
+			// A forked child shows its parent's command until it execs.
+			if len(f) == 5 && strings.HasPrefix(f[4], `sh -c "$0"`) {
+				return false
+			}
+		}
+		return true
 	}, func(time.Duration) {
 		t.Fatalf("the run's processes never numbered four: %q", tree)
 	})
