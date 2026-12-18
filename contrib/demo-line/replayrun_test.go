@@ -6,6 +6,7 @@ package demoline
 // most of, so it runs in the quiet run only (docs/testing.md R6).
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,12 +23,40 @@ import (
 // waitFor polls cond until it holds. The deadline is a fuse against a hang;
 // the test waits for the effect, and a replay is as long as the daemon takes
 // to start ten sessions two at a time.
-func waitFor(t *testing.T, what string, cond func() bool) {
+func waitFor(t *testing.T, y *yard, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(testload.Scale(10 * time.Minute))
+	now := time.Now()
+	deadline := now.Add(testload.Scale(10 * time.Minute))
+	if testDeadline, ok := t.Deadline(); ok {
+		testDeadline = testDeadline.Add(-30 * time.Second)
+		if testDeadline.Before(deadline) {
+			deadline = testDeadline
+		}
+	}
 	for !cond() {
 		if time.Now().After(deadline) {
-			t.Fatalf("never saw %s", what)
+			var detail strings.Builder
+			for _, id := range y.openBeads("demo") {
+				out, status := y.run(nil, "yardr", "bead", "show", id)
+				fmt.Fprintf(&detail, "\nBead %s (exit %d):\n%s", id, status, out)
+			}
+			out, status := y.run(nil, "yardr", "session", "list", "--all")
+			fmt.Fprintf(&detail, "\nSessions (exit %d):\n%s", status, out)
+			out, status = y.run(nil, "yardr", "events", "--since", "15m")
+			lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+			if len(lines) > 80 {
+				lines = lines[len(lines)-80:]
+			}
+			fmt.Fprintf(&detail, "\nEvents (exit %d):\n%s", status, strings.Join(lines, "\n"))
+			herdr := filepath.Join(y.dir, "herdr.log")
+			if log, err := os.ReadFile(herdr); err == nil {
+				lines = strings.Split(strings.TrimRight(string(log), "\n"), "\n")
+				if len(lines) > 40 {
+					lines = lines[len(lines)-40:]
+				}
+				fmt.Fprintf(&detail, "\nHerdr log:\n%s", strings.Join(lines, "\n"))
+			}
+			t.Fatalf("never saw %s%s", what, detail.String())
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
@@ -89,7 +118,7 @@ func TestReplayedRunLandsAllFour(t *testing.T) {
 		y.mustLine(nil, "reset", "--replayed")
 		y.mustLine(nil, "go")
 		y.mustLine(nil, "send")
-		waitFor(t, "all four beads at approve", func() bool { return y.atStage("approve") })
+		waitFor(t, y, "all four beads at approve", func() bool { return y.atStage("approve") })
 	}
 	pick := func() {
 		t.Helper()
@@ -148,7 +177,7 @@ func TestReplayedRunLandsAllFour(t *testing.T) {
 
 	// The pick lands all four.
 	pick()
-	waitFor(t, "all four beads merged", merged)
+	waitFor(t, y, "all four beads merged", merged)
 	repo := y.repo()
 	log := git(t, repo, "log", "--format=%B", "demo-start..main")
 	if n := strings.Count(git(t, repo, "rev-list", "demo-start..main"), "\n") + 1; n != 4 {
@@ -183,7 +212,7 @@ func TestReplayedRunLandsAllFour(t *testing.T) {
 	y.must("yardr", "group", "set", "demo-assembly", "env_file="+nogo)
 	ids := y.openBeads("demo")
 	pick()
-	waitFor(t, "all four landings held for the want of go", func() bool {
+	waitFor(t, y, "all four landings held for the want of go", func() bool {
 		for _, id := range ids {
 			shown := y.must("yardr", "bead", "show", id)
 			if !strings.Contains(shown, "HELD") || !strings.Contains(shown, "go is not on PATH") {
@@ -197,7 +226,7 @@ func TestReplayedRunLandsAllFour(t *testing.T) {
 	for _, id := range ids {
 		y.must("yardr", "bead", "unhold", id)
 	}
-	waitFor(t, "all four beads merged after the file was back", func() bool {
+	waitFor(t, y, "all four beads merged after the file was back", func() bool {
 		n := 0
 		for _, b := range y.beads("demo", true) {
 			if b.Stage == "merged" && b.Status == "closed" && slices.Contains(ids, b.ID) {
