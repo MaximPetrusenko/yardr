@@ -246,6 +246,7 @@
       </div>
     </details>
     {{- end}}
+    {{- if not .Member}}
     <details class="wv-fold" id="{{.FoldID "sessions"}}">
       <summary>{{template "chev"}}<span class="wv-fold__label">Sessions</span><span class="wv-fold__value">{{.SessionsLine}}</span></summary>
       <div class="wv-fold__body">
@@ -268,6 +269,7 @@
         </ol>
       </div>
     </details>
+    {{- end}}
     <details class="wv-fold" id="{{.FoldID "history"}}">
       <summary>{{template "chev"}}<span class="wv-fold__label">History</span><span class="wv-fold__value">{{.HistoryLine}}</span></summary>
       <div class="wv-fold__body">

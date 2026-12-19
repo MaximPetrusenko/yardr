@@ -311,7 +311,7 @@ func (s *Server) line(ctx context.Context, ov *Home) (*Line, error) {
 		}
 	}
 	var err error
-	if err = s.waits(ctx, ov.yard, l); err != nil {
+	if err = s.waits(ctx, ov.yard, l, ov.member); err != nil {
 		return nil, err
 	}
 	return l, nil
@@ -324,7 +324,7 @@ func (s *Server) line(ctx context.Context, ov *Home) (*Line, error) {
 // names a default is none of the reasons: it stands in the line's Defaulting,
 // and the asks the yard took in the last days in its Defaulted. An ask put
 // aside is none either, and stands in the line's Aside until it comes back.
-func (s *Server) waits(ctx context.Context, y *yard, l *Line) error {
+func (s *Server) waits(ctx context.Context, y *yard, l *Line, member bool) error {
 	groups, err := s.st.Groups(ctx)
 	if err != nil {
 		return err
@@ -413,7 +413,11 @@ func (s *Server) waits(ctx context.Context, y *yard, l *Line) error {
 		}
 		for _, sess := range agents[b.ID] {
 			if rd.blocked(ctx, sess) {
-				why = append(why, Reason{Kind: "blocked", Text: "its session waits on a prompt: " + sessionName(sess)})
+				text := "its session waits on a prompt"
+				if !member {
+					text += ": " + sessionName(sess)
+				}
+				why = append(why, Reason{Kind: "blocked", Text: text})
 			}
 		}
 		if flow, ok := lacking[b.ID]; ok {
@@ -429,11 +433,6 @@ func (s *Server) waits(ctx context.Context, y *yard, l *Line) error {
 			group = r.Worker()
 		}
 		if g, ok := manual[group]; ok {
-			text := "waits for " + g.Name
-			if len(g.Members) > 0 {
-				text += " (" + strings.Join(g.Members, ", ") + ")"
-			}
-			text += " in " + b.Stage
 			// The viewer took part in an ask to them on the bead (answered,
 			// declined or put it aside: not one taken back, which is nobody's
 			// answer) and has none open, and is a member with another member
@@ -441,11 +440,19 @@ func (s *Server) waits(ctx context.Context, y *yard, l *Line) error {
 			// With no other member to name, a sole member still moves it
 			// themselves, and anyone else's row is unchanged. Waiting asks the
 			// same of the store, so that the call counts the same beads.
-			answered := false
-			if len(open[b.ID]) == 0 && store.PartIn(g, viewer, tookPart[b.ID]) {
-				others := slices.DeleteFunc(slices.Clone(g.Members), func(m string) bool { return m == viewer })
-				text, answered = "you answered; waits for "+g.Name+" ("+strings.Join(others, ", ")+") in "+b.Stage, true
+			answered := len(open[b.ID]) == 0 && store.PartIn(g, viewer, tookPart[b.ID])
+			text := "waits for " + g.Name
+			if answered {
+				text = "you answered; " + text
 			}
+			if !member && len(g.Members) > 0 {
+				names := g.Members
+				if answered {
+					names = slices.DeleteFunc(slices.Clone(names), func(m string) bool { return m == viewer })
+				}
+				text += " (" + strings.Join(names, ", ") + ")"
+			}
+			text += " in " + b.Stage
 			why = append(why, Reason{Kind: "manual", Text: text, Answered: answered})
 			// A stage a round limit sent the bead to says so beside the wait,
 			// as a line of the same wait: the bead stays parked as any bead

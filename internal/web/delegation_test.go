@@ -64,7 +64,7 @@ func TestWebDelegationSwitch(t *testing.T) {
 	for _, action := range []string{"off", "mail", "timed"} {
 		// A write the store refuses is a red line under the head.
 		if r := y.post("/config/delegation", sam, url.Values{"action": {action}}); r.status != http.StatusOK ||
-			!strings.Contains(squash(r.body), `<h1 class="wv-title">Config</h1><p class="wv-meta">The yard's configuration, one table a page</p><p class="wv-callout">the yardmaster&#39;s delegation is the operator&#39;s to switch</p></header>`) {
+			!strings.Contains(squash(r.body), `<h1 class="wv-title">Config</h1><p class="wv-meta">The yard's configuration is the operator's to read.</p><p class="wv-callout">the yardmaster&#39;s delegation is the operator&#39;s to switch</p></header>`) {
 			t.Errorf("sam turns it %s: %d:\n%s", action, r.status, r.body)
 		}
 	}

@@ -1130,6 +1130,7 @@ func TestNeedsAnswerButtons(t *testing.T) {
 	f, _ := talkFixture(t, "jo")
 	ctx := context.Background()
 	must(t, func() error { _, err := f.st.AddUser(ctx, "jo", "jo"); return err }())
+	must(t, f.st.SetSetting(ctx, store.OperatorSetting, "jo", "jo"))
 	must(t, f.st.PutDepot(ctx, store.Depot{Name: "home", Base: "origin/main"}, "jo"))
 	b, err := f.st.CreateBead(ctx, store.NewBead{Title: "a door", Stage: "new", Depot: "home"}, "jo")
 	must(t, err)

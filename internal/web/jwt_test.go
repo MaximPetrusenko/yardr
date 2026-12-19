@@ -993,6 +993,10 @@ func TestJWTTwoUsersActAsThemselves(t *testing.T) {
 	ctx := context.Background()
 	must(t, func() error { _, err := f.st.AddUser(ctx, "jo", "jo"); return err }())
 	must(t, func() error { _, err := f.st.AddUser(ctx, "kay", "kay"); return err }())
+	// Both read /line, but each sees only the asks put to them.
+	must(t, f.st.SetSetting(ctx, store.OperatorSetting, "jo", "jo"))
+	_, err := f.st.SetUser(ctx, "kay", map[string]string{store.UserRole: store.RoleOperator}, "jo")
+	must(t, err)
 	must(t, func() error {
 		_, err := f.st.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "jo")
 		return err

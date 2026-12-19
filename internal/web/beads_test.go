@@ -943,6 +943,17 @@ func TestBeadHTML(t *testing.T) {
 	}
 	if r := ada.get("/beads/" + b.ID); r.status != http.StatusOK {
 		t.Errorf("ada's page with the bead hidden from jo: status %d, want 200", r.status)
+	} else if strings.Contains(r.body, "A builder implements") || strings.Contains(r.body, "fold-sessions-") {
+		t.Error("the member's bead page includes the stage file or session records")
+	}
+	var member web.BeadPage
+	ada.getJSON("/beads/"+b.ID, &member)
+	if member.StageFile != nil || len(member.Sessions) != 0 || !member.Working {
+		t.Error("the member's bead JSON should show work in progress without the stage file or session records")
+	}
+	var flows web.Flows
+	if r := ada.getJSON("/flows", &flows); strings.Contains(r.body, "stage_file") {
+		t.Error("the member's flows name a stage file")
 	}
 	if r := f.get("/beads/" + b.ID); r.status != http.StatusNotFound {
 		t.Errorf("the bare view's page with the bead hidden: status %d, want 404", r.status)

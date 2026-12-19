@@ -373,7 +373,7 @@ func sortedStages(in []StageCount) []StageCount {
 	return out
 }
 
-// linesList is Lines' list: the six places no depot or flow opens, then every
+// linesList is Lines' list: the places no depot or flow opens, then every
 // depot as a section that opens its page, and its flows as rows.
 func linesList(pl place, ov *Home, l *Line) listView {
 	out := listView{Title: "Lines", Count: countWords(len(ov.Depots), "depot", "depots") + ", " + strconv.Itoa(l.Open) + " open"}
@@ -388,19 +388,25 @@ func linesList(pl place, ov *Home, l *Line) listView {
 	for i := range ov.Depots {
 		flowsN += len(ov.Depots[i].Flows)
 	}
-	run := ""
-	if l.Sessions > 0 {
-		run = "run"
-	}
 	places := listSection{Bare: true, Rows: []listRow{
 		{Href: "/flows", Name: "Flows", Lines: []listLine{{{Text: "each flow's stages, and who works them"}}}, End: nonZero(flowsN)},
 		{Href: "/depots", Name: "Depots", Lines: []listLine{{{Text: "the repositories and directories beads are worked in"}}}, End: nonZero(len(ov.Depots))},
 		{Href: "/beads", Name: "Beads", Lines: []listLine{{{Text: "open, the newest change first"}}}, End: nonZero(l.Open)},
-		{Href: "/sessions", Dot: run, Name: "Sessions", Lines: []listLine{{{Text: "running now"}}}, End: nonZero(l.Sessions)},
-		{Href: "/previews", Name: "Previews", Lines: []listLine{{{Text: "proposed, approved and running"}}}},
-		{Href: "/pages", Name: "Pages", Lines: []listLine{{{Text: "published pages and files"}}}},
-		{Href: "/deps", Name: "Deps", Lines: []listLine{{{Text: "the edges with an open end"}}}},
 	}}
+	if !ov.member {
+		run := ""
+		if l.Sessions > 0 {
+			run = "run"
+		}
+		places.Rows = append(places.Rows,
+			listRow{Href: "/sessions", Dot: run, Name: "Sessions", Lines: []listLine{{{Text: "running now"}}}, End: nonZero(l.Sessions)},
+			listRow{Href: "/previews", Name: "Previews", Lines: []listLine{{{Text: "proposed, approved and running"}}}},
+		)
+	}
+	places.Rows = append(places.Rows,
+		listRow{Href: "/pages", Name: "Pages", Lines: []listLine{{{Text: "published pages and files"}}}},
+		listRow{Href: "/deps", Name: "Deps", Lines: []listLine{{{Text: "the edges with an open end"}}}},
+	)
 	for i := range places.Rows {
 		places.Rows[i].Current = places.Rows[i].Href == pl.path || (places.Rows[i].Href == "/pages" && strings.HasPrefix(pl.path, "/pages/"))
 	}
@@ -438,7 +444,7 @@ func linesList(pl place, ov *Home, l *Line) listView {
 // map, opens none.
 func (s *Server) settingsList(ctx context.Context, pl place) (listView, error) {
 	pages := append([]ConfigLink{{Title: "Config", Path: "/config", Blurb: "the pages below, and the yardmaster's and shell cards' switches"}},
-		settingsLinks(s.isOperator(ctx))...)
+		settingsLinks(s.isOperator(ctx), s.acting(ctx) != "")...)
 	if s.jwt != nil {
 		pages = append(pages, ConfigLink{Title: "Pair device", Path: "/pairing", Blurb: "how a device is paired with this yard"})
 	}

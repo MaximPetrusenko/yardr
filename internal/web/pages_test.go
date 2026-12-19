@@ -319,6 +319,9 @@ func TestSandboxRequiresJWT(t *testing.T) {
 	}
 	// With a token the note's page serves under the scripted policy.
 	r := f.getPages("/blobs/"+page.Hash, header, token)
+	if got := r.header.Get("Yardr-Member-View"); got != "1" {
+		t.Errorf("pages origin: Yardr-Member-View %q, want 1", got)
+	}
 	if r.status != 200 || r.header.Get("Content-Type") != "text/html; charset=utf-8" || r.body != string(pageHTML) {
 		t.Errorf("the note's page: status %d, type %q, %d bytes", r.status, r.header.Get("Content-Type"), len(r.body))
 	}
@@ -333,6 +336,8 @@ func TestSandboxRequiresJWT(t *testing.T) {
 	// An unknown Host is still 421, before any token is read.
 	if r := f.getPages("/blobs/"+page.Hash, "Host", "evil.example.net"); r.status != http.StatusMisdirectedRequest {
 		t.Errorf("Host evil.example.net: status %d, want 421: %s", r.status, r.body)
+	} else if got := r.header.Get("Yardr-Member-View"); got != "1" {
+		t.Errorf("pages refusal: Yardr-Member-View %q, want 1", got)
 	}
 }
 

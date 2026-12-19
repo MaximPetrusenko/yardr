@@ -58,6 +58,8 @@ type Home struct {
 	// yard is what the counts were made from, for the line, which counts
 	// the same beads and sessions.
 	yard *yard
+	// A member sees the counts without links to pages they cannot read.
+	member bool
 }
 
 // HomeClosed is one bead that closed today.
@@ -108,6 +110,15 @@ func (s *Server) depotFlows(ctx context.Context, depots []store.Depot) ([][]stor
 	}
 	wg.Wait()
 	return flows, errs
+}
+
+// A failed flow read can name the checkout in the error from git or
+// the filesystem. A member gets the warning without those details.
+func (s *Server) flowError(ctx context.Context, err error) string {
+	if s.member(ctx) {
+		return "the flow is unavailable"
+	}
+	return err.Error()
 }
 
 // HomeDepot is one depot's open beads, counted per stage of the flows that
@@ -165,7 +176,7 @@ func (s *Server) overview(ctx context.Context, y *yard) (*Home, error) {
 		}
 	}
 	out := &Home{Yard: s.yardName(ctx), As: s.acting(ctx), Depots: []HomeDepot{},
-		Attention: []Waiting{}, Running: []SessionRow{}, Closed: []HomeClosed{}, yard: y}
+		Attention: []Waiting{}, Running: []SessionRow{}, Closed: []HomeClosed{}, yard: y, member: s.member(ctx)}
 	manual := manualClaims(y.sessions)
 	byDepot := map[string][]*store.Bead{}
 	for i := range y.beads {
@@ -180,7 +191,7 @@ func (s *Server) overview(ctx context.Context, y *yard) (*Home, error) {
 		// down with it: the others still show.
 		flows := allFlows[i]
 		if errs[i] != nil {
-			hr.Error = errs[i].Error()
+			hr.Error = s.flowError(ctx, errs[i])
 		}
 		for _, rf := range flows {
 			hf := HomeFlow{Name: rf.Flow.Name, Type: rf.Type, Src: rf.Source.String(), Stages: []StageCount{}}
@@ -390,15 +401,19 @@ func (h Home) Subline() Subline {
 			openRef += "/" + url.PathEscape(d.Flows[0].Name)
 		}
 	}
+	movingRef, lateRef := "/sessions", "/line"
+	if h.member {
+		movingRef, lateRef = "", ""
+	}
 	for _, p := range []struct {
 		n          int
 		words, ref string
 	}{
-		{h.YardWorking(), "moving", "/sessions"},
+		{h.YardWorking(), "moving", movingRef},
 		{h.YardOpen(), "open", openRef},
 		{h.ClosedCount, "closed today", "/beads?all=1"},
 		{h.YardArriving(), "arriving", ""},
-		{h.Late, "late", "/line"},
+		{h.Late, "late", lateRef},
 	} {
 		if p.n > 0 {
 			out.Rest = append(out.Rest, SublinePart{Text: fmt.Sprintf("%d %s", p.n, p.words), Href: p.ref})
@@ -539,12 +554,14 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	// What runs now: the live sessions but the manual groups' claims. The
-	// page names none of them, the JSON does.
-	rd := s.newReader(nil, s.isOperator(r.Context()))
-	for _, sess := range ov.yard.sessions {
-		if row, manual := sessionRow(r.Context(), rd, sess); !manual {
-			ov.Running = append(ov.Running, row)
+	// The JSON carries rows from /sessions only for its readers. Decide's
+	// list of working beads needs no session logins or runner details.
+	if !ov.member {
+		rd := s.newReader(nil, s.isOperator(r.Context()))
+		for _, sess := range ov.yard.sessions {
+			if row, manual := sessionRow(r.Context(), rd, sess); !manual {
+				ov.Running = append(ov.Running, row)
+			}
 		}
 	}
 	// The first page of the feed follows the yard: each kept event's entry

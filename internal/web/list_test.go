@@ -452,8 +452,8 @@ func TestSettingsList(t *testing.T) {
 	member, _ := talkFixture(t, "jo")
 	_, err := member.st.AddUser(ctx, "jo", "jo")
 	must(t, err)
-	if got := names(member.get("/config").body); got != "Config,Groups,Routes,Limits" {
-		t.Errorf("a member's Settings are %s, want no People, no Peers and no Telemetry", got)
+	if got := names(member.get("/config").body); got != "Config" {
+		t.Errorf("a member's Settings are %s, want Config alone", got)
 	}
 	// Behind the gateway Settings has Pair device, and /pairing stands in
 	// the bare shell: no tile open, and no list rows.
@@ -516,25 +516,25 @@ func TestSettingsList(t *testing.T) {
 			t.Errorf("Settings ran %s source for %q: its list asks no source", who, got)
 		}
 	}
-	// Limits' count is what /limits draws, and /limits does run the source:
-	// the empty files above are no stand-ins that cannot start.
-	var drawn, memberDrawn web.Limits
+	// Limits' count is what /limits draws. A member's request must
+	// stop before the command runs.
+	var drawn web.Limits
 	f.getJSON("/limits", &drawn)
-	member.getJSON("/limits", &memberDrawn)
-	n, memberN := len(drawn.Limits)+len(drawn.Sources), len(memberDrawn.Limits)+len(memberDrawn.Sources)
-	if n != 4 || memberN != 4 {
-		t.Fatalf("/limits draws %d entries, a member's %d: want claude, moonshot, openai and the machine, 4 each", n, memberN)
+	n := len(drawn.Limits) + len(drawn.Sources)
+	if n != 4 {
+		t.Fatalf("/limits draws %d entries, want claude, moonshot, openai and the machine", n)
 	}
 	if want := fmt.Sprintf("Config=,Groups=2,Routes=3,People=2,Peers=1,Limits=%d,Telemetry=on", n); operator != want {
 		t.Errorf("the operator's counts are %s, want %s", operator, want)
 	}
-	if want := fmt.Sprintf("Config=,Groups=1,Routes=3,Limits=%d", memberN); memberEnds != want {
-		t.Errorf("a member's counts are %s, want %s: no People, no Peers and no Telemetry", memberEnds, want)
+	if memberEnds != "Config=" {
+		t.Errorf("a member's counts are %s, want Config alone", memberEnds)
 	}
-	for _, asked := range []string{askedOperator, askedMember} {
-		if askedFor(t, asked) == "" {
-			t.Error("/limits ran no source: the list's empty file shows nothing")
-		}
+	if askedFor(t, askedOperator) == "" {
+		t.Error("the operator's /limits ran no source")
+	}
+	if r := member.get("/limits"); r.status != 403 || askedFor(t, askedMember) != "" {
+		t.Errorf("member's /limits: status %d, want 403 without running the source", r.status)
 	}
 
 	// A count the list cannot read fails the page, as Crew's list does, and

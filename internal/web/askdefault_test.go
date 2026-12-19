@@ -321,6 +321,7 @@ func TestDecideListDefaultGroups(t *testing.T) {
 	t.Parallel()
 	f, _, soon, _, soonBy := defaultYard(t, pickAsk())
 	ctx := context.Background()
+	must(t, f.st.SetSetting(ctx, store.OperatorSetting, "jo", "jo"))
 	// A plain ask, which waits; two defaults due first, one of which the person
 	// changes, so that it stands in no group; and one due last.
 	plain, err := f.st.CreateBead(ctx, store.NewBead{Title: "a plain one", Stage: "new", Depot: "home"}, "jo")

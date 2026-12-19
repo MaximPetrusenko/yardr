@@ -393,7 +393,7 @@ func (u *UserServer) getUser(ctx context.Context, name string) (*store.User, err
 
 // crew is Crew as a device is told it: the crew of the store, but for the
 // operators' configuration of each member, which only a device of an operator
-// is told (withoutCrewConfig).
+// is told (WithoutCrewConfig).
 func (u *UserServer) crew(ctx context.Context) ([]store.CrewMember, error) {
 	all, err := u.st.Crew(ctx)
 	if err != nil {
@@ -401,7 +401,7 @@ func (u *UserServer) crew(ctx context.Context) ([]store.CrewMember, error) {
 	}
 	if u.withholds(ctx) {
 		for i := range all {
-			all[i] = withoutCrewConfig(all[i])
+			all[i] = WithoutCrewConfig(all[i])
 		}
 	}
 	return all, nil
@@ -414,7 +414,7 @@ func (u *UserServer) getCrew(ctx context.Context, name string) (*store.CrewMembe
 		return nil, err
 	}
 	if u.withholds(ctx) {
-		told := withoutCrewConfig(*member)
+		told := WithoutCrewConfig(*member)
 		member = &told
 	}
 	return member, nil
@@ -552,14 +552,14 @@ func withoutUserFile(user store.User) store.User {
 var deviceCrewConfig = []string{"kind", "model", "provider", "trust", "greet",
 	store.CrewForKey, store.OpenThreads, store.SetState, store.MailPeers}
 
-// withoutCrewConfig is the crew member as a device that is no operator's
+// WithoutCrewConfig is the crew member as a device that is no operator's
 // is told them: without the directory they run in, with the keys of
 // deviceCrewConfig alone in their config, and without the session handles. A
 // handle names the directory the pane started in and the yardr the agent was
 // told to run; the facts a client has use for are read out of it
 // (store.CrewSession.LoginScreen) and stay, with the rest of the record. The
 // record is copied, not changed.
-func withoutCrewConfig(member store.CrewMember) store.CrewMember {
+func WithoutCrewConfig(member store.CrewMember) store.CrewMember {
 	member.Dir = ""
 	if member.Config != nil {
 		told := map[string]any{}

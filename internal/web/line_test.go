@@ -394,7 +394,11 @@ func TestWaitsManualAnswered(t *testing.T) {
 	ctx := context.Background()
 	f := askFixture(t)
 	for _, u := range []string{"anna", "ben", "cid"} {
-		must(t, func() error { _, err := f.st.AddUser(ctx, u, "mckean"); return err }())
+		_, err := f.st.AddUser(ctx, u, "mckean")
+		must(t, err)
+		// Each reads their own parked rows on /line.
+		_, err = f.st.SetUser(ctx, u, map[string]string{store.UserRole: store.RoleOperator}, "mckean")
+		must(t, err)
 	}
 	must(t, f.st.PutGroup(ctx, store.Group{Name: "decisions", Runner: "manual", Members: []string{"anna", "ben"}}, "me"))
 	must(t, f.st.PutGroup(ctx, store.Group{Name: "solo", Runner: "manual", Members: []string{"anna"}}, "me"))
@@ -1494,6 +1498,7 @@ func TestWaitsWeightyAsk(t *testing.T) {
 	// A routine card's wait keeps its picks and shows no weight.
 	f3, _ := talkFixture(t, "jo")
 	b3, seq3 := actYard(t, f3, pickAsk())
+	must(t, f3.st.SetSetting(context.Background(), store.OperatorSetting, "jo", "jo"))
 	routine := oneCard(t, f3.get("/line").body)
 	for _, want := range pickOptions(b3.ID, seq3)[:2] {
 		if !strings.Contains(routine, want) {

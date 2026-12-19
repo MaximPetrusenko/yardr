@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -238,22 +237,21 @@ func TestPreviewsPage(t *testing.T) {
 	if want := `<span class="wv-fold__value">` + template.HTMLEscapeString(card.Command+" · "+dir+" · port "+fmt.Sprint(port)) + `</span>`; !strings.Contains(pending, want) {
 		t.Errorf("the fold's line is not %s: %s", want, pending)
 	}
-	// A reader who is no operator, though the view acts as them, gets the card
-	// without its command: the fold stands open all the same.
-	if _, err := f.st.AddUser(ctx, "sam", "ada"); err != nil {
-		t.Fatal(err)
+	// A member sees no card. A view acting as nobody keeps the fold but
+	// withholds the command and draws no button.
+	_, err := f.st.AddUser(ctx, "sam", "ada")
+	must(t, err)
+	if r := f.as(t, "sam").get("/previews"); r.status != 403 || strings.Contains(r.body, dir) {
+		t.Errorf("member's previews: status %d, want 403 without the directory", r.status)
 	}
-	member := f.as(t, "sam")
-	memberPage := member.get("/previews").body
-	if strings.Contains(memberPage, template.HTMLEscapeString(card.Command)) || strings.Contains(memberPage, "<dt>command</dt>") {
-		t.Errorf("a reader who is no operator is shown the start command: %s", memberPage)
+	plain := f.get("/previews").body
+	if strings.Contains(plain, template.HTMLEscapeString(card.Command)) || strings.Contains(plain, "<dt>command</dt>") {
+		t.Errorf("a reader who is no operator is shown the start command: %s", plain)
 	}
-	if c := cardOf(t, memberPage, "demo"); !strings.Contains(c, foldTag("demo", true)) || !strings.Contains(c, "<dt>directory</dt><dd>"+dir+"</dd>") ||
+	if c := cardOf(t, plain, "demo"); !strings.Contains(c, foldTag("demo", true)) || !strings.Contains(c, "<dt>directory</dt><dd>"+dir+"</dd>") ||
 		!strings.Contains(c, `<span class="wv-fold__value">`+template.HTMLEscapeString(dir+" · port "+fmt.Sprint(port))+`</span>`) {
 		t.Errorf("a reader who is no operator gets no card, or one with no fold open, or a line that names the command: %s", c)
 	}
-	// A view that reads only draws no button and takes no write.
-	plain := f.get("/previews").body
 	if strings.Contains(plain, `name="action"`) {
 		t.Error("the read-only page draws a button")
 	}
@@ -330,7 +328,7 @@ func TestPreviewsPage(t *testing.T) {
 	if tail := template.HTMLEscapeString(running.Previews[0].Log[0]); !strings.Contains(card0[fold0:], tail) {
 		t.Errorf("the log tail is not in the fold: %s", card0)
 	}
-	if c := cardOf(t, member.get("/previews").body, "demo"); strings.Contains(c, "<h3>log</h3>") || strings.Contains(c, template.HTMLEscapeString(running.Previews[0].Log[0])) {
+	if c := cardOf(t, f.get("/previews").body, "demo"); strings.Contains(c, "<h3>log</h3>") || strings.Contains(c, template.HTMLEscapeString(running.Previews[0].Log[0])) {
 		t.Errorf("a reader who is no operator is shown the log: %s", c)
 	}
 	if refused := running.Previews[1]; refused.App != "other" || refused.State != store.PreviewRefused || len(refused.Log) != 0 {
@@ -565,10 +563,8 @@ func TestPreviewsPageShowsTheHostTheEdgeGave(t *testing.T) {
 	}
 }
 
-// A crew session's approval attempt is refused on the page, as the
-// store's operator rule refuses it: the page comes back redrawn with
-// why, and the proposal stays pending.
-func TestPreviewsCrewApprovalRefused(t *testing.T) {
+// A member cannot read the previews by posting a refused approval.
+func TestPreviewsMemberApprovalRefused(t *testing.T) {
 	t.Parallel()
 	f := previewFixture(t)
 	ctx := context.Background()
@@ -583,14 +579,11 @@ func TestPreviewsCrewApprovalRefused(t *testing.T) {
 	}
 	acting := f.as(t, "builder")
 	r := acting.postForm("/previews", url.Values{"app": {"demo"}, "action": {"approve"}}, "Origin", acting.ts.URL)
-	if r.status != http.StatusOK {
-		t.Fatalf("crew approve: status %d, want the redrawn page: %s", r.status, r.body)
-	}
-	if !regexp.MustCompile(`<p class="wv-callout">[^<]*may approve a preview[^<]*</p>`).MatchString(r.body) {
-		t.Errorf("the redrawn page does not carry the store's refusal under its head: %s", r.body)
+	if r.status != http.StatusForbidden || strings.Contains(r.body, "demo") {
+		t.Errorf("member approve: status %d, want 403 without the proposal: %s", r.status, r.body)
 	}
 	if got, err := f.st.GetPreview(ctx, "demo"); err != nil || got.State != store.PreviewPending {
-		t.Fatalf("after crew approve = %+v, %v", got, err)
+		t.Fatalf("after member approve = %+v, %v", got, err)
 	}
 }
 

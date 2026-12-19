@@ -256,6 +256,7 @@ func (s *Server) flows(ctx context.Context) (*Flows, error) {
 		return nil, err
 	}
 	manual := manualClaims(sessions)
+	member := s.member(ctx)
 	out := &Flows{Depots: []FlowsDepot{}, Head: head}
 	for _, depot := range depots {
 		beads, err := s.st.ListBeads(ctx, store.BeadFilter{Depot: depot.Name, Viewer: s.acting(ctx)})
@@ -267,12 +268,14 @@ func (s *Server) flows(ctx context.Context) (*Flows, error) {
 		// its beads, and the other depots their flows.
 		rfs, err := s.st.DepotFlows(ctx, depot.Name)
 		if err != nil {
-			fr.Error = err.Error()
+			fr.Error = s.flowError(ctx, err)
 		}
 		for _, rf := range rfs {
 			col := FlowColumn{Name: rf.Flow.Name, Type: rf.Type, Source: rf.Source.String(), Stages: []FlowStage{}}
 			files := rf.StageFiles
-			if rf.Source.InStore() {
+			if member {
+				files = nil
+			} else if rf.Source.InStore() {
 				// A store flow's stage files are in the yard's home. One
 				// that cannot be read is no reason to lose the page.
 				files, _, _ = store.HomeStageFiles(s.home, rf.Flow)
@@ -288,9 +291,16 @@ func (s *Server) flows(ctx context.Context) (*Flows, error) {
 				// probe names no originator, so it reads as the operator's.
 				probe := store.Bead{Stage: st, Type: cmp.Or(rf.Type, "task"), Depot: &depot.Name, Priority: store.DefaultPriority}
 				if r := store.MatchRoute(routes, probe, operator, byName); r != nil {
-					fs.Group, fs.Else = r.Worker(), r.Further()
-					if i := slices.IndexFunc(groups, func(g store.Group) bool { return g.Name == fs.Group }); i >= 0 && groups[i].Runner == "manual" {
-						fs.Human, fs.Members = true, groups[i].Members
+					// Device Flows names the worker and whether it works
+					// by hand. The route chain and roster belong to Line.
+					fs.Group = r.Worker()
+					g := byName[fs.Group]
+					fs.Human = g.Runner == "manual"
+					if !member {
+						fs.Else = r.Further()
+						if fs.Human {
+							fs.Members = g.Members
+						}
 					}
 				}
 				col.Stages = append(col.Stages, fs)

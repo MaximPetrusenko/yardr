@@ -17,8 +17,8 @@ import (
 // command in full, the directory, the port, the depot commit and dirty
 // mark, the proposer and the lifetime, the running preview's log tail,
 // and a stale mark when the depot HEAD has moved past the running
-// commit. The command and the log are the operator's to read; any other
-// reader gets the card without them. A watch has a card of its own kind
+// commit. A local view acting as nobody gets the card without its
+// command and log. A watch has a card of its own kind
 // while it runs, with the bead, directory and lifetime, and Open and Stop:
 // it has no command or commit to approve, and a watch that ended leaves
 // the page, where a card that waits for a person must stand out. A card

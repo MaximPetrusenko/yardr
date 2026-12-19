@@ -315,6 +315,7 @@ func TestEveryFormCarriesTheCSRFValue(t *testing.T) {
 	_, err := f.st.PutCrew(context.Background(), store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "jo")
 	must(t, err)
 	actFlow(t, f)
+	must(t, f.st.SetSetting(context.Background(), store.OperatorSetting, "jo", "jo"))
 	_, err = f.st.Advance(context.Background(), b.ID, "decide", store.Expect{}, "jo")
 	must(t, err)
 	visitor := f.bare()

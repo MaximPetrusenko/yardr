@@ -194,7 +194,14 @@ func listedPage[T any](s *Server, w http.ResponseWriter, r *http.Request, read f
 
 func (s *Server) handleDepots(w http.ResponseWriter, r *http.Request) {
 	listedPage(s, w, r, func() ([]store.Depot, error) { return s.st.Depots(r.Context()) },
-		func(rows []store.Depot, head uint64) any { return Depots{rows, head} }, "depots", "table", "Depots")
+		func(rows []store.Depot, head uint64) any {
+			if s.member(r.Context()) {
+				for i := range rows {
+					rows[i].Path, rows[i].Test = "", ""
+				}
+			}
+			return Depots{rows, head}
+		}, "depots", "table", "Depots")
 }
 
 func (s *Server) handleGroups(w http.ResponseWriter, r *http.Request) {
@@ -260,19 +267,16 @@ var (
 	telemetryLink = ConfigLink{Title: "Telemetry", Path: "/telemetry", Blurb: "the yard's opt-in telemetry switch"}
 )
 
-// settingsLinks are the pages of Settings but Config and Pair device, in the
-// order of its list: People, Peers and Telemetry stand for the operator alone,
-// so no page stands that its reader is refused.
-func settingsLinks(operator bool) []ConfigLink {
-	links := []ConfigLink{groupsLink, routesLink}
+// settingsLinks are the pages between Config and Pair device that the
+// reader can open. A local view that acts as nobody keeps its three lists.
+func settingsLinks(operator, acting bool) []ConfigLink {
 	if operator {
-		links = append(links, peopleLink, peersLink)
+		return []ConfigLink{groupsLink, routesLink, peopleLink, peersLink, limitsLink, telemetryLink}
 	}
-	links = append(links, limitsLink)
-	if operator {
-		links = append(links, telemetryLink)
+	if acting {
+		return []ConfigLink{}
 	}
-	return links
+	return []ConfigLink{groupsLink, routesLink, limitsLink}
 }
 
 func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) { s.config(w, r, "") }
@@ -285,7 +289,7 @@ func (s *Server) config(w http.ResponseWriter, r *http.Request, why string) {
 		return
 	}
 	operator := s.isOperator(r.Context())
-	out := Config{Head: head, Links: settingsLinks(operator)}
+	out := Config{Head: head, Links: settingsLinks(operator, s.acting(r.Context()) != "")}
 	if operator {
 		settings, err := s.st.Settings(r.Context())
 		if err != nil {

@@ -414,6 +414,7 @@ func TestAskCardKeepsItsWords(t *testing.T) {
 	ctx := context.Background()
 	f, _ := talkFixture(t, "jo")
 	b, seq := actYard(t, f, pickAsk())
+	must(t, f.st.SetSetting(ctx, store.OperatorSetting, "jo", "jo"))
 	field := regexp.MustCompile(`<input class="wv-field" type="text" id="(words-[^"]*)" hx-preserve="true" name="words"`)
 	rev := regexp.MustCompile(`<input type="hidden" name="rev" value="([^"]*)">`)
 	want := fmt.Sprintf("words-%s-%d", b.ID, seq)
@@ -506,11 +507,13 @@ func TestAskCardEnterPressesNoPickAndNoApproval(t *testing.T) {
 		{"options and words", func(t *testing.T) (func(string) string, string) {
 			f, _ := talkFixture(t, "jo")
 			b, _ := actYard(t, f, pickAsk())
+			must(t, f.st.SetSetting(context.Background(), store.OperatorSetting, "jo", "jo"))
 			return func(path string) string { return f.get(path).body }, b.ID
 		}, answerButton("Answer: 1 · Move them now"), []string{"send"}, []string{"send"}},
 		{"words alone", func(t *testing.T) (func(string) string, string) {
 			f, _ := talkFixture(t, "jo")
 			b, _ := actYard(t, f, store.Ask{Question: "What should it say?", Context: []string{"the sign."}})
+			must(t, f.st.SetSetting(context.Background(), store.OperatorSetting, "jo", "jo"))
 			return func(path string) string { return f.get(path).body }, b.ID
 		}, `value="answer"`, []string{"answer"}, []string{"answer"}},
 		{"a secret given on its page", func(t *testing.T) (func(string) string, string) {
@@ -1289,6 +1292,7 @@ func TestWebQuestionWithoutWeightMark(t *testing.T) {
 	ask := pickAsk()
 	ask.Question = "WEIGHTY · outside: nothing changes"
 	b, _ := actYard(t, f, ask)
+	must(t, f.st.SetSetting(context.Background(), store.OperatorSetting, "jo", "jo"))
 	page := f.get("/beads/" + b.ID).body
 	if strings.Contains(page, "wv-ask__weight") || strings.Contains(page, ">WEIGHTY") {
 		t.Errorf("the bead page forges a weight line:\n%s", page)
@@ -1982,10 +1986,13 @@ func TestMemberRunAskMatchesDeviceCut(t *testing.T) {
 	op := f.as(t, "mckean")
 	bob := f.as(t, "bob")
 
-	// 1. Open general card on overview card, waits list, bead page and ask page.
+	// 1. A member sees the open general card on home, the bead and the
+	// ask page. The line itself is closed to them.
+	if r := bob.get("/line"); r.status != http.StatusForbidden {
+		t.Errorf("bob reads /line: status %d, want 403", r.status)
+	}
 	for _, path := range []string{
 		"/",
-		"/line",
 		"/beads/" + openBob.ID,
 		fmt.Sprintf("/beads/%s/asks/%d", openBob.ID, openBobSeq),
 	} {
@@ -2011,7 +2018,7 @@ func TestMemberRunAskMatchesDeviceCut(t *testing.T) {
 	}
 
 	// 2. Approved and carried general card: bead page (HTML & JSON), ask page,
-	// overview/feed, waits list and history.
+	// overview/feed and history.
 	for _, req := range []struct {
 		name string
 		path string
@@ -2024,7 +2031,6 @@ func TestMemberRunAskMatchesDeviceCut(t *testing.T) {
 		{"overview", "/", nil, false},
 		{"feed all", "/?all=1", nil, false},
 		{"feed JSON", "/?all=1", []string{"Accept", "application/json"}, false},
-		{"waits list", "/line", nil, false},
 	} {
 		bobBody := bob.get(req.path, req.hdrs...).body
 		for _, secret := range []string{"SECRETWORD", "TOPSECRET-OUTPUT"} {

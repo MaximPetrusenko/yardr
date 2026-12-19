@@ -11,11 +11,16 @@
 <article class="wv-page" data-kind="{{$.Kind}}">
   <header class="wv-head">
     <h1 class="wv-title">Config</h1>
+    {{- if .Links}}
     <p class="wv-meta">The yard's configuration, one table a page</p>
+    {{- else}}
+    <p class="wv-meta">The yard's configuration is the operator's to read.</p>
+    {{- end}}
     {{- with .Error}}
     <p class="wv-callout">{{.}}</p>
     {{- end}}
   </header>
+  {{- if .Links}}
   <div class="wv-scrollx">
     <table class="wv-table">
       <thead><tr><th>page</th><th>what it holds</th></tr></thead>
@@ -26,6 +31,7 @@
       </tbody>
     </table>
   </div>
+  {{- end}}
   {{- with .Delegation}}
   <section class="wv-block" aria-label="Yardmaster for the operator">
     <div class="wv-setting">

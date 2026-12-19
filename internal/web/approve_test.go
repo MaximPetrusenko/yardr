@@ -222,17 +222,19 @@ func (y *approveYard) witness() string {
 	return ""
 }
 
-// approveSurfaces are the places a card stands: its bead's page and the
-// overview's two pages, home and /line. Each posts the card's answers to the
-// bead's handler.
-var approveSurfaces = []struct {
+// Each page posts the card's answers to the bead's handler. The operator
+// can also answer it on /line.
+type approveSurface struct {
 	name string
 	path func(bead string) string
-}{
+}
+
+var memberSurfaces = []approveSurface{
 	{"the bead's page", func(bead string) string { return "/beads/" + bead }},
 	{"home", func(string) string { return "/" }},
-	{"the line", func(string) string { return "/line" }},
 }
+
+var approveSurfaces = append(memberSurfaces, approveSurface{"the line", func(string) string { return "/line" }})
 
 const (
 	// approveButton is the button a strong card's approval stands behind,
@@ -1663,7 +1665,7 @@ func TestWebMemberOwnUserkeyCard(t *testing.T) {
 	sam := y.token("sam@example.net")
 
 	// The member's own card draws the approval wherever it stands.
-	for _, s := range approveSurfaces {
+	for _, s := range memberSurfaces {
 		body := y.surfaceBody(s.path(beadID), sam)
 		if !strings.Contains(body, approveButton) || strings.Contains(body, noGateLine) {
 			t.Errorf("%s: a member's own user key card is withheld, or says it has no gate:\n%s", s.name, body)
@@ -1733,7 +1735,7 @@ func TestWebMemberOwnUserkeyCard(t *testing.T) {
 	other := y.bead("the member's identity, asked of the member")
 	y.putCRM(false)
 	otherSeq := y.askRun(other.ID, "sam", "user", "identity", "sam", "--source", "crm", "--id", "7")
-	for _, s := range approveSurfaces {
+	for _, s := range memberSurfaces {
 		body := y.surfaceBody(s.path(other.ID), sam)
 		if strings.Contains(body, `value="approve"`) || !strings.Contains(body, noGateLine) {
 			t.Errorf("%s: a member's non-own weighty card offers approval, or lacks its line:\n%s", s.name, body)

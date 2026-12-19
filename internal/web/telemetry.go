@@ -67,6 +67,35 @@ func (s *Server) isOperator(ctx context.Context) bool {
 	return err == nil && u.IsOperator()
 }
 
+// member distinguishes a signed-in member from both an operator and
+// a local reader acting as nobody. The latter keeps access to the lists.
+func (s *Server) member(ctx context.Context) bool {
+	me := s.acting(ctx)
+	if me == "" {
+		return false
+	}
+	// Use the role checked for this request. A failed lookup at the
+	// gateway check must not give a visitor the operator's view.
+	if s.jwt != nil {
+		return !jwtIdentityOf(ctx).operator
+	}
+	u, err := s.st.GetUser(ctx, me)
+	return err == nil && !u.IsOperator()
+}
+
+// operatorPage guards the read before the handler asks the store or runs
+// a command. A refused preview write would draw the same page as a read.
+func (s *Server) operatorPage(name string, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.member(r.Context()) {
+			s.respond(w, r, Page{Status: http.StatusForbidden, Template: "error", Title: "Forbidden",
+				Data: errorData{Error: "the " + name + " is the operator's to read"}})
+			return
+		}
+		next(w, r)
+	}
+}
+
 func (s *Server) handleTelemetry(w http.ResponseWriter, r *http.Request) {
 	head, err := s.st.Head(r.Context())
 	if err != nil {

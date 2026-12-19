@@ -125,6 +125,9 @@ type BeadPage struct {
 	RunBase string `json:"-"`
 	// Sessions are the sessions that worked the bead, the oldest first.
 	Sessions []store.Session `json:"sessions"`
+	// A member sees whether the bead is worked, without a fold of
+	// session records whose handles and errors name the yard's files.
+	Member bool `json:"-"`
 	// History is every event of the bead the log still has, the oldest
 	// first, as `yardr bead history --json` prints it.
 	History []Change `json:"history"`
@@ -225,6 +228,7 @@ func (s *Server) beadPage(ctx context.Context, id, hostport string) (*BeadPage, 
 		return nil, err
 	}
 	d.Bead = b
+	d.Member = s.member(ctx)
 	// The body section draws the bead's words as they stand, as the
 	// notes log draws its notes': read them as letters too.
 	d.Bead.Body = store.NoteLetters(d.Bead.Body)
@@ -261,16 +265,19 @@ func (s *Server) beadPage(ctx context.Context, id, hostport string) (*BeadPage, 
 	}
 	next, nerr := s.st.NextStages(ctx, b.ID)
 	if nerr != nil {
-		d.Warnings = append(d.Warnings, "no move is allowed until the flow is fixed: "+nerr.Error())
+		d.Warnings = append(d.Warnings, "no move is allowed until the flow is fixed: "+s.flowError(ctx, nerr))
 	} else if next.Flow != nil {
 		d.Flow = &BeadFlow{Name: next.Flow.Name, Source: next.Source.String()}
 		d.Route = stageOrder(next.Flow)
-		d.Next, d.Terminal, d.StageFile = next.Stages, next.Terminal, next.StageFile
-		// A store flow's stage file is a file in the yard's home, which
-		// the store does not read.
-		if d.StageFile == nil && next.Source.InStore() {
-			if d.StageFile, err = store.HomeStageFile(s.home, next.Flow.Name, b.Stage); err != nil {
-				d.Warnings = append(d.Warnings, err.Error())
+		d.Next, d.Terminal = next.Stages, next.Terminal
+		if !d.Member {
+			d.StageFile = next.StageFile
+			// A store flow's stage file is in the yard's home, which
+			// the store does not read.
+			if d.StageFile == nil && next.Source.InStore() {
+				if d.StageFile, err = store.HomeStageFile(s.home, next.Flow.Name, b.Stage); err != nil {
+					d.Warnings = append(d.Warnings, err.Error())
+				}
 			}
 		}
 		for _, o := range next.Outcomes {
@@ -384,11 +391,13 @@ func (s *Server) beadPage(ctx context.Context, id, hostport string) (*BeadPage, 
 			}
 		}
 	}
-	own, err := s.st.ListSessions(ctx, store.SessionFilter{All: true, Bead: b.ID})
-	if err != nil {
-		return nil, err
+	if !d.Member {
+		own, err := s.st.ListSessions(ctx, store.SessionFilter{All: true, Bead: b.ID})
+		if err != nil {
+			return nil, err
+		}
+		d.Sessions = append(d.Sessions, own...)
 	}
-	d.Sessions = append(d.Sessions, own...)
 	if d.History, err = s.beadHistory(ctx, b.ID, s.acting(ctx)); err != nil {
 		return nil, err
 	}

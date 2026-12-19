@@ -88,6 +88,18 @@ func TestFlowsListARoutesGroupsInOrder(t *testing.T) {
 	if !reflect.DeepEqual(parked, []string{inReview.ID}) {
 		t.Errorf("beads that wait = %v, want the one in review (not %s)", parked, waiting.ID)
 	}
+	_, err = f.st.AddUser(ctx, "sam", "me")
+	must(t, err)
+	member := f.as(t, "sam")
+	var board web.Flows
+	member.getJSON("/flows", &board)
+	stages = board.Depots[0].Flows[0].Stages
+	if stages[0].Group != "a" || len(stages[0].Else) != 0 || !stages[1].Human || len(stages[1].Members) != 0 {
+		t.Errorf("member's stages should keep the worker without fallback groups or rosters: %+v", stages)
+	}
+	if body := member.get("/").body; !strings.Contains(body, "waits for people in review") || strings.Contains(body, "(ada)") {
+		t.Error("the member's home should name the manual group without listing its members")
+	}
 	if _, err := os.Stat(filepath.Join(dir, "asked")); err == nil {
 		t.Error("a page ran the limits command")
 	}

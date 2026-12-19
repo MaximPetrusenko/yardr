@@ -4,7 +4,10 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -12,6 +15,7 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/dispatch"
+	"yardr.dev/yardr/internal/eta"
 	"yardr.dev/yardr/internal/limits"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/web"
@@ -415,12 +419,141 @@ func TestPeersRefusedWithoutOperator(t *testing.T) {
 		}
 		// Settings' list holds no row for either page of the operator's, on a
 		// page the reader may open.
-		if list := listOf(t, v.f.get("/groups").body); strings.Contains(list, `href="/peers"`) || strings.Contains(list, `href="/telemetry"`) {
+		if list := listOf(t, v.f.get("/config").body); strings.Contains(list, `href="/peers"`) || strings.Contains(list, `href="/telemetry"`) {
 			t.Errorf("%s: Settings' list has a row for a page the reader is refused: %s", v.name, list)
 		}
 	}
 	if r := f.as(t, "ada").get("/peers"); r.status != 200 {
 		t.Errorf("the operator: /peers is %d, want 200: %s", r.status, r.body)
+	}
+}
+
+func TestMemberView(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	y := newApproveYard(t, true)
+	operator, member := y.token("jo@example.net"), y.token("sam@example.net")
+	local := newFixture(t)
+	must(t, y.st.PutGroup(ctx, store.Group{Name: "builders", Runner: "fake"}, "jo"))
+	moving := y.bead("Moving")
+	session, err := y.st.Claim(ctx, moving.ID, "builders", "new", "yard")
+	must(t, err)
+	must(t, y.st.MarkRunning(ctx, session.ID, map[string]any{"agent": "private-agent-handle"}))
+	must(t, y.st.LogDispatch(ctx, moving.ID, "session_blocked", "yard", map[string]any{"session": session.ID}))
+	y.srv.SetEstimates(func(context.Context, store.API, []string, time.Time) (map[string]*eta.Result, error) {
+		return map[string]*eta.Result{moving.ID: etaRunning}, nil
+	})
+
+	const header = "Yardr-Member-View"
+	get := func(path, token, accept string, status int) string {
+		t.Helper()
+		r := y.getNoFollow(path, token, "Accept", accept)
+		if r.status != status || r.header.Get(header) != "1" {
+			t.Errorf("%s (%s): status %d, %s %q, want %d and 1", path, accept, r.status, header, r.header.Get(header), status)
+		}
+		return r.body
+	}
+
+	closed := []string{"/line", "/groups", "/routes", "/sessions", "/limits", "/previews"}
+	for _, path := range closed {
+		for _, format := range []struct{ query, accept, want string }{
+			{"", "text/html", "the operator&#39;s to read"},
+			{"?format=json", "application/json", "the operator's to read"},
+		} {
+			target := path + format.query
+			if body := get(target, member, format.accept, 403); !strings.Contains(body, format.want) {
+				t.Errorf("%s lacks the refusal %q", target, format.want)
+			}
+			get(target, operator, format.accept, 200)
+			if r := local.get(target, "Accept", format.accept); r.status != 200 || r.header.Get(header) != "" {
+				t.Errorf("local %s: status %d, %s %q", target, r.status, header, r.header.Get(header))
+			}
+		}
+	}
+	get("/assets/yard.css", member, "*/*", 200)
+	get("/missing", member, "text/html", 404)
+	get("/", "", "text/html", 401)
+	get("/health", "", "application/json", 200)
+
+	// The crew page and a conversation both carry the crew record.
+	for _, path := range []string{"/crew", "/talk?with=yardmaster"} {
+		if body := get(path, operator, "application/json", 200); !strings.Contains(body, `"/yard"`) {
+			t.Errorf("operator's %s lacks the crew directory", path)
+		}
+		if body := get(path, member, "application/json", 200); strings.Contains(body, `"/yard"`) || !strings.Contains(body, `"claude"`) {
+			t.Errorf("member's %s shows the crew directory or loses the harness kind", path)
+		}
+	}
+	for _, who := range []struct {
+		token string
+		want  int
+	}{{member, 0}, {operator, 1}} {
+		var home web.Home
+		must(t, json.Unmarshal([]byte(get("/", who.token, "application/json", 200)), &home))
+		if len(home.Running) != who.want {
+			t.Errorf("%s sees %d session rows on home, want %d", home.As, len(home.Running), who.want)
+		}
+	}
+	if body := get("/", member, "application/json", 200); !strings.Contains(body, "its session waits on a prompt") || strings.Contains(body, "private-agent-handle") {
+		t.Error("the member's home JSON should show the blocked state without the agent handle")
+	}
+	if body := get("/", operator, "application/json", 200); !strings.Contains(body, "private-agent-handle") {
+		t.Error("the operator's home JSON omits the blocked session's agent handle")
+	}
+
+	d := store.Depot{Name: "home", Kind: store.DepotDir, Path: t.TempDir(), Test: "make private-check"}
+	must(t, y.st.PutDepot(ctx, d, "jo"))
+	b := y.bead("Choose a date")
+	ask := pickAsk()
+	ask.To = "sam"
+	seq, err := y.st.AddAsk(ctx, b.ID, ask, "yardmaster")
+	must(t, err)
+	ref, err := y.st.PutBlob(ctx, pageHTML)
+	must(t, err)
+	page, err := y.st.PublishPage(ctx, store.NewPage{Title: "Dates", For: "sam", FromBead: b.ID,
+		Files: []store.BlobFile{{Hash: ref.Hash, Name: "dates.html"}}}, "sam")
+	must(t, err)
+	for _, path := range []string{"/beads/" + b.ID, fmt.Sprintf("/beads/%s/asks/%d", b.ID, seq),
+		"/pages/" + page.Bead.ID, "/beads/" + page.Bead.ID, "/crew", "/deps"} {
+		get(path, member, "text/html", 200)
+	}
+	for _, accept := range []string{"text/html", "application/json"} {
+		for _, path := range []string{"/depots", "/depots/home"} {
+			body := get(path, member, accept, 200)
+			if strings.Contains(body, d.Path) || strings.Contains(body, d.Test) {
+				t.Errorf("%s (%s) tells a member the checkout or test command", path, accept)
+			}
+			if path == "/depots/home" && !strings.Contains(body, b.ID) {
+				t.Errorf("%s (%s) lacks the member's bead %s", path, accept, b.ID)
+			}
+		}
+		if body := get("/depots", operator, accept, 200); !strings.Contains(body, d.Path) || !strings.Contains(body, d.Test) {
+			t.Errorf("operator's /depots (%s) lacks the checkout or test command", accept)
+		}
+	}
+
+	for _, path := range []string{"/", "/config", "/flows"} {
+		body := get(path, member, "text/html", 200)
+		if path == "/" && (!strings.Contains(body, "1 moving") || !strings.Contains(body, "1 late")) {
+			t.Error("home lacks the counts that link to sessions and the line for the operator")
+		}
+		for _, link := range closed {
+			if strings.Contains(body, `href="`+link+`"`) {
+				t.Errorf("member's %s links to %s", path, link)
+			}
+		}
+	}
+
+	// A failed flow read names the checkout in its error. The member
+	// still sees the beads without learning the path from the warning.
+	must(t, os.WriteFile(filepath.Join(d.Path, ".yardr"), nil, 0o600))
+	if body := get("/depots/home", operator, "application/json", 200); !strings.Contains(body, d.Path) {
+		t.Error("the operator's flow error lacks the checkout path")
+	}
+	for _, path := range []string{"/", "/flows", "/depots/home", "/beads/" + b.ID} {
+		if body := get(path, member, "application/json", 200); strings.Contains(body, d.Path) || !strings.Contains(body, b.ID) {
+			t.Errorf("%s: a member sees the path or loses the bead on a flow error", path)
+		}
 	}
 }
 

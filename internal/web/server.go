@@ -198,11 +198,11 @@ func (s *Server) loadPages() (pageSet, error) {
 func (s *Server) routes() {
 	s.mux.HandleFunc("GET /{$}", s.handleHome)
 	s.mux.HandleFunc("GET /talk", s.handleTalk)
-	s.mux.HandleFunc("GET /line", s.handleLine)
+	s.mux.HandleFunc("GET /line", s.operatorPage("line", s.handleLine))
 	s.mux.HandleFunc("GET /events", s.handleEvents)
-	s.mux.HandleFunc("GET /sessions", s.handleSessions)
+	s.mux.HandleFunc("GET /sessions", s.operatorPage("sessions page", s.handleSessions))
 	s.mux.HandleFunc("GET /crew", s.handleCrew)
-	s.mux.HandleFunc("GET /previews", s.handlePreviews)
+	s.mux.HandleFunc("GET /previews", s.operatorPage("previews page", s.handlePreviews))
 	s.mux.HandleFunc("GET /pages", s.handlePages)
 	s.mux.HandleFunc("GET /pages/{id}", s.handlePage)
 	s.mux.HandleFunc("GET /flows", s.handleFlows)
@@ -235,11 +235,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /depots", s.handleDepots)
 	s.mux.HandleFunc("GET /depots/{name}", s.handleDepot)
 	s.mux.HandleFunc("GET /depots/{name}/{flow}", s.handleFlow)
-	s.mux.HandleFunc("GET /groups", s.handleGroups)
-	s.mux.HandleFunc("GET /routes", s.handleRoutes)
+	s.mux.HandleFunc("GET /groups", s.operatorPage("groups page", s.handleGroups))
+	s.mux.HandleFunc("GET /routes", s.operatorPage("routes page", s.handleRoutes))
 	s.mux.HandleFunc("GET /peers", s.handlePeers)
 	s.mux.HandleFunc("GET /deps", s.handleDeps)
-	s.mux.HandleFunc("GET /limits", s.handleLimits)
+	s.mux.HandleFunc("GET /limits", s.operatorPage("limits page", s.handleLimits))
 	s.mux.HandleFunc("GET /telemetry", s.handleTelemetry)
 	for _, name := range unbuilt {
 		s.mux.HandleFunc("GET /"+name, s.handleUnbuilt(name))
@@ -286,6 +286,7 @@ func (s *Server) policy(r *http.Request) string {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.markMemberView(w)
 	// A page on another site can make the browser ask this server under a
 	// name of its own that resolves to this machine (DNS rebinding) and
 	// read the answer, since there is no authentication. The Host header
@@ -346,12 +347,14 @@ func (s *Server) verifyJWT(w http.ResponseWriter, r *http.Request) (*http.Reques
 	}
 	// The email table is the start's: a user removed since is read now,
 	// so no restart stands between an uninvite and the view refusing
-	// them. A store that cannot be read refuses nothing here; the page
-	// it is read for fails as it does without JWT mode.
-	if _, removed := s.jwtUserStatus(r.Context(), id.user); removed {
+	// them. A store read failure leaves the visitor without the
+	// operator's role and lets the page handle its own read errors.
+	operator, removed := s.jwtUserStatus(r.Context(), id.user)
+	if removed {
 		http.Error(w, "the gateway's token acts as "+id.user+", who is no longer a user of the yard", http.StatusForbidden)
 		return nil, false
 	}
+	id.operator = operator
 	return r.WithContext(context.WithValue(r.Context(), jwtUserKey{}, id)), true
 }
 
@@ -394,6 +397,7 @@ func (s *Server) misdirected(w http.ResponseWriter, r *http.Request, extra ...st
 // origin's public name (--pages-host) besides.
 func (s *Server) PagesHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.markMemberView(w)
 		if !s.knownHost(r.Host) && !s.knownPagesHost(r.Host) {
 			var extra []string
 			if s.pagesHost != "" {
@@ -878,7 +882,7 @@ func (s *Server) postRoutes() {
 	s.mux.HandleFunc("POST /pairing", s.handlePairingPost)
 	s.mux.HandleFunc("POST /pairing/{ask}", s.handlePairingApprove)
 	s.mux.HandleFunc("POST /people", s.handlePeoplePost)
-	s.mux.HandleFunc("POST /previews", s.handlePreviewsPost)
+	s.mux.HandleFunc("POST /previews", s.operatorPage("previews page", s.handlePreviewsPost))
 	s.mux.HandleFunc("POST /telemetry", s.handleTelemetryPost)
 	s.mux.HandleFunc("POST /config/delegation", s.handleDelegationPost)
 	s.mux.HandleFunc("POST /config/switch/shell_cards", s.handleShellCardsPost)

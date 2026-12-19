@@ -61,12 +61,22 @@ type JWTConfig struct {
 	PrivilegedSessionMaxAge time.Duration
 }
 
+// The edge checks even refusals for the view's member restrictions, so
+// both origins mark their answers before checking the host or the token.
+func (s *Server) markMemberView(w http.ResponseWriter) {
+	if s.jwt != nil {
+		w.Header().Set("Yardr-Member-View", "1")
+	}
+}
+
 // jwtIdentity is what a verified gateway token resolves to: the yard user
-// its email maps to, when the token expires, and when the gateway last
+// its email maps to, the operator role checked for this request,
+// when the token expires, and when the gateway last
 // authenticated the person (its auth_time claim), the zero time where the
 // token names none. It rides the request's context under jwtUserKey.
 type jwtIdentity struct {
 	user     string
+	operator bool
 	exp      time.Time
 	authTime time.Time
 }

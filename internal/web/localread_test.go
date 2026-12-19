@@ -35,6 +35,7 @@ func localReadYard(t *testing.T) (f *pagesFixture, b *store.Bead, jo string) {
 func TestLocalReadServesWithoutAToken(t *testing.T) {
 	t.Parallel()
 	f, b, jo := localReadYard(t)
+	must(t, f.st.SetSetting(context.Background(), store.OperatorSetting, "jo", "jo"))
 	for _, path := range []string{
 		"/depots", "/flows", "/groups", "/routes", "/crew", "/beads", "/beads?all=1",
 		"/beads/" + b.ID, "/sessions?all=1", "/deps",

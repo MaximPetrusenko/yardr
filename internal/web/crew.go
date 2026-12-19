@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/limits"
+	"yardr.dev/yardr/internal/rpc"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -79,7 +80,12 @@ func (s *Server) crewRows(ctx context.Context) ([]CrewRow, error) {
 		return nil, err
 	}
 	out := []CrewRow{}
+	member := s.member(ctx)
 	for _, res := range rs {
+		// Both /crew and /talk embed this record in their JSON.
+		if member {
+			res = rpc.WithoutCrewConfig(res)
+		}
 		row := CrewRow{CrewMember: res, Name: res.Name, State: res.State, Status: res.Status, Running: res.Live(), Enabled: res.Enabled,
 			Agent: agentOf(res), Restart: res.RestartRequested}
 		row.Provider = providerOf(res.Runner, res.Config, as)
