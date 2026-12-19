@@ -151,11 +151,11 @@ func TestTrainEndToEnd(t *testing.T) {
 	if n := y.git(y.repo, "rev-list", "--count", "main..yard/r-e"); n != "2" {
 		t.Fatalf("train branch is %s commits ahead of main, want its 2 children", n)
 	}
-	if pushed := y.git(y.repo, "ls-remote", "origin", "refs/heads/yard/r-e"); !strings.HasPrefix(pushed, train) {
-		t.Fatalf("origin yard/r-e is %q, want the rebased %s", pushed, train)
+	if pushed := y.git(y.repo, "ls-remote", "origin", "refs/heads/yard/r-e"); pushed != "" {
+		t.Fatalf("integration without a pull request published %q", pushed)
 	}
-	if notes := y.notesOf("r-e"); !strings.Contains(notes, "tests passed") {
-		t.Fatalf("no integration note:\n%s", notes)
+	if notes := y.notesOf("r-e"); !strings.Contains(notes, "tests passed") || strings.Contains(notes, "push") {
+		t.Fatalf("want a successful integration note without a push:\n%s", notes)
 	}
 
 	// The reviewer approves the whole diff, and the security review passes it.
@@ -460,7 +460,11 @@ func TestTrainExit3IsRedLikeAnyOther(t *testing.T) {
 // and both tips, and neither branch moves. The merger's done sends it back
 // to open, where the integrator rebases it cleanly and sends it to review.
 func TestTrainRebaseConflictGoesToTheMergers(t *testing.T) {
+	withFakeGh(t)
 	y := landedTrainYard(t, "test ! -e RED")
+	y.opts = "YARDR_PR=1"
+	// An earlier integration published this tip for a pull request.
+	y.git(y.repo, "push", "-q", "origin", "yard/r-e")
 	train := y.git(y.repo, "rev-parse", "yard/r-e")
 	main := y.commit(y.repo, "child1.txt", "main's own\n")
 
@@ -497,7 +501,7 @@ func TestTrainRebaseConflictGoesToTheMergers(t *testing.T) {
 		t.Fatalf("resolved train %s hold=%v, want back in open", e.Stage, e.Hold)
 	}
 	if pushed := y.git(y.repo, "ls-remote", "origin", "refs/heads/yard/r-e"); !strings.HasPrefix(pushed, train) {
-		t.Fatalf("origin yard/r-e is %q before re-integration, want the old tip %s the children landed", pushed, train)
+		t.Fatalf("origin yard/r-e is %q before re-integration, want the old tip %s", pushed, train)
 	}
 	y.exec("integrate-train", "yard-integrators", "r-e")
 	if e := y.beadOf("r-e"); e.Stage != "review" {
@@ -517,10 +521,11 @@ func TestTrainRebaseConflictGoesToTheMergers(t *testing.T) {
 // The integrator's lease: a remote branch is replaced only when everything
 // on it was in the branch before the rebase or in a tip a merger noted.
 // Commits on the remote that are in neither (someone pushed to the train's
-// branch) are never forced over: the branch is integrated, the push is
-// refused with a note and the yardmaster is mailed.
+// branch) hold the train before the pull request is opened.
 func TestTrainPushRefusesForeignRemoteCommits(t *testing.T) {
+	gh := withFakeGh(t)
 	y := landedTrainYard(t, "test ! -e RED")
+	y.opts = "YARDR_PR=1"
 	train := y.git(y.repo, "rev-parse", "yard/r-e")
 	y.commit(y.repo, "child1.txt", "main's own\n")
 	y.exec("integrate-train", "yard-integrators", "r-e") // conflicts: to the mergers
@@ -534,15 +539,11 @@ func TestTrainPushRefusesForeignRemoteCommits(t *testing.T) {
 	// branch: in no tip the integrator knows.
 	foreign := y.git(y.repo, "commit-tree", train+"^{tree}", "-p", train, "-m", "someone's push")
 	y.git(y.repo, "push", "-q", "origin", foreign+":refs/heads/yard/r-e")
-	// The yard's yardmaster has a name of its own, which YARDR_NOTIFY, unset
-	// here, leaves to the yard's setting.
-	y.yardr("crew", "add", "lead", "--runner", "manual")
-	y.yardr("settings", "set", "yardmaster", "lead")
 
 	y.exec("integrate-train", "yard-integrators", "r-e")
 
-	if e := y.beadOf("r-e"); e.Stage != "review" || e.Hold {
-		t.Fatalf("train %s hold=%v, want review (integrated, push refused)", e.Stage, e.Hold)
+	if e := y.beadOf("r-e"); e.Stage != "open" || !e.Hold {
+		t.Fatalf("train %s hold=%v, want held in open after the refused push", e.Stage, e.Hold)
 	}
 	if pushed := y.git(y.repo, "ls-remote", "origin", "refs/heads/yard/r-e"); !strings.HasPrefix(pushed, foreign) {
 		t.Fatalf("origin yard/r-e is %q, want the foreign %s untouched", pushed, foreign)
@@ -551,8 +552,8 @@ func TestTrainPushRefusesForeignRemoteCommits(t *testing.T) {
 	if !strings.Contains(notes, "did not have before the rebase") || !strings.Contains(notes, "not forced") {
 		t.Fatalf("no note on the refused push:\n%s", notes)
 	}
-	if lead := y.yardr("crew", "show", "lead"); !strings.Contains(lead, "inbox 1 unread") {
-		t.Fatalf("the yardmaster was not mailed:\n%s", lead)
+	if countCalls(t, gh, "pr ") != 0 {
+		t.Fatalf("gh called after the refused push:\n%v", ghCalls(t, gh))
 	}
 }
 

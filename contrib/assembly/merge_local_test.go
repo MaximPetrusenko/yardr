@@ -2142,53 +2142,69 @@ exec `+shellQuote(yardrBin)+` "$@"
 	}
 }
 
-// A child of a train lands on the train's branch, which is pushed; main does
-// not move, here or on the remote.
+// A train's branch belongs to the yard. Even a copy on origin that
+// diverged when the train was rebased has no say in a child's landing.
 func TestMergeLocalChildLandsOnItsTrain(t *testing.T) {
-	y := newYard(t)
-	remote := filepath.Join(t.TempDir(), "origin.git")
-	y.git(".", "init", "-q", "--bare", remote)
-	y.git(y.repo, "remote", "add", "origin", remote)
-	y.git(y.repo, "push", "-q", "origin", "main")
-	y.push = "origin"
-	y.yardr("bead", "create", "the train", "--id", "r-e", "-d", "r", "-t", "train", "-s", "approved")
-	y.yardr("dep", "add", "r-e", "r-1", "-k", "parent")
-	if f := y.family(); f.Train != "r-e" || f.Base != "yard/r-e" {
-		t.Fatalf("bead show --json: %+v, want train r-e and base yard/r-e", f)
-	}
-	pushedMain := y.git(remote, "rev-parse", "main")
-	// The herdr runner made the train branch from main when r-1 started;
-	// since then an earlier child landed on it and main moved on.
-	y.git(y.repo, "checkout", "-q", "-b", "yard/r-e")
-	trainWas := y.commit(y.repo, "e.txt", "earlier child\n")
-	y.git(y.repo, "checkout", "-q", "main")
-	main := y.commit(y.repo, "c.txt", "main moved\n")
-	y.commit(y.wt, "b.txt", "bead\n")
+	t.Parallel()
+	for _, tc := range []struct {
+		name         string
+		wagon, stale bool
+	}{
+		{"task", false, false},
+		{"wagon", true, false},
+		{"diverged", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			y := newTrainYard(t, "true")
+			if tc.wagon {
+				y.retype("r-1", "wagon")
+			}
+			if f := y.family(); f.Train != "r-e" || f.Base != "yard/r-e" {
+				t.Fatalf("bead show --json: %+v, want train r-e and base yard/r-e", f)
+			}
+			pushedMain := y.git(y.repo, "ls-remote", "origin", "refs/heads/main")
+			// Since r-1 branched, an earlier child landed and main moved on.
+			y.git(y.repo, "checkout", "-q", "yard/r-e")
+			trainWas := y.commit(y.repo, "e.txt", "earlier child\n")
+			y.git(y.repo, "checkout", "-q", "main")
+			main := y.commit(y.repo, "c.txt", "main moved\n")
+			want := ""
+			if tc.stale {
+				y.git(y.repo, "push", "-q", "origin", "main:refs/heads/yard/r-e")
+				want = main + "\trefs/heads/yard/r-e"
+			}
 
-	y.assembly()
+			y.assembly()
 
-	b := y.bead()
-	if b.Stage != "merged" || b.Status != "closed" {
-		t.Fatalf("bead %s/%s, want merged and closed", b.Stage, b.Status)
-	}
-	train := y.git(y.repo, "rev-parse", "yard/r-e")
-	if tip := y.git(y.wt, "rev-parse", "HEAD"); tip != train {
-		t.Fatalf("train branch %s is not the landed branch %s", train, tip)
-	}
-	if y.git(y.repo, "rev-list", "--count", trainWas+"..yard/r-e") != "1" {
-		t.Fatal("the child did not land on top of the train branch")
-	}
-	if got := y.git(y.repo, "rev-parse", "main"); got != main {
-		t.Fatalf("main moved to %s, want %s", got, main)
-	}
-	if _, err := os.Stat(filepath.Join(y.repo, "b.txt")); err == nil {
-		t.Fatal("the child's work reached the checkout of main")
-	}
-	if pushed := y.git(remote, "rev-parse", "yard/r-e"); pushed != train {
-		t.Fatalf("origin yard/r-e %s, want %s", pushed, train)
-	}
-	if pushed := y.git(remote, "rev-parse", "main"); pushed != pushedMain {
-		t.Fatalf("origin main moved to %s", pushed)
+			if b := y.bead(); b.Stage != "merged" || b.Status != "closed" {
+				t.Fatalf("bead %s/%s, want merged and closed:\n%s", b.Stage, b.Status, y.notes())
+			}
+			train := y.git(y.repo, "rev-parse", "yard/r-e")
+			if tip := y.git(y.repo, "rev-parse", "yard/r-1"); tip != train {
+				t.Fatalf("train branch %s is not the landed branch %s", train, tip)
+			}
+			if y.git(y.repo, "rev-list", "--count", trainWas+"..yard/r-e") != "1" {
+				t.Fatal("the child did not land on top of the train branch")
+			}
+			if got := y.git(y.repo, "rev-parse", "main"); got != main {
+				t.Fatalf("main moved to %s, want %s", got, main)
+			}
+			if _, err := os.Stat(filepath.Join(y.repo, "child1.txt")); err == nil {
+				t.Fatal("the child's work reached the checkout of main")
+			}
+			if pushed := y.git(y.repo, "ls-remote", "origin", "refs/heads/yard/r-e"); pushed != want {
+				t.Errorf("origin yard/r-e is %q, want %q", pushed, want)
+			}
+			if pushed := y.git(y.repo, "ls-remote", "origin", "refs/heads/main"); pushed != pushedMain {
+				t.Errorf("origin main moved to %s", pushed)
+			}
+			if notes := y.notes(); !strings.Contains(notes, "; not pushed: lands on train r-e") {
+				t.Errorf("no reason for skipping the push:\n%s", notes)
+			}
+			if !strings.Contains(y.log, "yard/r-e is train r-e's branch, the yard's own: not fetched") {
+				t.Errorf("no reason for skipping the fetch:\n%s", y.log)
+			}
+		})
 	}
 }
 

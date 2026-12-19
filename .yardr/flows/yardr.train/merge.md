@@ -8,7 +8,7 @@ apply on top of what landed since, keeping the intent of both sides.
 The work is on the train's own branch, `yard/<train>`, in the train's worktree,
 rebased onto `main`. The conflict is between the train as a whole and what
 landed on `main`, so read its children's beads for its side. Do not push
-`yard/<train>`: the integrator pushes it, with a lease.
+`yard/<train>`. Only the integrator pushes the rebase for a pull request.
 
 Before the train leaves as `done`, the branch is rebased onto `main` and the
 landing test command passes on it (`YARDR_LANDING=1 sh .yardr/test`). The
@@ -22,8 +22,9 @@ how both were kept, and the test result.
 Outcomes:
 
 - `done`: the above holds. The train goes back to `open`, not to review: the
-  integrator rebases it again (a no-op unless `main` moved again), tests it,
-  pushes it and opens or updates its pull request before it goes to review.
+  integrator rebases it again (a no-op unless `main` moved again) and tests
+  it. On the pull request path it also pushes with a lease and opens or
+  updates the pull request before review.
 - `rework`: both intents cannot be kept (`main` removed what the train builds
   on, or the two changes contradict each other), or the conflict is too large
   to judge with confidence. The rebase is aborted and the note says what

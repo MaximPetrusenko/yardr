@@ -531,10 +531,11 @@ own ticket again.
 
 **merge-local.** For each bead it:
 
-1. brings the base up to `YARDR_PUSH` where it names a remote, fast-forward
-   only, so the branch is rebased onto the remote's commits and not a
-   stale base; a base that diverged from the remote's branch reports
-   `failed` with a note saying so, and is never merged or forced. Before it
+1. brings the depot's base up to the remote named by `YARDR_PUSH`, by
+   fast-forward only, so the rebase includes the remote's commits.
+   A base that diverged from the remote's branch reports
+   `failed` with a note saying so, and is never merged or forced. It skips
+   the fetch for [a train's branch](#a-chain-or-a-train). Before it
    rewrites anything it holds `yard/<bead>` to what was reviewed: every report
    of a done outcome (`bead done`, `review`, the web page, a card, a rule, an
    answer to a stage ask, a linked yard's return) keeps the commit the branch
@@ -625,8 +626,9 @@ own ticket again.
    nowhere it moves the ref alone (`git fetch . <sha>:<base>`), which works
    whatever state the depot's checkout is in: keep the base checked out
    nowhere and a dirty checkout never blocks the queue;
-5. pushes the base if `YARDR_PUSH` names a remote (off by default, never
-   forced). A failed push leaves the bead merged; the next landing's push
+5. pushes the depot's base if `YARDR_PUSH` names a remote (off by default,
+   never forced). A [child of a train](#a-chain-or-a-train) skips this step.
+   A failed push leaves the bead merged. The next landing's push
    carries it, and `YARDR_NOTIFY` (default the yard's `yardmaster` setting, else
    `yardmaster`) is mailed;
 6. installs the landed build if the yard's `upgrade_from` setting names the
@@ -1239,8 +1241,9 @@ first when the base is a remote's) and logs `train_branched` on the train
 with the commit. An existing train branch is never recreated or moved. The
 child's worktree is branched from the train's branch, and `YARDR_BASE` in
 the agent's and the assembly's environment is BaseOf(b), so merge-local
-rebases the child onto the train's branch, lands it there and pushes that
-branch; main does not move. A test script the depot names by its path is
+rebases the child onto the train's branch and
+[lands it locally](#a-chain-or-a-train). The depot's base stays put.
+A test script the depot names by its path is
 then read from the train's branch, which is what the child lands on. The
 bar for main is still main's: integrate-train tests the train as a whole
 with the copy the depot's base has, before main moves.
@@ -1283,10 +1286,16 @@ base, because it would break or confuse what is there until the rest lands;
 or when several children are built in parallel in one area and need one
 review of the whole before anything reaches the base.
 
-A train costs this: its children land on the train's branch, `yard/<train>`,
-so nothing reaches the base, or can be tried from it, until the whole train
-is reviewed and merged. A directory depot has no branches: a train there only
-groups its children for one review of the whole
+A train's children land on `yard/<train>` only in the depot's checkout.
+Nothing reaches the base or the remote until the whole train is reviewed
+and merged. At landing, merge-local pushes the depot's base if `YARDR_PUSH`
+names a remote. Only a depot that takes its trains
+[through a pull request](#through-a-pull-request) publishes `yard/<train>`
+before landing. Its integrator runs with `YARDR_PR=1` and pushes the branch
+to `YARDR_PUSH` when it integrates the train.
+
+A directory depot has no branches. A train there only groups its children
+for one review of the whole
 ([dir-depots.md](dir-depots.md)).
 
 Before a depot's first train, read `yardr flow show <depot>`: a train may
@@ -1401,11 +1410,10 @@ path with that setup:
    `YARDR_REWRITE_TIMEOUT`, 120 seconds unless set), runs the
    depot's test command on it with `YARDR_LANDING=1` (a script named by its
    path is the copy main has) and `YARDR_TEST_BEADS` (the train's children:
-   the command's `YARDR_BEAD` is the train),
-   pushes the rebased branch when `YARDR_PUSH` is set (replacing the remote
-   branch only when everything on it was in what it rebased, or in a
-   recorded old tip; step 5), and reports `done`, to review. A red run
-   reports `failed`, back to `open`, after adding a child in `backlog` to
+   the command's `YARDR_BEAD` is the train), then reports `done`, to review.
+   On the [pull request path](#a-chain-or-a-train) it first pushes the
+   rebased branch with a lease (step 5) and opens or updates the pull request.
+   A red run reports `failed`, back to `open`, after adding a child in `backlog` to
    fix it ("Fix the tests on train <id>", type bug). The note and the child's
    body carry what merge-local's note does: the branch, the commit, the base
    and what ran, then the last 200 lines of the output. The child
@@ -1449,20 +1457,14 @@ path with that setup:
    from the integrator in `open` or from merge-local or pr-train in
    `approved`, goes to the mergers as any bead's does. The merger rebases
    `yard/<train>` onto the base in the train's worktree, keeping both sides'
-   intent, runs the tests, and does not push (the integrator pushes, with a
-   lease); the brief says the branch and what happens next. The tip the
-   merger starts from is recorded on the train as `old tip: <sha>`, by the
-   integrator's conflict note and again by the merger's note (as for any
-   bead): the remote still has that tip, which the rebase rewrote, and the
-   integrator's lease accepts a remote branch whose commits are all in the
-   branch as it was before its own rebase or in a recorded old tip, so the
-   resolved branch replaces it. A remote with commits in neither is never
-   forced over: the train is held, or mailed about when there is no pull
-   request. Its `done` sends the train back to `open`, not to review: with
-   no child open it is ready, so the integrator takes it again, rebases it
-   (a no-op unless the base moved again), tests it, pushes it and opens or
-   updates its pull request, and the train goes to review as what will
-   land. `rework` also goes to `open` (add the fix as a child first),
+   intent, runs the tests and leaves the branch local. The integrator's
+   conflict note and the merger's note each record the tip the merger
+   starts from as `old tip: <sha>`. The merger's `done` sends the train
+   back to `open` for integration (step 2). For a pull request, the
+   integrator's lease lets it replace the remote branch only if every
+   commit there was in the branch before its rebase or in a recorded old
+   tip. Any other commit holds the train and stays untouched.
+   `rework` also goes to `open` (add the fix as a child first),
    `question` to `decide`.
 
 ### Through a pull request

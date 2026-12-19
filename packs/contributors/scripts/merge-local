@@ -11,8 +11,9 @@
 # set in the group's cmd
 # (cmd='YARDR_PUSH=origin /path/to/merge-local'):
 #
-#   YARDR_PUSH          a remote to fetch the base from before landing and to
-#                       push it to after; off when empty
+#   YARDR_PUSH          a remote to fetch the depot's base from before landing
+#                       and push it to after. Off when empty and for every
+#                       landing on a train's branch.
 #   YARDR_NOTIFY        crew member mailed when that push fails (default: the
 #                       yard's yardmaster setting, else yardmaster)
 #   YARDR_LAND          how a bead lands: rebase (default) lands the branch's
@@ -36,7 +37,7 @@
 # work. A bead with no tip at all (reported done before one was recorded) lands
 # as it is, and the log says so.
 #
-# For each bead it brings the base up to YARDR_PUSH, fast-forward only (a
+# It brings the depot's base up to YARDR_PUSH, fast-forward only (a
 # base that diverged from the remote's branch fails the landing, never
 # merged or forced here), rebases the branch onto the base if the base
 # moved, lowers the file size table of a test command that carries one to the
@@ -66,8 +67,8 @@
 # skipped: there is nothing of its own to certify, and a red base is found
 # by the next non-empty landing, since this one moves no ref. A wagon with
 # no commit past its train's branch skips its run the same way, without the
-# fetch condition, since the train's landing tests the whole train. The
-# push, the install, the net lines and the merge still run.
+# fetch condition, since the train's landing tests the whole train. Skipping
+# the suite leaves the rest of the landing unchanged.
 #
 # With YARDR_LAND=squash the branch is made one commit after the rebase and
 # before the tests, so that the commit tested is the commit landed. Its
@@ -115,6 +116,10 @@ BASE=$YARDR_BASE
 BR=${YARDR_BRANCH:-yard/$BEAD}
 WT=${YARDR_WORKTREE:-${YARDR_HOME:-$HOME/.yardr}/worktrees/$DEPOT/$BEAD}
 PUSH=${YARDR_PUSH:-}
+# The integrator can rebase the train, leaving any remote copy behind.
+# Every child lands on the local branch, whatever tests its type runs.
+TRAINBR=
+[ -n "${YARDR_TRAIN:-}" ] && [ "$BASE" = "yard/$YARDR_TRAIN" ] && TRAINBR=1
 NOTIFY=${YARDR_NOTIFY:-}
 LAND=${YARDR_LAND:-rebase}
 TAIL=200
@@ -305,7 +310,9 @@ fi
 # and no remote at all all leave it empty, and those landings test exactly as
 # before.
 FETCH_UPTODATE=
-if [ -n "$PUSH" ]; then
+if [ -n "$TRAINBR" ]; then
+  echo "== $BASE is train $YARDR_TRAIN's branch, the yard's own: not fetched"
+elif [ -n "$PUSH" ]; then
   fetcherr=$(GIT_TERMINAL_PROMPT=0 git -C "$REPO" fetch --prune --quiet "$PUSH" 2>&1) && ok=1 || ok=
   if [ -z "$ok" ]; then
     echo "== could not fetch $PUSH, landing on $BASE as it is: $fetcherr"
@@ -1411,7 +1418,7 @@ else
   msg="$msg, tested with $WHAT"
 fi
 push_failed=
-if [ -n "$PUSH" ]; then
+if [ -z "$TRAINBR" ] && [ -n "$PUSH" ]; then
   t0=$(date +%s)
   git -C "$REPO" push "$PUSH" "$BASE" 2>&1 && ok=1 || ok=
   step "$t0" push
@@ -1484,6 +1491,7 @@ if [ -n "$TEST" ] && [ -n "$LANDING" ] && [ -z "$SKIPSUITE" ]; then
 elif [ -n "$push_failed" ]; then
   msg="$msg$push_failed"
 fi
+[ -z "$TRAINBR" ] || msg="$msg; not pushed: lands on train $YARDR_TRAIN"
 msg="$msg$upgrade_note"
 bye
 took

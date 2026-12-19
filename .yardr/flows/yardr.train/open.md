@@ -5,7 +5,7 @@ on the train's branch `yard/<train>`, not on `main`. Once the last child closes
 the train is ready and is integrated (`contrib/assembly/integrate-train`;
 docs/line.md#trains): `yard/<train>` is rebased onto `main` in the train's
 worktree, tested there (the depot's test command with `YARDR_LANDING=1`), and
-pushed when the yard pushes.
+pushed only for a pull request (`YARDR_PR=1` on the integrator).
 
 Outcomes:
 

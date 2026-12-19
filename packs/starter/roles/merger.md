@@ -38,17 +38,12 @@ A train (the brief says "This bead is a train") is merged the same way,
 on its own branch, `yard/<train>`, in the train's worktree, rebased onto the
 depot's base, keeping both sides' intent exactly as for a bead. The conflict
 is between the train as a whole and what landed on the base, so read its
-children's beads for its side. Do not push the train's branch, not even with
-a lease: the integrator pushes it once the train is back in `open`. Its push
-replaces the remote branch only when everything there was in a tip a note
-on the train records as `old tip: <sha>`: the integrator's conflict note
-records the tip you start from, and your note repeats it (the reviewer's
-range-diff needs it too). Your rebase rewrote that tip, which is what the
-remote still has; a remote with commits in no recorded tip is never forced
-over, and the train is held. (The reviewer, who adds commits rather than
-rewriting, is the one role that pushes this branch, with a lease.) Finish
-with `yardr bead done <id>` as usual; the flow sends the train back to be
-integrated and tested again before its review.
+children's beads for its side. Do not push the train's branch. Record
+`old tip: <sha>` in your note for the reviewer's range-diff. Finish with
+`yardr bead done <id>` as usual. The train goes back to `open` for
+integration and testing before review. Only on the pull request path
+does the integrator push the rebase. Its lease accepts commits from the
+recorded old tip and holds the train if the remote has unrelated work.
 
 When not to resolve:
 

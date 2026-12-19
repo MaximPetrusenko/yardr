@@ -654,7 +654,11 @@ func TestPRMergeDirtyCheckoutHolds(t *testing.T) {
 func TestPRTrainNoPRGoesBackToOpen(t *testing.T) {
 	gh := withFakeGh(t)
 	y := landedTrainYard(t, "test ! -e RED")
-	y.exec("integrate-train", "yard-integrators", "r-e") // no YARDR_PR: no PR
+	y.opts = "YARDR_PR=0"
+	y.exec("integrate-train", "yard-integrators", "r-e")
+	if pushed := y.git(y.repo, "ls-remote", "origin", "refs/heads/yard/r-e"); pushed != "" {
+		t.Fatalf("integration with YARDR_PR=0 published %q", pushed)
+	}
 	y.yardr("bead", "done", "r-e")
 	y.yardr("bead", "done", "r-e") // review-security -> approved
 
@@ -698,7 +702,6 @@ func TestPRTrainWithoutSwitchHoldsAndTrainLandsLocally(t *testing.T) {
 	gh := withFakeGh(t)
 	y := landedTrainYard(t, "test ! -e RED")
 	y.exec("integrate-train", "yard-integrators", "r-e")
-	integrated := y.git(y.repo, "rev-parse", "yard/r-e")
 	// The reviewer's commit is what pr-train would push.
 	tip := y.commit(filepath.Join(y.home, "worktrees", "r", "r-e"), "fix.txt", "the reviewer's fix\n")
 	y.yardr("bead", "done", "r-e")
@@ -715,8 +718,8 @@ func TestPRTrainWithoutSwitchHoldsAndTrainLandsLocally(t *testing.T) {
 	if n := countCalls(t, gh, "pr "); n != 0 {
 		t.Fatalf("gh called without YARDR_PR:\n%v", ghCalls(t, gh))
 	}
-	if pushed := y.git(y.repo, "ls-remote", "origin", "refs/heads/yard/r-e"); !strings.HasPrefix(pushed, integrated) {
-		t.Fatalf("origin yard/r-e is %q, want it left at the integrated %s", pushed, integrated)
+	if pushed := y.git(y.repo, "ls-remote", "origin", "refs/heads/yard/r-e"); pushed != "" {
+		t.Fatalf("without YARDR_PR the train branch reached origin: %q", pushed)
 	}
 
 	// Routed to the assembly instead, it lands as any train does locally.

@@ -254,6 +254,15 @@ func TestMergeLocalEmptyBranchWithoutUpToDateFetchStillTests(t *testing.T) {
 			},
 		},
 		{
+			name: "train_branch_matches_origin",
+			setup: func(t *testing.T) (*yard, string) {
+				y := newTrainYard(t, "true")
+				y.git(y.repo, "push", "-q", "origin", "yard/r-e")
+				y.git(filepath.Join(y.home, "worktrees", "r", "r-1"), "reset", "-q", "--hard", "yard/r-e")
+				return y, y.git(y.repo, "rev-parse", "main")
+			},
+		},
+		{
 			name: "no_remote_branch",
 			setup: func(t *testing.T) (*yard, string) {
 				y, remote := pushYard(t)

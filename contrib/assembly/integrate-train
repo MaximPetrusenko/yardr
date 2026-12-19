@@ -11,10 +11,10 @@
 # YARDR_BIN and YARDR_TEST, the depot's test command (yardr depot add
 # --test), unset for a depot with none. Options, set in the group's cmd:
 #
-#   YARDR_PUSH          a remote to push the train branch to; off when empty
-#   YARDR_NOTIFY        crew member mailed when that push fails (default: the
-#                       yard's yardmaster setting, else yardmaster)
-#   YARDR_PR            1: open a pull request for the pushed branch against
+#   YARDR_PUSH          the remote for a pull request. On its own this
+#                       leaves the train's branch local.
+#   YARDR_PR            1: push the train's branch to YARDR_PUSH with a lease,
+#                       then open a pull request for that branch against
 #                       the base, or update the one the train is bound to,
 #                       and bind the train to it (pr_url, pr_number,
 #                       pr_head_repo in its metadata); needs YARDR_PUSH, and
@@ -63,7 +63,6 @@ BASE=$YARDR_BASE
 BR=${YARDR_BRANCH:-yard/$TRAIN}
 WT=${YARDR_WORKTREE:-${YARDR_HOME:-$HOME/.yardr}/worktrees/$DEPOT/$TRAIN}
 PUSH=${YARDR_PUSH:-}
-NOTIFY=${YARDR_NOTIFY:-}
 PR=${YARDR_PR:-}
 TAIL=200
 # How many failing tests a red note keeps from the full log, ahead of the
@@ -199,7 +198,7 @@ if ! git -C "$REPO" merge-base --is-ancestor "$BASE" "$BR"; then
     git -C "$WT" rebase --abort
     report conflict "rebase of $BR onto $BASE conflicts in: $files
 $BR is at $(git -C "$REPO" rev-parse --short "$BR"), $BASE at $(git -C "$REPO" rev-parse --short "$BASE").
-Rebase $BR onto $BASE in $WT keeping both sides' intent, and do not push it: back in open, the integrator tests and pushes it. The tip you start from is old tip: $(git -C "$REPO" rev-parse "$BR"); note it too, as a merger's note does: the push replaces $PUSH/$BR only when everything there is in a tip noted this way."
+Rebase $BR onto $BASE in $WT keeping both sides' intent, and do not push it. Back in open, the integrator tests the branch. Record the tip you start from in your note as old tip: $was."
   fi
 fi
 
@@ -701,15 +700,15 @@ fi
 sha=$(git -C "$REPO" rev-parse --short "$BR")
 msg="integrated $BR at $sha onto $BASE; $ran. Review $BASE..$BR."
 
-# Publish the rebased branch, before reporting. A rebase rewrote it, so the
-# push may replace the remote's branch, but only when everything there is in
+# Only a pull request needs the rebased branch on the remote. The push
+# may replace the remote's branch, but only when everything there is in
 # what was integrated: in $BR as it was before this rebase, or in a tip a
 # merger started from. A merger rebases the branch in its worktree without
 # pushing it (the merger's role says so), so the remote still has the tip it
 # started from, which the conflict note above and the merger's own note
 # record as "old tip: <sha>"; those commits are in the branch as rebased.
 # Anything else on the remote is someone's commits: never forced over.
-if [ -n "$PUSH" ]; then
+if [ "$PR" = 1 ]; then
   tips=$was
   for t in $("$Y" prime --bead "$TRAIN" | grep -o 'old tip: [0-9a-f]\{7,40\}' | awk '{print $3}'); do
     t=$(git -C "$REPO" rev-parse --verify -q "$t^{commit}") && tips="$tips $t"
@@ -717,36 +716,15 @@ if [ -n "$PUSH" ]; then
   within() { for t in $tips; do git -C "$REPO" merge-base --is-ancestor "$1" "$t" 2>/dev/null && return 0; done; return 1; }
   theirs=$(git -C "$REPO" ls-remote "$PUSH" "refs/heads/$BR" | cut -f1)
   if [ -n "$theirs" ] && ! within "$theirs"; then
-    why="$PUSH/$BR has commits $BR did not have before the rebase (nor any old tip a merger noted)"
-  elif git -C "$REPO" push --force-with-lease="refs/heads/$BR:$theirs" "$PUSH" "$BR" 2>&1; then
-    echo "== pushed $BR to $PUSH"
-    why=
-  else
-    why="pushing $BR to $PUSH failed"
+    hold "$msg But $PUSH/$BR has commits $BR did not have before the rebase (nor any old tip a merger noted): not forced, and no pull request opened. Check $PUSH/$BR, then unhold."
   fi
-  if [ -n "$why" ] && [ -n "$PR" ]; then
-    # A pull request of a branch the remote does not have as integrated
-    # would be reviewed and merged as something else.
-    case $why in
-    *"did not have"*) hold "$msg But $why: not forced, and no pull request opened. Check $PUSH/$BR, then unhold." ;;
-    *) report failed "$msg But $why, so no pull request was opened or updated; the next integration retries." ;;
-    esac
-  fi
-  if [ -n "$why" ]; then
-    msg="$msg $why (not forced)."
-    # Asked only now: a yard names its yardmaster as it likes, and most
-    # landings mail nobody.
-    [ -n "$NOTIFY" ] || NOTIFY=$("$Y" settings get yardmaster 2>/dev/null) || NOTIFY=yardmaster
-    "$Y" mail "$NOTIFY" "integrator: $TRAIN integrated at $sha but $why. Not forced; check $PUSH/$BR." ||
-      echo "== could not mail $NOTIFY"
-  fi
-fi
+  git -C "$REPO" push --force-with-lease="refs/heads/$BR:$theirs" "$PUSH" "$BR" 2>&1 ||
+    report failed "$msg But pushing $BR to $PUSH failed, so no pull request was opened or updated; the next integration retries."
+  echo "== pushed $BR to $PUSH"
 
-# The pull request, once the branch it shows is on the remote. Run from the
-# depot so gh finds the GitHub repository from its remote. The train's PR is
-# the one stored on it, never one looked up by the branch's name: a fork's
-# pull request can carry the same name.
-if [ -n "$PR" ]; then
+  # Run from the depot so gh finds the GitHub repository from its remote.
+  # The train's PR is the one stored on it, never one looked up by the
+  # branch's name: a fork's pull request can carry the same name.
   train=$("$Y" bead show "$TRAIN" --json) || report failed "$msg But reading $TRAIN for the pull request failed."
   title=$(printf '%s' "$train" | jq -r .title)
   body=$(

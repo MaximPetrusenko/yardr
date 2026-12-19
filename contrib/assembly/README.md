@@ -14,9 +14,11 @@ up from it (`yardr setup`, `yardr depot init`) runs
 (docs/setup.md).
 
 **merge-local** lands a bead's branch on its base (the depot's base, or the
-train's branch for a child of a train). It is routed for `approved`. With
-`YARDR_PUSH` set it first brings the base up to that remote, fast-forward
-only; a base that diverged from the remote's branch reports `failed` with a
+train's branch for a child of a train). It is routed for `approved`.
+A [train's child](../../docs/line.md#a-chain-or-a-train) lands locally,
+without fetching or pushing the train's branch. For a landing on the
+depot's base, merge-local first brings it up to the remote named by
+`YARDR_PUSH`, by fast-forward only. A diverged base reports `failed` with a
 note saying so, never merged or forced. It lands only what the last verdict
 saw: every report of a done outcome, `bead done` or any other, keeps the
 commit the branch is at as the bead's `tip` (`none` where it reads no branch), and a branch that holds anything but that commit,
@@ -102,8 +104,9 @@ new yardr is in.
 Green fast-forwards the base to the commit the tests ran on, by its sha,
 only ever by fast-forward, and never in a dirty checkout (it holds
 instead); a branch that moved while the tests ran reports `failed` with
-both commits, so nothing untested lands. With `YARDR_PUSH` set it pushes the base,
-never forced; a failed push mails `YARDR_NOTIFY` and leaves the bead merged.
+both commits, so nothing untested lands. With `YARDR_PUSH` set, a landing on
+the depot's base pushes that base, never forced. A failed push mails
+`YARDR_NOTIFY` and leaves the bead merged.
 Where the yard's `upgrade_from` setting names the bead's depot it then runs
 the installed yardr's `upgrade`, and the landing note says how the install
 went (`merged 6a07178 (+412 code, +98 test), tested with the base's copy of .yardr/test in 355 s;
@@ -155,12 +158,8 @@ the train, which is no change of its own, so the run also sets
 `YARDR_TEST_BEADS` to the train's children, sorted and joined by commas (set
 and empty when `yardr bead show --json` cannot name them): depot
 yardr's command keeps it in its flaky log line, naming the change the run
-tested. Green pushes the rebased branch when `YARDR_PUSH` is set
-(replacing the remote branch only if everything on it was in what it
-rebased, or in a tip a note on the train records as `old tip: <sha>`, which
-its own conflict note and the merger's note both do: the merger rebases
-without pushing, so the remote still has the tip it started from) and
-reports `done`, to review. Red adds a child in `backlog`, "Fix
+tested. Green reports `done`, to review. The branch stays local unless the
+train goes through a pull request. Red adds a child in `backlog`, "Fix
 the tests on train <id>", which blocks the train, and reports `failed`, back to
 `open`; the child's body and the train's note start as merge-local's red
 note does, with the commit and what ran, and carry the last 200 lines of
@@ -171,8 +170,11 @@ A test command that says it could not run (exit 2), or a branch it cannot
 work on (missing, dirty, nothing ahead of the base), holds the train. A run
 ended by a signal is run once more, as in merge-local, and holds the train the second time.
 
-With `YARDR_PR=1` (and `YARDR_PUSH`), integrate-train also opens a pull
-request for the pushed branch against the base, or replaces the body of the
+With `YARDR_PR=1`, integrate-train pushes the rebased branch to `YARDR_PUSH`
+before reporting success. It replaces a remote branch only if every commit
+on it was in the branch it rebased or in an `old tip: <sha>` recorded by
+the integrator or merger. Otherwise it holds the train.
+It opens a pull request against the base or replaces the body of the
 open one the train is bound to: the train's body, a "Children" list and the
 trailer `Train: <id>`. It binds the train to that pull request (`--meta
 pr_url=<url>`, `pr_number`, and `pr_head_repo`, the repository its head is
@@ -338,7 +340,7 @@ open-pr those and `YARDR_DEPOT_PATH`,
 test command, with `YARDR_TEST_TIMEOUT` in its cmd as merge-local has it.
 Options go in the group's `cmd`: `YARDR_PUSH`, a remote to push to (off when
 empty; pr-train and pr-merge default to `origin`), `YARDR_NOTIFY`, the crew member
-mailed when that push fails (default the yard's `yardmaster` setting, else
+merge-local mails when its push fails (default the yard's `yardmaster` setting, else
 `yardmaster`), `YARDR_LAND`, `rebase` (the default) or `squash`, how a bead
 lands, read by merge-local and pr-merge (a copy of merge-local's message
 writer is in pr-merge, held equal by a test) and by merge-pr for a branch of the
