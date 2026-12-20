@@ -247,6 +247,9 @@ func (c *Client) OpenAskBeads(ctx context.Context, name, actor string, ids []str
 func (c *Client) Waiting(ctx context.Context, name, actor string, viewer ...string) ([]store.WaitingBead, error) {
 	return callV[[]store.WaitingBead](c, ctx, "Waiting", name, actor, viewer)
 }
+func (c *Client) WaitingOf(ctx context.Context, name, actor string) ([]store.WaitingBead, error) {
+	return callV[[]store.WaitingBead](c, ctx, "WaitingOf", name, actor)
+}
 func (c *Client) BeadMoves(ctx context.Context, bead, name, actor string, viewer ...string) (*store.WaitingBead, error) {
 	return callV[*store.WaitingBead](c, ctx, "BeadMoves", bead, name, actor, viewer)
 }

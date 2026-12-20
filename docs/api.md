@@ -3988,6 +3988,7 @@ POST /call/Waiting
       "depot": "yard",
       "stage": "proof",
       "group": "elders",
+      "why": "member of elders",
       "since": "2026-10-08T09:30:00Z",
       "revision": "01KJ8W3C5T0E9XRQ2NAM4PBD7F",
       "actions": [
@@ -4018,6 +4019,7 @@ POST /call/Waiting
 | `[].depot` | string, may be absent | the depot it is worked in; absent where it has none |
 | `[].stage` | string | where it stands |
 | `[].group` | string | the manual group whose stage it is |
+| `[].why` | string | why it waits for this user, `member of <group>` or `<group> lists no members: anyone's` |
 | `[].since` | time | when the bead last changed: about when it began to wait |
 | `[].revision` | string | the bead's revision when the row was read: a move is checked against it, and one made from a row the bead has changed since is refused |
 | `[].actions` | array | the moves offered to the person, in `yardr review`'s order; empty where `flow_error` stands |
@@ -4033,6 +4035,48 @@ A bead stands in one list only, with one exception, and these are the cases that
 A row may carry two fields more, which the example does not show. `flow_error` says why the bead's flow does not resolve: `actions` is then empty, as no move exists until the flow is fixed, and the bead is shown all the same, so that it is not lost. `template_error` says why entering the stage put no ask for its people, where that ask would stand; the bead still moves by hand, and `actions` are its moves.
 
 Read it again on every event that carries a bead, `noted` among them, and on the events without one that move its inputs: `group_set`, `group_renamed` and `group_removed`, `route_added`, `route_set` and `route_removed`, `flow_set`, `flow_removed`, `flow_pointer_set` and `flow_pointer_cleared`, `depot_updated` and `depot_removed`, and `setting_changed` whose `key` is `operator`. A put-aside ask also comes back on its own after 24 hours, with no event, and takes its bead from this list with it: read again then, as for [`UserAsks`](#userasks). So does an ask whose default the yard drops, which arrives as `noted` by `yard`, with `ask` and no `note`, so that no read at its `default_at` is needed. The yard's answer by default arrives as `noted` too.
+
+### `WaitingOf`
+
+The same parked beads as [`Waiting`](#waiting), longest waiting first, with no moves. Each user may read their own list. An operator, a crew member in their pane or an agent in a bead session's pane may read anyone's list. Only beads the reader may see are included. A device reads only its own user's list.
+
+| argument | type | |
+|---|---|---|
+| `name` | string | whose list to read |
+| `actor` | string | who reads it, resolved from the pane when present |
+
+```
+POST /call/WaitingOf
+{"name":"jo","actor":"jo"}
+
+{
+  "result": [
+    {
+      "bead": "yd-notes",
+      "title": "Publish the release notes",
+      "depot": "yard",
+      "stage": "proof",
+      "group": "elders",
+      "why": "member of elders",
+      "since": "2026-10-08T09:30:00Z",
+      "revision": "01KJ8W3C5T0E9XRQ2NAM4PBD7F",
+      "actions": null
+    }
+  ]
+}
+```
+
+| field of the result | type | |
+|---|---|---|
+| `[].bead` | string | the bead's handle |
+| `[].title` | string | the bead's title |
+| `[].depot` | string, may be absent | the depot it is worked in; absent where it has none |
+| `[].stage` | string | where it stands |
+| `[].group` | string | the manual group whose stage it is |
+| `[].why` | string | why it waits for this user, `member of <group>` or `<group> lists no members: anyone's` |
+| `[].since` | time | when the bead last changed: about when it began to wait |
+| `[].revision` | string | the bead's revision when the row was read: a move is checked against it, and one made from a row the bead has changed since is refused |
+| `[].actions` | null | this read offers no moves |
 
 ### `BeadMoves`
 
@@ -4056,6 +4100,7 @@ POST /call/BeadMoves
     "depot": "yard",
     "stage": "proof",
     "group": "elders",
+    "why": "member of elders",
     "since": "2026-10-08T09:30:00Z",
     "revision": "01KJ8W3C5T0E9XRQ2NAM4PBD7F",
     "actions": [
@@ -4085,6 +4130,7 @@ POST /call/BeadMoves
 | `depot` | string, may be absent | the depot it is worked in; absent where it has none |
 | `stage` | string | where it stands |
 | `group` | string | the manual group whose stage it is |
+| `why` | string | why it waits for this user, `member of <group>` or `<group> lists no members: anyone's` |
 | `since` | time | when the bead last changed: about when it began to wait |
 | `revision` | string | the bead's revision when the row was read: a move is checked against it, and one made from a row the bead has changed since is refused |
 | `actions` | array | the moves offered to the person, in `yardr review`'s order; empty where `flow_error` stands |

@@ -745,6 +745,7 @@ func TestUserCallsAreMadeAsTheUser(t *testing.T) {
 		// The queue parked for jo is jo's whatever the name says, and made
 		// as jo: a left-out name, actor and viewer are filled in.
 		{"Waiting", `{}`, `"bead":"yd-parked"`},
+		{"WaitingOf", `{}`, `"bead":"yd-parked"`},
 		{"Waiting", `{"name":null,"actor":"","viewer":null}`, `"bead":"yd-parked"`},
 		{"Waiting", `{"name":"jo","actor":"jo","viewer":"jo"}`, `"bead":"yd-parked"`},
 		{"BeadMoves", `{"bead":"yd-parked"}`, `"bead":"yd-parked"`},
@@ -761,6 +762,8 @@ func TestUserCallsAreMadeAsTheUser(t *testing.T) {
 		{"UserAsks", `{"name":"jo","viewer":"sam"}`, `this device calls as jo: \"viewer\" is jo or left out, not sam`},
 		// Nor is anyone else's queue read, or read as anyone else, though
 		// the operator reads any on the socket.
+		{"WaitingOf", `{"name":"sam"}`, `this device calls as jo: \"name\" is jo or left out, not sam`},
+		{"WaitingOf", `{"actor":"sam"}`, `this device calls as jo: \"actor\" is jo or left out, not sam`},
 		{"Waiting", `{"name":"sam"}`, `this device calls as jo: \"name\" is jo or left out, not sam`},
 		{"Waiting", `{"name":"jo","actor":"sam"}`, `this device calls as jo: \"actor\" is jo or left out, not sam`},
 		{"Waiting", `{"name":"jo","viewer":"sam"}`, `this device calls as jo: \"viewer\" is jo or left out, not sam`},
@@ -847,8 +850,10 @@ func TestUserCallsAreMadeAsTheUser(t *testing.T) {
 	} else if !strings.Contains(got, `"bead":"yardmaster-journal"`) {
 		t.Errorf("UserAsks leaves out the ask on the crew journal: %s", got)
 	}
-	if got := call(t, h, token, "Waiting", `{}`); strings.Contains(got, "yd-hidden-parked") {
-		t.Errorf("Waiting shows a bead the device may not see: %s", got)
+	for _, method := range []string{"Waiting", "WaitingOf"} {
+		if got := call(t, h, token, method, `{}`); strings.Contains(got, "yd-hidden-parked") {
+			t.Errorf("%s shows a bead the device may not see: %s", method, got)
+		}
 	}
 	if got := call(t, h, token, "BeadMoves", `{"bead":"yd-hidden-parked"}`); strings.Contains(got, "yd-hidden-parked") || strings.Contains(got, `"error"`) {
 		t.Errorf("BeadMoves on a bead the device may not see = %s, want null with no error", got)

@@ -15,6 +15,7 @@ one concept per file, never a second `routing2.go`.
 yardr review                    # the form
 yardr review -g decisions       # only some groups' beads (backlog is manual too)
 yardr review list               # the same queue for scripts (--json for actions)
+yardr review list --for ada     # read ada's Waiting list without moves
 yardr bead done <id> [--outcome <outcome>] [--note <text>]
 yardr bead advance <id> --to <stage> [--note <text>]
 ```
@@ -25,6 +26,17 @@ same words, but not the backlog, where beads start, nor a bead that is held
 or in a stage its flow lacks (faults to mend, which `yardr review` lists
 with the hold marked), nor one the person has an open ask on or has
 answered in a group of several, as the web view's home keeps them apart.
+
+Use `yardr review list --for <user>` to read that person's
+[Waiting list](api.md#waitingof). You can read your own list. Operators,
+crew members in their panes and agents in bead sessions can read anyone's.
+The list shows only beads you can see. Naming a crew member with `--actor`
+from outside their pane gives you no extra access.
+
+Each row gives the bead, stage, manual group, why it waits for that person
+(`member of <group>` or `<group> lists no members: anyone's`) and when the
+bead last changed. Use `--group` to narrow the list or `--json` for the rows
+with `actions` set to `null`. The list offers no moves as that person.
 
 To have one person, or one crew member, review the beads with a certain
 label, see

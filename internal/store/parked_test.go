@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -239,6 +240,9 @@ func TestWaitingStandsTheParkedBeads(t *testing.T) {
 	for _, who := range []string{"ada", "hal"} {
 		if got := waitingIDs(t, s, ctx, who); slices.Contains(got, issue) {
 			t.Errorf("%s's Waiting includes queued %s", who, issue)
+		}
+		if rows, err := s.WaitingOf(ctx, who, "ada"); err != nil || slices.ContainsFunc(rows, func(r store.WaitingBead) bool { return r.Bead == issue }) {
+			t.Errorf("WaitingOf(%s) = %+v, %v, want queued %s left out", who, rows, err, issue)
 		}
 		if row, err := s.BeadMoves(ctx, issue, who, who); err != nil || row == nil || len(row.Actions) != 1 || row.Actions[0].To != "building" {
 			t.Errorf("BeadMoves for %s = %+v, %v, want a move to building", who, row, err)
@@ -538,6 +542,9 @@ func TestWaitingTheViewerAndTheGate(t *testing.T) {
 		if act == store.ActSee && obj.Kind == store.KindBead && obj.Name == "pk-ready" && actor == "hal" {
 			return errors.New("hidden from hal")
 		}
+		if act == store.ActSee && obj.Kind == store.KindBead && obj.Name == "pk-siding" && actor == "pk-building-building" {
+			return errors.New("hidden from the builder")
+		}
 		return store.CorePolicy.May(ctx, tx, actor, act, obj)
 	}))
 	if got := waitingIDs(t, s, ctx, "hal", "hal"); !sameBeads(got, []string{"pk-siding"}) {
@@ -557,6 +564,58 @@ func TestWaitingTheViewerAndTheGate(t *testing.T) {
 	if _, err := s.Waiting(ctx, "ghost", "ghost"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("a queue for no user = %v, want not found", err)
 	}
+
+	// WaitingOf follows the same queue without granting its moves.
+	want, err := s.Waiting(ctx, "hal", "ada", "ada")
+	if err != nil || len(want) != 2 || want[0].Why != "member of people" || want[1].Why != "crowd lists no members: anyone's" {
+		t.Fatalf("hal's Waiting = %+v, %v", want, err)
+	}
+	for i := range want {
+		want[i].Actions = nil
+	}
+	check := func(ctx context.Context, actor string, rows []store.WaitingBead) {
+		t.Helper()
+		if got, err := s.WaitingOf(ctx, "hal", actor); err != nil || !reflect.DeepEqual(got, rows) {
+			t.Errorf("WaitingOf(hal, %s) = %+v, %v, want %+v without actions", actor, got, err, rows)
+		}
+	}
+	check(ctx, "ada", want)
+	check(ctx, "hal", want[1:])
+	if _, err := s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	for _, actor := range []string{"eve", "yardmaster"} {
+		if _, err := s.WaitingOf(ctx, "hal", actor); err == nil || !strings.Contains(err.Error(), "only hal or the operator (ada) may read hal's Waiting; this is "+actor) {
+			t.Errorf("%s reading hal's Waiting outside a pane = %v, want refusal", actor, err)
+		}
+	}
+
+	// Each pane reads as itself, even when the command names hal.
+	// Waiting still refuses the pane access to hal's moves.
+	pane := store.WithCaller(ctx, os.Getpid())
+	checkPane := func(rows []store.WaitingBead) {
+		t.Helper()
+		check(pane, "eve", rows)
+		check(pane, "hal", rows)
+		if _, err := s.Waiting(pane, "hal", "hal"); err == nil {
+			t.Error("Waiting let a pane read as hal")
+		}
+	}
+	if err := s.CrewStarted(ctx, "yardmaster", paneShell(t, "yardmaster")); err != nil {
+		t.Fatal(err)
+	}
+	checkPane(want)
+	if err := own.CrewStopped(ctx, "yardmaster", "finished"); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := s.Claim(ctx, "pk-building", "builders", "building", "yard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkRunning(ctx, sess.ID, paneShell(t, "pk-building-building")); err != nil {
+		t.Fatal(err)
+	}
+	checkPane(want[:1])
 }
 
 // Each depot's repository is read once for a call, however many of its

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -22,13 +23,15 @@ type WaitingBead struct {
 	// Stage is where it stands, and Group the manual group whose stage it is.
 	Stage string `json:"stage"`
 	Group string `json:"group"`
+	// Why says how the manual group makes this bead the person's.
+	Why string `json:"why"`
 	// Since is when the bead last changed: about when it began to wait.
 	Since time.Time `json:"since"`
 	// Revision is the bead's revision the row was read at: a move names it,
 	// so that a bead that changed since is refused and read again.
 	Revision string `json:"revision"`
 	// Actions are the moves offered to the person, in review's order. None
-	// where FlowError stands: no move exists until the flow is fixed.
+	// where FlowError stands, and nil on a read-only WaitingOf row.
 	Actions []Move `json:"actions"`
 	// FlowError says why the bead's flow does not resolve.
 	FlowError string `json:"flow_error,omitempty"`
@@ -86,7 +89,7 @@ func (s *Store) Waiting(ctx context.Context, name, actor string, viewer ...strin
 		return nil, err
 	}
 	key := viewerKey{name: name, actor: actor, viewer: firstViewer(viewer)}
-	compute := func() ([]WaitingBead, time.Time, error) { return s.waiting(ctx, name, actor, key.viewer) }
+	compute := func() ([]WaitingBead, time.Time, error) { return s.waiting(ctx, parkedRead{viewerKey: key}) }
 	head, err := s.Head(ctx)
 	if err != nil {
 		rows, _, err := compute()
@@ -95,14 +98,47 @@ func (s *Store) Waiting(ctx context.Context, name, actor string, viewer ...strin
 	return s.waitsCache.do(ctx, key, head, now(), compute, cloneWaiting)
 }
 
-// waiting computes the rows Waiting serves, for viewer, and says when
+// WaitingOf reads the same beads as Waiting, without offering moves.
+// A crew or bead pane may look at anyone's queue, but only through its
+// own view of the beads. Each pass resolves the reader afresh.
+func (s *Store) WaitingOf(ctx context.Context, name, actor string) ([]WaitingBead, error) {
+	rows, _, err := s.waiting(ctx, parkedRead{viewerKey: viewerKey{name: name, actor: actor}, readOnly: true})
+	return rows, err
+}
+
+// waitingReader checks the pane itself for crew membership. A crew name
+// given as the actor outside its pane confers no access.
+func waitingReader(ctx context.Context, tx *bolt.Tx, name, actor string) (string, error) {
+	pid := callerOf(ctx)
+	reader, sess, err := paneAuthorSession(tx, pid, actor)
+	if err != nil || sess != nil || reader == name {
+		return reader, err
+	}
+	if crew, err := paneCrew(tx, pid); err != nil || crew != nil {
+		return reader, err
+	}
+	operator, this, err := notOperator(ctx, tx, reader)
+	if err != nil || this == "" {
+		return reader, err
+	}
+	return "", fmt.Errorf("only %s or %s may read %s's Waiting; this is %s", name, operator, name, this)
+}
+
+// parkedRead names the queue and the access each pass must check.
+type parkedRead struct {
+	viewerKey
+	single   bool // BeadMoves includes queues and the first stage.
+	readOnly bool // WaitingOf uses the reader as the viewer.
+}
+
+// waiting computes the rows Waiting and WaitingOf serve, and says when
 // they next change with no write at all: the earliest return of a
 // put-aside ask to the person on a bead the pass read (zero where none
 // stands aside), which bounds how long the rows are the answer.
-func (s *Store) waiting(ctx context.Context, name, actor, viewer string) ([]WaitingBead, time.Time, error) {
+func (s *Store) waiting(ctx context.Context, read parkedRead) ([]WaitingBead, time.Time, error) {
 	repos := map[string]repoRead{}
 	for {
-		rows, missing, until, err := s.parked(ctx, name, actor, viewer, repos)
+		rows, missing, until, err := s.parked(ctx, read, repos)
 		if err != nil || len(missing) == 0 {
 			return rows, until, err
 		}
@@ -124,14 +160,14 @@ func (s *Store) waiting(ctx context.Context, name, actor, viewer string) ([]Wait
 // repository is read, between store reads as Waiting does. The gate is the
 // same: only the user reads their own, and an operator any user's.
 func (s *Store) BeadMoves(ctx context.Context, bead, name, actor string, viewer ...string) (*WaitingBead, error) {
-	v := firstViewer(viewer)
+	read := parkedRead{viewerKey: viewerKey{name: name, actor: actor, viewer: firstViewer(viewer)}, single: true}
 	repos := map[string]repoRead{}
 	for {
 		var row *WaitingBead
 		var need string
 		err := s.read(func(tx *bolt.Tx) error {
 			row, need = nil, ""
-			p, err := s.newParkedPass(ctx, tx, name, actor, v, repos, true)
+			p, err := s.newParkedPass(ctx, tx, read, repos)
 			if err != nil {
 				return err
 			}
@@ -159,23 +195,27 @@ func (s *Store) BeadMoves(ctx context.Context, bead, name, actor string, viewer 
 
 // parkedPass holds the store state read once for a Waiting or BeadMoves pass.
 type parkedPass struct {
+	parkedRead
 	tx       *bolt.Tx
-	name     string
-	viewer   string
 	operator string
 	routes   []Route
 	groups   map[string]Group
 	repos    map[string]repoRead
 	memo     flowMemo
 	at       time.Time
-	single   bool
 }
 
-func (s *Store) newParkedPass(ctx context.Context, tx *bolt.Tx, name, actor, viewer string, repos map[string]repoRead, single bool) (*parkedPass, error) {
-	if _, err := getUser(tx, name); err != nil {
+func (s *Store) newParkedPass(ctx context.Context, tx *bolt.Tx, read parkedRead, repos map[string]repoRead) (*parkedPass, error) {
+	if _, err := getUser(tx, read.name); err != nil {
 		return nil, err
 	}
-	if _, err := s.mayReadInbox(ctx, tx, name, actor, "read"); err != nil {
+	var err error
+	if read.readOnly {
+		read.viewer, err = waitingReader(ctx, tx, read.name, read.actor)
+	} else {
+		_, err = s.mayReadInbox(ctx, tx, read.name, read.actor, "read")
+	}
+	if err != nil {
 		return nil, err
 	}
 	routes, err := sortedRoutes(tx)
@@ -194,8 +234,8 @@ func (s *Store) newParkedPass(ctx context.Context, tx *bolt.Tx, name, actor, vie
 		return nil, err
 	}
 	return &parkedPass{
-		tx: tx, name: name, viewer: viewer, operator: operator,
-		routes: routes, groups: groups, repos: repos, at: now(), single: single,
+		parkedRead: read, tx: tx, operator: operator,
+		routes: routes, groups: groups, repos: repos, at: now(),
 	}, nil
 }
 
@@ -240,7 +280,12 @@ func (s *Store) parkedBead(ctx context.Context, p *parkedPass, b *beadRow) (row 
 		return nil, "", back, nil
 	}
 	w := WaitingBead{Bead: b.ID, Title: b.Title, Stage: b.Stage, Group: g.Name,
-		Since: b.UpdatedAt, Revision: b.Revision, Actions: []Move{}}
+		Since: b.UpdatedAt, Revision: b.Revision}
+	if len(g.Members) == 0 {
+		w.Why = g.Name + " lists no members: anyone's"
+	} else {
+		w.Why = "member of " + g.Name
+	}
 	if b.Depot != nil {
 		w.Depot = *b.Depot
 	}
@@ -254,9 +299,12 @@ func (s *Store) parkedBead(ctx context.Context, p *parkedPass, b *beadRow) (row 
 			}
 		}
 		w.TemplateError = next.TemplateError
-		if moves := MovesFor(&b.Bead, next, p.routes, p.operator); moves != nil {
-			w.Actions = moves
+		if !p.readOnly {
+			w.Actions = MovesFor(&b.Bead, next, p.routes, p.operator)
 		}
+	}
+	if !p.readOnly && w.Actions == nil {
+		w.Actions = []Move{}
 	}
 	return &w, "", back, nil
 }
@@ -266,13 +314,13 @@ func (s *Store) parkedBead(ctx context.Context, p *parkedPass, b *beadRow) (row 
 // and that the pass lacked: the rows are then not final, and the caller reads
 // those repositories and passes again. until is the earliest return of a
 // put-aside ask the pass read, as waiting reports it.
-func (s *Store) parked(ctx context.Context, name, actor, viewer string, repos map[string]repoRead) ([]WaitingBead, []string, time.Time, error) {
+func (s *Store) parked(ctx context.Context, read parkedRead, repos map[string]repoRead) ([]WaitingBead, []string, time.Time, error) {
 	var rows []WaitingBead
 	var missing []string
 	var until time.Time
 	err := s.read(func(tx *bolt.Tx) error {
 		rows, missing, until = []WaitingBead{}, nil, time.Time{}
-		p, err := s.newParkedPass(ctx, tx, name, actor, viewer, repos, false)
+		p, err := s.newParkedPass(ctx, tx, read, repos)
 		if err != nil {
 			return err
 		}

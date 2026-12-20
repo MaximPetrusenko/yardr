@@ -473,6 +473,43 @@ func TestReviewListsWhenNotATerminal(t *testing.T) {
 	if err != nil || !strings.Contains(out, "ID") || !strings.Contains(out, b.ID) || !strings.Contains(out, "which way") {
 		t.Fatalf("review off a terminal = %q, %v", out, err)
 	}
+
+	// The operator can inspect a different user's Waiting list. The
+	// member-only row belongs to that user even though the reader
+	// cannot work the stage.
+	user := a.actor
+	for _, name := range []string{"ada", user} {
+		if _, err := st.AddUser(ctx, name, "ada"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.SetSetting(ctx, store.OperatorSetting, "ada", "ada"); err != nil {
+		t.Fatal(err)
+	}
+	other, err := st.CreateBead(ctx, store.NewBead{Title: "ready", Depot: "yard", Stage: "approved"}, "ada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.actor = "ada"
+	out, err = run(t, a.reviewCmd(), "list", "--for", user)
+	if err != nil || !strings.Contains(out, b.ID) || !strings.Contains(out, "member of deciders") ||
+		!strings.Contains(out, b.UpdatedAt.Local().Format(time.RFC3339)) || !strings.Contains(out, other.ID) || strings.Contains(out, "NEXT") {
+		t.Fatalf("review list --for = %q, %v", out, err)
+	}
+	a.json = true
+	out, err = run(t, a.reviewCmd(), "list", "--for", user, "--group", "deciders")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []store.WaitingBead
+	if err := json.Unmarshal([]byte(out), &rows); err != nil || len(rows) != 1 || rows[0].Bead != b.ID ||
+		rows[0].Stage != "decide" || rows[0].Group != "deciders" || rows[0].Why != "member of deciders" || rows[0].Actions != nil {
+		t.Fatalf("filtered Waiting rows = %s, %v", out, err)
+	}
+	a.actor = user
+	if _, err := run(t, a.reviewCmd(), "list", "--for", "ada"); err == nil || !strings.Contains(err.Error(), "ada's Waiting") {
+		t.Errorf("review list --for another user = %v, want refusal", err)
+	}
 }
 
 func TestReviewListsEmptyQueueWhenNotATerminal(t *testing.T) {

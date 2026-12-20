@@ -250,12 +250,29 @@ names no outcomes).`,
 			return a.reviewForm(c.OutOrStdout(), c.ErrOrStderr(), c.Context(), st, items)
 		},
 	}
+	var user string
 	list := &cobra.Command{
 		Use: "list", Short: "List the beads yardr review would show, with the moves each allows", Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			st, err := a.store(c.Context())
 			if err != nil {
 				return err
+			}
+			if c.Flags().Changed("for") {
+				items, err := st.WaitingOf(c.Context(), user, a.who())
+				if err != nil {
+					return err
+				}
+				if len(only) > 0 {
+					items = slices.DeleteFunc(items, func(r store.WaitingBead) bool { return !slices.Contains(only, r.Group) })
+				}
+				return a.out(c.OutOrStdout(), items, func(w io.Writer) {
+					var rows [][]string
+					for _, r := range items {
+						rows = append(rows, []string{r.Bead, r.Stage, r.Group, r.Why, r.Since.Local().Format(time.RFC3339)})
+					}
+					table(w, "BEAD\tSTAGE\tGROUP\tWHY\tSINCE", rows)
+				})
 			}
 			items, err := reviewQueue(c.Context(), st, a.who(), only)
 			if err != nil {
@@ -264,6 +281,7 @@ names no outcomes).`,
 			return a.out(c.OutOrStdout(), items, func(w io.Writer) { printReviewList(w, items) })
 		},
 	}
+	list.Flags().StringVar(&user, "for", "", "show a user's Waiting list with reasons and no moves")
 	cmd.PersistentFlags().StringSliceVarP(&only, "group", "g", nil, "only these manual groups' beads")
 	cmd.AddCommand(list)
 	return cmd

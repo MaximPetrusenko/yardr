@@ -21,6 +21,7 @@ var selfArg = map[string][]string{
 	"UserAsks":             {"name", "actor", "viewer"},
 	"UserOpenAsks":         {"name", "actor", "viewer"},
 	"Waiting":              {"name", "actor", "viewer"},
+	"WaitingOf":            {"name", "actor"},
 	"BeadMoves":            {"name", "actor", "viewer"},
 	"FileBead":             {"actor"},
 	"OwnBeads":             {"user", "actor"},

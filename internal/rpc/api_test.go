@@ -297,16 +297,22 @@ func crewMember(prefix string) []field {
 	}
 }
 
-// A waiting row is the same in Waiting and alone in BeadMoves.
-func waitingRow(prefix string) []field {
-	return []field{
+// WaitingOf shows the same row as Waiting and BeadMoves without the moves.
+func waitingRow(prefix string, moves bool) []field {
+	row := []field{
 		{prefix + "bead", "string", "the bead's handle"},
 		{prefix + "title", "string", "the bead's title"},
 		{prefix + "depot", "string?", "the depot it is worked in; absent where it has none"},
 		{prefix + "stage", "string", "where it stands"},
 		{prefix + "group", "string", "the manual group whose stage it is"},
+		{prefix + "why", "string", "why it waits for this user, `member of <group>` or `<group> lists no members: anyone's`"},
 		{prefix + "since", "time", "when the bead last changed: about when it began to wait"},
 		{prefix + "revision", "string", "the bead's revision when the row was read: a move is checked against it, and one made from a row the bead has changed since is refused"},
+	}
+	if !moves {
+		return append(row, field{prefix + "actions", "null", "this read offers no moves"})
+	}
+	return append(row, []field{
 		{prefix + "actions", "array", "the moves offered to the person, in `yardr review`'s order; empty where `flow_error` stands"},
 		{prefix + "actions[].kind", "string", "`done`, which reports an outcome the flow names, or `advance`, which sends the bead to a stage by hand"},
 		{prefix + "actions[].label", "string", "the move in the yard's words, as `yardr review` prints it (`done: move to review`, `changes: send back to draft (note required)`): show it as it is"},
@@ -314,7 +320,7 @@ func waitingRow(prefix string) []field {
 		{prefix + "actions[].to", "string", "the stage the move enters"},
 		{prefix + "actions[].note_required", "bool?", "`true` where the move needs a note saying what should change: a move back to an earlier stage, but for the return to a question's asker, whose answer is on the bead already; absent otherwise"},
 		{prefix + "actions[].terminal", "bool?", "`true` where entering the stage closes the bead; absent otherwise"},
-	}
+	}...)
 }
 
 var apiCalls = []apiCall{
@@ -612,10 +618,17 @@ var apiCalls = []apiCall{
 		says:     "The beads parked for the person, longest waiting first, each with the moves they may make of it: open beads in a stage a manual group works, the person one of its members where the group lists any, past the first stage of the flow that governs the bead. Queues (`queue=true`), sidings and outside groups are left out at every stage. It is the part of `yardr review`'s queue that is the person's to move, with the same moves in the same words. Only the user reads their queue, and an operator any user's. A device's viewer is always its user.",
 		args:     []field{{"name", "string", "the user"}, {"actor", "string", "who reads: the user's name, or an operator's; left out, the user"}, {"viewer", "string", "who reads the queue: it holds no bead they may not see; a device's viewer is its user; left out, the yard itself"}},
 		requests: []string{`{"name":"jo","actor":"jo","viewer":"jo"}`},
-		fields:   waitingRow("[]."),
+		fields:   waitingRow("[].", true),
 		after: "A bead stands in one list only, with one exception, and these are the cases that leave it out. While an open ask to the person that waits stands on it, it is among their decisions ([`UserAsks`](#userasks)) and not here. The exception is an ask the yard will take the default of. It is no wait, and `default` on its row in `UserAsks` says which. Its bead stays here with its moves, and the ask stands beside it among the decisions, drawn quietly, until the yard takes the default or drops it. In a group of several members, once the person has answered, put aside or declined an ask to them on it, it is another member's move now. An open ask to them that the yard will take the default of keeps it theirs to answer meanwhile. An ask its asker took back is no answer of the person, and does not take the bead from their list. A held bead, and one in a stage its flow lacks, are faults to mend and not moves to make, and are never here, whatever stage they stand in: a bead that is both parked and held stands here when the hold is lifted and not before, though `yardr review` lists it with its hold marked.\n\n" +
 			"A row may carry two fields more, which the example does not show. `flow_error` says why the bead's flow does not resolve: `actions` is then empty, as no move exists until the flow is fixed, and the bead is shown all the same, so that it is not lost. `template_error` says why entering the stage put no ask for its people, where that ask would stand; the bead still moves by hand, and `actions` are its moves.\n\n" +
 			"Read it again on every event that carries a bead, `noted` among them, and on the events without one that move its inputs: `group_set`, `group_renamed` and `group_removed`, `route_added`, `route_set` and `route_removed`, `flow_set`, `flow_removed`, `flow_pointer_set` and `flow_pointer_cleared`, `depot_updated` and `depot_removed`, and `setting_changed` whose `key` is `operator`. A put-aside ask also comes back on its own after 24 hours, with no event, and takes its bead from this list with it: read again then, as for [`UserAsks`](#userasks). So does an ask whose default the yard drops, which arrives as `noted` by `yard`, with `ask` and no `note`, so that no read at its `default_at` is needed. The yard's answer by default arrives as `noted` too.",
+	},
+	{
+		method:   "WaitingOf",
+		says:     "The same parked beads as [`Waiting`](#waiting), longest waiting first, with no moves. Each user may read their own list. An operator, a crew member in their pane or an agent in a bead session's pane may read anyone's list. Only beads the reader may see are included. A device reads only its own user's list.",
+		args:     []field{{"name", "string", "whose list to read"}, {"actor", "string", "who reads it, resolved from the pane when present"}},
+		requests: []string{`{"name":"jo","actor":"jo"}`},
+		fields:   waitingRow("[].", false),
 	},
 	{
 		method: "BeadMoves",
@@ -627,7 +640,7 @@ var apiCalls = []apiCall{
 			{"viewer", "string", "who reads the bead: a bead they may not see answers `null`, never an error naming it; a device's viewer is its user; left out, the yard itself"},
 		},
 		requests: []string{`{"bead":"yd-notes","name":"jo","actor":"jo","viewer":"jo"}`},
-		fields:   waitingRow(""),
+		fields:   waitingRow("", true),
 		after: "Every rule of [`Waiting`](#waiting) holds here, except that a bead in a queue or at its flow's first stage is served too where the person is a member of its stage's manual group (or the group lists none). So a bead detail view can offer a person the moves of a bead in `backlog` or `triage` without putting those beads into their `Waiting` list. A bead the viewer may not see, or one that does not exist, answers `null` rather than `not-found`.\n\n" +
 			"`flow_error` and `template_error` ride on the row as in [`Waiting`](#waiting). Read it again on the same events as [`Waiting`](#waiting) for this bead.",
 	},
@@ -5133,6 +5146,8 @@ func checkFields(t *testing.T, what string, fields []field, answers []any) {
 
 func isType(v any, typ string) bool {
 	switch typ {
+	case "null":
+		return v == nil
 	case "string":
 		_, ok := v.(string)
 		return ok

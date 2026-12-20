@@ -78,6 +78,7 @@ var Calls = map[string][]string{
 	"UserAsks":             {"name", "actor", "viewer"},
 	"UserOpenAsks":         {"name", "actor", "viewer"},
 	"Waiting":              {"name", "actor", "viewer"},
+	"WaitingOf":            {"name", "actor"},
 	"BeadMoves":            {"bead", "name", "actor", "viewer"},
 	"FileBead":             {"title", "body", "project", "actor"},
 	"OwnBeads":             {"user", "since", "actor"},
