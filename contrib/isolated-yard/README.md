@@ -73,9 +73,10 @@ type one into. To run a command from an agent's own pane, as the session
 yardr started there (the store tells such a caller by the pane's shell),
 write it to `D/run` before the session starts. A stand-in runs each line of
 that file (`sh -c`, with its own environment and directory, no input) when
-it takes its first prompt, and appends the line, its output and its exit
-status to `D/run.out`, each marked `pid=<the stand-in's> session=<its
-YARDR_SESSION>`; then it draws its box and goes on as before. Every stand-in
+it takes its first prompt. It shows the working line while the commands
+run, then draws its input box again. It appends each command, its output
+and its exit status to `D/run.out`, marked `pid=<the stand-in's>
+session=<its YARDR_SESSION>`. Every stand-in
 that takes a first prompt while the file is there runs it, the yardmaster's
 too: write it once those you do not mean have started, and remove it after.
 No file, nothing runs.

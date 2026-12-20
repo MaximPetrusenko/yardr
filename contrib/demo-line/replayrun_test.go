@@ -35,31 +35,41 @@ func waitFor(t *testing.T, y *yard, what string, cond func() bool) {
 	}
 	for !cond() {
 		if time.Now().After(deadline) {
-			var detail strings.Builder
-			for _, id := range y.openBeads("demo") {
-				out, status := y.run(nil, "yardr", "bead", "show", id)
-				fmt.Fprintf(&detail, "\nBead %s (exit %d):\n%s", id, status, out)
-			}
-			out, status := y.run(nil, "yardr", "session", "list", "--all")
-			fmt.Fprintf(&detail, "\nSessions (exit %d):\n%s", status, out)
-			out, status = y.run(nil, "yardr", "events", "--since", "15m")
-			lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-			if len(lines) > 80 {
-				lines = lines[len(lines)-80:]
-			}
-			fmt.Fprintf(&detail, "\nEvents (exit %d):\n%s", status, strings.Join(lines, "\n"))
-			herdr := filepath.Join(y.dir, "herdr.log")
-			if log, err := os.ReadFile(herdr); err == nil {
-				lines = strings.Split(strings.TrimRight(string(log), "\n"), "\n")
-				if len(lines) > 40 {
-					lines = lines[len(lines)-40:]
-				}
-				fmt.Fprintf(&detail, "\nHerdr log:\n%s", strings.Join(lines, "\n"))
-			}
-			t.Fatalf("never saw %s%s", what, detail.String())
+			t.Fatalf("never saw %s%s", what, y.replayDump(y.openBeads("demo")...))
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
+}
+
+// replayDump keeps the evidence from the isolated yard before cleanup.
+// The JSON session list includes the error and end time. An act killed
+// mid-command leaves a start in run.out without a matching exit.
+func (y *yard) replayDump(ids ...string) string {
+	var detail strings.Builder
+	dump := func(label string, args ...string) {
+		out, status := y.run(nil, "yardr", args...)
+		fmt.Fprintf(&detail, "\n%s (exit %d):\n%s", label, status, out)
+	}
+	for _, id := range ids {
+		dump("Bead "+id, "bead", "show", id)
+		dump("Sessions "+id, "--json", "session", "list", "--bead", id, "--all")
+		dump("Events "+id, "events", "--bead", id, "--since", "1d")
+	}
+	if len(ids) == 0 {
+		dump("Sessions", "session", "list", "--all")
+		dump("Events", "events", "--since", "15m", "-n", "80")
+	}
+	if log, err := os.ReadFile(filepath.Join(y.home(), "demo", "stand-in", "run.out")); err == nil {
+		fmt.Fprintf(&detail, "\nActs:\n%s", log)
+	}
+	if log, err := os.ReadFile(filepath.Join(y.dir, "herdr.log")); err == nil {
+		lines := strings.Split(strings.TrimRight(string(log), "\n"), "\n")
+		if len(lines) > 40 {
+			lines = lines[len(lines)-40:]
+		}
+		fmt.Fprintf(&detail, "\nHerdr log:\n%s", strings.Join(lines, "\n"))
+	}
+	return detail.String()
 }
 
 // atStage says whether the demo's open beads are four, all at stage.
@@ -159,7 +169,7 @@ func TestReplayedRunLandsAllFour(t *testing.T) {
 			}
 		}
 		if played != want {
-			t.Errorf("bead %s had %d sessions of the stand-in's group, want %d", b.Title, played, want)
+			t.Errorf("bead %s had %d sessions of the stand-in's group, want %d%s", b.Title, played, want, y.replayDump(b.ID))
 		}
 	}
 	top := notes[replayedMark+"Print the most common words with --top"]

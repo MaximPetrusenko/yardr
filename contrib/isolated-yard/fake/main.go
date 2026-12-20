@@ -236,7 +236,7 @@ func main() {
 				for exists(busy) {
 					time.Sleep(100 * time.Millisecond)
 				}
-				fmt.Print("\x1b[1A\x1b[J")
+				fmt.Print(clearBusy)
 				logf("busy over")
 			}
 		}
@@ -252,9 +252,9 @@ func main() {
 	logf("exit")
 }
 
-// busyLine is what the stand-in shows while it is in a turn (see the file
-// busy): Claude Code's line for a turn that runs.
+// Claude Code's working line tells herdr the agent is in a turn.
 const busyLine = "✻ Working…"
+const clearBusy = "\x1b[1A\x1b[J"
 
 // greet finds, in a first prompt, the mail command it asks to greet with:
 // yardr's path and the user to write to.
@@ -283,6 +283,13 @@ func runFile(run, out string) (int, error) {
 	for _, line := range strings.Split(string(text), "\n") {
 		if line = strings.TrimSpace(line); line == "" {
 			continue
+		}
+		if n == 0 {
+			// Without a working line the echo looks like a prompt still
+			// in the input. A long command then outlasts yardr's attempts
+			// to submit it and loses its session.
+			fmt.Println(busyLine)
+			defer fmt.Print(clearBusy)
 		}
 		n++
 		// The pid and the session say whose line it was: every stand-in of

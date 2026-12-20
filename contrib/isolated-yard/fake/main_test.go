@@ -322,6 +322,10 @@ func TestRunFileIsRunOnTheFirstPrompt(t *testing.T) {
 	if _, err := io.WriteString(s.in, "go\n"); err != nil {
 		t.Fatal(err)
 	}
+	// Until the command finishes, the echo alone looks like unsent input.
+	s.draw("❯ go\n")
+	s.draw("\n")
+	s.want("running", rule, "❯ go", busyLine)
 	s.draw(boxEnd)
 	s.want("ran", rule, "❯ go", "⏺ Ran 3 lines of run.", rule, "❯", rule)
 
