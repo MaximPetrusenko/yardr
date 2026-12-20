@@ -63,7 +63,20 @@ func TestOutsideGroup(t *testing.T) {
 			if got := store.OutsideGroup(r.group); got != r.want {
 				t.Errorf("OutsideGroup = %v, want %v", got, r.want)
 			}
+			if store.QueueGroup(r.group) {
+				t.Error("outside alone set queue")
+			}
 		})
+	}
+	for value, want := range map[any]bool{true: true, "true": true, "1": true, "yes": true, false: false, "false": false, "0": false, "no": false} {
+		g := store.Group{Runner: "manual", Config: map[string]any{"queue": value}}
+		if store.QueueGroup(g) != want || store.OutsideGroup(g) {
+			t.Errorf("queue=%#v: want queue %t and no outside", value, want)
+		}
+		g.Runner = "herdr"
+		if store.QueueGroup(g) {
+			t.Errorf("queue=%#v on an agent group", value)
+		}
 	}
 }
 

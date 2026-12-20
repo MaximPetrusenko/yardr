@@ -105,6 +105,9 @@ func TestExportRoundTrip(t *testing.T) {
 	if _, err := st.SetGroup(ctx, "decisions", store.GroupEdit{Limit: &one}, "me"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := st.SetGroup(ctx, "backlog", store.GroupEdit{Set: map[string]any{"queue": true}}, "me"); err != nil {
+		t.Fatal(err)
+	}
 	tester := filepath.Join(o.Home, "tester.md")
 	if err := os.WriteFile(tester, []byte("# Tester\n\nYou test what the builder built. The yardmaster hears of a failure.\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -193,10 +196,10 @@ func TestExportRoundTrip(t *testing.T) {
 		"builders":  {Name: "builders", Agent: "roles/builders.md", Limit: 7},
 		"testers":   {Name: "testers", Agent: "roles/testers.md", Limit: 2},
 		"assembly":  {Name: "assembly", Run: "scripts/assembly", Limit: 1},
-		"backlog":   {Name: "backlog", People: true},
+		"backlog":   {Name: "backlog", People: true, Queue: true},
 		"decisions": {Name: "decisions", People: true, Limit: 1},
 	} {
-		if got := groups[name]; got.Agent != want.Agent || got.Run != want.Run || got.People != want.People || got.Limit != want.Limit {
+		if got := groups[name]; got.Agent != want.Agent || got.Run != want.Run || got.People != want.People || got.Queue != want.Queue || got.Limit != want.Limit {
 			t.Errorf("group %s = %+v, want %+v", name, got, want)
 		}
 	}
@@ -228,6 +231,9 @@ func TestExportRoundTrip(t *testing.T) {
 	// reviewers.
 	if _, has := groups["reviewers"]; has || len(groups) != 6 {
 		t.Errorf("groups = %v, want the six a followed route leads to", groups)
+	}
+	if leftHas(ex, "group backlog", "queue") {
+		t.Errorf("export lists the queue switch it carries as left out: %v", ex.Left)
 	}
 	if !leftHas(ex, "group web-builders", "kind, model") || !leftHas(ex, "group backlog", "members") {
 		t.Errorf("left out lacks what the groups keep in the yard:\n%s", strings.Join(ex.Left, "\n"))

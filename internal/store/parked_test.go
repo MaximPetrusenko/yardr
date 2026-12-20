@@ -222,6 +222,38 @@ func TestWaitingStandsTheParkedBeads(t *testing.T) {
 			}
 		}
 	}
+
+	// An accepted issue reaches backlog after triage. Only the group's
+	// queue switch keeps it out of Waiting, and its members can still send it.
+	putFlow(t, s, "shop", "issue", "triage -> backlog\nbacklog -> building\nbuilding -> merged\nmerged terminal")
+	const issue = "pk-issue"
+	if _, err := s.CreateBead(ctx, store.NewBead{ID: issue, Title: "Accepted", Depot: "shop", Type: "issue", Stage: "backlog"}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	if got := waitingIDs(t, s, ctx, "ada"); !slices.Contains(got, issue) {
+		t.Fatalf("Waiting before queue = %v, want %s", got, issue)
+	}
+	if _, err := s.SetGroup(ctx, "people", store.GroupEdit{Set: map[string]any{"queue": true}}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	for _, who := range []string{"ada", "hal"} {
+		if got := waitingIDs(t, s, ctx, who); slices.Contains(got, issue) {
+			t.Errorf("%s's Waiting includes queued %s", who, issue)
+		}
+		if row, err := s.BeadMoves(ctx, issue, who, who); err != nil || row == nil || len(row.Actions) != 1 || row.Actions[0].To != "building" {
+			t.Errorf("BeadMoves for %s = %+v, %v, want a move to building", who, row, err)
+		}
+	}
+	if row, err := s.BeadMoves(ctx, issue, "eve", "eve"); err != nil || row != nil {
+		t.Errorf("BeadMoves for non-member = %+v, %v, want none", row, err)
+	}
+	seq, err := s.AddAsk(ctx, issue, store.Ask{To: "ada", Question: "Which release?", Context: []string{"The issue was accepted."}}, "hal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q, err := s.UserAsks(ctx, "ada", "ada"); err != nil || len(q.Open) != 1 || q.Open[0].Bead != issue || q.Open[0].Ask != seq {
+		t.Errorf("ada's decisions = %+v, %v, want the ask on %s", q, err, issue)
+	}
 }
 
 // A bead no flow governs has no first stage to stand past, and offers a move

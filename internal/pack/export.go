@@ -518,10 +518,10 @@ func (e *exporter) groups() error {
 		pg := Group{Name: pn}
 		eg := ExportedGroup{Name: pn, Yard: name}
 		// What the pack carries of the group's config; the rest is listed.
-		carried := ""
+		var carried []string
 		switch g.Runner {
 		case "herdr":
-			carried, eg.Kind = "prompt", "agent"
+			carried, eg.Kind = []string{"prompt"}, "agent"
 			prompt, _ := g.Config["prompt"].(string)
 			if prompt == "" {
 				return fmt.Errorf("group %s has no prompt: a line's agent group names a role file. Give it one (yardr group set %s prompt=<file>), or route its stages elsewhere", name, name)
@@ -533,7 +533,7 @@ func (e *exporter) groups() error {
 			pg.Agent, pg.Limit = "roles/"+pn+".md", g.Limit
 			e.files[pg.Agent] = exportFile{text: text, mode: 0o644, from: from, filled: true}
 		case "exec":
-			carried, eg.Kind = "cmd", "script"
+			carried, eg.Kind = []string{"cmd"}, "script"
 			cmd, _ := g.Config["cmd"].(string)
 			script, alone := config.ScriptOf(cmd)
 			info, err := os.Stat(script)
@@ -550,10 +550,8 @@ func (e *exporter) groups() error {
 				e.left("group %s: the line carries its script alone: the variables set before it and the arguments after it in the group's command stay in the yard (yardr group show %s)", name, name)
 			}
 		case "manual":
-			eg.Kind, pg.People = "people", true
-			if g.Config["outside"] == true {
-				pg.Outside = true
-			}
+			eg.Kind, pg = "people", peopleGroup(pn, g)
+			carried = pg.peopleSwitches()
 			if g.Limit != store.DefaultLimit(g.Runner) {
 				pg.Limit = g.Limit
 			}
@@ -574,7 +572,7 @@ func (e *exporter) groups() error {
 		eg.File = pg.Agent + pg.Run
 		var stays []string
 		for k, v := range g.Config {
-			if k != carried && !unset(v) {
+			if !slices.Contains(carried, k) && !unset(v) {
 				stays = append(stays, k)
 			}
 		}
@@ -974,8 +972,8 @@ func (e *exporter) yaml() ([]byte, error) {
 			default:
 				add(gn, "people", scalar("!!bool", "true"))
 			}
-			if g.Outside {
-				add(gn, "outside", scalar("!!bool", "true"))
+			for _, key := range g.peopleSwitches() {
+				add(gn, key, scalar("!!bool", "true"))
 			}
 			if len(g.Calls) > 0 {
 				cn := mapping(false)

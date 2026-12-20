@@ -204,7 +204,9 @@ groups:
   push-fix:     { run: scripts/push-fix,       limit: 1 }
   # The import asks who.
   maintainers:  { people: true }
-  backlog:      { people: true }
+  # Accepted issues wait here to be sent. Triage comes first, so mark
+  # this backlog as a queue to keep it out of each member's Waiting.
+  backlog:      { people: true, queue: true }
   decisions:    { people: true }
   # No one of the yard works here: a source event moves the bead, and the
   # line shows the outside author's turn without a yard member waiting.

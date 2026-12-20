@@ -609,7 +609,7 @@ var apiCalls = []apiCall{
 	},
 	{
 		method:   "Waiting",
-		says:     "The beads parked for the person, longest waiting first, each with the moves they may make of it: open beads in a stage a manual group works, the person one of its members where the group lists any, past the first stage of the flow that governs the bead, so that a backlog, where beads start, is never here. It is the part of `yardr review`'s queue that is the person's to move, with the same moves in the same words. Only the user reads their queue, and an operator any user's. A device's viewer is always its user.",
+		says:     "The beads parked for the person, longest waiting first, each with the moves they may make of it: open beads in a stage a manual group works, the person one of its members where the group lists any, past the first stage of the flow that governs the bead. Queues (`queue=true`), sidings and outside groups are left out at every stage. It is the part of `yardr review`'s queue that is the person's to move, with the same moves in the same words. Only the user reads their queue, and an operator any user's. A device's viewer is always its user.",
 		args:     []field{{"name", "string", "the user"}, {"actor", "string", "who reads: the user's name, or an operator's; left out, the user"}, {"viewer", "string", "who reads the queue: it holds no bead they may not see; a device's viewer is its user; left out, the yard itself"}},
 		requests: []string{`{"name":"jo","actor":"jo","viewer":"jo"}`},
 		fields:   waitingRow("[]."),
@@ -619,7 +619,7 @@ var apiCalls = []apiCall{
 	},
 	{
 		method: "BeadMoves",
-		says:   "One bead's moves for the person: the same row [`Waiting`](#waiting) gives, with a flow's first stage served too. Answers `null` when the bead has no row for the person: closed, held, non-work, stranded in a stage its flow lacks, not in a manual stage of theirs, carrying an open ask to them that waits, answered with another member left, missing, or hidden from the viewer. Only the user reads their own, and an operator any user's. A device's viewer is always its user.",
+		says:   "One bead's moves for the person: the same row [`Waiting`](#waiting) gives, with queues and a flow's first stage served too. Answers `null` when the bead has no row for the person: closed, held, non-work, stranded in a stage its flow lacks, not in a manual stage of theirs, carrying an open ask to them that waits, answered with another member left, missing, or hidden from the viewer. Only the user reads their own, and an operator any user's. A device's viewer is always its user.",
 		args: []field{
 			{"bead", "string", "the bead"},
 			{"name", "string", "the user"},
@@ -628,7 +628,7 @@ var apiCalls = []apiCall{
 		},
 		requests: []string{`{"bead":"yd-notes","name":"jo","actor":"jo","viewer":"jo"}`},
 		fields:   waitingRow(""),
-		after: "Every rule of [`Waiting`](#waiting) holds here, except that a bead at its flow's first stage is served too where the person is a member of its stage's manual group (or the group lists none). So a bead detail view can offer a person the moves of a bead in `backlog` or `triage` without putting every first-stage bead into their `Waiting` list. A bead the viewer may not see, or one that does not exist, answers `null` rather than `not-found`.\n\n" +
+		after: "Every rule of [`Waiting`](#waiting) holds here, except that a bead in a queue or at its flow's first stage is served too where the person is a member of its stage's manual group (or the group lists none). So a bead detail view can offer a person the moves of a bead in `backlog` or `triage` without putting those beads into their `Waiting` list. A bead the viewer may not see, or one that does not exist, answers `null` rather than `not-found`.\n\n" +
 			"`flow_error` and `template_error` ride on the row as in [`Waiting`](#waiting). Read it again on the same events as [`Waiting`](#waiting) for this bead.",
 	},
 	{

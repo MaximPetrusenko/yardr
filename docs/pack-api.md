@@ -89,6 +89,13 @@ the group's stages: their beads wait on someone outside the yard and no
 person's Waiting or turn lamp includes them. The members it lists, or an
 empty member list meaning anyone, still decide who may move a bead by hand.
 
+A people group may set `queue: true` for work waiting to be sent. For
+example, the contributors line has `backlog: { people: true, queue: true }`
+because an issue reaches the backlog after triage. The queue itself puts
+no bead in Waiting and lights no turn lamp. Members can still move the
+bead, and an ask on it still reaches the person asked. An import sets the
+switch on a new group and leaves an existing group's settings alone.
+
 ## The API number
 
 `api` is a key at the root of the manifest:

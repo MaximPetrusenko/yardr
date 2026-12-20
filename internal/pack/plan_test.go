@@ -750,6 +750,9 @@ func TestYardmasterPromptMigratesToTheLocalRole(t *testing.T) {
 	if !slices.ContainsFunc(contrib.Groups, func(g pack.Group) bool { return g.Name == "outside" && g.People && g.Outside }) {
 		t.Fatal("contributors line's outside group does not carry outside: true")
 	}
+	if !slices.ContainsFunc(contrib.Groups, func(g pack.Group) bool { return g.Name == "backlog" && g.People && g.Queue && !g.Outside }) {
+		t.Fatal("contributors line's backlog must be a queue of the yard")
+	}
 	role = filepath.Join(config.At(o.Home).PackRoles("contributors"), "yardmaster.md")
 	if err := os.MkdirAll(filepath.Dir(role), 0o755); err != nil {
 		t.Fatal(err)
@@ -774,6 +777,9 @@ func TestYardmasterPromptMigratesToTheLocalRole(t *testing.T) {
 	if err != nil || outside.Config["outside"] != true {
 		t.Fatalf("contributors line's outside group after import = %+v, %v; want config outside=true", outside, err)
 	}
+	if g := groupOf(t, st, "backlog"); !store.QueueGroup(g) || store.OutsideGroup(g) {
+		t.Fatalf("contributors backlog after import = %+v, want a queue of the yard", g)
+	}
 	if b, err := os.ReadFile(local); err != nil || !bytes.Equal(b, running) {
 		t.Fatalf("the seeded local role = %q, %v, want the installed role's exact bytes", b, err)
 	}
@@ -781,6 +787,27 @@ func TestYardmasterPromptMigratesToTheLocalRole(t *testing.T) {
 	// file any more, so the import installed nothing over it.
 	if b, err := os.ReadFile(role); err != nil || !bytes.Equal(b, running) {
 		t.Fatalf("the stale installed role was touched: %q, %v", b, err)
+	}
+
+	// A line that adds queue shows the difference and leaves the existing
+	// backlog for the operator to change.
+	if _, err := st.SetGroup(ctx, "backlog", store.GroupEdit{Unset: []string{"queue"}}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	plan = build(t, st, contrib, o)
+	backlog := find(t, plan, "group", "backlog")
+	if backlog.Action != pack.Differs || !reflect.DeepEqual(backlog.Changes, []pack.Diff{{Field: "queue", New: true}}) || !store.QueueGroup(*backlog.Group) {
+		t.Fatalf("backlog = %+v, want queue=true as the only difference", backlog)
+	}
+	apply(t, st, plan, nil)
+	if g := groupOf(t, st, "backlog"); store.QueueGroup(g) {
+		t.Fatalf("re-import changed the yard's backlog: %+v", g)
+	}
+	if _, err := st.SetGroup(ctx, "backlog", store.GroupEdit{Set: map[string]any{"queue": "yes"}}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if g := find(t, build(t, st, contrib, o), "group", "backlog"); g.Action != pack.Unchanged {
+		t.Errorf("backlog with queue=yes = %+v, want unchanged", g)
 	}
 }
 

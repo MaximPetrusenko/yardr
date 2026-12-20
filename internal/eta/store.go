@@ -838,21 +838,14 @@ func newestFirstBeads(bs []store.Bead) {
 
 // flowLamps answers each bead's lamp: fault where a session waits on a
 // prompt or the bead lacks what its route needs; turn where the bead is
-// held or only a person's turn waits, a manual group's stage or an open
-// ask to the operator; none where nothing waits. A bead in a siding
-// waits for the fold, not for a person, and lights none; a bead blocked
-// only behind another bead lights none: ordinary waiting.
-// The panel's fault/turn rule, without the words: a wait that is only an
-// ask, with a manual reason if any, is the person's turn, and a bead
-// whose reasons are all manual is parked, so both light turn.
+// held or waits on a person (lampsManualGroup or an open ask to the
+// operator). A bead blocked only behind another bead lights none.
 func flowLamps(ctx context.Context, st store.API, beads []store.Bead, live []store.Session, routes []store.Route, groups []store.Group, operator string) (map[string]string, error) {
 	manualGroup := map[string]bool{}
 	byName := make(map[string]store.Group, len(groups))
 	for _, g := range groups {
 		byName[g.Name] = g
 		if lampsManualGroup(g) {
-			// A siding is no person's turn: its beads wait
-			// for the fold, which moves them without a hand.
 			manualGroup[g.Name] = true
 		}
 	}
@@ -925,8 +918,8 @@ func flowLamps(ctx context.Context, st store.API, beads []store.Bead, live []sto
 	return out, nil
 }
 
-// lampsManualGroup says a manual group is a person's turn. Sidings fold by
-// themselves and outside groups wait for someone not in the yard.
+// Sidings fold by themselves, outside groups wait on outsiders and queues
+// wait to be sent. Only the other manual groups imply a person's turn.
 func lampsManualGroup(g store.Group) bool {
 	if g.Runner != "manual" {
 		return false
@@ -934,7 +927,7 @@ func lampsManualGroup(g store.Group) bool {
 	if _, siding := store.SidingOf(g); siding {
 		return false
 	}
-	return !store.OutsideGroup(g)
+	return !store.OutsideGroup(g) && !store.QueueGroup(g)
 }
 
 // flowBlocked reports whether a session waits on a permission prompt or a

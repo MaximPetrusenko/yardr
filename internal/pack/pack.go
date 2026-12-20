@@ -160,12 +160,11 @@ type Group struct {
 	Run     string `json:"run,omitempty"`
 	People  bool   `json:"people,omitempty"`
 	Outside bool   `json:"outside,omitempty"`
+	Queue   bool   `json:"queue,omitempty"`
 	Limit   int    `json:"limit,omitempty"` // 0: the pack names none
-	// BindsAs names the pack's group (declared before this one) whose agent,
-	// model and permission arguments this one gets, as the yard has them or
-	// as the import binds them, so the import asks nothing of this one: a
-	// second review is run by the same agent as the first unless the import
-	// is told otherwise (--bind). Only an agent group says it.
+	// BindsAs names an earlier agent group whose agent, model and permission
+	// arguments this agent group takes unless --bind overrides them. A
+	// second review can thus use the first review's agent without asking.
 	BindsAs string `json:"binds_as,omitempty"`
 	// Calls are the calls of declared sources the pack asks that the group's
 	// sessions may make, in file order. As a crew member's OpenThreads it is

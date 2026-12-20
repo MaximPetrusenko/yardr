@@ -62,6 +62,15 @@ func OutsideGroup(g Group) bool {
 	return g.Runner == "manual" && g.Config["outside"] == true
 }
 
+// QueueGroup reports a manual group whose beads wait to be sent even past a flow's first stage.
+func QueueGroup(g Group) bool {
+	switch g.Config["queue"] {
+	case true, "true", "1", "yes":
+		return g.Runner == "manual"
+	}
+	return false
+}
+
 // SidingBead is a bead waiting in a siding, as the siding reads it.
 type SidingBead struct {
 	Bead string `json:"bead"`

@@ -186,14 +186,19 @@ func (b *planner) groups() error {
 					changes = append(changes, Diff{"cmd", cmd, wantCmd})
 				}
 			}
-			if g.Outside && old.Config["outside"] != true {
-				changes = append(changes, Diff{"outside", old.Config["outside"], true})
+			if keys := g.peopleSwitches(); len(keys) > 0 {
+				have := peopleGroup(name, old).peopleSwitches()
 				want := old
 				want.Config = maps.Clone(old.Config)
 				if want.Config == nil {
 					want.Config = map[string]any{}
 				}
-				want.Config["outside"] = true
+				for _, key := range keys {
+					if !slices.Contains(have, key) {
+						changes = append(changes, Diff{key, old.Config[key], true})
+						want.Config[key] = true
+					}
+				}
 				o.Group = &want
 			}
 			if g.Limit > 0 && g.Limit != old.Limit {
@@ -258,8 +263,8 @@ func (b *planner) groups() error {
 			want.Config["cmd"] = setScript(strings.Join(o.Env, " "), b.installed(g.Run))
 		default:
 			want.Runner = "manual"
-			if g.Outside {
-				want.Config["outside"] = true
+			for _, key := range g.peopleSwitches() {
+				want.Config[key] = true
 			}
 			b.ask(&o, "members", "who is in group "+name+" (actors who may move a bead out of its stages; empty: anyone)?", "")
 		}
@@ -272,6 +277,12 @@ func (b *planner) groups() error {
 		b.add(o)
 	}
 	return nil
+}
+
+// The plan and export read the same switches even when the yard stores
+// a switch as a word and the line writes it as a boolean.
+func peopleGroup(name string, g store.Group) Group {
+	return Group{Name: name, People: true, Outside: store.OutsideGroup(g), Queue: store.QueueGroup(g)}
 }
 
 // envNamePattern is what the shell takes for a variable's name. A cmd's

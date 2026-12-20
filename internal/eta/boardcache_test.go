@@ -193,16 +193,18 @@ func TestFlowsBoardReusedWhileHeadStands(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// A depot whose stages go to a siding (a manual group that states a fold
-	// of 3, where it would take 4 unstated), to a manual group that states
-	// none, an outside group and an agent group: only the siding's stage says
-	// a fold, and the outside author's stage has no person's turn lamp.
+	// Only the siding's stage says a fold. Neither an outside author's
+	// stage nor a queue is a person's turn on its own.
+	_, err := y.AddUser(ctx, "me", "me")
+	must(err)
+	must(y.SetSetting(ctx, store.OperatorSetting, "me", "me"))
 	must(y.PutGroup(ctx, store.Group{Name: "sidings", Runner: "manual", Limit: 50, Config: map[string]any{"fold": 3}}, "me"))
+	must(y.PutGroup(ctx, store.Group{Name: "queue", Runner: "manual", Limit: 50, Config: map[string]any{"queue": true}}, "me"))
 	must(y.PutGroup(ctx, store.Group{Name: "clerks", Runner: "manual", Limit: 50}, "me"))
 	must(y.PutGroup(ctx, store.Group{Name: "outside", Runner: "manual", Limit: 50, Config: map[string]any{"outside": true}}, "me"))
 	must(y.PutGroup(ctx, store.Group{Name: "builders", Runner: "herdr", Limit: 1}, "me"))
 	must(y.PutDepot(ctx, store.Depot{Name: "shop", Path: t.TempDir(), Kind: store.DepotDir}, "me"))
-	flow, err := store.ParseFlow("folding -> waiting\nwaiting -> building | outside\noutside -> building\n")
+	flow, err := store.ParseFlow("folding -> waiting\nwaiting -> backlog | outside\nbacklog -> building\noutside -> building\n")
 	must(err)
 	flow.Name = "code"
 	_, err = y.PutFlow(ctx, *flow, "me")
@@ -211,6 +213,7 @@ func TestFlowsBoardReusedWhileHeadStands(t *testing.T) {
 	wants := []struct{ stage, group, fold string }{
 		{"folding", "sidings", "3"},
 		{"waiting", "clerks", "none"},
+		{"backlog", "queue", "none"},
 		{"outside", "outside", "none"},
 		{"building", "builders", "none"},
 	}
@@ -221,6 +224,8 @@ func TestFlowsBoardReusedWhileHeadStands(t *testing.T) {
 	if _, err := y.CreateBead(ctx, store.NewBead{ID: "outside-lamp", Title: "Wait for the author", Depot: "shop", Stage: "outside"}, "me"); err != nil {
 		t.Fatal(err)
 	}
+	_, err = y.CreateBead(ctx, store.NewBead{ID: "queue-lamp", Title: "Accepted", Depot: "shop", Stage: "backlog"}, "me")
+	must(err)
 	wantFold := func(name string, b *store.FlowsBoard) {
 		t.Helper()
 		for _, w := range wants {
@@ -237,6 +242,10 @@ func TestFlowsBoardReusedWhileHeadStands(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantFold("first", first)
+	backlog, ok := boardStage(first, "backlog")
+	if !ok || backlog.Lamp != "none" || len(backlog.Beads) != 1 || backlog.Beads[0].Bead != "queue-lamp" {
+		t.Errorf("backlog = %+v, want queue-lamp with no lamp", backlog)
+	}
 	outside, ok := boardStage(first, "outside")
 	if !ok || outside.Lamp == "turn" {
 		t.Errorf("outside stage lamp = %q (found: %v), want no turn lamp", outside.Lamp, ok)
@@ -275,6 +284,13 @@ func TestFlowsBoardReusedWhileHeadStands(t *testing.T) {
 			t.Errorf("a caller's shaping reached the kept board: %+v", third.Depots[0])
 		}
 		wantFold("third", third)
+	}
+	_, err = y.AddAsk(ctx, "queue-lamp", store.Ask{To: "me", Question: "Which release?", Context: []string{"The issue was accepted."}}, "hal")
+	must(err)
+	asked, err := eta.FlowsViaStore(ctx, y, "", boardNow)
+	must(err)
+	if backlog, ok := boardStage(asked, "backlog"); !ok || backlog.Lamp != "turn" || len(backlog.Beads) != 1 || backlog.Beads[0].Bead != "queue-lamp" {
+		t.Errorf("backlog with open ask = %+v, want a turn", backlog)
 	}
 }
 

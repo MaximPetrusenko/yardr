@@ -13,8 +13,8 @@ func (r *reader) group(e entry) Group {
 	g := Group{Name: e.key}
 	var kinds []string
 	var calls, env *entry
-	var outside *entry
-	for _, f := range r.entries(e.v, e.path, "agent", "run", "people", "outside", "limit", "binds_as", "calls", "env") {
+	var peopleOnly []entry
+	for _, f := range r.entries(e.v, e.path, "agent", "run", "people", "outside", "queue", "limit", "binds_as", "calls", "env") {
 		switch f.key {
 		case "binds_as":
 			if as, ok := r.str(f.v, f.path); ok {
@@ -40,9 +40,8 @@ func (r *reader) group(e entry) Group {
 			if g.People, ok = r.boolean(f.v, f.path); g.People || !ok {
 				kinds = append(kinds, f.key)
 			}
-		case "outside":
-			outside = &f
-			g.Outside, _ = r.boolean(f.v, f.path)
+		case "outside", "queue":
+			peopleOnly = append(peopleOnly, f)
 		case "limit":
 			if n, ok := r.count(f.v, f.path, "beads"); ok {
 				g.Limit = n
@@ -69,11 +68,33 @@ func (r *reader) group(e entry) Group {
 		r.errf(calls.k, calls.path, "a people group makes no call: a person calls as who they are. calls is for a group with agent: or run:")
 		g.Calls = nil
 	}
-	if outside != nil && (!g.People || g.Agent != "" || g.Run != "") {
-		r.errf(outside.k, outside.path, "outside is for a people group only: agent and script groups have work in the yard")
-		g.Outside = false
+	for _, f := range peopleOnly {
+		on, _ := r.boolean(f.v, f.path)
+		if !g.People || g.Agent != "" || g.Run != "" {
+			r.errf(f.k, f.path, "%s is for a people group only: agent and script groups have work in the yard", f.key)
+			continue
+		}
+		switch f.key {
+		case "outside":
+			g.Outside = on
+		case "queue":
+			g.Queue = on
+		}
 	}
 	return g
+}
+
+// peopleSwitches lists the settings a line carries in the order the plan
+// and the exported group show them. An unset switch leaves the yard's alone.
+func (g Group) peopleSwitches() []string {
+	var keys []string
+	if g.Outside {
+		keys = append(keys, "outside")
+	}
+	if g.Queue {
+		keys = append(keys, "queue")
+	}
+	return keys
 }
 
 // env reads a script group's env: variable names to the strings the import

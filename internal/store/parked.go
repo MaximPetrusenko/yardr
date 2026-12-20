@@ -53,8 +53,8 @@ type repoRead struct {
 //     the viewer may see it; an omitted viewer is the yard itself;
 //   - a manual group works its stage (ManualGroup), and the person is one of
 //     its members where it lists any; a group that lists none is anyone's;
-//   - the bead stands past the first stage of the flow that governs it, so a
-//     backlog, where beads start, is never here; no flow, no first stage;
+//   - the bead stands past its flow's first stage (no flow, no first stage).
+//     Queues, sidings and outside groups are left out at every stage;
 //   - nothing is the matter with it: a held bead, and one in a stage its flow
 //     lacks, are faults to mend and not moves to make, and stand among the
 //     web's waits and never its parked beads, which this call keeps to;
@@ -116,9 +116,9 @@ func (s *Store) waiting(ctx context.Context, name, actor, viewer string) ([]Wait
 	}
 }
 
-// BeadMoves reads one bead's moves for the person name: the same row Waiting
-// would give, with a flow's first stage served too. It answers nil where the
-// bead has no row for the person (closed, held, non-work, stranded, not in a
+// BeadMoves reads one bead's moves for the person name. It serves Waiting's
+// rows plus queues and a flow's first stage. It answers nil where the bead
+// has no row for the person (closed, held, non-work, stranded, not in a
 // manual stage of theirs, carrying an open ask to them that waits, answered with
 // another member left, missing, or hidden from viewer). Only the bead's own depot
 // repository is read, between store reads as Waiting does. The gate is the
@@ -168,10 +168,10 @@ type parkedPass struct {
 	repos    map[string]repoRead
 	memo     flowMemo
 	at       time.Time
-	first    bool
+	single   bool
 }
 
-func (s *Store) newParkedPass(ctx context.Context, tx *bolt.Tx, name, actor, viewer string, repos map[string]repoRead, first bool) (*parkedPass, error) {
+func (s *Store) newParkedPass(ctx context.Context, tx *bolt.Tx, name, actor, viewer string, repos map[string]repoRead, single bool) (*parkedPass, error) {
 	if _, err := getUser(tx, name); err != nil {
 		return nil, err
 	}
@@ -195,7 +195,7 @@ func (s *Store) newParkedPass(ctx context.Context, tx *bolt.Tx, name, actor, vie
 	}
 	return &parkedPass{
 		tx: tx, name: name, viewer: viewer, operator: operator,
-		routes: routes, groups: groups, repos: repos, at: now(), first: first,
+		routes: routes, groups: groups, repos: repos, at: now(), single: single,
 	}, nil
 }
 
@@ -208,7 +208,7 @@ func (s *Store) parkedBead(ctx context.Context, p *parkedPass, b *beadRow) (row 
 	if !ok || len(g.Members) > 0 && !slices.Contains(g.Members, p.name) {
 		return nil, "", time.Time{}, nil
 	}
-	if _, siding := SidingOf(g); siding || OutsideGroup(g) {
+	if _, siding := SidingOf(g); siding || OutsideGroup(g) || !p.single && QueueGroup(g) {
 		return nil, "", time.Time{}, nil
 	}
 	if s.may(ctx, p.tx, p.viewer, ActSee, Object{Kind: KindBead, Name: b.ID}) != nil {
@@ -227,9 +227,8 @@ func (s *Store) parkedBead(ctx context.Context, p *parkedPass, b *beadRow) (row 
 		// The repository could not be read: the flow is not known.
 		flowErr = read.err
 	}
-	if flowErr == nil && f != nil && (!slices.Contains(f.Stages, b.Stage) || !p.first && f.Stages[0] == b.Stage) {
-		// Stranded, which is a fault, or (unless first is true) at the flow's
-		// first stage, where its beads start.
+	if flowErr == nil && f != nil && (!slices.Contains(f.Stages, b.Stage) || !p.single && f.Stages[0] == b.Stage) {
+		// Stranded beads are faults. Only BeadMoves serves the first stage.
 		return nil, "", time.Time{}, nil
 	}
 	notes, err := beadNotes(p.tx, b.UUID)
