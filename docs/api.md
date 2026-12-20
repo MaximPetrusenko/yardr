@@ -1114,8 +1114,11 @@ nothing else. What is not the same:
   edge a call is carried to 1 MiB, a `PutBlob` too, so a file that a whole
   `PutBlob` would carry past that goes up in parts, one call each
   ([`PutBlobPart`](#putblobpart)). Over the edge, an answer larger than one
-  frame of the link carries is answered 413 instead, so one large file
-  cannot close the link.
+  frame of the link (a blob download through `GET /user/blobs/<hash>`, say)
+  crosses as a stream, the head and then the body in pieces, up to the edge's
+  16 MiB bound ([edge.md](edge.md#footplate-through-the-link)); past it the
+  edge cuts the response. Only an answer whose head alone will not fit in one
+  frame is answered 413.
 - The two headers of a reply on the socket, the build and the pid, are not
   sent.
 
