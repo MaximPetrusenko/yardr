@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"yardr.dev/yardr/docs"
 	"yardr.dev/yardr/internal/store"
@@ -52,6 +53,7 @@ func TestPrimeTeachesMemoryAndJournal(t *testing.T) {
 	for _, want := range []string{
 		"`yardr remember - -b - --replaces <mem>`",
 		"`yardr bead close <mem> --reason -`",
+		"`yardr bead keep <mem>`",
 		"`yardr bead update <mem> -b -`",
 		"`R: crew set <name> prompt=<file>` lines on stdin",
 		"close the memory once the card is carried out",
@@ -62,11 +64,12 @@ func TestPrimeTeachesMemoryAndJournal(t *testing.T) {
 	}
 }
 
-// With more memories than the cap, the prime prints the cap, newest
-// first, and the line about the rest.
+// With more memories than the cap, the prime prints the cap, newest first,
+// and the line about the rest. The same prime prints due memories only for a
+// line session, and gives their commands with their age.
 func TestPrimePrintsCappedMemories(t *testing.T) {
 	t.Parallel()
-	st := userYard(t)
+	st := sessionYard(t)
 	ctx := context.Background()
 	for i := 0; i < store.PrimeMemories+2; i++ {
 		if _, err := st.Remember(ctx, store.NewMemory{Title: fmt.Sprintf("standing order %02d", i)}, "yardmaster"); err != nil {
@@ -82,6 +85,40 @@ func TestPrimePrintsCappedMemories(t *testing.T) {
 	}
 	if first, last := strings.Index(out, "standing order 21"), strings.Index(out, "standing order 02"); first < 0 || last < 0 || first > last {
 		t.Fatalf("titles are not newest first:\n%s", out)
+	}
+	if strings.Contains(out, "## Memories to confirm or close") {
+		t.Fatalf("prime printed due block when nothing is due:\n%s", out)
+	}
+
+	now := time.Now().UTC()
+	kept66 := now.Add(-66*24*time.Hour - time.Hour)
+	wrapped := duePrimeStore{
+		API: st,
+		due: []store.MemoryInfo{
+			{ID: "mem-3kq9", Title: "Backups run at midnight", CreatedAt: now.Add(-71*24*time.Hour - time.Hour)},
+			{ID: "mem-a7wz", Title: "Rebuild staging after schema change", CreatedAt: now.Add(-68*24*time.Hour - time.Hour)},
+			{ID: "mem-pf2d", Title: "Write release notes before tag", CreatedAt: now.Add(-150 * 24 * time.Hour), KeptAt: &kept66},
+		},
+		total: 5,
+	}
+	out = mustAs(t, wrapped, "yardmaster", "prime", "--crew", "yardmaster")
+	for _, want := range []string{
+		"## Memories to confirm or close (3 of 5 due)\n\n",
+		"- mem-3kq9  Backups run at midnight  (71 days)\n",
+		"- mem-a7wz  Rebuild staging after schema change  (68 days)\n",
+		"- mem-pf2d  Write release notes before tag  (66 days)\n",
+		"Read one first: yardr bead show <mem>. Still true: yardr bead keep <mem>. Spent or wrong:\n" +
+			"yardr bead close <mem> --reason - with why on stdin. Changed: write the new one with\n" +
+			"yardr remember - -b - --replaces <mem>.\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("prime missing %q:\n%s", want, out)
+		}
+	}
+
+	conv := mustAs(t, wrapped, "yardmaster", "prime", "--crew", "yardmaster", "--for", "hal")
+	if strings.Contains(conv, "## Memories to confirm or close") {
+		t.Fatalf("conversation prime printed due block:\n%s", conv)
 	}
 }
 
@@ -380,4 +417,88 @@ func TestRememberReplaces(t *testing.T) {
 	if strings.TrimSpace(out) == "" {
 		t.Fatalf("stdout = %q, want created memory id", out)
 	}
+}
+
+func TestBeadKeep(t *testing.T) {
+	t.Parallel()
+	st := userYard(t)
+	ctx := context.Background()
+
+	mem, err := st.Remember(ctx, store.NewMemory{Title: "Backups run at 03:00", Scope: "crew:yardmaster"}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closedMem, err := st.Remember(ctx, store.NewMemory{Title: "Retired rule", Scope: "crew:yardmaster"}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CloseBead(ctx, closedMem.ID, "retired", store.Expect{}, "yardmaster"); err != nil {
+		t.Fatal(err)
+	}
+	task, err := st.CreateBead(ctx, store.NewBead{Title: "Not a memory", Type: "task"}, "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Keeping an open memory writes kept_at and prints "<id> kept".
+	before := time.Now().UTC().Truncate(time.Second)
+	out := mustAs(t, st, "yardmaster", "bead", "keep", mem.ID)
+	if out != mem.ID+" kept\n" {
+		t.Fatalf("bead keep = %q, want %q", out, mem.ID+" kept\n")
+	}
+	rec, err := st.Recall(ctx, "crew:yardmaster", "Backups")
+	if err != nil || len(rec.Memories) != 1 || rec.Memories[0].KeptAt == nil {
+		t.Fatalf("Recall after keep = %+v, %v; want KeptAt set", rec, err)
+	}
+	if rec.Memories[0].KeptAt.Before(before) || rec.Memories[0].KeptAt.After(time.Now().UTC().Add(time.Minute)) {
+		t.Fatalf("KeptAt = %v, want near %v", rec.Memories[0].KeptAt, before)
+	}
+	var got store.Bead
+	if err := json.Unmarshal([]byte(mustAs(t, st, "yardmaster", "bead", "keep", mem.ID, "--json")), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != mem.ID || got.Metadata["kept_at"] == "" {
+		t.Fatalf("bead keep --json = %+v", got)
+	}
+
+	// Non-memory, closed memory, and missing id are each refused with nothing written.
+	for _, tc := range []struct {
+		id   string
+		want string
+	}{
+		{task.ID, "not a memory"},
+		{closedMem.ID, "not open"},
+		{"mem-missing", "not found"},
+	} {
+		head, err := st.Head(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := appOn(st)
+		a.actor = "yardmaster"
+		_, err = run(t, a.beadCmd(), "keep", tc.id)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("bead keep %s = %v, want error containing %q", tc.id, err, tc.want)
+		}
+		if now, err := st.Head(ctx); err != nil || now != head {
+			t.Fatalf("refused bead keep %s logged %d events (err=%v)", tc.id, now-head, err)
+		}
+	}
+}
+
+// duePrimeStore wraps store.API so a parallel CLI test can inject due memories
+// without touching the package-wide store clock.
+type duePrimeStore struct {
+	store.API
+	due   []store.MemoryInfo
+	total int
+}
+
+func (d duePrimeStore) CrewPrimeFor(ctx context.Context, name, user string) (*store.Prime, error) {
+	p, err := d.API.CrewPrimeFor(ctx, name, user)
+	if err != nil {
+		return nil, err
+	}
+	p.DueMemories, p.DueMemoriesTotal = d.due, d.total
+	return p, nil
 }

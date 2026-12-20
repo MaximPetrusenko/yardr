@@ -24,6 +24,28 @@ import (
 	"syscall"
 )
 
+// Prime is what a fresh crew member session reads first, bounded in size.
+type Prime struct {
+	CrewMember       CrewMember     `json:"crew"`
+	Session          string         `json:"session,omitempty"` // conversation user, "" for the line session
+	Handoff          *Note          `json:"handoff,omitempty"`
+	Since            []Note         `json:"since"`   // journal entries after the handoff, newest last
+	Omitted          int            `json:"omitted"` // entries after the handoff not shown
+	Inbox            []Event        `json:"inbox"`
+	InboxTotal       int            `json:"inbox_total"`
+	Memories         []MemoryInfo   `json:"memories"`                     // titles only, newest first by creation
+	MemoriesOmitted  int            `json:"memories_omitted"`             // memories not shown
+	DueMemories      []MemoryInfo   `json:"due_memories,omitempty"`       // longest-due memories past MemoryDueAfter
+	DueMemoriesTotal int            `json:"due_memories_total,omitempty"` // all due memories for this scope
+	Timers           []Timer        `json:"timers"`                       // the live ones it set or is told by
+	Asks             []WriterAsk    `json:"asks"`                         // its open asks, oldest first
+	AsksOmitted      int            `json:"asks_omitted"`                 // open asks not shown
+	Picks            []WriterPick   `json:"picks"`                        // limited picks still good, oldest first
+	NoHandoff        bool           `json:"no_handoff"`
+	EventCounts      map[string]int `json:"event_counts,omitempty"` // since the last handoff, when there was none at the end
+	Recent           []Event        `json:"recent,omitempty"`
+}
+
 // PrimeInputs is what Prime answers: the parts of a crew member's prime that
 // come from files and settings, not from its own session (its handoff,
 // inbox, timers and asks are a prime's rest, and are not here).
@@ -100,7 +122,7 @@ func (s *Store) Prime(ctx context.Context, crew string) (*PrimeInputs, error) {
 	if out.Operator, err = s.primeOperator(ctx); err != nil {
 		return nil, err
 	}
-	if out.Memories, out.MemoriesOmitted, err = s.primeMemories(ctx, crew); err != nil {
+	if out.Memories, out.MemoriesOmitted, _, _, err = s.primeMemories(ctx, crew, false); err != nil {
 		return nil, err
 	}
 	depots, err := s.Depots(ctx)
@@ -299,25 +321,34 @@ func defaultOperatorName() string {
 	return "operator"
 }
 
-// primeMemories are the memory titles a prime lists for the crew member
-// name: the most recently written PrimeMemories of its scope, newest first,
-// and how many that leaves out (yardr recall finds them). Titles only. The
-// prime cannot grow with the yard, and reads leave no trace, so what was read
-// but not written ages out like the rest.
-func (s *Store) primeMemories(ctx context.Context, name string) ([]MemoryInfo, int, error) {
+// primeMemories returns the PrimeMemories newest titles by creation time and
+// how many are omitted, plus (when wantDue) up to PrimeDueMemories memories
+// past MemoryDueAfter since creation or last keep, longest due first, and the
+// total due. Reads leave no trace, so unkept memories come up on age alone.
+func (s *Store) primeMemories(ctx context.Context, name string, wantDue bool) ([]MemoryInfo, int, []MemoryInfo, int, error) {
 	r, err := s.Recall(ctx, "crew:"+name, "")
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, nil, 0, err
 	}
-	mems := r.Memories
-	slices.SortFunc(mems, func(a, b MemoryInfo) int {
-		return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), strings.Compare(a.ID, b.ID))
+	var due []MemoryInfo
+	if wantDue {
+		cutoff := now().Add(-MemoryDueAfter)
+		for _, m := range r.Memories {
+			if m.dueSince().Before(cutoff) {
+				due = append(due, m)
+			}
+		}
+		slices.SortFunc(due, func(a, b MemoryInfo) int {
+			return cmp.Or(a.dueSince().Compare(b.dueSince()), strings.Compare(a.ID, b.ID))
+		})
+	}
+	dueTotal := len(due)
+	due = due[:min(dueTotal, PrimeDueMemories)]
+	slices.SortFunc(r.Memories, func(a, b MemoryInfo) int {
+		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), strings.Compare(a.ID, b.ID))
 	})
-	omitted := 0
-	if len(mems) > PrimeMemories {
-		omitted, mems = len(mems)-PrimeMemories, mems[:PrimeMemories]
-	}
-	return mems, omitted, nil
+	omitted := max(0, len(r.Memories)-PrimeMemories)
+	return r.Memories[:min(len(r.Memories), PrimeMemories)], omitted, due, dueTotal, nil
 }
 
 // primeRules are the rules files at the root of the depot's checkout

@@ -405,7 +405,10 @@ names its person and its slice.
   agents to work with them when the yard says
   ([configuration.md](configuration.md#how-agents-work-with-you)), the
   latest handoff, journal entries since, its inbox, the titles of its 20 most
-  recently written memories (`yardr recall` finds the rest), its live timers
+  recently made memories (`yardr recall` finds the rest), up to 3 memories that
+  have gone more than 60 days since they were made or kept (in its own prime,
+  not in a conversation session, with the commands to keep, close or replace
+  them), its live timers
   and its open asks, oldest first and twenty at most
   (`yardr bead list --asked-by <name>` lists them, and after them the limited
   picks still good). A pick still good is an answered ask whose yes has a use
@@ -429,7 +432,14 @@ names its person and its slice.
   `yardr bead close <mem> --reason -` (why it no longer holds on stdin): a
   closed memory leaves the prime's titles and `yardr recall`, and
   `yardr bead show` still reads it. A memory is corrected in place with
-  `yardr bead update <mem> -b -`. A memory that should hold in every session,
+  `yardr bead update <mem> -b -`. The prime lists memory titles in creation
+  order, newest first; a memory that has gone more than 60 days since it was
+  made or last kept is offered at the member's own prime (three at a time,
+  longest due first, across its own scope and `all`). Confirm one that still
+  holds with `yardr bead keep <mem>`, which records `kept_at` so it is quiet
+  for another 60 days without moving its place among the titles (a note or an
+  in-place rewrite does not keep it; one member's keep or close settles an
+  `all` memory for everyone). A memory that should hold in every session,
   not be looked up, belongs in the crew member's role: propose the changed
   role by a card, `yardr bead ask <name>-journal -` with `Q:`, `C:` and
   `R: crew set <name> prompt=<file>` lines on stdin (the file, under the

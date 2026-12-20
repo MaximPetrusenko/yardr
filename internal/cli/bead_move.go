@@ -6,6 +6,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -325,6 +326,49 @@ removes nothing.`,
 	}
 	rm.Flags().BoolVar(&yes, "yes", false, "remove without typing yes to confirm")
 	return rm
+}
+
+// newBeadKeepCmd is bead keep: confirming an open memory still holds by
+// recording metadata kept_at through UpdateBead, under the gate bead update
+// already holds. A kept memory is quiet for another MemoryDueAfter without
+// moving its creation-order place among a prime's titles.
+func (a *app) newBeadKeepCmd() *cobra.Command {
+	days := int(store.MemoryDueAfter / (24 * time.Hour))
+	return &cobra.Command{
+		Use:   "keep <id>",
+		Short: fmt.Sprintf("Confirm an open memory still holds (quiet for another %d days)", days),
+		Long: fmt.Sprintf(`Confirms an open memory still holds by recording kept_at in its
+metadata, so a crew member's prime does not offer it again for another
+%d days. It refuses any bead that is not an open memory.`, days),
+		Example: `  yardr bead keep mem-3kq9`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			st, err := a.store(c.Context())
+			if err != nil {
+				return err
+			}
+			b, err := st.GetBead(c.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			if b.Type != store.TypeMemory {
+				return fmt.Errorf("bead %s is type %s, not a memory", b.ID, b.Type)
+			}
+			if b.Status != "open" {
+				return fmt.Errorf("memory %s is %s, not open", b.ID, b.Status)
+			}
+			keptAt := time.Now().UTC().Format(time.RFC3339)
+			b, err = st.UpdateBead(c.Context(), b.ID, store.BeadPatch{
+				Metadata: map[string]any{"kept_at": keptAt},
+			}, a.expect(b.Revision), a.who())
+			if err != nil {
+				return err
+			}
+			return a.out(c.OutOrStdout(), b, func(w io.Writer) {
+				fmt.Fprintf(w, "%s kept\n", b.ID)
+			})
+		},
+	}
 }
 
 func (a *app) newBeadHoldCmd(rev *string) *cobra.Command {

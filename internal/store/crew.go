@@ -24,15 +24,17 @@ func init() { allBuckets = append(allBuckets, bCrew) }
 
 // Bounds that keep a fresh session's starting context small.
 const (
-	MaxHandoffBytes = 6 << 10
-	MaxJournalBytes = 4 << 10
-	MaxMailBytes    = 4 << 10
-	PrimeEntries    = 20 // journal entries since the latest handoff
-	PrimeInbox      = 20
-	PrimeFallback   = 15 // recent events when the last session left no handoff
-	PrimeMemories   = 20 // memory titles, the most recently written
-	PrimeAsks       = 20 // open asks the crew member wrote, the oldest
-	MaxStartFails   = 5  // consecutive failed starts before a crew member is parked
+	MaxHandoffBytes  = 6 << 10
+	MaxJournalBytes  = 4 << 10
+	MaxMailBytes     = 4 << 10
+	PrimeEntries     = 20 // journal entries since the latest handoff
+	PrimeInbox       = 20
+	PrimeFallback    = 15 // recent events when the last session left no handoff
+	PrimeMemories    = 20 // memory titles, newest first by creation
+	PrimeDueMemories = 3  // due memories offered to confirm or close at each prime
+	MemoryDueAfter   = 60 * 24 * time.Hour
+	PrimeAsks        = 20 // open asks the crew member wrote, the oldest
+	MaxStartFails    = 5  // consecutive failed starts before a crew member is parked
 )
 
 // MinSessionLife is how long a crew member's session has to live for its start
@@ -1242,28 +1244,6 @@ func (s *Store) AckInbox(ctx context.Context, name string, through uint64) error
 	return s.AckInboxFor(ctx, name, "", through)
 }
 
-// Prime is what a fresh crew member session reads first, bounded in size.
-type Prime struct {
-	CrewMember CrewMember `json:"crew"`
-	// Session is the user of the conversation session primed, "" for the
-	// line session's.
-	Session         string         `json:"session,omitempty"`
-	Handoff         *Note          `json:"handoff,omitempty"`
-	Since           []Note         `json:"since"`   // journal entries after the handoff, newest last
-	Omitted         int            `json:"omitted"` // entries after the handoff not shown
-	Inbox           []Event        `json:"inbox"`
-	InboxTotal      int            `json:"inbox_total"`
-	Memories        []MemoryInfo   `json:"memories"`         // titles only, newest first
-	MemoriesOmitted int            `json:"memories_omitted"` // memories not shown
-	Timers          []Timer        `json:"timers"`           // the live ones it set or is told by
-	Asks            []WriterAsk    `json:"asks"`             // its open asks, oldest first
-	AsksOmitted     int            `json:"asks_omitted"`     // open asks not shown
-	Picks           []WriterPick   `json:"picks"`            // limited picks still good, oldest first
-	NoHandoff       bool           `json:"no_handoff"`
-	EventCounts     map[string]int `json:"event_counts,omitempty"` // since the last handoff, when there was none at the end
-	Recent          []Event        `json:"recent,omitempty"`
-}
-
 // CrewPrime gathers what the next session needs, and only that.
 func (s *Store) CrewPrime(ctx context.Context, name string) (*Prime, error) {
 	return s.CrewPrimeFor(ctx, name, "")
@@ -1310,7 +1290,7 @@ func (s *Store) CrewPrimeFor(ctx context.Context, name, user string) (*Prime, er
 		return nil, err
 	}
 	p.Inbox, p.InboxTotal = inbox.Events, inbox.Total
-	if p.Memories, p.MemoriesOmitted, err = s.primeMemories(ctx, name); err != nil {
+	if p.Memories, p.MemoriesOmitted, p.DueMemories, p.DueMemoriesTotal, err = s.primeMemories(ctx, name, user == ""); err != nil {
 		return nil, err
 	}
 	if p.Timers, err = s.Timers(ctx, name); err != nil {

@@ -503,9 +503,9 @@ func TestRecallMemoriesScopeSearchAndExpiry(t *testing.T) {
 	}
 }
 
-// The prime carries the most recently written memory titles, newest
-// first, and says how many it leaves out; rewriting a memory moves it back
-// to the front.
+// The prime carries the most recently made memory titles, newest first by
+// creation, and says how many it leaves out; rewriting or keeping an older
+// memory does not move it back to the front.
 func TestPrimeMemoriesAreCapped(t *testing.T) {
 	t.Parallel()
 	s := storetest.New(t)
@@ -525,7 +525,10 @@ func TestPrimeMemoriesAreCapped(t *testing.T) {
 	}
 	time.Sleep(2 * time.Millisecond) // a strictly later write
 	body := "rewritten"
-	if _, err := s.UpdateBead(ctx, oldest.Memories[0].ID, store.BeadPatch{Body: &body}, store.Expect{}, "me"); err != nil {
+	if _, err := s.UpdateBead(ctx, oldest.Memories[0].ID, store.BeadPatch{
+		Body:     &body,
+		Metadata: map[string]any{"kept_at": time.Now().UTC().Format(time.RFC3339)},
+	}, store.Expect{}, "me"); err != nil {
 		t.Fatal(err)
 	}
 	p, err := s.CrewPrime(ctx, "yardmaster")
@@ -535,15 +538,15 @@ func TestPrimeMemoriesAreCapped(t *testing.T) {
 	if len(p.Memories) != store.PrimeMemories || p.MemoriesOmitted != 3 {
 		t.Fatalf("memories %d omitted %d", len(p.Memories), p.MemoriesOmitted)
 	}
-	if p.Memories[0].Title != "memory 00" {
-		t.Fatalf("first = %q, want the rewritten memory", p.Memories[0].Title)
+	if want := fmt.Sprintf("memory %02d", store.PrimeMemories+2); p.Memories[0].Title != want {
+		t.Fatalf("first = %q, want %q (creation order)", p.Memories[0].Title, want)
 	}
 	kept := map[string]bool{}
 	for _, m := range p.Memories {
 		kept[m.Title] = true
 	}
 	for i := 0; i < store.PrimeMemories+3; i++ {
-		want := i == 0 || i >= 4
+		want := i >= 3
 		if kept[fmt.Sprintf("memory %02d", i)] != want {
 			t.Fatalf("memory %02d kept = %v, want %v", i, !want, want)
 		}

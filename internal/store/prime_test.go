@@ -116,7 +116,7 @@ func TestPrimeAnswersWhatASessionReadsAtPrime(t *testing.T) {
 	if len(p.Memories) != 2 || !titles["The box is shut"] || !titles["Lamps are lit at dusk"] || p.MemoriesOmitted != 0 {
 		t.Errorf("memories = %+v, omitted %d, want the two it sees", p.Memories, p.MemoriesOmitted)
 	}
-	if !slices.IsSortedFunc(p.Memories, func(a, b store.MemoryInfo) int { return b.UpdatedAt.Compare(a.UpdatedAt) }) {
+	if !slices.IsSortedFunc(p.Memories, func(a, b store.MemoryInfo) int { return b.CreatedAt.Compare(a.CreatedAt) }) {
 		t.Errorf("memories = %+v, want the newest first", p.Memories)
 	}
 	if raw, err := json.Marshal(p); err != nil || strings.Contains(string(raw), "the body stays in the yard") {

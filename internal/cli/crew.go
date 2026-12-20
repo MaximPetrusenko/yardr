@@ -1450,20 +1450,7 @@ func (a *app) primeCrew(w io.Writer, ctx context.Context, st store.API, name, us
 		if p.InboxTotal > 0 {
 			fmt.Fprintln(w)
 		}
-		if len(p.Memories) > 0 {
-			fmt.Fprint(w, "## Memories (titles, newest first; yardr bead show <id> reads one)\n\n")
-			for _, m := range p.Memories {
-				exp := ""
-				if m.Expires != nil {
-					exp = " (until " + m.Expires.Local().Format("01-02 15:04") + ")"
-				}
-				fmt.Fprintf(w, "- %s  %s%s\n", m.ID, m.Title, exp)
-			}
-			if p.MemoriesOmitted > 0 {
-				fmt.Fprintf(w, "... and %d earlier not shown: yardr recall finds them\n", p.MemoriesOmitted)
-			}
-			fmt.Fprintln(w)
-		}
+		writeCrewMemories(w, p)
 		if len(p.Timers) > 0 {
 			fmt.Fprintf(w, "## Timers: %d live (yardr timer list, yardr timer rm <id>)\n\n", len(p.Timers))
 			now := time.Now()

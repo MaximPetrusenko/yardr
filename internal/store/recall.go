@@ -156,7 +156,7 @@ func (s *Store) Recall(ctx context.Context, scope, query string) (*MemoryRecall,
 		beads, out.Omitted = rankRecall(q, beads, func(b Bead) (string, string) { return b.Title, b.Body })
 	}
 	for _, b := range beads {
-		mi := MemoryInfo{ID: b.ID, Title: b.Title, Expires: expiry(&b), UpdatedAt: b.UpdatedAt}
+		mi := MemoryInfo{ID: b.ID, Title: b.Title, Expires: metaTime(&b, "expires_at"), CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt, KeptAt: metaTime(&b, "kept_at")}
 		mi.Scope, _ = b.Metadata["scope"].(string)
 		out.Memories = append(out.Memories, mi)
 	}

@@ -15,7 +15,17 @@ type MemoryInfo struct {
 	Title     string     `json:"title"`
 	Scope     string     `json:"scope"`
 	Expires   *time.Time `json:"expires,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
+	KeptAt    *time.Time `json:"kept_at,omitempty"`
+}
+
+// dueSince is the later of CreatedAt and KeptAt: when the quiet period began.
+func (m MemoryInfo) dueSince() time.Time {
+	if m.KeptAt != nil && m.KeptAt.After(m.CreatedAt) {
+		return *m.KeptAt
+	}
+	return m.CreatedAt
 }
 
 type NewMemory struct {
@@ -87,10 +97,10 @@ func (s *Store) Remember(ctx context.Context, m NewMemory, actor string) (*Bead,
 	return created, err
 }
 
-// expiry is when the memory b expires (metadata expires_at), nil for never.
-func expiry(b *Bead) *time.Time {
-	if e, ok := b.Metadata["expires_at"].(string); ok {
-		if t, err := time.Parse(time.RFC3339, e); err == nil {
+// metaTime parses an RFC 3339 timestamp from b's metadata key, nil if absent.
+func metaTime(b *Bead, key string) *time.Time {
+	if s, ok := b.Metadata[key].(string); ok {
+		if t, err := time.Parse(time.RFC3339, s); err == nil {
 			return &t
 		}
 	}
@@ -110,7 +120,7 @@ func (s *Store) ExpireMemories(ctx context.Context) (int, error) {
 			if r.Type != TypeMemory {
 				continue
 			}
-			if t := expiry(&r.Bead); t != nil && at.After(*t) {
+			if t := metaTime(&r.Bead, "expires_at"); t != nil && at.After(*t) {
 				due = append(due, r.ID)
 			}
 		}

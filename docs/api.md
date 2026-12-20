@@ -9723,7 +9723,7 @@ POST /call/ReadyStages
 
 ### `Prime`
 
-Reads what a crew member's session is given at prime from files and settings, as `yardr prime --crew` prints it: the member's role file, whole, with the path it was read from (a relative `prompt` is read under the member's `dir`); what the prime says of the operator; the titles of the memories it lists; and, for each depot, the rules files its checkout carries. It changes nothing. The role is the file as the session reads it, trimmed, with a `## First run` section replaced by one line once the yard's setup is done, exactly as the prime has it; a member whose config names no `prompt` has no role, and a `prompt` that cannot be read fails the call as it fails the prime. The operator part is the prime's: the style the operator chose with what it asks of an agent, and their note, absent on a yard with neither. The memories are the member's own and the yard's, the 20 most recently written, newest first, with how many that leaves out: a title is shown and a memory's body never is, so what a memory keeps stays in the yard. A depot's rules are its `AGENTS.md` and then its `CLAUDE.md` where they stand at the root of its checkout as regular files, a link followed only while it stays inside the checkout, each at most 1 MiB; a depot with none, or whose checkout is gone, lists `rules` empty and is no error. `.yardr/depot.md` is not a rules file here: it describes how the yard works the depot, and a brief carries it. The session's own state (its handoff, inbox, timers and asks) is not here. A role and a rules file are the operator's to read, so on the socket it is the operator's alone, and no device is served it: the listener answers it as a method the yard does not have, to a device of the operator too, and down the yard link from the edge alike. A crew member the yard has not is `not-found`.
+Reads what a crew member's session is given at prime from files and settings, as `yardr prime --crew` prints it: the member's role file, whole, with the path it was read from (a relative `prompt` is read under the member's `dir`); what the prime says of the operator; the titles of the memories it lists; and, for each depot, the rules files its checkout carries. It changes nothing. The role is the file as the session reads it, trimmed, with a `## First run` section replaced by one line once the yard's setup is done, exactly as the prime has it; a member whose config names no `prompt` has no role, and a `prompt` that cannot be read fails the call as it fails the prime. The operator part is the prime's: the style the operator chose with what it asks of an agent, and their note, absent on a yard with neither. The memories are the member's own and the yard's, the 20 most recently made, newest first, with how many that leaves out: a title is shown and a memory's body never is, so what a memory keeps stays in the yard. A depot's rules are its `AGENTS.md` and then its `CLAUDE.md` where they stand at the root of its checkout as regular files, a link followed only while it stays inside the checkout, each at most 1 MiB; a depot with none, or whose checkout is gone, lists `rules` empty and is no error. `.yardr/depot.md` is not a rules file here: it describes how the yard works the depot, and a brief carries it. The session's own state (its handoff, inbox, timers and asks) is not here. A role and a rules file are the operator's to read, so on the socket it is the operator's alone, and no device is served it: the listener answers it as a method the yard does not have, to a device of the operator too, and down the yard link from the edge alike. A crew member the yard has not is `not-found`.
 
 | argument | type | |
 |---|---|---|
@@ -9752,13 +9752,16 @@ POST /call/Prime
         "title": "The signal box is closed for the freeze",
         "scope": "crew:dispatcher",
         "expires": "2026-10-08T09:30:00Z",
+        "created_at": "2026-10-08T09:30:00Z",
         "updated_at": "2026-10-08T09:30:00Z"
       },
       {
         "id": "mem-lamps",
         "title": "Lamps are lit at dusk",
         "scope": "all",
-        "updated_at": "2026-10-08T09:30:00Z"
+        "created_at": "2026-10-08T09:30:00Z",
+        "updated_at": "2026-10-08T09:30:00Z",
+        "kept_at": "2026-10-08T09:30:00Z"
       }
     ],
     "memories_omitted": 0,
@@ -9808,12 +9811,14 @@ POST /call/Prime
 | `operator.label` | string, may be absent | the answer the style stands for, as the onboarding words it; absent with the style |
 | `operator.tells` | string, may be absent | what the style asks of an agent, as the prime tells it; absent with the style |
 | `operator.note` | string, may be absent | the `operator_note` setting, trimmed; absent where none is set |
-| `memories` | array | the titles of the memories the prime lists for the member, newest first |
+| `memories` | array | the titles of the memories the prime lists for the member, newest first by creation |
 | `memories[].id` | string | the memory's id, which `Bead` reads whole |
 | `memories[].title` | string | the memory's title |
 | `memories[].scope` | string | `all`, or `crew:<name>` for the member's own |
 | `memories[].expires` | time, may be absent | when the memory retires itself; absent for one that never does |
-| `memories[].updated_at` | time | when the memory was last written: the order the list is in |
+| `memories[].created_at` | time | when the memory was made: the order the list is in |
+| `memories[].updated_at` | time | when the memory was last written |
+| `memories[].kept_at` | time, may be absent | when the memory was last confirmed with `yardr bead keep`; absent until kept |
 | `memories_omitted` | number | how many more memories the member has than the 20 listed |
 | `depots` | array | every depot of the yard, by name |
 | `depots[].name` | string | the depot |

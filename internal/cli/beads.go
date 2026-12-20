@@ -357,7 +357,7 @@ func (a *app) beadCmd() *cobra.Command {
 	unfold := a.newBeadUnfoldCmd()
 
 	revFlag(update, done, advance, closeCmd, reopen, hold, unhold, release)
-	cmd.AddCommand(create, show, history, list, update, note, ask, answer, done, advance, closeCmd, reopen, hold, unhold, release, fold, unfold, a.newBeadFilesCmd(), a.newBeadRmCmd())
+	cmd.AddCommand(create, show, history, list, update, note, ask, answer, done, advance, closeCmd, reopen, hold, unhold, release, fold, unfold, a.newBeadFilesCmd(), a.newBeadRmCmd(), a.newBeadKeepCmd())
 	cmd.AddCommand(a.watchCmds()...)
 	return cmd
 }
