@@ -38,6 +38,28 @@ type CommitStatus struct {
 	URL     string `json:"url,omitempty"`
 }
 
+type planningStatus struct {
+	ID       int    `json:"id"`
+	Name     string `json:"name"`
+	Category string `json:"category"`
+}
+
+// GitHub orders statuses by position, independently of their ids.
+var planningStatuses = []planningStatus{
+	{1, "Draft", "draft"}, {2, "Backlog", "backlog"}, {3, "Todo", "planned"},
+	{4, "In progress", "started"}, {8, "In review", "started"}, {5, "Done", "completed"},
+	{6, "Not planned", "not_planned"}, {7, "Duplicate", "duplicate"},
+}
+
+func planning(name string) *planningStatus {
+	for i, status := range planningStatuses {
+		if status.Name == name {
+			return &planningStatuses[i]
+		}
+	}
+	return nil
+}
+
 // Comment is a comment on a GitHub issue. By is the login it was made
 // under: Login for the personal token, <slug>[bot] for an App.
 type Comment struct {
@@ -306,6 +328,15 @@ func (s *Server) github(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusUnauthorized, "Bad credentials")
 		return
 	}
+	if len(parts) == 4 && parts[3] == "planning-statuses" && r.Method == http.MethodGet {
+		s.calls = append(s.calls, "github planning-statuses "+repo)
+		if slices.Contains(s.NoStatuses, strings.ToLower(repo)) {
+			fail(http.StatusNotFound, "Not Found")
+			return
+		}
+		_ = json.NewEncoder(w).Encode(planningStatuses)
+		return
+	}
 	if len(parts) == 4 && parts[3] == "issues" {
 		s.repoIssues(w, r, repo, fail)
 		return
@@ -370,18 +401,46 @@ func (s *Server) github(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		var in map[string]string
 		_ = json.Unmarshal(raw, &in)
+		state, reason := in["state"], in["state_reason"]
+		if name := in["status"]; name != "" {
+			if slices.Contains(s.ReadOnlyStatuses, strings.ToLower(repo)) {
+				s.calls = append(s.calls, "github refused status "+i.Key)
+				fail(http.StatusForbidden, "Forbidden")
+				return
+			}
+			status := planning(name)
+			if status == nil || i.Pull || slices.Contains(s.NoStatuses, strings.ToLower(repo)) {
+				fail(http.StatusUnprocessableEntity, "Validation Failed")
+				return
+			}
+			i.PlanningStatus = name
+			switch status.Category {
+			case "completed", "not_planned", "duplicate":
+				state, reason = "closed", status.Category
+			default:
+				state = "open"
+			}
+		}
 		switch {
-		case in["state"] == "open":
+		case state == "open":
 			i.Status = "open"
-		case in["state"] == "closed" && (in["state_reason"] == "" || in["state_reason"] == "completed"):
+		case state == "closed" && (reason == "" || reason == "completed"):
 			i.Status = "closed"
-		case in["state"] == "closed":
-			i.Status = "closed (" + strings.ReplaceAll(in["state_reason"], "_", " ") + ")"
+		case state == "closed":
+			i.Status = "closed (" + strings.ReplaceAll(reason, "_", " ") + ")"
 		default:
 			fail(http.StatusUnprocessableEntity, "Validation Failed")
 			return
 		}
-		s.calls = append(s.calls, "github set "+i.Key+" "+i.Status)
+		value := in["status"]
+		if value == "" {
+			value = i.Status
+			if i.PlanningStatus != "" {
+				i.PlanningStatus = map[string]string{"open": "Backlog", "closed": "Done",
+					"closed (not planned)": "Not planned", "closed (duplicate)": "Duplicate"}[i.Status]
+			}
+		}
+		s.calls = append(s.calls, "github set "+i.Key+" "+value)
 		s.save()
 	default:
 		fail(http.StatusNotFound, "Not Found")
@@ -400,6 +459,7 @@ func (s *Server) github(w http.ResponseWriter, r *http.Request) {
 	if i.Pull {
 		out["pull_request"] = map[string]any{"url": "https://api.github.com/repos/" + repo + "/pulls/" + n}
 	}
+	out["status"] = planning(i.PlanningStatus)
 	out["labels"] = labelsOut(i)
 	_ = json.NewEncoder(w).Encode(out)
 }
@@ -637,7 +697,7 @@ func (s *Server) repoIssues(w http.ResponseWriter, r *http.Request, repo string,
 				assignees = append(assignees, map[string]string{"login": login})
 			}
 		}
-		return map[string]any{"number": number, "title": i.Title, "body": i.Body, "assignees": assignees,
+		return map[string]any{"number": number, "title": i.Title, "body": i.Body, "assignees": assignees, "status": planning(i.PlanningStatus),
 			"html_url": "https://github.com/" + repo + "/issues/" + n, "repository_url": "https://api.github.com/repos/" + repo}
 	}
 	var of []*Issue

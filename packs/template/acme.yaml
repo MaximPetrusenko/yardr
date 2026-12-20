@@ -139,6 +139,7 @@ thread:
   state:  [acme/thread, state]      # in  {thread, state, forward?}        out {status, moved, was?}
   states: [started, review, done]     # the words it has a status for; drop with state
   labels: true                        # and a label:<name> adds the label, to any thread
+  # statuses: true                    # if state also takes status:<name> for a named status
 
 # ---- who a crew member is in it -------------------------------------------
 # Drop the whole key where identity keys keep their case: without it a key

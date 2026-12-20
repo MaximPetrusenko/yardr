@@ -507,8 +507,25 @@ const SetState = "set_state"
 // in, sorted.
 func (r CrewMember) MaySetState() []string { return r.sources(SetState) }
 
+// ThreadLabelPrefix begins a word that asks for a label on a thread.
+const ThreadLabelPrefix = "label:"
+
+// ThreadLabel returns the name in a label:<name> word, kept as spelled.
+func ThreadLabel(word string) (string, bool) { return threadName(word, ThreadLabelPrefix) }
+
+// ThreadStatus returns the source's own status name in a status:<name> word.
+func ThreadStatus(word string) (string, bool) { return threadName(word, "status:") }
+
+func threadName(word, prefix string) (string, bool) {
+	name, ok := strings.CutPrefix(word, prefix)
+	if !ok || name == "" || name != strings.TrimSpace(name) {
+		return "", false
+	}
+	return name, true
+}
+
 // ThreadState is a crew member setting the status of a source's thread: the
-// word it asked for (started, review, done, or label:<name>) and the source's
+// word it asked for (a state, label or named status) and the source's
 // name of the status the thread was put in.
 type ThreadState struct {
 	Source string `json:"source"`

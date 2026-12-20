@@ -1430,7 +1430,7 @@ The three words are yardr's; each source has its own statuses:
 | | `started` | `review` | `done` |
 |---|---|---|---|
 | `linear` | the team's first status of type `started` | its first status of type `started` whose name contains "review", in any case; a team without one gets `started`, and the output says so | its first status of type `completed` |
-| `github` | reopens a closed issue; an open one is left as it is | refused: an issue is open or closed, so the words it has are `started` and `done` | closes the issue as completed |
+| `github` | reopens a closed issue; an open one is left as it is | refused. Use `status:In review` where available | closes the issue as completed |
 
 First means lowest position, the order the team gives its statuses. So in
 Linear `started` on an issue in review moves it back to the first started
@@ -1438,11 +1438,14 @@ status. On GitHub a closed issue is done whatever it was closed as (the
 reason someone gave is not rewritten), and a pull request is refused: the
 same call would close it unmerged.
 
-GitHub takes a fourth word, `label:<name>`, since open and closed say
-little: it adds the label to the issue, or to a pull request, and yardr
-never removes one.
+GitHub also takes `status:<name>` for a native issue status (public
+preview). Unlike a [stage map](links.md#a-beads-stage-moves-the-issue),
+a direct request can move an issue backwards or reopen it. Use `done` to
+close it. The word `label:<name>` adds a label to an issue or a pull
+request. yardr never removes one.
 
 ```sh
+yardr thread state --source github acme/webapp#12 "status:In review"
 yardr thread state --source github acme/webapp#12 "label:in review"
 ```
 

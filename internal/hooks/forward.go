@@ -54,7 +54,7 @@ type Forwarder interface {
 	Places(state string) error
 	// Forward moves the thread to the status state means in this source,
 	// unless it stands at or past it already, or adds the label a
-	// label:<name> names, unless the thread has it. It reads once and
+	// label:<name> names, unless the thread has it. It reads the issue and
 	// writes at most once.
 	Forward(ctx context.Context, thread, state, cred string) (Forwarded, error)
 }
@@ -151,15 +151,20 @@ func (d Declared) UpdateCredentialFrom(get func(string) string) (string, error) 
 }
 
 // Places reports whether the source has a status for state at all: one of
-// its thread.states, or a label when the source takes them
-// (thread.labels). Without them a label is refused: the yard sets no
-// label in a declared source.
+// its thread.states, or a label or named status where declared. Only the
+// source knows which names apply to a given issue.
 func (d Declared) Places(state string) error {
 	if _, ok := Label(state); ok {
 		if d.D.Thread.Labels {
 			return nil
 		}
 		return noLabel(d.D.Name, state)
+	}
+	if _, ok := Status(state); ok {
+		if d.D.Thread.Statuses {
+			return nil
+		}
+		return final(fmt.Errorf("%s: yardr sets no named status there, so %q is no state: want %s", d.D.Name, state, strings.Join(d.D.Thread.States, ", ")))
 	}
 	if !slices.Contains(d.D.Thread.States, state) {
 		return final(fmt.Errorf("%q is no state of %s: want %s", state, d.D.Name, strings.Join(d.D.Thread.States, ", ")))

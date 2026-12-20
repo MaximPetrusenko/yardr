@@ -51,7 +51,8 @@ func newGitHubGolden(t *testing.T) *githubGolden {
 		t.Skip("curl is not installed, and the pack's thread commands call GitHub with it")
 	}
 	fixed := time.Date(2026, 10, 11, 12, 0, 0, 0, time.UTC)
-	s := &githubstandin.Server{Token: "gh-test", Login: "standin"}
+	s := &githubstandin.Server{Token: "gh-test", Login: "standin",
+		NoStatuses: []string{"acme/none"}, ReadOnlyStatuses: []string{"acme/read-only"}}
 	app, err := githubstandin.NewApp("12345", "yardr", filepath.Join(t.TempDir(), "app.pem"), "acme/yardr")
 	if err != nil {
 		t.Fatal(err)
@@ -218,7 +219,8 @@ func runGitHubThreadStory(t *testing.T) []goldenStep {
 // runGitHubForwardStory is a stage map's move: a closed issue asked to
 // started stays, reported as not moved with no second call, and an open
 // one asked to done moves. A pull request asked to done is refused for
-// good, after the one read that finds it, and stays as it is.
+// good, after the one read that finds it, and stays as it is. A named
+// status follows repository order unless set directly.
 func runGitHubForwardStory(t *testing.T) []goldenStep {
 	t.Helper()
 	g := newGitHubGolden(t)
@@ -245,6 +247,40 @@ func runGitHubForwardStory(t *testing.T) []goldenStep {
 	}
 	steps = append(steps, goldenStep{Name: "forward-pull-refused", Calls: g.calls(),
 		Result: map[string]any{"error": err.Error(), "status": g.s.Status("github", "acme/yardr#17")}})
+
+	for _, key := range []string{"acme/yardr#24", "acme/none#1", "acme/read-only#1"} {
+		g.s.Add(githubstandin.Issue{Source: "github", Key: key, Status: "open"})
+	}
+	for _, c := range []struct {
+		name, thread, status string
+		refused              bool
+	}{
+		{"status-set", "acme/yardr#24", "in PROGRESS", false},
+		{"status-again", "acme/yardr#24", "In progress", false},
+		{"status-behind", "acme/yardr#24", "Todo", false},
+		{"status-closed", "acme/yardr#9", "In review", false},
+		{"status-done", "acme/yardr#24", "done", true},
+		{"status-unknown", "acme/yardr#24", "Missing", true},
+		{"status-unavailable", "acme/none#1", "Todo", true},
+		{"status-pull", "acme/yardr#17", "Todo", true},
+		{"status-forbidden", "acme/read-only#1", "Todo", true},
+	} {
+		fw, err := g.dec.Forward(ctx, c.thread, "status:"+c.status, cred)
+		if (err != nil) != c.refused || hooks.Final(err) != c.refused {
+			t.Fatalf("%s: want final refusal %t, got %v", c.name, c.refused, err)
+		}
+		var result any = fw
+		if err != nil {
+			result = err.Error()
+		}
+		steps = append(steps, goldenStep{Name: c.name, Calls: g.calls(), Result: result})
+	}
+	// A direct request can go back where a stage map could not.
+	st, err := g.dec.SetState(ctx, "acme/yardr#24", "status:Todo", cred)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps = append(steps, goldenStep{Name: "status-exact", Calls: g.calls(), Result: st})
 	return steps
 }
 

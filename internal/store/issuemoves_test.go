@@ -140,6 +140,8 @@ func TestHookMapRefusals(t *testing.T) {
 	}{
 		{"no crew member to act as", hook("", map[string]string{"task:new": "started"}), "needs the crew member it acts as"},
 		{"unknown word", hook("yardmaster", map[string]string{"task:new": "closed"}), `"closed" is no state: want started, review, done`},
+		{"a status without a name", hook("yardmaster", map[string]string{"task:new": "status:"}), `"status:" is no state`},
+		{"a status with leading space", hook("yardmaster", map[string]string{"task:new": "status: Todo"}), `"status: Todo" is no state`},
 		{"a label without a name", hook("yardmaster", map[string]string{"task:new": "label:"}), `"label:" is no state`},
 		{"a label with space around its name", hook("yardmaster", map[string]string{"task:new": "label: in-review"}), `"label: in-review" is no state`},
 		{"no stage", hook("yardmaster", map[string]string{"task": "started"}), "want <bead type>:<stage>=<state>"},
@@ -471,7 +473,7 @@ func TestIssueMoveDoesNotEcho(t *testing.T) {
 		if name == "deputy" {
 			member(t, s, name, false)
 		}
-		for _, sub := range []store.Subscription{all, {Source: "linear", Scope: store.ScopeAll}} {
+		for _, sub := range []store.Subscription{all, {Source: "linear", Scope: store.ScopeAll}, {Source: "github", Scope: store.ScopeAll}} {
 			if err := s.AddSubscription(ctx, name, sub, name); err != nil {
 				t.Fatal(err)
 			}
@@ -519,6 +521,29 @@ func TestIssueMoveDoesNotEcho(t *testing.T) {
 	evs, _ := s.EventsSince(ctx, seq-1, 1)
 	if e := evs[0]; e.Kind != "hook" || reached(e) != "deputy" {
 		t.Fatalf("the delivery reached %q: %+v", reached(e), e)
+	}
+	wantMoves(t, s)
+
+	putHook(t, s, store.Hook{Name: "gh", Source: "github", SecretFile: "/s", As: "yardmaster",
+		Map: map[string]string{"task:new": "status:In progress"}})
+	tracked(t, s, "yard-b", "task", "new", ghA)
+	wantMoves(t, s, "yard-b gh "+ghA+" status:In progress@new")
+	ms, _ = s.IssueMoves(ctx)
+	if err := s.IssueMoved(ctx, ms[0].ID, store.ThreadState{Status: "In progress", Was: "Todo"}); err != nil {
+		t.Fatal(err)
+	}
+	if e := lastEvent(t, s, "yard-b"); e.Kind != "thread_state" || reached(e) != "deputy" {
+		t.Fatalf("thread_state reached %q: %+v", reached(e), e)
+	}
+	env = hooks.Envelope{Source: "github", Type: "issues", Action: "status_changed", Actor: hooks.Party{ID: "u-yardmaster"},
+		Thread: hooks.Thread{ID: "acme/webapp#7", URL: ghA}}
+	seq, dup, err = own.RecordHook(ctx, "gh", env.Map(), []byte("{}"), nil)
+	if err != nil || dup {
+		t.Fatal(err, dup)
+	}
+	evs, _ = s.EventsSince(ctx, seq-1, 1)
+	if e := evs[0]; e.Kind != "hook" || reached(e) != "deputy" {
+		t.Fatalf("status_changed reached %q: %+v", reached(e), e)
 	}
 	wantMoves(t, s)
 }

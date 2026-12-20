@@ -1528,7 +1528,7 @@ func TestSourceCommandFiles(t *testing.T) {
 		"  tell:\n    kind: update\n    params:\n      who: { type: string }\n      text: { type: string, max: 1024 }\n" +
 		"    request: { method: POST, path: /tell, body: { who: \"{who}\", text: \"{text}\" } }\n" +
 		"notify:\n  call: tell\n  address: { param: who, env: LIN_WHO }\n  text: text\n  image: [scripts/image]\n" +
-		"thread:\n  reply: [scripts/thread, reply]\n  open: [" + own + ", open]\n  place: team\n  labels: true\n  files: true\n" +
+		"thread:\n  reply: [scripts/thread, reply]\n  open: [" + own + ", open]\n  place: team\n  labels: true\n  statuses: true\n  files: true\n" +
 		"link:\n  host: linear.app\n  issue: '^/([^/]+)/issue/([A-Z][A-Z0-9]*-[0-9]+)'\n  fixed: \"https://linear.app/{1}/issue/{2}\"\n  thread: \"{2}\"\n  fold: lower\n" +
 		"identity:\n  fold: lower\n" +
 		"hook:\n  verify:\n    scheme: hmac-sha256\n    signed: body\n    signature: { header: Lin-Sig, encoding: hex }\n    delivery: { header: Lin-Delivery }\n  bodies: unique\n  normalize: [scripts/normalize]\n"
@@ -1576,6 +1576,7 @@ func TestSourceCommandFiles(t *testing.T) {
 		"the program is the operator's own, not copied",
 		"thread.place: team",
 		"thread.labels: label:<name> adds one, never removes",
+		"thread.statuses: status:<name> sets a status by name",
 		"thread.files: replies take files",
 		"command notify.image: scripts/image",
 		"link: issues of linear.app",

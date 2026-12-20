@@ -45,5 +45,126 @@
       "error": "thread.state of source github: exit status 3; its stderr ended: acme/yardr#17 is a pull request: the status of issues only is set",
       "status": "open"
     }
+  },
+  {
+    "name": "status-set",
+    "calls": [
+      "github read acme/yardr#24",
+      "github planning-statuses acme/yardr",
+      "github set acme/yardr#24 In progress"
+    ],
+    "result": {
+      "thread": {
+        "id": "acme/yardr#24"
+      },
+      "status": "In progress",
+      "was": "none",
+      "changed": true,
+      "stood": ""
+    }
+  },
+  {
+    "name": "status-again",
+    "calls": [
+      "github read acme/yardr#24",
+      "github planning-statuses acme/yardr"
+    ],
+    "result": {
+      "thread": {
+        "id": "acme/yardr#24"
+      },
+      "status": "In progress",
+      "was": "In progress",
+      "changed": false,
+      "stood": ""
+    }
+  },
+  {
+    "name": "status-behind",
+    "calls": [
+      "github read acme/yardr#24",
+      "github planning-statuses acme/yardr"
+    ],
+    "result": {
+      "thread": {
+        "id": "acme/yardr#24"
+      },
+      "status": "In progress",
+      "was": "In progress",
+      "changed": false,
+      "stood": ""
+    }
+  },
+  {
+    "name": "status-closed",
+    "calls": [
+      "github read acme/yardr#9",
+      "github planning-statuses acme/yardr"
+    ],
+    "result": {
+      "thread": {
+        "id": "acme/yardr#9"
+      },
+      "status": "none",
+      "was": "none",
+      "changed": false,
+      "stood": ""
+    }
+  },
+  {
+    "name": "status-done",
+    "calls": [
+      "github read acme/yardr#24",
+      "github planning-statuses acme/yardr"
+    ],
+    "result": "thread.state of source github: exit status 3; its stderr ended: status Done closes the issue: map done for that"
+  },
+  {
+    "name": "status-unknown",
+    "calls": [
+      "github read acme/yardr#24",
+      "github planning-statuses acme/yardr"
+    ],
+    "result": "thread.state of source github: exit status 3; its stderr ended: acme/yardr has no status Missing: want Draft, Backlog, Todo, In progress, In review, Done, Not planned, Duplicate"
+  },
+  {
+    "name": "status-unavailable",
+    "calls": [
+      "github read acme/none#1",
+      "github planning-statuses acme/none"
+    ],
+    "result": "thread.state of source github: exit status 3; its stderr ended: acme/none has no issue statuses"
+  },
+  {
+    "name": "status-pull",
+    "calls": [
+      "github read acme/yardr#17"
+    ],
+    "result": "thread.state of source github: exit status 3; its stderr ended: acme/yardr#17 is a pull request: the status of issues only is set"
+  },
+  {
+    "name": "status-forbidden",
+    "calls": [
+      "github read acme/read-only#1",
+      "github planning-statuses acme/read-only",
+      "github refused status acme/read-only#1"
+    ],
+    "result": "thread.state of source github: exit status 3; its stderr ended: the token cannot set issue statuses on acme/read-only (needs Issues write)"
+  },
+  {
+    "name": "status-exact",
+    "calls": [
+      "github read acme/yardr#24",
+      "github planning-statuses acme/yardr",
+      "github set acme/yardr#24 Todo"
+    ],
+    "result": {
+      "thread": {
+        "id": "acme/yardr#24"
+      },
+      "status": "Todo",
+      "was": "In progress",
+      "changed": true
+    }
   }
 ]

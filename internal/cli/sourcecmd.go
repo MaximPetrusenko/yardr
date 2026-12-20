@@ -874,12 +874,7 @@ credential in it whether their file sets that. The value is never printed.
 					if d.Thread.Place != "" {
 						fmt.Fprintf(w, "  thread.place: %s\n", d.Thread.Place)
 					}
-					if len(d.Thread.States) > 0 {
-						fmt.Fprintf(w, "  thread.states: %s\n", strings.Join(d.Thread.States, ", "))
-					}
-					if d.Thread.Labels {
-						fmt.Fprintf(w, "  thread.labels: label:<name> adds one, never removes\n")
-					}
+					showThreadStates(w, d.Thread)
 					if d.Thread.Assignee != "" {
 						fmt.Fprintf(w, "  thread.assignee: open takes one, by a person's %s there\n", d.Thread.Assignee)
 					}

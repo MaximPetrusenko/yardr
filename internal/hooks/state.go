@@ -33,11 +33,16 @@ func States() []string { return []string{StateStarted, StateReview, StateDone} }
 // never removes one; any other refuses the word.
 func Label(word string) (string, bool) { return store.ThreadLabel(word) }
 
+// Status returns the name in a status:<name> word. The source resolves
+// the name where the thread lives.
+func Status(word string) (string, bool) { return store.ThreadStatus(word) }
+
 // Word reports whether word is one a thread can be asked into in some
-// source: a state, or a label.
+// source: a state, a label or a named status.
 func Word(word string) bool {
 	_, label := Label(word)
-	return label || slices.Contains(States(), word)
+	_, status := Status(word)
+	return label || status || slices.Contains(States(), word)
 }
 
 // Stated is what SetState found and did.

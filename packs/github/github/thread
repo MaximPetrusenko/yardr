@@ -10,12 +10,13 @@ arg() { jq -r --arg k "$1" '.[$k] // ""' <<<"$in"; }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# api <method> <url> [data]: the answer's body, or the failure on stderr.
+# request <method> <url> [data] leaves the HTTP code in code and the body
+# in tmp/out so a caller can distinguish a refusal from a temporary failure.
 # The token goes to curl as a config line on its stdin, written by the
 # shell itself: an argument can be read by every process on the machine
 # while curl runs.
-api() {
-  local m u code
+request() {
+  local m u
   m=$1
   u=$2
   if [ $# -ge 3 ]; then
@@ -35,11 +36,19 @@ api() {
       return 1
     }
   fi
+}
+
+answer() {
   if [ "${code:0:1}" != 2 ]; then
-    echo "$u: HTTP $code: $(jq -r '.message // "no answer"' "$tmp/out" 2>/dev/null || head -c 200 "$tmp/out")" >&2
+    echo "$1: HTTP $code: $(jq -r '.message // "no answer"' "$tmp/out" 2>/dev/null || head -c 200 "$tmp/out")" >&2
     return 1
   fi
   cat "$tmp/out"
+}
+
+api() {
+  request "$@" || return 1
+  answer "$2"
 }
 
 # pages <url with ?>: every page of a list endpoint as one array, oldest
@@ -168,10 +177,8 @@ opened) # posted's sibling for an open whose answer was lost: the key is
              | {id: "\($repo)#\(.number)", title: (.title // ""), url: (.html_url // "")}
         end' ;;
 
-state) # started is open, done is closed as completed. An issue has no
-  # review status, and a pull request is refused one: a state would close
-  # it unmerged. A label:<name> adds the label, to a pull request too,
-  # and nothing is ever removed.
+state) # Only labels apply to pull requests. Changing their state could
+  # close them unmerged.
   thread=$(arg thread)
   state=$(arg state)
   forward=$(arg forward)
@@ -192,7 +199,55 @@ state) # started is open, done is closed as completed. An issue has no
     echo "the answer names no state for $thread" >&2
     exit 1
   fi
+  # Exit 3 tells the yard the refusal is for good: a stage map's move is
+  # skipped at once, where any other exit is tried again until the yard
+  # gives up.
+  if [[ $state != label:* ]] && [ "$(jq -r '.pull_request != null' <<<"$issue")" = true ]; then
+    echo "$thread is a pull request: the status of issues only is set" >&2
+    exit 3
+  fi
   case "$state" in
+  status:*)
+    list="$YARDR_SOURCE_BASE/repos/$repo/planning-statuses"
+    request GET "$list" || exit 1
+    if [ "$code" = 404 ]; then
+      echo "$repo has no issue statuses" >&2
+      exit 3
+    fi
+    answer "$list" >/dev/null || exit 1
+    # Position in this repository's list orders the statuses. A missing
+    # status comes first, but one we cannot place is left alone by a map.
+    move=$(jq -ec --slurpfile list "$tmp/out" --arg name "${state#status:}" \
+      --arg repo "$repo" --arg forward "$forward" '
+      ($list[0] | map(.name | ascii_downcase)) as $names
+      | ($names | index($name | ascii_downcase)) as $to
+      | (.status.name // "none") as $was
+      | ($names | index($was | ascii_downcase)) as $from
+      | (if $to != null then $list[0][$to] else null end) as $target
+      | if $to == null then
+          {refuse: "\($repo) has no status \($name): want \($list[0] | map(.name) | join(", "))"}
+        elif (["completed", "not_planned", "duplicate"] | index($target.category)) != null then
+          {refuse: "status \($target.name) closes the issue: map done for that"}
+        elif $from == $to or ($forward == "true" and
+          (.state == "closed" or (.status != null and ($from == null or $from > $to)))) then
+          {status: $was, moved: false}
+        else {status: $target.name, moved: true, was: $was}
+        end' <<<"$issue") || exit 1
+    if jq -e '.refuse' <<<"$move" >/dev/null; then
+      jq -r '.refuse' <<<"$move" >&2
+      exit 3
+    fi
+    if jq -e '.moved' <<<"$move" >/dev/null; then
+      url="$YARDR_SOURCE_BASE/repos/$repo/issues/$n"
+      request PATCH "$url" "$(jq -c '{status}' <<<"$move")" || exit 1
+      if [ "$code" = 403 ] || [ "$code" = 404 ]; then
+        echo "the token cannot set issue statuses on $repo (needs Issues write)" >&2
+        exit 3
+      fi
+      answer "$url" >/dev/null || exit 1
+    fi
+    printf '%s\n' "$move"
+    exit 0 ;;
   label:*)
     name=${state#label:}
     [ -n "$name" ] || {
@@ -213,7 +268,7 @@ state) # started is open, done is closed as completed. An issue has no
   started) want=open ;;
   done) want=closed ;;
   review)
-    echo "an issue has no review status: the states it has are started and done" >&2
+    echo "review is no state here: use status:In review where available" >&2
     exit 1
     ;;
   *)
@@ -221,18 +276,11 @@ state) # started is open, done is closed as completed. An issue has no
     exit 1
     ;;
   esac
-  # Exit 3 tells the yard the refusal is for good: a stage map's move is
-  # skipped at once, where any other exit is tried again until the yard
-  # gives up.
-  if [ "$(jq -r '.pull_request != null' <<<"$issue")" = true ]; then
-    echo "$thread is a pull request: the status of issues only is set" >&2
-    exit 3
-  fi
   if [ "$forward" = true ]; then
     # A stage map's move, which never moves backwards: an open issue
     # stands at started, which is all that can be said of it, and a
     # closed one is never reopened.
-    if [ "$state" = started ] || [ "$standing" = done ] || [ "$standing" = other ]; then
+    if [ "$state" = started ] || [ "$standing" = "done" ] || [ "$standing" = other ]; then
       jq -n -c --arg s "$status" '{status: $s, moved: false}'
       exit 0
     fi

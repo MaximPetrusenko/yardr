@@ -93,6 +93,7 @@ thread:
   state:  [github/thread, state]      # in  {thread, state, forward?}        out {status, moved, was?}
   states: [started, done]             # the words it has a status for: an issue is open or closed
   labels: true                        # and a label:<name> adds the label, to any thread
+  statuses: true                      # status:<name> sets an issue status by repository
 
 # ---- who a crew member is in it -------------------------------------------
 # GitHub logins are the same in any case, and its deliveries carry them

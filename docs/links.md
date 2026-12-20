@@ -125,21 +125,21 @@ in its manifest): `yardr line apply` then sets it on the yard's hook of that
 source, and neither makes the hook nor grants `set_state`
 ([lines.md](lines.md#how-a-line-maps-to-the-yard)).
 
-**The map.** `--map <bead type>:<stage>=<state>`, repeatable. The state is
-one of `started`, `review`, `done`, the words of `yardr thread state`, and
-each source turns it into a status of its own
+**The map.** Repeat `--map <bead type>:<stage>=<state>` for each stage.
+Each source translates the words of `yardr thread state` into its own
+statuses. Alongside `started`, `review` and `done`, a source can accept
+labels and named statuses
 ([crew.md](crew.md#setting-a-threads-status)). A stage or a type
 without a line changes nothing. A train is a bead of type `train` with its
 own lines: the issue a train tracks follows the train, and its children's
 stages move nothing unless they track issues themselves. `hook add` replaces
 the definition, so the whole map is given each time. It refuses a map
-without `--as`, a word that is no state (`review` on a GitHub hook too: an
-issue there is open or closed), a crew member that does not exist, and one with
+without `--as`, a word the source does not take (such as bare `review` on
+GitHub), a crew member that does not exist, and one with
 no identity in the hook's source.
 
-**A label, on GitHub.** An issue there is open or closed and no more, so a
-label is the status GitHub has for anything between. A GitHub hook's line
-may name one in place of a state, `label:<name>`:
+**A label, on GitHub.** A GitHub hook can add a label with `label:<name>` in
+place of a state.
 
 ```sh
 yardr hook add github --source github --secret-file ~/.yardr/github.secret --as yardmaster \
@@ -155,6 +155,28 @@ labels and never removes one: a bead sent back from review to new leaves
 `in review` on the issue, and an issue that is closed keeps its labels and
 gets the new one. A label has no place in the order below, so it is added
 wherever the issue stands. A Linear hook refuses the word.
+
+**A status, on GitHub.** Use `status:<name>` to set a native issue status
+(GitHub public preview). In the `contributors.issue` flow, accepting an
+issue at triage moves its bead to `backlog`. This map shows Todo on acceptance,
+In progress when building starts and In review when the change reaches review.
+The usual `done` closes the issue on merge.
+
+```sh
+yardr hook add github --source github --secret-file ~/.yardr/github.secret --as yardmaster \
+    --map issue:backlog=status:Todo \
+    --map "issue:new=status:In progress" \
+    --map "issue:review=status:In review" \
+    --map issue:merged=done
+```
+
+The connector looks up the name in the issue's repository on each move.
+Case does not matter. Quote a line that contains spaces. The token needs
+Issues write access. A repository without statuses, an unknown name, a
+pull request or a denied write skips the move with a reason. An unknown
+name also lists the choices. GitHub closes an issue for Done, Not planned
+or Duplicate, so the connector refuses those names. Use `done` to close
+as completed. A Linear hook refuses `status:<name>` at `hook add`.
 
 **When.** A bead of that type enters a mapped stage, whatever moved it: an
 outcome, `bead advance`, the move into an end stage that closes it, or
@@ -184,7 +206,12 @@ back, and an issue a person moved ahead by hand stays where they put it. A
 status yardr cannot place counts as past everything: cancelled or duplicate
 in Linear, closed as not planned on GitHub. An open GitHub issue stands at
 `started`, a closed one is never reopened, and a pull request is never
-opened or closed: a label is all a map gives one.
+opened or closed. A map can only add labels to a pull request.
+
+For `status:<name>`, the order is the repository's display order. An open
+issue with no status comes before every status. A map leaves a closed issue
+alone even if it has no status. By hand, `yardr thread state` sets the
+requested status exactly, so it can move an issue back or reopen it.
 
 **After the event, and once.** The move is written with the bead's event, in
 the same write, and made by the daemon afterwards, outside it. When the
@@ -200,9 +227,10 @@ the hook had still to do, and `hook_removed` says how many.
 | event | when | data |
 |---|---|---|
 | `thread_state` | the issue was moved, or labeled | `hook`, `crew` (acted as), `source`, `url`, `thread`, `title`, `stage` (entered), `state` (the word), `status` (set; `labeled <name>` for a label), `was` (none for a label), `instead` (`started`, when review had no status of its own), `cause` (the seq of the bead's event) |
-| `thread_state_skipped` | it was not | the same without `was` and `instead`, `status` being the one found, and `reason` with `detail` in words: `no_grant` (the crew member lacks `set_state` for the source, or is gone), `already_past` (for a label: the issue has it), `failed` (the source failed for good: given up after `attempts` tries, or something no retry changes, such as a pull request, or a link to a thread that is neither an issue nor a pull request, which is skipped at once with nothing sent) |
+| `thread_state_skipped` | it was not | the same without `was` and `instead`, `status` being the one found, and `reason` with `detail` in words: `no_grant` (the crew member lacks `set_state` for the source, or is gone), `already_past` (the issue already has the label, or for `status:<name>` it is closed, at or past the requested status, or its status cannot be placed), `failed` (the source failed for good: given up after `attempts` tries, or something no retry changes, such as a pull request, or a link to a thread that is neither an issue nor a pull request, which is skipped at once with nothing sent) |
 
-**No echo.** The source reports the change by webhook. That delivery does
+**No echo.** The source reports the change by webhook, including GitHub's
+`issues` event with action `status_changed`. That delivery does
 not reach the crew member acted as: its actor is the crew member's identity in the
 source, which is why `hook add --as` insists on one. `thread_state` does not
 reach its inbox either. A delivery is a `hook` event, not a bead entering a

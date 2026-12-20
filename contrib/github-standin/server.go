@@ -23,6 +23,8 @@ type Issue struct {
 	Title  string `json:"title"`
 	Status string `json:"status"`
 	Body   string `json:"body,omitempty"`
+	// PlanningStatus is the native issue status, empty for none.
+	PlanningStatus string `json:"planning_status,omitempty"`
 	// Assignee is the GitHub login the issue was opened assigned to.
 	Assignee string `json:"assignee,omitempty"`
 	Pull     bool   `json:"pull,omitempty"` // a pull request
@@ -52,6 +54,10 @@ type Server struct {
 	// DropAssignees simulates GitHub accepting issue creation while
 	// silently dropping assignees when the token lacks push access.
 	DropAssignees bool
+	// NoStatuses names repositories without issue statuses. In those
+	// in ReadOnlyStatuses the token may list statuses but cannot set one.
+	NoStatuses       []string
+	ReadOnlyStatuses []string
 	// App, when set, is a GitHub App that may ask for installation tokens.
 	App *App
 	// File, when set, keeps the issues across a restart.

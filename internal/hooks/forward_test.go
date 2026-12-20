@@ -44,7 +44,17 @@ func TestLabelPlaces(t *testing.T) {
 			t.Errorf("declared with labels %q: %v", word, err)
 		}
 	}
-	for _, word := range []string{"label:", "label: x", "label:x ", "Label:x", "labels:x"} {
+	if name, ok := hooks.Status("status:In review"); !ok || name != "In review" || !hooks.Word("status:In review") {
+		t.Fatalf("status name = %q, %v", name, ok)
+	}
+	if err := (hooks.Declared{D: tagged}).Places("status:In review"); !hooks.Final(err) || !strings.Contains(err.Error(), "acme: yardr sets no named status") {
+		t.Fatalf("labels alone allowed a status: %v", err)
+	}
+	tagged.Thread.Statuses = true
+	if err := (hooks.Declared{D: tagged}).Places("status:In review"); err != nil {
+		t.Fatal(err)
+	}
+	for _, word := range []string{"status:", "status: x", "status:x ", "Status:x", "label:", "label: x", "label:x ", "Label:x", "labels:x"} {
 		if hooks.Word(word) {
 			t.Errorf("%q is a word", word)
 		}

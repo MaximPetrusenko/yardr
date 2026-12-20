@@ -673,6 +673,9 @@ func threadSays(d *source.Declaration) string {
 	if len(t.States) > 0 {
 		states = fmt.Sprintf("the words state takes are %s", strings.Join(t.States, ", "))
 	}
+	if t.Statuses {
+		states += " and status:<name>"
+	}
 	labels := "it takes no labels"
 	if t.Labels {
 		labels = "it takes labels (label:<name> adds one, never removes)"

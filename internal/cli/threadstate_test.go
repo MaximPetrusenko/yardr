@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"yardr.dev/yardr/contrib/github-standin"
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/hooks"
 	"yardr.dev/yardr/internal/scripttest"
@@ -385,6 +386,21 @@ func TestThreadStateGitHub(t *testing.T) {
 	}
 	if now, _ := st.Head(ctx); now != head || f.calls != calls {
 		t.Fatalf("review: %d events, %d requests", now-head, f.calls-calls)
+	}
+
+	// A direct request can move back. The event keeps the word as typed
+	// and the status as the repository spells it.
+	gh := &githubstandin.Server{Token: "gh-yardmaster"}
+	gh.Add(githubstandin.Issue{Source: "github", Key: "acme/webapp#7", Status: "open", PlanningStatus: "In review"})
+	srv := httptest.NewServer(gh.Handler())
+	defer srv.Close()
+	a, st, _, _ = stateYard(t, "github", srv.URL)
+	if _, _, err := state(t, a, "--source", "github", "Acme/webapp#7", "status:In PROGRESS"); err != nil {
+		t.Fatal(err)
+	}
+	e := lastEvent(t, st, "thread_state")
+	if e.Data["state"] != "status:In PROGRESS" || e.Data["status"] != "In progress" || e.Data["was"] != "In review" {
+		t.Fatalf("named status: %+v", e)
 	}
 }
 

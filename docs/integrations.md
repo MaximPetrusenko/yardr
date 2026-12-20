@@ -332,7 +332,10 @@ type Stater interface {
   one and `Assignee` says by which part of their identity the source takes
   them (`id` or `key`; none for a source whose open assigns nobody).
   `SetState` moves a thread to what `started`,
-  `review` or `done` means in the source.
+  `review` or `done` means in the source. On GitHub it also takes
+  `status:<name>` for a native issue status (public preview), for example
+  `yardr thread state --source github acme/webapp#12 "status:In review"`.
+  A direct request can move an issue backwards or reopen it.
 - `Posted` and `Opened` find what an earlier attempt left. Every reply and
   every opened thread is on record in the store with a key before anything
   is sent, and the key goes with the post (as the comment's or issue's own
@@ -405,7 +408,8 @@ type Forwarder interface {
   map that names one it lacks is refused when it is written (`review` on
   GitHub).
 - `Forward` is `SetState` that only moves an issue further than it stands.
-- For a declared source `Places` is `thread.states`, `IssueThread` reads
+- For a declared source `Places` checks `thread.states`, `thread.labels`
+  and `thread.statuses`. `IssueThread` reads
   the `link` (the id a thread command takes for the fixed URL), and
   `Forward` is the one `thread.state` command, which never moves
   backwards itself.
@@ -1369,7 +1373,8 @@ git:                                  # what git uses to reach the source's repo
   status a moved thread was in; a command that does not say leaves it out,
   and the line has no "(was …)". With `thread.labels: true` the command
   also takes `label:<name>`, adding the label and never removing one, to
-  any thread.
+  any thread. With `thread.statuses: true` it takes `status:<name>` and
+  resolves the name for the thread at the time of the move.
 - **What the source matches in any case folds.** `link.fold: lower`
   lowercases the expression's groups before the fixed and thread templates
   expand, so one spelling names the issue however it was typed.
@@ -2782,10 +2787,22 @@ The same steps as Linear, with these differences:
 - **The identity** is a key only: the login in lowercase, `yardr crew
   identity yardmaster --source github --key <login>`; for an App `--key
   '<slug>[bot]'`.
-- **The states.** An issue is open or closed, so a map may say `started`
-  and `done`; `review` is refused (`"review" is no state of github: want
-  started, done`). A closed issue is never
-  reopened by a map, and a pull request is never touched.
+- **The states.** `started` means open and `done` closes as completed.
+  GitHub refuses bare `review`. For native issue statuses (public preview),
+  use `status:<name>`. The connector matches names without regard to case
+  against the repository's [planning statuses](https://docs.github.com/en/rest/repos/planning-statuses)
+  and [updates the issue](https://docs.github.com/en/rest/issues/issues#update-an-issue)
+  with the repository's spelling. The token needs Issues write access.
+  A map advances in repository order, leaves closed issues alone and
+  skips names that would close an issue. The `contributors.issue` flow
+  can use these lines on the [GitHub hook](links.md#a-beads-stage-moves-the-issue).
+
+  ```sh
+  --map issue:backlog=status:Todo \
+  --map "issue:new=status:In progress" \
+  --map "issue:review=status:In review" \
+  --map issue:merged=done
+  ```
 - **Links** are to issues and to pull requests. A map sets the status of
   an issue only: for a tracked pull request the move is skipped (`failed`).
   So is the move for a link to a thread that is neither, the branch a
@@ -3485,11 +3502,11 @@ a design.
 12. **A reply needs a delivery.** `yardr reply` answers a hook event by its
     seq. A crew member cannot comment on an issue that sent the yard nothing,
     though it can set the status of one it follows.
-13. **The states are three words.** `started`, `review`, `done`, moved
-    forward only. A service's other statuses (cancelled, blocked, a
-    backlog) cannot be named by a map or by `yardr thread state`. On
-    GitHub, which has two statuses, `label:<name>` adds a label in place
-    of one; no label is ever removed.
+13. **State words depend on the source.** A source selects from
+    `started`, `review` and `done`. It may also accept named statuses
+    (`status:<name>`) or add labels (`label:<name>`). GitHub accepts both
+    forms on issues and only labels on pull requests. A map never removes
+    a label.
 14. **A map is per source.** Its lines are `<bead type>:<stage>`, and it
     acts on every tracked issue of the hook's source: a map per team or
     per repository is not expressible. Every hook of the source that has a

@@ -364,6 +364,27 @@ func TestIssueOnlyMovesForward(t *testing.T) {
 	want(t, "the cancelled issue", y.lin.Status("linear", "YRD-2"), "Canceled")
 	want(t, "events", y.said(t, "yard-b"), []string{"started: In Progress (was Backlog)", "review skipped: already_past", "done skipped: already_past"})
 	want(t, "sets", len(y.lin.Sets()), 3)
+
+	y.declareGitHubPack(t, y.home)
+	_, err = y.api.PutHook(context.Background(), store.Hook{Name: "gh", Source: "github", SecretFile: "/s", As: "yardmaster",
+		Map: map[string]string{"task:backlog": "status:Todo", "task:new": "status:In progress", "task:review": "status:In review", "task:merged": "done"}}, "me")
+	must(t, err)
+	y.bead(t, "yard-c", issueGH)
+	y.pass(t)
+	y.to(t, "yard-c", "new")
+	calls := y.src.Calls()
+	y.pass(t)
+	want(t, "no duplicate call", y.src.Calls(), calls)
+	y.to(t, "yard-c", "review")
+	y.to(t, "yard-c", "new")
+	y.to(t, "yard-c", "review")
+	want(t, "a bead sent back", y.src.Issue("github", "acme/webapp#7").PlanningStatus, "In review")
+	y.to(t, "yard-c", "merged")
+	want(t, "events", y.said(t, "yard-c"), []string{"status:Todo: Todo (was none)", "status:In progress: In progress (was Todo)",
+		"status:In review: In review (was In progress)", "status:In progress skipped: already_past", "status:In review skipped: already_past", "done: closed (was open)"})
+	want(t, "sets", y.src.Sets(), []string{"github set acme/webapp#7 Todo", "github set acme/webapp#7 In progress",
+		"github set acme/webapp#7 In review", "github set acme/webapp#7 closed"})
+	want(t, "moves left", len(y.pending(t)), 0)
 }
 
 // Without set_state for the source nothing is sent, and the event names
@@ -552,6 +573,21 @@ func TestIssueMoveRefusedForGood(t *testing.T) {
 		t.Fatalf("skipped %+v", e)
 	}
 	want(t, "requests for the pull request", y.asked.Load(), int64(1))
+	want(t, "moves left", len(y.pending(t)), 0)
+	want(t, "sets", y.src.Sets(), nil)
+
+	// A named status may not take the place of the map's close.
+	_, err = y.api.PutHook(ctx, store.Hook{Name: "gh", Source: "github", SecretFile: "/s", As: "yardmaster",
+		Map: map[string]string{"task:new": "status:Done"}}, "me")
+	must(t, err)
+	y.src.Add(githubstandin.Issue{Source: "github", Key: "acme/webapp#9", Status: "open"})
+	y.bead(t, "yard-c", "https://github.com/acme/webapp/issues/9")
+	y.to(t, "yard-c", "new")
+	e = y.skipped(t, "yard-c")
+	if detail, _ := e.Data["detail"].(string); e.Data["reason"] != store.SkipFailed ||
+		!strings.Contains(detail, "status Done closes the issue: map done for that") || e.Data["attempts"] != nil {
+		t.Fatalf("skipped %+v", e)
+	}
 	want(t, "moves left", len(y.pending(t)), 0)
 	want(t, "sets", y.src.Sets(), nil)
 }

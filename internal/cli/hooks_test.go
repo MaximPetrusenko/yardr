@@ -14,6 +14,7 @@ import (
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
+	"yardr.dev/yardr/packs"
 )
 
 // hook add takes a declared source with a hook key, github among them, and
@@ -225,7 +226,7 @@ func TestHookAddMap(t *testing.T) {
 			t.Errorf("%s: %v, want %q", c.name, err, c.want)
 		}
 	}
-	// GitHub has no review status, and a token hook no issues.
+	// GitHub does not take the bare review word, and a token hook has no issues.
 	if _, err := add("gh", "github", "--as", "yardmaster", "--map", "task:review=review"); err == nil || !strings.Contains(err.Error(), `"review" is no state of github`) {
 		t.Errorf("github review: %v", err)
 	}
@@ -289,6 +290,24 @@ func TestHookAddMap(t *testing.T) {
 	}
 	if h, err := st.GetHook(ctx, "gh"); err != nil || h.Map["task:review"] != "label:In Review" {
 		t.Fatalf("stored %+v, %v", h, err)
+	}
+
+	const line = "task:new=status:In progress"
+	if _, err := add("gh", "github", "--as", "yardmaster", "--map", line); err != nil {
+		t.Fatal(err)
+	}
+	if h, err := st.GetHook(ctx, "gh"); err != nil || h.Map["task:new"] != "status:In progress" {
+		t.Fatalf("stored %+v, %v", h, err)
+	}
+	linear, err := packs.FS.ReadFile("linear/linear.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.PutSource(ctx, "linear.yaml", string(linear), "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := add("linear", "linear", "--as", "yardmaster", "--map", line); err == nil || !strings.Contains(err.Error(), "linear: yardr sets no named status") {
+		t.Fatalf("linear status: %v", err)
 	}
 
 	// show <name>: the definition, and what the hook has still to do.

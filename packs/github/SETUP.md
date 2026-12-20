@@ -130,6 +130,10 @@ its calls. The line defines what a stage means in GitHub, not this connector.
    yardr crew set <name> open_threads=github set_state=github
    ```
    A state of `label:<name>` adds that label and never removes it.
+   Where the repository has issue statuses (GitHub public preview),
+   `status:<name>` sets one with Issues write access. For example,
+   `--map "issue:review=status:In review"` advances an open issue into
+   review. Use `done` to close it.
    The reviewer of a pull request from outside reads its whole text
    through the connector's `pr-review` preset, which `yardr connector show github`
    prints: the three read calls `pr_body`, `pr_reviews` and

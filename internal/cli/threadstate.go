@@ -3,15 +3,28 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 
-	"io"
 	"yardr.dev/yardr/internal/hooks"
+	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 )
+
+func showThreadStates(w io.Writer, thread *source.Thread) {
+	if len(thread.States) > 0 {
+		fmt.Fprintf(w, "  thread.states: %s\n", strings.Join(thread.States, ", "))
+	}
+	if thread.Labels {
+		fmt.Fprintln(w, "  thread.labels: label:<name> adds one, never removes")
+	}
+	if thread.Statuses {
+		fmt.Fprintln(w, "  thread.statuses: status:<name> sets a status by name")
+	}
+}
 
 // stateThread is the source and id of the thread arg names for crew member
 // name. With --source it is the thread's id, as yardr thread follow takes
@@ -105,7 +118,7 @@ func stateThreadNamesIssue(ctx context.Context, st store.API, source, url string
 func (a *app) threadStateCmd() *cobra.Command {
 	var member, source string
 	cmd := &cobra.Command{
-		Use:   "state <thread|seq> " + strings.Join(hooks.States(), "|") + "|label:<name>",
+		Use:   "state <thread|seq> " + strings.Join(hooks.States(), "|") + "|label:<name>|status:<name>",
 		Short: "Set the status of a thread you take part in, as yourself",
 		Long: `Moves the issue a thread is to started, review or done. The thread is named
 by its id, as yardr thread follow names one (--source says where; it may be
@@ -122,7 +135,7 @@ The three words are yardr's, and each source has its own statuses:
 A service whose issues are open or closed may close an issue as completed
 for done and reopen it for started, refusing review and unmerged pull
 requests. A state label:<name> may add a label without removing it later.
-The connector's notes describe its statuses.
+Where the connector accepts status:<name>, it sets that status by name.
 
 A thread already in the status asked for is left alone, and the output says
 it was there.
@@ -154,9 +167,11 @@ as none of what it does there does: that takes its identity in the source
 			if err != nil {
 				return err
 			}
-			// A label keeps its name as typed: the source spells it so.
+			// Labels and named statuses keep their spelling.
 			state := strings.TrimSpace(args[1])
-			if _, label := hooks.Label(state); !label {
+			_, label := hooks.Label(state)
+			_, status := hooks.Status(state)
+			if !label && !status {
 				state = strings.ToLower(state)
 			}
 			if !hooks.Word(state) {

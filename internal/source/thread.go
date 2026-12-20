@@ -46,6 +46,9 @@ type Thread struct {
 	// label:<name> beside the states, adding the label and never removing
 	// one, to any thread.
 	Labels bool `json:"labels,omitempty"`
+	// Statuses is whether State also takes status:<name>, resolved by
+	// the source for the thread being moved.
+	Statuses bool `json:"statuses,omitempty"`
 	// Assignee is whether Open takes whom the thread is assigned to, and
 	// as what: the person's id in the source (AssigneeID) or their key
 	// (AssigneeKey), the two parts of an identity. "" is a source whose
@@ -364,7 +367,7 @@ func expandLink(tmpl string, groups []string) string {
 func (r *reader) thread(e entry) *Thread {
 	t := &Thread{}
 	var place, states, assignee, formats *entry
-	for _, f := range r.entries(e.v, e.path, "reply", "posted", "read", "file", "open", "opened", "state", "place", "states", "labels", "assignee", "files", "formats") {
+	for _, f := range r.entries(e.v, e.path, "reply", "posted", "read", "file", "open", "opened", "state", "place", "states", "labels", "statuses", "assignee", "files", "formats") {
 		switch f.key {
 		case "reply":
 			t.Reply = r.command(f, "acme/thread, reply")
@@ -398,6 +401,8 @@ func (r *reader) thread(e entry) *Thread {
 			}
 		case "labels":
 			t.Labels, _ = r.boolean(f.v, f.path)
+		case "statuses":
+			t.Statuses, _ = r.boolean(f.v, f.path)
 		case "assignee":
 			assignee = &f
 			if s, ok := r.str(f.v, f.path); ok && s != AssigneeID && s != AssigneeKey {
