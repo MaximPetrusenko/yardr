@@ -110,6 +110,8 @@ type Herdr struct {
 	// AgentHomes overrides, by harness kind, where the agents keep their
 	// session files (tests); see Model.
 	AgentHomes map[string]string
+	// procs overrides process inspection and signalling for Stop (tests).
+	procs *procOps
 }
 
 type herdrResult struct {

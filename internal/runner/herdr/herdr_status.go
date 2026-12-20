@@ -192,6 +192,7 @@ func (h *Herdr) Stop(ctx context.Context, handle map[string]any) error {
 	if tab == "" {
 		return removeSessionTmp(handle)
 	}
+	procs := h.paneDescendants(ctx, handle)
 	_, err := h.run(ctx, "tab", "close", tab)
 	var herr *herdrError
 	if errors.As(err, &herr) && strings.Contains(herr.Code, "not_found") {
@@ -199,6 +200,9 @@ func (h *Herdr) Stop(ctx context.Context, handle map[string]any) error {
 	}
 	if err != nil {
 		return err
+	}
+	if len(procs) > 0 {
+		go terminateProcs(procs, h.procOps())
 	}
 	// After the tab: nothing of the session is left to write there.
 	return removeSessionTmp(handle)
