@@ -267,7 +267,17 @@ func TestReplyMailAnswersOwnMail(t *testing.T) {
 		t.Fatal(err)
 	}
 	seq := replySeq(t, api)
-	replied, err := api.ReplyMail(ctx, seq, message, "ada")
+	ref, err := api.PutBlob(ctx, pngBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref.Name = "calendar.png"
+	tooMany := filesOf(ref.Hash, store.MaxMailFiles+1)
+	want := fmt.Sprintf("at most %d files, not %d", store.MaxMailFiles, len(tooMany))
+	if _, err := api.ReplyMail(ctx, seq, message, "ada", tooMany...); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("ReplyMail with too many files = %v, want %q", err, want)
+	}
+	replied, err := api.ReplyMail(ctx, seq, message, "ada", store.BlobFile{Hash: ref.Hash, Name: ref.Name})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +286,8 @@ func TestReplyMailAnswersOwnMail(t *testing.T) {
 	}
 	jo, err := api.UserInbox(ctx, "jo", 0, "jo")
 	if err != nil || len(jo.Mail) != 1 || jo.Mail[0].From != "ada" ||
-		jo.Mail[0].Text != message || jo.Mail[0].Answered != seq {
+		jo.Mail[0].Text != message || jo.Mail[0].Answered != seq ||
+		len(jo.Mail[0].Files) != 1 || jo.Mail[0].Files[0] != *ref {
 		t.Fatalf("jo's inbox = %+v, %v", jo, err)
 	}
 }
@@ -316,8 +327,10 @@ func TestReplyMailRefusesBlindAlike(t *testing.T) {
 	if built == 0 {
 		t.Fatal("the log holds no event that is not mail")
 	}
+	// A file the yard does not hold must not change the blind refusal.
+	missing := store.BlobFile{Hash: hashOf([]byte("nothing put")), Name: "calendar.png"}
 	for _, n := range []uint64{999999, built, joseq} {
-		_, err := api.ReplyMail(ctx, n, "Friday.", "ada")
+		_, err := api.ReplyMail(ctx, n, "Friday.", "ada", missing)
 		want := fmt.Sprintf("I can't find message %d among your mail; read_my_mail lists the numbers", n)
 		if err == nil || err.Error() != want {
 			t.Fatalf("ReplyMail(%d) = %v, want %q", n, err, want)

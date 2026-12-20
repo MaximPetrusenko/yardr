@@ -71,7 +71,7 @@ var Calls = map[string][]string{
 	"Mail":                 {"to", "text", "actor", "files", "on"},
 	"MailPeer":             {"to", "peer", "text", "actor", "files"},
 	"React":                {"seq", "emoji", "actor"},
-	"ReplyMail":            {"mail", "message", "actor"},
+	"ReplyMail":            {"mail", "message", "actor", "files"},
 	"Peers":                {},
 	"Crew":                 {},
 	"GetCrew":              {"name"},

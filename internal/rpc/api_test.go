@@ -1201,8 +1201,9 @@ var apiCalls = []apiCall{
 			{"mail", "number", "the message's number, as `UserInbox` lists it"},
 			{"message", "string", "the answer, in the person's words; it may not be empty or only white space"},
 			{"actor", "string", "who answers: the user's name, whose mail it is"},
+			{"files", "array of object", "optional files, each `{hash, name}` as for [`Mail`](#mail), up to `files_max` from [`Settings`](#settings). If the yard cannot carry any one of them, it sends no reply"},
 		},
-		requests: []string{`{"mail":%d,"message":"Land it.","actor":"jo"}`},
+		requests: []string{`{"mail":%d,"message":"Land it.","actor":"jo","files":[{"hash":"` + apiPNGHash + `","name":"plan.png"}]}`},
 		fields: []field{
 			{"to", "string", "who the reply went to: whoever wrote the letter"},
 			{"reply_to", "number", "the number answered"},

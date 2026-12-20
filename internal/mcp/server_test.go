@@ -92,7 +92,7 @@ func (f *fakeYard) ApproveAsk(_ context.Context, _ string, _ uint64, _ string, w
 func (f *fakeYard) Mail(context.Context, string, string, string, ...store.BlobFile) error {
 	return nil
 }
-func (f *fakeYard) ReplyMail(_ context.Context, mail uint64, _ string, _ string) (*store.RepliedMail, error) {
+func (f *fakeYard) ReplyMail(_ context.Context, mail uint64, _ string, _ string, _ ...store.BlobFile) (*store.RepliedMail, error) {
 	return &store.RepliedMail{To: "bob", ReplyTo: mail}, nil
 }
 func (f *fakeYard) OwnBeads(context.Context, string, time.Time, string) ([]store.OwnBead, error) {

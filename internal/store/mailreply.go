@@ -11,9 +11,13 @@ import (
 
 // MailReply answers one mail to its sender, carrying the answered seq.
 // Longer answers are split by MailReplyText, as with Mail.
-func (s *Store) MailReply(ctx context.Context, to, text, actor string, answered uint64) error {
+func (s *Store) MailReply(ctx context.Context, to, text, actor string, answered uint64, files ...BlobFile) error {
 	if strings.TrimSpace(text) == "" || len(text) > MaxMailBytes {
 		return fmt.Errorf("mail must be 1..%d bytes", MaxMailBytes)
+	}
+	refs, err := s.mailFiles(files)
+	if err != nil {
+		return fmt.Errorf("mail to %s: %w", to, err)
 	}
 	return s.writeVia(ctx, func(w *wtx) error {
 		resolved, sess, err := paneAuthorSession(w.Tx, callerOf(ctx), actor)
@@ -56,7 +60,7 @@ func (s *Store) MailReply(ctx context.Context, to, text, actor string, answered 
 			return fmt.Errorf("message %d is from %s, not %s: a reply goes to the mail's sender", answered, e.Actor, to)
 		}
 		answeredText, _ := e.Data["text"].(string)
-		return s.sendMail(ctx, w, to, text, actor, sess, nil, answered, answeredPreview(answeredText))
+		return s.sendMail(ctx, w, to, text, actor, sess, refs, answered, answeredPreview(answeredText))
 	})
 }
 
@@ -68,7 +72,7 @@ type RepliedMail struct {
 
 // ReplyMail answers an own mail by number, blind-refusing missing or unowned
 // mail. It reads the recipient from the letter, never from the caller.
-func (s *Store) ReplyMail(ctx context.Context, mail uint64, message, actor string) (*RepliedMail, error) {
+func (s *Store) ReplyMail(ctx context.Context, mail uint64, message, actor string, files ...BlobFile) (*RepliedMail, error) {
 	switch {
 	case mail == 0:
 		return nil, fmt.Errorf("say which message: its number, from read_my_mail")
@@ -96,7 +100,7 @@ func (s *Store) ReplyMail(ctx context.Context, mail uint64, message, actor strin
 	// The letter was read outside the write MailReply makes: a logged
 	// event never changes kind or receiver, so nothing lands between the
 	// check and the write that the write would judge differently.
-	if err := s.MailReply(ctx, to, message, actor, mail); err != nil {
+	if err := s.MailReply(ctx, to, message, actor, mail, files...); err != nil {
 		return nil, err
 	}
 	return &RepliedMail{To: to, ReplyTo: mail}, nil

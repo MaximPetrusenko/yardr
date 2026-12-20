@@ -7491,10 +7491,11 @@ Answers one message of the caller's own mail, by its number, as mail to whoever 
 | `mail` | number | the message's number, as `UserInbox` lists it |
 | `message` | string | the answer, in the person's words; it may not be empty or only white space |
 | `actor` | string | who answers: the user's name, whose mail it is |
+| `files` | array of object | optional files, each `{hash, name}` as for [`Mail`](#mail), up to `files_max` from [`Settings`](#settings). If the yard cannot carry any one of them, it sends no reply |
 
 ```
 POST /call/ReplyMail
-{"mail":14,"message":"Land it.","actor":"jo"}
+{"mail":14,"message":"Land it.","actor":"jo","files":[{"hash":"497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581","name":"plan.png"}]}
 
 {
   "result": {
@@ -7564,6 +7565,14 @@ POST /call/MailExchange
         "to": "yardmaster",
         "text": "Land it.",
         "read": false,
+        "files": [
+          {
+            "hash": "497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581",
+            "type": "image/png",
+            "bytes": 70,
+            "name": "plan.png"
+          }
+        ],
         "answered": 14,
         "answered_preview": "The shed is painted. Shall I land it?"
       }
