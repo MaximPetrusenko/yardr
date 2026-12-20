@@ -761,5 +761,22 @@ func TestPeerPulled(t *testing.T) {
 	if p, _ := y.api.GetPeer(y.ctx, "north"); p.Pulled != 10 {
 		t.Fatalf("the place after it: %+v", p)
 	}
+	// A peer removed and re-added with another key refuses a page signed by
+	// its old key.
+	if err := y.api.DeletePeer(y.ctx, "north", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	_, otherEnc, err := store.GenerateEnc()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y.api.AddPeer(y.ctx, store.Peer{Name: "north", Key: store.Public(other), Enc: otherEnc, URL: "http://north.test"}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	m11 := ping("m11")
+	m11.Seq = 11
+	if _, err := y.api.PeerPulled(y.ctx, "north", batch(y.north, store.PeerPage{Messages: []store.PeerMessage{m11}})); err == nil || !strings.Contains(err.Error(), "not signed by the peer") {
+		t.Fatalf("re-added peer with old key: PeerPulled = %v, want not signed by the peer", err)
+	}
 	noBodies(t, y.api)
 }

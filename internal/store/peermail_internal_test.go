@@ -1,12 +1,14 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -562,5 +564,83 @@ func TestPeerRefusedReadsABareReason(t *testing.T) {
 	}
 	if p, err := s.GetPeer(ctx, "north"); err != nil || len(p.Refused) != 0 {
 		t.Fatalf("after it was told: %+v, %v", p.Refused, err)
+	}
+}
+
+// SealBody builds the JSON envelope in one buffer of SealedSize bytes,
+// matching json.Marshal(encEnvelope{...}) byte for byte, and OpenBody opens
+// it across base64 padding lengths.
+func TestSealBodyEnvelope(t *testing.T) {
+	t.Parallel()
+	from, to := Public(newKey(t)), Public(newKey(t))
+	priv, pub, err := GenerateEnc()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{0, 1, 2, 3, 1000} {
+		plain := make([]byte, n)
+		for i := range plain {
+			plain[i] = byte(i*37 + 11)
+		}
+		got, err := SealBody(from, to, pub, plain)
+		if err != nil {
+			t.Fatalf("n=%d: SealBody: %v", n, err)
+		}
+		if want := SealedSize(n); len(got) != want {
+			t.Fatalf("n=%d: len(envelope) = %d, want SealedSize %d", n, len(got), want)
+		}
+		var parts encEnvelope
+		if err := json.Unmarshal(got, &parts); err != nil {
+			t.Fatalf("n=%d: unmarshal envelope: %v", n, err)
+		}
+		want, err := json.Marshal(encEnvelope{V: 2, Enc: parts.Enc, CT: parts.CT})
+		if err != nil {
+			t.Fatalf("n=%d: marshal parts: %v", n, err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Fatalf("n=%d: envelope = %s, want %s", n, got, want)
+		}
+		opened, err := OpenBody(priv, from, to, got)
+		if err != nil {
+			t.Fatalf("n=%d: OpenBody: %v", n, err)
+		}
+		if !bytes.Equal(opened, plain) {
+			t.Fatalf("n=%d: OpenBody returned %d bytes, want %d matching plaintext", n, len(opened), len(plain))
+		}
+	}
+	// Non-string, missing or invalid-base64 ct is ErrSealed: bad ciphertext.
+	validEnc := enc.EncodeToString(make([]byte, 32))
+	for name, raw := range map[string]string{
+		"missing ct":  fmt.Sprintf(`{"v":2,"enc":%q}`, validEnc),
+		"null ct":     fmt.Sprintf(`{"v":2,"enc":%q,"ct":null}`, validEnc),
+		"number ct":   fmt.Sprintf(`{"v":2,"enc":%q,"ct":123}`, validEnc),
+		"object ct":   fmt.Sprintf(`{"v":2,"enc":%q,"ct":{}}`, validEnc),
+		"bad base64":  fmt.Sprintf(`{"v":2,"enc":%q,"ct":"not!base64"}`, validEnc),
+		"escaped str": fmt.Sprintf(`{"v":2,"enc":%q,"ct":"ab\\cd"}`, validEnc),
+	} {
+		_, err := OpenBody(priv, from, to, []byte(raw))
+		if !errors.Is(err, ErrSealed) || !strings.Contains(err.Error(), "bad ciphertext") {
+			t.Fatalf("%s: OpenBody = %v, want ErrSealed: bad ciphertext", name, err)
+		}
+	}
+}
+
+// PeerPulled opens a pulled page in its read and checks the peer's signing
+// key again in its write via samePeerKey: the same key passes, and a peer
+// that was removed or re-added with another key is refused with ErrSignature.
+func TestSamePeerKey(t *testing.T) {
+	t.Parallel()
+	keyA, keyB := Public(newKey(t)), Public(newKey(t))
+	if err := samePeerKey("north", &Peer{Name: "north", Key: keyA}, keyA); err != nil {
+		t.Fatalf("same key = %v, want nil", err)
+	}
+	for name, p := range map[string]*Peer{
+		"another key":  {Name: "north", Key: keyB},
+		"missing peer": nil,
+	} {
+		err := samePeerKey("north", p, keyA)
+		if !errors.Is(err, ErrSignature) || !strings.Contains(err.Error(), "peer north:") {
+			t.Fatalf("%s: samePeerKey = %v, want peer north wrapping ErrSignature", name, err)
+		}
 	}
 }

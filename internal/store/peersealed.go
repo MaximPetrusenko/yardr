@@ -94,7 +94,24 @@ func SealBody(fromSign, toSign, toEnc string, plaintext []byte) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(encEnvelope{V: 2, Enc: enc.EncodeToString(encBytes), CT: enc.EncodeToString(ct)})
+	// enc is base64.RawURLEncoding, whose alphabet needs no JSON escaping.
+	buf := append(make([]byte, 0, SealedSize(len(plaintext))), `{"v":2,"enc":"`...)
+	buf = append(enc.AppendEncode(buf, encBytes), `","ct":"`...)
+	return append(enc.AppendEncode(buf, ct), `"}`...), nil
+}
+
+// sealedCT decodes the base64 ciphertext from the JSON token without copying it.
+type sealedCT []byte
+
+func (c *sealedCT) UnmarshalJSON(b []byte) error {
+	*c = nil
+	if len(b) >= 2 && b[0] == '"' && b[len(b)-1] == '"' {
+		ct := make([]byte, enc.DecodedLen(len(b)-2))
+		if n, err := enc.Decode(ct, b[1:len(b)-1]); err == nil {
+			*c = ct[:n]
+		}
+	}
+	return nil
 }
 
 // OpenBody opens an envelope sealed to this yard: priv is its encryption
@@ -102,7 +119,11 @@ func SealBody(fromSign, toSign, toEnc string, plaintext []byte) ([]byte, error) 
 // body sealed to another key, for the other direction, or changed,
 // is ErrSealed.
 func OpenBody(priv []byte, fromSign, toSign string, envelope []byte) ([]byte, error) {
-	var env encEnvelope
+	var env struct {
+		V   int      `json:"v"`
+		Enc string   `json:"enc"`
+		CT  sealedCT `json:"ct"`
+	}
 	if err := json.Unmarshal(envelope, &env); err != nil || env.V != 2 {
 		return nil, fmt.Errorf("%w: not a sealed envelope", ErrSealed)
 	}
@@ -110,8 +131,7 @@ func OpenBody(priv []byte, fromSign, toSign string, envelope []byte) ([]byte, er
 	if err != nil {
 		return nil, fmt.Errorf("%w: bad encapsulated key", ErrSealed)
 	}
-	ct, err := enc.DecodeString(env.CT)
-	if err != nil {
+	if env.CT == nil {
 		return nil, fmt.Errorf("%w: bad ciphertext", ErrSealed)
 	}
 	key, err := ecdh.X25519().NewPrivateKey(priv)
@@ -126,7 +146,7 @@ func OpenBody(priv []byte, fromSign, toSign string, envelope []byte) ([]byte, er
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrSealed, err)
 	}
-	plain, err := recipient.Open(encAAD(fromSign, toSign), ct)
+	plain, err := recipient.Open(encAAD(fromSign, toSign), env.CT)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrSealed, err)
 	}
@@ -196,4 +216,12 @@ func (s *Store) openPeerAnswer(from string, status int, req PeerRequestSig, nonc
 		return nil, err
 	}
 	return OpenBody(priv, from, s.yardKey(), body)
+}
+
+// samePeerKey checks that the peer loaded in a write still holds key.
+func samePeerKey(name string, p *Peer, key string) error {
+	if p == nil || p.Key != key {
+		return fmt.Errorf("peer %s: %w: a signature parameter is not the profile's", name, ErrSignature)
+	}
+	return nil
 }

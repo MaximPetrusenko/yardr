@@ -10,6 +10,7 @@
 package yards
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -240,7 +241,17 @@ func (rc *Receiver) verify(w http.ResponseWriter, r *http.Request) (*from, bool)
 	// digest before opening anything.
 	var body []byte
 	if desc.Digest != "" {
-		body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, int64(maxSealedRequest)))
+		lim := http.MaxBytesReader(w, r.Body, int64(maxSealedRequest))
+		if r.ContentLength >= 0 && r.ContentLength <= int64(maxSealedRequest) {
+			// bytes.MinRead of headroom stops ReadFrom doubling the buffer on
+			// the final read that sees io.EOF.
+			var buf bytes.Buffer
+			buf.Grow(int(r.ContentLength) + bytes.MinRead)
+			_, err = buf.ReadFrom(lim)
+			body = buf.Bytes()
+		} else {
+			body, err = io.ReadAll(lim)
+		}
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			rc.reject(w, p.Name, "too_large", http.StatusRequestEntityTooLarge, err)

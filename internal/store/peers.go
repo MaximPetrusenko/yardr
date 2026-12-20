@@ -1345,50 +1345,47 @@ func (s *Store) PeerPostAnswered(ctx context.Context, name string, answer PeerAn
 // nothing.
 func (s *Store) PeerPulled(ctx context.Context, name string, b PeerBatch) (*PeerPulled, error) {
 	var page PeerPage
-	told, said := false, false
-	check := func(tx *bolt.Tx) (*Peer, error) {
+	key, told, said := "", false, false
+	state := func(p *Peer) {
+		told = slices.ContainsFunc(b.Told, func(seq uint64) bool { _, ok := p.Refused[seq]; return ok })
+		said = p.heard(page.Says)
+	}
+	if err := s.read(func(tx *bolt.Tx) error {
 		p, err := loadPeer(tx, name)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		opened, err := s.openPeerAnswer(p.Key, 200, b.Request, b.Nonce, b.Digest, b.SigInput, b.Signature, b.Body)
 		if err != nil {
-			return nil, fmt.Errorf("peer %s: %w", name, err)
+			return fmt.Errorf("peer %s: %w", name, err)
 		}
-		page = PeerPage{}
 		if err := json.Unmarshal(opened, &page); err != nil {
-			return nil, fmt.Errorf("peer %s: its answer is not a page of messages", name)
+			return fmt.Errorf("peer %s: its answer is not a page of messages", name)
 		}
-		told = false
-		for _, seq := range b.Told {
-			if _, ok := p.Refused[seq]; ok {
-				told = true
-			}
-		}
-		said = p.heard(page.Says)
-		return p, nil
-	}
-	err := s.read(func(tx *bolt.Tx) error {
-		_, err := check(tx)
-		return err
-	})
-	res := &PeerPulled{Taken: []PeerTaken{}, Push: page.Push}
-	if err != nil {
+		key = p.Key
+		state(p)
+		return nil
+	}); err != nil {
 		return nil, err
 	}
+	res := &PeerPulled{Taken: []PeerTaken{}, Push: page.Push}
 	if len(page.Messages) == 0 && !told && !said {
 		return res, nil
 	}
 	unlock := s.lockPeerBatch(name, page.Messages)
 	defer unlock()
 	tk, fl, own := s.taking(ctx, name, page.Messages), s.filing(name, page.Messages), s.yardKey()
-	err = s.write(func(w *wtx) error {
-		// Checked again in the write: the peer may have been removed, or
-		// added anew with another key, between the two.
-		p, err := check(w.Tx)
-		if err != nil {
+	if err := s.write(func(w *wtx) error {
+		// The key is compared again in the write: the peer may have been
+		// removed, or added anew with another key, between the two.
+		p, err := loadPeer(w.Tx, name)
+		if err != nil && !errors.Is(err, ErrNotFound) {
 			return err
 		}
+		if err := samePeerKey(name, p, key); err != nil {
+			return err
+		}
+		state(p)
 		// Before its mail is taken: a name the answer takes off the roster
 		// speaks as nobody in the mail the same answer hands over.
 		if err := w.distrusted(p); err != nil {
@@ -1413,8 +1410,7 @@ func (s *Store) PeerPulled(ctx context.Context, name string, b PeerBatch) (*Peer
 			p.Refused = nil
 		}
 		return put(w.Tx, bPeers, name, p)
-	})
-	if err != nil {
+	}); err != nil {
 		return nil, err
 	}
 	tk.keep(ctx, s)

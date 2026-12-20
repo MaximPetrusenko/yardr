@@ -1758,7 +1758,7 @@ internal/store/graph.go 1238 the dependency graph and its queries
 internal/store/hooks.go 1078 webhook parsing and the say shapes
 internal/store/peerasks.go 1070 peer asks, their answers and ask copies
 internal/store/peerbeads.go 1727 peer bead intake and fetching
-internal/store/peers.go 1517 peer records and their allowances
+internal/store/peers.go 1513 peer records and their allowances
 internal/store/peersend.go 1261 sending beads to peers and settling them
 internal/store/policy.go 1164 the permission gates and their rules
 internal/store/routing.go 2547 groups, routes and their config merges
