@@ -1169,9 +1169,14 @@ runtest() {
     # load, in the marker, which the run's log takes after it (a hang reads
     # apart from a slow machine), and each go test binary's goroutines, which
     # the Go runtime prints on SIGQUIT before it exits and go test copies into
-    # the log, naming the test that was running. A binary is told by a word
-    # of its command line ending in .test; the wait for them is bounded, so a
-    # binary that ignores the signal costs 10 s and is killed below as ever.
+    # its output file, naming the test that was running. Where the gate ran go
+    # test into a file of its own (named in the log by a "test: go test output
+    # in <path>" line), killing the gate skips its cat, so the watcher copies
+    # what each existing file holds (its ok/FAIL/---/panic lines and its last
+    # 200 lines) into the marker after the SIGQUIT wait and before the kill,
+    # where the log takes it after the kill. A binary is told by a word of its
+    # command line ending in .test; the wait for them is bounded, so a binary
+    # that ignores the signal costs 10 s and is killed below as ever.
     running=$(tree "$pid")
     {
       echo "merge-local: running at the deadline ($(uptime | sed 's/^ *//')):"
@@ -1197,6 +1202,33 @@ runtest() {
         i=$((i + 1))
       done
     fi
+    grep -a '^test: go test output in ' "$log" 2>/dev/null |
+      sed 's/^test: go test output in //' |
+      awk '$0 != "" && !seen[$0]++' |
+      while IFS= read -r f; do
+        # The log holds what the tests printed, so a line naming a file is
+        # text from the branch under test, not the gate's word: only a file
+        # the gate itself makes (a name of its own directly in TMPDIR, as its
+        # mktemp does) is read, never a link, so no test can have a file of
+        # the operator's put in the bead's note.
+        td=${TMPDIR:-/tmp}
+        case "$f" in
+          *..*) continue ;;
+          "${td%/}"/yardr-test.*/*) continue ;;
+          "${td%/}"/yardr-test.*) ;;
+          *) continue ;;
+        esac
+        [ -f "$f" ] && [ ! -L "$f" ] || continue
+        {
+          echo "merge-local: go test had printed ($f):"
+          flines=$(wc -l <"$f" 2>/dev/null | tr -d ' ')
+          case "$flines" in ''|*[!0-9]*) flines=0 ;; esac
+          if [ "$flines" -ge 200 ]; then
+            grep -a -E '^(ok|FAIL|---|panic:)' <"$f" 2>/dev/null || true
+          fi
+          tail -n 200 <"$f" 2>/dev/null || true
+        } >>"$latefile"
+      done
     seen=
     while t=$(tree "$pid") && [ "$t" != "$seen" ]; do
       # shellcheck disable=SC2086

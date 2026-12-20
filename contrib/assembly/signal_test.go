@@ -240,6 +240,153 @@ func TestMergeLocalTestsDeadlineNamesWhatRuns(t *testing.T) {
 	}
 }
 
+// Where the gate runs go test into a file of its own (named on stderr by
+// "test: go test output in <path>"), killing the gate at the deadline skips
+// its cat, so the watcher copies what each existing named file holds into
+// the deadline marker: its ok/FAIL/---/panic lines and its last 200 lines.
+// A named file that does not exist adds nothing and the kill goes on.
+func TestMergeLocalTestsDeadlineKeepsGoTestOutput(t *testing.T) {
+	t.Parallel() // as its subtests are: see TestMain
+
+	readBlobs := func(t *testing.T, home string) string {
+		t.Helper()
+		blobs, err := filepath.Glob(filepath.Join(home, "blobs", "*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b strings.Builder
+		for _, f := range blobs {
+			if raw, err := os.ReadFile(f); err == nil {
+				b.Write(raw)
+			}
+		}
+		return b.String()
+	}
+
+	t.Run("named file", func(t *testing.T) {
+		y := newYard(t)
+		y.commit(y.wt, "b.txt", "bead\n")
+		outFile := filepath.Join(y.home, "yardr-test.out")
+		ready := filepath.Join(y.home, "ready")
+		y.tests(`echo "test: go test output in ` + outFile + `" >&2; printf 'ok  m/a 0.1s\n--- FAIL: TestB\n' >` + outFile + `; : >` + ready + `; sleep 300`)
+		y.opts = "TMPDIR=" + shellQuote(y.home) + " YARDR_TEST_TIMEOUT=1"
+
+		y.assembly()
+
+		if b := y.bead(); b.Stage != "new" || b.Hold {
+			t.Fatalf("bead %s hold=%v, want back in new", b.Stage, b.Hold)
+		}
+		if _, err := os.Stat(ready); os.IsNotExist(err) && testload.Loaded() {
+			t.Logf("the command was killed before writing the named go test file")
+			return
+		}
+		notes := y.notes()
+		head := "merge-local: go test had printed (" + outFile + "):"
+		at := strings.Index(notes, head)
+		if at < 0 {
+			t.Fatalf("notes lack %q:\n%s", head, notes)
+		}
+		after := notes[at+len(head):]
+		for _, want := range []string{"ok  m/a 0.1s", "--- FAIL: TestB"} {
+			if !strings.Contains(after, want) {
+				t.Fatalf("notes after %q lack %q:\n%s", head, want, notes)
+			}
+		}
+	})
+
+	t.Run("long named file keeps matching lines and tail", func(t *testing.T) {
+		y := newYard(t)
+		y.commit(y.wt, "b.txt", "bead\n")
+		outFile := filepath.Join(y.home, "yardr-test.long")
+		ready := filepath.Join(y.home, "ready")
+		var body strings.Builder
+		body.WriteString("ok  m/a 0.1s\n--- FAIL: TestB\npanic: test timed out\n")
+		for i := 1; i <= 210; i++ {
+			body.WriteString("filler line " + strconv.Itoa(i) + "\n")
+		}
+		body.WriteString("goroutine 7 [sleep]:\n")
+		if err := os.WriteFile(outFile, []byte(body.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		y.tests(`echo "test: go test output in ` + outFile + `" >&2; : >` + ready + `; sleep 300`)
+		y.opts = "TMPDIR=" + shellQuote(y.home) + " YARDR_TEST_TIMEOUT=1"
+
+		y.assembly()
+
+		if b := y.bead(); b.Stage != "new" || b.Hold {
+			t.Fatalf("bead %s hold=%v, want back in new", b.Stage, b.Hold)
+		}
+		if _, err := os.Stat(ready); os.IsNotExist(err) && testload.Loaded() {
+			t.Logf("the command was killed before printing the marker")
+			return
+		}
+		attached := readBlobs(t, y.home)
+		head := "merge-local: go test had printed (" + outFile + "):"
+		at := strings.Index(attached, head)
+		if at < 0 {
+			t.Fatalf("attached log lacks %q:\n%s", head, attached)
+		}
+		after := attached[at+len(head):]
+		for _, want := range []string{"ok  m/a 0.1s", "--- FAIL: TestB", "panic: test timed out", "goroutine 7 [sleep]:"} {
+			if !strings.Contains(after, want) {
+				t.Fatalf("attached log after %q lacks %q:\n%s", head, want, attached)
+			}
+		}
+		if strings.Contains(after, "filler line 1\n") {
+			t.Fatalf("attached log kept middle filler above the 200-line tail:\n%s", after)
+		}
+	})
+
+	t.Run("missing named file", func(t *testing.T) {
+		y := newYard(t)
+		y.commit(y.wt, "b.txt", "bead\n")
+		missing := filepath.Join(y.home, "yardr-test.gone")
+		y.tests(`echo "test: go test output in ` + missing + `" >&2; sleep 300`)
+		y.opts = "TMPDIR=" + shellQuote(y.home) + " YARDR_TEST_TIMEOUT=1"
+
+		y.assembly()
+
+		if b := y.bead(); b.Stage != "new" || b.Hold {
+			t.Fatalf("bead %s hold=%v, want back in new", b.Stage, b.Hold)
+		}
+		notes := y.notes()
+		if !strings.Contains(notes, "ran past their deadline of 1s") {
+			t.Fatalf("notes do not report the deadline kill:\n%s", notes)
+		}
+		if strings.Contains(notes, "go test had printed") {
+			t.Fatalf("missing file added go test had printed to notes:\n%s", notes)
+		}
+		if attached := readBlobs(t, y.home); strings.Contains(attached, "go test had printed") {
+			t.Fatalf("missing file added go test had printed to attached log:\n%s", attached)
+		}
+	})
+
+	// The log holds what the tests printed, so a marker line in it is the
+	// branch's word, not the gate's: a path that is not a file of the gate's
+	// own in TMPDIR, or is a link, is never read into the note.
+	t.Run("a path the gate did not make is not read", func(t *testing.T) {
+		y := newYard(t)
+		y.commit(y.wt, "b.txt", "bead\n")
+		secret := filepath.Join(y.home, "secret.txt")
+		if err := os.WriteFile(secret, []byte("hunter2-secret\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(y.home, "yardr-test.link")
+		if err := os.Symlink(secret, link); err != nil {
+			t.Fatal(err)
+		}
+		y.tests(`echo "test: go test output in ` + secret + `" >&2; echo "test: go test output in ` + link + `" >&2; echo "test: go test output in ` + y.home + `/yardr-test.x/../secret.txt" >&2; sleep 300`)
+		y.opts = "TMPDIR=" + shellQuote(y.home) + " YARDR_TEST_TIMEOUT=1"
+
+		y.assembly()
+
+		notes := y.notes() + readBlobs(t, y.home)
+		if strings.Contains(notes, "hunter2-secret") || strings.Contains(notes, "go test had printed") {
+			t.Fatalf("a file the gate did not make was read into the note:\n%s", notes)
+		}
+	})
+}
+
 // Every red run names the load at its start and its end, deadline or not: a
 // run whose packages fail at their own timeouts on a loaded machine reads
 // apart from one with a test wrong.

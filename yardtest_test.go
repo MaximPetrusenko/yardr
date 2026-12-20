@@ -2433,6 +2433,23 @@ func TestYardTestRunsAgainWhenTheBuildCacheLostAFile(t *testing.T) {
 				}
 			}
 			wantSteps(t, out, steps)
+			// Every go test invocation names its output file on stderr once
+			// before running; non-go-test steps (vet, build, staticcheck) do not.
+			wantGoTestMarkers := 0
+			for _, call := range c.calls {
+				if call == hostScanCall || strings.HasPrefix(call, "test ") || strings.HasPrefix(call, "rpc test ") {
+					wantGoTestMarkers++
+				}
+			}
+			gotMarkers := regexp.MustCompile(`(?m)^test: go test output in (.+)$`).FindAllStringSubmatch(out, -1)
+			if len(gotMarkers) != wantGoTestMarkers {
+				t.Errorf("got %d 'test: go test output in' lines, want %d", len(gotMarkers), wantGoTestMarkers)
+			}
+			for _, m := range gotMarkers {
+				if filepath.Dir(m[1]) != b.tmp {
+					t.Errorf("go test output marker %q is not in TMPDIR %s", m[1], b.tmp)
+				}
+			}
 			// A failed scan ends the run with the line that says what it is,
 			// and no other run says it.
 			if says := strings.Contains(out, "test: a tracked file names a machine's own host name"); says != (c.step == "hostscan") {
@@ -3364,6 +3381,140 @@ func TestYardTestMakesItsTempFilesInTMPDIR(t *testing.T) {
 			}
 		})
 	}
+}
+
+// runlogged prints "test: go test output in <path>" to stderr before running a
+// go test step, writes go test's output into that file while it runs, and cats
+// that same file afterward; non-go-test steps print no such marker.
+func TestYardTestRunloggedNamesGoTestOutputFile(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeFile(t, dir, "runlogged.sh", scriptFunc(t, gateScript(t), "runlogged")+"\"$@\"\n")
+
+	t.Run("go test", func(t *testing.T) {
+		t.Parallel()
+		fake, tmp := fakeBins(t, map[string]string{
+			"go": `#!/bin/sh
+echo "ok  m/a 0.1s"
+: >"$FAKE/wrote"
+while [ ! -f "$FAKE/release" ]; do
+  kill -0 "$TEST_PID" 2>/dev/null || exit 0
+  sleep 0.05
+done
+`,
+		})
+		runlog := filepath.Join(tmp, "run.log")
+		stdoutPath := filepath.Join(tmp, "stdout")
+		stderrPath := filepath.Join(tmp, "stderr")
+		stdoutFile, err := os.Create(stdoutPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stdoutFile.Close()
+		stderrFile, err := os.Create(stderrPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stderrFile.Close()
+
+		cmd := exec.Command("sh", filepath.Join(dir, "runlogged.sh"), "runlogged", runlog, "go", "test", "./...")
+		cmd.Env = boxEnv(fake, tmp, "TEST_PID="+strconv.Itoa(os.Getpid()))
+		cmd.Stdout = stdoutFile
+		cmd.Stderr = stderrFile
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- cmd.Wait() }()
+		waited := false
+		t.Cleanup(func() {
+			if waited {
+				return
+			}
+			_ = os.WriteFile(filepath.Join(fake, "release"), nil, 0o600)
+			select {
+			case <-done:
+			case <-time.After(testload.Scale(5 * time.Second)):
+				_ = cmd.Process.Kill()
+				<-done
+			}
+		})
+
+		pollUntil(t, 10*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
+			_, err := os.Stat(filepath.Join(fake, "wrote"))
+			return err == nil
+		}, func(fuse time.Duration) {
+			t.Fatalf("fake go test did not write its output within %s", fuse)
+		})
+
+		// While go test is still running, stderr already names the file, that
+		// file already holds what go test wrote, and stdout has nothing yet.
+		errBytes, err := os.ReadFile(stderrPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantMarker := "test: go test output in " + runlog + "\n"
+		if string(errBytes) != wantMarker {
+			t.Fatalf("stderr while running = %q, want %q", string(errBytes), wantMarker)
+		}
+		named, ok := strings.CutPrefix(strings.TrimSuffix(string(errBytes), "\n"), "test: go test output in ")
+		if !ok {
+			t.Fatalf("missing marker prefix in %q", string(errBytes))
+		}
+		midLog, err := os.ReadFile(named)
+		if err != nil {
+			t.Fatalf("reading named file %s while running: %v", named, err)
+		}
+		if string(midLog) != "ok  m/a 0.1s\n" {
+			t.Fatalf("named file %s holds %q while running, want %q", named, string(midLog), "ok  m/a 0.1s\n")
+		}
+		midOut, err := os.ReadFile(stdoutPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(midOut) != 0 {
+			t.Fatalf("stdout before go test exited = %q, want empty", string(midOut))
+		}
+
+		// Once go test finishes, runlogged cats that same file to stdout.
+		if err := os.WriteFile(filepath.Join(fake, "release"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		err = <-done
+		waited = true
+		if err != nil {
+			t.Fatalf("runlogged go test failed: %v", err)
+		}
+		finalOut, err := os.ReadFile(stdoutPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(finalOut) != string(midLog) {
+			t.Fatalf("stdout after exit = %q, want named file contents %q", string(finalOut), string(midLog))
+		}
+	})
+
+	t.Run("non go test", func(t *testing.T) {
+		t.Parallel()
+		fake, tmp := fakeBins(t, map[string]string{
+			"go": "#!/bin/sh\necho vetted\n",
+		})
+		runlog := filepath.Join(tmp, "vet.log")
+		var stdout, stderr strings.Builder
+		cmd := exec.Command("sh", filepath.Join(dir, "runlogged.sh"), "runlogged", runlog, "go", "vet", "./...")
+		cmd.Env = boxEnv(fake, tmp)
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("runlogged go vet failed: %v (stderr: %s)", err, stderr.String())
+		}
+		if strings.Contains(stderr.String(), "test: go test output in") {
+			t.Errorf("non-go-test step printed go test output marker: %q", stderr.String())
+		}
+		if stdout.String() != "vetted\n" {
+			t.Errorf("stdout = %q, want %q", stdout.String(), "vetted\n")
+		}
+	})
 }
 
 // utf8Locale names a locale of this machine that reads UTF-8, "" where it has

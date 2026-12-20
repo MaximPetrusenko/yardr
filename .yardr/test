@@ -443,11 +443,15 @@ gatephase() {
 # second failure stands.
 # A test can leave a process holding its output open. A regular file
 # lets the run give back its ticket as soon as go test itself has ended.
+# Name the file on stderr before go test runs so an outer deadline killer
+# (merge-local) can still read what go test had printed if it kills the gate
+# before cat runs.
 runlogged() {
   runlog=$1
   shift
   case " $* " in
     *" go test "*)
+      echo "test: go test output in $runlog" >&2
       runstatus=0
       "$@" >"$runlog" 2>&1 || runstatus=$?
       cat "$runlog"
@@ -2462,15 +2466,17 @@ nomarkers() {
 # package, or by the quiet run (yardr-wrfn). Every run judges the whole tree,
 # whatever was selected, as nomarkers does, so the step runs that one test: the
 # words are digests in main_test.go, the one place that holds them, and none is
-# copied here. It runs go directly and not through again: a scan of a second or
-# so must not add a package to the run's counts. A second run of this
+# copied here. It runs through runlogged but not through again: a scan of a
+# second or so must not add a package to the run's counts. A second run of this
 # deterministic check would say nothing. A failure prints the test's
 # output, which names the file and the line and never the word.
 nohostnames() {
   gatephase "host name scan"
   t0=$(date +%s)
   rc=0
-  out=$(go test -count=1 -run '^TestNoFileNamesAMachineHost$' . 2>&1) || rc=$?
+  hostlog=$(mktemp)
+  out=$(runlogged "$hostlog" go test -count=1 -run '^TestNoFileNamesAMachineHost$' .) || rc=$?
+  rm -f "$hostlog"
   took "$t0" "host name scan"
   if [ "$rc" -ne 0 ]; then
     printf '%s\n' "$out" | sed 's/^/test: /'
