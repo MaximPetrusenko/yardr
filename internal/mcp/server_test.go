@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"sync"
@@ -132,6 +134,48 @@ func connect(t *testing.T, svc *mcp.Service, client *sdkmcp.Client) *sdkmcp.Clie
 	return cs
 }
 
+func checkToolMetadata(t *testing.T, tools []*sdkmcp.Tool) {
+	t.Helper()
+	if len(tools) != len(mcp.Tools()) {
+		t.Fatalf("tools/list returned %d tools, want %d", len(tools), len(mcp.Tools()))
+	}
+	readOnly := map[string]bool{
+		mcp.ToolWhatIsHappening: true,
+		mcp.ToolWhatWaitsForMe:  true,
+		mcp.ToolWaitUntil:       true,
+		mcp.ToolReadMyMail:      true,
+	}
+	for _, tool := range tools {
+		if tool.Title == "" {
+			t.Errorf("%s has no title", tool.Name)
+		}
+		if tool.Annotations == nil {
+			t.Errorf("%s has no annotations", tool.Name)
+			continue
+		}
+		if tool.Annotations.Title != tool.Title {
+			t.Errorf("%s annotation title = %q, want %q", tool.Name, tool.Annotations.Title, tool.Title)
+		}
+		if tool.Annotations.ReadOnlyHint != readOnly[tool.Name] {
+			t.Errorf("%s readOnlyHint = %t, want %t", tool.Name, tool.Annotations.ReadOnlyHint, readOnly[tool.Name])
+		}
+		wantDestructive := !readOnly[tool.Name]
+		if tool.Annotations.DestructiveHint == nil || *tool.Annotations.DestructiveHint != wantDestructive {
+			t.Errorf("%s destructiveHint = %v, want %t", tool.Name, tool.Annotations.DestructiveHint, wantDestructive)
+		}
+	}
+}
+
+func TestMCPStdioHelper(t *testing.T) {
+	if os.Getenv("YARDR_MCP_STDIO_HELPER") != "1" {
+		return
+	}
+	server := &mcp.Server{Service: &mcp.Service{Yard: &fakeYard{}, User: "ada"}}
+	if err := server.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func toolText(t *testing.T, res *sdkmcp.CallToolResult) string {
 	t.Helper()
 	if res == nil || len(res.Content) == 0 {
@@ -162,6 +206,30 @@ func TestModernClientListsAndCallsTheContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkToolMetadata(t, tools.Tools)
+
+	stdioBinary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdioCommand := exec.Command(stdioBinary, "-test.run=^TestMCPStdioHelper$")
+	stdioCommand.Env = []string{"YARDR_MCP_STDIO_HELPER=1"}
+	stdioClient := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "stdio stand-in", Version: "1"}, nil)
+	stdioSession, err := stdioClient.Connect(context.Background(), &sdkmcp.CommandTransport{Command: stdioCommand}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := stdioSession.Close(); err != nil {
+			t.Errorf("closing stdio MCP server: %v", err)
+		}
+	})
+	stdioTools, err := stdioSession.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkToolMetadata(t, stdioTools.Tools)
+
 	// The served list is the contract's, in the order the client
 	// presents it (the SDK sorts by name).
 	served := map[string]bool{}
@@ -992,11 +1060,36 @@ func TestLegacyRevisionsAreServed(t *testing.T) {
 			}
 			var list struct {
 				Tools []struct {
-					Name string `json:"name"`
+					Name        string `json:"name"`
+					Title       string `json:"title"`
+					Annotations *struct {
+						Title           string `json:"title"`
+						ReadOnlyHint    bool   `json:"readOnlyHint"`
+						DestructiveHint *bool  `json:"destructiveHint"`
+					} `json:"annotations"`
 				} `json:"tools"`
 			}
 			if err := json.Unmarshal(result, &list); err != nil || len(list.Tools) != len(mcp.Tools()) {
 				t.Fatalf("tools/list at %s = %s (%v)", version, result, err)
+			}
+			for _, tool := range list.Tools {
+				if tool.Title == "" {
+					t.Errorf("tools/list at %s: %s has no title", version, tool.Name)
+				}
+				if tool.Annotations == nil || tool.Annotations.Title == "" {
+					t.Errorf("tools/list at %s: %s has no annotation title", version, tool.Name)
+					continue
+				}
+				readOnly := tool.Name == mcp.ToolWhatIsHappening ||
+					tool.Name == mcp.ToolWhatWaitsForMe ||
+					tool.Name == mcp.ToolWaitUntil ||
+					tool.Name == mcp.ToolReadMyMail
+				if tool.Annotations.ReadOnlyHint != readOnly {
+					t.Errorf("tools/list at %s: %s readOnlyHint = %t, want %t", version, tool.Name, tool.Annotations.ReadOnlyHint, readOnly)
+				}
+				if tool.Annotations.DestructiveHint == nil || *tool.Annotations.DestructiveHint == readOnly {
+					t.Errorf("tools/list at %s: %s destructiveHint = %v, want %t", version, tool.Name, tool.Annotations.DestructiveHint, !readOnly)
+				}
 			}
 			result, errText = r.call(3, "tools/call", map[string]any{
 				"name": mcp.ToolWhatWaitsForMe, "arguments": map[string]any{},

@@ -13,6 +13,36 @@ import (
 	"yardr.dev/yardr/internal/mcp"
 )
 
+func TestToolTitlesAndHints(t *testing.T) {
+	t.Parallel()
+	readOnly := map[string]bool{
+		mcp.ToolWhatIsHappening: true,
+		mcp.ToolWhatWaitsForMe:  true,
+		mcp.ToolWaitUntil:       true,
+		mcp.ToolReadMyMail:      true,
+	}
+	for _, tool := range mcp.Tools() {
+		if tool.Title == "" {
+			t.Errorf("%s has no title", tool.Name)
+		}
+		if readOnly[tool.Name] {
+			if !tool.Annotations.ReadOnlyHint {
+				t.Errorf("%s is not read-only", tool.Name)
+			}
+			if tool.Annotations.DestructiveHint {
+				t.Errorf("%s is marked destructive", tool.Name)
+			}
+			continue
+		}
+		if tool.Annotations.ReadOnlyHint {
+			t.Errorf("%s is marked read-only", tool.Name)
+		}
+		if !tool.Annotations.DestructiveHint {
+			t.Errorf("%s is not marked destructive", tool.Name)
+		}
+	}
+}
+
 func TestFileTools(t *testing.T) {
 	t.Parallel()
 	type schema struct {

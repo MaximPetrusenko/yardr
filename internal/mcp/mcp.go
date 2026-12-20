@@ -105,19 +105,28 @@ const DefaultWait = 100 * time.Second
 // later measurement sets these numbers and nothing else.
 const ShortWait = 50 * time.Second
 
-// ToolDef is one tool of the contract: its name in the person's words,
-// what it tells the client it does, and its input and output schemas as
-// JSON. The schemas are data, beside the names, so another adapter (the
-// edge) serves the same contract and a parity check compares bytes, not
-// behaviour re-derived per adapter.
+// ToolDef is one tool of the contract: its name and title, the safety
+// annotations and description a client sees, and the input and output
+// schemas as JSON. The metadata and schemas are data, beside the names,
+// so another adapter (the edge) serves the same contract and a parity
+// check compares bytes, not behaviour re-derived per adapter.
 type ToolDef struct {
 	Name        string
+	Title       string
+	Annotations ToolAnnotations
 	Description string
 	InputSchema json.RawMessage
 	// OutputSchema is the structured part's shape. Every one requires
 	// text, the result's words whole (Result.Wire), and leaves the rest
 	// open, so a field a later change adds is no break.
 	OutputSchema json.RawMessage
+}
+
+// ToolAnnotations is the MCP safety metadata for a tool. Read-only tools
+// only read or mark this person's own mail read; the rest modify yard state.
+type ToolAnnotations struct {
+	ReadOnlyHint    bool `json:"readOnlyHint"`
+	DestructiveHint bool `json:"destructiveHint"`
 }
 
 // Tools is the contract: the twelve tools, in the order a client lists
@@ -127,7 +136,11 @@ type ToolDef struct {
 func Tools() []ToolDef {
 	return []ToolDef{
 		{
-			Name: ToolWhatIsHappening,
+			Name:  ToolWhatIsHappening,
+			Title: "What is happening",
+			Annotations: ToolAnnotations{
+				ReadOnlyHint: true,
+			},
 			Description: "Say what is happening with this person's own work: each piece with the project it belongs to and where it stands. " +
 				"A piece is finished lately, closed early (closed before it was finished, whether the person withdrew it or someone else closed it, with the reason it was closed), " +
 				"stuck (on hold, or waiting for other work to finish), parked (set aside for now), " +
@@ -171,7 +184,11 @@ func Tools() []ToolDef {
 				"waiting_questions": {"type": "array", "description": "the numbers of the questions on it that wait for this person", "items": {"type": "integer"}}`),
 		},
 		{
-			Name: ToolAskForSomething,
+			Name:  ToolAskForSomething,
+			Title: "Ask for something",
+			Annotations: ToolAnnotations{
+				DestructiveHint: true,
+			},
 			Description: "File a request as work for this person, in their words. " +
 				"Shape it as you would a good request to a person: a short first line naming the thing wanted, then what done looks like, and anything it is not. " +
 				"What you send is filed as it stands, so say what finished looks like plainly. " +
@@ -191,7 +208,11 @@ func Tools() []ToolDef {
 				"project": {"type": "string"}`),
 		},
 		{
-			Name: ToolWhatWaitsForMe,
+			Name:  ToolWhatWaitsForMe,
+			Title: "What waits for me",
+			Annotations: ToolAnnotations{
+				ReadOnlyHint: true,
+			},
 			Description: "List the questions this yard is waiting for this person to answer, oldest first, each in plain words with its choices. " +
 				"Each question carries a work name and a question number; the answer tool takes both. " +
 				"A question that names a default is not waiting for them: the yard takes that choice at its time if nobody has answered, and it is listed apart as one that will take its default, " +
@@ -224,7 +245,11 @@ func Tools() []ToolDef {
 				}}`),
 		},
 		{
-			Name: ToolAnswer,
+			Name:  ToolAnswer,
+			Title: "Answer",
+			Annotations: ToolAnnotations{
+				DestructiveHint: true,
+			},
 			Description: "Give this person's answer to one question from what_waits_for_me, by its work name and question number: " +
 				"pick a choice by number (words may go with it; a question that takes several choices is answered with picks, their numbers), give words alone, approve the command a question proposes (approve), " +
 				"put it aside for a day (put_aside), or say it is not theirs to decide (decline, with their reason in words). " +
@@ -254,7 +279,11 @@ func Tools() []ToolDef {
 				"state": {"type": "string", "description": "answered, put aside or declined"}`),
 		},
 		{
-			Name: ToolAskTheYardmaster,
+			Name:  ToolAskTheYardmaster,
+			Title: "Ask the yardmaster",
+			Annotations: ToolAnnotations{
+				DestructiveHint: true,
+			},
 			Description: "Write to the person who runs this yard for you (the yardmaster) and wait a little for the reply, as writing in the yard's chat does. " +
 				"If the reply takes longer than the wait, it comes as mail: read_my_mail reads it then. Stopping the wait never takes the message back. " +
 				"Pass wait as false for a note or an FYI that needs no answer now: the message is sent, the call returns at once, and any reply comes as mail. To wait later without sending again, pass mail_from and after from the result to wait_until.",
@@ -274,7 +303,11 @@ func Tools() []ToolDef {
 				"reply": {"type": "string", "description": "the yardmaster's reply, where it came"}`),
 		},
 		{
-			Name: ToolReadMyMail,
+			Name:  ToolReadMyMail,
+			Title: "Read my mail",
+			Annotations: ToolAnnotations{
+				ReadOnlyHint: true,
+			},
 			Description: "Read everything in this person's inbox they have not read yet, from everyone who wrote to them, and mark just what was shown as read. " +
 				"What a later call returns is what arrived since. " +
 				"Pass recent, a number, to look back at that many recent messages instead, read or not; a look-back marks nothing read. " +
@@ -292,7 +325,11 @@ func Tools() []ToolDef {
 				"messages": {"type": "array", "description": "the messages shown: seq (the message's number, for reply_to_mail), answered (the message number this answers, when it is a reply), from, at, text, and for a look-back read, whether it had already been read", "items": {"type": "object"}}`),
 		},
 		{
-			Name: ToolAddNote,
+			Name:  ToolAddNote,
+			Title: "Add a note",
+			Annotations: ToolAnnotations{
+				DestructiveHint: true,
+			},
 			Description: "Write the person's words as a note on one piece of work they filed or may see. " +
 				"It leaves any question on it open: answering is the answer tool's. " +
 				"work is the work name from an earlier answer.",
@@ -311,7 +348,11 @@ func Tools() []ToolDef {
 				"waiting_questions": {"type": "array", "description": "the numbers of the questions on it that wait for this person, left open", "items": {"type": "integer"}}`),
 		},
 		{
-			Name: ToolReplyToMail,
+			Name:  ToolReplyToMail,
+			Title: "Reply to mail",
+			Annotations: ToolAnnotations{
+				DestructiveHint: true,
+			},
 			Description: "Answer one message of this person's mail by its number, from read_my_mail, with mail to whoever wrote it: the answer stands as a reply to it. " +
 				"The reply is sent and the call ends; any answer to it comes as mail, which read_my_mail reads. " +
 				"Mail from another yard and mail from a session doing the person's work are refused, as their answers say.",
@@ -329,7 +370,11 @@ func Tools() []ToolDef {
 				"reply_to": {"type": "integer", "description": "the number of the message answered"}`),
 		},
 		{
-			Name: ToolReword,
+			Name:  ToolReword,
+			Title: "Reword",
+			Annotations: ToolAnnotations{
+				DestructiveHint: true,
+			},
 			Description: "Change the words of a request this person filed: its title, its details, or both. " +
 				"Only a request they filed themselves can be reworded, and only while nobody is working on it: once someone is, write to the yardmaster instead. " +
 				"What you send replaces the old words as it stands, so send the whole new text, and leave out what stays as it is. At least one of title and body is needed. " +
@@ -349,7 +394,11 @@ func Tools() []ToolDef {
 				"title": {"type": "string", "description": "the title it has now"}`),
 		},
 		{
-			Name: ToolWithdraw,
+			Name:  ToolWithdraw,
+			Title: "Withdraw",
+			Annotations: ToolAnnotations{
+				DestructiveHint: true,
+			},
 			Description: "Withdraw a request this person filed: it is closed, and their reason is kept on it. " +
 				"Only a request they filed themselves can be withdrawn; for any other, write to the yardmaster. " +
 				"If someone is working on it, they are stopped, and it cannot be undone from here, so be sure the person means it. " +
@@ -369,7 +418,11 @@ func Tools() []ToolDef {
 				"title": {"type": "string"}`),
 		},
 		{
-			Name: ToolTakeThisWork,
+			Name:  ToolTakeThisWork,
+			Title: "Take this work",
+			Annotations: ToolAnnotations{
+				DestructiveHint: true,
+			},
 			Description: "Take one piece of work that waits for this person, to do it on the machine you run on: the yard marks it as theirs, so nobody else takes it, and moves nothing. " +
 				"The answer shows the piece in full, where its code is and the git commands to start it and send it back, and the one question to answer when it is done. " +
 				"Only a piece whose question offers where it goes next can be taken, and only by a person that question waits for. " +
@@ -394,7 +447,11 @@ func Tools() []ToolDef {
 				"question": {"type": "integer", "description": "the number of the question to answer, with the person's pick, when the work is done"}`),
 		},
 		{
-			Name: ToolWaitUntil,
+			Name:  ToolWaitUntil,
+			Title: "Wait until",
+			Annotations: ToolAnnotations{
+				ReadOnlyHint: true,
+			},
 			Description: "Wait once for your work to reach a named stage, or for mail from a sender. Give work and stage together, or mail_from alone. " +
 				"A stage already reached and still current matches immediately. Closing also ends the wait. " +
 				"For mail, pass after from ask_the_yardmaster to catch a reply even if it already arrived. Otherwise wait from now. " +

@@ -85,11 +85,18 @@ func (s *Server) MCPServer(ctx context.Context) *sdkmcp.Server {
 	srv.AddReceivingMiddleware(floorMiddleware)
 	for _, def := range Tools() {
 		def := def
+		destructive := def.Annotations.DestructiveHint
 		srv.AddTool(&sdkmcp.Tool{
 			Name:         def.Name,
+			Title:        def.Title,
 			Description:  def.Description,
 			InputSchema:  def.InputSchema,
 			OutputSchema: def.OutputSchema,
+			Annotations: &sdkmcp.ToolAnnotations{
+				Title:           def.Title,
+				ReadOnlyHint:    def.Annotations.ReadOnlyHint,
+				DestructiveHint: &destructive,
+			},
 		}, func(ctx context.Context, req *sdkmcp.CallToolRequest) (*sdkmcp.CallToolResult, error) {
 			return s.call(ctx, req, def.Name)
 		})
