@@ -1,6 +1,7 @@
 {{- /* /pages/<id>, the page viewer: current version's files (images inline,
        pages openable inert on the view and runnable on the sandbox origin,
-       other files as downloads), version history, comments and comment box. */}}
+       a deck with a link that presents it, other files as downloads),
+       version history, comments and comment box. */}}
 {{define "content"}}
 {{- with .Data}}
 {{- $p := .}}
@@ -33,7 +34,7 @@
       <div class="wv-page-file">
         <div class="wv-page-file__info">
           <span class="wv-page-file__name">{{$p.FileLabel .}}</span>
-          <span class="wv-page-file__meta">HTML page · {{$p.FileSize .Bytes}}</span>
+          <span class="wv-page-file__meta">HTML page{{if .PresentURL}} · deck{{end}} · {{$p.FileSize .Bytes}}</span>
           {{- /* The page's address serves the first page of the current version:
                  an operator is shown where it opens, or why it does not yet.
                  A reader of a shared page is shown where the members open it. */}}
@@ -43,6 +44,9 @@
         </div>
         <div class="wv-page-file__actions">
           <a class="wv-btn wv-btn--primary" href="{{at (blobURL .Hash .Name)}}" hx-boost="false">Open</a>
+          {{- with .PresentURL}}
+          <a class="wv-btn" href="{{at .}}" hx-boost="false">Present</a>
+          {{- end}}
           {{- if $p.RunBase}}
           <a class="wv-btn" href="{{$p.RunBase}}{{blobURL .Hash .Name}}" hx-boost="false">Run</a>
           {{- end}}

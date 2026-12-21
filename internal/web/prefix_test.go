@@ -58,9 +58,11 @@ func TestBasePathFromEdge(t *testing.T) {
 	must(t, err)
 	_, err = y.st.AddNotedAs(ctx, asked.ID, "the run", "yardmaster", "", store.BlobFile{Hash: shot.Hash}, store.BlobFile{Hash: page.Hash})
 	must(t, err)
+	deck, err := y.st.PutBlob(ctx, []byte(`<!DOCTYPE html><head><meta name="yardr:kind" content="deck"></head><body>a talk</body>`))
+	must(t, err)
 	published, err := y.st.PublishPage(ctx, store.NewPage{
 		Title: "A published page", For: "jo", Note: "first draft",
-		Files: []store.BlobFile{{Hash: page.Hash, Name: "report.html"}},
+		Files: []store.BlobFile{{Hash: page.Hash, Name: "report.html"}, {Hash: deck.Hash, Name: "talk.html"}},
 	}, "jo")
 	must(t, err)
 	must(t, y.st.AddDep(ctx, blocker.ID, asked.ID, "blocks", "", "", "jo"))
@@ -134,8 +136,9 @@ func TestBasePathFromEdge(t *testing.T) {
 		strings.Contains(r.body, `>Run</a>`) || strings.Contains(r.body, `>run</a>`) ||
 		strings.Contains(r.body, `<span class="wv-sep">·</span> <span class="wv-faint">`) ||
 		!strings.Contains(r.body, `href="`+prefix+`/blobs/`+page.Hash+`/report.html"`) ||
-		!strings.Contains(r.body, `>Open</a>`) {
-		t.Errorf("GET /pages/%s under %s: want Open link and no Run/run links or dangling separator, status %d", published.Bead.ID, prefix, r.status)
+		!strings.Contains(r.body, `>Open</a>`) ||
+		!strings.Contains(r.body, `href="`+prefix+`/blobs/`+deck.Hash+`/talk.html#s1"`) {
+		t.Errorf("GET /pages/%s under %s: want Open and Present links and no Run/run links or dangling separator, status %d", published.Bead.ID, prefix, r.status)
 	}
 
 	// The stream's fragments: the feed's entry and a bead's card.

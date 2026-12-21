@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"yardr.dev/yardr/internal/pack"
 	"yardr.dev/yardr/internal/preview"
 	"yardr.dev/yardr/internal/store"
 )
@@ -41,13 +42,22 @@ func (p PagesList) RowAge(at time.Time) string {
 
 // PageVersion is one published version of a page on /pages/<id>.
 type PageVersion struct {
-	Version int             `json:"version"`
-	Seq     uint64          `json:"seq"`
-	Author  string          `json:"author"`
-	At      time.Time       `json:"at"`
-	Note    string          `json:"note"`
-	Ref     string          `json:"ref,omitempty"`
-	Files   []store.BlobRef `json:"files"`
+	Version int        `json:"version"`
+	Seq     uint64     `json:"seq"`
+	Author  string     `json:"author"`
+	At      time.Time  `json:"at"`
+	Note    string     `json:"note"`
+	Ref     string     `json:"ref,omitempty"`
+	Files   []PageFile `json:"files"`
+}
+
+// PageFile is one file of a version on /pages/<id>.
+type PageFile struct {
+	store.BlobRef
+	// PresentURL is the view's own path that presents a deck: the same blob at
+	// its first slide, under the page policy, where the browser's full screen
+	// over the snapping slides is the present mode. Empty for anything else.
+	PresentURL string `json:"present_url,omitempty"`
 }
 
 // PageComment is one comment note on /pages/<id>.
@@ -88,11 +98,11 @@ type PageViewer struct {
 
 // AtAddress reports whether f is the file the page's address serves: the first
 // of the current version's files that is a page, as KeptPageHandler picks it.
-func (p PageViewer) AtAddress(f store.BlobRef) bool {
+func (p PageViewer) AtAddress(f PageFile) bool {
 	if p.Current == nil {
 		return false
 	}
-	i := slices.IndexFunc(p.Current.Files, store.BlobRef.IsPage)
+	i := slices.IndexFunc(p.Current.Files, func(c PageFile) bool { return c.IsPage() })
 	return i >= 0 && p.Current.Files[i].Hash == f.Hash && p.Current.Files[i].Name == f.Name
 }
 
@@ -110,7 +120,7 @@ func (p PageViewer) VersionsDesc() []PageVersion {
 
 // FileLabel is the display label for a version file: its framed title, file name,
 // or kind and short hash.
-func (p PageViewer) FileLabel(f store.BlobRef) string {
+func (p PageViewer) FileLabel(f PageFile) string {
 	if f.Framed != nil && f.Framed.Title != "" {
 		return f.Framed.Title
 	}
@@ -323,9 +333,10 @@ func (s *Server) pageViewer(ctx context.Context, id, hostport string) (*PageView
 		case store.IsPageVersion(n):
 			v := PageVersion{
 				Version: len(d.Versions) + 1, Seq: n.Seq, Author: n.Author, At: n.At,
-				Note: store.NoteLetters(n.Text), Ref: n.Ref, Files: n.Files,
+				Note: store.NoteLetters(n.Text), Ref: n.Ref, Files: make([]PageFile, len(n.Files)),
 			}
-			for _, f := range n.Files {
+			for i, f := range n.Files {
+				v.Files[i] = PageFile{BlobRef: f}
 				if _, err := s.blobPresent(ctx, as, f.Hash); err != nil {
 					if !errors.Is(err, store.ErrNotFound) {
 						return nil, err
@@ -334,6 +345,8 @@ func (s *Server) pageViewer(ctx context.Context, id, hostport string) (*PageView
 						d.Missing = map[string]bool{}
 					}
 					d.Missing[f.Hash] = true
+				} else if f.PageKind == pack.FrameKindDeck {
+					v.Files[i].PresentURL = blobURL(f.Hash, f.Name) + "#s1"
 				}
 			}
 			d.Versions = append(d.Versions, v)

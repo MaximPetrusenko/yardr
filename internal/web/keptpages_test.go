@@ -165,6 +165,15 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 	if viewerJSON.Current == nil || len(viewerJSON.Current.Files) != 3 || viewerJSON.Current.Files[0].PageKind != "" {
 		t.Errorf("document page JSON files = %+v, want empty page_kind", viewerJSON.Current)
 	}
+	// A document page says nothing of kinds and offers no presentation.
+	documentJSON := ada.get("/pages/"+priv1.Bead.ID, "Accept", "application/json").body
+	for where, got := range map[string]string{"HTML": viewerBody, "JSON": documentJSON} {
+		for _, absent := range []string{"#s1", "present_url", ">Present<", "· deck"} {
+			if strings.Contains(got, absent) {
+				t.Errorf("a document page's %s holds %q", where, absent)
+			}
+		}
+	}
 
 	// Deck and board pages carry page_kind in /pages/<id> JSON; unknown/body-only do not.
 	deckRef := put([]byte(`<!doctype html><head><meta name="yardr:kind" content="deck"><title>Deck</title></head><body></body>`))
@@ -182,6 +191,26 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 	if deckJSON.Current == nil || len(deckJSON.Current.Files) != 2 ||
 		deckJSON.Current.Files[0].PageKind != "deck" || deckJSON.Current.Files[1].PageKind != "board" {
 		t.Errorf("/pages/%s JSON files = %+v, want [deck, board]", deckPub.Bead.ID, deckJSON.Current)
+	}
+	// A deck says so beside its file and presents at its first slide, under
+	// the view's own policy; a board is neither.
+	present := "/blobs/" + deckRef.Hash + "/deck.html#s1"
+	if deckJSON.Current != nil && len(deckJSON.Current.Files) == 2 &&
+		(deckJSON.Current.Files[0].PresentURL != present || deckJSON.Current.Files[1].PresentURL != "") {
+		t.Errorf("/pages/%s JSON present_url = %q and %q, want %q and none", deckPub.Bead.ID,
+			deckJSON.Current.Files[0].PresentURL, deckJSON.Current.Files[1].PresentURL, present)
+	}
+	deckBody := ada.get("/pages/" + deckPub.Bead.ID).body
+	for _, want := range []string{
+		"HTML page · deck · ",
+		`<a class="wv-btn" href="` + present + `" hx-boost="false">Present</a>`,
+	} {
+		if !strings.Contains(deckBody, want) {
+			t.Errorf("a deck's page lacks %q", want)
+		}
+	}
+	if n := strings.Count(deckBody, ">Present<"); n != 1 {
+		t.Errorf("a deck and a board offer %d presentations, want the deck's alone", n)
 	}
 
 	// 3. Comment from viewer via POST /pages/<id>: stands on bead and writes comment pointer on work.

@@ -3041,6 +3041,14 @@ Two people read a page at its address. The account that owns the yard is let in 
 
 On that host `/` is the current version's page and `/v/<n>/` is version `<n>`'s, numbered as `/pages/<id>` numbers them. A version's page is the first of its files that is a page; a version without one, and every other path, is a 404. A version's other files stay on the view. For the owner a page runs there as it does on the sandbox origin, under `scriptedPolicy` with `Connection-Allowlist: (response-origin)`, `Referrer-Policy: no-referrer` and `nosniff`. For a member it opens inert, as a device shows it, under `pagePolicy` with `Referrer-Policy: no-referrer` and `nosniff` and no `Connection-Allowlist`, so its links work: the page's author is not the member, and a running script could tell its author who read the page, when and from where. Every answer also says `Cache-Control: no-store` and `X-Robots-Tag: noindex`.
 
+### Decks
+
+A deck is a page whose head holds `<meta name="yardr:kind" content="deck">`. The deck frame writes that line, so a page published with `yardr page publish --kind deck` has it, as [users.md](users.md#pages) describes. On `/pages/<id>` a deck's file reads `deck` and has a Present link to the same blob at `#s1`. The JSON answer carries `page_kind` and `present_url` on that file. A document page has neither.
+
+To present, follow Present and put the browser in full screen: F11 on Linux, Control-Command-F on macOS, or the window's full-screen control. Each slide takes the window as a 16:9 box. Space, Page Down and the down arrow go to the next slide, and Shift-Space, Page Up and the up arrow go back. Scripts are off, as under Open, so there is no slide counter. A swipe or a turn of the wheel is left to the browser's own snapping, and a hard one can pass a slide. On the yard's own machine, Run opens the deck with the frame's script, which adds a slide counter, the left and right arrows, Home and End, and `n` for the speaker notes.
+
+To make a PDF, open the deck, print it with Control-P on Linux or Command-P on macOS, and choose Save as PDF. Chrome writes one slide to a page of 1280 by 720 in the light colours, and puts a slide's speaker notes on the page after it. Safari's print splits slides across pages or puts two on one page, so print a deck from Chrome.
+
 ## Health
 
 `/health` is the yard's liveness facts for a monitor, a proxy or
