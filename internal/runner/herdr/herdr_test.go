@@ -3,6 +3,7 @@ package herdr
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -527,6 +529,161 @@ esac`)}
 	calls = start(t, exists, "review", codex, "yard-12")
 	if !strings.Contains(calls, "workspace rename w1 codex [12] 13\n") {
 		t.Fatalf("child's reopened workspace not relabelled with its train:\n%s", calls)
+	}
+}
+
+// When the bead's workspace closes between worktree open and tab.create
+// (the previous stage's Stop closing its last tab, or a person closing the
+// workspace), Start reopens the worktree once in a fresh workspace, creates
+// the tab there, closes the fresh workspace's idle root tab, and returns a
+// handle naming the new workspace.
+func TestHerdrStartReopensClosedWorkspace(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	wt := seedEmptyRepo(t)
+	repo := t.TempDir()
+	log := filepath.Join(t.TempDir(), "calls")
+	opens := filepath.Join(t.TempDir(), "opens")
+	var tabCalls atomic.Int32
+	sock := fakeHerdrAPIWith(t, log, func(method string, params json.RawMessage) (string, string) {
+		if method != "tab.create" {
+			return "", ""
+		}
+		tabCalls.Add(1)
+		var p struct {
+			Workspace string `json:"workspace_id"`
+		}
+		_ = json.Unmarshal(params, &p)
+		if p.Workspace == "w1" {
+			return "", `{"code":"workspace_not_found","message":"workspace w1 not found"}`
+		}
+		return `{"type":"tab_created","tab":{"tab_id":"t3"},"root_pane":{"pane_id":"p3"}}`, ""
+	})
+	h := &Herdr{Socket: sock, Bin: fakeHerdrBin(t, `printf '%s\n' "$*" >> `+log+`
+case "$1 $2" in
+  "worktree create") echo '{"error":{"code":"worktree_exists","message":"branch exists"}}' >&2; exit 1 ;;
+  "worktree open")
+    if [ ! -f `+opens+` ]; then
+      : > `+opens+`
+      echo '{"result":{"workspace":{"workspace_id":"w1"},"tab":{"tab_id":"t1"},"root_pane":{"pane_id":"p1"},"worktree":{"path":"`+wt+`"},"already_open":true}}'
+    else
+      echo '{"result":{"workspace":{"workspace_id":"w2"},"tab":{"tab_id":"t2_root"},"root_pane":{"pane_id":"p2_root"},"worktree":{"path":"`+wt+`"},"already_open":false}}'
+    fi ;;
+  *) echo '{"result":{"type":"ok"}}' ;;
+esac`)}
+	job := dispatch.Job{
+		Bead:    store.Bead{ID: "yard-13", Stage: "new"},
+		Group:   store.Group{Name: "yard-builders"},
+		Depot:   &store.Depot{Name: "yard", Path: repo, Base: "main"},
+		Session: store.Session{ID: "s-new"},
+	}
+	handle, err := h.Start(ctx, job)
+	if err != nil {
+		t.Fatalf("Start failed when workspace closed before tab.create: %v", err)
+	}
+	if handle["workspace"] != "w2" || handle["tab"] != "t3" || handle["pane"] != "p3" || handle["worktree"] != wt {
+		t.Fatalf("handle = %v, want workspace w2, tab t3, pane p3, worktree %s", handle, wt)
+	}
+	if got := tabCalls.Load(); got != 2 {
+		t.Fatalf("tab.create called %d times, want 2", got)
+	}
+	calls := string(mustRead(t, log))
+	wantOpen := "worktree open --cwd " + repo + " --branch yard/yard-13 --label builders 13\n"
+	if got := strings.Count(calls, wantOpen); got != 2 {
+		t.Fatalf("worktree open called %d times with %q, want 2:\n%s", got, wantOpen, calls)
+	}
+	if got := apiCall(t, calls, "tab.create"); got["workspace_id"] != "w2" || got["cwd"] != wt {
+		t.Fatalf("retried tab.create = %v, want workspace_id w2 and cwd %s", got, wt)
+	}
+	if !strings.Contains(calls, "tab close t2_root\n") || strings.Contains(calls, "tab close t1\n") {
+		t.Fatalf("expected fresh workspace root tab t2_root closed and old t1 untouched:\n%s", calls)
+	}
+	if !strings.Contains(calls, "agent start yard-13-new --kind claude --pane p3") {
+		t.Fatalf("agent not started in the retried tab's pane:\n%s", calls)
+	}
+}
+
+// Start retries tab.create once on workspace_not_found: two failures in a
+// row return the second error rather than looping, and any other tab.create
+// error returns at once without reopening.
+func TestHerdrStartReopenGivesUpAfterSecondFailure(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	wt := seedEmptyRepo(t)
+	repo := t.TempDir()
+	job := dispatch.Job{
+		Bead:    store.Bead{ID: "yard-13", Stage: "new"},
+		Group:   store.Group{Name: "yard-builders"},
+		Depot:   &store.Depot{Name: "yard", Path: repo, Base: "main"},
+		Session: store.Session{ID: "s-new"},
+	}
+
+	log := filepath.Join(t.TempDir(), "calls")
+	opens := filepath.Join(t.TempDir(), "opens")
+	var tabCalls atomic.Int32
+	sock := fakeHerdrAPIWith(t, log, func(method string, params json.RawMessage) (string, string) {
+		if method != "tab.create" {
+			return "", ""
+		}
+		tabCalls.Add(1)
+		var p struct {
+			Workspace string `json:"workspace_id"`
+		}
+		_ = json.Unmarshal(params, &p)
+		return "", fmt.Sprintf(`{"code":"workspace_not_found","message":"workspace %s not found"}`, p.Workspace)
+	})
+	h := &Herdr{Socket: sock, Bin: fakeHerdrBin(t, `printf '%s\n' "$*" >> `+log+`
+case "$1 $2" in
+  "worktree create") echo '{"error":{"code":"worktree_exists","message":"branch exists"}}' >&2; exit 1 ;;
+  "worktree open")
+    n=0
+    [ -f `+opens+` ] && n=$(cat `+opens+`)
+    n=$((n + 1))
+    echo "$n" > `+opens+`
+    echo '{"result":{"workspace":{"workspace_id":"w'"$n"'"},"tab":{"tab_id":"t'"$n"'"},"root_pane":{"pane_id":"p'"$n"'"},"worktree":{"path":"`+wt+`"},"already_open":false}}' ;;
+  *) echo '{"result":{"type":"ok"}}' ;;
+esac`)}
+	handle, err := h.Start(ctx, job)
+	var herr *herdrError
+	if !errors.As(err, &herr) || herr.Code != "workspace_not_found" || !strings.Contains(herr.Message, "w2") {
+		t.Fatalf("two workspace_not_found failures: err = %v, want workspace_not_found for w2", err)
+	}
+	if handle["workspace"] != "w2" {
+		t.Fatalf("handle = %v, want workspace w2", handle)
+	}
+	if got := tabCalls.Load(); got != 2 {
+		t.Fatalf("tab.create called %d times, want 2", got)
+	}
+	calls := string(mustRead(t, log))
+	if got := strings.Count(calls, "worktree open "); got != 2 {
+		t.Fatalf("worktree open called %d times, want 2:\n%s", got, calls)
+	}
+
+	// An unrelated tab.create error returns at once with no reopen.
+	otherLog := filepath.Join(t.TempDir(), "other-calls")
+	var otherTabs atomic.Int32
+	otherSock := fakeHerdrAPIWith(t, otherLog, func(method string, _ json.RawMessage) (string, string) {
+		if method != "tab.create" {
+			return "", ""
+		}
+		otherTabs.Add(1)
+		return "", `{"code":"invalid_request","message":"bad tab"}`
+	})
+	other := &Herdr{Socket: otherSock, Bin: fakeHerdrBin(t, `printf '%s\n' "$*" >> `+otherLog+`
+case "$1 $2" in
+  "worktree create") echo '{"error":{"code":"worktree_exists","message":"branch exists"}}' >&2; exit 1 ;;
+  "worktree open") echo '{"result":{"workspace":{"workspace_id":"w1"},"tab":{"tab_id":"t1"},"root_pane":{"pane_id":"p1"},"worktree":{"path":"`+wt+`"},"already_open":true}}' ;;
+  *) echo '{"result":{"type":"ok"}}' ;;
+esac`)}
+	_, err = other.Start(ctx, job)
+	if !errors.As(err, &herr) || herr.Code != "invalid_request" {
+		t.Fatalf("unrelated tab.create error: err = %v, want invalid_request", err)
+	}
+	if got := otherTabs.Load(); got != 1 {
+		t.Fatalf("unrelated error retried tab.create: %d calls, want 1", got)
+	}
+	if got := strings.Count(string(mustRead(t, otherLog)), "worktree open "); got != 1 {
+		t.Fatalf("unrelated error reopened worktree: %d opens", got)
 	}
 }
 

@@ -322,11 +322,45 @@ func (h *Herdr) Start(ctx context.Context, job dispatch.Job) (map[string]any, er
 	kind := agents.Kind(job.Group.Config)
 	paneEnv := envMap(withMemoryOff(kind, runner.WithEnvFile(append(h.agentEnvWithHook(job, name, hookEnv), sessionTmpEnv(tmp)...), secrets)))
 	h.recordAgentHome(handle, kind, name, paneEnv)
-	raw, err = h.call(ctx, "tab.create", map[string]any{
+	tabParams := map[string]any{
 		"workspace_id": wt.Workspace.ID, "cwd": wt.Worktree.Path,
 		"label": TabLabel(depot.Name, job.Bead.Stage, job.Train, job.Bead.ID),
 		"env":   paneEnv,
-	})
+	}
+	raw, err = h.call(ctx, "tab.create", tabParams)
+	var herr *herdrError
+	if errors.As(err, &herr) && herr.Code == "workspace_not_found" {
+		// The workspace can close between worktree open and tab.create
+		// (the previous stage's Stop closing its last tab, or a person's
+		// close): reopen the worktree once in a fresh workspace and retry.
+		openArgs := []string{"worktree", "open", "--cwd", depot.Path, "--branch", branch, "--label", label}
+		if job.Pull != nil && wt.Worktree.Path != "" {
+			// A pull request's worktree is detached (pullHead), so herdr
+			// only finds it by path.
+			openArgs = []string{"worktree", "open", "--cwd", depot.Path, "--path", wt.Worktree.Path, "--label", label}
+		}
+		raw, err = h.run(ctx, openArgs...)
+		if err != nil {
+			return handle, fmt.Errorf("worktree for %s: reopen: %w", branch, err)
+		}
+		var next herdrResult
+		if err := json.Unmarshal(raw, &next); err != nil {
+			return handle, fmt.Errorf("worktree result: %w", err)
+		}
+		wt.Workspace.ID = next.Workspace.ID
+		wt.Tab.ID = next.Tab.ID
+		wt.AlreadyOpen = next.AlreadyOpen
+		if next.Worktree.Path != "" {
+			wt.Worktree.Path = next.Worktree.Path
+		}
+		if wt.AlreadyOpen {
+			_, _ = h.run(ctx, "workspace", "rename", wt.Workspace.ID, label)
+		}
+		handle["workspace"], handle["worktree"] = wt.Workspace.ID, wt.Worktree.Path
+		tabParams["workspace_id"] = wt.Workspace.ID
+		tabParams["cwd"] = wt.Worktree.Path
+		raw, err = h.call(ctx, "tab.create", tabParams)
+	}
 	if err != nil {
 		return handle, err
 	}

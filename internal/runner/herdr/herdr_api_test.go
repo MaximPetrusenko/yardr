@@ -53,6 +53,14 @@ func TestMain(m *testing.M) {
 // and the socket's apart by the dot in a method name.
 func fakeHerdrAPI(t *testing.T, calls string) string {
 	t.Helper()
+	return fakeHerdrAPIWith(t, calls, nil)
+}
+
+// fakeHerdrAPIWith is fakeHerdrAPI with a per-request hook; a non-empty
+// errJSON answers with {"error":errJSON}, a non-empty result with
+// {"result":result}, and both empty falls back to fakeHerdrAPI's default.
+func fakeHerdrAPIWith(t *testing.T, calls string, answer func(method string, params json.RawMessage) (result, errJSON string)) string {
+	t.Helper()
 	// Not under t.TempDir: see fakeHerdr on the socket path limit.
 	dir, err := os.MkdirTemp("", "yh")
 	if err != nil {
@@ -87,12 +95,22 @@ func fakeHerdrAPI(t *testing.T, calls string) string {
 						fmt.Fprintf(f, "%s %s\n", req.Method, req.Params)
 						f.Close()
 					}
-					result := `{"type":"ok"}`
-					switch req.Method {
-					case "workspace.create":
-						result = `{"type":"workspace_created","workspace":{"workspace_id":"w1"},"tab":{"tab_id":"t1"},"root_pane":{"pane_id":"p1"}}`
-					case "tab.create":
-						result = `{"type":"tab_created","tab":{"tab_id":"t2"},"root_pane":{"pane_id":"p2"}}`
+					var result, errJSON string
+					if answer != nil {
+						result, errJSON = answer(req.Method, req.Params)
+					}
+					if errJSON != "" {
+						fmt.Fprintf(c, "{\"id\":%q,\"error\":%s}\n", req.ID, errJSON)
+						continue
+					}
+					if result == "" {
+						result = `{"type":"ok"}`
+						switch req.Method {
+						case "workspace.create":
+							result = `{"type":"workspace_created","workspace":{"workspace_id":"w1"},"tab":{"tab_id":"t1"},"root_pane":{"pane_id":"p1"}}`
+						case "tab.create":
+							result = `{"type":"tab_created","tab":{"tab_id":"t2"},"root_pane":{"pane_id":"p2"}}`
+						}
 					}
 					fmt.Fprintf(c, "{\"id\":%q,\"result\":%s}\n", req.ID, result)
 				}
