@@ -508,13 +508,14 @@ depot's path and kind, and clearing the test command, stay the operator's.
 
 **What the starter line does with it.** Its builder and reviewer roles say
 to run it in the worktree before handing on. Its merge script, `merge-local`,
-runs it on the rebased commit before the base moves, with `YARDR_LANDING=1`
-in the environment (unset for a wagon landing on its train's branch) and
-for at most `YARDR_TEST_TIMEOUT` seconds (1800), besides what it waited for
-a compute ticket. Where the field is a file of the branch that carries a file
-size table (depot yardr's `.yardr/test` does), it first has that file lower the
-table to the branch's files, for at most `YARDR_REWRITE_TIMEOUT` seconds (120),
-a run that takes no ticket. Exit 0 lands the bead.
+runs it on the rebased commit before the base moves, under a compute ticket
+it takes for the run ([compute.md](compute.md#which-runs-take-a-ticket)),
+with `YARDR_LANDING=1` in the environment (unset for a wagon landing on its
+train's branch) and for at most `YARDR_TEST_TIMEOUT` seconds (1800), besides
+what it waited for that ticket. Where the field is a file of the branch that
+carries a file size table (depot yardr's `.yardr/test` does), it first has that
+file lower the table to the branch's files, for at most `YARDR_REWRITE_TIMEOUT`
+seconds (120), a run that takes no ticket. Exit 0 lands the bead.
 Exit 2, the command saying it could not run, holds it. Any other exit sends
 it back to its builder with the end of the output in a note. A depot with no
 test command lands untested, and the note says so. Where the field is the
@@ -534,8 +535,10 @@ wraps its test command once in its depot setting ([compute.md](compute.md)):
 yardr depot test <depot> 'yardr compute -- <command>'
 ```
 
-`yardr prime --bead` prints that command as `test:`, so builders, reviewers
-and `merge-local` run it under a ticket without wrapping it again. A depot
+`yardr prime --bead` prints that command as `test:`, so a builder or reviewer
+who runs it as printed runs it under a ticket. `merge-local` and `pr-ci` take
+a ticket for the command themselves, wrapped or not, and a wrap in the command
+shares theirs ([compute.md](compute.md#which-runs-take-a-ticket)). A depot
 whose gate script takes its own ticket keeps the script path bare, and a
 script stage that runs a heavy step of its own wraps that step the same way,
 with `--class` where the script knows its class (`yardr compute --class
@@ -555,7 +558,8 @@ The wait starts with `compute: wait started at <epoch>` and ends with
 `compute: waited N s`. The gate reports its place in line at once and
 each minute. `yardr compute list` shows holders and waiters in order.
 `merge-local`, `integrate-train` and `pr-ci` credit both ongoing and
-completed waits against `YARDR_TEST_TIMEOUT`. The file size table
+completed waits against `YARDR_TEST_TIMEOUT`, including the wait for the
+ticket `merge-local` and `pr-ci` take for the command. The file size table
 rewrite takes no ticket and has its own deadline, `YARDR_REWRITE_TIMEOUT`.
 
 ## Briefs are not config

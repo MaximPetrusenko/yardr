@@ -75,10 +75,11 @@ setting ([configuration.md](configuration.md#tests)):
 yardr depot test <depot> 'yardr compute -- <command>'
 ```
 
-`yardr prime --bead` prints that command as `test:`, so builders, reviewers
-and landing scripts run it under a ticket as written. A depot whose gate
+`yardr prime --bead` prints that command as `test:`, so a builder or
+reviewer who runs it as printed runs it under a ticket. A depot whose gate
 script takes its own ticket keeps the script path bare so it is not wrapped
-again.
+again. The landing scripts take a ticket for the command themselves, wrapped
+or not ([below](#which-runs-take-a-ticket)).
 
 The starter builder and reviewer roles require running any other build,
 baseline or burn that runs longer than a few seconds as
@@ -93,12 +94,43 @@ same way, passing `--class` where the script knows its class (`landing`,
 yardr compute --class landing -- make test
 ```
 
+## Which runs take a ticket
+
+Who starts a run decides whether it takes a ticket, and only the first two
+of these three are enforced.
+
+- **A script the yard runs.** `merge-local` and `pr-ci` start the depot's
+  test command through `yardr compute` themselves, whatever the command
+  does. A command that takes no ticket of its own is counted all the same,
+  and one that calls `yardr compute` shares the script's ticket
+  ([below](#what-the-command-inherits)). `merge-local` asks for weight 2 in
+  class `landing` for a landing, and for weight 1 in its group's class for
+  the tests of a wagon, a train's child that lands on the train's branch.
+  `pr-ci` asks for weight 1 in class `landing`. The wait does not count
+  against `YARDR_TEST_TIMEOUT`.
+- **A gate that calls `yardr compute`.** A depot's gate that asks for its own
+  ticket takes one whenever it runs, whoever runs it: a builder, a reviewer,
+  or one of the scripts above, whose ticket it then shares.
+- **What an agent runs in its own session**, such as a bare `cargo test`, a
+  build, or the gate of a depot whose gate takes no ticket. The yard cannot
+  make that run take a ticket. The depot's text and the role ask the session
+  to run it under `yardr compute`. The starter's builder and reviewer roles,
+  described above, have the words, and a depot's own text copies them. That
+  is asked, not enforced, so the count does not cap what sessions run unless
+  they do as they are asked.
+
+A group's `limit` keeps only that group's runs apart: a script group with a
+limit of 1 runs one session at a time, whichever depots they are for. Script
+groups of their own (a `<depot>-pr-ci` for each depot, say) run side by side,
+up to the count in effect.
+
 ## What the command inherits
 
 The child gets your working directory, terminal and environment.
 `YARDR_COMPUTE_HELD` names the live ticket. A nested `yardr compute`
 shares it even if it asks for more weight, so put the largest weight
-on the outer command.
+on the outer command. A gate run by `merge-local` or `pr-ci` therefore
+runs on the weight the script asked for.
 
 The exit status is the child's, or 128 plus the signal number if a
 signal ended it. TERM, INT and HUP cancel a wait or go to the running

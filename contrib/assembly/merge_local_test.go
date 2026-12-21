@@ -570,6 +570,10 @@ func (y *yard) commit(dir, file, content string) string {
 // would, and waits for it to exit.
 func (y *yard) assembly() { y.exec("merge-local", "assembly", "r-1") }
 
+// userHome is the HOME the scripts of this yard run with, and so where their
+// compute queue is (~/.yardr/compute). It is made by the first ticket taken.
+func (y *yard) userHome() string { return filepath.Join(y.home, "user") }
+
 // noGitHooks is what a script's command starts with unless its yard keeps the
 // hooks (yard.hooks): the runner points a session's git at the yard's hooks with
 // core.hooksPath in GIT_CONFIG_COUNT, _KEY_0 and _VALUE_0 (and clears
@@ -632,6 +636,13 @@ func (y *yard) exec(script, group, id string) {
 		cmd = "FAKE_GH=" + shellQuote(stateDir) + " " + cmd
 	}
 	cmd = "PATH=" + shellQuote(path) + ":$PATH " + cmd
+	// The compute queue is the user's, under HOME. A script that takes a ticket
+	// (merge-local and pr-ci do, for the test command) takes it in a queue of
+	// this yard's own, ahead of the options so that a test can name another:
+	// never in the operator's, where a run would wait behind real builds, and
+	// not behind the ticket of the gate that runs these tests either, which
+	// TestMain's stripping of YARDR_COMPUTE_HELD keeps the script from sharing.
+	cmd = "HOME=" + shellQuote(y.userHome()) + " " + cmd
 	// The runner hands its own environment on: git's identity (TestMain).
 	// YARDR_HOME and YARDR_BIN come from the runner itself.
 	e := &runner.Exec{Home: y.home, Bin: yardrBin}
@@ -2156,6 +2167,8 @@ func TestMergeLocalChildLandsOnItsTrain(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			y := newTrainYard(t, "true")
+			calls := filepath.Join(t.TempDir(), "compute")
+			y.bin = computeRecorder(t, calls)
 			if tc.wagon {
 				y.retype("r-1", "wagon")
 			}
@@ -2203,6 +2216,15 @@ func TestMergeLocalChildLandsOnItsTrain(t *testing.T) {
 			}
 			if !strings.Contains(y.log, "yard/r-e is train r-e's branch, the yard's own: not fetched") {
 				t.Errorf("no reason for skipping the fetch:\n%s", y.log)
+			}
+			// A wagon's tests are not the landing run, the train's are: they ask
+			// for one ticket, in no class of their own.
+			asked := "compute --weight 2 --class landing --why the tests of r-1"
+			if tc.wagon {
+				asked = "compute --weight 1 --why the wagon's tests of r-1"
+			}
+			if got := computeAsked(t, calls); !equalLines(got, []string{asked}) {
+				t.Errorf("the calls of compute asked %q, want %q", got, asked)
 			}
 		})
 	}

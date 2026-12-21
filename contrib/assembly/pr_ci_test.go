@@ -60,7 +60,8 @@ fi
 if [ -e "$d/signal-parent" ]; then
   sleep 300 &
   echo $! >"$d/sleep-pid"
-  kill -TERM "$PPID"
+  # The script is the parent of the compute wrapper this command runs under.
+  kill -TERM "$(ps -o ppid= -p "$PPID" | tr -d ' ')"
   wait
 fi
 if [ -e "$d/ci-sleep" ]; then sh -c 'sleep 300 & echo $! >"$1"; wait' sh "$d/sleep-pid"; fi
@@ -78,7 +79,8 @@ echo "test: ci.sh @ $(git rev-parse --short HEAD): pass"
 // $FAKE_GH/ended where the script is, and whether its checkout of the pull
 // request's code is still there, whenever the script ends its session by
 // reporting or holding. The daemon stops a script as soon as it has, so what is
-// to be taken away must be gone by then.
+// to be taken away must be gone by then. It notes in $FAKE_GH/compute each call
+// of compute but its list, as ticket_test.go's recorder does.
 const endsAt = `#!/bin/sh
 if [ "$1" = bead ] && [ "$2" = show ] && [ "$4" = --json ] && [ "${YARDR_TEST_LEGACY_TRIAGE-}" = "$3" ]; then
   out=$({yardr} "$@") || exit $?
@@ -90,6 +92,7 @@ case "$1 $2" in
   printf '%s: in %s, checkout %s\n' "$1 $2" "$(pwd)" "$([ -e "${YARDR_WORKTREE}-ci" ] && echo there || echo gone)" >>"$FAKE_GH/ended"
   ;;
 esac
+[ "$1" != compute ] || [ "$2" = list ] || echo "$*" >>"$FAKE_GH/compute"
 exec {yardr} "$@"
 `
 

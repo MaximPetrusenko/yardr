@@ -1826,7 +1826,9 @@ yardr group set reviewers compute=review
 
 The classes in order are `landing`, `review` and `build` (the default).
 Priority 0 beads go first across all classes. An explicit `--class`
-overrides the group for one command and keeps the bead's urgency.
+overrides the group for one command and keeps the bead's urgency. The
+scripts `merge-local` and `pr-ci` pass `--class landing` for the test
+command of a landing, so their group's key does not decide that one.
 Without a session or an answering server, the command defaults to
 `build` with ordinary priority. It never starts a server.
 

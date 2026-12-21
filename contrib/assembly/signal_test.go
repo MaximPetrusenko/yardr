@@ -8,16 +8,19 @@ package assembly
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
 
+	"yardr.dev/yardr/internal/compute"
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/rpc"
 	"yardr.dev/yardr/internal/store"
@@ -454,11 +457,17 @@ func TestMergeLocalTestsDeadlineExcludesRaceLockWaitLongerThanLimit(t *testing.T
 	for _, tc := range []struct {
 		name string
 		test string
+		real bool
 	}{
-		{"race lock", `echo "test: race lock wait started at $(date +%s)"; sleep 4; echo "test: waited 4 s for the race lock"; sleep 1`},
-		{"compute", `echo "compute: wait started at $(date +%s)"; sleep 4; echo "compute: waited 4 s"; sleep 1`},
+		{"race lock", `echo "test: race lock wait started at $(date +%s)"; sleep 4; echo "test: waited 4 s for the race lock"; sleep 1`, false},
+		{"compute", `echo "compute: wait started at $(date +%s)"; sleep 4; echo "compute: waited 4 s"; sleep 1`, false},
+		{"real compute queue", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.real {
+				mergeLocalTicketWaitPastDeadline(t)
+				return
+			}
 			y := newYard(t)
 			tip := y.commit(y.wt, "b.txt", "bead\n")
 			y.tests(tc.test)
@@ -476,6 +485,98 @@ func TestMergeLocalTestsDeadlineExcludesRaceLockWaitLongerThanLimit(t *testing.T
 				t.Fatalf("a lock wait longer than the deadline was not credited:\n%s", notes)
 			}
 		})
+	}
+}
+
+// A real ticket wait longer than the deadline is credited before the tests
+// run, as the synthetic compute marker above is. The held ticket is released
+// only after the script has queued for three seconds, past its two-second
+// deadline; the poll ends when the assembly has, and its minute is a fuse.
+func mergeLocalTicketWaitPastDeadline(t *testing.T) {
+	t.Helper()
+	y := newYard(t)
+	tip := y.commit(y.wt, "b.txt", "bead\n")
+	dir := t.TempDir()
+	ran := filepath.Join(dir, "ran")
+	y.tests(": >" + shellQuote(ran))
+	y.opts = "YARDR_TEST_TIMEOUT=2"
+	env := append(os.Environ(), "HOME="+y.userHome())
+
+	// The queue has one ticket, and another run holds it until the test lets go.
+	tickets := exec.Command(yardrBin, "compute", "tickets", "1")
+	tickets.Env = env
+	if out, err := tickets.CombinedOutput(); err != nil {
+		t.Fatalf("yardr compute tickets 1: %v\n%s", err, out)
+	}
+	held, release := filepath.Join(dir, "held"), filepath.Join(dir, "release")
+	holder := exec.Command(yardrBin, "compute", "--", "sh", "-c",
+		": >"+shellQuote(held)+"; while [ ! -e "+shellQuote(release)+" ]; do sleep 0.05; done")
+	holder.Env = env
+	if err := holder.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = os.WriteFile(release, nil, 0o644)
+		done := make(chan struct{})
+		go func() { _ = holder.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(testload.Scale(10 * time.Second)):
+			_ = holder.Process.Kill()
+			<-done
+		}
+	})
+	awaitFile(t, held, "the other run never took the ticket")
+
+	queued, finished := make(chan time.Time, 1), make(chan struct{})
+	finish := sync.OnceFunc(func() { close(finished) })
+	t.Cleanup(finish)
+	go func() {
+		defer close(queued)
+		defer func() { _ = os.WriteFile(release, nil, 0o644) }()
+		var since time.Time
+		for fuse := time.Now().Add(testload.Scale(time.Minute)); time.Now().Before(fuse); time.Sleep(50 * time.Millisecond) {
+			select {
+			case <-finished:
+				return
+			default:
+			}
+			if since.IsZero() {
+				list := exec.Command(yardrBin, "compute", "list", "--json")
+				list.Env = env
+				out, err := list.Output()
+				var queue compute.List
+				if err != nil || json.Unmarshal(out, &queue) != nil || len(queue.Waiting) == 0 {
+					continue
+				}
+				since = time.Now()
+				queued <- since
+			}
+			if time.Since(since) >= 3*time.Second {
+				return
+			}
+		}
+	}()
+
+	y.assembly()
+	finish()
+
+	started, ok := <-queued
+	if !ok {
+		t.Fatalf("the script's run never queued for the ticket:\n%s", y.log)
+	}
+	st, err := os.Stat(ran)
+	if err != nil {
+		t.Fatalf("the tests did not run: %v\n%s", err, y.notes())
+	}
+	if waited := st.ModTime().Sub(started); waited < 2*time.Second {
+		t.Fatalf("the tests ran %s after the script queued, not past its deadline of 2 s: the wait proves nothing", waited)
+	}
+	if b := y.bead(); b.Stage != "merged" || b.Status != "closed" {
+		t.Fatalf("bead %s/%s, want merged and closed, the wait for the ticket not counted against the deadline:\n%s", b.Stage, b.Status, y.notes())
+	}
+	if main := y.git(y.repo, "rev-parse", "main"); main != tip {
+		t.Fatalf("main %s, want the tested commit %s", main, tip)
 	}
 }
 
@@ -987,7 +1088,7 @@ func TestCloseFdsComesBeforeEveryStart(t *testing.T) {
 			if code == "closefds" {
 				watchers++
 			}
-			if strings.HasPrefix(code, "#") || !strings.Contains(code, "exec sh ") {
+			if strings.HasPrefix(code, "#") || !(strings.Contains(code, "exec sh ") || strings.Contains(code, `exec "$Y" compute `)) {
 				continue
 			}
 			starts++

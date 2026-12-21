@@ -746,6 +746,23 @@ func borrowShipped(t *testing.T, tpl *yardTemplate, worktrees ...string) (*yard,
 
 var watcherTpl = &yardTemplate{name: "watcher", build: buildWatcherTpl}
 
+// stubCompute is what a stub yardr of a direct run does with a call of compute:
+// it answers as the real one does once it has its ticket, by running the
+// command after the flags and --. A stub that said yes to that call as it does
+// to every other would never run the test command, which merge-local and pr-ci
+// now start through it.
+const stubCompute = `if [ "$1" = compute ]; then
+  shift
+  while [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done
+  shift
+  exec "$@"
+fi
+`
+
+// watcherStub is the stub yardr of a direct run: it says yes to every call and
+// reads what it is sent, but for compute.
+const watcherStub = "#!/bin/sh\n" + stubCompute + "cat >/dev/null 2>&1; exit 0\n"
+
 // buildWatcherTpl is newWatcherRun's repository, once, into root: base main
 // with branch yard/r-1 one empty commit ahead in its worktree, the stub
 // yardr and the recording sleep. The run's own temp dir, record and fds stay
@@ -759,7 +776,7 @@ func buildWatcherTpl(t *testing.T, root string) {
 	watcherGit(t, repo, "worktree", "add", "-q", wt, "yard/r-1")
 	watcherGit(t, wt, "commit", "-q", "--allow-empty", "-m", "bead")
 	stub := filepath.Join(root, "stub")
-	scripttest.Write(t, stub, "#!/bin/sh\ncat >/dev/null 2>&1; exit 0\n")
+	scripttest.Write(t, stub, watcherStub)
 	bin := filepath.Join(root, "bin")
 	if err := os.Mkdir(bin, 0o755); err != nil {
 		t.Fatal(err)

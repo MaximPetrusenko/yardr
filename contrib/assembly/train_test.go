@@ -309,7 +309,7 @@ func TestMergeLocalTellsTheTestCommandItsBeads(t *testing.T) {
 			// note is its input.
 			stub := filepath.Join(filepath.Dir(w.tmp), "yardr-stub")
 			read := shellQuote(filepath.Join(filepath.Dir(w.tmp), "tip-read"))
-			text := "#!/bin/sh\ncase \"$*\" in\n\"bead show r-1 --json\") [ -e " + read + " ] || { : >" + read + "; echo '{}'; exit 0; }\n  [ -n \"$FAKE_TRAIN\" ] || exit 1; printf '%s\\n' \"$FAKE_TRAIN\" ;;\n*) cat >/dev/null 2>&1 ;;\nesac\n"
+			text := "#!/bin/sh\n" + stubCompute + "case \"$*\" in\n\"bead show r-1 --json\") [ -e " + read + " ] || { : >" + read + "; echo '{}'; exit 0; }\n  [ -n \"$FAKE_TRAIN\" ] || exit 1; printf '%s\\n' \"$FAKE_TRAIN\" ;;\n*) cat >/dev/null 2>&1 ;;\nesac\n"
 			scripttest.Write(t, stub, text)
 			w.env = append(w.env, "YARDR_BIN="+stub, "FAKE_TRAIN="+c.train, "YARDR_TYPE="+c.typ)
 			if c.leak != "" {

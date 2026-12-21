@@ -91,6 +91,11 @@
 # that records which change a run tested takes the train for none of its
 # own.
 #
+# The command runs under a compute ticket this script takes for it, whatever
+# the command does (docs/compute.md, "Which runs take a ticket"): weight 2 for
+# a landing, in the landing class, and 1 for a wagon. A command that takes a
+# ticket of its own shares this one.
+#
 # The log says how many seconds the rebase, the tests, the push and the
 # install took, in one line before the outcome's own, and the note of a
 # landing its net lines beside the sha, how many the tests took and how the
@@ -1089,10 +1094,20 @@ runtest() {
     cd "$WT" || exit 2
     if [ -n "$LANDING" ]; then export YARDR_LANDING=1; else unset YARDR_LANDING; fi
     if [ "${YARDR_TYPE:-}" = train ]; then export YARDR_TEST_BEADS="$BEADS"; else unset YARDR_TEST_BEADS; fi
+    # The command runs under a compute ticket this script takes for it, whatever
+    # the depot's command does: one that calls yardr compute itself shares the
+    # ticket (a nested call borrows the held one, however much it asks for), and
+    # one that takes none is counted all the same. A landing asks for two, as a
+    # gate asks for a landing run, and in the landing class, which the nested
+    # call can no longer ask for; a wagon's run asks for one.
+    if [ -n "$LANDING" ]; then set -- --weight 2 --class landing; else set -- --weight 1; fi
     # The test command starts with no descriptor above 2 that the landing
     # did not give it, or does not start.
     closefds "$RUN"
-    if [ -n "$copy" ]; then exec sh "$copy"; else exec sh -c "$TEST"; fi
+    # exec makes the wrapper the process this script waits on and kills, with
+    # the command in its tree, and what the wrapper prints of its wait goes to
+    # the log, where the watcher below credits it.
+    if [ -n "$copy" ]; then exec "$Y" compute "$@" --why "$RUN of $BEAD" -- sh "$copy"; else exec "$Y" compute "$@" --why "$RUN of $BEAD" -- sh -c "$TEST"; fi
   ) >"$log" 2>&1 </dev/null &
   pid=$!
   (

@@ -77,8 +77,12 @@ lands untested, and the note says so.
 The note of a red run starts with the branch, the commit, the base and what
 ran, and carries the last 200 lines of the output: what matters of a long
 run is the test command's to print at its end.
-The run is bounded (`YARDR_TEST_TIMEOUT`, in seconds; 1800 when unset),
-excluding the wait for a compute ticket. At the deadline the command and
+The command runs under a compute ticket the script takes for it, whatever the
+command does (docs/compute.md, "Which runs take a ticket"): weight 2 in class
+`landing` for a landing, weight 1 for a wagon's tests, and a command that calls
+`yardr compute` itself shares the ticket. The run is bounded
+(`YARDR_TEST_TIMEOUT`, in seconds; 1800 when unset), excluding the wait for
+that ticket. At the deadline the command and
 everything it started is killed, and the run is red. A run ended by a signal
 from outside (exit 128+N, e.g. 143 for SIGTERM)
 is neither red nor "could not run": it is run once more on the same commit,
@@ -315,9 +319,11 @@ ref names, and that commit is checked out detached in a worktree of its own
 (`<worktrees>/<depot>/<bead>-ci`), removed when the script ends. It runs
 `YARDR_TEST` there as merge-local does, with the base commit's copy of a test
 file the base has, with `YARDR_LANDING=1` (the run is the pull request's
-landing run: no landing by the assembly follows it), red on exit 1, held on
-exit 2, run once more when a signal ended it, and killed and red past
-`YARDR_TEST_TIMEOUT`. Green on the merge of the head GitHub still names
+landing run: no landing by the assembly follows it), under a compute ticket
+of weight 1 in class `landing` that it takes for the run (a command that
+calls `yardr compute` shares it), red on exit 1, held on exit 2, run once more
+when a signal ended it, and killed and red past `YARDR_TEST_TIMEOUT`, besides
+the wait for that ticket. Green on the merge of the head GitHub still names
 records that head as the bead's `ci_head` and reports `done`, to `approved`;
 red, or a head that moved meanwhile, reports `changes`, to `contributor`,
 with the end of the output. A head that does not merge into the base has no
