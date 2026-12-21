@@ -63,8 +63,18 @@ func frameFaults(text []byte) []frameFault { return scanFrame(text).faults }
 // faults it found, and where in the file its markers and its <title> stand,
 // which Dress puts a page's words at.
 func scanFrame(text []byte) *frameScan {
+	return scanFrameWithScripting(text, true)
+}
+
+// scanFragment reads a fragment as it appears under the page policy, where
+// scripts are disabled and a noscript element's contents are markup.
+func scanFragment(text []byte) *frameScan {
+	return scanFrameWithScripting(text, false)
+}
+
+func scanFrameWithScripting(text []byte, scripting bool) *frameScan {
 	// A browser takes a byte order mark off the front, and it is no text.
-	s := &frameScan{src: bytes.TrimPrefix(text, byteOrderMark), real: map[int]bool{}}
+	s := &frameScan{src: bytes.TrimPrefix(text, byteOrderMark), scripting: scripting, real: map[int]bool{}}
 	for i, c := range s.src {
 		if c == '\n' {
 			s.nl = append(s.nl, i)
@@ -127,7 +137,8 @@ type frameScan struct {
 	// doctype, the start tags of html, head and body and the end tags of body
 	// and html. Dress refuses a fragment that holds any, since the frame is
 	// the document.
-	document []string
+	document  []string
+	scripting bool // whether noscript contents are read as text
 }
 
 // line is the line of the file the byte at off is on, from 1.

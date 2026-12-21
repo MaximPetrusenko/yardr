@@ -259,6 +259,18 @@ func TestKeptPageCLILifecycleAndJSON(t *testing.T) {
 	if page, err := os.ReadFile(s.BlobPath(deckPub.Files[0].Hash)); err != nil || source.PageKindOf(page) != "deck" {
 		t.Errorf("the published deck reads as a %q, %v", source.PageKindOf(page), err)
 	}
+	// A deck is refused a slide with no id, named by its place in the file, and
+	// a page is not: it has no slides.
+	bareFile := filepath.Join(t.TempDir(), "bare.html")
+	if err := os.WriteFile(bareFile, []byte("<section class=\"slide\" id=\"s1\"><h2>One</h2></section>\n<section class=\"slide\"><h2>Two</h2></section>\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run(t, a.pageCmd(), "publish", "--page", bareFile, "--title", "A deck", "--kind", "deck"); err == nil || !strings.Contains(err.Error(), `a slide with no id, slide 2 at line 2 (<section class="slide">)`) {
+		t.Errorf("page publish --kind deck of a slide with no id = %v, want slide 2 named\n%s", err, out)
+	}
+	if out, err := run(t, a.pageCmd(), "publish", "--page", bareFile, "--title", "A page", "--kind", "page"); err != nil {
+		t.Errorf("page publish --kind page of the same words = %v\n%s", err, out)
+	}
 	a.json = true
 	pageOut, err := run(t, a.pageCmd(), "publish", "--page", fragFile, "--title", "A page", "--kind", "page")
 	a.json = false

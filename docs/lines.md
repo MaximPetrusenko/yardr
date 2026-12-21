@@ -20,7 +20,7 @@ The lines yardr carries are:
 | `design` | design beads in a git depot | `design` |
 | `ci-red` | failed CI runs on a git depot's base | the depot's flow |
 | `website` | a git depot that deploys a website | `default`, followed by `live` |
-| `pageframe` | a page frame alone | none |
+| `pageframe` | a page frame and a deck frame alone | none |
 
 ## pack.yaml
 
@@ -560,11 +560,19 @@ names the kinds it has a frame for and no others, and each kind is resolved on
 its own: the depot's line first, then the yard's, then the default line. A line
 with a page frame alone leaves its decks to the next one down.
 
-The embedded `pageframe` line carries only the yardr page frame. It is used
-when a fragment is dressed for a depot's `yardr bead note --page`, or for
-`yardr page publish --page`. Both take `--kind page|deck|board` to pick the
-frame, `page` unless given, and `yardr page show --kind <kind>` prints the
-frame that applies.
+The embedded `pageframe` line carries only the yardr page frame and the yardr
+deck frame. It is used when a fragment is dressed for a depot's `yardr bead note
+--page`, or for `yardr page publish --page`. Both take `--kind page|deck|board`
+to pick the frame, `page` unless given, and `yardr page show --kind <kind>`
+prints the frame that applies. A yard has no default board frame yet, so a
+board needs a line that brings one.
+
+The deck frame draws a deck as a run of slides, each `<section class="slide"
+id="s1">`. A deck fragment with a slide that has no id is refused, and the slide
+named, since a link and a comment name a slide by its id; the rule is held to
+every frame of the kind `deck`, a line's own as well as the default. `yardr
+page show --kind deck` prints the frame that applies, with the layouts and
+classes it names.
 
 ## The plan as data
 

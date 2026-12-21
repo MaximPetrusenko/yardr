@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"yardr.dev/yardr/internal/pack"
+	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/packs"
 )
 
@@ -124,34 +125,112 @@ func TestDressRefuses(t *testing.T) {
 			t.Errorf("fragment %q refused: %v", ok, err)
 		}
 	}
+
+	t.Run("deck slide ids", func(t *testing.T) {
+		// A deck refusal names each slide by its place in the file, line and
+		// tag. The scan follows the no-script page policy, where noscript content
+		// is markup, while comments, scripts and attribute values stay text.
+		deck := dressing(kindFrame("deck"))
+		deck.Kind = pack.FrameKindDeck
+		bare := `<section class="slide"><h2>Bare</h2></section>`
+		for _, c := range []struct {
+			name, fragment string
+			want, not      []string
+		}{
+			{"one slide with no id", bare, []string{
+				`the fragment has a slide with no id, slide 1 at line 1 (<section class="slide">): give every slide an id of its own, as <section class="slide" id="s1">, since a link and a comment name a slide by its id (yardr page show --kind deck)`}, nil},
+			{"a no-script slide with no id", `<noscript><section class="slide"></section></noscript>`, []string{`a slide with no id, slide 1 at line 1 (<section class="slide">)`}, nil},
+			{"the second of three", "<section class=\"slide title\" id=\"s1\"><h2>One</h2></section>\n<section class=\"slide bullets\"><h2>Two</h2></section>\n<section class=\"slide\" id=\"s3\"><h2>Three</h2></section>",
+				[]string{`a slide with no id, slide 2 at line 2 (<section class="slide bullets">)`, `id="s2"`}, []string{"slide 1", "slide 3", "slides with no id"}},
+			{"an empty id", `<section class="slide" id="">x</section>`, []string{`slide 1 at line 1 (<section class="slide" id="">)`}, nil},
+			{"an id of spaces", `<div class="slide" id="  ">x</div>`, []string{"slide 1 at line 1"}, nil},
+			{"an id that is a space written as a reference", `<div class="slide" id="&#32;">x</div>`, []string{"slide 1 at line 1"}, nil},
+			{"an id with no value", `<div id class="slide">x</div>`, []string{"slide 1 at line 1 (<div id class=\"slide\">)"}, nil},
+			{"the first of two ids is the one", `<div class="slide" id="" id="late">x</div>`, []string{"slide 1 at line 1"}, nil},
+			{"a class among others", "<div class=\"a  slide\tb\">x</div>", []string{`slide 1 at line 1 (<div class="a slide b">)`}, nil},
+			{"a class written with a reference", `<section class="sl&#105;de">x</section>`, []string{"slide 1 at line 1"}, nil},
+			{"a > in an attribute's value", `<section data-x="a>b" class="slide">x</section>`, []string{`(<section data-x="a>b" class="slide">)`}, nil},
+			{"a tag on several lines", "<p>x</p>\n<section\n  class=\"slide\"\n  data-x=\"1\">x</section>", []string{`slide 1 at line 2 (<section class="slide" data-x="1">)`}, nil},
+			{"a long tag is cut", `<section class="slide" data-x="` + strings.Repeat("x", 100) + `">x</section>`, []string{"slide 1 at line 1 (<section class=\"slide\" data-x=\"xxx", `x...)`}, []string{strings.Repeat("x", 80)}},
+			{"eight bare slides", strings.Repeat(bare+"\n", 8), []string{
+				`8 slides with no id, slide 1 at line 1`, "slide 5 at line 5", ", and 3 more:"}, []string{"slide 6"}},
+		} {
+			got, err := pack.Dress(deck, []byte(c.fragment), "T")
+			if err == nil || len(got) != 0 {
+				t.Errorf("%s: Dress = %d bytes, %v; want a refusal", c.name, len(got), err)
+				continue
+			}
+			for _, want := range c.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("%s: the refusal lacks %q:\n%v", c.name, want, err)
+				}
+			}
+			for _, not := range c.not {
+				if strings.Contains(err.Error(), not) {
+					t.Errorf("%s: the refusal holds %q:\n%v", c.name, not, err)
+				}
+			}
+		}
+
+		for _, ok := range []string{
+			`<section class="slide" id="s1"><h2>One</h2></section>`,
+			`<SECTION CLASS="slide" ID="s1">x</SECTION><div class='slide' id=s2>y</div>`,
+			`<p>words, and no slides at all</p>`,
+			`<p class="slides">a</p><div class="slide-number">1</div><div class="my-slide">x</div><div class="Slide">y</div>`,
+			`<!-- <section class="slide"> --><p>x</p>`,
+			`<script>var s = '<section class="slide">'</script><p>x</p>`,
+			`<noscript><section class="slide" id="s1">x</section></noscript>`,
+			`<textarea><section class="slide"></textarea>`,
+			`<p title='<section class="slide">'>x</p>`,
+			`<p>x</p><section class="slide"`,
+		} {
+			if _, err := pack.Dress(deck, []byte(ok), "T"); err != nil {
+				t.Errorf("deck fragment %q refused: %v", ok, err)
+			}
+		}
+		// A page has no slides to name.
+		if _, err := pack.Dress(dressing(pageFrame), []byte(bare), "T"); err != nil {
+			t.Errorf("a page with a class slide refused: %v", err)
+		}
+	})
 }
 
-// The default frame makes a page the yard reads as a page, from a fragment
-// with no <h1> of its own, and Contract is the comment it opens with: the
-// frame author's own words, found where a browser ends a comment.
+// Each default frame makes a page the yard reads as the kind it was made for,
+// a document or a deck, from a fragment with no <h1> of its own, and Contract
+// is the comment it opens with: the frame author's own words, found where a
+// browser ends a comment.
 func TestDressTheDefaultFrameAndItsContract(t *testing.T) {
-	text, err := fs.ReadFile(packs.FS, packs.PageFrame+"/frames/page.html")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if problems := pack.FrameProblems(text, pack.FrameKindPage); len(problems) > 0 {
-		t.Fatalf("the default frame: %v", problems)
-	}
-	got, err := pack.Dress(pack.ResolvedFrame{Pack: packs.PageFrame, File: "frames/page.html", Bytes: text}, []byte(`<p class="lede">hello</p>`), "Two weeks <in> the yard")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if typ := http.DetectContentType(got); typ != "text/html; charset=utf-8" {
-		t.Errorf("the dressed page reads as %s", typ)
-	}
-	page := string(got)
-	if strings.Count(page, "Two weeks &lt;in&gt; the yard") != 2 || strings.Count(page, "<h1>") != 1 || !strings.Contains(page, `<p class="lede">hello</p>`) || strings.Contains(page, "<!--yardr:") {
-		t.Errorf("the dressed page:\n%.1500s", page)
-	}
+	for _, c := range []struct{ kind, fragment, contract, layouts, pageKind string }{
+		{pack.FrameKindPage, `<p class="lede">hello</p>`, "yardr page frame (pageframe), the default.", "Classes:", ""},
+		{pack.FrameKindDeck, `<section class="slide title" id="s1"><h2>hello</h2></section>`, "yardr deck frame (pageframe), the default.", "Layouts, as a class beside .slide:", "deck"},
+	} {
+		file := "frames/" + c.kind + ".html"
+		text, err := fs.ReadFile(packs.FS, packs.PageFrame+"/"+file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if problems := pack.FrameProblems(text, c.kind); len(problems) > 0 {
+			t.Fatalf("the default %s frame: %v", c.kind, problems)
+		}
+		got, err := pack.Dress(pack.ResolvedFrame{Pack: packs.PageFrame, File: file, Bytes: text, Kind: c.kind}, []byte(c.fragment), "Two weeks <in> the yard")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if typ := http.DetectContentType(got); typ != "text/html; charset=utf-8" {
+			t.Errorf("the dressed %s reads as %s", c.kind, typ)
+		}
+		if kind := source.PageKindOf(got); kind != c.pageKind {
+			t.Errorf("the yard reads the dressed %s as a %q, want %q", c.kind, kind, c.pageKind)
+		}
+		page := string(got)
+		if strings.Count(page, "Two weeks &lt;in&gt; the yard") != 2 || strings.Count(page, "<h1>") != 1 || !strings.Contains(page, c.fragment) || strings.Contains(page, "<!--yardr:") {
+			t.Errorf("the dressed %s:\n%.1500s", c.kind, page)
+		}
 
-	contract := pack.Contract(text)
-	if !strings.HasPrefix(contract, "yardr page frame (pageframe), the default.") || !strings.Contains(contract, "Classes:") || !strings.Contains(contract, "yardr:title") || strings.Contains(contract, "-->") {
-		t.Errorf("the default frame's contract:\n%s", contract)
+		contract := pack.Contract(text)
+		if !strings.HasPrefix(contract, c.contract) || !strings.Contains(contract, c.layouts) || !strings.Contains(contract, "yardr:title") || strings.Contains(contract, "-->") {
+			t.Errorf("the default %s frame's contract:\n%s", c.kind, contract)
+		}
 	}
 	for in, want := range map[string]string{
 		"<p>no comment</p>":                    "",

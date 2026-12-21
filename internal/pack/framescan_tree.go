@@ -308,8 +308,14 @@ func (s *frameScan) opened(name string, selfClosing bool, at int) {
 		s.rawText(name, rcdata)
 	case "textarea":
 		s.rawText(name, rcdata)
-	case "style", "xmp", "iframe", "noembed", "noframes", "noscript":
+	case "style", "xmp", "iframe", "noembed", "noframes":
 		s.rawText(name, rawtext)
+	case "noscript":
+		if s.scripting {
+			s.rawText(name, rawtext)
+		} else if !s.full(at) {
+			s.open = append(s.open, name)
+		}
 	case "script":
 		s.rawText(name, scriptData)
 	case "plaintext":

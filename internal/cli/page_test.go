@@ -175,6 +175,26 @@ func TestPageShow(t *testing.T) {
 		t.Errorf("the default frame is faulted:\n%s", out)
 	}
 
+	// The binary carries a deck frame as well, the default of its kind, so that
+	// a yard that applied nothing can still make a deck: it is shown with the
+	// command to write a deck against it and the deck's own contract.
+	deckDflt, err := fs.ReadFile(packs.FS, packs.PageFrame+"/frames/deck.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out = show("--kind", "deck")
+	want("page show --kind deck with nothing applied", out,
+		"deck frame for the yard: frames/deck.html of frame pageframe\n",
+		"  chosen by: yardr's default, no depot or yard frame for a deck being active\n",
+		"  size: "+strconv.Itoa(len(deckDflt))+" bytes, sha256 "+sum256(deckDflt)+"\n",
+		"  yardr bead note <bead> - --kind deck --page <fragment> --title \"<title>\" <<'NOTE'\n",
+		"| yardr deck frame (pageframe), the default.\n",
+		"Every slide needs an id of its own (s1, s2, intro), and yardr refuses a slide without one",
+		"| Layouts, as a class beside .slide:\n")
+	if strings.Contains(out, "does not meet") || strings.Contains(out, "yardr page frame (pageframe)") {
+		t.Errorf("the default deck frame is faulted or the page's contract is shown:\n%s", out)
+	}
+
 	// The yard's frame, whose contract tries a terminal, an agent and the
 	// mark: every control character printed as its escape, every line the
 	// pack's, marked.

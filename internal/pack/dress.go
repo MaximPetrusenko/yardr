@@ -30,10 +30,11 @@ var byteOrderMark = []byte("\xef\xbb\xbf")
 // have been edited since its pack was checked; and it holds the words to
 // what a page's words are: a title of one line, and a fragment that is the
 // page's body content and no document of its own, since the frame is the
-// document. The three places are found by the scan that checked the frame
-// and filled in one pass over it, so a title or a fragment that holds a
-// marker's bytes is never substituted again. The same frame bytes, fragment
-// and title make the same page, byte for byte.
+// document, and, for a deck, one whose every slide has an id (slideProblem).
+// The three places are found by the scan that checked the frame and filled in
+// one pass over it, so a title or a fragment that holds a marker's bytes is
+// never substituted again. The same frame bytes, fragment and title make the
+// same page, byte for byte.
 func Dress(frame ResolvedFrame, fragment []byte, title string) ([]byte, error) {
 	if err := store.CheckPageTitle(title); err != nil {
 		return nil, err
@@ -41,8 +42,14 @@ func Dress(frame ResolvedFrame, fragment []byte, title string) ([]byte, error) {
 	if len(bytes.TrimSpace(fragment)) == 0 {
 		return nil, errors.New("the fragment is empty: it is the page's content, written against the frame's components (yardr page show)")
 	}
-	if doc := scanFrame(fragment).document; len(doc) > 0 {
-		return nil, fmt.Errorf("the fragment is a whole document, with %s in it: give the page's body content alone, since the frame is the document and yardr puts the title in it (yardr page show)", doc[0])
+	read := scanFragment(fragment)
+	if len(read.document) > 0 {
+		return nil, fmt.Errorf("the fragment is a whole document, with %s in it: give the page's body content alone, since the frame is the document and yardr puts the title in it (yardr page show)", read.document[0])
+	}
+	if frame.Kind == FrameKindDeck {
+		if msg := slideProblem(read); msg != "" {
+			return nil, errors.New(msg)
+		}
 	}
 	s, problems := checkedFrame(frame.Bytes, frame.Kind)
 	if len(problems) > 0 {

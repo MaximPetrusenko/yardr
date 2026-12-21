@@ -697,6 +697,19 @@ yard's deck frame. `yardr page show --kind <kind>` prints the frame that
 applies to that kind, with its contract, and `yardr page publish --page` takes
 `--kind` as well.
 
+The default deck frame draws a deck as a run of slides, each `<section
+class="slide" id="s1">` with an id of its own: a deck with a slide that has none
+is refused, and the slide named by its number, its line and its tag, since a
+link and a comment name a slide by its id. A slide is a 16:9 box in a band as
+high as the window, and the window snaps from one band to the next, so with
+scripts off Space, Page Down and the arrow keys move one slide. A swipe, a flick
+or a turn of the wheel is left to the browser's own snapping: a hard fling can
+pass a slide, which only a script could stop, and in Safari may leave the window
+between two. Speaker notes are an `<aside class="notes">` inside their
+slide: they are not on screen, and printing (or saving as a PDF) writes each
+slide to a page of its own and its notes to the page after it. `yardr page show
+--kind deck` prints the layouts and classes a deck can use.
+
 The yard keeps the fragment as a blob of its own, with the title and the
 frame the page was made in (the line, the frame's path in it, the kind of
 page and the SHA-256 of the frame as it was read), beside the page: `yardr

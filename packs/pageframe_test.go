@@ -11,22 +11,31 @@ import (
 	"testing"
 
 	"yardr.dev/yardr/internal/pack"
+	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/packs"
 )
 
-// maxPageFrame is what the default frame may weigh. It is copied into every
-// page made in it, so what it weighs, it weighs once for each page.
+// maxPageFrame is what a default frame may weigh, the page's and the deck's
+// alike. It is copied into every page made in it, so what it weighs, it weighs
+// once for each page.
 const maxPageFrame = 16 << 10
 
-// pageFrame is the default frame as the binary carries it.
-func pageFrame(t *testing.T) string {
+// defaultKinds are the kinds of page the default line carries a frame for.
+var defaultKinds = []string{pack.FrameKindPage, pack.FrameKindDeck}
+
+// defaultFrame is the default frame for a kind of page as the binary carries
+// it.
+func defaultFrame(t *testing.T, kind string) string {
 	t.Helper()
-	b, err := fs.ReadFile(packs.FS, packs.PageFrame+"/frames/page.html")
+	b, err := fs.ReadFile(packs.FS, packs.PageFrame+"/frames/"+kind+".html")
 	if err != nil {
 		t.Fatal(err)
 	}
 	return string(b)
 }
+
+// pageFrame is the default page frame as the binary carries it.
+func pageFrame(t *testing.T) string { return defaultFrame(t, pack.FrameKindPage) }
 
 // frameElement is what stands in the frame's one element of that tag, which
 // has no attributes.
@@ -78,6 +87,22 @@ func declarations(body string) map[string]string {
 	return out
 }
 
+// rootTokens are the declarations of the stylesheet's two :root rules, the
+// dark tokens first and the light theme's after them.
+func rootTokens(t *testing.T, css string) (dark, light map[string]string) {
+	t.Helper()
+	var roots []map[string]string
+	for _, r := range cssRules(css) {
+		if r.selector == ":root" {
+			roots = append(roots, declarations(r.body))
+		}
+	}
+	if len(roots) != 2 {
+		t.Fatalf("%d :root rules, want the dark tokens and the light theme's", len(roots))
+	}
+	return roots[0], roots[1]
+}
+
 // dress puts a title and a fragment in a frame by the three substitutions the
 // frame's contract names, which is as much of a page's making as these tests
 // need: the title in the title element and where its marker stands, and the
@@ -90,9 +115,9 @@ func dress(frame, fragment, title string) string {
 	return strings.Replace(s, "<!--yardr:content-->", fragment, 1)
 }
 
-// The default frame is a pack of a frame alone, read as any pack is: the
-// title contract the pack check holds every frame to is met, and the frame
-// weighs what its budget allows.
+// The default line is a pack of frames alone, read as any pack is: a frame for
+// a page and one for a deck, each meeting what the pack check holds a frame of
+// its kind to, and each weighing what its budget allows.
 func TestPageFrameIsAFrameAlone(t *testing.T) {
 	sub, err := fs.Sub(packs.FS, packs.PageFrame)
 	if err != nil {
@@ -102,72 +127,97 @@ func TestPageFrameIsAFrameAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	frame := pageFrame(t)
-	if p.Name != packs.PageFrame || p.API != 4 || p.Kind != "" {
-		t.Errorf("pack %q, API %d, kind %q: want pageframe, API 4, of no kind", p.Name, p.API, p.Kind)
+	if p.Name != packs.PageFrame || p.API != 18 || p.Kind != "" {
+		t.Errorf("pack %q, API %d, kind %q: want pageframe, API 18, of no kind", p.Name, p.API, p.Kind)
 	}
-	if p.Frame == nil || p.Frame.File != "frames/page.html" || p.Frame.Bytes != len(frame) {
-		t.Errorf("frame %+v: want frames/page.html, %d bytes", p.Frame, len(frame))
+	for kind, got := range map[string]*pack.FrameFile{pack.FrameKindPage: p.Frame, pack.FrameKindDeck: p.Frames[pack.FrameKindDeck]} {
+		frame := defaultFrame(t, kind)
+		if got == nil || got.File != "frames/"+kind+".html" || got.Bytes != len(frame) {
+			t.Errorf("%s frame %+v: want frames/%s.html, %d bytes", kind, got, kind, len(frame))
+		}
+		if len(frame) > maxPageFrame {
+			t.Errorf("the %s frame is %d bytes, over its budget of %d: every page made in it carries them", kind, len(frame), maxPageFrame)
+		}
+		if problems := pack.FrameProblems([]byte(frame), kind); len(problems) > 0 {
+			t.Errorf("the %s frame does not meet what a frame of its kind is held to: %v", kind, problems)
+		}
+	}
+	if len(p.Frames) != 1 {
+		t.Errorf("the pack carries a frame for %d kinds beside the page's, want the deck's alone", len(p.Frames))
 	}
 	if !p.YardWide() || len(p.Sources)+len(p.Declared)+len(p.Presets) != 0 || p.Setup != "" {
-		t.Errorf("the pack carries more than a frame: %d flows, %d groups, %d crew, %d sources, %d declared, setup %q",
+		t.Errorf("the pack carries more than its frames: %d flows, %d groups, %d crew, %d sources, %d declared, setup %q",
 			len(p.Flows), len(p.Groups), len(p.Crew), len(p.Sources), len(p.Declared), p.Setup)
-	}
-	if len(frame) > maxPageFrame {
-		t.Errorf("the frame is %d bytes, over its budget of %d: every page made in it carries them", len(frame), maxPageFrame)
 	}
 }
 
-// The frame's colours and type are the yardr design system's, copied as
-// values, and its light theme sits under the reader's own setting; a colour
+// The frames' colours and type are the yardr design system's, copied as
+// values, and each light theme sits under the reader's own setting; a colour
 // that is not the system's, or a missing light value, fails here. The pairs
-// are the system's tokens/colors.css and tokens/typography.css, resolved.
+// are the system's tokens/colors.css and tokens/typography.css, resolved. The
+// deck's own type tokens are not the system's: they are set against the slide,
+// in container units, so that a slide reads the same at any width.
 func TestPageFrameTokensAreTheDesignSystems(t *testing.T) {
-	css := frameElement(t, pageFrame(t), "style")
-	var roots []map[string]string
-	for _, r := range cssRules(css) {
-		if r.selector == ":root" {
-			roots = append(roots, declarations(r.body))
+	// The deck's light theme is also the one it prints in, since a slide is
+	// printed on paper.
+	themes := map[string]string{
+		pack.FrameKindPage: "@media (prefers-color-scheme:light){:root{",
+		pack.FrameKindDeck: "@media (prefers-color-scheme:light),print{:root{",
+	}
+	for _, kind := range defaultKinds {
+		css := frameElement(t, defaultFrame(t, kind), "style")
+		dark, light := rootTokens(t, css)
+		for name, want := range map[string]string{
+			"--surface-app": "#161718", "--surface-raised": "#1C1D1F", "--surface-sunken": "#101112", "--surface-hover": "#232426",
+			"--border-subtle": "#27282B", "--border-strong": "#333538",
+			"--text-primary": "#E9E9EA", "--text-secondary": "#ABADB0", "--text-accent": "#E2794A", "--accent": "#D3602F", "--focus-ring": "#E2794A",
+			"--font-sans":    `"IBM Plex Sans","Noto Sans","Cantarell","Segoe UI",system-ui,sans-serif`,
+			"--font-mono":    `"IBM Plex Mono","JetBrains Mono","DejaVu Sans Mono",ui-monospace,monospace`,
+			"--type-title":   "600 20px/28px var(--font-sans)",
+			"--type-section": "600 16px/24px var(--font-sans)",
+			"--type-body":    "400 16px/24px var(--font-sans)",
+			"--type-label":   "500 14px/20px var(--font-sans)",
+			"--type-meta":    "400 13px/18px var(--font-sans)",
+			"--type-code":    "400 14px/20px var(--font-mono)",
+			"color-scheme":   "dark",
+		} {
+			if dark[name] != want {
+				t.Errorf("%s frame: dark %s = %q, want %q", kind, name, dark[name], want)
+			}
 		}
-	}
-	if len(roots) != 2 {
-		t.Fatalf("%d :root rules, want the dark tokens and the light theme's", len(roots))
-	}
-	dark, light := roots[0], roots[1]
-	for name, want := range map[string]string{
-		"--surface-app": "#161718", "--surface-raised": "#1C1D1F", "--surface-sunken": "#101112", "--surface-hover": "#232426",
-		"--border-subtle": "#27282B", "--border-strong": "#333538",
-		"--text-primary": "#E9E9EA", "--text-secondary": "#ABADB0", "--text-accent": "#E2794A", "--accent": "#D3602F", "--focus-ring": "#E2794A",
-		"--font-sans":    `"IBM Plex Sans","Noto Sans","Cantarell","Segoe UI",system-ui,sans-serif`,
-		"--font-mono":    `"IBM Plex Mono","JetBrains Mono","DejaVu Sans Mono",ui-monospace,monospace`,
-		"--type-title":   "600 20px/28px var(--font-sans)",
-		"--type-section": "600 16px/24px var(--font-sans)",
-		"--type-body":    "400 16px/24px var(--font-sans)",
-		"--type-label":   "500 14px/20px var(--font-sans)",
-		"--type-meta":    "400 13px/18px var(--font-sans)",
-		"--type-code":    "400 14px/20px var(--font-mono)",
-		"color-scheme":   "dark",
-	} {
-		if dark[name] != want {
-			t.Errorf("dark %s = %q, want %q", name, dark[name], want)
+		for name, want := range map[string]string{
+			"--surface-app": "#F7F7F6", "--surface-raised": "#FFFFFF", "--surface-sunken": "#EDEDEB", "--surface-hover": "#EDEDEB",
+			"--border-subtle": "#E2E2DF", "--border-strong": "#CFCFCB",
+			"--text-primary": "#161718", "--text-secondary": "#5B5E64", "--text-accent": "#B54E22", "--focus-ring": "#B54E22",
+			"color-scheme": "light",
+		} {
+			if light[name] != want {
+				t.Errorf("%s frame: light %s = %q, want %q", kind, name, light[name], want)
+			}
 		}
-	}
-	for name, want := range map[string]string{
-		"--surface-app": "#F7F7F6", "--surface-raised": "#FFFFFF", "--surface-sunken": "#EDEDEB", "--surface-hover": "#EDEDEB",
-		"--border-subtle": "#E2E2DF", "--border-strong": "#CFCFCB",
-		"--text-primary": "#161718", "--text-secondary": "#5B5E64", "--text-accent": "#B54E22", "--focus-ring": "#B54E22",
-		"color-scheme": "light",
-	} {
-		if light[name] != want {
-			t.Errorf("light %s = %q, want %q", name, light[name], want)
+		if !strings.Contains(css, themes[kind]) {
+			t.Errorf("the %s frame's light theme does not follow the reader's own setting", kind)
 		}
-	}
-	if !strings.Contains(css, "@media (prefers-color-scheme:light){:root{") {
-		t.Error("the light theme does not follow the reader's own setting")
-	}
-	// The column is the worked page's 1120 px, fluid below it.
-	if !regexp.MustCompile(`\.page\{[^}]*max-width:1120px`).MatchString(css) {
-		t.Error("the page's column is not 1120px wide")
+		if kind == pack.FrameKindPage {
+			// The column is the worked page's 1120 px, fluid below it.
+			if !regexp.MustCompile(`\.page\{[^}]*max-width:1120px`).MatchString(css) {
+				t.Error("the page's column is not 1120px wide")
+			}
+			continue
+		}
+		var scaled int
+		for name, value := range dark {
+			if !strings.HasPrefix(name, "--deck-") {
+				continue
+			}
+			scaled++
+			if !regexp.MustCompile(`^[1-9]00 \d+(?:\.\d+)?cqw/\d+(?:\.\d+)? var\(--font-(?:sans|mono)\)$`).MatchString(value) {
+				t.Errorf("deck token %s = %q, want a weight, a size in cqw and a line height", name, value)
+			}
+		}
+		if scaled != 6 {
+			t.Errorf("the deck frame has %d --deck-* type tokens, want display, heading, lede, body, small and code", scaled)
+		}
 	}
 }
 
@@ -177,41 +227,66 @@ func TestPageFrameTokensAreTheDesignSystems(t *testing.T) {
 // window or storage is not what a reader chose to run. The words the script
 // may not hold are the ones a security review asks of it.
 func TestPageFrameFetchesAndReachesNothing(t *testing.T) {
-	frame := pageFrame(t)
-	script := frameElement(t, frame, "script")
-	if m := regexp.MustCompile(`(?i)\b(?:https?|wss?|ftp):|\burl\(|@import|\b(?:src|href|action|srcset|poster)\s*=|<(?:link|img|iframe|frame|object|embed|form|base|video|audio|source)\b|<meta[^>]+http-equiv`).FindString(frame); m != "" {
-		t.Errorf("the frame names something to fetch or follow: %q", m)
-	}
-	if m := regexp.MustCompile(`\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|Worker|SharedWorker|import|RTCPeerConnection|open|location|history|eval|Function|innerHTML|outerHTML|insertAdjacentHTML|write|postMessage|localStorage|sessionStorage|cookie|indexedDB|navigator|document\.domain)\b`).FindString(script); m != "" {
-		t.Errorf("the frame's script reaches for %q", m)
+	for _, kind := range defaultKinds {
+		frame := defaultFrame(t, kind)
+		script := frameElement(t, frame, "script")
+		if m := regexp.MustCompile(`(?i)\b(?:https?|wss?|ftp):|\burl\(|@import|\b(?:src|href|action|srcset|poster)\s*=|<(?:link|img|iframe|frame|object|embed|form|base|video|audio|source)\b|<meta[^>]+http-equiv`).FindString(frame); m != "" {
+			t.Errorf("the %s frame names something to fetch or follow: %q", kind, m)
+		}
+		if m := regexp.MustCompile(`\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|Worker|SharedWorker|import|RTCPeerConnection|open|location|history|eval|Function|innerHTML|outerHTML|insertAdjacentHTML|write|postMessage|localStorage|sessionStorage|cookie|indexedDB|navigator|document\.domain)\b`).FindString(script); m != "" {
+			t.Errorf("the %s frame's script reaches for %q", kind, m)
+		}
 	}
 }
 
 // With scripts off, every static open, a page reads whole: the frame hides
 // nothing of its own. Only once its script has marked the document scripted
-// may a rule hide, and the script hides only after that mark.
+// may a rule hide, and the script hides only after that mark. A deck is read
+// by stepping through it, and its speaker notes are the one thing it keeps
+// off the screen with no script, since they are for whoever presents it and
+// print after their slide; its script hides nothing at all, and only adds a
+// counter and a notes panel.
 func TestPageFrameReadsWholeWithScriptsOff(t *testing.T) {
-	frame := pageFrame(t)
-	hides := regexp.MustCompile(`display:none|visibility:hidden|content-visibility:hidden|opacity:0(?:;|$)|clip-path|height:0(?:;|$)`)
-	var scoped int
-	for _, r := range cssRules(frameElement(t, frame, "style")) {
-		if !hides.MatchString(strings.ReplaceAll(r.body, " ", "")) {
-			continue
+	hides := regexp.MustCompile(`display:none|visibility:hidden|content-visibility:hidden|opacity:0(?:;|$)|clip-path|(?:^|[;\s])height:0(?:;|$)`)
+	for _, kind := range defaultKinds {
+		frame := defaultFrame(t, kind)
+		exempt := map[string]bool{}
+		if kind == pack.FrameKindDeck {
+			// The notes, and the counter the script makes, which print leaves off.
+			exempt[".notes"], exempt[".counter"] = true, true
 		}
-		for _, sel := range strings.Split(r.selector, ",") {
-			if !strings.Contains(sel, "[data-scripted]") {
-				t.Errorf("%s hides something with no script to have marked the document: it would hide for a reader whose page does not run", strings.TrimSpace(sel))
+		var scoped int
+		for _, r := range cssRules(frameElement(t, frame, "style")) {
+			if !hides.MatchString(strings.ReplaceAll(r.body, " ", "")) {
+				continue
+			}
+			for _, sel := range strings.Split(r.selector, ",") {
+				sel = strings.TrimSpace(sel)
+				if !strings.Contains(sel, "[data-scripted]") && !exempt[sel] {
+					t.Errorf("the %s frame's %s hides something with no script to have marked the document: it would hide for a reader whose page does not run", kind, sel)
+				}
+			}
+			if !exempt[strings.TrimSpace(r.selector)] {
+				scoped++
 			}
 		}
-		scoped++
-	}
-	if scoped == 0 {
-		t.Error("no rule hides a panel the script has hidden: a panel set hidden would show, or not be a panel at all")
-	}
-	script := frameElement(t, frame, "script")
-	mark, hidden := strings.Index(script, "'data-scripted'"), strings.Index(script, ".hidden=")
-	if mark < 0 || hidden < mark {
-		t.Errorf("the script marks the document scripted at %d and first hides at %d: the mark comes first", mark, hidden)
+		script := frameElement(t, frame, "script")
+		mark, hidden := strings.Index(script, "'data-scripted'"), strings.Index(script, ".hidden=")
+		if kind == pack.FrameKindDeck {
+			if scoped != 0 || hidden >= 0 {
+				t.Errorf("the deck frame hides %d things for a script, and its script hides at %d: it hides nothing", scoped, hidden)
+			}
+			if mark < 0 || mark > strings.Index(script, "append(") {
+				t.Errorf("the deck's script marks the document scripted at %d and first adds to the page after %d: the mark comes first", mark, strings.Index(script, "append("))
+			}
+			continue
+		}
+		if scoped == 0 {
+			t.Error("no rule hides a panel the script has hidden: a panel set hidden would show, or not be a panel at all")
+		}
+		if mark < 0 || hidden < mark {
+			t.Errorf("the script marks the document scripted at %d and first hides at %d: the mark comes first", mark, hidden)
+		}
 	}
 }
 
@@ -220,46 +295,49 @@ func TestPageFrameReadsWholeWithScriptsOff(t *testing.T) {
 // classes it styles or its script reads. It names the markers in words, since
 // a marker written as a comment would end it.
 func TestPageFrameCommentIsItsContract(t *testing.T) {
-	frame := pageFrame(t)
-	comment := frameComment(t, frame)
-	css, script := frameElement(t, frame, "style"), frameElement(t, frame, "script")
-	if strings.Contains(comment, "yardr:title-") || strings.Contains(comment, "yardr:content-") {
-		t.Error("the comment writes a marker as a comment, which ends it there")
+	// Beside the markers, what each frame's author must be told.
+	told := map[string][]string{
+		pack.FrameKindPage: {"data-hl"},
+		pack.FrameKindDeck: {`<section class="slide`, `<aside class="notes">`, "needs an id of its own", "Space", "Print"},
 	}
-	for _, want := range []string{"yardr:title", "yardr:content", "data-hl"} {
-		if !strings.Contains(comment, want) {
-			t.Errorf("the comment does not name %s", want)
+	for _, kind := range defaultKinds {
+		frame := defaultFrame(t, kind)
+		comment := frameComment(t, frame)
+		css, script := frameElement(t, frame, "style"), frameElement(t, frame, "script")
+		if strings.Contains(comment, "yardr:title-") || strings.Contains(comment, "yardr:content-") {
+			t.Errorf("the %s frame's comment writes a marker as a comment, which ends it there", kind)
 		}
-	}
-	var named []string
-	for _, line := range strings.Split(comment, "\n") {
-		if rest, ok := strings.CutPrefix(line, "Tokens:"); ok {
-			named = strings.Fields(rest)
-		}
-	}
-	var declared []string
-	for _, r := range cssRules(css) {
-		if r.selector == ":root" {
-			for name := range declarations(r.body) {
-				if strings.HasPrefix(name, "--") && !slices.Contains(declared, name) {
-					declared = append(declared, name)
-				}
+		for _, want := range append([]string{"yardr:title", "yardr:content"}, told[kind]...) {
+			if !strings.Contains(comment, want) {
+				t.Errorf("the %s frame's comment does not name %s", kind, want)
 			}
-			break
 		}
-	}
-	slices.Sort(named)
-	slices.Sort(declared)
-	if !slices.Equal(named, declared) {
-		t.Errorf("the comment names tokens %v, the frame declares %v", named, declared)
-	}
-	classes := regexp.MustCompile(`(?:^|\s)\.([a-z]+)\b`).FindAllStringSubmatch(comment, -1)
-	if len(classes) < 15 {
-		t.Fatalf("the comment names %d classes: too few to be the contract", len(classes))
-	}
-	for _, c := range classes {
-		if !regexp.MustCompile(`\.` + c[1] + `\b`).MatchString(css + script) {
-			t.Errorf("the comment names .%s, which the frame neither styles nor reads", c[1])
+		var named []string
+		for _, line := range strings.Split(comment, "\n") {
+			if rest, ok := strings.CutPrefix(line, "Tokens:"); ok {
+				named = strings.Fields(rest)
+			}
+		}
+		dark, _ := rootTokens(t, css)
+		var declared []string
+		for name := range dark {
+			if strings.HasPrefix(name, "--") {
+				declared = append(declared, name)
+			}
+		}
+		slices.Sort(named)
+		slices.Sort(declared)
+		if !slices.Equal(named, declared) {
+			t.Errorf("the %s frame's comment names tokens %v, the frame declares %v", kind, named, declared)
+		}
+		classes := regexp.MustCompile(`(?:^|\s)\.([a-z]+)\b`).FindAllStringSubmatch(comment, -1)
+		if len(classes) < 15 {
+			t.Fatalf("the %s frame's comment names %d classes: too few to be the contract", kind, len(classes))
+		}
+		for _, c := range classes {
+			if !regexp.MustCompile(`\.` + c[1] + `\b`).MatchString(css + script) {
+				t.Errorf("the %s frame's comment names .%s, which the frame neither styles nor reads", kind, c[1])
+			}
 		}
 	}
 }
@@ -321,5 +399,149 @@ func TestPageFrameDressesTheTestFragment(t *testing.T) {
 				t.Errorf("the fragment uses class %s, which the frame's comment does not name", class)
 			}
 		}
+	}
+}
+
+// The deck frame declares mandatory snapping and always-stops for slides,
+// sizes text against the 16:9 slide, and prints each slide on its own page
+// with its notes after it. Gestures remain browser-defined; these declarations
+// do not promise how far a gesture moves. Each is held here because a tidy-up
+// could drop it with nothing else failing.
+func TestDeckFrameSnapsAndPrints(t *testing.T) {
+	css := frameElement(t, defaultFrame(t, pack.FrameKindDeck), "style")
+	screen, print, ok := strings.Cut(css, "@media print{")
+	if !ok {
+		t.Fatal("the deck frame has no print rules")
+	}
+	rule := func(css, selector string) map[string]string {
+		t.Helper()
+		out := map[string]string{}
+		for _, r := range cssRules(css) {
+			if r.selector == selector {
+				for name, value := range declarations(r.body) {
+					out[name] = value
+				}
+			}
+		}
+		if len(out) == 0 {
+			t.Fatalf("no rule for %s in %.60q", selector, css)
+		}
+		return out
+	}
+	for selector, want := range map[string]map[string]string{
+		"html":   {"scroll-snap-type": "y mandatory"},
+		".slide": {"scroll-snap-align": "start", "scroll-snap-stop": "always", "container-type": "size", "height": "100dvh"},
+		".notes": {"display": "none"},
+	} {
+		got := rule(screen, selector)
+		for name, value := range want {
+			if got[name] != value {
+				t.Errorf("%s { %s } = %q, want %q", selector, name, got[name], value)
+			}
+		}
+	}
+	// A browser with no dynamic viewport units still gets a band of the screen's height.
+	if !strings.Contains(strings.ReplaceAll(screen, " ", ""), "height:100vh;height:100dvh") {
+		t.Error("the slide's band has no 100vh before its 100dvh, for a browser that does not know dvh")
+	}
+	if !regexp.MustCompile(`@page\s*\{\s*size:\s*1280px 720px;\s*margin:\s*0\s*\}`).MatchString(screen) {
+		t.Error("the deck frame does not set the printed page to a slide's size, 1280px by 720px, with no margin")
+	}
+	if got := rule(print, ".slide"); got["break-after"] != "page" || got["scroll-snap-align"] != "none" {
+		t.Errorf("a printed slide = %v, want a page break after it and no snapping", got)
+	}
+	if got := rule(print, ".notes"); got["display"] != "block" || got["break-before"] != "page" {
+		t.Errorf("printed notes = %v, want them shown, on a page of their own", got)
+	}
+	// Type in a slide is in container units or the deck tokens, which are, and
+	// never in a size of the screen's: a slide that reads the same at any width
+	// has no px in its type. What is not a slide's text is let off: the body,
+	// the counter and the notes (a page of a document), and an svg's text,
+	// which scales with its viewBox.
+	unscaled := map[string]bool{"body": true, ".counter": true, ".notes": true, ".notes::before": true, ".chart text": true, ".show-notes .slide[data-current] .notes": true}
+	for _, r := range cssRules(css) {
+		if r.selector == ":root" || unscaled[r.selector] {
+			continue
+		}
+		for name, value := range declarations(r.body) {
+			if (name == "font" || name == "font-size") && regexp.MustCompile(`\d(?:px|pt|rem)\b|var\(--type-`).MatchString(value) {
+				t.Errorf("%s sets %s: %s, which does not scale with the slide: use the --deck-* tokens or container units", r.selector, name, value)
+			}
+		}
+	}
+}
+
+// A deck written against the deck frame's contract makes a page that the yard
+// reads as a deck, with one slide for each id: the fixture uses every layout
+// and the notes, and so holds the frame's comment to what a deck's author is
+// told. A slide that lost its id is refused by name.
+func TestDeckFrameDressesTheTestFragment(t *testing.T) {
+	text := defaultFrame(t, pack.FrameKindDeck)
+	raw, err := os.ReadFile("testdata/deck-fragment.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fragment := string(raw)
+	frame := pack.ResolvedFrame{Pack: packs.PageFrame, File: "frames/deck.html", Bytes: []byte(text), Kind: pack.FrameKindDeck}
+	const title = `Beads & depots, 14 days <draft>`
+	got, err := pack.Dress(frame, raw, title)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(got)
+	const escaped = `Beads &amp; depots, 14 days &lt;draft&gt;`
+	if n := strings.Count(page, "<title>"+escaped+"</title>"); n != 1 {
+		t.Errorf("the title stands in %d title elements, want 1", n)
+	}
+	if n := strings.Count(page, "<h1>"+escaped+"</h1>"); n != 1 {
+		t.Errorf("the title stands in %d h1 elements, want 1", n)
+	}
+	if strings.Contains(page, "<!--yardr:") || strings.Count(page, fragment) != 1 {
+		t.Error("a marker is left in the page, or the fragment is not there once, whole")
+	}
+	if typ := http.DetectContentType(got); typ != "text/html; charset=utf-8" {
+		t.Errorf("the page reads as %s to the yard, not as a page", typ)
+	}
+	if kind := source.PageKindOf(got); kind != "deck" {
+		t.Errorf("the yard reads the page as a %q, want a deck", kind)
+	}
+	if regexp.MustCompile(`\shidden[\s>=]`).MatchString(fragment) {
+		t.Error("the fragment hides something of its own: a reader whose page does not run would never see it")
+	}
+
+	// A deck is slides and nothing else, each with an id of its own.
+	slides := regexp.MustCompile(`<section class="slide[^"]*" id="([^"]+)"`).FindAllStringSubmatch(fragment, -1)
+	if n := strings.Count(fragment, "<section"); n != len(slides) || n < 8 {
+		t.Fatalf("%d sections and %d with a slide class and an id: every one of at least 8 is a slide with an id", n, len(slides))
+	}
+	seen := map[string]bool{}
+	for _, m := range slides {
+		if seen[m[1]] {
+			t.Errorf("the id %s stands for two slides", m[1])
+		}
+		seen[m[1]] = true
+	}
+	for _, layout := range []string{"title", "section", "bullets", "two-columns", "figure", "quote", "picture"} {
+		if !regexp.MustCompile(`<section class="slide(?: [^"]*)?\b` + layout + `\b`).MatchString(fragment) {
+			t.Errorf("no slide of the fixture has the layout %s: the frame's layouts are each drawn", layout)
+		}
+	}
+	if !strings.Contains(fragment, `<aside class="notes">`) {
+		t.Error("no slide of the fixture has speaker notes")
+	}
+	// What the fragment writes against is what the comment names.
+	comment := frameComment(t, text)
+	for _, m := range regexp.MustCompile(`class="([^"]+)"`).FindAllStringSubmatch(fragment, -1) {
+		for _, class := range strings.Fields(m[1]) {
+			if class != "slide" && !regexp.MustCompile(`\.`+class+`\b`).MatchString(comment) {
+				t.Errorf("the fragment uses class %s, which the frame's comment does not name", class)
+			}
+		}
+	}
+
+	// The fifth slide without its id is refused, and named.
+	bare := strings.Replace(fragment, ` id="`+slides[4][1]+`"`, "", 1)
+	if _, err := pack.Dress(frame, []byte(bare), title); err == nil || !strings.Contains(err.Error(), "a slide with no id, slide 5 at line") {
+		t.Errorf("a deck with its fifth slide's id taken out = %v, want a refusal that names slide 5", err)
 	}
 }
