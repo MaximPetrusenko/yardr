@@ -128,6 +128,9 @@ type DecidedAsk struct {
 	// Weight is the card's weight, each class with the yard's line, as the
 	// yard weighed it when it wrote the card; absent on a routine card.
 	Weight []AskWeight `json:"weight,omitempty"`
+	// StageAsk is whether the ask is the stage's own ask for the bead's
+	// current stay, the only kind whose answer hands the move on.
+	StageAsk bool `json:"stage_ask,omitempty"`
 }
 
 // AskQueue is what a person has to decide and has dealt with.
@@ -240,7 +243,7 @@ func (s *Store) userAsks(ctx context.Context, name, viewer string) (*AskQueue, t
 	q := &AskQueue{Open: []OpenAsk{}, Decided: []DecidedAsk{}}
 	var decided []decidedByAnswer
 	for _, b := range beads {
-		_, asks, err := s.resolveAsks(ctx, b.ID, now)
+		_, asks, stage, entry, err := s.resolveAsks(ctx, b.ID, name, now)
 		if err != nil {
 			return nil, time.Time{}, err
 		}
@@ -262,7 +265,7 @@ func (s *Store) userAsks(ctx context.Context, name, viewer string) (*AskQueue, t
 				Bead: b.ID, BeadTitle: b.Title, Topic: topic,
 				Ask: r.Note.Seq, Question: r.Ask.Question, Turn: r.Turn(),
 				Asker: r.Note.Author, Since: r.Note.At,
-				State: r.State.String(), Secret: r.Ask.asked(s.cat), Concealed: r.Ask.concealed(), Run: r.Ask.proposed(), Identity: r.Ask.identityAsked(), DepotPush: r.Ask.depotPushAsked(), Weight: r.Ask.Weight,
+				State: r.State.String(), Secret: r.Ask.asked(s.cat), Concealed: r.Ask.concealed(), Run: r.Ask.proposed(), Identity: r.Ask.identityAsked(), DepotPush: r.Ask.depotPushAsked(), Weight: r.Ask.Weight, StageAsk: stage != "" && entry != 0 && r.Ask.Stage == stage && r.Ask.Entry == entry,
 			}
 			// An ask that is not open has the answer its state is from.
 			d.decidedBy(r)
@@ -330,7 +333,7 @@ func (s *Store) OpenAskBeads(ctx context.Context, name, actor string, ids []stri
 	now := now()
 	out := []string{}
 	for _, id := range ids {
-		_, asks, err := s.resolveAsks(ctx, id, now)
+		_, asks, _, _, err := s.resolveAsks(ctx, id, "", now)
 		if err != nil {
 			return nil, err
 		}
@@ -687,7 +690,7 @@ func (s *Store) Bead(ctx context.Context, id string, viewer ...string) (*BeadVie
 	if err := s.mayRead(ctx, who, ActSee, Object{Kind: KindBead, Name: b.ID}); err != nil {
 		return nil, fmt.Errorf("bead %s: %w", id, ErrNotFound)
 	}
-	notes, asks, err := s.resolveAsks(ctx, b.ID, now())
+	notes, asks, _, _, err := s.resolveAsks(ctx, b.ID, "", now())
 	if err != nil {
 		return nil, err
 	}

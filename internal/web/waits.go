@@ -114,10 +114,10 @@ type Reason struct {
 	Note string `json:"note,omitempty"`
 	// Answered is set on a manual reason when the viewer is a member of
 	// the group with another member left, and has answered, declined or
-	// put aside an ask to them on the bead (store.PartIn): their answer is
-	// in, and the text names who moves it next. An ask taken back is no
-	// answer. Home leaves such a bead out of its count; HTML-only: the
-	// JSON carries the text.
+	// put aside the stage's own ask for this stay (store.PartIn): their
+	// answer is in, and the text names who moves it next. Any other ask
+	// or one taken back is none. Home leaves such a bead out of its
+	// count; HTML-only: the JSON carries the text.
 	Answered bool `json:"-"`
 	// Recommend is an ask's recommended option's number, 0 when the ask
 	// recommends nothing. HTML-only: the JSON carries the question and
@@ -433,13 +433,13 @@ func (s *Server) waits(ctx context.Context, y *yard, l *Line, member bool) error
 			group = r.Worker()
 		}
 		if g, ok := manual[group]; ok {
-			// The viewer took part in an ask to them on the bead (answered,
-			// declined or put it aside: not one taken back, which is nobody's
-			// answer) and has none open, and is a member with another member
-			// left: their answer is in, and the row names who moves it next.
-			// With no other member to name, a sole member still moves it
-			// themselves, and anyone else's row is unchanged. Waiting asks the
-			// same of the store, so that the call counts the same beads.
+			// The viewer took part in the stage's own ask for this stay (answered,
+			// declined or put it aside: not another ask or one taken back) and has
+			// none open, and is a member with another member left: their answer is
+			// in, and the row names who moves it next. With no other member to
+			// name, a sole member still moves it themselves, and anyone else's row
+			// is unchanged. Waiting asks the same of the store, so that the call
+			// counts the same beads.
 			answered := len(open[b.ID]) == 0 && store.PartIn(g, viewer, tookPart[b.ID])
 			text := "waits for " + g.Name
 			if answered {

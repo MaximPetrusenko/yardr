@@ -352,7 +352,7 @@ Mail was queued for one of a linked yard: the conversation with `<data.to>@<data
 
 ```json
 {
-  "seq": 208,
+  "seq": 213,
   "kind": "mail",
   "actor": "jo",
   "data": {
@@ -380,7 +380,7 @@ A user or a crew member acknowledged its mail: either everything through `data.t
 
 ```json
 {
-  "seq": 210,
+  "seq": 215,
   "kind": "mail_read",
   "data": {
     "reader": "jo",
@@ -403,13 +403,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 371,
+  "seq": 376,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 369
+    "through": 374
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -431,13 +431,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 370,
+  "seq": 375,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 369
+    "through": 374
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -581,7 +581,7 @@ A user acknowledged their notifications, in this client or another.
 
 ```json
 {
-  "seq": 212,
+  "seq": 217,
   "kind": "notifications_read",
   "data": {
     "reader": "jo",
@@ -1593,7 +1593,7 @@ POST /call/Head
 {}
 
 {
-  "result": 205
+  "result": 210
 }
 ```
 
@@ -2185,7 +2185,7 @@ POST /call/Conversation
       "as": "jo"
     },
     {
-      "seq": 206,
+      "seq": 211,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2194,7 +2194,7 @@ POST /call/Conversation
       "on": "Line · footplate · default · review"
     },
     {
-      "seq": 207,
+      "seq": 212,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2220,7 +2220,7 @@ POST /call/Conversation
 {
   "result": [
     {
-      "seq": 206,
+      "seq": 211,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2229,7 +2229,7 @@ POST /call/Conversation
       "on": "Line · footplate · default · review"
     },
     {
-      "seq": 207,
+      "seq": 212,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2256,7 +2256,7 @@ POST /call/Conversation
 {
   "result": [
     {
-      "seq": 208,
+      "seq": 213,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "clerk@north",
@@ -2879,7 +2879,7 @@ POST /call/UserAsks
         "bead": "yd-links",
         "bead_title": "Move the links",
         "topic": "topic:linear-out",
-        "ask": 73,
+        "ask": 75,
         "question": "Which name does the new tool take?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -2893,7 +2893,7 @@ POST /call/UserAsks
         "bead": "yd-links",
         "bead_title": "Move the links",
         "topic": "topic:linear-out",
-        "ask": 72,
+        "ask": 74,
         "question": "Which name does the new flag take?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -2905,6 +2905,19 @@ POST /call/UserAsks
         "default_at": "2026-10-08T09:30:00Z",
         "by_default": true,
         "answered_at": "2026-10-08T09:30:00Z"
+      },
+      {
+        "bead": "yd-proofed",
+        "bead_title": "Proof the autumn notes",
+        "topic": "",
+        "ask": 72,
+        "question": "Any notes on the proof? — yd-proofed: Proof the autumn notes",
+        "asker": "yard",
+        "since": "2026-10-08T09:30:00Z",
+        "turn": 1,
+        "state": "answered",
+        "words": "ready to publish",
+        "stage_ask": true
       },
       {
         "bead": "yd-links",
@@ -3434,6 +3447,7 @@ POST /call/UserAsks
 | `decided[].ran.result` | string | what the command printed; on a run ask the server carries out (a line or connector apply, a connector setup) not yet carried out, or a depot-push ask, `approved, to be carried out`, and afterwards what the carrying out printed. A run ask's result and a depot-push result are told to a device of the current operator alone, whoever the ask was put to ([over the network](#over-the-network)); any other device is told `""`, and so is every device of a yard with no operator. The socket tells the whole result |
 | `decided[].ran.pending_reason` | string, may be absent | while an approved member invite or removal is still owed after a signed 429 or 503, why the edge refused its report, in the edge's words. It is cleared when the report lands or the carrying out fails, and is told to a device of the current operator alone; other devices are told none |
 | `decided[].state` | string | `answered`, `put aside`, `declined` or `taken back`. A later build may add a state: one a client does not know is still not open, and is shown by its word |
+| `decided[].stage_ask` | bool, may be absent | `true` when the ask is the stage's own ask for the bead's current stay, the only kind whose answer hands the move on; absent otherwise |
 | `decided[].option` | number, may be absent | the picked option's number; absent on a words answer, an aside ask, a declined one and one taken back |
 | `decided[].option_label` | string, may be absent | the picked option's label; absent with `option` |
 | `decided[].several` | bool, may be absent | `true` on an ask that took one or more picks, as `asks[].several` of [`Bead`](#bead); absent on any other ask |
@@ -3913,7 +3927,7 @@ POST /call/UserOpenAsks
         "bead": "yd-links",
         "bead_title": "Move the links",
         "topic": "topic:linear-out",
-        "ask": 73,
+        "ask": 75,
         "question": "Which name does the new tool take?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -4033,7 +4047,7 @@ POST /call/Waiting
 | `[].actions[].note_required` | bool, may be absent | `true` where the move needs a note saying what should change: a move back to an earlier stage, but for the return to a question's asker, whose answer is on the bead already; absent otherwise |
 | `[].actions[].terminal` | bool, may be absent | `true` where entering the stage closes the bead; absent otherwise |
 
-A bead stands in one list only, with one exception, and these are the cases that leave it out. While an open ask to the person that waits stands on it, it is among their decisions ([`UserAsks`](#userasks)) and not here. The exception is an ask the yard will take the default of. It is no wait, and `default` on its row in `UserAsks` says which. Its bead stays here with its moves, and the ask stands beside it among the decisions, drawn quietly, until the yard takes the default or drops it. In a group of several members, once the person has answered, put aside or declined an ask to them on it, it is another member's move now. An open ask to them that the yard will take the default of keeps it theirs to answer meanwhile. An ask its asker took back is no answer of the person, and does not take the bead from their list. A held bead, and one in a stage its flow lacks, are faults to mend and not moves to make, and are never here, whatever stage they stand in: a bead that is both parked and held stands here when the hold is lifted and not before, though `yardr review` lists it with its hold marked.
+A bead stands in one list only, with one exception, and these are the cases that leave it out. While an open ask to the person that waits stands on it, it is among their decisions ([`UserAsks`](#userasks)) and not here. The exception is an ask the yard will take the default of. It is no wait, and `default` on its row in `UserAsks` says which. Its bead stays here with its moves, and the ask stands beside it among the decisions, drawn quietly, until the yard takes the default or drops it. In a group of several members, once the person has answered, put aside or declined the stage's own ask for the bead's current stay, it is another member's move now; answering any other ask on the bead leaves it on their list. An open ask to them that the yard will take the default of keeps it theirs to answer meanwhile. An ask its asker took back is no answer of the person, and does not take the bead from their list. A held bead, and one in a stage its flow lacks, are faults to mend and not moves to make, and are never here, whatever stage they stand in: a bead that is both parked and held stands here when the hold is lifted and not before, though `yardr review` lists it with its hold marked.
 
 A row may carry two fields more, which the example does not show. `flow_error` says why the bead's flow does not resolve: `actions` is then empty, as no move exists until the flow is fixed, and the bead is shown all the same, so that it is not lost. `template_error` says why entering the stage put no ask for its people, where that ask would stand; the bead still moves by hand, and `actions` are its moves.
 
@@ -4083,7 +4097,7 @@ POST /call/WaitingOf
 
 ### `BeadMoves`
 
-One bead's moves for the person: the same row [`Waiting`](#waiting) gives, with queues and a flow's first stage served too. Answers `null` when the bead has no row for the person: closed, held, non-work, stranded in a stage its flow lacks, not in a manual stage of theirs, carrying an open ask to them that waits, answered with another member left, missing, or hidden from the viewer. Only the user reads their own, and an operator any user's. A device's viewer is always its user.
+One bead's moves for the person: the same row [`Waiting`](#waiting) gives, with queues and a flow's first stage served too. Answers `null` when the bead has no row for the person: closed, held, non-work, stranded in a stage its flow lacks, not in a manual stage of theirs, carrying an open ask to them that waits, whose stage ask they answered with another member left, missing, or hidden from the viewer. Only the user reads their own, and an operator any user's. A device's viewer is always its user.
 
 | argument | type | |
 |---|---|---|
@@ -4231,7 +4245,7 @@ POST /call/Cards
 {
   "result": [
     {
-      "id": "ask:yd-links:72",
+      "id": "ask:yd-links:74",
       "kind": "ask",
       "state": "answered",
       "turn": 1,
@@ -4687,7 +4701,7 @@ POST /call/Bead
         "turn": 1
       },
       {
-        "ask": 72,
+        "ask": 74,
         "to": "jo",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -4716,7 +4730,7 @@ POST /call/Bead
         "turn": 1
       },
       {
-        "ask": 73,
+        "ask": 75,
         "to": "jo",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -5635,7 +5649,7 @@ POST /call/Bead
     "labels": ["page:shared"],
     "notes": [
       {
-        "seq": 77,
+        "seq": 79,
         "kind": "note",
         "author": "yardmaster",
         "text": "first draft",
@@ -6525,7 +6539,7 @@ POST /call/TakeBead
   "result": {
     "by": "jo",
     "at": "2026-10-08T09:30:00Z",
-    "card": 79,
+    "card": 81,
     "branch": "yard/yd-footer",
     "base": "b8511cd6cf399a9f27b1a36f54e15464cf5f4bdb",
     "remote": "forge.example/acme/web"
@@ -6542,7 +6556,7 @@ POST /call/TakeBead
     "by": "jo",
     "via": "laptop",
     "at": "2026-10-08T09:30:00Z",
-    "card": 80,
+    "card": 82,
     "earlier": true,
     "repeat": true,
     "branch": "yard/yd-header",
@@ -7022,6 +7036,20 @@ POST /call/OwnBeads
       "updated_at": "2026-10-08T09:30:00Z",
       "closed_at": "2026-10-08T09:30:00Z",
       "close_reason": "let in once by jo"
+    },
+    {
+      "id": "yd-proofed",
+      "title": "Proof the autumn notes",
+      "type": "task",
+      "stage": "proof",
+      "status": "closed",
+      "depot": "yard",
+      "labels": [],
+      "created_by": "yardmaster",
+      "created_at": "2026-10-08T09:30:00Z",
+      "updated_at": "2026-10-08T09:30:00Z",
+      "closed_at": "2026-10-08T09:30:00Z",
+      "close_reason": "done"
     },
     {
       "id": "yd-footer",
@@ -7562,7 +7590,7 @@ POST /call/MailExchange
         ]
       },
       {
-        "seq": 274,
+        "seq": 279,
         "at": "2026-10-08T09:30:00Z",
         "from": "jo",
         "to": "yardmaster",
@@ -9901,7 +9929,7 @@ POST /call/UninviteTeammate
 {
   "result": {
     "bead": "yd-uninvite",
-    "ask": 102
+    "ask": 104
   }
 }
 ```
@@ -9944,7 +9972,7 @@ POST /call/InviteTeammate
 {
   "result": {
     "bead": "yd-invite",
-    "ask": 103
+    "ask": 105
   }
 }
 ```
@@ -10641,7 +10669,7 @@ Reads the messages a mapping card holds: the bodies of the deliveries of a sende
 
 ```
 POST /call/IdentityHeldPayloads
-{"bead":"yd-held","ask":104,"actor":"jo"}
+{"bead":"yd-held","ask":106,"actor":"jo"}
 
 {
   "result": ["{\"channel\":\"C1\",\"sender\":\"U222\",\"text\":\"Is the shed still free on Monday?\"}"]
@@ -11158,7 +11186,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 367
+    "head": 372
   }
 }
 ```
@@ -11206,7 +11234,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 367
+    "head": 372
   }
 }
 ```
@@ -11249,7 +11277,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 367
+    "head": 372
   }
 }
 ```

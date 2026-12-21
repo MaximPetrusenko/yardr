@@ -383,12 +383,13 @@ func TestWaitsManual(t *testing.T) {
 }
 
 // A bead parked in a manual stage that the viewer answered, declined or put
-// aside an ask on leaves that viewer's home: its /line Parked row says the
-// answer is in and names who moves it next. A round limit's reason stays
-// beside it. Anyone else still counts it, with the old row, as does a bead
-// with an open ask, one never asked, one whose asks their asker took back
-// (nobody's answer), one in a sole-member or memberless group, and one the
-// viewer answered but may not move.
+// aside the stage's own ask for this stay on leaves that viewer's home: its
+// /line Parked row says the answer is in and names who moves it next. A round
+// limit's reason stays beside it. Anyone else still counts it, with the old
+// row, as does a bead with an open ask, one never asked, one with a non-stage
+// ask answered, one whose stage asks were taken back (nobody's answer), one in
+// a sole-member or memberless group, and one the viewer answered but may not
+// move.
 func TestWaitsManualAnswered(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -400,6 +401,12 @@ func TestWaitsManualAnswered(t *testing.T) {
 		_, err = f.st.SetUser(ctx, u, map[string]string{store.UserRole: store.RoleOperator}, "mckean")
 		must(t, err)
 	}
+	flow, err := store.ParseFlow("new -> decide | review | queue\ndecide -> merged\nreview -> merged\nqueue -> merged\nmerged terminal\n")
+	must(t, err)
+	flow.Name = "home"
+	_, err = f.st.PutFlow(ctx, *flow, "mckean")
+	must(t, err)
+	must(t, f.st.SetFlowPointer(ctx, "home", "", "home", "mckean"))
 	must(t, f.st.PutGroup(ctx, store.Group{Name: "decisions", Runner: "manual", Members: []string{"anna", "ben"}}, "me"))
 	must(t, f.st.PutGroup(ctx, store.Group{Name: "solo", Runner: "manual", Members: []string{"anna"}}, "me"))
 	must(t, f.st.PutGroup(ctx, store.Group{Name: "open", Runner: "manual"}, "me"))
@@ -418,26 +425,59 @@ func TestWaitsManualAnswered(t *testing.T) {
 		ans.Ask = seq
 		must(t, f.st.AddAnswer(ctx, id, ans, to))
 	}
-	answered := askBead(t, f, "answered", "decide")
-	answer(answered.ID, "anna", store.Answer{Option: 1})
-	declined := askBead(t, f, "declined", "decide")
-	answer(declined.ID, "anna", store.Answer{Decline: true, Words: "not mine"})
-	aside := askBead(t, f, "aside", "decide")
-	answer(aside.ID, "anna", store.Answer{Later: true})
-	// A plain ask to each member, which its asker took back: nobody answered.
-	takenBack := askBead(t, f, "taken back", "decide")
-	for _, to := range []string{"anna", "ben"} {
-		must(t, f.st.TakeBackAsk(ctx, takenBack.ID, askOn(t, f, takenBack.ID, askTo(to)), "asked in error", "yardmaster"))
-	}
+	// Beads without a stage ask template yet: plain open ask, never asked,
+	// non-stage ask answered by anna, memberless group, and non-member answer.
 	open := askBead(t, f, "open", "decide")
 	askOn(t, f, open.ID, askTo("anna"))
 	quiet := askBead(t, f, "quiet", "decide")
-	lone := askBead(t, f, "lone", "review")
-	answer(lone.ID, "anna", store.Answer{Option: 1})
+	plainAnswered := askBead(t, f, "plain answered", "decide")
+	answer(plainAnswered.ID, "anna", store.Answer{Option: 1})
 	free := askBead(t, f, "free", "queue")
 	answer(free.ID, "anna", store.Answer{Option: 1})
 	other := askBead(t, f, "other", "decide")
 	answer(other.ID, "cid", store.Answer{Option: 1})
+
+	// Put a stage ask template on decide and review (input with move: none so
+	// answers record without leaving the stage).
+	const stageAskInput = "Decide next.\n\n## Ask\nkind: input\nquestion: Ready to move on?\ncontext:\n- the proofs are in.\nmove: none\n"
+	_, err = f.st.PutStageFile(ctx, "home", "decide", stageAskInput, "", "mckean", true)
+	must(t, err)
+	_, err = f.st.PutStageFile(ctx, "home", "review", stageAskInput, "", "mckean", true)
+	must(t, err)
+	stageAskSeqs := func(id string) map[string]uint64 {
+		t.Helper()
+		notes, err := f.st.Notes(ctx, id)
+		must(t, err)
+		out := map[string]uint64{}
+		for _, r := range store.ResolveAsks(notes, time.Now()) {
+			if r.AskErr == nil && r.State == store.AskOpen && r.Ask.Stage != "" {
+				out[r.Ask.To] = r.Note.Seq
+			}
+		}
+		return out
+	}
+	stageAnswer := func(id string, ans store.Answer) {
+		t.Helper()
+		seqs := stageAskSeqs(id)
+		if seqs["ben"] != 0 {
+			must(t, f.st.TakeBackAsk(ctx, id, seqs["ben"], "anna handles first", "mckean"))
+		}
+		ans.Ask = seqs["anna"]
+		must(t, f.st.AddAnswer(ctx, id, ans, "anna"))
+	}
+	answered := askBead(t, f, "answered", "decide")
+	stageAnswer(answered.ID, store.Answer{Words: "ready"})
+	declined := askBead(t, f, "declined", "decide")
+	stageAnswer(declined.ID, store.Answer{Decline: true, Words: "not mine"})
+	aside := askBead(t, f, "aside", "decide")
+	stageAnswer(aside.ID, store.Answer{Later: true})
+	// A stage ask to each member, both taken back: nobody answered.
+	takenBack := askBead(t, f, "taken back", "decide")
+	for _, seq := range stageAskSeqs(takenBack.ID) {
+		must(t, f.st.TakeBackAsk(ctx, takenBack.ID, seq, "asked in error", "mckean"))
+	}
+	lone := askBead(t, f, "lone", "review")
+	stageAnswer(lone.ID, store.Answer{Words: "ready"})
 
 	anna, ben, cid := f.as(t, "anna"), f.as(t, "ben"), f.as(t, "cid")
 	attn := func(v *fixture) map[string]bool {
@@ -462,16 +502,17 @@ func TestWaitsManualAnswered(t *testing.T) {
 		return ""
 	}
 
-	// anna's home lacks the answered, declined and put-aside beads; the rest
-	// count, the one whose asks were taken back among them.
-	if got, want := attn(anna), map[string]bool{open.ID: true, quiet.ID: true, lone.ID: true, free.ID: true, other.ID: true, takenBack.ID: true}; !reflect.DeepEqual(got, want) {
+	// anna's home lacks the beads whose stage ask she answered, declined or put
+	// aside; the rest count, including plainAnswered (non-stage ask answered,
+	// so Answered is false) and takenBack.
+	if got, want := attn(anna), map[string]bool{open.ID: true, quiet.ID: true, plainAnswered.ID: true, lone.ID: true, free.ID: true, other.ID: true, takenBack.ID: true}; !reflect.DeepEqual(got, want) {
 		t.Errorf("anna's attention %v, want %v", got, want)
 	}
-	if h := homeJSON(t, anna, "/"); h.Answer() != "6 wait for you" {
-		t.Errorf("anna's answer %q, want six waits", h.Answer())
+	if h := homeJSON(t, anna, "/"); h.Answer() != "7 wait for you" {
+		t.Errorf("anna's answer %q, want seven waits", h.Answer())
 	}
-	if s := answerSection(t, anna.get("/").body); !strings.Contains(s, `<h1 class="wv-answer">6 wait for you</h1>`) {
-		t.Errorf("anna's answer line is %q, want six waits", s)
+	if s := answerSection(t, anna.get("/").body); !strings.Contains(s, `<h1 class="wv-answer">7 wait for you</h1>`) {
+		t.Errorf("anna's answer line is %q, want seven waits", s)
 	}
 	// Her Parked rows for them say her answer is in and name ben.
 	for _, id := range []string{answered.ID, declined.ID, aside.ID} {
@@ -507,13 +548,13 @@ func TestWaitsManualAnswered(t *testing.T) {
 	}
 
 	// ben's home still counts every bead, with the old row.
-	if got := attn(ben); len(got) != 9 {
-		t.Errorf("ben's attention has %d beads, want nine", len(got))
+	if got := attn(ben); len(got) != 10 {
+		t.Errorf("ben's attention has %d beads, want ten", len(got))
 	}
-	if h := homeJSON(t, ben, "/"); h.Answer() != "9 wait for you" {
-		t.Errorf("ben's answer %q, want nine waits", h.Answer())
+	if h := homeJSON(t, ben, "/"); h.Answer() != "10 wait for you" {
+		t.Errorf("ben's answer %q, want ten waits", h.Answer())
 	}
-	for _, id := range []string{answered.ID, takenBack.ID} {
+	for _, id := range []string{answered.ID, plainAnswered.ID, takenBack.ID} {
 		if got, want := parkedText("ben", ben, id), "waits for decisions (anna, ben) in decide"; got != want {
 			t.Errorf("ben's parked row for %s is %q, want %q", id, got, want)
 		}
@@ -535,13 +576,14 @@ func TestWaitsManualAnswered(t *testing.T) {
 		t.Errorf("anna's waits %+v, without the open bead", got)
 	}
 
-	// A bead never asked, one whose asks were taken back (anna's too: it
-	// is no answer of hers), and answered ones in a sole-member or
-	// memberless group, keep the old row and count.
+	// A bead never asked, one with a non-stage ask answered (no "you answered;"
+	// prefix and Answered false), one whose stage asks were taken back, and
+	// answered ones in a sole-member or memberless group, keep the old row.
 	for _, c := range []struct {
 		id, want string
 	}{
 		{quiet.ID, "waits for decisions (anna, ben) in decide"},
+		{plainAnswered.ID, "waits for decisions (anna, ben) in decide"},
 		{takenBack.ID, "waits for decisions (anna, ben) in decide"},
 		{lone.ID, "waits for solo (anna) in review"},
 		{free.ID, "waits for open in queue"},
@@ -569,8 +611,8 @@ func TestWaitsManualAnswered(t *testing.T) {
 		who  string
 		want map[string]bool
 	}{
-		{"anna", map[string]bool{quiet.ID: true, lone.ID: true, free.ID: true, other.ID: true, takenBack.ID: true}},
-		{"ben", map[string]bool{answered.ID: true, declined.ID: true, aside.ID: true, open.ID: true, quiet.ID: true, free.ID: true, other.ID: true, takenBack.ID: true}},
+		{"anna", map[string]bool{quiet.ID: true, plainAnswered.ID: true, lone.ID: true, free.ID: true, other.ID: true, takenBack.ID: true}},
+		{"ben", map[string]bool{answered.ID: true, declined.ID: true, aside.ID: true, open.ID: true, quiet.ID: true, plainAnswered.ID: true, free.ID: true, other.ID: true, takenBack.ID: true}},
 		{"cid", map[string]bool{free.ID: true}},
 	} {
 		rows, err := f.st.Waiting(ctx, c.who, c.who, c.who)
@@ -585,16 +627,16 @@ func TestWaitsManualAnswered(t *testing.T) {
 	}
 
 	// A round limit's reason is part of the manual wait. The person who
-	// answered the bead's ask still sees their answer and it remains out of
-	// their home; a one-round limit says "round" in the singular.
+	// answered the bead's stage ask still sees their answer and it remains out
+	// of their home; a one-round limit says "round" in the singular.
 	limited, report := roundLoop(t, f, 1, "anna", "ben")
+	_, err = f.st.PutStageFile(ctx, "loop", "decide", stageAskInput, "", "mckean", true)
+	must(t, err)
 	report("done")
 	report("changes")
 	report("done")
 	report("changes")
-	ask := askTo("anna")
-	seq := askOn(t, f, limited.ID, ask)
-	must(t, f.st.AddAnswer(ctx, limited.ID, store.Answer{Ask: seq, Option: 1}, "anna"))
+	stageAnswer(limited.ID, store.Answer{Words: "ready"})
 	sent := web.Reason{Kind: "manual", Text: "sent to decide after 1 round back to new (changes from review)"}
 	found = false
 	for _, w := range parked(lineJSON(t, anna)) {

@@ -588,6 +588,7 @@ var apiCalls = []apiCall{
 			field{"decided[].ran.result", "string", "what the command printed; on a run ask the server carries out (a line or connector apply, a connector setup) not yet carried out, or a depot-push ask, `approved, to be carried out`, and afterwards what the carrying out printed. A run ask's result and a depot-push result are told to a device of the current operator alone, whoever the ask was put to ([over the network](#over-the-network)); any other device is told `\"\"`, and so is every device of a yard with no operator. The socket tells the whole result"},
 			field{"decided[].ran.pending_reason", "string?", "while an approved member invite or removal is still owed after a signed 429 or 503, why the edge refused its report, in the edge's words. It is cleared when the report lands or the carrying out fails, and is told to a device of the current operator alone; other devices are told none"},
 			field{"decided[].state", "string", "`answered`, `put aside`, `declined` or `taken back`. A later build may add a state: one a client does not know is still not open, and is shown by its word"},
+			field{"decided[].stage_ask", "bool?", "`true` when the ask is the stage's own ask for the bead's current stay, the only kind whose answer hands the move on; absent otherwise"},
 			field{"decided[].option", "number?", "the picked option's number; absent on a words answer, an aside ask, a declined one and one taken back"},
 			field{"decided[].option_label", "string?", "the picked option's label; absent with `option`"},
 			field{"decided[].several", "bool?", "`true` on an ask that took one or more picks, as `asks[].several` of [`Bead`](#bead); absent on any other ask"},
@@ -619,7 +620,7 @@ var apiCalls = []apiCall{
 		args:     []field{{"name", "string", "the user"}, {"actor", "string", "who reads: the user's name, or an operator's; left out, the user"}, {"viewer", "string", "who reads the queue: it holds no bead they may not see; a device's viewer is its user; left out, the yard itself"}},
 		requests: []string{`{"name":"jo","actor":"jo","viewer":"jo"}`},
 		fields:   waitingRow("[].", true),
-		after: "A bead stands in one list only, with one exception, and these are the cases that leave it out. While an open ask to the person that waits stands on it, it is among their decisions ([`UserAsks`](#userasks)) and not here. The exception is an ask the yard will take the default of. It is no wait, and `default` on its row in `UserAsks` says which. Its bead stays here with its moves, and the ask stands beside it among the decisions, drawn quietly, until the yard takes the default or drops it. In a group of several members, once the person has answered, put aside or declined an ask to them on it, it is another member's move now. An open ask to them that the yard will take the default of keeps it theirs to answer meanwhile. An ask its asker took back is no answer of the person, and does not take the bead from their list. A held bead, and one in a stage its flow lacks, are faults to mend and not moves to make, and are never here, whatever stage they stand in: a bead that is both parked and held stands here when the hold is lifted and not before, though `yardr review` lists it with its hold marked.\n\n" +
+		after: "A bead stands in one list only, with one exception, and these are the cases that leave it out. While an open ask to the person that waits stands on it, it is among their decisions ([`UserAsks`](#userasks)) and not here. The exception is an ask the yard will take the default of. It is no wait, and `default` on its row in `UserAsks` says which. Its bead stays here with its moves, and the ask stands beside it among the decisions, drawn quietly, until the yard takes the default or drops it. In a group of several members, once the person has answered, put aside or declined the stage's own ask for the bead's current stay, it is another member's move now; answering any other ask on the bead leaves it on their list. An open ask to them that the yard will take the default of keeps it theirs to answer meanwhile. An ask its asker took back is no answer of the person, and does not take the bead from their list. A held bead, and one in a stage its flow lacks, are faults to mend and not moves to make, and are never here, whatever stage they stand in: a bead that is both parked and held stands here when the hold is lifted and not before, though `yardr review` lists it with its hold marked.\n\n" +
 			"A row may carry two fields more, which the example does not show. `flow_error` says why the bead's flow does not resolve: `actions` is then empty, as no move exists until the flow is fixed, and the bead is shown all the same, so that it is not lost. `template_error` says why entering the stage put no ask for its people, where that ask would stand; the bead still moves by hand, and `actions` are its moves.\n\n" +
 			"Read it again on every event that carries a bead, `noted` among them, and on the events without one that move its inputs: `group_set`, `group_renamed` and `group_removed`, `route_added`, `route_set` and `route_removed`, `flow_set`, `flow_removed`, `flow_pointer_set` and `flow_pointer_cleared`, `depot_updated` and `depot_removed`, and `setting_changed` whose `key` is `operator`. A put-aside ask also comes back on its own after 24 hours, with no event, and takes its bead from this list with it: read again then, as for [`UserAsks`](#userasks). So does an ask whose default the yard drops, which arrives as `noted` by `yard`, with `ask` and no `note`, so that no read at its `default_at` is needed. The yard's answer by default arrives as `noted` too.",
 	},
@@ -632,7 +633,7 @@ var apiCalls = []apiCall{
 	},
 	{
 		method: "BeadMoves",
-		says:   "One bead's moves for the person: the same row [`Waiting`](#waiting) gives, with queues and a flow's first stage served too. Answers `null` when the bead has no row for the person: closed, held, non-work, stranded in a stage its flow lacks, not in a manual stage of theirs, carrying an open ask to them that waits, answered with another member left, missing, or hidden from the viewer. Only the user reads their own, and an operator any user's. A device's viewer is always its user.",
+		says:   "One bead's moves for the person: the same row [`Waiting`](#waiting) gives, with queues and a flow's first stage served too. Answers `null` when the bead has no row for the person: closed, held, non-work, stranded in a stage its flow lacks, not in a manual stage of theirs, carrying an open ask to them that waits, whose stage ask they answered with another member left, missing, or hidden from the viewer. Only the user reads their own, and an operator any user's. A device's viewer is always its user.",
 		args: []field{
 			{"bead", "string", "the bead"},
 			{"name", "string", "the user"},
@@ -3186,6 +3187,23 @@ calls:
 		Options: []store.AskOption{{Label: "Dark", Consequence: "it keeps the page's colours", File: &store.BlobRef{Hash: shed.Hash, Name: "dark.png"}},
 			{Label: "Light", Consequence: "it matches the docs", File: &store.BlobRef{Hash: draft.Hash, Name: "light.txt"}}}})
 	answer(links.ID, store.Answer{Ask: looks, Option: 1})
+	// A decided stage ask for its bead's current stay, so UserAsks' decided
+	// rows carry stage_ask: true. Closed so Waiting still shows yd-notes alone,
+	// and before the default ask below so Cards(limit: 1) keeps the default row.
+	_, err = st.PutStageFile(ctx, "proofing", "proof", "Proof the draft.\n\n## Ask\nkind: input\nquestion: Any notes on the proof?\ncontext:\n- The draft is ready for proofing.\nmove: none\n", "", "jo", true)
+	must(err)
+	_, err = st.CreateBead(ctx, store.NewBead{Title: "Proof the autumn notes", ID: "yd-proofed", Depot: "yard", Stage: "proof",
+		Metadata: map[string]any{"flow": "proofing"}}, "yardmaster")
+	must(err)
+	proofNotes, err := st.Notes(ctx, "yd-proofed")
+	must(err)
+	proofAsks := store.ResolveAsks(proofNotes, time.Now())
+	if len(proofAsks) != 1 {
+		t.Fatalf("yd-proofed asks = %d, want 1", len(proofAsks))
+	}
+	answer("yd-proofed", store.Answer{Ask: proofAsks[0].Note.Seq, Words: "ready to publish"})
+	_, err = st.CloseBead(ctx, "yd-proofed", "done", store.Expect{}, "jo")
+	must(err)
 	// An ask the yard took the default of, so that the queue, the decided row
 	// and the bead have the fields that tell it. The setting stays on: switching
 	// it off drops the default of the ask the yard has not taken, which the

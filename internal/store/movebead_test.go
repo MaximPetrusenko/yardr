@@ -234,9 +234,9 @@ func TestMoveBeadFollowsWaiting(t *testing.T) {
 		t.Errorf("pk-siding after its ask is answered does not move for ada: %v", err)
 	}
 
-	// In a group of several the answered rule leaves the bead to the other
-	// member: hal asks ada on a bead in ready, ada answers, and the move
-	// is hal's, not ada's.
+	// In a group of several, answering a plain ask leaves the bead movable by
+	// ada; only answering the stage's own ask for the current stay hands the
+	// move on to hal.
 	if _, err := s.CreateBead(ctx, store.NewBead{ID: "pk-extra", Title: "One more", Depot: "shop", Stage: "ready"}, "ada"); err != nil {
 		t.Fatal(err)
 	}
@@ -248,9 +248,36 @@ func TestMoveBeadFollowsWaiting(t *testing.T) {
 	if err := s.AddAnswer(ctx, "pk-extra", store.Answer{Ask: seq, Option: 1}, "ada"); err != nil {
 		t.Fatal(err)
 	}
-	refusedMove(t, s, ctx, "pk-extra", "done", "", "", at("pk-extra"), "ada", "bead pk-extra does not wait for ada")
-	if _, err := s.MoveBead(ctx, "pk-extra", "done", "", "", at("pk-extra"), "hal"); err != nil {
-		t.Errorf("pk-extra does not move for hal, the member left: %v", err)
+	if _, err := s.MoveBead(ctx, "pk-extra", "done", "", "", at("pk-extra"), "ada"); err != nil {
+		t.Errorf("pk-extra after a plain ask does not move for ada: %v", err)
+	}
+	const readyStageAsk = "Check ready.\n\n## Ask\nkind: input\nquestion: Is it ready to go?\ncontext:\n- one more proof.\nmove: none\n"
+	if _, err := s.PutStageFile(ctx, "shop", "ready", readyStageAsk, "", "ada", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateBead(ctx, store.NewBead{ID: "pk-stage", Title: "Stage asked", Depot: "shop", Stage: "ready"}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	var adaSeq, halSeq uint64
+	for _, r := range stageAsks(t, s, "pk-stage") {
+		if r.State != store.AskOpen {
+			continue
+		}
+		if r.Ask.To == "ada" {
+			adaSeq = r.Note.Seq
+		} else if r.Ask.To == "hal" {
+			halSeq = r.Note.Seq
+		}
+	}
+	if err := s.TakeBackAsk(ctx, "pk-stage", halSeq, "handing to ada first", "ada"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddAnswer(ctx, "pk-stage", store.Answer{Ask: adaSeq, Words: "looks good"}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	refusedMove(t, s, ctx, "pk-stage", "done", "", "", at("pk-stage"), "ada", "bead pk-stage does not wait for ada")
+	if _, err := s.MoveBead(ctx, "pk-stage", "done", "", "", at("pk-stage"), "hal"); err != nil {
+		t.Errorf("pk-stage does not move for hal, the member left: %v", err)
 	}
 }
 

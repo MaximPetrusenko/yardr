@@ -287,12 +287,13 @@ func TestWaitingBeadWithNoFlow(t *testing.T) {
 
 // A bead that carries an open ask to the person stands among their
 // decisions and never twice. Where another member is left to move it, the
-// person's own answer, decline or putting an ask aside takes it from their
-// queue; an ask its asker took back is nobody's answer and takes it from no
-// one's. A sole member still moves it themselves, and an ask put aside
-// leaves it standing. An ask the yard will take the default of is no wait: its
-// bead keeps its row and its moves beside it, until the yard drops the default,
-// and while one stands open the person's earlier part in the bead is not in.
+// person's own answer, decline or putting aside the stage's own ask for the
+// current stay takes it from their queue; any other ask, or an ask its asker
+// took back, is no hand-on and leaves it in their queue with its moves. A sole
+// member still moves it themselves, and an ask put aside leaves it standing.
+// An ask the yard will take the default of is no wait: its bead keeps its row
+// and its moves beside it, until the yard drops the default, and while one
+// stands open the person's earlier part in the bead is not in.
 func TestWaitingAnAskedBeadStandsAmongDecisionsAlone(t *testing.T) {
 	t.Parallel()
 	s, own, ctx := parkedYard(t)
@@ -321,70 +322,42 @@ func TestWaitingAnAskedBeadStandsAmongDecisionsAlone(t *testing.T) {
 			t.Errorf("%s's queue = %v, want %v", who, got, want)
 		}
 	}
-	// ada has an ask on pk-ready: it is hers to answer, not a bead to move.
-	// An ask to ada is no part of hal's.
-	seq := ask("pk-ready", "ada", "hal")
-	queue("ada", "pk-siding", "pk-review")
-	queue("hal", "pk-ready", "pk-siding")
-	// Answered, ada's part is done, and hal is the other member of people:
-	// the bead is his to move, not hers.
-	answer("pk-ready", store.Answer{Ask: seq, Option: 1}, "ada")
-	queue("ada", "pk-siding", "pk-review")
-	queue("hal", "pk-ready", "pk-siding")
-	// solo lists ada alone, so no other member is left: an ask open on its
-	// bead takes it from her queue, put aside it stands while the question
-	// sleeps, and answered she moves it herself.
-	seq = ask("pk-review", "ada", "hal")
-	queue("ada", "pk-siding")
-	answer("pk-review", store.Answer{Ask: seq, Later: true}, "ada")
-	queue("ada", "pk-siding", "pk-review")
-	// (Another asker: the one who put the first aside writing on the bead
-	// again would bring it back.)
-	seq = ask("pk-review", "ada", "eve")
-	queue("ada", "pk-siding")
-	answer("pk-review", store.Answer{Ask: seq, Option: 1}, "ada")
-	queue("ada", "pk-siding", "pk-review")
-	// What the person did with an ask decides whether their part is in.
-	// Answering it, declining it and putting it aside are: ada is the member
-	// left to move the bead. Its asker taking it back is nobody's answer,
-	// though UserAsks lists it among the decided: hal never took part, and
-	// the bead stays in his queue as it does in ada's.
 	inQueue := func(who, bead string) bool {
 		t.Helper()
 		return slices.Contains(waitingIDs(t, s, ctx, who), bead)
 	}
-	for _, c := range []struct {
-		way  string
-		deal func(bead string, seq uint64)
-		kept bool // the bead stays in hal's queue
-	}{
-		{"answered", func(bead string, seq uint64) { answer(bead, store.Answer{Ask: seq, Option: 1}, "hal") }, false},
-		{"put aside", func(bead string, seq uint64) { answer(bead, store.Answer{Ask: seq, Later: true}, "hal") }, false},
-		{"declined", func(bead string, seq uint64) {
-			answer(bead, store.Answer{Ask: seq, Decline: true, Words: "not mine"}, "hal")
-		}, false},
-		{"taken back", func(bead string, seq uint64) {
-			if err := s.TakeBackAsk(ctx, bead, seq, "asked in error", "eve"); err != nil {
-				t.Fatal(err)
-			}
-		}, true},
-	} {
-		bead := "pk-" + strings.ReplaceAll(c.way, " ", "-")
-		if _, err := s.CreateBead(ctx, store.NewBead{ID: bead, Title: "One " + c.way, Depot: "shop", Stage: "ready"}, "ada"); err != nil {
-			t.Fatal(err)
-		}
-		seq := ask(bead, "hal", "eve")
-		if inQueue("hal", bead) || !inQueue("ada", bead) {
-			t.Errorf("%s: with the ask open, hal's queue holds it = %v and ada's = %v, want the first not and the second", c.way, inQueue("hal", bead), inQueue("ada", bead))
-		}
-		c.deal(bead, seq)
-		if got := inQueue("hal", bead); got != c.kept {
-			t.Errorf("%s: hal's queue holds the bead = %v, want %v", c.way, got, c.kept)
-		}
-		if !inQueue("ada", bead) {
-			t.Errorf("%s: ada, who was asked nothing, lost the bead from her queue", c.way)
-		}
+	// ada has a plain ask on pk-ready: while open it is hers to answer, not a
+	// bead to move. An ask to ada is no part of hal's.
+	seq := ask("pk-ready", "ada", "hal")
+	queue("ada", "pk-siding", "pk-review")
+	queue("hal", "pk-ready", "pk-siding")
+	// Answered, a plain ask is not the stage's own ask: pk-ready stays in
+	// ada's queue with its moves, and DecidedAsk.StageAsk is false.
+	answer("pk-ready", store.Answer{Ask: seq, Option: 1}, "ada")
+	queue("ada", "pk-ready", "pk-siding", "pk-review")
+	queue("hal", "pk-ready", "pk-siding")
+	moves := []store.Move{{Kind: store.MoveDone, Label: "done: move to review", Outcome: "done", To: "review"}}
+	if row, err := s.BeadMoves(ctx, "pk-ready", "ada", "ada", "ada"); err != nil || row == nil || !slices.Equal(row.Actions, moves) {
+		t.Errorf("BeadMoves(pk-ready, ada) after plain ask = %+v, %v, want %+v", row, err, moves)
 	}
+	if q, err := s.UserAsks(ctx, "ada", "ada"); err != nil {
+		t.Fatal(err)
+	} else if i := slices.IndexFunc(q.Decided, func(d store.DecidedAsk) bool { return d.Bead == "pk-ready" && d.Ask == seq }); i < 0 || q.Decided[i].StageAsk {
+		t.Errorf("plain decided ask in UserAsks = %+v, want StageAsk false", q.Decided)
+	}
+	// solo lists ada alone, so no other member is left: an ask open on its
+	// bead takes it from her queue, put aside it stands while the question
+	// sleeps, and answered she moves it herself.
+	seq = ask("pk-review", "ada", "hal")
+	queue("ada", "pk-ready", "pk-siding")
+	answer("pk-review", store.Answer{Ask: seq, Later: true}, "ada")
+	queue("ada", "pk-ready", "pk-siding", "pk-review")
+	// (Another asker: the one who put the first aside writing on the bead
+	// again would bring it back.)
+	seq = ask("pk-review", "ada", "eve")
+	queue("ada", "pk-ready", "pk-siding")
+	answer("pk-review", store.Answer{Ask: seq, Option: 1}, "ada")
+	queue("ada", "pk-ready", "pk-siding", "pk-review")
 
 	// An ask the yard will take the default of is no wait: the bead keeps its
 	// row, with its moves, beside it, as the web's waits lists it, where a plain
@@ -394,7 +367,6 @@ func TestWaitingAnAskedBeadStandsAmongDecisionsAlone(t *testing.T) {
 	}
 	by := time.Now().Add(2 * time.Hour).UTC().Truncate(time.Second)
 	due := store.AskDefault{Default: []int{1}, By: &by}
-	moves := []store.Move{{Kind: store.MoveDone, Label: "done: move to review", Outcome: "done", To: "review"}}
 	// hal's row of the bead, from Waiting and from BeadMoves, which give the same.
 	rowOf := func(bead string) (listed, one *store.WaitingBead) {
 		t.Helper()
@@ -438,19 +410,119 @@ func TestWaitingAnAskedBeadStandsAmongDecisionsAlone(t *testing.T) {
 	}
 	wantRow("pk-quiet", "with the plain ask taken back")
 
-	// While an ask stands open the bead is theirs to answer, so the part hal took
-	// in an earlier ask is not in, as the web's waits has it. With ada the other
-	// member left, his answer takes the bead from him, a quiet ask after it brings
-	// it back, and his answer to that takes it from him again.
-	if _, err := s.CreateBead(ctx, store.NewBead{ID: "pk-part", Title: "One answered, one quiet", Depot: "shop", Stage: "ready"}, "ada"); err != nil {
+	// Give ready a stage ask template (input with move: none so answers record
+	// without leaving the stage) for the hand-on cases below.
+	const readyStageAsk = "Check ready.\n\n## Ask\nkind: input\nquestion: Is it ready to go?\ncontext:\n- the proofs are in.\nmove: none\n"
+	if _, err := s.PutStageFile(ctx, "shop", "ready", readyStageAsk, "", "ada", true); err != nil {
 		t.Fatal(err)
 	}
-	answer("pk-part", store.Answer{Ask: ask("pk-part", "hal", "eve"), Option: 1}, "hal")
-	wantNone("pk-part", "with his answer in")
+	// stageAskForHal creates bead in ready, takes back ada's stage ask so ada
+	// stays the other member left to move it, and returns hal's open stage ask.
+	stageAskForHal := func(bead, title string) uint64 {
+		t.Helper()
+		if _, err := s.CreateBead(ctx, store.NewBead{ID: bead, Title: title, Depot: "shop", Stage: "ready"}, "ada"); err != nil {
+			t.Fatal(err)
+		}
+		var adaSeq, halSeq uint64
+		for _, r := range stageAsks(t, s, bead) {
+			if r.State != store.AskOpen || r.Ask.Stage != "ready" {
+				continue
+			}
+			switch r.Ask.To {
+			case "ada":
+				adaSeq = r.Note.Seq
+			case "hal":
+				halSeq = r.Note.Seq
+			}
+		}
+		if adaSeq == 0 || halSeq == 0 {
+			t.Fatalf("%s: stage asks ada=%d hal=%d, want both", bead, adaSeq, halSeq)
+		}
+		if err := s.TakeBackAsk(ctx, bead, adaSeq, "handing to hal first", "ada"); err != nil {
+			t.Fatal(err)
+		}
+		return halSeq
+	}
+
+	// What the person did with the stage's own ask decides whether their part
+	// is in. Answering it, declining it and putting it aside are: ada is the
+	// member left to move the bead. Taking it back is nobody's answer, though
+	// UserAsks lists it among the decided: hal never took part, and the bead
+	// stays in his queue as it does in ada's.
+	for _, c := range []struct {
+		way  string
+		deal func(bead string, seq uint64)
+		kept bool // the bead stays in hal's queue
+	}{
+		{"answered", func(bead string, seq uint64) { answer(bead, store.Answer{Ask: seq, Words: "ready"}, "hal") }, false},
+		{"put aside", func(bead string, seq uint64) { answer(bead, store.Answer{Ask: seq, Later: true}, "hal") }, false},
+		{"declined", func(bead string, seq uint64) {
+			answer(bead, store.Answer{Ask: seq, Decline: true, Words: "not mine"}, "hal")
+		}, false},
+		{"taken back", func(bead string, seq uint64) {
+			if err := s.TakeBackAsk(ctx, bead, seq, "asked in error", "ada"); err != nil {
+				t.Fatal(err)
+			}
+		}, true},
+	} {
+		bead := "pk-" + strings.ReplaceAll(c.way, " ", "-")
+		seq := stageAskForHal(bead, "One "+c.way)
+		if inQueue("hal", bead) || !inQueue("ada", bead) {
+			t.Errorf("%s: with the stage ask open, hal's queue holds it = %v and ada's = %v, want the first not and the second", c.way, inQueue("hal", bead), inQueue("ada", bead))
+		}
+		c.deal(bead, seq)
+		if got := inQueue("hal", bead); got != c.kept {
+			t.Errorf("%s: hal's queue holds the bead = %v, want %v", c.way, got, c.kept)
+		}
+		if !inQueue("ada", bead) {
+			t.Errorf("%s: ada, who did not answer, lost the bead from her queue", c.way)
+		}
+		if q, err := s.UserAsks(ctx, "hal", "hal"); err != nil {
+			t.Fatal(err)
+		} else if i := slices.IndexFunc(q.Decided, func(d store.DecidedAsk) bool { return d.Bead == bead && d.Ask == seq }); i < 0 || !q.Decided[i].StageAsk {
+			t.Errorf("%s: stage ask in hal's UserAsks = %+v, want StageAsk true", c.way, q.Decided)
+		}
+	}
+
+	// Leaving ready and re-entering starts a new stay: the earlier stay's
+	// answered stage ask no longer counts as part in, and its StageAsk is false.
+	if _, err := s.Advance(ctx, "pk-answered", "review", store.Expect{}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Advance(ctx, "pk-answered", "ready", store.Expect{}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range stageAsks(t, s, "pk-answered") {
+		if r.State == store.AskOpen {
+			if err := s.TakeBackAsk(ctx, "pk-answered", r.Note.Seq, "skip new stay ask", "ada"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if !inQueue("hal", "pk-answered") {
+		t.Error("pk-answered on a new stay in ready is still missing from hal's queue")
+	}
+	if q, err := s.UserAsks(ctx, "hal", "hal"); err != nil {
+		t.Fatal(err)
+	} else {
+		for _, d := range q.Decided {
+			if d.Bead == "pk-answered" && d.State == store.AskAnswered.String() && d.StageAsk {
+				t.Errorf("earlier stay's answered stage ask still has StageAsk true: %+v", d)
+			}
+		}
+	}
+
+	// While an ask stands open the bead is theirs to answer, so the part hal took
+	// in the stage ask is not in, as the web's waits has it. With ada the other
+	// member left, his answer to the stage ask takes the bead from him, a quiet
+	// ask after it brings it back, and his answer to that takes it from him again.
+	partSeq := stageAskForHal("pk-part", "One answered, one quiet")
+	answer("pk-part", store.Answer{Ask: partSeq, Words: "ready"}, "hal")
+	wantNone("pk-part", "with his stage-ask answer in")
 	again := askBy("pk-part", "hal", "eve", due)
-	wantRow("pk-part", "with a quiet ask open after his answer")
+	wantRow("pk-part", "with a quiet ask open after his stage-ask answer")
 	answer("pk-part", store.Answer{Ask: again, Option: 1}, "hal")
-	wantNone("pk-part", "with that answered too")
+	wantNone("pk-part", "with the quiet ask answered too")
 
 	// The operator turns defaults off, and that write drops the rows, which makes
 	// the ask a plain wait: the rows Waiting kept before it, read here as a
@@ -468,6 +540,39 @@ func TestWaitingAnAskedBeadStandsAmongDecisionsAlone(t *testing.T) {
 	}
 	if !inQueue("ada", "pk-quiet") {
 		t.Error("ada, who was asked nothing, lost the bead whose default was dropped from her queue")
+	}
+
+	// Reported case: a manual group of one user and one crew member, a bead
+	// parked in its stage, a non-stage ask to the user answered, and Waiting
+	// for the user still gives the bead with its moves.
+	if _, err := s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutGroup(ctx, store.Group{Name: "decisions", Runner: "manual", Members: []string{"ada", "yardmaster"}}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	putFlow(t, s, "shop", "design", "draft -> decide\ndecide -> approved on done | draft on changes\napproved terminal\n")
+	if _, err := s.AddRoute(ctx, store.Route{Stage: "decide", Group: "decisions"}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateBead(ctx, store.NewBead{ID: "pk-design", Title: "Design choices", Depot: "shop", Type: "design", Stage: "decide"}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	qSeq := ask("pk-design", "ada", "yardmaster")
+	answer("pk-design", store.Answer{Ask: qSeq, Option: 1}, "ada")
+	wantDesignMoves := []store.Move{
+		{Kind: store.MoveDone, Label: "done: finish as approved (closes the bead)", Outcome: "done", To: "approved", Terminal: true},
+		{Kind: store.MoveDone, Label: "changes: send back to draft (note required)", Outcome: "changes", To: "draft", NoteRequired: true},
+	}
+	rows, err := s.Waiting(ctx, "ada", "ada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := slices.IndexFunc(rows, func(r store.WaitingBead) bool { return r.Bead == "pk-design" }); i < 0 || !slices.Equal(rows[i].Actions, wantDesignMoves) {
+		t.Errorf("ada's Waiting for pk-design after content ask = %+v, want row with %+v", rows, wantDesignMoves)
+	}
+	if row, err := s.BeadMoves(ctx, "pk-design", "ada", "ada", "ada"); err != nil || row == nil || !slices.Equal(row.Actions, wantDesignMoves) {
+		t.Errorf("ada's BeadMoves for pk-design = %+v, %v, want %+v", row, err, wantDesignMoves)
 	}
 }
 

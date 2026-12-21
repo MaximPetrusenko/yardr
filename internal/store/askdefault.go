@@ -323,8 +323,10 @@ func (r ResolvedAsk) awaitsDefault() bool {
 	return r.AskErr == nil && r.Ask.defaulted() && (r.State == AskOpen || r.State == AskAside)
 }
 
-// resolveAsks reads the notes of the bead ref and its asks as at, drawn as resolveAsksIn does.
-func (s *Store) resolveAsks(ctx context.Context, ref string, at time.Time) (notes []Note, asks []ResolvedAsk, err error) {
+// resolveAsks reads the notes of the bead ref and its asks as at, drawn as
+// resolveAsksIn does. When name is non-empty, it also reads the bead's stage
+// and latest stay entry if asks holds a non-open stage ask to name for it.
+func (s *Store) resolveAsks(ctx context.Context, ref, name string, at time.Time) (notes []Note, asks []ResolvedAsk, stage string, entry uint64, err error) {
 	err = s.read(func(tx *bolt.Tx) error {
 		row, err := loadBead(tx, ref)
 		if err != nil {
@@ -333,10 +335,13 @@ func (s *Store) resolveAsks(ctx context.Context, ref string, at time.Time) (note
 		if notes, err = beadNotes(tx, row.UUID); err != nil {
 			return err
 		}
-		asks = resolveAsksIn(tx, row.UUID, notes, at)
-		return nil
+		stage, asks = row.Stage, resolveAsksIn(tx, row.UUID, notes, at)
+		if name != "" {
+			entry, err = stayEntryForAsks(tx, row.UUID, stage, asks, name)
+		}
+		return err
 	})
-	return notes, asks, err
+	return notes, asks, stage, entry, err
 }
 
 // resolveAsksIn is ResolveAsks of the notes of the bead uuid, the asks as the
