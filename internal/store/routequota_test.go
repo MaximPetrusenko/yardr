@@ -139,6 +139,45 @@ func TestAddRouteRefusesWhatAQuotaRouteMayNotName(t *testing.T) {
 	}
 }
 
+// The hold is judged as a route's condition is, on the windows of the machine
+// alone: a comparison fails past its number and says so as the hold's, the load
+// may be asked past 100 where a route's number may not, and a value that does
+// not parse, which SetSetting never stores, holds nothing.
+func TestHoldFailsJudgesTheMachinesWindows(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	reading := func(load, mem float64) func(string) store.Quota {
+		return func(source string) store.Quota {
+			if source != "machine" {
+				t.Errorf("the hold read the source %q, want the machine's", source)
+			}
+			return store.Quota{Provider: "machine", Windows: []store.QuotaWindow{{Label: "load", UsedPercent: &load}, {Label: "mem", UsedPercent: &mem}}}
+		}
+	}
+	for _, tc := range []struct {
+		name, hold string
+		load, mem  float64
+		fails      string // why the hold keeps a start, "" where it lets one go
+	}{
+		{"memory under the floor", "machine.mem<90,machine.pressure<50", 300, 80, ""},
+		{"memory over it", "machine.mem<90,machine.pressure<50", 20, 93, "machine's mem window is 93% used, the hold asks under 90"},
+		{"a load past 100 under its number", "machine.load<400", 350, 10, ""},
+		{"a load past 100 over its number", "machine.load<400", 450, 10, "machine's load window is 450% used, the hold asks under 400"},
+		{"every comparison that fails is said", "machine.load<400,machine.mem<90", 450, 93,
+			"machine's load window is 450% used, the hold asks under 400; machine's mem window is 93% used, the hold asks under 90"},
+		{"every window of the machine", "machine.<95", 20, 96, "machine's mem window is 96% used, the hold asks under 95"},
+		{"a value that does not parse", "mem<90", 450, 99, ""},
+	} {
+		p, failed := store.HoldFails(now, tc.hold, reading(tc.load, tc.mem))
+		if failed != (tc.fails != "") || p.Reason != tc.fails {
+			t.Errorf("%s: hold %q fails %v with %q, want %q", tc.name, tc.hold, failed, p.Reason, tc.fails)
+		}
+		if failed && (p.Group != store.HoldSetting || !p.Machine) {
+			t.Errorf("%s: passed over %+v, want the group %s, and the machine's own", tc.name, p, store.HoldSetting)
+		}
+	}
+}
+
 // A comparison may end in a duration after a slash, on the number, the
 // target, a source's window and every window alike; the days and the Go
 // durations are those of the CLI's parseDays, and anything else, or a

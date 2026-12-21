@@ -1591,6 +1591,110 @@ func TestRouteWithASourceConditionHoldsAndReleasesDispatch(t *testing.T) {
 		}
 	})
 
+	// The yard's hold is asked before every start, whatever the route says: a route
+	// with a condition (which passes here), one with none, and a P0 bead on a route
+	// of its own with none all wait for the machine's memory, hard and as the
+	// machine's, and all start once it is back under. A route of people runs nothing
+	// on the machine, and a person's turn is not held.
+	t.Run("the yard's hold", func(t *testing.T) {
+		const hold = "machine.mem<90,machine.pressure<50"
+		memory := func(mem float64) string {
+			return fmt.Sprintf(`{"provider":"machine","windows":[`+
+				`{"label":"load","used_percent":12},{"label":"mem","used_percent":%v},{"label":"pressure","used_percent":10}]}`, mem)
+		}
+		for _, tc := range []struct {
+			name, route string
+			priority    int
+			hotfix      bool // a route of P0 beads with no condition beside it
+		}{
+			{"a route with a condition", "a@machine.load<80", 2, false},
+			{"a route with none", "a", 2, false},
+			{"a P0 bead on a route with none", "a@machine.load<80", 0, true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				hs, _, hd, _, route, now := quotaYard(t, tc.route)
+				if tc.hotfix {
+					p0 := 0
+					var err error
+					route, err = hs.AddRoute(ctx, store.Route{Stage: "new", Group: "a", BeadPriority: &p0}, "me")
+					must(t, err)
+				}
+				say, _ := machineStandIn(t, hs)
+				say(memory(93))
+				must(t, hs.SetSetting(ctx, store.HoldSetting, hold, "me"))
+				dispatch.PrimeSourceLimits(hd, ctx, "machine")
+				b, err := hs.CreateBead(ctx, store.NewBead{Title: tc.name, Priority: tc.priority}, "me")
+				must(t, err)
+				must(t, hd.Reconcile(ctx))
+				if group, _ := claimedBy(t, hs, b.ID); group != "" {
+					t.Fatalf("claimed by %q, want nobody: the machine's memory is over the hold", group)
+				}
+				evs := eventKinds(t, hs, b.ID, "quota_wait")
+				if len(evs) != 1 {
+					t.Fatalf("quota_wait events = %v, want one", evs)
+				}
+				if reason, _ := evs[0].Data["reason"].(string); evs[0].Data["route"] != route.ID || evs[0].Data["cause"] != "machine" ||
+					evs[0].Data["holds"] != "hard" || reason != "hold passed over (machine's mem window is 93% used, the hold asks under 90)" {
+					t.Fatalf("quota_wait = %v, want the hold's, of cause machine, held hard, on route %s", evs[0].Data, route.ID)
+				}
+
+				say(memory(40))
+				*now = now.Add(6 * time.Minute)
+				dispatch.PrimeSourceLimits(hd, ctx, "machine")
+				primeGroupLimits(t, hs, hd, "a")
+				must(t, hd.Reconcile(ctx))
+				if group, data := claimedBy(t, hs, b.ID); group != "a" || data["route"] != route.ID {
+					t.Fatalf("claimed by %q with %v, want a by route %s: the memory is back under the hold", group, data, route.ID)
+				}
+			})
+		}
+		// The first read of the machine after a daemon starts has no answer yet. The
+		// hold keeps the bead for that pass and says nothing, and the answer's landing
+		// lets it go.
+		t.Run("a read with no answer yet", func(t *testing.T) {
+			hs, _, hd, _, _, _ := quotaYard(t, "a")
+			say, _ := machineStandIn(t, hs)
+			say(memory(40))
+			must(t, hs.SetSetting(ctx, store.HoldSetting, hold, "me"))
+			b, err := hs.CreateBead(ctx, store.NewBead{Title: "cold", Priority: 2}, "me")
+			must(t, err)
+			must(t, hd.Reconcile(ctx))
+			if group, _ := claimedBy(t, hs, b.ID); group != "" {
+				t.Fatalf("claimed by %q, want nobody: nothing is known of the machine yet", group)
+			}
+			for _, kind := range []string{"quota_wait", "limits_wait", "group_wait"} {
+				if evs := eventKinds(t, hs, b.ID, kind); len(evs) != 0 {
+					t.Fatalf("%s events = %v, want none: a pass is too short to tell", kind, evs)
+				}
+			}
+			dispatch.WaitLimitsIdle(hd)
+			primeGroupLimits(t, hs, hd, "a")
+			must(t, hd.Reconcile(ctx))
+			if group, _ := claimedBy(t, hs, b.ID); group != "a" {
+				t.Fatalf("claimed by %q, want a: the machine answered under the hold", group)
+			}
+		})
+		t.Run("a route of people", func(t *testing.T) {
+			hs, _, hd, _, _, _ := quotaYard(t, "a")
+			people := &fakeRunner{dead: map[string]bool{}}
+			hd.Runners["manual"] = dispatch.Runner(people)
+			must(t, hs.PutGroup(ctx, store.Group{Name: "decisions", Runner: "manual", Limit: 5}, "me"))
+			ask := "ask"
+			_, err := hs.AddRoute(ctx, store.Route{Stage: "new", Type: &ask, Group: "decisions"}, "me")
+			must(t, err)
+			say, _ := machineStandIn(t, hs)
+			say(memory(93))
+			must(t, hs.SetSetting(ctx, store.HoldSetting, hold, "me"))
+			dispatch.PrimeSourceLimits(hd, ctx, "machine")
+			q, err := hs.CreateBead(ctx, store.NewBead{Title: "q", Type: "ask", Priority: 2}, "me")
+			must(t, err)
+			must(t, hd.Reconcile(ctx))
+			if got := people.starts(); !slices.Equal(got, []string{q.ID}) {
+				t.Fatalf("claims of the manual group = %v, want %s: a person's turn takes no memory", got, q.ID)
+			}
+		})
+	})
+
 	// With no declared source, the built-in gates on this machine's actual
 	// load. Half the measured load holds, and ten points above releases; the
 	// one-minute average is unlikely to cross either threshold between reads.

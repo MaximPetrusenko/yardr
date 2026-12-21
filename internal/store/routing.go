@@ -619,7 +619,7 @@ func (r Route) ChooseAt(now time.Time, quota func(group, source string) Quota, m
 		if model != nil {
 			m = model(g.Name)
 		}
-		failed, unknown, held, resets, machine := judge(now, limits, get, m)
+		failed, unknown, held, resets, machine := judge(now, limits, get, m, "the route")
 		if len(failed) == 0 {
 			c.Group, c.Held = g.Name, held
 			if len(unknown) > 0 {

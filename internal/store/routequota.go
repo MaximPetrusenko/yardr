@@ -38,13 +38,13 @@ func lastKnownNote(w QuotaWindow, now time.Time) string {
 	return " (last known)"
 }
 
-// judge compares the windows with limits: the comparisons that failed,
-// those that could not be shown and hold all the same, the windows held
-// for their reset, and the earliest reset among the windows that failed.
-// now is what a reset is measured from; a source nothing is known of is
-// said once. model is the bead's model in the group, "" where none is.
-// machine is whether something failed and all of it was the machine's.
-func judge(now time.Time, limits []QuotaLimit, quota func(source string) Quota, model string) (failed, unknown, held []string, resets *time.Time, machine bool) {
+// judge compares the windows with limits: the comparisons that failed, those that could
+// not be shown and hold all the same, the windows held for their reset, and the earliest
+// reset among the windows that failed. now is what a reset is measured from; a source
+// nothing is known of is said once. model is the bead's model in the group, "" where none
+// is, and asker who wrote the comparisons, as a reason says it ("the route"). machine is
+// whether something failed and all of it was the machine's.
+func judge(now time.Time, limits []QuotaLimit, quota func(source string) Quota, model, asker string) (failed, unknown, held []string, resets *time.Time, machine bool) {
 	said := map[string]bool{}
 	machineFailed, otherFailed := false, false
 	// fail files a comparison that failed, and whose window it read: the
@@ -124,8 +124,8 @@ func judge(now time.Time, limits []QuotaLimit, quota func(source string) Quota, 
 					continue
 				}
 			}
-			reason := fmt.Sprintf("%s %s window is %s%% used, the route asks under %s",
-				whose, w.Label, percent(*w.UsedPercent), want)
+			reason := fmt.Sprintf("%s %s window is %s%% used, %s asks under %s",
+				whose, w.Label, percent(*w.UsedPercent), asker, want)
 			if lastKnown {
 				reason += lastKnownNote(w, now)
 			}

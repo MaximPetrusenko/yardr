@@ -70,8 +70,11 @@ const routeLimitsMemory = 5 * time.Minute
 // in quota_wait above. A group with no condition is judged as it was: it
 // takes the bead, its claim saying the limits were not known.
 //
-// def is the yard's default_kind setting, for a group that names no kind.
-func (d *Dispatcher) chooseGroup(ctx context.Context, b store.Bead, r *store.Route, groups map[string]store.Group, active map[string]int, def string) (c store.RouteChoice, ok bool) {
+// def is the yard's default_kind setting, for a group that names no kind, and hold its hold (held).
+func (d *Dispatcher) chooseGroup(ctx context.Context, b store.Bead, r *store.Route, groups map[string]store.Group, active map[string]int, def, hold string) (c store.RouteChoice, ok bool) {
+	if d.held(ctx, b, r, groups, hold) {
+		return c, false
+	}
 	if !r.Gated(groups, def) {
 		return r.Choose(nil, nil), true
 	}
@@ -144,13 +147,20 @@ func (d *Dispatcher) chooseGroup(ctx context.Context, b store.Bead, r *store.Rou
 	if ctx.Err() != nil {
 		return c, false // the daemon is stopping: the provider was not heard out
 	}
+	// The groups passed over for their hold head Passed and were not judged.
+	d.tellQuotaWait(ctx, b, r, c, d.paced(c.Passed[len(aside):], reads, model))
+	return c, false
+}
+
+// tellQuotaWait logs, once (quotaCause), the quota_wait of a bead no group of r
+// takes; paced says the route's own comparison holds it and no hard fact does.
+func (d *Dispatcher) tellQuotaWait(ctx context.Context, b store.Bead, r *store.Route, c store.RouteChoice, paced bool) {
 	cause, tell := d.quotaCause(ctx, b, r.ID, c.Passed)
 	if !tell {
-		return c, false
+		return
 	}
-	// The groups passed over for their hold head Passed and were not judged.
 	data := map[string]any{"stage": b.Stage, "route": r.ID, "passed": c.Passed, "reason": c.Why(), "cause": cause,
-		"holds": holdsKind("quota_wait", d.paced(c.Passed[len(aside):], reads, model))}
+		"holds": holdsKind("quota_wait", paced)}
 	hint := "the bead waits until a group's condition holds"
 	if at := c.Resets(); at != nil {
 		data["resets_at"] = at.UTC().Format(time.RFC3339)
@@ -162,7 +172,25 @@ func (d *Dispatcher) chooseGroup(ctx context.Context, b store.Bead, r *store.Rou
 	}
 	d.Log.Warn("quota_wait", "bead", b.ID, "route", r.ID, "reason", c.Why())
 	_ = d.Store.LogDispatch(ctx, b.ID, "quota_wait", actor, data)
-	return c, false
+}
+
+// held is whether the yard's hold keeps b from starting, whatever the route or the
+// bead's priority says: of a route that runs something here (store.RunsHere), as a
+// person's takes no memory. A read with no fresh answer holds it a pass, saying nothing.
+func (d *Dispatcher) held(ctx context.Context, b store.Bead, r *store.Route, groups map[string]store.Group, hold string) bool {
+	if hold == "" || !slices.ContainsFunc(r.Groups(), func(rg store.RouteGroup) bool { return store.RunsHere(groups[rg.Name].Runner) }) {
+		return false
+	}
+	cold := false
+	p, failed := store.HoldFails(d.now(), hold, func(source string) store.Quota {
+		q, none := d.sourceQuota(ctx, source)
+		cold = cold || none
+		return q
+	})
+	if failed {
+		d.tellQuotaWait(ctx, b, r, store.RouteChoice{Passed: []store.PassedGroup{p}}, false)
+	}
+	return failed || cold
 }
 
 // quotaCauseSlot is the slot of Dispatcher.reported that holds the cause of the

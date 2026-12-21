@@ -1,0 +1,2 @@
+`internal/store` +40: yardmaster, note 44692 on yardr-650p (21 Dec, up to +40: the yard setting hold, its check and the judgement of it, HoldFails)
+`internal/dispatch` +28: yardmaster, notes 44692 and 44718 on yardr-650p (21 Dec, up to +25 and then +3 more: the hold is asked before every claim, and the first pass of a daemon with no answer of the machine yet holds the bead, so no start gets through a hold after a daemon replaced)

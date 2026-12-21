@@ -420,7 +420,7 @@ func TestStoreChecksSettings(t *testing.T) {
 	// Sequential: process environment.
 	s, ctx := storetest.New(t), context.Background()
 	for want, kv := range map[string][2]string{
-		`no setting "hook_adr"; there is: ask_default_min, ask_defaults, auto_upgrade, backup_dir, backup_every, backup_keep, bdp_addr, blob_max_bytes, codesign_identity, default_kind, default_pack, disk_keep_gb, edge, files_max, general_cards, hearer, herdr_session, hook_addr, hook_public_url, hosted, max_sessions, name, operator, operator_note, operator_style, peer_file_max_bytes, permissions_preset, pre_nudge_gate, preview_idle, provider_terms, quiet_landings, router_addr, shell_cards, telemetry, timer_limit, timer_min_every, upgrade_from, upgrade_restore, web_addr, web_as, web_jwt_audience, web_jwt_header, web_jwt_issuer, web_jwt_jwks, web_jwt_privileged_session_max_age, web_jwt_users, web_pages_addr, web_pages_host, yard_description, yardmaster`: {"hook_adr", "4"},
+		`no setting "hook_adr"; there is: ask_default_min, ask_defaults, auto_upgrade, backup_dir, backup_every, backup_keep, bdp_addr, blob_max_bytes, codesign_identity, default_kind, default_pack, disk_keep_gb, edge, files_max, general_cards, hearer, herdr_session, hold, hook_addr, hook_public_url, hosted, max_sessions, name, operator, operator_note, operator_style, peer_file_max_bytes, permissions_preset, pre_nudge_gate, preview_idle, provider_terms, quiet_landings, router_addr, shell_cards, telemetry, timer_limit, timer_min_every, upgrade_from, upgrade_restore, web_addr, web_as, web_jwt_audience, web_jwt_header, web_jwt_issuer, web_jwt_jwks, web_jwt_privileged_session_max_age, web_jwt_users, web_pages_addr, web_pages_host, yard_description, yardmaster`: {"hook_adr", "4"},
 		`default_kind "nope": herdr starts`:                                                                                 {"default_kind", "nope"},
 		`operator_style "loud": there is guide, show, work, report`:                                                         {"operator_style", "loud"},
 		`hook address "8790": want host:port`:                                                                               {"hook_addr", "8790"},
@@ -464,6 +464,14 @@ func TestStoreChecksSettings(t *testing.T) {
 		`ask_default_min: bad duration "0"`:                                                                                 {"ask_default_min", "0"},
 		`max_sessions "-1": a whole number, 0 or more`:                                                                      {"max_sessions", "-1"},
 		`max_sessions "many": a whole number, 0 or more`:                                                                    {"max_sessions", "many"},
+		`hold: condition "machine.mem<150": "machine.mem<150" is not <window><<percent used>`:                               {"hold", "machine.mem<150"},
+		`hold: condition "machine.load<0": "machine.load<0" is not <window><<percent used>`:                                 {"hold", "machine.load<0"},
+		`hold: condition "machine.load<Inf": "machine.load<Inf" is not <window><<percent used>`:                             {"hold", "machine.load<Inf"},
+		`hold: condition "machine.pressure<": "machine.pressure<" is not <window><<percent used>`:                           {"hold", "machine.mem<90,machine.pressure<"},
+		`hold: "mem<90" is not a window of the machine, as machine.mem<90`:                                                  {"hold", "mem<90"},
+		`hold: "<90" is not a window of the machine, as machine.mem<90`:                                                     {"hold", "machine.mem<90,<90"},
+		`hold: "Weekly<target" is not a window of the machine, as machine.mem<90`:                                           {"hold", "Weekly<target"},
+		`hold: "aiquokka.Weekly<90" is not a window of the machine, as machine.mem<90`:                                      {"hold", "aiquokka.Weekly<90"},
 		`files_max is answered by the yard and not set`:                                                                     {"files_max", "32"},
 		`default_pack "packs/x": a directory is given as an absolute path`:                                                  {"default_pack", "packs/x"},
 		`permissions_preset "frobnicate": no harness has a permission preset`:                                               {"permissions_preset", "frobnicate"},
@@ -487,6 +495,13 @@ func TestStoreChecksSettings(t *testing.T) {
 		store.CodesignIdentitySetting: "Developer ID Application: Ada (TEAM000001)"} {
 		if err := s.SetSetting(ctx, k, v, "me"); err != nil {
 			t.Errorf("SetSetting(%s, %s) = %v", k, v, err)
+		}
+	}
+	// The hold takes a route's condition on the machine's windows, and the load
+	// past 100, which a route's number may not pass.
+	for _, v := range []string{"machine.mem<90,machine.pressure<50", "machine.load<400", "machine.load<100.5, machine.swap<80", "machine.<95"} {
+		if err := s.SetSetting(ctx, "hold", v, "me"); err != nil {
+			t.Errorf("SetSetting(hold, %s) = %v", v, err)
 		}
 	}
 	// The router's address takes either form of IP.

@@ -26,8 +26,8 @@ A wait says which of three limits holds the bead, in the `holds` key of the
 event that tells it. `hard` is a fact of the yard or of a provider, not the
 route's preference: a group's limit or pause, its runtime down, a start in
 flight or its model held back (`group_wait`); `max_sessions` (`capped`); a
-provider's window used up, at 100 percent, or the machine's windows alone
-(`quota_wait`, whose `cause` says which); and the limits command's answer that
+provider's window used up, at 100 percent, the machine's windows alone, or the
+yard's `hold` ([below](#the-machines-memory-floor)) (`quota_wait`, whose `cause` says which); and the limits command's answer that
 a bead waits for (`limits_wait`). `pace` is the route's own comparison failing
 on windows that have room left, `Weekly<target+10` with Weekly at 38 percent
 for one: a `quota_wait` of a bead that a group of its route would take if only
@@ -608,9 +608,9 @@ prints them as `builders@Weekly<80,5h<90 else spare-builders`.
 
   The machine source reports `load`, `swap`, `disk`, `mem` and `pressure`.
   `load` is the one-minute load average as a percent of the cores and reads past
-  100 on a busy machine, while a condition's number is at most 100, so a route
-  cannot hold back only past a load of 100; heavy commands are paced by
-  [compute tickets](compute.md) instead.
+  100 on a busy machine, while a route's number is at most 100, so a route
+  cannot hold back only past a load of 100; the yard's [`hold`](#the-machines-memory-floor)
+  can, and heavy commands are paced by [compute tickets](compute.md).
   `swap` is how full the swap files are: on macOS it can stay high long after
   memory is free, so it is not a signal of pressure and should not hold
   builders. `pressure` is the window to use: on macOS it reads 0 at normal,
@@ -1767,6 +1767,52 @@ The setting is read on every pass of the daemon, so raising it starts the
 beads that wait on the next pass. `yardr status` shows it on its `work`
 line, with how many sessions count against it:
 `3 sessions running (web/assembly 1, web/builders 2), 3 of max_sessions 4`.
+
+### The machine's memory floor
+
+The machine's memory is the yard's to hold, not a route's: a bead's route says
+who works it and how far a provider's window may be spent, and carries none of
+the machine's facts. The setting `hold` is a condition in the grammar of a
+route's ([above](#a-route-with-further-groups-and-quota-conditions)), on the
+machine's windows, that the daemon asks before every start, before the route's
+own condition:
+
+```sh
+yardr settings set hold 'machine.mem<90,machine.pressure<50'
+yardr settings set hold ""    # nothing held
+```
+
+- **Whatever the route says.** A route with a condition, one with none and one
+  of the P0 hotfix are held alike, and so is every bead, whatever its priority:
+  a hotfix started into swap is slower than one that waits a few minutes for
+  memory. Nothing in a route lifts it, and it is the same for every depot.
+- **A start that runs something here.** `hold` keeps back a route with a group
+  that runs an agent or a script on this machine, the sessions
+  [`max_sessions`](#how-many-sessions-the-machine-carries) counts. A route to
+  people or to a peer yard starts nothing here and is not held.
+- **The machine's windows.** Every comparison names one, `machine.mem<90`: a
+  bare label would mean a provider's window, which a condition for the whole
+  yard has no group to read, so `settings set` refuses it. The windows are the
+  machine source's (`load`, `swap`, `disk`, `mem`, `pressure`, above) and the
+  number is above 0 and at most 100 as in a route, but for `machine.load`,
+  which may be any number: it is a percent of the cores, and `machine.load<400`
+  holds every start while the load average is past four cores' worth.
+- **What a held bead says.** One `quota_wait` event, as a route's condition
+  gives: its `cause` is `machine` (then `machine_held` after 15 minutes, as for
+  a route), its `holds` is `hard`, and `passed` names `hold` with the window
+  that failed, `machine's mem window is 93% used, the hold asks under 90`. A
+  comparison the machine source cannot show, because its command failed or its
+  report gives the window no percentage, fails the hold as it fails a route's
+  condition, and a window the report has no row for passes. The bead starts on
+  the first pass the machine is back under the hold.
+- **Read on every pass.** A change holds from the next pass, with no restart,
+  and the machine is read as a route's condition reads it: an answer kept for
+  five minutes and asked again in the background. A start the machine has not
+  answered for yet, because the daemon has just started or no bead was routed
+  for a while, waits for the answer, which wakes the next pass, and says
+  nothing, since the wait is that short. Unset, nothing is held, and a route's
+  own comparisons on the machine (`machine.mem<90` after a group) go on
+  working as they did.
 
 ### Compute tickets
 
