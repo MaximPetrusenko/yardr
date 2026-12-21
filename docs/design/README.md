@@ -12,3 +12,9 @@ file that is here.
 
 Files are named `<date>-<bead>-<short-name>.md` so the folder lists in
 the order the designs were decided.
+
+The designs of routing build on each other, each naming the last:
+[depot routes](2026-10-16-yardr-w6mh-depot-routes.md),
+[readable routes](2026-10-23-yardr-asc9-readable-routes.md),
+[compute tickets](2026-12-17-yardr-789r-compute-tickets.md) and
+[lines and seats](2026-12-21-yardr-vzhx-lines-seats.md).
