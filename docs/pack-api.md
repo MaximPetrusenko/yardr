@@ -717,6 +717,23 @@ it writes `api: 18` and lists all the frames it copies under `frames`, with
 the page frame first when present. An export with only a page frame keeps
 `api: 4` and `frame`. Embedded defaults stay in the binary.
 
+### API 19
+
+Three keys of a flow's stage, beside `group`, which is the stage's role:
+`max`, how many of one depot's beads the stage takes at once, a whole number,
+1 or more; `pace: off`, which waives pace for the stage's beads; and `for`, a
+list of exceptions for a kind of work, each with `when` (the `key=value` words
+of a `says` line's `where`) and a `group` the line declares, `pace: off`, or
+both. A stage with `end: true` takes none of them. A line that carries one says
+`api: 19` or higher and is refused if it says less.
+
+The flow a line stores keeps each stage's role, `max`, `pace` and `for`, and a
+re-apply that changes one shows the flow as `differs`. `yardr line apply` takes
+`--max <stage>=<n>` and `--pace <stage>=off`, a depot's own numbers, which its
+import record keeps and a re-apply without them keeps too. The plan carries
+them as `max` and `pace`, and a flow's object as `roles`, by stage. Nothing
+routes a bead by them yet.
+
 ## Left out
 
 These are not in the API, and each can join it by a rise of the number if a

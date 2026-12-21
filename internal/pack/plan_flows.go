@@ -152,6 +152,13 @@ func flowDiff(old, new store.Flow) []Diff {
 			out = append(out, Diff{"stage " + s, o, n})
 		}
 	}
+	// A stage's role and settings are no part of the line format, so they
+	// are compared apart, as the stored flow keeps them.
+	for _, s := range stages {
+		if o, n := old.Roles[s].String(), new.Roles[s].String(); o != n {
+			out = append(out, Diff{"stage " + s + " role", or(o, "none"), or(n, "none")})
+		}
+	}
 	return out
 }
 
@@ -470,4 +477,98 @@ func deref(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+// PaceOn is what --pace takes to clear a depot's own pace for a stage, so
+// the flow's holds again; it is never kept.
+const PaceOn = "on"
+
+// numbers settles the depot's own max and pace by stage: the last import's,
+// with what this one is told over them (Options.Max, Options.Pace), as the
+// groups are kept. A stage is one of the flows the import applies, and a
+// number told for any other is refused, since nothing would read it.
+func (b *planner) numbers(flows []Flow) error {
+	has := func(stage string) bool {
+		return slices.ContainsFunc(flows, func(f Flow) bool {
+			return slices.ContainsFunc(f.Stages, func(s Stage) bool { return s.Name == stage && !s.End })
+		})
+	}
+	var names []string
+	for _, f := range flows {
+		names = append(names, f.Name)
+	}
+	refuse := func(flag, stage string) error {
+		return fmt.Errorf("--%s %s: no stage %s that a bead is worked in, in the %s's flows %s", flag, stage, stage, b.p.Noun(), strings.Join(names, ", "))
+	}
+	if b.rec != nil {
+		b.plan.Max, b.plan.Pace = maps.Clone(b.rec.Max), maps.Clone(b.rec.Pace)
+	}
+	for _, stage := range slices.Sorted(maps.Keys(b.o.Max)) {
+		n := b.o.Max[stage]
+		switch {
+		case !has(stage):
+			return refuse("max", stage)
+		case n < 0:
+			return fmt.Errorf("--max %s=%d: a stage takes 1 bead at once or more; 0 takes the depot's own max away", stage, n)
+		case n == 0:
+			delete(b.plan.Max, stage)
+		default:
+			if b.plan.Max == nil {
+				b.plan.Max = map[string]int{}
+			}
+			b.plan.Max[stage] = n
+		}
+	}
+	for _, stage := range slices.Sorted(maps.Keys(b.o.Pace)) {
+		v := b.o.Pace[stage]
+		switch {
+		case !has(stage):
+			return refuse("pace", stage)
+		case v == PaceOn:
+			delete(b.plan.Pace, stage)
+		case v != store.PaceOff:
+			return fmt.Errorf("--pace %s=%s: want %s, which waives the seat's comparisons for the depot's beads there, or %s, which takes that away", stage, v, store.PaceOff, PaceOn)
+		default:
+			if b.plan.Pace == nil {
+				b.plan.Pace = map[string]string{}
+			}
+			b.plan.Pace[stage] = v
+		}
+	}
+	// Nil, not empty, where none is left: the record stores an empty map as
+	// none, and reads it back so.
+	if len(b.plan.Max) == 0 {
+		b.plan.Max = nil
+	}
+	if len(b.plan.Pace) == 0 {
+		b.plan.Pace = nil
+	}
+	var was PackNumbers
+	if b.rec != nil {
+		was = PackNumbers{b.rec.Max, b.rec.Pace}
+	}
+	if now := (PackNumbers{b.plan.Max, b.plan.Pace}); now.String() != was.String() {
+		b.plan.Notes = append(b.plan.Notes, fmt.Sprintf("depot %s's own numbers: %s (were %s)", b.o.Depot, or(now.String(), "none"), or(was.String(), "none")))
+	}
+	return nil
+}
+
+// PackNumbers are a depot's own max and pace by stage, as its import record
+// keeps them.
+type PackNumbers struct {
+	Max  map[string]int
+	Pace map[string]string
+}
+
+// String is the numbers as line show and a plan's note print them, by
+// stage: "approved max 1, new pace off"; "" for none.
+func (n PackNumbers) String() string {
+	var parts []string
+	for _, stage := range slices.Sorted(maps.Keys(n.Max)) {
+		parts = append(parts, fmt.Sprintf("%s max %d", stage, n.Max[stage]))
+	}
+	for _, stage := range slices.Sorted(maps.Keys(n.Pace)) {
+		parts = append(parts, stage+" pace "+n.Pace[stage])
+	}
+	return strings.Join(parts, ", ")
 }

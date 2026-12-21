@@ -69,7 +69,7 @@ type flowSetSpec struct {
 }
 
 // flowPackManaged is the pack that manages the store flow name, by
-// the Packs join the Line read uses (flowPackName, over the imports
+// the Packs join the Line read uses (flowPack, over the imports
 // into each depot the flow stands in: a flow the card words as a
 // pack's stands in one of them), "" where none does.
 func (w *wtx) flowPackManaged(name string) (pack, depot string, err error) {

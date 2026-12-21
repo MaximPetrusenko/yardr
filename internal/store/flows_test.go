@@ -2,7 +2,10 @@ package store_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -226,10 +229,54 @@ func TestPutFlowValidates(t *testing.T) {
 		"bad stage name":    {Name: "yard", Transitions: map[string][]string{"a b": {"c"}}},
 		"empty target name": {Name: "yard", Transitions: map[string][]string{"a": {"-x"}}},
 	}
+	// A stage's role and settings are held to the flow and to their own
+	// grammar: a for entry's when is a says line's where.
+	roled := func(stage string, r store.StageRole) store.Flow {
+		return store.Flow{Name: "yard", Transitions: map[string][]string{"new": {"done"}}, Terminal: []string{"done"}, Roles: map[string]store.StageRole{stage: r}}
+	}
+	for name, r := range map[string]store.StageRole{
+		"role of no stage":    {Role: "builders"},
+		"role of a terminal":  {Role: "builders"},
+		"max below 0":         {Role: "builders", Max: -1},
+		"pace not off":        {Role: "builders", Pace: "on"},
+		"for without when":    {For: []store.ForEntry{{Role: "strong"}}},
+		"for with a bad when": {For: []store.ForEntry{{When: "label", Role: "strong"}}},
+		"for saying nothing":  {For: []store.ForEntry{{When: "label=eyes"}}},
+		"for with a bad pace": {For: []store.ForEntry{{When: "label=eyes", Pace: "slow"}}},
+		"role with an escape": {Role: "builders\x1b[2J"},
+		"when with an escape": {For: []store.ForEntry{{When: "label=\x1b]0;x\x07", Role: "strong"}}},
+		"for role with a tab": {For: []store.ForEntry{{When: "label=eyes", Role: "str\tong"}}},
+	} {
+		stage := "new"
+		switch name {
+		case "role of no stage":
+			stage = "nowhere"
+		case "role of a terminal":
+			stage = "done"
+		}
+		cases[name] = roled(stage, r)
+	}
 	for name, f := range cases {
 		if _, err := s.PutFlow(ctx, f, "me"); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+	// One that holds is kept whole, and a record that says nothing is none.
+	f := roled("new", store.StageRole{Role: "builders", Max: 2, Pace: store.PaceOff, For: []store.ForEntry{{When: "priority=0 label=eyes", Role: "strong", Pace: store.PaceOff}}})
+	f.Name = "roled"
+	f.Roles["done"] = store.StageRole{}
+	if _, err := s.PutFlow(ctx, f, "me"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetFlow(ctx, "roled")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]store.StageRole{"new": f.Roles["new"]}; !reflect.DeepEqual(got.Roles, want) {
+		t.Fatalf("roles read back %+v, want %+v", got.Roles, want)
+	}
+	if want := "new: role builders max 2 pace off, for priority=0 label=eyes: role strong pace off\n"; got.RolesText() != want {
+		t.Fatalf("roles text %q, want %q", got.RolesText(), want)
 	}
 	// Pointers need a depot and a flow that exist.
 	putNamed(t, s, "code", yardFlow)
@@ -594,6 +641,34 @@ func TestFlowDigestIsTheStoredFlowsAndChangesWithAnEdge(t *testing.T) {
 	moved.Transitions["review"] = []string{"merged", "new"}
 	if got, err := moved.Digest(); err != nil || got == before {
 		t.Fatalf("a flow with another edge digests %s (%v), as the first does", got, err)
+	}
+	// A flow without roles digests its text alone, as every flow stored
+	// before roles did, and one read from such a store has none: a record
+	// written then holds no roles key.
+	if sum := sha256.Sum256([]byte(stored.String())); before != hex.EncodeToString(sum[:]) {
+		t.Fatalf("a flow without roles digests %s, not its text's", before)
+	}
+	old, err := store.ParseFlow(`{"stages": ["new"], "transitions": {"new": ["review"], "review": ["merged"]}, "terminal": ["merged"]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.Name = "old"
+	if saved, err := s.PutFlow(ctx, *old, "me"); err != nil || saved.Roles != nil {
+		t.Fatalf("a flow from before roles saved as %+v (%v), want no roles", saved, err)
+	}
+	// A role changes it, and a record that says nothing does not.
+	roled := raw()
+	roled.Roles = map[string]store.StageRole{"new": {Role: "builders"}}
+	if got, err := roled.Digest(); err != nil || got == before {
+		t.Fatalf("a flow with a role digests %s (%v), as one without", got, err)
+	}
+	if roled.Roles["new"].Role != "builders" {
+		t.Fatalf("Digest changed the roles of the flow it was asked of: %+v", roled.Roles)
+	}
+	empty := raw()
+	empty.Roles = map[string]store.StageRole{"new": {}}
+	if got, err := empty.Digest(); err != nil || got != before {
+		t.Fatalf("a flow whose role says nothing digests %s (%v), want %s", got, err, before)
 	}
 	// A flow the store would refuse has no digest.
 	bad := store.Flow{Name: "bad", Stages: []string{"not a stage"}}

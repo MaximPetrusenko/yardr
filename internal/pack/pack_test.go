@@ -496,6 +496,10 @@ flows:
 	}
 }
 
+// api19 makes small a line of API 19, one line below its first, which may
+// carry a stage's max, pace and for.
+var api19 = []string{"name: small\n", "name: small\napi: 19\n"}
+
 func TestStrictness(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -532,6 +536,19 @@ func TestStrictness(t *testing.T) {
 		{name: "then without max", old: "question: decide }", new: "question: { to: decide, then: merged } }", key: "flows.default.stages.new.outcomes.question.then", msg: "then needs a max", line: 5},
 		{name: "then is where the outcome leads", old: "question: decide }", new: "question: { to: decide, max: 2, then: decide } }", key: "flows.default.stages.new.outcomes.question.then", msg: "then is the stage the outcome already leads to", line: 5},
 		{name: "limit on done", old: "done: review,", new: "done: { to: review, max: 2, then: decide },", key: "flows.default.stages.new.outcomes.done.max", msg: "done takes no limit", line: 5},
+		// A stage's max, pace and for (API 19) say how the stage is worked
+		// beside its group, its role.
+		{name: "max below api 19", old: "manual: [decide] }", new: "manual: [decide], max: 2 }", key: "flows.default.stages.new.max", msg: "max requires api: 19 or higher (this line says api: 1", line: 5},
+		{name: "for below api 19", old: "manual: [decide] }", new: `manual: [decide], for: [ { when: "label=eyes", pace: off } ] }`, key: "flows.default.stages.new.for", msg: "for requires api: 19", line: 5},
+		{name: "max of none", old: "manual: [decide] }", new: "manual: [decide], max: 0 }", also: api19, key: "flows.default.stages.new.max", msg: "want a number of beads, 1 or more, got int 0", line: 6},
+		{name: "pace other than off", old: "manual: [decide] }", new: "manual: [decide], pace: slow }", also: api19, key: "flows.default.stages.new.pace", msg: "want off, the one value", line: 6},
+		{name: "pace on an end stage", old: "merged: { end: true }", new: "merged: { end: true, pace: off }", also: api19, key: "flows.default.stages.merged", msg: "so it has no pace", line: 9},
+		{name: "for is a mapping", old: "manual: [decide] }", new: `manual: [decide], for: { when: "label=eyes" } }`, also: api19, key: "flows.default.stages.new.for", msg: "want a list of entries", line: 6},
+		{name: "for of an undeclared group", old: "manual: [decide] }", new: `manual: [decide], for: [ { when: "label=eyes", group: strong } ] }`, also: api19, key: "flows.default.stages.new.for[0].group", msg: "no group strong is declared under groups", line: 6},
+		{name: "for whose when is no key=value", old: "manual: [decide] }", new: `manual: [decide], for: [ { when: "eyes", group: people } ] }`, also: api19, key: "flows.default.stages.new.for[0].when", msg: `"eyes": want key=value`, line: 6},
+		{name: "for without a when", old: "manual: [decide] }", new: "manual: [decide], for: [ { group: people } ] }", also: api19, key: "flows.default.stages.new.for[0].when", msg: "missing: the beads the entry is for", line: 6},
+		{name: "for saying nothing", old: "manual: [decide] }", new: `manual: [decide], for: [ { when: "label=eyes" } ] }`, also: api19, key: "flows.default.stages.new.for[0]", msg: "says nothing: give it a group, or pace: off", line: 6},
+		{name: "unknown key of a for entry", old: "manual: [decide] }", new: `manual: [decide], for: [ { when: "label=eyes", model: opus } ] }`, also: api19, key: "flows.default.stages.new.for[0].model", msg: "unknown key (known here: when, group, pace)", line: 6},
 		{name: "flow without an end", old: "merged: { end: true }", new: "merged: { group: people }", key: "flows.default.stages", msg: "has no end", line: 4},
 		{name: "end stage with a way out", old: "merged: { end: true }", new: "merged: { end: true, manual: [new] }", key: "flows.default.stages.merged", msg: "closes the bead on entry", line: 8},
 		{name: "group of two kinds", old: "people:   { people: true }", new: "people:   { people: true, run: scripts/land }", key: "groups.people", msg: "exactly one of", line: 12},
@@ -584,11 +601,11 @@ func TestStrictness(t *testing.T) {
 		// this yardr reads is the pack's one mistake, wherever the key
 		// stands and whatever else is wrong with the pack: the rest would
 		// be this yardr's mistakes, not the pack's.
-		{name: "api above what this yardr reads", old: "name: small\n", new: "name: small\napi: 19\n", key: "api", msg: "this file is written for API 19, and this yardr reads up to 18: upgrade yardr (yardr upgrade)", line: 2},
-		{name: "api far above", old: "name: small\n", new: "name: small\napi: 1000\n", key: "api", msg: "this file is written for API 1000, and this yardr reads up to 18", line: 2},
-		{name: "api above, beside a key this yardr lacks", old: "name: small\n", new: "name: small\napi: 19\nmodel: opus\n", key: "api", msg: "upgrade yardr", line: 2},
-		{name: "api above, beside a file that is missing", old: "name: small\n", new: "name: small\napi: 19\n", files: map[string]string{"roles/builder.md": ""}, key: "api", msg: "upgrade yardr", line: 2},
-		{name: "api above, last in the file and beside a scope that is wrong", old: "      linear: involved\n", new: "      linear: everything\napi: 19\n", key: "api", msg: "this file is written for API 19", line: 22},
+		{name: "api above what this yardr reads", old: "name: small\n", new: "name: small\napi: 20\n", key: "api", msg: "this file is written for API 20, and this yardr reads up to 19: upgrade yardr (yardr upgrade)", line: 2},
+		{name: "api far above", old: "name: small\n", new: "name: small\napi: 1000\n", key: "api", msg: "this file is written for API 1000, and this yardr reads up to 19", line: 2},
+		{name: "api above, beside a key this yardr lacks", old: "name: small\n", new: "name: small\napi: 20\nmodel: opus\n", key: "api", msg: "upgrade yardr", line: 2},
+		{name: "api above, beside a file that is missing", old: "name: small\n", new: "name: small\napi: 20\n", files: map[string]string{"roles/builder.md": ""}, key: "api", msg: "upgrade yardr", line: 2},
+		{name: "api above, last in the file and beside a scope that is wrong", old: "      linear: involved\n", new: "      linear: everything\napi: 20\n", key: "api", msg: "this file is written for API 20", line: 22},
 		{name: "api of none", old: "name: small\n", new: "name: small\napi: 0\n", key: "api", msg: "want a whole number, 1 or more (the API this file is written for, docs/pack-api.md), got int 0", line: 2},
 		{name: "api below zero", old: "name: small\n", new: "name: small\napi: -1\n", key: "api", msg: "got int -1", line: 2},
 		{name: "api is a string", old: "name: small\n", new: "name: small\napi: \"1\"\n", key: "api", msg: `got "1"`, line: 2},
@@ -774,8 +791,8 @@ func TestKindIsTheDepotKindThePackIsFor(t *testing.T) {
 // A pack says which pack API it is written for, or says nothing and is
 // written for API 1, as every pack was before the key.
 func TestAPIIsTheNumberThePackSaysItIsWrittenFor(t *testing.T) {
-	if pack.API != 18 {
-		t.Fatalf("pack.API = %d: this test knows APIs 1 to 18, and so does the page's list of what each number added", pack.API)
+	if pack.API != 19 {
+		t.Fatalf("pack.API = %d: this test knows APIs 1 to 19, and so does the page's list of what each number added", pack.API)
 	}
 	for name, tc := range map[string]struct {
 		text string
@@ -800,6 +817,7 @@ func TestAPIIsTheNumberThePackSaysItIsWrittenFor(t *testing.T) {
 		"api 16":               {text: strings.Replace(small, "name: small\n", "name: small\napi: 16\n", 1), api: 16},
 		"api 17":               {text: strings.Replace(small, "name: small\n", "name: small\napi: 17\n", 1), api: 17},
 		"api 18":               {text: strings.Replace(small, "name: small\n", "name: small\napi: 18\n", 1), api: 18},
+		"api 19":               {text: strings.Replace(small, "name: small\n", "name: small\napi: 19\n", 1), api: 19},
 		"api last in the file": {text: small + "api: 1\n", api: 1},
 	} {
 		if p, err := pack.LoadDir(writePack(t, smallFiles(tc.text))); err != nil || p.API != tc.api {

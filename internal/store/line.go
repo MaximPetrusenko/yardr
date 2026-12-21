@@ -89,6 +89,12 @@ type LineStage struct {
 	// of one, differs from the repository's file for the stage, as the flow's
 	// DiffersFromRepo has it.
 	DiffersFromRepo bool `json:"differs_from_repo,omitempty"`
+	// Role is the role and settings the flow's line gives the stage; absent
+	// where it gives none. DepotMax and DepotPace are the depot's own, from
+	// the record of the line's import into it, read before the flow's.
+	Role      *StageRole `json:"role,omitempty"`
+	DepotMax  int        `json:"depot_max,omitempty"`
+	DepotPace string     `json:"depot_pace,omitempty"`
 }
 
 // LineStageFile is a stage's file where it has one: its path as flow show
@@ -249,20 +255,17 @@ func lineFilters(r Route) LineFilters {
 	return f
 }
 
-// flowPackName is the pack imported into depot that brought the store
-// flow name, "" where none did: flowPack's join (depot sources), in the
-// store, which cannot import the cli. Only imports into this depot
-// count, as there.
-func flowPackName(packs []PackImport, depot, name string) string {
-	for _, p := range packs {
-		if p.Depot != depot {
-			continue
-		}
-		if slices.ContainsFunc(p.Objects, func(o PackObject) bool { return o.Kind == "flow" && o.Name == name }) {
-			return p.Pack
+// flowPack is the record of the import into depot that brought the store
+// flow name, nil where none did: the cli's join for depot sources
+// (sourcer.flowPack), in the store, which cannot import the cli. Only
+// imports into this depot count, as there.
+func flowPack(packs []PackImport, depot, name string) *PackImport {
+	for i, p := range packs {
+		if p.Depot == depot && slices.ContainsFunc(p.Objects, func(o PackObject) bool { return o.Kind == "flow" && o.Name == name }) {
+			return &packs[i]
 		}
 	}
-	return ""
+	return nil
 }
 
 // Line answers depot's line (see the type). It is the operator's call
@@ -345,14 +348,15 @@ func (s *Store) Line(ctx context.Context, depot string) (*Line, error) {
 			}
 			lf.Shadow = &LineShadow{File: shadowed.Path, Source: FlowSource{Kind: "repo", Commit: repo.Commit}.String(), Back: back}
 		}
+		rec := flowPack(packs, depot, rf.Flow.Name)
 		switch {
 		case !rf.Source.InStore():
 			lf.Source = FlowSource{Kind: "repo", Commit: rf.Source.Commit}.String()
 			if rf.Source.Commit == "" {
 				lf.Directory = repo.Dir
 			}
-		case flowPackName(packs, depot, rf.Flow.Name) != "":
-			lf.Source = "pack " + flowPackName(packs, depot, rf.Flow.Name)
+		case rec != nil:
+			lf.Source = "pack " + rec.Pack
 		default:
 			lf.Source = "store"
 		}
@@ -367,6 +371,12 @@ func (s *Store) Line(ctx context.Context, depot string) (*Line, error) {
 				return nil, err
 			}
 			ls.DiffersFromRepo = stageDiffers[stage]
+			if r, ok := rf.Flow.Roles[stage]; ok {
+				ls.Role = &r
+			}
+			if rec != nil && rf.Source.InStore() {
+				ls.DepotMax, ls.DepotPace = rec.Max[stage], rec.Pace[stage]
+			}
 			lf.Stages = append(lf.Stages, ls)
 		}
 		out.Flows = append(out.Flows, lf)

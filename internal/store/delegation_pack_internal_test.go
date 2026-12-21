@@ -147,6 +147,7 @@ func TestPackImportHeldHoldsEveryField(t *testing.T) {
 		reflect.TypeOf(false):                        `true`,
 		reflect.TypeOf(uint64(0)):                    `1`,
 		reflect.TypeOf(map[string]string{}):          `{"a":"b"}`,
+		reflect.TypeOf(map[string]int{}):             `{"a":1}`,
 		reflect.TypeOf(map[string]map[string]bool{}): `{"a":{"b":true}}`,
 	}
 	typ := reflect.TypeOf(imp)

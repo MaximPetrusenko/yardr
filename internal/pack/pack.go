@@ -31,7 +31,7 @@ const File = "pack.yaml"
 // API is the highest pack API this yardr reads, defined in docs/pack-api.md.
 // A pack names its API with api; one above this is refused before other keys.
 // It rises by one in a release that adds stable pack API.
-const API = 18
+const API = 19
 
 // Pack keeps every ordered part of a pack: flows, stages, outcomes, groups and crew.
 type Pack struct {
@@ -151,6 +151,12 @@ type Stage struct {
 	// File is the stage's stage file, a slash path relative to the pack's
 	// directory; "" for a stage the pack says nothing more about.
 	File string `json:"file,omitempty"`
+	// Max, Pace and For are what the stage says beside Group, its role, as
+	// the store keeps them (store.StageRole); a For entry's Role is a group
+	// of the pack's, as Group is.
+	Max  int              `json:"max,omitempty"`
+	Pace string           `json:"pace,omitempty"`
+	For  []store.ForEntry `json:"for,omitempty"`
 }
 
 // Group has one kind: an agent role, a script or people; Agent and Run paths are pack-relative.
@@ -627,7 +633,7 @@ func (r *reader) pack(p *Pack, root *yaml.Node) {
 	if flows != nil {
 		types := map[string]string{}
 		for _, e := range r.entries(flows.v, flows.path) {
-			f := r.flow(e, p.Groups)
+			f := r.flow(e, p.Groups, p.API)
 			if f.Type != "" {
 				if other, ok := types[f.Type]; ok {
 					r.errf(e.k, join(e.path, "type"), "flow %s is for type %s already: a type follows one flow", other, f.Type)
@@ -1385,7 +1391,7 @@ func (r *reader) stageFile(n *yaml.Node, key string) string {
 	return ""
 }
 
-func (r *reader) flow(e entry, groups []Group) Flow {
+func (r *reader) flow(e entry, groups []Group, api int) Flow {
 	f := Flow{Name: e.key}
 	var stages *entry
 	for _, k := range r.entries(e.v, e.path, "type", "stages") {
@@ -1410,128 +1416,12 @@ func (r *reader) flow(e entry, groups []Group) Flow {
 		names[i] = s.key
 	}
 	for _, s := range es {
-		f.Stages = append(f.Stages, r.stage(s, names, groups))
+		f.Stages = append(f.Stages, r.stage(s, names, groups, api))
 	}
 	if stages.v.Kind == yaml.MappingNode && !slices.ContainsFunc(f.Stages, func(s Stage) bool { return s.End }) {
 		r.errf(stages.k, stages.path, "flow %s has no end: mark the stage that closes a bead with end: true", f.Name)
 	}
 	return f
-}
-
-func (r *reader) stage(e entry, stages []string, groups []Group) Stage {
-	s := Stage{Name: e.key}
-	target := func(n *yaml.Node, key, to string) bool {
-		if !slices.Contains(stages, to) {
-			r.errf(n, key, "no stage %s in this flow (stages: %s)", to, strings.Join(stages, ", "))
-			return false
-		}
-		return true
-	}
-	var exits []string
-	badEnd := false
-	for _, k := range r.entries(e.v, e.path, "group", "file", "outcomes", "manual", "end") {
-		switch k.key {
-		case "file":
-			// Nobody works a bead in a stage that closes it, so nobody would
-			// be shown the file: it is refused with the ways out.
-			exits = append(exits, k.key)
-			s.File = r.stageFile(k.v, k.path)
-		case "group":
-			exits = append(exits, k.key)
-			g, ok := r.str(k.v, k.path)
-			if !ok {
-				continue
-			}
-			if !slices.ContainsFunc(groups, func(have Group) bool { return have.Name == g }) {
-				r.errf(k.v, k.path, "no group %s is declared under groups", g)
-				continue
-			}
-			s.Group = g
-		case "outcomes":
-			exits = append(exits, k.key)
-			for _, o := range r.entries(k.v, k.path) {
-				if out, ok := r.outcome(o, target); ok {
-					s.Outcomes = append(s.Outcomes, out)
-				}
-			}
-		case "manual":
-			exits = append(exits, k.key)
-			for _, to := range r.strs(k.v, k.path) {
-				if target(k.v, k.path, to) {
-					s.Manual = append(s.Manual, to)
-				}
-			}
-		case "end":
-			// As for people: a bad value is one error, not also a flow
-			// without an end.
-			var ok bool
-			if s.End, ok = r.boolean(k.v, k.path); !ok {
-				s.End, badEnd = true, true
-			}
-		}
-	}
-	if s.End && !badEnd && len(exits) > 0 {
-		r.errf(e.k, e.path, "a stage with end: true closes the bead on entry, so it has no %s", strings.Join(exits, ", "))
-	}
-	return s
-}
-
-// outcome reads one outcome of a stage: the stage it leads to, or a mapping
-// that also limits the rounds back to it (`changes: { to: new, max: 3, then:
-// decide }`), after which the outcome sends the bead to then instead. The
-// limit's rules are the store's (Outcome.checkLimit), said in the pack's keys
-// and with their lines: the plan is made from the flow as the pack states it
-// and the store sees it only when the plan is applied, which would refuse a
-// half-given limit without a file or a line. then is a stage of the flow as
-// to is and nothing more asked of it; it may be one that closes the bead. An
-// outcome with a mistake is left out, as one that leads nowhere is.
-func (r *reader) outcome(e entry, target func(n *yaml.Node, key, to string) bool) (store.Outcome, bool) {
-	o := store.Outcome{Name: e.key}
-	if e.v.Kind != yaml.MappingNode {
-		to, ok := r.str(e.v, e.path)
-		o.To = to
-		return o, ok && target(e.v, e.path, to)
-	}
-	keys := map[string]entry{}
-	for _, k := range r.entries(e.v, e.path, "to", "max", "then") {
-		keys[k.key] = k
-	}
-	to, hasTo := keys["to"]
-	toOK := hasTo
-	if !hasTo {
-		r.errf(e.k, join(e.path, "to"), "missing: an outcome written as a mapping says the stage it leads to")
-	} else if o.To, toOK = r.str(to.v, to.path); toOK {
-		toOK = target(to.v, to.path, o.To)
-	}
-	rounds, hasMax := keys["max"]
-	maxOK := true
-	if hasMax {
-		if o.Max, maxOK = r.count(rounds.v, rounds.path, "rounds"); maxOK && e.key == store.DefaultOutcome {
-			r.errf(rounds.v, rounds.path, "%[1]s takes no limit: the estimate of when a bead arrives follows %[1]s on and counts no rounds, so limit an outcome that sends a bead back, as changes does", e.key)
-			maxOK = false
-		}
-	}
-	then, hasThen := keys["then"]
-	thenOK := true
-	if hasThen {
-		if o.Then, thenOK = r.str(then.v, then.path); thenOK {
-			thenOK = target(then.v, then.path, o.Then)
-		}
-		if thenOK && toOK && o.Then == o.To {
-			r.errf(then.v, then.path, "then is the stage the outcome already leads to: a limit sends the bead somewhere else")
-			thenOK = false
-		}
-	}
-	pairOK := true
-	switch {
-	case hasMax && !hasThen:
-		r.errf(rounds.v, rounds.path, "max needs a then: the stage the bead goes to once the rounds are used")
-		pairOK = false
-	case hasThen && !hasMax:
-		r.errf(then.v, then.path, "then needs a max: how many rounds the outcome allows before it sends the bead there")
-		pairOK = false
-	}
-	return o, toOK && maxOK && thenOK && pairOK
 }
 
 func (r *reader) member(e entry, flows []Flow) CrewMember {
@@ -1621,7 +1511,8 @@ func (p *Pack) Files() []string {
 
 // StoreFlow is the flow as the store keeps it, under name: the stages in
 // file order, each stage's outcomes first and its manual moves after, then
-// the stages its limits send beads to, and the end stages terminal. It is in
+// the stages its limits send beads to, the end stages terminal, and each
+// stage's role and settings. It is in
 // the form the store normalizes a flow to, so it compares equal to the same
 // flow read back.
 func (f Flow) StoreFlow(name string) store.Flow {
@@ -1656,6 +1547,15 @@ func (f Flow) StoreFlow(name string) store.Flow {
 				out.Outcomes = map[string][]store.Outcome{}
 			}
 			out.Outcomes[s.Name] = slices.Clone(s.Outcomes)
+		}
+		// The stage's group is its role on the stored flow, kept with its
+		// settings; nothing routes by them yet, the routes the import
+		// writes still do.
+		if r := (store.StageRole{Role: s.Group, Max: s.Max, Pace: s.Pace, For: slices.Clone(s.For)}); r.String() != "" {
+			if out.Roles == nil {
+				out.Roles = map[string]store.StageRole{}
+			}
+			out.Roles[s.Name] = r
 		}
 	}
 	return out

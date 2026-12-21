@@ -285,6 +285,23 @@
               "to": "decide"
             }
           ]
+        },
+        "roles": {
+          "backlog": {
+            "role": "keepers"
+          },
+          "decide": {
+            "role": "keepers"
+          },
+          "landed": {
+            "role": "assembly"
+          },
+          "new": {
+            "role": "builders"
+          },
+          "review": {
+            "role": "reviewers"
+          }
         }
       }
     },
@@ -328,6 +345,14 @@
               "to": "closed"
             }
           ]
+        },
+        "roles": {
+          "kept": {
+            "role": "builders"
+          },
+          "triage": {
+            "role": "keepers"
+          }
         }
       }
     },

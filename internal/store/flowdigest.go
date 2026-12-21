@@ -3,6 +3,7 @@ package store
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"slices"
 )
 
@@ -29,9 +30,16 @@ func (f *Flow) Digest() (string, error) {
 	for s, outcomes := range f.Outcomes {
 		c.Outcomes[s] = slices.Clone(outcomes)
 	}
+	c.Roles = maps.Clone(f.Roles)
 	if err := c.normalize(); err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256([]byte(c.String()))
+	// The roles follow the flow's text only where there are any, so a flow
+	// without them, as every flow stored before them, keeps its digest.
+	text := c.String()
+	if roles := c.RolesText(); roles != "" {
+		text += "roles\n" + roles
+	}
+	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:]), nil
 }

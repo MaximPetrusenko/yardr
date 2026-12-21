@@ -1,5 +1,7 @@
 package store
 
+import "strconv"
+
 // DefaultOutcome is what `yardr bead done` reports without --outcome, and
 // what a stage with a single way out offers without naming it.
 const DefaultOutcome = "done"
@@ -18,4 +20,13 @@ func DoneCommand(id, outcome string) string {
 		return "yardr bead done " + id
 	}
 	return "yardr bead done " + id + " --outcome " + outcome
+}
+
+// edge writes the outcome as the line format has it, the words ParseFlow reads.
+func (o Outcome) edge() string {
+	s := o.To + " on " + o.Name
+	if o.Max > 0 {
+		s += " max " + strconv.Itoa(o.Max) + " then " + o.Then
+	}
+	return s
 }

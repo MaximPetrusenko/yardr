@@ -1319,10 +1319,32 @@ groups:
 // A flow the yard holds under the pack's name with other rules is shown
 // stage by stage. A limit on rounds is part of its stage's line, so one
 // added, one changed once the yard has it and one dropped each show, and the
-// same limit again shows nothing.
+// same limit again shows nothing. A stage's role and settings are shown
+// apart, as the stored flow keeps them: the starter's groups are stored as
+// its roles, and a changed role, a max, a pace or a for entry differs.
 func TestChangedFlowIsShownByStage(t *testing.T) {
 	st, o := yard(t)
 	apply(t, st, build(t, st, load(t, starter), o), answers)
+	stored, err := st.GetFlow(ctx, "starter.default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stored.Roles["new"]; got.Role != "builders" || stored.Roles["approved"].Role != "assembly" || len(stored.Roles) != 7 {
+		t.Fatalf("the starter's roles stored as %+v", stored.Roles)
+	}
+	for _, c := range []struct{ from, to, old, new string }{
+		{"new:      { group: builders,", "new:      { group: reviewers,", "role builders", "role reviewers"},
+		{"new:      { group: builders,", "new:      { group: builders, max: 3, pace: off,", "role builders", "role builders max 3 pace off"},
+		{"new:      { group: builders,", `new:      { group: builders, for: [ { when: "label=eyes", group: reviewers, pace: off } ],`, "role builders", "role builders, for label=eyes: role reviewers pace off"},
+	} {
+		d := copyStarter(t)
+		edit(t, d, c.from, c.to)
+		edit(t, d, "name: starter\n", "name: starter\napi: 19\n")
+		f := find(t, build(t, st, load(t, d), o), "flow", "starter.default")
+		if want := []pack.Diff{{Field: "stage new role", Old: c.old, New: c.new}}; f.Action != pack.Differs || !reflect.DeepEqual(f.Changes, want) {
+			t.Fatalf("%s: flow = %s %v, want %v", c.to, f.Action, f.Changes, want)
+		}
+	}
 	dir := copyStarter(t)
 	text, _ := os.ReadFile(filepath.Join(dir, "line.yaml"))
 	changed := strings.Replace(string(text), "manual: [backlog, new] }", "manual: [backlog] }", 1)

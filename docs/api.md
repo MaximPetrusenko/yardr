@@ -403,13 +403,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 376,
+  "seq": 377,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 374
+    "through": 375
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -431,13 +431,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 375,
+  "seq": 376,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 374
+    "through": 375
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -9305,7 +9305,7 @@ POST /call/Line
       {
         "name": "bugs",
         "type": "bug",
-        "source": "store",
+        "source": "pack bugs",
         "shadows": {
           "file": ".yardr/flows/type/bug.flow",
           "source": "repo (directory)",
@@ -9331,7 +9331,21 @@ POST /call/Line
               "text": "Find the cause, and write it down.\n",
               "digest": "8ca143c7a04e2e4636b762c748129a1a916aeb333cfee8b99b7a68bfe2f848f9"
             },
-            "differs_from_repo": true
+            "differs_from_repo": true,
+            "role": {
+              "role": "fixers",
+              "max": 1,
+              "pace": "off",
+              "for": [
+                {
+                  "when": "label=urgent",
+                  "role": "strong-fixers",
+                  "pace": "off"
+                }
+              ]
+            },
+            "depot_max": 2,
+            "depot_pace": "off"
           },
           {
             "stage": "fixed",
@@ -9683,6 +9697,16 @@ POST /call/Line
 | `flows[].stages[].stage_file.prior_text` | string, may be absent | that text whole, as `yardr flow set-stage <flow> <stage> -f <home>/stage-history/<sha256>` puts it back; absent where `prior_digest` is |
 | `flows[].stages[].stage_file.warning` | string, may be absent | where the file's `## Ask` section is broken, as `<path>: <why>`, which `yardr flow show` warns of too; a save is never refused for it; absent where it is not |
 | `flows[].stages[].differs_from_repo` | bool, may be absent | `true` where the stage file of a store flow, or its lack of one, differs from the repository's file for the stage, byte for byte (a file with nothing in it is none); absent where it does not, and on a repository flow |
+| `flows[].stages[].role` | object, may be absent | what the line the flow came from says of the stage beside its moves, as the store flow keeps it, the same for every depot that points at it; absent where it says nothing, on a repository flow, and on a store flow no line gave roles. Nothing routes by it yet: `route` says who works the stage |
+| `flows[].stages[].role.role` | string, may be absent | the role that works the stage, the line's `group:` for it; absent where the line names none |
+| `flows[].stages[].role.max` | number, may be absent | how many of one depot's beads the stage takes at once; absent where the line sets no cap |
+| `flows[].stages[].role.pace` | string, may be absent | `off` where the stage's beads do not wait for pace; absent where they do |
+| `flows[].stages[].role.for` | array, may be absent | the stage's exceptions for a kind of work, in the order written, the first whose `when` matches a bead deciding; absent where it has none |
+| `flows[].stages[].role.for[].when` | string | the beads the entry is for, as `key=value` words (the `where` of a hook's says lines) |
+| `flows[].stages[].role.for[].role` | string, may be absent | the role those beads ask for; absent where they keep the stage's |
+| `flows[].stages[].role.for[].pace` | string, may be absent | `off` where those beads do not wait for pace; absent where they do |
+| `flows[].stages[].depot_max` | number, may be absent | the depot's own cap on its beads in the stage, from the record of the line's import into it (`line apply --max`), read before `role.max`; absent where it has none |
+| `flows[].stages[].depot_pace` | string, may be absent | `off` where the depot's own record waives pace for its beads in the stage (`line apply --pace`), read before `role.pace`; absent where it has none |
 | `crew` | array | the crew members, each with its prompt where its config names one (as a stage's prompt says it); a member with none carries its name alone |
 | `crew[].name` | string | the crew member |
 | `crew[].prompt` | object, may be absent | the crew member's prompt where its config names one; absent otherwise |
@@ -11186,7 +11210,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 372
+    "head": 373
   }
 }
 ```
@@ -11234,7 +11258,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 372
+    "head": 373
   }
 }
 ```
@@ -11277,7 +11301,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 372
+    "head": 373
   }
 }
 ```

@@ -629,3 +629,68 @@ func mapName(hook, as string) string {
 	}
 	return "hook " + hook + " as " + as
 }
+
+// Calls is what the pack asks that the sessions of one of its groups, or
+// one of its crew, may call of one declared source. Each of Wants is in
+// exactly one of Has, Lacks, Declined and Asks. Nothing here is granted by
+// the plan: the operator's answers are given when it is applied
+// (ApplyOptions.Calls).
+type Calls struct {
+	// Pack is the pack's name for the group or crew member; one of Group
+	// and CrewMember is the yard's.
+	Pack       string `json:"pack"`
+	Group      string `json:"group,omitempty"`
+	CrewMember string `json:"crew,omitempty"`
+	Source     string `json:"source"`
+	// Wants are what the pack names, in its order: store.GrantRead, and
+	// calls by name. Updates are those of them that are update calls, and
+	// Files those that answer with a file.
+	Wants   []string `json:"wants"`
+	Updates []string `json:"updates"`
+	Files   []string `json:"files,omitempty"`
+	// Has are those the grantee is granted already: no question.
+	Has []string `json:"has"`
+	// Lacks are those nothing is asked or granted for, and no answer
+	// recorded, and Missing why: the yard has no such source, the source no
+	// such call, or no file is set that its credential is read from.
+	Lacks   []string `json:"lacks"`
+	Missing []Need   `json:"missing"`
+	// Declined are those an earlier import was told no for: not asked again.
+	Declined []string `json:"declined"`
+	// Asks are the rest: what an import asks the operator.
+	Asks []string `json:"asks"`
+	// Recorded are the answers the last import recorded for what is in
+	// Wants.
+	Recorded map[string]bool `json:"recorded,omitempty"`
+}
+
+// Grantee is who the calls are asked for, in the yard.
+func (c Calls) Grantee() store.Grantee {
+	return store.Grantee{Group: c.Group, Crew: c.CrewMember}
+}
+
+// Grantable reports whether an import may be answered for call: it would
+// ask about it, or an earlier one was told no.
+func (c Calls) Grantable(call string) bool {
+	return slices.Contains(c.Asks, call) || slices.Contains(c.Declined, call)
+}
+
+// Words are calls as a plan prints them, each marked as what it does:
+// "read, note (update), content (file)".
+func (c Calls) Words(calls []string) string {
+	words := make([]string, len(calls))
+	for i, w := range calls {
+		words[i] = w
+		switch {
+		case slices.Contains(c.Files, w):
+			words[i] += " (file)"
+		case slices.Contains(c.Updates, w):
+			words[i] += " (" + source.Update + ")"
+		}
+	}
+	return strings.Join(words, ", ")
+}
+
+// CallKey is what one call of a source is answered and recorded under:
+// "crm:read".
+func CallKey(source, call string) string { return source + ":" + call }

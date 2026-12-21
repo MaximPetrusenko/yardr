@@ -1613,6 +1613,16 @@ var apiOperatorCalls = []apiCall{
 			{"flows[].stages[].stage_file.prior_text", "string?", "that text whole, as `yardr flow set-stage <flow> <stage> -f <home>/stage-history/<sha256>` puts it back; absent where `prior_digest` is"},
 			{"flows[].stages[].stage_file.warning", "string?", "where the file's `## Ask` section is broken, as `<path>: <why>`, which `yardr flow show` warns of too; a save is never refused for it; absent where it is not"},
 			{"flows[].stages[].differs_from_repo", "bool?", "`true` where the stage file of a store flow, or its lack of one, differs from the repository's file for the stage, byte for byte (a file with nothing in it is none); absent where it does not, and on a repository flow"},
+			{"flows[].stages[].role", "object?", "what the line the flow came from says of the stage beside its moves, as the store flow keeps it, the same for every depot that points at it; absent where it says nothing, on a repository flow, and on a store flow no line gave roles. Nothing routes by it yet: `route` says who works the stage"},
+			{"flows[].stages[].role.role", "string?", "the role that works the stage, the line's `group:` for it; absent where the line names none"},
+			{"flows[].stages[].role.max", "number?", "how many of one depot's beads the stage takes at once; absent where the line sets no cap"},
+			{"flows[].stages[].role.pace", "string?", "`off` where the stage's beads do not wait for pace; absent where they do"},
+			{"flows[].stages[].role.for", "array?", "the stage's exceptions for a kind of work, in the order written, the first whose `when` matches a bead deciding; absent where it has none"},
+			{"flows[].stages[].role.for[].when", "string", "the beads the entry is for, as `key=value` words (the `where` of a hook's says lines)"},
+			{"flows[].stages[].role.for[].role", "string?", "the role those beads ask for; absent where they keep the stage's"},
+			{"flows[].stages[].role.for[].pace", "string?", "`off` where those beads do not wait for pace; absent where they do"},
+			{"flows[].stages[].depot_max", "number?", "the depot's own cap on its beads in the stage, from the record of the line's import into it (`line apply --max`), read before `role.max`; absent where it has none"},
+			{"flows[].stages[].depot_pace", "string?", "`off` where the depot's own record waives pace for its beads in the stage (`line apply --pace`), read before `role.pace`; absent where it has none"},
 			{"crew", "array", "the crew members, each with its prompt where its config names one (as a stage's prompt says it); a member with none carries its name alone"},
 			{"crew[].name", "string", "the crew member"},
 			{"crew[].prompt", "object?", "the crew member's prompt where its config names one; absent otherwise"},
@@ -3711,9 +3721,16 @@ func apiLineFixtures(t *testing.T, st *store.Store) {
 	bugs, err := store.ParseFlow("triage -> fixed\nfixed terminal\n")
 	must(err)
 	bugs.Name = "bugs"
+	// The roles a line gives its stages, for the Line's role: the flow keeps
+	// the line's, and the record of its import into notes the depot's own.
+	bugs.Roles = map[string]store.StageRole{"triage": {Role: "fixers", Max: 1, Pace: store.PaceOff,
+		For: []store.ForEntry{{When: "label=urgent", Role: "strong-fixers", Pace: store.PaceOff}}}}
 	_, err = st.PutFlow(ctx, *bugs, "jo")
 	must(err)
 	must(st.SetFlowPointer(ctx, "notes", "bug", "bugs", "jo"))
+	_, err = st.RecordPack(ctx, store.PackImport{Pack: "bugs", Depot: "notes", Source: "embedded in yardr test",
+		Objects: []store.PackObject{{Kind: "flow", Name: "bugs"}}, Max: map[string]int{"triage": 2}, Pace: map[string]string{"triage": store.PaceOff}}, true, "jo")
+	must(err)
 	_, err = st.PutStageFile(ctx, "bugs", "triage", "Find the cause, and write it down.\n", "", "jo", true)
 	must(err)
 }

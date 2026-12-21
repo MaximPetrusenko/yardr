@@ -1,13 +1,17 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"yardr.dev/yardr/internal/pack"
+	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/packs"
 )
 
@@ -27,7 +31,11 @@ marked as data. One without any says so. Then its yardmaster section
 (the manifest's presets), if it has any: its suggested grants, numbered in
 file order, each with the calls it grants of each source. Then the env of
 its script groups (groups.<group>.env), if it has any: the options an
-import sets in the cmd of a group it creates.
+import sets in the cmd of a group it creates. Then, for a line whose
+stages name groups, each stage's role (its group), max, pace and for
+entries by flow, and beside them the numbers each depot it is imported
+into gives its own (line apply --max, --pace), which are read before the
+line's.
 
 For starter it prints last the yardmaster base yardr carries now: the
 text a new yard's <home>/roles/yardmaster.md is seeded from (with
@@ -46,7 +54,11 @@ words, which yardr does not check.
 		RunE: func(c *cobra.Command, args []string) error {
 			// As check: a directory pack is read before the yard is
 			// asked anything, and a name is the yard's to resolve.
-			_, _, p, err := a.openPack(c.OutOrStdout(), c.ErrOrStderr(), c.Context(), args[0], &sf, func() error { return a.onboard(c) }, false)
+			st, _, p, err := a.openPack(c.OutOrStdout(), c.ErrOrStderr(), c.Context(), args[0], &sf, func() error { return a.onboard(c) }, false)
+			if err != nil {
+				return err
+			}
+			roles, depots, err := lineNumbers(c.Context(), st, p)
 			if err != nil {
 				return err
 			}
@@ -79,7 +91,13 @@ words, which yardr does not check.
 				base = string(pack.YardmasterBase())
 				v["yardmaster_base"] = base
 			}
-			if p.Setup == "" && secFile == "" && len(p.Presets) == 0 && len(env) == 0 && len(p.Needs) == 0 && base == "" {
+			if len(roles) > 0 {
+				v["roles"] = roles
+			}
+			if len(depots) > 0 {
+				v["depots"] = depots
+			}
+			if p.Setup == "" && secFile == "" && len(p.Presets) == 0 && len(env) == 0 && len(p.Needs) == 0 && base == "" && len(roles) == 0 && len(depots) == 0 {
 				return a.out(c.OutOrStdout(), v, func(w io.Writer) {
 					printPublisher(w, p)
 					fmt.Fprintf(w, "%s %s carries no setup notes\n", p.Noun(), p.Name)
@@ -123,6 +141,10 @@ words, which yardr does not check.
 					fmt.Fprintln(w)
 					printPackNeeds(w, p)
 				}
+				if len(roles) > 0 || len(depots) > 0 {
+					fmt.Fprintln(w)
+					printLineNumbers(w, p, depots)
+				}
 				if base != "" {
 					fmt.Fprintln(w)
 					fmt.Fprintf(w, "the yardmaster base, as yardr carries it now (a new yard's roles/yardmaster.md is seeded from it and frozen there):\n\n%s", base)
@@ -146,5 +168,63 @@ func printPublisher(w io.Writer, p *pack.Pack) {
 	}
 	if len(said) > 0 {
 		fmt.Fprintf(w, "%s %s, %s (from the %s, not checked by yardr)\n\n", p.Noun(), p.Name, strings.Join(said, ", "), p.Noun())
+	}
+}
+
+// lineNumbers are the roles and settings the line gives its flows' stages,
+// by the flow's name in the line, and the numbers of each depot it is
+// imported into that gives its own, by depot: the record of that import
+// keeps them (store.PackImport's Max and Pace), read before the flow's.
+func lineNumbers(ctx context.Context, st store.API, p *pack.Pack) (map[string]map[string]store.StageRole, map[string]pack.PackNumbers, error) {
+	roles := map[string]map[string]store.StageRole{}
+	for _, f := range p.Flows {
+		if sf := f.StoreFlow(f.Name); len(sf.Roles) > 0 {
+			roles[f.Name] = sf.Roles
+		}
+	}
+	depots := map[string]pack.PackNumbers{}
+	if st == nil || len(p.Flows) == 0 {
+		return roles, depots, nil
+	}
+	recs, err := st.Packs(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, r := range recs {
+		if r.Pack == p.Name && r.Depot != "" {
+			depots[r.Depot] = pack.PackNumbers{Max: r.Max, Pace: r.Pace}
+		}
+	}
+	return roles, depots, nil
+}
+
+// printLineNumbers prints what lineNumbers reads: the line's stages, flow by
+// flow, then each depot it is imported into with its own numbers beside.
+func printLineNumbers(w io.Writer, p *pack.Pack, depots map[string]pack.PackNumbers) {
+	hasRoles := false
+	for _, f := range p.Flows {
+		if len(f.StoreFlow(f.Name).Roles) > 0 {
+			hasRoles = true
+			break
+		}
+	}
+	if hasRoles {
+		fmt.Fprintf(w, "the %s's stages, by flow:\n", p.Noun())
+		for _, f := range p.Flows {
+			sf := f.StoreFlow(f.Name)
+			if text := sf.RolesText(); text != "" {
+				fmt.Fprintf(w, "  %s:\n", f.Name)
+				for _, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
+					fmt.Fprintf(w, "    %s\n", line)
+				}
+			}
+		}
+	}
+	if len(depots) == 0 {
+		return
+	}
+	fmt.Fprintln(w, "each depot's own numbers, read before the line's:")
+	for _, d := range slices.Sorted(maps.Keys(depots)) {
+		fmt.Fprintf(w, "  %s: %s\n", d, or(depots[d].String(), "none"))
 	}
 }

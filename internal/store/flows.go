@@ -32,6 +32,9 @@ type Flow struct {
 	// stage it sends the bead to once its limit is used, is also a
 	// transition; a transition no outcome names is left to explicit moves.
 	Outcomes map[string][]Outcome `json:"outcomes,omitempty"`
+	// Roles are, by stage, who works it and how (StageRole); nil for a
+	// flow no line has given roles, as every flow stored before them.
+	Roles map[string]StageRole `json:"roles,omitempty"`
 }
 
 // Outcome is one way work in a stage can end, and the stage it leads to.
@@ -129,7 +132,7 @@ func (f *Flow) normalize() error {
 	if len(f.Stages) == 0 {
 		return fmt.Errorf("flow: no stages")
 	}
-	return nil
+	return f.normalizeRoles()
 }
 
 // normalizeOutcomes checks each stage's outcomes are named and unique and
@@ -422,15 +425,6 @@ func (f *Flow) Edges(stage string) []string {
 		}
 	}
 	return out
-}
-
-// edge writes the outcome as the line format has it, the words ParseFlow reads.
-func (o Outcome) edge() string {
-	s := o.To + " on " + o.Name
-	if o.Max > 0 {
-		s += " max " + strconv.Itoa(o.Max) + " then " + o.Then
-	}
-	return s
 }
 
 // PutFlow saves (replacing) the named flow f.Name. Every depot and type that

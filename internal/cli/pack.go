@@ -30,6 +30,8 @@ type packFlags struct {
 	opts   pack.Options
 	crew   []string
 	groups []string
+	max    []string
+	pace   []string
 	auth   string
 }
 
@@ -78,6 +80,7 @@ func (f *packFlags) registerShape(c *cobra.Command) {
 	c.Flags().StringVar(&f.opts.Flow, "flow", "", "the line's flow the depot follows (default: the one it was given by the last import, else the line's first flow without a type)")
 	c.Flags().StringArrayVar(&f.crew, "crew", nil, "<line's name>=<yard's crew member>: which crew member takes a crew member of the line (repeatable; default: as at the last import)")
 	c.Flags().StringArrayVar(&f.groups, "group", nil, "<line's group>=<yard's group>: a group the yard has takes a group of the line as it is, and no <depot>-<group> is made; an agent group for an agent group, people for people (repeatable; default: as at the last import)")
+	f.registerNumbers(c)
 	c.Flags().BoolVar(&f.opts.DepotRoles, "depot-roles", false, "choose the depot's .yardr/roles/<name>.md for new groups where it exists (default: as at the last import, else the line's role)")
 }
 
@@ -355,21 +358,8 @@ func (a *app) packOptions(warn io.Writer, ctx context.Context, f *packFlags) (st
 		// To the error stream: --json's output stays the plan alone.
 		fmt.Fprintln(warn, "--pack-roles: the line's roles are the default for new groups; new crew members always use them. The flag is only needed to undo an earlier --depot-roles default")
 	}
-	f.opts.Crew = map[string]string{}
-	for _, kv := range f.crew {
-		from, to, ok := strings.Cut(kv, "=")
-		if !ok || from == "" || to == "" {
-			return nil, nil, fmt.Errorf("--crew %q: want <line's name>=<yard's crew member>", kv)
-		}
-		f.opts.Crew[from] = to
-	}
-	f.opts.Groups = map[string]string{}
-	for _, kv := range f.groups {
-		from, to, ok := strings.Cut(kv, "=")
-		if !ok || from == "" || to == "" {
-			return nil, nil, fmt.Errorf("--group %q: want <line's group>=<yard's group>", kv)
-		}
-		f.opts.Groups[from] = to
+	if err := f.parseMaps(); err != nil {
+		return nil, nil, err
 	}
 	st, err := a.store(ctx)
 	if err != nil {

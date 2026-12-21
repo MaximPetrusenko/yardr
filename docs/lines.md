@@ -82,6 +82,44 @@ crew:
     section: sections/yardmaster.md
 ```
 
+### A stage's keys
+
+Each stage of a flow is a mapping of these keys. A stage with `end: true`
+takes none of the others.
+
+| key | meaning |
+|---|---|
+| `group` | the stage's role: the group, declared under `groups`, that works it |
+| `file` | the stage file, shown to whoever works a bead there |
+| `outcomes` | each outcome reported, and the stage it sends the bead to |
+| `manual` | the stages a person or a crew member may move the bead to by hand |
+| `end` | `true` where the bead closes on entry |
+| `max` | how many of one depot's beads the stage takes at once, 1 or more ([API 19](pack-api.md#api-19)) |
+| `pace` | `off` where the stage's beads do not wait for pace: the seat's comparisons are not read for them, its order is (API 19) |
+| `for` | exceptions for a kind of work, in order, the first that matches a bead deciding: each says `when` it holds, in the `key=value` words of a source's `says` lines, and asks for a `group`, sets `pace: off`, or both (API 19) |
+
+```yaml
+api: 19
+flows:
+  default:
+    stages:
+      new:
+        group: builders
+        max: 3
+        outcomes: { done: review, question: decide }
+        for:
+          - { when: "priority=0", group: strong-builders, pace: off }
+          - { when: "label=eyes", group: strong-builders }
+```
+
+The flow a line stores keeps each stage's role, `max`, `pace` and `for`, and
+`yardr flow show` prints them under the flow. They are the line's, the same
+for every depot that points at the flow. A depot keeps its own `max` and
+`pace` in the record of its import (`--max`, `--pace` of
+[yardr line apply](#yardr-line-apply)), read before the line's. Beads are
+still routed by the routes the import writes: nothing reads a role, a `max`
+or a `pace` to route a bead yet.
+
 ### What a line is refused for
 
 Yardr refuses a line whose paths escape it, whose required files are missing,
@@ -270,6 +308,7 @@ yardr line apply <line> --depot <depot> [--yes] [--sha256 <digest>] [--prune]
     [--group <line-name>=<yard-name>]…
     [--open-threads <line-name>=<source>,…|none]…
     [--calls <group>|crew:<line-name>=<source>:<call>,…|none]…
+    [--max <stage>=<n>]… [--pace <stage>=off|on]…
     [--flow <flow>] [--depot-roles] [--pack-roles] [--json]
 ```
 
@@ -289,6 +328,17 @@ people choice. It makes no change without confirmation; in a script use
 | choose one of several untyped flows | `--flow <name>` |
 | allow a crew member to open threads | `--open-threads <name>=linear,github` or `=none` |
 | allow calls of declared sources | `--calls <group>|crew:<line-name>=<source>:read,<call>`, or `<source>:none` |
+
+**A depot's own numbers.** A flow the line stores is shared by every depot
+that points at it, so a depot that wants another `max` or `pace` for a stage
+keeps it in the record of its import: `--max approved=1` caps the depot's
+beads in `approved` at one, and `--pace new=off` waives pace for its beads in
+`new`. Each is read before the line's, for this depot alone. A re-apply
+without the flag keeps it, as it keeps `--group`; `--max <stage>=0` and
+`--pace <stage>=on` take it away, so the line's holds again. A stage the
+import's flows do not work a bead in is refused. `yardr line show <line>`
+prints each stage's role and settings, and each depot's own numbers beside
+them.
 
 `<line-name>` means the name inside the line, not the depot-specific name
 yardr creates for a group. A flag for an existing yard group answers nothing
@@ -343,7 +393,8 @@ lines, while `yardr line show <line> --depot <depot>` shows the record and
 its selected choices.
 
 The record holds the line name, source, digest, depot, flow, role choice,
-group and crew mappings, answers, copied files and any source needs. It is
+group and crew mappings, the depot's own `max` and `pace` by stage, answers,
+copied files and any source needs. It is
 replaced as the import changes.
 
 ### Pruning

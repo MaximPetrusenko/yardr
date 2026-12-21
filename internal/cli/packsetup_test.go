@@ -135,6 +135,30 @@ func TestPackApplyUnchangedNamesSetupNotesByCommand(t *testing.T) {
 	}
 }
 
+// starterStages is what show prints of the starter line's stages: each
+// stage's group is its role, by flow, and on a yard that never applied it no
+// depot has numbers of its own.
+const starterStages = `the line's stages, by flow:
+  default:
+    backlog: role backlog
+    new: role builders
+    review: role reviewers
+    review-security: role security-reviewers
+    clear: role decisions
+    approved: role assembly
+    decide: role decisions
+  train:
+    backlog: role backlog
+    open: role builders
+    review: role reviewers
+    review-security: role security-reviewers
+    approved: role assembly
+    in-pr: role decisions
+    land: role assembly
+    merge: role decisions
+    decide: role decisions
+`
+
 // pack show prints a pack's setup notes later; a pack without any says so.
 // The embedded linear pack carries its own.
 func TestPackShowPrintsSetupNotes(t *testing.T) {
@@ -155,7 +179,7 @@ func TestPackShowPrintsSetupNotes(t *testing.T) {
 	// yardmaster base yardr carries, on a yard that never applied it: the
 	// text a new yard's own yardmaster file is seeded from.
 	out, err = run(t, a.packCmd(), "show", "starter")
-	if want := "line starter carries no setup notes\n\nenv of the script groups of line starter (set before the script in the cmd of a group an import creates; a group the yard has keeps its own cmd):\n  assembly: YARDR_LAND=squash\n\nthe yardmaster base, as yardr carries it now (a new yard's roles/yardmaster.md is seeded from it and frozen there):\n\n" + string(pack.YardmasterBase()); err != nil || out != want {
+	if want := "line starter carries no setup notes\n\nenv of the script groups of line starter (set before the script in the cmd of a group an import creates; a group the yard has keeps its own cmd):\n  assembly: YARDR_LAND=squash\n\n" + starterStages + "\nthe yardmaster base, as yardr carries it now (a new yard's roles/yardmaster.md is seeded from it and frozen there):\n\n" + string(pack.YardmasterBase()); err != nil || out != want {
 		t.Fatalf("show starter: %v\n%s\nwant\n%s", err, out, want)
 	}
 	a.json = true

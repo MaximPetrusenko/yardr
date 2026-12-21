@@ -1740,7 +1740,7 @@ internal/cli/crew.go 1787 the crew, inbox, mail and memory commands
 internal/cli/doctor.go 1163 the doctor examinations and its report
 internal/cli/init.go 1507 yard init, onboarding and settings
 internal/cli/ops.go 1609 the server, daemon, depot, group, route and session commands
-internal/cli/pack.go 1523 pack loading, import planning and its question rounds
+internal/cli/pack.go 1513 pack loading, import planning and its question rounds
 internal/cli/peers.go 1564 the peer identity, intake and ping commands
 internal/cli/routereport.go 1353 the route report and its rendering
 internal/cli/sourcecmd.go 2049 the source command and its builtin checks
@@ -1749,11 +1749,11 @@ internal/cli/updown.go 1275 yard up and down with their handoffs
 internal/dispatch/dispatch.go 1438 the daemon routing pass and its runners
 internal/dispatch/harnesslogin.go 1021 harness login leading and onboarding marks
 internal/pack/export.go 1010 pack export and its object shapes
-internal/pack/pack.go 1662 pack reading, checking and its shapes
+internal/pack/pack.go 1562 pack reading, checking and its shapes
 internal/store/asks.go 1419 ask and answer parsing and storage
 internal/store/beads.go 2528 bead CRUD, queries and dispatch reads
 internal/store/crew.go 1336 crew records and their events
-internal/store/flows.go 1341 flow parsing and storage
+internal/store/flows.go 1335 flow parsing and storage
 internal/store/graph.go 1238 the dependency graph and its queries
 internal/store/hooks.go 1078 webhook parsing and the say shapes
 internal/store/peerasks.go 1070 peer asks, their answers and ask copies

@@ -1,0 +1,1 @@
+`internal/store` +150: yardmaster, yardr-b9e0 grant on 21 Dec 2026 from the week of 21 Dec (note on the bead, up to +150) for each stage's role, max, pace and for entries on a stored flow, the depot's own max and pace in its import record, and the Line read of both

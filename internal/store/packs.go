@@ -76,6 +76,11 @@ type PackImport struct {
 	Groups  map[string]string `json:"groups"`
 	Crew    map[string]string `json:"crew"`
 	Objects []PackObject      `json:"objects"`
+	// Max and Pace are the depot's own numbers by stage (line apply --max,
+	// --pace), read before the stored flow's StageRole, which every depot
+	// that points at the flow shares; nil where the depot gives none.
+	Max  map[string]int    `json:"max,omitempty"`
+	Pace map[string]string `json:"pace,omitempty"`
 	// OpenThreads are the answers to what the pack asked that its crew
 	// may open threads in: the yard's crew member -> source -> whether the
 	// operator said yes. A source nobody was asked about is not in it, so a

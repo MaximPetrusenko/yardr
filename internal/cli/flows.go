@@ -258,6 +258,7 @@ func (a *app) showNamedFlow(w, warn io.Writer, ctx context.Context, st store.API
 		}
 		fmt.Fprintf(w, "flow %s: %d stages, pointed at by %s\n", f.Name, len(f.Stages), or(strings.Join(users, ", "), "nothing"))
 		fmt.Fprintf(w, "stage files: %s (%s)\n\n%s", or(strings.Join(with, ", "), "none"), filepath.Join(store.HomeStageDir(a.home(), f.Name), "<stage>.md"), f)
+		writeFlowRoles(w, f)
 		for _, s := range stray {
 			fmt.Fprintf(w, "warning: stage file %s\n", s)
 		}
@@ -420,6 +421,7 @@ func writeFlowView(w io.Writer, v flowView) {
 		rows = append(rows, []string{s.Stage, or(strings.Join(append([]string{s.Group}, s.Else...), " else "), "-"), members, strconv.Itoa(s.Open), file, next})
 	}
 	table(w, "STAGE\tGROUP\tMEMBERS\tOPEN\tFILE\tNEXT", rows)
+	writeFlowRoles(w, &v.Flow)
 	for _, s := range v.Stages {
 		if s.Siding != nil {
 			for _, line := range sidingLines(s.Stage, s.Siding, time.Now()) {
@@ -429,6 +431,19 @@ func writeFlowView(w io.Writer, v flowView) {
 	}
 	for _, warning := range v.Warnings {
 		fmt.Fprintf(w, "warning: %s\n", warning)
+	}
+}
+
+// writeFlowRoles writes the roles a line gave the flow's stages, a stage to
+// a line, under the flow; nothing for a flow without any. The GROUP column
+// is the route a bead takes now: until beads are routed by role the two may
+// differ, so the roles are said apart from it.
+func writeFlowRoles(w io.Writer, f *store.Flow) {
+	if text := f.RolesText(); text != "" {
+		fmt.Fprintln(w, "roles, as the line gives them (beads are routed by the routes yet):")
+		for _, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
+			fmt.Fprintf(w, "  %s\n", line)
+		}
 	}
 }
 
