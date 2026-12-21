@@ -180,6 +180,13 @@ func (d *Dispatcher) runStart(ctx context.Context, sj startJob) startCompletion 
 	d.startOwned[sess.ID] = true
 	d.startMu.Unlock()
 
+	// The pass chose the runner before the claim. A group edit before
+	// the claim must reach Start even if the pass had read the group already.
+	if g, err := d.Store.GetGroup(ctx, job.Group.Name); err != nil {
+		d.Log.Warn("starting with the pass's group config", "group", job.Group.Name, "session", sess.ID, "err", err)
+	} else {
+		job.Group.Config = g.Config
+	}
 	handle, err := sj.runner.Start(ctx, job)
 	// A start can open its pane and then fail, or open it and succeed:
 	// either way what it opened is open from here, whatever the store

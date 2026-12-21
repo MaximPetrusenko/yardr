@@ -279,23 +279,60 @@ func TestStandaloneReconcileUsesPassContext(t *testing.T) {
 	}
 }
 
+// editBeforeClaim puts a group edit between the pass's Groups read and
+// the store's claim without depending on the timing of the worker.
+type editBeforeClaim struct {
+	store.API
+	envFile string
+	readErr error
+}
+
+func (s editBeforeClaim) Claim(ctx context.Context, bead, group, stage, actor string, via ...store.Routed) (*store.Session, error) {
+	edit := store.GroupEdit{Set: map[string]any{"env_file": s.envFile}}
+	if _, err := s.SetGroup(ctx, group, edit, "me"); err != nil {
+		return nil, err
+	}
+	return s.API.Claim(ctx, bead, group, stage, actor, via...)
+}
+
+func (s editBeforeClaim) GetGroup(ctx context.Context, name string) (*store.Group, error) {
+	if s.readErr != nil {
+		return nil, s.readErr
+	}
+	return s.API.GetGroup(ctx, name)
+}
+
 func TestStandaloneReconcileStartsSuccessiveBeads(t *testing.T) {
 	t.Parallel()
 	s := storetest.New(t)
 	r := &fakeRunner{dead: map[string]bool{}}
-	d := &dispatch.Dispatcher{Store: s, Runners: map[string]dispatch.Runner{"fake": r}, Interval: time.Hour}
+	d := &dispatch.Dispatcher{Runners: map[string]dispatch.Runner{"exec": r}, Interval: time.Hour}
 	ctx := context.Background()
-	must(t, s.PutGroup(ctx, store.Group{Name: "g", Runner: "fake", Limit: 5}, "me"))
+	must(t, s.PutGroup(ctx, store.Group{Name: "g", Runner: "exec", Limit: 5,
+		Config: map[string]any{"cmd": "true", "env_file": "old.env"}}, "me"))
 	_, err := s.AddRoute(ctx, store.Route{Stage: "new", Group: "g"}, "me")
 	must(t, err)
-	beads := make([]*store.Bead, 3)
+	passes := []struct {
+		file    string
+		readErr error
+		want    string
+	}{
+		{"first.env", nil, "first.env"},
+		{"second.env", errors.New("group unavailable"), "first.env"},
+		{"third.env", nil, "third.env"},
+	}
+	beads := make([]*store.Bead, len(passes))
 	for i := range beads {
 		beads[i], err = s.CreateBead(ctx, store.NewBead{Title: "successive"}, "me")
 		must(t, err)
 	}
-	for i := range beads {
+	for i, pass := range passes {
+		d.Store = editBeforeClaim{API: s, envFile: pass.file, readErr: pass.readErr}
 		must(t, d.Reconcile(ctx))
 		waitSessionState(t, s, beads[i].ID, "running")
+		if got := r.jobs[i].Group.Config["env_file"]; got != pass.want {
+			t.Errorf("start %d got env_file %v, want %s", i+1, got, pass.want)
+		}
 	}
 }
 
