@@ -185,7 +185,10 @@ func (w *watched) up(t *testing.T, listens bool) {
 	}
 	waitFor(t, "Run to start the preview", func() bool { return w.state(w.app).State == store.PreviewRunning })
 	if listens {
-		waitFor(t, "the app to listen", func() bool { return loopbackHost(w.port) != "" })
+		waitFor(t, "the app to listen", func() bool {
+			_, state := probeLoopback(w.port)
+			return state == portBound
+		})
 	}
 }
 
@@ -337,7 +340,10 @@ func TestOnDemandStartIsWatchedAsRunStartsIt(t *testing.T) {
 					got := w.state(w.app)
 					return got.RestartCount >= 1 && got.State == store.PreviewRunning && got.PID != 0 && got.PID != first
 				})
-				waitFor(t, "the restarted app to listen", func() bool { return loopbackHost(w.port) != "" })
+				waitFor(t, "the restarted app to listen", func() bool {
+					_, state := probeLoopback(w.port)
+					return state == portBound
+				})
 				w.answered(t)
 			},
 		},

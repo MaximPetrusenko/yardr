@@ -405,7 +405,16 @@ func (s *Supervisor) spawn(ctx context.Context, p *store.Preview) error {
 		// now would have watchers that end at once and nothing to stop it.
 		return fmt.Errorf("preview %s: the supervisor has stopped, so a process started now would have no one to watch it: %w", p.App, err)
 	}
-	if addr := listeningAddress(p.Port); addr != "" {
+	host, state := spawnPortProbe(p.Port)
+	if state == portBound {
+		addr := net.JoinHostPort(host, strconv.Itoa(p.Port))
+		return s.failStart(ctx, p, "port already in use at "+addr)
+	}
+	if state == portUnknown {
+		addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(p.Port))
+		return s.failStart(ctx, p, "port "+addr+" did not answer a look within 200 ms 3 times: the machine may be too busy; restart to try again")
+	}
+	if addr := nonLoopbackBind(p.Port, true); addr != "" {
 		return s.failStart(ctx, p, "port already in use at "+addr)
 	}
 	if err := os.MkdirAll(filepath.Join(s.Home, "previews"), 0o700); err != nil {
@@ -638,9 +647,9 @@ func pruneExits(exits []time.Time, now time.Time) []time.Time {
 // bound nor free, a timeout above all, polls on without latching, so
 // the no-listen verdict still lands at the deadline. Under timeouts so
 // total that a bound app never proves it, the verdict fails it wrongly
-// instead of watching for ever: fail-closed and on the row. Reading a
-// timeout as answered stays with the spawn guard alone, through
-// loopbackHost, which must not start onto a taken port.
+// instead of watching for ever: fail-closed and on the row. The spawn guard
+// retries an unknown look before refusing; this watcher waits for its own
+// bind verdict.
 func (s *Supervisor) watchBind(ctx context.Context, app string, port int, pr *proc) {
 	deadline := time.Now().Add(s.bindWait())
 	nextWideCheck := time.Time{}
@@ -702,37 +711,11 @@ var dialLoopback = func(addr string) (net.Conn, error) {
 	return net.DialTimeout("tcp", addr, 200*time.Millisecond)
 }
 
-// loopbackHost returns the approved loopback address the preview answers
-// on. Both loopback addresses are valid — 127.0.0.1 first, then ::1 —
-// though an app only needs one.
-//
-// A dial that fails without proving nothing listens reads as answered. A
-// timeout proves nothing either way: a stalled process runs past the deadline
-// after the handshake has finished, and Go reports the expired deadline all the
-// same. Only a refusal and the errors of no route to the address read as free;
-// any other outcome keeps the port held, so the spawn gate refuses the start
-// instead of starting onto a taken port.
-func loopbackHost(port int) string {
-	for _, host := range []string{"127.0.0.1", "::1"} {
-		addr := net.JoinHostPort(host, strconv.Itoa(port))
-		c, err := dialLoopback(addr)
-		if err == nil {
-			c.Close()
-			return host
-		}
-		if dialProvesFree(err) {
-			continue
-		}
-		return host
-	}
-	return ""
-}
-
 // dialProvesFree reports whether a failed dial of a loopback address proves
 // nothing listens on the port: a refusal, no route to the address, or no such
 // address family (a dial of ::1 where IPv6 does not exist). It matches by code,
 // which holds on macOS and Linux alike; message text does not. Anything else, a
-// timeout first, proves nothing, so it reads as answered.
+// timeout first, proves neither bound nor free.
 func dialProvesFree(err error) bool {
 	if os.IsTimeout(err) {
 		return false
@@ -744,7 +727,7 @@ func dialProvesFree(err error) bool {
 }
 
 func listeningAddress(port int) string {
-	if host := loopbackHost(port); host != "" {
+	if host, state := probeLoopback(port); state == portBound {
 		return net.JoinHostPort(host, strconv.Itoa(port))
 	}
 	return nonLoopbackBind(port, true)

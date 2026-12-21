@@ -197,14 +197,12 @@ func answerFromRow(w http.ResponseWriter, r *http.Request, p *store.Preview) boo
 	return false
 }
 
-// portState is what one look at a preview's port proves for a waiter: the
-// port is bound and answers on the host returned with portBound, it is free
-// where every dial proves nothing listens, and it is unknown where a dial
-// proves neither (a timeout above all). Unknown is not bound: a waiter
-// keeps waiting on it, and watchBind does not latch bound on it, so a
-// start that never listens is failed at its bind wait all the same. Where
-// loopbackHost reads the same dial as answered is the spawn gate alone,
-// which must not start onto a port whose listener only stalled.
+// portState is what one look at a preview's port proves: the port is bound
+// and answers on the host returned with portBound, it is free where every
+// dial proves nothing listens, and it is unknown where a dial proves neither
+// (a timeout above all). Unknown is not bound: a waiter keeps waiting on it,
+// and watchBind does not latch bound on it, so a start that never listens is
+// failed at its bind wait all the same.
 type portState int
 
 const (
@@ -234,6 +232,27 @@ func probeLoopback(port int) (string, portState) {
 		return "", portUnknown
 	}
 	return "", portFree
+}
+
+const (
+	spawnPortLooks = 3
+	spawnPortGap   = 100 * time.Millisecond
+)
+
+// spawnPortProbe looks for a proved-free or proved-bound loopback port before
+// a preview starts. An unknown look is retried so a busy machine's timeout does
+// not make the spawn guard mistake the port for bound.
+func spawnPortProbe(port int) (string, portState) {
+	for look := 0; look < spawnPortLooks; look++ {
+		host, state := probeLoopback(port)
+		if state != portUnknown {
+			return host, state
+		}
+		if look+1 < spawnPortLooks {
+			time.Sleep(spawnPortGap)
+		}
+	}
+	return "", portUnknown
 }
 
 // waitPort waits until the preview's port answers, the start wait runs out,

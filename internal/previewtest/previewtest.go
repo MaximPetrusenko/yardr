@@ -250,10 +250,10 @@ var dialLoopback = func(addr string) (net.Conn, error) {
 	return net.DialTimeout("tcp", addr, 200*time.Millisecond)
 }
 
-// loopbackAnswers reports whether a dial of port connects on 127.0.0.1 or on ::1,
-// the set and the timeout of the supervisor's own look at a port
-// (preview.loopbackHost). A bind cannot see what that dial does: a bind of
-// loopback succeeds beside a listener on every address where Go sets
+// loopbackAnswers reports whether a dial of port connects on either loopback
+// address, using the same addresses and timeout as the supervisor's probe. A
+// bind cannot see what that dial does: a loopback bind can succeed beside a
+// listener on every address where Go sets
 // SO_REUSEADDR (macOS), and beside a listener of the other family, and the
 // supervisor then refuses the start as "port already in use". The set is
 // repeated here, not shared with the supervisor: its probe is product code, and

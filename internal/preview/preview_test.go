@@ -142,7 +142,7 @@ func (y *yard) cards() string {
 	var b strings.Builder
 	for _, p := range all {
 		fmt.Fprintf(&b, "preview %s: %s %q, %d restarts\n", p.App, p.State, p.StateDetail, p.RestartCount)
-		if host := loopbackHost(p.Port); host != "" && !y.sup.Running(p.App) {
+		if host, state := probeLoopback(p.Port); state == portBound && !y.sup.Running(p.App) {
 			fmt.Fprintf(&b, "    port %d answers on %s, and the supervisor holds no process for the preview\n", p.Port, host)
 		}
 		for _, l := range y.groupLines(p.App) {
@@ -362,6 +362,77 @@ func TestCardSaysWhenSomethingElseAnswersOnAPreviewsPort(t *testing.T) {
 }
 
 func TestApprovedPreviewStartsAndAnswersThroughEndpoint(t *testing.T) {
+	t.Run("spawn retries unknown port probes", func(t *testing.T) {
+		timeout := &net.OpError{Op: "dial", Net: "tcp", Err: os.ErrDeadlineExceeded}
+		refused := &net.OpError{Op: "dial", Net: "tcp", Err: &os.SyscallError{Syscall: "connect", Err: syscall.ECONNREFUSED}}
+
+		t.Run("timeout then refusal proves the port free", func(t *testing.T) {
+			old := dialLoopback
+			var dials atomic.Int32
+			dialLoopback = func(string) (net.Conn, error) {
+				if dials.Add(1) == 1 {
+					return nil, timeout
+				}
+				return nil, refused
+			}
+			t.Cleanup(func() { dialLoopback = old })
+
+			host, state := spawnPortProbe(43743)
+			if host != "" || state != portFree {
+				t.Fatalf("spawnPortProbe = %q, %v, want free", host, state)
+			}
+		})
+
+		t.Run("three timeouts refuse with their detail", func(t *testing.T) {
+			old := dialLoopback
+			var dials atomic.Int32
+			dialLoopback = func(string) (net.Conn, error) {
+				dials.Add(1)
+				return nil, timeout
+			}
+			t.Cleanup(func() { dialLoopback = old })
+
+			y := newYard(t)
+			port := freePort(t)
+			y.propose(t, "busy", "true", port, true)
+			p := y.state("busy")
+			err := y.sup.spawn(context.Background(), &p)
+			want := fmt.Sprintf("port %s did not answer a look within 200 ms 3 times: the machine may be too busy; restart to try again", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+			if err == nil || err.Error() != "preview busy: "+want {
+				t.Fatalf("spawn after three timeouts = %v, want preview busy: %s", err, want)
+			}
+			if got := y.state("busy"); got.State != store.PreviewFailed || got.StateDetail != want {
+				t.Fatalf("after three timeouts = %+v, want failed with %q", got, want)
+			}
+			if got := dials.Load(); got != 6 {
+				t.Fatalf("dialled %d times, want 6 across three looks", got)
+			}
+		})
+
+		t.Run("a connect refuses as in use", func(t *testing.T) {
+			old := dialLoopback
+			dialLoopback = func(string) (net.Conn, error) {
+				c, peer := net.Pipe()
+				t.Cleanup(func() { c.Close(); peer.Close() })
+				return c, nil
+			}
+			t.Cleanup(func() { dialLoopback = old })
+
+			y := newYard(t)
+			port := freePort(t)
+			y.propose(t, "bound", "true", port, true)
+			p := y.state("bound")
+			err := y.sup.spawn(context.Background(), &p)
+			want := "port already in use at " + net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+			if err == nil || err.Error() != "preview bound: "+want {
+				t.Fatalf("spawn on a bound port = %v, want preview bound: %s", err, want)
+			}
+			if got := y.state("bound"); got.State != store.PreviewFailed || got.StateDetail != want {
+				t.Fatalf("after a bound port = %+v, want failed with %q", got, want)
+			}
+		})
+	})
+
 	y := newYard(t)
 	y.run(t)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -762,16 +833,11 @@ func TestFirstAnsweringDialsAtOnce(t *testing.T) {
 	}
 }
 
-// A dial that fails without proving nothing listens reads as answered. A
-// timeout does, first of all: a stalled process runs past the deadline after
-// the handshake has finished, and Go reports the expired deadline all the same,
-// so a look that read it as free would let a preview start onto a taken port.
-// Only a refusal and the errors of no route to the address read as free. Each
+// A dial that fails without proving nothing listens reads as unknown. Each
 // outcome is forced through the look's dial, so none is staged. The waiter's
-// probe (probeLoopback) reads the same dials the other way: only a connect
-// is bound, every proof of free is free, and anything else, a timeout first,
-// is unknown, so table rows name both readings.
-func TestLoopbackHostReadsOnlyRefusalAndNoRouteAsFree(t *testing.T) {
+// probe (probeLoopback) reads only a connect as bound, every proof of free as
+// free, and anything else, a timeout first, as unknown.
+func TestLoopbackProbeReadsRefusalFreeAndOtherOutcomesUnknown(t *testing.T) {
 	connect := func(errno syscall.Errno) error {
 		return &net.OpError{Op: "dial", Net: "tcp", Err: &os.SyscallError{Syscall: "connect", Err: errno}}
 	}
@@ -779,20 +845,19 @@ func TestLoopbackHostReadsOnlyRefusalAndNoRouteAsFree(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		v4, v6    error // nil connects
-		want      string
 		wantDials int
 		wantProbe string
 		wantState portState
 	}{
-		{"refused on both", connect(syscall.ECONNREFUSED), connect(syscall.ECONNREFUSED), "", 2, "", portFree},
-		{"no route on both", connect(syscall.ENETUNREACH), connect(syscall.EHOSTUNREACH), "", 2, "", portFree},
-		{"no such family", connect(syscall.EAFNOSUPPORT), connect(syscall.ECONNREFUSED), "", 2, "", portFree},
-		{"timeout on the first", timeout, connect(syscall.ECONNREFUSED), "127.0.0.1", 1, "", portUnknown},
-		{"timeout on the second", connect(syscall.ECONNREFUSED), timeout, "::1", 2, "", portUnknown},
-		{"another errno", connect(syscall.EACCES), connect(syscall.ECONNREFUSED), "127.0.0.1", 1, "", portUnknown},
-		{"an error with no errno", errors.New("boom"), connect(syscall.ECONNREFUSED), "127.0.0.1", 1, "", portUnknown},
-		{"connected", nil, connect(syscall.ECONNREFUSED), "127.0.0.1", 1, "127.0.0.1", portBound},
-		{"timeout then connected on the second", timeout, nil, "127.0.0.1", 1, "::1", portBound},
+		{"refused on both", connect(syscall.ECONNREFUSED), connect(syscall.ECONNREFUSED), 2, "", portFree},
+		{"no route on both", connect(syscall.ENETUNREACH), connect(syscall.EHOSTUNREACH), 2, "", portFree},
+		{"no such family", connect(syscall.EAFNOSUPPORT), connect(syscall.ECONNREFUSED), 2, "", portFree},
+		{"timeout on the first", timeout, connect(syscall.ECONNREFUSED), 2, "", portUnknown},
+		{"timeout on the second", connect(syscall.ECONNREFUSED), timeout, 2, "", portUnknown},
+		{"another errno", connect(syscall.EACCES), connect(syscall.ECONNREFUSED), 2, "", portUnknown},
+		{"an error with no errno", errors.New("boom"), connect(syscall.ECONNREFUSED), 2, "", portUnknown},
+		{"connected", nil, connect(syscall.ECONNREFUSED), 1, "127.0.0.1", portBound},
+		{"timeout then connected on the second", timeout, nil, 2, "::1", portBound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var dialed []string
@@ -811,16 +876,12 @@ func TestLoopbackHostReadsOnlyRefusalAndNoRouteAsFree(t *testing.T) {
 				t.Cleanup(func() { c.Close(); peer.Close() })
 				return c, nil
 			}
-			if got := loopbackHost(43743); got != tc.want {
-				t.Errorf("loopbackHost = %q, want %q", got, tc.want)
+			if host, state := probeLoopback(43743); host != tc.wantProbe || state != tc.wantState {
+				t.Errorf("probeLoopback = %q, %v, want %q, %v", host, state, tc.wantProbe, tc.wantState)
 			}
 			wantDialed := []string{"127.0.0.1:43743", "[::1]:43743"}[:tc.wantDials]
 			if strings.Join(dialed, ",") != strings.Join(wantDialed, ",") {
 				t.Errorf("dialled %v, want %v", dialed, wantDialed)
-			}
-			dialed = nil
-			if host, state := probeLoopback(43743); host != tc.wantProbe || state != tc.wantState {
-				t.Errorf("probeLoopback = %q, %v, want %q, %v", host, state, tc.wantProbe, tc.wantState)
 			}
 		})
 	}
