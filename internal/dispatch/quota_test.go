@@ -1831,6 +1831,10 @@ func TestMachineQuotaWait(t *testing.T) {
 	*now = time.Now().Add(time.Second)
 
 	want(pass(0, 93, 10), "machine")
+	if wait := eventKinds(t, s, b.ID, "quota_wait")[0].At; wait.After(*now) {
+		// The wait is counted from the event stamp, which the store writes with the real time.
+		*now = wait
+	}
 	want(pass(14*time.Minute, 93, 10), "machine")
 	d = restarted(t, d, now)
 	want(pass(time.Minute, 93, 10), "machine", "machine_held")
