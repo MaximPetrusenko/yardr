@@ -919,7 +919,9 @@ func TestBeadShowNamesTheDemosRoute(t *testing.T) {
 
 	routes := checkRoutes(t, y.routes("demo"), defaultMachine)
 	shown := y.must("yardr", "bead", "show", id)
-	want := "waits for demo-builders (paused) by route " + routes["new/"] + " (depot demo)"
+	// `up` leaves the agent groups paused, and a group's pause holds a bead
+	// hard whichever route names the group, so the line says "hard." first.
+	want := "waits: hard. for demo-builders (paused) by route " + routes["new/"] + " (depot demo)"
 	if !strings.Contains(shown, want) {
 		t.Errorf("yardr bead show %s does not say %q:\n%s", id, want, shown)
 	}
