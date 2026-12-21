@@ -29,6 +29,10 @@ type beadRouting struct {
 	Group     string `json:"group,omitempty"`
 	Route     string `json:"route,omitempty"`
 	RouteName string `json:"route_name,omitempty"`
+	// Holds is which of the three limits holds a wait, stage, pace or hard,
+	// as its event says; "" for a claim, and for a wait told before events
+	// said it.
+	Holds string `json:"holds,omitempty"`
 	// Passed are the groups the route passed over, each with why.
 	Passed []store.PassedGroup `json:"passed,omitempty"`
 	// Reason is, of a wait, why it waits in the event's own words: of a
@@ -126,21 +130,21 @@ func (r *beadRouting) line(now time.Time) string {
 		// A group_wait's reason names each group and why it cannot
 		// start the bead; it passed over none.
 		if r.Kind == "group_wait" {
-			return fmt.Sprintf("waits since %s for a group of route %s that can start it: %s",
-				limits.Clock(r.At, now), r.routeWord(), r.Reason)
+			return fmt.Sprintf("%s for a group of route %s that can start it: %s",
+				r.waits(now), r.routeWord(), r.Reason)
 		}
 		if r.Kind == "limits_wait" {
 			if r.Reason != "" {
 				parts = append(parts, r.Reason)
 			}
-			return fmt.Sprintf("waits since %s for the limits answer: %s",
-				limits.Clock(r.At, now), strings.Join(parts, "; "))
+			return fmt.Sprintf("%s for the limits answer: %s",
+				r.waits(now), strings.Join(parts, "; "))
 		}
 		if r.ResetsAt != nil {
 			parts = append(parts, "the first of those windows "+resetText(r.ResetsAt, now))
 		}
-		return fmt.Sprintf("waits since %s for a group of route %s whose condition holds: %s",
-			limits.Clock(r.At, now), r.routeWord(), strings.Join(parts, "; "))
+		return fmt.Sprintf("%s for a group of route %s whose condition holds: %s",
+			r.waits(now), r.routeWord(), strings.Join(parts, "; "))
 	}
 	parts = append(parts, r.Held...)
 	if r.Unknown != "" {
@@ -153,6 +157,15 @@ func (r *beadRouting) line(now time.Time) string {
 		return ""
 	}
 	return fmt.Sprintf("routed to %s by route %s: %s", r.Group, r.routeWord(), strings.Join(parts, "; "))
+}
+
+// waits is how the line of a wait begins: the limit that holds it first where
+// its event says which, "waits: pace. since 14:02", else "waits since 14:02".
+func (r *beadRouting) waits(now time.Time) string {
+	if r.Holds == "" {
+		return "waits since " + limits.Clock(r.At, now)
+	}
+	return fmt.Sprintf("waits: %s. since %s", r.Holds, limits.Clock(r.At, now))
 }
 
 func (r *beadRouting) routeWord() string {
@@ -181,9 +194,10 @@ type groupWait struct {
 	Quota string
 }
 
-// line is the wait for a person: "waits for builders (2 of 2) by route
+// line is the wait for a person: "waits: hard. for builders (2 of 2) by route
 // k2abc (label difficulty:1)", or "(paused)" where the group's limit is 0.
-// A route that sets no filter names nothing in brackets.
+// A group's limit or pause is a hard limit, as the dispatcher's group_wait
+// says. A route that sets no filter names nothing in brackets.
 func (w *groupWait) line() string {
 	if w == nil {
 		return ""
@@ -196,7 +210,7 @@ func (w *groupWait) line() string {
 	if w.Limit == 0 {
 		slots = "paused"
 	}
-	s := fmt.Sprintf("waits for %s (%s) by route %s%s",
+	s := fmt.Sprintf("waits: hard. for %s (%s) by route %s%s",
 		w.Group, slots, w.routeWord(), by)
 	if w.Quota != "" {
 		s += "; quota: " + w.Quota

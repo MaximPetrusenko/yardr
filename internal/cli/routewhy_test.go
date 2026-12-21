@@ -58,7 +58,7 @@ func TestBeadShowSaysWhyABeadWentWhereItWent(t *testing.T) {
 		t.Fatal(err)
 	}
 	prediction := "  if sent to new now:\n    goes to the first of a, b whose condition holds at the claim, by route " + r.Name + "\n"
-	waitLine := strings.Index(out, "waits for people (paused) by route "+peopleRoute.ID)
+	waitLine := strings.Index(out, "waits: hard. for people (paused) by route "+peopleRoute.ID)
 	predictionLine := strings.Index(out, "if sent to new now:")
 	if !strings.Contains(out, prediction) || predictionLine < 0 || (waitLine >= 0 && waitLine > predictionLine) {
 		t.Fatalf("backlog bead show does not put its next-stage route after the waits-for line:\n%s", out)
@@ -188,14 +188,14 @@ func TestBeadShowSaysWhatAWaitingBeadWaitsFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := run(t, a.beadCmd(), "show", b.ID); err != nil || strings.Contains(out, "waits since") {
+	if out, err := run(t, a.beadCmd(), "show", b.ID); err != nil || strings.Contains(out, "waits") {
 		t.Fatalf("bead show before the dispatcher said anything: %v\n%s", err, out)
 	}
 	resets := time.Now().Add(26 * time.Hour).Truncate(time.Second)
 	if err := st.LogDispatch(ctx, b.ID, "quota_wait", "yardr", map[string]any{
 		"stage": "new", "route": r.ID, "route_name": r.Name, "reason": "a passed over (" + weeklyReason + ")",
 		"passed":    []store.PassedGroup{{Group: "a", Reason: weeklyReason, ResetsAt: &resets}},
-		"resets_at": resets.UTC().Format(time.RFC3339),
+		"resets_at": resets.UTC().Format(time.RFC3339), "holds": "pace",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -203,9 +203,10 @@ func TestBeadShowSaysWhatAWaitingBeadWaitsFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The limit that holds the bead is the first thing the line says.
 	var line string
 	for _, l := range strings.Split(out, "\n") {
-		if strings.HasPrefix(l, "  waits since ") {
+		if strings.HasPrefix(l, "  waits: pace. since ") {
 			line = l
 		}
 	}
@@ -220,8 +221,25 @@ func TestBeadShowSaysWhatAWaitingBeadWaitsFor(t *testing.T) {
 	}
 	var shown struct{ Routing *beadRouting }
 	if err := json.Unmarshal([]byte(out), &shown); err != nil || shown.Routing == nil || shown.Routing.Group != "" ||
-		shown.Routing.RouteName != r.Name || shown.Routing.ResetsAt == nil || !shown.Routing.ResetsAt.Equal(resets) {
+		shown.Routing.RouteName != r.Name || shown.Routing.ResetsAt == nil || !shown.Routing.ResetsAt.Equal(resets) ||
+		shown.Routing.Holds != "pace" {
 		t.Fatalf("bead show --json routing of a waiting bead = %+v, %v", shown.Routing, err)
+	}
+
+	// A wait told before events said which limit holds it reads as it did.
+	told, err := st.CreateBead(ctx, store.NewBead{Title: "told before"}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.LogDispatch(ctx, told.ID, "quota_wait", "yardr", map[string]any{
+		"stage": "new", "route": r.ID, "reason": "a passed over (" + weeklyReason + ")",
+		"passed": []store.PassedGroup{{Group: "a", Reason: weeklyReason}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run(t, a.beadCmd(), "show", told.ID); err != nil || !strings.Contains(out, "\n  waits since ") ||
+		strings.Contains(out, "waits:") {
+		t.Fatalf("bead show of a wait told with no limit says: %v\n%s", err, out)
 	}
 
 	// A stored group_wait beside the live wait for the same group says the
@@ -234,12 +252,12 @@ func TestBeadShowSaysWhatAWaitingBeadWaitsFor(t *testing.T) {
 	}
 	pause(0)
 	if err := st.LogDispatch(ctx, b.ID, "group_wait", "yardr", map[string]any{
-		"stage": "new", "route": r.ID, "route_name": r.Name, "reason": "group a is paused (limit 0)",
+		"stage": "new", "route": r.ID, "route_name": r.Name, "reason": "group a is paused (limit 0)", "holds": "hard",
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := run(t, a.beadCmd(), "show", b.ID); err != nil || strings.Contains(out, "waits since") ||
-		!strings.Contains(out, "  waits for a (paused) by route "+r.Name) {
+	if out, err := run(t, a.beadCmd(), "show", b.ID); err != nil || strings.Contains(out, " since ") ||
+		!strings.Contains(out, "  waits: hard. for a (paused) by route "+r.Name) {
 		t.Fatalf("bead show of a bead with a group_wait beside its live wait: %v\n%s", err, out)
 	}
 	pause(5)
@@ -248,7 +266,7 @@ func TestBeadShowSaysWhatAWaitingBeadWaitsFor(t *testing.T) {
 	if _, err := st.Claim(ctx, b.ID, "a", "new", "yardr", store.Routed{Route: r.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := run(t, a.beadCmd(), "show", b.ID); err != nil || strings.Contains(out, "waits since") {
+	if out, err := run(t, a.beadCmd(), "show", b.ID); err != nil || strings.Contains(out, "waits") {
 		t.Fatalf("bead show of a claimed bead still says it waits: %v\n%s", err, out)
 	}
 }
@@ -285,14 +303,14 @@ func TestBeadShowSaysABeadWaitsForALimitsAnswer(t *testing.T) {
 	quotaWait := func(id string) {
 		t.Helper()
 		if err := st.LogDispatch(ctx, id, "quota_wait", "yardr", map[string]any{
-			"stage": "new", "route": r.ID, "reason": "a passed over (" + weeklyReason + ")", "passed": passed,
+			"stage": "new", "route": r.ID, "reason": "a passed over (" + weeklyReason + ")", "passed": passed, "holds": "pace",
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	limitsWait := func(id string, over []store.PassedGroup) {
 		t.Helper()
-		data := map[string]any{"stage": "new", "route": r.ID, "reason": unknown,
+		data := map[string]any{"stage": "new", "route": r.ID, "reason": unknown, "holds": "hard",
 			"hint": "the bead waits for the limits command's answer and is routed by it when it lands"}
 		if len(over) > 0 {
 			data["passed"] = over
@@ -309,7 +327,7 @@ func TestBeadShowSaysABeadWaitsForALimitsAnswer(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, l := range strings.Split(out, "\n") {
-			if strings.HasPrefix(l, "  waits since ") {
+			if strings.HasPrefix(l, "  waits: ") {
 				return l
 			}
 		}
@@ -319,8 +337,8 @@ func TestBeadShowSaysABeadWaitsForALimitsAnswer(t *testing.T) {
 	wantHold := func(line, why string) {
 		t.Helper()
 		since, reason, ok := strings.Cut(line, " for the limits answer: ")
-		if !ok || !strings.HasPrefix(since, "  waits since ") || reason != why {
-			t.Fatalf("bead show says %q, want waits since <time> for the limits answer: %s", line, why)
+		if !ok || !strings.HasPrefix(since, "  waits: hard. since ") || reason != why {
+			t.Fatalf("bead show says %q, want waits: hard. since <time> for the limits answer: %s", line, why)
 		}
 	}
 	routingJSON := func(id string) map[string]any {
@@ -352,7 +370,7 @@ func TestBeadShowSaysABeadWaitsForALimitsAnswer(t *testing.T) {
 	held := routingJSON(x)
 	at, _ := held["at"].(string)
 	when, atErr := time.Parse(time.RFC3339Nano, at)
-	if held["kind"] != "limits_wait" || held["reason"] != unknown || held["route"] != r.ID ||
+	if held["kind"] != "limits_wait" || held["reason"] != unknown || held["route"] != r.ID || held["holds"] != "hard" ||
 		held["group"] != nil || held["passed"] != nil || atErr != nil || !when.Equal(evs[len(evs)-1].At) {
 		t.Fatalf("bead show --json routing of a held bead = %v, want the limits_wait of route %s at %v",
 			held, r.ID, evs[len(evs)-1].At)
@@ -385,7 +403,7 @@ func TestBeadShowSaysABeadWaitsForALimitsAnswer(t *testing.T) {
 	groupWait := func(id string) {
 		t.Helper()
 		if err := st.LogDispatch(ctx, id, "group_wait", "yardr", map[string]any{
-			"stage": "new", "route": r.ID, "reason": paused,
+			"stage": "new", "route": r.ID, "reason": paused, "holds": "hard",
 			"groups": []map[string]any{{"group": "muse-wonder", "reason": paused}},
 		}); err != nil {
 			t.Fatal(err)
@@ -396,9 +414,9 @@ func TestBeadShowSaysABeadWaitsForALimitsAnswer(t *testing.T) {
 	limitsWait(v, nil)
 	wantHold(waitLine(v), unknown)
 	groupWait(v)
-	if line, want := waitLine(v), " for a group of route "+r.ID+" that can start it: "+paused; !strings.HasPrefix(line, "  waits since ") ||
+	if line, want := waitLine(v), " for a group of route "+r.ID+" that can start it: "+paused; !strings.HasPrefix(line, "  waits: hard. since ") ||
 		!strings.HasSuffix(line, want) {
-		t.Fatalf("bead show of a bead whose group_wait came after the hold says %q, want waits since <time>%s", line, want)
+		t.Fatalf("bead show of a bead whose group_wait came after the hold says %q, want waits: hard. since <time>%s", line, want)
 	}
 	if got := routingJSON(v); got["kind"] != "group_wait" || got["reason"] != paused {
 		t.Fatalf("bead show --json routing after a group_wait = %v, want its kind and reason", got)

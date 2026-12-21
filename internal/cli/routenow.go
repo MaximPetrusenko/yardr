@@ -62,10 +62,11 @@ func routeNow(b store.Bead, rs []store.Route, groups map[string]store.Group, def
 	}
 	lines := []string{line}
 	if active[group] >= g.Limit {
+		// A group's limit or pause holds the bead hard, whatever the route.
 		if g.Limit == 0 {
-			lines = append(lines, fmt.Sprintf("waits: %s paused", group))
+			lines = append(lines, fmt.Sprintf("waits: hard. %s paused", group))
 		} else {
-			lines = append(lines, fmt.Sprintf("waits: %s has %d of %d running", group, active[group], g.Limit))
+			lines = append(lines, fmt.Sprintf("waits: hard. %s has %d of %d running", group, active[group], g.Limit))
 		}
 	}
 	lines = append(lines, routeNowLabels(b, matches, winner)...)

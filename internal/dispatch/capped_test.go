@@ -54,8 +54,8 @@ func TestMaxSessionsCapsAcrossGroups(t *testing.T) {
 	if len(evs) != 1 {
 		t.Fatalf("capped events on the waiting bead after 3 passes = %d, want 1", len(evs))
 	}
-	if reason, _ := evs[0].Data["reason"].(string); !strings.Contains(reason, "max_sessions (2)") || evs[0].Data["stage"] != "new" {
-		t.Errorf("capped event = %v", evs[0].Data)
+	if reason, _ := evs[0].Data["reason"].(string); !strings.Contains(reason, "max_sessions (2)") || evs[0].Data["stage"] != "new" || evs[0].Data["holds"] != "hard" {
+		t.Errorf("capped event = %v, want max_sessions named, held hard", evs[0].Data)
 	}
 	for _, id := range []string{t1.ID, b1.ID} {
 		if n := len(cappedEvents(t, s, id)); n != 0 {

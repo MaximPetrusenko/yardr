@@ -47,8 +47,8 @@ func TestGroupLimitZeroPauses(t *testing.T) {
 	}
 	if evs := eventKinds(t, s, t3.ID, "group_wait"); len(evs) != 1 {
 		t.Errorf("group_wait events on the bead made under the pause = %d, want 1", len(evs))
-	} else if reason, _ := evs[0].Data["reason"].(string); !strings.Contains(reason, "paused (limit 0)") {
-		t.Errorf("group_wait reason = %q, want the pause", reason)
+	} else if reason, _ := evs[0].Data["reason"].(string); !strings.Contains(reason, "paused (limit 0)") || evs[0].Data["holds"] != "hard" {
+		t.Errorf("group_wait = %v, want the pause, held hard", evs[0].Data)
 	}
 
 	// The running session carries on: its bead advances.
@@ -110,8 +110,8 @@ func TestMaxSessionsZeroPauses(t *testing.T) {
 			t.Errorf("capped events on %s after 2 passes = %d, want 1", id, len(evs))
 			continue
 		}
-		if reason, _ := evs[0].Data["reason"].(string); !strings.Contains(reason, "(paused)") || evs[0].Data["stage"] != "new" {
-			t.Errorf("capped event on %s = %v, want the pause named", id, evs[0].Data)
+		if reason, _ := evs[0].Data["reason"].(string); !strings.Contains(reason, "(paused)") || evs[0].Data["stage"] != "new" || evs[0].Data["holds"] != "hard" {
+			t.Errorf("capped event on %s = %v, want the pause named, held hard", id, evs[0].Data)
 		}
 	}
 	if n := len(cappedEvents(t, s, q1.ID)); n != 0 {

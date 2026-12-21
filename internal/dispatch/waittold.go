@@ -12,6 +12,43 @@ import (
 // Each carries the stage and the route the bead waits on.
 var waitKinds = []string{"quota_wait", "group_wait", "limits_wait"}
 
+// holdsKind is which of the three limits holds a wait of the event kind: hard
+// where it is a fact of the yard or a provider and not the route's preference
+// (a group's limit or pause, max_sessions, a usage limit, the machine's
+// windows, the limits answer a bead waits for), pace where only the route's
+// own comparison does (Dispatcher.paced). The third, stage, is a stage's own
+// count of beads, which none of these events tells. "" is no wait for a limit.
+func holdsKind(kind string, paced bool) string {
+	switch {
+	case kind == "quota_wait" && paced:
+		return "pace"
+	case kind == "capped" || slices.Contains(waitKinds, kind):
+		return "hard"
+	}
+	return ""
+}
+
+// paced is whether the route's own comparison holds the bead and no hard fact
+// does: a group it passed over would take the bead if only its provider's
+// windows were judged, as a group with no condition's are, and did not fail on
+// the machine's windows alone. reads are the windows the choice read, by group.
+func (d *Dispatcher) paced(passed []store.PassedGroup, reads map[string]store.Quota, model func(string) string) bool {
+	return slices.ContainsFunc(passed, func(p store.PassedGroup) bool {
+		alone := store.Route{Group: p.Group}.ChooseAt(d.now(), func(string, string) store.Quota { return reads[p.Group] }, model)
+		return alone.Group != "" && !p.Machine
+	})
+}
+
+// onceData is the data of an event reportOnce tells: its stage and reason, and
+// the limit that holds the bead where the event is a wait for one.
+func onceData(b store.Bead, kind, reason string) map[string]any {
+	data := map[string]any{"stage": b.Stage, "reason": reason}
+	if holds := holdsKind(kind, false); holds != "" {
+		data["holds"] = holds
+	}
+	return data
+}
+
 // waitLookback bounds the events notedWait reads per bead for what an earlier
 // daemon told: a wait with more events than this after it is told again.
 const waitLookback = 200

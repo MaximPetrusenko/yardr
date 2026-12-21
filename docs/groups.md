@@ -17,10 +17,29 @@ by its events (`yardr events`) sees these changes and waits:
 | `route_added` | `route add`, a line's import of a route, and an add from the operator's device ([`PutRoute`](api.md#putroute)) | `id`, `stage`, `group`, and the filters it sets: `type`, `depot`, `label`, `bead_priority`; for a route that asks for more than one label `label` is the first and `labels` all of them ([below](#which-beads-a-route-takes)); for a route with further groups or a quota condition also `groups`: each group in order, `name` and its condition `when` ([below](#a-route-with-further-groups-and-quota-conditions)); `note` where the route carries one |
 | `route_removed` | `route rm`, and a removal from the operator's device ([`PutRoute`](api.md#putroute)) | the same fields, of the route as it was |
 | `route_set` | `route set`, and a set from the operator's device ([`PutRoute`](api.md#putroute)) | `was`, `is`: the route's fields as `route_added` carries them, before and after |
-| `group_wait` | the dispatcher, when a bead cannot start with its route's group or groups because of a limit, runtime outage or model hold | `stage`, `route`, `groups` (`group`, `reason`), `reason`, `hint` |
+| `group_wait` | the dispatcher, when a bead cannot start with its route's group or groups because of a limit, runtime outage or model hold | `stage`, `route`, `groups` (`group`, `reason`), `reason`, `holds`, `hint` |
 
 Removing a group or a route that is not there logs nothing. A depot's routes
 that go with `yardr depot rm` are named by its `depot_removed`.
+
+A wait says which of three limits holds the bead, in the `holds` key of the
+event that tells it. `hard` is a fact of the yard or of a provider, not the
+route's preference: a group's limit or pause, its runtime down, a start in
+flight or its model held back (`group_wait`); `max_sessions` (`capped`); a
+provider's window used up, at 100 percent, or the machine's windows alone
+(`quota_wait`, whose `cause` says which); and the limits command's answer that
+a bead waits for (`limits_wait`). `pace` is the route's own comparison failing
+on windows that have room left, `Weekly<target+10` with Weekly at 38 percent
+for one: a `quota_wait` of a bead that a group of its route would take if only
+its provider's windows were read, as they are for a group with no condition.
+`stage` is the third, a stage's own count of a depot's beads, and none of these
+events carries it yet. Where the machine's windows and the route's comparison
+both hold a bead, the wait has the `cause` `quota` and says `pace`. An event
+told before events carried `holds` has none. `yardr bead show`, the lines
+`yardr bead done` and `yardr bead advance` print for where the bead goes next,
+and `yardr ready --waiting` say it first:
+`waits: pace. since 14:02 for a group of route qp3f… whose condition holds: …`
+and `waits: hard. builders has 2 of 2 running`.
 
 ## Groups, interactively
 
@@ -680,7 +699,10 @@ prints them as `builders@Weekly<80,5h<90 else spare-builders`.
   failed, and `machine` where those were all the machine's), `reason` (the
   same on one line), `resets_at`, the earliest reset of them all, and
   `cause`: `quota` for a provider's limit, or `machine` where the machine's
-  windows alone hold the bead. A `machine` wait gets one more event with
+  windows alone hold the bead, and `holds`: `hard` where a provider's window
+  is used up or the machine's windows alone hold the bead, `pace` where the
+  route's own comparison does (the top of this page tells the three kinds
+  apart). A `machine` wait gets one more event with
   `cause` `machine_held` once it has lasted 15 minutes, or one with `quota`
   if a provider's limit comes to hold the bead. A source's windows may never
   reset, and then no `resets_at`
@@ -699,8 +721,8 @@ prints them as `builders@Weekly<80,5h<90 else spare-builders`.
   once per stage and route until it starts, as `quota_wait` is:
   `route`, `groups` (each group with its `reason` in words: at its limit,
   its runtime down, or held back for the bead's model), `reason` (the same
-  on one line) and `hint`. A group at limit 0 says paused instead of
-  counting.
+  on one line), `holds` (`hard`) and `hint`. A group at limit 0 says paused
+  instead of counting.
 - **A condition that cannot be shown fails, and one with no such window
   holds.** No source answers for the group's provider, its command failed,
   the report gives the window no percentage or, for a condition on the
@@ -741,9 +763,9 @@ prints them as `builders@Weekly<80,5h<90 else spare-builders`.
   lands, so the group the route meant to spare would get that bead. The
   bead waits instead, with one `limits_wait` event, once per stage and
   route until it starts, as `quota_wait` is. The event has the `route`, the
-  groups `passed` over so far, the `reason` the limits are not known and a
-  `hint`. The pass does not wait with the bead. It goes on to the next one,
-  and when the answer lands it wakes the daemon, and the next pass routes
+  groups `passed` over so far, the `reason` the limits are not known, `holds`
+  (`hard`) and a `hint`. The pass does not wait with the bead. It goes on to
+  the next one, and when the answer lands it wakes the daemon, and the next pass routes
   the bead by it. A command that fails, or runs past its 30 seconds, has
   answered too: a named condition it cannot show fails by it (above), and
   a group with no condition takes the bead with a `claimed` event that
@@ -778,13 +800,13 @@ prints them as `builders@Weekly<80,5h<90 else spare-builders`.
   the newest is the one said, so a claim ends a wait's line, a wait after
   an older one replaces it, and a bead that is closed waits for nothing.
   `--json` has the same as `routing`, with the event it was said in as
-  `kind` and the event's `reason`.
+  `kind`, the event's `reason` and, where it has one, its `holds`.
 
   ```text
     routed to spare-builders by route qp3f…: builders passed over (Claude's Weekly window is 83% used, the route asks under 80)
     routed to builders by route 8x2k…: Weekly 90% but resets in 20h
-    waits since 14:02 for a group of route qp3f… whose condition holds: builders passed over (Claude's Weekly window is 83% used, the route asks under 80); the first of those windows resets Sat 17 Oct 09:00 (in 3d 2h)
-    waits since 14:02 for the limits answer: builders passed over (Claude's Weekly window is 83% used, the route asks under 80); the limits of spare-builders were not known: no fresh answer yet: the limits command is being asked in the background
+    waits: pace. since 14:02 for a group of route qp3f… whose condition holds: builders passed over (Claude's Weekly window is 83% used, the route asks under 80); the first of those windows resets Sat 17 Oct 09:00 (in 3d 2h)
+    waits: hard. since 14:02 for the limits answer: builders passed over (Claude's Weekly window is 83% used, the route asks under 80); the limits of spare-builders were not known: no fresh answer yet: the limits command is being asked in the background
   ```
 - **Conditions that cannot work are said, and none is refused.**
   Groups that burn one provider on one login read the same windows, so a
@@ -1733,9 +1755,9 @@ The daemon checks it beside the group's limit before it starts a session:
   added it, and the daemon keeps it running whatever the cap is.
 
 A bead the cap alone keeps from starting gets one `capped` event with the
-setting in its `reason`, as a bead in `backoff` gets one; a bead that waits
-for its own group's limit gets one `group_wait` event naming the group
-instead. No group has a share of
+setting in its `reason` and `hard` in its `holds`, as a bead in `backoff` gets
+one; a bead that waits for its own group's limit gets one `group_wait` event
+naming the group instead. No group has a share of
 the cap: a place that comes free goes to the first bead the daemon would
 start anyway, whatever its group, so a landing can wait behind builders.
 Lowering the setting under what runs stops nothing; no session starts
@@ -1835,7 +1857,7 @@ waits for its own paused group gets one `group_wait` event whose reason
 names the pause. `yardr status` shows a paused yard on its `work` line
 (`2 sessions running (builders 2), max_sessions 0 (paused)`), `yardr group
 list` shows a paused group as `0 (paused)`, and `yardr bead show` says such
-a bead `waits for builders (paused)`. The crew keeps running under a pause:
+a bead `waits: hard. for builders (paused)`. The crew keeps running under a pause:
 crew members do not count toward `max_sessions`.
 
 #### A provider turned off and on

@@ -231,3 +231,44 @@ func TestNotedWaitStartsFromTheWaitsInTheLog(t *testing.T) {
 		})
 	}
 }
+
+// holdsKind names the limit that holds each kind of wait and nothing for an
+// event that is no wait for one, and reportOnce carries it on capped and on no
+// other event it logs. The test of each wait says it of that wait in its place;
+// this is the table.
+func TestHoldsKind(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		kind  string
+		paced bool
+		want  string
+	}{
+		{"group_wait", false, "hard"},
+		{"capped", false, "hard"},
+		{"limits_wait", false, "hard"},
+		{"quota_wait", false, "hard"},
+		{"quota_wait", true, "pace"},
+		{"group_wait", true, "hard"}, // only a quota_wait is held by a comparison of the route
+		{"backoff", false, ""},
+		{"unrouted", false, ""},
+	} {
+		if got := holdsKind(tc.kind, tc.paced); got != tc.want {
+			t.Errorf("holdsKind(%q, %t) = %q, want %q", tc.kind, tc.paced, got, tc.want)
+		}
+	}
+	l := &waitLog{}
+	d := &Dispatcher{Store: l}
+	d.defaults()
+	b := store.Bead{ID: "yd-aaaa", Stage: "new"}
+	d.reportOnce(context.Background(), b, "capped", "the yard is full")
+	d.reportOnce(context.Background(), b, "unrouted", "no route")
+	if len(l.events) != 2 {
+		t.Fatalf("events told = %v, want capped and unrouted", l.told())
+	}
+	if got := l.events[0].Data["holds"]; got != "hard" {
+		t.Errorf("capped holds = %v, want hard", got)
+	}
+	if got, ok := l.events[1].Data["holds"]; ok {
+		t.Errorf("unrouted holds = %v, want no key: it is no wait for a limit", got)
+	}
+}

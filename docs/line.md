@@ -1111,7 +1111,7 @@ holding edge, with why (`footplate-xq35  waits at approved until
 yardr-x7wf closes`, `footplate-xq35  waits until yardr-x7wf is in
 review`). A ready bead held only by its group is listed too, with the
 route that matched it and the group's count and limit
-(`footplate-xq35  new  waits for builders (2 of 2) by route k2abc
+(`footplate-xq35  new  waits: hard. for builders (2 of 2) by route k2abc
 (label difficulty:1)`). `yardr bead list` marks a bead held now in its
 STATUS column with what holds it (`open,waits:yardr-x7wf`, `+` between
 two blockers), and its `--json` rows carry the handles as `waits_on`.

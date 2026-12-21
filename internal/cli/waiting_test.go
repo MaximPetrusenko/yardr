@@ -276,7 +276,7 @@ func TestReadyWaitingNamesABeadBehindAFullGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := "waits for muse-builders (1 of 1) by route " + labeled.ID + " (label difficulty:1)"
+	want := "waits: hard. for muse-builders (1 of 1) by route " + labeled.ID + " (label difficulty:1)"
 	out, err := run(t, a.readyCmd(), "--waiting")
 	if err != nil {
 		t.Fatal(err)
@@ -321,7 +321,7 @@ func TestReadyWaitingNamesAPausedGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "waits for g (paused) by route " + r.ID + ""
+	want := "waits: hard. for g (paused) by route " + r.ID
 	out, err := run(t, a.readyCmd(), "--waiting")
 	if err != nil {
 		t.Fatal(err)
@@ -369,7 +369,7 @@ func TestReadyWaitingShowsTheStoredQuotaInTheSameLine(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := "waits for g (1 of 1) by route " + r.ID + "; quota: g passed over (" + weeklyReason + ")"
+	want := "waits: hard. for g (1 of 1) by route " + r.ID + "; quota: g passed over (" + weeklyReason + ")"
 	out, err := run(t, a.readyCmd(), "--waiting")
 	if err != nil {
 		t.Fatal(err)
@@ -389,7 +389,7 @@ func TestReadyWaitingShowsTheStoredQuotaInTheSameLine(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	held := "waits for g (1 of 1) by route " + r.ID
+	held := "waits: hard. for g (1 of 1) by route " + r.ID
 	out, err = run(t, a.readyCmd(), "--waiting")
 	if err != nil {
 		t.Fatal(err)

@@ -564,6 +564,9 @@ func TestBeadWaitsWhileNoGroupsConditionHolds(t *testing.T) {
 	if data["route_name"] != r.Name {
 		t.Fatalf("quota_wait route_name = %v, want %q", data["route_name"], r.Name)
 	}
+	if data["holds"] != "pace" {
+		t.Fatalf("quota_wait holds = %v, want pace: both windows are under 100%% and the route's own comparisons hold the bead", data["holds"])
+	}
 	// The 5h window resets first.
 	if want := noon().Add(time.Hour).UTC().Format(time.RFC3339); data["resets_at"] != want {
 		t.Fatalf("resets_at = %v, want the earliest reset %s", data["resets_at"], want)
@@ -624,6 +627,9 @@ func TestBeadWaitsWhileNoGroupsConditionHolds(t *testing.T) {
 		if evs[0].Data["route"] != r.ID || reason != "a passed over (Kimi's Weekly window is 100% used, the route asks under 100)" ||
 			evs[0].Data["resets_at"] != noon().Add(72*time.Hour).UTC().Format(time.RFC3339) {
 			t.Fatalf("quota_wait = %v, want the window and the Weekly window's reset", evs[0].Data)
+		}
+		if evs[0].Data["holds"] != "hard" {
+			t.Fatalf("quota_wait holds = %v, want hard: a provider's usage limit", evs[0].Data["holds"])
 		}
 
 		// Just under 100% is not used up.
@@ -975,6 +981,9 @@ func TestSingleGroupRouteAtItsLimitWaitsWithOneEvent(t *testing.T) {
 	if g["group"] != "a" || !strings.Contains(fmt.Sprint(g["reason"]), "limit (1)") {
 		t.Fatalf("group_wait groups = %v, want a at its limit", gs)
 	}
+	if data["holds"] != "hard" {
+		t.Fatalf("group_wait holds = %v, want hard: a group's limit holds whatever the route asks", data["holds"])
+	}
 
 	// A landing replaces the daemon, which forgets what it said. The bead
 	// still waits for the same group on the same route, and the one that finds
@@ -1096,6 +1105,23 @@ func TestRouteComparesThePaceWithTheTarget(t *testing.T) {
 	if reason, _ := evs[0].Data["reason"].(string); evs[0].Data["route"] != r.ID ||
 		reason != "a passed over (Kimi's Weekly window is 38% used, the route asks under target 17% + 10)" {
 		t.Fatalf("quota_wait = %v", evs[0].Data)
+	}
+	// Past its target with room left in the window, only the route's own
+	// comparison holds the bead: pace.
+	if evs[0].Data["holds"] != "pace" {
+		t.Fatalf("quota_wait holds = %v, want pace", evs[0].Data["holds"])
+	}
+
+	// The window used up holds the bead whatever the route asks of the
+	// target: the provider's own limit.
+	s, _, d, _, _, _ = quotaYard(t, "a@Weekly<target+10")
+	say = pacedStandIn(t, s)
+	say(paced(100, 10, "17"))
+	primeGroupLimits(t, s, d, "a")
+	b = newBead(t, s, "used up")
+	must(t, d.Reconcile(ctx))
+	if evs := eventKinds(t, s, b.ID, "quota_wait"); len(evs) != 1 || evs[0].Data["holds"] != "hard" {
+		t.Fatalf("quota_wait = %v, want one, held hard: Weekly is at 100%%", evs)
 	}
 
 	t.Run("a cold read the last known answers is not held", func(t *testing.T) {
@@ -1528,6 +1554,9 @@ func TestRouteWithASourceConditionHoldsAndReleasesDispatch(t *testing.T) {
 	if _, has := evs[0].Data["resets_at"]; has {
 		t.Fatalf("quota_wait = %v: the machine's windows never reset", evs[0].Data)
 	}
+	if evs[0].Data["holds"] != "hard" {
+		t.Fatalf("quota_wait holds = %v, want hard: the machine's window holds the bead", evs[0].Data["holds"])
+	}
 
 	say(loadReport(12))
 	*now = now.Add(6 * time.Minute)
@@ -1540,6 +1569,27 @@ func TestRouteWithASourceConditionHoldsAndReleasesDispatch(t *testing.T) {
 	if got := runs(); got != 2 {
 		t.Fatalf("the machine command ran %d times, want 2: once over, once under", got)
 	}
+
+	// The comparison the yard's routes carry on memory is the machine's as the
+	// load is: its window past the number holds the bead hard.
+	t.Run("a memory comparison holds hard", func(t *testing.T) {
+		ms, _, md, _, mr, _ := quotaYard(t, "a@machine.mem<90,machine.pressure<50", "wait")
+		msay, _ := machineStandIn(t, ms)
+		msay(`{"provider":"machine","windows":[` +
+			`{"label":"mem","used_percent":93,"target_percent":90},` +
+			`{"label":"pressure","used_percent":10,"target_percent":50}]}`)
+		dispatch.PrimeSourceLimits(md, ctx, "machine")
+		mb := newBead(t, ms, "memory")
+		must(t, md.Reconcile(ctx))
+		evs := eventKinds(t, ms, mb.ID, "quota_wait")
+		if len(evs) != 1 {
+			t.Fatalf("quota_wait events = %v, want one", evs)
+		}
+		if reason, _ := evs[0].Data["reason"].(string); evs[0].Data["route"] != mr.ID || evs[0].Data["cause"] != "machine" ||
+			evs[0].Data["holds"] != "hard" || reason != "a passed over (machine's mem window is 93% used, the route asks under 90)" {
+			t.Fatalf("quota_wait = %v, want the memory window, of cause machine, held hard", evs[0].Data)
+		}
+	})
 
 	// With no declared source, the built-in gates on this machine's actual
 	// load. Half the measured load holds, and ten points above releases; the
@@ -1862,6 +1912,17 @@ func TestMachineQuotaWait(t *testing.T) {
 	want(pass(0, 93, 10), "machine", "machine_held", "quota", "machine")
 	want(pass(time.Minute, 93, 10), "machine", "machine_held", "quota", "machine")
 	want(pass(time.Minute, 93, 90), "machine", "machine_held", "quota", "machine", "quota")
+
+	// The machine's load alone holds a bead hard. Where Weekly is past its
+	// number too, the wait is told by its cause, quota, and the route's own
+	// comparison below 100 percent is pace.
+	var holds []string
+	for _, e := range eventKinds(t, s, b.ID, "quota_wait") {
+		holds = append(holds, fmt.Sprint(e.Data["holds"]))
+	}
+	if want := []string{"hard", "hard", "pace", "hard", "pace"}; !slices.Equal(holds, want) {
+		t.Fatalf("quota_wait holds = %v, want %v", holds, want)
+	}
 }
 
 // A condition may mix a source's window with the provider's: each
@@ -2131,6 +2192,9 @@ func TestColdKeyHoldsBeadsUntilTheAnswerWakesTheLoop(t *testing.T) {
 	if reason, _ := data["reason"].(string); data["stage"] != "new" || data["route"] != r.ID || data["passed"] != nil ||
 		reason != "the limits of a were not known: no fresh answer yet: the limits command is being asked in the background" {
 		t.Fatalf("limits_wait = %v, want the stage, the route and why the limits of a are not known", data)
+	}
+	if data["holds"] != "hard" {
+		t.Fatalf("limits_wait holds = %v, want hard: the bead waits for the provider's answer", data["holds"])
 	}
 
 	p.unhold()

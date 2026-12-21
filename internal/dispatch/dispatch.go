@@ -1409,7 +1409,7 @@ func (d *Dispatcher) reportOnce(ctx context.Context, b store.Bead, kind, reason 
 		return
 	}
 	d.Log.Warn(kind, "bead", b.ID, "reason", reason)
-	_ = d.Store.LogDispatch(ctx, b.ID, kind, actor, map[string]any{"stage": b.Stage, "reason": reason})
+	_ = d.Store.LogDispatch(ctx, b.ID, kind, actor, onceData(b, kind, reason))
 }
 
 // reportStranded logs one stranded event for a bead in a stage its flow

@@ -111,6 +111,8 @@ func (d *Dispatcher) chooseGroup(ctx context.Context, b store.Bead, r *store.Rou
 	// so a per-model window used up holds the group that would stop on it.
 	// cold is whether any read of the choice found no fresh answer.
 	cold := false
+	reads := map[string]store.Quota{} // what each group's provider said, for paced
+	model := func(group string) string { return modelFor(groups[group], b) }
 	c = choice.ChooseAt(d.now(), func(group, source string) store.Quota {
 		var q store.Quota
 		var none bool
@@ -118,12 +120,11 @@ func (d *Dispatcher) chooseGroup(ctx context.Context, b store.Bead, r *store.Rou
 			q, none = d.sourceQuota(ctx, source)
 		} else {
 			q, none = d.routeQuota(ctx, groups[group], def)
+			reads[group] = q
 		}
 		cold = cold || none
 		return q
-	}, func(group string) string {
-		return modelFor(groups[group], b)
-	})
+	}, model)
 	// The groups passed over for their hold head the choice's, in route
 	// order: the claimed event, and a quota_wait, say why each was.
 	if len(aside) > 0 {
@@ -147,7 +148,9 @@ func (d *Dispatcher) chooseGroup(ctx context.Context, b store.Bead, r *store.Rou
 	if !tell {
 		return c, false
 	}
-	data := map[string]any{"stage": b.Stage, "route": r.ID, "passed": c.Passed, "reason": c.Why(), "cause": cause}
+	// The groups passed over for their hold head Passed and were not judged.
+	data := map[string]any{"stage": b.Stage, "route": r.ID, "passed": c.Passed, "reason": c.Why(), "cause": cause,
+		"holds": holdsKind("quota_wait", d.paced(c.Passed[len(aside):], reads, model))}
 	hint := "the bead waits until a group's condition holds"
 	if at := c.Resets(); at != nil {
 		data["resets_at"] = at.UTC().Format(time.RFC3339)
@@ -233,7 +236,7 @@ func (d *Dispatcher) reportLimitsWait(ctx context.Context, b store.Bead, r *stor
 	delete(d.reported[b.ID], "group_wait")
 	delete(d.reported[b.ID], "quota_wait")
 	d.Log.Warn("limits_wait", "bead", b.ID, "route", r.ID, "reason", c.Unknown)
-	data := map[string]any{"stage": b.Stage, "route": r.ID, "reason": c.Unknown,
+	data := map[string]any{"stage": b.Stage, "route": r.ID, "reason": c.Unknown, "holds": holdsKind("limits_wait", false),
 		"hint": "the bead waits for the limits command's answer and is routed by it when it lands; " +
 			"a command that fails has answered too: a named condition it cannot show fails, to the route's next group or a quota_wait (yardr limits; yardr route list)"}
 	if len(c.Passed) > 0 {
@@ -326,7 +329,7 @@ func (d *Dispatcher) reportGroupWait(ctx context.Context, b store.Bead, r *store
 	reason := strings.Join(reasons, "; ")
 	d.Log.Warn("group_wait", "bead", b.ID, "route", r.ID, "reason", reason)
 	data := map[string]any{
-		"stage": b.Stage, "route": r.ID, "groups": groups, "reason": reason,
+		"stage": b.Stage, "route": r.ID, "groups": groups, "reason": reason, "holds": holdsKind("group_wait", false),
 		"hint": "the bead waits until a group of its route can start it (yardr session list; yardr group list)"}
 	if r.Name != "" {
 		data["route_name"] = r.Name

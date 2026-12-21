@@ -22,9 +22,17 @@ func TestRouteNowPlainAndFull(t *testing.T) {
 	}
 
 	got = routeNow(b, routes, groups, "claude", "me", map[string]int{"builders": 8})
-	want = []string{"goes to builders by route r1", "waits: builders has 8 of 8 running"}
+	want = []string{"goes to builders by route r1", "waits: hard. builders has 8 of 8 running"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("full routeNow = %#v, want %#v", got, want)
+	}
+
+	// A group at its limit and a group paused hold the bead hard alike.
+	groups["builders"] = store.Group{Name: "builders", Runner: "herdr", Limit: 0}
+	got = routeNow(b, routes, groups, "claude", "me", map[string]int{})
+	want = []string{"goes to builders by route r1", "waits: hard. builders paused"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("paused routeNow = %#v, want %#v", got, want)
 	}
 }
 
