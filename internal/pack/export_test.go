@@ -713,7 +713,7 @@ func TestExportReadsRepositoryFlowsAndRoles(t *testing.T) {
 	repo := t.TempDir()
 	files := map[string]string{
 		".yardr/flows/default.flow":             "new -> nested/review on done\nnested/review -> done on done\ndone terminal\n",
-		".yardr/flows/default/nested/review.md": "Review this work from the depot repository.\n",
+		".yardr/flows/default/nested/review.md": "Review this work from the depot repository, then ask {{operator}}.\n",
 		".yardr/roles/builder.md":               "# Repository builder role\n",
 		"students/essay.txt":                    "PRIVATE-STUDENT-ESSAY\n",
 	}
@@ -766,6 +766,11 @@ func TestExportReadsRepositoryFlowsAndRoles(t *testing.T) {
 	}
 	route(t, st, store.Route{Stage: "check", Type: &pr, Group: role.Name})
 
+	// The repository's stage file says {{operator}}, which its read fills and
+	// the export puts back.
+	if err := st.SetSetting(ctx, store.OperatorSetting, "ann", "me"); err != nil {
+		t.Fatal(err)
+	}
 	ex, dir := export(t, st, "web", t.TempDir(), "")
 	p := load(t, dir)
 	if len(p.Flows) != 2 || len(p.Flows[0].Stages) != 3 || p.Flows[1].Type != pr || p.Flows[1].Name != shared.Name {
@@ -786,6 +791,9 @@ func TestExportReadsRepositoryFlowsAndRoles(t *testing.T) {
 	}
 	if got := mustRead(t, filepath.Join(dir, filepath.FromSlash(review.File))); got != files[".yardr/flows/default/nested/review.md"] {
 		t.Errorf("stage file = %q", got)
+	}
+	if want := []pack.Place{{File: review.File, Line: 1}}; ex.Operator != "ann" || !slices.Equal(ex.Restored, want) {
+		t.Errorf("{{operator}} put back for %q at %+v, want for ann at %+v", ex.Operator, ex.Restored, want)
 	}
 	if got := mustRead(t, filepath.Join(dir, "roles/builders.md")); got != files[".yardr/roles/builder.md"] {
 		t.Errorf("role file = %q", got)

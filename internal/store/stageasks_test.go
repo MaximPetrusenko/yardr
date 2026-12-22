@@ -218,6 +218,55 @@ func TestStageAskEntry(t *testing.T) {
 	}
 }
 
+// A repository's stage file names the operator where it says {{operator}}: in
+// what a brief and a prime are given, on the card of its ask and at a ref. A
+// changed setting shows at the next read with no new commit, since what the
+// store keeps of a commit holds the file as it was written, and no other word
+// in braces is touched.
+func TestRepoStageFileNamesTheOperator(t *testing.T) {
+	t.Parallel()
+	s, ctx := stageAskYard(t, "Ask {{operator}}, not {{yardmaster}}.\n\n## Ask\nkind: choice\nquestion: Ship it?\ncontext:\n- {{operator}} decides.\ndone: It goes on.\nchanges: Back it goes.\n")
+	b, err := s.CreateBead(ctx, store.NewBead{Title: "x", Depot: "web", Stage: "new"}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err = s.Advance(ctx, b.ID, "review", store.Expect{}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	cards := stageAsks(t, s, b.ID)
+	if len(cards) == 0 {
+		t.Fatal("entering review put no card")
+	}
+	for _, r := range cards {
+		if !slices.Contains(r.Ask.Context, "jo decides.") {
+			t.Errorf("%s's card: context %q, want the operator's name in it", r.Ask.To, r.Ask.Context)
+		}
+	}
+	// ada is a user, so naming her the operator gives her the role beside jo.
+	for _, c := range []struct{ setting, named string }{
+		{"jo", "jo"}, {"ada", "ada"}, {"", "the operator"},
+	} {
+		if err := s.SetSetting(ctx, store.OperatorSetting, c.setting, "jo"); err != nil {
+			t.Fatal(err)
+		}
+		want := "Ask " + c.named + ", not {{yardmaster}}.\n"
+		next, err := s.NextStages(ctx, b.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if next.StageFile == nil || !strings.HasPrefix(next.StageFile.Text, want) {
+			t.Errorf("operator %q: a brief is given %+v, want a stage file that starts %q", c.setting, next.StageFile, want)
+		}
+		at, err := s.RepoFlowsAt(ctx, "web", "main")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(at.StageFiles) != 1 || !strings.HasPrefix(at.StageFiles[0].Text, want) {
+			t.Errorf("operator %q: the files at main are %+v, want one that starts %q", c.setting, at.StageFiles, want)
+		}
+	}
+}
+
 // The card says what changed: the first line of the bead's finish note, as
 // its writer wrote it ("Done. ...", "Final: ..."). A finish note is a plain
 // note with a passing test line, a line of its own, whatever the note opens

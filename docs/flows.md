@@ -676,6 +676,12 @@ never from a bead's branch or the working tree, so a bead cannot rewrite the
 definition of the stage it is in. An edit applies once it has landed on the
 base. A dir depot has no base and reads the directory as it is.
 
+Where such a file says `{{operator}}`, it reads with the operator setting's
+name in that place (`the operator` where none is set), filled at each read, so
+a changed setting shows with no new commit; no other word in braces is filled,
+and `yardr line check --depot` refuses one in a stage file of [a repository's
+own line](#a-repositorys-own-line).
+
 **A flow in the store** (`yardr flow set <name>`, followed with `yardr depot
 flow <depot> <name>`) has them as plain files in the yard's home, outside any
 depot:

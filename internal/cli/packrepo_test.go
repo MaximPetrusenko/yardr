@@ -65,6 +65,35 @@ func TestRepoLineCheckAndApply(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	wantText(t, out, "mine type issue -> stored", "cleared: .yardr/line.yaml says it")
+	// The depot reads a stage file in place, where {{operator}} alone is
+	// filled: the check and the apply refuse a crew member's name, which an
+	// import would fill, and name the file and the word. edit replaces old with
+	// new in the line's file name, or writes new as the file where old is "".
+	edit := func(name, old, new string) {
+		t.Helper()
+		p := filepath.Join(dir, ".yardr", filepath.FromSlash(name))
+		text, err := os.ReadFile(p)
+		if old != "" && err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(strings.Replace(string(text), old, new, 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edit("line.yaml", "max: 2,", "max: 2, file: flows/default/new.md,")
+	edit("line.yaml", "groups:", "crew:\n  yardmaster: {}\ngroups:")
+	edit("flows/default/new.md", "", "Ask {{operator}},\nnot {{yardmaster}}.\n")
+	for _, args := range [][]string{{"check", "--depot", "mine"}, {"apply", "--depot", "mine", "--yes", "--crew", "yardmaster=boss", "--bind", "crew:yardmaster=claude"}} {
+		out, err := run(t, a.packCmd(), args...)
+		if err == nil || !strings.Contains(out+err.Error(), ".yardr/flows/default/new.md:2: placeholder {{yardmaster}}") || strings.Contains(out+err.Error(), "placeholder {{operator}}") {
+			t.Errorf("line %s of a stage file that names a crew member: %v\n%s", args[0], err, out)
+		}
+	}
+	edit("flows/default/new.md", "not {{yardmaster}}.", "first.")
+	write("issue")
 	if out, err = run(t, a.packCmd(), "apply", "--depot", "mine", "--yes"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}

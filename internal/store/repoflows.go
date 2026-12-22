@@ -486,7 +486,7 @@ func (s *Store) RepoFlows(ctx context.Context, depot string) (*RepoFlows, error)
 		return nil, err
 	}
 	s.repoReads.Add(1)
-	return s.repos.load(ctx, *r, "")
+	return s.loadFilled(ctx, *r, "")
 }
 
 // RepoFlowsAt reads depot's flows at git ref ref, bypassing the base cache.
@@ -499,7 +499,22 @@ func (s *Store) RepoFlowsAt(ctx context.Context, depot, ref string) (*RepoFlows,
 	if err != nil {
 		return nil, err
 	}
-	return s.repos.load(ctx, *r, ref)
+	return s.loadFilled(ctx, *r, ref)
+}
+
+// loadFilled is repos.load with {{operator}} filled in the stage files, as an
+// import fills it. The cache keeps them as read: it is keyed by commit alone.
+func (s *Store) loadFilled(ctx context.Context, r Depot, ref string) (*RepoFlows, error) {
+	repo, err := s.repos.load(ctx, r, ref)
+	if err != nil {
+		return nil, err
+	}
+	settings, err := s.Settings(ctx)
+	repo.StageFiles = slices.Clone(repo.StageFiles) // the cache's too
+	for i := range repo.StageFiles {
+		repo.StageFiles[i].Text = strings.ReplaceAll(repo.StageFiles[i].Text, "{{operator}}", or(settings[OperatorSetting], "the operator"))
+	}
+	return repo, err
 }
 
 func (c *repoCache) load(ctx context.Context, r Depot, ref string) (*RepoFlows, error) {

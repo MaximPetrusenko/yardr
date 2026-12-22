@@ -112,6 +112,9 @@ func TestRepoLineIsFollowedFromTheBase(t *testing.T) {
 		t.Fatalf("a dangling line manifest: %v, want a broken line", err)
 	}
 	st, _, dirs := repoYard(t)
+	// A stage file of the line, which a brief is given with the operator's
+	// name (me) where it says {{operator}}.
+	inRepo(t, dirs["web"], strings.NewReplacer("NAME", "web-line", "MAX", "1").Replace(ownLine), map[string]string{".yardr/flows/issue/new.md": "Ask {{operator}}.\n"})
 	if err := st.PutGroup(ctx, store.Group{Name: "opus", Runner: "herdr", Limit: 9, Config: map[string]any{"kind": "claude"}}, "me"); err != nil {
 		t.Fatal(err)
 	}
@@ -148,6 +151,11 @@ func TestRepoLineIsFollowedFromTheBase(t *testing.T) {
 			t.Fatal(err)
 		}
 		ids[depot] = next.ID
+	}
+	if next, err := st.NextStages(ctx, ids["web"]); err != nil {
+		t.Fatal(err)
+	} else if next.StageFile == nil || next.StageFile.Text != "Ask me.\n" {
+		t.Errorf("the stage file of web's bead at new is %+v, want the operator's name in it", next.StageFile)
 	}
 	caps, err := st.StageCaps(ctx)
 	if err != nil {
@@ -316,6 +324,26 @@ func TestApplyRepoLineReplacesTheOldImport(t *testing.T) {
 		if _, err := pack.Build(ctx, st, p, bad); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s for a repository line: %v", name, err)
 		}
+	}
+}
+
+// The check of a repository line refuses a placeholder that no read fills in
+// a stage file of its flows, whether or not the line names the file. A link in
+// the base's tree is not followed: one to itself would be followed for ever.
+func TestRepoLineStageFilePlaceholders(t *testing.T) {
+	t.Parallel()
+	st, o, dirs := repoYard(t)
+	stages := filepath.Join(dirs["web"], ".yardr", "flows", "default")
+	if err := os.MkdirAll(stages, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("land.md", filepath.Join(stages, "land.md")); err != nil {
+		t.Fatal(err)
+	}
+	inRepo(t, dirs["web"], strings.NewReplacer("NAME", "web-line", "MAX", "1").Replace(ownLine), map[string]string{".yardr/flows/issue/triage.md": "Ask {{operator}},\nnot {{yardmaster}}.\n"})
+	want := []string{".yardr/flows/issue/triage.md:2: placeholder {{yardmaster}}: a repository's stage file is read in place, where {{operator}} alone is filled"}
+	if got := ownPlan(t, st, o).Refused; !slices.Equal(got, want) {
+		t.Errorf("refused = %q, want %q", got, want)
 	}
 }
 

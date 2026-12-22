@@ -280,14 +280,17 @@ func under[V any](own, more map[string]V) map[string]V {
 // cleared.
 func (b *planner) repoFlows(have []store.Flow, pointers []store.FlowPointer, now map[string]string) error {
 	want := map[string]store.Flow{}
+	stages := map[string]bool{}   // the flows' stage files, by their path in the line
 	var after []store.FlowPointer // what the depot follows afterwards, as pointers
 	for _, f := range b.p.Flows {
 		sf := f.StoreFlow(f.Name)
 		want[f.Name] = sf
 		for _, s := range f.Stages {
-			if at := store.StageFilePath(f.Name, s.Name); s.File != "" && store.RepoLineDir+"/"+s.File != at {
+			at := store.StageFilePath(f.Name, s.Name)
+			if s.File != "" && store.RepoLineDir+"/"+s.File != at {
 				b.refuse("flow %s: the file of stage %s is %s/%s, and a repository's stage file is read at %s alone", f.Name, s.Name, store.RepoLineDir, s.File, at)
 			}
+			stages[strings.TrimPrefix(at, store.RepoLineDir+"/")] = true
 		}
 		if slices.ContainsFunc(have, func(h store.Flow) bool { return h.Name == f.Name }) {
 			b.refuse("flow %s: the yard stores a flow of that name, which a pin or a pointer would find first: give the line's its own name", f.Name)
@@ -321,8 +324,14 @@ func (b *planner) repoFlows(have []store.Flow, pointers []store.FlowPointer, now
 	}
 	var unread []string
 	err := fs.WalkDir(b.p.fsys, ".", func(p string, e fs.DirEntry, err error) error {
-		if err == nil && !e.IsDir() && strings.HasPrefix(p, "flows/") && strings.HasSuffix(p, ".flow") {
+		switch {
+		case err != nil || e.IsDir():
+		case strings.HasPrefix(p, "flows/") && strings.HasSuffix(p, ".flow"):
 			unread = append(unread, store.RepoLineDir+"/"+p)
+		case stages[p] && e.Type().IsRegular():
+			// A link is not read: one in a git tree to itself would be
+			// followed for ever.
+			return b.refuseUnfilled(p)
 		}
 		return err
 	})
@@ -341,6 +350,25 @@ func (b *planner) repoFlows(have []store.Flow, pointers []store.FlowPointer, now
 // refuse adds a reason the plan must not be applied.
 func (b *planner) refuse(format string, args ...any) {
 	b.plan.Refused = append(b.plan.Refused, fmt.Sprintf(format, args...))
+}
+
+// refuseUnfilled refuses each placeholder but {{operator}} in the line's stage
+// file rel, which the depot reads from its repository as it is: that one is
+// filled there (store.RepoFlows), while a crew member's name comes from the
+// record of an import.
+func (b *planner) refuseUnfilled(rel string) error {
+	text, err := b.p.read(rel)
+	if err != nil {
+		return err
+	}
+	for i, line := range strings.Split(string(text), "\n") {
+		for _, m := range placeholder.FindAllString(line, -1) {
+			if m != "{{"+Operator+"}}" {
+				b.refuse("%s/%s:%d: placeholder %s: a repository's stage file is read in place, where {{%s}} alone is filled", store.RepoLineDir, rel, i+1, m, Operator)
+			}
+		}
+	}
+	return nil
 }
 
 // repoInstall refuses a line name another depot's import has: the files both
