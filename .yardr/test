@@ -3216,6 +3216,7 @@ contrib/burn/                  contrib/burn .
 contrib/testprune/             contrib/testprune .
 contrib/demo-line/scripts/merge-local internal/pack
 contrib/demo-line/             contrib/demo-line .
+contrib/print/                 contrib/print .
 contrib/shot/shot              internal/pack
 contrib/shot/                  contrib/shot .
 contrib/deploy/deploy-dokku    internal/cli contrib/assembly

@@ -1,0 +1,276 @@
+#!/bin/sh
+# print: a web page as a PDF, through headless Chrome or macOS's WebKit, and how
+# many pages came out.
+#
+# print <chrome|webkit> <url> <file> writes <file> as the PDF and prints one line,
+# `<n> pages <w>x<h> pt`: the count of its pages and the size of the first, in
+# points. chrome is headless Chrome's --print-to-pdf with no header and footer,
+# which takes the page's own @page size and margin. webkit is webkit.swift beside
+# this script: the print operation of a WKWebView in a window that is never
+# shown, with the page's scripts off. That is WebKit's print path and not
+# Safari's Print menu, which a session cannot script. WebKit ignores the page's
+# @page size and prints on the paper it is given.
+#
+# webkit reads PRINT_PAPER, a4 (the default) or letter; PRINT_LANDSCAPE=1; and
+# PRINT_MARGIN, the points of margin on each side, 0 when unset. A page's own
+# @page margin wins over PRINT_MARGIN. chrome refuses a value in any of the
+# three: it takes the page's @page rules, and would print as if they were unset.
+#
+# A page that is not there, a file that cannot be written and an engine that is
+# neither are refused with the reason before any browser starts, and so is webkit
+# off macOS or without swift. The page is fetched first with curl, which must be
+# on PATH, and one that answers 4xx or 5xx is not there.
+#
+# Chrome is the executable PRINT_CHROME names; unset, it is the first of
+# google-chrome, google-chrome-stable, chromium and chromium-browser on PATH,
+# else the macOS application. It runs against a throwaway profile. The browser
+# gets PRINT_TIMEOUT seconds, a minute when that is unset; a slower print fails
+# with the reason, after what the browser said. Compiling webkit.swift is not
+# counted. Chrome's own words go to stderr, so stdout holds the one line.
+#
+# The pages are counted with PDFKit, by the same Swift program, where there is
+# swift, and else with poppler's pdfinfo; with neither, the PDF is written and
+# print fails, saying its pages are not counted.
+set -u
+
+usage="print <chrome|webkit> <url> <file>"
+[ $# -eq 3 ] || { echo "print: an engine, a URL and a file: $usage" >&2; exit 2; }
+engine=$1
+url=$2
+out=$3
+case "$engine" in
+  chrome|webkit) ;;
+  *) echo "print: $engine: no such engine, chrome or webkit: $usage" >&2; exit 2 ;;
+esac
+[ -n "$out" ] || { echo "print: the file must not be empty" >&2; exit 2; }
+# The URL is a web page's and nothing else: one that starts with a dash is an
+# option to curl and to Chrome, and a file: URL prints a file of this machine.
+case "$url" in
+  http://*|https://*) ;;
+  *) echo "print: $url: the URL must start with http:// or https://" >&2; exit 2 ;;
+esac
+
+# The file first: it is decided on this machine, and the page may hang. A
+# symbolic link is not followed: the print empties and overwrites its file.
+[ ! -L "$out" ] || { echo "print: $out: is a symbolic link" >&2; exit 1; }
+if [ -e "$out" ]; then
+  [ -f "$out" ] || { echo "print: $out: is not a regular file" >&2; exit 1; }
+  [ -w "$out" ] || { echo "print: $out: is not writable" >&2; exit 1; }
+else
+  case "$out" in */*) dir=${out%/*} ;; *) dir=. ;; esac
+  [ -e "$dir" ] || { echo "print: $out: its directory $dir does not exist" >&2; exit 1; }
+  [ -d "$dir" ] || { echo "print: $out: its directory $dir is not a directory" >&2; exit 1; }
+  [ -w "$dir" ] || { echo "print: $out: its directory $dir is not writable" >&2; exit 1; }
+fi
+
+# A setting outside its accepted values is refused, rather than read as unset:
+# whoever wrote it would be handed a PDF that it was meant to change.
+paper=a4 landscape=0 margin=0
+if [ "$engine" = chrome ]; then
+  for setting in "PRINT_PAPER=${PRINT_PAPER:-}" "PRINT_LANDSCAPE=${PRINT_LANDSCAPE:-}" "PRINT_MARGIN=${PRINT_MARGIN:-}"; do
+    [ -z "${setting#*=}" ] ||
+      { echo "print: ${setting%%=*} is webkit's: Chrome prints on the page's own @page size and margin" >&2; exit 1; }
+  done
+else
+  case "${PRINT_PAPER:-a4}" in
+    a4|letter) paper=${PRINT_PAPER:-a4} ;;
+    *) echo "print: PRINT_PAPER=$PRINT_PAPER is not a4 or letter" >&2; exit 1 ;;
+  esac
+  case "${PRINT_LANDSCAPE:-0}" in
+    0|1) landscape=${PRINT_LANDSCAPE:-0} ;;
+    *) echo "print: PRINT_LANDSCAPE=$PRINT_LANDSCAPE is not 1 (on) or 0 (off)" >&2; exit 1 ;;
+  esac
+  margin=${PRINT_MARGIN:-0}
+  case "$margin" in
+    *[!0-9.]*|.|*.*.*) echo "print: PRINT_MARGIN=$margin is not a number of points" >&2; exit 1 ;;
+  esac
+fi
+
+: "${PRINT_TIMEOUT:=60}"
+case "$PRINT_TIMEOUT" in
+  ""|*[!0-9]*) { echo "print: PRINT_TIMEOUT=$PRINT_TIMEOUT is not a positive number of seconds" >&2; exit 1; } ;;
+esac
+[ "$PRINT_TIMEOUT" -gt 0 ] 2>/dev/null || { echo "print: PRINT_TIMEOUT=$PRINT_TIMEOUT is not a positive number of seconds" >&2; exit 1; }
+
+# The Swift program needs a swiftc that compiles. /usr/bin/swiftc is there with
+# no developer tools too, and running it asks the desktop to install them, which
+# xcode-select -p finds out without asking.
+have_swift() {
+  [ "$(uname -s)" = Darwin ] || return 1
+  command -v swiftc >/dev/null 2>&1 || return 1
+  ! command -v xcode-select >/dev/null 2>&1 || xcode-select -p >/dev/null 2>&1
+}
+
+# The browser is found before anything is made or fetched. A name on PATH is
+# resolved to its path, so the check below holds the binary and not the working
+# directory.
+chrome=
+if [ "$engine" = webkit ]; then
+  [ "$(uname -s)" = Darwin ] || { echo "print: webkit needs macOS, and this is $(uname -s)" >&2; exit 1; }
+  have_swift || { echo "print: webkit needs swift, and there is no swiftc that compiles: install Xcode or its command line tools (xcode-select --install)" >&2; exit 1; }
+elif [ -n "${PRINT_CHROME:-}" ]; then
+  chrome=$PRINT_CHROME
+  [ -x "$chrome" ] || { echo "print: PRINT_CHROME=$chrome is not executable" >&2; exit 1; }
+else
+  for c in google-chrome google-chrome-stable chromium chromium-browser; do
+    if p=$(command -v "$c"); then chrome=$p; break; fi
+  done
+  if [ -z "$chrome" ]; then
+    app="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    [ -x "$app" ] && chrome=$app
+  fi
+  [ -n "$chrome" ] || {
+    echo "print: no headless Chrome found (looked for google-chrome, google-chrome-stable, chromium, chromium-browser and the macOS application); set PRINT_CHROME to its path" >&2
+    exit 1
+  }
+fi
+
+case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
+# A trailing slash, as macOS's TMPDIR has, would double up in the paths below.
+tmp=${TMPDIR:-/tmp}
+work=$(mktemp -d "${tmp%/}/print.XXXXXX") ||
+  { echo "print: cannot make a work directory" >&2; exit 1; }
+# sweep kills what still names the work directory. Chrome's helpers carry its
+# profile, which is that directory, on their command lines, and one can outlive
+# a browser that was stopped. WebKit's helpers are the system's to end, and end
+# with the program that asked for them.
+sweep() {
+  list=$(ps -A -ww -o pid= -o args= 2>/dev/null) || return 0
+  printf '%s\n' "$list" | while read -r p args; do
+    case $args in *"$work"*) kill -KILL "$p" 2>/dev/null ;; esac
+  done
+}
+trap 'sweep; rm -rf "${work:?}"' EXIT
+# A stop of this script stops the browser too, where one is running. The exit
+# path above only removes the work directory; these are contrib/shot/shot's,
+# which says why each signal is the one it is.
+pid='' watcher=''
+stop_print() {
+  if [ -n "$pid" ]; then
+    kill -USR1 "${watcher:-}" 2>/dev/null
+    wait "${watcher:-}" 2>/dev/null
+    kill -TERM "$pid" 2>/dev/null
+    sleep 5
+    kill -KILL "$pid" 2>/dev/null
+  fi
+  # Set by the TERM/INT/HUP traps below, the only callers of this handler.
+  # shellcheck disable=SC2154
+  echo "print: stopped by SIG${stop_sig}" >&2
+  # shellcheck disable=SC2154
+  exit "$stop_code"
+}
+trap 'stop_sig=TERM; stop_code=143; stop_print' TERM
+trap 'stop_sig=INT; stop_code=130; stop_print' INT
+trap 'stop_sig=HUP; stop_code=129; stop_print' HUP
+
+# Then the page, with curl's reason when it is not there. A loopback page needs
+# no proxy, and the box's may not reach it: curl honours the proxy variables for
+# every host (contrib/shot/shot, which has the same check, says more).
+command -v curl >/dev/null 2>&1 || { echo "print: curl is not on PATH: it checks the page before a browser starts" >&2; exit 1; }
+authority=${url#*://}
+authority=${authority%%[/?#]*}
+host=${authority##*@}
+case "$host" in
+  \[*\]*) host=${host#\[}; host=${host%%\]*} ;;
+  *) host=${host%%:*} ;;
+esac
+noproxy=
+case "$host" in
+  [lL][oO][cC][aA][lL][hH][oO][sS][tT]) noproxy=localhost ;;
+  ::1) noproxy=$host ;;
+  # An address in 127.0.0.0/8 is digits and dots; a name that starts so is not.
+  127.*[!0-9.]*) ;;
+  127.*) noproxy=$host ;;
+esac
+# The flag replaces NO_PROXY, so it is passed only for a loopback page.
+# Unquoted: empty it passes nothing, and a matched host holds no spaces or glob
+# characters.
+noproxy_flags=
+[ -n "$noproxy" ] && noproxy_flags="--noproxy $noproxy"
+# shellcheck disable=SC2086
+curl -sS -f -L -o /dev/null --max-time 60 --proto =http,https --proto-redir =http,https $noproxy_flags -- "$url" 2>"$work/reason" ||
+  { echo "print: $url: $(cat "$work/reason")" >&2; exit 1; }
+
+# compile builds webkit.swift into the work directory as $program, which prints
+# for webkit and counts the pages for both engines.
+program=
+compile() {
+  program=$work/webkit
+  swiftc -o "$program" "$here/webkit.swift" >"$work/swiftc.log" 2>&1 || { program=; return 1; }
+}
+if [ "$engine" = webkit ]; then
+  compile || { cat "$work/swiftc.log" >&2; echo "print: swiftc could not compile $here/webkit.swift" >&2; exit 1; }
+fi
+
+# A previous print at this path must not make a run that writes nothing look
+# successful.
+: >"$out" || { echo "print: cannot prepare $out" >&2; exit 1; }
+if [ "$engine" = chrome ]; then
+  "$chrome" --headless --user-data-dir="$work" --no-pdf-header-footer \
+    --print-to-pdf="$out" "$url" </dev/null >&2 &
+else
+  "$program" print "$url" "$out" "$paper" "$landscape" "$margin" </dev/null >&2 &
+fi
+pid=$!
+# The watchdog, contrib/shot/shot's: past PRINT_TIMEOUT seconds it stops the
+# browser with TERM and then KILL. Its timer is reaped with it when the browser
+# ends first.
+( reaped=$pid
+  # Invoked by the subshell's TERM/INT/HUP/USR1 trap below, not by name.
+  # shellcheck disable=SC2329
+  stop_timer() {
+    trap - TERM INT HUP USR1
+    timer=${!:-}
+    if [ -n "$timer" ] && [ "$timer" != "$reaped" ]; then
+      kill -KILL "$timer" 2>/dev/null
+      wait "$timer" 2>/dev/null
+    fi
+    exit 0
+  }
+  trap 'stop_timer' TERM INT HUP USR1
+  sleep "$PRINT_TIMEOUT" &
+  wait "$!"
+  reaped=$!
+  touch "$work/timedout"
+  kill -TERM "$pid" 2>/dev/null
+  sleep 5 &
+  wait "$!"
+  reaped=$!
+  kill -KILL "$pid" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
+watcher=$!
+wait "$pid"
+rc=$?
+kill -USR1 "$watcher" 2>/dev/null
+wait "$watcher" 2>/dev/null
+# The browser is reaped: a stop from here on has none to signal, and its PID may
+# be another process's by now.
+pid=''
+# The deadline is judged before the exit status: headless Chrome ends with 0 on
+# TERM, having printed nothing.
+if [ -f "$work/timedout" ]; then
+  echo "print: $engine did not finish within ${PRINT_TIMEOUT}s" >&2
+  exit 1
+fi
+[ "$rc" -eq 0 ] || { echo "print: $url: $engine failed with exit $rc" >&2; exit "$rc"; }
+[ -s "$out" ] || { echo "print: $url: $engine printed nothing to $out" >&2; exit 1; }
+
+# Then the pages. A swiftc that cannot compile leaves pdfinfo to count.
+if [ -z "$program" ] && have_swift; then
+  compile || cat "$work/swiftc.log" >&2
+fi
+if [ -n "$program" ]; then
+  "$program" count "$out"
+elif command -v pdfinfo >/dev/null 2>&1; then
+  pdfinfo -- "$out" | awk '
+    /^Pages:/ { pages = $2 }
+    /^Page size:/ { w = $3; h = $5 }
+    /^Page rot:/ { rot = $3 }
+    END {
+      if (pages == "" || w == "") exit 1
+      if (rot % 180 != 0) { t = w; w = h; h = t }
+      printf "%d pages %.0fx%.0f pt\n", pages, w, h
+    }' || { echo "print: $out is written, but pdfinfo does not say how many pages it has" >&2; exit 1; }
+else
+  echo "print: $out is written, but its pages are not counted: there is no swift and no pdfinfo (poppler's) on PATH" >&2
+  exit 1
+fi
