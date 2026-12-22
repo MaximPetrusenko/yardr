@@ -444,8 +444,41 @@ yardr line export --depot <depot> [--name <line>] <dir>
 ```
 
 The command writes the depot's way of working as a line in a new or empty
-directory. It writes `pack.yaml`, the governing flows and stage files, the
-groups that work them, and agent or script files.
+directory. It writes `line.yaml`, stage files in `flows/`, agent prompts in
+`roles/` and scripts in `scripts/`. The line includes a full copy of each
+shared flow the depot points at, such as `contributors.pr` for a bead type.
+For a depot whose flows live in its repository, copy the directory's
+contents into `.yardr/` after reviewing the files.
+
+A flow that already names roles keeps its stage settings and ordered
+`for` entries. For other flows the export follows the depot's routes,
+including yard defaults. The first route for the whole stage gives its
+`group` (role). Earlier routes become `for` entries in match order.
+For example, a route for P0 through P1 wins over a label route even on
+a bead with that label.
+
+```yaml
+new:
+  group: builders
+  for:
+    - {when: "priority=0 priority=1", group: urgent}
+    - {when: "label=eyes", group: designers}
+  outcomes: {done: review}
+```
+
+An agent chain uses the seat with the same groups in the same order.
+If only the seat has comparisons, `pace: off` keeps the order and skips
+the comparisons. A new chain gets its own role and the prompt of its
+first group. People and scripts keep their group names.
+
+Read **left out** for the `yardr seat add` commands to run in the receiving
+yard once it has the groups they name. Export changes no seats. A named
+originator gets a row on the role's seat. An agent route for `any` gets
+a separate role so it grants no wider use of an existing seat. A label
+naming a seat at a `builders` stage is listed as a wish. Neither a wish
+nor an originator adds a `for` entry. A route requiring two labels at
+once is listed by ID and omitted because two `label=` words match either
+label.
 
 For each of `page`, `deck` and `board`, the export copies the installed
 [frame](#page-frames) the depot uses. For example, if the depot's line

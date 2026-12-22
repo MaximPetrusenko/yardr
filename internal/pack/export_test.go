@@ -70,6 +70,22 @@ func leftHas(ex *pack.Exported, parts ...string) bool {
 	})
 }
 
+// A depot that predates stored roles still takes its workers from its
+// routes. Give the starter's flows that shape for tests of route edits.
+func withoutRoles(t *testing.T, st store.API) {
+	t.Helper()
+	flows, err := st.DepotFlows(ctx, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range flows {
+		f.Flow.Roles = nil
+		if _, err := st.PutFlow(ctx, *f.Flow, "me"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // A depot set up from the starter pack and then changed by hand (a role
 // edited in the home, a limit changed, a group and a route added) exports
 // to a directory that reads as a pack; applied to a fresh yard it gives the
@@ -115,6 +131,7 @@ func TestExportRoundTrip(t *testing.T) {
 	if err := st.PutGroup(ctx, store.Group{Name: "web-testers", Runner: "herdr", Limit: 2, Config: map[string]any{"prompt": tester, "kind": "claude", "model": "opus"}}, "me"); err != nil {
 		t.Fatal(err)
 	}
+	withoutRoles(t, st)
 	// The import's route for review, retuned by hand to the testers.
 	routes, err := st.Routes(ctx)
 	if err != nil {
@@ -216,7 +233,7 @@ func TestExportRoundTrip(t *testing.T) {
 	if want := (store.Outcome{Name: "changes", To: "new", Max: 2, Then: "backlog"}); security.Outcomes[1] != want || len(security.Manual) != 0 {
 		t.Errorf("review-security changes = %+v, manual %v, want %+v and no manual move", security.Outcomes[1], security.Manual, want)
 	}
-	packYAML := tree(t, d1)["pack.yaml"]
+	packYAML := tree(t, d1)["line.yaml"]
 	for _, want := range []string{
 		"changes: {to: new, max: 3, then: decide}, question: decide}",
 		"outcomes: {done: clear, changes: {to: new, max: 2, then: backlog}, question: decide}",
@@ -224,7 +241,7 @@ func TestExportRoundTrip(t *testing.T) {
 		"outcomes: {done: review, question: decide}",
 	} {
 		if !strings.Contains(packYAML, want) {
-			t.Errorf("pack.yaml lacks %q:\n%s", want, packYAML)
+			t.Errorf("line.yaml lacks %q:\n%s", want, packYAML)
 		}
 	}
 	// The retuned route serves both flows, and no route leads to the
@@ -248,7 +265,7 @@ func TestExportRoundTrip(t *testing.T) {
 		t.Errorf("the exported frame = %q, %v: want the installed frame byte for byte", text, err)
 	}
 	if !strings.Contains(packYAML, "api: 4") || !strings.Contains(packYAML, "frame: frames/page.html") {
-		t.Errorf("pack.yaml names no frame under api 4:\n%s", packYAML)
+		t.Errorf("line.yaml names no frame under api 4:\n%s", packYAML)
 	}
 	if !leftHas(ex, "roles/testers.md:3: names crew member yardmaster", "plain text", "brings no crew member of that name") {
 		t.Errorf("left out lacks the crew member a role names:\n%s", strings.Join(ex.Left, "\n"))
@@ -320,6 +337,23 @@ func TestExportRoundTrip(t *testing.T) {
 			t.Errorf("the second export has %s, the first has not", name)
 		}
 	}
+
+	// A stored flow names its roles even if the routes still say something
+	// else, including a stage it leaves without a role and a pace-only entry.
+	f := flows[0].Flow
+	f.Roles["new"] = store.StageRole{Role: "testers", Max: 3, Pace: store.PaceOff, For: []store.ForEntry{
+		{When: "label=eyes", Role: "builders", Pace: store.PaceOff},
+		{When: "priority=0 priority=1", Pace: store.PaceOff},
+	}}
+	delete(f.Roles, "review")
+	if _, err := st2.PutFlow(ctx, *f, "me"); err != nil {
+		t.Fatal(err)
+	}
+	ex, dir := export(t, st2, "site", o2.Home, "mine")
+	stored := load(t, dir)
+	if got := stored.Flows[0].StoreFlow(f.Name); !reflect.DeepEqual(got, *f) || stored.API != 19 || leftHas(ex, "yardr seat add") {
+		t.Errorf("stored flow under API %d = %+v, want %+v, left %v", stored.API, got, *f, ex.Left)
+	}
 }
 
 // A depot set up from the starter exports its bound group with binds_as
@@ -342,12 +376,12 @@ func TestExportKeepsAgentGroupBindings(t *testing.T) {
 	if p.Groups[i].BindsAs != "reviewers" {
 		t.Errorf("security-reviewers binds as %q, want reviewers", p.Groups[i].BindsAs)
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, "pack.yaml"))
+	raw, err := os.ReadFile(filepath.Join(dir, "line.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(raw), "binds_as: reviewers") {
-		t.Errorf("pack.yaml names no binds_as:\n%s", raw)
+		t.Errorf("line.yaml names no binds_as:\n%s", raw)
 	}
 
 	st2 := storetest.New(t)
@@ -408,6 +442,7 @@ func TestExportDropsABindingTheDepotChanged(t *testing.T) {
 func TestExportDropsABindingToAGroupOutsideThePack(t *testing.T) {
 	st, o := yard(t)
 	apply(t, st, build(t, st, load(t, starter), o), answers)
+	withoutRoles(t, st)
 	routes, err := st.Routes(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -544,14 +579,8 @@ func route(t *testing.T, st store.API, r store.Route) {
 	}
 }
 
-// A stage gets the group that works it today only where that is one plain
-// route in the depot's effective set. An own route of a default's key sets
-// that default aside for this depot alone, so the own route works a stage
-// whichever was added first, and a plain yard default alone works its
-// stage and is followed. A quotaed winner, and a
-// filtered route that wins for only some beads before a whole-flow route,
-// leave the stage with no group, and every such route is listed with its
-// groups and why.
+// The first whole-stage route wins after the filters that precede it.
+// Only an existing builders seat turns a label naming a seat into a wish.
 func TestExportFollowsTheRouteThatWorksTheStage(t *testing.T) {
 	st, home := handYard(t)
 	depot, label := "web", "hard"
@@ -574,41 +603,57 @@ func TestExportFollowsTheRouteThatWorksTheStage(t *testing.T) {
 	route(t, st, store.Route{Stage: "f", Depot: &depot, Group: "web-one"})
 	route(t, st, store.Route{Stage: "f", Type: &typeTrain, Group: "web-two"})
 
+	one, zero, issue, wish, anyone, ada := 1, 0, "issue", "neon", store.OriginatorAny, "ada"
+	if _, err := st.AddUser(ctx, ada, "me"); err != nil {
+		t.Fatal(err)
+	}
+	route(t, st, store.Route{Role: "builders", Group: "wide", When: "Weekly<90"})
+	route(t, st, store.Route{Role: wish, Group: "other"})
+	route(t, st, store.Route{Stage: "b", Label: &wish, Group: "other"})
+	route(t, st, store.Route{Stage: "b", Originator: &ada, Group: "web-two"})
+	route(t, st, store.Route{Stage: "c", Label: &wish, Group: "other"})
+	route(t, st, store.Route{Stage: "c", BeadPriority: &zero, Originator: &anyone, Group: "wide"})
+	route(t, st, store.Route{Stage: "e", BeadPriority: &one, Group: "wide"})
+	route(t, st, store.Route{Stage: "f", Depot: &depot, Type: &issue, Group: "web-two"})
+	// The same operator chain serves a and f, but only f takes Ada's
+	// beads. Sharing a new seat would give her a row at a too.
+	route(t, st, store.Route{Stage: "f", Depot: &depot, Originator: &ada, Group: "other"})
+	both, err := st.AddRoute(ctx, store.Route{Stage: "e", Label: &label, AndLabels: []string{"extra"}, Group: "other"}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	ex, dir := export(t, st, "web", home, "")
 	p := load(t, dir)
-	got := map[string]string{}
-	for _, s := range p.Flows[0].Stages {
-		got[s.Name] = s.Group
+	got := p.Flows[0].StoreFlow("hand").Roles
+	want := map[string]store.StageRole{
+		"a": {Role: "one"},
+		"b": {Role: "builders", Pace: store.PaceOff},
+		"c": {Role: "one", For: []store.ForEntry{{When: "priority=0", Role: "wide"}, {When: "label=neon", Role: "neon"}}},
+		"d": {Role: "one2"},
+		"e": {Role: "one", For: []store.ForEntry{{When: "priority=0 priority=1", Role: "builders", Pace: store.PaceOff}, {When: "label=hard", Role: "two"}}},
+		"f": {Role: "one3", For: []store.ForEntry{{When: "type=issue", Role: "two"}}},
 	}
-	for stage, want := range map[string]string{"a": "one", "b": "wide", "c": "one", "d": "", "e": "", "f": "one", "done": ""} {
-		if got[stage] != want {
-			t.Errorf("stage %s has group %q in the pack, want %q", stage, got[stage], want)
-		}
+	if !reflect.DeepEqual(got, want) || len(p.Groups) != 7 {
+		t.Errorf("roles = %v, want %v, groups = %+v", got, want, p.Groups)
 	}
-	if len(p.Groups) != 2 {
-		t.Errorf("groups = %+v, want the two a followed route leads to", p.Groups)
+	if a, b := mustRead(t, filepath.Join(dir, "roles/one.md")), mustRead(t, filepath.Join(dir, "roles/one2.md")); a != b {
+		t.Errorf("the same first group gave different prompts %q and %q", a, b)
 	}
-	for _, want := range [][]string{
-		{"stage d of flow hand: no group in the line", "web-one else other"},
-		{"route depot web stage d -> web-one else other", "further groups"},
-		{"stage e of flow hand: no group in the line", "only some of its beads"},
-		{"route depot web stage e label hard -> web-two", "label"},
-		{"route depot web stage e -> web-one", "another route of the stage"},
-		{"route yard default stage f type train -> web-two", "type train"},
-		{"group other: not in the line"},
-		{"group web-two: not in the line"},
+	for _, parts := range [][]string{
+		{"yardr seat add one web-one"},
+		{"yardr seat add one2 'web-one else other'"},
+		{"yardr seat add one3 web-one"},
+		{"yardr seat add one3 --originator ada other"},
+		{"yardr seat add wide --originator any wide"},
+		{"yardr seat add builders --originator ada web-two"},
+		{"label neon takes the seat neon", "stage b"},
+		{both.ID, "labels at once"},
+		{"route yard default stage f type train -> web-two", "earlier route"},
 	} {
-		if !leftHas(ex, want...) {
-			t.Errorf("left out lacks %q", want)
+		if !leftHas(ex, parts...) {
+			t.Errorf("left out lacks %q:\n%s", parts, strings.Join(ex.Left, "\n"))
 		}
-	}
-	if leftHas(ex, "stage a of flow hand") || leftHas(ex, "route depot web stage a ->") ||
-		leftHas(ex, "stage b of flow hand") || leftHas(ex, "route yard default stage b") ||
-		leftHas(ex, "stage c of flow hand") || leftHas(ex, "route depot web stage c ->") {
-		t.Errorf("a followed stage or route is listed as left out:\n%s", strings.Join(ex.Left, "\n"))
-	}
-	if t.Failed() {
-		t.Log(strings.Join(ex.Left, "\n"))
 	}
 }
 
@@ -640,8 +685,8 @@ func TestExportTurnsGroupCallsIntoAsks(t *testing.T) {
 	if len(p.Declared) != 0 || len(p.Sources) != 0 || len(p.Crew) != 0 {
 		t.Fatalf("the export carried source or crew objects: %+v", p)
 	}
-	if !strings.Contains(string(mustRead(t, filepath.Join(dir, pack.File))), "calls:") {
-		t.Fatal("pack.yaml does not preserve the group's source-call ask")
+	if !strings.Contains(string(mustRead(t, filepath.Join(dir, "line.yaml"))), "calls:") {
+		t.Fatal("line.yaml does not preserve the group's source-call ask")
 	}
 	target := storetest.New(t)
 	if err := target.PutDepot(ctx, store.Depot{Name: "site", Base: "main"}, "me"); err != nil {
@@ -707,10 +752,28 @@ func TestExportReadsRepositoryFlowsAndRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	shared, err := store.ParseFlow("check -> merged on done\nmerged terminal\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared.Name = "contributors.pr"
+	if shared, err = st.PutFlow(ctx, *shared, "me"); err != nil {
+		t.Fatal(err)
+	}
+	pr := "pr"
+	if err := st.SetFlowPointer(ctx, depot, pr, shared.Name, "me"); err != nil {
+		t.Fatal(err)
+	}
+	route(t, st, store.Route{Stage: "check", Type: &pr, Group: role.Name})
+
 	ex, dir := export(t, st, "web", t.TempDir(), "")
 	p := load(t, dir)
-	if len(p.Flows) != 1 || len(p.Flows[0].Stages) != 3 {
-		t.Fatalf("repository flow = %+v", p.Flows)
+	if len(p.Flows) != 2 || len(p.Flows[0].Stages) != 3 || p.Flows[1].Type != pr || p.Flows[1].Name != shared.Name {
+		t.Fatalf("repository and shared flows = %+v", p.Flows)
+	}
+	shared.Roles = map[string]store.StageRole{"check": {Role: "builders"}}
+	if got := p.Flows[1].StoreFlow(shared.Name); !reflect.DeepEqual(got, *shared) {
+		t.Errorf("copied flow = %+v, want %+v", got, *shared)
 	}
 	var review pack.Stage
 	for _, stage := range p.Flows[0].Stages {
@@ -861,7 +924,7 @@ func TestExportNeedsAFlowAndAnEmptyDirectory(t *testing.T) {
 	if _, err := pack.Export(ctx, st, pack.ExportOptions{Depot: "web", Home: home, Dir: dir}); err == nil || !strings.Contains(err.Error(), "is not empty") {
 		t.Fatalf("err = %v", err)
 	}
-	if after := tree(t, dir); len(after) != len(before) || after["pack.yaml"] != before["pack.yaml"] {
+	if after := tree(t, dir); len(after) != len(before) || after["line.yaml"] != before["line.yaml"] {
 		t.Fatalf("the refused export changed %s", dir)
 	}
 }
@@ -892,8 +955,8 @@ func TestExportCopiesTheScriptAlone(t *testing.T) {
 	if files["scripts/land (runs)"] != body {
 		t.Fatalf("scripts/land = %q; files %v", files["scripts/land (runs)"], files)
 	}
-	if text := files["pack.yaml"]; strings.Contains(text, "YARDR_") || strings.Contains(text, "env:") || strings.Contains(text, "--fast") {
-		t.Errorf("pack.yaml carries the command's variables or arguments:\n%s", text)
+	if text := files["line.yaml"]; strings.Contains(text, "YARDR_") || strings.Contains(text, "env:") || strings.Contains(text, "--fast") {
+		t.Errorf("line.yaml carries the command's variables or arguments:\n%s", text)
 	}
 	if !leftHas(ex, "group web-land", "script alone") {
 		t.Errorf("left out = %v", ex.Left)
@@ -945,8 +1008,8 @@ func TestExportFrameRoundTrip(t *testing.T) {
 	roundTrip := func(frames string, kinds ...string) *pack.Exported {
 		t.Helper()
 		ex, dir := export(t, st, "web", o.Home, "mine")
-		if text := mustRead(t, filepath.Join(dir, "pack.yaml")); !strings.Contains(text, "api: 18\nframes: {"+frames+"}\n") {
-			t.Fatalf("want api 18 and frames {%s} in pack.yaml:\n%s", frames, text)
+		if text := mustRead(t, filepath.Join(dir, "line.yaml")); !strings.Contains(text, "api: 18\nframes: {"+frames+"}\n") {
+			t.Fatalf("want api 18 and frames {%s} in line.yaml:\n%s", frames, text)
 		}
 		fresh, dest := yard(t)
 		apply(t, fresh, build(t, fresh, load(t, dir), dest), nil)

@@ -24,13 +24,13 @@ written, and an export never merges with what is there.
 
 What is written:
 
-  pack.yaml       the line's name (--name, else the depot's), the depot's
+  line.yaml       the line's name (--name, else the depot's), the depot's
                   kind, and the flows that govern the depot: its own and
                   each bead type's, with their stages, outcomes and manual
                   moves, however the depot came by them (a line, the
                   store, or .yardr/flows in its repository)
   flows/          the stage file of each stage, as a brief shows it
-  groups          in pack.yaml, the groups that work those stages: an
+  groups          in line.yaml, the groups that work those stages: an
                   agent group with its role and limit, a script group with
                   its script and limit, a people group; a group's calls of
                   a source are requests only, never permission grants
@@ -52,14 +52,15 @@ as requests; no permission grant is exported.
 
 What the depot has and a line cannot say is not dropped silently: it is
 printed under "left out", each with why. A group's agent, model and
-arguments stay in the yard, and an import asks for them. A stage is given
-its group only where one plain route in the depot's effective routes (its
-own, plus every yard default no own route of the same key sets aside) is
-what works it today, whether that route is the depot's own or a yard
-default the line follows; a stage worked through a route with a condition
-or further groups, or a route that wins for only some beads because of a
-label, bead priority or type is written with no group, and the routes are
-listed. A crew member is not exported: where a role or stage
+arguments stay in the yard, and an import asks for them. A flow keeps the
+roles, max, pace and for entries it already names. Otherwise the first
+route for the whole stage gives its role. Earlier routes for a label,
+type or bead priority become for entries in match order. An agent chain
+uses a matching seat or gets a role of its own. Read "left out" for
+yardr seat add commands, labels that take a seat and routes the line
+cannot express, such as one requiring two labels at once.
+
+A crew member is not exported: where a role or stage
 file names one of the yard's, the name stays as plain text and the line is
 listed.
 

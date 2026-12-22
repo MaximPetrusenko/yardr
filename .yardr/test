@@ -1748,7 +1748,6 @@ internal/cli/subscriptions.go 1148 the identity, subscribe and thread commands
 internal/cli/updown.go 1275 yard up and down with their handoffs
 internal/dispatch/dispatch.go 1433 the daemon routing pass and its runners
 internal/dispatch/harnesslogin.go 1021 harness login leading and onboarding marks
-internal/pack/export.go 1010 pack export and its object shapes
 internal/pack/pack.go 1562 pack reading, checking and its shapes
 internal/store/asks.go 1419 ask and answer parsing and storage
 internal/store/beads.go 2528 bead CRUD, queries and dispatch reads

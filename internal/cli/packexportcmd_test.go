@@ -51,7 +51,7 @@ func TestPackExport(t *testing.T) {
 		"  assembly         script  scripts/assembly  (the yard's web-assembly)\n",
 		"  backlog          people  (the yard's backlog)\n",
 		"files\n  flows/default/approved.md\n",
-		"  pack.yaml\n",
+		"  line.yaml\n",
 		"{{operator}} stands where the yard's files said " + defaultOperator() + ";",
 		"left out\n",
 		"  group web-builders: args, kind, model: not in the line; an import asks for the agent, its model and its arguments",
@@ -88,6 +88,97 @@ func TestPackExport(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &ex); err != nil || ex.Pack != "web" || len(ex.Flows) != 2 || len(ex.Left) == 0 {
 		t.Fatalf("json: %v\n%s", err, out)
 	}
+
+	t.Run("apply with the suggested seats", func(t *testing.T) {
+		source, target := packApp(t), packApp(t)
+		depot := "web"
+		f, err := store.ParseFlow("new -> done on done\ndone terminal\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Name = "work"
+		if _, err := source.st.PutFlow(ctx, *f, "me"); err != nil {
+			t.Fatal(err)
+		}
+		if err := source.st.SetFlowPointer(ctx, depot, "", f.Name, "me"); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"web-first", "web-second", "web-third"} {
+			prompt := filepath.Join(source.cfg.Home, name+".md")
+			if err := os.WriteFile(prompt, []byte("Work the bead.\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := source.st.PutGroup(ctx, store.Group{Name: name, Runner: "herdr", Limit: 1, Config: map[string]any{"prompt": prompt}}, "me"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		eyes, small, issue, pr, anyone, zero := "eyes", "size:small", "issue", "pr", store.OriginatorAny, 0
+		for _, r := range []store.Route{
+			{Group: "web-first"},
+			{Label: &eyes, Group: "web-second", When: "Weekly<90", Else: []store.RouteGroup{{Name: "web-first"}}},
+			{Label: &small, Group: "web-third"},
+			{Type: &issue, Group: "web-second", Else: []store.RouteGroup{{Name: "web-third"}}},
+			{Type: &pr, Group: "web-third", Else: []store.RouteGroup{{Name: "web-first"}}},
+			{BeadPriority: &zero, Originator: &anyone, Group: "web-first", Else: []store.RouteGroup{{Name: "web-second"}}},
+		} {
+			r.Stage, r.Depot = "new", &depot
+			if _, err := source.st.AddRoute(ctx, r, "me"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		before, err := source.st.Routes(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(t.TempDir(), "line")
+		out, err := run(t, source.rootCmd(), "line", "export", "--depot", depot, dir, "--json")
+		var ex pack.Exported
+		if err != nil || json.Unmarshal([]byte(out), &ex) != nil {
+			t.Fatalf("line export: %v\n%s", err, out)
+		}
+		args := []string{"line", "apply", dir, "--depot", depot, "--yes", "--actor", "me"}
+		for _, g := range ex.Groups {
+			args = append(args, "--bind", g.Name+"=claude")
+		}
+		if out, err := run(t, target.rootCmd(), args...); err != nil {
+			t.Fatalf("line apply: %v\n%s", err, out)
+		}
+		for _, line := range ex.Left {
+			_, cmd, ok := strings.Cut(line, ": yardr seat add ")
+			if !ok {
+				continue
+			}
+			args := []string{"add"}
+			for cmd != "" {
+				end := config.WordEnd(cmd, 0)
+				args = append(args, config.ShellUnquote(cmd[:end]))
+				cmd = strings.TrimSpace(cmd[end:])
+			}
+			if _, err := run(t, target.seatCmd(), args...); err != nil {
+				t.Fatalf("%s: %v", line, err)
+			}
+		}
+		after, err := target.st.Routes(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seats, err := store.ReadSeating(ctx, target.st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range []store.Bead{
+			{Priority: 2}, {Priority: 2, Labels: []string{eyes}}, {Priority: 2, Labels: []string{small}},
+			{Priority: 0}, {Priority: 0, Labels: []string{eyes}, Originator: "ada"},
+			{Priority: 2, Type: issue}, {Priority: 2, Type: pr},
+		} {
+			b.Depot, b.Stage = &depot, "new"
+			want := store.MatchRoute(before, b, "me", nil)
+			got, path := seats.Route(after, b, "me", nil)
+			if want == nil || got == nil || path == nil || path.ByRoute || got.GroupList() != want.GroupList() {
+				t.Errorf("type %s P%d labels %v originator %s: got %+v via %+v, want %+v", b.Type, b.Priority, b.Labels, b.Originator, got, path, want)
+			}
+		}
+	})
 }
 
 // The help says in plain words what is written and what never is.
@@ -106,7 +197,8 @@ func TestPackExportHelp(t *testing.T) {
 		"What is never written, whatever the depot holds: a bead, a note",
 		"a setting",
 		"writes no crew member",
-		"a route that wins for only some beads because of a label",
+		"for entries in match order",
+		"yardr seat add",
 		"left out",
 		"refuses, and writes nothing",
 	} {

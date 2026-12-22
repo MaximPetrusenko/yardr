@@ -81,7 +81,7 @@ type Place struct {
 }
 
 // Export writes the way of working of one depot as a pack: the flows that
-// govern it, their stage files, the groups its plain routes lead to, and
+// govern it, their stage files, the roles that work them, and
 // those groups' roles and scripts. It is the inverse of an import (Build,
 // Apply), and reads only what an import writes. Nothing of the work is
 // read at all: no bead, note, mail, setting other than the operator's
@@ -165,10 +165,8 @@ type exporter struct {
 	out   *Exported
 	// governing are the depot's flows, as p.Flows in the same order.
 	governing []store.DepotFlow
-	// routed are the yard's groups the exported routes lead to, in the
-	// flows' order, and packGroup the pack's name of each.
-	routed    []string
-	packGroup map[string]string
+	packs     []store.PackImport
+	byName    map[string]store.Group
 	files     map[string]exportFile
 }
 
@@ -217,11 +215,11 @@ func (e *exporter) flows() error {
 	if err != nil {
 		return err
 	}
-	packs := slices.DeleteFunc(all, func(p store.PackImport) bool { return p.Depot != e.depot.Name })
+	e.packs = slices.DeleteFunc(all, func(p store.PackImport) bool { return p.Depot != e.depot.Name })
 	from := map[string]string{}
 	for _, g := range governing {
 		f := g.Flow
-		key := e.flowKey(g, packs)
+		key := e.flowKey(g, e.packs)
 		if !validName.MatchString(key) {
 			return fmt.Errorf("flow %s of depot %s: a line cannot call a flow %q (letters, digits, '.', '_' or '-')", f.Name, e.depot.Name, key)
 		}
@@ -296,187 +294,9 @@ func (e *exporter) stageFile(g store.DepotFlow, repo *store.RepoFlows, stage str
 	return "", "", nil
 }
 
-// routeName says a route by what it asks of a bead, as a plan does.
-func (e *exporter) routeName(r store.Route) string {
-	name := "yard default stage " + r.Stage
-	if r.Depot != nil {
-		name = "depot " + *r.Depot + " stage " + r.Stage
-	}
-	if r.Type != nil {
-		name += " type " + *r.Type
-	}
-	if l := r.LabelList(); l != "" {
-		name += " label " + l
-	}
-	if p := r.BeadPriorities(); p != "" {
-		name += " beads " + p
-	}
-	if r.Originator != nil {
-		name += " originator " + *r.Originator
-	}
-	return name + " -> " + r.GroupList()
-}
-
-// routes gives each stage the group that works it today, where a pack can
-// say so. Routes are followed, not carried: an import makes the one route
-// depot, stage (and type) -> group, and nothing else.
-//
-// The routes of a stage are this depot's effective routes (its own, plus
-// every yard default no own route of the same key sets aside). In
-// MatchRoute's order, a filtered route (label, bead priority, named
-// originator or a type without a flow of its own) before the first route
-// that takes every bead can win for only some of the stage's beads, so
-// the stage is unrouted. Otherwise the first route that takes every bead
-// is what works the stage; it is exported when it is plain (no condition,
-// no further group), whether it is the depot's own or a yard default the
-// pack follows. A quotaed winner is written with no group. Every route
-// that is not exported is listed with its groups and why.
-func (e *exporter) routes() error {
-	all, err := e.st.Routes(e.ctx)
-	if err != nil {
-		return err
-	}
-	settings, err := e.st.Settings(e.ctx)
-	if err != nil {
-		return err
-	}
-	listed, err := e.st.Groups(e.ctx)
-	if err != nil {
-		return err
-	}
-	byName := make(map[string]store.Group, len(listed))
-	for _, g := range listed {
-		byName[g.Name] = g
-	}
-	depotName := e.depot.Name
-	routes := store.EffectiveRoutes(all, &depotName, settings[store.OperatorSetting], byName)
-	store.SortRoutes(routes)
-	// The types with a flow of their own: a route for one is that flow's.
-	own := map[string]bool{}
-	for _, g := range e.governing {
-		own[g.Type] = true
-	}
-	exported := map[string]bool{}
-	var seen []store.Route
-	why := map[string]string{}
-	saw := func(r store.Route, reason string) {
-		if _, ok := why[r.ID]; !ok {
-			seen = append(seen, r)
-		}
-		// The reason that is the route's own stands; one that only says
-		// another route won gives way to it.
-		if why[r.ID] == "" || reason != "" {
-			why[r.ID] = reason
-		}
-	}
-	for i, g := range e.governing {
-		pf := &e.p.Flows[i]
-		for j := range pf.Stages {
-			ps := &pf.Stages[j]
-			var cands []store.Route
-			var partial []bool // a route takes only some of the stage's beads
-			for _, r := range routes {
-				if r.Stage != ps.Name || (r.Depot != nil && *r.Depot != e.depot.Name) {
-					continue
-				}
-				takesSome := r.ByBead()
-				if r.Type != nil && *r.Type != g.Type {
-					// A type following the depot's flow is routed in its
-					// stages; a type with its own flow, in that flow's.
-					if g.Type != "" || own[*r.Type] {
-						continue
-					}
-					takesSome = true
-				}
-				cands = append(cands, r)
-				partial = append(partial, takesSome)
-			}
-			// A filtered route only makes this stage partly routed when it
-			// precedes every route that matches the whole flow. A label or
-			// type route ranked after a whole-flow route can never win
-			// MatchRoute, so it does not change what works the stage.
-			some := false
-			for _, takesSome := range partial {
-				if !takesSome {
-					break
-				}
-				some = true
-			}
-			where := fmt.Sprintf("stage %s of flow %s", ps.Name, pf.Name)
-			if ps.End {
-				for _, r := range cands {
-					saw(r, "its stage closes the bead on entry, and nobody works it")
-				}
-				continue
-			}
-			for _, r := range cands {
-				saw(r, routeWhy(r, g.Type))
-			}
-			switch {
-			case len(cands) == 0:
-				e.left("%s: no group in the line: the yard routes it to nobody", where)
-			case some:
-				e.left("%s: no group in the line: a route takes only some of its beads (a label, a bead priority, an originator or a type), which a line's stage cannot say; its beads wait for a hand until the importer routes them", where)
-			case cands[0].Quotaed():
-				e.left("%s: no group in the line: what works it is a route with a condition or further groups (%s), and a line names one group for a stage; its beads wait for a hand until the importer routes them", where, cands[0].GroupList())
-			default:
-				win := cands[0]
-				exported[win.ID] = true
-				ps.Group = win.Group
-				if !slices.Contains(e.routed, win.Group) {
-					e.routed = append(e.routed, win.Group)
-				}
-			}
-		}
-	}
-	var lost []string
-	for _, r := range seen {
-		if exported[r.ID] {
-			continue
-		}
-		reason := why[r.ID]
-		if reason == "" {
-			reason = "another route of the stage is the one the line follows"
-		}
-		e.left("route %s: not in the line: %s", e.routeName(r), reason)
-		for _, rg := range r.Groups() {
-			if !slices.Contains(e.routed, rg.Name) && !slices.Contains(lost, rg.Name) {
-				lost = append(lost, rg.Name)
-			}
-		}
-	}
-	for _, name := range lost {
-		e.left("group %s: not in the line: only routes that are not in the line lead to it", name)
-	}
-	return nil
-}
-
-// routeWhy says why a route of a stage of a flow for typ is none a pack
-// carries; "" for a plain route of the depot, which is one. A plain yard
-// default the pack follows is exported as the stage's winner and so never
-// listed; any other default is listed with its scope.
-func routeWhy(r store.Route, typ string) string {
-	switch {
-	case r.ByBead():
-		return "it asks for a label, a bead priority or an originator, and a line says nothing of the single bead"
-	case r.Type != nil && *r.Type != typ:
-		return "it is for beads of type " + *r.Type + " alone, which follow the depot's flow, and a line routes a stage for every bead of its flow"
-	case r.Quotaed():
-		return "it has a condition or further groups, and a line names one group for a stage"
-	case r.Depot == nil:
-		return "it is a yard default (no depot): it serves every depot that does not state its own route for the same beads, an import leaves it alone, and no line carries it"
-	}
-	return ""
-}
-
-// groups writes the groups the exported routes lead to, each with its role
-// or script, and renames them in the stages: the pack's name is the yard's
-// less the depot's prefix, which an import puts back.
+// groups writes one declaration per role. Several roles may take their
+// prompt and source requests from the same first group.
 func (e *exporter) groups() error {
-	have, err := e.st.Groups(e.ctx)
-	if err != nil {
-		return err
-	}
 	grants, err := e.st.SourceGrants(e.ctx, "")
 	if err != nil {
 		return err
@@ -488,7 +308,7 @@ func (e *exporter) groups() error {
 	for _, grant := range grants {
 		// A grant as a user is that user's to give: a pack carries no
 		// call as anyone, so it is left out, not written as a plain one.
-		if grant.Group == "" || grant.As != "" || !slices.Contains(e.routed, grant.Group) {
+		if grant.Group == "" || grant.As != "" {
 			continue
 		}
 		if calls[grant.Group] == nil {
@@ -496,27 +316,11 @@ func (e *exporter) groups() error {
 		}
 		calls[grant.Group][grant.Source] = append(calls[grant.Group][grant.Source], grant.Calls...)
 	}
-	e.packGroup = map[string]string{}
-	yardOf := map[string]string{}
-	for _, name := range e.routed {
-		i := slices.IndexFunc(have, func(g store.Group) bool { return g.Name == name })
-		if i < 0 {
-			return fmt.Errorf("a route of depot %s leads to group %s, which the yard does not have: a yard to fix (yardr route list), not a line to write", e.depot.Name, name)
-		}
-		g := have[i]
-		pn := name
-		if short, ok := strings.CutPrefix(name, e.depot.Name+"-"); ok && validName.MatchString(short) {
-			pn = short
-		}
-		if !validName.MatchString(pn) {
-			return fmt.Errorf("group %s: a line cannot call a group %q (letters, digits, '.', '_' or '-')", name, pn)
-		}
-		if other, dup := yardOf[pn]; dup {
-			return fmt.Errorf("groups %s and %s would both be %s in the line: rename one of them in the yard", other, name, pn)
-		}
-		yardOf[pn], e.packGroup[name] = name, pn
+	for i := range e.out.Groups {
+		eg := &e.out.Groups[i]
+		pn, name := eg.Name, eg.Yard
+		g := e.byName[name]
 		pg := Group{Name: pn}
-		eg := ExportedGroup{Name: pn, Yard: name}
 		// What the pack carries of the group's config; the rest is listed.
 		var carried []string
 		switch g.Runner {
@@ -594,19 +398,8 @@ func (e *exporter) groups() error {
 			e.left("group %s: %s: not in the line; %s", name, strings.Join(stays, ", "), asks)
 		}
 		e.p.Groups = append(e.p.Groups, pg)
-		e.out.Groups = append(e.out.Groups, eg)
 	}
-	if err := e.bindings(have); err != nil {
-		return err
-	}
-	for i := range e.p.Flows {
-		for j := range e.p.Flows[i].Stages {
-			if s := &e.p.Flows[i].Stages[j]; s.Group != "" {
-				s.Group = e.packGroup[s.Group]
-			}
-		}
-	}
-	return nil
+	return e.bindings()
 }
 
 // bindings says binds_as again where the depot's import bound a group as
@@ -616,17 +409,10 @@ func (e *exporter) groups() error {
 // agent: a group the depot changed since is its own group, which an import
 // asks about, as one is whose binding names a group outside the pack. The
 // group bound as is declared first, as a pack requires.
-func (e *exporter) bindings(have []store.Group) error {
-	all, err := e.st.Packs(e.ctx)
-	if err != nil {
-		return err
-	}
+func (e *exporter) bindings() error {
 	binds := map[string]string{}
 	from := map[string]store.PackImport{}
-	for _, p := range all {
-		if p.Depot != e.depot.Name {
-			continue
-		}
+	for _, p := range e.packs {
 		for _, o := range p.Objects {
 			if o.Kind != "group" || o.Binds == "" {
 				continue
@@ -640,18 +426,14 @@ func (e *exporter) bindings(have []store.Group) error {
 	if len(binds) == 0 {
 		return nil
 	}
-	byYard := map[string]store.Group{}
-	for _, g := range have {
-		byYard[g.Name] = g
-	}
 	atYard, atPack := map[string]int{}, map[string]int{}
 	for i := range e.p.Groups {
 		atYard[e.out.Groups[i].Yard] = i
 		atPack[e.p.Groups[i].Name] = i
 	}
-	for _, name := range slices.Sorted(maps.Keys(binds)) {
-		i, ok := atYard[name]
-		if !ok {
+	for i, eg := range e.out.Groups {
+		name := eg.Yard
+		if binds[name] == "" {
 			continue
 		}
 		pg := &e.p.Groups[i]
@@ -663,7 +445,7 @@ func (e *exporter) bindings(have []store.Group) error {
 		switch {
 		case !ok:
 			e.left("group %s: bound as %s at its import, which no exported route leads to: it is written as its own agent group, which an import asks about", name, as)
-		case e.p.Groups[j].Agent == "" || !sameAgent(byYard[name], byYard[as]):
+		case e.p.Groups[j].Agent == "" || !sameAgent(e.byName[name], e.byName[as]):
 			e.left("group %s: bound as %s at its import, but the yard no longer runs both with the same agent: it is written as its own agent group, which an import asks about", name, as)
 		default:
 			pg.BindsAs = e.p.Groups[j].Name
@@ -842,13 +624,13 @@ func (e *exporter) rules() error {
 	return nil
 }
 
-// write makes the directory: pack.yaml, then the files it names.
+// write makes the directory: line.yaml, then the files it names.
 func (e *exporter) write(dir string) error {
 	text, err := e.yaml()
 	if err != nil {
 		return err
 	}
-	e.files[File] = exportFile{text: text, mode: 0o644}
+	e.files["line.yaml"] = exportFile{text: text, mode: 0o644}
 	for rel := range e.files {
 		e.out.Files = append(e.out.Files, rel)
 	}
@@ -906,7 +688,16 @@ func mapping(flow bool, pairs ...*yaml.Node) *yaml.Node {
 
 func add(m *yaml.Node, key string, v *yaml.Node) { m.Content = append(m.Content, str(key), v) }
 
-// yaml is the pack as pack.yaml says it, in the shipped packs' layout: a
+func stageRoleYAML(n *yaml.Node, role, pace string) {
+	if role != "" {
+		add(n, "group", str(role))
+	}
+	if pace != "" {
+		add(n, "pace", scalar("!!str", pace))
+	}
+}
+
+// yaml is the pack as line.yaml says it, in the shipped packs' layout: a
 // stage and a group on one line each, in the flow's order.
 func (e *exporter) yaml() ([]byte, error) {
 	root := mapping(false)
@@ -926,8 +717,19 @@ func (e *exporter) yaml() ([]byte, error) {
 			if s.End {
 				add(sn, "end", scalar("!!bool", "true"))
 			}
-			if s.Group != "" {
-				add(sn, "group", str(s.Group))
+			stageRoleYAML(sn, s.Group, s.Pace)
+			if s.Max > 0 {
+				add(sn, "max", scalar("!!int", fmt.Sprint(s.Max)))
+			}
+			if len(s.For) > 0 {
+				entries := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Style: yaml.FlowStyle}
+				for _, entry := range s.For {
+					item := mapping(true)
+					add(item, "when", str(entry.When))
+					stageRoleYAML(item, entry.Role, entry.Pace)
+					entries.Content = append(entries.Content, item)
+				}
+				add(sn, "for", entries)
 			}
 			if s.File != "" {
 				add(sn, "file", str(s.File))

@@ -195,12 +195,27 @@ func (e *exporter) framePath(f ResolvedFrame) string {
 	return rel
 }
 
-// head uses the oldest API that can name all the exported frames, so a
+// head uses the oldest API that can name the exported stages and frames, so a
 // line with a page frame alone still reads under API 4.
 func (e *exporter) head(root *yaml.Node) {
 	add(root, "name", str(e.p.Name))
+	api := 0
 	if len(e.p.Frames) > 0 {
-		add(root, "api", scalar("!!int", strconv.Itoa(framesAPI)))
+		api = framesAPI
+	} else if e.p.Frame != nil {
+		api = 4
+	}
+	for _, f := range e.p.Flows {
+		for _, s := range f.Stages {
+			if s.Max != 0 || s.Pace != "" || len(s.For) > 0 {
+				api = max(api, stageKeysAPI)
+			}
+		}
+	}
+	if api != 0 {
+		add(root, "api", scalar("!!int", strconv.Itoa(api)))
+	}
+	if len(e.p.Frames) > 0 {
 		frames := mapping(true)
 		for _, kind := range FrameKinds {
 			if f := e.p.frameOf(kind); f != nil {
@@ -209,7 +224,6 @@ func (e *exporter) head(root *yaml.Node) {
 		}
 		add(root, "frames", frames)
 	} else if e.p.Frame != nil {
-		add(root, "api", scalar("!!int", "4"))
 		add(root, "frame", str(e.p.Frame.File))
 	}
 }
