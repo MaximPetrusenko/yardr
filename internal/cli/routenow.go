@@ -7,9 +7,9 @@ import (
 	"yardr.dev/yardr/internal/store"
 )
 
-// routeNow says where a bead's route would send it now. It reads only the
-// yard's routes, groups and live session counts.
-func routeNow(b store.Bead, rs []store.Route, groups map[string]store.Group, def, operator string, active map[string]int) []string {
+// routeNow says where a bead's route would send it now. A hypothetical
+// move has no stage reason because the bead has yet to enter that stage.
+func routeNow(b store.Bead, rs []store.Route, groups map[string]store.Group, def, operator string, active map[string]int, stageReason string) []string {
 	effective := store.EffectiveRoutes(rs, b.Depot, operator, groups)
 	store.SortRoutes(effective)
 
@@ -24,6 +24,10 @@ func routeNow(b store.Bead, rs []store.Route, groups map[string]store.Group, def
 		return nil
 	}
 	winner := matches[0]
+	var wait []string
+	if stageReason != "" && groups[winner.Worker()].Runner != "manual" {
+		wait = []string{(&groupWait{StageReason: stageReason}).line()}
+	}
 	group := readOnlyChoice(*winner)
 	if group == "" {
 		agent := false
@@ -38,7 +42,7 @@ func routeNow(b store.Bead, rs []store.Route, groups map[string]store.Group, def
 			}
 		}
 		if !agent {
-			return nil
+			return wait
 		}
 		match := routeMatch(*winner)
 		line := fmt.Sprintf("goes to the first of %s whose condition holds at the claim, by route %s",
@@ -46,13 +50,13 @@ func routeNow(b store.Bead, rs []store.Route, groups map[string]store.Group, def
 		if match != "" {
 			line += " (" + match + ")"
 		}
-		lines := []string{line}
+		lines := append([]string{line}, wait...)
 		lines = append(lines, routeNowLabels(b, matches, winner)...)
 		return lines
 	}
 	g, ok := groups[group]
 	if !ok || !g.StartsAgents(def) {
-		return nil
+		return wait
 	}
 
 	match := routeMatch(*winner)
@@ -60,8 +64,8 @@ func routeNow(b store.Bead, rs []store.Route, groups map[string]store.Group, def
 	if match != "" {
 		line += " (" + match + ")"
 	}
-	lines := []string{line}
-	if active[group] >= g.Limit {
+	lines := append([]string{line}, wait...)
+	if len(wait) == 0 && active[group] >= g.Limit {
 		// A group's limit or pause holds the bead hard, whatever the route.
 		if g.Limit == 0 {
 			lines = append(lines, fmt.Sprintf("waits: hard. %s paused", group))
@@ -152,7 +156,7 @@ func routePredictionsForShow(b *store.Bead, next *store.NextStages, y *waitView)
 	for _, stage := range next.Stages {
 		copy := *b
 		copy.Stage = stage
-		lines := routeNow(copy, y.routes, y.groups, y.def, y.operator, y.active)
+		lines := routeNow(copy, y.routes, y.groups, y.def, y.operator, y.active, "")
 		if len(lines) == 0 {
 			continue
 		}

@@ -171,6 +171,50 @@ func TestStoreEstimateLine(t *testing.T) {
 	if r.Late != nil {
 		t.Fatalf("late at age zero: %+v", r.Late)
 	}
+
+	// In web, review takes just one bead. The eleven beads in new
+	// compete for builders but take no place in review.
+	f, err := store.ParseFlow("review -> approved on done\napproved terminal\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Name, f.Roles = "serial", map[string]store.StageRole{"review": {Max: 1}}
+	if _, err := y.PutFlow(ctx, *f, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.PutDepot(ctx, store.Depot{Name: "web"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	review := func(title string) string {
+		t.Helper()
+		b, err := y.CreateBead(ctx, store.NewBead{Title: title, Depot: "web", Stage: "review",
+			Labels: []string{"difficulty:2"}, Metadata: map[string]any{"flow": f.Name}}, "me")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.ID
+	}
+	check := func(id, want string, ahead int) {
+		t.Helper()
+		r, err := y.Estimate(ctx, id)
+		if err != nil || r == nil || r.ETA == nil {
+			t.Fatalf("estimate = %+v, %v", r, err)
+		}
+		if r.ETA.Line != want || r.ETA.Ahead != ahead {
+			t.Fatalf("got %+v, want %q with %d ahead", r.ETA, want, ahead)
+		}
+	}
+	y.claim(t, review("running"), "builders", "review")
+	y.at(y.now.Add(10 * time.Minute))
+	first := review("first")
+	check(first, "eta usual 1h (queue ~30m behind 11 beads for builders; review ~30m)", 11)
+	limit := 20
+	if _, err := y.SetGroup(ctx, "builders", store.GroupEdit{Limit: &limit}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	check(first, "eta usual 50m (queue ~20m for the max of review; review ~30m)", 0)
+	y.at(y.now.Add(time.Second))
+	check(review("second"), "eta usual 1h 20m (queue ~50m behind 1 bead for the max of review; review ~30m)", 1)
 }
 
 func TestStoreEstimateLate(t *testing.T) {

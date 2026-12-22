@@ -453,6 +453,25 @@ func TestQueueLiveRemainder(t *testing.T) {
 	if r.ETA.Queue != "10m" || r.ETA.Ahead != 0 {
 		t.Fatalf("queue: %+v", r.ETA)
 	}
+
+	// Only the second live bead holds this depot's stage. Its remaining
+	// time overlaps the ten minutes until a builder frees up.
+	q.StageCaps = map[string]store.StageCap{b.ID: {Max: 1, Holding: []string{"yardr-bb22"}}}
+	r = Estimate(b, flow, routes, testGroups(), cells, q, testNow, "")
+	line, _ = lines(t, r)
+	want = "eta usual 1h 50m–2h 50m (queue ~50m for the max of new; new ~1h; unclocked after new)"
+	if line != want || r.ETA.Queue != "50m" {
+		t.Fatalf("line:\n got %q\nwant %q", line, want)
+	}
+
+	// No live session tells how much longer the holder needs.
+	q.Live = q.Live[:1]
+	r = Estimate(b, flow, routes, testGroups(), cells, q, testNow, "")
+	line, _ = lines(t, r)
+	want = "eta usual 1h–2h (behind the max of new; new ~1h; unclocked after new)"
+	if line != want || r.ETA.Queue != "" || r.ETA.Ahead != 0 {
+		t.Fatalf("line:\n got %q\nwant %q", line, want)
+	}
 }
 
 func TestQueueAheadBehindFullSlots(t *testing.T) {
@@ -492,7 +511,7 @@ func TestQueueAheadCountsOwnOriginator(t *testing.T) {
 	}
 	groups := []Group{{Name: "builders", Runner: "herdr", Limit: 1}, {Name: "hal-builders", Runner: "herdr", Limit: 1}}
 	cells := cellMap(map[string]Cell{
-		"builders\x00difficulty:2\x00new":     clocked(time.Hour, 2*time.Hour),
+		"builders\x00difficulty:2\x00new":     clocked(90*time.Minute, 2*time.Hour),
 		"hal-builders\x00difficulty:2\x00new": clocked(time.Hour, 2*time.Hour),
 	})
 	// The operator's bead ahead routes to builders; only hal's stands
@@ -510,6 +529,18 @@ func TestQueueAheadCountsOwnOriginator(t *testing.T) {
 	}
 	if r.ETA.Queue != "1h" || r.ETA.Ahead != 1 {
 		t.Fatalf("queue: %+v", r.ETA)
+	}
+
+	// The stage is shared across groups. The operator's bead takes its
+	// own group's 90 minutes, while hal's other depot takes no slot.
+	other := "api"
+	q.Order[1].Depot = &other
+	q.StageCaps = map[string]store.StageCap{b.ID: {Max: 1}}
+	r = Estimate(b, flow, routes, groups, cells, q, testNow, "jo")
+	line, _ = lines(t, r)
+	want = "eta usual 2h 30m–3h 30m (queue ~1h 30m behind 1 bead for the max of new; new ~1h; unclocked after new)"
+	if line != want || r.ETA.Ahead != 1 || r.ETA.Queue != "1h 30m" {
+		t.Fatalf("line:\n got %q\nwant %q", line, want)
 	}
 }
 

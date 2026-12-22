@@ -118,7 +118,7 @@ func (a *app) printBeadMove(c *cobra.Command, st store.API, b *store.Bead) error
 	}
 	return a.out(c.OutOrStdout(), b, func(w io.Writer) {
 		fmt.Fprintf(w, "%s → %s\n", b.ID, b.Stage)
-		for _, line := range routeNow(*b, y.routes, y.groups, y.def, y.operator, y.active) {
+		for _, line := range routeNow(*b, y.routes, y.groups, y.def, y.operator, y.active, y.stageReason(b)) {
 			fmt.Fprintf(w, "  %s\n", line)
 		}
 	})

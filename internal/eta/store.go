@@ -31,7 +31,7 @@ func EstimateViaStore(ctx context.Context, st store.API, id string, now time.Tim
 
 // EstimateManyViaStore answers each bead's ETA and late mark at now over
 // one shared queue snapshot: the dispatchable listing, the live sessions
-// and the cap are read once per response, not once per bead. It answers
+// and the caps are read once per response, not once per bead. It answers
 // every id it is asked, nil where a bead has nothing to say; an unknown
 // id fails the whole response, as GetBead fails its caller.
 func EstimateManyViaStore(ctx context.Context, st store.API, ids []string, now time.Time) (map[string]*Result, error) {
@@ -193,6 +193,10 @@ func estimateQueue(ctx context.Context, st store.API) (Queue, string, error) {
 		return q, "", err
 	}
 	q.Max, q.Capped = store.MaxSessions(settings)
+	q.StageCaps, err = st.StageCaps(ctx)
+	if err != nil {
+		return q, "", err
+	}
 	return q, settings[store.OperatorSetting], nil
 }
 

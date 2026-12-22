@@ -966,18 +966,23 @@ yard's cap, and wherever the walk stops. The quota's choice among a
 route's groups is made at the claim and never predicted: the estimate
 is for the primary group, and names it.
 
-The queue wait is counted only for a bead no group holds, in a stage a
-machine group would work; a claimed bead's queue is zero. It is a slot
-simulation over the order the dispatcher claims in — priority, then
-creation time. The group has as many slots as its limit, at least one;
-each live session holds one until its remaining usual time, the
-claim-to-exit median of its bead's label cell less the session's age;
-the beads ahead of this one among those the primary group would take
-are placed in order onto the earliest-free slot, each pushing it out by
-its own median. The wait is when the earliest slot frees; with a free
-slot and fewer beads ahead than slots it is zero, and the line omits
-the queue part. Where the queue cannot be numbered it is named instead:
-a bead the dispatcher cannot claim now names nothing, a yard at
+The queue wait counts only for an unclaimed bead in its current machine
+stage. The group's limit gives its number of slots. Each live session
+holds one for its remaining usual time, the claim-to-exit median for its
+bead's label and stage less the session's age. The estimate places the
+beads ahead for that group in dispatch order (priority, then time of
+entry into the stage). Each takes the earliest free slot for its own
+median. The wait ends when the next slot frees.
+
+A stage with a [`max`](lines.md#a-stages-keys) has that many slots for
+each depot. The estimate works out a second wait the same way, counting
+the holders and beads ahead in that stage and depot across groups. The
+longer wait counts once. The line names what holds the bead, as in
+`queue ~50m behind 1 bead for the max of approved`. A holder with no
+live session leaves the wait unnumbered, as `behind the max of approved`.
+
+The line omits a zero wait. A bead outside the dispatchable list names
+no queue. A yard at
 `max_sessions` is `behind the yard's cap`, a paused yard is `yard paused
 (max_sessions 0)`, a paused group is `group builders paused (limit 0)`,
 and an unclocked bead ahead leaves it `behind 4 beads, too new to time`.
@@ -986,7 +991,7 @@ is below the floor still contributes its median remainder as a guess
 when a clocked stage lets the ETA show; it cannot time the ETA by
 itself.
 
-For a page, the dispatchable order and live sessions are one shared
+For a page, the dispatchable order, live sessions and stage limits form one shared
 queue snapshot for all of its bead estimates.
 
 The cells are kept as stages end
@@ -1116,8 +1121,12 @@ conditions. `yardr ready` lists only beads that are ready, so the beads
 the gate holds are read with `yardr ready --waiting`: one line per
 holding edge, with why (`footplate-xq35  waits at approved until
 yardr-x7wf closes`, `footplate-xq35  waits until yardr-x7wf is in
-review`). A ready bead held only by its group is listed too, with the
-route that matched it and the group's count and limit
+review`). The list also includes ready beads waiting for a stage or
+group. A full stage names its limit, where it comes from and who holds
+it (`web-cd34  approved  waits: stage. approved in web takes 1 at once
+(flow starter.default), held by web-ab12`). The stage takes precedence
+even if the group is full too. A group wait names the route that
+matched and the group's count and limit
 (`footplate-xq35  new  waits: hard. for builders (2 of 2) by route k2abc
 (label difficulty:1)`). `yardr bead list` marks a bead held now in its
 STATUS column with what holds it (`open,waits:yardr-x7wf`, `+` between

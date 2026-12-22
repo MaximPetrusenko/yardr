@@ -104,11 +104,9 @@ func routingOf(ctx context.Context, st store.API, b *store.Bead) (*beadRouting, 
 	return nil, nil
 }
 
-// lineBeside is line where bead show also says waited, the live group
-// wait: "" for a stored group_wait then, as the live line is fresher and
-// says the same. A stage's wait says another thing, and stands.
+// A live stage or group wait supersedes the dispatcher's last group_wait.
 func (r *beadRouting) lineBeside(waited *groupWait, now time.Time) string {
-	if waited != nil && r != nil && r.Kind == "group_wait" && r.Holds != "stage" {
+	if waited != nil && r != nil && r.Kind == "group_wait" {
 		return ""
 	}
 	return r.line(now)
@@ -185,6 +183,8 @@ func (r *beadRouting) routeWord() string {
 // event is written. Bead show says it of one bead, ready --waiting of
 // every such bead, in the same words.
 type groupWait struct {
+	// StageReason precedes the choice of a group, so it stands alone.
+	StageReason string
 	// Group would take the bead; Active of its Limit slots are live.
 	Group  string
 	Active int
@@ -205,6 +205,9 @@ type groupWait struct {
 func (w *groupWait) line() string {
 	if w == nil {
 		return ""
+	}
+	if w.StageReason != "" {
+		return "waits: stage. " + w.StageReason
 	}
 	by := ""
 	if w.Match != "" {
@@ -258,6 +261,7 @@ type waitView struct {
 	routes   []store.Route
 	groups   map[string]store.Group
 	active   map[string]int
+	caps     map[string]store.StageCap
 	operator string
 	def      string
 }
@@ -284,7 +288,11 @@ func waitViewOf(ctx context.Context, st store.API) (*waitView, error) {
 	if err != nil {
 		return nil, err
 	}
-	y := &waitView{routes: routes, groups: map[string]store.Group{}, active: map[string]int{},
+	caps, err := st.StageCaps(ctx)
+	if err != nil {
+		return nil, err
+	}
+	y := &waitView{routes: routes, groups: map[string]store.Group{}, active: map[string]int{}, caps: caps,
 		operator: settings[store.OperatorSetting], def: settings[store.DefaultKindSetting]}
 	for _, g := range groups {
 		y.groups[g.Name] = g
@@ -295,11 +303,22 @@ func waitViewOf(ctx context.Context, st store.API) (*waitView, error) {
 	return y, nil
 }
 
-// waitFor is why b waits for its group, nil when it waits for none: a
-// bead that is not open, is held or owned, or is of no working type never
-// routes; one no route matches, whose group cannot be read without a
-// provider, whose group is unknown, or whose group has a free slot waits
-// for no group. Readiness is the caller's: bead show reads HoldingDeps,
+// stageReason names a full stage in the dispatcher's words. StageCaps
+// answers only for the stage the bead is in now.
+func (y *waitView) stageReason(b *store.Bead) string {
+	c := y.caps[b.ID]
+	if c.Max == 0 || len(c.Holding) < c.Max {
+		return ""
+	}
+	at := b.Stage
+	if b.Depot != nil {
+		at += " in " + *b.Depot
+	}
+	return fmt.Sprintf("%s takes %d at once (%s), held by %s", at, c.Max, c.From, strings.Join(c.Holding, ", "))
+}
+
+// waitFor is why b waits for its stage or group, nil when neither
+// holds it. Readiness is the caller's: bead show reads HoldingDeps,
 // ready lists Ready beads. routed is the bead's stored routing, for the
 // quota a stored wait says holds it.
 func (y *waitView) waitFor(b *store.Bead, routed *beadRouting) *groupWait {
@@ -310,6 +329,9 @@ func (y *waitView) waitFor(b *store.Bead, routed *beadRouting) *groupWait {
 	r := dispatch.Match(y.routes, *b, y.operator, y.groups)
 	if r == nil {
 		return nil
+	}
+	if why := y.stageReason(b); why != "" && y.groups[r.Worker()].Runner != "manual" {
+		return &groupWait{StageReason: why}
 	}
 	g := readOnlyChoice(*r)
 	if g == "" {

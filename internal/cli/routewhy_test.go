@@ -261,8 +261,8 @@ func TestBeadShowSaysWhatAWaitingBeadWaitsFor(t *testing.T) {
 		t.Fatalf("bead show of a bead with a group_wait beside its live wait: %v\n%s", err, out)
 	}
 
-	// The wait for a stage's max names the stage and not a group, so it is
-	// said beside the live wait too, and alone once the group has room.
+	// A live pause supersedes a stored stage wait too. With no live
+	// wait the event still names the stage and the bead holding it.
 	full := "new takes 1 at once (flow code), held by yd-held"
 	if err := st.LogDispatch(ctx, b.ID, "group_wait", "yardr", map[string]any{
 		"stage": "new", "route": r.ID, "reason": full, "holds": "stage",
@@ -273,7 +273,9 @@ func TestBeadShowSaysWhatAWaitingBeadWaitsFor(t *testing.T) {
 	for _, limit := range []int{0, 5} {
 		pause(limit)
 		out, err := run(t, a.beadCmd(), "show", b.ID)
-		if err != nil || !strings.Contains(out, "\n  waits: stage. since ") || !strings.Contains(out, ": "+full+"\n") ||
+		if err != nil || strings.Count(out, "waits:") != 1 ||
+			strings.Contains(out, "\n  waits: stage. since ") != (limit != 0) ||
+			strings.Contains(out, ": "+full+"\n") != (limit != 0) ||
 			strings.Contains(out, "for a group of route") || strings.Contains(out, "for a (paused)") != (limit == 0) {
 			t.Fatalf("bead show of a bead whose stage is full, group limit %d: %v\n%s", limit, err, out)
 		}

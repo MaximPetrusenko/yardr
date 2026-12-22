@@ -41,13 +41,10 @@ the machine's windows and the route's comparison both hold a bead, the wait has
 the `cause` `quota` and says `pace`. An event told before events carried `holds`
 has none. A person who is no operator is told it too. `yardr bead show`, the
 lines `yardr bead done` and `yardr bead advance` print for where the bead goes
-next, and `yardr ready --waiting` say it first:
-`waits: pace. since 14:02 for a group of route qp3f… whose condition holds: …`
-and `waits: hard. builders has 2 of 2 running`. Of these only `yardr bead show`
-says a `stage` wait, as
-`waits: stage. since 14:02: approved in web takes 1 at once (flow starter.default), held by web-ab12`:
-the others are worked out from the groups and sessions, which do not say what a
-stage takes.
+next, and `yardr ready --waiting` name the limit first. A full stage reads
+`waits: stage. approved in web takes 1 at once (flow starter.default), held by web-ab12`.
+Other waits read `waits: hard. builders has 2 of 2 running` or
+`waits: pace. since 14:02 for a group of route qp3f… whose condition holds: …`.
 
 ## Groups, interactively
 

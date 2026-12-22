@@ -111,11 +111,12 @@ type Group struct {
 
 // A Queue is one response's shared snapshot of the yard's queues: the
 // dispatchable listing in its order, the live sessions with their beads'
-// labels, and the yard-wide session count against its cap.
+// labels, the stages' maxima and the yard-wide session count against its cap.
 type Queue struct {
-	Order   []Queued
-	Live    []Live
-	Running int // live sessions running something on this machine
+	Order     []Queued
+	Live      []Live
+	StageCaps map[string]store.StageCap // current stage's max and holders by waiting bead
+	Running   int                       // live sessions running something on this machine
 	// Max is the yard's max_sessions where Capped says it is set; unset,
 	// nothing is capped, and 0 pauses the yard: nothing starts.
 	Max    int
@@ -438,18 +439,15 @@ type queueWait struct {
 	ns    []int
 	part  string
 	// clean says the simulation completed: a bead the listing does not
-	// hold, the yard's cap, and an unclocked bead ahead of it leave the
-	// queue unnumbered instead. clocked says every live remainder stood
+	// hold, the yard's cap, a holder with no live session or an unclocked
+	// bead ahead leave it unnumbered. clocked says every live remainder stood
 	// on a clocked cell; ahead beads are clocked whenever clean.
 	clean   bool
 	clocked bool
 }
 
-// simulateQueue predicts when a slot of g opens for b: the group's slots
-// beside the live sessions' remainders, with the beads ahead of b in
-// dispatch order placed in order onto the earliest-free slot. The part is
-// the numbered wait, what names it unclocked instead, or "" for a zero
-// wait, which the line omits.
+// simulateQueue predicts when both the group and the stage have a slot
+// for b. Their waits overlap, so only the longer one counts.
 func simulateQueue(b Bead, g Group, cells Cells, q Queue, now time.Time, primary func(Queued) (Group, bool)) queueWait {
 	at := -1
 	for i, qb := range q.Order {
@@ -474,15 +472,63 @@ func simulateQueue(b Bead, g Group, cells Cells, q Queue, now time.Time, primary
 		}
 		return queueWait{part: "behind the yard's cap"}
 	}
-	var out queueWait
-	out.clocked = true
-	slots := max(g.Limit, 1)
-	free := make([]time.Duration, slots)
+	stageCap := q.StageCaps[b.ID]
+	var group, stage slotQueue
 	for _, s := range q.Live {
-		if s.Group != g.Name {
+		if s.Group == g.Name {
+			group.live = append(group.live, s)
+		}
+		if slices.Contains(stageCap.Holding, s.Bead) {
+			stage.live = append(stage.live, s)
+		}
+	}
+	if len(stage.live) < len(stageCap.Holding) {
+		return queueWait{part: "behind the max of " + b.Stage}
+	}
+	for _, qb := range q.Order[:at] {
+		pg, ok := primary(qb)
+		if !ok {
 			continue
 		}
-		c := cells(g.Name, store.DifficultyLabel(s.Labels), s.Stage)
+		inStage := stageCap.Max > 0 && qb.Stage == b.Stage && sameDepot(qb.Depot, b.Depot)
+		if pg.Name != g.Name && !inStage {
+			continue
+		}
+		c := cells(pg.Name, store.DifficultyLabel(qb.Labels), qb.Stage)
+		if pg.Name == g.Name {
+			group.ahead = append(group.ahead, c)
+		}
+		if inStage {
+			stage.ahead = append(stage.ahead, c)
+		}
+	}
+	wait := group.simulate(g.Name, g.Limit, cells, now)
+	if stageCap.Max > 0 && len(stage.live)+len(stage.ahead) >= stageCap.Max && wait.clean {
+		w := stage.simulate("the max of "+b.Stage, stageCap.Max, cells, now)
+		if !w.clean || w.wait > wait.wait {
+			return w
+		}
+	}
+	return wait
+}
+
+func sameDepot(a, b *string) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+
+// A stage queue combines cells from multiple groups; a group queue's cells
+// all belong to one.
+type slotQueue struct {
+	live  []Live
+	ahead []Cell
+}
+
+func (q slotQueue) simulate(name string, limit int, cells Cells, now time.Time) queueWait {
+	out := queueWait{clocked: true, ahead: len(q.ahead)}
+	// One spare slot is enough to show there is no wait.
+	free := make([]time.Duration, min(limit, len(q.live)+len(q.ahead)+1))
+	for _, s := range q.live {
+		c := cells(s.Group, store.DifficultyLabel(s.Labels), s.Stage)
 		out.ns = append(out.ns, c.ClaimN)
 		if c.ClaimN < SampleFloor {
 			out.clocked = false
@@ -494,15 +540,7 @@ func simulateQueue(b Bead, g Group, cells Cells, q Queue, now time.Time, primary
 			free[i] = max(free[i], rem)
 		}
 	}
-	var aheads []Queued
-	for _, qb := range q.Order[:at] {
-		if pg, ok := primary(qb); ok && pg.Name == g.Name {
-			aheads = append(aheads, qb)
-		}
-	}
-	out.ahead = len(aheads)
-	for _, qb := range aheads {
-		c := cells(g.Name, store.DifficultyLabel(qb.Labels), qb.Stage)
+	for _, c := range q.ahead {
 		out.ns = append(out.ns, c.ClaimN)
 		if c.ClaimN < SampleFloor {
 			out.part = "behind " + beads(out.ahead) + ", too new to time"
@@ -517,10 +555,10 @@ func simulateQueue(b Bead, g Group, cells Cells, q Queue, now time.Time, primary
 		return out
 	}
 	if out.ahead == 0 {
-		out.part = "queue ~" + store.RoughSpan(out.wait) + " for " + g.Name
+		out.part = "queue ~" + store.RoughSpan(out.wait) + " for " + name
 		return out
 	}
-	out.part = "queue ~" + store.RoughSpan(out.wait) + " behind " + beads(out.ahead) + " for " + g.Name
+	out.part = "queue ~" + store.RoughSpan(out.wait) + " behind " + beads(out.ahead) + " for " + name
 	return out
 }
 

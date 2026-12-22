@@ -298,6 +298,84 @@ func TestReadyWaitingNamesABeadBehindAFullGroup(t *testing.T) {
 	if ran() {
 		t.Error("ready --waiting ran the limits command")
 	}
+	t.Run("full stage", readyWaitingNamesAFullStage)
+}
+
+// A stage can be full for one depot while its group has room for both.
+func readyWaitingNamesAFullStage(t *testing.T) {
+	for _, group := range []store.Group{
+		{Name: "builders", Runner: "herdr", Limit: 5},
+		{Name: "assembly", Runner: "exec", Config: map[string]any{"cmd": "true"}, Limit: 5},
+		{Name: "people", Runner: "manual", Limit: 5},
+	} {
+		t.Run(group.Name, func(t *testing.T) {
+			st := storetest.New(t)
+			a := &app{st: st, actor: "me"}
+			ctx := context.Background()
+			must := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			f, err := store.ParseFlow("new -> approved\napproved -> merged\nmerged terminal\n")
+			must(err)
+			f.Name, f.Roles = "line", map[string]store.StageRole{"approved": {Max: 1}}
+			_, err = st.PutFlow(ctx, *f, "me")
+			must(err)
+			for _, depot := range []string{"web", "api"} {
+				must(st.PutDepot(ctx, store.Depot{Name: depot}, "me"))
+				must(st.SetFlowPointer(ctx, depot, "", f.Name, "me"))
+			}
+			must(st.PutGroup(ctx, group, "me"))
+			r, err := st.AddRoute(ctx, store.Route{Stage: "approved", Group: group.Name}, "me")
+			must(err)
+			create := func(depot, stage string) string {
+				t.Helper()
+				b, err := st.CreateBead(ctx, store.NewBead{Title: depot, Depot: depot, Stage: stage}, "me")
+				must(err)
+				return b.ID
+			}
+			holder := create("web", "approved")
+			_, err = st.Claim(ctx, holder, group.Name, "approved", "yardr")
+			must(err)
+			id := create("web", "new")
+			reason := "approved in web takes 1 at once (flow line), held by " + holder
+			line := "waits: stage. " + reason
+			want := id + " → approved\n"
+			if group.Runner == "herdr" {
+				want += "  goes to builders by route " + r.ID + "\n"
+			}
+			var waiting string
+			if group.Runner != "manual" {
+				want += "  " + line + "\n"
+				waiting = id + "  approved  " + line + "\n"
+			}
+			if out, err := run(t, a.beadCmd(), "advance", id, "--to", "approved"); err != nil || out != want {
+				t.Fatalf("advance = %q, %v, want %q", out, err, want)
+			}
+			if out, err := run(t, a.beadCmd(), "done", create("api", "new")); err != nil || strings.Contains(out, "waits") {
+				t.Fatalf("done in another depot = %q, %v", out, err)
+			}
+			if out, err := run(t, a.readyCmd(), "--waiting"); err != nil || out != waiting {
+				t.Fatalf("ready --waiting = %q, %v, want %q", out, err, waiting)
+			}
+			if group.Runner != "manual" {
+				must(st.LogDispatch(ctx, id, "group_wait", "yardr", map[string]any{
+					"stage": "approved", "route": r.ID, "reason": reason, "holds": "stage",
+				}))
+				out, err := run(t, a.beadCmd(), "show", id)
+				if err != nil || strings.Count(out, "waits:") != 1 || !strings.Contains(out, "  "+line+"\n") {
+					t.Fatalf("show with a stored wait = %q, %v", out, err)
+				}
+			}
+			_, err = st.Advance(ctx, holder, "merged", store.Expect{}, "me")
+			must(err)
+			if out, err := run(t, a.readyCmd(), "--waiting"); err != nil || out != "" {
+				t.Fatalf("ready after the holder left = %q, %v", out, err)
+			}
+		})
+	}
 }
 
 // A bead behind a paused group names the pause instead of a count: there

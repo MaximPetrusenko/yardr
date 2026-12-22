@@ -15,13 +15,13 @@ func TestRouteNowPlainAndFull(t *testing.T) {
 	routes := []store.Route{{ID: "r1", Stage: "new", Group: "builders"}}
 	b := store.Bead{ID: "b1", Stage: "new", Type: "task"}
 
-	got := routeNow(b, routes, groups, "claude", "me", map[string]int{"builders": 1})
+	got := routeNow(b, routes, groups, "claude", "me", map[string]int{"builders": 1}, "")
 	want := []string{"goes to builders by route r1"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("plain routeNow = %#v, want %#v", got, want)
 	}
 
-	got = routeNow(b, routes, groups, "claude", "me", map[string]int{"builders": 8})
+	got = routeNow(b, routes, groups, "claude", "me", map[string]int{"builders": 8}, "")
 	want = []string{"goes to builders by route r1", "waits: hard. builders has 8 of 8 running"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("full routeNow = %#v, want %#v", got, want)
@@ -29,10 +29,14 @@ func TestRouteNowPlainAndFull(t *testing.T) {
 
 	// A group at its limit and a group paused hold the bead hard alike.
 	groups["builders"] = store.Group{Name: "builders", Runner: "herdr", Limit: 0}
-	got = routeNow(b, routes, groups, "claude", "me", map[string]int{})
+	got = routeNow(b, routes, groups, "claude", "me", map[string]int{}, "")
 	want = []string{"goes to builders by route r1", "waits: hard. builders paused"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("paused routeNow = %#v, want %#v", got, want)
+	}
+	got = routeNow(b, routes, groups, "claude", "me", nil, "new is full")
+	if len(got) != 2 || got[1] != "waits: stage. new is full" {
+		t.Fatalf("stage wait should replace the pause: %q", got)
 	}
 }
 
@@ -51,7 +55,7 @@ func TestRouteNowLabelLossAndChain(t *testing.T) {
 	}
 	b := store.Bead{ID: "b1", Stage: "new", Type: "task", Depot: &depot, Labels: []string{"neon", "eyes", "claude"}}
 
-	got := routeNow(b, routes, groups, "claude", "me", map[string]int{})
+	got := routeNow(b, routes, groups, "claude", "me", map[string]int{}, "")
 	found := false
 	for _, line := range got {
 		if strings.Contains(line, "label neon asks for route loser (b), but route winner wins: below 1: asked for by name") {
@@ -72,7 +76,7 @@ func TestRouteNowLabelLossAndChain(t *testing.T) {
 	}
 	rankedBead := store.Bead{ID: "b3", Stage: "new", Type: task, Depot: &depot,
 		Labels: []string{"neon", "eyes", "claude", "bridge"}}
-	got = routeNow(rankedBead, rankedRoutes, groups, "claude", "me", map[string]int{})
+	got = routeNow(rankedBead, rankedRoutes, groups, "claude", "me", map[string]int{}, "")
 	found = false
 	for _, line := range got {
 		if strings.Contains(line, "label neon asks for route third (c), but route winner wins: below 1: asked for by name") {
@@ -85,10 +89,14 @@ func TestRouteNowLabelLossAndChain(t *testing.T) {
 
 	chain := []store.Route{{ID: "chain", Stage: "new", Group: "a", When: "Weekly<80",
 		Else: []store.RouteGroup{{Name: "b"}}}}
-	got = routeNow(store.Bead{ID: "b2", Stage: "new", Type: "task"}, chain, groups, "claude", "me", map[string]int{})
+	got = routeNow(store.Bead{ID: "b2", Stage: "new", Type: "task"}, chain, groups, "claude", "me", map[string]int{}, "")
 	want := "goes to the first of a, b whose condition holds at the claim, by route chain"
 	if len(got) != 1 || got[0] != want {
 		t.Fatalf("chain routeNow = %#v, want %q", got, want)
+	}
+	got = routeNow(b, chain, groups, "claude", "me", nil, "new is full")
+	if len(got) != 2 || got[0] != want || got[1] != "waits: stage. new is full" {
+		t.Fatalf("stage wait before group choice: %q", got)
 	}
 }
 
@@ -97,7 +105,7 @@ func TestRouteNowManualGroup(t *testing.T) {
 	groups := map[string]store.Group{"people": {Name: "people", Runner: "manual", Limit: 8}}
 	routes := []store.Route{{ID: "people-route", Stage: "backlog", Group: "people"}}
 	b := store.Bead{ID: "b1", Stage: "backlog", Type: "task"}
-	if got := routeNow(b, routes, groups, "claude", "me", map[string]int{}); got != nil {
+	if got := routeNow(b, routes, groups, "claude", "me", nil, "backlog is full"); got != nil {
 		t.Fatalf("manual routeNow = %#v, want nil", got)
 	}
 }

@@ -643,8 +643,8 @@ func (a *app) readyCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				// Then the ready beads held only by their group, in
-				// ready's order, each with the route that matched it:
+				// Then the ready beads held by their stage or group,
+				// in ready's order, each with why it waits:
 				// the same line bead show says of one such bead.
 				type groupLine struct{ id, stage, line string }
 				var extra []groupLine
@@ -689,7 +689,7 @@ func (a *app) readyCmd() *cobra.Command {
 			return a.out(c.OutOrStdout(), bs, func(w io.Writer) { table(w, beadHeader, beadRows(bs)) })
 		},
 	}
-	cmd.Flags().BoolVar(&waiting, "waiting", false, "list the beads that wait instead: one line per holding edge with why, then the ready beads behind a full group")
+	cmd.Flags().BoolVar(&waiting, "waiting", false, "list the beads that wait instead: one line per holding edge with why, then the ready beads behind a full stage or group")
 	return cmd
 }
 
