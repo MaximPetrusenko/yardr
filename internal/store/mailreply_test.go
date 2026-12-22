@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -287,7 +288,7 @@ func TestReplyMailAnswersOwnMail(t *testing.T) {
 	jo, err := api.UserInbox(ctx, "jo", 0, "jo")
 	if err != nil || len(jo.Mail) != 1 || jo.Mail[0].From != "ada" ||
 		jo.Mail[0].Text != message || jo.Mail[0].Answered != seq ||
-		len(jo.Mail[0].Files) != 1 || jo.Mail[0].Files[0] != *ref {
+		len(jo.Mail[0].Files) != 1 || !reflect.DeepEqual(jo.Mail[0].Files[0], *ref) {
 		t.Fatalf("jo's inbox = %+v, %v", jo, err)
 	}
 }

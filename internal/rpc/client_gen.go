@@ -144,6 +144,9 @@ func (c *Client) IssueLinks(ctx context.Context, issue string) ([]store.Link, er
 func (c *Client) AddNote(ctx context.Context, id, text, actor string, files ...store.BlobFile) error {
 	return c.call(ctx, "AddNote", nil, id, text, actor, files)
 }
+func (c *Client) CommentPage(ctx context.Context, id, text, at, actor string) (*store.PageAt, error) {
+	return callV[*store.PageAt](c, ctx, "CommentPage", id, text, at, actor)
+}
 func (c *Client) AddNoted(ctx context.Context, id, text, actor string) (*store.Note, error) {
 	return callV[*store.Note](c, ctx, "AddNoted", id, text, actor)
 }

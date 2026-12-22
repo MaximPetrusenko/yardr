@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -292,7 +293,7 @@ func TestUserBlobsServeOnlyWhatTheCallerMayRead(t *testing.T) {
 	}
 	for _, token := range []string{samToken, joToken} {
 		var got struct{ Result []store.BlobRef }
-		if err := json.Unmarshal([]byte(call(t, h, token, "DeliveryFiles", fmt.Sprintf(`{"seq":%d}`, seq))), &got); err != nil || len(got.Result) != 1 || got.Result[0] != *held {
+		if err := json.Unmarshal([]byte(call(t, h, token, "DeliveryFiles", fmt.Sprintf(`{"seq":%d}`, seq))), &got); err != nil || len(got.Result) != 1 || !reflect.DeepEqual(got.Result[0], *held) {
 			t.Errorf("DeliveryFiles(%d) = %+v, %v, want [%+v]", seq, got.Result, err, held)
 		}
 		if got := call(t, h, token, "DeliveryFiles", fmt.Sprintf(`{"seq":%d}`, bare)); got != `{"result":null}` {

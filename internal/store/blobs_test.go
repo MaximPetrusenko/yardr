@@ -66,7 +66,7 @@ func TestPutBlob(t *testing.T) {
 	api, s := storetest.NewOwned(t)
 	ctx := context.Background()
 	ref, err := api.PutBlob(ctx, pngBytes)
-	if err != nil || *ref != (store.BlobRef{Hash: hashOf(pngBytes), Type: "image/png", Bytes: int64(len(pngBytes))}) {
+	if err != nil || !reflect.DeepEqual(*ref, store.BlobRef{Hash: hashOf(pngBytes), Type: "image/png", Bytes: int64(len(pngBytes))}) {
 		t.Fatalf("put = %+v, %v", ref, err)
 	}
 	path := s.BlobPath(ref.Hash)
@@ -76,7 +76,7 @@ func TestPutBlob(t *testing.T) {
 	if filepath.Base(filepath.Dir(path)) != store.BlobsDir || filepath.Base(path) != ref.Hash {
 		t.Errorf("the blob is at %s, want <home>/%s/<hash>", path, store.BlobsDir)
 	}
-	if got, err := s.Blob(ref.Hash); err != nil || *got != *ref {
+	if got, err := s.Blob(ref.Hash); err != nil || !reflect.DeepEqual(*got, *ref) {
 		t.Errorf("Blob = %+v, %v", got, err)
 	}
 
@@ -87,7 +87,7 @@ func TestPutBlob(t *testing.T) {
 		t.Fatal(err)
 	}
 	again, err := api.PutBlob(ctx, pngBytes)
-	if err != nil || *again != *ref {
+	if err != nil || !reflect.DeepEqual(*again, *ref) {
 		t.Fatalf("the second put = %+v, %v", again, err)
 	}
 	after, err := os.Stat(path)
@@ -132,18 +132,18 @@ func TestPutBlobPage(t *testing.T) {
 	api, s := storetest.NewOwned(t)
 	ctx := context.Background()
 	ref, err := api.PutBlob(ctx, htmlBytes)
-	if err != nil || *ref != (store.BlobRef{Hash: hashOf(htmlBytes), Type: "text/html; charset=utf-8", Bytes: int64(len(htmlBytes))}) {
+	if err != nil || !reflect.DeepEqual(*ref, store.BlobRef{Hash: hashOf(htmlBytes), Type: "text/html; charset=utf-8", Bytes: int64(len(htmlBytes))}) {
 		t.Fatalf("a page = %+v, %v", ref, err)
 	}
 	if got, err := os.ReadFile(s.BlobPath(ref.Hash)); err != nil || !bytes.Equal(got, htmlBytes) {
 		t.Fatalf("the blob's file = %q, %v", got, err)
 	}
-	if got, err := s.Blob(ref.Hash); err != nil || *got != *ref {
+	if got, err := s.Blob(ref.Hash); err != nil || !reflect.DeepEqual(*got, *ref) {
 		t.Errorf("Blob = %+v, %v", got, err)
 	}
 	// Not written again.
 	again, err := api.PutBlob(ctx, htmlBytes)
-	if err != nil || *again != *ref || len(blobFiles(t, s)) != 1 {
+	if err != nil || !reflect.DeepEqual(*again, *ref) || len(blobFiles(t, s)) != 1 {
 		t.Fatalf("the second put = %+v, %v; files %v", again, err, blobFiles(t, s))
 	}
 	if ref, err := api.PutBlob(ctx, textBytes); err != nil || ref.Kind() != "file" {
@@ -332,7 +332,7 @@ func TestEventFiles(t *testing.T) {
 			t.Fatalf("%s: files = %+v, want %+v", what, l.Files, files)
 		}
 		for i := range files {
-			if l.Files[i] != files[i] {
+			if !reflect.DeepEqual(l.Files[i], files[i]) {
 				t.Errorf("%s: file %d = %+v, want %+v", what, i, l.Files[i], files[i])
 			}
 		}
@@ -354,7 +354,7 @@ func TestEventFiles(t *testing.T) {
 	if err != nil || len(page.Events) != 1 {
 		t.Fatalf("crew inbox = %+v, %v", page, err)
 	}
-	if got := store.EventFiles(page.Events[0]); len(got) != 1 || got[0] != *png {
+	if got := store.EventFiles(page.Events[0]); len(got) != 1 || !reflect.DeepEqual(got[0], *png) {
 		t.Errorf("the mail event's files = %+v", got)
 	}
 	// A framed record is a note's: mail dresses no page yet, and a record is
@@ -372,14 +372,14 @@ func TestEventFiles(t *testing.T) {
 	if err := api.Mail(ctx, "ada", "dressed", "clerk", store.BlobFile{Hash: html.Hash, Framed: &rec}); err != nil {
 		t.Fatal(err)
 	}
-	if box, err := api.UserInbox(ctx, "ada", 0, "ada"); err != nil || len(box.Mail) != 3 || len(box.Mail[2].Files) != 1 || box.Mail[2].Files[0] != *html {
+	if box, err := api.UserInbox(ctx, "ada", 0, "ada"); err != nil || len(box.Mail) != 3 || len(box.Mail[2].Files) != 1 || !reflect.DeepEqual(box.Mail[2].Files[0], *html) {
 		t.Errorf("a mail made with a framed record = %+v, %v", box, err)
 	}
 	refs := []store.BlobRef{*png}
-	if got := store.EventFiles(store.Event{Kind: store.QuietFailed, Data: map[string]any{"files": refs}}); len(got) != 1 || got[0] != *png {
+	if got := store.EventFiles(store.Event{Kind: store.QuietFailed, Data: map[string]any{"files": refs}}); len(got) != 1 || !reflect.DeepEqual(got[0], *png) {
 		t.Errorf("a quiet_failed's files = %+v", got)
 	}
-	if got := store.EventFiles(store.Event{Kind: store.QuietUnjudged, Data: map[string]any{"files": refs}}); len(got) != 1 || got[0] != *png {
+	if got := store.EventFiles(store.Event{Kind: store.QuietUnjudged, Data: map[string]any{"files": refs}}); len(got) != 1 || !reflect.DeepEqual(got[0], *png) {
 		t.Errorf("a quiet_unjudged's files = %+v", got)
 	}
 	for _, e := range []store.Event{
@@ -602,7 +602,7 @@ func TestAddNotedAsFiles(t *testing.T) {
 	if err != nil || n.Seq == 0 {
 		t.Fatalf("a note with files = %+v, %v", n, err)
 	}
-	if len(n.Files) != 2 || n.Files[0] != *png || n.Files[1] != *jpeg {
+	if len(n.Files) != 2 || !reflect.DeepEqual(n.Files[0], *png) || !reflect.DeepEqual(n.Files[1], *jpeg) {
 		t.Fatalf("the note carries %+v", n.Files)
 	}
 	notes, err := api.Notes(ctx, b.ID)
@@ -671,7 +671,7 @@ func TestAddNoteFiles(t *testing.T) {
 	}
 	notes, err := api.Notes(ctx, b.ID)
 	if err != nil || len(notes) != 1 || len(notes[0].Files) != 2 ||
-		notes[0].Files[0] != *png || notes[0].Files[1] != *jpeg {
+		!reflect.DeepEqual(notes[0].Files[0], *png) || !reflect.DeepEqual(notes[0].Files[1], *jpeg) {
 		t.Fatalf("the bead's notes = %+v, %v", notes, err)
 	}
 	view, err := api.Bead(ctx, b.ID)
@@ -1232,7 +1232,7 @@ func TestNoteBlob(t *testing.T) {
 	if _, err := api.AddNotedAs(ctx, b.ID, "the shed, painted", "jo", "", store.BlobFile{Hash: noted.Hash}); err != nil {
 		t.Fatal(err)
 	}
-	if ref, err := api.NoteBlob(ctx, noted.Hash); err != nil || *ref != *noted {
+	if ref, err := api.NoteBlob(ctx, noted.Hash); err != nil || !reflect.DeepEqual(*ref, *noted) {
 		t.Errorf("NoteBlob of the note's image = %+v, %v, want %+v", ref, err, noted)
 	}
 	for _, hash := range []string{mailed.Hash, hashOf(gifBytes), "nope", "../yard.db"} {
@@ -1282,7 +1282,7 @@ func TestReplaceNotePage(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The stable lookup serves each file, and nothing past them.
-	if ref, err := api.NoteFileBlob(ctx, note.Seq, 2); err != nil || *ref != *page {
+	if ref, err := api.NoteFileBlob(ctx, note.Seq, 2); err != nil || !reflect.DeepEqual(*ref, *page) {
 		t.Errorf("NoteFileBlob(page) = %+v, %v, want %+v", ref, err, page)
 	}
 	for _, n := range []int{0, 3, -1} {
@@ -1300,7 +1300,7 @@ func TestReplaceNotePage(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := api.ReplaceNotePage(ctx, b.ID, note.Seq, 0, store.BlobFile{Hash: freshRef.Hash, Name: "door.html"}, "sam")
-	if err != nil || *got != (store.BlobRef{Hash: freshRef.Hash, Type: freshRef.Type, Bytes: freshRef.Bytes, Name: "door.html"}) {
+	if err != nil || !reflect.DeepEqual(*got, store.BlobRef{Hash: freshRef.Hash, Type: freshRef.Type, Bytes: freshRef.Bytes, Name: "door.html"}) {
 		t.Fatalf("ReplaceNotePage(file) = %+v, %v", got, err)
 	}
 	if ref, err := api.NoteFileBlob(ctx, note.Seq, 2); err != nil || ref.Hash != freshRef.Hash {
@@ -1444,7 +1444,7 @@ func TestMailBlob(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, viewer := range []string{"sam", "jo"} {
-		if ref, err := api.MailBlob(ctx, viewer, mailed.Hash); err != nil || *ref != *mailed {
+		if ref, err := api.MailBlob(ctx, viewer, mailed.Hash); err != nil || !reflect.DeepEqual(*ref, *mailed) {
 			t.Errorf("MailBlob(%s) of the mail's image = %+v, %v, want %+v", viewer, ref, err, mailed)
 		}
 	}

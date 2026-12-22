@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -252,15 +253,15 @@ func TestAddAsk(t *testing.T) {
 		{Hash: draft.Hash, Type: "text/plain; charset=utf-8", Bytes: draft.Bytes, Name: "draft.txt"},
 		{Hash: doc.Hash, Type: "application/pdf", Bytes: doc.Bytes},
 	}
-	if fnote.Seq != fseq || !slices.Equal(fnote.Files, wantRefs) {
+	if fnote.Seq != fseq || !reflect.DeepEqual(fnote.Files, wantRefs) {
 		t.Errorf("the ask's note carries %+v, want %+v", fnote.Files, wantRefs)
 	}
 	stored, err := ParseAsk(fnote)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(stored.Files, wantRefs[:1]) || stored.Options[0].File == nil || *stored.Options[0].File != wantRefs[1] ||
-		stored.Options[1].File == nil || *stored.Options[1].File != wantRefs[2] || stored.Options[2].File != nil {
+	if !reflect.DeepEqual(stored.Files, wantRefs[:1]) || !reflect.DeepEqual(stored.Options[0].File, &wantRefs[1]) ||
+		!reflect.DeepEqual(stored.Options[1].File, &wantRefs[2]) || stored.Options[2].File != nil {
 		t.Errorf("the ask holds files %+v, options %+v, want the refs the yard has, none on You decide", stored.Files, stored.Options)
 	}
 	if !draft.IsText() || png.IsText() || doc.IsText() || wantRefs[1].Kind() != "file" {

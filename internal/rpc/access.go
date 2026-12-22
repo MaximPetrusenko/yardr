@@ -152,6 +152,7 @@ var Access = map[string]Class{
 	"Links":                Read,
 	"IssueLinks":           Read,
 	"AddNote":              Agent,
+	"CommentPage":          Agent,
 	"AddNoted":             Agent,
 	"AddNotedAs":           Agent,
 	"AckNote":              Agent,

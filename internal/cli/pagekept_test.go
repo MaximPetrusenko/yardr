@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -315,6 +316,74 @@ func TestKeptPageCLILifecycleAndJSON(t *testing.T) {
 	} {
 		if out, err := run(t, a.pageCmd(), c.args...); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("page %v = %v, want %q\n%s", c.args, err, c.want, out)
+		}
+	}
+
+	// A comment names one frame of one version, as page show lists them, and
+	// keeps its heading and version past a version 2 that drops the frame.
+	commentedFile := filepath.Join(t.TempDir(), "board.html")
+	board := func(frames string) {
+		t.Helper()
+		if err := os.WriteFile(commentedFile, []byte(`<!doctype html><head><meta name="yardr:kind" content="board"></head><body>`+frames+`</body>`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fileHash := func(path string) string {
+		t.Helper()
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sum256(b)
+	}
+	pageCLI := func(args ...string) string {
+		t.Helper()
+		out, err := run(t, a.pageCmd(), args...)
+		if err != nil {
+			t.Fatalf("page %v = %v\n%s", args, err, out)
+		}
+		return out
+	}
+	board(`<section class="frame" id="signup-b"><h3>B: two steps</h3></section>`)
+	boardID := strings.TrimSuffix(strings.Fields(pageCLI("publish", commentedFile, "--title", "Sign-up"))[1], ",")
+	v1Hash := fileHash(commentedFile)
+	for _, want := range []string{"Comment on version 1 (yardr bead note " + boardID + " <text> --at <file hash>#<id>):\n  " + v1Hash + "\n", "    #signup-b  B: two steps\n"} {
+		if out := pageCLI("show", boardID); !strings.Contains(out, want) {
+			t.Errorf("page show of a board lacks %q:\n%s", want, out)
+		}
+	}
+	if out, err := run(t, a.beadCmd(), "note", boardID, "keep this", "--at", v1Hash+"#signup-b"); err != nil || out != "note on "+boardID+", on B: two steps, version 1\n" {
+		t.Errorf("bead note --at = %v\n%s", err, out)
+	}
+	frames205 := ""
+	for i := 1; i <= 205; i++ {
+		frames205 += fmt.Sprintf(`<section class="frame" id="f%d"><h3>Frame %d</h3></section>`, i, i)
+	}
+	board(frames205)
+	pageCLI("publish", commentedFile, "--id", boardID)
+	shownBoard := pageCLI("show", boardID)
+	for _, want := range []string{" on B: two steps, version 1\n    keep this\n", fileHash(commentedFile) + "  first 200 of 205\n", "    #f200  Frame 200\n"} {
+		if !strings.Contains(shownBoard, want) {
+			t.Errorf("page show of version 2 lacks %q:\n%s", want, shownBoard)
+		}
+	}
+	if strings.Contains(shownBoard, "#f201") || strings.Contains(shownBoard, "#signup-b") {
+		t.Errorf("page show of version 2 lists frame 201, or a frame of version 1:\n%s", shownBoard)
+	}
+	if out, err := run(t, a.beadCmd(), "show", boardID); err != nil || !strings.Contains(out, " on B: two steps, version 1") {
+		t.Errorf("bead show of the page does not say what the comment is on: %v\n%s", err, out)
+	}
+	for _, c := range []struct {
+		want string
+		args []string
+	}{
+		{"which is no slide or frame that version 2's file lists", []string{boardID, "x", "--at", fileHash(commentedFile) + "#f201"}},
+		{"is in none of its versions", []string{boardID, "x", "--at", deckPub.Files[0].Hash + "#s1"}},
+		{"it takes no --file", []string{boardID, "x", "--at", v1Hash + "#signup-b", "--file", htmlFile}},
+		{"it takes no --ack", []string{boardID, "--at", v1Hash + "#signup-b", "--ack", "1"}},
+	} {
+		if out, err := run(t, a.beadCmd(), append([]string{"note"}, c.args...)...); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("bead note %v = %v, want %q\n%s", c.args, err, c.want, out)
 		}
 	}
 

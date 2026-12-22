@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -422,7 +423,7 @@ func TestBeadPageNoteImages(t *testing.T) {
 	for _, n := range got.Notes {
 		files = append(files, n.Files...)
 	}
-	if len(files) != 1 || files[0] != *ref {
+	if len(files) != 1 || !reflect.DeepEqual(files[0], *ref) {
 		t.Fatalf("the JSON names %v, want %v", files, ref)
 	}
 
@@ -505,7 +506,7 @@ func TestBeadPageNotePages(t *testing.T) {
 	for _, n := range got.Notes {
 		files = append(files, n.Files...)
 	}
-	if len(files) != 1 || files[0] != *ref {
+	if len(files) != 1 || !reflect.DeepEqual(files[0], *ref) {
 		t.Fatalf("the JSON names %v, want %v", files, ref)
 	}
 

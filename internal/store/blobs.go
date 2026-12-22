@@ -101,6 +101,10 @@ type BlobRef struct {
 	NotTaken string      `json:"not_taken,omitempty"`
 	Framed   *FramedPage `json:"framed,omitempty"`
 	PageKind string      `json:"page_kind,omitempty"` // "deck" or "board" for a page that declares it
+	// Anchors are what a comment on a deck or a board may point at, on a note's
+	// file alone (noteFiles); AnchorsTotal is how many it has, where over the list.
+	Anchors      []source.PageAnchor `json:"anchors,omitempty"`
+	AnchorsTotal int                 `json:"anchors_total,omitempty"`
 }
 
 // IsPage is whether the blob is a page: HTML, as the bytes say.
@@ -790,6 +794,13 @@ func (s *Store) noteFiles(files []BlobFile) ([]BlobRef, error) {
 			if ref.Framed, err = s.framedRecord(ref, f.Framed); err != nil {
 				return nil, err
 			}
+		}
+		if ref.PageKind != "" {
+			page, err := os.ReadFile(s.BlobPath(ref.Hash))
+			if err != nil {
+				return nil, &OperationalError{Err: err}
+			}
+			ref.Anchors, ref.AnchorsTotal = source.PageAnchors(page, ref.PageKind)
 		}
 		out = append(out, *ref)
 	}

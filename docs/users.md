@@ -700,8 +700,9 @@ applies to that kind, with its contract, and `yardr page publish --page` takes
 The default deck frame draws a deck as a run of slides, each `<section
 class="slide" id="s1">` with an id of its own: a deck with a slide that has none
 is refused, and the slide named by its number, its line and its tag, since a
-link and a comment name a slide by its id. A slide is a 16:9 box in a band as
-high as the window, and the window snaps from one band to the next, so with
+link and a comment name a slide by its id. A deck should hold at most 200
+slides, since a comment can point at the first 200 alone. A slide is a 16:9 box
+in a band as high as the window, and the window snaps from one band to the next, so with
 scripts off Space, Page Down and the arrow keys move one slide. A swipe, a flick
 or a turn of the wheel is left to the browser's own snapping: a hard fling can
 pass a slide, which only a script could stop. On a touch screen Safari comes to
@@ -2280,6 +2281,7 @@ yardr page publish --from-note <seq> [--file-n <n>]    # reuse a note's page wit
 yardr page list
 yardr page show <id>                                   # versions, files, page_from and comments
 yardr page show [--depot <name>] [--kind <kind>]       # with no id: prints the frame of a kind of page
+yardr bead note <id> - --at <file hash>#signup-b    # a comment on one slide or frame, its words on stdin
 yardr page share <id>
 yardr page unshare <id>
 yardr page delete <id>                                 # originator or operator only
@@ -2287,6 +2289,17 @@ yardr page delete <id>                                 # originator or operator 
 
 Every `yardr page` command accepts `--json`. A file that is not a page stays a
 file, and may be published on its own or attached beside a page with `--file`.
+
+A comment on a deck or a board can point at one slide or frame of one version:
+`--at` takes the hash of the version's file and the element's `id`, and `yardr
+page show <id>` lists both for the current version. A slide is an element of
+class `slide`, a frame one of class `frame`, and each is named by the first
+heading in it. The comment reads `on B: two steps, version 1` and keeps that
+heading and version when a later version renames or drops the frame. An `--at`
+whose file is in none of the page's versions, or whose `id` that file does not
+list, is refused. The first 200 slides or frames in file order are listed and
+can be commented on; past that the list says `first 200 of <N>`. A version
+published before the yard listed them has none, until it is published again.
 
 A page loads nothing from outside itself
 ([web.md](web.md#published-pages)), so a picture shows only when it is in the

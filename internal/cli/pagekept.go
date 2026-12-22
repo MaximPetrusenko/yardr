@@ -325,10 +325,11 @@ type keptPageVersion struct {
 }
 
 type keptPageComment struct {
-	Seq    uint64    `json:"seq"`
-	Author string    `json:"author"`
-	At     time.Time `json:"at"`
-	Text   string    `json:"text"`
+	Seq    uint64        `json:"seq"`
+	Author string        `json:"author"`
+	At     time.Time     `json:"at"`
+	Text   string        `json:"text"`
+	On     *store.PageAt `json:"on,omitempty"`
 }
 
 type keptPageShow struct {
@@ -386,7 +387,7 @@ func (a *app) showKeptPage(c *cobra.Command, id string) error {
 		})
 	}
 	for _, m := range comms {
-		out.Comments = append(out.Comments, keptPageComment{Seq: m.Seq, Author: m.Author, At: m.At, Text: m.Text})
+		out.Comments = append(out.Comments, keptPageComment{Seq: m.Seq, Author: m.Author, At: m.At, Text: m.Text, On: m.On})
 	}
 	return a.out(c.OutOrStdout(), out, func(w io.Writer) {
 		fmt.Fprintf(w, "%s  %s\n", out.ID, store.OneLine(out.Title))
@@ -418,14 +419,42 @@ func (a *app) showKeptPage(c *cobra.Command, id string) error {
 			head := fmt.Sprintf("  v%d  %s  %s  %s%s", v.Version, v.At.Local().Format("2006-01-02 15:04"), store.OneLine(v.Author), store.OneLine(v.Note), from)
 			fmt.Fprintln(w, store.WithFiles(head, a.mailHome(), v.Files))
 		}
+		if len(out.Versions) > 0 {
+			printAnchors(w, out.ID, out.Versions[len(out.Versions)-1])
+		}
 		if len(out.Comments) > 0 {
 			fmt.Fprintf(w, "\nComments (%d):\n", len(out.Comments))
 			for _, m := range out.Comments {
 				text := strings.ReplaceAll(store.NoteLetters(m.Text), "\n", "\n    ")
-				fmt.Fprintf(w, "  #%d  %s  %s\n    %s\n", m.Seq, m.At.Local().Format("2006-01-02 15:04"), store.OneLine(m.Author), text)
+				fmt.Fprintf(w, "  #%d  %s  %s%s\n    %s\n", m.Seq, m.At.Local().Format("2006-01-02 15:04"), store.OneLine(m.Author), noteOn(store.Note{On: m.On}), text)
 			}
 		}
 	})
+}
+
+// printAnchors lists the slides and frames of the page's version v that a
+// comment may point at, under the command that writes one.
+func printAnchors(w io.Writer, page string, v keptPageVersion) {
+	said := false
+	for _, f := range v.Files {
+		if len(f.Anchors) == 0 {
+			continue
+		}
+		if !said {
+			fmt.Fprintf(w, "\nComment on version %d (yardr bead note %s <text> --at <file hash>#<id>):\n", v.Version, page)
+			said = true
+		}
+		first := ""
+		if f.AnchorsTotal > 0 {
+			first = fmt.Sprintf("  first %d of %d", len(f.Anchors), f.AnchorsTotal)
+		}
+		fmt.Fprintf(w, "  %s%s\n", f.Hash, first)
+		tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
+		for _, at := range f.Anchors {
+			fmt.Fprintf(tw, "    #%s\t%s\n", at.ID, at.Heading)
+		}
+		_ = tw.Flush()
+	}
 }
 
 func (a *app) pageShareCmd(shared bool) *cobra.Command {

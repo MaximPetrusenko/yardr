@@ -403,13 +403,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 378,
+  "seq": 382,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 376
+    "through": 380
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -431,13 +431,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 377,
+  "seq": 381,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 376
+    "through": 380
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -910,7 +910,7 @@ nothing else. What is not the same:
 - **Every call is made as the device's user.** The `name` of `GetUser`, the
   inbox calls, `UserAsks`, `UserOpenAsks`, `Waiting` and `BeadMoves`, and the `actor` of `Mail`, `MailPeer`,
   `AnswerAsk`, `DeferAsk`, `DeclineAsk`, their three guarded writes,
-  `TakeBackAsk`, `TakeBead`, `AddNote`, `MoveBead`,
+  `TakeBackAsk`, `TakeBead`, `AddNote`, `CommentPage`, `MoveBead`,
   `GiveSecret`, `ApproveAsk`, `TelemetrySet`, `PutStageFile`,
   `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch`, `CopyRepoFlows` and `IdentityHeldPayloads`, may be left out: the yard fills in the user. One that names anyone else is refused with the
   code `error` (`this device calls as jo: "actor" is jo or left out, not
@@ -5656,14 +5656,37 @@ POST /call/Bead
         "at": "2026-10-08T09:30:00Z",
         "files": [
           {
-            "hash": "2eb34443539107277df704afc7275027e14d69bd3ee1543169629657bb276098",
+            "hash": "a5685988b71d52831152a705db518bf6199882d274f7f5078ddeb197adf9c5d4",
             "type": "text/html; charset=utf-8",
-            "bytes": 119,
+            "bytes": 8652,
             "name": "summary.html",
-            "page_kind": "deck"
+            "page_kind": "deck",
+            "anchors": [
+              {
+                "id": "total",
+                "heading": "The total"
+              },
+              {
+                "id": "s2"
+              }
+            ],
+            "anchors_total": 201
           }
         ],
         "ref": "yd-page-src"
+      },
+      {
+        "seq": 81,
+        "kind": "note",
+        "author": "jo",
+        "text": "the total is last week's",
+        "at": "2026-10-08T09:30:00Z",
+        "on": {
+          "hash": "a5685988b71d52831152a705db518bf6199882d274f7f5078ddeb197adf9c5d4",
+          "id": "total",
+          "heading": "The total",
+          "version": 1
+        }
       }
     ],
     "asks": [],
@@ -5722,6 +5745,15 @@ POST /call/Bead
 | `notes[].files[].name` | string, may be absent | the file's base name as the sender gave it; absent on a paste and on a letter from before names |
 | `notes[].files[].bytes` | number | how many bytes it is |
 | `notes[].files[].page_kind` | string, may be absent | the page's declared kind (`deck` or `board`), read from `<meta name="yardr:kind" content="...">` in the page's head; absent on a document page and on non-pages |
+| `notes[].files[].anchors` | array, may be absent | on a deck or a board, the slides or frames a comment can point at with `CommentPage`, in file order, at most 200; absent on every other file, on one with no such element, and on one attached before the yard listed them. The example shows the first two alone |
+| `notes[].files[].anchors[].id` | string | the element's `id` |
+| `notes[].files[].anchors[].heading` | string, may be absent | the first heading inside it, on one line, cut at 120 characters; absent where it has none |
+| `notes[].files[].anchors_total` | number, may be absent | how many slides or frames the file has, where that is more than `anchors` lists: say `first 200 of <N>`; absent otherwise |
+| `notes[].on` | object, may be absent | on a comment that points at a slide or a frame of a published page, where: shown as `on <heading>, version <version>`, with the `id` where there is no heading. It is as that version had it, whatever a later one holds; absent on every other note |
+| `notes[].on.hash` | string | the version's file: `GET /blobs/<hash>` |
+| `notes[].on.id` | string | the element's `id` in that file |
+| `notes[].on.heading` | string, may be absent | its first heading; absent where it has none |
+| `notes[].on.version` | number | the page's version, counted from 1 |
 | `notes[].ref` | string, may be absent | the bead this note points at: the publishing bead on a page version, or the page bead on a publish or comment pointer note; absent otherwise |
 | `asks[].ask` | number | the ask note's seq: what an answer names |
 | `asks[].to` | string | who must answer |
@@ -5735,7 +5767,7 @@ POST /call/Bead
 | `asks[].options[].consequence` | string | what picking it does, in a line; an option with a limit ends in it, as `(good once)` |
 | `asks[].options[].uses` | number, may be absent | how many acts a pick of the option is good for (`yardr bead ask --uses`); absent on an option with no count. The yard records no use of it |
 | `asks[].options[].until` | time, may be absent | when a pick of the option stops being good (`yardr bead ask --until`): from then a pick of it is refused. Absent on an option with no end |
-| `asks[].options[].file` | object, may be absent | the picture or text the option carries (`yardr bead ask --option-file`), as the yard holds it: `hash`, `type`, `bytes`, `name` and optional `page_kind`, as `notes[].files[]` has them. `GET /blobs/<hash>` answers the bytes, and `GET /blobs/<hash>/<name>` under its name. Draw it by `type`: `image/png` and `image/jpeg` a picture, `text/plain; charset=utf-8` a text to show, any other type, `text/html` included, a link to open. Read a text's first 64 KiB, as the web card does. A client that does not know the field draws the label and the line alone, which stay the option's own words; absent on an option with none, and on `you decide` |
+| `asks[].options[].file` | object, may be absent | the picture or text the option carries (`yardr bead ask --option-file`), as the yard holds it: `hash`, `type`, `bytes`, `name` and optional `page_kind`, `anchors` and `anchors_total`, as `notes[].files[]` has them. `GET /blobs/<hash>` answers the bytes, and `GET /blobs/<hash>/<name>` under its name. Draw it by `type`: `image/png` and `image/jpeg` a picture, `text/plain; charset=utf-8` a text to show, any other type, `text/html` included, a link to open. Read a text's first 64 KiB, as the web card does. A client that does not know the field draws the label and the line alone, which stay the option's own words; absent on an option with none, and on `you decide` |
 | `asks[].files` | array, may be absent | the ask's context files, a before and an after (`yardr bead ask --file`), each as `asks[].options[].file`; absent on an ask with none. Files stay in the yard that asks: a question another yard asked carries none |
 | `asks[].recommend` | number, may be absent | the recommended option's number; absent when nothing is recommended |
 | `asks[].why` | string, may be absent | why the recommended option, in a line; absent with `recommend`; one why for every recommended option of an ask that takes several |
@@ -6539,7 +6571,7 @@ POST /call/TakeBead
   "result": {
     "by": "jo",
     "at": "2026-10-08T09:30:00Z",
-    "card": 81,
+    "card": 83,
     "branch": "yard/yd-footer",
     "base": "b8511cd6cf399a9f27b1a36f54e15464cf5f4bdb",
     "remote": "forge.example/acme/web"
@@ -6556,7 +6588,7 @@ POST /call/TakeBead
     "by": "jo",
     "via": "laptop",
     "at": "2026-10-08T09:30:00Z",
-    "card": 82,
+    "card": 84,
     "earlier": true,
     "repeat": true,
     "branch": "yard/yd-header",
@@ -6748,6 +6780,38 @@ POST /call/AddNote
 
 {}
 ```
+
+### `CommentPage`
+
+Puts a comment on a published page that points at one slide or frame of it, as `yardr bead note --at` does. `at` is `<file hash>#<id>`: the hash of a file of one of the page's versions, and an `id` that file lists in `anchors` (`notes[].files[].anchors` of [`Bead`](#bead)). Refused, with nothing written: a hash that is in none of the page's versions, an `id` the file does not list, a bead that is no page, and a comment with no words. A comment on the whole page is `AddNote`. A yard from before this call answers it as a method it does not have (`no such method`). A device whose user cannot read the page is told the bead is `not-found`. The comment is then a `noted` event in the stream.
+
+| argument | type | |
+|---|---|---|
+| `bead` | string | the page |
+| `text` | string | the comment; it may not be empty or only white space |
+| `at` | string | what it is on: `<file hash>#<id>` |
+| `actor` | string | who writes it: the user's name |
+
+```
+POST /call/CommentPage
+{"bead":"yd-report","text":"the total is last week's","at":"a5685988b71d52831152a705db518bf6199882d274f7f5078ddeb197adf9c5d4#total","actor":"jo"}
+
+{
+  "result": {
+    "hash": "a5685988b71d52831152a705db518bf6199882d274f7f5078ddeb197adf9c5d4",
+    "id": "total",
+    "heading": "The total",
+    "version": 1
+  }
+}
+```
+
+| field of the result | type | |
+|---|---|---|
+| `hash` | string | the version's file |
+| `id` | string | the element's `id` in that file |
+| `heading` | string, may be absent | its first heading; absent where it has none |
+| `version` | number | the page's version, counted from 1: the last one that has the file |
 
 ### `DeliveryFiles`
 
@@ -7590,7 +7654,7 @@ POST /call/MailExchange
         ]
       },
       {
-        "seq": 279,
+        "seq": 283,
         "at": "2026-10-08T09:30:00Z",
         "from": "jo",
         "to": "yardmaster",
@@ -9953,7 +10017,7 @@ POST /call/UninviteTeammate
 {
   "result": {
     "bead": "yd-uninvite",
-    "ask": 104
+    "ask": 108
   }
 }
 ```
@@ -9996,7 +10060,7 @@ POST /call/InviteTeammate
 {
   "result": {
     "bead": "yd-invite",
-    "ask": 105
+    "ask": 109
   }
 }
 ```
@@ -10693,7 +10757,7 @@ Reads the messages a mapping card holds: the bodies of the deliveries of a sende
 
 ```
 POST /call/IdentityHeldPayloads
-{"bead":"yd-held","ask":106,"actor":"jo"}
+{"bead":"yd-held","ask":110,"actor":"jo"}
 
 {
   "result": ["{\"channel\":\"C1\",\"sender\":\"U222\",\"text\":\"Is the shed still free on Monday?\"}"]
@@ -11223,7 +11287,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 374
+    "head": 378
   }
 }
 ```
@@ -11271,7 +11335,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 374
+    "head": 378
   }
 }
 ```
@@ -11314,7 +11378,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 374
+    "head": 378
   }
 }
 ```

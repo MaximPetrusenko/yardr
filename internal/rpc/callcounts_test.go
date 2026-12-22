@@ -7,7 +7,7 @@ package rpc
 // never derived from the tables' lengths, so an accidental addition fails
 // the pin.
 const (
-	wantCalls         = 49
+	wantCalls         = 50
 	wantOperatorCalls = 32
 	wantListenerOnly  = 1
 )

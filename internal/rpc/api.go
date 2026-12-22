@@ -101,6 +101,7 @@ var Calls = map[string][]string{
 	"DeclineAskExpected":   {"bead", "ask", "turn", "words", "actor", "held"},
 	"TakeBackAsk":          {"bead", "ask", "reason", "actor"},
 	"AddNote":              {"bead", "text", "actor", "files"},
+	"CommentPage":          {"bead", "text", "at", "actor"},
 	"DeliveryFiles":        {"seq"},
 	"RegisterChannelKey":   {"channel_key"},
 	// DevicePairCloseSelf ends the caller's own open pairing, as they

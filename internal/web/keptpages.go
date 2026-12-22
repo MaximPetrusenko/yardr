@@ -66,6 +66,10 @@ type PageComment struct {
 	Author string    `json:"author"`
 	At     time.Time `json:"at"`
 	Text   string    `json:"text"`
+	// On is the slide or frame the comment points at, and OnURL that version's
+	// file opened at it: empty for a file the yard no longer has.
+	On    *store.PageAt `json:"on,omitempty"`
+	OnURL string        `json:"on_url,omitempty"`
 }
 
 // PageViewer is /pages/<id>: the current version's files, the version history,
@@ -104,6 +108,33 @@ func (p PageViewer) AtAddress(f PageFile) bool {
 	}
 	i := slices.IndexFunc(p.Current.Files, func(c PageFile) bool { return c.IsPage() })
 	return i >= 0 && p.Current.Files[i].Hash == f.Hash && p.Current.Files[i].Name == f.Name
+}
+
+// Anchored are the current version's files that a comment can point into.
+func (p PageViewer) Anchored() []PageFile {
+	var out []PageFile
+	if p.Current != nil {
+		for _, f := range p.Current.Files {
+			if len(f.Anchors) > 0 {
+				out = append(out, f)
+			}
+		}
+	}
+	return out
+}
+
+// CommentOnID is the "Comment on" list's id, by which a page that reads itself
+// again keeps the choice (hx-preserve). It counts the reader's own comments, so
+// that a sent comment's choice does not stand for the next one, and it names
+// the version, whose slides or frames the list holds.
+func (p PageViewer) CommentOnID() string {
+	own := 0
+	for _, c := range p.Comments {
+		if c.Author == p.As {
+			own++
+		}
+	}
+	return elementID("page-comment-on", p.ID, strconv.Itoa(p.Version), strconv.Itoa(own))
 }
 
 func (p PageViewer) Self() string            { return "/pages/" + url.PathEscape(p.ID) }
@@ -353,6 +384,7 @@ func (s *Server) pageViewer(ctx context.Context, id, hostport string) (*PageView
 		case (n.Kind == "" || n.Kind == store.NoteNote) && len(n.Files) == 0:
 			d.Comments = append(d.Comments, PageComment{
 				Seq: n.Seq, Author: n.Author, At: n.At, Text: store.NoteLetters(n.Text),
+				On: n.On, OnURL: d.anchorURL(n.On),
 			})
 		}
 	}
@@ -372,6 +404,19 @@ func (s *Server) pageViewer(ctx context.Context, id, hostport string) (*PageView
 		}
 	}
 	return d, nil
+}
+
+// anchorURL is the file a comment points into, opened at its slide or frame.
+func (p PageViewer) anchorURL(on *store.PageAt) string {
+	if on == nil || p.Missing[on.Hash] || on.Version > len(p.Versions) {
+		return ""
+	}
+	for _, f := range p.Versions[on.Version-1].Files {
+		if f.Hash == on.Hash {
+			return blobURL(f.Hash, f.Name) + "#" + (&url.URL{Fragment: on.ID}).EscapedFragment()
+		}
+	}
+	return ""
 }
 
 func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
@@ -428,7 +473,12 @@ func (s *Server) handlePagePost(w http.ResponseWriter, r *http.Request) {
 		s.respondPage(w, r, d)
 		return
 	}
-	if err := s.st.AddNote(ctx, b.ID, comment, as); err != nil {
+	if at := r.PostFormValue("at"); at != "" {
+		_, err = s.st.CommentPage(ctx, b.ID, comment, at, as)
+	} else {
+		err = s.st.AddNote(ctx, b.ID, comment, as)
+	}
+	if err != nil {
 		d, verr := s.pageViewer(ctx, b.ID, r.Host)
 		if verr != nil {
 			s.fail(w, r, verr)

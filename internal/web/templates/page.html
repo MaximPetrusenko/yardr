@@ -114,8 +114,12 @@
     <h2 class="wv-sh"><span>Comments</span>{{if .Comments}}<span class="wv-sh__count">{{len .Comments}}</span>{{end}}</h2>
     <ol class="wv-notes">
       {{- range .Comments}}
+      {{- $c := .}}
       <li class="wv-note">
         <header class="wv-note__head"><span{{if $p.Person .Author}} class="wv-person"{{end}}>{{.Author}}</span><time datetime="{{.At.UTC.Format "2006-01-02T15:04:05Z"}}">{{clock .At}}</time></header>
+        {{- with .On}}
+        <p class="wv-note__file">{{if $c.OnURL}}<a href="{{at $c.OnURL}}" hx-boost="false">{{.Says}}</a>{{else}}{{.Says}}{{end}}</p>
+        {{- end}}
         <p>{{.Text}}</p>
       </li>
       {{- else}}
@@ -127,6 +131,27 @@
   <form class="wv-block" method="post" action="{{at .Self}}" hx-post="{{at .Self}}" hx-push-url="false">
     {{template "csrf"}}
     <h2 class="wv-sh"><span>Comment as {{.As}}</span></h2>
+    {{- with .Anchored}}
+    <div class="wv-ask__row">
+      <label class="wv-faint" for="{{$p.CommentOnID}}">Comment on</label>
+      <select class="wv-field" id="{{$p.CommentOnID}}" hx-preserve="true" name="at">
+        <option value="">the whole page</option>
+        {{- range .}}
+        {{- $file := .}}
+        <optgroup label="{{$p.FileLabel .}}">
+          {{- range .Anchors}}
+          <option value="{{$file.Hash}}#{{.ID}}">{{or .Heading .ID}}</option>
+          {{- end}}
+        </optgroup>
+        {{- end}}
+      </select>
+      {{- range .}}
+      {{- if .AnchorsTotal}}
+      <span class="wv-faint">{{$p.FileLabel .}}: first {{len .Anchors}} of {{.AnchorsTotal}}</span>
+      {{- end}}
+      {{- end}}
+    </div>
+    {{- end}}
     <div class="wv-ask__row">
       <input class="wv-field" type="text" id="{{.CommentID}}" hx-preserve="true" name="comment" placeholder="Write a comment" aria-label="Comment">
       <button class="wv-btn" type="submit">Comment</button>

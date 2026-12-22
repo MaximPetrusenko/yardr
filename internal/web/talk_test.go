@@ -626,7 +626,7 @@ func TestTalkShowsMailImages(t *testing.T) {
 	for _, l := range got.Letters {
 		files = append(files, l.Files...)
 	}
-	if len(files) != 1 || files[0] != *ref {
+	if len(files) != 1 || !reflect.DeepEqual(files[0], *ref) {
 		t.Fatalf("the JSON names %v, want %v", files, ref)
 	}
 

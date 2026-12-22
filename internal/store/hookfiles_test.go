@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -76,7 +77,7 @@ func TestDeliveryFiles(t *testing.T) {
 		t.Fatalf("hook_files after both records names %v, want %v", filed(), want)
 	}
 	got, err := api.DeliveryFiles(ctx, seq)
-	if err != nil || len(got) != 2 || got[0] != *named || got[1].Hash != "" || got[1].NotTaken != over.NotTaken || got[1].Bytes != 1048576 {
+	if err != nil || len(got) != 2 || !reflect.DeepEqual(got[0], *named) || got[1].Hash != "" || got[1].NotTaken != over.NotTaken || got[1].Bytes != 1048576 {
 		t.Fatalf("DeliveryFiles = %+v, %v", got, err)
 	}
 	// What a delivery carried is recorded once, of a delivery, and of

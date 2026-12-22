@@ -585,3 +585,81 @@ func TestKeepPageRowsGivesStandingPagesTheirRows(t *testing.T) {
 		t.Errorf("publish under an app preview's name = %v", err)
 	}
 }
+
+// A comment may point at one frame of one version of a page. It keeps the
+// heading and the version it was written on whatever a later version does, and
+// one that names no frame of the page writes nothing.
+func TestCommentPagePointsAtAFrameOfOneVersion(t *testing.T) {
+	t.Parallel()
+	api := storetest.New(t)
+	ctx := context.Background()
+	maker, err := api.CreateBead(ctx, store.NewBead{Title: "maker"}, "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	board := func(frames string) store.BlobFile {
+		t.Helper()
+		ref, err := api.PutBlob(ctx, []byte(`<!DOCTYPE html><html><head><meta name="yardr:kind" content="board"></head><body>`+frames+`</body></html>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return store.BlobFile{Hash: ref.Hash, Name: "board.html"}
+	}
+	publish := func(id string, files ...store.BlobFile) *store.PublishedPage {
+		t.Helper()
+		pub, err := api.PublishPage(ctx, store.NewPage{ID: id, Title: "Sign-up", FromBead: maker.ID, Files: files}, "jo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pub
+	}
+	v1 := board(`<section class="frame" id="signup-a"><h3>A: one field</h3></section><section class="frame" id="signup-b"><h3>B: two steps</h3></section>`)
+	v2 := board(`<section class="frame" id="signup-a"><h3>A, again</h3></section><section class="frame" id="bare"></section>`)
+	other := board(`<section class="frame" id="signup-b"><h3>Another page's</h3></section>`)
+	page := publish("", v1).Bead.ID
+	publish("", other)
+
+	const says = "on B: two steps, version 1"
+	on, err := api.CommentPage(ctx, page, "I like this one", v1.Hash+"#signup-b", "ada")
+	if err != nil || on.Says() != says || on.Hash != v1.Hash || on.ID != "signup-b" {
+		t.Fatalf("CommentPage = %+v, %v, want one that says %q", on, err, says)
+	}
+	// The pointer that tells the publisher is no comment on the frame.
+	if notes, err := api.Notes(ctx, maker.ID); err != nil || len(notes) != 3 || notes[2].Ref != page || notes[2].On != nil {
+		t.Errorf("the maker's notes = %+v, %v, want a pointer to the page with no frame", notes, err)
+	}
+
+	// Version 2 drops signup-b and has a frame with no heading, named by its id.
+	publish(page, v2)
+	if on, err := api.CommentPage(ctx, page, "and this", v2.Hash+"#bare", "ada"); err != nil || on.Says() != "on bare, version 2" {
+		t.Errorf("CommentPage on version 2 = %+v, %v", on, err)
+	}
+	if on, err := api.CommentPage(ctx, page, "still version 1's", v1.Hash+"#signup-a", "ada"); err != nil || on.Says() != "on A: one field, version 1" {
+		t.Errorf("CommentPage on version 1 past version 2 = %+v, %v", on, err)
+	}
+	before, err := api.Notes(ctx, page)
+	if err != nil || len(before) != 5 || before[1].On == nil || before[1].On.Says() != says {
+		t.Fatalf("the page's notes = %+v, %v, want the first comment on version 1 still", before, err)
+	}
+	for _, tc := range []struct{ id, text, at, want string }{
+		{page, "x", other.Hash + "#signup-b", "is in none of its versions"},
+		{page, "x", v2.Hash + "#signup-b", `"signup-b", which is no slide or frame that version 2's file lists`},
+		{page, "x", v1.Hash, `"", which is no slide or frame that version 1's file lists`},
+		{page, "x", "", "give <file hash>#<id>"},
+		{page, " ", v1.Hash + "#signup-b", "a note needs words"},
+		{maker.ID, "x", v1.Hash + "#signup-b", "is a task, not a page"},
+	} {
+		if on, err := api.CommentPage(ctx, tc.id, tc.text, tc.at, "ada"); err == nil || on != nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("CommentPage(%s, %q, %q) = %+v, %v, want %q", tc.id, tc.text, tc.at, on, err, tc.want)
+		}
+	}
+	if after, err := api.Notes(ctx, page); err != nil || len(after) != len(before) {
+		t.Errorf("refused comments left %d notes, %v, want %d", len(after), err, len(before))
+	}
+
+	// The last version that has the file is the one a comment names.
+	publish(page, v1)
+	if on, err := api.CommentPage(ctx, page, "back again", v1.Hash+"#signup-b", "ada"); err != nil || on.Version != 3 {
+		t.Errorf("CommentPage on a file of versions 1 and 3 = %+v, %v, want version 3", on, err)
+	}
+}

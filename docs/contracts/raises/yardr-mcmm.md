@@ -1,0 +1,1 @@
+`internal/store` +82: yardmaster, notes 45268 and 45344 on yardr-mcmm (22 Dec 2026, +78 of ask 45244 and 4 more), for a comment that points at one slide or frame of a page version, and the anchors of a page file

@@ -276,3 +276,17 @@ func (s *Store) sessionHandle(ctx context.Context, session string) (handle map[s
 	}
 	return cs.Handle, "crew member " + session, cs.Live(), nil
 }
+
+// sessionActor is the actor the session runs as: the agent its runner
+// recorded on its handle (a herdr session runs as it, its YARDR_ACTOR),
+// or its group for an exec session, whose scripts run as the group. ""
+// when the handle names no agent and the runner is none of those.
+func sessionActor(sess *Session) string {
+	if agent, _ := sess.Handle["agent"].(string); agent != "" {
+		return agent
+	}
+	if sess.RunnerName() == "exec" {
+		return sess.Group
+	}
+	return ""
+}

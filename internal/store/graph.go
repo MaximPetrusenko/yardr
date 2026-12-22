@@ -829,6 +829,8 @@ type Note struct {
 	Session string `json:"session,omitempty"`
 	// Ref names the bead a note is about: publisher on a version, page on a pointer.
 	Ref string `json:"ref,omitempty"`
+	// On is the slide or frame a comment on a page points at (CommentPage).
+	On *PageAt `json:"on,omitempty"`
 }
 
 // paneAuthor keeps a caller in a known pane from writing as the operator
@@ -858,20 +860,6 @@ func paneAuthorSession(tx *bolt.Tx, pid int, actor string) (string, *Session, er
 		return r.Name, nil, nil
 	}
 	return actor, nil, nil
-}
-
-// sessionActor is the actor the session runs as: the agent its runner
-// recorded on its handle (a herdr session runs as it, its YARDR_ACTOR),
-// or its group for an exec session, whose scripts run as the group. ""
-// when the handle names no agent and the runner is none of those.
-func sessionActor(sess *Session) string {
-	if agent, _ := sess.Handle["agent"].(string); agent != "" {
-		return agent
-	}
-	if sess.RunnerName() == "exec" {
-		return sess.Group
-	}
-	return ""
 }
 
 // AddNote puts a plain note on the bead without telling its live session,
@@ -1179,7 +1167,7 @@ func (w *wtx) addNotedNotifySession(row *beadRow, kind, text, actor, notify stri
 	if err != nil {
 		return nil, err
 	}
-	n := Note{Bead: row.UUID, Kind: kind, Author: actor, Text: text, At: now(), Seq: seq, Via: w.viaOf(actor), Notify: notify, Files: files, Session: session, Ref: w.noteRef}
+	n := Note{Bead: row.UUID, Kind: kind, Author: actor, Text: text, At: now(), Seq: seq, Via: w.viaOf(actor), Notify: notify, Files: files, Session: session, Ref: w.noteRef, On: w.noteOn}
 	if err := put(w.Tx, bNotes, join(row.UUID, seqKey(seq)), n); err != nil {
 		return nil, err
 	}

@@ -15,9 +15,9 @@ func (a *app) newBeadNoteCmd() *cobra.Command {
 	var ackSeq, replaceSeq uint64
 	var fileN int
 	var noteFiles, pages []string
-	var title, kind string
+	var title, kind, at string
 	note := &cobra.Command{
-		Use:   "note <id> <text> [--file <path>]... [--page <fragment> --title <title> [--kind <kind>]] | note <id> --ack <seq> | note <id> --replace <seq> [--file-n <n>] (--page <fragment> --title <title> [--kind <kind>] | --file <path>)",
+		Use:   "note <id> <text> [--file <path>]... [--page <fragment> --title <title> [--kind <kind>]] | note <page> <text> --at <file hash>#<id> | note <id> --ack <seq> | note <id> --replace <seq> [--file-n <n>] (--page <fragment> --title <title> [--kind <kind>] | --file <path>)",
 		Short: "Attach a note (evidence) to a bead",
 		Long: `Attaches a note (evidence) to a bead: what was done, seen or decided, in
 words. The bead's live session is told of it, unless the writer is that
@@ -66,6 +66,12 @@ is resolved on its own, the depot's own line first, then the yard's, then
 yardr's default. It is refused without --page; yardr page show --kind <kind>
 prints that frame's contract.
 
+--at <file hash>#<id> points a comment on a published deck or board at one
+slide or frame of it: the hash of a file of one of the page's versions, and the
+id of a slide or a frame in that file, as yardr page show <page> lists them.
+The comment reads "on <heading>, version <n>" from then on, whatever a later
+version holds. It takes no --file and no --page.
+
 --ack <seq> writes nothing: it records that this session read note <seq>,
 and takes no text, no --file and no --page. A note told to a session that has
 ended may be acked by the bead's live session, and bead show then says that
@@ -84,6 +90,13 @@ keeps its words, the old bytes are kept by nothing and go with the prune,
 and no version is kept: the stable address /blobs/note/<seq>/<n> serves
 the new bytes, and one note_replaced event is the record of the swap.`,
 		Args: func(c *cobra.Command, args []string) error {
+			if c.Flags().Changed("at") {
+				for _, other := range []string{"ack", "replace", "file", "page"} {
+					if c.Flags().Changed(other) {
+						return fmt.Errorf("note --at is a comment on a page in words alone: it takes no --%s", other)
+					}
+				}
+			}
 			if c.Flags().Changed("ack") && c.Flags().Changed("replace") {
 				return fmt.Errorf("note takes one form: --ack records a read, --replace replaces a page")
 			}
@@ -217,6 +230,15 @@ the new bytes, and one note_replaced event is the record of the swap.`,
 				}
 				text = strings.TrimRight(string(b), "\n")
 			}
+			if c.Flags().Changed("at") && !foreign {
+				on, err := st.CommentPage(c.Context(), id, text, at, a.who())
+				if err != nil {
+					return err
+				}
+				return a.out(c.OutOrStdout(), map[string]any{"bead": id, "noted": "ok", "on": on}, func(w io.Writer) {
+					fmt.Fprintf(w, "note on %s, %s\n", id, on.Says())
+				})
+			}
 			if foreign && (len(noteFiles) > 0 || len(pages) > 0) {
 				// A note on another yard's question is always refused;
 				// say so before any file is put.
@@ -308,6 +330,7 @@ the new bytes, and one note_replaced event is the record of the swap.`,
 			})
 		},
 	}
+	note.Flags().StringVar(&at, "at", "", "the slide or frame of a published page the comment is on, as <file hash>#<id> (see yardr page show <page>)")
 	note.Flags().Uint64Var(&ackSeq, "ack", 0, "record that this session read note <seq>, instead of writing one")
 	note.Flags().Uint64Var(&replaceSeq, "replace", 0, "replace note <seq>'s page in place, with --page or --file and no text")
 	note.Flags().IntVar(&fileN, "file-n", 0, "with --replace, the file it replaces, counting from 1 (default: the note's only page)")

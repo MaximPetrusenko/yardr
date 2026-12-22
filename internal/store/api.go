@@ -63,6 +63,7 @@ type API interface {
 	Links(ctx context.Context, id string) ([]Link, error)
 	IssueLinks(ctx context.Context, issue string) ([]Link, error)
 	AddNote(ctx context.Context, id, text, actor string, files ...BlobFile) error
+	CommentPage(ctx context.Context, id, text, at, actor string) (*PageAt, error)
 	AddNoted(ctx context.Context, id, text, actor string) (*Note, error)
 	AddNotedAs(ctx context.Context, id, text, actor, session string, files ...BlobFile) (*Note, error)
 	AckNote(ctx context.Context, id string, seq uint64, session, actor string) (*Note, error)

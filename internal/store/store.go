@@ -474,7 +474,8 @@ type wtx struct {
 	// via is the device this write came through and whose it is; the zero
 	// value for a write that came through none (writeVia).
 	via     via
-	noteRef string // bead handle set on Note.Ref by addNotedRef (keptpage.go)
+	noteRef string  // bead handle set on Note.Ref by addNotedRef (keptpage.go)
+	noteOn  *PageAt // set on Note.On by CommentPage
 	// conn is the connection name this write is made under, "" for none
 	// (WithConnection): a label for the write, as via is, with no device
 	// behind it.

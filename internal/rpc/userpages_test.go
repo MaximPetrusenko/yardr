@@ -345,14 +345,14 @@ func TestUserPagesBoundaryOnEveryRoute(t *testing.T) {
 	}
 }
 
-// A device with no leg to a page cannot comment on it: the call answers as it
-// does for an id that is no bead, and nothing is written; the originator's
-// comment lands on every route.
+// A device with no leg to a page cannot comment on it, on the whole page or on
+// one slide: the call answers as it does for an id that is no bead, and nothing
+// is written; the originator's comment lands on every route.
 func TestUserAddNoteGatedByPageLeg(t *testing.T) {
 	t.Parallel()
 	st, _, h, tok := pageDeviceYard(t)
 	ctx := context.Background()
-	blob, err := st.PutBlob(ctx, []byte("<h1>x</h1>"))
+	blob, err := st.PutBlob(ctx, []byte(`<!doctype html><head><meta name="yardr:kind" content="deck"></head><p class="slide" id="s1"><h2>Secret total</h2></p>`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -383,5 +383,29 @@ func TestUserAddNoteGatedByPageLeg(t *testing.T) {
 		if noteCount() != before+i+1 {
 			t.Errorf("notes after ada's comment = %d, want %d", noteCount(), before+i+1)
 		}
+	}
+
+	on := func(token, bead, at, remote string) string {
+		return userReq(t, h, http.MethodPost, "/user/call/CommentPage", token, fmt.Sprintf(`{"bead":%q,"text":"on this one","at":%q}`, bead, at), remote).Body.String()
+	}
+	at := blob.Hash + "#s1"
+	before = noteCount()
+	for i, remote := range []string{"", linkRemoteAddr} {
+		none, hidden := on(tok["bob"], "yd-none", at, remote), on(tok["bob"], id, at, remote)
+		if !strings.Contains(hidden, "not-found") || strings.ReplaceAll(hidden, id, "yd-none") != none {
+			t.Errorf("bob CommentPage(private page, route=%q) = %s, want the answer of a bead that is not there, %s", remote, hidden, none)
+		}
+		if got := on(tok["bob"], id, blob.Hash+"#s2", remote); !strings.Contains(got, "not-found") || strings.Contains(got, "s2") {
+			t.Errorf("bob CommentPage(private page, a slide it lacks, route=%q) = %s, want not-found alone", remote, got)
+		}
+		if got := on(tok["ada"], id, at, remote); !strings.Contains(got, `"heading":"Secret total","version":1`) {
+			t.Errorf("ada CommentPage(own page, route=%q) = %s", remote, got)
+		}
+		if noteCount() != before+i+1 {
+			t.Errorf("notes after CommentPage on route %q = %d, want ada's alone, %d", remote, noteCount(), before+i+1)
+		}
+	}
+	if view := userReq(t, h, http.MethodPost, "/user/call/Bead", tok["ada"], fmt.Sprintf(`{"bead":%q}`, id), "").Body.String(); !strings.Contains(view, `"anchors":[{"id":"s1","heading":"Secret total"}]`) || !strings.Contains(view, `"on":{"hash":"`+blob.Hash+`","id":"s1","heading":"Secret total","version":1}`) {
+		t.Errorf("ada Bead(own page) has no anchors, or no comment on one: %s", view)
 	}
 }

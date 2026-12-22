@@ -3049,6 +3049,10 @@ To present, follow Present and put the browser in full screen: F11 on Linux, Con
 
 To make a PDF, open the deck, print it with Control-P on Linux or Command-P on macOS, and choose Save as PDF. Chrome writes one slide to a page of 1280 by 720 in the light colours, and puts a slide's speaker notes on the page after it. Safari prints on the paper you choose, such as A4 or Letter, and not on a page of the slide's own size: each slide is a 16:9 box at the top of its page, and its notes are on the page after it.
 
+### Comments on a slide or a frame
+
+Under a deck or a board, the comment form of `/pages/<id>` has a "Comment on" list: the whole page, or one slide or frame of the version shown, named by its first heading. The list holds the first 200 in file order, and says `first 200 of <N>` for a file with more. The form posts the choice as `at=<file hash>#<id>`. A comment made so reads `on B: two steps, version 1`, a link that opens that version's file at the slide or frame, and it reads the same after later versions. In the JSON answer a file has `anchors` (each an `id` and its `heading`) and, over 200, `anchors_total`, and such a comment has `on` (`hash`, `id`, `heading`, `version`) and `on_url`.
+
 ## Health
 
 `/health` is the yard's liveness facts for a monitor, a proxy or

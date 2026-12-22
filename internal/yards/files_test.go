@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -143,7 +144,7 @@ func TestMailWithAnImageCrosses(t *testing.T) {
 		t.Fatalf("north's blob = %q, %v", got, err)
 	}
 	e, files := mailed(t, north)
-	if len(files) != 1 || files[0] != *ref || e.Data["text"] != "the shed, painted" || e.Actor != "jo@south" {
+	if len(files) != 1 || !reflect.DeepEqual(files[0], *ref) || e.Data["text"] != "the shed, painted" || e.Actor != "jo@south" {
 		t.Fatalf("north's mail = %+v, files %+v", e, files)
 	}
 	home := filepath.Dir(filepath.Dir(path))
@@ -151,7 +152,7 @@ func TestMailWithAnImageCrosses(t *testing.T) {
 		t.Fatalf("the file line = %q", line)
 	}
 	talk, _, err := north.api.Conversation(ctx, "yardmaster", "jo@south", 0, 0, 0)
-	if err != nil || len(talk) != 1 || len(talk[0].Files) != 1 || talk[0].Files[0] != *ref {
+	if err != nil || len(talk) != 1 || len(talk[0].Files) != 1 || !reflect.DeepEqual(talk[0].Files[0], *ref) {
 		t.Fatalf("north's conversation = %+v, %v", talk, err)
 	}
 	// South's own mail event names the image too, and no event of either
@@ -208,7 +209,7 @@ func TestMailWithAPageCrosses(t *testing.T) {
 		t.Fatalf("north's blob = %q, %v", got, err)
 	}
 	e, files := mailed(t, north)
-	if len(files) != 1 || files[0] != *ref || e.Data["text"] != "the shed, mocked up" || e.Actor != "jo@south" {
+	if len(files) != 1 || !reflect.DeepEqual(files[0], *ref) || e.Data["text"] != "the shed, mocked up" || e.Actor != "jo@south" {
 		t.Fatalf("north's mail = %+v, files %+v", e, files)
 	}
 	home := filepath.Dir(filepath.Dir(path))
@@ -216,7 +217,7 @@ func TestMailWithAPageCrosses(t *testing.T) {
 		t.Fatalf("the file line = %q", line)
 	}
 	talk, _, err := north.api.Conversation(ctx, "yardmaster", "jo@south", 0, 0, 0)
-	if err != nil || len(talk) != 1 || len(talk[0].Files) != 1 || talk[0].Files[0] != *ref {
+	if err != nil || len(talk) != 1 || len(talk[0].Files) != 1 || !reflect.DeepEqual(talk[0].Files[0], *ref) {
 		t.Fatalf("north's conversation = %+v, %v", talk, err)
 	}
 
@@ -452,7 +453,7 @@ func TestWriterIsToldOfARefusedPage(t *testing.T) {
 	south.post(t, toNorth)
 	_, files = mailed(t, north)
 	over := fmt.Sprintf("it is %d bytes, over this yard's limit of 64 for a file from another yard", len(shedPage))
-	if len(files) != 2 || files[0] != *image || files[1].NotTaken != over {
+	if len(files) != 2 || !reflect.DeepEqual(files[0], *image) || files[1].NotTaken != over {
 		t.Fatalf("north's second mail has %+v", files)
 	}
 	home := filepath.Dir(filepath.Dir(north.own.BlobPath(image.Hash)))
@@ -591,7 +592,7 @@ func TestFileRefusedForWhatItIs(t *testing.T) {
 	if err := file("f5", ref.Hash, shedPNG); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := north.own.Blob(ref.Hash); err != nil || *got != *ref {
+	if got, err := north.own.Blob(ref.Hash); err != nil || !reflect.DeepEqual(*got, *ref) {
 		t.Fatalf("north's blob = %+v, %v", got, err)
 	}
 	// Mail that names what no mail may is no mail.
@@ -697,7 +698,7 @@ func TestFileIsPulled(t *testing.T) {
 	if res := pull(); len(res.Taken) != 1 || res.Taken[0].Refused != "" {
 		t.Fatalf("the second pull = %+v", res)
 	}
-	if _, files := mailed(t, north); len(files) != 1 || files[0] != *ref {
+	if _, files := mailed(t, north); len(files) != 1 || !reflect.DeepEqual(files[0], *ref) {
 		t.Fatalf("north's mail has %+v", files)
 	}
 	pull()
@@ -911,7 +912,7 @@ func TestWriterIsToldOfARefusedImage(t *testing.T) {
 			}
 			cross()
 			talk, _, err = south.api.Conversation(ctx, "jo", "yardmaster@north", 0, 0, 0)
-			if err != nil || len(talk) != 2 || talk[0].Files[0].NotTaken != why || talk[1].Delivery != store.MailSent || talk[1].Files[0] != *ref {
+			if err != nil || len(talk) != 2 || talk[0].Files[0].NotTaken != why || talk[1].Delivery != store.MailSent || !reflect.DeepEqual(talk[1].Files[0], *ref) {
 				t.Fatalf("south's conversation after the second mail = %+v, %v", talk, err)
 			}
 			if box, _ := south.api.UserInbox(ctx, "jo", 0, "jo"); len(box.Mail) != 1 {
@@ -946,7 +947,7 @@ func TestTakenFileUsesVerifiedMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, files := mailed(t, north)
-	if len(files) != 1 || files[0] != *ref {
+	if len(files) != 1 || !reflect.DeepEqual(files[0], *ref) {
 		t.Fatalf("north's mail files = %+v, want verified blob %+v", files, *ref)
 	}
 }
@@ -1013,7 +1014,7 @@ func TestFileNotKeptStaysQueued(t *testing.T) {
 		t.Fatal(err)
 	}
 	south.post(t, toNorth)
-	if _, files := mailed(t, north); len(files) != 1 || files[0] != *ref {
+	if _, files := mailed(t, north); len(files) != 1 || !reflect.DeepEqual(files[0], *ref) {
 		t.Fatalf("north's mail, posted again, has %+v", files)
 	}
 	if out, _ := south.api.PeerOutbox(ctx, "north", 0); len(out) != 0 || len(south.events(t, "peer_message_failed")) != 0 {

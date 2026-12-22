@@ -28,6 +28,7 @@ import (
 
 	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/scripttest"
+	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/telemetry"
 	"yardr.dev/yardr/internal/yardkey"
@@ -139,6 +140,9 @@ var apiPNGParts = func() []string {
 	}
 	return []string{part(0, data[:40]), part(40, data[40:])}
 }()
+
+// apiSummaryHash is the hash of apiSummaryHTML, which a comment's `at` names.
+const apiSummaryHash = "a5685988b71d52831152a705db518bf6199882d274f7f5078ddeb197adf9c5d4"
 
 // apiDeck is the doc's declared page, for the calls whose answers carry a
 // BlobRef. apiDeckParts is what PutBlobPart takes: its first 40 bytes, then
@@ -771,6 +775,15 @@ var apiCalls = []apiCall{
 			{"notes[].files[].name", "string?", "the file's base name as the sender gave it; absent on a paste and on a letter from before names"},
 			{"notes[].files[].bytes", "number", "how many bytes it is"},
 			{"notes[].files[].page_kind", "string?", "the page's declared kind (`deck` or `board`), read from `<meta name=\"yardr:kind\" content=\"...\">` in the page's head; absent on a document page and on non-pages"},
+			{"notes[].files[].anchors", "array?", "on a deck or a board, the slides or frames a comment can point at with `CommentPage`, in file order, at most 200; absent on every other file, on one with no such element, and on one attached before the yard listed them. The example shows the first two alone"},
+			{"notes[].files[].anchors[].id", "string", "the element's `id`"},
+			{"notes[].files[].anchors[].heading", "string?", "the first heading inside it, on one line, cut at 120 characters; absent where it has none"},
+			{"notes[].files[].anchors_total", "number?", "how many slides or frames the file has, where that is more than `anchors` lists: say `first 200 of <N>`; absent otherwise"},
+			{"notes[].on", "object?", "on a comment that points at a slide or a frame of a published page, where: shown as `on <heading>, version <version>`, with the `id` where there is no heading. It is as that version had it, whatever a later one holds; absent on every other note"},
+			{"notes[].on.hash", "string", "the version's file: `GET /blobs/<hash>`"},
+			{"notes[].on.id", "string", "the element's `id` in that file"},
+			{"notes[].on.heading", "string?", "its first heading; absent where it has none"},
+			{"notes[].on.version", "number", "the page's version, counted from 1"},
 			{"notes[].ref", "string?", "the bead this note points at: the publishing bead on a page version, or the page bead on a publish or comment pointer note; absent otherwise"},
 			{"asks[].ask", "number", "the ask note's seq: what an answer names"},
 			{"asks[].to", "string", "who must answer"},
@@ -784,7 +797,7 @@ var apiCalls = []apiCall{
 			{"asks[].options[].consequence", "string", "what picking it does, in a line; an option with a limit ends in it, as `(good once)`"},
 			{"asks[].options[].uses", "number?", "how many acts a pick of the option is good for (`yardr bead ask --uses`); absent on an option with no count. The yard records no use of it"},
 			{"asks[].options[].until", "time?", "when a pick of the option stops being good (`yardr bead ask --until`): from then a pick of it is refused. Absent on an option with no end"},
-			{"asks[].options[].file", "object?", "the picture or text the option carries (`yardr bead ask --option-file`), as the yard holds it: `hash`, `type`, `bytes`, `name` and optional `page_kind`, as `notes[].files[]` has them. `GET /blobs/<hash>` answers the bytes, and `GET /blobs/<hash>/<name>` under its name. Draw it by `type`: `image/png` and `image/jpeg` a picture, `text/plain; charset=utf-8` a text to show, any other type, `text/html` included, a link to open. Read a text's first 64 KiB, as the web card does. A client that does not know the field draws the label and the line alone, which stay the option's own words; absent on an option with none, and on `you decide`"},
+			{"asks[].options[].file", "object?", "the picture or text the option carries (`yardr bead ask --option-file`), as the yard holds it: `hash`, `type`, `bytes`, `name` and optional `page_kind`, `anchors` and `anchors_total`, as `notes[].files[]` has them. `GET /blobs/<hash>` answers the bytes, and `GET /blobs/<hash>/<name>` under its name. Draw it by `type`: `image/png` and `image/jpeg` a picture, `text/plain; charset=utf-8` a text to show, any other type, `text/html` included, a link to open. Read a text's first 64 KiB, as the web card does. A client that does not know the field draws the label and the line alone, which stay the option's own words; absent on an option with none, and on `you decide`"},
 			{"asks[].files", "array?", "the ask's context files, a before and an after (`yardr bead ask --file`), each as `asks[].options[].file`; absent on an ask with none. Files stay in the yard that asks: a question another yard asked carries none"},
 			{"asks[].recommend", "number?", "the recommended option's number; absent when nothing is recommended"},
 			{"asks[].why", "string?", "why the recommended option, in a line; absent with `recommend`; one why for every recommended option of an ask that takes several"},
@@ -1021,6 +1034,24 @@ var apiCalls = []apiCall{
 		},
 		requests: []string{`{"bead":"yd-greet","text":"the newcomer arrives Monday","actor":"jo"}`,
 			`{"bead":"yd-greet","text":"the newcomer arrives Monday, in this doorway","actor":"jo","files":[{"hash":"` + apiPNGHash + `","name":"doorway.png"}]}`},
+	},
+	{
+		method: "CommentPage",
+		says: "Puts a comment on a published page that points at one slide or frame of it, as `yardr bead note --at` does. `at` is `<file hash>#<id>`: the hash of a file of one of the page's versions, and an `id` that file lists in `anchors` (`notes[].files[].anchors` of [`Bead`](#bead)). Refused, with nothing written: a hash that is in none of the page's versions, an `id` the file does not list, a bead that is no page, and a comment with no words. " +
+			"A comment on the whole page is `AddNote`. A yard from before this call answers it as a method it does not have (`no such method`). A device whose user cannot read the page is told the bead is `not-found`. The comment is then a `noted` event in the stream.",
+		args: []field{
+			{"bead", "string", "the page"},
+			{"text", "string", "the comment; it may not be empty or only white space"},
+			{"at", "string", "what it is on: `<file hash>#<id>`"},
+			{"actor", "string", "who writes it: the user's name"},
+		},
+		requests: []string{`{"bead":%q,"text":"the total is last week's","at":"` + apiSummaryHash + `#total","actor":"jo"}`},
+		fields: []field{
+			{"hash", "string", "the version's file"},
+			{"id", "string", "the element's `id` in that file"},
+			{"heading", "string?", "its first heading; absent where it has none"},
+			{"version", "number", "the page's version, counted from 1: the last one that has the file"},
+		},
 	},
 	{
 		method: "DeliveryFiles",
@@ -3474,13 +3505,23 @@ func apiTakeFixture(t *testing.T, st *store.Store) {
 	must(err)
 }
 
+// apiSummaryHTML is the deck of the pages' examples: 201 slides, the least that
+// has an anchors_total, of which apiPagesFixture's comment names the first.
+func apiSummaryHTML() string {
+	html := `<!doctype html><head><meta name="yardr:kind" content="deck"><title>Weekly summary</title></head><section class="slide" id="total"><h2>The total</h2></section>`
+	for i := 2; i <= source.MaxPageAnchors+1; i++ {
+		html += fmt.Sprintf(`<section class="slide" id="s%d"></section>`, i)
+	}
+	return html
+}
+
 // apiPagesFixture publishes one shared page from a closed source bead, and has
 // the edge give it a host, so both Bead (page_from, notes[].ref) and Pages
 // (shared, host) show every field.
 func apiPagesFixture(t *testing.T, st *store.Store) string {
 	t.Helper()
 	ctx := context.Background()
-	ref, err := st.PutBlob(ctx, []byte("<!doctype html><head><meta name=\"yardr:kind\" content=\"deck\"><title>Weekly summary</title></head><h1>Weekly summary</h1>"))
+	ref, err := st.PutBlob(ctx, []byte(apiSummaryHTML()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3497,6 +3538,12 @@ func apiPagesFixture(t *testing.T, st *store.Store) string {
 		Files: []store.BlobFile{{Hash: ref.Hash, Name: "summary.html"}},
 	}, "yardmaster")
 	if err != nil {
+		t.Fatal(err)
+	}
+	if ref.Hash != apiSummaryHash {
+		t.Fatalf("the summary's hash is %s: set apiSummaryHash to it", ref.Hash)
+	}
+	if _, err := st.CommentPage(ctx, pub.Bead.ID, "the total is last week's", ref.Hash+"#total", "jo"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.SharePage(ctx, pub.Bead.ID, true, "jo"); err != nil {
@@ -4048,7 +4095,7 @@ func runAPI(t *testing.T, network bool) *apiRun {
 				body = fmt.Sprintf(body, apiDelivery)
 			} else if c.method == "Bead" && i == 3 {
 				body = fmt.Sprintf(body, run.letIn)
-			} else if c.method == "Bead" && i == 4 {
+			} else if c.method == "Bead" && i == 4 || c.method == "CommentPage" {
 				body = fmt.Sprintf(body, run.pageID)
 			} else if c.method == "IdentityHeldPayloads" {
 				body = fmt.Sprintf(body, run.held, run.heldAsk)
@@ -5091,6 +5138,9 @@ func prune(v any, prefix string, fields []field) any {
 		}
 		return out
 	case []any:
+		if strings.HasSuffix(prefix, ".anchors") {
+			v = v[:min(len(v), 2)] // the page's words say the example is cut here
+		}
 		out := []any{}
 		for _, e := range v {
 			out = append(out, prune(e, prefix+"[]", fields))

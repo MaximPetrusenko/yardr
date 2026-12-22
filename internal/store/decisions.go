@@ -506,6 +506,8 @@ type BeadNote struct {
 	Files []BlobRef `json:"files,omitempty"`
 	// Ref names the bead a note is about: publisher on a version, page on a pointer.
 	Ref string `json:"ref,omitempty"`
+	// On is the slide or frame a comment on a page points at.
+	On *PageAt `json:"on,omitempty"`
 }
 
 // AboutBead is one bead an ask is about, a step away from the card.
@@ -708,7 +710,7 @@ func (s *Store) Bead(ctx context.Context, id string, viewer ...string) (*BeadVie
 		if kind == "" {
 			kind = NoteNote
 		}
-		v.Notes = append(v.Notes, BeadNote{Seq: n.Seq, Kind: kind, Author: n.Author, Text: n.Text, At: n.At, Via: n.Via, Files: n.Files, Ref: n.Ref})
+		v.Notes = append(v.Notes, BeadNote{Seq: n.Seq, Kind: kind, Author: n.Author, Text: n.Text, At: n.At, Via: n.Via, Files: n.Files, Ref: n.Ref, On: n.On})
 	}
 	for _, r := range asks {
 		if r.AskErr != nil {

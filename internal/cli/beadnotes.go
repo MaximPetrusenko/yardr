@@ -59,7 +59,7 @@ func printNotes(w io.Writer, notes []store.Note, resolved []store.ResolvedAsk, h
 			continue
 		}
 		author := store.OneLine(store.MarkedAuthor(n.Author, as))
-		fmt.Fprintf(w, "  %s %s (note %d)%s\n", author, n.At.Local().Format("2006-01-02 15:04:05"), n.Seq, noteTell(n))
+		fmt.Fprintf(w, "  %s %s (note %d)%s\n", author, n.At.Local().Format("2006-01-02 15:04:05"), n.Seq, noteOn(n)+noteTell(n))
 		text := n.Text
 		if r, ok := asks[n.Seq]; ok && r.AskErr == nil {
 			text = strings.Join(r.LinesMarked(agents.Catalogue(), as), "\n")
@@ -93,4 +93,12 @@ func noteTell(n store.Note) string {
 	default:
 		return ", session " + n.Notify + " ended before it was told"
 	}
+}
+
+// noteOn is the slide or frame a comment on a page points at, after its number.
+func noteOn(n store.Note) string {
+	if n.On == nil {
+		return ""
+	}
+	return " " + n.On.Says()
 }

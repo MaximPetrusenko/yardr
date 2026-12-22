@@ -71,6 +71,7 @@ func PageKindOf(b []byte) string {
 type metaAttrs struct {
 	hasName, hasContent bool
 	name, content       []byte
+	id, class           []byte // as written, nil for a tag without one
 }
 
 func htmlSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r' }
@@ -104,7 +105,8 @@ func asciiEqualFold(b []byte, lower string) bool {
 }
 
 // htmlTagAttrs scans a tag's attributes from i until its closing '>'. When
-// collect is true, it records the first name and content attributes seen.
+// collect is true, it records the first name, content, id and class attributes
+// seen.
 func htmlTagAttrs(b []byte, i int, collect bool) (metaAttrs, int, bool) {
 	var out metaAttrs
 	for i < len(b) {
@@ -162,6 +164,10 @@ func htmlTagAttrs(b []byte, i int, collect bool) (metaAttrs, int, bool) {
 				case !out.hasContent && asciiEqualFold(attrName, "content"):
 					out.hasContent = true
 					out.content = val
+				case out.id == nil && asciiEqualFold(attrName, "id"):
+					out.id = val
+				case out.class == nil && asciiEqualFold(attrName, "class"):
+					out.class = val
 				}
 			}
 		}

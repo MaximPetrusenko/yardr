@@ -224,6 +224,75 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 		t.Errorf("comment not shown on viewer")
 	}
 
+	// A comment on one frame: offered from the shown version's anchors, posted as
+	// <file hash>#<id>, and still version 1's after a version 2 without the frame.
+	frames := func(body string) *store.BlobRef {
+		return put([]byte(`<!doctype html><head><meta name="yardr:kind" content="board"></head><body>` + body + `</body>`))
+	}
+	boardV1 := frames(`<section class="frame" id="signup-a"></section><section class="frame" id="signup-b"><h3>B: two &lt;steps></h3></section>`)
+	boardPub, err := st.PublishPage(ctx, store.NewPage{Title: "Sign-up", For: "ada", Files: []store.BlobFile{{Hash: boardV1.Hash, Name: "sign up.html"}}}, "ada")
+	must(t, err)
+	boardPath := "/pages/" + boardPub.Bead.ID
+	comment := func(at string) resp {
+		return ada.postForm(boardPath, url.Values{"comment": {"keep this"}, "at": {at}}, "Origin", ada.ts.URL)
+	}
+	onID := func() string {
+		_, rest, _ := strings.Cut(ada.get(boardPath).body, `<select class="wv-field" id="`)
+		id, _, _ := strings.Cut(rest, `" hx-preserve="true" name="at">`)
+		return id
+	}
+	unsent := onID()
+	must(t, st.AddNote(ctx, boardPub.Bead.ID, "by another", "hal"))
+	if again := onID(); again != unsent || !strings.HasPrefix(again, "page-comment-on-") || strings.ContainsAny(again, "/. <") {
+		t.Errorf("the choice of a frame is lost when another comments: the list's id was %q, now %q", unsent, again)
+	}
+	choice := `<option value="` + boardV1.Hash + `#signup-b">B: two &lt;steps&gt;</option>`
+	if body := ada.get(boardPath).body; !strings.Contains(body, choice) || !strings.Contains(body, `#signup-a">signup-a</option>`) || strings.Contains(body, "first 2") {
+		t.Errorf("the comment form does not offer the board's two frames: %s", body)
+	}
+	if r := comment(boardV1.Hash + "#signup-b"); r.status != http.StatusSeeOther {
+		t.Errorf("a comment on a frame = %d: %.300s", r.status, r.body)
+	}
+	if onID() == unsent {
+		t.Error("the choice of a frame is kept past the comment it was made for")
+	}
+	many := ""
+	for i := 1; i <= 205; i++ {
+		many += fmt.Sprintf(`<section class="frame" id="f%d"><h3>Frame %d</h3></section>`, i, i)
+	}
+	boardV2 := frames(many)
+	_, err = st.PublishPage(ctx, store.NewPage{ID: boardPub.Bead.ID, Files: []store.BlobFile{{Hash: boardV2.Hash, Name: "sign up.html"}}}, "ada")
+	must(t, err)
+	opens := "/blobs/" + boardV1.Hash + "/sign%20up.html#signup-b"
+	boardBody := ada.get(boardPath).body
+	for _, want := range []string{
+		`<a href="` + opens + `" hx-boost="false">on B: two &lt;steps&gt;, version 1</a>`,
+		"sign up.html: first 200 of 205",
+		`#f200">Frame 200</option>`,
+	} {
+		if !strings.Contains(boardBody, want) {
+			t.Errorf("version 2 of the board lacks %q", want)
+		}
+	}
+	if n := strings.Count(boardBody, "signup-b"); n != 1 || strings.Contains(boardBody, "f201") {
+		t.Errorf("version 2 names signup-b %d times, want the comment's link alone, and no frame past 200", n)
+	}
+	for at, want := range map[string]string{
+		deckRef.Hash + "#s1":        "in none of its versions",
+		boardV2.Hash + "#signup-b":  "no slide or frame that version 2",
+		boardV2.Hash + "#<b>no</b>": "&lt;b&gt;no",
+	} {
+		if r := comment(at); r.status != 200 || !strings.Contains(r.body, want) || strings.Contains(r.body, "<b>no") {
+			t.Errorf("a comment at %q = %d, want the page with %q", at, r.status, want)
+		}
+	}
+	var boardJSON web.PageViewer
+	ada.getJSON(boardPath, &boardJSON)
+	if len(boardJSON.Comments) != 2 || boardJSON.Comments[1].On == nil || boardJSON.Comments[1].On.Version != 1 || boardJSON.Comments[1].OnURL != opens ||
+		len(boardJSON.Current.Files[0].Anchors) != 200 || boardJSON.Current.Files[0].AnchorsTotal != 205 {
+		t.Errorf("%s JSON = %+v, want the second comment on version 1's frame and 200 anchors of 205", boardPath, boardJSON.Comments)
+	}
+
 	// 4. /beads/<id>: private page 404 for bob and anonymous with zero leak; 200 for ada with no run link.
 	for _, r := range []resp{
 		pf.get("/beads/" + priv1.Bead.ID),

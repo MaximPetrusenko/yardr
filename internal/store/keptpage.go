@@ -8,6 +8,8 @@ import (
 	"time"
 
 	bolt "go.etcd.io/bbolt"
+
+	"yardr.dev/yardr/internal/source"
 )
 
 const (
@@ -137,6 +139,7 @@ func (w *wtx) pageCommentPointer(row *beadRow, n Note) error {
 	if row.Type != TypePage || !isPlainNote(n.Kind) || len(n.Files) > 0 {
 		return nil
 	}
+	w.noteOn = nil // the comment's own, not the pointer's
 	vers, err := pageVersions(w.Tx, row)
 	if err != nil {
 		return err
@@ -155,6 +158,68 @@ func (w *wtx) pageCommentPointer(row *beadRow, n Note) error {
 	}
 	_, err = w.addNotedRef(target, "a comment arrived on a page this bead published", n.Author, notify, nil, row.ID)
 	return err
+}
+
+// PageAt is what a comment on a page points at; its words stand beside the reader.
+type PageAt = source.PageAt
+
+// CommentPage is AddNote on a page, pointing at one slide or frame of it: at is
+// <file hash>#<id>. The hash holds the comment to one version's bytes, since a
+// later version may give the id to something else or drop it; bytes that two
+// versions share are the later one's. A page that a device's user has no leg to
+// answers as a missing bead, as it does for AddNote.
+func (s *Store) CommentPage(ctx context.Context, id, text, at, actor string) (*PageAt, error) {
+	if err := noteWords(text, nil); err != nil {
+		return nil, err
+	}
+	var on *PageAt
+	return on, s.writeVia(ctx, func(w *wtx) error {
+		row, err := w.loadBead(id)
+		if err != nil {
+			return err
+		} else if w.via.user != "" {
+			if ok, err := keptPageCanSeeTx(w.Tx, w.via.user, row.ID); err != nil {
+				return err
+			} else if !ok {
+				return fmt.Errorf("bead %s: %w", id, ErrNotFound)
+			}
+		}
+		if row.Type != TypePage {
+			return fmt.Errorf("bead %s is a %s, not a page", row.ID, row.Type)
+		}
+		vers, err := pageVersions(w.Tx, row)
+		if err != nil {
+			return err
+		}
+		if on, err = pageAt(vers, at); err != nil {
+			return fmt.Errorf("page %s: %w", row.ID, err)
+		}
+		author, err := paneAuthor(w.Tx, callerOf(ctx), actor)
+		if err != nil {
+			return err
+		}
+		w.noteOn = on
+		_, err = w.addNoted(row, NoteNote, text, author)
+		return err
+	})
+}
+
+func pageAt(vers []Note, at string) (*PageAt, error) {
+	hash, id, _ := strings.Cut(at, "#")
+	for i := len(vers) - 1; i >= 0; i-- {
+		for _, f := range vers[i].Files {
+			if f.Hash != hash {
+				continue
+			}
+			for _, a := range f.Anchors {
+				if a.ID == id {
+					return &PageAt{Hash: hash, ID: id, Heading: a.Heading, Version: i + 1}, nil
+				}
+			}
+			return nil, fmt.Errorf("at names %q, which is no slide or frame that version %d's file lists", id, i+1)
+		}
+	}
+	return nil, fmt.Errorf("at names the file %q, which is in none of its versions: give <file hash>#<id>", hash)
 }
 
 func (s *Store) findNote(seq uint64) (*Note, error) {
