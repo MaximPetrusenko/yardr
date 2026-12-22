@@ -15,6 +15,7 @@ import (
 	"yardr.dev/yardr/internal/pack"
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/packs"
 )
 
 func TestKeptPageCLILifecycleAndJSON(t *testing.T) {
@@ -273,6 +274,29 @@ func TestKeptPageCLILifecycleAndJSON(t *testing.T) {
 	}
 	if out, err := run(t, a.pageCmd(), "publish", "--page", bareFile, "--title", "A page", "--kind", "page"); err != nil {
 		t.Errorf("page publish --kind page of the same words = %v\n%s", err, out)
+	}
+	// Neither line carries a board frame, so a board is dressed in yardr's own,
+	// which refuses a lane with no id.
+	boardFile := filepath.Join(t.TempDir(), "board.html")
+	lane := `<section class="lane" id="a"><h2>One lane</h2><section class="frame phone" id="a-1"><h3>A</h3></section></section>`
+	if err := os.WriteFile(boardFile, []byte(lane), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.json = true
+	boardOut, err := run(t, a.pageCmd(), "publish", "--page", boardFile, "--title", "A board", "--kind", "board")
+	a.json = false
+	var boardPub pagePublishOut
+	if err != nil || json.Unmarshal([]byte(boardOut), &boardPub) != nil || len(boardPub.Files) != 1 || boardPub.Files[0].Framed == nil {
+		t.Fatalf("page publish --kind board = %v\n%s", err, boardOut)
+	}
+	if got := *boardPub.Files[0].Framed; got.Pack != packs.PageFrame || got.Frame != "frames/board.html" || got.Kind != "board" || boardPub.Files[0].PageKind != "board" {
+		t.Errorf("the board's record = %+v, kind %q, want yardr's own board frame", got, boardPub.Files[0].PageKind)
+	}
+	if err := os.WriteFile(boardFile, []byte(strings.Replace(lane, ` id="a"`, "", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run(t, a.pageCmd(), "publish", "--page", boardFile, "--title", "A board", "--kind", "board"); err == nil || !strings.Contains(err.Error(), `a lane with no id, lane 1 at line 1 (<section class="lane">)`) {
+		t.Errorf("page publish --kind board of a lane with no id = %v, want lane 1 named\n%s", err, out)
 	}
 	a.json = true
 	pageOut, err := run(t, a.pageCmd(), "publish", "--page", fragFile, "--title", "A page", "--kind", "page")

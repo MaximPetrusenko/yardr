@@ -194,6 +194,23 @@ func TestPageShow(t *testing.T) {
 	if strings.Contains(out, "does not meet") || strings.Contains(out, "yardr page frame (pageframe)") {
 		t.Errorf("the default deck frame is faulted or the page's contract is shown:\n%s", out)
 	}
+	// And a board frame.
+	boardDflt, err := fs.ReadFile(packs.FS, packs.PageFrame+"/frames/board.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out = show("--kind", "board")
+	want("page show --kind board with nothing applied", out,
+		"board frame for the yard: frames/board.html of frame pageframe\n",
+		"  chosen by: yardr's default, no depot or yard frame for a board being active\n",
+		"  size: "+strconv.Itoa(len(boardDflt))+" bytes, sha256 "+sum256(boardDflt)+"\n",
+		"  yardr bead note <bead> - --kind board --page <fragment> --title \"<title>\" <<'NOTE'\n",
+		"| yardr board frame (pageframe), the default.\n",
+		"Every lane and frame needs an id of its own",
+		"| Sizes, as a class beside .frame:\n")
+	if strings.Contains(out, "does not meet") {
+		t.Errorf("the default board frame is faulted:\n%s", out)
+	}
 
 	// The yard's frame, whose contract tries a terminal, an agent and the
 	// mark: every control character printed as its escape, every line the

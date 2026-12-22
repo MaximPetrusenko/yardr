@@ -1,0 +1,110 @@
+<!-- yardr board frame (pageframe), the default.
+Give yardr a title and a fragment of lanes: body content, not a document. The title goes in the title element and in a heading the page hides, where the comment named yardr:title stands; the fragment goes where the comment named yardr:content stands. Write no h1.
+A board is a canvas of lanes, one under the next: <section class="lane" id="..."> with an h2 that says what the row holds, then its frames, side by side from left to right in the order written. The frame places them: give no coordinates. The canvas is as wide as its widest lane, and the page scrolls both ways.
+A frame is <section class="frame phone" id="..."> (or tablet, or desktop, or no size class) and a note is <aside class="frame note" id="...">. Each opens with an h3, its short name, which stands above its box, or at the top of a note's card. Every lane and frame needs an id of its own (signup, signup-a), and yardr refuses a board with one missing: a link may name a lane or a frame and a comment may name a frame by its id. Keep to 200 frames at most: a comment can point at the first 200 alone. A lane's id is not a comment anchor.
+Classes:
+  .lane     a row of the board
+  .frame    one screen, variant or note in a lane
+Sizes, as a class beside .frame:
+  .phone    390 by 844
+  .tablet   820 by 1180
+  .desktop  1280 by 800
+  .note     320 wide and as tall as its words: why, what was tried, what to choose
+With no size class a frame is as large as what it holds.
+The box of a sized frame is a screen with no padding of its own. Draw in it with your own HTML and inline styles, using the tokens, or put in it one picture: an img with a data: address and an alt, scaled down where it is wider than the box, so a screenshot of a phone at two or three times its size fills a phone frame. What does not fit the box scrolls inside it. A note pads its words.
+Nothing may need a script, a click or a hover to be read: with scripts off a reader scrolls both ways and zooms with the browser. Images are data: addresses, and nothing is fetched.
+Tokens: --surface-app --surface-raised --surface-sunken --surface-hover --border-subtle --border-strong --text-primary --text-secondary --text-accent --accent --focus-ring --font-sans --font-mono --type-title --type-section --type-body --type-label --type-meta --type-code
+With scripts on, a button fits the whole board to the window and back, and a drag of the mouse pans. The board is the same without them.
+Colours follow the reader's light or dark setting, and print is always light.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="yardr:kind" content="board">
+<title>untitled</title>
+<style>
+:root{
+--surface-app:#161718;--surface-raised:#1C1D1F;--surface-sunken:#101112;--surface-hover:#232426;
+--border-subtle:#27282B;--border-strong:#333538;
+--text-primary:#E9E9EA;--text-secondary:#ABADB0;--text-accent:#E2794A;--accent:#D3602F;--focus-ring:#E2794A;
+--font-sans:"IBM Plex Sans","Noto Sans","Cantarell","Segoe UI",system-ui,sans-serif;
+--font-mono:"IBM Plex Mono","JetBrains Mono","DejaVu Sans Mono",ui-monospace,monospace;
+--type-title:600 20px/28px var(--font-sans);--type-section:600 16px/24px var(--font-sans);
+--type-body:400 16px/24px var(--font-sans);--type-label:500 14px/20px var(--font-sans);
+--type-meta:400 13px/18px var(--font-sans);--type-code:400 14px/20px var(--font-mono);
+color-scheme:dark}
+@media (prefers-color-scheme:light),print{:root{
+--surface-app:#F7F7F6;--surface-raised:#FFFFFF;--surface-sunken:#EDEDEB;--surface-hover:#EDEDEB;
+--border-subtle:#E2E2DF;--border-strong:#CFCFCB;
+--text-primary:#161718;--text-secondary:#5B5E64;--text-accent:#B54E22;--focus-ring:#B54E22;
+color-scheme:light}}
+*,::before,::after{box-sizing:border-box}
+html{background:var(--surface-sunken);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;color:var(--text-primary);font:var(--type-body);overflow-wrap:break-word;-webkit-font-smoothing:antialiased}
+body>h1{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:2px solid var(--focus-ring);outline-offset:1px}
+.board{position:relative;display:grid;align-content:start;gap:48px;width:max-content;min-width:100%;padding:32px;transform-origin:0 0}
+.lane{display:grid;grid-auto-flow:column;grid-auto-columns:max-content;justify-content:start;align-items:start;gap:16px 32px}
+/* A lane's heading is one line across its top. Its own width counts for nothing, so the first column, and the lane, are as wide as the frames. */
+.lane>h2{grid-row:1;grid-column:1;contain:inline-size;white-space:nowrap;margin:0;font:var(--type-title)}
+.lane>:not(h2){grid-row:2}
+/* A frame's name stands above its box, so a sized box is the whole screen. In a frame of no size the name is laid out with what the frame holds, so the frame is never narrower than it. A sized box scrolls, which would cut off what stands outside it, so its name is placed from the board. A note's name is in its card. */
+.frame{display:flex;flex-direction:column;margin:28px 0 0;background:var(--surface-app);border-radius:8px;outline:1px solid var(--border-strong)}
+.frame>*{flex:none}
+.frame>h3{align-self:flex-start;margin:-28px 0 8px;white-space:nowrap;font:var(--type-label);color:var(--text-secondary)}
+.phone,.tablet,.desktop{overflow:auto}
+.phone>h3,.tablet>h3,.desktop>h3{position:absolute;margin:-28px 0 0}
+.phone{width:390px;height:844px}
+.tablet{width:820px;height:1180px}
+.desktop{width:1280px;height:800px}
+.note{width:320px;padding:16px;background:var(--surface-raised)}
+.note>h3{align-self:auto;margin:0 0 8px;white-space:normal;font:var(--type-section);color:var(--text-primary)}
+.frame p,.frame ul,.frame ol{margin:0 0 12px}
+.frame ul,.frame ol{padding-left:24px}
+.note>:last-child{margin-bottom:0}
+.frame a{color:var(--text-accent);text-underline-offset:2px}
+.frame code{font:var(--type-code)}
+.frame img{max-width:100%;height:auto}
+.frame>img{align-self:flex-start;border-radius:inherit}
+.fit{position:fixed;right:12px;bottom:12px;z-index:1;padding:6px 12px;font:var(--type-label);color:var(--text-primary);background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:6px;cursor:pointer}
+.fit:hover{background:var(--surface-hover)}
+[data-scripted] .board{cursor:grab}
+[data-scripted] .board:active{cursor:grabbing}
+@media (max-width:600px){.fit{min-height:48px}}
+@media print{.fit{display:none}}
+</style>
+</head>
+<body>
+<h1><!--yardr:title--></h1>
+<main class="board">
+<!--yardr:content-->
+</main>
+<script>
+(()=>{
+const d=document,r=d.documentElement,b=d.querySelector('.board');
+r.setAttribute('data-scripted','');
+const fit=d.createElement('button');
+fit.type='button';fit.className='fit';fit.textContent='Fit';
+let at;
+// A scale, not a zoom: under zoom Safari holds text to a least size while the lines around it shrink, and they overlap. A scale leaves the layout its size, so the page does not scroll while it is fitted; at is where it was.
+const scale=()=>{b.style.cssText='cursor:auto;transform:scale('+Math.min(1,innerWidth/b.scrollWidth,innerHeight/b.scrollHeight)+')'};
+fit.onclick=()=>{
+ if(at){b.style.cssText=r.style.overflow='';scrollTo(...at);at=null}
+ else{at=[scrollX,scrollY];scrollTo(0,0);r.style.overflow='hidden';scale()}
+ fit.textContent=at?'Restore':'Fit'};
+addEventListener('resize',()=>{if(at)scale()});
+d.body.append(fit);
+let from;
+d.addEventListener('mousedown',e=>{
+ const t=e.target;
+ // A press on a fitted board, on a control, or on the scrollbar of a box that scrolls is not a drag.
+ if(at||e.button||t.closest('a,button,input,select,textarea,label,summary')||t.matches('.frame')&&(e.offsetX>t.clientWidth||e.offsetY>t.clientHeight))return;
+ e.preventDefault();from=[e.clientX+scrollX,e.clientY+scrollY]});
+d.addEventListener('mousemove',e=>{if(from&&e.buttons&1)scrollTo(from[0]-e.clientX,from[1]-e.clientY);else from=null});
+d.addEventListener('mouseup',()=>from=null);
+})();
+</script>
+</body>
+</html>

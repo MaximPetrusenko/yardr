@@ -712,6 +712,21 @@ their slide: they are not on screen, and printing (or saving as a PDF) writes
 each slide to a page of its own and its notes to the page after it. `yardr page
 show --kind deck` prints the layouts and classes a deck can use.
 
+The default board frame draws a design board: lanes, one under the next, each a
+`<section class="lane" id="signup">` with a heading (`<h2>`), and in each lane
+its frames side by side. A frame is a `<section class="frame phone">`
+(390 by 844), `tablet` (820 by 1180) or `desktop` (1280 by 800), or one with no
+size, as large as what it holds; `<aside class="frame note">` is a note, 320
+wide. Each frame opens with its name (`<h3>`) and holds HTML drawn with the
+frame's tokens, or a picture given as a `data:` address. The frame places
+everything, so a fragment gives no coordinates, and the canvas is as wide as its
+widest lane. Every lane and frame needs an id of its own, and a board with one
+missing is refused and the lane or frame named. With scripts off a board is read
+by scrolling both ways and the browser's zoom, and what does not fit a sized
+frame scrolls inside it. With scripts on, as under Run on the web view, a button
+fits the whole board to the window and back, and a drag of the mouse pans.
+`yardr page show --kind board` prints the classes and tokens a board can use.
+
 The yard keeps the fragment as a blob of its own, with the title and the
 frame the page was made in (the line, the frame's path in it, the kind of
 page and the SHA-256 of the frame as it was read), beside the page: `yardr

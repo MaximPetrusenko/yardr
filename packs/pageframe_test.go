@@ -15,13 +15,13 @@ import (
 	"yardr.dev/yardr/packs"
 )
 
-// maxPageFrame is what a default frame may weigh, the page's and the deck's
-// alike. It is copied into every page made in it, so what it weighs, it weighs
-// once for each page.
+// maxPageFrame is what a default frame may weigh, the page's, the deck's and
+// the board's alike. It is copied into every page made in it, so what it
+// weighs, it weighs once for each page.
 const maxPageFrame = 16 << 10
 
 // defaultKinds are the kinds of page the default line carries a frame for.
-var defaultKinds = []string{pack.FrameKindPage, pack.FrameKindDeck}
+var defaultKinds = []string{pack.FrameKindPage, pack.FrameKindDeck, pack.FrameKindBoard}
 
 // defaultFrame is the default frame for a kind of page as the binary carries
 // it.
@@ -89,6 +89,24 @@ func declarations(body string) map[string]string {
 	return out
 }
 
+// ruleFor is what the stylesheet's rules of exactly that selector declare,
+// and fails where it has none.
+func ruleFor(t *testing.T, css, selector string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, r := range cssRules(css) {
+		if r.selector == selector {
+			for name, value := range declarations(r.body) {
+				out[name] = value
+			}
+		}
+	}
+	if len(out) == 0 {
+		t.Fatalf("no rule for %s in %.60q", selector, css)
+	}
+	return out
+}
+
 // rootTokens are the declarations of the stylesheet's two :root rules, the
 // dark tokens first and the light theme's after them.
 func rootTokens(t *testing.T, css string) (dark, light map[string]string) {
@@ -118,8 +136,8 @@ func dress(frame, fragment, title string) string {
 }
 
 // The default line is a pack of frames alone, read as any pack is: a frame for
-// a page and one for a deck, each meeting what the pack check holds a frame of
-// its kind to, and each weighing what its budget allows.
+// a page, one for a deck and one for a board, each meeting what the pack check
+// holds a frame of its kind to, and each weighing what its budget allows.
 func TestPageFrameIsAFrameAlone(t *testing.T) {
 	sub, err := fs.Sub(packs.FS, packs.PageFrame)
 	if err != nil {
@@ -132,7 +150,7 @@ func TestPageFrameIsAFrameAlone(t *testing.T) {
 	if p.Name != packs.PageFrame || p.API != 18 || p.Kind != "" {
 		t.Errorf("pack %q, API %d, kind %q: want pageframe, API 18, of no kind", p.Name, p.API, p.Kind)
 	}
-	for kind, got := range map[string]*pack.FrameFile{pack.FrameKindPage: p.Frame, pack.FrameKindDeck: p.Frames[pack.FrameKindDeck]} {
+	for kind, got := range map[string]*pack.FrameFile{pack.FrameKindPage: p.Frame, pack.FrameKindDeck: p.Frames[pack.FrameKindDeck], pack.FrameKindBoard: p.Frames[pack.FrameKindBoard]} {
 		frame := defaultFrame(t, kind)
 		if got == nil || got.File != "frames/"+kind+".html" || got.Bytes != len(frame) {
 			t.Errorf("%s frame %+v: want frames/%s.html, %d bytes", kind, got, kind, len(frame))
@@ -144,8 +162,8 @@ func TestPageFrameIsAFrameAlone(t *testing.T) {
 			t.Errorf("the %s frame does not meet what a frame of its kind is held to: %v", kind, problems)
 		}
 	}
-	if len(p.Frames) != 1 {
-		t.Errorf("the pack carries a frame for %d kinds beside the page's, want the deck's alone", len(p.Frames))
+	if len(p.Frames) != 2 {
+		t.Errorf("the pack carries a frame for %d kinds beside the page's, want the deck's and the board's", len(p.Frames))
 	}
 	if !p.YardWide() || len(p.Sources)+len(p.Declared)+len(p.Presets) != 0 || p.Setup != "" {
 		t.Errorf("the pack carries more than its frames: %d flows, %d groups, %d crew, %d sources, %d declared, setup %q",
@@ -160,11 +178,12 @@ func TestPageFrameIsAFrameAlone(t *testing.T) {
 // deck's own type tokens are not the system's: they are set against the slide,
 // in container units, so that a slide reads the same at any width.
 func TestPageFrameTokensAreTheDesignSystems(t *testing.T) {
-	// The deck's light theme is also the one it prints in, since a slide is
-	// printed on paper.
+	// The deck's and the board's light theme is also the one they print in,
+	// since both are printed on paper.
 	themes := map[string]string{
-		pack.FrameKindPage: "@media (prefers-color-scheme:light){:root{",
-		pack.FrameKindDeck: "@media (prefers-color-scheme:light),print{:root{",
+		pack.FrameKindPage:  "@media (prefers-color-scheme:light){:root{",
+		pack.FrameKindDeck:  "@media (prefers-color-scheme:light),print{:root{",
+		pack.FrameKindBoard: "@media (prefers-color-scheme:light),print{:root{",
 	}
 	for _, kind := range defaultKinds {
 		css := frameElement(t, defaultFrame(t, kind), "style")
@@ -205,6 +224,8 @@ func TestPageFrameTokensAreTheDesignSystems(t *testing.T) {
 			if !regexp.MustCompile(`\.page\{[^}]*max-width:1120px`).MatchString(css) {
 				t.Error("the page's column is not 1120px wide")
 			}
+		}
+		if kind != pack.FrameKindDeck {
 			continue
 		}
 		var scaled int
@@ -247,15 +268,20 @@ func TestPageFrameFetchesAndReachesNothing(t *testing.T) {
 // by stepping through it, and its speaker notes are the one thing it keeps
 // off the screen with no script, since they are for whoever presents it and
 // print after their slide; its script hides nothing at all, and only adds a
-// counter and a notes panel.
+// counter and a notes panel. A board's script hides nothing either: it adds a
+// button and lets the mouse drag the canvas.
 func TestPageFrameReadsWholeWithScriptsOff(t *testing.T) {
 	hides := regexp.MustCompile(`display:none|visibility:hidden|content-visibility:hidden|opacity:0(?:;|$)|clip-path|(?:^|[;\s])height:0(?:;|$)`)
 	for _, kind := range defaultKinds {
 		frame := defaultFrame(t, kind)
 		exempt := map[string]bool{}
-		if kind == pack.FrameKindDeck {
+		switch kind {
+		case pack.FrameKindDeck:
 			// The notes, and the counter the script makes, which print leaves off.
 			exempt[".notes"], exempt[".counter"] = true, true
+		case pack.FrameKindBoard:
+			// The button the script makes, which print leaves off.
+			exempt[".fit"] = true
 		}
 		var scoped int
 		for _, r := range cssRules(frameElement(t, frame, "style")) {
@@ -279,12 +305,12 @@ func TestPageFrameReadsWholeWithScriptsOff(t *testing.T) {
 		}
 		script := frameElement(t, frame, "script")
 		mark, hidden := strings.Index(script, "'data-scripted'"), strings.Index(script, ".hidden=")
-		if kind == pack.FrameKindDeck {
+		if kind != pack.FrameKindPage {
 			if scoped != 0 || hidden >= 0 {
-				t.Errorf("the deck frame hides %d things for a script, and its script hides at %d: it hides nothing", scoped, hidden)
+				t.Errorf("the %s frame hides %d things for a script, and its script hides at %d: it hides nothing", kind, scoped, hidden)
 			}
 			if mark < 0 || mark > strings.Index(script, "append(") {
-				t.Errorf("the deck's script marks the document scripted at %d and first adds to the page after %d: the mark comes first", mark, strings.Index(script, "append("))
+				t.Errorf("the %s's script marks the document scripted at %d and first adds to the page after %d: the mark comes first", kind, mark, strings.Index(script, "append("))
 			}
 			continue
 		}
@@ -304,9 +330,13 @@ func TestPageFrameReadsWholeWithScriptsOff(t *testing.T) {
 func TestPageFrameCommentIsItsContract(t *testing.T) {
 	// Beside the markers, what each frame's author must be told.
 	told := map[string][]string{
-		pack.FrameKindPage: {"data-hl"},
-		pack.FrameKindDeck: {`<section class="slide`, `<aside class="notes">`, "needs an id of its own", "Space", "Print"},
+		pack.FrameKindPage:  {"data-hl"},
+		pack.FrameKindDeck:  {`<section class="slide`, `<aside class="notes">`, "needs an id of its own", "Space", "Print"},
+		pack.FrameKindBoard: {`<section class="lane"`, `<section class="frame`, `<aside class="frame note"`, "h3", "needs an id of its own", "Keep to 200 frames at most", "first 200 alone", "lane's id is not a comment anchor", "data: address", "scripts off"},
 	}
+	// How many classes each contract names at least: a board's frame has its
+	// lanes, frames and sizes alone, and its frames' contents are the author's own.
+	atLeast := map[string]int{pack.FrameKindPage: 15, pack.FrameKindDeck: 15, pack.FrameKindBoard: 6}
 	for _, kind := range defaultKinds {
 		frame := defaultFrame(t, kind)
 		comment := frameComment(t, frame)
@@ -338,7 +368,7 @@ func TestPageFrameCommentIsItsContract(t *testing.T) {
 			t.Errorf("the %s frame's comment names tokens %v, the frame declares %v", kind, named, declared)
 		}
 		classes := regexp.MustCompile(`(?:^|\s)\.([a-z]+)\b`).FindAllStringSubmatch(comment, -1)
-		if len(classes) < 15 {
+		if len(classes) < atLeast[kind] {
 			t.Fatalf("the %s frame's comment names %d classes: too few to be the contract", kind, len(classes))
 		}
 		for _, c := range classes {
@@ -420,28 +450,13 @@ func TestDeckFrameSnapsAndPrints(t *testing.T) {
 	if !ok {
 		t.Fatal("the deck frame has no print rules")
 	}
-	rule := func(css, selector string) map[string]string {
-		t.Helper()
-		out := map[string]string{}
-		for _, r := range cssRules(css) {
-			if r.selector == selector {
-				for name, value := range declarations(r.body) {
-					out[name] = value
-				}
-			}
-		}
-		if len(out) == 0 {
-			t.Fatalf("no rule for %s in %.60q", selector, css)
-		}
-		return out
-	}
 	for selector, want := range map[string]map[string]string{
 		"html":       {"scroll-snap-type": "y mandatory"},
 		".slide":     {"scroll-snap-align": "start", "scroll-snap-stop": "always", "container-type": "size", "height": "100dvh"},
 		".notes":     {"display": "none"},
 		".section>p": {"font": "var(--deck-lede)", "color": "var(--text-secondary)"},
 	} {
-		got := rule(screen, selector)
+		got := ruleFor(t, screen, selector)
 		for name, value := range want {
 			if got[name] != value {
 				t.Errorf("%s { %s } = %q, want %q", selector, name, got[name], value)
@@ -493,7 +508,7 @@ func TestDeckFrameSnapsAndPrints(t *testing.T) {
 		{webkit, ".figure:has(.notes)>.chart", map[string]string{"height": "38cqw"}},
 		{webkit, ".slide>.notes:first-child", map[string]string{"break-before": "auto"}},
 	} {
-		got := rule(c.css, c.selector)
+		got := ruleFor(t, c.css, c.selector)
 		for name, value := range c.want {
 			if got[name] != value {
 				t.Errorf("printed %s { %s } = %q, want %q", c.selector, name, got[name], value)
@@ -518,18 +533,20 @@ func TestDeckFrameSnapsAndPrints(t *testing.T) {
 	}
 }
 
-// A deck written against the deck frame's contract makes a page that the yard
-// reads as a deck, with one slide for each id: the fixture uses every layout
-// and the notes, and so holds the frame's comment to what a deck's author is
-// told. A slide that lost its id is refused by name.
-func TestDeckFrameDressesTheTestFragment(t *testing.T) {
-	text := defaultFrame(t, pack.FrameKindDeck)
-	raw, err := os.ReadFile("testdata/deck-fragment.html")
+// dressedFragment is testdata's fragment for a kind of page, made into a page
+// by Dress in the default frame of that kind: the title stands in the title
+// element and the h1 once each, escaped, the fragment stands once, whole, and
+// the yard reads the page as one of its kind. The fragment hides nothing of its
+// own, and writes no class the frame's comment does not name.
+func dressedFragment(t *testing.T, kind string) string {
+	t.Helper()
+	text := defaultFrame(t, kind)
+	raw, err := os.ReadFile("testdata/" + kind + "-fragment.html")
 	if err != nil {
 		t.Fatal(err)
 	}
 	fragment := string(raw)
-	frame := pack.ResolvedFrame{Pack: packs.PageFrame, File: "frames/deck.html", Bytes: []byte(text), Kind: pack.FrameKindDeck}
+	frame := pack.ResolvedFrame{Pack: packs.PageFrame, File: "frames/" + kind + ".html", Bytes: []byte(text), Kind: kind}
 	const title = `Beads & depots, 14 days <draft>`
 	got, err := pack.Dress(frame, raw, title)
 	if err != nil {
@@ -549,12 +566,33 @@ func TestDeckFrameDressesTheTestFragment(t *testing.T) {
 	if typ := http.DetectContentType(got); typ != "text/html; charset=utf-8" {
 		t.Errorf("the page reads as %s to the yard, not as a page", typ)
 	}
-	if kind := source.PageKindOf(got); kind != "deck" {
-		t.Errorf("the yard reads the page as a %q, want a deck", kind)
+	if read := source.PageKindOf(got); read != kind {
+		t.Errorf("the yard reads the page as a %q, want a %s", read, kind)
 	}
 	if regexp.MustCompile(`\shidden[\s>=]`).MatchString(fragment) {
 		t.Error("the fragment hides something of its own: a reader whose page does not run would never see it")
 	}
+	// What the fragment writes against is what the comment names. A slide's own
+	// class is named in the comment as the element's, not as a layout.
+	comment := frameComment(t, text)
+	for _, m := range regexp.MustCompile(`class="([^"]+)"`).FindAllStringSubmatch(fragment, -1) {
+		for _, class := range strings.Fields(m[1]) {
+			if class != "slide" && !regexp.MustCompile(`\.`+class+`\b`).MatchString(comment) {
+				t.Errorf("the fragment uses class %s, which the frame's comment does not name", class)
+			}
+		}
+	}
+	return fragment
+}
+
+// A deck written against the deck frame's contract makes a page that the yard
+// reads as a deck, with one slide for each id: the fixture uses every layout
+// and the notes, and so holds the frame's comment to what a deck's author is
+// told. A slide that lost its id is refused by name.
+func TestDeckFrameDressesTheTestFragment(t *testing.T) {
+	text, fragment := defaultFrame(t, pack.FrameKindDeck), dressedFragment(t, pack.FrameKindDeck)
+	frame := pack.ResolvedFrame{Pack: packs.PageFrame, File: "frames/deck.html", Bytes: []byte(text), Kind: pack.FrameKindDeck}
+	const title = "A deck"
 
 	// A deck is slides and nothing else, each with an id of its own.
 	slides := regexp.MustCompile(`<section class="slide[^"]*" id="([^"]+)"`).FindAllStringSubmatch(fragment, -1)
@@ -576,19 +614,91 @@ func TestDeckFrameDressesTheTestFragment(t *testing.T) {
 	if !strings.Contains(fragment, `<aside class="notes">`) {
 		t.Error("no slide of the fixture has speaker notes")
 	}
-	// What the fragment writes against is what the comment names.
-	comment := frameComment(t, text)
-	for _, m := range regexp.MustCompile(`class="([^"]+)"`).FindAllStringSubmatch(fragment, -1) {
-		for _, class := range strings.Fields(m[1]) {
-			if class != "slide" && !regexp.MustCompile(`\.`+class+`\b`).MatchString(comment) {
-				t.Errorf("the fragment uses class %s, which the frame's comment does not name", class)
-			}
-		}
-	}
 
 	// The fifth slide without its id is refused, and named.
 	bare := strings.Replace(fragment, ` id="`+slides[4][1]+`"`, "", 1)
 	if _, err := pack.Dress(frame, []byte(bare), title); err == nil || !strings.Contains(err.Error(), "a slide with no id, slide 5 at line") {
 		t.Errorf("a deck with its fifth slide's id taken out = %v, want a refusal that names slide 5", err)
+	}
+}
+
+// A board's frames are boxes the sizes of the devices they draw, which scroll
+// what does not fit rather than cut it off; a lane sets its frames side by
+// side, the canvas is as wide as the widest lane, and a sized frame's name
+// stands above its box, outside it. Each is held here because a tidy-up could
+// drop it with nothing else failing.
+func TestBoardFrameSizesAndLaysOutItsFrames(t *testing.T) {
+	css := frameElement(t, defaultFrame(t, pack.FrameKindBoard), "style")
+	for selector, want := range map[string]map[string]string{
+		".board":                           {"width": "max-content", "min-width": "100%"},
+		".lane":                            {"display": "grid", "grid-auto-flow": "column", "grid-auto-columns": "max-content"},
+		".phone,.tablet,.desktop":          {"overflow": "auto"},
+		".phone>h3,.tablet>h3,.desktop>h3": {"position": "absolute"},
+		".phone":                           {"width": "390px", "height": "844px"},
+		".tablet":                          {"width": "820px", "height": "1180px"},
+		".desktop":                         {"width": "1280px", "height": "800px"},
+		".note":                            {"width": "320px"},
+	} {
+		got := ruleFor(t, css, selector)
+		for name, value := range want {
+			if got[name] != value {
+				t.Errorf("%s { %s } = %q, want %q", selector, name, got[name], value)
+			}
+		}
+	}
+	// A note is as tall as its words, and a frame of no size as large as what it
+	// holds: neither rule may set a size the other rules have not. Nor may a
+	// frame scroll where its name is laid out in it, which would cut the name.
+	for _, selector := range []string{".frame", ".note"} {
+		got := ruleFor(t, css, selector)
+		if got["height"] != "" || got["overflow"] != "" || selector == ".frame" && got["width"] != "" {
+			t.Errorf("%s sets width %q, height %q and overflow %q: a note is as tall as its words and a frame with no size class as large as what it holds, and its name is not cut off", selector, got["width"], got["height"], got["overflow"])
+		}
+	}
+}
+
+// A board written against the board frame's contract makes a page the yard
+// reads as a board: two lanes of five frames, of every size, a note and a
+// picture, each with an id of its own. A frame or a lane that lost its id is
+// refused by name.
+func TestBoardFrameDressesTheTestFragment(t *testing.T) {
+	fragment := dressedFragment(t, pack.FrameKindBoard)
+	lanes := regexp.MustCompile(`<section class="lane" id="([^"]+)"`).FindAllStringSubmatch(fragment, -1)
+	frames := regexp.MustCompile(`<(?:section|aside) class="frame([^"]*)" id="([^"]+)"`).FindAllStringSubmatch(fragment, -1)
+	if len(lanes) != 2 || len(frames) != 5 || strings.Count(fragment, "<h3>") != 5 {
+		t.Fatalf("%d lanes, %d frames and %d names: want 2 lanes and 5 frames, each with an id and an h3", len(lanes), len(frames), strings.Count(fragment, "<h3>"))
+	}
+	seen := map[string]bool{}
+	sizes := map[string]bool{}
+	for _, m := range append(lanes, frames...) {
+		id := m[len(m)-1]
+		if seen[id] {
+			t.Errorf("the id %s stands for two elements", id)
+		}
+		seen[id] = true
+	}
+	for _, m := range frames {
+		sizes[strings.TrimSpace(m[1])] = true
+	}
+	for _, size := range []string{"phone", "tablet", "desktop", "note", ""} {
+		if !sizes[size] {
+			t.Errorf("no frame of the fixture has the size %q: each is drawn", size)
+		}
+	}
+	if !strings.Contains(fragment, "data:image/") {
+		t.Error("no frame of the fixture holds a data: picture")
+	}
+
+	// The second frame or lane without its id is refused, and named.
+	text := defaultFrame(t, pack.FrameKindBoard)
+	frame := pack.ResolvedFrame{Pack: packs.PageFrame, File: "frames/board.html", Bytes: []byte(text), Kind: pack.FrameKindBoard}
+	for want, id := range map[string]string{
+		"a frame with no id, frame 2 at line": frames[1][2],
+		"a lane with no id, lane 2 at line":   lanes[1][1],
+	} {
+		bare := strings.Replace(fragment, ` id="`+id+`"`, "", 1)
+		if _, err := pack.Dress(frame, []byte(bare), "A board"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("a board with the id %s taken out = %v, want a refusal with %q", id, err, want)
+		}
 	}
 }

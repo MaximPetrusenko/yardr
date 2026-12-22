@@ -71,10 +71,11 @@ const CiRed = "ci-red"
 // carries with a deploy stage after landing.
 const Website = "website"
 
-// PageFrame is the embedded pack that carries the default page frame: the
-// frame a page is made in where no depot's or yard's pack names another. It
-// is a frame alone, with no flow, group or source, and its frame is read from
-// the binary as it stands, so a yard that imported nothing has one.
+// PageFrame is the embedded pack that carries the default frames, one for each
+// kind of page: the frame a page is made in where no depot's or yard's pack
+// names another for its kind. It is frames alone, with no flow, group or
+// source, and they are read from the binary as they stand, so a yard that
+// imported nothing has them.
 const PageFrame = "pageframe"
 
 // Linear is the embedded pack for Linear itself, of kind source: it is

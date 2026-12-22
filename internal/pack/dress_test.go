@@ -62,6 +62,35 @@ func TestDressMakesAPageByThreeSubstitutions(t *testing.T) {
 	}
 }
 
+// refusal is a fragment a frame refuses to dress, with what the refusal says.
+type refusal struct {
+	name, fragment string
+	want, not      []string
+}
+
+// checkRefused holds frame to refusing each of cases, with all of its want in
+// the words and none of its not.
+func checkRefused(t *testing.T, frame pack.ResolvedFrame, cases []refusal) {
+	t.Helper()
+	for _, c := range cases {
+		got, err := pack.Dress(frame, []byte(c.fragment), "T")
+		if err == nil || len(got) != 0 {
+			t.Errorf("%s: Dress = %d bytes, %v; want a refusal", c.name, len(got), err)
+			continue
+		}
+		for _, want := range c.want {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%s: the refusal lacks %q:\n%v", c.name, want, err)
+			}
+		}
+		for _, not := range c.not {
+			if strings.Contains(err.Error(), not) {
+				t.Errorf("%s: the refusal holds %q:\n%v", c.name, not, err)
+			}
+		}
+	}
+}
+
 // What a title, a fragment and a frame are each refused for, with why: the
 // refusal names the thing and what to do, and makes no page.
 func TestDressRefuses(t *testing.T) {
@@ -133,10 +162,7 @@ func TestDressRefuses(t *testing.T) {
 		deck := dressing(kindFrame("deck"))
 		deck.Kind = pack.FrameKindDeck
 		bare := `<section class="slide"><h2>Bare</h2></section>`
-		for _, c := range []struct {
-			name, fragment string
-			want, not      []string
-		}{
+		checkRefused(t, deck, []refusal{
 			{"one slide with no id", bare, []string{
 				`the fragment has a slide with no id, slide 1 at line 1 (<section class="slide">): give every slide an id of its own, as <section class="slide" id="s1">, since a link and a comment name a slide by its id (yardr page show --kind deck)`}, nil},
 			{"a no-script slide with no id", `<noscript><section class="slide"></section></noscript>`, []string{`a slide with no id, slide 1 at line 1 (<section class="slide">)`}, nil},
@@ -154,23 +180,7 @@ func TestDressRefuses(t *testing.T) {
 			{"a long tag is cut", `<section class="slide" data-x="` + strings.Repeat("x", 100) + `">x</section>`, []string{"slide 1 at line 1 (<section class=\"slide\" data-x=\"xxx", `x...)`}, []string{strings.Repeat("x", 80)}},
 			{"eight bare slides", strings.Repeat(bare+"\n", 8), []string{
 				`8 slides with no id, slide 1 at line 1`, "slide 5 at line 5", ", and 3 more:"}, []string{"slide 6"}},
-		} {
-			got, err := pack.Dress(deck, []byte(c.fragment), "T")
-			if err == nil || len(got) != 0 {
-				t.Errorf("%s: Dress = %d bytes, %v; want a refusal", c.name, len(got), err)
-				continue
-			}
-			for _, want := range c.want {
-				if !strings.Contains(err.Error(), want) {
-					t.Errorf("%s: the refusal lacks %q:\n%v", c.name, want, err)
-				}
-			}
-			for _, not := range c.not {
-				if strings.Contains(err.Error(), not) {
-					t.Errorf("%s: the refusal holds %q:\n%v", c.name, not, err)
-				}
-			}
-		}
+		})
 
 		for _, ok := range []string{
 			`<section class="slide" id="s1"><h2>One</h2></section>`,
@@ -193,16 +203,59 @@ func TestDressRefuses(t *testing.T) {
 			t.Errorf("a page with a class slide refused: %v", err)
 		}
 	})
+
+	t.Run("board lane and frame ids", func(t *testing.T) {
+		// A board refusal names each lane and each frame by its place among
+		// those of its class, its line and its tag, and a note is a frame.
+		board := dressing(kindFrame("board"))
+		board.Kind = pack.FrameKindBoard
+		checkRefused(t, board, []refusal{
+			{"a frame with no id", "<section class=\"lane\" id=\"a\"><h2>A</h2>\n<section class=\"frame phone\"><h3>One</h3></section></section>", []string{
+				`the fragment has a frame with no id, frame 1 at line 2 (<section class="frame phone">): give every lane and frame an id of its own, as <section class="frame" id="frame1">, since a link may name a lane or a frame and a comment may name a frame by its id (yardr page show --kind board)`}, []string{"lane 1"}},
+			{"a lane with no id", `<section class="lane"><h2>A</h2><section class="frame phone" id="a-1"></section></section>`, []string{
+				`the fragment has a lane with no id, lane 1 at line 1 (<section class="lane">)`, `as <section class="lane" id="lane1">`, `a comment may name a frame by its id`}, []string{"frame 1"}},
+			{"the second of two notes", `<section class="lane" id="a"><aside class="frame note" id="n"></aside><aside class="frame note"></aside></section>`, []string{
+				`a frame with no id, frame 2 at line 1 (<aside class="frame note">)`, `id="frame2"`, `a comment may name a frame by its id`}, []string{"frame 1"}},
+			{"a lane and two frames", "<section class=\"lane\">\n<section class=\"frame\"></section>\n<aside class=\"frame note\"></aside>\n</section>", []string{
+				`the fragment has a lane and 2 frames with no id, lane 1 at line 1 (<section class="lane">), frame 1 at line 2 (<section class="frame">), frame 2 at line 3 (<aside class="frame note">): give`, `as <section class="lane" id="lane1">`, `a comment may name a frame by its id`}, nil},
+			{"an element of both classes is one lane", `<section class="lane frame"></section>`, []string{"a lane with no id, lane 1 at line 1"}, []string{"frame 1"}},
+			{"seven bare lanes", strings.Repeat("<section class=\"lane\"></section>\n", 7), []string{
+				`7 lanes with no id, lane 1 at line 1`, "lane 5 at line 5", ", and 2 more:"}, []string{"lane 6"}},
+		})
+
+		for _, ok := range []string{
+			`<section class="lane" id="a"><h2>A</h2><section class="frame phone" id="a-1"></section><aside class="frame note" id="a-why"></aside></section>`,
+			// Only a class of lane or frame is one: not a word that holds it,
+			// and not a class a deck asks an id of.
+			`<section class="lanes framed"><div class="Lane">x</div><div class="slide">y</div></section>`,
+			`<!-- <section class="lane"> --><p title='<section class="frame">'>x</p>`,
+		} {
+			if _, err := pack.Dress(board, []byte(ok), "T"); err != nil {
+				t.Errorf("board fragment %q refused: %v", ok, err)
+			}
+		}
+		// A page and a deck ask no id of a lane or a frame.
+		for _, f := range []pack.ResolvedFrame{dressing(pageFrame), func() pack.ResolvedFrame {
+			deck := dressing(kindFrame("deck"))
+			deck.Kind = pack.FrameKindDeck
+			return deck
+		}()} {
+			if _, err := pack.Dress(f, []byte(`<section class="lane"><section class="frame"></section></section>`), "T"); err != nil {
+				t.Errorf("a %q refused a lane with no id: %v", f.Kind, err)
+			}
+		}
+	})
 }
 
 // Each default frame makes a page the yard reads as the kind it was made for,
-// a document or a deck, from a fragment with no <h1> of its own, and Contract
+// a document, a deck or a board, from a fragment with no <h1> of its own, and Contract
 // is the comment it opens with: the frame author's own words, found where a
 // browser ends a comment.
 func TestDressTheDefaultFrameAndItsContract(t *testing.T) {
 	for _, c := range []struct{ kind, fragment, contract, layouts, pageKind string }{
 		{pack.FrameKindPage, `<p class="lede">hello</p>`, "yardr page frame (pageframe), the default.", "Classes:", ""},
 		{pack.FrameKindDeck, `<section class="slide title" id="s1"><h2>hello</h2></section>`, "yardr deck frame (pageframe), the default.", "Layouts, as a class beside .slide:", "deck"},
+		{pack.FrameKindBoard, `<section class="lane" id="a"><h2>A</h2><section class="frame phone" id="a-1"><h3>hello</h3></section></section>`, "yardr board frame (pageframe), the default.", "Sizes, as a class beside .frame:", "board"},
 	} {
 		file := "frames/" + c.kind + ".html"
 		text, err := fs.ReadFile(packs.FS, packs.PageFrame+"/"+file)

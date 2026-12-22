@@ -30,7 +30,8 @@ var byteOrderMark = []byte("\xef\xbb\xbf")
 // have been edited since its pack was checked; and it holds the words to
 // what a page's words are: a title of one line, and a fragment that is the
 // page's body content and no document of its own, since the frame is the
-// document, and, for a deck, one whose every slide has an id (slideProblem).
+// document, and, for a deck or a board, one whose slides, lanes and frames
+// each have an id (idProblem).
 // The three places are found by the scan that checked the frame and filled in
 // one pass over it, so a title or a fragment that holds a marker's bytes is
 // never substituted again. The same frame bytes, fragment and title make the
@@ -46,10 +47,8 @@ func Dress(frame ResolvedFrame, fragment []byte, title string) ([]byte, error) {
 	if len(read.document) > 0 {
 		return nil, fmt.Errorf("the fragment is a whole document, with %s in it: give the page's body content alone, since the frame is the document and yardr puts the title in it (yardr page show)", read.document[0])
 	}
-	if frame.Kind == FrameKindDeck {
-		if msg := slideProblem(read); msg != "" {
-			return nil, errors.New(msg)
-		}
+	if msg := idProblem(read, frame.Kind); msg != "" {
+		return nil, errors.New(msg)
 	}
 	s, problems := checkedFrame(frame.Bytes, frame.Kind)
 	if len(problems) > 0 {

@@ -2,8 +2,8 @@
 
 A directory the yard imports ([lines.md](lines.md)) is a **line** (a way of
 working for a depot), a **connector** (`kind: connector`, a service the yard
-calls or hears), or a **frame alone** (`pageframe`, a page frame and a deck
-frame and nothing else). Each has one [manifest](#api-17) at its root. The record a connector
+calls or hears), or a **frame alone** (`pageframe`, a page frame, a deck frame
+and a board frame and nothing else). Each has one [manifest](#api-17) at its root. The record a connector
 declares stays a `source`. The
 directories in yardr's binary change with it. A line, connector or frame
 alone built elsewhere, read from a directory or a URL, has to keep working when

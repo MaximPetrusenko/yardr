@@ -1,9 +1,11 @@
 # The default frames: the HTML files a page is made inside where no depot's or
-# yard's own line names another, one for a document and one for a slide deck.
-# The page frame holds the design tokens, a title block, tiles, tables, charts
-# and tabs; the deck frame draws each slide as a 16:9 box and holds the same
-# tokens and components, scaled to the slide. There are no flows, groups, crew
-# or sources beside them, so a line of a company's own that carries a frame is
+# yard's own line names another, one for a document, one for a slide deck and
+# one for a design board. The page frame holds the design tokens, a title
+# block, tiles, tables, charts and tabs; the deck frame draws each slide as a
+# 16:9 box and holds the same tokens and components, scaled to the slide; the
+# board frame lays lanes of frames, at the sizes of a phone, a tablet and a
+# desktop, and notes, with the same tokens. There are no flows, groups, crew or
+# sources beside them, so a line of a company's own that carries a frame is
 # written the same way and takes its place. The frames are read from the binary
 # as they stand and are not imported to be the fallback.
 name: pageframe
@@ -14,3 +16,4 @@ api: 18
 frames:
   page: frames/page.html
   deck: frames/deck.html
+  board: frames/board.html

@@ -20,7 +20,7 @@ The lines yardr carries are:
 | `design` | design beads in a git depot | `design` |
 | `ci-red` | failed CI runs on a git depot's base | the depot's flow |
 | `website` | a git depot that deploys a website | `default`, followed by `live` |
-| `pageframe` | a page frame and a deck frame alone | none |
+| `pageframe` | a page frame, a deck frame and a board frame alone | none |
 
 ## pack.yaml
 
@@ -616,12 +616,12 @@ names the kinds it has a frame for and no others, and each kind is resolved on
 its own: the depot's line first, then the yard's, then the default line. A line
 with a page frame alone leaves its decks to the next one down.
 
-The embedded `pageframe` line carries only the yardr page frame and the yardr
-deck frame. It is used when a fragment is dressed for a depot's `yardr bead note
---page`, or for `yardr page publish --page`. Both take `--kind page|deck|board`
-to pick the frame, `page` unless given, and `yardr page show --kind <kind>`
-prints the frame that applies. A yard has no default board frame yet, so a
-board needs a line that brings one.
+The embedded `pageframe` line carries the yardr page frame, deck frame and
+board frame, and nothing else. They are used when a fragment is dressed for a
+depot's `yardr bead note --page`, or for `yardr page publish --page`, where no
+line of the depot or the yard brings a frame for the kind. Both commands take
+`--kind page|deck|board` to pick the frame, `page` unless given, and `yardr page
+show --kind <kind>` prints the frame that applies.
 
 The deck frame draws a deck as a run of slides, each `<section class="slide"
 id="s1">`. A deck fragment with a slide that has no id is refused, and the slide
@@ -629,6 +629,12 @@ named, since a link and a comment name a slide by its id; the rule is held to
 every frame of the kind `deck`, a line's own as well as the default. `yardr
 page show --kind deck` prints the frame that applies, with the layouts and
 classes it names.
+
+The board frame draws a board as lanes of frames, `<section class="lane">` and
+`<section class="frame">` or `<aside class="frame note">`, each with an id. A
+board fragment with a lane or a frame that has no id is refused, and the element
+named; the rule is held to every frame of the kind `board`, a line's own as well
+as the default. `yardr page show --kind board` prints the frame that applies.
 
 ## The plan as data
 

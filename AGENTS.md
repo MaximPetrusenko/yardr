@@ -28,7 +28,7 @@ worked); user docs live in `docs/` and are not repeated here.
 - `packs/`: lines and connectors shipped inside the binary, plus the standalone
   default frames (`packs/packs.go` embeds them);
   per-service and per-depot-kind directories. `pageframe` is a standalone
-  frame, not a line or connector: the default page frame and deck frame, one HTML
+  frame, not a line or connector: the default page, deck and board frames, one HTML
   file each, with `testdata/` holding the fragments their tests dress. One is not embedded:
   `template`, the skeleton a new source connector is copied from.
 - `harnesses/`: one `<kind>.yaml` per agent harness kind, embedded and read
