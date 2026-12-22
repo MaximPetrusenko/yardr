@@ -731,8 +731,9 @@ The flow a line stores keeps each stage's role, `max`, `pace` and `for`, and a
 re-apply that changes one shows the flow as `differs`. `yardr line apply` takes
 `--max <stage>=<n>` and `--pace <stage>=off`, a depot's own numbers, which its
 import record keeps and a re-apply without them keeps too. The plan carries
-them as `max` and `pace`, and a flow's object as `roles`, by stage. Nothing
-routes a bead by them yet.
+them as `max` and `pace`, and a flow's object as `roles`, by stage. The
+dispatcher keeps to a `max` ([lines.md](lines.md#a-stages-keys)); nothing routes a
+bead by the roles, `pace` or `for` yet.
 
 ## Left out
 

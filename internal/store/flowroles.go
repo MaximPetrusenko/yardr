@@ -1,12 +1,57 @@
 package store
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
+
+	bolt "go.etcd.io/bbolt"
 )
+
+// StageCap is the max of the stage of a bead no group owns: how many of its
+// depot's beads the stage takes at once, what says so, and those claimed there.
+type StageCap struct {
+	Max     int      `json:"max"`
+	From    string   `json:"from"`
+	Holding []string `json:"holding,omitempty"`
+}
+
+// StageCaps answers by bead id for each such bead of a capped stage: the depot's
+// own max (PackImport.Max) before the stored flow's. A repository flow has none.
+func (s *Store) StageCaps(ctx context.Context) (map[string]StageCap, error) {
+	packs, err := s.Packs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]StageCap{}
+	return out, s.read(func(tx *bolt.Tx) error {
+		rows, err := s.openBeads(tx)
+		memo, claimed := flowMemo{}, map[[2]string][]string{}
+		for _, r := range rows {
+			if r.Group != nil {
+				at := [2]string{depotOf(r), r.Stage}
+				claimed[at] = append(claimed[at], r.ID)
+			}
+		}
+		for _, r := range rows {
+			f, _, ferr := memo.resolve(tx, r.Depot, r.Type, PinnedFlow(&r.Bead), nil)
+			if r.Group != nil || ferr != nil || f == nil {
+				continue // a flow that does not resolve is told where it is dispatched
+			}
+			c := StageCap{f.Roles[r.Stage].Max, "flow " + f.Name, claimed[[2]string{depotOf(r), r.Stage}]}
+			if rec := flowPack(packs, depotOf(r), f.Name); rec != nil && rec.Max[r.Stage] > 0 {
+				c.Max, c.From = rec.Max[r.Stage], "the depot's --max on line "+rec.Pack
+			}
+			if c.Max > 0 {
+				out[r.ID] = c
+			}
+		}
+		return err
+	})
+}
 
 // PaceOff is the one value a Pace takes: the seat's comparisons are not read
 // for those beads, its order is (design yardr-vzhx 3.4).

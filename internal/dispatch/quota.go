@@ -70,9 +70,9 @@ const routeLimitsMemory = 5 * time.Minute
 // in quota_wait above. A group with no condition is judged as it was: it
 // takes the bead, its claim saying the limits were not known.
 //
-// def is the yard's default_kind setting, for a group that names no kind, and hold its hold (held).
+// def is the yard's default_kind, for a group naming none, and hold its hold (held), asked after stageFull.
 func (d *Dispatcher) chooseGroup(ctx context.Context, b store.Bead, r *store.Route, groups map[string]store.Group, active map[string]int, def, hold string) (c store.RouteChoice, ok bool) {
-	if d.held(ctx, b, r, groups, hold) {
+	if d.stageFull(ctx, b, r) || d.held(ctx, b, r, groups, hold) {
 		return c, false
 	}
 	if !r.Gated(groups, def) {
@@ -281,6 +281,7 @@ type waitedGroup struct {
 	Group  string
 	Reason string
 	hold   bool
+	stage  bool // Group is the bead's stage, whose max holds it (stageFull)
 }
 
 // withoutGroups is r without the groups named in aside: choosing among the
@@ -343,9 +344,14 @@ func (d *Dispatcher) waitReason(g store.Group, b store.Bead, active map[string]i
 
 // reportGroupWait logs one group_wait event for a bead its route's groups
 // cannot start now: each group with its reason in words. Once per stage
-// and route until it starts, unless a limits_wait ends the told wait.
+// and route until it starts, unless a limits_wait ends the told wait. A
+// stage at its max is told by it too, the stage named in place of a group.
 func (d *Dispatcher) reportGroupWait(ctx context.Context, b store.Bead, r *store.Route, waits []waitedGroup) {
-	if d.notedWait(ctx, b, "group_wait", r.ID) {
+	holds, on, until := holdsKind("group_wait", false), r.ID, "a group of its route can start it (yardr session list; yardr group list)"
+	if waits[0].stage {
+		holds, on, until = "stage", r.ID+stageWait, "fewer of its depot's beads are claimed at the stage, or its max is raised (yardr session list; yardr line apply <line> --depot <depot> --max <stage>=<n>)"
+	}
+	if d.notedWait(ctx, b, "group_wait", on) {
 		return
 	}
 	groups := make([]map[string]any, 0, len(waits))
@@ -357,8 +363,8 @@ func (d *Dispatcher) reportGroupWait(ctx context.Context, b store.Bead, r *store
 	reason := strings.Join(reasons, "; ")
 	d.Log.Warn("group_wait", "bead", b.ID, "route", r.ID, "reason", reason)
 	data := map[string]any{
-		"stage": b.Stage, "route": r.ID, "groups": groups, "reason": reason, "holds": holdsKind("group_wait", false),
-		"hint": "the bead waits until a group of its route can start it (yardr session list; yardr group list)"}
+		"stage": b.Stage, "route": r.ID, "groups": groups, "reason": reason, "holds": holds,
+		"hint": "the bead waits until " + until}
 	if r.Name != "" {
 		data["route_name"] = r.Name
 	}

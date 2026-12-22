@@ -150,19 +150,17 @@ type Dispatcher struct {
 	// everything and never prunes.
 	Retention  store.Retention
 	PruneEvery time.Duration
-	// PRHead tells the head commit of a train's pull request when no event
-	// has told it (see rules.go); nil reads through the source's pr
-	// command.
+	// PRHead tells the head commit of a train's pull request when no event has
+	// told it (see rules.go); nil reads through the source's pr command.
 	PRHead func(ctx context.Context, q PRQuery) (string, error)
 
 	// CI reads the checks on a commit of a train's pull request (see
 	// ci.go); nil reads through the source's ci command.
 	CI func(ctx context.Context, q CIQuery) (CIChecks, error)
 
-	// DepotRepo tells the repository a depot is of at a source
-	// (owner/name), "" when it is of none there: where an event makes a bead
-	// by a line that names no depot (see makes.go); nil reads the depot's
-	// origin remote.
+	// DepotRepo tells the repository a depot is of at a source (owner/name), ""
+	// when it is of none there: where an event makes a bead by a line that names
+	// no depot (see makes.go); nil reads the depot's origin remote.
 	DepotRepo func(ctx context.Context, q DepotRepoQuery) (string, error)
 
 	// IssueTries is how often a tracked issue's move is tried before it is
@@ -413,7 +411,8 @@ type Dispatcher struct {
 	// running is how many live sessions run something on this machine
 	// (store.RunsHere), over all groups, as of this pass: what route holds
 	// against the yard's max_sessions.
-	running int
+	running   int
+	stageCaps map[string]store.StageCap // as last read in this pass (stageFull)
 	// home are the herdr sessions of the last pass that ran through, with
 	// their handles, plus every session started since; pass is the one in
 	// progress, nil outside a pass. See HomeSessions.
@@ -1293,6 +1292,7 @@ func (d *Dispatcher) route(ctx context.Context, groups map[string]store.Group, a
 			return err
 		}
 		delete(d.reported, b.ID)
+		d.stageCaps = nil // the claim changed who holds the stage
 		// The claim holds the group's slot from here, in the store and
 		// in this pass's counts alike; the next pass rebuilds both from
 		// reap whatever the start comes to, so no outcome repairs them.

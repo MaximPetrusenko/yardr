@@ -17,7 +17,7 @@ var waitKinds = []string{"quota_wait", "group_wait", "limits_wait"}
 // (a group's limit or pause, max_sessions, a usage limit, the machine's
 // windows, the limits answer a bead waits for), pace where only the route's
 // own comparison does (Dispatcher.paced). The third, stage, is a stage's own
-// count of beads, which none of these events tells. "" is no wait for a limit.
+// max, told by a group_wait that names the stage. "" is no wait for a limit.
 func holdsKind(kind string, paced bool) string {
 	switch {
 	case kind == "quota_wait" && paced:
@@ -99,7 +99,19 @@ func (d *Dispatcher) seedWaits(ctx context.Context, b store.Bead) {
 		if e.Kind == "claimed" || e.Kind == "advanced" {
 			return
 		}
-		if !slices.Contains(waitKinds, e.Kind) || e.Data["stage"] != b.Stage || d.reported[b.ID][e.Kind] != "" {
+		if !slices.Contains(waitKinds, e.Kind) || e.Data["stage"] != b.Stage {
+			continue
+		}
+		route, _ := e.Data["route"].(string)
+		if e.Data["holds"] == "stage" {
+			// The waits before it ended at it, and it ended too if one was told
+			// since, which takes room at the stage.
+			if !d.toldWait(b.ID) {
+				d.noted(b.ID, e.Kind, b.Stage+"|"+route+stageWait)
+			}
+			return
+		}
+		if d.reported[b.ID][e.Kind] != "" {
 			continue
 		}
 		if e.Kind == "limits_wait" {
@@ -107,7 +119,6 @@ func (d *Dispatcher) seedWaits(ctx context.Context, b store.Bead) {
 		} else if limits {
 			continue
 		}
-		route, _ := e.Data["route"].(string)
 		d.noted(b.ID, e.Kind, b.Stage+"|"+route)
 		if e.Kind == "quota_wait" {
 			// A wait told with no cause was told to every subscriber.

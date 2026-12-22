@@ -116,9 +116,14 @@ The flow a line stores keeps each stage's role, `max`, `pace` and `for`, and
 `yardr flow show` prints them under the flow. They are the line's, the same
 for every depot that points at the flow. A depot keeps its own `max` and
 `pace` in the record of its import (`--max`, `--pace` of
-[yardr line apply](#yardr-line-apply)), read before the line's. Beads are
-still routed by the routes the import writes: nothing reads a role, a `max`
-or a `pace` to route a bead yet.
+[yardr line apply](#yardr-line-apply)), read before the line's.
+
+The dispatcher keeps to `max`: while a depot has that many beads claimed at a
+stage, it claims no further bead of that depot there, and the bead waits with
+`holds: stage` ([groups.md](groups.md#groups-and-runners)). Each depot is
+counted by itself, and every group's beads count, a person's too. Beads are
+still routed by the routes the import writes: nothing reads a role or a `pace`
+to route a bead yet.
 
 ### What a line is refused for
 

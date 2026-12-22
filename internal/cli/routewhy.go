@@ -37,7 +37,8 @@ type beadRouting struct {
 	Passed []store.PassedGroup `json:"passed,omitempty"`
 	// Reason is, of a wait, why it waits in the event's own words: of a
 	// limits_wait, why the limits of the group the choice found were not
-	// known; of a group_wait, each group and why it cannot start the bead.
+	// known; of a group_wait, each group and why it cannot start the bead,
+	// or, where Holds is stage, the stage's max and who holds it.
 	Reason string `json:"reason,omitempty"`
 	// Held says which windows of Group's condition were past their number
 	// and held all the same, for a reset soon.
@@ -105,9 +106,9 @@ func routingOf(ctx context.Context, st store.API, b *store.Bead) (*beadRouting, 
 
 // lineBeside is line where bead show also says waited, the live group
 // wait: "" for a stored group_wait then, as the live line is fresher and
-// says the same.
+// says the same. A stage's wait says another thing, and stands.
 func (r *beadRouting) lineBeside(waited *groupWait, now time.Time) string {
-	if waited != nil && r != nil && r.Kind == "group_wait" {
+	if waited != nil && r != nil && r.Kind == "group_wait" && r.Holds != "stage" {
 		return ""
 	}
 	return r.line(now)
@@ -125,6 +126,9 @@ func (r *beadRouting) line(now time.Time) string {
 		parts = append(parts, why)
 	}
 	if r.Group == "" {
+		if r.Holds == "stage" { // its reason names the stage, not a group
+			return r.waits(now) + ": " + r.Reason
+		}
 		// A bead held for an answer waits for no window to reset, so its
 		// line has no resets clause.
 		// A group_wait's reason names each group and why it cannot

@@ -26,6 +26,8 @@ type API interface {
 	Ready(ctx context.Context) ([]Bead, error)
 	AllHoldingDeps(ctx context.Context) ([]Dep, error)
 	Dispatchable(ctx context.Context) ([]ReadyBead, error)
+	// StageCaps is each waiting bead's stage max, by bead id (flowroles.go).
+	StageCaps(ctx context.Context) (map[string]StageCap, error)
 	UpdateBead(ctx context.Context, id string, p BeadPatch, exp Expect, actor string) (*Bead, error)
 	Advance(ctx context.Context, id, stage string, exp Expect, actor string) (*Bead, error)
 	AdvanceNote(ctx context.Context, id, stage, note string, exp Expect, actor string) (*Bead, error)

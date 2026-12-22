@@ -16,6 +16,14 @@ type waitLog struct {
 	events []store.Event
 	err    error
 	reads  int
+	full   bool // whether the stage of yd-aaaa is at its max
+}
+
+func (l *waitLog) StageCaps(context.Context) (map[string]store.StageCap, error) {
+	if !l.full {
+		return nil, nil
+	}
+	return map[string]store.StageCap{"yd-aaaa": {Max: 1, From: "flow f", Holding: []string{"yd-bbbb"}}}, nil
 }
 
 func (l *waitLog) Events(context.Context, string, int) ([]store.Event, error) {
@@ -29,10 +37,14 @@ func (l *waitLog) LogDispatch(_ context.Context, _, kind, _ string, data map[str
 	return nil
 }
 
-// told is the kinds of the events l holds, oldest first.
+// told is the kinds of the events l holds, oldest first; the wait for a stage's
+// max, a group_wait, is stage_wait here.
 func (l *waitLog) told() []string {
 	kinds := make([]string, 0, len(l.events))
 	for _, e := range l.events {
+		if e.Data["holds"] == "stage" {
+			e.Kind = "stage_wait"
+		}
 		kinds = append(kinds, e.Kind)
 	}
 	return kinds
@@ -63,6 +75,8 @@ func TestRouteNameOnGroupWait(t *testing.T) {
 // bead meets once the answer lands is told again, newer than the limits_wait,
 // by this daemon and by a new one that reads the log. Without a limits_wait
 // between them, a group_wait and a quota_wait alternating are told once each.
+// The wait for a stage's max ends every wait told before it, and itself ends at
+// one told after it.
 func TestALimitsWaitEndsTheWaitsToldBeforeIt(t *testing.T) {
 	t.Parallel()
 	route := &store.Route{ID: "r1"}
@@ -113,6 +127,31 @@ func TestALimitsWaitEndsTheWaitsToldBeforeIt(t *testing.T) {
 			passes: []string{"group_wait", "limits_wait", "restart", "group_wait", "group_wait"},
 			want:   []string{"group_wait", "limits_wait", "group_wait"},
 		},
+		{
+			name:   "a quota wait after a stage's wait is told again",
+			passes: []string{"quota_wait", "stage_wait", "quota_wait", "quota_wait"},
+			want:   []string{"quota_wait", "stage_wait", "quota_wait"},
+		},
+		{
+			name:   "a group wait and a stage's wait are each told as one takes over from the other",
+			passes: []string{"group_wait", "stage_wait", "stage_wait", "group_wait", "stage_wait"},
+			want:   []string{"group_wait", "stage_wait", "group_wait", "stage_wait"},
+		},
+		{
+			name:   "a new daemon does not tell a stage's wait again",
+			passes: []string{"stage_wait", "restart", "stage_wait"},
+			want:   []string{"stage_wait"},
+		},
+		{
+			name:   "a new daemon tells a stage's wait again after a quota wait ended it",
+			passes: []string{"stage_wait", "quota_wait", "restart", "stage_wait"},
+			want:   []string{"stage_wait", "quota_wait", "stage_wait"},
+		},
+		{
+			name:   "a new daemon tells the limits wait a stage's wait ended",
+			passes: []string{"limits_wait", "stage_wait", "restart", "limits_wait"},
+			want:   []string{"limits_wait", "stage_wait", "limits_wait"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -126,7 +165,11 @@ func TestALimitsWaitEndsTheWaitsToldBeforeIt(t *testing.T) {
 					d.defaults()
 					continue
 				}
-				tell[p](d, b)
+				// As chooseGroup asks: the stage's max before any other wait.
+				l.full, d.stageCaps = p == "stage_wait", nil
+				if !d.stageFull(context.Background(), b, route) {
+					tell[p](d, b)
+				}
 			}
 			if got := l.told(); !slices.Equal(got, tc.want) {
 				t.Fatalf("told %v, want %v", got, tc.want)
@@ -137,7 +180,8 @@ func TestALimitsWaitEndsTheWaitsToldBeforeIt(t *testing.T) {
 
 // A daemon that has told no wait of a bead takes what an earlier one told from
 // the bead's log, once: the newest wait of each kind in the bead's stay in its
-// stage, which a claim or an advance ends.
+// stage, which a claim or an advance ends, and back to the wait for a stage's
+// max, which ended the ones before it.
 func TestNotedWaitStartsFromTheWaitsInTheLog(t *testing.T) {
 	t.Parallel()
 	wait := func(kind, stage, route string) store.Event {
@@ -145,6 +189,8 @@ func TestNotedWaitStartsFromTheWaitsInTheLog(t *testing.T) {
 	}
 	quota := func(route string) store.Event { return wait("quota_wait", "new", route) }
 	group := func(route string) store.Event { return wait("group_wait", "new", route) }
+	stage := group("r1")
+	stage.Data["holds"] = "stage"
 	type ask struct {
 		kind, route string
 		told        bool
@@ -177,6 +223,24 @@ func TestNotedWaitStartsFromTheWaitsInTheLog(t *testing.T) {
 			name:  "a group wait after a limits wait stands",
 			log:   []store.Event{wait("limits_wait", "new", "r1"), group("r1")},
 			asks:  []ask{{"group_wait", "r1", true}, {"limits_wait", "r1", true}},
+			reads: 1,
+		},
+		{
+			name:  "a stage's wait in the log ends the waits before it",
+			log:   []store.Event{wait("limits_wait", "new", "r1"), quota("r1"), stage},
+			asks:  []ask{{"group_wait", "r1" + stageWait, true}, {"quota_wait", "r1", false}, {"limits_wait", "r1", false}},
+			reads: 1,
+		},
+		{
+			name:  "a stage's wait ended at a wait of another kind told since",
+			log:   []store.Event{stage, quota("r1")},
+			asks:  []ask{{"quota_wait", "r1", true}, {"group_wait", "r1" + stageWait, false}},
+			reads: 1,
+		},
+		{
+			name:  "nothing before a stage's wait stands after a later group wait",
+			log:   []store.Event{quota("r1"), stage, group("r2")},
+			asks:  []ask{{"group_wait", "r2", true}, {"quota_wait", "r1", false}},
 			reads: 1,
 		},
 		{name: "another route is another wait", log: []store.Event{quota("r1")}, asks: []ask{{"quota_wait", "r2", false}, {"quota_wait", "r2", true}}, reads: 1},

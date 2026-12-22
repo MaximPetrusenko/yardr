@@ -146,7 +146,7 @@ func (d *Dispatcher) reap(ctx context.Context, groups map[string]store.Group) (m
 	}
 	active := map[string]int{}
 	d.paused = map[string]map[string]string{}
-	d.running = 0
+	d.running, d.stageCaps = 0, nil
 	// live counts s for its group, and for the yard when it runs here.
 	live := func(s store.Session) {
 		active[s.Group]++

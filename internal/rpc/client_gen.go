@@ -42,6 +42,10 @@ func (c *Client) AllHoldingDeps(ctx context.Context) ([]store.Dep, error) {
 func (c *Client) Dispatchable(ctx context.Context) ([]store.ReadyBead, error) {
 	return callV[[]store.ReadyBead](c, ctx, "Dispatchable")
 }
+
+func (c *Client) StageCaps(ctx context.Context) (map[string]store.StageCap, error) {
+	return callV[map[string]store.StageCap](c, ctx, "StageCaps")
+}
 func (c *Client) UpdateBead(ctx context.Context, id string, p store.BeadPatch, exp store.Expect, actor string) (*store.Bead, error) {
 	return callV[*store.Bead](c, ctx, "UpdateBead", id, p, exp, actor)
 }

@@ -17,7 +17,7 @@ by its events (`yardr events`) sees these changes and waits:
 | `route_added` | `route add`, a line's import of a route, and an add from the operator's device ([`PutRoute`](api.md#putroute)) | `id`, `stage`, `group`, and the filters it sets: `type`, `depot`, `label`, `bead_priority`; for a route that asks for more than one label `label` is the first and `labels` all of them ([below](#which-beads-a-route-takes)); for a route with further groups or a quota condition also `groups`: each group in order, `name` and its condition `when` ([below](#a-route-with-further-groups-and-quota-conditions)); `note` where the route carries one |
 | `route_removed` | `route rm`, and a removal from the operator's device ([`PutRoute`](api.md#putroute)) | the same fields, of the route as it was |
 | `route_set` | `route set`, and a set from the operator's device ([`PutRoute`](api.md#putroute)) | `was`, `is`: the route's fields as `route_added` carries them, before and after |
-| `group_wait` | the dispatcher, when a bead cannot start with its route's group or groups because of a limit, runtime outage or model hold | `stage`, `route`, `groups` (`group`, `reason`), `reason`, `holds`, `hint` |
+| `group_wait` | the dispatcher, when a bead cannot start with its route's group or groups because of a limit, runtime outage or model hold, or because its stage takes no more of its depot's beads (the stage's [`max`](lines.md#a-stages-keys)) | `stage`, `route`, `groups` (`group`, `reason`; for a stage's `max` the one entry names the stage), `reason`, `holds`, `hint` |
 
 Removing a group or a route that is not there logs nothing. A depot's routes
 that go with `yardr depot rm` are named by its `depot_removed`.
@@ -32,15 +32,22 @@ a bead waits for (`limits_wait`). `pace` is the route's own comparison failing
 on windows that have room left, `Weekly<target+10` with Weekly at 38 percent
 for one: a `quota_wait` of a bead that a group of its route would take if only
 its provider's windows were read, as they are for a group with no condition.
-`stage` is the third, a stage's own count of a depot's beads, and none of these
-events carries it yet. Where the machine's windows and the route's comparison
-both hold a bead, the wait has the `cause` `quota` and says `pace`. An event
-told before events carried `holds` has none. A person who is no operator is
-told it too. `yardr bead show`, the lines `yardr bead done` and
-`yardr bead advance` print for where the bead goes next, and
-`yardr ready --waiting` say it first:
+`stage` is the third: the stage already has as many of the depot's beads claimed
+as its [`max`](lines.md#a-stages-keys) takes. A `group_wait` tells it, with the
+stage named in place of a group and a `reason` that gives the number, what says
+it and the beads that hold the stage. The dispatcher asks it before the other
+limits, so a bead the stage holds says `stage` whatever else would hold it. Where
+the machine's windows and the route's comparison both hold a bead, the wait has
+the `cause` `quota` and says `pace`. An event told before events carried `holds`
+has none. A person who is no operator is told it too. `yardr bead show`, the
+lines `yardr bead done` and `yardr bead advance` print for where the bead goes
+next, and `yardr ready --waiting` say it first:
 `waits: pace. since 14:02 for a group of route qp3f… whose condition holds: …`
-and `waits: hard. builders has 2 of 2 running`.
+and `waits: hard. builders has 2 of 2 running`. Of these only `yardr bead show`
+says a `stage` wait, as
+`waits: stage. since 14:02: approved in web takes 1 at once (flow starter.default), held by web-ab12`:
+the others are worked out from the groups and sessions, which do not say what a
+stage takes.
 
 ## Groups, interactively
 
