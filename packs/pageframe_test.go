@@ -209,7 +209,7 @@ func TestPageFrameTokensAreTheDesignSystems(t *testing.T) {
 		for name, want := range map[string]string{
 			"--surface-app": "#F7F7F6", "--surface-raised": "#FFFFFF", "--surface-sunken": "#EDEDEB", "--surface-hover": "#EDEDEB",
 			"--border-subtle": "#E2E2DF", "--border-strong": "#CFCFCB",
-			"--text-primary": "#161718", "--text-secondary": "#5B5E64", "--text-accent": "#B54E22", "--focus-ring": "#B54E22",
+			"--text-primary": "#161718", "--text-secondary": "#5B5E64", "--text-accent": "#8F3C19", "--focus-ring": "#B54E22",
 			"color-scheme": "light",
 		} {
 			if light[name] != want {

@@ -128,17 +128,29 @@ func (p PageViewer) Anchored() []PageFile {
 // that a sent comment's choice does not stand for the next one, and it names
 // the version, whose slides or frames the list holds.
 func (p PageViewer) CommentOnID() string {
+	own := p.ownComments()
+	return elementID("page-comment-on", p.ID, strconv.Itoa(p.Version), strconv.Itoa(own))
+}
+
+func (p PageViewer) ownComments() int {
 	own := 0
 	for _, c := range p.Comments {
 		if c.Author == p.As {
 			own++
 		}
 	}
-	return elementID("page-comment-on", p.ID, strconv.Itoa(p.Version), strconv.Itoa(own))
+	return own
 }
 
-func (p PageViewer) Self() string            { return "/pages/" + url.PathEscape(p.ID) }
-func (p PageViewer) CommentID() string       { return domID("page-comment", p.ID) }
+func (p PageViewer) Self() string { return "/pages/" + url.PathEscape(p.ID) }
+
+// CommentID is the comment box's id, which htmx preserves across refreshes.
+// It changes with the reader's own comment count, never with another user's
+// comment or the page's version, so a sent comment starts an empty box.
+func (p PageViewer) CommentID() string {
+	return elementID("page-comment", p.ID, strconv.Itoa(p.ownComments()))
+}
+
 func (p PageViewer) Person(name string) bool { return p.People[name] }
 func (p PageViewer) IsMissing(h string) bool { return p.Missing[h] }
 

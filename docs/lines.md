@@ -468,9 +468,12 @@ finishes the import.
 
 ### The record
 
-The yard keeps one record per line and depot. `yardr line list` shows applied
-lines, while `yardr line show <line> --depot <depot>` shows the record and
-its selected choices.
+The yard keeps one record per line and depot. `yardr line list` prints each
+record: its source, flow, role choice, and group and crew mappings, with a
+count of the objects it made. `yardr line list --json` prints the records'
+fields in full. `yardr line show <line>` describes the line itself. By
+depot, it gives only the depot's own `max` and `pace`, and the script groups
+the line keeps.
 
 The record holds the line name, source, digest, depot, flow, role choice,
 group and crew mappings, which script groups the line keeps and the `env`

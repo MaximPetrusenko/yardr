@@ -1894,6 +1894,32 @@ func TestShotKillsAChromeThatDoesNotFinish(t *testing.T) {
 		}
 		dead(t, pids)
 	})
+	t.Run("TERM and exit zero", func(t *testing.T) {
+		dir := t.TempDir()
+		pids := filepath.Join(dir, "pids")
+		bin := filepath.Join(dir, "chrome")
+		script := "#!/bin/sh\n" +
+			"sleeping=\n" +
+			"trap 'kill \"$sleeping\" 2>/dev/null; wait \"$sleeping\" 2>/dev/null; exit 0' TERM\n" +
+			"sleep 30 & sleeping=$!\n" +
+			"printf '%s\\n%s\\n' \"$$\" \"$sleeping\" >" + pids + "\n" +
+			"wait \"$sleeping\"\n"
+		scripttest.Write(t, bin, script)
+		env := []string{"SHOT_CHROME=" + bin, "SHOT_TIMEOUT=1"}
+		env = append(env, readySleep(t, pids)...)
+		out := filepath.Join(t.TempDir(), "shot.png")
+		rc, text := runShot(shotCtx(t), t, []string{s.URL + "/page", out}, env...)
+		if rc == 0 {
+			t.Errorf("Chrome exiting zero after TERM: exit %d, want non-zero", rc)
+		}
+		if !strings.Contains(text, "chrome did not finish within 1s") {
+			t.Errorf("Chrome exiting zero after TERM: %q, want the deadline message", text)
+		}
+		if strings.Contains(text, "Chrome shot nothing") {
+			t.Errorf("Chrome exiting zero after TERM fell through to shot nothing: %q", text)
+		}
+		dead(t, pids)
+	})
 	t.Run("runShot's context deadline", func(t *testing.T) {
 		env, pids := sleeper(t, "chrome is warming up", true)
 		out := filepath.Join(t.TempDir(), "shot.png")

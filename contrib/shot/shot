@@ -319,6 +319,8 @@ trap 'stop_sig=HUP; stop_code=129; stop_shot' HUP
 # without it a Chrome that failed on its own keeps its own reason. If Chrome
 # finishes first, the watchdog stops and reaps its timer instead of leaving
 # a sleeper behind.
+# Headless Chrome answers TERM with exit 0, so process status cannot tell a
+# deadline stop from a Chrome that exits successfully on its own.
 # Unquoted: empty wait_flags passes nothing, and set it is one flag with no
 # spaces.
 # shellcheck disable=SC2086
@@ -371,7 +373,7 @@ wait "$pid"
 rc=$?
 kill -USR1 "$watcher" 2>/dev/null
 wait "$watcher" 2>/dev/null
-if [ "$rc" -ne 0 ] && [ -f "$prof/timedout" ]; then
+if [ -f "$prof/timedout" ]; then
   echo "shot: chrome did not finish within ${SHOT_TIMEOUT}s" >&2
   exit 1
 fi

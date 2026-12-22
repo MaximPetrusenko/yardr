@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -241,10 +242,22 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 		id, _, _ := strings.Cut(rest, `" hx-preserve="true" name="at">`)
 		return id
 	}
+	commentID := func() string {
+		_, rest, _ := strings.Cut(ada.get(boardPath).body, `<input class="wv-field" type="text" id="`)
+		id, _, _ := strings.Cut(rest, `" hx-preserve="true" name="comment"`)
+		return id
+	}
 	unsent := onID()
+	unsentComment := commentID()
+	if !regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`).MatchString(unsentComment) {
+		t.Errorf("the comment box id %q is not a plain identifier", unsentComment)
+	}
 	must(t, st.AddNote(ctx, boardPub.Bead.ID, "by another", "hal"))
 	if again := onID(); again != unsent || !strings.HasPrefix(again, "page-comment-on-") || strings.ContainsAny(again, "/. <") {
 		t.Errorf("the choice of a frame is lost when another comments: the list's id was %q, now %q", unsent, again)
+	}
+	if againComment := commentID(); againComment != unsentComment {
+		t.Errorf("another user's comment changed the box id: was %q, now %q", unsentComment, againComment)
 	}
 	choice := `<option value="` + boardV1.Hash + `#signup-b">B: two &lt;steps&gt;</option>`
 	if body := ada.get(boardPath).body; !strings.Contains(body, choice) || !strings.Contains(body, `#signup-a">signup-a</option>`) || strings.Contains(body, "first 2") {
@@ -256,6 +269,10 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 	if onID() == unsent {
 		t.Error("the choice of a frame is kept past the comment it was made for")
 	}
+	ownComment := commentID()
+	if ownComment == unsentComment {
+		t.Errorf("the reader's own comment did not change the box id: %q", ownComment)
+	}
 	many := ""
 	for i := 1; i <= 205; i++ {
 		many += fmt.Sprintf(`<section class="frame" id="f%d"><h3>Frame %d</h3></section>`, i, i)
@@ -263,6 +280,9 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 	boardV2 := frames(many)
 	_, err = st.PublishPage(ctx, store.NewPage{ID: boardPub.Bead.ID, Files: []store.BlobFile{{Hash: boardV2.Hash, Name: "sign up.html"}}}, "ada")
 	must(t, err)
+	if versionComment := commentID(); versionComment != ownComment {
+		t.Errorf("a new version changed the box id: was %q, now %q", ownComment, versionComment)
+	}
 	opens := "/blobs/" + boardV1.Hash + "/sign%20up.html#signup-b"
 	boardBody := ada.get(boardPath).body
 	for _, want := range []string{
