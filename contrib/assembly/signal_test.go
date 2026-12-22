@@ -232,10 +232,14 @@ func TestMergeLocalTestsDeadlineNamesWhatRuns(t *testing.T) {
 			log.Write(b)
 		}
 	}
-	for _, want := range []string{"SIGQUIT: quit", "goroutine 1 "} {
-		if !strings.Contains(log.String(), want) {
-			t.Fatalf("the attached log lacks %q:\n%s\nnotes:\n%s", want, log.String(), notes)
-		}
+	// One dump, the binary's. yardr compute and the sh it runs carry the test
+	// command among their arguments. Since yardr is a Go program, signalling
+	// it would interleave its goroutine dump with the test binary's, mid-line.
+	if n := strings.Count(log.String(), "SIGQUIT: quit"); n != 1 {
+		t.Fatalf("the attached log holds %d SIGQUIT dumps, want pkg.test's alone:\n%s\nnotes:\n%s", n, log.String(), notes)
+	}
+	if !strings.Contains(log.String(), "goroutine 1 ") {
+		t.Fatalf("the attached log lacks %q:\n%s\nnotes:\n%s", "goroutine 1 ", log.String(), notes)
 	}
 	// The running list follows the dump, as the last lines of the tail.
 	if strings.LastIndex(log.String(), "SIGQUIT: quit") > strings.LastIndex(log.String(), "running at the deadline") {

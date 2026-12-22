@@ -1189,9 +1189,13 @@ runtest() {
     # in <path>" line), killing the gate skips its cat, so the watcher copies
     # what each existing file holds (its ok/FAIL/---/panic lines and its last
     # 200 lines) into the marker after the SIGQUIT wait and before the kill,
-    # where the log takes it after the kill. A binary is told by a word of its
-    # command line ending in .test; the wait for them is bounded, so a binary
-    # that ignores the signal costs 10 s and is killed below as ever.
+    # where the log takes it after the kill. A process is a go test binary
+    # only when its program (the first word of its command line) ends in
+    # .test: yardr compute and the sh it runs carry the test command among
+    # their arguments, and yardr is a Go program whose goroutine dump would
+    # interleave with the test binary's. The wait for test binaries is
+    # bounded, so one that ignores SIGQUIT costs 10 s and is killed below as
+    # ever.
     running=$(tree "$pid")
     {
       echo "merge-local: running at the deadline ($(uptime | sed 's/^ *//')):"
@@ -1202,7 +1206,7 @@ runtest() {
     } >"$latefile"
     quit=
     for p in $running; do
-      ps -o args= -p "$p" 2>/dev/null | awk '{ for (i = 1; i <= NF; i++) if ($i ~ /[.]test$/) f = 1 } END { exit !f }' &&
+      ps -o args= -p "$p" 2>/dev/null | awk '$1 ~ /[.]test$/ { f = 1 } END { exit !f }' &&
         quit="$quit $p"
     done
     if [ -n "$quit" ]; then
