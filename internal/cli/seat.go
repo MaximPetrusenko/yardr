@@ -28,6 +28,10 @@ any, else, for the operator's own beads, the row that names no one; a bead
 with none of these waits, and an unrouted event names its originator. Until
 the yard has its first row, beads go by the routes whatever their flows name.
 
+At a stage whose own role is builders, the first bead label naming a seat
+pins the build to that seat before any for entry. Its conditions still hold
+even with pace off. Give a label a seat with yardr seat add.
+
 The bead goes to the first group whose condition holds. A paused group (limit
 0) is passed over; a group at its limit is waited for. A seat is for agents:
 a role the line gives to people or to a script is bound by yardr line apply.
@@ -273,10 +277,7 @@ func withoutSeats(routes []store.Route) []store.Route {
 // routedBy is what sends a bead to its group, in words: "route k2abc", or
 // "seat strong-builders (for label=eyes)" with the flow's for entry.
 func routedBy(r store.Route, entry string) string {
-	if entry != "" {
-		return r.Word() + " (for " + entry + ")"
-	}
-	return r.Word()
+	return (store.SeatPath{For: entry}).Explain(r.Word())
 }
 
 // paused reports whether the yard's group g has limit 0.

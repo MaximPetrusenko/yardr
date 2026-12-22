@@ -171,7 +171,7 @@ func TestSeatIsNamedWhereABeadGoes(t *testing.T) {
 	a := seatApp(t)
 	ctx := context.Background()
 	plain, eyes, hals, old := seatBead(t, a, "web", ""), seatBead(t, a, "web", "", "eyes"), seatBead(t, a, "web", "hal"), seatBead(t, a, "old", "")
-	told := func(b *store.Bead, explain []string, now string) {
+	told := func(b *store.Bead, explain []string, now string) string {
 		t.Helper()
 		out, err := run(t, a.routeCmd(), "explain", b.ID)
 		if err != nil {
@@ -182,9 +182,11 @@ func TestSeatIsNamedWhereABeadGoes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := strings.Join(routeNow(*b, y.seats, y.routes, y.groups, y.def, y.operator, y.active, y.stageReason(b)), "\n"); !strings.Contains(got, now) {
+		got := strings.Join(routeNow(*b, y.seats, y.routes, y.groups, y.def, y.operator, y.active, y.stageReason(b)), "\n")
+		if !strings.Contains(got, now) {
 			t.Errorf("the send of %s says %q, want %q", b.ID, got, now)
 		}
+		return got
 	}
 	// No seat row in the yard: by the routes, and said.
 	told(plain, []string{"role makers of flow line, stage new", store.NoSeats, "WINNER"}, store.NoSeats+"\ngoes to spare by route ")
@@ -199,6 +201,41 @@ func TestSeatIsNamedWhereABeadGoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	told(eyes, []string{"seat strong, originator jo  -> spare"}, "goes to spare by seat strong (for label=eyes)")
+	// A label pins only the builder role, even on the way back from review.
+	f, err := store.ParseFlow("new -> review on done\nreview -> new | merged\nmerged terminal\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Name = "plain"
+	f.Roles = map[string]store.StageRole{
+		"new":    {Role: "builders", Pace: store.PaceOff, For: []store.ForEntry{{When: "label=eyes label=muse", Role: "strong"}}},
+		"review": {Role: "makers"},
+	}
+	if _, err := a.st.PutFlow(ctx, *f, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runSeat(t, a, "add", "neon", "opus@Weekly<80", "else", "wait"); err != nil {
+		t.Fatal(err)
+	}
+	depot, label := "old", "eyes"
+	if _, err := a.st.AddRoute(ctx, store.Route{Stage: "new", Depot: &depot, Label: &label, Group: "spare"}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	pinned := seatBead(t, a, "old", "", "eyes", "neon", "strong")
+	const send = "goes to opus by seat neon (label neon)"
+	told(pinned, []string{"role neon (label neon)", "seat neon, originator jo  -> opus@Weekly<80 else wait"}, send)
+	for _, step := range []struct{ stage, want string }{{"review", "goes to opus by seat makers"}, {"new", send}} {
+		out, err := run(t, a.beadCmd(), "advance", pinned.ID, "--to", step.stage)
+		if err != nil || !strings.Contains(out, step.want) {
+			t.Fatalf("send to %s = %q, %v, want %q", step.stage, out, err, step.want)
+		}
+	}
+	muse := seatBead(t, a, "old", "", "muse", "grok", "ordinary")
+	want := "goes to spare by seat strong (for label=eyes label=muse)\nlabel grok names no seat"
+	if got := told(muse, []string{"role strong (for label=eyes label=muse)"}, want); got != want {
+		t.Errorf("send with one unused harness label = %q, want %q", got, want)
+	}
+	told(seatBead(t, a, "old", "hal", "neon"), []string{"the bead is unrouted: role neon (label neon)"}, "has no row for originator hal")
 	// A paused group is passed over, and a seat of paused groups says so.
 	pause := func(name string) {
 		t.Helper()
@@ -219,5 +256,13 @@ func TestSeatIsNamedWhereABeadGoes(t *testing.T) {
 	got := routeNow(*plain, y.seats, y.routes, y.groups, y.def, y.operator, y.active, "new is full")
 	if len(got) != 2 || got[1] != "waits: stage. new is full" {
 		t.Errorf("the send to a full stage says %q", got)
+	}
+	// A seat can send a bead to another yard without starting a local agent.
+	y.groups["at-north"] = store.Group{Name: "at-north", Runner: store.PeerRunner, Limit: 1}
+	y.routes = append(y.routes, store.Route{ID: "peer", Role: "north", Group: "at-north"})
+	old.Labels = []string{"north"}
+	got = routeNow(*old, y.seats, y.routes, y.groups, y.def, y.operator, y.active, "")
+	if len(got) != 1 || got[0] != "goes to at-north by seat north (label north)" {
+		t.Errorf("the send to a peer seat says %q", got)
 	}
 }

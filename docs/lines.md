@@ -121,6 +121,11 @@ to who works its role: an agent role's [seat](groups.md#seats), and a script's
 or people's group as the import binds it. Until the yard has its first seat
 row, beads go by the routes the import writes.
 
+At a stage with `group: builders`, a bead label that
+[pins the builder to a seat](groups.md#seats) takes precedence over the
+stage's `for` entries. Neither the stage's `pace: off` nor the depot's
+`--pace` waives that seat's comparisons.
+
 The dispatcher keeps to `max`: while a depot has that many beads claimed at a
 stage, it claims no further bead of that depot there, and the bead waits with
 `holds: stage` ([groups.md](groups.md#groups-and-runners)). Each depot is

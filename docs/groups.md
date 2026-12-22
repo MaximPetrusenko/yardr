@@ -879,10 +879,35 @@ for `any`, else, for the operator's own beads, the row that names no one. A
 bead with none of them waits, with one `unrouted` event naming the role and
 the originator.
 
-**How a bead comes to a role.** Where the flow that governs a bead is stored
-and its stages name roles, the first `for` entry of its stage that matches the
-bead names the role, else the stage's own `group` does. An entry's `when`
-reads `label`, `type`, `priority` and `originator`; all its keys must hold,
+**Pinning the builder to a seat.** At any stage whose own `group` is
+`builders`, the first label in the bead's label order that names a seat with
+a row wins, before any `for` entry or route. The label stays on the bead, so
+it pins the build again if review sends it back. A stage with a different
+role, such as `reviewers`, still makes its own choice.
+
+Give each label a seat of its own. For example, if the usual `builders`
+seat can fall through to another provider, these rows let someone ask for
+one group and wait for it, even when that group is paused.
+
+```sh
+yardr seat add claude builders else wait
+yardr seat add opus opus-builders else wait
+```
+
+The same originator rule applies. A bead with no eligible row waits
+unrouted, even if a later label names a seat it could use. The seat's
+conditions still hold even with `pace: off` on the stage or depot.
+
+To choose a different group for `muse` in each depot, leave the seat
+`muse` undefined and put a `for` entry such as
+`{ when: "label=muse", group: illustrators }` in each line with the seat
+it wants. A send reports `label grok names no seat` for a known harness
+without a seat unless the winning entry matched that label.
+
+**How a bead comes to a role without a pin.** The first `for` entry of its
+stage that matches the bead names the role, else the stage's own `group`
+does. An entry's `when` reads `label`, `type`, `priority` and `originator`.
+All its keys must hold,
 and a key given twice holds by either value. The line declares what a role is:
 an agent role goes by its seat, whatever group an older import bound it to; a
 script's or people's role goes to the group the import's record binds
@@ -905,8 +930,9 @@ asks for it with `yardr bead ask --run 'seat set …'`, and the card shows the
 seat as it is and as it would be. `seat rm` is the operator's or the
 yardmaster's.
 
-`yardr route explain <bead>` names the role, the `for` entry and the seat's
-row, and the line a send prints says `goes to opus-builders by seat builders`.
+`yardr route explain <bead>` names the role, any label or `for` entry that
+chose it, and the seat's row. A send with the `opus` label above says
+`goes to opus-builders by seat opus (label opus)`.
 The `claimed` event has the `role`, and `for` where an entry named it.
 
 ## Routing by estimate and quota

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -13,17 +14,29 @@ import (
 // that stage.
 func routeNow(b store.Bead, seats *store.Seating, rs []store.Route, groups map[string]store.Group, def, operator string, active map[string]int, stageReason string) []string {
 	r, path := seats.Route(rs, b, operator, groups)
+	var lines []string
 	switch {
 	case path == nil:
 		return routesNow(b, rs, groups, def, operator, active, stageReason)
 	case path.ByRoute:
-		return append([]string{store.NoSeats}, routesNow(b, rs, groups, def, operator, active, stageReason)...)
+		lines = append([]string{store.NoSeats}, routesNow(b, rs, groups, def, operator, active, stageReason)...)
 	case r == nil:
-		return []string{"waits: no one works it. " + path.Unseated()}
+		lines = []string{"waits: no one works it. " + path.Unseated()}
+	default:
+		lines = goesNow(unpaused(*r, groups), path.Explain(r.Word()), groups, def, active, stageReason, nil)
+		if stageReason == "" && len(lines) > 0 && allPaused(*r, groups) {
+			lines[len(lines)-1] = "waits: hard. every group of " + r.Word() + " is paused"
+		}
 	}
-	lines := goesNow(unpaused(*r, groups), routedBy(*r, path.For), groups, def, active, stageReason, nil)
-	if stageReason == "" && len(lines) > 0 && allPaused(*r, groups) {
-		lines[len(lines)-1] = "waits: hard. every group of " + r.Word() + " is paused"
+	// A line may choose a different seat for this harness in each depot.
+	// Only the winning for entry accounts for a label without its own seat.
+	if path.Builder {
+		entry := strings.Fields(path.For)
+		for _, label := range b.Labels {
+			if h, ok := agents.Lookup(label); ok && h.Kind == label && !store.HasSeat(rs, label) && !slicesContains(entry, "label="+label) {
+				lines = append(lines, "label "+label+" names no seat")
+			}
+		}
 	}
 	return lines
 }
@@ -53,12 +66,13 @@ func routesNow(b store.Bead, rs []store.Route, groups map[string]store.Group, de
 
 // goesNow is the group winner would send a bead to now and what holds it
 // there, by saying what sends it, then labels, what a route by name says of
-// the bead's labels; nil where no agent would take it and its stage has room.
+// the bead's labels. A seat can also send the bead to a peer yard.
 func goesNow(winner store.Route, by string, groups map[string]store.Group, def string, active map[string]int, stageReason string, labels []string) []string {
 	var wait []string
 	if stageReason != "" && groups[winner.Worker()].Runner != "manual" {
 		wait = []string{(&groupWait{StageReason: stageReason}).line()}
 	}
+	seat := winner.Role != "" && winner.ID != ""
 	group := readOnlyChoice(winner)
 	if group == "" {
 		agent := false
@@ -72,7 +86,7 @@ func goesNow(winner store.Route, by string, groups map[string]store.Group, def s
 				agent = true
 			}
 		}
-		if !agent {
+		if !seat && !agent {
 			return wait
 		}
 		line := fmt.Sprintf("goes to the first of %s whose condition holds at the claim, by %s",
@@ -80,7 +94,7 @@ func goesNow(winner store.Route, by string, groups map[string]store.Group, def s
 		return append(append([]string{line}, wait...), labels...)
 	}
 	g, ok := groups[group]
-	if !ok || !g.StartsAgents(def) {
+	if !ok || !seat && !g.StartsAgents(def) {
 		return wait
 	}
 

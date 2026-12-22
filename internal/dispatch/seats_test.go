@@ -24,7 +24,7 @@ func seatYard(t *testing.T) (store.API, *fakeRunner, *dispatch.Dispatcher) {
 		must(t, err)
 	}
 	must(t, s.SetSetting(ctx, store.OperatorSetting, "jo", "jo"))
-	for _, name := range []string{"opus", "spare", "strong-opus", "hal-opus", "web-builders", "old-builders"} {
+	for _, name := range []string{"opus", "spare", "strong-opus", "hal-opus", "web-builders", "old-builders", "builders", "opus-builders"} {
 		must(t, s.PutGroup(ctx, store.Group{Name: name, Runner: "herdr", Limit: 4, Config: map[string]any{"kind": "claude"}}, "jo"))
 	}
 	must(t, s.PutGroup(ctx, store.Group{Name: "web-assembly", Runner: "exec", Limit: 4, Config: map[string]any{"cmd": "true"}}, "jo"))
@@ -161,6 +161,26 @@ func TestRolesGoByRoutesUntilTheYardHasASeat(t *testing.T) {
 // group paused the bead waits, and its group_wait says so.
 func TestSeatPassesAPausedGroupOver(t *testing.T) {
 	t.Parallel()
+	t.Run("a wish waits for its own group", func(t *testing.T) {
+		s, _, d := seatYard(t)
+		ctx := context.Background()
+		addSeat(t, s, "builders", "", "builders else spare")
+		for label, name := range map[string]string{"claude": "builders", "opus": "opus-builders"} {
+			addSeat(t, s, label, "", name+" else wait")
+			setLimit(t, s, name, 0)
+			b := beadIn(t, s, "web", "new", "", label)
+			must(t, d.Reconcile(ctx))
+			waits := eventKinds(t, s, b.ID, "group_wait")
+			if len(waits) != 1 || waits[0].Data["role"] != label || len(eventKinds(t, s, b.ID, "claimed")) != 0 {
+				t.Fatalf("%s paused: want a wait on seat %s, got %v", name, label, waits)
+			}
+			setLimit(t, s, name, 1)
+			must(t, d.Reconcile(ctx))
+			if group, data := claimedBy(t, s, b.ID); group != name || data["role"] != label {
+				t.Errorf("label %s: claimed by %q with %v, want %s", label, group, data, name)
+			}
+		}
+	})
 	s, _, d := seatYard(t)
 	ctx := context.Background()
 	addSeat(t, s, "builders", "", "opus else spare")

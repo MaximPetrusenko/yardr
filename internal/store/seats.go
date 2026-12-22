@@ -25,12 +25,16 @@ type Seating struct {
 }
 
 // SeatPath is how a bead came to its role: the flow and stage that name it,
-// and the for entry that did in place of the stage's own.
+// and the label or for entry that chose it in place of the stage's own.
 type SeatPath struct {
 	Flow  string `json:"flow"`
 	Stage string `json:"stage"`
 	Role  string `json:"role"`
 	For   string `json:"for,omitempty"`
+	// Builder says the stage itself names builders. Wish is the label
+	// that pinned that role to a seat, if any.
+	Builder bool   `json:"-"`
+	Wish    string `json:"wish,omitempty"`
 	// Pace is PaceOff where the line waives the seat's comparisons.
 	Pace string `json:"pace,omitempty"`
 	// NoRowFor is the originator the seat has no row for: the bead waits.
@@ -43,11 +47,18 @@ type SeatPath struct {
 // String is the path in words: "role strong-builders (for label=eyes) of flow
 // starter.default, stage new".
 func (p SeatPath) String() string {
-	entry := ""
-	if p.For != "" {
-		entry = " (for " + p.For + ")"
+	return fmt.Sprintf("role %s of flow %s, stage %s", p.Explain(p.Role), p.Flow, p.Stage)
+}
+
+// Explain adds what chose the role to its name or its seat's.
+func (p SeatPath) Explain(name string) string {
+	if p.Wish != "" {
+		return name + " (label " + p.Wish + ")"
 	}
-	return fmt.Sprintf("role %s%s of flow %s, stage %s", p.Role, entry, p.Flow, p.Stage)
+	if p.For != "" {
+		return name + " (for " + p.For + ")"
+	}
+	return name
 }
 
 // Unseated says why nobody works a bead whose role has no row for it.
@@ -185,14 +196,28 @@ func (e ForEntry) matches(b Bead, operator string) bool {
 	return true
 }
 
-// seatPath is the role f gives b in its stage: the first for entry that
-// matches it, else the stage's own; nil where the stage has none.
-func (f *Flow) seatPath(b Bead, operator string) *SeatPath {
+// HasSeat reports whether the yard has a row for role for any originator.
+func HasSeat(routes []Route, role string) bool {
+	return role != "" && slices.ContainsFunc(routes, func(r Route) bool { return r.Role == role })
+}
+
+// seatPath is the role f gives b in its stage: a builder's wish, else the
+// first matching for entry, else the stage's own; nil where it has none.
+func (f *Flow) seatPath(routes []Route, b Bead, operator string) *SeatPath {
 	if f == nil {
 		return nil
 	}
 	r := f.Roles[b.Stage]
 	p := &SeatPath{Flow: f.Name, Stage: b.Stage, Role: r.Role, Pace: r.Pace}
+	if r.Role == "builders" {
+		p.Builder = true
+		for _, label := range b.Labels {
+			if HasSeat(routes, label) {
+				p.Role, p.Wish, p.Pace = label, label, ""
+				return p
+			}
+		}
+	}
 	if i := slices.IndexFunc(r.For, func(e ForEntry) bool { return e.matches(b, operator) }); i >= 0 {
 		p.For, p.Role, p.Pace = r.For[i].When, or(r.For[i].Role, p.Role), or(r.For[i].Pace, p.Pace)
 	}
@@ -215,12 +240,14 @@ func (s *Seating) Route(routes []Route, b Bead, operator string, groups map[stri
 
 // routeBy is Route for a bead whose governing flow is f.
 func (s *Seating) routeBy(f *Flow, routes []Route, b Bead, operator string, groups map[string]Group) (*Route, *SeatPath) {
-	p := f.seatPath(b, operator)
+	p := f.seatPath(routes, b, operator)
 	if p == nil {
 		return MatchRoute(routes, b, operator, groups), nil
 	}
 	everyone := OriginatorAny
-	if b.Depot != nil {
+	// A wish takes the seat with its own comparisons. Neither a binding
+	// nor a people group of the same name can stand in for its row.
+	if p.Wish == "" && b.Depot != nil {
 		if rec := flowPack(s.packs, *b.Depot, f.Name); rec != nil {
 			p.Pace = or(rec.Pace[b.Stage], p.Pace)
 			if g, ok := groups[rec.Groups[p.Role]]; ok && g.Runner != "herdr" {
@@ -234,7 +261,7 @@ func (s *Seating) routeBy(f *Flow, routes []Route, b Bead, operator string, grou
 		return row.withoutPace(), p
 	case row != nil:
 		return row, p
-	case g.Runner == "manual":
+	case p.Wish == "" && g.Runner == "manual":
 		return &Route{Role: p.Role, Group: g.Name, Originator: &everyone}, p
 	case !slices.ContainsFunc(routes, func(r Route) bool { return r.Role != "" }):
 		// A bridge to a yard with seats (yardr-4216), and no second way to
