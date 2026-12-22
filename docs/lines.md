@@ -572,6 +572,14 @@ shared flow the depot points at, such as `contributors.pr` for a bead type.
 For a depot whose flows live in its repository, copy the directory's
 contents into `.yardr/` after reviewing the files.
 
+A script group's file in `scripts/` is the script its command names by its
+full path, copied byte for byte. Where the command starts with a file of the
+depot by its path there, as `scripts/deploy $YARDR_STAGE` does, the line
+gets a script that holds that command with its arguments, so the depot's own
+script stays the one copy. Variables set before a command stay in the yard,
+and **left out** says so; for a command of the depot's it also prints the
+command that the script holds.
+
 A flow that already names roles keeps its stage settings and ordered
 `for` entries. For other flows the export follows the depot's routes,
 including yard defaults. The first route for the whole stage gives its
@@ -602,6 +610,12 @@ nor an originator adds a `for` entry. A route requiring two labels at
 once is listed by ID and omitted because two `label=` words match either
 label.
 
+A line names no yard. Where a route sends a `builders` stage's beads of one
+label to another yard's group (runner `peer`), asking no type or priority,
+**left out** lists the `yardr seat add` that puts the group in a seat named
+for the label, and the label on a bead is then a wish for that seat. Any
+other filtered route to such a group is listed and omitted.
+
 For each of `page`, `deck` and `board`, the export copies the installed
 [frame](#page-frames) the depot uses. For example, if the depot's line
 supplies the page frame and the yard's line supplies the deck frame, the
@@ -609,8 +623,13 @@ export includes both files. It lists unused frames and any embedded defaults
 the depot uses among the files it leaves out.
 
 It never exports a bead, note, setting, secret, environment file, depot test
-command or people members. It refuses groups worked by another yard, ambiguous
-names, unreadable prompts or files containing unresolved placeholders.
+command or people members. It refuses a whole stage given to another yard's
+group, ambiguous names, unreadable prompts, files containing unresolved
+placeholders, and a script group with a command no line can carry. A line
+carries a command that names a script by its full path, or one that starts
+with a file of the depot by its path there and sets no variable from a
+command (`out=$(...)`) before it. Put any other command in a script of the
+depot, or name a script by its full path.
 
 ## yardr depot init
 

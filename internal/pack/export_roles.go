@@ -250,6 +250,19 @@ func (x *roleExport) stage(f Flow, s *Stage, candidates []store.Route) error {
 			x.left("route %s: label %s takes the seat %s as a wish at stage %s", r.ID, *r.Label, *r.Label, s.Name)
 			continue
 		}
+		// A line names no yard, so no for entry can lead to another yard's
+		// group. At a builders stage a route that asks for one label alone is
+		// a wish for the seat of that name, which the group can sit in. A seat
+		// takes every type and priority, so a route that asks for either is
+		// none.
+		if x.byName[r.Group].Runner == store.PeerRunner {
+			if labels := r.Labels(); s.Group == "builders" && len(labels) == 1 && r.Type == nil && r.BeadPriority == nil {
+				x.addRow(labels[0], r)
+			} else {
+				x.left("route %s (%s): not in the line at stage %s of flow %s: a line names no yard, and only a label on its own at a builders stage reaches one, as a wish for that label's seat", x.routeName(r), r.ID, s.Name, f.Name)
+			}
+			continue
+		}
 		role, pace, err := x.chain(r, personal[item.when])
 		if err != nil {
 			return err
@@ -261,6 +274,10 @@ func (x *roleExport) stage(f Flow, s *Stage, candidates []store.Route) error {
 	// send that user's beads there when they lack the filter.
 	for _, when := range slices.Sorted(maps.Keys(personal)) {
 		for _, r := range personal[when] {
+			if when != "" && x.byName[r.Group].Runner == store.PeerRunner {
+				x.left("route %s (%s): not in the line at stage %s of flow %s: a line names no yard, and a peer group is reached only by a label on its own at a builders stage, as a wish for that label's seat", x.routeName(r), r.ID, s.Name, f.Name)
+				continue
+			}
 			x.left("route %s (%s): no role for %s to take its originator row", x.routeName(r), r.ID, when)
 		}
 	}
@@ -330,8 +347,8 @@ func (x *roleExport) chain(r store.Route, personal []store.Route) (role, pace st
 }
 
 func (x *roleExport) addRow(role string, r store.Route) {
-	if x.byName[r.Group].Runner != "herdr" {
-		x.left("route %s (%s): only an agent group can sit in seat %s", x.routeName(r), r.ID, role)
+	if runner := x.byName[r.Group].Runner; runner != "herdr" && runner != store.PeerRunner {
+		x.left("route %s (%s): only agents or another yard can sit in seat %s", x.routeName(r), r.ID, role)
 		return
 	}
 	who := store.ResolvedOriginator(r.Originator, x.operator)
@@ -349,5 +366,5 @@ func (x *roleExport) addRow(role string, r store.Route) {
 	if r.Originator != nil {
 		flag = " --originator " + shellQuote(*r.Originator)
 	}
-	x.left("route %s: yardr seat add %s%s %s", r.ID, role, flag, shellQuote(r.GroupList()))
+	x.left("route %s: yardr seat add %s%s %s", r.ID, shellQuote(role), flag, shellQuote(r.GroupList()))
 }

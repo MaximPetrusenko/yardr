@@ -35,7 +35,12 @@ What is written:
                   its script and limit, a people group; a group's calls of
                   a source are requests only, never permission grants
   roles/          the role of each agent group, as a brief reads it
-  scripts/        the script of each script group, byte for byte
+  scripts/        the script of each script group: the file its command
+                  names by its full path, byte for byte; or, where the
+                  command starts with a file of the depot by its path there
+                  (scripts/deploy $YARDR_STAGE), a script holding that
+                  command and its arguments, so the depot's script stays
+                  the one copy
 
 In the role and stage files the operator's name becomes {{operator}}
 again, wherever it stands as a whole word; an import puts the importing
@@ -44,11 +49,12 @@ the name is rewritten too, so read them.
 
 What is never written, whatever the depot holds: a bead, a note, a
 message or an inbox; a setting; a file of the depot other than its flows
-and roles under .yardr/; its test command; an agent product, a model, an
-argument, an environment file or a secret; the members of a people group;
-a user, a device or a linked yard. This version writes no crew member,
-source definition or hook. A group's calls of a source are written only
-as requests; no permission grant is exported.
+and roles under .yardr/; its test command; an agent product, a model or an
+agent's argument; a variable set before a group's command; an environment
+file or a secret; the members of a people group; a user, a device or a
+linked yard. This version writes no crew member, source definition or hook.
+A group's calls of a source are written only as requests; no permission
+grant is exported.
 
 What the depot has and a line cannot say is not dropped silently: it is
 printed under "left out", each with why. A group's agent, model and
@@ -60,16 +66,24 @@ uses a matching seat or gets a role of its own. Read "left out" for
 yardr seat add commands, labels that take a seat and routes the line
 cannot express, such as one requiring two labels at once.
 
+A line names no yard. A route that sends a builders stage's beads of one
+label to another yard's group (runner peer), asking no type or priority,
+is a yardr seat add for the seat of that label, which the label on a bead
+then wishes for. Any other filtered route to such a group is left out.
+
 A crew member is not exported: where a role or stage
 file names one of the yard's, the name stays as plain text and the line is
 listed.
 
 The export refuses, and writes nothing, where the line would be wrong
-without saying so: a group worked by another yard (runner peer) on one of
-the depot's routes, two groups or two flows that would get one name in the
-line, a script group whose command names no script file by its full path,
-an agent group with no prompt or one whose prompt cannot be read, and a
-role or stage file that already holds a {{placeholder}}.
+without saying so: a whole stage given to another yard's group (runner
+peer), two groups or two flows that would get one name in the line, a
+script group with a command no line can carry, an agent group with no
+prompt or one whose prompt cannot be read, and a role or stage file that
+already holds a {{placeholder}}. A line carries a command that names a
+script by its full path, or one that starts with a file of the depot by its
+path there and sets no variable from a command before it: put any other
+command in a script of the depot, or name a script by its full path.
 
 Nothing in the yard is changed, and nothing is asked. What was written is
 read back as yardr ` + use + ` check reads a line, and the verdict is printed.`,

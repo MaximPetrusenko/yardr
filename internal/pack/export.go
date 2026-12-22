@@ -338,21 +338,12 @@ func (e *exporter) groups() error {
 			e.files[pg.Agent] = exportFile{text: text, mode: 0o644, from: from, filled: true}
 		case "exec":
 			carried, eg.Kind = []string{"cmd"}, "script"
-			cmd, _ := g.Config["cmd"].(string)
-			script, alone := config.ScriptOf(cmd)
-			info, err := os.Stat(script)
-			if script == "" || !filepath.IsAbs(script) || err != nil || !info.Mode().IsRegular() {
-				return fmt.Errorf("group %s runs %q, whose command names no file by its full path: a line carries a script as a file, and this command has none to carry", name, cmd)
-			}
-			text, err := os.ReadFile(script)
+			pg.Run, pg.Limit = "scripts/"+pn, g.Limit
+			file, err := e.script(g, pg.Run)
 			if err != nil {
 				return err
 			}
-			pg.Run, pg.Limit = "scripts/"+pn, g.Limit
-			e.files[pg.Run] = exportFile{text: text, mode: 0o755, from: script}
-			if !alone {
-				e.left("group %s: the line carries its script alone: the variables set before it and the arguments after it in the group's command stay in the yard (yardr group show %s)", name, name)
-			}
+			e.files[pg.Run] = file
 		case "manual":
 			eg.Kind, pg = "people", peopleGroup(pn, g)
 			carried = pg.peopleSwitches()
@@ -499,6 +490,55 @@ func unset(v any) bool {
 		return len(v) == 0
 	}
 	return false
+}
+
+// script is the file the line carries at rel for the script group g, and lists
+// what of the group's command stays in the yard. It is the file the command
+// names by its full path, byte for byte; or, where the command starts with a
+// file of the depot by its path there, a script of the line's that holds the
+// command itself, so the depot's script stays the one copy.
+func (e *exporter) script(g store.Group, rel string) (exportFile, error) {
+	cmd, _ := g.Config["cmd"].(string)
+	word, alone := config.ScriptOf(cmd)
+	if filepath.IsAbs(word) && regular(word) {
+		text, err := os.ReadFile(word)
+		if err != nil {
+			return exportFile{}, err
+		}
+		if !alone {
+			e.left("group %s: the line carries its script alone: the variables set before it and the arguments after it in the group's command stay in the yard (yardr group show %s)", g.Name, g.Name)
+		}
+		return exportFile{text: text, mode: 0o755, from: word}, nil
+	}
+	vars, i, _ := config.SplitCmd(cmd)
+	// SplitCmd cuts $( ) and backquotes at their blanks, so what follows a
+	// variable that holds one need not be a command.
+	substitutes := slices.ContainsFunc(vars, func(v string) bool { return strings.Contains(v, "$(") || strings.Contains(v, "`") })
+	if substitutes || !e.depotFile(g, word) {
+		return exportFile{}, fmt.Errorf("group %s runs %q, which names no script a line can carry: put the command in a script of the depot, or name a script by its full path", g.Name, cmd)
+	}
+	run := strings.TrimRight(cmd[i:], " \t\n")
+	var stays string
+	if len(vars) > 0 {
+		stays = fmt.Sprintf("; the variables set before it in the group's command stay in the yard (yardr group show %s)", g.Name)
+	}
+	e.left("group %s: the line's %s is its command %q, which runs the depot's own script%s", g.Name, rel, run, stays)
+	return exportFile{text: []byte("#!/bin/sh\n" + run + "\n"), mode: 0o755, from: filepath.Join(e.depot.Path, word)}, nil
+}
+
+// depotFile reports whether word, a command's first, is a file of the depot by
+// its path there. A script group's command runs in the depot's directory
+// unless the group has a dir of its own, and the shell looks a word with no
+// slash up on PATH.
+func (e *exporter) depotFile(g store.Group, word string) bool {
+	dir, _ := g.Config["dir"].(string)
+	return e.depot.Path != "" && (dir == "" || dir == e.depot.Path) && strings.Contains(word, "/") && filepath.IsLocal(word) && regular(filepath.Join(e.depot.Path, word))
+}
+
+// regular reports whether name is a file, links followed.
+func regular(name string) bool {
+	info, err := os.Stat(name)
+	return err == nil && info.Mode().IsRegular()
 }
 
 // role reads a group's prompt where a brief for a bead of the depot reads

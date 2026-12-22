@@ -622,8 +622,29 @@ func TestExportFollowsTheRouteThatWorksTheStage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Another yard's group, which no for entry can name: by a label alone at
+	// b, a builders stage, it is a wish for the label's seat; at a, whose role
+	// is another, and at b for urgent beads alone, it is left out. The yard has
+	// no seat of that name yet.
+	if err := st.PutGroup(ctx, store.Group{Name: "at-airy", Runner: "manual", Limit: 1}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	airy := "airy"
+	var unsaid []string
+	for _, r := range []store.Route{
+		{Stage: "b", Label: &airy, Originator: &anyone, Group: "at-airy"},
+		{Stage: "a", Label: &airy, Originator: &anyone, Group: "at-airy"},
+		{Stage: "b", Label: &airy, BeadPriority: &zero, Originator: &anyone, Group: "at-airy"},
+		{Stage: "b", Label: &airy, Originator: &ada, Group: "at-airy"},
+	} {
+		added, err := st.AddRoute(ctx, r, "me")
+		if err != nil {
+			t.Fatal(err)
+		}
+		unsaid = append(unsaid, added.ID)
+	}
 
-	ex, dir := export(t, st, "web", home, "")
+	ex, dir := export(t, peers{st, "at-airy"}, "web", home, "")
 	p := load(t, dir)
 	got := p.Flows[0].StoreFlow("hand").Roles
 	want := map[string]store.StageRole{
@@ -650,10 +671,17 @@ func TestExportFollowsTheRouteThatWorksTheStage(t *testing.T) {
 		{"label neon takes the seat neon", "stage b"},
 		{both.ID, "labels at once"},
 		{"route yard default stage f type train -> web-two", "earlier route"},
+		{"yardr seat add airy --originator any at-airy"},
+		{unsaid[1], "not in the line at stage a of flow hand", "-> at-airy"},
+		{unsaid[2], "not in the line at stage b of flow hand", "-> at-airy"},
+		{unsaid[3], "not in the line at stage b of flow hand", "-> at-airy"},
 	} {
 		if !leftHas(ex, parts...) {
 			t.Errorf("left out lacks %q:\n%s", parts, strings.Join(ex.Left, "\n"))
 		}
+	}
+	if leftHas(ex, unsaid[0], "not in the line") {
+		t.Errorf("left out calls the wish's route lost:\n%s", strings.Join(ex.Left, "\n"))
 	}
 }
 
@@ -838,10 +866,45 @@ func (p peers) Groups(ctx context.Context) ([]store.Group, error) {
 	return gs, err
 }
 
+// checkout gives depot web a directory with the script scripts/x and a file
+// named make.
+func checkout(t *testing.T, st store.API) {
+	t.Helper()
+	repo := t.TempDir()
+	for _, name := range []string{"scripts/x", "make"} {
+		file := filepath.Join(repo, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("#!/bin/sh\necho SECRET-SCRIPT\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.PutDepot(ctx, store.Depot{Name: "web", Kind: store.DepotDir, Path: repo}, "me"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// scriptStage gives depot web that checkout, and its stage a to the script
+// group web-land, configured with config.
+func scriptStage(t *testing.T, st store.API, config map[string]any) store.API {
+	t.Helper()
+	checkout(t, st)
+	if err := st.PutGroup(ctx, store.Group{Name: "web-land", Runner: "exec", Limit: 1, Config: config}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	depot := "web"
+	route(t, st, store.Route{Stage: "a", Depot: &depot, Group: "web-land"})
+	return st
+}
+
 // What would make a pack that is wrong without saying so is refused, and
 // nothing is written.
 func TestExportRefuses(t *testing.T) {
 	depot := "web"
+	// A script group's command that no line can carry as a script, each in the
+	// checkout scriptStage makes.
+	noScript := []string{"group web-land runs", "names no script a line can carry", "put the command in a script of the depot"}
 	for _, c := range []struct {
 		name string
 		set  func(t *testing.T, st store.API, home string) store.API
@@ -871,7 +934,43 @@ func TestExportRefuses(t *testing.T) {
 			}
 			route(t, st, store.Route{Stage: "a", Depot: &depot, Group: "web-land"})
 			return st
-		}, want: []string{"group web-land runs", "names no file by its full path"}},
+		}, want: []string{"group web-land runs", "names no script a line can carry"}},
+		// The command a shell would run is cut short by the substitution: what
+		// follows the variable is no command, though it names a file.
+		{name: "a variable from a command before the depot's script", set: func(t *testing.T, st store.API, home string) store.API {
+			return scriptStage(t, st, map[string]any{"cmd": `out=$(sh scripts/x 2>&1); echo "$out"`})
+		}, want: noScript},
+		{name: "the script's output in a variable", set: func(t *testing.T, st store.API, home string) store.API {
+			return scriptStage(t, st, map[string]any{"cmd": `out=$(scripts/x); echo "$out"`})
+		}, want: noScript},
+		{name: "a relative path with no file", set: func(t *testing.T, st store.API, home string) store.API {
+			return scriptStage(t, st, map[string]any{"cmd": "scripts/none $YARDR_STAGE"})
+		}, want: noScript},
+		// A path that climbs out of the depot is no file of it, though a file
+		// is there.
+		{name: "a relative path that leaves the depot", set: func(t *testing.T, st store.API, home string) store.API {
+			checkout(t, st)
+			d, err := st.GetDepot(ctx, "web")
+			if err != nil {
+				t.Fatal(err)
+			}
+			outside := filepath.Join(filepath.Dir(d.Path), "outside-x")
+			if err := os.WriteFile(outside, []byte("#!/bin/sh\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.PutGroup(ctx, store.Group{Name: "web-land", Runner: "exec", Limit: 1, Config: map[string]any{"cmd": "../outside-x"}}, "me"); err != nil {
+				t.Fatal(err)
+			}
+			route(t, st, store.Route{Stage: "a", Depot: &depot, Group: "web-land"})
+			return st
+		}, want: noScript},
+		// The shell looks a word with no slash up on PATH, whatever the depot holds.
+		{name: "a command of PATH with a file of the depot by its name", set: func(t *testing.T, st store.API, home string) store.API {
+			return scriptStage(t, st, map[string]any{"cmd": "make release"})
+		}, want: noScript},
+		{name: "a group with a directory of its own", set: func(t *testing.T, st store.API, home string) store.API {
+			return scriptStage(t, st, map[string]any{"cmd": "scripts/x", "dir": home})
+		}, want: noScript},
 		{name: "an agent group with no prompt", set: func(t *testing.T, st store.API, home string) store.API {
 			if err := st.PutGroup(ctx, store.Group{Name: "web-bare", Runner: "herdr", Limit: 1}, "me"); err != nil {
 				t.Fatal(err)
@@ -942,6 +1041,8 @@ func TestExportNeedsAFlowAndAnEmptyDirectory(t *testing.T) {
 // The pack has an env for the variables, but an export writes none: they are
 // this yard's choices (where it pushes, how it lands), and a pack that
 // carried them would make them the default of every yard that imports it.
+// A command that starts with a file of the depot is carried itself, with its
+// arguments, so that the depot's script stays the one copy.
 func TestExportCopiesTheScriptAlone(t *testing.T) {
 	st, home := handYard(t)
 	dir := filepath.Join(home, "my scripts")
@@ -958,16 +1059,46 @@ func TestExportCopiesTheScriptAlone(t *testing.T) {
 	}
 	depot := "web"
 	route(t, st, store.Route{Stage: "a", Depot: &depot, Group: "web-land"})
+	// Two groups whose commands start with the depot's script, one with a
+	// variable before it.
+	checkout(t, st)
+	for _, g := range []struct{ name, stage, cmd string }{
+		{"web-stage", "b", "STAGE_MODE=quick scripts/x $YARDR_STAGE"},
+		{"web-out", "c", "scripts/x"},
+	} {
+		if err := st.PutGroup(ctx, store.Group{Name: g.name, Runner: "exec", Limit: 1, Config: map[string]any{"cmd": g.cmd}}, "me"); err != nil {
+			t.Fatal(err)
+		}
+		route(t, st, store.Route{Stage: g.stage, Depot: &depot, Group: g.name})
+	}
 	ex, out := export(t, st, "web", home, "")
 	files := tree(t, out)
-	if files["scripts/land (runs)"] != body {
-		t.Fatalf("scripts/land = %q; files %v", files["scripts/land (runs)"], files)
+	for name, want := range map[string]string{
+		"scripts/land (runs)":  body,
+		"scripts/stage (runs)": "#!/bin/sh\nscripts/x $YARDR_STAGE\n",
+		"scripts/out (runs)":   "#!/bin/sh\nscripts/x\n",
+	} {
+		if files[name] != want {
+			t.Errorf("%s = %q, want %q; files %v", name, files[name], want, files)
+		}
 	}
 	if text := files["line.yaml"]; strings.Contains(text, "YARDR_") || strings.Contains(text, "env:") || strings.Contains(text, "--fast") {
 		t.Errorf("line.yaml carries the command's variables or arguments:\n%s", text)
 	}
-	if !leftHas(ex, "group web-land", "script alone") {
-		t.Errorf("left out = %v", ex.Left)
+	if strings.Contains(strings.Join(treeLines(t, out), "\n"), "SECRET-SCRIPT") {
+		t.Errorf("the depot's script was copied into the line: %v", files)
+	}
+	for _, parts := range [][]string{
+		{"group web-land", "script alone"},
+		{"group web-stage", `"scripts/x $YARDR_STAGE"`, "variables set before it", "stay in the yard"},
+		{"group web-out", `"scripts/x"`},
+	} {
+		if !leftHas(ex, parts...) {
+			t.Errorf("left out lacks %q: %v", parts, ex.Left)
+		}
+	}
+	if leftHas(ex, "group web-out", "variables") {
+		t.Errorf("left out names variables web-out has not: %v", ex.Left)
 	}
 }
 
