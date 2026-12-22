@@ -637,11 +637,12 @@ func (y *yard) exec(script, group, id string) {
 	}
 	cmd = "PATH=" + shellQuote(path) + ":$PATH " + cmd
 	// The compute queue is the user's, under HOME. A script that takes a ticket
-	// (merge-local and pr-ci do, for the test command) takes it in a queue of
-	// this yard's own, ahead of the options so that a test can name another:
-	// never in the operator's, where a run would wait behind real builds, and
-	// not behind the ticket of the gate that runs these tests either, which
-	// TestMain's stripping of YARDR_COMPUTE_HELD keeps the script from sharing.
+	// (merge-local, integrate-train and pr-ci do, for the test command) takes
+	// it in a queue of this yard's own, ahead of the options so that a test can
+	// name another: never in the operator's, where a run would wait behind real
+	// builds, and not behind the ticket of the gate that runs these tests
+	// either, which TestMain's stripping of YARDR_COMPUTE_HELD keeps the script
+	// from sharing.
 	cmd = "HOME=" + shellQuote(y.userHome()) + " " + cmd
 	// The runner hands its own environment on: git's identity (TestMain).
 	// YARDR_HOME and YARDR_BIN come from the runner itself.

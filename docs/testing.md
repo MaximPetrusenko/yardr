@@ -335,7 +335,7 @@ what lands, every time, including after a merger's rebase that changed
 nothing
 (`contrib/assembly/merge-local`: the test command "runs on exactly what
 will land, every time"), and its landing gate differs from any plain
-run (`whole()` in `.yardr/test`: the selection plus the six black-box
+run (`whole()` in `.yardr/test`: the selection plus the black-box
 suites with `-race`, vet for linux too, the socket leg beside), so no
 plain test line ever satisfies it. The test line carries the run's wall time,
 compute wait and what it compared with, written by `.yardr/test` itself so
@@ -364,18 +364,22 @@ with the test line `fail` and status 124. `.yardr/test`'s header has the rest. A
 without the variable has no deadline, as a builder's and a landing's have none.
 
 R5. The landing runs the incremental selection -- today's package pick --
-plus always the six black-box suites (contrib/assembly, contrib/peer,
-contrib/deploy, contrib/server-yard, contrib/isolated-yard,
-contrib/release), plus the socket leg as today. Each of the six builds
-the tree's binary and drives it without importing the changed packages,
-so the pick alone misses them. A landing that changed nothing compiled
-runs the plain selection alone, as before, without `-race`: no `.go` file,
-embedded file or deletion is in it, so the binaries are the base's and only
-a test that opens a changed file by path can differ, which the selection
-holds. A landing whose change cannot be selected (go.mod or
-go.sum, a deletion, a file no row knows) and one with nothing to compare
-with still run the whole suite. The whole suite otherwise runs only when
-the yard is quiet (R6 below).
+plus always the black-box suites (contrib/assembly, contrib/peer,
+contrib/deploy, contrib/server-yard, contrib/isolated-yard, contrib/release,
+contrib/demo-line, internal/pack), plus the socket leg as today. Each of
+them builds the tree's binary and drives it or reads what it prints, and
+none imports `internal/cli`, so a change to the commands reaches them only
+through the binary, which the pick alone misses. `contrib/demo-line` is one
+because it builds yardr through `isolated-yard bare` and reads what its
+commands print, and `internal/pack` because its `TestPackAPI1Script` builds
+yardr, runs its commands from a script and compares them with a golden. A
+landing that changed nothing compiled runs the plain selection alone, as
+before, without `-race`: no `.go` file, embedded file or deletion is in it,
+so the binaries are the base's and only a test that opens a changed file by
+path can differ, which the selection holds. A landing whose change cannot be
+selected (go.mod or go.sum, a deletion, a file no row knows) and one with
+nothing to compare with still run the whole suite. The whole suite otherwise
+runs only when the yard is quiet (R6 below).
 One test runs for a change to its own files and for no other run.
 `conformance/bdp`'s `TestProbeCoreFailurePaths` runs
 `conformance/bdp/probe-core-test.sh`, the failure paths of BDP's conformance
@@ -516,7 +520,7 @@ and not by package: its tests that make an isolated yard skip under
 build nothing of the tree's, stay in the short run.
 
 The gate never passes `-short`. `sh .yardr/test` does not, with or without
-`YARDR_LANDING=1`, so a landing still runs the six black-box suites (R5)
+`YARDR_LANDING=1`, so a landing still runs the black-box suites (R5)
 and a quiet run still runs the whole suite (R6). CI's plain jobs do not
 either: `go test ./...` and `YARDR_TEST_RPC=1 go test ./...` in
 `.github/workflows/ci.yml`, and the same two steps in `release.yml`. Those

@@ -323,16 +323,24 @@ func TestMCPChannelServeOverStdio(t *testing.T) {
 }
 
 // Where the actor is no person of the yard the channel still answers, and
-// says why nothing will arrive.
+// says why nothing will arrive. So it does for a crew member's session, whose
+// actor is the crew member's name: it has no person to be told of either.
 func TestMCPChannelWithoutAPersonSaysWhy(t *testing.T) {
 	t.Parallel()
 	st := storetest.New(t)
-	send, next, leave := channelOverPipes(t, st, "nobody")
-	hello := handshake(t, send, next)
-	if want := "Nothing will arrive on this channel. " + mcp.NoUserMessage; hello["instructions"] != want {
-		t.Fatalf("the handshake answered %v, want the introduction %q", hello, want)
+	if _, err := st.PutCrew(context.Background(), store.CrewMember{Name: "shaper", Runner: "herdr"}, "me"); err != nil {
+		t.Fatal(err)
 	}
-	if err := leave(); err != nil {
-		t.Fatalf("yardr mcp-channel after the client left = %v", err)
+	for _, actor := range []string{"nobody", "shaper"} {
+		t.Run(actor, func(t *testing.T) {
+			send, next, leave := channelOverPipes(t, st, actor)
+			hello := handshake(t, send, next)
+			if want := "Nothing will arrive on this channel. " + mcp.NoUserMessage; hello["instructions"] != want {
+				t.Fatalf("the handshake answered %v, want the introduction %q", hello, want)
+			}
+			if err := leave(); err != nil {
+				t.Fatalf("yardr mcp-channel after the client left = %v", err)
+			}
+		})
 	}
 }

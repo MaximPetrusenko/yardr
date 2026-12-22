@@ -536,9 +536,10 @@ yardr depot test <depot> 'yardr compute -- <command>'
 ```
 
 `yardr prime --bead` prints that command as `test:`, so a builder or reviewer
-who runs it as printed runs it under a ticket. `merge-local` and `pr-ci` take
-a ticket for the command themselves, wrapped or not, and a wrap in the command
-shares theirs ([compute.md](compute.md#which-runs-take-a-ticket)). A depot
+who runs it as printed runs it under a ticket. `merge-local`,
+`integrate-train` and `pr-ci` take a ticket for the command themselves,
+wrapped or not, and a wrap in the command shares theirs
+([compute.md](compute.md#which-runs-take-a-ticket)). A depot
 whose gate script takes its own ticket keeps the script path bare, and a
 script stage that runs a heavy step of its own wraps that step the same way,
 with `--class` where the script knows its class (`yardr compute --class
@@ -559,7 +560,7 @@ The wait starts with `compute: wait started at <epoch>` and ends with
 each minute. `yardr compute list` shows holders and waiters in order.
 `merge-local`, `integrate-train` and `pr-ci` credit both ongoing and
 completed waits against `YARDR_TEST_TIMEOUT`, including the wait for the
-ticket `merge-local` and `pr-ci` take for the command. The file size table
+ticket each takes for the command. The file size table
 rewrite takes no ticket and has its own deadline, `YARDR_REWRITE_TIMEOUT`.
 
 ## Briefs are not config

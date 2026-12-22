@@ -478,7 +478,8 @@ is acting: `--actor` (given after `mcp-channel` in the first line), else
 at user scope, the server also loads in sessions that are no person of the
 yard, such as a crew member's own Claude Code session, where `YARDR_ACTOR`
 names the crew member. There it says in its introduction that nothing will
-arrive, and tells nothing. That is as built and harmless, not a fault.
+arrive, and tells nothing. The introduction also tells such a session to change
+nothing. That is as built and harmless, not a fault.
 
 To see it work, leave the session idle and have someone else send you a mail
 (`yardr mail <you> -`, the words on stdin; a mail from yourself is no news to

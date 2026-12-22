@@ -233,10 +233,11 @@ func TestIntegrateTrainTellsTheTestCommandItsBeads(t *testing.T) {
 			w := newIntegrateTrainWatcherRun(t, `echo "$YARDR_BEAD ${YARDR_TEST_BEADS-unset}" >`+shellQuote(record), "1779", 0)
 			t.Cleanup(func() { killWatcherSleepers(t, w.record, "1779") })
 			// bead show --json is how integrate-train reads the children;
-			// everything else is the report it ends with, whose note is its
-			// input. The children lookup is sed's and needs no jq.
+			// compute runs the test command (stubCompute); everything else is
+			// the report it ends with, whose note is its input. The children
+			// lookup is sed's and needs no jq.
 			stub := filepath.Join(filepath.Dir(w.tmp), "yardr-stub")
-			text := "#!/bin/sh\ncase \"$*\" in\n\"bead show r-1 --json\") [ -n \"$FAKE_TRAIN\" ] || exit 1; printf '%s\\n' \"$FAKE_TRAIN\" ;;\n*) cat >/dev/null 2>&1 ;;\nesac\n"
+			text := "#!/bin/sh\n" + stubCompute + "case \"$*\" in\n\"bead show r-1 --json\") [ -n \"$FAKE_TRAIN\" ] || exit 1; printf '%s\\n' \"$FAKE_TRAIN\" ;;\n*) cat >/dev/null 2>&1 ;;\nesac\n"
 			scripttest.Write(t, stub, text)
 			w.env = append(w.env, "YARDR_BIN="+stub, "FAKE_TRAIN="+c.train)
 			// Into a file, not a pipe, as the runs in watcher_test.go: see there.

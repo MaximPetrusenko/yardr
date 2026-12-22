@@ -229,7 +229,7 @@ to `review`.
 
 ### The landing run, and the whole suite on a quiet machine
 
-The landing run (`go test -race` on the selection plus the six
+The landing run (`go test -race` on the selection plus the
 black-box suites, vet for linux too, and, beside it since yardr-9xd9,
 the store, dispatch and bdp suites again over the socket when the plain
 selection holds one of them; the socket step's output is printed when
@@ -267,10 +267,11 @@ With `YARDR_LANDING=1` the script first asks what changed since
 `YARDR_BASE`, as a plain run does; the assembly has just rebased the
 branch onto the base, so that is what the landing adds. A landing that
 changes code -- a `.go` file or a file a package embeds -- runs the
-plain selection plus always the six suites that build the tree's
-binary and drive it without importing the changed packages
+plain selection plus always the black-box suites, which build the
+tree's binary and drive it or read what it prints
 (`contrib/assembly`, `contrib/peer`, `contrib/deploy`,
-`contrib/server-yard`, `contrib/isolated-yard`, `contrib/release`:
+`contrib/server-yard`, `contrib/isolated-yard`, `contrib/release`,
+`contrib/demo-line`, `internal/pack`:
 [testing.md](testing.md), R5). A landing that changes nothing compiled
 runs the plain selection alone (since yardr-bxh2, 13 Oct 2026:
 gofmt, vet, build, and the tests of the packages the table names for
@@ -299,7 +300,7 @@ testing without -race (race runs at landing only, docs/testing.md R4)`), and
 makes no claim about it when it has nothing to test.
 
 ```text
-test: YARDR_LANDING is set, and internal/store/beads.go changed since main (YARDR_BASE), from 51c8a9e: the selection plus the six black-box suites (contrib/assembly, contrib/peer, contrib/deploy, contrib/server-yard, contrib/isolated-yard, contrib/release)
+test: YARDR_LANDING is set, and internal/store/beads.go changed since main (YARDR_BASE), from 51c8a9e: the selection plus the black-box suites (contrib/assembly, contrib/peer, contrib/deploy, contrib/server-yard, contrib/isolated-yard, contrib/release, contrib/demo-line, internal/pack)
 test: the plain selection holds store: running the socket suites beside the first run
 ```
 
@@ -325,7 +326,7 @@ is the row.
 What the incremental landing costs is that some faults are found
 later than the landing that caused them -- at the quiet run, with no
 bead to send back -- instead of in the assembly. They are the faults
-neither the selection nor the six can see:
+neither the selection nor the black-box suites can see:
 
 - a test that reads a file by path, when the table in `.yardr/test`
   leaves its reader out. `go list` knows what a package imports and
@@ -340,15 +341,15 @@ neither the selection nor the six can see:
   selection already holds one of the three, the same reach the plain
   run accepts everywhere else;
 - a test in a package the branch neither changed nor is imported by,
-  and none of the six, which fails for a reason no import shows
+  and none of those suites, which fails for a reason no import shows
   (shared state on disk, timing under the load of the whole run).
 
 A test that reaches code only by building the binary is no longer in
-this list: the six always run at a code landing and exercise the new
-binary. For the rest the builder previews the landing itself,
-`YARDR_LANDING=1 sh .yardr/test` (step 3 of the builder's role),
-which is the selection plus the six for a branch that changes
-something compiled, as these do. An edit to `.yardr/test` on a branch
+this list: the black-box suites always run at a code landing and
+exercise the new binary. For the rest the builder previews the landing
+itself, `YARDR_LANDING=1 sh .yardr/test` (step 3 of the builder's
+role), which is the selection plus those suites for a branch that
+changes something compiled, as these do. An edit to `.yardr/test` on a branch
 is tested by the builder's own run alone: the assembly runs the copy
 `main` has. A reviewer's commits subject "review: <what>" get a
 plain run too, over those commits alone, so a fault in one of them that
@@ -527,8 +528,8 @@ yardr compute --class landing -- make test
 A depot with no gate of its own wraps its test command once in its depot
 setting (`yardr depot test <depot> 'yardr compute -- <command>'`,
 [configuration.md](configuration.md#tests)); do not wrap a gate that takes its
-own ticket again. `merge-local` and `pr-ci` take a ticket for the test command
-themselves, so a wrap in the command shares theirs
+own ticket again. `merge-local`, `integrate-train` and `pr-ci` take a ticket
+for the test command themselves, so a wrap in the command shares theirs
 ([compute.md](compute.md#which-runs-take-a-ticket)).
 
 **merge-local.** For each bead it:
@@ -2085,7 +2086,7 @@ bead's tracks link and asks GitHub as the yard's App, as merge-pr does
   under a compute ticket of weight 1 in class `landing` that the script takes
   for it, and one that takes a ticket of its own shares it. Depot yardr's
   `.yardr/test` then runs what a bead's landing does, the selection plus
-  the six black-box suites under `-race`, and the whole suite for a change
+  the black-box suites under `-race`, and the whole suite for a change
   it cannot select (a dependency bump's `go.mod` or `go.sum`). The exit
   codes mean what they do in merge-local: 1 and the like are red, 2 is
   "could not run", above 128 is a signal and is run once more, and a run

@@ -1,12 +1,13 @@
 package assembly
 
-// The test command that merge-local and pr-ci run takes a compute ticket the
-// script takes for it, whatever the depot's command does (docs/compute.md,
-// "Which runs take a ticket"). A command that takes none is counted all the
-// same, and one that calls yardr compute itself shares the script's ticket
-// instead of waiting for a second. The scripts run in the real yardr's queue,
-// which is the yard's own here (yard.exec gives each yard a HOME), so what a
-// test command sees of it from inside its run is the queue as it stood.
+// The test command that merge-local, integrate-train and pr-ci run takes a
+// compute ticket the script takes for it, whatever the depot's command does
+// (docs/compute.md, "Which runs take a ticket"). A command that takes none is
+// counted all the same, and one that calls yardr compute itself shares the
+// script's ticket instead of waiting for a second. The scripts run in the real
+// yardr's queue, which is the yard's own here (yard.exec gives each yard a
+// HOME), so what a test command sees of it from inside its run is the queue as
+// it stood.
 //
 // What a script asked for is read from a yardr that notes its calls of compute,
 // not from the ticket: the queue grants no more than the count in effect, and
@@ -124,6 +125,39 @@ func TestMergeLocalRunsTheTestsUnderATicket(t *testing.T) {
 				t.Fatalf("main %s, want the tested commit %s", main, tip)
 			}
 			assertOneTicket(t, dir, "r-1", "landing", "the tests of r-1")
+			if got := computeAsked(t, calls); !equalLines(got, tc.want) {
+				t.Errorf("the calls of compute asked %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// integrate-train runs a train's tests as merge-local runs a landing's, under
+// a ticket of two in the landing class, and shares it with a command that
+// takes one of its own.
+func TestIntegrateTrainRunsTheTestsUnderATicket(t *testing.T) {
+	t.Parallel() // as its subtests are: see TestMain
+	for _, tc := range []struct {
+		name string
+		wrap func(string) string // the test command made of the probe
+		want []string            // what each call of compute asked
+	}{
+		{"a command that takes none", func(probe string) string { return probe },
+			[]string{"compute --weight 2 --class landing --why the tests of r-e"}},
+		{"a command that takes its own", ownTicket,
+			[]string{"compute --weight 2 --class landing --why the tests of r-e", "compute --weight 3"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, calls := t.TempDir(), filepath.Join(t.TempDir(), "compute")
+			y := borrowLanded(t, tc.wrap(ticketProbe(t, dir)))
+			y.bin = computeRecorder(t, calls)
+
+			y.exec("integrate-train", "yard-integrators", "r-e")
+
+			if e := y.beadOf("r-e"); e.Stage != "review" {
+				t.Fatalf("train in %s, want review:\n%s", e.Stage, y.notesOf("r-e"))
+			}
+			assertOneTicket(t, dir, "r-e", "landing", "the tests of r-e")
 			if got := computeAsked(t, calls); !equalLines(got, tc.want) {
 				t.Errorf("the calls of compute asked %q, want %q", got, tc.want)
 			}

@@ -749,8 +749,8 @@ var watcherTpl = &yardTemplate{name: "watcher", build: buildWatcherTpl}
 // stubCompute is what a stub yardr of a direct run does with a call of compute:
 // it answers as the real one does once it has its ticket, by running the
 // command after the flags and --. A stub that said yes to that call as it does
-// to every other would never run the test command, which merge-local and pr-ci
-// now start through it.
+// to every other would never run the test command, which merge-local,
+// integrate-train and pr-ci now start through it.
 const stubCompute = `if [ "$1" = compute ]; then
   shift
   while [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done

@@ -59,7 +59,7 @@ It then runs the
 depot's test command (`YARDR_TEST`,
 from `yardr depot add --test`) in the worktree, on exactly what will land,
 with `YARDR_LANDING=1` set: for depot yardr that run is the selection
-plus the six black-box suites, the whole suite running on a quiet
+plus the black-box suites, the whole suite running on a quiet
 machine instead (docs/line.md, "The landing run, and the whole suite
 on a quiet machine"); what it means is the depot command's own. Where the
 bead is a train the run also sets `YARDR_TEST_BEADS` to the train's
@@ -154,9 +154,11 @@ a commit of its own, `assembly: lower filesizes rows to actual`, since the head
 is a child's landed commit and not the assembly's to amend; held on the same
 grounds and past the same `YARDR_REWRITE_TIMEOUT`), and runs the depot's test
 command on the result, with `YARDR_LANDING=1` and from the base's copy where
-the command is a file the base has, as merge-local does, and for at most
-`YARDR_TEST_TIMEOUT` seconds besides what it waited for a compute ticket (a run
-killed at the deadline is red); a depot
+the command is a file the base has, as merge-local does, under a compute
+ticket of weight 2 in class `landing` that it takes for the run (a command
+that calls `yardr compute` shares it), and for at most `YARDR_TEST_TIMEOUT`
+seconds besides what it waited for that ticket (a run killed at the deadline
+is red); a depot
 with no test command goes to review untested. The command's `YARDR_BEAD` is
 the train, which is no change of its own, so the run also sets
 `YARDR_TEST_BEADS` to the train's children, sorted and joined by commas (set

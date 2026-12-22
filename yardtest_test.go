@@ -1269,7 +1269,7 @@ func filesUnder(t *testing.T, dir string) map[string]string {
 // test reads by path runs that test's package, a file nobody is known to
 // read runs everything, a file the table says no test reads runs nothing.
 // YARDR_TEST_PLAN makes the script say so and stop. A landing selects the
-// same when nothing compiled changed, the selection plus the six
+// same when nothing compiled changed, the selection plus the
 // black-box suites when code changed, and the whole suite when what
 // changed cannot be selected. A plain run tests its selection without -race,
 // whatever changed, and says so in its first line and its testing line
@@ -1601,7 +1601,7 @@ func TestYardTestSelects(t *testing.T) {
 	}
 	// A landing (YARDR_LANDING=1): the first line says what runs, and why.
 	// When nothing compiled changed, the rest is a plain run's. A code
-	// landing runs the selection plus the six black-box suites and says
+	// landing runs the selection plus the black-box suites and says
 	// so, with the socket gate's line (the leg runs only when the plain
 	// selection holds store, dispatch, bdp or web), the rows that fired, and
 	// the testing line naming every package. What cannot be selected
@@ -1609,7 +1609,7 @@ func TestYardTestSelects(t *testing.T) {
 	// is the whole suite, and its rest is the gate's line alone.
 	const landing = pre + "YARDR_LANDING is set, and "
 	const wholeSuffix = ": the whole suite"
-	const selectionSuffix = ": the selection plus the six black-box suites (contrib/assembly, contrib/peer, contrib/deploy, contrib/server-yard, contrib/isolated-yard, contrib/release)"
+	const selectionSuffix = ": the selection plus the black-box suites (contrib/assembly, contrib/peer, contrib/deploy, contrib/server-yard, contrib/isolated-yard, contrib/release, contrib/demo-line, internal/pack)"
 	const skipSocket = pre + "the plain selection holds neither store, dispatch, bdp nor web: skipping the socket suites"
 	const runSocketStore = pre + "the plain selection holds store: running the socket suites beside the first run"
 	const runSocketWeb = pre + "the plain selection holds web: running the socket suites beside the first run"
@@ -1629,7 +1629,7 @@ func TestYardTestSelects(t *testing.T) {
 				skipSocket,
 				pre + "packs/starter/roles/builder.md changed: read by the tests of internal/pack internal/cli",
 				pre + ".github/a.yml changed: no test reads it",
-				tested + " m.test/m/contrib/assembly m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/cli m.test/m/internal/pack m.test/m/packs m.test/m/packtop"}},
+				tested + " m.test/m/contrib/assembly m.test/m/contrib/demo-line m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/cli m.test/m/internal/pack m.test/m/packs m.test/m/packtop"}},
 		// A script is not compiled code, so the package that runs it is tested
 		// without -race.
 		{"a landing of a conformance script", []string{"conformance/bdp/probe-core.sh"},
@@ -1646,11 +1646,11 @@ func TestYardTestSelects(t *testing.T) {
 			landing + "alone/p.go changed" + sincePH + selectionSuffix, []string{
 				skipSocket,
 				pre + "docs/web.md changed: read by the tests of .",
-				tested + " m.test/m m.test/m/alone m.test/m/contrib/assembly m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard"}},
+				tested + " m.test/m m.test/m/alone m.test/m/contrib/assembly m.test/m/contrib/demo-line m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/pack"}},
 		{"a landing of a test file", []string{"alone/p_test.go"},
 			landing + "alone/p_test.go changed" + sincePH + selectionSuffix, []string{
 				skipSocket,
-				tested + " m.test/m/alone m.test/m/contrib/assembly m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard"}},
+				tested + " m.test/m/alone m.test/m/contrib/assembly m.test/m/contrib/demo-line m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/pack"}},
 		{"a landing of go.mod", []string{"go.mod", "docs/web.md"},
 			landing + "go.mod changed" + sincePH + wholeSuffix, []string{runSocketAll}},
 		{"a landing of go.sum", []string{"go.sum"},
@@ -1659,7 +1659,7 @@ func TestYardTestSelects(t *testing.T) {
 			landing + "emb/a.txt, which a package embeds, changed" + sincePH + selectionSuffix, []string{
 				skipSocket,
 				pre + "docs/web.md changed: read by the tests of .",
-				tested + " m.test/m m.test/m/contrib/assembly m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/emb m.test/m/top"}},
+				tested + " m.test/m m.test/m/contrib/assembly m.test/m/contrib/demo-line m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/emb m.test/m/internal/pack m.test/m/top"}},
 		{"a landing of a file no row knows", []string{"docs/web.md", "contrib/x.txt"},
 			landing + "contrib/x.txt, which is read by no known package, changed" + sincePH + wholeSuffix, []string{runSocketAll}},
 		// What embedded a file that is gone cannot be asked any more.
@@ -1679,25 +1679,25 @@ func TestYardTestSelects(t *testing.T) {
 			landing + "mdemb/b.md was deleted" + sincePH + wholeSuffix, []string{skipSocket}},
 		{"a landing of nothing", nil,
 			landing + "nothing changed" + sincePH + wholeSuffix, []string{skipSocket}},
-		// A Go change runs the selection plus the six while its plain
-		// selection excludes the socket suites: the gate skips the leg.
+		// A Go change runs the selection plus the black-box suites while its
+		// plain selection excludes the socket suites: the gate skips the leg.
 		// A change to internal/rpc selects store as an importer: the
 		// gate runs the leg, still on the plain selection alone.
 		{"a landing touching internal/cli skips the socket suites", []string{"internal/cli/p.go"},
 			landing + "internal/cli/p.go changed" + sincePH + selectionSuffix, []string{
 				skipSocket,
 				pre + "internal/cli/p.go changed: read by the tests of internal/rpc",
-				tested + " m.test/m/contrib/assembly m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/cli m.test/m/internal/rpc"}},
+				tested + " m.test/m/contrib/assembly m.test/m/contrib/demo-line m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/cli m.test/m/internal/pack m.test/m/internal/rpc"}},
 		{"a landing touching internal/rpc runs the socket suites", []string{"internal/rpc/p.go"},
 			landing + "internal/rpc/p.go changed" + sincePH + selectionSuffix, []string{
 				runSocketStore,
 				pre + "internal/rpc/p.go changed: read by the tests of internal/rpc",
-				tested + " m.test/m/contrib/assembly m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/rpc m.test/m/internal/store"}},
+				tested + " m.test/m/contrib/assembly m.test/m/contrib/demo-line m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/pack m.test/m/internal/rpc m.test/m/internal/store"}},
 		{"a landing touching internal/web runs the socket suites", []string{"internal/web/p.go"},
 			landing + "internal/web/p.go changed" + sincePH + selectionSuffix, []string{
 				runSocketWeb,
 				pre + "internal/web/p.go changed: read by the tests of internal/rpc",
-				tested + " m.test/m/contrib/assembly m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/rpc m.test/m/internal/web"}},
+				tested + " m.test/m/contrib/assembly m.test/m/contrib/demo-line m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/pack m.test/m/internal/rpc m.test/m/internal/web"}},
 		{"a landing of an unknown file runs the socket suites", []string{"contrib/x.txt"},
 			landing + "contrib/x.txt, which is read by no known package, changed" + sincePH + wholeSuffix, []string{runSocketAll}},
 	} {
@@ -1804,7 +1804,7 @@ func TestYardTestSelects(t *testing.T) {
 		})
 	}
 	// Run, not planned, a landing over a code change runs the selection
-	// plus all six black-box suites (the first line and the go test call
+	// plus all the black-box suites (the first line and the go test call
 	// both name them), beside the socket leg when the plain selection
 	// holds one of its packages: a change the socket suites cannot
 	// reach starts no leg, and one over internal/rpc or internal/web
@@ -1812,9 +1812,9 @@ func TestYardTestSelects(t *testing.T) {
 	// suite. The go it runs is the real one for the list of packages
 	// and writes down every other call. Each landing's test line ends with the
 	// base it selected from and the one file the row changed.
-	const selCLI = "m.test/m/contrib/assembly m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/cli m.test/m/internal/rpc"
-	const selRPC = "m.test/m/contrib/assembly m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/rpc m.test/m/internal/store"
-	const selWEB = "m.test/m/contrib/assembly m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/rpc m.test/m/internal/web"
+	const selCLI = "m.test/m/contrib/assembly m.test/m/contrib/demo-line m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/cli m.test/m/internal/pack m.test/m/internal/rpc"
+	const selRPC = "m.test/m/contrib/assembly m.test/m/contrib/demo-line m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/pack m.test/m/internal/rpc m.test/m/internal/store"
+	const selWEB = "m.test/m/contrib/assembly m.test/m/contrib/demo-line m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/pack m.test/m/internal/rpc m.test/m/internal/web"
 	for _, c := range []struct {
 		name    string
 		changed string
@@ -1962,7 +1962,7 @@ func TestYardTestSelects(t *testing.T) {
 	// variables come last, so the PWD here is the script's. The link stands for a
 	// symlinked parent and adds a path component, so the two spellings differ in
 	// length and a cut at the root's length cannot come out right by chance. The
-	// landing is the other reader of those directories: it finds the six
+	// landing is the other reader of those directories: it finds the
 	// black-box suites by them.
 	t.Run("a clone reached through a symlink", func(t *testing.T) {
 		t.Parallel()
@@ -1986,7 +1986,7 @@ func TestYardTestSelects(t *testing.T) {
 		want = strings.Join([]string{
 			skipSocket,
 			pre + "docs/web.md changed: read by the tests of .",
-			tested + " m.test/m m.test/m/alone m.test/m/contrib/assembly m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard",
+			tested + " m.test/m m.test/m/alone m.test/m/contrib/assembly m.test/m/contrib/demo-line m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/pack",
 		}, "\n")
 		if err != nil || first != firstWant || rest != want {
 			t.Errorf("a landing: err %v, output:\n%s\n%s\nwant:\n%s\n%s", err, first, rest, firstWant, want)

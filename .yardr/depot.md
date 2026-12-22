@@ -23,7 +23,7 @@ A nested gate shares the caller's ticket. Use `yardr compute list` to see
 who holds tickets and who waits. A plan and `sizes` take none. Where
 `yardr compute` is unavailable, the gate says so and runs without a ticket.
 The landing run (`YARDR_LANDING=1 sh .yardr/test` on a code change: the
-selection plus the six black-box suites, all under -race, vet for linux too,
+selection plus the black-box suites, all under -race, vet for linux too,
 and the store, dispatch, bdp and web suites again through the unix-socket client
 when the selection holds one of them) is the assembly's: it runs once, on
 exactly what lands, and a red one comes back to you. The whole suite (every

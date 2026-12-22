@@ -35,9 +35,10 @@ its provider's windows were read, as they are for a group with no condition.
 `stage` is the third, a stage's own count of a depot's beads, and none of these
 events carries it yet. Where the machine's windows and the route's comparison
 both hold a bead, the wait has the `cause` `quota` and says `pace`. An event
-told before events carried `holds` has none. `yardr bead show`, the lines
-`yardr bead done` and `yardr bead advance` print for where the bead goes next,
-and `yardr ready --waiting` say it first:
+told before events carried `holds` has none. A person who is no operator is
+told it too. `yardr bead show`, the lines `yardr bead done` and
+`yardr bead advance` print for where the bead goes next, and
+`yardr ready --waiting` say it first:
 `waits: pace. since 14:02 for a group of route qp3f… whose condition holds: …`
 and `waits: hard. builders has 2 of 2 running`.
 
@@ -1827,8 +1828,9 @@ yardr group set reviewers compute=review
 The classes in order are `landing`, `review` and `build` (the default).
 Priority 0 beads go first across all classes. An explicit `--class`
 overrides the group for one command and keeps the bead's urgency. The
-scripts `merge-local` and `pr-ci` pass `--class landing` for the test
-command of a landing, so their group's key does not decide that one.
+scripts `merge-local`, `integrate-train` and `pr-ci` pass `--class landing`
+for the test command of a landing, so their group's key does not decide
+that one.
 Without a session or an answering server, the command defaults to
 `build` with ordinary priority. It never starts a server.
 

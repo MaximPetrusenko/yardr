@@ -68,8 +68,11 @@ const FloorMessage = "This yard speaks MCP 2025-06-18 or later. Update your clie
 // NoUserMessage is what every tool answers where the connection's
 // actor resolves to no user of the yard: the server is running, the
 // tools are listed, and no tool is served until one resolves (design
-// yardr-ts4d 3.1).
-const NoUserMessage = "I can't tell who you are to this yard. Run `yardr user list` to see its people, then set `YARDR_ACTOR` or `--actor` to your name in this client's `yardr mcp` configuration and reconnect."
+// yardr-ts4d 3.1). A person may add these servers to their client at
+// user scope, and then an agent's session loads them too, a crew
+// member's or a builder's, whose actor is no user: the words must not
+// send such an agent to take a person's name as its own.
+const NoUserMessage = "I can't tell which person of this yard you are, and this serves a person. If this is a crew member's or a builder's session, that is as it should be: change nothing, and use the `yardr` command. If you are a person, run `yardr user list` to see the yard's people, then set `YARDR_ACTOR` or `--actor` to your name in this client's `yardr mcp` configuration and reconnect."
 
 // questionRule is the one rule for a waiting question, said in the
 // server's introduction and in both tools a question passes through,

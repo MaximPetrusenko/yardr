@@ -12,7 +12,7 @@ landed on `main`, so read its children's beads for its side. Do not push
 
 Before the train leaves as `done`, the branch is rebased onto `main` and the
 landing test command passes on it (`YARDR_LANDING=1 sh .yardr/test`). The
-command runs the selection plus the six black-box suites when compiled
+command runs the selection plus the black-box suites when compiled
 content changed, and the plain selection alone when nothing compiled
 changed (docs/line.md, "The landing run, and the whole suite on a quiet
 machine"). One note on the train begins exactly `merge re-review:`. It lists

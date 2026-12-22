@@ -99,15 +99,16 @@ yardr compute --class landing -- make test
 Who starts a run decides whether it takes a ticket, and only the first two
 of these three are enforced.
 
-- **A script the yard runs.** `merge-local` and `pr-ci` start the depot's
-  test command through `yardr compute` themselves, whatever the command
-  does. A command that takes no ticket of its own is counted all the same,
-  and one that calls `yardr compute` shares the script's ticket
-  ([below](#what-the-command-inherits)). `merge-local` asks for weight 2 in
-  class `landing` for a landing, and for weight 1 in its group's class for
-  the tests of a wagon, a train's child that lands on the train's branch.
-  `pr-ci` asks for weight 1 in class `landing`. The wait does not count
-  against `YARDR_TEST_TIMEOUT`.
+- **A script the yard runs.** `merge-local`, `integrate-train` and `pr-ci`
+  start the depot's test command through `yardr compute` themselves,
+  whatever the command does. A command that takes no ticket of its own is
+  counted all the same, and one that calls `yardr compute` shares the
+  script's ticket ([below](#what-the-command-inherits)). `merge-local` asks
+  for weight 2 in class `landing` for a landing, and for weight 1 in its
+  group's class for the tests of a wagon, a train's child that lands on the
+  train's branch. `integrate-train` asks for weight 2 in class `landing`
+  for a train. `pr-ci` asks for weight 1 in class `landing`. The wait does
+  not count against `YARDR_TEST_TIMEOUT`.
 - **A gate that calls `yardr compute`.** A depot's gate that asks for its own
   ticket takes one whenever it runs, whoever runs it: a builder, a reviewer,
   or one of the scripts above, whose ticket it then shares.
@@ -129,8 +130,8 @@ up to the count in effect.
 The child gets your working directory, terminal and environment.
 `YARDR_COMPUTE_HELD` names the live ticket. A nested `yardr compute`
 shares it even if it asks for more weight, so put the largest weight
-on the outer command. A gate run by `merge-local` or `pr-ci` therefore
-runs on the weight the script asked for.
+on the outer command. A gate run by `merge-local`, `integrate-train` or
+`pr-ci` therefore runs on the weight the script asked for.
 
 The exit status is the child's, or 128 plus the signal number if a
 signal ended it. TERM, INT and HUP cancel a wait or go to the running

@@ -3,7 +3,7 @@ The reviewed train lands on `main` from here. No agent works this stage.
 Locally, which is how depot yardr lands trains: the assembly
 (`contrib/assembly/merge-local`) rebases `yard/<train>` onto `main` if `main`
 moved, runs the depot's test command on what will land (`.yardr/test` with
-`YARDR_LANDING=1`: the selection plus the six black-box suites, or the
+`YARDR_LANDING=1`: the selection plus the black-box suites, or the
 plain selection alone when the landing changes nothing compiled;
 docs/line.md, "The landing run, and the whole suite on a quiet machine"),
 fast-forwards `main` to it and

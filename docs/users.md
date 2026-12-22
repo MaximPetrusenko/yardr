@@ -704,11 +704,13 @@ link and a comment name a slide by its id. A slide is a 16:9 box in a band as
 high as the window, and the window snaps from one band to the next, so with
 scripts off Space, Page Down and the arrow keys move one slide. A swipe, a flick
 or a turn of the wheel is left to the browser's own snapping: a hard fling can
-pass a slide, which only a script could stop, and in Safari may leave the window
-between two. Speaker notes are an `<aside class="notes">` inside their
-slide: they are not on screen, and printing (or saving as a PDF) writes each
-slide to a page of its own and its notes to the page after it. `yardr page show
---kind deck` prints the layouts and classes a deck can use.
+pass a slide, which only a script could stop. On a touch screen Safari comes to
+rest on a slide (tried by hand on an iPad). After a hard trackpad flick on a Mac
+it may rest between two, as its engine did in a test; a key press puts the
+window on a slide again. Speaker notes are an `<aside class="notes">` inside
+their slide: they are not on screen, and printing (or saving as a PDF) writes
+each slide to a page of its own and its notes to the page after it. `yardr page
+show --kind deck` prints the layouts and classes a deck can use.
 
 The yard keeps the fragment as a blob of its own, with the title and the
 frame the page was made in (the line, the frame's path in it, the kind of

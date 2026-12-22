@@ -18,7 +18,7 @@
 # for weight 2. Every other run asks for 1, even just the checks.
 #
 # With YARDR_LANDING=1, as the assembly sets it for what lands on main, a
-# landing that changes code runs the plain selection plus always the six
+# landing that changes code runs the plain selection plus always the
 # black-box suites (docs/testing.md R5), vet for linux too, and, when the
 # plain selection holds store, dispatch, bdp or web, those suites again
 # over the socket, beside the first run of the tests. That first run is the
@@ -2541,17 +2541,18 @@ shellchecked() {
 staticchecked() {
   again go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
 }
-# The six black-box suites (docs/testing.md R5): each builds the tree's
-# binary and drives it without importing the changed packages, so the
-# plain selection alone misses them. A landing that changes code runs
-# them always, beside what the selection picked. Their directories, in
-# the order the log names them.
-blackbox='contrib/assembly contrib/peer contrib/deploy contrib/server-yard contrib/isolated-yard contrib/release'
-# addblackbox adds the six suites' packages to the selection in $tmp/run:
+# The black-box suites (docs/testing.md R5): each builds the tree's
+# binary and drives it or reads what it prints, and none imports
+# internal/cli, so a change to the commands reaches them only through
+# the binary, which the plain selection alone misses. A landing that
+# changes code runs them always, beside what the selection picked. Their
+# directories, in the order the log names them.
+blackbox='contrib/assembly contrib/peer contrib/deploy contrib/server-yard contrib/isolated-yard contrib/release contrib/demo-line internal/pack'
+# addblackbox adds the suites' packages to the selection in $tmp/run:
 # the import path of each directory, from the list pick already made, so
 # the run holds each once however the selection named it. A suite that
 # is no package here fails the run: silently skipping it would reopen
-# the hole the six close. The directories are cut at pick's toplevel.
+# the hole they close. The directories are cut at pick's toplevel.
 addblackbox() {
   for d in $blackbox; do
     p=$(awk -F'|' -v root="$toplevel" -v want="$d" '
@@ -2568,7 +2569,7 @@ addblackbox() {
 }
 # whole is a landing's run, after a line that says why it is that ($1),
 # and the end of the run. Without $2 it is the whole suite; with $2
-# "selection" it is the plain selection plus the six black-box suites.
+# "selection" it is the plain selection plus the black-box suites.
 # The store, dispatch, bdp and web suites run again over the socket
 # beside the first run only when the plain selection holds one of them
 # (yardr-022s): over-the-socket behaviour cannot differ from what the
@@ -2576,13 +2577,13 @@ addblackbox() {
 # is the same reach the plain run already accepts everywhere else.
 # Without a comparable base there is no selection, so they run whole,
 # as they always have; otherwise one line says whether the leg runs
-# and why. The gate is judged on the plain selection, before the six
-# are added: none of the six is one of the four, so adding them first
+# and why. The gate is judged on the plain selection, before the suites
+# are added: none of them is one of the four, so adding them first
 # would not change it, and judging it first keeps the line honest.
 whole() {
   gatephase "preparing the landing test run"
   if [ "$2" = selection ]; then
-    echo "test: YARDR_LANDING is set, and $1: the selection plus the six black-box suites (contrib/assembly, contrib/peer, contrib/deploy, contrib/server-yard, contrib/isolated-yard, contrib/release)"
+    echo "test: YARDR_LANDING is set, and $1: the selection plus the black-box suites ($(printf '%s' "$blackbox" | sed 's/ /, /g'))"
   else
     echo "test: YARDR_LANDING is set, and $1: the whole suite"
   fi
@@ -3482,8 +3483,8 @@ unraced() {
 }
 modchanged=
 if [ -n "$YARDR_LANDING" ]; then
-  # A landing that changes code runs the selection plus the six
-  # black-box suites (docs/testing.md R5). What cannot be selected
+  # A landing that changes code runs the selection plus the black-box
+  # suites (docs/testing.md R5). What cannot be selected
   # still runs the whole suite: go.mod and go.sum move every package,
   # a file the table does not know may be read by any test, as in a
   # plain run, and a deleted file is no longer in any package's list
