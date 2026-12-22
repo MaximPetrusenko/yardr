@@ -262,6 +262,11 @@ func TestPageFrameReadsWholeWithScriptsOff(t *testing.T) {
 			if !hides.MatchString(strings.ReplaceAll(r.body, " ", "")) {
 				continue
 			}
+			if kind == pack.FrameKindDeck &&
+				r.selector == ".picture:has(>.notes)>:is(img,svg)" &&
+				strings.Contains(strings.ReplaceAll(r.body, " ", ""), "height:0;min-height:100%") {
+				continue
+			}
 			for _, sel := range strings.Split(r.selector, ",") {
 				sel = strings.TrimSpace(sel)
 				if !strings.Contains(sel, "[data-scripted]") && !exempt[sel] {
@@ -431,9 +436,10 @@ func TestDeckFrameSnapsAndPrints(t *testing.T) {
 		return out
 	}
 	for selector, want := range map[string]map[string]string{
-		"html":   {"scroll-snap-type": "y mandatory"},
-		".slide": {"scroll-snap-align": "start", "scroll-snap-stop": "always", "container-type": "size", "height": "100dvh"},
-		".notes": {"display": "none"},
+		"html":       {"scroll-snap-type": "y mandatory"},
+		".slide":     {"scroll-snap-align": "start", "scroll-snap-stop": "always", "container-type": "size", "height": "100dvh"},
+		".notes":     {"display": "none"},
+		".section>p": {"font": "var(--deck-lede)", "color": "var(--text-secondary)"},
 	} {
 		got := rule(screen, selector)
 		for name, value := range want {
@@ -462,6 +468,10 @@ func TestDeckFrameSnapsAndPrints(t *testing.T) {
 	if !ok {
 		t.Fatal("the deck frame has no print rules for WebKit")
 	}
+	chrome, _, ok := strings.Cut(print, "@supports (font:-apple-system-body){")
+	if !ok {
+		t.Fatal("the deck frame has no print rules for WebKit")
+	}
 	for _, c := range []struct {
 		css, selector string
 		want          map[string]string
@@ -474,6 +484,9 @@ func TestDeckFrameSnapsAndPrints(t *testing.T) {
 		{print, ".two-columns:has(>.notes)", map[string]string{"display": "grid", "grid-template-columns": "1fr 1fr", "align-content": "start"}},
 		{print, ".two-columns:has(>.notes)::before,.two-columns:has(>.notes)::after,.two-columns:has(>.notes)>:not(div)", map[string]string{"grid-column": "1/-1"}},
 		{print, ".two-columns:has(>.notes)>div:nth-of-type(even)", map[string]string{"justify-self": "end"}},
+		{chrome, ".slide:has(>.notes):not(.two-columns,.bullets)", map[string]string{"display": "grid", "grid-template-columns": "0 minmax(0,1fr)", "grid-template-rows": "auto minmax(0,1fr) auto auto", "min-height": "0"}},
+		{chrome, ".slide:has(>.notes):not(.two-columns,.bullets)::before", map[string]string{"grid-area": "1/1/4/2", "height": "calc(56.25cqw - 1px)"}},
+		{chrome, ".slide:has(>.notes):not(.two-columns,.bullets)>.notes", map[string]string{"grid-row": "4"}},
 		{webkit, ".slide:not(:has(.notes))", map[string]string{"height": "56.25cqw", "overflow": "hidden"}},
 		{webkit, ".slide:has(.notes),.slide:has(.notes)::before,.slide:has(.notes)::after", map[string]string{"display": "block"}},
 		{webkit, ".slide:has(.notes)::after", map[string]string{"height": "auto"}},

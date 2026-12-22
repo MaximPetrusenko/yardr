@@ -107,7 +107,7 @@ background:var(--surface-app);background-clip:content-box}
 .title h2::before,.section h2::before{content:"";display:block;width:6cqw;height:.6cqw;margin-bottom:2.4cqw;background:var(--accent)}
 .title .sub{font:var(--deck-lede)}
 .section h2{font:var(--deck-display);color:var(--text-accent);margin-bottom:1.6cqw}
-.section p{font:var(--deck-lede);color:var(--text-secondary)}
+.section>p{font:var(--deck-lede);color:var(--text-secondary)}
 .two-columns{display:block}
 .two-columns::before,.two-columns::after{display:block}
 .two-columns::after{clear:both}
@@ -143,6 +143,31 @@ html{scroll-snap-type:none;background:var(--surface-app)}
 .two-columns:has(>.notes)>div:nth-of-type(even){justify-self:end}
 .notes::before{content:"Notes";display:block;margin-bottom:8px;font:var(--type-label);color:var(--text-secondary)}
 .counter{display:none}
+/* Chrome's flex column gives notes written in the frame the slide's shared
+space, shrinking a chart or picture even though the notes print next. Grid
+the slide once, keep a page-sized row from sharing that space with the notes,
+and let the notes take the row after it. */
+@supports not (font:-apple-system-body){
+.slide:has(>.notes):not(.two-columns,.bullets){display:grid;grid-template-columns:0 minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto;min-height:0}
+.slide:has(>.notes):not(.two-columns,.bullets)::before{grid-area:1/1/4/2;height:calc(56.25cqw - 1px)}
+.slide:has(>.notes):not(.two-columns,.bullets)::after{content:none}
+.slide:has(>.notes):not(.two-columns,.bullets)>*{grid-column:2}
+.slide:has(>.notes):not(.two-columns,.bullets)>.notes{grid-row:4}
+.figure:has(>.notes)>h2{margin-top:3.375cqw}
+.figure:has(>.notes)>:is(.chart,.tiles,.table){grid-row:2}
+.figure:has(>.notes):not(:has(>.cap))>.chart{margin-bottom:3.375cqw}
+.figure:has(>.notes):has(>.table){grid-template-rows:auto auto minmax(0,1fr) auto}
+.figure:has(>.notes)>.cap{grid-row:3;margin-bottom:3.375cqw}
+.picture:has(>.notes)::before{content:""}
+.picture:has(>.notes){grid-template-rows:0 minmax(0,1fr) auto auto}
+.picture:has(>.notes)>:is(img,svg){grid-row:2;height:0;min-height:100%}
+.picture:has(>.notes)>.cap{grid-row:3}
+.slide:is(.title,.section,.quote):has(>.notes){grid-template-rows:1fr auto auto 1fr auto}
+.slide:is(.title,.section,.quote):has(>.notes)::before{grid-row:1/5}
+.slide:is(.title,.section,.quote):has(>.notes)>:is(h2,blockquote){grid-row:2}
+.slide:is(.title,.section,.quote):has(>.notes)>:is(p,.sub,.cap){grid-row:3}
+.slide:is(.title,.section,.quote):has(>.notes)>.notes{grid-row:5}
+}
 /* WebKit ignores the page rule's size and prints on the paper the reader chose, so a slide is a 16:9 box of that paper's width, sized in cqw and never in px. WebKit also takes no forced page break on a flex item, such as a slide's notes: a slide with notes is a block there, and where a layout centred its content, or filled or placed it by flex, it is sized by hand. What would leave an empty page is taken out: the break before notes written ahead of the content, and the spacer under the notes. */
 @supports (font:-apple-system-body){
 .slide:not(:has(.notes)){height:56.25cqw;overflow:hidden}
