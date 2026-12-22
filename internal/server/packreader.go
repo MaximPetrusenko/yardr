@@ -307,6 +307,7 @@ func targetGroup(plan *pack.Plan, o *pack.Object, answers pack.Answers) store.Gr
 	if v, ok := answerOf(o, "members"); ok {
 		g.Members = strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' })
 	}
+	pack.SetAsked(&g, o, answers)
 	return g
 }
 
@@ -424,7 +425,7 @@ func askPlanFrom(read func(rel string) ([]byte, error), plan *pack.Plan, answers
 	}
 	out.Refused = plan.Refused
 	for _, o := range plan.Objects {
-		ao := store.AskPlanObject{Kind: o.Kind, Name: o.Name, Action: o.Action, Keeps: o.Keeps, Shadows: o.Shadows, Env: o.Env}
+		ao := store.AskPlanObject{Kind: o.Kind, Name: o.Name, Action: o.Action, Keeps: o.Keeps, Shadows: o.Shadows, Env: append(slices.Clone(o.Env), o.AnsweredEnv(answers)...)}
 		if o.Action == pack.Differs && o.Kind == "file" && o.File != nil && !o.File.StageFile() && slices.Contains(replace, o.Name) {
 			ao.Action = pack.Change
 		}

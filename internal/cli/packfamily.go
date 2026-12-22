@@ -154,8 +154,10 @@ New groups use the line's role, unless --depot-roles selects the depot's
 .yardr/roles/<name>.md. New crew members use the line's role; existing prompts
 stay. Applying a line writes only what the yard lacks of its flows, stage
 files, roles, scripts, frame and pointers: matches are unchanged, differences
-stay, and nothing is removed. --replace <file> sets the line's version of a
-differing role, script or frame under <home>/packs/<name>/; edit stage files
+stay, and nothing is removed. The exception is a script group an apply of the
+line made: it keeps following the line, so its cmd's script and the line's env
+are set again. --replace <file> sets the line's version of a differing role,
+script or frame under <home>/packs/<name>/; edit stage files
 with yardr flow set-stage and flows with yardr flow set.
 
 What it asks, and the flag that answers instead:
@@ -163,6 +165,7 @@ What it asks, and the flag that answers instead:
   the line the yard lacks, as it is
   the agent and model of a group the yard lacks   --bind <group>=<kind>[:<model>][,<preset>]
   the members of a people group the yard lacks    --members <group>=a,b   (empty: anyone)
+  a script env value the line leaves to ask       --env <group>=NAME=value
   which crew member takes one of the line         --crew <line's>=<yard's>
   the agent of a crew member the yard lacks       --bind crew:<line's>=<kind>[:<model>][,<preset>]
   which flow, when the line has several           --flow <name>

@@ -48,8 +48,8 @@ It imports the line as yardr line apply <name> --depot <depot> does: the
 line's roles, scripts and stage files are installed under the yard's home,
 and the depot's groups, its routes and its pointer to the line's flow go into
 the store. The plan is printed first, and what the import asks is answered
-in the terminal or by the same flags: --group, --bind, --members, --crew,
---flow, --open-threads, --calls, --source-env, --notify, --depot-roles. A
+in the terminal or by the same flags: --group, --bind, --members, --env,
+--crew, --flow, --open-threads, --calls, --source-env, --notify, --depot-roles. A
 role the depot has under .yardr/roles/ is named in the plan as shadowed.
 
 And it sets the depot's test command (yardr depot show <depot>) when a git

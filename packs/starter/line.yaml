@@ -85,11 +85,13 @@ flows:
 #             one: the second review is run by the agent the first is, unless
 #             the import is given --bind security-reviewers=<kind>[:<model>]
 #   env:      for a script group: variables the import sets before the script
-#             in the cmd of a group it creates, as the script's options. A
-#             group the yard has keeps its own cmd, and the plan says what of
-#             env that cmd lacks. Here YARDR_LAND=squash lands a bead as one
-#             commit written from it; without it the script lands the
-#             branch's commits as they are (rebase)
+#             in the group's cmd, as the script's options. A group an apply of
+#             the line made follows them when the line is applied again; one
+#             the yard already had keeps its own cmd. A value of ask is asked
+#             by the apply and then kept by the group (api: 20). Here
+#             YARDR_LAND=squash lands a bead as one commit written from it;
+#             without it the script lands the branch's commits as they are
+#             (rebase)
 groups:
   builders:  { agent: roles/builder.md,  limit: 5 }
   reviewers: { agent: roles/reviewer.md, limit: 3 }

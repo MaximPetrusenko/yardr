@@ -780,28 +780,75 @@ func TestPackApplyWithFlags(t *testing.T) {
 			t.Errorf("pack list lacks a record beginning %q:\n%s", head, out)
 		}
 	}
+	// The script group the import made is listed as the line's: in group
+	// list and group show, in line show by depot, and in the rows as data.
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"group", "list"}, `(?m)^web-assembly +line starter in web +exec +1 `},
+		{[]string{"group", "list"}, `(?m)^web-builders +- +herdr `},
+		{[]string{"group", "show", "web-assembly"}, `(?m)^  line starter in web$`},
+		{[]string{"line", "show", "starter"}, `(?m)^script groups the line keeps, by depot:\n  web: web-assembly$`},
+		{[]string{"group", "list", "--json"}, `"name": "web-assembly",[^}]*(\{[^}]*\},)?[^}]*"line": "starter",\s*"depot": "web"`},
+		{[]string{"line", "show", "starter", "--json"}, `"scripts": \{\s*"web": \[\s*"web-assembly"\s*\]`},
+	} {
+		if out, err := run(t, a.rootCmd(), c.args...); err != nil || !regexp.MustCompile(c.want).MatchString(out) {
+			t.Errorf("yardr %s: %v, want %s:\n%s", strings.Join(c.args, " "), err, c.want, out)
+		}
+	}
 }
 
 // In a terminal pack apply asks: who takes the pack's crew member, the members
-// of a new people group, and whether to apply. A form that is left at the
-// confirmation has changed nothing.
+// of a new people group, a value the line's script env leaves to the yard, and
+// whether to apply. A form that is left at the confirmation has changed
+// nothing.
 func TestPackApplyAsksInATerminal(t *testing.T) {
 	a := packApp(t)
-	setInteractive(t, true)
 	ctx := context.Background()
+	// The starter with one value of its assembly script left to the yard.
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS("../../packs/starter")); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(dir, "line.yaml")
+	text, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := "api: 20\n" + strings.Replace(string(text), "env: { YARDR_LAND: squash }", "env: { YARDR_LAND: squash, HOST: ask }", 1)
+	if err := os.WriteFile(manifest, []byte(changed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Without a terminal it is one more flag to give.
+	setInteractive(t, false)
+	out, err := run(t, a.packCmd(), append([]string{"apply", dir, "--depot", "web", "--yes"}, starterFlags...)...)
+	if !errors.Is(err, errCheckFailed) || out != "--env assembly=HOST=<value>\n" {
+		t.Fatalf("apply without the value: %v\n%s", err, out)
+	}
+	out, err = run(t, a.packCmd(), "check", dir, "--depot", "web", "--env", "assembly=HOST=box.example.com")
+	if err != nil || !strings.Contains(out, "env HOST=box.example.com\n") {
+		t.Fatalf("check with the value: %v\n%s", err, out)
+	}
+	setInteractive(t, true)
 	var asked []string
 	decline := true
 	stubAsk(t, func(fields ...huh.Field) error {
 		for _, f := range fields {
 			asked = append(asked, f.GetKey()+fmt.Sprintf("%T", f))
+			if in, ok := f.(*huh.Input); ok && strings.Contains(in.View(), "HOST of group web-assembly's script") {
+				in.WithKeyMap(huh.NewDefaultKeyMap())
+				in.Focus()
+				in.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("box.example.com")})
+			}
 			if _, ok := f.(*huh.Confirm); ok && decline {
 				return errDeclined
 			}
 		}
 		return nil
 	})
-	args := []string{"apply", "../../packs/starter", "--depot", "web", "--bind", "builders=claude", "--bind", "reviewers=claude", "--bind", "crew:yardmaster=claude"}
-	out, err := run(t, a.packCmd(), args...)
+	args := []string{"apply", dir, "--depot", "web", "--bind", "builders=claude", "--bind", "reviewers=claude", "--bind", "crew:yardmaster=claude"}
+	out, err = run(t, a.packCmd(), args...)
 	if !errors.Is(err, errDeclined) {
 		t.Fatalf("err = %v\n%s", err, out)
 	}
@@ -809,8 +856,9 @@ func TestPackApplyAsksInATerminal(t *testing.T) {
 		t.Fatalf("groups after leaving the form: %v", groups)
 	}
 	// A select for the crew member, one for the permissions of each new agent
-	// --bind named without a preset, an input per people group, the confirm.
-	if len(asked) != 7 {
+	// --bind named without a preset, an input per people group and one for
+	// the script's value, the confirm.
+	if len(asked) != 8 {
 		t.Fatalf("asked %v", asked)
 	}
 
@@ -826,6 +874,10 @@ func TestPackApplyAsksInATerminal(t *testing.T) {
 	}
 	if g, _ := a.st.GetGroup(ctx, "web-builders"); g == nil || fmt.Sprint(g.Config["args"]) != "[--permission-mode auto]" {
 		t.Fatalf("web-builders = %+v", g)
+	}
+	g, err := a.st.GetGroup(ctx, "web-assembly")
+	if want := "YARDR_LAND=squash HOST=box.example.com "; err != nil || !strings.HasPrefix(fmt.Sprint(g.Config["cmd"]), want) {
+		t.Fatalf("web-assembly = %+v, %v, want its cmd to start with %q", g, err, want)
 	}
 }
 

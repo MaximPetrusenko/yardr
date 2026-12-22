@@ -538,6 +538,8 @@ func TestStrictness(t *testing.T) {
 		{name: "limit on done", old: "done: review,", new: "done: { to: review, max: 2, then: decide },", key: "flows.default.stages.new.outcomes.done.max", msg: "done takes no limit", line: 5},
 		// A stage's max, pace and for (API 19) say how the stage is worked
 		// beside its group, its role.
+		// An asked env value (API 20) is text in a line of an earlier number.
+		{name: "asked env below api 20", old: "run: scripts/land", new: "run: scripts/land, env: { HOST: ask }", key: "groups.assembly.env", msg: "a value of ask requires api: 20 or higher (this line says api: 1", line: 11},
 		{name: "max below api 19", old: "manual: [decide] }", new: "manual: [decide], max: 2 }", key: "flows.default.stages.new.max", msg: "max requires api: 19 or higher (this line says api: 1", line: 5},
 		{name: "for below api 19", old: "manual: [decide] }", new: `manual: [decide], for: [ { when: "label=eyes", pace: off } ] }`, key: "flows.default.stages.new.for", msg: "for requires api: 19", line: 5},
 		{name: "max of none", old: "manual: [decide] }", new: "manual: [decide], max: 0 }", also: api19, key: "flows.default.stages.new.max", msg: "want a number of beads, 1 or more, got int 0", line: 6},
@@ -601,11 +603,11 @@ func TestStrictness(t *testing.T) {
 		// this yardr reads is the pack's one mistake, wherever the key
 		// stands and whatever else is wrong with the pack: the rest would
 		// be this yardr's mistakes, not the pack's.
-		{name: "api above what this yardr reads", old: "name: small\n", new: "name: small\napi: 20\n", key: "api", msg: "this file is written for API 20, and this yardr reads up to 19: upgrade yardr (yardr upgrade)", line: 2},
-		{name: "api far above", old: "name: small\n", new: "name: small\napi: 1000\n", key: "api", msg: "this file is written for API 1000, and this yardr reads up to 19", line: 2},
-		{name: "api above, beside a key this yardr lacks", old: "name: small\n", new: "name: small\napi: 20\nmodel: opus\n", key: "api", msg: "upgrade yardr", line: 2},
-		{name: "api above, beside a file that is missing", old: "name: small\n", new: "name: small\napi: 20\n", files: map[string]string{"roles/builder.md": ""}, key: "api", msg: "upgrade yardr", line: 2},
-		{name: "api above, last in the file and beside a scope that is wrong", old: "      linear: involved\n", new: "      linear: everything\napi: 20\n", key: "api", msg: "this file is written for API 20", line: 22},
+		{name: "api above what this yardr reads", old: "name: small\n", new: "name: small\napi: 21\n", key: "api", msg: "this file is written for API 21, and this yardr reads up to 20: upgrade yardr (yardr upgrade)", line: 2},
+		{name: "api far above", old: "name: small\n", new: "name: small\napi: 1000\n", key: "api", msg: "this file is written for API 1000, and this yardr reads up to 20", line: 2},
+		{name: "api above, beside a key this yardr lacks", old: "name: small\n", new: "name: small\napi: 21\nmodel: opus\n", key: "api", msg: "upgrade yardr", line: 2},
+		{name: "api above, beside a file that is missing", old: "name: small\n", new: "name: small\napi: 21\n", files: map[string]string{"roles/builder.md": ""}, key: "api", msg: "upgrade yardr", line: 2},
+		{name: "api above, last in the file and beside a scope that is wrong", old: "      linear: involved\n", new: "      linear: everything\napi: 21\n", key: "api", msg: "this file is written for API 21", line: 22},
 		{name: "api of none", old: "name: small\n", new: "name: small\napi: 0\n", key: "api", msg: "want a whole number, 1 or more (the API this file is written for, docs/pack-api.md), got int 0", line: 2},
 		{name: "api below zero", old: "name: small\n", new: "name: small\napi: -1\n", key: "api", msg: "got int -1", line: 2},
 		{name: "api is a string", old: "name: small\n", new: "name: small\napi: \"1\"\n", key: "api", msg: `got "1"`, line: 2},
@@ -725,7 +727,8 @@ func TestStrictness(t *testing.T) {
 func TestGroupEnvIsRead(t *testing.T) {
 	for _, c := range []struct {
 		name, old, new string
-		group          string // the group read
+		also           []string // one more replacement, an old text and its new
+		group          string   // the group read
 		want           map[string]string
 	}{
 		{name: "beside run", old: "run: scripts/land", new: "run: scripts/land, env: { YARDR_LAND: squash }", group: "assembly", want: map[string]string{"YARDR_LAND": "squash"}},
@@ -736,9 +739,14 @@ func TestGroupEnvIsRead(t *testing.T) {
 		{name: "an empty mapping beside agent", old: "limit: 2", new: "limit: 2, env: {}", group: "builders"},
 		{name: "an empty mapping beside people", old: "people:   { people: true }", new: "people:   { people: true, env: {} }", group: "people"},
 		{name: "none", old: "name: small", new: "name: small", group: "assembly"},
+		{name: "asked at api 20", old: "name: small\n", new: "name: small\napi: 20\n", also: []string{"run: scripts/land", "run: scripts/land, env: { HOST: ask }"}, group: "assembly", want: map[string]string{"HOST": pack.Asked}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			p, err := pack.LoadDir(writePack(t, smallFiles(strings.Replace(small, c.old, c.new, 1))))
+			text := strings.Replace(small, c.old, c.new, 1)
+			if c.also != nil {
+				text = strings.Replace(text, c.also[0], c.also[1], 1)
+			}
+			p, err := pack.LoadDir(writePack(t, smallFiles(text)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -791,8 +799,8 @@ func TestKindIsTheDepotKindThePackIsFor(t *testing.T) {
 // A pack says which pack API it is written for, or says nothing and is
 // written for API 1, as every pack was before the key.
 func TestAPIIsTheNumberThePackSaysItIsWrittenFor(t *testing.T) {
-	if pack.API != 19 {
-		t.Fatalf("pack.API = %d: this test knows APIs 1 to 19, and so does the page's list of what each number added", pack.API)
+	if pack.API != 20 {
+		t.Fatalf("pack.API = %d: this test knows APIs 1 to 20, and so does the page's list of what each number added", pack.API)
 	}
 	for name, tc := range map[string]struct {
 		text string
@@ -818,6 +826,7 @@ func TestAPIIsTheNumberThePackSaysItIsWrittenFor(t *testing.T) {
 		"api 17":               {text: strings.Replace(small, "name: small\n", "name: small\napi: 17\n", 1), api: 17},
 		"api 18":               {text: strings.Replace(small, "name: small\n", "name: small\napi: 18\n", 1), api: 18},
 		"api 19":               {text: strings.Replace(small, "name: small\n", "name: small\napi: 19\n", 1), api: 19},
+		"api 20":               {text: strings.Replace(small, "name: small\n", "name: small\napi: 20\n", 1), api: 20},
 		"api last in the file": {text: small + "api: 1\n", api: 1},
 	} {
 		if p, err := pack.LoadDir(writePack(t, smallFiles(tc.text))); err != nil || p.API != tc.api {

@@ -224,7 +224,7 @@ after the line's `env:` assignments. It gets these variables:
 | `YARDR_DEPOT`, `YARDR_DEPOT_PATH`, `YARDR_DEPOT_KIND` | stable | the bead's depot, its path, and `git` or `dir` |
 | `YARDR_BRANCH`, `YARDR_BASE`, `YARDR_WORKTREE` | stable | for a bead of a git depot: its branch, what it lands on, and where the branch is checked out. A dir depot's bead has none of the three |
 | `YARDR_TEST` | stable | the depot's test command, unset when the depot has none |
-| the line's `env:` assignments | stable | for a group the import creates. A group the yard already has keeps its own `cmd`, and the assignments in it are the operator's from then on |
+| the line's `env:` assignments | stable | for a group the import creates, and at every apply for one the line keeps ([lines.md](lines.md#how-a-line-maps-to-the-yard)). A group the yard already had keeps its own `cmd`. A value of `ask` ([API 20](#api-20)) is the yard's: the apply asks it, and the group keeps it |
 | `TRACEPARENT` | stable if present | the W3C trace context of the bead's trace |
 | `YARDR_KIND`, `YARDR_MODEL`, `YARDR_GIT_SYSTEM_CLEAN`, `GIT_CONFIG_*`, `OTEL_RESOURCE_ATTRIBUTES` | internal | the yard's commit hooks and its tracing |
 | the working directory | internal | a script that needs the worktree runs `cd "$YARDR_WORKTREE"` |
@@ -734,6 +734,21 @@ import record keeps and a re-apply without them keeps too. The plan carries
 them as `max` and `pace`, and a flow's object as `roles`, by stage. The
 dispatcher keeps to a `max` ([lines.md](lines.md#a-stages-keys)); nothing routes a
 bead by the roles, `pace` or `for` yet.
+
+### API 20
+
+A value of `ask` in a script group's `env`: `env: { DEPLOY_HOST: ask }` names
+a variable whose value only the yard knows. `yardr line apply` asks it, at
+the terminal or as `--env <group>=DEPLOY_HOST=<value>`, writes it into the
+group's `cmd`, and keeps it: a re-apply asks only for a value the group does
+not have. A line that carries one says `api: 20` or higher and is refused if it
+says less, since an earlier build would set the text `ask`.
+
+The same build keeps a script group an apply of a line made
+([lines.md](lines.md#how-a-line-maps-to-the-yard)), whatever the line's
+number: applying the line again writes its script and `env` names into the
+group's `cmd`, where an earlier build left the group as it was. `yardr line
+check --json` carries the new `cmd` in the object's `changes`.
 
 ## Left out
 

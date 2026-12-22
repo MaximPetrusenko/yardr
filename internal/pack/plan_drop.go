@@ -93,7 +93,7 @@ func Ident(o Object) (po store.PackObject, ok bool) {
 		if o.Binds != "" {
 			binds = o.Binds
 		}
-		return store.PackObject{Kind: o.Kind, Name: o.Name, Binds: binds}, true
+		return store.PackObject{Kind: o.Kind, Name: o.Name, Binds: binds, Found: o.found, Env: o.sets}, true
 	case o.Kind == "flow":
 		return store.PackObject{Kind: o.Kind, Name: o.Name}, true
 	case o.Kind == "pointer" && o.Pointer != nil:

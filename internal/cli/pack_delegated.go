@@ -46,7 +46,7 @@ func (a *app) packApplyRun(c *cobra.Command, name string, f *importFlags) error 
 
 // delegatedPackFlags are the flags a delegated pack apply takes, and no
 // others: --depot and the mappings (--flow, --crew, --group, --bind,
-// --members, --open-threads, --calls), which the road hands to the import,
+// --members, --open-threads, --calls, --env), which the road hands to the import,
 // and for a pack of the packs repository the pin (--sha256) beside them
 // (refuseFlags's allow). The road refuses every other flag, naming it.
 //
@@ -68,7 +68,7 @@ func (a *app) packApplyRun(c *cobra.Command, name string, f *importFlags) error 
 //     (readsEffortDefault), never those of pack apply.
 //   - --help never reaches this road: cobra prints the help in place of
 //     running the command.
-var delegatedPackFlags = []string{"depot", "flow", "crew", "group", "bind", "members", "open-threads", "calls"}
+var delegatedPackFlags = []string{"depot", "flow", "crew", "group", "bind", "members", "open-threads", "calls", "env"}
 
 // delegatedRunFlags are the flags of the run itself, which the road lets by
 // and does not classify as the import's: --for and --mail say whose run it
@@ -178,7 +178,7 @@ func (a *app) delegatedPackApply(c *cobra.Command, name string, f *importFlags) 
 	if err != nil {
 		return err
 	}
-	answers, err := packAnswers(plan, f.binds, f.members, cfg.Home, true, preset)
+	answers, err := packAnswers(plan, f.binds, f.members, f.env, cfg.Home, true, preset)
 	if err != nil {
 		return err
 	}
@@ -201,7 +201,7 @@ func (a *app) delegatedPackApply(c *cobra.Command, name string, f *importFlags) 
 	}
 	defer release()
 	res, err := pack.Apply(ctx, st, plan, pack.ApplyOptions{Answers: answers, OpenThreads: open, Calls: calls, Expose: map[string]map[string]bool{}, Actor: a.who(),
-		DelegatedMappings: store.Mappings{Flow: f.opts.Flow, Crew: f.opts.Crew, Groups: f.opts.Groups, Binds: f.binds, Members: f.members, OpenThreads: f.opens, Calls: f.calls}})
+		DelegatedMappings: store.Mappings{Flow: f.opts.Flow, Crew: f.opts.Crew, Groups: f.opts.Groups, Binds: f.binds, Members: f.members, OpenThreads: f.opens, Calls: f.calls, Env: f.env}})
 	if res != nil {
 		if oerr := a.out(c.OutOrStdout(), map[string]any{"plan": plan, "result": res}, func(w io.Writer) {
 			printResult(w, plan, res, false, answers, &openAnswers{Answers: open}, &callAnswers{Answers: calls}, &exposeAnswers{Answers: map[string]map[string]bool{}}, nil, nil)

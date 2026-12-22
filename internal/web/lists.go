@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"yardr.dev/yardr/internal/limits"
+	"yardr.dev/yardr/internal/pack"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -41,6 +42,9 @@ func (g Groups) Line() string { return countWords(len(g.Groups), "group", "group
 // provider beside it, as CrewRow carries it.
 type GroupRow struct {
 	store.Group
+	// LineScript is the line and depot that keep the group, where a line
+	// does, as `group list --json` carries them.
+	pack.LineScript
 	// Provider is the subscription the group burns (providerOf); absent
 	// where none is known and for a group of another runner.
 	Provider string `json:"provider,omitempty"`
@@ -214,9 +218,14 @@ func (s *Server) handleGroups(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
+		records, err := s.st.Packs(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		kept := pack.LineScripts(records, gs)
 		rows := make([]GroupRow, 0, len(gs))
 		for _, g := range gs {
-			rows = append(rows, GroupRow{Group: g, Provider: providerOf(g.Runner, g.Config, as)})
+			rows = append(rows, GroupRow{Group: g, LineScript: kept[g.Name], Provider: providerOf(g.Runner, g.Config, as)})
 		}
 		return rows, nil
 	}, func(rows []GroupRow, head uint64) any { return Groups{rows, head} }, "groups", "table", "Groups")

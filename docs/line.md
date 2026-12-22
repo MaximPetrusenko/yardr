@@ -670,7 +670,8 @@ in) or `YARDR_LAND=squash`; any other value holds the bead before anything
 moves. The starter line makes its assembly group with the option set
 (`env: { YARDR_LAND: squash }`,
 [lines.md](lines.md#how-a-line-maps-to-the-yard)), so a depot set up from it
-lands by squash; a group that exists is never changed by the line, and opts in
+lands by squash, and applying the line again sets the option on the group it
+made. A group the yard had before the line is not changed by it, and opts in
 with `yardr group set <group> 'cmd=YARDR_LAND=squash <the rest of the cmd>'`.
 In squash mode merge-local replaces the branch's commits with one,
 between the lowering of the file size table (step 2) and the tests (step 3),

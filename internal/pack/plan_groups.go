@@ -62,8 +62,51 @@ func (b *planner) groupName(g Group, have []store.Group) (name string, takes boo
 
 // owned reports whether the last import of the pack into the depot made
 // name the pack's own group, rather than one of the yard's taking it.
-func (b *planner) owned(name string) bool {
-	return b.rec != nil && slices.ContainsFunc(b.rec.Objects, func(po store.PackObject) bool { return po.Kind == "group" && po.Name == name })
+func (b *planner) owned(name string) bool { return b.recorded(name) != nil }
+
+// recorded is the last import's record of the group name, nil where it holds
+// none.
+func (b *planner) recorded(name string) *store.PackObject {
+	if b.rec == nil {
+		return nil
+	}
+	if i := slices.IndexFunc(b.rec.Objects, func(po store.PackObject) bool { return po.Kind == "group" && po.Name == name }); i >= 0 {
+		return &b.rec.Objects[i]
+	}
+	return nil
+}
+
+// keepsScript reports whether old, the yard's group of the line's own name for
+// g, is a script group the line keeps: its cmd follows the line's script and
+// env. It is where an apply of the line made it, as the record holds it
+// without Found, or where its cmd already runs the line's script, as one the
+// yardmaster has pointed at it does.
+func (b *planner) keepsScript(old store.Group, g Group) bool {
+	if old.Runner != "exec" {
+		return false
+	}
+	cmd, _ := old.Config["cmd"].(string)
+	if script, _ := config.ScriptOf(cmd); script == b.installed(g.Run) {
+		return true
+	}
+	po := b.recorded(old.Name)
+	return po != nil && !po.Found
+}
+
+// droppedEnv are the names of the variables the line set on the group name
+// at its last import and names no longer.
+func (b *planner) droppedEnv(name string, g Group) []string {
+	po := b.recorded(name)
+	if po == nil {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(po.Env), func(n string) bool { _, named := g.Env[n]; return named })
+}
+
+// askEnv asks the value of name, which the line's script group g names and
+// leaves to the apply.
+func (b *planner) askEnv(o *Object, g Group, name string) {
+	b.ask(o, envAsk+name, fmt.Sprintf("what is %s of group %s's script (--env %s=%s=<value>)?", name, o.Name, g.Name, name), "")
 }
 
 // fitting are the names of the yard's groups that may take the pack's g.
@@ -167,6 +210,9 @@ func (b *planner) groups() error {
 			old := have[i]
 			o := Object{Kind: "group", Name: name, Group: &old}
 			var changes []Diff
+			// keeps is set for a script group the line keeps: what its
+			// script and env say is written, not only said to differ.
+			keeps := false
 			if wantRunner := g.runner(); old.Runner != wantRunner {
 				changes = append(changes, Diff{"runner", old.Runner, wantRunner})
 			}
@@ -187,8 +233,29 @@ func (b *planner) groups() error {
 				}
 			case g.Run != "":
 				cmd, _ := old.Config["cmd"].(string)
-				if wantCmd := setScript(cmd, b.installed(g.Run)); cmd != wantCmd {
+				wantCmd := setScript(cmd, b.installed(g.Run))
+				if keeps = b.keepsScript(old, g); keeps {
+					wantCmd = setEnv(wantCmd, g.literal(), b.droppedEnv(name, g))
+					o.sets = slices.Sorted(maps.Keys(g.literal()))
+				} else {
+					o.found = true
+				}
+				if cmd != wantCmd {
 					changes = append(changes, Diff{"cmd", cmd, wantCmd})
+					if keeps {
+						// What the apply writes, the yard's settings beside it.
+						want := old
+						want.Config = map[string]any{}
+						maps.Copy(want.Config, old.Config)
+						want.Config["cmd"] = wantCmd
+						o.Group = &want
+					}
+				}
+				for _, n := range g.asked() {
+					if keeps && !gives(cmd, n) {
+						b.askEnv(&o, g, n)
+						changes = append(changes, Diff{"env " + n, nil, "asked"})
+					}
 				}
 			}
 			if keys := g.peopleSwitches(); len(keys) > 0 {
@@ -206,10 +273,20 @@ func (b *planner) groups() error {
 				}
 				o.Group = &want
 			}
+			// The limit of a script group the line keeps is the yard's: it is
+			// said, and no difference, so the same plan reads alike before
+			// and after the import writes the group's cmd.
 			if g.Limit > 0 && g.Limit != old.Limit {
-				changes = append(changes, Diff{"limit", old.Limit, g.Limit})
+				if keeps {
+					o.Keeps = append(o.Keeps, fmt.Sprintf("limit %d: the yard's, and the line's limit %d is not set on it", old.Limit, g.Limit))
+				} else {
+					changes = append(changes, Diff{"limit", old.Limit, g.Limit})
+				}
 			}
 			o.Action, o.Changes = kept(true, changes), changes
+			if keeps && len(changes) > 0 {
+				o.Action = Change
+			}
 			b.setGroupDiff(&o, g, old)
 			// A group the yard has keeps the last import's binding in the
 			// record while the pack still says binds_as: the import binds
@@ -260,9 +337,13 @@ func (b *planner) groups() error {
 		case g.Run != "":
 			want.Runner = "exec"
 			// The assignments go before the script, where setScript keeps
-			// what a cmd has: from here on they are the yard's.
-			o.Env = g.EnvWords()
+			// what a cmd has; an asked value joins them when it is answered.
+			o.Env = envWords(g.literal())
+			o.sets = slices.Sorted(maps.Keys(g.literal()))
 			want.Config["cmd"] = setScript(strings.Join(o.Env, " "), b.installed(g.Run))
+			for _, n := range g.asked() {
+				b.askEnv(&o, g, n)
+			}
 		default:
 			want.Runner = "manual"
 			for _, key := range g.peopleSwitches() {
@@ -309,23 +390,15 @@ func setScript(cmd, script string) string {
 	return strings.TrimRight(cmd, " \t") + " " + script
 }
 
-// EnvWords are the group's env as the assignment words of a cmd, names
-// sorted: a map has no order, and a plan is the same every time it is
-// made. A value is quoted as a script's path is, which config.WordEnd reads back.
-func (g Group) EnvWords() []string {
-	var words []string
-	for _, name := range slices.Sorted(maps.Keys(g.Env)) {
-		words = append(words, name+"="+shellQuote(g.Env[name]))
-	}
-	return words
-}
+// EnvWords are the group's env as a line states it, an asked name with the
+// value ask.
+func (g Group) EnvWords() []string { return envWords(g.Env) }
 
-// keptEnv says what of the pack's env a group the yard has does not carry,
-// in a line for Keeps, or nothing when its cmd sets every variable to the
-// pack's value. The pack's env is set on a group the import creates and on
-// no other: once the group is made its assignments are the operator's, and
-// an import of the same pack with another env must flip no yard. So the
-// import never writes one, and the plan says what it leaves.
+// keptEnv says what of the pack's env a group of the yard does not carry, in
+// a line for Keeps, or nothing when its cmd sets every variable to the pack's
+// value and gives each asked one a value. It is said of a group that takes a
+// group of the line, which is the yard's: an import writes nothing of it, so
+// the plan says what it leaves.
 func keptEnv(g Group, cmd string) []string {
 	assigns, _, _ := config.SplitCmd(cmd)
 	have := map[string]string{}
@@ -337,14 +410,17 @@ func keptEnv(g Group, cmd string) []string {
 	}
 	var missing []string
 	for _, name := range slices.Sorted(maps.Keys(g.Env)) {
-		if v, ok := have[name]; !ok || v != g.Env[name] {
-			missing = append(missing, name+"="+shellQuote(g.Env[name]))
+		want := g.Env[name]
+		v, ok := have[name]
+		if want == Asked && gives(cmd, name) || want != Asked && ok && v == want {
+			continue
 		}
+		missing = append(missing, name+"="+shellQuote(want))
 	}
 	if len(missing) == 0 {
 		return nil
 	}
-	return []string{fmt.Sprintf("cmd %s: the line's env %s is set on a new group only", or(cmd, "(none)"), strings.Join(missing, " "))}
+	return []string{fmt.Sprintf("cmd %s: the group is the yard's, and the line's env %s is not set on it", or(cmd, "(none)"), strings.Join(missing, " "))}
 }
 
 // shellLiteral reads a shell word only when it has a fixed literal value.

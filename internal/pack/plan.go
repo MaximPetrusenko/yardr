@@ -228,6 +228,10 @@ type Object struct {
 	// nothing anew: the last import's, while the pack still says binds_as.
 	// Unexported: it is the record's, not the plan's to show.
 	bindsKept string
+	// found and sets are the record's (Ident), as bindsKept is: a script group
+	// the line does not keep, and the names it states for one it does.
+	found bool
+	sets  []string
 	// Keeps says what the import leaves as the yard has it though the pack
 	// carries it, and why: a prompt on a new group where the depot has its
 	// own role and the import was told to keep those; or the role, script,
@@ -238,8 +242,8 @@ type Object struct {
 	Shadows []string `json:"shadows,omitempty"`
 	// Env are the assignments a script group the import creates has before
 	// its script in its cmd, from the pack's env, as words of that command
-	// (YARDR_LAND=squash). A group the yard has gets none: Keeps says what
-	// of the pack's env it does not carry.
+	// (YARDR_LAND=squash). A group the yard has gets none: see its Changes
+	// (what a kept one is written) and its Keeps (what a taken one lacks).
 	Env []string `json:"env,omitempty"`
 	// Of a dropped object: Owned is the earlier import's record of it, and
 	// Held, when set, why not even a prune removes it.

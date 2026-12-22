@@ -31,7 +31,7 @@ const File = "pack.yaml"
 // API is the highest pack API this yardr reads, defined in docs/pack-api.md.
 // A pack names its API with api; one above this is refused before other keys.
 // It rises by one in a release that adds stable pack API.
-const API = 19
+const API = 20
 
 // Pack keeps every ordered part of a pack: flows, stages, outcomes, groups and crew.
 type Pack struct {
@@ -179,10 +179,10 @@ type Group struct {
 	Calls []CallsAsked `json:"calls,omitempty"`
 	// Env are the options of a script group's script, by variable name: the
 	// assignments the import writes before the script in the cmd of a group
-	// it creates. A group the yard has keeps its own cmd whatever Env says
-	// (the import records a Keep), since after the group is made its
-	// assignments are the operator's. Only a group with Run has them; nil
-	// for a pack that sets none.
+	// it creates, and at every apply in one the line keeps. The value Asked
+	// is the yard's: the apply asks it, and the group keeps it. A group of
+	// the yard keeps its own cmd (the plan records a Keep). Only a group
+	// with Run has them; nil for a pack that sets none.
 	Env map[string]string `json:"env,omitempty"`
 }
 
@@ -626,7 +626,7 @@ func (r *reader) pack(p *Pack, root *yaml.Node) {
 	// names their stages.
 	if groups != nil {
 		for _, e := range r.entries(groups.v, groups.path) {
-			p.Groups = append(p.Groups, r.group(e))
+			p.Groups = append(p.Groups, r.group(e, p.API))
 		}
 		r.checkBindsAs(p.Groups)
 	}

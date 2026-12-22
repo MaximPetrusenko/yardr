@@ -9,7 +9,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-func (r *reader) group(e entry) Group {
+func (r *reader) group(e entry, api int) Group {
 	g := Group{Name: e.key}
 	var kinds []string
 	var calls, env *entry
@@ -27,6 +27,9 @@ func (r *reader) group(e entry) Group {
 		case "env":
 			env = &f
 			g.Env = r.env(f)
+			if len(g.asked()) > 0 && api < askAPI {
+				r.errf(f.k, f.path, "a value of %s requires api: %d or higher (this line says api: %d; docs/pack-api.md)", Asked, askAPI, api)
+			}
 		case "agent":
 			kinds = append(kinds, f.key)
 			g.Agent = r.rel(f.v, f.path, "role")

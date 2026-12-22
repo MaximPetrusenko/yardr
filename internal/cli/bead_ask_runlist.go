@@ -79,7 +79,7 @@ const askRunList = `  peer add <name> <invite>
       no approval and is run directly
   call <source> <call> [param=value ...] [--as <user>]
       one call of a declared source, made when approved; a file is shown by its digest and a secret-file by its file alone
-  pack apply <name> [--replace <file>] [--sha256 <digest>] [--depot <depot> [--flow <flow>] [--crew <name>=<yard>] [--group <name>=<yard>] [--bind <spec>] [--members <group>=<a,b>] [--open-threads <crew>=<sources>] [--calls <who>=<source>:<calls>]]
+  pack apply <name> [--replace <file>] [--sha256 <digest>] [--depot <depot> [--flow <flow>] [--crew <name>=<yard>] [--group <name>=<yard>] [--bind <spec>] [--members <group>=<a,b>] [--open-threads <crew>=<sources>] [--calls <who>=<source>:<calls>] [--env <group>=<NAME>=<value>]]
       a line, connector or frame yardr embeds, a directory inside a depot's main
       checkout, or a yardr-packs repository URL pinned with --sha256,
       read at the ask and pinned by its digest: a connector with no flag,

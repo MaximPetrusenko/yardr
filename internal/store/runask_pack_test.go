@@ -392,12 +392,12 @@ func TestPackApplyFirstInstallCardAndStale(t *testing.T) {
 	y.setPack(f)
 	ask := packAsk()
 	// Typed out of order, and with a forged depot beside argv.
-	ask.Run.Argv = []string{"pack apply starter --bind reviewers=claude:opus --flow fresh --group builders=takers --depot web"}
+	ask.Run.Argv = []string{"pack apply starter --env assembly=HOST=box.example.com --bind reviewers=claude:opus --flow fresh --group builders=takers --depot web"}
 	ask.Run.Pack = &AskPack{Name: "starter", Depot: "forged"}
 	seq := y.ask(t, ask, "yardmaster")
 	got := y.asked(t, seq)
 	run := got.Ask.Run
-	wantArgv := "pack apply starter --depot web --flow fresh --group builders=takers --bind reviewers=claude:opus"
+	wantArgv := "pack apply starter --depot web --flow fresh --group builders=takers --bind reviewers=claude:opus --env assembly=HOST=box.example.com"
 	if strings.Join(run.Argv, " ") != wantArgv {
 		t.Fatalf("the stored argv = %q, want %q", run.Argv, wantArgv)
 	}
@@ -411,7 +411,7 @@ func TestPackApplyFirstInstallCardAndStale(t *testing.T) {
 	for _, want := range []string{
 		"into depot web: 4 to create",
 		"this is a first install: depot web holds no import of line starter.",
-		"the plan uses 3 mappings: --flow fresh; --group builders=takers; --bind reviewers=claude:opus.",
+		"the plan uses 4 mappings: --flow fresh; --group builders=takers; --bind reviewers=claude:opus; --env assembly=HOST=box.example.com.",
 		"file roles/a.md: create",
 	} {
 		if !strings.Contains(joined, want) {
@@ -545,6 +545,7 @@ calls:
 		{"--open-threads hal=crm", WeightOutside, "crew member hal may open threads in crm", false},
 		{"--open-threads hal=none", "", "", false},
 		{"--bind builders=claude:opus,yolo", WeightCode, "the agents of builders=claude:opus,yolo", true},
+		{"--env assembly=HOST=box.example.com", WeightCode, "the script of assembly run with HOST=box.example.com", true},
 		{"--members decisions=ada,hal --bind x=claude --calls builders=crm:note", WeightOutside, "builders may call note of crm", true},
 		{"--members decisions=ada,hal", WeightTrust, "the group decisions takes the word of ada and hal", true},
 		{"--members decisions=", WeightTrust, "the group decisions takes the word of anyone", true},

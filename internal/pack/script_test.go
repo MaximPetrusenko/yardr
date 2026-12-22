@@ -78,6 +78,31 @@ func TestGroupEnvWords(t *testing.T) {
 	}
 }
 
+// The line's env is set in the assignments of a cmd it keeps: a value the cmd
+// gives already stays as it is written, a name the line states no longer goes,
+// and every other word stays where it is.
+func TestSetEnv(t *testing.T) {
+	for _, c := range []struct {
+		cmd  string
+		set  map[string]string
+		drop []string
+		want string
+	}{
+		{"/s/land", nil, nil, "/s/land"},
+		{"/s/land", map[string]string{"B": "x y", "A": "1"}, nil, "A=1 B='x y' /s/land"},
+		{`A="1"  /s/land --fast`, map[string]string{"A": "1"}, nil, `A="1"  /s/land --fast`},
+		{"Z=9 A=2 /s/land --fast", map[string]string{"A": "1"}, nil, "Z=9 A=1 /s/land --fast"},
+		{`A="$X" /s/land`, map[string]string{"A": "$X"}, nil, `A='$X' /s/land`},
+		{"A=1 B=2 C=3 /s/land", map[string]string{"A": "1"}, []string{"B"}, "A=1 C=3 /s/land"},
+		{"A=1", map[string]string{"B": "2"}, nil, "A=1 B=2"},
+		{"", map[string]string{"B": "2"}, nil, "B=2"},
+	} {
+		if got := setEnv(c.cmd, c.set, c.drop); got != c.want {
+			t.Errorf("setEnv(%q, %v, %q) = %q, want %q", c.cmd, c.set, c.drop, got, c.want)
+		}
+	}
+}
+
 // A group the yard has is told what of the pack's env its cmd lacks, by
 // what the shell would set: a quoted value is its text, a name set twice
 // has the last, and a word after the command is an argument.
@@ -102,11 +127,13 @@ func TestKeptEnv(t *testing.T) {
 		{`A="a\qb" G='hello world' /s/land`, map[string]string{"A": "aqb", "G": "hello world"}, "A=aqb"},
 		{`A="\$HOME" G='hello world' /s/land`, map[string]string{"A": "$HOME", "G": "hello world"}, ""},
 		{"A=~/work G='hello world' /s/land", map[string]string{"A": "~/work", "G": "hello world"}, "A='~/work'"},
+		{"/s/land", map[string]string{"H": Asked}, "H=ask"},
+		{`H="$HOST" /s/land`, map[string]string{"H": Asked}, ""},
 	} {
 		got := keptEnv(Group{Env: c.env}, c.cmd)
 		var want []string
 		if c.want != "" {
-			want = []string{"cmd " + or(c.cmd, "(none)") + ": the line's env " + c.want + " is set on a new group only"}
+			want = []string{"cmd " + or(c.cmd, "(none)") + ": the group is the yard's, and the line's env " + c.want + " is not set on it"}
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("keptEnv(%v, %q) = %q, want %q", c.env, c.cmd, got, want)

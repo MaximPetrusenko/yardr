@@ -485,6 +485,7 @@ func check(p *Plan, o ApplyOptions) (*checked, error) {
 	for _, q := range p.Missing(o.Answers) {
 		problems = append(problems, fmt.Sprintf("%s has no answer (%s)", q.ID, q.Ask))
 	}
+	problems = append(problems, p.envProblems(o.Answers)...)
 	// Which flow and which crew member shape the plan: an answer that is not
 	// what the plan was made with needs a new plan, not this one.
 	if v := o.Answers[FlowQuestion]; v != "" && v != p.Flow {
@@ -656,6 +657,7 @@ func write(ctx context.Context, st store.API, p *Plan, obj *Object, o ApplyOptio
 		if v, ok := answer("members"); ok {
 			g.Members = strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' })
 		}
+		SetAsked(&g, obj, o.Answers)
 		return st.PutGroup(ctx, g, o.Actor)
 	case "flow":
 		_, err := st.PutFlow(ctx, *obj.Flow, o.Actor)

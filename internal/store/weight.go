@@ -608,8 +608,8 @@ func grantWeight(w *wtx, run AskRun) ([]AskWeight, error) {
 // setup cards use: a call of an update is outside, and one that sends a
 // file is code; opening a thread reaches outside as an update does; a bind
 // says which agents the yard runs and with which permissions, so it is
-// code; a member is a person whose word the group takes, and no members
-// is anyone's, so trust. A first
+// code, as is a value a script runs with (env); a member is a person whose
+// word the group takes, and no members is anyone's, so trust. A first
 // install is code where its plan makes what the yard will run: files and
 // the groups and crew that work them. A credential alone weighs nothing
 // more, since a depot pack's declaration brings no value.
@@ -673,6 +673,10 @@ func packApplyWeight(w *wtx, run AskRun) ([]AskWeight, error) {
 	}
 	for _, kv := range m.Binds {
 		code = append(code, "the agents of "+kv)
+	}
+	for _, kv := range m.Env {
+		group, set, _ := strings.Cut(kv, "=")
+		code = append(code, "the script of "+group+" run with "+set)
 	}
 	for _, kv := range m.Members {
 		// No names is the widest answer there is: anyone, as the flag says.

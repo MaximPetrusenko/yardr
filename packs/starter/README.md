@@ -56,15 +56,16 @@ user carries a `BREAKING CHANGE:` line.
 This line lands by squash: `assembly` has `env: { YARDR_LAND: squash }` in
 `line.yaml`, and the import writes it before the script in the cmd of the
 group it creates, so a depot set up from the line gets `YARDR_LAND=squash
-<script>`. A group the yard has is never changed by it: once a group is made
-the assignments before its script are the operator's, so an import of this
-line again, or of a version with another `env`, leaves the cmd as it is and
-says in a line what it lacks (`yardr line check`). A depot whose group
-predates this opts in by hand (`yardr group show <depot>-assembly` shows the
-cmd; `yardr group set <depot>-assembly 'cmd=YARDR_LAND=squash <the rest of the
-cmd>'` sets it), and a depot that wants rebase sets the cmd to the script
-alone (`YARDR_LAND=rebase` says it in words). The design, contributors and
-website lines set nothing, so they land by rebase (docs/lines.md).
+<script>`. The group is then the line's: applying the line again writes the
+script and `YARDR_LAND` into its cmd and leaves the rest of it as the yard
+has it, so a depot that wants rebase needs a line that says
+`env: { YARDR_LAND: rebase }`. A group the yard had before the line is not
+changed by it (`yardr line check` reads it as `differs`, or says what of the
+line's `env` it lacks where it takes the line's group by `--group`), and it
+opts in by hand: `yardr group show <depot>-assembly` shows the cmd, and
+`yardr group set <depot>-assembly 'cmd=YARDR_LAND=squash <the rest of the
+cmd>'` sets it. The design, contributors and website lines set nothing, so
+they land by rebase (docs/lines.md).
 
 Importing sets the yard to this state: what exists under the same name is
 overwritten, nothing is added twice, and what the yard chose locally (agent,

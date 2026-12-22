@@ -604,24 +604,12 @@ yardmaster):
 			if err != nil {
 				return err
 			}
-			words := grantWords(c.Context(), st)
-			return a.out(c.OutOrStdout(), gs, func(w io.Writer) {
-				rows := [][]string{}
-				for _, g := range gs {
-					// What the group's sessions may call of the declared
-					// sources: "crm: note (update), read; wiki: page".
-					var calls []string
-					for _, gr := range grantedTo(grants, store.Grantee{Group: g.Name}) {
-						calls = append(calls, gr.Source+asSuffix(gr)+": "+words(gr))
-					}
-					limit := strconv.Itoa(g.Limit)
-					if g.Limit == 0 {
-						limit = "0 (paused)"
-					}
-					rows = append(rows, []string{g.Name, g.Runner, limit, or(strings.Join(g.Members, ","), "-"), or(strings.Join(calls, "; "), "-"), fmtSets(g.Config)})
-				}
-				table(w, "NAME\tRUNNER\tLIMIT\tMEMBERS\tCALLS\tCONFIG", rows)
-			})
+			kept, err := lineScripts(c.Context(), st, gs)
+			if err != nil {
+				return err
+			}
+			rows, words := groupRows(gs, kept), grantWords(c.Context(), st)
+			return a.out(c.OutOrStdout(), rows, func(w io.Writer) { printGroups(w, rows, grants, words) })
 		},
 	}
 	rm := &cobra.Command{
@@ -723,7 +711,11 @@ yardmaster):
 				return err
 			}
 			mayCall := grantedTo(grants, store.Grantee{Group: g.Name})
-			out := map[string]any{"group": g, "routes": routes}
+			kept, err := lineScripts(c.Context(), st, []store.Group{*g})
+			if err != nil {
+				return err
+			}
+			out := map[string]any{"group": groupRows([]store.Group{*g}, kept)[0], "routes": routes}
 			if g.LoginFor() != "" {
 				if account := groupFolderAccount(*g); account != "" {
 					out["folder_login"] = account
@@ -744,6 +736,9 @@ yardmaster):
 			operator := settings[store.OperatorSetting]
 			return a.out(c.OutOrStdout(), out, func(w io.Writer) {
 				fmt.Fprintf(w, "%s  %s\n", g.Name, describe(*g))
+				if l := kept[g.Name]; l.Line != "" {
+					fmt.Fprintf(w, "  %s\n", l.Words())
+				}
 				harnessLines(w, kind, g.Config)
 				// One key to a line, as group set takes it back; values
 				// named like secrets stay out of terminal scrollback.

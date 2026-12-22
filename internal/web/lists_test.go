@@ -955,7 +955,8 @@ func TestCrewStatus(t *testing.T) {
 // setting where set, even where no source answers for it, else the kind's
 // mapping through the source that lists it; none where neither answers, for
 // a group or crew member with no kind, or for another runner. Resolving
-// runs no command.
+// runs no command. A script group a line keeps carries its line and depot
+// too, as group list's rows do, and no other group does.
 func TestRowsCarryProvider(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -972,6 +973,9 @@ func TestRowsCarryProvider(t *testing.T) {
 	} {
 		must(t, f.st.PutGroup(ctx, g, "me"))
 	}
+	must(t, f.st.PutDepot(ctx, store.Depot{Name: "shed", Base: "main"}, "me"))
+	_, err := f.st.RecordPack(ctx, store.PackImport{Pack: "starter", Depot: "shed", Objects: []store.PackObject{{Kind: "group", Name: "built"}}}, true, "me")
+	must(t, err)
 	for _, m := range []store.CrewMember{
 		{Name: "mapped", Runner: "herdr", Config: map[string]any{"kind": "claude"}},
 		{Name: "override", Runner: "herdr", Config: map[string]any{"kind": "kimi", "provider": "zai"}},
@@ -1006,6 +1010,9 @@ func TestRowsCarryProvider(t *testing.T) {
 	}
 	f.getJSON("/groups", &raw)
 	for _, g := range raw.Groups {
+		if kept := g["name"] == "built"; (g["line"] == "starter" && g["depot"] == "shed") != kept || (g["line"] != nil) != kept {
+			t.Errorf("%s names the line %v of depot %v", g["name"], g["line"], g["depot"])
+		}
 		_, has := g["provider"]
 		if want[g["name"].(string)] == "" && has {
 			t.Errorf("%s carries an empty provider: %v", g["name"], g)

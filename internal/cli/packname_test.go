@@ -172,8 +172,8 @@ func TestPackApplyTheEmbeddedPack(t *testing.T) {
 	if err != nil || !strings.Contains(out, "0 to create, 0 to change, ") || strings.Contains(out, "kept:") {
 		t.Fatalf("check after the import: %v\n%s", err, out)
 	}
-	// A group the yard set to the script alone (it predates the env, or
-	// opted out) is left untouched and reads unchanged.
+	// The group the import made is the line's: one set to the script alone
+	// gets the line's env again, and check says so before anything writes.
 	ctx := context.Background()
 	g, err := a.st.GetGroup(ctx, "web-assembly")
 	if err != nil {
@@ -184,7 +184,7 @@ func TestPackApplyTheEmbeddedPack(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err = run(t, a.packCmd(), "check", "starter", "--depot", "web")
-	if want := "  unchanged        web-assembly\n"; err != nil || !strings.Contains(out, want) || !strings.Contains(out, "0 to create, 0 to change, ") || strings.Contains(out, "kept:") {
+	if want := "  change           web-assembly\n"; err != nil || !strings.Contains(out, want) || !strings.Contains(out, "cmd: "+script+" -> YARDR_LAND=squash "+script) || !strings.Contains(out, "0 to create, 1 to change, ") {
 		t.Fatalf("check over a group set to the script alone: %v\n%s\nwant %q", err, out, want)
 	}
 }

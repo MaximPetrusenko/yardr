@@ -180,4 +180,36 @@ func TestDirectoryPackApplyEndToEnd(t *testing.T) {
 	if data, err := os.ReadFile(filepath.Join(home, "packs", "mini", "roles", "builder.md")); err != nil || string(data) != "build v2\n" {
 		t.Fatalf("the stale approval applied: %q, %v", data, err)
 	}
+	// A value the line leaves to ask is asked on the card (--env), and the
+	// script group the import made keeps it.
+	line := "api: 20\n" + strings.Replace(miniPack, "assembly: { run: scripts/land }", "assembly: { run: scripts/land, env: { HOST: ask, MODE: quick } }", 1)
+	if err := os.WriteFile(filepath.Join(dir, "line.yaml"), []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	env := packAskOf(dir)
+	env.Run.Argv = []string{"pack apply " + dir + " --depot yardr"}
+	if _, err := st.AddAsk(ctx, bead, env, "yardmaster"); err == nil || !strings.Contains(err.Error(), "group.yardr-assembly.env.HOST") {
+		t.Fatalf("a card with the value unasked: %v", err)
+	}
+	env.Run.Argv = []string{"pack apply " + dir + " --depot yardr --env assembly=HOST=box.example.com"}
+	envSeq, err := st.AddAsk(ctx, bead, env, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"group yardr-assembly: change", "group yardr-assembly: cmd sets HOST=box.example.com before the script."} {
+		if lines := resolvedLines(t, st, bead, envSeq); !strings.Contains(lines, want) {
+			t.Errorf("the card lacks %q:\n%s", want, lines)
+		}
+	}
+	if _, err := st.ApproveAsk(ctx, bead, envSeq, "mckean", true, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	drain(t, st, home, "boot-one")
+	if rec := carryState(t, st, bead, envSeq); rec.State != store.CarryDone {
+		t.Fatalf("the env record = %+v", rec)
+	}
+	g, err := st.GetGroup(ctx, "yardr-assembly")
+	if want := "MODE=quick HOST=box.example.com " + filepath.Join(home, "packs", "mini", "scripts", "land"); err != nil || g.Config["cmd"] != want {
+		t.Fatalf("yardr-assembly = %+v, %v, want cmd %q", g, err, want)
+	}
 }

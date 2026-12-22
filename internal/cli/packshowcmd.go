@@ -31,7 +31,8 @@ marked as data. One without any says so. Then its yardmaster section
 (the manifest's presets), if it has any: its suggested grants, numbered in
 file order, each with the calls it grants of each source. Then the env of
 its script groups (groups.<group>.env), if it has any: the options an
-import sets in the cmd of a group it creates. Then, for a line whose
+apply sets in the cmd of a group it creates or keeps, and the script groups
+the line keeps, by depot. Then, for a line whose
 stages name groups, each stage's role (its group), max, pace and for
 entries by flow, and beside them the numbers each depot it is imported
 into gives its own (line apply --max, --pace), which are read before the
@@ -59,6 +60,10 @@ words, which yardr does not check.
 				return err
 			}
 			roles, depots, err := lineNumbers(c.Context(), st, p)
+			if err != nil {
+				return err
+			}
+			scripts, err := keptByLine(c.Context(), st, p.Name)
 			if err != nil {
 				return err
 			}
@@ -97,7 +102,10 @@ words, which yardr does not check.
 			if len(depots) > 0 {
 				v["depots"] = depots
 			}
-			if p.Setup == "" && secFile == "" && len(p.Presets) == 0 && len(env) == 0 && len(p.Needs) == 0 && base == "" && len(roles) == 0 && len(depots) == 0 {
+			if len(scripts) > 0 {
+				v["scripts"] = scripts
+			}
+			if p.Setup == "" && secFile == "" && len(p.Presets) == 0 && len(env) == 0 && len(p.Needs) == 0 && base == "" && len(roles) == 0 && len(depots) == 0 && len(scripts) == 0 {
 				return a.out(c.OutOrStdout(), v, func(w io.Writer) {
 					printPublisher(w, p)
 					fmt.Fprintf(w, "%s %s carries no setup notes\n", p.Noun(), p.Name)
@@ -144,6 +152,10 @@ words, which yardr does not check.
 				if len(roles) > 0 || len(depots) > 0 {
 					fmt.Fprintln(w)
 					printLineNumbers(w, p, depots)
+				}
+				if len(scripts) > 0 {
+					fmt.Fprintln(w)
+					printKept(w, p.Noun(), scripts)
 				}
 				if base != "" {
 					fmt.Fprintln(w)

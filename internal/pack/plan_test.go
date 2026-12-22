@@ -852,28 +852,62 @@ func TestSecondImportChangesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The pack's env is set on a group the import creates and on no other:
-	// with another env the group made from the pack stays unchanged and
-	// applying writes nothing.
-	envChanged := strings.Replace(string(text), "env: { YARDR_LAND: squash }", "env: { YARDR_LAND: rebase, YARDR_PUSH: origin }", 1)
-	if envChanged == string(text) {
-		t.Fatal("the starter's assembly env is not what this test replaces")
-	}
-	if err := os.WriteFile(filepath.Join(dir, "line.yaml"), []byte(envChanged), 0o644); err != nil {
+	// The script group the import made is the line's: with another env the
+	// apply writes it into the group's cmd, takes out a name the line states
+	// no longer, and asks the value of a name it only names, once. What the
+	// yard set on the group stays: the value it answered, the limit, the log.
+	asmGroup := groupOf(t, st, "web-assembly")
+	asmGroup.Limit, asmGroup.Config["log"] = 3, "/logs/landing.log"
+	if err := st.PutGroup(ctx, asmGroup, "me"); err != nil {
 		t.Fatal(err)
 	}
-	cmd := "YARDR_LAND=squash " + filepath.Join(config.At(o.Home).Pack("starter"), "scripts", "merge-local")
-	plan = build(t, st, load(t, dir), o)
-	asm := find(t, plan, "group", "web-assembly")
-	if asm.Action != pack.Unchanged || len(asm.Keeps) != 0 || len(asm.Env) != 0 || asm.Group.Config["cmd"] != cmd {
-		t.Fatalf("web-assembly = %s, keeps %q, env %v, cmd %q, want it unchanged with no keeps", asm.Action, asm.Keeps, asm.Env, asm.Group.Config["cmd"])
+	script := filepath.Join(config.At(o.Home).Pack("starter"), "scripts", "merge-local")
+	setLineEnv := func(env string) {
+		t.Helper()
+		changed := strings.Replace(string(text), "env: { YARDR_LAND: squash }", "env: "+env, 1)
+		if changed == string(text) {
+			t.Fatal("the starter's assembly env is not what this test replaces")
+		}
+		if strings.Contains(env, pack.Asked) {
+			changed = "api: 20\n" + changed
+		}
+		if err := os.WriteFile(filepath.Join(dir, "line.yaml"), []byte(changed), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if res := apply(t, st, plan, nil); res.Wrote() {
-		t.Fatalf("an import with another env wrote: %+v", res)
+	// reapply plans, checks web-assembly and applies, and the next plan finds
+	// nothing to write.
+	reapply := func(wantCmd string, asks []string, answers map[string]string) {
+		t.Helper()
+		plan := build(t, st, load(t, dir), o)
+		asm := find(t, plan, "group", "web-assembly")
+		if asm.Action != pack.Change || !slices.Equal(asm.Asks, asks) ||
+			!slices.Equal(asm.Keeps, []string{"limit 3: the yard's, and the line's limit 1 is not set on it"}) {
+			t.Fatalf("web-assembly = %s cmd %v asks %v keeps %q", asm.Action, asm.Group.Config["cmd"], asm.Asks, asm.Keeps)
+		}
+		if res := apply(t, st, plan, answers); res.Changed != 1 {
+			t.Fatalf("the re-apply = %+v, want the one change", res)
+		}
+		if g := groupOf(t, st, "web-assembly"); g.Config["cmd"] != wantCmd || g.Limit != 3 || g.Config["log"] != "/logs/landing.log" {
+			t.Fatalf("web-assembly = %+v, want cmd %q and the yard's limit and log", g, wantCmd)
+		}
+		if c, ch := actions(build(t, st, load(t, dir), o), pack.Create), actions(build(t, st, load(t, dir), o), pack.Change); len(c)+len(ch) != 0 {
+			t.Fatalf("after the re-apply: create %v, change %v", c, ch)
+		}
 	}
-	if got := groupOf(t, st, "web-assembly").Config["cmd"]; got != cmd {
-		t.Fatalf("web-assembly cmd = %q after the import, want %q", got, cmd)
+	setLineEnv("{ YARDR_LAND: rebase, YARDR_PUSH: origin, HOST: ask }")
+	reapply("YARDR_LAND=rebase YARDR_PUSH=origin HOST=box.example.com "+script,
+		[]string{"group.web-assembly.env.HOST"}, map[string]string{"group.web-assembly.env.HOST": "box.example.com"})
+	setLineEnv("{ YARDR_LAND: rebase, HOST: ask }")
+	reapply("YARDR_LAND=rebase HOST=box.example.com "+script, nil, nil)
+	if _, err := pack.Apply(ctx, st, build(t, st, load(t, dir), o), pack.ApplyOptions{Answers: pack.Answers{}, Actor: "me"}); err != nil {
+		t.Fatalf("a re-apply asks an answered value again: %v", err)
 	}
+	// Back to the starter's env: HOST is the group's and stays.
+	if err := os.WriteFile(filepath.Join(dir, "line.yaml"), text, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reapply("YARDR_LAND=squash HOST=box.example.com "+script, nil, nil)
 
 	// Over a yard whose group limit and role differ from the pack, both are
 	// differs and nothing is written; a third apply says the same.
@@ -1041,6 +1075,41 @@ func TestYardSetUpByHand(t *testing.T) {
 	must(err)
 	if boss.Dir != "/home/boss" || boss.MaxAge != "6h" || boss.Config["env_file"] != "/nowhere.env" || len(boss.Subscriptions) != 5 {
 		t.Fatalf("boss = %+v", boss)
+	}
+
+	// The script group the yard had runs its own script, so the line keeps
+	// nothing of it: the record says it was found. Pointed at the line's
+	// script, it is the line's from the next apply, its own settings staying.
+	assembly := func() store.PackObject {
+		t.Helper()
+		recs, err := st.Packs(ctx)
+		must(err)
+		for _, r := range recs {
+			for _, po := range r.Objects {
+				if po.Kind == "group" && po.Name == "web-assembly" {
+					return po
+				}
+			}
+		}
+		t.Fatalf("no record of web-assembly in %+v", recs)
+		return store.PackObject{}
+	}
+	if po := assembly(); !po.Found || len(po.Env) != 0 {
+		t.Fatalf("the found group's record = %+v", po)
+	}
+	g := groupOf(t, st, "web-assembly")
+	script := filepath.Join(config.At(o.Home).Pack("starter"), "scripts", "merge-local")
+	g.Config["cmd"] = "YARDR_PUSH=origin " + script
+	must(st.PutGroup(ctx, g, "me"))
+	plan = build(t, st, load(t, starter), o)
+	asm := find(t, plan, "group", "web-assembly")
+	want := "YARDR_PUSH=origin YARDR_LAND=squash " + script
+	if asm.Action != pack.Change || asm.Group.Config["cmd"] != want || asm.Group.Config["log"] != "/logs/landing.log" {
+		t.Fatalf("web-assembly = %s %+v, want the line's env set on it", asm.Action, asm.Group)
+	}
+	apply(t, st, plan, nil)
+	if po := assembly(); po.Found || !slices.Equal(po.Env, []string{"YARDR_LAND"}) || groupOf(t, st, "web-assembly").Config["cmd"] != want {
+		t.Fatalf("the taken-over group's record = %+v, cmd %q", po, groupOf(t, st, "web-assembly").Config["cmd"])
 	}
 }
 
@@ -1502,7 +1571,7 @@ func TestGroupOfTheYardTakesThePacks(t *testing.T) {
 	}
 	// And the pack's env, which only a group the import creates gets.
 	if a := find(t, plan, "group", "yardr-refinery"); len(a.Keeps) != 2 || !strings.Contains(a.Keeps[0], "cmd /scripts/land: the group is the yard's, and the line's script scripts/merge-local") ||
-		a.Keeps[1] != "cmd /scripts/land: the line's env YARDR_LAND=squash is set on a new group only" || len(a.Env) != 0 {
+		a.Keeps[1] != "cmd /scripts/land: the group is the yard's, and the line's env YARDR_LAND=squash is not set on it" || len(a.Env) != 0 {
 		t.Fatalf("yardr-refinery keeps %v, env %v", a.Keeps, a.Env)
 	}
 	// Nothing is asked of a group that is taken: its agent is the yard's.

@@ -19,8 +19,8 @@ func packOptions(depot, home string, m store.Mappings) pack.Options {
 	return pack.Options{Depot: depot, Flow: m.Flow, Crew: m.Crew, Groups: m.Groups, Bound: m.Bound(), Home: home}
 }
 
-// mappingAnswers are what the mappings answer of a plan: the binds and
-// members as answers to its questions, and the open-threads and calls as
+// mappingAnswers are what the mappings answer of a plan: binds, members and
+// script env values answer its questions, and open-threads and calls are
 // the apply's grants, each as the terminal's flag of the same words gives
 // it, with no terminal to ask in. A mapping that names what the pack has
 // not, or answers one twice, is refused in the flag's words.
@@ -44,7 +44,7 @@ func mappingAnswers(ctx context.Context, yard store.API, plan *pack.Plan, m stor
 	return answers, open, calls, nil
 }
 
-// bindAnswers reads the binds and members into answers to the plan's
+// bindAnswers reads the binds, members and env into answers to the plan's
 // questions, as the terminal's packAnswers does unattended: a new crew
 // member works in the yard's home, a group still asked about is new, and
 // a kind with no preset in its bind gets the yard's own arguments.
@@ -100,6 +100,9 @@ func bindAnswers(plan *pack.Plan, m store.Mappings, home, preset string) (pack.A
 			return nil, fmt.Errorf("--members %q: the %s has no group %s (it has: %s)", kv, plan.Noun(), name, strings.Join(slices.Sorted(maps.Keys(plan.Groups)), ", "))
 		}
 		set("group."+yard+".members", v)
+	}
+	if err := plan.AnswerEnv(m.Env, answers); err != nil {
+		return nil, err
 	}
 	for _, q := range plan.Questions {
 		kind, bound := answers[strings.TrimSuffix(q.ID, "args")+"kind"]

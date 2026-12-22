@@ -231,12 +231,8 @@ a people group keeps its name and is shared by the yard.
 | group kind | the line sets | the yard keeps |
 |---|---|---|
 | `agent: <role>` | `prompt` and `limit` on a new group | kind, model, arguments, environment and all later settings |
-| `run: <script>` | copied script in `cmd`, `limit` and initial environment assignments | later command arguments, log, directory and other settings |
+| `run: <script>` | copied script in `cmd` and the `env` names it states, at every apply for a group the line keeps (below); `limit` on a new group | asked values, command arguments, other assignments, `env_file`, `log`, `nice` and other settings |
 | `people: true` | `limit` on a new group | members and subscriptions |
-
-A script group's `env` assignments are set only for a newly created group.
-The yard keeps later assignments and never changes or removes the line's
-original value on an existing group.
 
 `--group <line-group>=<yard-group>` makes the line's script or people group
 take an existing yard group instead of creating a depot-specific copy. The
@@ -251,6 +247,31 @@ still copied; it is used only if the yard group is pointed at it.
 The group mapping can be reused across depots. Rename a yard group with
 `yardr group rename`; the import record follows the same write and does not
 create a second group beside the renamed one.
+
+**Script groups a line keeps.** A script group that an apply of the line made
+is the line's. The import record marks it, `yardr group list` names its line
+and depot under LINE, and `yardr line show <line>` lists them by depot.
+Applying the line again writes the line's script and the `env` names it states
+into the group's `cmd`, and takes out a name the line stated before and states
+no longer. The plan shows the new `cmd` before anything is written, and so
+does the card of an apply.
+
+The rest of the group stays the yard's: its `limit` (the plan says what the
+line's would be), command arguments, assignments of names the line does not
+state, `env_file`, `log` and `nice`. A value of a name the line does state is
+the line's, so a depot that wants another one needs a line that says it.
+
+A script group the yard already had when the line was first applied to the
+depot is the yard's: the plan reads it as `differs` and writes nothing of it
+until its `cmd` runs the line's script (`yardr group set <group> cmd=...`).
+From then on the line keeps it.
+
+A value that only the yard knows, such as a host or the path of a key file,
+is declared by its name alone, `env: { DEPLOY_HOST: ask }`, in a line that
+says `api: 20` ([API 20](pack-api.md#api-20)). The apply asks for it, at the
+terminal or as `--env <group>=DEPLOY_HOST=<value>`, where `<group>` is the
+line's name for the group. It writes the value into the group's `cmd` and
+keeps it there: a group that has a value is not asked again.
 
 **Flows.** A line flow is stored as `<line>.<flow>` and points the depot at
 it. A flow with `type:` supplies that bead type. Several untyped flows use
@@ -300,7 +321,8 @@ identity and permission to set a status. A missing hook or identity leaves
 the map unset; a missing `set_state` permission means the map cannot move a
 service status until the operator grants it.
 
-**Twice is once.** Reapplying an unchanged line writes no object and records
+**Twice is once.** Reapplying an unchanged line to a yard that has not
+changed what the line keeps writes no object and records
 `pack_unchanged` rather than repeating copied files or routes. The import
 record remembers selected groups, crew members, flow and role choice. Source
 stage maps are described above; connector declarations are in
@@ -313,6 +335,7 @@ yardr line apply <line> --depot <depot> [--yes] [--sha256 <digest>] [--prune]
     [--replace <file>]…
     [--bind <group>|crew:<line-name>=<kind>[:<model>][,<preset>]]…
     [--members <group>=a,b]…
+    [--env <group>=<NAME>=<value>]…
     [--crew <line-name>=<yard-name>]…
     [--group <line-name>=<yard-name>]…
     [--open-threads <line-name>=<source>,…|none]…
@@ -333,6 +356,7 @@ people choice. It makes no change without confirmation; in a script use
 | bind an agent kind and model for a new crew member | `--bind crew:<line-name>=<kind>[:<model>]` |
 | give it an unattended permission preset | append `,<preset>` to `--bind` |
 | set people members | `--members <group>=a,b`; an empty value means anyone may move a bead |
+| give a script a value its `env` leaves to ask | `--env <group>=<NAME>=<value>` |
 | map a crew member | `--crew <line-name>=<yard-name>` |
 | choose one of several untyped flows | `--flow <name>` |
 | allow a crew member to open threads | `--open-threads <name>=linear,github` or `=none` |
@@ -402,9 +426,10 @@ lines, while `yardr line show <line> --depot <depot>` shows the record and
 its selected choices.
 
 The record holds the line name, source, digest, depot, flow, role choice,
-group and crew mappings, the depot's own `max` and `pace` by stage, answers,
-copied files and any source needs. It is
-replaced as the import changes.
+group and crew mappings, which script groups the line keeps and the `env`
+names it states for them, the depot's own `max` and `pace` by stage,
+answers, copied files and any source needs. It is replaced as the import
+changes.
 
 ### Pruning
 
@@ -706,8 +731,8 @@ type and flow; routes carry stage, type, group and originator.
 
 `changes` gives old and new field values. Differing UTF-8 files also carry
 `yard_text`, `original_text` and `diff`. `questions` lists choices still
-needed, including a group, flow, agent kind, model, arguments or people
-members, with stable `id` values; `answers` maps those ids to the selected
+needed, including a group, flow, agent kind, model, arguments, people
+members or a script's asked value, with stable `id` values; `answers` maps those ids to the selected
 values. Without a terminal, missing required flags are reported before an
 apply writes anything.
 

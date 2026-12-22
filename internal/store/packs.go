@@ -137,6 +137,11 @@ type PackObject struct {
 	// group took when the pack was imported (pack binds_as), "" for one
 	// bound no other. Records older than the field lack it.
 	Binds string `json:"binds,omitempty"`
+	// Found marks a script group the yard had, that no import of the line
+	// made: a re-apply writes nothing of it until its cmd runs the line's
+	// script. Env are the names the line states for a script group it keeps.
+	Found bool     `json:"found,omitempty"`
+	Env   []string `json:"env,omitempty"`
 	// A subscription and the crew member it is of.
 	CrewMember   string        `json:"crew,omitempty"`
 	Subscription *Subscription `json:"subscription,omitempty"`

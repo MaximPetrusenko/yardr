@@ -186,6 +186,8 @@ func TestPackObjectHeldHoldsEveryField(t *testing.T) {
 	}
 	samples := map[reflect.Type]string{
 		reflect.TypeOf(""):                  `"x"`,
+		reflect.TypeOf(false):               `true`,
+		reflect.TypeOf([]string{}):          `["x"]`,
 		reflect.TypeOf(&Subscription{}):     `{"source":"x","scope":"y"}`,
 		reflect.TypeOf(map[string]string{}): `{"a":"b"}`,
 		reflect.TypeOf([]Say{}):             `[{"where":{"a":"b"},"outcome":"x"}]`,

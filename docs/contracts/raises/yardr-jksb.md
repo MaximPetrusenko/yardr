@@ -1,0 +1,1 @@
+`internal/store` +15: yardmaster, note 45404 on yardr-jksb (22 Dec, up to +30; mckean, ask 45236, "Up to 1,500 for this series": the record's mark of the script groups a line keeps, and the --env mapping of a pack apply card)

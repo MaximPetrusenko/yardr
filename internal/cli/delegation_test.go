@@ -289,6 +289,7 @@ var delegatedFlagRows = []delegatedFlagRow{
 	{"pace", []string{"--pace", "new=off"}, ""},
 	{"bind", []string{"--bind", "ada"}, `--bind "ada": want`},
 	{"members", []string{"--members", "ada"}, `--members "ada": want`},
+	{"env", []string{"--env", "ada"}, `--env "ada": want`},
 	{"open-threads", []string{"--open-threads", "ada"}, `--open-threads "ada": want`},
 	{"calls", []string{"--calls", "ada"}, `--calls "ada": want`},
 	{"auth", []string{"--auth", "packs"}, ""},

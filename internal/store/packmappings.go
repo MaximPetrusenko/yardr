@@ -26,12 +26,15 @@ type Mappings struct {
 	Members     []string          `json:"members,omitempty"`
 	OpenThreads []string          `json:"open_threads,omitempty"`
 	Calls       []string          `json:"calls,omitempty"`
+	// Env are the values of the script env a line leaves to the apply to
+	// ask: <group>=<NAME>=<value>.
+	Env []string `json:"env,omitempty"`
 }
 
 // IsZero reports whether m names no mapping at all.
 func (m Mappings) IsZero() bool {
 	return m.Flow == "" && len(m.Crew) == 0 && len(m.Groups) == 0 &&
-		len(m.Binds) == 0 && len(m.Members) == 0 && len(m.OpenThreads) == 0 && len(m.Calls) == 0
+		len(m.Binds) == 0 && len(m.Members) == 0 && len(m.OpenThreads) == 0 && len(m.Calls) == 0 && len(m.Env) == 0
 }
 
 // Bound are the pack's groups the binds bind themselves, as
@@ -47,7 +50,7 @@ func (m Mappings) Bound() []string {
 }
 
 // PackApplyUse is how a refusal names the row.
-const PackApplyUse = "yardr pack apply <name> [--replace <file>] [--sha256 <digest>] [--depot <depot> [--flow <flow>] [--crew <name>=<yard>] [--group <name>=<yard>] [--bind <spec>] [--members <group>=<a,b>] [--open-threads <crew>=<sources>] [--calls <who>=<source>:<calls>]]"
+const PackApplyUse = "yardr pack apply <name> [--replace <file>] [--sha256 <digest>] [--depot <depot> [--flow <flow>] [--crew <name>=<yard>] [--group <name>=<yard>] [--bind <spec>] [--members <group>=<a,b>] [--open-threads <crew>=<sources>] [--calls <who>=<source>:<calls>] [--env <group>=<NAME>=<value>]]"
 
 // packApplyFlags are the words a card carries: --replace over differing files
 // under the line's directory, --sha256 pinning a directory or URL to the
@@ -55,7 +58,7 @@ const PackApplyUse = "yardr pack apply <name> [--replace <file>] [--sha256 <dige
 // are answered by. Every other flag of the terminal's shapes the import in a
 // way a card holds no word for.
 var packApplyFlags = map[string]bool{"--replace": true, "--sha256": true, "--depot": true, "--flow": true, "--crew": true, "--group": true,
-	"--bind": true, "--members": true, "--open-threads": true, "--calls": true}
+	"--bind": true, "--members": true, "--open-threads": true, "--calls": true, "--env": true}
 
 // parsePackApply reads the words of pack apply into the row's one stored
 // form: the name, each --replace sorted, --sha256, the depot, then the
@@ -152,7 +155,7 @@ func packApplyWords(rest []string) (string, string, Mappings, []string, string, 
 	if m.Groups, err = takes("--group"); err != nil {
 		return "", "", m, nil, "", err
 	}
-	m.Binds, m.Members, m.OpenThreads, m.Calls = values["--bind"], values["--members"], values["--open-threads"], values["--calls"]
+	m.Binds, m.Members, m.OpenThreads, m.Calls, m.Env = values["--bind"], values["--members"], values["--open-threads"], values["--calls"], values["--env"]
 	if depot == "" && !m.IsZero() {
 		return "", "", m, nil, "", fmt.Errorf("--run takes %s: a mapping answers the plan for a named depot, so it needs --depot", PackApplyUse)
 	}
@@ -316,6 +319,9 @@ func packMappingFlags(m Mappings) []string {
 	}
 	for _, kv := range m.Calls {
 		out = append(out, "--calls "+kv)
+	}
+	for _, kv := range m.Env {
+		out = append(out, "--env "+kv)
 	}
 	return out
 }

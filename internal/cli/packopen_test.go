@@ -93,7 +93,7 @@ func seedPackHeld(t *testing.T, a *app, dir string) {
 	// The answers the import below gives it: starterFlags' binds, as the
 	// import reads them. A seeded group carries what the import would
 	// write, so the import leaves it as it is.
-	answers, err := packAnswers(plan, []string{"builders=claude:opus", "reviewers=codex", "crew:yardmaster=claude"}, nil, a.cfg.Home, true, "")
+	answers, err := packAnswers(plan, []string{"builders=claude:opus", "reviewers=codex", "crew:yardmaster=claude"}, nil, nil, a.cfg.Home, true, "")
 	if err != nil {
 		t.Fatal(err)
 	}

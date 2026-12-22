@@ -179,7 +179,7 @@ func TestPackShowPrintsSetupNotes(t *testing.T) {
 	// yardmaster base yardr carries, on a yard that never applied it: the
 	// text a new yard's own yardmaster file is seeded from.
 	out, err = run(t, a.packCmd(), "show", "starter")
-	if want := "line starter carries no setup notes\n\nenv of the script groups of line starter (set before the script in the cmd of a group an import creates; a group the yard has keeps its own cmd):\n  assembly: YARDR_LAND=squash\n\n" + starterStages + "\nthe yardmaster base, as yardr carries it now (a new yard's roles/yardmaster.md is seeded from it and frozen there):\n\n" + string(pack.YardmasterBase()); err != nil || out != want {
+	if want := "line starter carries no setup notes\n\nenv of the script groups of line starter (set before the script in the cmd of a group an apply creates or keeps; ask is asked by the apply):\n  assembly: YARDR_LAND=squash\n\n" + starterStages + "\nthe yardmaster base, as yardr carries it now (a new yard's roles/yardmaster.md is seeded from it and frozen there):\n\n" + string(pack.YardmasterBase()); err != nil || out != want {
 		t.Fatalf("show starter: %v\n%s\nwant\n%s", err, out, want)
 	}
 	a.json = true

@@ -21,7 +21,7 @@ type checkFlags struct {
 
 // answered reports whether any flag that answers the plan was given.
 func (f *answerFlags) answered() bool {
-	return len(f.binds)+len(f.members)+len(f.opens)+len(f.calls) > 0
+	return len(f.binds)+len(f.members)+len(f.opens)+len(f.calls)+len(f.env) > 0
 }
 
 // checkAnswers are the answers check's flags give the plan, in read-only
@@ -36,7 +36,7 @@ func (a *app) checkAnswers(ctx context.Context, st store.API, plan *pack.Plan, h
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	answers, err := packAnswers(plan, f.binds, f.members, home, true, preset)
+	answers, err := packAnswers(plan, f.binds, f.members, f.env, home, true, preset)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -88,7 +88,7 @@ which an import asks the operator about, which an earlier import was told
 no for, and which lack something, with the command. Nothing is written.
 
 The flags that answer what an import asks may be given here too, and the
-plan is printed with their answers filled in: --bind, --members,
+plan is printed with their answers filled in: --bind, --members, --env,
 --open-threads and --calls, as ` + use + ` apply takes them. An answered line
 shows its value, and "an import would ask" lists only what is still open,
 so what a plan still asks can be read before applying or asking. Nothing
@@ -107,10 +107,15 @@ of the line, instead of a <depot>-<group> of the depot's own: the plan says
 its role or limit is not the line's, the plan says so in a line.
 
 A script group's env (groups.<group>.env) is the options of its script, set
-before the script in the cmd of a group the import creates; the plan says
-which ("cmd sets YARDR_LAND=squash before the script"). A group the yard has
-keeps its own cmd, also when the line's env has changed since the group was
-made, and the plan says in a line what of the line's env that cmd lacks.
+before the script in the group's cmd; the plan says which of a new one ("cmd
+sets YARDR_LAND=squash before the script"). A name whose value is ask is one
+only the yard knows: the apply asks it (--env <group>=NAME=value) and the
+group keeps it. A script group an apply of the line made follows the line:
+applying it again sets the script and the line's env in its cmd, and takes
+out a name the line states no longer. Its limit, env_file, log, nice and
+asked values stay the yard's. A script group the yard had keeps its own cmd
+until that cmd runs the line's script, and the plan says what of the line's
+env a group --group takes does not carry.
 
 A role or stage file is installed with {{operator}} filled with the yard's
 operator and {{<crew member>}} with the yard's crew member that takes that
