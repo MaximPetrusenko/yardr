@@ -14,10 +14,12 @@ import (
 // roles sends its beads by them (Seating.Route); any other goes by the routes.
 
 // Seating is what of the yard says which role works a bead: its stored flows,
-// the depots' pointers to them and the records of the lines' imports. A nil
-// one is a yard whose flows name no role, where the routes alone decide.
+// the depots' pointers to them, the flows of the depots' own lines and the
+// records of the lines' imports. A nil one is a yard whose flows name no role,
+// where the routes alone decide.
 type Seating struct {
 	flows    []Flow
+	lines    map[string]*RepoFlows // by depot (RepoLines)
 	pointers []FlowPointer
 	packs    []PackImport
 }
@@ -64,6 +66,14 @@ func (p *SeatPath) Routed(r Routed) Routed {
 	return r
 }
 
+// repoLines are the depots' lines the Seating was read with.
+func (s *Seating) repoLines() map[string]*RepoFlows {
+	if s == nil {
+		return nil
+	}
+	return s.lines
+}
+
 func namesRoles(flows []Flow) bool {
 	return slices.ContainsFunc(flows, func(f Flow) bool { return len(f.Roles) > 0 })
 }
@@ -71,10 +81,14 @@ func namesRoles(flows []Flow) bool {
 // ReadSeating reads the yard's Seating through its API.
 func ReadSeating(ctx context.Context, st API) (*Seating, error) {
 	flows, err := st.ListFlows(ctx)
-	if err != nil || !namesRoles(flows) {
+	if err != nil {
 		return nil, err
 	}
-	s := &Seating{flows: flows}
+	lines, err := st.RepoLines(ctx)
+	if err != nil || len(lines) == 0 && !namesRoles(flows) {
+		return nil, err
+	}
+	s := &Seating{flows: flows, lines: linesOf(lines)}
 	if s.pointers, err = st.FlowPointers(ctx); err != nil {
 		return nil, err
 	}
@@ -82,11 +96,12 @@ func ReadSeating(ctx context.Context, st API) (*Seating, error) {
 	return s, err
 }
 
-// seatingIn is ReadSeating inside a transaction.
-func seatingIn(tx *bolt.Tx) (*Seating, error) {
-	s := new(Seating)
+// seatingIn is ReadSeating inside a transaction, with the depots' lines as
+// they were read before it, since git must not run inside one.
+func seatingIn(tx *bolt.Tx, lines map[string]*RepoFlows) (*Seating, error) {
+	s := &Seating{lines: lines}
 	err := each(tx, bFlows, "", func(_ []byte, f *Flow) error { s.flows = append(s.flows, *f); return nil })
-	if err != nil || !namesRoles(s.flows) {
+	if err != nil || len(lines) == 0 && !namesRoles(s.flows) {
 		return nil, err
 	}
 	if err := each(tx, bFlowPtrs, "", func(_ []byte, p *FlowPointer) error { s.pointers = append(s.pointers, *p); return nil }); err != nil {
@@ -95,9 +110,9 @@ func seatingIn(tx *bolt.Tx) (*Seating, error) {
 	return s, each(tx, bPacks, "", func(_ []byte, p *PackImport) error { s.packs = append(s.packs, *p); return nil })
 }
 
-// flowOf is the stored flow governing b, as resolveFlow finds it: a pin, else
-// the depot's pointer for the type, else its own. Nil where that is a flow of
-// the repository, which names no roles, or none.
+// flowOf is the flow governing b, as resolveFlow finds it: a pin, else the
+// depot's pointer for the type, else its own, else the flow of the depot's own
+// line. Nil where that is a .flow file, which names no roles, or none.
 func (s *Seating) flowOf(b Bead) *Flow {
 	if s == nil || NotWork[b.Type] {
 		return nil
@@ -117,7 +132,18 @@ func (s *Seating) flowOf(b Bead) *Flow {
 			return &s.flows[i]
 		}
 	}
-	return nil
+	if b.Depot == nil || s.lines[*b.Depot] == nil {
+		return nil
+	}
+	line := s.lines[*b.Depot]
+	rf := line.find(or(name, "default"), "")
+	if own := line.find("", b.Type); name == "" && b.Type != "" && own != nil {
+		rf = own
+	}
+	if rf == nil {
+		return nil
+	}
+	return rf.Flow
 }
 
 // forKeys are the words a for entry may ask of a bead, each with what the
@@ -184,7 +210,11 @@ func (f *Flow) seatPath(b Bead, operator string) *SeatPath {
 // A role with no row for the bead's originator is the people group of its
 // name, else the route is nil: nobody works the bead.
 func (s *Seating) Route(routes []Route, b Bead, operator string, groups map[string]Group) (*Route, *SeatPath) {
-	f := s.flowOf(b)
+	return s.routeBy(s.flowOf(b), routes, b, operator, groups)
+}
+
+// routeBy is Route for a bead whose governing flow is f.
+func (s *Seating) routeBy(f *Flow, routes []Route, b Bead, operator string, groups map[string]Group) (*Route, *SeatPath) {
 	p := f.seatPath(b, operator)
 	if p == nil {
 		return MatchRoute(routes, b, operator, groups), nil
@@ -222,13 +252,25 @@ func (s *Seating) Match(routes []Route, b Bead, operator string, groups map[stri
 	return r
 }
 
-// matchIn is Seating.Match inside a transaction, for one bead.
-func matchIn(tx *bolt.Tx, routes []Route, b Bead, operator string, groups map[string]Group) (*Route, error) {
-	s, err := seatingIn(tx)
-	if err != nil {
+// matchIn is Seating.Match inside a transaction, for one bead that f governs.
+func matchIn(tx *bolt.Tx, f *Flow, routes []Route, b Bead, operator string, groups map[string]Group) (*Route, error) {
+	s := new(Seating)
+	if err := each(tx, bPacks, "", func(_ []byte, p *PackImport) error { s.packs = append(s.packs, *p); return nil }); err != nil {
 		return nil, err
 	}
-	return s.Match(routes, b, operator, groups), nil
+	r, _ := s.routeBy(f, routes, b, operator, groups)
+	return r, nil
+}
+
+// flowFor is the flow governing b by repo, its depot's repository flows as
+// they were read before the transaction. Nil where it does not resolve: its
+// beads then go by the routes, and whoever moves one is told why.
+func flowFor(tx *bolt.Tx, b *Bead, repo *RepoFlows) *Flow {
+	f, _, err := resolveFlow(tx, b.Depot, b.Type, PinnedFlow(b), repo)
+	if err != nil {
+		return nil
+	}
+	return f
 }
 
 // seatRow is the row of role's seat that takes originator's beads: the one

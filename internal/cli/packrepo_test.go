@@ -1,0 +1,94 @@
+package cli
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"yardr.dev/yardr/internal/config"
+	"yardr.dev/yardr/internal/store"
+)
+
+// line check and line apply with --depot and no name are of the depot's own
+// line: the plan names the pointer it clears and refuses a stored flow's
+// name, and once applied group list names the line and route explain and the
+// bead's own lines give its role's seat.
+func TestRepoLineCheckAndApply(t *testing.T) {
+	t.Parallel()
+	a, st, ctx := explainYard(t)
+	a.cfg = &config.Config{Home: t.TempDir()}
+	dir := t.TempDir()
+	write := func(flow string) {
+		t.Helper()
+		for name, text := range map[string]string{
+			"line.yaml": "name: own\napi: 19\nflows:\n  default:\n    stages:\n      new:    { group: builders, max: 2, outcomes: { done: land } }\n      land:   { group: assembly, outcomes: { done: merged } }\n      merged: { end: true }\n  " + flow +
+				":\n    type: issue\n    stages:\n      new:    { group: builders, outcomes: { done: merged } }\n      merged: { end: true }\ngroups:\n  builders: { agent: builder.md }\n  assembly: { run: land }\n",
+			"builder.md": "Build.\n", "land": "#!/bin/sh\ntrue\n",
+		} {
+			if err := os.MkdirAll(filepath.Join(dir, ".yardr"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, ".yardr", name), []byte(text), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := st.PutDepot(ctx, store.Depot{Name: "mine", Kind: "dir", Path: dir}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run(t, a.packCmd(), "check", "--depot", "mine"); err == nil || !strings.Contains(err.Error(), "no line of its own") {
+		t.Errorf("a depot with no line: %v\n%s", err, out)
+	}
+	if _, err := run(t, a.packCmd(), "check"); err == nil || !strings.Contains(err.Error(), "--depot") {
+		t.Errorf("no name and no depot: %v", err)
+	}
+	fl, err := store.ParseFlow("new -> merged\nmerged terminal\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fl.Name = "stored"
+	if _, err := st.PutFlow(ctx, *fl, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetFlowPointer(ctx, "mine", "issue", "stored", "me"); err != nil {
+		t.Fatal(err)
+	}
+	write("stored")
+	if out, err := run(t, a.packCmd(), "check", "--depot", "mine"); err == nil || !strings.Contains(out+err.Error(), "flow stored: the yard stores a flow of that name") {
+		t.Errorf("a line that names a stored flow: %v\n%s", err, out)
+	}
+	write("issue")
+	out, err := run(t, a.packCmd(), "check", "--depot", "mine")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	wantText(t, out, "mine type issue -> stored", "cleared: .yardr/line.yaml says it")
+	if out, err = run(t, a.packCmd(), "apply", "--depot", "mine", "--yes"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if ptrs, err := st.FlowPointers(ctx); err != nil || len(ptrs) != 0 {
+		t.Errorf("pointers after the apply: %+v, %v", ptrs, err)
+	}
+	if out, err = run(t, a.groupCmd(), "list"); err != nil {
+		t.Fatal(err)
+	}
+	wantText(t, out, "mine-assembly", "own")
+	if out, err = run(t, a.packCmd(), "list"); err != nil {
+		t.Fatal(err)
+	}
+	wantText(t, out, "own", store.RepoLineFile+" of the depot's repository")
+
+	if _, err := st.AddRoute(ctx, store.Route{Role: "builders", Group: "a"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.CreateBead(context.Background(), store.NewBead{Title: "an issue", Type: "issue", Depot: "mine", Stage: "new"}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err = run(t, a.routeCmd(), "explain", b.ID); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	wantText(t, out, "role builders of flow issue, stage new")
+}

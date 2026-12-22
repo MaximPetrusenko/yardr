@@ -54,7 +54,7 @@ func (a *app) checkAnswers(ctx context.Context, st store.API, plan *pack.Plan, h
 func (a *app) packCheckCmd(naming, use string) *cobra.Command {
 	var f checkFlags
 	check := &cobra.Command{
-		Use:   "check <name> [--depot <depot>]",
+		Use:   "check [<name>] [--depot <depot>]",
 		Short: "Read a line, connector or frame and show what importing it would change",
 		Long: `Reads the line, connector or frame (the manifest and its files), checks it, and prints
 what importing it into the yard or a depot would do, object by object:
@@ -145,19 +145,20 @@ about what a setup takes, marked as its own, not checked by yardr. --diff
 prints, for each differing object, the yard's version, the original
 and their unified diff. --json prints the plan as data, carrying yard_text,
 original_text and diff on each differing object. See docs/lines.md.
-` + naming,
+` + repoLineHelp + naming,
 		Example: examplesOf(use,
 			example{"line", "check starter --depot yardr"},
 			example{"line", "check starter --depot yardr --diff"},
+			example{"line", "check --depot yardr"},
 			example{"line", "check ~/lines/starter --depot yardr --crew yardmaster=boss"},
 			example{"line", "check contributors --depot signalbox --group backlog=triage"},
 			example{"line", "check starter --depot yardr --bind builders=claude --members backlog=ada"},
 			example{"connector", "check acme"}),
-		Args: cobra.ExactArgs(1),
+		Args: lineName(use),
 		RunE: func(c *cobra.Command, args []string) error {
 			// The first-run check, which pack check is let through
 			// (noOnboarding), once a directory pack has been read.
-			st, cfg, p, err := a.openPack(c.OutOrStdout(), c.ErrOrStderr(), c.Context(), args[0], &f.packFlags, func() error { return a.onboard(c) }, true)
+			st, cfg, p, err := a.openPack(c.OutOrStdout(), c.ErrOrStderr(), c.Context(), firstArg(args), &f.packFlags, func() error { return a.onboard(c) }, true)
 			if err != nil {
 				return err
 			}
@@ -189,7 +190,7 @@ original_text and diff on each differing object. See docs/lines.md.
 				if f.diff {
 					printPlanDiffs(w, plan)
 				} else {
-					printPlanDiffHint(w, plan, args[0])
+					printPlanDiffHint(w, plan, firstArg(args))
 				}
 			}); err != nil {
 				return err

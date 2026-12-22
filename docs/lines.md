@@ -160,7 +160,7 @@ Redirects may stay on the original host only.
 ## yardr line check
 
 ```sh
-yardr line check <line> [--depot <depot>] [--diff] [--json]
+yardr line check [<line>] [--depot <depot>] [--diff] [--json]
 ```
 
 The command reads a line and prints every object it would create or change.
@@ -176,6 +176,35 @@ one.
 
 Use `--diff` to compare differing files. Use `--json` for the plan and answers
 as data. The command exits 1 for an invalid line or refused plan.
+
+### A depot's own line
+
+With `--depot` and no name, `yardr line check` and `yardr line apply` are of the
+line in the depot's repository, `.yardr/line.yaml`
+([flows.md](flows.md#a-repositorys-own-line)):
+
+```sh
+yardr line check --depot web
+yardr line apply --depot web
+```
+
+The line is read from the tip of the depot's base branch, never from its working
+tree, and the depot already follows its flows from there. An apply therefore
+stores no flow and points at none. It makes the line's script groups, installs
+their scripts, asks for its people, and records the import. It also:
+
+- clears the depot's flow pointers for the types the line has a flow for, and
+  the depot's own where the line has a flow `default`, since a pointer wins over
+  the repository. The plan names each;
+- takes the place of the depot's other imports whose flows the line has now.
+  The script and people groups they bound go into the line's record, so the
+  groups stay as they are, and the old records are removed. Their `--max` and
+  `--pace` go with them, and the plan says so.
+
+No agent group is made: an agent role is worked by its seat
+([groups.md](groups.md#seats)). `--max`, `--pace`, `--flow` and `--group` for an agent
+role are refused, since the repository or the seat says them. So is a line with
+a flow of a name the yard stores, which a pin or a pointer would find first.
 
 ### Comparing a line with its original
 

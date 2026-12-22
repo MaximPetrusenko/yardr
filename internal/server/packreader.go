@@ -42,8 +42,12 @@ func packReaderFor(home string) store.PackReader {
 			if err != nil {
 				return nil, err
 			}
+			depots, err := yard.Depots(ctx)
+			if err != nil {
+				return nil, err
+			}
 			typ := strings.TrimPrefix(name, "__ready_stages:")
-			rows, err := readyStages(typ, recs, groups, settings[store.DefaultKindSetting])
+			rows, err := readyStages(typ, recs, groups, settings[store.DefaultKindSetting], depots...)
 			if err != nil {
 				return nil, err
 			}

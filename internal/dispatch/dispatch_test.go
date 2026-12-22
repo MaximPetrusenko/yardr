@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/dispatch"
+	"yardr.dev/yardr/internal/pack"
 	"yardr.dev/yardr/internal/scripttest"
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
@@ -38,6 +39,7 @@ import (
 const gitConfig = "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n"
 
 func TestMain(m *testing.M) {
+	storetest.Line = pack.RepoLine
 	// What the pane or hook that runs the tests sets for git goes first:
 	// inherited Git settings reach every subprocess, and GIT_EXEC_PATH can
 	// make the shim report a directory unrelated to the git it runs.

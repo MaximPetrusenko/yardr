@@ -762,7 +762,7 @@ func (s *Store) recordAnswer(ctx context.Context, id string, ans Answer, actor s
 			return err
 		}
 		mayAnswer := w.answerGate(ctx, row, notes, ans, actor)
-		if err := w.guard(ctx, expect, row, notes, ans, actor, mayAnswer); err != nil {
+		if err := w.guard(ctx, expect, row, notes, ans, actor, repo, mayAnswer); err != nil {
 			return err
 		}
 		if _, err := answerable(row.ID, notes, ans, now(), actor, mayAnswer); err != nil {

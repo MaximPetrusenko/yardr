@@ -196,6 +196,9 @@ func (b *planner) groups() error {
 		return err
 	}
 	for _, g := range b.p.Groups {
+		if b.p.repo != nil && g.Agent != "" {
+			continue // an agent role is its seat's to say, which the yard has
+		}
 		name, takes, err := b.groupName(g, have)
 		if err != nil {
 			return err

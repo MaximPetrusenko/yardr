@@ -1,0 +1,1 @@
+`internal/store` +271: yardmaster, note on yardr-t7p8 (22 Dec, up to +280; mckean, ask 45236, "Up to 1,500 for this series": the flows of a depot's own line, read from its repository, in the seats, the stage caps and the routing of a bead)

@@ -20,13 +20,17 @@ type StageCap struct {
 }
 
 // StageCaps answers by bead id for each such bead of a capped stage: the depot's
-// own max (PackImport.Max) before the stored flow's. A repository flow has none.
+// own max (PackImport.Max) before the flow's, which is the yard's or its line's.
 func (s *Store) StageCaps(ctx context.Context) (map[string]StageCap, error) {
 	packs, err := s.Packs(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]StageCap{}
+	lines, err := s.RepoLines(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byDepot, out := linesOf(lines), map[string]StageCap{}
 	return out, s.read(func(tx *bolt.Tx) error {
 		rows, err := s.openBeads(tx)
 		memo, claimed := flowMemo{}, map[[2]string][]string{}
@@ -37,7 +41,7 @@ func (s *Store) StageCaps(ctx context.Context) (map[string]StageCap, error) {
 			}
 		}
 		for _, r := range rows {
-			f, _, ferr := memo.resolve(tx, r.Depot, r.Type, PinnedFlow(&r.Bead), nil)
+			f, _, ferr := memo.resolve(tx, r.Depot, r.Type, PinnedFlow(&r.Bead), byDepot[depotOf(r)])
 			if r.Group != nil || ferr != nil || f == nil {
 				continue // a flow that does not resolve is told where it is dispatched
 			}

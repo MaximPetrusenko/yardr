@@ -139,7 +139,7 @@ tried as a directory: write ./starter for a directory of that name.
 func (a *app) packApplyCmd(naming, use string) *cobra.Command {
 	var af importFlags
 	apply := &cobra.Command{
-		Use:   "apply <name> [--depot <depot>]",
+		Use:   "apply [<name>] [--depot <depot>]",
 		Short: "Import a line, connector or frame into the yard or a depot",
 		Long: `Does what ` + use + ` check shows: prints the plan, with what the flags answer
 filled in, asks for what a line or connector cannot say, then sets the yard to
@@ -297,13 +297,14 @@ line never removes what the yard has. A running
 crew member whose role or subscriptions change is not restarted; the output
 says so. After what it did come setup notes, when there are any, as
 after ` + use + ` check. The import is recorded (yardr ` + use + ` list). See docs/lines.md.
-` + naming,
+` + repoLineHelp + naming,
 		Example: examplesOf(use,
 			example{"line", "apply starter --depot web"},
+			example{"line", "apply --depot web"},
 			example{"connector", "apply acme"},
 			example{"line", "apply packs/starter --depot web --yes --crew yardmaster=boss \\\n    --bind builders=claude:opus --bind reviewers=codex,approve-for-me --members backlog= --members decisions=mckean"}),
-		Args: cobra.ExactArgs(1),
-		RunE: func(c *cobra.Command, args []string) error { return a.packApplyRun(c, args[0], &af) },
+		Args: lineName(use),
+		RunE: func(c *cobra.Command, args []string) error { return a.packApplyRun(c, firstArg(args), &af) },
 	}
 	af.packFlags.register(apply, "is")
 	af.registerAnswers(apply)

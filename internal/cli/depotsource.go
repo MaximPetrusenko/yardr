@@ -327,7 +327,7 @@ func switchFlow(ctx context.Context, st store.API, depotName, typ, to, home, act
 			return nil, err
 		}
 		path := store.RepoFlowDir + "/" + place + ".flow"
-		if !slices.ContainsFunc(repo.Flows, func(rf store.RepoFlow) bool { return rf.Path == path }) {
+		if !slices.ContainsFunc(repo.Flows, func(rf store.RepoFlow) bool { return rf.Called() == place }) {
 			return nil, fmt.Errorf("depot %s has no %s %s: there is no flow of the depot for %s to switch to", depotName, path, depotBase(depot), whose)
 		}
 		ptrs, err := st.FlowPointers(ctx)

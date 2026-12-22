@@ -37,6 +37,7 @@ func TestMain(m *testing.M) {
 		}
 	}
 	testload.PreferRealGit()
+	storetest.Line = pack.RepoLine
 	os.Exit(m.Run())
 }
 

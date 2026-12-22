@@ -1458,8 +1458,8 @@ func (r Route) Matches(b Bead, operator string) bool {
 // leaves beads waiting unclaimed). Nil when neither exists. For a bead no
 // group has claimed whose route names several, it is the route's Worker:
 // which of them will take it is the dispatcher's to choose, and what is
-// asked here (who must act) is the same for each.
-func stageGroup(tx *bolt.Tx, b *beadRow) (*Group, error) {
+// asked here (who must act) is the same for each. f is the flow governing it.
+func stageGroup(tx *bolt.Tx, f *Flow, b *beadRow) (*Group, error) {
 	name := ""
 	if b.Group != nil {
 		name = *b.Group
@@ -1479,7 +1479,7 @@ func stageGroup(tx *bolt.Tx, b *beadRow) (*Group, error) {
 		}); err != nil {
 			return nil, err
 		}
-		if r, err := matchIn(tx, routes, b.Bead, operator, byName); err != nil {
+		if r, err := matchIn(tx, f, routes, b.Bead, operator, byName); err != nil {
 			return nil, err
 		} else if r != nil {
 			name = r.Worker()

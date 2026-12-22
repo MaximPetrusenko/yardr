@@ -197,7 +197,7 @@ func (w *wtx) take(ctx context.Context, id, actor string, co takeCheckout) (*Tak
 		return nil, fmt.Errorf("%s: this piece of work is being picked up right now: ask again in a moment", id)
 	}
 	// 3. A take is half of a move: whoever may not move it on may not take it.
-	g, err := stageGroup(w.Tx, row)
+	g, err := stageGroup(w.Tx, nil, row) // a session holds it, so its group does
 	if err != nil {
 		return nil, err
 	}

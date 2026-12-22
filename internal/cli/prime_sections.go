@@ -90,7 +90,7 @@ func primePacks(ctx context.Context, st store.API, home string, includeSections 
 	total, past := 0, false
 	for _, r := range picked {
 		s := primeSection{Pack: r.Pack, Noun: pack.RecordNoun(r), Command: recordCommandNoun(r), File: r.Section}
-		fsys, closeFS, err := packFS(r, home)
+		fsys, closeFS, err := recordFS(ctx, st, r, home)
 		if err != nil {
 			s.Invalid = true
 		} else {
@@ -114,6 +114,18 @@ func primePacks(ctx context.Context, st store.API, home string, includeSections 
 		sections = append(sections, s)
 	}
 	return setup, sections, nil
+}
+
+// recordFS is packFS, for a depot's own line too, which its repository holds.
+func recordFS(ctx context.Context, st store.API, r store.PackImport, home string) (fs.FS, func() error, error) {
+	if !pack.FromRepo(r) {
+		return packFS(r, home)
+	}
+	p, err := pack.LoadRecord(ctx, st, r)
+	if err != nil {
+		return nil, nil, err
+	}
+	return p.FS(), nil, nil
 }
 
 // packFS is the file system of the pack a record names, from where the
@@ -193,6 +205,9 @@ func readSectionFile(fsys fs.FS, rel string) ([]byte, error) {
 }
 
 func readPackSection(p *pack.Pack, home, rel string) ([]byte, error) {
+	if p.Dir == store.RepoLineDir {
+		return readSectionFile(p.FS(), rel)
+	}
 	fsys, closeFS, err := packFS(store.PackImport{Pack: p.Name, Source: p.Dir, Auth: p.Auth}, home)
 	if err != nil {
 		return nil, err

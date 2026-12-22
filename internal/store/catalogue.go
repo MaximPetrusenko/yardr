@@ -29,6 +29,9 @@ type Catalogue struct {
 	Executable func(kind string) string
 	// DefaultKind is the kind a config that names none runs.
 	DefaultKind string
+	// Line reads a depot's own line from its repository, internal/pack's
+	// reader; without it such a line is a flow that does not read.
+	Line LineReader
 	// byKind is built when Open takes the catalogue. Callers that have not
 	// opened a store, such as setting validation, read the harnesses directly.
 	byKind map[string]int

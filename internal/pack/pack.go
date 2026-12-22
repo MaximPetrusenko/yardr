@@ -80,10 +80,10 @@ type Pack struct {
 	// Needs are the tools and connectors a line says it needs (the manifest's
 	// needs, API 9), in file order.
 	Needs []LineNeed `json:"needs,omitempty"`
-	// fsys is the pack's directory: every path in the pack is a slash path
-	// in it. Its files are read through reads, once each.
+	// fsys is the pack's directory, whose files are read through reads.
 	fsys  fs.FS
 	reads *reads
+	repo  *repoAt // where a depot's own line was read, nil for any other
 }
 
 // StageMap says which status an issue of an outside source goes to when the

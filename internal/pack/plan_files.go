@@ -15,7 +15,12 @@ import (
 // and the stage files of the flows the import uses, copied to where the yard
 // reads a store flow's: <home>/flows/<pack>.<flow>/<stage>.md.
 func (b *planner) files(flows []Flow) error {
-	for _, rel := range b.p.Files() {
+	files := b.p.Files()
+	if b.p.repo != nil {
+		// The store reads a repository's stage files where they are.
+		files, flows = b.repoFiles(files), nil
+	}
+	for _, rel := range files {
 		op := &FileOp{To: b.installed(rel), Fill: b.p.Filled(rel)}
 		if err := b.file(rel, op); err != nil {
 			return err

@@ -13,6 +13,9 @@ func printRecord(w io.Writer, r store.PackImport) {
 	noun := pack.RecordNoun(r)
 	fmt.Fprintf(w, "%s %s in %s  %s by %s\n", noun, r.Pack, inDepot(r.Depot), r.At.Local().Format("2006-01-02 15:04"), r.By)
 	src := r.Source
+	if pack.FromRepo(r) {
+		src = store.RepoLineFile + " of the depot's repository"
+	}
 	if r.Commit != "" {
 		src += " at " + r.Commit[:min(12, len(r.Commit))]
 		if r.Dirty {

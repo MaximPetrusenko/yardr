@@ -32,7 +32,7 @@ func TestStageGroupOfARouteWithSeveralGroups(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			g, err := stageGroup(tx, row)
+			g, err := stageGroup(tx, nil, row)
 			if err != nil || g == nil {
 				return err
 			}
@@ -41,7 +41,7 @@ func TestStageGroupOfARouteWithSeveralGroups(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			work, err = stageWork(tx, routes, row.Bead, "new")
+			work, err = stageWork(tx, nil, routes, row.Bead, "new")
 			return err
 		}); err != nil {
 			t.Fatal(err)

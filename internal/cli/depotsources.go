@@ -374,10 +374,12 @@ func (b *sourcer) flows() error {
 			fl.Available = b.packFlows()
 		}
 		// A pointer may name a flow of the repository: that file governs.
-		shadowed := func(path string) bool { return path != g.Source.Path }
+		shadowed := func(name string) bool {
+			return g.Source.Path == "" || (store.RepoFlow{Path: g.Source.Path}).Called() != name
+		}
 		for _, name := range behind {
-			if path := store.RepoFlowDir + "/" + name + ".flow"; shadowed(path) && slices.ContainsFunc(repo.Flows, func(rf store.RepoFlow) bool { return rf.Path == path }) {
-				fl.Shadows = append(fl.Shadows, path)
+			if i := slices.IndexFunc(repo.Flows, func(rf store.RepoFlow) bool { return rf.Called() == name }); i >= 0 && shadowed(name) {
+				fl.Shadows = append(fl.Shadows, repo.Flows[i].Path)
 			}
 		}
 		// What the store holds is read against the repository's files as they
@@ -426,7 +428,7 @@ func (b *sourcer) flows() error {
 			}
 			// The same stage of the repository flow this one stands in front of.
 			if len(behind) > 0 {
-				if sf := repo.StageFile(behind[0], s); sf != nil && shadowed(store.RepoFlowDir+"/"+behind[0]+".flow") {
+				if sf := repo.StageFile(behind[0], s); sf != nil && shadowed(behind[0]) {
 					sl.Shadows = append(sl.Shadows, sf.Path)
 					claimed[sf.Path] = true
 				}
@@ -436,7 +438,7 @@ func (b *sourcer) flows() error {
 		// Their other stage files are read by nothing either; the flow's
 		// line names them, so no shadowed file goes unsaid.
 		for _, name := range behind {
-			if !shadowed(store.RepoFlowDir + "/" + name + ".flow") {
+			if !shadowed(name) {
 				continue
 			}
 			for _, sf := range repo.StageFiles {

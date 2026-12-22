@@ -127,8 +127,9 @@ func waitingReader(ctx context.Context, tx *bolt.Tx, name, actor string) (string
 // parkedRead names the queue and the access each pass must check.
 type parkedRead struct {
 	viewerKey
-	single   bool // BeadMoves includes queues and the first stage.
-	readOnly bool // WaitingOf uses the reader as the viewer.
+	single   bool                  // BeadMoves includes queues and the first stage.
+	readOnly bool                  // WaitingOf uses the reader as the viewer.
+	lines    map[string]*RepoFlows // the depots' own lines, for the seats
 }
 
 // waiting computes the rows Waiting and WaitingOf serve, and says when
@@ -136,6 +137,11 @@ type parkedRead struct {
 // put-aside ask to the person on a bead the pass read (zero where none
 // stands aside), which bounds how long the rows are the answer.
 func (s *Store) waiting(ctx context.Context, read parkedRead) ([]WaitingBead, time.Time, error) {
+	lines, err := s.RepoLines(ctx)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	read.lines = linesOf(lines)
 	repos := map[string]repoRead{}
 	for {
 		rows, missing, until, err := s.parked(ctx, read, repos)
@@ -161,6 +167,11 @@ func (s *Store) waiting(ctx context.Context, read parkedRead) ([]WaitingBead, ti
 // same: only the user reads their own, and an operator any user's.
 func (s *Store) BeadMoves(ctx context.Context, bead, name, actor string, viewer ...string) (*WaitingBead, error) {
 	read := parkedRead{viewerKey: viewerKey{name: name, actor: actor, viewer: firstViewer(viewer)}, single: true}
+	lines, err := s.RepoLines(ctx)
+	if err != nil {
+		return nil, err
+	}
+	read.lines = linesOf(lines)
 	repos := map[string]repoRead{}
 	for {
 		var row *WaitingBead
@@ -234,7 +245,7 @@ func (s *Store) newParkedPass(ctx context.Context, tx *bolt.Tx, read parkedRead,
 	}); err != nil {
 		return nil, err
 	}
-	seats, err := seatingIn(tx)
+	seats, err := seatingIn(tx, read.lines)
 	if err != nil {
 		return nil, err
 	}

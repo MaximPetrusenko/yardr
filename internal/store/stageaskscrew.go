@@ -190,8 +190,14 @@ func (s *Store) FallThroughStageAsk(ctx context.Context, id string, at time.Time
 	if at.IsZero() {
 		at = now()
 	}
+	b, err := s.GetBead(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	// A repository that cannot be read leaves the bead to the yard's routes.
+	repo, _ := s.repoFor(ctx, b.Depot, b.Type, PinnedFlow(b))
 	placed := false
-	err := s.write(func(w *wtx) error {
+	err = s.write(func(w *wtx) error {
 		row, err := w.loadBead(id)
 		if err != nil {
 			return err
@@ -199,7 +205,7 @@ func (s *Store) FallThroughStageAsk(ctx context.Context, id string, at time.Time
 		if row.Status == "closed" {
 			return nil
 		}
-		g, err := stageGroup(w.Tx, row)
+		g, err := stageGroup(w.Tx, flowFor(w.Tx, &row.Bead, repo), row)
 		if err != nil {
 			return err
 		}

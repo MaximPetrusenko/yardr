@@ -218,7 +218,7 @@ func (b *planner) frameUse() {
 	}
 	scope := b.o.Depot
 	if rec, ok := activeFrame(b.all, scope); ok {
-		b.plan.frameActive = rec.Pack == b.p.Name
+		b.plan.frameActive = rec.Pack == b.p.Name || slices.Contains(b.plan.Replaces, rec.Pack)
 	} else {
 		b.plan.frameActive = true
 		b.plan.FrameUse = fmt.Sprintf("frame: %s would use %s's frame (was %s's)", inDepot(scope), b.p.Name, packs.PageFrame)

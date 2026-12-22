@@ -10,6 +10,7 @@ package cli
 // delegated record around the import (internal/pack/apply_delegated.go).
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -155,6 +156,9 @@ func (a *app) delegatedRepositoryPack(c *cobra.Command, from string, f *importFl
 // asks, and that refuses the run whole before anything writes.
 func (a *app) delegatedPackApply(c *cobra.Command, name string, f *importFlags) error {
 	ctx := c.Context()
+	if name == "" {
+		return errors.New("a depot's own line is the operator's to apply, in a terminal: a delegated run names its line")
+	}
 	p, err := a.delegatedPack(c, name, f)
 	if err != nil {
 		return err

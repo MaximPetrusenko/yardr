@@ -639,7 +639,7 @@ func (w *wtx) checkAgentStage(ctx context.Context, f *Flow, b Bead, stage, how, 
 	if err != nil {
 		return err
 	}
-	work, err := stageWork(w.Tx, routes, b, stage)
+	work, err := stageWork(w.Tx, f, routes, b, stage)
 	if err != nil || work.Seen() {
 		return err
 	}
@@ -676,7 +676,7 @@ func (w *wtx) checkCreateMembers(ctx context.Context, f *Flow, b Bead, stage, ac
 	}
 	var gated []StageWork
 	for _, pred := range preds {
-		work, err := stageWork(w.Tx, routes, b, pred)
+		work, err := stageWork(w.Tx, f, routes, b, pred)
 		if err != nil {
 			return err
 		}
@@ -750,7 +750,7 @@ func (s *Store) GetBead(ctx context.Context, ref string) (*Bead, error) {
 		}
 		return arrivedWork(tx, row)
 	})
-	return b, err
+	return b, s.arrivedByLine(ctx, b, err)
 }
 
 type BeadFilter struct {
@@ -2001,7 +2001,7 @@ func (w *wtx) move(id, actor string, repo *RepoFlows, home *stageHome, may func(
 			return "", nil, refuse(RefusedNotAllowed, err)
 		}
 		if may != nil {
-			g, err := stageGroup(w.Tx, b)
+			g, err := stageGroup(w.Tx, f, b)
 			if err != nil {
 				return "", nil, err
 			}

@@ -257,10 +257,18 @@ func RefuseRunAsYardr() {
 	}
 }
 
+// Line is the reader of the depots' own lines that Open gives a store
+// (store.Catalogue.Line). A package whose tests have such a depot sets it to
+// pack.RepoLine in its TestMain: this one cannot, since internal/pack's own
+// tests use it.
+var Line store.LineReader
+
 // Open opens the store at path, closing it when the test ends.
 func Open(t testing.TB, path string) *store.Store {
 	t.Helper()
-	s, err := store.Open(path, agents.Catalogue())
+	cat := agents.Catalogue()
+	cat.Line = Line
+	s, err := store.Open(path, cat)
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}

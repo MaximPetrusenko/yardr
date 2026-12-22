@@ -29,6 +29,9 @@ func (b *planner) flows(flows []Flow) error {
 		now[rf.Type] = rf.Flow.Name + " (" + rf.Source.String() + ")"
 	}
 
+	if b.p.repo != nil {
+		return b.repoFlows(have, pointers, now)
+	}
 	want := map[string]store.Flow{} // by store name
 	after := slices.Clone(pointers)
 	var ptrObjects []Object
@@ -186,6 +189,10 @@ func (b *planner) strays(want map[string]store.Flow, after []store.FlowPointer) 
 		if bead.Status == "closed" || store.NotWork[bead.Type] {
 			continue
 		}
+		// A repository's flow is its own depot's alone, whoever pins the name.
+		if b.p.repo != nil && (bead.Depot == nil || *bead.Depot != b.o.Depot) {
+			continue
+		}
 		name := store.PinnedFlow(&bead)
 		if name == "" && bead.Depot != nil {
 			if name = pointer(*bead.Depot, bead.Type); name == "" {
@@ -204,6 +211,9 @@ func (b *planner) strays(want map[string]store.Flow, after []store.FlowPointer) 
 }
 
 func (b *planner) routes(flows []Flow) error {
+	if b.p.repo != nil {
+		return nil // its roles are worked by seats, and by the record's bindings
+	}
 	have, err := b.st.Routes(b.ctx)
 	if err != nil {
 		return err

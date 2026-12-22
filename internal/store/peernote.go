@@ -346,7 +346,7 @@ func (w *wtx) noteBack(p *Peer, rec *peerBead, row *beadRow, back PeerBack, repo
 		return err
 	}
 	SortRoutes(routes)
-	work, err := stageWork(w.Tx, routes, row.Bead, first)
+	work, err := stageWork(w.Tx, f, routes, row.Bead, first)
 	if err != nil || work.Who != WhoPeople {
 		return err
 	}

@@ -186,7 +186,7 @@ func (e answerExpect) check(row *beadRow, r *ResolvedAsk) error {
 // answerable asks). That last holds a pick or words on a card that takes an
 // approval too, which answerable refuses whoever gives them. An ask that is
 // none takes no guard: answerable refuses it.
-func (w *wtx) guard(ctx context.Context, e answerExpect, row *beadRow, notes []Note, ans Answer, actor string, mayAnswer func(to string) error) error {
+func (w *wtx) guard(ctx context.Context, e answerExpect, row *beadRow, notes []Note, ans Answer, actor string, repo *RepoFlows, mayAnswer func(to string) error) error {
 	if !e.guards() {
 		return nil
 	}
@@ -206,7 +206,7 @@ func (w *wtx) guard(ctx context.Context, e answerExpect, row *beadRow, notes []N
 	var err error
 	switch ask := r.Ask; {
 	case ask.Stage != "":
-		err = w.stageAnswerAuth(ctx, row, ask, actor)
+		err = w.stageAnswerAuth(ctx, row, ask, actor, repo)
 	case ask.Identity != nil:
 		err = w.mayAnswerMapping(ctx, row, ask, ans, actor)
 	default:

@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"fmt"
 	"io/fs"
 	"os"
 	"slices"
@@ -11,7 +13,7 @@ import (
 	"yardr.dev/yardr/packs"
 )
 
-func readyStages(typ string, recs []store.PackImport, groups []store.Group, defaultKind string) ([]map[string]any, error) {
+func readyStages(typ string, recs []store.PackImport, groups []store.Group, defaultKind string, depots ...store.Depot) ([]map[string]any, error) {
 	byGroup := map[string]store.Group{}
 	for _, group := range groups {
 		byGroup[group.Name] = group
@@ -33,7 +35,7 @@ func readyStages(typ string, recs []store.PackImport, groups []store.Group, defa
 	out := []map[string]any{}
 	for _, name := range names {
 		rec := latest[name]
-		p, err := loadReadyRecord(name, rec)
+		p, err := loadReadyRecord(name, rec, depots)
 		source := rec.Source
 		if rec.Commit != "" {
 			source += " at " + rec.Commit[:min(12, len(rec.Commit))]
@@ -69,7 +71,14 @@ func readyStages(typ string, recs []store.PackImport, groups []store.Group, defa
 	return out, nil
 }
 
-func loadReadyRecord(name string, rec store.PackImport) (*pack.Pack, error) {
+func loadReadyRecord(name string, rec store.PackImport, depots []store.Depot) (*pack.Pack, error) {
+	if pack.FromRepo(rec) {
+		i := slices.IndexFunc(depots, func(d store.Depot) bool { return d.Name == rec.Depot })
+		if i < 0 {
+			return nil, fmt.Errorf("depot %s: %w", rec.Depot, store.ErrNotFound)
+		}
+		return pack.LoadRepo(context.Background(), depots[i])
+	}
 	if strings.HasPrefix(rec.Source, "embedded in yardr") {
 		sub, err := fs.Sub(packs.FS, name)
 		if err != nil {

@@ -46,24 +46,6 @@ func (f *packFlags) register(c *cobra.Command, verb string) {
 	// and a yard-wide pack takes check without it (checkDepot).
 }
 
-// checkDepot holds --depot to the pack: a pack of kind source is imported
-// into the yard, and refuses it; a pack that names a depot's own (flows,
-// groups, crew) is imported into a depot, and requires it; a yard-wide
-// pack, sources lines alone, is planned without one too, its lines waiting
-// for the depot.
-func checkDepot(p *pack.Pack, depot string) error {
-	if p.Kind == pack.KindSource {
-		if depot != "" {
-			return fmt.Errorf("connector %s: it is imported into the yard, not into a depot (drop --depot)", p.Name)
-		}
-		return nil
-	}
-	if depot == "" && !p.YardWide() {
-		return fmt.Errorf("%s %s is valid; it has flows, groups or crew, so it is checked and applied against a depot: name one with --depot <depot> (yardr depot list)", p.Noun(), p.Name)
-	}
-	return nil
-}
-
 // inDepot is where a pack goes or went: its depot, or the yard itself for
 // a pack of kind source, which names no depot.
 func inDepot(depot string) string {
@@ -164,6 +146,9 @@ func resolvePack(ctx context.Context, st store.API, arg, depot, auth, home strin
 		}
 		return pack.LoadDir(arg)
 	}
+	if arg == "" {
+		return pack.LoadRecord(ctx, st, store.PackImport{Depot: depot})
+	}
 	recs, err := st.Packs(ctx)
 	if err != nil {
 		return nil, err
@@ -173,6 +158,9 @@ func resolvePack(ctx context.Context, st store.API, arg, depot, auth, home strin
 		if r.Pack == arg && (rec == nil || r.Depot == depot || (rec.Depot != depot && r.At.After(rec.At))) {
 			rec = &recs[i]
 		}
+	}
+	if rec != nil && pack.FromRepo(*rec) {
+		return loadRepoRecord(ctx, st, *rec)
 	}
 	if rec != nil && !fromEmbedded(rec.Source) {
 		if pack.IsURL(rec.Source) {

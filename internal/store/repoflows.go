@@ -101,6 +101,8 @@ type RepoFlows struct {
 	// StageFiles are the markdown files in the flows' directories, read
 	// with the flows.
 	StageFiles []StageFile `json:"stage_files,omitempty"`
+	// Line says the flows are those of the depot's own line (RepoLineFile).
+	Line bool `json:"line,omitempty"`
 	// stamp is what a dir depot's cached flows and stage files were read at:
 	// each file's path, mtime and size.
 	stamp string
@@ -158,7 +160,7 @@ func (r *RepoFlows) StageFile(flow, stage string) *StageFile {
 func (r *RepoFlows) StrayStageFiles() []string {
 	flows := map[string]*Flow{} // by name; nil for a file that is no flow
 	for _, rf := range r.Flows {
-		flows[strings.TrimSuffix(strings.TrimPrefix(rf.Path, RepoFlowDir+"/"), ".flow")] = rf.Flow
+		flows[rf.Called()] = rf.Flow
 	}
 	var out []string
 	for _, sf := range r.StageFiles {
@@ -471,8 +473,9 @@ func (s *Store) stageRepos(ctx context.Context, flow string) (map[string]*RepoFl
 // files' mtimes and sizes, so it costs a listing until a file changes. The
 // flows' stage files are kept with them.
 type repoCache struct {
-	mu sync.Mutex
-	m  map[string]*RepoFlows // <path>\x00<base>, or <path>\x00\x00dir
+	line LineReader // the Catalogue's
+	mu   sync.Mutex
+	m    map[string]*RepoFlows // <path>\x00<base>, or <path>\x00\x00dir
 }
 
 // RepoFlows reads depot's flows from the tip of its base branch, or a dir
@@ -538,13 +541,21 @@ func (c *repoCache) load(ctx context.Context, r Depot, ref string) (*RepoFlows, 
 			return &cp, nil
 		}
 	}
-	list, err := git(ctx, r.Path, "ls-tree", "-r", "-z", "--name-only", out.Commit, "--", RepoFlowDir+"/")
+	list, err := git(ctx, r.Path, "ls-tree", "-r", "-z", "--name-only", out.Commit, "--", RepoFlowDir+"/", RepoLineFile)
 	if err != nil {
 		return nil, fmt.Errorf("depot %s: listing %s at %s: %w", r.Name, RepoFlowDir, base, err)
 	}
 	var paths []string
-	for _, p := range strings.Split(string(list), "\x00") {
-		if _, isFlow := flowFile(p); isFlow || stageFile(p) {
+	listed := strings.Split(string(list), "\x00")
+	if out.Line = slices.Contains(listed, RepoLineFile); out.Line {
+		tree, err := LineTreeAt(ctx, r.Path, out.Commit)
+		if err != nil {
+			return nil, fmt.Errorf("depot %s: reading %s at %s: %w", r.Name, RepoLineDir, base, err)
+		}
+		out.Flows = c.lineFlows(tree)
+	}
+	for _, p := range listed {
+		if _, isFlow := flowFile(p); isFlow && !out.Line || stageFile(p) {
 			paths = append(paths, p)
 		}
 	}
@@ -697,7 +708,11 @@ func (c *repoCache) loadDir(r Depot) (*RepoFlows, error) {
 	if err := list(""); err != nil {
 		return nil, err
 	}
-	out.stamp = stamp.String()
+	line, err := lineStamp(r.Path)
+	if err != nil {
+		return nil, fmt.Errorf("depot %s: listing %s in %s: %w", r.Name, RepoLineDir, r.Path, err)
+	}
+	out.Line, out.stamp = line != "", stamp.String()+line
 	key := join(r.Path, "\x00dir")
 	c.mu.Lock()
 	hit := c.m[key]
@@ -706,6 +721,10 @@ func (c *repoCache) loadDir(r Depot) (*RepoFlows, error) {
 		cp := *hit
 		cp.Depot = r.Name
 		return &cp, nil
+	}
+	if out.Line {
+		out.Flows = c.lineFlows(os.DirFS(filepath.Join(r.Path, RepoLineDir)))
+		files = slices.DeleteFunc(files, func(p string) bool { _, isFlow := flowFile(p); return isFlow })
 	}
 	for _, p := range files {
 		text, err := os.ReadFile(filepath.Join(r.Path, filepath.FromSlash(p)))

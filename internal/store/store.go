@@ -368,7 +368,7 @@ func Open(path string, cat Catalogue) (*Store, error) {
 	if noSync {
 		db.MaxBatchDelay = 0
 	}
-	s := &Store{db: db, home: home, cat: cat, nudge: make(chan struct{}, 1), pumped: make(chan struct{}),
+	s := &Store{db: db, home: home, cat: cat, repos: repoCache{line: cat.Line}, nudge: make(chan struct{}, 1), pumped: make(chan struct{}),
 		settleNudge: make(chan struct{}, 1), settled: make(chan struct{})}
 	s.hub.init()
 	head, err := s.Head(context.Background())

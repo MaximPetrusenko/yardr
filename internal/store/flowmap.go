@@ -261,7 +261,7 @@ func stageWho(tx *bolt.Tx, f *Flow, sorted []Route, b Bead, stage string) (who, 
 	if f.IsTerminal(stage) {
 		return WhoEnd, "", nil
 	}
-	w, err := stageWork(tx, sorted, b, stage)
+	w, err := stageWork(tx, f, sorted, b, stage)
 	return w.Who, w.Yard, err
 }
 
@@ -287,8 +287,9 @@ type StageWork struct {
 	Yard    string   `json:"yard,omitempty"`
 }
 
-// stageWork is who would work b in stage, by the route it would take there.
-func stageWork(tx *bolt.Tx, sorted []Route, b Bead, stage string) (StageWork, error) {
+// stageWork is who would work b, which f governs, in stage, by the route it
+// would take there.
+func stageWork(tx *bolt.Tx, f *Flow, sorted []Route, b Bead, stage string) (StageWork, error) {
 	b.Stage = stage
 	operator, err := operatorIn(tx)
 	if err != nil {
@@ -301,7 +302,7 @@ func stageWork(tx *bolt.Tx, sorted []Route, b Bead, stage string) (StageWork, er
 	}); err != nil {
 		return groupWork(nil, stage), err
 	}
-	r, err := matchIn(tx, sorted, b, operator, byName)
+	r, err := matchIn(tx, f, sorted, b, operator, byName)
 	if err != nil || r == nil {
 		return groupWork(nil, stage), err
 	}

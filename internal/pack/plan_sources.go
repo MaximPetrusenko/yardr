@@ -365,6 +365,12 @@ func (b *planner) calls() error {
 	}
 	var askers []asker
 	for _, g := range b.p.Groups {
+		if b.plan.Groups[g.Name] == "" {
+			if len(g.Calls) > 0 {
+				b.plan.Notes = append(b.plan.Notes, fmt.Sprintf("the calls the line asks for %s are its seat's groups' to be granted (yardr source grant): the import makes no agent group", g.Name))
+			}
+			continue
+		}
 		askers = append(askers, asker{g.Name, store.Grantee{Group: b.plan.Groups[g.Name]}, g.Calls})
 	}
 	for _, r := range b.p.Crew {

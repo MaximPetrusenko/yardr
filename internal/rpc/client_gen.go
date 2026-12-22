@@ -46,6 +46,10 @@ func (c *Client) Dispatchable(ctx context.Context) ([]store.ReadyBead, error) {
 func (c *Client) StageCaps(ctx context.Context) (map[string]store.StageCap, error) {
 	return callV[map[string]store.StageCap](c, ctx, "StageCaps")
 }
+
+func (c *Client) RepoLines(ctx context.Context) ([]store.RepoFlows, error) {
+	return callV[[]store.RepoFlows](c, ctx, "RepoLines")
+}
 func (c *Client) UpdateBead(ctx context.Context, id string, p store.BeadPatch, exp store.Expect, actor string) (*store.Bead, error) {
 	return callV[*store.Bead](c, ctx, "UpdateBead", id, p, exp, actor)
 }

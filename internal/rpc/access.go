@@ -118,6 +118,7 @@ var Access = map[string]Class{
 	"AllHoldingDeps": Read,
 	"Dispatchable":   Read,
 	"StageCaps":      Read,
+	"RepoLines":      Read,
 	"SidingBeads":    Read,
 	"UpdateBead":     Agent, // but a pin of its flow, its type or depot (store.UpdateBead)
 	// A move is held by the store to the edges its flow allows, and to the

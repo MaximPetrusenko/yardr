@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -165,5 +166,38 @@ func TestResolveRefHonorsGitDir(t *testing.T) {
 	}
 	if string(got) == checkoutRef || string(got) != otherRef+"\n" {
 		t.Fatalf("ResolveRef = %q, checkout ref = %q, GIT_DIR ref = %q", got, checkoutRef, otherRef)
+	}
+}
+
+// A dangling manifest still stands in front of a directory depot's .flow
+// files, so a broken line cannot silently leave its beads on the old flow.
+func TestDirRepoLineWithDanglingManifestSuppressesFlowFiles(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	flowDir := filepath.Join(dir, filepath.FromSlash(RepoFlowDir))
+	if err := os.MkdirAll(flowDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(flowDir, "default.flow"), []byte("new -> done\ndone terminal\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	lineDir := filepath.Join(dir, RepoLineDir)
+	if err := os.MkdirAll(lineDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("missing-line.yaml", filepath.Join(lineDir, "line.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	read := false
+	c := &repoCache{line: func(fs.FS) ([]RepoFlow, error) {
+		read = true
+		return nil, errors.New("broken line")
+	}}
+	repo, err := c.loadDir(Depot{Name: "web", Kind: DepotDir, Path: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !read || !repo.Line || len(repo.Flows) != 1 || repo.Flows[0].Error != "broken line" {
+		t.Fatalf("repo = %+v, reader called = %t; want a broken line and no .flow fallback", repo, read)
 	}
 }

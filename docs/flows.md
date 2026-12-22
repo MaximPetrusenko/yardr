@@ -144,6 +144,30 @@ A file that does not parse is shown by `yardr flow list` with its error;
 a bead it would govern cannot be created or moved until the base is fixed,
 rather than silently running without its flow.
 
+### A repository's own line
+
+A flow file has the moves alone. A repository that also says who works each
+stage, how many beads it takes and what it paces by keeps a line of its own
+([lines.md](lines.md#a-stages-keys)) in the same directory:
+
+```
+.yardr/line.yaml                   the line: its flows, roles, scripts
+.yardr/flows/<flow>/<stage>.md     the stage files, where a flow's always are
+.yardr/roles/, .yardr/scripts/     the files the line names
+```
+
+It is read as the flow files are, from the tip of the base branch. The depot's
+flow is the one the line names `default`, and a flow with a `type:` is the
+flow of that type. Each depot has its own: two depots whose lines both have a
+flow `issue` keep the `max` each of them says, and the yard stores neither. A
+repository with both a line and `.flow` files follows the line, and `yardr line
+check --depot <depot>` names the files that are read no more. A line that does
+not read stops the depot's beads, as a flow file that does not parse does.
+
+The flows are followed as soon as the line has landed. What the yard keeps, the
+groups that run its scripts and the people its roles are, is made by `yardr
+line apply --depot <depot>` ([lines.md](lines.md#a-depots-own-line)).
+
 To verify a branch's flow or stage-file changes before landing, pass `--ref`:
 
 ```sh

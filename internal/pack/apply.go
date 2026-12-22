@@ -343,13 +343,18 @@ func (p *Plan) ImportRecord(o ApplyOptions) store.PackImport {
 	rec := store.PackImport{Pack: p.Pack, Depot: p.Depot, Source: p.Dir, Auth: p.Auth, Flow: p.Flow, Setup: p.SetupFile != "", Section: p.Section, DepotRoles: p.DepotRoles, Groups: p.Groups, Crew: p.Crew, Max: p.Max, Pace: p.Pace, SourceBase: o.SourceBase, ApprovedBead: o.ApprovedBead, ApprovedAsk: o.ApprovedAsk}
 	for _, obj := range p.Objects {
 		po, ok := Ident(obj)
-		if !ok || (po.Kind == "route" && po.Group == "") || obj.refused(o) {
+		if !ok || (po.Kind == "route" && po.Group == "") || (po.Kind == "pointer" && po.Flow == "") || obj.refused(o) {
 			continue
 		}
 		rec.Objects = append(rec.Objects, po)
 	}
 	// The frame the import brought, and its choice for the scope: chosen
 	// only where the scope had none yet or this pack was already active.
+	if p.repo != nil {
+		// A frame the depot had from a line this one replaced stays its choice.
+		rec.Commit, rec.Replaces = p.repo.commit, p.Replaces
+		rec.Frame, rec.Frames, rec.FrameActive = p.last.Frame, p.last.Frames, p.last.FrameActive
+	}
 	if p.hasFrames() {
 		rec.Frame, rec.Frames, rec.FrameActive = p.installedFrame(FrameKindPage), p.installedFrames(), p.frameActive
 	}

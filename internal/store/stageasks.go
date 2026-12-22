@@ -463,7 +463,7 @@ func (w *wtx) putStageAsks(row *beadRow, stage string, entry uint64, f *Flow, tm
 	if tmpl == nil {
 		return nil
 	}
-	g, err := stageGroup(w.Tx, row)
+	g, err := stageGroup(w.Tx, f, row)
 	if err != nil {
 		return err
 	}
@@ -820,8 +820,8 @@ func stageWordsMove(ask Ask) string {
 // extras, as checkMembers reads it: a bead's agent answering as a member,
 // and a crew member answering as another name, are refused whatever the
 // extras say. The error is checkMembers', word for word.
-func (w *wtx) stageAnswerAuth(ctx context.Context, row *beadRow, ask Ask, actor string) error {
-	g, err := stageGroup(w.Tx, row)
+func (w *wtx) stageAnswerAuth(ctx context.Context, row *beadRow, ask Ask, actor string, repo *RepoFlows) error {
+	g, err := stageGroup(w.Tx, flowFor(w.Tx, &row.Bead, repo), row)
 	if err != nil {
 		return err
 	}
@@ -884,7 +884,7 @@ func (w *wtx) stageAnswer(ctx context.Context, row *beadRow, notes []Note, ans A
 	if ask.Stage == "" {
 		return "", "", nil
 	}
-	if err := w.stageAnswerAuth(ctx, row, ask, actor); err != nil {
+	if err := w.stageAnswerAuth(ctx, row, ask, actor, repo); err != nil {
 		return "", "", err
 	}
 	if ans.Later || ans.Decline {

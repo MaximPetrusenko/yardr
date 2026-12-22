@@ -17,6 +17,7 @@ import (
 
 	"yardr.dev/yardr/internal/chat"
 	"yardr.dev/yardr/internal/config"
+	"yardr.dev/yardr/internal/pack"
 	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/scripttest"
 	"yardr.dev/yardr/internal/server"
@@ -76,6 +77,7 @@ func TestMain(m *testing.M) {
 	// A test of a command without arguments runs `server run` from
 	// os.Args, so this binary, started as yardr, ends at once.
 	storetest.RefuseRunAsYardr()
+	storetest.Line = pack.RepoLine
 	// Inherited Git settings reach subprocesses and GIT_EXEC_PATH can make the
 	// shim report a directory unrelated to the git it runs.
 	for _, kv := range os.Environ() {

@@ -103,12 +103,8 @@ func (s *Store) FoldSidings(ctx context.Context, at time.Time, beads []Bead, rou
 	var operator string
 	sidingByGroup := map[string]Siding{}
 	byName := map[string]Group{}
-	var seats *Seating
 	err := s.read(func(tx *bolt.Tx) error {
 		var err error
-		if seats, err = seatingIn(tx); err != nil {
-			return err
-		}
 		if operator, err = operatorIn(tx); err != nil {
 			return err
 		}
@@ -125,6 +121,10 @@ func (s *Store) FoldSidings(ctx context.Context, at time.Time, beads []Bead, rou
 	}
 	if len(sidingByGroup) == 0 {
 		return pass, nil
+	}
+	seats, err := ReadSeating(ctx, s)
+	if err != nil {
+		return nil, err
 	}
 	var cands []Bead
 	for _, b := range beads {
@@ -262,7 +262,7 @@ func (s *Store) FoldSidings(ctx context.Context, at time.Time, beads []Bead, rou
 		if len(eligible) == 0 {
 			continue // its beads wait until one becomes eligible
 		}
-		fold, refused, err := s.foldOrRefuseSiding(ctx, at, key, eligible, repos)
+		fold, refused, err := s.foldOrRefuseSiding(ctx, at, key, eligible, repos, seats)
 		if err != nil {
 			return pass, err
 		}
@@ -287,7 +287,7 @@ func (s *Store) FoldSidings(ctx context.Context, at time.Time, beads []Bead, rou
 // of its flow, and that last refusal. The write re-checks that the siding
 // is still a siding and still ready; when it is not, it changes nothing,
 // and foldOrRefuseSiding answers nil, nil.
-func (s *Store) foldOrRefuseSiding(ctx context.Context, at time.Time, key sidingKey, decidedEligible []sidingMember, repos map[string]*RepoFlows) (*FoldedSiding, *RefusedSiding, error) {
+func (s *Store) foldOrRefuseSiding(ctx context.Context, at time.Time, key sidingKey, decidedEligible []sidingMember, repos map[string]*RepoFlows, read *Seating) (*FoldedSiding, *RefusedSiding, error) {
 	reads := &beadReads{repo: repos[key.depot]}
 	home, err := s.stageHomeBefore(&decidedEligible[0].row.Bead, reads.repo)
 	if err != nil {
@@ -348,7 +348,7 @@ func (s *Store) foldOrRefuseSiding(ctx context.Context, at time.Time, key siding
 		if err != nil {
 			return err
 		}
-		seats, err := seatingIn(w.Tx)
+		seats, err := seatingIn(w.Tx, read.repoLines())
 		if err != nil {
 			return err
 		}

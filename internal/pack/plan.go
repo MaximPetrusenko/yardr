@@ -135,6 +135,13 @@ type Plan struct {
 	// Groups and Crew members map the pack's names to the yard's.
 	Groups map[string]string `json:"groups"`
 	Crew   map[string]string `json:"crew"`
+	// Replaces are the depot's other imports a repository line takes the
+	// place of (store.PackImport.Replaces).
+	Replaces []string `json:"replaces,omitempty"`
+	// repo is set for a repository line, and last is then what the planner
+	// read as its last import, those it replaces included.
+	repo *repoAt
+	last *store.PackImport
 	// Max and Pace are the depot's own numbers by stage, as the record of
 	// the import will keep them (store.PackImport's); absent where it has
 	// none.
@@ -676,6 +683,11 @@ func Build(ctx context.Context, st store.API, p *Pack, o Options) (*Plan, error)
 	if o.DepotRoles && o.PackRoles {
 		return nil, errors.New("--depot-roles and --pack-roles are opposite choices: give one")
 	}
+	if p.repo != nil {
+		if err := b.repoLine(); err != nil {
+			return nil, err
+		}
+	}
 	// Whose roles, as at the last import unless told anew.
 	b.plan.DepotRoles = o.DepotRoles || (!o.PackRoles && b.rec != nil && b.rec.DepotRoles)
 	for name := range o.Crew {
@@ -890,6 +902,9 @@ func kept(exists bool, changes []Diff) string {
 // flow for a type. Another flow a depot could follow is not imported: it has
 // no depot to point at it, and its stages would get no routes.
 func (b *planner) chosen() ([]Flow, error) {
+	if b.p.repo != nil {
+		return b.p.Flows, nil
+	}
 	var out, own []Flow
 	for _, f := range b.p.Flows {
 		if f.Type == "" {

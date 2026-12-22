@@ -724,11 +724,11 @@ func arrivedWork(tx *bolt.Tx, row *beadRow) error {
 		if err != nil {
 			return err
 		}
-		if w, err = stageWork(tx, routes, row.Bead, row.Stage); err != nil {
+		if w, err = stageWork(tx, flowFor(tx, &row.Bead, nil), routes, row.Bead, row.Stage); err != nil {
 			return err
 		}
 	} else {
-		g, err := stageGroup(tx, row)
+		g, err := stageGroup(tx, nil, row)
 		if err != nil {
 			return err
 		}
@@ -829,16 +829,13 @@ func intakeArrive(tx *bolt.Tx, peer string, in PeerIntake, repo *RepoFlows) (Pee
 	if err != nil {
 		return st, changedMeanwhile(err)
 	}
-	var routes []Route
-	if err := each(tx, bRoutes, "", func(_ []byte, r *Route) error {
-		routes = append(routes, *r)
-		return nil
-	}); err != nil {
+	routes, err := sortedRoutes(tx)
+	if err != nil {
 		return st, err
 	}
-	SortRoutes(routes)
 	for _, typ := range peerBeadTypes {
-		w, err := stageWork(tx, routes, Bead{Type: typ, Depot: &in.Depot, Labels: []string{"from-" + peer}, Priority: DefaultPriority}, stage)
+		b := Bead{Type: typ, Depot: &in.Depot, Labels: []string{"from-" + peer}, Priority: DefaultPriority, Metadata: map[string]any{"flow": in.Flow}}
+		w, err := stageWork(tx, flowFor(tx, &b, repo), routes, b, stage)
 		if err != nil {
 			return st, err
 		}

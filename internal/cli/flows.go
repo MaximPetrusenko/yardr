@@ -324,7 +324,7 @@ func flowList(warn io.Writer, ctx context.Context, st store.API) ([]flowRow, err
 			src = "dir " + r.Name
 		}
 		for _, f := range repo.Flows {
-			row := flowRow{Name: strings.TrimSuffix(strings.TrimPrefix(f.Path, store.RepoFlowDir+"/"), ".flow"),
+			row := flowRow{Name: f.Called(),
 				Source: src, Error: f.Error,
 				Governs: governs["repo:"+r.Name+":"+f.Path]}
 			if f.Flow != nil {
@@ -831,7 +831,7 @@ func attachStrays(views []flowView, repo *store.RepoFlows) {
 		// The longest directory wins: type/train/x.md is type/train.flow's.
 		at, most := 0, 0
 		for i, v := range views {
-			if dir := strings.TrimSuffix(v.Source.Path, ".flow") + "/"; !v.Source.InStore() && strings.HasPrefix(s, dir) && len(dir) > most {
+			if dir := store.RepoFlowDir + "/" + (store.RepoFlow{Path: v.Source.Path}).Called() + "/"; !v.Source.InStore() && strings.HasPrefix(s, dir) && len(dir) > most {
 				at, most = i, len(dir)
 			}
 		}

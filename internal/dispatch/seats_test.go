@@ -2,6 +2,8 @@ package dispatch_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -220,4 +222,33 @@ func routeOf(t *testing.T, s store.API, stage string) string {
 	}
 	t.Fatalf("no route for stage %s", stage)
 	return ""
+}
+
+// A depot that follows the line of its own repository goes by the seats and
+// by the line's max, in a yard where no stored flow names a role.
+func TestARepositorysLineGoesBySeats(t *testing.T) {
+	t.Parallel()
+	s, f, d := setup(t)
+	d.Runners = map[string]dispatch.Runner{"herdr": f}
+	ctx := context.Background()
+	must(t, s.SetSetting(ctx, store.OperatorSetting, "jo", "jo"))
+	must(t, s.PutGroup(ctx, store.Group{Name: "opus", Runner: "herdr", Limit: 4, Config: map[string]any{"kind": "claude"}}, "jo"))
+	dir := t.TempDir()
+	for name, text := range map[string]string{
+		"line.yaml":  "name: own\napi: 19\nflows:\n  default:\n    stages:\n      new:    { group: builders, max: 1, outcomes: { done: merged } }\n      merged: { end: true }\ngroups:\n  builders: { agent: builder.md }\n",
+		"builder.md": "Build.\n",
+	} {
+		must(t, os.MkdirAll(filepath.Join(dir, ".yardr"), 0o755))
+		must(t, os.WriteFile(filepath.Join(dir, ".yardr", name), []byte(text), 0o644))
+	}
+	must(t, s.PutDepot(ctx, store.Depot{Name: "own", Kind: "dir", Path: dir}, "jo"))
+	addSeat(t, s, "builders", "", "opus")
+	first, second := beadIn(t, s, "own", "new", ""), beadIn(t, s, "own", "new", "")
+	must(t, d.Reconcile(ctx))
+	if group, data := claimedBy(t, s, first.ID); group != "opus" || data["role"] != "builders" {
+		t.Errorf("claimed by %q with %v, want the seat of role builders", group, data)
+	}
+	if waits := eventKinds(t, s, second.ID, "group_wait"); len(waits) != 1 || waits[0].Data["holds"] != "stage" {
+		t.Errorf("a second bead at a stage whose max is 1: %v, want it held by the stage", waits)
+	}
 }

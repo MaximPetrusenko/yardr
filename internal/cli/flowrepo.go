@@ -47,7 +47,7 @@ func repoFlowHits(warn io.Writer, ctx context.Context, st store.API, name string
 			continue
 		}
 		for _, rf := range repo.Flows {
-			if strings.TrimSuffix(strings.TrimPrefix(rf.Path, store.RepoFlowDir+"/"), ".flow") == name {
+			if rf.Called() == name {
 				hits = append(hits, repoFlowHit{depot: depot, file: rf, repo: repo})
 			}
 		}
@@ -176,12 +176,12 @@ func (a *app) repoNamedView(warn io.Writer, ctx context.Context, st store.API, h
 // flow, so attaching every unmatched file would blame it for other flows'
 // files in the depot.
 func namedRepoFlowStrays(repo *store.RepoFlows, rf store.RepoFlow) []string {
-	want := strings.TrimSuffix(rf.Path, ".flow") + "/"
+	want := store.RepoFlowDir + "/" + rf.Called() + "/"
 	var out []string
 	for _, warning := range repo.StrayStageFiles() {
 		longest := ""
 		for _, candidate := range repo.Flows {
-			dir := strings.TrimSuffix(candidate.Path, ".flow") + "/"
+			dir := store.RepoFlowDir + "/" + candidate.Called() + "/"
 			if strings.HasPrefix(warning, dir) && len(dir) > len(longest) {
 				longest = dir
 			}

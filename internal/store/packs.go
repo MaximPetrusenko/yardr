@@ -114,6 +114,10 @@ type PackImport struct {
 	// Needs holds the line's needs list as JSON text: package pack reads it,
 	// and the store reads no part of it.
 	Needs string `json:"needs,omitempty"`
+	// Replaces are the depot's other imports that this one takes the place
+	// of, whose bindings it holds: RecordPack removes their records in the
+	// write that records it, and never stores the list.
+	Replaces []string `json:"replaces,omitempty"`
 }
 
 // PackObject is one object of the yard that came from a pack, with what it
@@ -252,6 +256,8 @@ func (s *Store) RecordPack(ctx context.Context, rec PackImport, changed bool, ac
 		return false, fmt.Errorf("import record: name is required")
 	}
 	rec = normalPack(rec)
+	given, replaced := rec, rec.Replaces
+	rec.Replaces = nil
 	written := false
 	err := s.write(func(w *wtx) error {
 		resolved, err := paneAuthor(w.Tx, callerOf(ctx), actor)
@@ -259,7 +265,7 @@ func (s *Store) RecordPack(ctx context.Context, rec PackImport, changed bool, ac
 			return err
 		}
 		actor = resolved
-		if err := w.packRecordWrite(ctx, rec, actor); err != nil {
+		if err := w.packRecordWrite(ctx, given, actor); err != nil {
 			return err
 		}
 		// Recording an import ends applying the pack, so it is asked as that
@@ -292,7 +298,7 @@ func (s *Store) RecordPack(ctx context.Context, rec PackImport, changed bool, ac
 		if rec.ApprovedBead != "" {
 			data["approved"] = &approvedOn{Bead: rec.ApprovedBead, Ask: rec.ApprovedAsk}
 		}
-		if had && !changed && old.same(rec) {
+		if had && !changed && len(replaced) == 0 && old.same(rec) {
 			if old.Source != rec.Source || old.Commit != rec.Commit || old.Dirty != rec.Dirty {
 				old.Source, old.Commit, old.Dirty = rec.Source, rec.Commit, rec.Dirty
 				if err := put(w.Tx, bPacks, key, old); err != nil {
@@ -332,6 +338,14 @@ func (s *Store) RecordPack(ctx context.Context, rec PackImport, changed bool, ac
 		rec.At, rec.By = now(), actor
 		if err := put(w.Tx, bPacks, key, rec); err != nil {
 			return err
+		}
+		for _, name := range replaced {
+			if err := w.Bucket(bPacks).Delete([]byte(join(rec.Depot, name))); err != nil {
+				return err
+			}
+		}
+		if len(replaced) > 0 {
+			data["replaced"] = replaced
 		}
 		written = true
 		return w.event("", "pack_applied", actor, data)
