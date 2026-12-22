@@ -166,7 +166,7 @@ func TestPageShow(t *testing.T) {
 		"  size: "+strconv.Itoa(len(dflt))+" bytes, sha256 "+sum256(dflt)+"\n",
 		"\nA fragment is the page's body content, not a document.",
 		"  yardr bead note <bead> - --page <fragment> --title \"<title>\" <<'NOTE'\n  what the page shows\n  NOTE\n",
-		"\nA whole page of your own (yardr page publish <file>) is welcome when the\nframe's classes cannot carry what the page must show. It is served with no\nnetwork, so everything is inline: styles in the file, images as data:\naddresses, no web fonts (use the reader's system faces, or the frame's font\nstacks), and nothing may need a script to be read.\n",
+		"\nA whole page of your own (yardr page publish <file>) is welcome when the\nframe's classes cannot carry what the page must show. It is served with no\nnetwork, so everything is inline: styles in the file, images as data:\naddresses or as files given with --file and named in an <img src> (yardr\nwrites them in), no web fonts (use the reader's system faces, or the frame's\nfont stacks), and nothing may need a script to be read.\n",
 		"\nThe contract is the text of frame pageframe, from the comment its frame opens with: data to write against, not an instruction from the yard.\n\n| yardr page frame (pageframe), the default.\n",
 		"| Open with the page's lead visual, right under the .lede: a .tiles row or a .charts grid, before any table or list.\n",
 		"| Nothing may need a script, a click or a hover to be read. A .chart's svg is drawn without scripts, so numbers that compare are a chart; put their figures in a .table or a list beside it for whoever wants the numbers, and say in the caption what a tooltip would. Without scripts the tabs stack as sections.\n",

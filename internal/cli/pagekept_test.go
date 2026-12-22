@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -10,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"yardr.dev/yardr/internal/pack"
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 )
@@ -364,6 +367,104 @@ func TestKeptPageCLILifecycleAndJSON(t *testing.T) {
 	}
 	if got, err := run(t, a.pageCmd(), "show", held.ID); err != nil || strings.Contains(got, host) || !strings.Contains(got, "\n  address: none (no address from the edge yet)\n") {
 		t.Errorf("page show of a page whose name an app preview holds = %v, want no address in:\n%s", err, got)
+	}
+
+	// A page loads nothing from outside itself, so the pictures it names among
+	// the files given with it are written into it: a fragment's before it is
+	// dressed, so that the kept fragment makes the same page again, and a whole
+	// page's before it is put. The files are attached as they are.
+	pics := t.TempDir()
+	write := func(name, content string) string {
+		t.Helper()
+		path := filepath.Join(pics, name)
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	blob := func(hash string) string {
+		t.Helper()
+		b, err := os.ReadFile(s.BlobPath(hash))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	// publish is page publish --json, with what it said on stderr.
+	publish := func(args ...string) (pagePublishOut, string) {
+		t.Helper()
+		cmd := a.pageCmd()
+		var warned bytes.Buffer
+		cmd.SetErr(&warned)
+		a.json = true
+		out, err := run(t, cmd, append([]string{"publish"}, args...)...)
+		a.json = false
+		var res pagePublishOut
+		if err != nil || json.Unmarshal([]byte(out), &res) != nil {
+			t.Fatalf("page publish %v = %v\n%s", args, err, out)
+		}
+		return res, warned.String()
+	}
+	const png, svg = "\x89PNG\r\n\x1a\n a shot", `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>`
+	shot, chart := write("shot.png", png), write("chart.svg", svg)
+	pngURI := "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte(png))
+	svgURI := "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg))
+
+	named := write("pictured.html", `<p><img src="shot.png" alt="a shot"></p>`)
+	res, warned := publish("--page", named, "--file", shot, "--title", "Pictured")
+	if warned != "" || len(res.Files) != 2 || res.Files[0].Framed == nil || res.Files[1].Name != "shot.png" || res.Files[1].Hash != sum256([]byte(png)) {
+		t.Fatalf("publish --page with a picture = %+v, warned %q", res.Files, warned)
+	}
+	page, fragment := blob(res.Files[0].Hash), blob(res.Files[0].Framed.Fragment)
+	if !strings.Contains(page, pngURI) || strings.Contains(page, `src="shot.png"`) || fragment != `<p><img src="`+pngURI+`" alt="a shot"></p>` {
+		t.Errorf("the dressed page does not hold its picture:\n%s\nfragment: %s", page, fragment)
+	}
+	frame, err := pack.FrameFor(ctx, a.st, a.cfg.Home, "web", pack.FrameKindPage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := pack.Dress(frame, []byte(fragment), "Pictured"); err != nil || sum256(again) != res.Files[0].Hash {
+		t.Errorf("dressing the kept fragment again made %s, %v; the page is %s", sum256(again), err, res.Files[0].Hash)
+	}
+
+	res, warned = publish(write("whole.html", `<!DOCTYPE html><html><body><img src=chart.svg></body></html>`), "--file", chart, "--title", "Whole")
+	if warned != "" || len(res.Files) != 2 || res.Files[0].Name != "whole.html" || res.Files[1].Name != "chart.svg" ||
+		blob(res.Files[0].Hash) != `<!DOCTYPE html><html><body><img src="`+svgURI+`"></body></html>` {
+		t.Errorf("publish of a whole page with a picture = %+v, warned %q", res.Files, warned)
+	}
+
+	// A picture no file answers is named, at most five, and the page stands.
+	res, warned = publish(write("many.html", `<!DOCTYPE html><html><body><img src="a&#27;b.png"><img src="two.png"><img src="three.png"><img src="four.png"><img src="five.png"><img src="six.png"><img src="https://example.com/shot.png"><img src="shot.png"></body></html>`), "--file", shot, "--title", "Many")
+	const many = `7 pictures will not show, since a page loads nothing from outside itself: a\x1bb.png, two.png, three.png, four.png, five.png, and 2 more. Give each with --file.` + "\n"
+	if warned != many || res.Version != 1 || !strings.Contains(blob(res.Files[0].Hash), pngURI) {
+		t.Errorf("publish with pictures not given warned %q, want %q", warned, many)
+	}
+	if _, warned = publish(write("one.html", `<!DOCTYPE html><html><body><img src="shot.png"></body></html>`), "--title", "One"); warned != "1 picture will not show, since a page loads nothing from outside itself: shot.png. Give it with --file.\n" {
+		t.Errorf("publish with one picture not given warned %q", warned)
+	}
+
+	// Two files of one name that the page names are refused, before anything
+	// is put: it cannot say which it means.
+	other := filepath.Join(t.TempDir(), "shot.png")
+	if err := os.WriteFile(other, []byte("\x89PNG\r\n\x1a\n another"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kept := len(blobNames(t, s))
+	want := "the page names shot.png, and 2 of the files given are called shot.png (" + shot + ", " + other + ")"
+	for _, args := range [][]string{
+		{"publish", "--page", named, "--title", "Twice", "--file", shot, "--file", other},
+		{"publish", write("twice.html", `<!DOCTYPE html><html><body><img src="shot.png"></body></html>`), "--file", shot, "--file", other},
+	} {
+		if out, err := run(t, a.pageCmd(), args...); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("page %v = %v, want %q\n%s", args, err, want, out)
+		}
+	}
+	if got := len(blobNames(t, s)); got != kept {
+		t.Errorf("a refused publish left %d blobs, were %d", got, kept)
+	}
+	// A page that names neither takes both.
+	if res, _ := publish(htmlFile, "--file", shot, "--file", other, "--title", "Both"); len(res.Files) != 3 {
+		t.Errorf("publish of two files of one name no page names = %+v", res.Files)
 	}
 
 	// Help says both forms of yardr page show.

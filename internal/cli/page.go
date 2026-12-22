@@ -37,6 +37,7 @@ func (a *app) pageCmd() *cobra.Command {
 // what is kept apart from it for a rebuild (store.FramedPage).
 type dressedPage struct {
 	page, fragment []byte
+	pictured       bool // pictures are written into them
 	record         store.FramedPage
 }
 
@@ -54,17 +55,25 @@ func checkKind(kind string) error {
 	return nil
 }
 
-// dressPage reads the fragment at path, resolves the frame of kind for depot
-// ("" for a bead with none) and dresses the fragment in it with title. It puts
-// nothing in the yard: everything that can refuse a page refuses here, before
-// a blob is kept.
-func (a *app) dressPage(ctx context.Context, st store.API, depot, kind, path, title string) (*dressedPage, error) {
+// dressPage reads the fragment at path, writes into it the pictures it names
+// among the command's files (pictures nil for a command that has none),
+// resolves the frame of kind for depot ("" for a bead with none) and dresses
+// the fragment in it with title. The fragment with its pictures is the one kept,
+// so that it makes the same page again. It puts nothing in the yard: everything
+// that can refuse a page refuses here, before a blob is kept.
+func (a *app) dressPage(ctx context.Context, st store.API, depot, kind, path, title string, pictures *pagePictures) (*dressedPage, error) {
 	if err := checkKind(kind); err != nil {
 		return nil, err
 	}
 	fragment, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
+	}
+	pictured := false
+	if pictures != nil {
+		if fragment, pictured, err = pictures.into(fragment); err != nil {
+			return nil, err
+		}
 	}
 	cfg, err := a.config()
 	if err != nil {
@@ -78,7 +87,7 @@ func (a *app) dressPage(ctx context.Context, st store.API, depot, kind, path, ti
 	if err != nil {
 		return nil, err
 	}
-	return &dressedPage{page: page, fragment: fragment, record: store.FramedPage{
+	return &dressedPage{page: page, fragment: fragment, pictured: pictured, record: store.FramedPage{
 		Title: title, Pack: frame.Pack, Frame: frame.File, FrameSHA256: frame.SHA256, Kind: frame.Kind,
 	}}, nil
 }
@@ -91,7 +100,7 @@ func (a *app) dressPage(ctx context.Context, st store.API, depot, kind, path, ti
 func (d *dressedPage) put(ctx context.Context, st store.API) (*store.BlobRef, error) {
 	page, err := st.PutBlob(ctx, d.page)
 	if err != nil {
-		return nil, fmt.Errorf("the dressed page: %w", err)
+		return nil, fmt.Errorf("the dressed page%s: %w", picturesCounted(d.pictured), err)
 	}
 	fragment, err := st.PutBlob(ctx, d.fragment)
 	if err != nil {
@@ -282,8 +291,9 @@ frame's content marker stands:
 A whole page of your own (yardr page publish <file>) is welcome when the
 frame's classes cannot carry what the page must show. It is served with no
 network, so everything is inline: styles in the file, images as data:
-addresses, no web fonts (use the reader's system faces, or the frame's font
-stacks), and nothing may need a script to be read.
+addresses or as files given with --file and named in an <img src> (yardr
+writes them in), no web fonts (use the reader's system faces, or the frame's
+font stacks), and nothing may need a script to be read.
 `, flag)
 	if p.Kind != "" && p.Kind != pack.FrameKindPage {
 		fmt.Fprintf(w, "\nA whole %[1]s of your own is shown as one only where its head holds <meta name=\"yardr:kind\" content=\"%[1]s\">.\n", p.Kind)

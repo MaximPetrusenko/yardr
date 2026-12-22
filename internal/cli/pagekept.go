@@ -88,6 +88,11 @@ already on a note without uploading it again. --kind <page|deck|board> picks
 which frame dresses the fragment, page unless given; it is refused without
 --page, and yardr page show --kind <kind> prints that frame's contract.
 
+A picture that a page names in an <img src> by the name of a file given with
+--file is written into the page as a data: address, since a page loads nothing
+from outside itself; the file is still attached. A picture no file answers is
+named on stderr, and the page is published all the same.
+
 It prints the page's address at the edge beside the view's url, as yardr page
 show does: a new page is given its address a moment after it is published.`,
 		Args: func(c *cobra.Command, args []string) error {
@@ -164,8 +169,16 @@ show does: a new page is given its address a moment after it is published.`,
 			}
 			var files []store.BlobFile
 			if !c.Flags().Changed("from-note") {
+				var paths []string
+				if len(args) == 1 {
+					paths = append(paths, args[0])
+				}
+				pictures, err := readPictures(append(paths, extraFiles...))
+				if err != nil {
+					return err
+				}
 				if c.Flags().Changed("page") {
-					dressed, err := a.dressPage(ctx, st, depot, kind, pageFrag, title)
+					dressed, err := a.dressPage(ctx, st, depot, kind, pageFrag, title, pictures)
 					if err != nil {
 						return err
 					}
@@ -175,18 +188,12 @@ show does: a new page is given its address a moment after it is published.`,
 					}
 					files = append(files, store.BlobFile{Hash: pageRef.Hash, Framed: pageRef.Framed})
 				}
-				var paths []string
-				if len(args) == 1 {
-					paths = append(paths, args[0])
+				refs, err := pictures.put(ctx, st)
+				if err != nil {
+					return err
 				}
-				paths = append(paths, extraFiles...)
-				if len(paths) > 0 {
-					refs, err := putFiles(ctx, st, paths)
-					if err != nil {
-						return err
-					}
-					files = append(files, blobFiles(refs)...)
-				}
+				files = append(files, blobFiles(refs)...)
+				pictures.warn(c.ErrOrStderr())
 			}
 			res, err := st.PublishPage(ctx, store.NewPage{
 				ID: id, Title: title, For: forUser, FromBead: fromBead,

@@ -46,6 +46,10 @@ The note still needs its words: say what they show. What kind it is is read
 from its bytes: an image is a PNG or a JPEG, a page is HTML, anything else
 a file, which carries the path's base name; one over the yard's limit
 (yardr settings get ` + store.BlobMaxSetting + `, 8 MiB unless set) is refused.
+A picture that a page names in an <img src> by the name of a file given with
+--file is written into the page as a data: address, since a page loads nothing
+from outside itself; the file is still attached. A picture no file answers is
+named on stderr, and the note is written all the same.
 
 --page <fragment> --title <title> attaches a page made in the frame that
 applies to this bead's depot: the depot's own, else the yard's, else yardr's
@@ -181,7 +185,7 @@ the new bytes, and one note_replaced event is the record of the swap.`,
 				// then the yard's limit on the put.
 				var file store.BlobFile
 				if len(pages) > 0 {
-					dressed, err := a.dressPage(c.Context(), st, depot, kind, pages[0], title)
+					dressed, err := a.dressPage(c.Context(), st, depot, kind, pages[0], title, nil)
 					if err != nil {
 						return err
 					}
@@ -226,12 +230,17 @@ the new bytes, and one note_replaced event is the record of the swap.`,
 				return fmt.Errorf("a note with --page needs words: say what the page shows")
 			}
 			// What can refuse the page is settled before any blob is put, so
-			// a refusal leaves nothing in the yard. It is put before the
+			// a refusal leaves nothing in the yard: the files are read first,
+			// since the page's pictures are among them. It is put before the
 			// files: the yard's size limit is likelier to refuse it, the
 			// frame counting in it, and nothing of the files is left behind.
+			pictures, err := readPictures(noteFiles)
+			if err != nil {
+				return err
+			}
 			var page *store.BlobRef
 			if len(pages) > 0 {
-				dressed, err := a.dressPage(c.Context(), st, depot, kind, pages[0], title)
+				dressed, err := a.dressPage(c.Context(), st, depot, kind, pages[0], title, pictures)
 				if err != nil {
 					return err
 				}
@@ -239,10 +248,11 @@ the new bytes, and one note_replaced event is the record of the swap.`,
 					return err
 				}
 			}
-			refs, err := putFiles(c.Context(), st, noteFiles)
+			refs, err := pictures.put(c.Context(), st)
 			if err != nil {
 				return err
 			}
+			pictures.warn(c.ErrOrStderr())
 			files := blobFiles(refs)
 			if page != nil {
 				refs = append(refs, *page)

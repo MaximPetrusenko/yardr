@@ -107,6 +107,15 @@ func (s *frameScan) integrationPoint(name string, at int) bool {
 // startAttribute returns the first value for name from a start tag. Duplicate
 // attributes are ignored by the HTML tokenizer after the first one.
 func startAttribute(tag []byte, name string) (string, bool) {
+	value, _, _, ok := attributeSpan(tag, name)
+	return value, ok
+}
+
+// attributeSpan is startAttribute with where the value stands in tag, from
+// its first byte to after its last, the quotes of a quoted one with it, so
+// that the value can be written over and no other byte of the tag changed.
+// An attribute with no value has an empty span.
+func attributeSpan(tag []byte, name string) (value string, from, to int, ok bool) {
 	i := 1
 	for i < len(tag) && !htmlSpace(tag[i]) && tag[i] != '/' && tag[i] != '>' {
 		i++
@@ -116,7 +125,7 @@ func startAttribute(tag []byte, name string) (string, bool) {
 			i++
 		}
 		if i >= len(tag) || tag[i] == '>' || tag[i] == '/' && i+1 < len(tag) && tag[i+1] == '>' {
-			return "", false
+			return "", 0, 0, false
 		}
 		start := i
 		for i < len(tag) && !htmlSpace(tag[i]) && tag[i] != '/' && tag[i] != '>' && tag[i] != '=' {
@@ -131,11 +140,13 @@ func startAttribute(tag []byte, name string) (string, bool) {
 			i++
 		}
 		value := ""
+		from, to = i, i
 		if i < len(tag) && tag[i] == '=' {
 			i++
 			for i < len(tag) && htmlSpace(tag[i]) {
 				i++
 			}
+			from = i
 			if i < len(tag) && (tag[i] == '\'' || tag[i] == '"') {
 				quote := tag[i]
 				i++
@@ -154,12 +165,13 @@ func startAttribute(tag []byte, name string) (string, bool) {
 				}
 				value = string(tag[start:i])
 			}
+			to = i
 		}
 		if attr == name {
-			return value, true
+			return value, from, to, true
 		}
 	}
-	return "", false
+	return "", 0, 0, false
 }
 
 // endTag reads an end tag and closes the element it names, with everything

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"io/fs"
@@ -603,6 +604,22 @@ func TestBeadNoteDressesAFragment(t *testing.T) {
 	if both := note(inWeb.ID, "--file", write("shot.png", "\x89PNG\r\n\x1a\n a shot"), "--page", frag, "--title", "Both"); both.Framed == nil || both.Framed.Title != "Both" {
 		t.Errorf("the page beside a file = %+v", both)
 	}
+	// A picture the fragment names among the files is written into it, the
+	// fragment kept with it making the same page, and the file is the note's
+	// still.
+	const png = "\x89PNG\r\n\x1a\n a shot"
+	pngURI := "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte(png))
+	pictured := note(inWeb.ID, "--page", write("pictured.html", `<p><img src="shot.png"></p>`), "--file", write("shot.png", png), "--title", title)
+	written, _ := a.st.Notes(ctx, inWeb.ID)
+	if files := written[len(written)-1].Files; len(files) != 2 || files[0].Name != "shot.png" || files[0].Hash != sum256([]byte(png)) {
+		t.Errorf("the files of a note with a picture = %+v", files)
+	}
+	if got := blob(pictured.Framed.Fragment); got != `<p><img src="`+pngURI+`"></p>` || !strings.Contains(blob(pictured.Hash), pngURI) || strings.Contains(blob(pictured.Hash), `src="shot.png"`) {
+		t.Errorf("the dressed page does not hold its picture, fragment %q", got)
+	}
+	if again, err := pack.Dress(frame, []byte(blob(pictured.Framed.Fragment)), title); err != nil || sum256(again) != pictured.Hash {
+		t.Errorf("dressing the kept fragment with its picture made %s, %v; the page is %s", sum256(again), err, pictured.Hash)
+	}
 
 	// The yard's frame, then the depot's own, before the default; a bead with
 	// no depot takes the yard's. The frame an operator edited by hand, still
@@ -730,6 +747,10 @@ func TestBeadNoteDressesAFragment(t *testing.T) {
 		t.Fatal(err)
 	}
 	refuse("the dressed page: the file is ", "words", "--page", frag, "--title", "T", "--file", write("png.png", "\x89PNG\r\n\x1a\n"))
+	// A page over it with its pictures in it says that they count.
+	big := write("big.png", "\x89PNG\r\n\x1a\n"+strings.Repeat("p", 150))
+	refuse("the dressed page, its pictures counting in its size: the file is ", "words", "--page", write("big.html", `<img src="big.png">`), "--title", "T", "--file", big)
+	refuse("whole-big.html, its pictures counting in its size: the file is ", "words", "--file", write("whole-big.html", `<!DOCTYPE html><img src="big.png">`), "--file", big)
 	if err := a.st.SetSetting(ctx, store.BlobMaxSetting, "", "me"); err != nil {
 		t.Fatal(err)
 	}

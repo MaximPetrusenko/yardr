@@ -2271,6 +2271,25 @@ yardr page delete <id>                                 # originator or operator 
 Every `yardr page` command accepts `--json`. A file that is not a page stays a
 file, and may be published on its own or attached beside a page with `--file`.
 
+A page loads nothing from outside itself
+([web.md](web.md#published-pages)), so a picture shows only when it is in the
+page. A picture that a page names in an `<img src>` by the name of a file given
+with `--file` is written into the page as a `data:` address, by `yardr page
+publish` and `yardr bead note` alike; the file is still attached.
+
+```sh
+yardr page publish --page fragment.html --title "September in review" --file chart.svg    # fragment.html holds <img src="chart.svg">
+```
+
+`chart.svg`, `./chart.svg`, `img/chart.svg` and a `file://` address all find the
+file named `chart.svg`; an `http:` or `https:` address finds none. A file is a
+picture when its bytes say so, or its name ends in `.svg`. A picture no file
+answers is named on stderr, and the page goes as it stands. Where a page names a
+picture and two of the files are called that, it is refused, since it cannot say
+which it means. The pictures count in the page's size, against the yard's limit
+on one file (`yardr settings set blob_max_bytes <bytes>`, 8 MiB unless set).
+`srcset`, CSS `url()` and an SVG's `<image>` are not looked into.
+
 `yardr page show <id>` and `yardr page publish` print the page's address under
 the view's url. A yard connected to an [edge](edge.md#previews-through-the-edge)
 has one for each page. The account that owns the yard opens it behind the
