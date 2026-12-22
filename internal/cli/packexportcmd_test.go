@@ -154,9 +154,21 @@ func TestPackExport(t *testing.T) {
 				args = append(args, config.ShellUnquote(cmd[:end]))
 				cmd = strings.TrimSpace(cmd[end:])
 			}
-			if _, err := run(t, target.seatCmd(), args...); err != nil {
-				t.Fatalf("%s: %v", line, err)
+			for _, yard := range []*app{source, target} {
+				if _, err := run(t, yard.seatCmd(), args...); err != nil {
+					t.Fatalf("%s: %v", line, err)
+				}
 			}
+		}
+		// A stored line sets a new pointer only where there is none.
+		// Check the export against the source's routes before importing it.
+		if err := source.st.SetFlowPointer(ctx, depot, "", "", "me"); err != nil {
+			t.Fatal(err)
+		}
+		out, err = run(t, source.rootCmd(), "line", "check", dir, "--depot", depot, "--probe", "--json")
+		var check struct{ Probe lineProbe }
+		if err != nil || json.Unmarshal([]byte(out), &check) != nil || check.Probe.Failed || check.Probe.Ticket || len(check.Probe.Covered) != len(before) {
+			t.Fatalf("probe of the exported line: %v\n%s", err, out)
 		}
 		after, err := target.st.Routes(ctx)
 		if err != nil {

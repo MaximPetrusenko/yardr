@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -120,6 +121,113 @@ func TestRepoLineCheckAndApply(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	wantText(t, out, "role builders of flow issue, stage new")
+
+	t.Run("probe a branch", func(t *testing.T) {
+		a, repo := packYard(t, map[string]string{".yardr/test": "#!/bin/sh\nexec yardr compute -- go test ./...\n"})
+		depot, ada := "web", "ada"
+		gate := store.Depot{Name: depot, Path: repo, Base: "main", Test: "sh .yardr/test"}
+		if err := a.st.PutDepot(ctx, gate, "me"); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.st.SetFlowPointer(ctx, depot, "", "code", "me"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.st.AddUser(ctx, ada, "me"); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"first", "second"} {
+			if err := a.st.PutGroup(ctx, store.Group{Name: name, Runner: "herdr", Limit: 1, Config: map[string]any{"kind": "claude"}}, "me"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		add := func(r store.Route) string {
+			t.Helper()
+			saved, err := a.st.AddRoute(ctx, r, "me")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return saved.ID
+		}
+		add(store.Route{Stage: "new", Group: "first"})
+		check := func(fail bool, extra ...string) string {
+			t.Helper()
+			out, err := run(t, a.packCmd(), append([]string{"check", "--depot", depot, "--probe"}, extra...)...)
+			if (err != nil) != fail {
+				t.Fatalf("probe %v: %v\n%s", extra, err, out)
+			}
+			return out
+		}
+		wantText(t, check(false), "takes its own compute ticket", "depot web -> code: no import record", "stage review", "flow code, no worker")
+		for _, args := range [][]string{
+			{"check", "--depot", depot, "--ref", "next"},
+			{"check", "starter", "--depot", depot, "--probe", "--ref", "next"},
+			{"check", "--depot", "api", "--probe", "--ref", "next"},
+			{"apply", "--depot", depot, "--ref", "next"},
+		} {
+			if _, err := run(t, a.packCmd(), args...); err == nil || !strings.Contains(err.Error(), "--ref") {
+				t.Errorf("%v: %v", args, err)
+			}
+		}
+		// No bead in the history has this label. Only the route probe can
+		// catch the absent row for the exception.
+		label, wish, bound := "replayed", "codex", 1
+		lost := add(store.Route{Depot: &depot, Stage: "new", Label: &label, Group: "second", BeadPriority: &bound})
+		named := add(store.Route{Depot: &depot, Stage: "new", Label: &wish, AndLabels: []string{"other"}, Originator: &ada, Group: "second"})
+		review := add(store.Route{Depot: &depot, Stage: "review", Originator: explainStrp(store.OriginatorAny), Group: "first"})
+		gitIn(t, repo, "switch", "-c", "next")
+		writeFile(t, filepath.Join(repo, ".yardr", "role.md"), "Work.\n")
+		writeFile(t, filepath.Join(repo, store.RepoLineFile), `name: next
+api: 19
+flows:
+  default:
+    stages:
+      new: {group: builders, for: [{when: label=replayed, group: replay}, {when: label=rare, group: replay}], outcomes: {done: review}}
+      review: {group: reviewers, outcomes: {done: shipped}}
+      shipped: {end: true}
+groups:
+  builders: {agent: role.md}
+  replay: {agent: role.md}
+  reviewers: {agent: role.md}
+`)
+		gitIn(t, repo, "add", "-A")
+		gitIn(t, repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "proposed line")
+		probe := func(fail bool) string { t.Helper(); return check(fail, "--ref", "next") }
+		wantText(t, probe(true), "role builders of flow default", "no row for originator me", "route "+lost+", stage new", "P1, originator me, labels replayed")
+		add(store.Route{Role: "builders", Group: "first"})
+		add(store.Route{Role: "reviewers", Group: "first", Originator: explainStrp(store.OriginatorAny)})
+		add(store.Route{Role: "other", Group: "first", Originator: &ada})
+		add(store.Route{Role: "codex", Group: "first"})
+		wantText(t, probe(true), "route "+named+", stage new, originator ada", "codex (label codex)", "no row for originator ada", "route "+lost+", stage new", "role replay (for label=replayed)")
+		add(store.Route{Role: "codex", Group: "second", Originator: &ada})
+		add(store.Route{Role: "replay", Group: "second"})
+		out := probe(false)
+		for _, id := range []string{lost, named, review} {
+			wantText(t, out, "covers depot route "+id)
+		}
+		wantText(t, out, "route "+review+": stage review, type task, P2, originator ada")
+		flows, err := a.st.DepotFlows(ctx, depot)
+		if err != nil || len(flows) != 1 || flows[0].Flow.Name != "code" {
+			t.Fatalf("base flows: %+v %v", flows, err)
+		}
+		b, err := a.st.CreateBead(ctx, store.NewBead{Title: "example", Depot: depot, Stage: "review", Labels: []string{"rare"}}, "me")
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantText(t, probe(true), "shape "+b.ID+": stage new", "agent chain differs from seat replay", "labels rare")
+		gitIn(t, repo, "branch", "-f", "main", "next")
+		if out, err := run(t, a.packCmd(), "apply", "--depot", depot, "--yes"); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		routes, err := a.st.Routes(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []string{lost, named, review} {
+			if !slices.ContainsFunc(routes, func(r store.Route) bool { return r.ID == id }) {
+				t.Errorf("apply removed %s", id)
+			}
+		}
+	})
 
 	t.Run("directory", func(t *testing.T) {
 		a, repo := packYard(t, map[string]string{

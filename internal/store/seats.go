@@ -22,6 +22,7 @@ type Seating struct {
 	lines    map[string]*RepoFlows // by depot (RepoLines)
 	pointers []FlowPointer
 	packs    []PackImport
+	planned  bool // A plan must show a missing seat even before the yard has its first row.
 }
 
 // SeatPath is how a bead came to its role: the flow and stage that name it,
@@ -121,10 +122,26 @@ func seatingIn(tx *bolt.Tx, lines map[string]*RepoFlows) (*Seating, error) {
 	return s, each(tx, bPacks, "", func(_ []byte, p *PackImport) error { s.packs = append(s.packs, *p); return nil })
 }
 
-// flowOf is the flow governing b, as resolveFlow finds it: a pin, else the
+// DepotSeating keeps even a depot's roleless flows for a probe of their stages.
+func DepotSeating(flows []Flow, repo *RepoFlows, pointers []FlowPointer, packs []PackImport) *Seating {
+	return &Seating{flows: flows, lines: map[string]*RepoFlows{repo.Depot: repo}, pointers: pointers, packs: packs}
+}
+
+// WithPlan answers for this depot with the new stored flows, its repository
+// flows, the pointers left standing and the import that binds the roles.
+func (s *Seating) WithPlan(added []Flow, repo *RepoFlows, pointers []FlowPointer, rec PackImport) *Seating {
+	packs := slices.DeleteFunc(slices.Clone(s.packs), func(p PackImport) bool {
+		return p.Depot == rec.Depot && (p.Pack == rec.Pack || slices.Contains(rec.Replaces, p.Pack))
+	})
+	after := DepotSeating(slices.Concat(s.flows, added), repo, pointers, append(packs, rec))
+	after.planned = true
+	return after
+}
+
+// FlowOf is the flow governing b, as resolveFlow finds it: a pin, else the
 // depot's pointer for the type, else its own, else the flow of the depot's own
-// line. Nil where that is a .flow file, which names no roles, or none.
-func (s *Seating) flowOf(b Bead) *Flow {
+// line. ReadSeating leaves out .flow files, which name no roles.
+func (s *Seating) FlowOf(b Bead) *Flow {
 	if s == nil || NotWork[b.Type] {
 		return nil
 	}
@@ -235,7 +252,7 @@ func (f *Flow) seatPath(routes []Route, b Bead, operator string) *SeatPath {
 // A role with no row for the bead's originator is the people group of its
 // name, else the route is nil: nobody works the bead.
 func (s *Seating) Route(routes []Route, b Bead, operator string, groups map[string]Group) (*Route, *SeatPath) {
-	return s.routeBy(s.flowOf(b), routes, b, operator, groups)
+	return s.routeBy(s.FlowOf(b), routes, b, operator, groups)
 }
 
 // routeBy is Route for a bead whose governing flow is f.
@@ -263,7 +280,7 @@ func (s *Seating) routeBy(f *Flow, routes []Route, b Bead, operator string, grou
 		return row, p
 	case p.Wish == "" && g.Runner == "manual":
 		return &Route{Role: p.Role, Group: g.Name, Originator: &everyone}, p
-	case !slices.ContainsFunc(routes, func(r Route) bool { return r.Role != "" }):
+	case !s.planned && !slices.ContainsFunc(routes, func(r Route) bool { return r.Role != "" }):
 		// A bridge to a yard with seats (yardr-4216), and no second way to
 		// route: take this case out, with ByRoute, once every yard has them.
 		p.ByRoute = true

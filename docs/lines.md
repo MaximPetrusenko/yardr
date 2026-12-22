@@ -166,6 +166,7 @@ Redirects may stay on the original host only.
 
 ```sh
 yardr line check [<line>] [--depot <depot>] [--diff] [--json]
+yardr line check --depot <depot> --probe [--ref <ref>]
 ```
 
 The command reads a line and prints every object it would create or change.
@@ -180,6 +181,47 @@ to name one (`yardr depot list` shows the yard's) and exits 1.
 
 Use `--diff` to compare differing files. Use `--json` for the plan and answers
 as data. The command exits 1 for an invalid line or refused plan.
+
+### Check who would work the beads
+
+Run the probe before landing a depot's line. With no line on the base yet,
+the first command records who works the depot today. The second compares
+that yard with the proposed line and its import, including the groups it
+would create and the flow pointers it would clear.
+
+```sh
+yardr line check --depot web --probe
+yardr line check --depot web --probe --ref next
+```
+
+Use `--ref` only for a git depot's own line with `--probe`. To check a
+stored line, name it instead, for example
+`yardr line check starter --depot web --probe`. Neither command applies
+the plan. Save the output on the move's bead, including a failed check's
+diff. For example, after redirecting the check to `probe.txt`, attach it
+with the move's bead ID in place of `web-1234`.
+
+```sh
+yardr bead note web-1234 - --file probe.txt <<'NOTE'
+Routing before and after the proposed line on the next branch.
+NOTE
+```
+
+The probe tries each effective route with its required labels in order and
+its priority bound. It tries the named user, the operator where the route
+names none, and both the operator and a non-operator for `any`. It also
+tries every working stage of each governing or pinned flow and replays
+each distinct bead shape created in the last 90 days across its stages.
+Terminal stages close the bead on entry.
+
+Read the before and after chains, including their conditions. A different
+chain or a missing worker after the move fails the check. The plan refuses
+a route left without a worker and lists the depot's covered routes by ID.
+Applying the line leaves those routes in place. A proposed agent role needs
+a seat even in a yard that still relies on routes for lack of its first
+seat row. The report also lists flow pointers without an import record
+and looks for `yardr compute` in the test command or the local script it
+names. It never runs the script, so check indirect calls by hand.
 
 ### A depot's own line
 

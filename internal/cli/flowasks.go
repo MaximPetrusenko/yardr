@@ -26,6 +26,15 @@ type routing struct {
 }
 
 func readRouting(ctx context.Context, st store.API) (*routing, error) {
+	rt, err := readRoutesAndGroups(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	rt.seats, err = store.ReadSeating(ctx, st)
+	return rt, err
+}
+
+func readRoutesAndGroups(ctx context.Context, st store.API) (*routing, error) {
 	routes, err := st.Routes(ctx)
 	if err != nil {
 		return nil, err
@@ -43,11 +52,7 @@ func readRouting(ctx context.Context, st store.API) (*routing, error) {
 	for _, g := range groups {
 		byName[g.Name] = g
 	}
-	seats, err := store.ReadSeating(ctx, st)
-	if err != nil {
-		return nil, err
-	}
-	return &routing{seats: seats, routes: routes, groups: groups, byName: byName, operator: settings[store.OperatorSetting]}, nil
+	return &routing{routes: routes, groups: groups, byName: byName, operator: settings[store.OperatorSetting]}, nil
 }
 
 // take is the route a bead of type typ in depot would take at stage, nil when

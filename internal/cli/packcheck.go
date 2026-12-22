@@ -16,7 +16,8 @@ import (
 type checkFlags struct {
 	packFlags
 	answerFlags
-	diff bool
+	diff, probe bool
+	ref         string
 }
 
 // answered reports whether any flag that answers the plan was given.
@@ -150,17 +151,19 @@ original_text and diff on each differing object. See docs/lines.md.
 			example{"line", "check starter --depot yardr"},
 			example{"line", "check starter --depot yardr --diff"},
 			example{"line", "check --depot yardr"},
+			example{"line", "check --depot yardr --probe --ref next"},
 			example{"line", "check ~/lines/starter --depot yardr --crew yardmaster=boss"},
 			example{"line", "check contributors --depot signalbox --group backlog=triage"},
 			example{"line", "check starter --depot yardr --bind builders=claude --members backlog=ada"},
 			example{"connector", "check acme"}),
 		Args: lineName(use),
 		RunE: func(c *cobra.Command, args []string) error {
-			// The first-run check, which pack check is let through
-			// (noOnboarding), once a directory pack has been read.
-			st, cfg, p, err := a.openPack(c.OutOrStdout(), c.ErrOrStderr(), c.Context(), firstArg(args), &f.packFlags, func() error { return a.onboard(c) }, true)
+			st, cfg, p, err := a.openCheck(c, args, &f)
 			if err != nil {
 				return err
+			}
+			if p == nil {
+				return a.probeBefore(c, st, f.opts.Depot)
 			}
 			// As an import binds them (planImport): a group that binds
 			// as another and is bound here gets its own questions, as
@@ -182,8 +185,22 @@ original_text and diff on each differing object. See docs/lines.md.
 				callAnswers = calls.Answers
 			}
 			var data any = plan
-			if f.answerFlags.answered() {
-				data = map[string]any{"plan": plan, "answers": answers, "open_threads": open, "calls": calls}
+			var probe *lineProbe
+			if f.probe {
+				probe, err = probeLine(c.Context(), st, f.opts.Depot, a.who(), f.ref, plan, p)
+				if err != nil {
+					return err
+				}
+			}
+			if f.answerFlags.answered() || probe != nil {
+				fields := map[string]any{"plan": plan}
+				if f.answerFlags.answered() {
+					fields["answers"], fields["open_threads"], fields["calls"] = answers, open, calls
+				}
+				if probe != nil {
+					fields["probe"] = probe
+				}
+				data = fields
 			}
 			if err := a.out(c.OutOrStdout(), data, func(w io.Writer) {
 				printPlan(w, plan, answers, openAnswers, callAnswers, nil, true)
@@ -192,10 +209,13 @@ original_text and diff on each differing object. See docs/lines.md.
 				} else {
 					printPlanDiffHint(w, plan, firstArg(args))
 				}
+				if probe != nil {
+					probe.print(w)
+				}
 			}); err != nil {
 				return err
 			}
-			if len(plan.Refused) > 0 {
+			if len(plan.Refused) > 0 || probe != nil && probe.Failed {
 				return errCheckFailed
 			}
 			return nil
@@ -204,5 +224,7 @@ original_text and diff on each differing object. See docs/lines.md.
 	f.packFlags.register(check, "would be")
 	f.answerFlags.register(check)
 	check.Flags().BoolVar(&f.diff, "diff", false, "for each differing object, print the yard's version, the original and their unified diff")
+	check.Flags().BoolVar(&f.probe, "probe", false, "show who works each route, stage and recent bead shape before and after the plan")
+	check.Flags().StringVar(&f.ref, "ref", "", "with --probe and no name, read the proposed line at this git ref")
 	return check
 }
