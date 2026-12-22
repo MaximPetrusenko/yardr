@@ -4977,8 +4977,11 @@ func testYardTestDeadlineListsTheRunsProcesses(t *testing.T) {
 		_ = outsider.Wait()
 	})
 	funcs := scriptFunc(t, script, "deadlineps") + scriptFunc(t, script, "deadlinebinaries")
-	// The tree takes a moment to stand: ask until all four are there.
+	// Wait for all four processes and hang.test's own command. Before
+	// exec a child can show its parent's command, and during exec Linux
+	// can show just the name in brackets.
 	var tree, binaries []string
+	var hangPid string
 	pollUntil(t, 20*time.Second, 50*time.Millisecond, func(time.Time) bool {
 		out, err := exec.Command("sh", "-c", funcs+"main=$1\ndeadlineps \"$1\" $$\necho ---\ndeadlinebinaries", "sh", strconv.Itoa(run.Process.Pid)).Output()
 		if err != nil {
@@ -4992,16 +4995,15 @@ func testYardTestDeadlineListsTheRunsProcesses(t *testing.T) {
 		}
 		for _, line := range tree {
 			f := strings.Split(line, "\t")
-			// A forked child shows its parent's command until it execs.
-			if len(f) == 5 && strings.HasPrefix(f[4], `sh -c "$0"`) {
-				return false
+			if len(f) == 5 && f[4] == hang+" -e sleep 30" {
+				hangPid = f[0]
+				return true
 			}
 		}
-		return true
+		return false
 	}, func(time.Duration) {
-		t.Fatalf("the run's processes never numbered four: %q", tree)
+		t.Fatalf("the tree never had four processes including %s -e sleep 30: %q", hang, tree)
 	})
-	var hangPid string
 	for _, line := range tree {
 		f := strings.Split(line, "\t")
 		if len(f) != 5 {
@@ -5011,15 +5013,9 @@ func testYardTestDeadlineListsTheRunsProcesses(t *testing.T) {
 		if f[0] == strconv.Itoa(run.Process.Pid) || f[0] == strconv.Itoa(outsider.Process.Pid) {
 			t.Errorf("line %q names the run's own shell or a process outside it", line)
 		}
-		if f[4] == hang+" -e sleep 30" {
-			hangPid = f[0]
-		}
 	}
 	if len(tree) != 4 {
 		t.Errorf("the tree has %d processes, want the run's four (hang.test, sleep, a shell, its sleep): %q", len(tree), tree)
-	}
-	if hangPid == "" {
-		t.Fatalf("no line names %s: %q", hang+" -e sleep 30", tree)
 	}
 	if len(binaries) != 1 || binaries[0] != hangPid {
 		t.Errorf("test binaries %q, want only hang.test's pid %s: a *.test argument is no test binary", binaries, hangPid)
