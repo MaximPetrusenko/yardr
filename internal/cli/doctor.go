@@ -131,7 +131,7 @@ type yardmasterState struct {
 	State      string `json:"state,omitempty"` // the crew member's: stopped running failed
 	Agent      string `json:"agent,omitempty"` // herdr's name for its session
 	Failures   int    `json:"failures,omitempty"`
-	Reason     string `json:"reason,omitempty"` // of its last failed start
+	Reason     string `json:"reason,omitempty"` // of its last failed start, else of what blocks its start
 }
 
 // failingCrew is a crew member whose starts fail.
@@ -433,7 +433,7 @@ func readState(ctx context.Context, cfg *config.Config, st store.API, crew []sto
 					Failures: cs.Failures, Reason: lastSessionFailure(ctx, st, r, u)})
 			}
 		}
-		reason := ""
+		reason := startBlocked(ctx, st, r, "")
 		failing := r.State == "failed" || (r.Enabled && !r.Live() && r.Failures > 0)
 		if failing {
 			reason = lastStartFailure(ctx, st, r)
@@ -871,7 +871,7 @@ func (s *yardState) lines(home string) []docLine {
 	case !s.Daemon:
 		out = append(out, docLine{tagFault, "yardmaster", m.Name + " is not running: the daemon starts it"})
 	default:
-		out = append(out, docLine{tagFault, "yardmaster", fmt.Sprintf("%s is not running, and no start has failed: the daemon may still be at it (%s crew list)", m.Name, yardr)})
+		out = append(out, docLine{tagFault, "yardmaster", m.Name + " is not running" + yardmasterWaits(m.Reason, yardr)})
 	}
 	for _, f := range s.Failing {
 		name := f.Name

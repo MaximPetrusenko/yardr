@@ -231,7 +231,6 @@ for its links (yardr peer list).`,
 			var lostAt time.Time
 			lost := false
 			if !a.json {
-				var err error
 				if lostAt, lost, err = store.DaemonLostEpisode(c.Context(), st); err != nil {
 					return err
 				}
@@ -260,9 +259,10 @@ for its links (yardr peer list).`,
 					if f := startFailures(r, time.Now()); f != "" {
 						state += " (" + f + ")"
 					}
+					state += blockedNote(c.Context(), st, r, "")
 					for _, u := range r.ConversationUsers() {
 						cs := r.Session(u)
-						show := or(cs.State, "stopped")
+						show := or(cs.State, "stopped") + blockedNote(c.Context(), st, r, u)
 						if lost && cs.Live() {
 							show = store.UnknownSince(lostAt)
 						}
@@ -471,9 +471,9 @@ for its links (yardr peer list).`,
 		// subsequent unchecked delete could erase a concurrent update.
 		return st.DeleteCrew(ctx, n, rev, a.who())
 	})
-	start := simple("start", "Keep the crew member running (clears a failure streak)", func(ctx context.Context, st store.API, n string) error {
+	start := a.sayBlocked(simple("start", "Keep the crew member running (clears a failure streak)", func(ctx context.Context, st store.API, n string) error {
 		return st.SetCrewEnabled(ctx, n, true, rev, a.who())
-	})
+	}))
 	stop := simple("stop", "Stop the crew member and keep it stopped", func(ctx context.Context, st store.API, n string) error {
 		return st.SetCrewEnabled(ctx, n, false, rev, a.who())
 	})

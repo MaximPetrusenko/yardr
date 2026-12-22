@@ -352,12 +352,17 @@ func (s *Store) OpenWalk() (ids []string) {
 // BulkEvents logs n events of kind in a few large transactions, for tests
 // that need a long log quickly.
 func (s *Store) BulkEvents(n int, kind string, data map[string]any) error {
+	return s.BulkEventsOn("", n, kind, data)
+}
+
+// BulkEventsOn is BulkEvents for the events of one bead.
+func (s *Store) BulkEventsOn(bead string, n int, kind string, data map[string]any) error {
 	for n > 0 {
 		batch := min(n, 10000)
 		err := s.db.Update(func(tx *bolt.Tx) error {
 			w := &wtx{Tx: tx}
 			for i := 0; i < batch; i++ {
-				if err := w.event("", kind, "test", maps.Clone(data)); err != nil {
+				if err := w.event(bead, kind, "test", maps.Clone(data)); err != nil {
 					return err
 				}
 			}
@@ -369,6 +374,14 @@ func (s *Store) BulkEvents(n int, kind string, data map[string]any) error {
 		n -= batch
 	}
 	return nil
+}
+
+// SpoilEvent makes the event at seq one that does not decode, so whatever
+// reads it fails.
+func (s *Store) SpoilEvent(seq uint64) error {
+	return s.db.Update(func(tx *bolt.Tx) error {
+		return tx.Bucket(bEvents).Put([]byte(seqKey(seq)), []byte("spoiled"))
+	})
 }
 
 // Backdate moves the time of events first..last (inclusive) to at, and the
