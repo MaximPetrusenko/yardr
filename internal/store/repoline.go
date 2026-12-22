@@ -60,7 +60,7 @@ func (c *repoCache) lineFlows(tree fs.FS) []RepoFlow {
 }
 
 // LineTreeAt is RepoLineDir at commit in the repository at dir, nil where it
-// holds no line. Modes are kept, so that a link is refused as one on disk is.
+// holds no line. A link is irregular: MapFS follows ModeSymlink to any depth.
 func LineTreeAt(ctx context.Context, dir, commit string) (fs.FS, error) {
 	list, err := git(ctx, dir, "ls-tree", "-r", "-z", commit, "--", RepoLineDir+"/")
 	if err != nil {
@@ -71,14 +71,14 @@ func LineTreeAt(ctx context.Context, dir, commit string) (fs.FS, error) {
 	for _, l := range strings.Split(string(list), "\x00") {
 		head, p, _ := strings.Cut(l, "\t")
 		switch {
-		case strings.HasPrefix(head, "120000 "):
-			modes = append(modes, fs.ModeSymlink)
+		case strings.HasPrefix(head, "120000 ") && p != RepoLineDir+"/connector.yaml" && p != RepoLineDir+"/pack.yaml":
+			modes = append(modes, fs.ModeIrregular)
 		case strings.HasPrefix(head, "100755 "):
 			modes = append(modes, 0o755)
 		case strings.HasPrefix(head, "100644 "):
 			modes = append(modes, 0o644)
 		default:
-			continue // a submodule, or the list's end
+			continue // a submodule, a link that would pass for a second manifest, or the list's end
 		}
 		paths = append(paths, p)
 	}

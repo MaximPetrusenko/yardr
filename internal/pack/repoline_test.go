@@ -168,15 +168,71 @@ func TestRepoLineIsFollowedFromTheBase(t *testing.T) {
 		t.Errorf("the yard stores %v, %v, want no flow", flows, err)
 	}
 
-	// A line that no longer reads stops the depot's beads and no other's.
+	// A line that no longer reads stops the depot's beads and no other's. A
+	// link the line goes through makes it one, and is not followed, though it
+	// leads to itself.
 	gitDo(t, dirs["web"], "checkout", "-q", "main")
+	web, err := st.GetDepot(ctx, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stops := func(what, want string) {
+		t.Helper()
+		if _, err := pack.LoadRepo(ctx, *web); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s loads with %v, want %q", what, err, want)
+		}
+		if fs, err := st.RepoFlows(ctx, "web"); err != nil || len(fs.Flows) != 1 || !strings.Contains(fs.Flows[0].Error, want) {
+			t.Errorf("%s is %+v, %v, want one flow with its error", what, fs, err)
+		}
+		if fs, err := st.RepoFlows(ctx, "shed"); err != nil || len(fs.Flows) != 2 || fs.Flows[0].Error != "" {
+			t.Errorf("shed's line beside %s is %+v, %v", what, fs, err)
+		}
+	}
+	commitLink(t, dirs["web"], ".yardr/roles", "roles")
+	stops("a directory linked to itself", "role roles/builder.md is missing")
+	gitDo(t, dirs["web"], "reset", "-q", "--hard", "HEAD~1")
+	commitLink(t, dirs["web"], ".yardr/line.yaml", "line.yaml")
+	stops("a manifest linked to itself", `got "line.yaml"`)
+	gitDo(t, dirs["web"], "reset", "-q", "--hard", "HEAD~1")
+
+	// A linked stage file the line does not name leaves it reading, and so
+	// does a link under another manifest's name, whether or not it leads
+	// anywhere.
+	reads := func(what string) {
+		t.Helper()
+		if _, err := pack.LoadRepo(ctx, *web); err != nil {
+			t.Errorf("a line beside %s loads with %v", what, err)
+		}
+		if fs, err := st.RepoFlows(ctx, "web"); err != nil || len(fs.Flows) != 2 || fs.Flows[0].Error != "" {
+			t.Errorf("a line beside %s is %+v, %v", what, fs, err)
+		}
+	}
+	commitLink(t, dirs["web"], ".yardr/flows/default/new.md", "../../roles/builder.md")
+	reads("a linked stage file")
+	commitLink(t, dirs["web"], ".yardr/connector.yaml", "nowhere")
+	commitLink(t, dirs["web"], ".yardr/pack.yaml", "line.yaml")
+	reads("links under the other manifests' names")
+
 	inRepo(t, dirs["web"], "name: web-line\nflows: 3\n", nil)
-	if fs, err := st.RepoFlows(ctx, "web"); err != nil || len(fs.Flows) != 1 || fs.Flows[0].Error == "" {
-		t.Errorf("a line that does not read is %+v, %v, want one flow with its error", fs, err)
+	stops("a line that does not read", "want a mapping")
+}
+
+// commitLink puts a link to target where name is in the repository at dir, and
+// commits it.
+func commitLink(t *testing.T, dir, name, target string) {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.RemoveAll(p); err != nil {
+		t.Fatal(err)
 	}
-	if fs, err := st.RepoFlows(ctx, "shed"); err != nil || len(fs.Flows) != 2 || fs.Flows[0].Error != "" {
-		t.Errorf("shed's line beside it is %+v, %v", fs, err)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
 	}
+	if err := os.Symlink(target, p); err != nil {
+		t.Fatal(err)
+	}
+	gitDo(t, dir, "add", "-A")
+	gitDo(t, dir, "commit", "-qm", "link")
 }
 
 // Applying a repository line stores no flow. It clears the pointers in front
