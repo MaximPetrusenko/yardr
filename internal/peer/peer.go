@@ -8,6 +8,7 @@
 package peer
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -46,17 +47,58 @@ func PID(c net.Conn) (int, error) {
 
 // Stat is what the OS says of a process: its state (R, S, Z, ...), its
 // start time, which tells it from a later process with the same pid and is
-// compared for equality only, and its parent's pid.
+// compared for equality only, its parent's pid, and the device number of its
+// controlling terminal, 0 for a process that has none. A process keeps the
+// terminal whoever its parent becomes, until it makes a session of its own.
 type Stat struct {
 	State byte
 	Start uint64
 	PPID  int
+	TTY   uint64
 }
 
 // Describe reads what the OS says of the process pid. A pid with no
 // process is fs.ErrNotExist; where the OS tells nothing (HaveStat is
 // false) it is errors.ErrUnsupported.
 func Describe(pid int) (Stat, error) { return stat(pid) }
+
+// Env reads the variables names from the environment the process pid was
+// started with, and answers those that are set there. An environment holds
+// secrets, so no other variable is answered, named in an error or kept: what
+// the OS gave is cleared before this returns. The OS shows it to the process's
+// own user alone, and macOS leaves it out for its own programs, which then
+// read as having none of the names. Where the OS tells nothing it is
+// errors.ErrUnsupported.
+func Env(pid int, names ...string) (map[string]string, error) {
+	raw, err := environ(pid)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(raw)
+	return pick(envBlock(raw), names), nil
+}
+
+// pick is the entries of env, NUL-ended name=value strings, that names names,
+// up to the first empty one. The first entry of a name is the one getenv
+// answers, so it wins.
+func pick(env []byte, names []string) map[string]string {
+	out := map[string]string{}
+	for len(env) > 0 {
+		var kv []byte
+		kv, env, _ = bytes.Cut(env, []byte{0})
+		if len(kv) == 0 {
+			break
+		}
+		k, v, ok := bytes.Cut(kv, []byte("="))
+		if !ok || !slices.Contains(names, string(k)) {
+			continue
+		}
+		if _, dup := out[string(k)]; !dup {
+			out[string(k)] = string(v)
+		}
+	}
+	return out
+}
 
 // Member is one process of a process group: its pid, its program's name
 // (comm, never its arguments, which can hold what an operator set) and

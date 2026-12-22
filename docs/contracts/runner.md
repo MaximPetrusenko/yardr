@@ -74,7 +74,8 @@ Each runner builds its handle in `Start`:
   `worktree`, `tab`, `pane`, `brief`, and `pull` and `pull_head` or `head` for
   a pull request (`internal/runner/herdr/herdr.go:Herdr.Start`,
   `internal/runner/herdr/herdr.go:Herdr.brief`), and the pane's shell as `shell_pid`,
-  `shell_start` and `herdr_session` (`internal/runner/herdr/herdr.go:Herdr.shellOn`).
+  `shell_start`, `shell_tty` (the device number of its terminal, left out where
+  it has none) and `herdr_session` (`internal/runner/herdr/herdr.go:Herdr.shellOn`).
   For a bead of a dir depot it writes `agent`, `dir`, `depot`, `bead`,
   `workspace`, `tab` and `pane` (`internal/runner/herdr/herdr_dir.go:Herdr.startDir`),
   and for a crew member `agent`, `workspace`, `tab`, `pane` and `dir`, and
@@ -88,6 +89,26 @@ Each runner builds its handle in `Start`:
   `context_started_at` (`internal/runner/herdr/context.go:contextStartedAt`).
 
 The store names the keys it reads or writes itself where it declares the record: `pending_prompt` (`internal/store/routing.go:PendingPrompt`), `snooze_until` and `snooze_count` (`internal/store/routing.go:SnoozeUntil`, `internal/store/routing.go:SnoozeCount`), `nudge_stalled_at` (`internal/store/sessionpane.go:NudgeStalled`), `count_due` (`internal/store/routing.go:CountDue`), `agent_session` and `kind` (`internal/store/crew.go:HandleAgentSession`, `internal/store/crew.go:HandleKind`), `harness_login` and `harness_login_ask` (`internal/store/crew.go:HarnessLoginKey`, `internal/store/crew.go:HarnessLoginAskKey`) and `herdr_session` (`internal/store/settings.go:HandleHerdrSession`). The dispatcher names the keys it writes in `internal/dispatch/dispatch.go`: `prompt_unconfirmed`, `prompt_started` and `prompt_look` (`internal/dispatch/dispatch.go:PromptUnconfirmed`, `internal/dispatch/dispatch.go:PromptStarted`, `internal/dispatch/dispatch.go:PromptLook`), the keys of the harness passes that [harness.md](harness.md) lists, and `blocked_dialog_ask` (`internal/dispatch/crewdialog.go:blockedDialogAskKey`), the card put for a crew session blocked at a dialog.
+
+### Whose a call is
+
+The store reads the handles back to tell who makes a call on the socket
+(`internal/store/caller.go:callerIn`). A caller is a pane's when its parents, or
+its session's leader, lead to the process a handle names. When they do not, it
+is still the pane's when its controlling terminal is `shell_tty`, or when its
+environment names the handle's `pane` in the handle's `herdr_session`, while
+the shell runs; and it is a session's or a crew member's when its environment
+names one the yard has on record (`internal/store/caller.go:strayCaller`). The
+store reads `HERDR_PANE_ID`, `HERDR_SESSION`, `YARDR_SESSION` and `YARDR_CREW`
+from the caller's environment, and no other variable is kept or logged
+(`internal/peer/peer.go:Env`). Any other caller is a person: a window or a
+client of theirs has no terminal and no such name, so a caller nothing is known
+of is not refused.
+
+This closes accidental escapes: a shared service, a process whose parent ended,
+a daemon a tool starts. An agent that runs as the operator's own user, clears
+its environment on purpose and calls `setsid` still passes as the person.
+Containing that one takes isolation by the OS, which yardr does not do.
 
 ## Rules
 
@@ -105,6 +126,7 @@ The store names the keys it reads or writes itself where it declares the record:
 | 10 | A new handle key is listed under Stored data with the runner that writes it. | unchecked |
 | 11 | A handle key that the old build wrote is read by the new one, or the upgrade ends the sessions that hold it. | unchecked |
 | 12 | A session of an exec group with `exit=outcome` whose process is gone with its bead unmoved moves the bead by the exit, `done` on status 0 and `failed` on any other, with the end of its log as the note; without the setting, with no exit recorded, or with a move its flow refuses, it ends as `died`, and a script's own move stands. | `TestReapEndsASessionByItsExit`, `TestExecLeavesItsExitForTheYardToRead` |
+| 13 | A process that no longer leads to its pane is still the pane's by its terminal or its environment, and is refused the operator's calls; a caller with neither is served as the person. | `TestEveryOperatorCallRefusesEveryHarnessCrewPane` |
 
 ## Planned
 

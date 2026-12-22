@@ -23,6 +23,9 @@ import (
 // says so for every other package's; it imports this one, so here it is
 // said again.
 func TestMain(m *testing.M) {
+	if mode := os.Getenv(strayEnv); mode != "" {
+		stray(mode)
+	}
 	if os.Getenv(store.NoSyncEnv) == "" {
 		os.Setenv(store.NoSyncEnv, "1")
 	}

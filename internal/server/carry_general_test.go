@@ -49,12 +49,13 @@ func generalScript(t *testing.T, body string) {
 
 // An approved general card is carried out once, as typed: the binary
 // with the home and the approver, the words in order, from the home,
-// with exactly the five yardr variables dropped and stdin closed.
+// with yard and herdr pane identity dropped and stdin closed.
 func TestCarryGeneralRunsAsTyped(t *testing.T) {
 	ctx := context.Background()
 	st, home, bead := generalCarrierYard(t)
-	generalScript(t, "printf 'args:%s\\ndir:%s\\nkeep:%s\\nsession:%s bead:%s actor:%s home:%s crew:%s card:%s\\nstdin:[%s]\\n' \"$*\" \"$(pwd)\" \"${GENERAL_KEEP-}\" \"${YARDR_SESSION-UNSET}\" \"${YARDR_BEAD-UNSET}\" \"${YARDR_ACTOR-UNSET}\" \"${YARDR_HOME-UNSET}\" \"${YARDR_CREW-UNSET}\" \"${YARDR_GENERAL_CARD-UNSET}\" \"$(cat)\"\n")
+	generalScript(t, "printf 'args:%s\\ndir:%s\\nkeep:%s\\nsession:%s bead:%s actor:%s home:%s crew:%s pane:%s card:%s\\nstdin:[%s]\\n' \"$*\" \"$(pwd)\" \"${GENERAL_KEEP-}\" \"${YARDR_SESSION-UNSET}\" \"${YARDR_BEAD-UNSET}\" \"${YARDR_ACTOR-UNSET}\" \"${YARDR_HOME-UNSET}\" \"${YARDR_CREW-UNSET}\" \"${HERDR_PANE_ID-UNSET}\" \"${YARDR_GENERAL_CARD-UNSET}\" \"$(cat)\"\n")
 	t.Setenv("GENERAL_KEEP", "kept")
+	t.Setenv("HERDR_PANE_ID", "old-pane")
 	t.Setenv("YARDR_SESSION", "pane-1")
 	t.Setenv("YARDR_BEAD", "yardr-other")
 	t.Setenv("YARDR_ACTOR", "yardmaster")
@@ -83,7 +84,7 @@ func TestCarryGeneralRunsAsTyped(t *testing.T) {
 		"args:--home " + home + " --actor mckean bead create Made by card",
 		"dir:" + dir,
 		"keep:kept",
-		"session:UNSET bead:UNSET actor:UNSET home:UNSET crew:UNSET card:1",
+		"session:UNSET bead:UNSET actor:UNSET home:UNSET crew:UNSET pane:UNSET card:1",
 		"stdin:[]",
 	} {
 		if !strings.Contains(rec.Result, want) {
@@ -117,15 +118,15 @@ func TestCarryGeneralRunsAsTyped(t *testing.T) {
 	}
 }
 
-// The dropped list is exactly the five, and nothing else goes.
-func TestGeneralEnvDropsExactlyFive(t *testing.T) {
-	in := []string{"PATH=/bin", "YARDR_SESSION=s", "YARDR_BEAD=b", "YARDR_ACTOR=a", "YARDR_HOME=h", "YARDR_CREW=c", "YARDR_OTHER=o", "HOME=/home"}
+// Only the yard and pane identity is dropped, and nothing else goes.
+func TestGeneralEnvDropsCallerIdentity(t *testing.T) {
+	in := []string{"PATH=/bin", "YARDR_SESSION=s", "YARDR_BEAD=b", "YARDR_ACTOR=a", "YARDR_HOME=h", "YARDR_CREW=c", "HERDR_PANE_ID=p", "YARDR_OTHER=o", "HOME=/home"}
 	want := []string{"PATH=/bin", "YARDR_OTHER=o", "HOME=/home"}
 	if got := scrubbedGeneralEnv(in); strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Errorf("scrubbedGeneralEnv = %v, want %v", got, want)
 	}
-	if len(generalDropped) != 5 {
-		t.Errorf("generalDropped = %v, want the five", generalDropped)
+	if len(generalDropped) != 6 {
+		t.Errorf("generalDropped = %v, want the six", generalDropped)
 	}
 }
 
@@ -299,6 +300,7 @@ func TestCarryGeneralToolInstallDetached(t *testing.T) {
 	t.Setenv("YARDR_ACTOR", "yardmaster")
 	t.Setenv("YARDR_HOME", "/elsewhere")
 	t.Setenv("YARDR_CREW", "yardmaster")
+	t.Setenv("HERDR_PANE_ID", "pane-2")
 	generalScript(t, `case " $* " in
   *" --tool "*)
     echo $$ > "$TEST_INSTALL_PID"
@@ -309,9 +311,9 @@ func TestCarryGeneralToolInstallDetached(t *testing.T) {
       sleep 0.05
       i=$((i + 1))
     done
-    printf 'args:%s\ndir:%s\nkeep:%s\nsession:%s bead:%s actor:%s home:%s crew:%s card:%s\n' \
+    printf 'args:%s\ndir:%s\nkeep:%s\nsession:%s bead:%s actor:%s home:%s crew:%s pane:%s card:%s\n' \
       "$*" "$(pwd)" "${GENERAL_KEEP-}" "${YARDR_SESSION-UNSET}" "${YARDR_BEAD-UNSET}" \
-      "${YARDR_ACTOR-UNSET}" "${YARDR_HOME-UNSET}" "${YARDR_CREW-UNSET}" "${YARDR_GENERAL_CARD-UNSET}" \
+      "${YARDR_ACTOR-UNSET}" "${YARDR_HOME-UNSET}" "${YARDR_CREW-UNSET}" "${HERDR_PANE_ID-UNSET}" "${YARDR_GENERAL_CARD-UNSET}" \
       > "$TEST_INSTALL_OUT.tmp"
     mv "$TEST_INSTALL_OUT.tmp" "$TEST_INSTALL_OUT"
     ;;
@@ -401,7 +403,7 @@ esac
 		"args:--home " + home + " --actor mckean pack install l --tool t --bead " + bead + " -- sh -c x",
 		"dir:" + dir,
 		"keep:kept",
-		"session:UNSET bead:UNSET actor:UNSET home:UNSET crew:UNSET card:1",
+		"session:UNSET bead:UNSET actor:UNSET home:UNSET crew:UNSET pane:UNSET card:1",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("detached install did not hold %q:\n%s", want, out)

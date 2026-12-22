@@ -1,6 +1,8 @@
 package peer
 
 import (
+	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -35,7 +37,38 @@ func stat(pid int) (Stat, error) {
 		state = "IRSTZ"[p.P_stat-1]
 	}
 	start := uint64(p.P_starttime.Sec)*1_000_000 + uint64(p.P_starttime.Usec)
-	return Stat{State: state, Start: start, PPID: int(k.Eproc.Ppid)}, nil
+	// e_tdev is NODEV, -1, where there is no controlling terminal.
+	var tty uint64
+	if k.Eproc.Tdev != -1 {
+		tty = uint64(uint32(k.Eproc.Tdev))
+	}
+	return Stat{State: state, Start: start, PPID: int(k.Eproc.Ppid), TTY: tty}, nil
+}
+
+// environ reads kern.procargs2, which holds the arguments of pid as well as
+// its environment.
+func environ(pid int) ([]byte, error) {
+	b, err := unix.SysctlRaw("kern.procargs2", pid)
+	if err != nil {
+		return nil, fmt.Errorf("pid %d: environment: %w", pid, err)
+	}
+	return b, nil
+}
+
+// envBlock is the environment within what kern.procargs2 answers: the count
+// of the arguments, the program's path, NULs to align what follows, the
+// arguments, then the environment.
+func envBlock(b []byte) []byte {
+	if len(b) < 4 {
+		return nil
+	}
+	argc := binary.NativeEndian.Uint32(b)
+	_, b, _ = bytes.Cut(b[4:], []byte{0})
+	b = bytes.TrimLeft(b, "\x00")
+	for ; argc > 0 && len(b) > 0; argc-- {
+		_, b, _ = bytes.Cut(b, []byte{0})
+	}
+	return b
 }
 
 // session is the id of pid's session, which is its leader's pid. getsid

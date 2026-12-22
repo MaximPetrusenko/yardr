@@ -22,4 +22,10 @@ func session(pid int) (int, error) {
 	return 0, fmt.Errorf("pid %d: %w", pid, errors.ErrUnsupported)
 }
 
+func environ(pid int) ([]byte, error) {
+	return nil, fmt.Errorf("pid %d: %w", pid, errors.ErrUnsupported)
+}
+
+func envBlock(b []byte) []byte { return b }
+
 func group(int) ([]Member, error) { return nil, errors.ErrUnsupported }

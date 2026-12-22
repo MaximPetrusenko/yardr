@@ -778,6 +778,8 @@ esac`)}
 		}
 		if st, err := peer.Describe(os.Getpid()); err == nil && handle["shell_start"] != st.Start {
 			t.Fatalf("shell_start = %v, want %d", handle["shell_start"], st.Start)
+		} else if tty, _ := handle["shell_tty"].(uint64); err == nil && tty != st.TTY {
+			t.Fatalf("shell_tty = %v, want this process's terminal %d", handle["shell_tty"], st.TTY)
 		}
 		if !strings.Contains(string(mustRead(t, log)), "pane process-info --pane p2") {
 			t.Fatalf("the pane's process info was not asked for:\n%s", mustRead(t, log))

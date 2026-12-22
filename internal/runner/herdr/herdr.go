@@ -707,9 +707,13 @@ func (h *Herdr) shellOn(ctx context.Context, pane string, handle map[string]any)
 		handle[store.HandleHerdrSession] = name
 	}
 	// Its start time tells it from a later process with its pid (see
-	// store.Expect).
+	// store.Expect), and its terminal is the pane's: a command of the pane
+	// that lost its parents still has it (store.callerIn).
 	if st, err := peer.Describe(pid); err == nil {
 		handle["shell_start"] = st.Start
+		if st.TTY != 0 {
+			handle["shell_tty"] = st.TTY
+		}
 	}
 }
 

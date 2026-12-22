@@ -37,11 +37,11 @@ const generalMax = 65536
 // card's result is read on a phone, and the rest is marked cut.
 const shellMax = 8192
 
-// generalDropped are the yardr variables the re-exec never inherits:
-// the session and bead would misattribute the run to a pane or a
-// bead, the actor and home are superseded by the flags it is given,
-// and the crew would silently default a --crew the card never showed.
-var generalDropped = []string{"YARDR_SESSION", "YARDR_BEAD", "YARDR_ACTOR", "YARDR_HOME", "YARDR_CREW"}
+// generalDropped are the yard and herdr variables the re-exec never
+// inherits: the session and pane would misattribute it to a pane or a
+// bead, the actor and home are superseded by the flags it is given, and
+// the crew would silently default a --crew the card never showed.
+var generalDropped = []string{"YARDR_SESSION", "YARDR_BEAD", "YARDR_ACTOR", "YARDR_HOME", "YARDR_CREW", "HERDR_PANE_ID"}
 
 // scrubbedGeneralEnv is environ without generalDropped.
 func scrubbedGeneralEnv(environ []string) []string {

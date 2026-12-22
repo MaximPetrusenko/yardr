@@ -134,6 +134,7 @@ func TestEveryOperatorCallRefusesEveryHarnessCrewPane(t *testing.T) {
 		}
 		stop()
 	}
+	t.Run("stray callers", testStrayCallers)
 }
 
 // paneToolProcesses runs a tool command below a pane shell with the given

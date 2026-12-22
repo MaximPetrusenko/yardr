@@ -3,7 +3,10 @@ package peer
 import (
 	"bufio"
 	"errors"
+	"fmt"
+	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
@@ -227,5 +230,43 @@ func TestLineageFollowsAnOrphanToItsSessionsLeader(t *testing.T) {
 	endLeader()
 	if got := Lineage(orphan); slices.Contains(got, me) || slices.Contains(got, leader) {
 		t.Fatalf("lineage of the orphan %d is %v after its leader %d ended, want no process above it", orphan, got, leader)
+	}
+}
+
+// Env answers the named variables that are set and nothing of the others,
+// which may be secrets. An argument that looks like a variable is none.
+func TestEnv(t *testing.T) {
+	if os.Getenv("PEER_TEST_ENV") != "" {
+		fmt.Println("up")
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		os.Exit(0)
+	}
+	if !HaveStat() {
+		t.Skip("this OS does not show a process's environment")
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestEnv$", "PEER_TEST_ARG=argument")
+	cmd.Env = []string{"PEER_TEST_ENV=1", "PEER_TEST_SECRET=hush", "PEER_TEST_NAME=a=b", "PEER_TEST_EMPTY="}
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { in.Close(); _ = cmd.Wait() })
+	// The child is this program with this environment once it has said so.
+	if line, err := bufio.NewReader(out).ReadString('\n'); err != nil || line != "up\n" {
+		t.Fatalf("the child says %q, %v", line, err)
+	}
+	got, err := Env(cmd.Process.Pid, "PEER_TEST_NAME", "PEER_TEST_EMPTY", "PEER_TEST_ARG", "PEER_TEST_UNSET")
+	if want := map[string]string{"PEER_TEST_NAME": "a=b", "PEER_TEST_EMPTY": ""}; err != nil || !maps.Equal(got, want) {
+		t.Fatalf("Env = %v, %v; want %v", got, err, want)
+	}
+	if got, err := Env(1<<30, "PATH"); err == nil {
+		t.Fatalf("Env of no process = %v, want an error", got)
 	}
 }

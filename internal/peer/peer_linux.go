@@ -85,6 +85,13 @@ func group(pgid int) ([]Member, error) {
 	return ms, nil
 }
 
+// environ reads /proc/<pid>/environ, which is the environment alone.
+func environ(pid int) ([]byte, error) {
+	return readFile("/proc/" + strconv.Itoa(pid) + "/environ")
+}
+
+func envBlock(b []byte) []byte { return b }
+
 func readStat(pid int) (procStat, error) {
 	b, err := readFile("/proc/" + strconv.Itoa(pid) + "/stat")
 	if errors.Is(err, unix.ESRCH) {
@@ -98,7 +105,7 @@ func readStat(pid int) (procStat, error) {
 	}
 	// The command name may hold spaces and parentheses: it is between the
 	// first '(' and the last ')', and the fields resume after that. State is
-	// field 3, ppid field 4, pgrp field 5, starttime field 22.
+	// field 3, ppid field 4, pgrp field 5, tty_nr field 7, starttime field 22.
 	i := bytes.LastIndexByte(b, ')')
 	j := bytes.IndexByte(b, '(')
 	if i < 0 || j < 0 || j > i {
@@ -116,12 +123,17 @@ func readStat(pid int) (procStat, error) {
 	if err != nil {
 		return procStat{}, fmt.Errorf("pid %d: pgrp: %w", pid, err)
 	}
+	// The kernel prints the device number as a signed int, 0 for no terminal.
+	tty, err := strconv.ParseInt(f[4], 10, 32)
+	if err != nil {
+		return procStat{}, fmt.Errorf("pid %d: tty: %w", pid, err)
+	}
 	start, err := strconv.ParseUint(f[19], 10, 64)
 	if err != nil {
 		return procStat{}, fmt.Errorf("pid %d: start time: %w", pid, err)
 	}
 	return procStat{
-		Stat: Stat{State: f[0][0], Start: start, PPID: ppid},
+		Stat: Stat{State: f[0][0], Start: start, PPID: ppid, TTY: uint64(uint32(tty))},
 		comm: string(b[j+1 : i]),
 		pgrp: pgrp,
 	}, nil

@@ -1,0 +1,1 @@
+`internal/store` +52: yardmaster, note 45266 on yardr-1kzs (22 Dec 2026, +50 of ask 45244 and 2 more from what yardr-mcmm was granted): a process that lost its parents is told by the terminal of its pane and by its environment

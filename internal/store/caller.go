@@ -1,8 +1,10 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -260,8 +262,8 @@ const (
 	// layer lets it read but refuses its writes, since it cannot know
 	// whether the call came from a bead's pane.
 	CallerUnknown
-	// CallerPerson is a process in no pane of the yard's: a person's
-	// terminal, a script, a client that is not yardr.
+	// CallerPerson is a process of no pane of the yard's (strayCaller): a
+	// person's terminal, a script, a client that is not yardr.
 	CallerPerson
 	// CallerBead is the pane of a bead's agent: a session's (paneSession)
 	// whose runner starts an agent, or a call that names such a session
@@ -353,7 +355,57 @@ func callerIn(tx *bolt.Tx, ctx context.Context) (CallerKind, *Session, error) {
 			return sessionCaller(sess), sess, nil
 		}
 	}
-	return CallerPerson, nil, nil
+	return strayCaller(tx, pid)
+}
+
+// strayCaller is who a caller is whose parents lead to no pane: a process of
+// a pane all the same where its terminal, or the pane its environment names,
+// is one whose shell still runs, and a session's or a crew member's where its
+// environment names one on record and the pane is gone. Anyone else is a
+// person: a window or a client of theirs has no terminal and no such name, so
+// a caller nothing is known of is not refused. This catches a command that
+// got away by accident (a shared service, a double fork, a daemon a tool
+// starts). An agent that runs as the operator's own user and means to pass as
+// them can clear its environment and call setsid: only isolation by the OS
+// holds that one.
+func strayCaller(tx *bolt.Tx, pid int) (CallerKind, *Session, error) {
+	st, _ := peer.Describe(pid)
+	env, _ := peer.Env(pid, "HERDR_PANE_ID", "HERDR_SESSION", "YARDR_SESSION", "YARDR_CREW")
+	tied := func(h map[string]any) bool {
+		tty, _ := uintIn(h["shell_tty"])
+		// Two herdr servers may give one id to a pane each.
+		in, _ := h[HandleHerdrSession].(string)
+		if (tty == 0 || tty != st.TTY) && (in == "" || env["HERDR_PANE_ID"] == "" || h["pane"] != env["HERDR_PANE_ID"] || in != cmp.Or(env["HERDR_SESSION"], "default")) {
+			return false
+		}
+		shell, ok := pidIn(h["shell_pid"])
+		start, known := uintIn(h["shell_start"])
+		return ok && known && peer.Alive(shell, start)
+	}
+	for _, k := range slices.Concat(keys(tx, bSessLive, ""), keys(tx, bSessPend, "")) {
+		sess := new(Session)
+		if ok, err := get(tx, bSessions, k[strings.LastIndexByte(k, 0)+1:], sess); err != nil {
+			return CallerPerson, nil, err
+		} else if ok && tied(sess.Handle) {
+			return sessionCaller(sess), sess, nil
+		}
+	}
+	kind, named := CallerPerson, new(Session)
+	if ok, err := get(tx, bSessions, env["YARDR_SESSION"], named); err != nil {
+		return CallerPerson, nil, err
+	} else if ok && !named.Manual() {
+		kind = sessionCaller(named)
+	}
+	return kind, nil, each(tx, bCrew, "", func(_ []byte, r *CrewMember) error {
+		of := tied(r.Handle) || tied(r.Starting) || kind == CallerPerson && r.Name == env["YARDR_CREW"]
+		for _, cs := range r.Conversations {
+			of = of || tied(cs.Handle) || tied(cs.Starting)
+		}
+		if of {
+			kind = CallerCrew
+		}
+		return nil
+	})
 }
 
 // beadAgent is the session of the bead's agent that made the call ctx
