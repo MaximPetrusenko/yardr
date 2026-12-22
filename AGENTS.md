@@ -219,10 +219,14 @@ it lists every exported name with its comment, faster than grepping.
   `apiCalls` in `internal/rpc/api_test.go`; the test writes its place in
   `docs/api.md` when run as
   `YARDR_UPDATE_GOLDEN=1 go test ./internal/rpc -run TestAPIDoc`.
+  `internal/rpc/callcounts_test.go` writes down how many calls `Calls`,
+  `OperatorCalls` and `listenerOnly` hold: raise the count of each you added
+  to. A call in `OperatorCalls` is also named in `wantOperators`
+  (`internal/rpc/user_test.go`).
   A field the doc promises, optional ones too, must be in at least one answer
   of the test yard (TestAPIContract, checkFields in internal/rpc/api_test.go):
   give the yard runAPI builds something that fills it. Check with
-  `go test ./internal/rpc -run 'TestAPIDoc|TestAPIContract'`.
+  `go test ./internal/rpc -run 'TestAPIDoc|TestAPIContract|TestCallsAreTheDocs|TestUserServesTheCallsAndNoOther'`.
 - New web page: a handler in `internal/web/<area>.go` plus a route in
   `server.go`'s `routes()`; static files live in `internal/web/assets/`.
 - New TUI: the bubbletea model in `internal/chat/`; the command that opens
@@ -238,6 +242,15 @@ it lists every exported name with its comment, faster than grepping.
   `may` (`w.may`, `s.may`); a gate never compares the actor with a role
   or the operator setting itself, so a `Policy` set with `SetPolicy`
   decides every gate.
+- Change to merge-local: `contrib/assembly/merge-local`, the packs'
+  `scripts/merge-local` and `contrib/demo-line`'s are one script and change
+  together. Some of it is in other scripts too and changes there as well:
+  the credit loop (from `credited=0`) in `integrate-train` and `pr-ci`, and
+  each block under a `# --- <name>:` line in the scripts that line names
+  (for `closefds`, those `closefdsScripts` lists, in
+  `contrib/assembly/signal_test.go`). A change to `pr-ci` or `deploy-void`
+  goes into its copy in a pack too. Check the copies with
+  `go test ./contrib/assembly ./internal/pack -run 'TestMergeLocalCopies|TestPackMergeLocals|TestCopiedScriptBlocks|TestLowerRows|TestPRMergeSquash|TestPRCICopy|TestWebsiteDeployVoid'`.
 
 ## Conventions
 
