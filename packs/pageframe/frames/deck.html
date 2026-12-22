@@ -131,12 +131,23 @@ background:var(--surface-app);background-clip:content-box}
 @media print{
 html{scroll-snap-type:none;background:var(--surface-app)}
 .deck{container-type:inline-size}
-.slide{container-type:normal;height:auto;min-height:720px;padding:0;overflow:visible;break-after:page;scroll-snap-align:none}
-.slide::before,.slide::after{height:43.2px}
+.slide{container-type:normal;height:auto;min-height:56.25cqw;padding:0;overflow:visible;break-after:page;scroll-snap-align:none}
+.slide::before,.slide::after{height:3.375cqw}
 .slide:last-child{break-after:auto}
 .notes{display:block;break-before:page;max-width:52em;margin:0;padding:48px 64px;font:var(--type-body)}
 .notes::before{content:"Notes";display:block;margin-bottom:8px;font:var(--type-label);color:var(--text-secondary)}
-.counter{display:none}}
+.counter{display:none}
+/* WebKit ignores the page rule's size and prints on the paper the reader chose, so a slide is a 16:9 box of that paper's width, sized in cqw and never in px. WebKit also takes no forced page break on a flex item, such as a slide's notes: a slide with notes is a block there, and where a layout centred its content, or filled or placed it by flex, it is sized by hand. What would leave an empty page is taken out: the break before notes written ahead of the content, and the spacer and padding under the notes. */
+@supports (font:-apple-system-body){
+.slide:not(:has(.notes)){height:56.25cqw;overflow:hidden}
+.slide:has(.notes),.slide:has(.notes)::before,.slide:has(.notes)::after{display:block}
+.slide:has(.notes)::after{height:auto}
+.slide .notes{padding-bottom:0}
+.slide>.notes:first-child{break-before:auto}
+.title:has(.notes)::before,.section:has(.notes)::before,.quote:has(.notes)::before{height:17cqw}
+.figure:has(.notes)>.chart{height:38cqw}
+.figure:has(.notes)>.tiles{margin-top:12cqw}
+.picture:has(.notes)>img,.picture:has(.notes)>svg{height:51.5cqw}}}
 </style>
 </head>
 <body>

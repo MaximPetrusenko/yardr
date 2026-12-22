@@ -447,11 +447,37 @@ func TestDeckFrameSnapsAndPrints(t *testing.T) {
 	if !regexp.MustCompile(`@page\s*\{\s*size:\s*1280px 720px;\s*margin:\s*0\s*\}`).MatchString(screen) {
 		t.Error("the deck frame does not set the printed page to a slide's size, 1280px by 720px, with no margin")
 	}
-	if got := rule(print, ".slide"); got["break-after"] != "page" || got["scroll-snap-align"] != "none" {
-		t.Errorf("a printed slide = %v, want a page break after it and no snapping", got)
+	// A printed slide is a 16:9 box of the printed width, on whatever paper it
+	// is printed, with its spacers in proportion, one to a page and its notes
+	// on the next. WebKit takes no page break on a flex item, so there a slide
+	// with notes is a block and its chart has a height of its own, and a slide
+	// with none is cut off at 16:9 as on screen. Notes written first take no
+	// break there, and no spacer or padding follows the notes: each could
+	// leave an empty page.
+	_, webkit, ok := strings.Cut(print, "@supports (font:-apple-system-body){")
+	if !ok {
+		t.Fatal("the deck frame has no print rules for WebKit")
 	}
-	if got := rule(print, ".notes"); got["display"] != "block" || got["break-before"] != "page" {
-		t.Errorf("printed notes = %v, want them shown, on a page of their own", got)
+	for _, c := range []struct {
+		css, selector string
+		want          map[string]string
+	}{
+		{print, ".slide", map[string]string{"height": "auto", "min-height": "56.25cqw", "break-after": "page", "scroll-snap-align": "none"}},
+		{print, ".slide::before,.slide::after", map[string]string{"height": "3.375cqw"}},
+		{print, ".notes", map[string]string{"display": "block", "break-before": "page"}},
+		{webkit, ".slide:not(:has(.notes))", map[string]string{"height": "56.25cqw", "overflow": "hidden"}},
+		{webkit, ".slide:has(.notes),.slide:has(.notes)::before,.slide:has(.notes)::after", map[string]string{"display": "block"}},
+		{webkit, ".slide:has(.notes)::after", map[string]string{"height": "auto"}},
+		{webkit, ".slide .notes", map[string]string{"padding-bottom": "0"}},
+		{webkit, ".figure:has(.notes)>.chart", map[string]string{"height": "38cqw"}},
+		{webkit, ".slide>.notes:first-child", map[string]string{"break-before": "auto"}},
+	} {
+		got := rule(c.css, c.selector)
+		for name, value := range c.want {
+			if got[name] != value {
+				t.Errorf("printed %s { %s } = %q, want %q", c.selector, name, got[name], value)
+			}
+		}
 	}
 	// Type in a slide is in container units or the deck tokens, which are, and
 	// never in a size of the screen's: a slide that reads the same at any width
