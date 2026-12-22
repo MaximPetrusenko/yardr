@@ -34,7 +34,16 @@ func sharedGroups(t *testing.T, a *app) []store.Group {
 	return have
 }
 
-// pack check lists, for a group it would make, the question of which group
+// boundAgents records the import of the starter line that bound its agent
+// groups so, as one from before they had seats did: --group binds none now.
+func boundAgents(t *testing.T, a *app, groups map[string]string) {
+	t.Helper()
+	if _, err := a.st.RecordPack(context.Background(), store.PackImport{Pack: "starter", Depot: "web", Source: "embedded", Groups: groups}, false, "me"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// pack check lists, for a people group it would make, the question of which group
 // of the yard takes it, with the flag; --group answers it, and the plan
 // then takes the yard's group instead of creating the depot's.
 func TestPackCheckGroupFlag(t *testing.T) {
@@ -46,8 +55,7 @@ func TestPackCheckGroupFlag(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"  create           web-builders\n                     asks: group.web-builders.group\n                     asks: group.web-builders.kind\n",
-		"an import would ask\n  group.web-builders.group: which group of the yard takes the line's builders (--group builders=<name>)? The yard has: yardr-builders, yardr-reviewers. [a new group web-builders]\n",
+		"  create           web-builders\n                     asks: group.web-builders.kind\n",
 		"  group.backlog.group: which group of the yard takes the line's backlog (--group backlog=<name>)? The yard has: triage. [a new group backlog]\n",
 	} {
 		if !strings.Contains(out, want) {
@@ -55,8 +63,9 @@ func TestPackCheckGroupFlag(t *testing.T) {
 		}
 	}
 
+	boundAgents(t, a, map[string]string{"builders": "yardr-builders"})
 	out, err = run(t, a.packCmd(), "check", "../../packs/starter", "--depot", "web", "--crew", "yardmaster=boss",
-		"--group", "builders=yardr-builders", "--group", "backlog=triage")
+		"--group", "backlog=triage")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,8 +92,8 @@ func TestPackCheckGroupFlag(t *testing.T) {
 	// Each is a takes line that names the line's group it is for, as the
 	// plan's object says, and not whichever of them a scan of the plan's
 	// names finds first, which differs from one run to the next.
+	boundAgents(t, a, map[string]string{"builders": "yardr-reviewers", "reviewers": "yardr-reviewers", "security-reviewers": "yardr-reviewers"})
 	out, err = run(t, a.packCmd(), "check", "../../packs/starter", "--depot", "web", "--crew", "yardmaster=boss",
-		"--group", "builders=yardr-reviewers", "--group", "reviewers=yardr-reviewers", "--group", "security-reviewers=yardr-reviewers",
 		"--group", "backlog=triage", "--group", "decisions=triage")
 	if err != nil {
 		t.Fatal(err)
@@ -99,10 +108,10 @@ func TestPackCheckGroupFlag(t *testing.T) {
 	}
 
 	for flag, want := range map[string]string{
-		"builders":        `--group "builders": want <line's group>=<yard's group>`,
-		"builders=":       `--group "builders=": want <line's group>=<yard's group>`,
-		"builders=triage": "--group builders=triage: the line's builders is an agent group, and triage is a people group",
-		"builders=nope":   "--group builders=nope: the yard has no group nope",
+		"builders":                `--group "builders": want <line's group>=<yard's group>`,
+		"builders=":               `--group "builders=": want <line's group>=<yard's group>`,
+		"builders=yardr-builders": "--group builders=yardr-builders: builders is an agent role",
+		"backlog=nope":            "--group backlog=nope: the yard has no group nope",
 	} {
 		if _, err := run(t, a.packCmd(), "check", "../../packs/starter", "--depot", "web", "--group", flag); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("--group %s: err = %v, want %q", flag, err, want)
@@ -121,8 +130,9 @@ func TestDepotInitTakesGroupsOfTheYard(t *testing.T) {
 	requireNonInteractive(t)
 	ctx := context.Background()
 	before := sharedGroups(t, a)
+	boundAgents(t, a, map[string]string{"builders": "yardr-builders", "reviewers": "yardr-reviewers"})
 	args := []string{"init", "web", "--pack", "starter", "--yes", "--crew", "yardmaster=boss", "--bind", "crew:yardmaster=claude",
-		"--group", "builders=yardr-builders", "--group", "reviewers=yardr-reviewers", "--group", "backlog=triage", "--members", "decisions="}
+		"--group", "backlog=triage", "--members", "decisions="}
 	out, err := run(t, a.depotCmd(), args...)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
@@ -187,10 +197,10 @@ func TestDepotInitTakesGroupsOfTheYard(t *testing.T) {
 	}
 }
 
-// In a terminal the import asks which group takes each new group the yard
-// has one of the kind for, beside the bind: a group of the yard that is
-// picked takes it and is asked nothing more, and a group a --bind or
-// --members names is new without the question.
+// In a terminal the import asks which group takes each new people group the
+// yard has one for: a group of the yard that is picked takes it and is asked
+// nothing more, and a group --members names is new without the question. An
+// agent role is asked for its agent alone.
 func TestPackApplyAsksWhichGroupTakes(t *testing.T) {
 	a := packApp(t)
 	setInteractive(t, true)
@@ -206,56 +216,52 @@ func TestPackApplyAsksWhichGroupTakes(t *testing.T) {
 				continue
 			}
 			switch {
-			case strings.Contains(title, "Which group takes the line's builders?"):
-				if got := sel.GetValue(); got != "web-builders" {
+			case strings.Contains(title, "Which group takes the line's backlog?"):
+				if got := sel.GetValue(); got != "backlog" {
 					t.Errorf("preselected %q, want the new group", got)
 				}
-				if view := sel.View(); !strings.Contains(view, "yardr-builders  (claude · opus · limit 4)") || !strings.Contains(view, "yardr-reviewers") || strings.Contains(view, "triage") {
-					t.Errorf("the builders are offered:\n%s", view)
+				if view := sel.View(); !strings.Contains(view, "triage  (ann · limit 50)") || strings.Contains(view, "yardr-builders") {
+					t.Errorf("the backlog is offered:\n%s", view)
 				}
 				// Down once, from the new group to the first of the yard's.
 				sel.WithKeyMap(huh.NewDefaultKeyMap())
 				sel.Focus()
 				sel.Update(tea.KeyMsg{Type: tea.KeyDown})
-			case strings.Contains(title, "Which group takes the line's backlog?"):
-				if view := sel.View(); !strings.Contains(view, "triage  (ann · limit 50)") || strings.Contains(view, "yardr-builders") {
-					t.Errorf("the backlog is offered:\n%s", view)
-				}
 			}
 		}
 		return nil
 	})
 	out, err := run(t, a.packCmd(), "apply", "../../packs/starter", "--depot", "web", "--crew", "yardmaster=boss", "--bind", "crew:yardmaster=claude,none",
-		"--bind", "reviewers=codex,none", "--members", "decisions=")
+		"--bind", "builders=claude,none", "--bind", "reviewers=codex,none", "--members", "decisions=")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	asked := func(what string) bool {
 		return slices.ContainsFunc(titles, func(s string) bool { return strings.Contains(s, what) })
 	}
-	for _, want := range []string{"Which group takes the line's builders?", "Which group takes the line's backlog?", "Members of group backlog"} {
+	for _, want := range []string{"Which group takes the line's backlog?"} {
 		if !asked(want) {
 			t.Errorf("not asked %q: %v", want, titles)
 		}
 	}
-	for _, not := range []string{"the line's reviewers", "the line's decisions", "the line's assembly", "web-builders", "yardr-builders"} {
+	for _, not := range []string{"the line's builders", "the line's reviewers", "the line's decisions", "the line's assembly", "Members of group"} {
 		if asked(not) {
 			t.Errorf("asked about %q: %v", not, titles)
 		}
 	}
-	if !strings.Contains(out, "  takes            yardr-builders (") {
-		t.Errorf("the plan does not take yardr-builders:\n%s", out)
+	if !strings.Contains(out, "  takes            triage (") {
+		t.Errorf("the plan does not take triage:\n%s", out)
 	}
 	after, _ := a.st.Groups(ctx)
-	if i := slices.IndexFunc(after, func(g store.Group) bool { return g.Name == "yardr-builders" }); i < 0 || !reflect.DeepEqual(after[i], before[slices.IndexFunc(before, func(g store.Group) bool { return g.Name == "yardr-builders" })]) {
-		t.Errorf("yardr-builders changed: %+v", after)
+	if i := slices.IndexFunc(after, func(g store.Group) bool { return g.Name == "triage" }); i < 0 || !reflect.DeepEqual(after[i], before[slices.IndexFunc(before, func(g store.Group) bool { return g.Name == "triage" })]) {
+		t.Errorf("triage changed: %+v", after)
 	}
-	for _, name := range []string{"web-reviewers", "backlog"} {
+	for _, name := range []string{"web-reviewers", "web-builders"} {
 		if _, err := a.st.GetGroup(ctx, name); err != nil {
 			t.Errorf("group %s: %v", name, err)
 		}
 	}
-	if _, err := a.st.GetGroup(ctx, "web-builders"); err == nil {
-		t.Error("web-builders was made though yardr-builders took the pack's builders")
+	if _, err := a.st.GetGroup(ctx, "backlog"); err == nil {
+		t.Error("backlog was made though triage took the pack's backlog")
 	}
 }

@@ -199,6 +199,7 @@ type parkedPass struct {
 	tx       *bolt.Tx
 	operator string
 	routes   []Route
+	seats    *Seating
 	groups   map[string]Group
 	repos    map[string]repoRead
 	memo     flowMemo
@@ -233,9 +234,13 @@ func (s *Store) newParkedPass(ctx context.Context, tx *bolt.Tx, read parkedRead,
 	}); err != nil {
 		return nil, err
 	}
+	seats, err := seatingIn(tx)
+	if err != nil {
+		return nil, err
+	}
 	return &parkedPass{
 		parkedRead: read, tx: tx, operator: operator,
-		routes: routes, groups: groups, repos: repos, at: now(),
+		routes: routes, seats: seats, groups: groups, repos: repos, at: now(),
 	}, nil
 }
 
@@ -244,7 +249,7 @@ func (s *Store) parkedBead(ctx context.Context, p *parkedPass, b *beadRow) (row 
 	if b.Status != "open" || NotWork[b.Type] || b.Hold {
 		return nil, "", time.Time{}, nil
 	}
-	g, ok := ManualGroup(p.routes, b.Bead, p.operator, p.groups)
+	g, ok := ManualGroup(p.seats, p.routes, b.Bead, p.operator, p.groups)
 	if !ok || len(g.Members) > 0 && !slices.Contains(g.Members, p.name) {
 		return nil, "", time.Time{}, nil
 	}

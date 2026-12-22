@@ -1438,7 +1438,18 @@ func sharedYard(t *testing.T) (store.API, pack.Options) {
 	return st, o
 }
 
-// --group has a group the yard has take the pack's: the plan takes it
+// boundBefore records an import of the pack into the depot that bound its
+// groups so, as one from before agent roles had seats did: the flag binds no
+// agent role now, and an import keeps what the last one bound.
+func boundBefore(t *testing.T, st store.API, name, depot string, groups map[string]string) {
+	t.Helper()
+	if _, err := st.RecordPack(ctx, store.PackImport{Pack: name, Depot: depot, Source: "test", Groups: groups}, false, "me"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// --group, or the last import's record, has a group the yard has take the
+// pack's: the plan takes it
 // instead of creating the depot's own, the routes lead to it, a role or
 // limit that is not the pack's is a line and no change, and applying
 // changes nothing of the group. The next import takes it again unasked, and
@@ -1446,7 +1457,9 @@ func sharedYard(t *testing.T) (store.API, pack.Options) {
 func TestGroupOfTheYardTakesThePacks(t *testing.T) {
 	st, o := sharedYard(t)
 	before, _ := st.Groups(ctx)
-	o.Groups = map[string]string{"builders": "yardr-builders", "reviewers": "yardr-reviewers", "assembly": "yardr-refinery", "backlog": "triage"}
+	bound := map[string]string{"builders": "yardr-builders", "reviewers": "yardr-reviewers", "assembly": "yardr-refinery", "backlog": "triage"}
+	boundBefore(t, st, "starter", "web", map[string]string{"builders": "yardr-builders", "reviewers": "yardr-reviewers"})
+	o.Groups = map[string]string{"assembly": "yardr-refinery", "backlog": "triage"}
 	plan := build(t, st, load(t, starter), o)
 
 	if got, want := actions(plan, pack.Takes), []string{"group yardr-builders", "group yardr-reviewers", "group yardr-refinery", "group triage"}; !reflect.DeepEqual(got, want) {
@@ -1454,8 +1467,8 @@ func TestGroupOfTheYardTakesThePacks(t *testing.T) {
 	}
 	// Each takes object is for the pack's group the flag gave to it.
 	for _, obj := range plan.Objects {
-		if obj.Action == pack.Takes && o.Groups[obj.For] != obj.Name {
-			t.Errorf("%s is for the pack's %q, which the flag gave to %q", obj.Name, obj.For, o.Groups[obj.For])
+		if obj.Action == pack.Takes && bound[obj.For] != obj.Name {
+			t.Errorf("%s is for the pack's %q, which is bound to %q", obj.Name, obj.For, bound[obj.For])
 		}
 	}
 	// The second review's group is the depot's own, and runs the agent of
@@ -1570,7 +1583,8 @@ func TestGroupFlagTakesTheYardsGroupOfThePacksOwnName(t *testing.T) {
 
 	st, o := ownNamed(t)
 	before, _ := st.Groups(ctx)
-	o.Groups = map[string]string{"reviewers": "web-reviewers", "assembly": "web-assembly"}
+	boundBefore(t, st, "starter", "web", map[string]string{"reviewers": "web-reviewers"})
+	o.Groups = map[string]string{"assembly": "web-assembly"}
 	plan := build(t, st, load(t, starter), o)
 
 	if got, want := actions(plan, pack.Takes), []string{"group web-reviewers", "group web-assembly"}; !reflect.DeepEqual(got, want) {
@@ -1644,7 +1658,7 @@ func TestOneGroupOfTheYardTakesTwoOfThePacks(t *testing.T) {
 	if err := st.PutGroup(ctx, store.Group{Name: "shared", Runner: "herdr", Limit: 2, Config: map[string]any{"kind": "claude"}}, "me"); err != nil {
 		t.Fatal(err)
 	}
-	o.Groups = map[string]string{"builders": "shared", "reviewers": "shared"}
+	boundBefore(t, st, "starter", "web", map[string]string{"builders": "shared", "reviewers": "shared"})
 	plan := build(t, st, load(t, starter), o)
 
 	if got, want := actions(plan, pack.Takes), []string{"group shared", "group shared"}; !reflect.DeepEqual(got, want) {
@@ -1661,10 +1675,10 @@ func TestOneGroupOfTheYardTakesTwoOfThePacks(t *testing.T) {
 	}
 }
 
-// A new group is asked about when the yard has one of its kind that could
-// take it: agents for an agent group, people for a people group, and never
-// for a script group. --group answers, and what it names must be a group of
-// the yard of that kind.
+// A new people group is asked about when the yard has one that could take it,
+// and never a script group, nor an agent role, which --group refuses with the
+// way to give it groups of its own. --group answers, and what it names must be
+// a group of the yard of that kind.
 func TestImportAsksWhichGroupTakes(t *testing.T) {
 	st, o := sharedYard(t)
 	plan := build(t, st, load(t, starter), o)
@@ -1674,26 +1688,22 @@ func TestImportAsksWhichGroupTakes(t *testing.T) {
 			asks[q.ID] = q
 		}
 	}
-	if len(asks) != 4 {
-		t.Fatalf("asks which group takes %v, want the two agent and the two people groups", asks)
+	if len(asks) != 2 {
+		t.Fatalf("asks which group takes %v, want the two people groups", asks)
 	}
-	q := asks["group.web-builders.group"]
-	if q.Ask != "which group of the yard takes the line's builders (--group builders=<name>)? The yard has: yardr-builders, yardr-reviewers." || q.Default != "a new group web-builders" {
+	q := asks["group.backlog.group"]
+	if q.Ask != "which group of the yard takes the line's backlog (--group backlog=<name>)? The yard has: triage." || q.Default != "a new group backlog" {
 		t.Fatalf("question = %+v", q)
 	}
-	if q := asks["group.backlog.group"]; !strings.HasSuffix(q.Ask, "The yard has: triage.") {
-		t.Fatalf("question = %+v", q)
-	}
-	// Beside the bind, and first.
-	if b := find(t, plan, "group", "web-builders"); !reflect.DeepEqual(b.Asks, []string{"group.web-builders.group", "group.web-builders.kind", "group.web-builders.model", "group.web-builders.args"}) {
+	if b := find(t, plan, "group", "web-builders"); !reflect.DeepEqual(b.Asks, []string{"group.web-builders.kind", "group.web-builders.model", "group.web-builders.args"}) {
 		t.Fatalf("web-builders asks %v", b.Asks)
 	}
 
 	// Told, either way, it is not asked.
-	o.Groups = map[string]string{"builders": "yardr-builders", "reviewers": "web-reviewers"}
+	o.Groups = map[string]string{"backlog": "triage", "reviewers": "web-reviewers"}
 	plan = build(t, st, load(t, starter), o)
 	for _, q := range plan.Questions {
-		if q.ID == "group.web-builders.group" || q.ID == "group.web-reviewers.group" {
+		if q.ID == "group.backlog.group" || q.ID == "group.web-reviewers.group" {
 			t.Errorf("asks %s though --group said", q.ID)
 		}
 	}
@@ -1703,8 +1713,8 @@ func TestImportAsksWhichGroupTakes(t *testing.T) {
 
 	for flag, want := range map[string]string{
 		"coders=yardr-builders":   "the line has no group coders",
-		"builders=nope":           "the yard has no group nope (it has, to take an agent group: yardr-builders, yardr-reviewers)",
-		"builders=triage":         "the line's builders is an agent group, and triage is a people group",
+		"backlog=nope":            "the yard has no group nope (it has, to take a people group: triage)",
+		"builders=yardr-builders": "builders is an agent role, whose groups are its seat's (yardr seat list builders), not one depot's: name a role of its own in the line and give it a seat row (yardr seat add <role> yardr-builders)",
 		"backlog=yardr-builders":  "the line's backlog is a people group, and yardr-builders is an agent group",
 		"assembly=yardr-builders": "the line's assembly is a script group, and yardr-builders is an agent group",
 	} {

@@ -201,8 +201,12 @@ func inSiding(ctx context.Context, st store.API, members []store.Bead) (bool, er
 	for _, g := range groups {
 		byName[g.Name] = g
 	}
+	seats, err := store.ReadSeating(ctx, st)
+	if err != nil {
+		return false, err
+	}
 	for _, m := range members {
-		r := store.MatchRoute(routes, m, settings[store.OperatorSetting], byName)
+		r := seats.Match(routes, m, settings[store.OperatorSetting], byName)
 		if r == nil {
 			return false, nil
 		}

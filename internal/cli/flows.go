@@ -783,7 +783,9 @@ func flowViewOf(ctx context.Context, st store.API, depot string, rf store.DepotF
 		} else if !sv.Terminal {
 			v.Warnings = append(v.Warnings, fmt.Sprintf("stage %s has no route: beads there wait for a human", s))
 		}
-		sv.exceptions = flowStageExceptions(rd, depot, s, r)
+		if sv.exceptions = flowStageExceptions(rd, depot, s, r); r != nil && r.Role != "" {
+			sv.exceptions = seatExceptions(f.Roles[s])
+		}
 		var waiting []string
 		for _, b := range rd.beads {
 			// A bead that pins its flow follows that one instead.

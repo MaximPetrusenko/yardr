@@ -715,11 +715,13 @@ prints them as `builders@Weekly<80,5h<90 else spare-builders`.
   conditions, however many beads are ready; the built-in machine source
   is re-read every pass, about every 30 seconds, since load moves faster
   than any provider's windows.
-- **A group at its limit is waited for, not passed over, unless the bead's
-  exact model is held.** A model hold passes the group over for the route's
-  next group even when the held session occupies its last slot. A pause
-  (limit 0), a runtime outage or a start in flight still waits. The next
-  group must satisfy its own quota and limit, and held sessions still count
+- **A group at its limit is waited for, and a paused group of a
+  [seat](#seats) is passed over.** A route waits for its paused group (limit
+  0); a seat goes on to its next one, and a seat whose groups are all paused
+  waits and says so in its `group_wait`. A runtime outage or a start in
+  flight is waited for by both. A hold on the bead's exact model passes the
+  group over for the next one, even when the held session occupies its last
+  slot. The next group must satisfy its own quota and limit, and held sessions still count
   against `max_sessions`. With no available group the bead waits, with a
   `quota_wait` if the remaining groups fail their quota conditions. A wait
   for a group's limit, runtime or model gets one `group_wait` event, logged
@@ -851,6 +853,61 @@ prints them as `builders@Weekly<80,5h<90 else spare-builders`.
   a group removes every route that names it, further groups included,
   except a templated default, which stays and stops serving the depots it
   served through it.
+
+## Seats
+
+A line's stages name roles, not groups (`group: builders`,
+[lines.md](lines.md#a-stages-keys)), and a **seat** says which groups work a
+role, once for every depot whose line names it. A seat has one row for each
+originator it serves:
+
+```sh
+yardr seat add builders 'opus-builders@Weekly<target+10 else spare-builders else wait'
+yardr seat add builders --originator hal hal-builders
+yardr seat add builders --originator any spare-builders
+yardr seat set builders spare-builders else opus-builders   # the operator's
+yardr seat list builders
+yardr seat rm builders --originator any
+```
+
+A row is a chain of groups and conditions, as a route's is
+([above](#a-route-with-further-groups-and-quota-conditions)), with `else`
+between them. Quote a chain that holds a `<`.
+
+**Which row a bead takes.** The row that names its originator, else the row
+for `any`, else, for the operator's own beads, the row that names no one. A
+bead with none of them waits, with one `unrouted` event naming the role and
+the originator.
+
+**How a bead comes to a role.** Where the flow that governs a bead is stored
+and its stages name roles, the first `for` entry of its stage that matches the
+bead names the role, else the stage's own `group` does. An entry's `when`
+reads `label`, `type`, `priority` and `originator`; all its keys must hold,
+and a key given twice holds by either value. The line declares what a role is:
+an agent role goes by its seat, whatever group an older import bound it to; a
+script's or people's role goes to the group the import's record binds
+(`yardr line apply --group`), people's else to the group of the role's name.
+A stage with `pace: off` waives the seat's conditions and keeps its order.
+A flow that names no roles goes by the routes, as every page here says of
+routes.
+
+**Until the yard has its first seat row,** a flow with roles goes by the
+routes too: a bridge for a yard whose seats are still to be made, and not a
+second way to route. From the first row on every role needs its own, so `seat
+add` names the agent roles that have none yet, and `seat rm` of the last row
+warns that every line goes by the routes again.
+
+`yardr seat add` warns, as `route add` does, where the first group's login is
+not the bead's own: a personal-login group first on a row that takes the
+operator's beads, and a subsidy, a row for someone else whose first group runs
+on the operator's account. `yardr seat set` is the operator's; a crew member
+asks for it with `yardr bead ask --run 'seat set …'`, and the card shows the
+seat as it is and as it would be. `seat rm` is the operator's or the
+yardmaster's.
+
+`yardr route explain <bead>` names the role, the `for` entry and the seat's
+row, and the line a send prints says `goes to opus-builders by seat builders`.
+The `claimed` event has the `role`, and `for` where an entry named it.
 
 ## Routing by estimate and quota
 

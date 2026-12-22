@@ -145,7 +145,7 @@ original_text and diff on each differing object. See docs/lines.md.
 			example{"line", "check starter --depot yardr"},
 			example{"line", "check starter --depot yardr --diff"},
 			example{"line", "check ~/lines/starter --depot yardr --crew yardmaster=boss"},
-			example{"line", "check contributors --depot signalbox --group builders=yardr-builders"},
+			example{"line", "check contributors --depot signalbox --group backlog=triage"},
 			example{"line", "check starter --depot yardr --bind builders=claude --members backlog=ada"},
 			example{"connector", "check acme"}),
 		Args: cobra.ExactArgs(1),

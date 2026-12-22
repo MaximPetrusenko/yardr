@@ -1115,7 +1115,7 @@ missing group named underneath.`,
 			if err != nil {
 				return err
 			}
-			dispatch.SortRoutes(rs)
+			rs = withoutSeats(rs)
 			if !c.Flags().Changed("depot") {
 				return a.out(c.OutOrStdout(), rs, func(w io.Writer) {
 					rows := make([][]string, 0, len(rs))

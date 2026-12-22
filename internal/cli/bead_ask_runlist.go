@@ -35,6 +35,10 @@ const askRunList = `  peer add <name> <invite>
       the link is called at the new address, which the card shows beside
       the address now, each whole; its key, what it carries and what
       waits for it stay; --url "" (never called) stays in a terminal
+  seat set <role> [--originator <user>|any] <group>[@<condition>] [else <group>[@<condition>]]... [else wait]
+      who works the role, in order, is another, for every depot whose
+      line names it: the card shows the seat's row now and as it would
+      be, and what the new first group's login means
   source set <source> calls_per_hour=<n>|updates_per_hour=<n>
       one caller makes that many calls of the source in an hour, or that
       many updates among them; a lower number too, which is the operator's

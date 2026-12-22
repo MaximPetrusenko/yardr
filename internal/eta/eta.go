@@ -57,6 +57,7 @@ type Bead struct {
 	// Originator is the user the bead is for, whose subscription builds
 	// it. Empty reads as the operator's, as on the bead.
 	Originator string
+	Pin        string // the flow it pins, "" for its depot's
 	Hold       bool
 	Closed     bool
 	// Group holds the bead, nil when none does; the queue is only
@@ -121,6 +122,10 @@ type Queue struct {
 	// nothing is capped, and 0 pauses the yard: nothing starts.
 	Max    int
 	Capped bool
+	// Seat is the group a bead goes to where its flow gives its stage a role,
+	// "" where nobody works it; ok is false where the routes decide. Nil is a
+	// yard whose flows name no role.
+	Seat func(b store.Bead) (group string, ok bool)
 }
 
 // A Queued is one dispatchable bead: ready, and owned by no group yet.
@@ -134,6 +139,7 @@ type Queued struct {
 	// Originator is whose subscription the bead builds on. Empty reads
 	// as the operator's, as on the bead.
 	Originator string
+	Pin        string // the flow the bead pins, "" for its depot's
 }
 
 // A Live is one live session, with its bead's labels for its remainder.
@@ -207,7 +213,14 @@ func Estimate(b Bead, flow *Flow, routes []Route, groups []Group, cells Cells, q
 	// to: the first of the matching route's groups, with the depot template
 	// resolved. A default whose resolved group is missing serves no depot,
 	// as in the store's effective set.
-	primary := func(stage, typ string, depot *string, labels []string, priority int, originator string) (Group, bool) {
+	primary := func(stage, typ string, depot *string, labels []string, priority int, originator, pin string) (Group, bool) {
+		if q.Seat != nil {
+			probe := store.Bead{Stage: stage, Type: typ, Depot: depot, Labels: labels, Priority: priority, Originator: originator, Metadata: map[string]any{"flow": pin}}
+			if name, ok := q.Seat(probe); ok {
+				g, known := byName[name]
+				return g, known
+			}
+		}
 		eff := store.EffectiveRoutesByKey(routes, viewRoute, depot, operator)
 		var resolved []Route
 		for _, r := range eff {
@@ -247,7 +260,7 @@ func Estimate(b Bead, flow *Flow, routes []Route, groups []Group, cells Cells, q
 		return g, ok
 	}
 	primaryOf := func(stage string) (Group, bool) {
-		return primary(stage, b.Type, b.Depot, b.Labels, b.Priority, b.Originator)
+		return primary(stage, b.Type, b.Depot, b.Labels, b.Priority, b.Originator, b.Pin)
 	}
 	label := store.DifficultyLabel(b.Labels)
 	legs, stop := walkPath(b, flow, primaryOf)
@@ -267,7 +280,7 @@ func Estimate(b Bead, flow *Flow, routes []Route, groups []Group, cells Cells, q
 	if b.Group == nil {
 		if g, ok := primaryOf(b.Stage); ok && machineRunner(g.Runner) {
 			qw := simulateQueue(b, g, cells, q, now, func(qb Queued) (Group, bool) {
-				return primary(qb.Stage, qb.Type, qb.Depot, qb.Labels, qb.Priority, qb.Originator)
+				return primary(qb.Stage, qb.Type, qb.Depot, qb.Labels, qb.Priority, qb.Originator, qb.Pin)
 			})
 			// An uncertain queue — a live remainder stood on a thin
 			// cell — still shows its number beside clocked stages,

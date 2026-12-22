@@ -33,6 +33,11 @@ func (b *planner) groupName(g Group, have []store.Group) (name string, takes boo
 		if to == own && (has(own) == nil || b.owned(own)) {
 			return own, false, nil
 		}
+		// Who an agent role is, is its seat's to say, one answer for every
+		// depot: a binding here would be a second one that drifts from it.
+		if g.Agent != "" {
+			return "", false, fmt.Errorf("--group %s=%s: %s is an agent role, whose groups are its seat's (yardr seat list %s), not one depot's: name a role of its own in the line and give it a seat row (yardr seat add <role> %s)", g.Name, to, g.Name, g.Name, to)
+		}
 		h := has(to)
 		switch {
 		case h == nil:
@@ -223,13 +228,10 @@ func (b *planner) groups() error {
 			want.Limit = g.Limit
 		}
 		o := Object{Kind: "group", Name: name}
-		// A new group may be one the yard has instead. Not a script group:
-		// its command is the pack's script, and nothing is asked for one.
-		// Nor a group that binds as another, which carries no question
-		// unless the caller binds it itself: --group names the one that
-		// takes it.
-		binds := g.BindsAs != "" && !slices.Contains(b.o.Bound, g.Name)
-		if _, told := b.o.Groups[g.Name]; !told && g.Run == "" && !binds {
+		// A new people group may be one the yard has instead. Not a script
+		// group, whose command is the pack's script, nor an agent role, whose
+		// groups are its seat's (groupName).
+		if _, told := b.o.Groups[g.Name]; !told && g.Run == "" && g.Agent == "" {
 			if fit := fitting(g, have); len(fit) > 0 {
 				b.ask(&o, "group", fmt.Sprintf("which group of the yard takes the line's %s (--group %s=<name>)? The yard has: %s.", g.Name, g.Name, strings.Join(fit, ", ")), "a new group "+name)
 			}

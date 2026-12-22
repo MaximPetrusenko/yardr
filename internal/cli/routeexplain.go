@@ -38,10 +38,16 @@ bead-priority filter, the narrower threshold first), asked for by name
 difficulty: or size:), the rest (the type, the depot and a named
 originator count one each), own before default, or id.
 
+A bead whose flow gives its stage a role goes by the role and not by the
+routes: the explanation names the role, the flow's for entry that gave it,
+and the seat's row (yardr seat list) with its groups, paused ones named. While
+the yard has no seat row at all, such a bead goes by the routes too, and the
+explanation says so.
+
 A bead with no depot is explained against the yard defaults. A bead
-that pins a flow is explained as its unpinned twin: routing reads the
-stage, type, depot, labels, bead priority and originator, never the
-flow, and the pin is named beside the answer it does not change.
+that pins a flow with no roles is explained as its unpinned twin: a route
+reads the stage, type, depot, labels, bead priority and originator, never
+the flow, and the pin is named beside the answer it does not change.
 
 The choice among a winning route's groups is made at the claim, from
 the windows then, as is whether a group that starts agents and has no
@@ -77,7 +83,12 @@ provider.`,
 			for _, g := range gs {
 				groups[g.Name] = g
 			}
+			seats, err := store.ReadSeating(c.Context(), st)
+			if err != nil {
+				return err
+			}
 			exp := explainBeadRouting(*b, rs, groups, settings[store.DefaultKindSetting], operator)
+			exp.bySeat(seats, *b, rs, groups, settings[store.DefaultKindSetting], operator)
 			return a.out(c.OutOrStdout(), exp, func(w io.Writer) { printRouteExplanation(w, exp, operator) })
 		},
 	}
@@ -98,6 +109,11 @@ type routeExplanation struct {
 	SetAside    []store.SetAside      `json:"set_aside"`
 	Unserved    []store.UnservedRoute `json:"unserved"`
 	Quota       *routeExplainQuota    `json:"quota"`
+	// Role is the role the bead's flow gives it, and Seat the row that takes
+	// it; the routes are then not asked, unless Role says by_route.
+	Role   *store.SeatPath `json:"role,omitempty"`
+	Seat   *store.Route    `json:"seat,omitempty"`
+	Paused []string        `json:"paused,omitempty"` // the seat's paused groups, passed over
 }
 
 // routeExplainBead is the bead's matching facts: what routing reads,
@@ -229,7 +245,18 @@ func effectiveScope(depot *string) string {
 // defaults that do not serve it for a missing group, and the winning
 // route's groups.
 func printRouteExplanation(w io.Writer, exp routeExplanation, operator string) {
-	fmt.Fprintln(w, explainBeadLine(exp.Bead, operator))
+	if exp.Role != nil {
+		// A pinned flow with roles is what decides, and the role's line names it.
+		bead := exp.Bead
+		bead.Pin = ""
+		fmt.Fprintln(w, explainBeadLine(bead, operator))
+		printExplainSeat(w, exp, operator)
+		if !exp.Role.ByRoute {
+			return
+		}
+	} else {
+		fmt.Fprintln(w, explainBeadLine(exp.Bead, operator))
+	}
 	scope := effectiveScope(exp.Bead.Depot)
 	if len(exp.Matches) == 0 {
 		fmt.Fprintf(w, "no route in %s matches: the bead is unrouted\n", scope)

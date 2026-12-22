@@ -82,13 +82,14 @@ the yard's two people groups.
   naming the starter's copy. A group another line made keeps its prompt,
   and `line check` says so under `kept`.
 - **In a depot whose groups have other names or roles of their own**, say
-  which group of the yard takes each, and nothing of those groups is
-  changed:
+  which script group takes the assembly, and give the two agent roles their
+  seats (docs/groups.md, Seats), which serve every depot. Nothing of those
+  groups is changed:
 
   ```sh
-  yardr line apply design --depot web \
-    --group builders=web-writers --group reviewers=web-critics \
-    --group assembly=web-refinery
+  yardr line apply design --depot web --group assembly=web-refinery
+  yardr seat add builders web-writers
+  yardr seat add reviewers web-critics
   ```
 
   Without `--group`, a group the depot lacks is made, and a group it has
@@ -106,7 +107,7 @@ Beside a depot the starter set up, with a crew member called `yardmaster`:
 nothing. Otherwise what any line asks for what the yard lacks:
 
 - **the agent of a group it makes** (`--bind builders=<kind>`, `--bind
-  reviewers=<kind>`), or the group of the yard that takes it (`--group`);
+  reviewers=<kind>`);
 - **the members of `backlog` and `decisions`**, when the yard has no such
   group (`--members decisions=<a>,<b>`);
 - **which crew member takes `yardmaster`**, when the yard has none of that

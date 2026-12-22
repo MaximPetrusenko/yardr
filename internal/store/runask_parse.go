@@ -104,7 +104,13 @@ func parseRun(sent []string) (*runCommand, []string, error) {
 // value word in a flag's or an assignment's shape is the row's own reader
 // to refuse (parseSettingSet).
 func isSettingValueChar(row *runCommand, at int, char rune) bool {
-	if row == nil || !slices.Equal(row.words, []string{"settings", "set"}) || at <= len(row.words) {
+	if row == nil || at <= len(row.words) {
+		return false
+	}
+	if row.use == seatSetUse {
+		return char == '<' // a condition of its chain: Weekly<80
+	}
+	if !slices.Equal(row.words, []string{"settings", "set"}) {
 		return false
 	}
 	return strings.ContainsRune(";()'", char) || unicode.IsLetter(char) && char > unicode.MaxASCII
@@ -223,7 +229,8 @@ func runCommandLineWithShellWord(argv []string, word string) string {
 func typedWords(argv []string) []string {
 	words := slices.Clone(argv)
 	for i, word := range words {
-		if strings.ContainsAny(word, "[];()' ") {
+		// A whole <name> is a card's placeholder (<invite>); a shell takes any other < as a redirect.
+		if strings.ContainsAny(word, "[];()' ") || strings.Contains(word, "<") && !(word[0] == '<' && strings.HasSuffix(word, ">")) {
 			words[i] = "'" + strings.ReplaceAll(word, "'", "'\\''") + "'"
 		}
 	}

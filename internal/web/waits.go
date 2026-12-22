@@ -337,6 +337,10 @@ func (s *Server) waits(ctx context.Context, y *yard, l *Line, member bool) error
 			manual[g.Name] = g
 		}
 	}
+	seats, err := store.ReadSeating(ctx, s.st)
+	if err != nil {
+		return err
+	}
 	routes, err := s.st.Routes(ctx)
 	if err != nil {
 		return err
@@ -429,7 +433,7 @@ func (s *Server) waits(ctx context.Context, y *yard, l *Line, member bool) error
 		group := ""
 		if b.Group != nil {
 			group = *b.Group
-		} else if r := store.MatchRoute(routes, b, operator, byName); r != nil {
+		} else if r := seats.Match(routes, b, operator, byName); r != nil {
 			group = r.Worker()
 		}
 		if g, ok := manual[group]; ok {

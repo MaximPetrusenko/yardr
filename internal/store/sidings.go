@@ -103,8 +103,12 @@ func (s *Store) FoldSidings(ctx context.Context, at time.Time, beads []Bead, rou
 	var operator string
 	sidingByGroup := map[string]Siding{}
 	byName := map[string]Group{}
+	var seats *Seating
 	err := s.read(func(tx *bolt.Tx) error {
 		var err error
+		if seats, err = seatingIn(tx); err != nil {
+			return err
+		}
 		if operator, err = operatorIn(tx); err != nil {
 			return err
 		}
@@ -124,7 +128,7 @@ func (s *Store) FoldSidings(ctx context.Context, at time.Time, beads []Bead, rou
 	}
 	var cands []Bead
 	for _, b := range beads {
-		r := MatchRoute(routes, b, operator, byName)
+		r := seats.Match(routes, b, operator, byName)
 		if r == nil {
 			continue
 		}
@@ -202,7 +206,7 @@ func (s *Store) FoldSidings(ctx context.Context, at time.Time, beads []Bead, rou
 				continue // no flow governs it: no next stage to fold to
 			}
 			// The stage may have changed since the lists were read.
-			r := MatchRoute(routes, row.Bead, operator, byName)
+			r := seats.Match(routes, row.Bead, operator, byName)
 			if r == nil {
 				continue
 			}
@@ -344,12 +348,16 @@ func (s *Store) foldOrRefuseSiding(ctx context.Context, at time.Time, key siding
 		if err != nil {
 			return err
 		}
+		seats, err := seatingIn(w.Tx)
+		if err != nil {
+			return err
+		}
 		var kept []sidingMember
 		for _, row := range rows {
 			if sidingDepot(row.Depot) != key.depot || row.Stage != key.stage {
 				continue
 			}
-			r := MatchRoute(routes, row.Bead, operator, byName)
+			r := seats.Match(routes, row.Bead, operator, byName)
 			if r == nil || r.Worker() != key.group {
 				continue
 			}

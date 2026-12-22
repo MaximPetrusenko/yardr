@@ -233,6 +233,10 @@ func (s *Server) flows(ctx context.Context) (*Flows, error) {
 	if err != nil {
 		return nil, err
 	}
+	seats, err := store.ReadSeating(ctx, s.st)
+	if err != nil {
+		return nil, err
+	}
 	routes, err := s.st.Routes(ctx)
 	if err != nil {
 		return nil, err
@@ -290,7 +294,7 @@ func (s *Server) flows(ctx context.Context) (*Flows, error) {
 				// for the default type, as `yardr flow show` does. The
 				// probe names no originator, so it reads as the operator's.
 				probe := store.Bead{Stage: st, Type: cmp.Or(rf.Type, "task"), Depot: &depot.Name, Priority: store.DefaultPriority}
-				if r := store.MatchRoute(routes, probe, operator, byName); r != nil {
+				if r := seats.Match(routes, probe, operator, byName); r != nil {
 					// Device Flows names the worker and whether it works
 					// by hand. The route chain and roster belong to Line.
 					fs.Group = r.Worker()

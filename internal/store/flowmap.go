@@ -301,9 +301,9 @@ func stageWork(tx *bolt.Tx, sorted []Route, b Bead, stage string) (StageWork, er
 	}); err != nil {
 		return groupWork(nil, stage), err
 	}
-	r := MatchRoute(sorted, b, operator, byName)
-	if r == nil {
-		return groupWork(nil, stage), nil
+	r, err := matchIn(tx, sorted, b, operator, byName)
+	if err != nil || r == nil {
+		return groupWork(nil, stage), err
 	}
 	g := new(Group)
 	if ok, err := get(tx, bGroups, r.Worker(), g); err != nil || !ok {

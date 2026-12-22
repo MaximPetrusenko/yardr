@@ -936,9 +936,9 @@ type ReadyBead struct {
 	Model string `json:"model,omitempty"`
 	// Priority is the bead's, which a route may ask for (Route.BeadPriority).
 	Priority int `json:"priority"`
-	// Originator is whose subscription the bead builds on, which a route
-	// may ask for. Empty reads as the operator's, as on the bead.
+	// Originator is whose login the bead burns; empty reads as the operator's.
 	Originator string `json:"originator,omitempty"`
+	Flow       string `json:"flow,omitempty"` // the flow the bead pins, which may give it a role
 }
 
 // Dispatchable lists ready beads that no group owns yet, by priority, then
@@ -971,7 +971,7 @@ func (s *Store) Dispatchable(ctx context.Context) ([]ReadyBead, error) {
 			for _, r := range cands {
 				model, _ := r.Metadata["model"].(string)
 				out = append(out, ReadyBead{Bead: r.ID, Stage: r.Stage, Type: r.Type, Depot: copyOf(r.Depot),
-					Labels: slices.Clone(r.Labels), Model: model, Priority: r.Priority, Originator: r.Originator})
+					Labels: slices.Clone(r.Labels), Model: model, Priority: r.Priority, Originator: r.Originator, Flow: PinnedFlow(&r.Bead)})
 			}
 			return nil
 		})

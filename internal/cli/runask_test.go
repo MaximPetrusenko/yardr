@@ -805,7 +805,7 @@ const (
 // would read one.
 func runCLI(a *app) map[string]*cobra.Command {
 	return map[string]*cobra.Command{"peer": a.peerCmd(), "source": a.sourceCmd(), "subscribe": a.subscribeCmd(),
-		"user": a.userCmd(), "crew": a.crewCmd(), "settings": a.settingsCmd(), "hook": a.hookCmd()}
+		"user": a.userCmd(), "crew": a.crewCmd(), "settings": a.settingsCmd(), "hook": a.hookCmd(), "seat": a.seatCmd()}
 }
 
 // The store's list of commands a run ask may name is held to the CLI: each
@@ -901,6 +901,9 @@ func TestRunListIsTheCLIs(t *testing.T) {
 		"yardr harness install <kind>":                                 {"harness install codex"},
 		"yardr harness logout <kind>":                                  {"harness logout codex"},
 		"yardr provider off|on <kind>":                                 {"provider off codex"},
+		"yardr seat set <role> [--originator <user>|any] <group>[@<condition>] [else <group>[@<condition>]]... [else wait]": {
+			"seat set makers spare@Weekly<target+10,5h<90 else makers else wait", "seat set makers --originator any spare",
+		},
 	}
 	if len(asks) != len(store.RunCommands()) {
 		t.Errorf("this test has asks for %d commands, and the list has %d", len(asks), len(store.RunCommands()))
@@ -1002,6 +1005,11 @@ func TestRunListIsTheCLIs(t *testing.T) {
 			if use == "yardr peer intake <peer> --depot <depot> --flow <flow> [--limit <n>] [--default]" {
 				for _, y := range []*cliYard{approved, typed} {
 					seedIntake(t, y)
+				}
+			}
+			if strings.HasPrefix(command, "seat set ") {
+				for _, y := range []*cliYard{approved, typed} {
+					seedSeats(t, y)
 				}
 			}
 			if use == "yardr hook rm <name>" {
@@ -1957,7 +1965,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				}
 				var changes []map[string]any
 				for _, kind := range []string{"peer_added", "peer_allowed", "source_set", "source_granted", "subscribed", "user_set",
-					"peer_renamed", "peer_removed", "user_added", "crew_defined", "setting_changed", "source_added", "hook_added", "identity_set", "identity_removed", "sender_unignored", "peer_intake", "peer_identity_set", "peer_url_set", "hook_removed"} {
+					"peer_renamed", "peer_removed", "user_added", "crew_defined", "setting_changed", "source_added", "hook_added", "identity_set", "identity_removed", "sender_unignored", "peer_intake", "peer_identity_set", "peer_url_set", "hook_removed", "route_set"} {
 					evs, err := y.st.EventsOfKind(ctx, kind, 10)
 					if err != nil {
 						t.Fatal(err)
@@ -1968,6 +1976,12 @@ func TestRunListIsTheCLIs(t *testing.T) {
 						}
 						// The one difference: the approval names its ask.
 						delete(e.Data, "approved")
+						// And each yard gives its routes ids of its own.
+						for _, side := range []string{"was", "is"} {
+							if r, ok := e.Data[side].(map[string]any); ok && e.Kind == "route_set" {
+								delete(r, "id")
+							}
+						}
 						// Each yard's env file is in its own home.
 						if file, ok := e.Data["env_file"].(string); ok {
 							e.Data["env_file"] = filepath.Base(file)

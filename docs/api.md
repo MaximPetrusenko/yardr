@@ -403,13 +403,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 377,
+  "seq": 378,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 375
+    "through": 376
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -431,13 +431,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 376,
+  "seq": 377,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 375
+    "through": 376
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -10880,7 +10880,7 @@ The other keys of a `config` are the runner's own, which [groups.md](groups.md#r
 
 ### `Routes`
 
-Reads every route of the yard, by stage: which group takes the beads of a stage, and what a bead must be for the route to take it. A route with no `depot` is a yard default, which serves every depot that has no route of its own with the same filters; a route with one is that depot's own. The filters are `type`, `label` with `and_labels`, `bead_priority` and `originator`: one left out takes a bead of any value, but for `originator`, whose absence takes the operator's beads alone ([groups.md](groups.md#which-beads-a-route-takes)). `group` is the first group of the route's chain, taken where `when` holds, and `else` the groups tried after it, each under its own condition; `wait` ends the chain, and the bead waits ([groups.md](groups.md#a-route-with-further-groups-and-quota-conditions)). Within a stage the routes stand in the order the yard tries them. It changes nothing. It is the operator's to read, as [`Groups`](#groups) is, and the listener holds it to the same rule.
+Reads every route of the yard, by stage: which group takes the beads of a stage, and what a bead must be for the route to take it. A route with no `depot` is a yard default, which serves every depot that has no route of its own with the same filters; a route with one is that depot's own. The filters are `type`, `label` with `and_labels`, `bead_priority` and `originator`: one left out takes a bead of any value, but for `originator`, whose absence takes the operator's beads alone ([groups.md](groups.md#which-beads-a-route-takes)). `group` is the first group of the route's chain, taken where `when` holds, and `else` the groups tried after it, each under its own condition; `wait` ends the chain, and the bead waits ([groups.md](groups.md#a-route-with-further-groups-and-quota-conditions)). Within a stage the routes stand in the order the yard tries them. A route with a `role` is a row of that role's seat: it has no stage and no filter but `originator`, and takes the beads whose flow names the role ([groups.md](groups.md#seats)). It changes nothing. It is the operator's to read, as [`Groups`](#groups) is, and the listener holds it to the same rule.
 
 ```
 POST /call/Routes
@@ -10890,6 +10890,18 @@ POST /call/Routes
   "result": [
     {
       "id": "r-1",
+      "stage": "",
+      "role": "scribes",
+      "group": "sam-workers",
+      "now": [
+        {
+          "group": "sam-workers",
+          "state": "takes"
+        }
+      ]
+    },
+    {
+      "id": "r-2",
       "stage": "ask",
       "depot": "linegit",
       "originator": "any",
@@ -10902,7 +10914,7 @@ POST /call/Routes
       ]
     },
     {
-      "id": "r-2",
+      "id": "r-3",
       "stage": "draft",
       "type": "task",
       "depot": "linegit",
@@ -10918,7 +10930,7 @@ POST /call/Routes
       ]
     },
     {
-      "id": "r-3",
+      "id": "r-4",
       "stage": "draft",
       "depot": "linegit",
       "group": "line-builder",
@@ -10937,7 +10949,7 @@ POST /call/Routes
       ]
     },
     {
-      "id": "r-4",
+      "id": "r-5",
       "stage": "inbox",
       "group": "workers",
       "now": [
@@ -10948,7 +10960,7 @@ POST /call/Routes
       ]
     },
     {
-      "id": "r-5",
+      "id": "r-6",
       "stage": "limbo",
       "group": "keepers",
       "now": [
@@ -10959,7 +10971,7 @@ POST /call/Routes
       ]
     },
     {
-      "id": "r-6",
+      "id": "r-7",
       "stage": "new",
       "label": "docs",
       "and_labels": ["eyes"],
@@ -10974,7 +10986,7 @@ POST /call/Routes
       ]
     },
     {
-      "id": "r-7",
+      "id": "r-8",
       "stage": "new",
       "type": "bug",
       "group": "sam-workers",
@@ -10998,7 +11010,7 @@ POST /call/Routes
       ]
     },
     {
-      "id": "r-8",
+      "id": "r-9",
       "stage": "new",
       "group": "builders",
       "now": [
@@ -11009,7 +11021,7 @@ POST /call/Routes
       ]
     },
     {
-      "id": "r-9",
+      "id": "r-10",
       "stage": "parked",
       "depot": "linegit",
       "group": "line-missing",
@@ -11021,7 +11033,7 @@ POST /call/Routes
       ]
     },
     {
-      "id": "r-10",
+      "id": "r-11",
       "stage": "proof",
       "originator": "any",
       "group": "elders",
@@ -11033,7 +11045,7 @@ POST /call/Routes
       ]
     },
     {
-      "id": "r-11",
+      "id": "r-12",
       "stage": "review",
       "depot": "linegit",
       "originator": "any",
@@ -11048,7 +11060,7 @@ POST /call/Routes
       ]
     },
     {
-      "id": "r-12",
+      "id": "r-13",
       "stage": "shipped",
       "originator": "any",
       "group": "elders",
@@ -11060,7 +11072,7 @@ POST /call/Routes
       ]
     },
     {
-      "id": "r-13",
+      "id": "r-14",
       "stage": "work",
       "originator": "any",
       "group": "byhand",
@@ -11078,7 +11090,8 @@ POST /call/Routes
 | field of the result | type | |
 |---|---|---|
 | `[].id` | string | the route's id |
-| `[].stage` | string | the stage whose beads the route takes |
+| `[].stage` | string | the stage whose beads the route takes; empty for a seat's row |
+| `[].role` | string, may be absent | the role whose seat the row is; absent for a route of a stage |
 | `[].type` | string, may be absent | the bead type it takes; absent takes any |
 | `[].depot` | string, may be absent | the depot whose own route it is; absent for a yard default |
 | `[].label` | string, may be absent | a label a bead must have; absent where none is asked |
@@ -11210,7 +11223,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 373
+    "head": 374
   }
 }
 ```
@@ -11258,7 +11271,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 373
+    "head": 374
   }
 }
 ```
@@ -11301,7 +11314,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 373
+    "head": 374
   }
 }
 ```

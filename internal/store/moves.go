@@ -47,7 +47,7 @@ func MovesFor(b *Bead, next *NextStages, routes []Route, operator string) []Move
 		bm := viewBead(*b)
 		var stages []string
 		for _, r := range routes {
-			if r.Stage == b.Stage || slices.Contains(stages, r.Stage) {
+			if r.Role != "" || r.Stage == b.Stage || slices.Contains(stages, r.Stage) {
 				continue
 			}
 			if !MatchesExceptStage(viewRoute(r), bm, operator) {
@@ -127,13 +127,14 @@ func FoldMoves(moves []Move) bool {
 // it, else the one its routes send it to (a manual group at its limit leaves
 // beads waiting unclaimed). It is false when neither is a manual group.
 // routes is the yard's routes in any order, groups its groups by name, and
-// operator its operator setting, for the templated defaults (MatchRoute).
+// operator its operator setting, for the templated defaults (MatchRoute); seats
+// say which role a flow gives the bead.
 // Who of the group may move the bead on is its Members: none means anyone.
-func ManualGroup(routes []Route, b Bead, operator string, groups map[string]Group) (Group, bool) {
+func ManualGroup(seats *Seating, routes []Route, b Bead, operator string, groups map[string]Group) (Group, bool) {
 	name := ""
 	if b.Group != nil {
 		name = *b.Group
-	} else if r := MatchRoute(routes, b, operator, groups); r != nil {
+	} else if r := seats.Match(routes, b, operator, groups); r != nil {
 		name = r.Worker()
 	}
 	g, ok := groups[name]

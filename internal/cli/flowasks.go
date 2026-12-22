@@ -22,6 +22,7 @@ type routing struct {
 	groups   []store.Group
 	byName   map[string]store.Group
 	operator string
+	seats    *store.Seating
 }
 
 func readRouting(ctx context.Context, st store.API) (*routing, error) {
@@ -42,7 +43,11 @@ func readRouting(ctx context.Context, st store.API) (*routing, error) {
 	for _, g := range groups {
 		byName[g.Name] = g
 	}
-	return &routing{routes: routes, groups: groups, byName: byName, operator: settings[store.OperatorSetting]}, nil
+	seats, err := store.ReadSeating(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	return &routing{seats: seats, routes: routes, groups: groups, byName: byName, operator: settings[store.OperatorSetting]}, nil
 }
 
 // take is the route a bead of type typ in depot would take at stage, nil when
@@ -51,7 +56,7 @@ func readRouting(ctx context.Context, st store.API) (*routing, error) {
 // the operator's.
 func (rt *routing) take(depot *string, typ, stage string) *store.Route {
 	probe := store.Bead{Stage: stage, Type: or(typ, "task"), Depot: depot, Priority: store.DefaultPriority}
-	return dispatch.Match(rt.routes, probe, rt.operator, rt.byName)
+	return rt.seats.Match(rt.routes, probe, rt.operator, rt.byName)
 }
 
 // waitsForPerson says whether a bead in the stage sv describes of f waits

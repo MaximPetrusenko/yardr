@@ -46,7 +46,11 @@ func (s *Server) moveActions(ctx context.Context, b *store.Bead, next *store.Nex
 	for _, g := range groups {
 		byName[g.Name] = g
 	}
-	g, ok := store.ManualGroup(routes, *b, operator, byName)
+	seats, err := store.ReadSeating(ctx, s.st)
+	if err != nil {
+		return nil, err
+	}
+	g, ok := store.ManualGroup(seats, routes, *b, operator, byName)
 	if !ok {
 		return nil, nil
 	}

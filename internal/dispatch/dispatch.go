@@ -1090,6 +1090,10 @@ func (d *Dispatcher) route(ctx context.Context, groups map[string]store.Group, a
 		return err
 	}
 	SortRoutes(routes)
+	seats, err := store.ReadSeating(ctx, d.Store)
+	if err != nil {
+		return err
+	}
 	// Read on every pass that has a bead to start, so a change of the
 	// setting holds from the next one.
 	settings, err := d.Store.Settings(ctx)
@@ -1128,10 +1132,8 @@ func (d *Dispatcher) route(ctx context.Context, groups map[string]store.Group, a
 		}
 		// As much of the bead as deciding reads: most ready beads wait on
 		// a group at its limit, so the bead itself is read when it starts.
-		b := store.Bead{ID: rb.Bead, Stage: rb.Stage, Type: rb.Type, Depot: rb.Depot, Labels: rb.Labels, Priority: rb.Priority, Originator: rb.Originator}
-		if rb.Model != "" {
-			b.Metadata = map[string]any{"model": rb.Model}
-		}
+		b := store.Bead{ID: rb.Bead, Stage: rb.Stage, Type: rb.Type, Depot: rb.Depot, Labels: rb.Labels, Priority: rb.Priority, Originator: rb.Originator,
+			Metadata: map[string]any{"model": rb.Model, "flow": rb.Flow}}
 		if stranded, ok := lostByID[b.ID]; ok {
 			d.reportStranded(ctx, b, stranded)
 			continue
@@ -1147,9 +1149,9 @@ func (d *Dispatcher) route(ctx context.Context, groups map[string]store.Group, a
 			continue
 		}
 		operator := settings[store.OperatorSetting]
-		r := Match(routes, b, operator, groups)
+		r, path := seats.Route(routes, b, operator, groups)
 		if r == nil {
-			d.reportOnce(ctx, b, "unrouted", fmt.Sprintf("no route for stage %q type %q originator %q", b.Stage, b.Type, store.BeadOriginator(b, operator)))
+			d.reportUnrouted(ctx, b, path, operator)
 			continue
 		}
 		// Which of the route's groups: the first whose quota condition
@@ -1218,7 +1220,7 @@ func (d *Dispatcher) route(ctx context.Context, groups map[string]store.Group, a
 		// A bead whose flow does not resolve (a pin naming nothing, a broken
 		// repo flow, a depot checkout git cannot read) stays put until fixed;
 		// the beads after it still dispatch.
-		next, outcomes, stage, err := d.nextStages(ctx, b, routes, groups, operator)
+		next, outcomes, stage, err := d.nextStages(ctx, b, seats, routes, groups, operator)
 		if err != nil {
 			d.reportOnce(ctx, b, "bad_flow", err.Error())
 			continue
@@ -1282,7 +1284,7 @@ func (d *Dispatcher) route(ctx context.Context, groups map[string]store.Group, a
 		// store does not say how long they took.
 		done := d.timing.call("claim")
 		sess, err := d.Store.Claim(ctx, b.ID, g.Name, b.Stage, actor,
-			store.Routed{Route: r.ID, Passed: choice.Passed, Held: choice.Held, Unknown: choice.Unknown})
+			path.Routed(store.Routed{Route: r.ID, Passed: choice.Passed, Held: choice.Held, Unknown: choice.Unknown}))
 		done()
 		if errors.Is(err, store.ErrTaken) || errors.Is(err, store.ErrAtLimit) {
 			// ErrAtLimit: another dispatcher, or a session this pass could
@@ -1331,7 +1333,7 @@ func (d *Dispatcher) route(ctx context.Context, groups map[string]store.Group, a
 // stage file of the stage it is in comes from, with the map of the flow;
 // nil when no flow governs b. Operator is whose subscription a bead with no
 // originator builds on.
-func (d *Dispatcher) nextStages(ctx context.Context, b store.Bead, routes []store.Route, groups map[string]store.Group, operator string) ([]NextStage, []NextOutcome, stageDoc, error) {
+func (d *Dispatcher) nextStages(ctx context.Context, b store.Bead, seats *store.Seating, routes []store.Route, groups map[string]store.Group, operator string) ([]NextStage, []NextOutcome, stageDoc, error) {
 	// Both lookups resolve the bead's flow, from its repository when it is
 	// there, which runs git at least once: the pass times them.
 	done := d.timing.call("next_stages")
@@ -1344,7 +1346,7 @@ func (d *Dispatcher) nextStages(ctx context.Context, b store.Bead, routes []stor
 		n := NextStage{Stage: st, Terminal: ns.Flow.IsTerminal(st)}
 		moved := b
 		moved.Stage = st
-		if r := Match(routes, moved, operator, groups); r != nil && !n.Terminal {
+		if r := seats.Match(routes, moved, operator, groups); r != nil && !n.Terminal {
 			g := groups[r.Worker()]
 			n.Group, n.Runner, n.Peer, n.Else = r.Worker(), g.Runner, g.AtPeer(), r.Further()
 		}
@@ -1429,10 +1431,3 @@ func (d *Dispatcher) reportStranded(ctx context.Context, b store.Bead, sb store.
 
 // SortRoutes orders routes so the first match wins; see store.SortRoutes.
 func SortRoutes(rs []store.Route) { store.SortRoutes(rs) }
-
-// Match returns the first route (in SortRoutes order) that applies to b,
-// with the depot template resolved. Operator is whose subscription a bead
-// with no originator builds on, and groups the yard's by name.
-func Match(sorted []store.Route, b store.Bead, operator string, groups map[string]store.Group) *store.Route {
-	return store.MatchRoute(sorted, b, operator, groups)
-}

@@ -2068,12 +2068,14 @@ var apiOperatorCalls = []apiCall{
 			"A route with no `depot` is a yard default, which serves every depot that has no route of its own with the same filters; a route with one is that depot's own. " +
 			"The filters are `type`, `label` with `and_labels`, `bead_priority` and `originator`: one left out takes a bead of any value, but for `originator`, whose absence takes the operator's beads alone ([groups.md](groups.md#which-beads-a-route-takes)). " +
 			"`group` is the first group of the route's chain, taken where `when` holds, and `else` the groups tried after it, each under its own condition; `wait` ends the chain, and the bead waits ([groups.md](groups.md#a-route-with-further-groups-and-quota-conditions)). " +
-			"Within a stage the routes stand in the order the yard tries them. It changes nothing. " +
+			"Within a stage the routes stand in the order the yard tries them. " +
+			"A route with a `role` is a row of that role's seat: it has no stage and no filter but `originator`, and takes the beads whose flow names the role ([groups.md](groups.md#seats)). It changes nothing. " +
 			"It is the operator's to read, as [`Groups`](#groups) is, and the listener holds it to the same rule.",
 		requests: []string{`{}`},
 		fields: []field{
 			{"[].id", "string", "the route's id"},
-			{"[].stage", "string", "the stage whose beads the route takes"},
+			{"[].stage", "string", "the stage whose beads the route takes; empty for a seat's row"},
+			{"[].role", "string?", "the role whose seat the row is; absent for a route of a stage"},
 			{"[].type", "string?", "the bead type it takes; absent takes any"},
 			{"[].depot", "string?", "the depot whose own route it is; absent for a yard default"},
 			{"[].label", "string?", "a label a bead must have; absent where none is asked"},
@@ -2123,6 +2125,8 @@ func apiGroupsFixtures(t *testing.T, st *store.Store) {
 	bug := "bug"
 	_, err = st.AddRoute(ctx, store.Route{Stage: "new", Type: &bug, Group: "sam-workers", When: "5h<target",
 		Else: []store.RouteGroup{{Name: "builders"}}}, "jo")
+	must(err)
+	_, err = st.AddRoute(ctx, store.Route{Role: "scribes", Group: "sam-workers"}, "jo")
 	must(err)
 }
 

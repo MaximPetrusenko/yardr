@@ -128,9 +128,12 @@ func DefaultLimit(runner string) int {
 // Label and AndLabels are stored the same way, a route from before the
 // second being one with a label or none; they are read through Labels.
 type Route struct {
-	ID    string  `json:"id"`
-	Name  string  `json:"name,omitempty"`
-	Stage string  `json:"stage"`
+	ID    string `json:"id"`
+	Name  string `json:"name,omitempty"`
+	Stage string `json:"stage"`
+	// Role makes the route a seat (seats.go): who works the role for its
+	// originator's beads. It then has no stage and no other filter.
+	Role  string  `json:"role,omitempty"`
 	Type  *string `json:"type,omitempty"`
 	Depot *string `json:"depot,omitempty"`
 	Label *string `json:"label,omitempty"`
@@ -665,6 +668,9 @@ func routeEvent(r Route) map[string]any {
 	if r.Name != "" {
 		data["name"] = r.Name
 	}
+	if r.Role != "" {
+		data["role"] = r.Role
+	}
 	if r.Quotaed() {
 		data["groups"] = r.Groups()
 	}
@@ -757,7 +763,7 @@ func (s *Store) AddRoute(ctx context.Context, r Route, actor string) (*Route, er
 		if err != nil {
 			return err
 		}
-		if err := checkRouteTie(w.Tx, r, operator); err != nil {
+		if err := checkNewRoute(w.Tx, r, first, operator); err != nil {
 			return err
 		}
 		r.ID = newEdgeID()
@@ -945,35 +951,6 @@ func sameScope(a, b Route) bool {
 // sameChain reports whether a and b name the same groups in the same
 // order with the same conditions.
 func sameChain(a, b Route) bool { return slices.Equal(a.Groups(), b.Groups()) }
-
-// describeKey is a route's match key in words, as the tie refusal names
-// it: the stage, the type, the labels, the bead priority and whose beads,
-// each as any or none where the route sets none.
-func describeKey(r Route, operator string) string {
-	typ := "any type"
-	if r.Type != nil {
-		typ = "type " + *r.Type
-	}
-	label := "no label"
-	if ls := r.Labels(); len(ls) == 1 {
-		label = "label " + ls[0]
-	} else if len(ls) > 1 {
-		label = "labels " + strings.Join(ls, ", ")
-	}
-	beads := "any bead priority"
-	if r.BeadPriority != nil {
-		beads = "beads " + r.BeadPriorities()
-	}
-	orig := "the operator's beads"
-	switch resolved := ResolvedOriginator(r.Originator, operator); {
-	case resolved == OriginatorAny:
-		orig = "every originator's beads"
-	case resolved == operator:
-	default:
-		orig = resolved + "'s beads"
-	}
-	return strings.Join([]string{r.Stage, typ, label, beads, orig}, ", ")
-}
 
 // checkRouteTie refuses r where a route of the same scope already takes
 // the same beads (the same match key): two such routes are ordered by id,
@@ -1330,7 +1307,7 @@ func (r Route) MatchesOriginator(originator, operator string) bool {
 // viewRoute is r as matching reads it: a RouteMatch, adapted at the
 // boundary, since matching reads the match shape, not the persisted record.
 func viewRoute(r Route) RouteMatch {
-	return RouteMatch{Stage: r.Stage, Type: r.Type, Depot: r.Depot, Labels: r.Labels(),
+	return RouteMatch{Stage: r.Stage, Role: r.Role, Type: r.Type, Depot: r.Depot, Labels: r.Labels(),
 		BeadPriority: r.BeadPriority, Originator: r.Originator}
 }
 
@@ -1502,7 +1479,9 @@ func stageGroup(tx *bolt.Tx, b *beadRow) (*Group, error) {
 		}); err != nil {
 			return nil, err
 		}
-		if r := MatchRoute(routes, b.Bead, operator, byName); r != nil {
+		if r, err := matchIn(tx, routes, b.Bead, operator, byName); err != nil {
+			return nil, err
+		} else if r != nil {
 			name = r.Worker()
 		}
 	}
@@ -2021,6 +2000,12 @@ func (s *Store) Claim(ctx context.Context, beadID, group, stage, actor string, v
 					data["route_name"] = route.Name
 				}
 			}
+			if v.Role != "" {
+				data["role"] = v.Role
+			}
+			if v.For != "" {
+				data["for"] = v.For
+			}
 			if len(v.Passed) > 0 {
 				data["passed"] = v.Passed
 			}
@@ -2040,6 +2025,8 @@ func (s *Store) Claim(ctx context.Context, beadID, group, stage, actor string, v
 // bead, and what the route's choice among its groups said (RouteChoice).
 type Routed struct {
 	Route   string        `json:"route,omitempty"`
+	Role    string        `json:"role,omitempty"` // the role its flow names, and the for entry that did
+	For     string        `json:"for,omitempty"`
 	Passed  []PassedGroup `json:"passed,omitempty"`
 	Held    []string      `json:"held,omitempty"`
 	Unknown string        `json:"limits_unknown,omitempty"`

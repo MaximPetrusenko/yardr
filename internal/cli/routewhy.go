@@ -29,6 +29,10 @@ type beadRouting struct {
 	Group     string `json:"group,omitempty"`
 	Route     string `json:"route,omitempty"`
 	RouteName string `json:"route_name,omitempty"`
+	// Role is the role the bead's flow gave it, where its seat and no route
+	// of the yard decided, and For the flow's for entry that named it.
+	Role string `json:"role,omitempty"`
+	For  string `json:"for,omitempty"`
 	// Holds is which of the three limits holds a wait, stage, pace or hard,
 	// as its event says; "" for a claim, and for a wait told before events
 	// said it.
@@ -132,7 +136,7 @@ func (r *beadRouting) line(now time.Time) string {
 		// A group_wait's reason names each group and why it cannot
 		// start the bead; it passed over none.
 		if r.Kind == "group_wait" {
-			return fmt.Sprintf("%s for a group of route %s that can start it: %s",
+			return fmt.Sprintf("%s for a group of %s that can start it: %s",
 				r.waits(now), r.routeWord(), r.Reason)
 		}
 		if r.Kind == "limits_wait" {
@@ -145,7 +149,7 @@ func (r *beadRouting) line(now time.Time) string {
 		if r.ResetsAt != nil {
 			parts = append(parts, "the first of those windows "+resetText(r.ResetsAt, now))
 		}
-		return fmt.Sprintf("%s for a group of route %s whose condition holds: %s",
+		return fmt.Sprintf("%s for a group of %s whose condition holds: %s",
 			r.waits(now), r.routeWord(), strings.Join(parts, "; "))
 	}
 	parts = append(parts, r.Held...)
@@ -158,7 +162,7 @@ func (r *beadRouting) line(now time.Time) string {
 	if len(parts) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("routed to %s by route %s: %s", r.Group, r.routeWord(), strings.Join(parts, "; "))
+	return fmt.Sprintf("routed to %s by %s: %s", r.Group, r.routeWord(), strings.Join(parts, "; "))
 }
 
 // waits is how the line of a wait begins: the limit that holds it first where
@@ -171,7 +175,7 @@ func (r *beadRouting) waits(now time.Time) string {
 }
 
 func (r *beadRouting) routeWord() string {
-	return routeWord(store.Route{ID: r.Route, Name: r.RouteName})
+	return routedBy(store.Route{ID: r.Route, Name: r.RouteName, Role: r.Role}, r.For)
 }
 
 // groupWait is why a ready bead no group owns waits for its group: the
@@ -192,6 +196,8 @@ type groupWait struct {
 	// Route matched the bead; Match is what of it matched.
 	Route     string
 	RouteName string
+	Role      string
+	For       string
 	Match     string
 	// Quota is the stored quota_wait's why, where one of this route and
 	// stage still holds the bead; "" otherwise.
@@ -217,7 +223,7 @@ func (w *groupWait) line() string {
 	if w.Limit == 0 {
 		slots = "paused"
 	}
-	s := fmt.Sprintf("waits: hard. for %s (%s) by route %s%s",
+	s := fmt.Sprintf("waits: hard. for %s (%s) by %s%s",
 		w.Group, slots, w.routeWord(), by)
 	if w.Quota != "" {
 		s += "; quota: " + w.Quota
@@ -226,7 +232,7 @@ func (w *groupWait) line() string {
 }
 
 func (w *groupWait) routeWord() string {
-	return routeWord(store.Route{ID: w.Route, Name: w.RouteName})
+	return routedBy(store.Route{ID: w.Route, Name: w.RouteName, Role: w.Role}, w.For)
 }
 
 // routeMatch is what of a bead r matched, as the group wait names it:
@@ -258,6 +264,7 @@ func routeMatch(r store.Route) string {
 // order, the groups by name, the live sessions per group, and the
 // operator. One read of each serves every bead of a listing.
 type waitView struct {
+	seats    *store.Seating
 	routes   []store.Route
 	groups   map[string]store.Group
 	active   map[string]int
@@ -292,7 +299,11 @@ func waitViewOf(ctx context.Context, st store.API) (*waitView, error) {
 	if err != nil {
 		return nil, err
 	}
-	y := &waitView{routes: routes, groups: map[string]store.Group{}, active: map[string]int{}, caps: caps,
+	seats, err := store.ReadSeating(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	y := &waitView{seats: seats, routes: routes, groups: map[string]store.Group{}, active: map[string]int{}, caps: caps,
 		operator: settings[store.OperatorSetting], def: settings[store.DefaultKindSetting]}
 	for _, g := range groups {
 		y.groups[g.Name] = g
@@ -326,14 +337,14 @@ func (y *waitView) waitFor(b *store.Bead, routed *beadRouting) *groupWait {
 		store.NotWork[b.Type] || b.Type == store.TypeQuestion {
 		return nil
 	}
-	r := dispatch.Match(y.routes, *b, y.operator, y.groups)
+	r, path := y.seats.Route(y.routes, *b, y.operator, y.groups)
 	if r == nil {
 		return nil
 	}
 	if why := y.stageReason(b); why != "" && y.groups[r.Worker()].Runner != "manual" {
 		return &groupWait{StageReason: why}
 	}
-	g := readOnlyChoice(*r)
+	g := readOnlyChoice(unpaused(*r, y.groups))
 	if g == "" {
 		return nil
 	}
@@ -346,6 +357,9 @@ func (y *waitView) waitFor(b *store.Bead, routed *beadRouting) *groupWait {
 	}
 	w := &groupWait{Group: g, Active: y.active[g], Limit: grp.Limit,
 		Route: r.ID, RouteName: r.Name, Match: routeMatch(*r)}
+	if r.Role != "" {
+		w.Role, w.For, w.Match = r.Role, path.For, ""
+	}
 	// A quota the stored wait says holds it, from the stored event, never
 	// by asking the provider: only where it is of this route, in this
 	// stage as routingOf already holds. Only a quota_wait says one: the
@@ -471,7 +485,9 @@ func routeWarnings(ctx context.Context, st store.API, r store.Route) []string {
 	}
 	var out []string
 	settings, settingsErr := st.Settings(ctx)
-	if settingsErr == nil && takesOperator(r, settings[store.OperatorSetting]) {
+	if settingsErr == nil && r.Role != "" {
+		out = store.SeatWarnings(r, groups, settings[store.OperatorSetting])
+	} else if settingsErr == nil && takesOperator(r, settings[store.OperatorSetting]) {
 		if g, ok := groups[r.Worker()]; ok {
 			if who := g.LoginFor(); who != "" {
 				operator := settings[store.OperatorSetting]

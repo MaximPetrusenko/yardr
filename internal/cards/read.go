@@ -462,14 +462,15 @@ func (r *reader) mayAnswerStage(c *Card) bool {
 		routes, err := r.Store.Routes(r.ctx)
 		groups, gerr := r.Store.Groups(r.ctx)
 		settings, serr := r.Store.Settings(r.ctx)
-		if err != nil || gerr != nil || serr != nil {
+		seats, rerr := store.ReadSeating(r.ctx, r.Store)
+		if err != nil || gerr != nil || serr != nil || rerr != nil {
 			return false
 		}
 		byName := map[string]store.Group{}
 		for _, g := range groups {
 			byName[g.Name] = g
 		}
-		if rt := store.MatchRoute(routes, *b, settings[store.OperatorSetting], byName); rt != nil {
+		if rt := seats.Match(routes, *b, settings[store.OperatorSetting], byName); rt != nil {
 			name = rt.Worker()
 		}
 	}

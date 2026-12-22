@@ -52,14 +52,20 @@ func EstimateManyViaStore(ctx context.Context, st store.API, ids []string, now t
 	if err != nil {
 		return nil, err
 	}
-	eroutes := make([]Route, len(routes))
-	for i, r := range routes {
+	if q.Seat, err = seatOf(ctx, st, routes, groups, operator); err != nil {
+		return nil, err
+	}
+	eroutes := make([]Route, 0, len(routes))
+	for _, r := range routes {
+		if r.Role != "" {
+			continue // a seat is q.Seat's
+		}
 		var names []string
 		for _, g := range r.Groups() {
 			names = append(names, g.Name)
 		}
-		eroutes[i] = Route{Stage: r.Stage, Type: r.Type, Depot: r.Depot,
-			Labels: r.Labels(), BeadPriority: r.BeadPriority, Originator: r.Originator, Groups: names}
+		eroutes = append(eroutes, Route{Stage: r.Stage, Type: r.Type, Depot: r.Depot,
+			Labels: r.Labels(), BeadPriority: r.BeadPriority, Originator: r.Originator, Groups: names})
 	}
 	egroups := make([]Group, len(groups))
 	for i, g := range groups {
@@ -142,7 +148,7 @@ type flowAsk struct {
 // clocks, which the served bead does not carry.
 func estimateBead(b *store.Bead, stay store.BeadStay) Bead {
 	return Bead{ID: b.ID, Stage: b.Stage, Type: b.Type, Depot: b.Depot, Labels: b.Labels,
-		Priority: b.Priority, Originator: b.Originator, Hold: b.Hold, Closed: b.Status == "closed", Group: b.Group,
+		Priority: b.Priority, Originator: b.Originator, Pin: store.PinnedFlow(b), Hold: b.Hold, Closed: b.Status == "closed", Group: b.Group,
 		StayStart: stay.StayStart, SessionStart: stay.SessionStart}
 }
 
@@ -159,7 +165,7 @@ func estimateQueue(ctx context.Context, st store.API) (Queue, string, error) {
 	}
 	for _, r := range disp {
 		q.Order = append(q.Order, Queued{Bead: r.Bead, Stage: r.Stage, Type: r.Type,
-			Depot: r.Depot, Labels: r.Labels, Priority: r.Priority, Originator: r.Originator})
+			Depot: r.Depot, Labels: r.Labels, Priority: r.Priority, Originator: r.Originator, Pin: r.Flow})
 	}
 	live, err := st.Sessions(ctx, false)
 	if err != nil {
@@ -241,6 +247,10 @@ func arrivalInputs(ctx context.Context, st store.API, beads []store.Bead, now ti
 	if err != nil {
 		return nil, err
 	}
+	seats, err := store.ReadSeating(ctx, st)
+	if err != nil {
+		return nil, err
+	}
 	store.SortRoutes(routes)
 	groups, err := st.Groups(ctx)
 	if err != nil {
@@ -309,7 +319,7 @@ func arrivalInputs(ctx context.Context, st store.API, beads []store.Bead, now ti
 		group := ""
 		if b.Group != nil {
 			group = *b.Group
-		} else if r := store.MatchRoute(routes, b, operator, byName); r != nil {
+		} else if r := seats.Match(routes, b, operator, byName); r != nil {
 			group = r.Worker()
 		}
 		if g, ok := byName[group]; ok && g.Runner == "manual" {
@@ -541,6 +551,10 @@ func flowsViaStore(ctx context.Context, st store.API, viewer string, now time.Ti
 	if err != nil {
 		return nil, err
 	}
+	seats, err := store.ReadSeating(ctx, st)
+	if err != nil {
+		return nil, err
+	}
 	store.SortRoutes(routes)
 	groups, err := st.Groups(ctx)
 	if err != nil {
@@ -628,7 +642,7 @@ func flowsViaStore(ctx context.Context, st store.API, viewer string, now time.Ti
 				// for the default type, as `yardr flow show` does. The
 				// probe names no originator, so it reads as the operator's.
 				probe := store.Bead{Stage: st, Type: cmp.Or(rf.Type, "task"), Depot: &depot.Name, Priority: store.DefaultPriority}
-				if r := store.MatchRoute(routes, probe, operator, byGroup); r != nil {
+				if r := seats.Match(routes, probe, operator, byGroup); r != nil {
 					fs.Group = r.Worker()
 					if g, ok := byGroup[fs.Group]; ok {
 						if g.Runner == "manual" {
@@ -845,6 +859,10 @@ func newestFirstBeads(bs []store.Bead) {
 // held or waits on a person (lampsManualGroup or an open ask to the
 // operator). A bead blocked only behind another bead lights none.
 func flowLamps(ctx context.Context, st store.API, beads []store.Bead, live []store.Session, routes []store.Route, groups []store.Group, operator string) (map[string]string, error) {
+	seats, err := store.ReadSeating(ctx, st)
+	if err != nil {
+		return nil, err
+	}
 	manualGroup := map[string]bool{}
 	byName := make(map[string]store.Group, len(groups))
 	for _, g := range groups {
@@ -910,7 +928,7 @@ func flowLamps(ctx context.Context, st store.API, beads []store.Bead, live []sto
 		group := ""
 		if b.Group != nil {
 			group = *b.Group
-		} else if r := store.MatchRoute(routes, b, operator, byName); r != nil {
+		} else if r := seats.Match(routes, b, operator, byName); r != nil {
 			group = r.Worker()
 		}
 		if b.Hold || manualGroup[group] || asked[b.ID] {

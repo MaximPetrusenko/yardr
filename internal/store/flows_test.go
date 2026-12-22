@@ -235,17 +235,18 @@ func TestPutFlowValidates(t *testing.T) {
 		return store.Flow{Name: "yard", Transitions: map[string][]string{"new": {"done"}}, Terminal: []string{"done"}, Roles: map[string]store.StageRole{stage: r}}
 	}
 	for name, r := range map[string]store.StageRole{
-		"role of no stage":    {Role: "builders"},
-		"role of a terminal":  {Role: "builders"},
-		"max below 0":         {Role: "builders", Max: -1},
-		"pace not off":        {Role: "builders", Pace: "on"},
-		"for without when":    {For: []store.ForEntry{{Role: "strong"}}},
-		"for with a bad when": {For: []store.ForEntry{{When: "label", Role: "strong"}}},
-		"for saying nothing":  {For: []store.ForEntry{{When: "label=eyes"}}},
-		"for with a bad pace": {For: []store.ForEntry{{When: "label=eyes", Pace: "slow"}}},
-		"role with an escape": {Role: "builders\x1b[2J"},
-		"when with an escape": {For: []store.ForEntry{{When: "label=\x1b]0;x\x07", Role: "strong"}}},
-		"for role with a tab": {For: []store.ForEntry{{When: "label=eyes", Role: "str\tong"}}},
+		"role of no stage":     {Role: "builders"},
+		"role of a terminal":   {Role: "builders"},
+		"max below 0":          {Role: "builders", Max: -1},
+		"pace not off":         {Role: "builders", Pace: "on"},
+		"for without when":     {For: []store.ForEntry{{Role: "strong"}}},
+		"for with no such key": {For: []store.ForEntry{{When: "lable=eyes", Role: "strong"}}},
+		"for with a bad when":  {For: []store.ForEntry{{When: "label", Role: "strong"}}},
+		"for saying nothing":   {For: []store.ForEntry{{When: "label=eyes"}}},
+		"for with a bad pace":  {For: []store.ForEntry{{When: "label=eyes", Pace: "slow"}}},
+		"role with an escape":  {Role: "builders\x1b[2J"},
+		"when with an escape":  {For: []store.ForEntry{{When: "label=\x1b]0;x\x07", Role: "strong"}}},
+		"for role with a tab":  {For: []store.ForEntry{{When: "label=eyes", Role: "str\tong"}}},
 	} {
 		stage := "new"
 		switch name {

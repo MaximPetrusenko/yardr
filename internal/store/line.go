@@ -324,6 +324,10 @@ func (s *Store) Line(ctx context.Context, depot string) (*Line, error) {
 		typed[rf.Type] = rf.Type != ""
 	}
 	pointed := PointedTypes(flows)
+	seats, err := ReadSeating(ctx, s)
+	if err != nil {
+		return nil, err
+	}
 	effective := EffectiveRoutes(routes, &depot, operator, byGroup)
 	out := &Line{Depot: depot, Kind: d.Kind, Flows: []LineFlow{}, Crew: []LineCrew{}}
 	for _, rf := range flows {
@@ -366,7 +370,7 @@ func (s *Store) Line(ctx context.Context, depot string) (*Line, error) {
 			}
 		}
 		for _, stage := range rf.Flow.TravelOrder() {
-			ls, err := s.lineStage(ctx, d, rf, stage, repo, routes, effective, byGroup, operator, defKind, beads, typed)
+			ls, err := s.lineStage(ctx, d, rf, stage, repo, seats, routes, effective, byGroup, operator, defKind, beads, typed)
 			if err != nil {
 				return nil, err
 			}
@@ -393,7 +397,7 @@ func (s *Store) Line(ctx context.Context, depot string) (*Line, error) {
 
 // lineStage is one stage's LineStage: its file, its representative and
 // other routes, and its open count under flow rf.
-func (s *Store) lineStage(ctx context.Context, d *Depot, rf DepotFlow, stage string, repo *RepoFlows, routes, effective []Route, byGroup map[string]Group, operator, defKind string, beads []Bead, typed map[string]bool) (LineStage, error) {
+func (s *Store) lineStage(ctx context.Context, d *Depot, rf DepotFlow, stage string, repo *RepoFlows, seats *Seating, routes, effective []Route, byGroup map[string]Group, operator, defKind string, beads []Bead, typed map[string]bool) (LineStage, error) {
 	f := rf.Flow
 	ls := LineStage{Stage: stage, Next: []string{}, OtherRoutes: []LineOtherRoute{}, Terminal: f.IsTerminal(stage)}
 	if next := f.Transitions[stage]; len(next) > 0 {
@@ -415,7 +419,7 @@ func (s *Store) lineStage(ctx context.Context, d *Depot, rf DepotFlow, stage str
 		ls.StageFile = lineStageFile(sf, f, stage)
 	}
 	probe := Bead{Stage: stage, Type: or(rf.Type, "task"), Depot: &d.Name, Priority: DefaultPriority}
-	rep := MatchRoute(routes, probe, operator, byGroup)
+	rep := seats.Match(routes, probe, operator, byGroup)
 	if rep != nil {
 		// MatchRoute copies: find the effective route it picked by id, so
 		// the chain answered is the depot's resolved one.

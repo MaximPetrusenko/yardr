@@ -478,23 +478,23 @@ func TestReadEmbeddedDepotPack(t *testing.T) {
 	}
 
 	// The mappings answer the asks they name: a group the yard has takes
-	// the pack's builders, and a bind answers the reviewers' agent.
-	if err := st.PutGroup(ctx, store.Group{Name: "takers", Runner: "herdr", Config: map[string]any{"kind": "claude"}}, "mckean"); err != nil {
+	// the pack's backlog, and a bind answers the reviewers' agent.
+	if err := st.PutGroup(ctx, store.Group{Name: "takers", Runner: "manual"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	mapped, err := readEmbeddedPack(ctx, "starter", "web", store.Mappings{
-		Groups: map[string]string{"builders": "takers"},
+		Groups: map[string]string{"backlog": "takers"},
 		Binds:  []string{"reviewers=claude:opus"},
 	}, st, home)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if mapped.Depot != "web" || mapped.Mappings.Groups["builders"] != "takers" {
+	if mapped.Depot != "web" || mapped.Mappings.Groups["backlog"] != "takers" {
 		t.Fatalf("the mapped reading = depot %q, mappings %+v", mapped.Depot, mapped.Mappings)
 	}
 	if i := slices.IndexFunc(mapped.Plan.Objects, func(o store.AskPlanObject) bool { return o.Kind == "group" && o.Name == "takers" }); i < 0 ||
 		mapped.Plan.Objects[i].Action != "takes" {
-		t.Fatalf("the mapped reading's builders = %+v, want takers to take them", mapped.Plan.Objects)
+		t.Fatalf("the mapped reading's backlog = %+v, want takers to take them", mapped.Plan.Objects)
 	}
 	for _, answered := range []string{"group.web-reviewers.kind", "group.web-reviewers.model", "group.web-reviewers.args"} {
 		for _, missing := range mapped.Plan.Missing {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"yardr.dev/yardr/internal/agents"
@@ -35,12 +34,12 @@ const routeLimitsMemory = 5 * time.Minute
 // chooseGroup is the group of r that takes b: the first whose quota
 // condition holds among the groups that could start it now, with the groups
 // passed over. A group its model's hold keeps from starting (waitReason) is
-// passed over for the route's next group, not chosen and then waited for:
-// the choice is made among the rest, in route order, with their quota
-// conditions judged as ever, and a group passed over is not judged, so its
-// windows are not read. Other groups at their limits, with their runtimes
-// down, or with starts in flight are waited for instead. ok is false when
-// the bead does not start in this pass.
+// passed over for the route's next group, not chosen and then waited for, as
+// is a paused group of a seat (seatPaused): the choice is made among the
+// rest, in route order, with their quota conditions judged as ever, and a
+// group passed over is not judged, so its windows are not read. Other groups
+// at their limits, with their runtimes down, or with starts in flight are
+// waited for instead. ok is false when the bead does not start in this pass.
 //
 // The limits command is run only for a gated route (store.Route.Gated): one
 // with a condition, or with a group that starts agents. A route of groups
@@ -75,7 +74,7 @@ func (d *Dispatcher) chooseGroup(ctx context.Context, b store.Bead, r *store.Rou
 	if d.stageFull(ctx, b, r) || d.held(ctx, b, r, groups, hold) {
 		return c, false
 	}
-	if !r.Gated(groups, def) {
+	if !r.Gated(groups, def) && r.Role == "" {
 		return r.Choose(nil, nil), true
 	}
 	free := false
@@ -87,6 +86,7 @@ func (d *Dispatcher) chooseGroup(ctx context.Context, b store.Bead, r *store.Rou
 			continue
 		}
 		if w, ok := d.waitReason(g, b, active); ok {
+			w = seatPaused(w, r, g)
 			waits = append(waits, w)
 			if w.hold {
 				aside = append(aside, w)
@@ -159,8 +159,8 @@ func (d *Dispatcher) tellQuotaWait(ctx context.Context, b store.Bead, r *store.R
 	if !tell {
 		return
 	}
-	data := map[string]any{"stage": b.Stage, "route": r.ID, "passed": c.Passed, "reason": c.Why(), "cause": cause,
-		"holds": holdsKind("quota_wait", paced)}
+	data := withSeat(map[string]any{"stage": b.Stage, "route": r.ID, "passed": c.Passed, "reason": c.Why(), "cause": cause,
+		"holds": holdsKind("quota_wait", paced)}, r)
 	hint := "the bead waits until a group's condition holds"
 	if at := c.Resets(); at != nil {
 		data["resets_at"] = at.UTC().Format(time.RFC3339)
@@ -264,9 +264,9 @@ func (d *Dispatcher) reportLimitsWait(ctx context.Context, b store.Bead, r *stor
 	delete(d.reported[b.ID], "group_wait")
 	delete(d.reported[b.ID], "quota_wait")
 	d.Log.Warn("limits_wait", "bead", b.ID, "route", r.ID, "reason", c.Unknown)
-	data := map[string]any{"stage": b.Stage, "route": r.ID, "reason": c.Unknown, "holds": holdsKind("limits_wait", false),
+	data := withSeat(map[string]any{"stage": b.Stage, "route": r.ID, "reason": c.Unknown, "holds": holdsKind("limits_wait", false),
 		"hint": "the bead waits for the limits command's answer and is routed by it when it lands; " +
-			"a command that fails has answered too: a named condition it cannot show fails, to the route's next group or a quota_wait (yardr limits; yardr route list)"}
+			"a command that fails has answered too: a named condition it cannot show fails, to the route's next group or a quota_wait (yardr limits; yardr route list)"}, r)
 	if len(c.Passed) > 0 {
 		data["passed"] = c.Passed
 	}
@@ -282,6 +282,7 @@ type waitedGroup struct {
 	Reason string
 	hold   bool
 	stage  bool // Group is the bead's stage, whose max holds it (stageFull)
+	paused bool // its limit is 0, which a seat passes over (seatPaused)
 }
 
 // withoutGroups is r without the groups named in aside: choosing among the
@@ -355,16 +356,14 @@ func (d *Dispatcher) reportGroupWait(ctx context.Context, b store.Bead, r *store
 		return
 	}
 	groups := make([]map[string]any, 0, len(waits))
-	reasons := make([]string, 0, len(waits))
 	for _, w := range waits {
 		groups = append(groups, map[string]any{"group": w.Group, "reason": w.Reason})
-		reasons = append(reasons, w.Reason)
 	}
-	reason := strings.Join(reasons, "; ")
+	reason := waitReasons(r, waits)
 	d.Log.Warn("group_wait", "bead", b.ID, "route", r.ID, "reason", reason)
-	data := map[string]any{
+	data := withSeat(map[string]any{
 		"stage": b.Stage, "route": r.ID, "groups": groups, "reason": reason, "holds": holds,
-		"hint": "the bead waits until " + until}
+		"hint": "the bead waits until " + until}, r)
 	if r.Name != "" {
 		data["route_name"] = r.Name
 	}

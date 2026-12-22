@@ -116,14 +116,15 @@ The flow a line stores keeps each stage's role, `max`, `pace` and `for`, and
 `yardr flow show` prints them under the flow. They are the line's, the same
 for every depot that points at the flow. A depot keeps its own `max` and
 `pace` in the record of its import (`--max`, `--pace` of
-[yardr line apply](#yardr-line-apply)), read before the line's.
+[yardr line apply](#yardr-line-apply)), read before the line's. A bead goes
+to who works its role: an agent role's [seat](groups.md#seats), and a script's
+or people's group as the import binds it. Until the yard has its first seat
+row, beads go by the routes the import writes.
 
 The dispatcher keeps to `max`: while a depot has that many beads claimed at a
 stage, it claims no further bead of that depot there, and the bead waits with
 `holds: stage` ([groups.md](groups.md#groups-and-runners)). Each depot is
-counted by itself, and every group's beads count, a person's too. Beads are
-still routed by the routes the import writes: nothing reads a role or a `pace`
-to route a bead yet.
+counted by itself, and every group's beads count, a person's too.
 
 ### What a line is refused for
 
@@ -237,10 +238,13 @@ A script group's `env` assignments are set only for a newly created group.
 The yard keeps later assignments and never changes or removes the line's
 original value on an existing group.
 
-`--group <line-group>=<yard-group>` makes the line's group take an existing
-yard group instead of creating a depot-specific copy. The kinds must match:
-agent with agent, script with script, and people with people. The plan reports
-`takes`, and no setting of the yard group is changed. Its prompt, model,
+`--group <line-group>=<yard-group>` makes the line's script or people group
+take an existing yard group instead of creating a depot-specific copy. The
+kinds must match: script with script, and people with people. An agent role is
+refused: its groups are its [seat](groups.md#seats)'s, for every depot, so a
+line that wants others names a role of its own and gives it a seat row. A
+binding of an agent role that an earlier import recorded is kept. The plan
+reports `takes`, and no setting of the yard group is changed. Its prompt, model,
 arguments, limit and command remain the yard's. The line's role or script is
 still copied; it is used only if the yard group is pointed at it.
 
@@ -324,7 +328,7 @@ people choice. It makes no change without confirmation; in a script use
 
 | question | flag |
 |---|---|
-| take a yard group for a new line group | `--group <line>=<yard>` |
+| take a yard group for a new script or people group | `--group <line>=<yard>` |
 | bind an agent kind and model for a new group | `--bind <group>=<kind>[:<model>]` |
 | bind an agent kind and model for a new crew member | `--bind crew:<line-name>=<kind>[:<model>]` |
 | give it an unattended permission preset | append `,<preset>` to `--bind` |

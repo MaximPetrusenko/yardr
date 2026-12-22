@@ -86,8 +86,7 @@ depot. See docs/lines.md and docs/dir-depots.md.`,
   yardr depot init invoices --yes --bind builders=claude --bind reviewers=claude \
     --members backlog= --members decisions=jo          # a dir depot
   yardr depot init notes --line ~/lines/research
-  yardr depot init signalbox --line contributors --yes --group builders=yardr-builders \
-    --group reviewers=yardr-reviewers --group maintainers=decisions   # groups the yard has`,
+  yardr depot init signalbox --line contributors --yes --group maintainers=decisions   # a group of people the yard has`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			lineChanged := c.Flags().Changed("line")

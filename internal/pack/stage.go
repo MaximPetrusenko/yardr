@@ -180,7 +180,7 @@ func (r *reader) forEntries(k entry, groups []Group) []store.ForEntry {
 			switch l.key {
 			case "when":
 				if text, ok := r.str(l.v, l.path); ok {
-					if _, err := store.ParseWhere(text); err != nil {
+					if err := store.CheckForWhen(text); err != nil {
 						r.errf(l.v, l.path, "%v", err)
 					}
 					fe.When = text

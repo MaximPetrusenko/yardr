@@ -36,7 +36,7 @@ func (s *Store) SetRoute(ctx context.Context, id string, e RouteEdit, actor stri
 		if err != nil {
 			return err
 		}
-		ch, err = w.setRoute(id, e, resolved)
+		ch, err = w.setRoute(ctx, id, e, resolved)
 		return err
 	})
 	if err != nil {
@@ -46,7 +46,7 @@ func (s *Store) SetRoute(ctx context.Context, id string, e RouteEdit, actor stri
 }
 
 // setRoute is SetRoute inside the write, for an actor already resolved.
-func (w *wtx) setRoute(id string, e RouteEdit, actor string) (*RouteChange, error) {
+func (w *wtx) setRoute(ctx context.Context, id string, e RouteEdit, actor string) (*RouteChange, error) {
 	ch := new(RouteChange)
 	if ok, err := get(w.Tx, bRoutes, id, &ch.Was); err != nil {
 		return nil, err
@@ -94,8 +94,17 @@ func (w *wtx) setRoute(id string, e RouteEdit, actor string) (*RouteChange, erro
 		ch.Is = ch.Was
 		return ch, nil
 	}
-	if _, err := checkRouteGroups(w.Tx, *r); err != nil {
+	first, err := checkRouteGroups(w.Tx, *r)
+	if err != nil {
 		return nil, err
+	}
+	if err := checkSeat(*r, first); err != nil {
+		return nil, err
+	}
+	if r.Role != "" {
+		if err := w.maySetSeat(ctx, *r, actor); err != nil {
+			return nil, err
+		}
 	}
 	if err := put(w.Tx, bRoutes, id, *r); err != nil {
 		return nil, err
@@ -170,7 +179,7 @@ func (s *Store) PutRoute(ctx context.Context, op, id string, add Route, e RouteE
 			ch = &RouteChange{Was: cur}
 			return w.deleteRoute(ctx, id, actor)
 		}
-		ch, err = w.setRoute(id, e, actor)
+		ch, err = w.setRoute(ctx, id, e, actor)
 		return err
 	})
 	if err != nil {

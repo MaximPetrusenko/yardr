@@ -75,13 +75,18 @@ func (d *Dispatcher) waits(ctx context.Context, groups map[string]store.Group, b
 			}
 		}
 	}
+	seats, err := store.ReadSeating(ctx, d.Store)
+	if err != nil {
+		d.Log.Warn("waiting beads", "err", err)
+		return
+	}
 	now := d.now()
 	stays := map[string]stay{}
 	for _, b := range beads {
 		group := ""
 		if b.Group != nil {
 			group = *b.Group
-		} else if r := Match(routes, b, operator, groups); r != nil {
+		} else if r := seats.Match(routes, b, operator, groups); r != nil {
 			group = r.Worker()
 		}
 		wait, hasWait := limits[group]

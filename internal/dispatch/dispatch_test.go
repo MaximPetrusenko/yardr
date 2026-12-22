@@ -620,17 +620,17 @@ func TestMatchOrder(t *testing.T) {
 	}
 	dispatch.SortRoutes(rs)
 	b := store.Bead{Stage: "new", Type: "bug", Depot: &web}
-	if r := dispatch.Match(rs, b, "", nil); r.Group != "urgent" {
+	if r := store.MatchRoute(rs, b, "", nil); r.Group != "urgent" {
 		t.Fatalf("urgency should win, got %s", r.Group)
 	}
 	rs = rs[1:] // drop urgent (sorted first)
-	if r := dispatch.Match(rs, b, "", nil); r.Group != "webbugs" {
+	if r := store.MatchRoute(rs, b, "", nil); r.Group != "webbugs" {
 		t.Fatalf("most specific should win, got %s", r.Group)
 	}
-	if r := dispatch.Match(rs, store.Bead{Stage: "new", Type: "task"}, "", nil); r.Group != "any" {
+	if r := store.MatchRoute(rs, store.Bead{Stage: "new", Type: "task"}, "", nil); r.Group != "any" {
 		t.Fatalf("fallback should match, got %s", r.Group)
 	}
-	if r := dispatch.Match(rs, store.Bead{Stage: "other"}, "", nil); r != nil {
+	if r := store.MatchRoute(rs, store.Bead{Stage: "other"}, "", nil); r != nil {
 		t.Fatalf("wrong stage matched %s", r.Group)
 	}
 }

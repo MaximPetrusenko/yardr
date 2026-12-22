@@ -30,6 +30,7 @@ func ResolveGroup(name, depot string) string {
 // differ and the one implementation of matching reads this shape alone.
 type RouteMatch struct {
 	Stage        string
+	Role         string // a seat's, which has no stage and so matches no bead here
 	Type         *string
 	Depot        *string
 	Labels       []string
@@ -107,6 +108,7 @@ func MatchesExceptStage(r RouteMatch, b BeadMatch, operator string) bool {
 // override overrides.
 type Key struct {
 	stage           string
+	role            string
 	typ             string
 	hasType         bool
 	labels          string // the labels sorted, joined; "" for none
@@ -127,7 +129,7 @@ func ResolvedOriginator(routeOriginator *string, operator string) string {
 
 // KeyOf is r's match key for operator.
 func KeyOf(r RouteMatch, operator string) Key {
-	k := Key{stage: r.Stage, originator: ResolvedOriginator(r.Originator, operator)}
+	k := Key{stage: r.Stage, role: r.Role, originator: ResolvedOriginator(r.Originator, operator)}
 	if r.Type != nil {
 		k.typ, k.hasType = *r.Type, true
 	}
@@ -160,7 +162,7 @@ func EffectiveRoutesByKey[R any](routes []R, view func(R) RouteMatch, depot *str
 	if depot == nil {
 		var out []R
 		for _, r := range routes {
-			if view(r).Depot == nil {
+			if view(r).Depot == nil && view(r).Role == "" {
 				out = append(out, r)
 			}
 		}
@@ -177,6 +179,7 @@ func EffectiveRoutesByKey[R any](routes []R, view func(R) RouteMatch, depot *str
 	for _, r := range routes {
 		vr := view(r)
 		switch {
+		case vr.Role != "": // a seat is no depot's route: Seating.Route reads it
 		case vr.Depot != nil && *vr.Depot == *depot:
 			out = append(out, r)
 		case vr.Depot == nil && !own[KeyOf(vr, operator)]:
@@ -196,4 +199,33 @@ func Match[R any](routes []R, view func(R) RouteMatch, b BeadMatch, operator str
 		}
 	}
 	return nil
+}
+
+// describeKey is a route's match key in words, as the tie refusal names
+// it: the stage, the type, the labels, the bead priority and whose beads,
+// each as any or none where the route sets none.
+func describeKey(r Route, operator string) string {
+	typ := "any type"
+	if r.Type != nil {
+		typ = "type " + *r.Type
+	}
+	label := "no label"
+	if ls := r.Labels(); len(ls) == 1 {
+		label = "label " + ls[0]
+	} else if len(ls) > 1 {
+		label = "labels " + strings.Join(ls, ", ")
+	}
+	beads := "any bead priority"
+	if r.BeadPriority != nil {
+		beads = "beads " + r.BeadPriorities()
+	}
+	orig := "the operator's beads"
+	switch resolved := ResolvedOriginator(r.Originator, operator); {
+	case resolved == OriginatorAny:
+		orig = "every originator's beads"
+	case resolved == operator:
+	default:
+		orig = resolved + "'s beads"
+	}
+	return strings.Join([]string{r.Stage, typ, label, beads, orig}, ", ")
 }

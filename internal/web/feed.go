@@ -199,6 +199,7 @@ type reader struct {
 	manual   map[string]bool
 	runner   map[string]string
 	byName   map[string]store.Group
+	seats    *store.Seating
 	operator string
 	routed   bool
 	// askWhole makes an entry say an ask by its whole words (askNotes.of).
@@ -398,7 +399,7 @@ func (r *reader) manualStage(ctx context.Context, bead, stage string) bool {
 	r.loadRoutes(ctx)
 	probe := *b
 	probe.Stage = stage
-	rt := store.MatchRoute(r.routes, probe, r.operator, r.byName)
+	rt := r.seats.Match(r.routes, probe, r.operator, r.byName)
 	return rt != nil && r.manual[rt.Worker()]
 }
 
@@ -419,6 +420,7 @@ func (r *reader) loadRoutes(ctx context.Context) {
 		store.SortRoutes(routes)
 		r.routes = routes
 	}
+	r.seats, _ = store.ReadSeating(ctx, r.st)
 	if settings, err := r.st.Settings(ctx); err == nil {
 		r.operator = settings[store.OperatorSetting]
 	}

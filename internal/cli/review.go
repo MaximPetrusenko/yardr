@@ -85,9 +85,13 @@ func reviewQueue(ctx context.Context, st store.API, actor string, only []string)
 	for _, g := range groups {
 		byName[g.Name] = g
 	}
+	seats, err := store.ReadSeating(ctx, st)
+	if err != nil {
+		return nil, err
+	}
 	items := []reviewItem{}
 	for _, b := range beads {
-		g, ok := store.ManualGroup(routes, b, operator, byName)
+		g, ok := store.ManualGroup(seats, routes, b, operator, byName)
 		if !ok || (len(only) > 0 && !slices.Contains(only, g.Name)) {
 			continue
 		}

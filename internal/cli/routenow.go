@@ -7,9 +7,29 @@ import (
 	"yardr.dev/yardr/internal/store"
 )
 
-// routeNow says where a bead's route would send it now. A hypothetical
-// move has no stage reason because the bead has yet to enter that stage.
-func routeNow(b store.Bead, rs []store.Route, groups map[string]store.Group, def, operator string, active map[string]int, stageReason string) []string {
+// routeNow says where a bead's route, or its role's seat, would send it now.
+// It reads only the yard's routes, flows, groups and live session counts. A
+// hypothetical move has no stage reason because the bead has yet to enter
+// that stage.
+func routeNow(b store.Bead, seats *store.Seating, rs []store.Route, groups map[string]store.Group, def, operator string, active map[string]int, stageReason string) []string {
+	r, path := seats.Route(rs, b, operator, groups)
+	switch {
+	case path == nil:
+		return routesNow(b, rs, groups, def, operator, active, stageReason)
+	case path.ByRoute:
+		return append([]string{store.NoSeats}, routesNow(b, rs, groups, def, operator, active, stageReason)...)
+	case r == nil:
+		return []string{"waits: no one works it. " + path.Unseated()}
+	}
+	lines := goesNow(unpaused(*r, groups), routedBy(*r, path.For), groups, def, active, stageReason, nil)
+	if stageReason == "" && len(lines) > 0 && allPaused(*r, groups) {
+		lines[len(lines)-1] = "waits: hard. every group of " + r.Word() + " is paused"
+	}
+	return lines
+}
+
+// routesNow is routeNow by the yard's routes alone.
+func routesNow(b store.Bead, rs []store.Route, groups map[string]store.Group, def, operator string, active map[string]int, stageReason string) []string {
 	effective := store.EffectiveRoutes(rs, b.Depot, operator, groups)
 	store.SortRoutes(effective)
 
@@ -24,11 +44,22 @@ func routeNow(b store.Bead, rs []store.Route, groups map[string]store.Group, def
 		return nil
 	}
 	winner := matches[0]
+	by := "route " + routeWord(*winner)
+	if match := routeMatch(*winner); match != "" {
+		by += " (" + match + ")"
+	}
+	return goesNow(*winner, by, groups, def, active, stageReason, routeNowLabels(b, matches, winner))
+}
+
+// goesNow is the group winner would send a bead to now and what holds it
+// there, by saying what sends it, then labels, what a route by name says of
+// the bead's labels; nil where no agent would take it and its stage has room.
+func goesNow(winner store.Route, by string, groups map[string]store.Group, def string, active map[string]int, stageReason string, labels []string) []string {
 	var wait []string
 	if stageReason != "" && groups[winner.Worker()].Runner != "manual" {
 		wait = []string{(&groupWait{StageReason: stageReason}).line()}
 	}
-	group := readOnlyChoice(*winner)
+	group := readOnlyChoice(winner)
 	if group == "" {
 		agent := false
 		names := make([]string, 0, len(winner.Groups()))
@@ -44,27 +75,16 @@ func routeNow(b store.Bead, rs []store.Route, groups map[string]store.Group, def
 		if !agent {
 			return wait
 		}
-		match := routeMatch(*winner)
-		line := fmt.Sprintf("goes to the first of %s whose condition holds at the claim, by route %s",
-			strings.Join(names, ", "), routeWord(*winner))
-		if match != "" {
-			line += " (" + match + ")"
-		}
-		lines := append([]string{line}, wait...)
-		lines = append(lines, routeNowLabels(b, matches, winner)...)
-		return lines
+		line := fmt.Sprintf("goes to the first of %s whose condition holds at the claim, by %s",
+			strings.Join(names, ", "), by)
+		return append(append([]string{line}, wait...), labels...)
 	}
 	g, ok := groups[group]
 	if !ok || !g.StartsAgents(def) {
 		return wait
 	}
 
-	match := routeMatch(*winner)
-	line := fmt.Sprintf("goes to %s by route %s", group, routeWord(*winner))
-	if match != "" {
-		line += " (" + match + ")"
-	}
-	lines := append([]string{line}, wait...)
+	lines := append([]string{fmt.Sprintf("goes to %s by %s", group, by)}, wait...)
 	if len(wait) == 0 && active[group] >= g.Limit {
 		// A group's limit or pause holds the bead hard, whatever the route.
 		if g.Limit == 0 {
@@ -73,8 +93,7 @@ func routeNow(b store.Bead, rs []store.Route, groups map[string]store.Group, def
 			lines = append(lines, fmt.Sprintf("waits: hard. %s has %d of %d running", group, active[group], g.Limit))
 		}
 	}
-	lines = append(lines, routeNowLabels(b, matches, winner)...)
-	return lines
+	return append(lines, labels...)
 }
 
 func routeWord(r store.Route) string {
@@ -140,7 +159,7 @@ func routePredictionsForShow(b *store.Bead, next *store.NextStages, y *waitView)
 	if y == nil || next == nil {
 		return nil
 	}
-	winner := store.MatchRoute(y.routes, *b, y.operator, y.groups)
+	winner := y.seats.Match(y.routes, *b, y.operator, y.groups)
 	if winner == nil {
 		return nil
 	}
@@ -156,7 +175,7 @@ func routePredictionsForShow(b *store.Bead, next *store.NextStages, y *waitView)
 	for _, stage := range next.Stages {
 		copy := *b
 		copy.Stage = stage
-		lines := routeNow(copy, y.routes, y.groups, y.def, y.operator, y.active, "")
+		lines := routeNow(copy, y.seats, y.routes, y.groups, y.def, y.operator, y.active, "")
 		if len(lines) == 0 {
 			continue
 		}

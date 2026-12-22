@@ -152,13 +152,14 @@ func TestGroupBindsAsAGroupTheYardHas(t *testing.T) {
 	if err := st.PutGroup(ctx, store.Group{Name: "mine", Runner: "herdr", Limit: 1, Config: map[string]any{"kind": "claude", "model": "sonnet"}}, "me"); err != nil {
 		t.Fatal(err)
 	}
-	o.Groups = map[string]string{"reviewers": "mine"}
 	o.Depot = "web"
 	if err := st.PutDepot(ctx, store.Depot{Name: "api", Base: "main"}, "me"); err != nil {
 		t.Fatal(err)
 	}
 	o.Depot = "api"
-	plan = build(t, st, load(t, writePack(t, bindsFiles(bindsPack))), o)
+	bindsLine := load(t, writePack(t, bindsFiles(bindsPack)))
+	boundBefore(t, st, bindsLine.Name, "api", map[string]string{"reviewers": "mine"})
+	plan = build(t, st, bindsLine, o)
 	apply(t, st, plan, map[string]string{"group.api-builders.kind": "claude"})
 	if got, want := agentOf(groupOf(t, st, "api-security")), []any{"claude", "sonnet", nil}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("api-security runs %v, want %v, those of mine, which takes the pack's reviewers", got, want)

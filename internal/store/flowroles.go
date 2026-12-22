@@ -122,7 +122,7 @@ func (e ForEntry) check() error {
 	if strings.TrimSpace(e.When) == "" {
 		return fmt.Errorf("when is missing: say which beads the entry is for, as key=value words")
 	}
-	if _, err := ParseWhere(e.When); err != nil {
+	if err := CheckForWhen(e.When); err != nil {
 		return fmt.Errorf("when %w", err)
 	}
 	if e.Role == "" && e.Pace == "" {
