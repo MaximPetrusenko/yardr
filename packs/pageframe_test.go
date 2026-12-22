@@ -67,6 +67,8 @@ type cssRule struct{ selector, body string }
 // cssRules are the rules of a stylesheet that hold declarations, those inside
 // an @media block as rules of their own, with the selector as written.
 func cssRules(css string) []cssRule {
+	// A comment before a rule would else be read as part of its selector.
+	css = regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(css, "")
 	var rules []cssRule
 	for _, m := range regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`).FindAllStringSubmatch(css, -1) {
 		rules = append(rules, cssRule{strings.TrimSpace(m[1]), m[2]})
@@ -449,11 +451,13 @@ func TestDeckFrameSnapsAndPrints(t *testing.T) {
 	}
 	// A printed slide is a 16:9 box of the printed width, on whatever paper it
 	// is printed, with its spacers in proportion, one to a page and its notes
-	// on the next. WebKit takes no page break on a flex item, so there a slide
+	// on the next, though they were written first: order puts them there in a
+	// slide's flex column, and in the grid a two-columns slide with notes
+	// prints as. No space follows the notes' last line, which could leave an
+	// empty page. WebKit takes no page break on a flex item, so there a slide
 	// with notes is a block and its chart has a height of its own, and a slide
 	// with none is cut off at 16:9 as on screen. Notes written first take no
-	// break there, and no spacer or padding follows the notes: each could
-	// leave an empty page.
+	// break there, and no spacer follows the notes.
 	_, webkit, ok := strings.Cut(print, "@supports (font:-apple-system-body){")
 	if !ok {
 		t.Fatal("the deck frame has no print rules for WebKit")
@@ -464,11 +468,15 @@ func TestDeckFrameSnapsAndPrints(t *testing.T) {
 	}{
 		{print, ".slide", map[string]string{"height": "auto", "min-height": "56.25cqw", "break-after": "page", "scroll-snap-align": "none"}},
 		{print, ".slide::before,.slide::after", map[string]string{"height": "3.375cqw"}},
-		{print, ".notes", map[string]string{"display": "block", "break-before": "page"}},
+		{print, ".notes", map[string]string{"display": "block", "break-before": "page", "order": "1", "padding": "48px 64px 0"}},
+		{print, ".notes>:last-child", map[string]string{"margin-bottom": "0"}},
+		{print, ".notes>:last-child :last-child", map[string]string{"margin-bottom": "0"}},
+		{print, ".two-columns:has(>.notes)", map[string]string{"display": "grid", "grid-template-columns": "1fr 1fr", "align-content": "start"}},
+		{print, ".two-columns:has(>.notes)::before,.two-columns:has(>.notes)::after,.two-columns:has(>.notes)>:not(div)", map[string]string{"grid-column": "1/-1"}},
+		{print, ".two-columns:has(>.notes)>div:nth-of-type(even)", map[string]string{"justify-self": "end"}},
 		{webkit, ".slide:not(:has(.notes))", map[string]string{"height": "56.25cqw", "overflow": "hidden"}},
 		{webkit, ".slide:has(.notes),.slide:has(.notes)::before,.slide:has(.notes)::after", map[string]string{"display": "block"}},
 		{webkit, ".slide:has(.notes)::after", map[string]string{"height": "auto"}},
-		{webkit, ".slide .notes", map[string]string{"padding-bottom": "0"}},
 		{webkit, ".figure:has(.notes)>.chart", map[string]string{"height": "38cqw"}},
 		{webkit, ".slide>.notes:first-child", map[string]string{"break-before": "auto"}},
 	} {

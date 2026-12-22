@@ -2277,7 +2277,8 @@ A page loads nothing from outside itself
 ([web.md](web.md#published-pages)), so a picture shows only when it is in the
 page. A picture that a page names in an `<img src>` by the name of a file given
 with `--file` is written into the page as a `data:` address, by `yardr page
-publish` and `yardr bead note` alike; the file is still attached.
+publish` and `yardr bead note` alike; the file is still attached. `yardr bead
+ask` does the same among the files of one ask, those of `--option-file` too.
 
 ```sh
 yardr page publish --page fragment.html --title "September in review" --file chart.svg    # fragment.html holds <img src="chart.svg">

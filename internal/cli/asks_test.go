@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -311,7 +313,8 @@ func TestBeadAsk(t *testing.T) {
 // option's in the order of the options, however the flags were given. They go
 // beside - with the labeled lines and with --new, and each refusal names what
 // to change and leaves no note. An image, a text and another file are all
-// carried; the size, the count and a name are the yard's limits.
+// carried; the size, the count and a name are the yard's limits. A page among
+// them holds the pictures it names among all of them, as a note's page does.
 func testBeadAskFiles(t *testing.T) {
 	t.Helper()
 	st, owned, ctx, id := askYardWithStore(t)
@@ -397,9 +400,57 @@ func testBeadAskFiles(t *testing.T) {
 		t.Fatalf("--new with files (%v):\n%s", err, out)
 	}
 
-	// The refusals, each leaving no note and no new bead.
-	n := len(stored())
+	// A picture a page names is written into it, whichever of --file and
+	// --option-file gave each of the two, and stays a file of the ask under
+	// its own bytes. A picture no file answers is named, and the ask is filed.
+	png, err := os.ReadFile(dark)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shot := write("shot.html", `<!DOCTYPE html><html><body><img src="dark.png"></body></html>`)
+	pictured := sum256([]byte(`<!DOCTYPE html><html><body><img src="data:image/png;base64,` + base64.StdEncoding.EncodeToString(png) + `"></body></html>`))
+	// asked files the two-option ask with args, and answers it as stored with
+	// what was said on stderr.
+	asked := func(args ...string) (store.Ask, string) {
+		t.Helper()
+		c := a.beadCmd()
+		var warned bytes.Buffer
+		c.SetErr(&warned)
+		if _, err := run(t, c, append(slices.Clone(two), args...)...); err != nil {
+			t.Fatalf("ask %q: %v", args, err)
+		}
+		notes := stored()
+		q, err := store.ParseAsk(notes[len(notes)-1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return q, warned.String()
+	}
+	q, warned := asked("--file", shot, "--file", dark)
+	if warned != "" || len(q.Files) != 2 || q.Files[0].Hash != pictured || q.Files[1].Name != "dark.png" || q.Files[1].Hash != sum256(png) {
+		t.Errorf("a page and its picture as context: %+v, warned %q", q.Files, warned)
+	}
+	q, warned = asked("--option-file", "1="+shot, "--file", dark)
+	if warned != "" || q.Options[0].File == nil || q.Options[0].File.Hash != pictured || len(q.Files) != 1 || q.Files[0].Hash != sum256(png) {
+		t.Errorf("a page as option 1's file, its picture as context: %+v %+v, warned %q", q.Options[0].File, q.Files, warned)
+	}
+	q, warned = asked("--file", shot, "--option-file", "2="+dark)
+	if warned != "" || len(q.Files) != 1 || q.Files[0].Hash != pictured || q.Options[1].File == nil || q.Options[1].File.Hash != sum256(png) {
+		t.Errorf("a page as context, its picture as option 2's file: %+v %+v, warned %q", q.Files, q.Options[1].File, warned)
+	}
+	if _, warned = asked("--file", write("gone.html", `<!DOCTYPE html><html><body><img src="gone.png"></body></html>`)); warned != "1 picture will not show, since a page loads nothing from outside itself: gone.png. Give it with --file.\n" {
+		t.Errorf("a page whose picture was not given warned %q", warned)
+	}
+
+	// The refusals, each leaving no note, no new bead and no blob.
+	n, kept := len(stored()), len(blobNames(t, owned))
 	ghost := filepath.Join(dir, "ghost.png")
+	// Two files of one name that a page names: it cannot say which it means.
+	twice := write("twice.html", `<!DOCTYPE html><html><body><img src="twice.png"></body></html>`)
+	one, other := write("twice.png", "\x89PNG\r\n\x1a\n one"), filepath.Join(t.TempDir(), "twice.png")
+	if err := os.WriteFile(other, []byte("\x89PNG\r\n\x1a\n another"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		name string
 		args []string
@@ -413,6 +464,7 @@ func testBeadAskFiles(t *testing.T) {
 		{"no options", []string{"ask", id, "Which?", "--context", "why.", "--option-file", "1=" + dark}, "the ask has no --option to give a file to"},
 		{"two files for an option", append(slices.Clone(two), "--option-file", "1="+dark, "--option-file", "1="+light), "option 1 has a file already"},
 		{"a file that is not there", append(slices.Clone(two), "--file", ghost), "ghost.png"},
+		{"two pictures of the name a page asks for", append(slices.Clone(two), "--file", twice, "--file", one, "--option-file", "1="+other), "2 of the files given are called twice.png"},
 		{"files with a move", append(slices.Clone(two), "--move", "new", "--move", "backlog", "--file", before), "take no --move"},
 		{"files to another yard", append(slices.Clone(two), "--to", "ada@north", "--option-file", "1="+dark), "stay in the yard that asks"},
 		{"files on a secret ask", []string{"ask", id, "The key?", "--context", "why.", "--secret", "crm", "--file", before}, "a secret ask takes no --file"},
@@ -424,6 +476,9 @@ func testBeadAskFiles(t *testing.T) {
 	}
 	if got := len(stored()); got != n {
 		t.Fatalf("a refused ask left %d notes, had %d", got-n, n)
+	}
+	if got := len(blobNames(t, owned)); got != kept {
+		t.Fatalf("the refused asks left %d blobs, were %d", got, kept)
 	}
 	// A file beside a secret ask is refused before it reaches PutBlob: the
 	// question cannot take it, and it must not stay in the yard as an orphan.

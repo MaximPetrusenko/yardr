@@ -19,7 +19,7 @@ import (
 // one by one; the rest are said as a count.
 const maxPicturesNamed = 5
 
-// pagePictures are the files a command was given, with --file or as its
+// pagePictures are the files a command was given, by a flag or as its
 // argument, read once: what the yard is given, and the pictures its pages
 // name. A page loads nothing from outside itself, so a picture beside it shows
 // only once it is written into it (pack.InlinePictures).

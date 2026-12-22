@@ -1049,7 +1049,9 @@ lines, since they name paths and no prose. The files are put in the yard as a no
 (`yardr bead note --file`) and stay with the ask's own note, the context first and then each
 option's in the order of the options, so the yard keeps and serves them as it does any
 note's: a prune keeps a blob the ask names, `yardr bead files <id>` lists them, and the web
-serves each at `/blobs/<hash>`. The type is what the bytes say and the limits are a note's:
+serves each at `/blobs/<hash>`. A picture that a page among them names in an `<img src>` by the
+name of one of the ask's files is written into the page, as on a note, by the rules in
+[users.md](users.md#pages). The type is what the bytes say and the limits are a note's:
 `blob_max_bytes` for each file and 64 files at most for one ask. Any file is carried: an
 image (PNG, JPEG) and plain UTF-8 text are shown on the web card, any other file, a page
 included, as a link ([web.md](web.md#the-ask-card)). prime, review and `yardr bead show` end

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -13,10 +14,12 @@ import (
 
 // askFiles puts the files of an ask in the yard, as bead note --file does, and
 // gives them to q: files are its context, a before and an after, and each
-// optionFiles entry, "<n>=<path>", is the file of option n. It refuses a
-// combination the store will not take before putting any files, so a refused
-// ask does not leave its attachments in the yard.
-func askFiles(ctx context.Context, st store.API, q *store.Ask, files, optionFiles []string) error {
+// optionFiles entry, "<n>=<path>", is the file of option n. A page among them
+// gets the pictures it names among all of them written into it, as a page on a
+// note does, and w is told of those no file answers. It refuses a combination
+// the store will not take before putting any files, so a refused ask does not
+// leave its attachments in the yard.
+func askFiles(ctx context.Context, st store.API, q *store.Ask, files, optionFiles []string, w io.Writer) error {
 	if len(files)+len(optionFiles) == 0 {
 		return nil
 	}
@@ -67,10 +70,15 @@ func askFiles(ctx context.Context, st store.API, q *store.Ask, files, optionFile
 			return fmt.Errorf("%s: %w", path, err)
 		}
 	}
-	refs, err := putFiles(ctx, st, paths)
+	pictures, err := readPictures(paths)
 	if err != nil {
 		return err
 	}
+	refs, err := pictures.put(ctx, st)
+	if err != nil {
+		return err
+	}
+	pictures.warn(w)
 	q.Files = refs[:len(files)]
 	for i, o := range opts {
 		q.Options[o.n-1].File = &refs[len(files)+i]

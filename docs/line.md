@@ -231,10 +231,10 @@ to `review`.
 
 The landing run (`go test -race` on the selection plus the
 black-box suites, vet for linux too, and, beside it since yardr-9xd9,
-the store, dispatch and bdp suites again over the socket when the plain
-selection holds one of them; the socket step's output is printed when
-the first has ended, and the run is red when either is) runs once per
-bead, in the assembly, on exactly the commit that lands (section 4):
+the store, dispatch, bdp and web suites again over the socket when the
+plain selection holds one of them; the socket step's output is printed
+when the first has ended, and the run is red when either is) runs once
+per bead, in the assembly, on exactly the commit that lands (section 4):
 the assembly runs the same `.yardr/test` with `YARDR_LANDING=1`. The
 whole suite (`go test -race` on every package) no longer gates each
 bead: it runs on a quiet machine as a backstop
@@ -336,9 +336,9 @@ neither the selection nor the black-box suites can see:
   packages that read the repository's own flows), and a changed file
   that is neither Go, embedded nor in the table still runs every
   package. What is left is a row that names too few packages;
-- store, dispatch or bdp behaviour over the unix socket that the
+- store, dispatch, bdp or web behaviour over the unix socket that the
   gate skips: the socket leg runs at a landing only when the plain
-  selection already holds one of the three, the same reach the plain
+  selection already holds one of the four, the same reach the plain
   run accepts everywhere else;
 - a test in a package the branch neither changed nor is imported by,
   and none of those suites, which fails for a reason no import shows

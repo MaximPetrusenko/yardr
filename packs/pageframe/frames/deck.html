@@ -1,6 +1,6 @@
 <!-- yardr deck frame (pageframe), the default.
 Give yardr a title and a fragment of slides: body content, not a document. The title goes in the title element and in a heading the page hides, where the comment named yardr:title stands; the fragment goes where the comment named yardr:content stands. Write no h1.
-A deck is a run of slides and nothing else: <section class="slide LAYOUT" id="...">. Every slide needs an id of its own (s1, s2, intro), and yardr refuses a slide without one, because a link or a comment names a slide by its id. A slide's heading is an h2. Its speaker notes, if it has any, are one <aside class="notes"> inside it.
+A deck is a run of slides and nothing else: <section class="slide LAYOUT" id="...">. Every slide needs an id of its own (s1, s2, intro), and yardr refuses a slide without one, because a link or a comment names a slide by its id. A slide's heading is an h2. Its speaker notes, if it has any, are one <aside class="notes">, the last thing inside it.
 A slide is a 16:9 box that does not scroll, so what does not fit is cut off: keep to about six short lines, or one chart, table or picture, and split the rest. Open with a .title slide, divide the parts with .section slides, and say one thing to a slide.
 Nothing may need a script, a click or a hover to be read. With scripts off a reader steps through the slides by Space, Page Down, the arrow keys or a swipe: the keys always move one slide, and a hard flick may pass one, which only a script could stop. Print writes one slide to a page (Save as PDF). Notes are not on screen; they print on the page after their slide. A .chart's svg is drawn without scripts, so numbers that compare are a chart; say in its caption what a tooltip would, and give the figures in a .table on the next slide. Images are data: addresses, and nothing is fetched.
 Tokens: --surface-app --surface-raised --surface-sunken --surface-hover --border-subtle --border-strong --text-primary --text-secondary --text-accent --accent --focus-ring --font-sans --font-mono --type-title --type-section --type-body --type-label --type-meta --type-code --deck-display --deck-heading --deck-lede --deck-body --deck-small --deck-code
@@ -134,15 +134,20 @@ html{scroll-snap-type:none;background:var(--surface-app)}
 .slide{container-type:normal;height:auto;min-height:56.25cqw;padding:0;overflow:visible;break-after:page;scroll-snap-align:none}
 .slide::before,.slide::after{height:3.375cqw}
 .slide:last-child{break-after:auto}
-.notes{display:block;break-before:page;max-width:52em;margin:0;padding:48px 64px;font:var(--type-body)}
+/* order puts notes written ahead of their slide's content after it, and after the spacer under it. A two-columns slide is a block, where order does nothing, so with notes it prints as a grid of the same columns. No margin follows the notes' last block or its last descendants, including a list item: it could go over onto a page of its own. */
+.notes{display:block;break-before:page;order:1;max-width:52em;margin:0;padding:48px 64px 0;font:var(--type-body)}
+.notes>:last-child{margin-bottom:0}
+.notes>:last-child :last-child{margin-bottom:0}
+.two-columns:has(>.notes){display:grid;grid-template-columns:1fr 1fr;align-content:start}
+.two-columns:has(>.notes)::before,.two-columns:has(>.notes)::after,.two-columns:has(>.notes)>:not(div){grid-column:1/-1}
+.two-columns:has(>.notes)>div:nth-of-type(even){justify-self:end}
 .notes::before{content:"Notes";display:block;margin-bottom:8px;font:var(--type-label);color:var(--text-secondary)}
 .counter{display:none}
-/* WebKit ignores the page rule's size and prints on the paper the reader chose, so a slide is a 16:9 box of that paper's width, sized in cqw and never in px. WebKit also takes no forced page break on a flex item, such as a slide's notes: a slide with notes is a block there, and where a layout centred its content, or filled or placed it by flex, it is sized by hand. What would leave an empty page is taken out: the break before notes written ahead of the content, and the spacer and padding under the notes. */
+/* WebKit ignores the page rule's size and prints on the paper the reader chose, so a slide is a 16:9 box of that paper's width, sized in cqw and never in px. WebKit also takes no forced page break on a flex item, such as a slide's notes: a slide with notes is a block there, and where a layout centred its content, or filled or placed it by flex, it is sized by hand. What would leave an empty page is taken out: the break before notes written ahead of the content, and the spacer under the notes. */
 @supports (font:-apple-system-body){
 .slide:not(:has(.notes)){height:56.25cqw;overflow:hidden}
 .slide:has(.notes),.slide:has(.notes)::before,.slide:has(.notes)::after{display:block}
 .slide:has(.notes)::after{height:auto}
-.slide .notes{padding-bottom:0}
 .slide>.notes:first-child{break-before:auto}
 .title:has(.notes)::before,.section:has(.notes)::before,.quote:has(.notes)::before{height:17cqw}
 .figure:has(.notes)>.chart{height:38cqw}

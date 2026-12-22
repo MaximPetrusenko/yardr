@@ -111,18 +111,18 @@ one pick. The person answers with a list of numbers (yardr bead answer
 of its own, never beside another.
 
 --option-file <n>=<path> gives option n a file, a picture or a longer text to
-pick between, and --file <path> gives the whole question a file as context, a
-before and an after. Each is repeatable, --option-file once for an option, and
-they go beside - with the labeled lines. The files are put in the yard as a
-note's are (yardr bead note --file) and stay with the ask: the type is what the
-bytes say, and an ask carries 64 files at most, each under the yard's
-blob_max_bytes. The web card shows pictures as a gallery, plain texts side by
-side and any other file as a link. The label must still say what the option is,
-since a client that does not know the field shows the label and the line alone.
-prime, review and bead show give each file's path, so an agent can read it.
-Files are refused on a secret, run or depot-push ask, with --move, and with
---to <person>@<peer>: they stay in the yard that asks, and a copy sent by reach
-to a trusted name of another yard goes without them.
+pick between; --file <path> gives context, a before and an after. Both repeat;
+use --option-file once per option, beside - with the labeled lines. Files go
+in the yard as notes do (yardr bead note --file) and stay with the ask:
+bytes give the type, and an ask carries at most 64 files, each under the
+yard's blob_max_bytes. If an <img src> names an ask picture file, the file is
+written into the page as a data: address; unmatched picture names are reported on stderr.
+The web card shows pictures as a gallery, plain texts side by side and other
+files as links; prime, review and bead show give each one's path. The label
+must still say what the option is, since a client that does not know the field
+shows the label and the line alone. Files are refused on a secret, run or
+depot-push ask, with --move and --to <person>@<peer>: they stay in the
+asking yard; a reach copy to a trusted name in another yard goes without them.
 
 --default <n>[,<n>...] with --by <time> names what the yard takes if nobody has
 answered by then: the option, or with --several the options. When the time comes
@@ -770,7 +770,7 @@ operator; it changes no option, recommendation, default or pick.`,
 					return err
 				}
 			}
-			if err := askFiles(c.Context(), st, &q, askFile, askOptionFile); err != nil {
+			if err := askFiles(c.Context(), st, &q, askFile, askOptionFile, c.ErrOrStderr()); err != nil {
 				return err
 			}
 			if dflt != nil {

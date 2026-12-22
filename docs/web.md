@@ -3047,7 +3047,7 @@ A deck is a page whose head holds `<meta name="yardr:kind" content="deck">`. The
 
 To present, follow Present and put the browser in full screen: F11 on Linux, Control-Command-F on macOS, or the window's full-screen control. Each slide takes the window as a 16:9 box. Space, Page Down and the down arrow go to the next slide, and Shift-Space, Page Up and the up arrow go back. Scripts are off, as under Open, so there is no slide counter. A swipe or a turn of the wheel is left to the browser's own snapping, and a hard one can pass a slide. On the yard's own machine, Run opens the deck with the frame's script, which adds a slide counter, the left and right arrows, Home and End, and `n` for the speaker notes.
 
-To make a PDF, open the deck, print it with Control-P on Linux or Command-P on macOS, and choose Save as PDF. Chrome writes one slide to a page of 1280 by 720 in the light colours, and puts a slide's speaker notes on the page after it. Safari's print splits slides across pages or puts two on one page, so print a deck from Chrome.
+To make a PDF, open the deck, print it with Control-P on Linux or Command-P on macOS, and choose Save as PDF. Chrome writes one slide to a page of 1280 by 720 in the light colours, and puts a slide's speaker notes on the page after it. Safari prints on the paper you choose, such as A4 or Letter, and not on a page of the slide's own size: each slide is a 16:9 box at the top of its page, and its notes are on the page after it.
 
 ## Health
 
