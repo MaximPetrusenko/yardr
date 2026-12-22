@@ -228,3 +228,47 @@ func TestExecQuietRunStartsTestsWithNoInheritedFile(t *testing.T) {
 		t.Errorf("the tests held descriptors %s open, and the probe says %q (%v), want only done", strings.Join(probes, ", "), got, err)
 	}
 }
+
+// The base is a local branch or, where there is none of that name, a
+// remote-tracking one, and never a tag; the depot's command is given the
+// name as the depot has it.
+func TestExecQuietRunResolvesTheBase(t *testing.T) {
+	// Serial: quietDepot sets HOME.
+	record := filepath.Join(t.TempDir(), "base")
+	t.Setenv("RECORD", record)
+	depot, git := quietDepot(t, `echo "$YARDR_BASE $(git rev-parse HEAD)" >"$RECORD"`+"\n")
+	local := git("rev-parse", "HEAD")
+	git("commit", "--allow-empty", "-m", "the remote's")
+	remote := git("rev-parse", "HEAD")
+	git("commit", "--allow-empty", "-m", "the tags'")
+	for _, name := range []string{"main", "origin/main", "gone"} {
+		git("tag", name)
+	}
+	git("update-ref", "refs/remotes/origin/main", remote)
+	// A remote-tracking ref of the local branch's own name: the local one wins.
+	git("update-ref", "refs/remotes/main", remote)
+	git("reset", "--hard", local)
+
+	for _, c := range []struct{ base, commit string }{{"main", local}, {"origin/main", remote}} {
+		depot.Base = c.base
+		res, err := (&Dispatcher{}).execQuietRun(context.Background(), depot)
+		if err != nil || res.Commit != c.commit {
+			t.Errorf("base %s: ran at %q (%v), want %s", c.base, res.Commit, err, c.commit)
+			continue
+		}
+		if got, err := os.ReadFile(record); err != nil || string(got) != c.base+" "+c.commit+"\n" {
+			t.Errorf("base %s: the tests saw %q (%v), want the base and %s", c.base, got, err, c.commit)
+		}
+	}
+
+	depot.Base = "gone"
+	res, err := (&Dispatcher{}).execQuietRun(context.Background(), depot)
+	if err == nil || res.Commit != "" {
+		t.Fatalf("base gone: ran at %q (%v), want a refusal", res.Commit, err)
+	}
+	for _, want := range []string{"fixture has no base gone", "'refs/remotes/gone' - not a valid ref"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("base gone: %q does not say %q", err, want)
+		}
+	}
+}

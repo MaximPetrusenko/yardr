@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -346,10 +347,7 @@ func (d *Dispatcher) runQuietDepot(ctx context.Context, depot store.Depot, since
 			d.maybeQuiet(ctx)
 		}
 	}()
-	base := depot.Base
-	if base == "" {
-		base = "main"
-	}
+	base := cmp.Or(depot.Base, "main")
 	if err := d.Store.LogDispatch(ctx, "", store.QuietStarted, actor,
 		map[string]any{"depot": depot.Name, "base": base, "landings": since}); err != nil {
 		d.Log.Warn("quiet run: started event", "depot", depot.Name, "err", err)
@@ -796,17 +794,18 @@ const quietUnjudgedExit = 3
 // neither a builder's gate nor a landing pays for it. The depot's own
 // checkout is never touched, and the worktree goes with the run.
 func (d *Dispatcher) execQuietRun(ctx context.Context, depot store.Depot) (QuietResult, error) {
-	base := depot.Base
-	if base == "" {
-		base = "main"
-	}
+	base := cmp.Or(depot.Base, "main")
 	git := func(args ...string) (string, error) {
 		out, err := exec.CommandContext(ctx, "git", args...).CombinedOutput()
 		return strings.TrimSpace(string(out)), err
 	}
-	commit, err := git("-C", depot.Path, "rev-parse", "refs/heads/"+base)
+	// Whole ref names, so that a tag named like the base is not taken.
+	commit, err := git("-C", depot.Path, "show-ref", "--verify", "--hash", "refs/heads/"+base)
 	if err != nil {
-		return QuietResult{Load: quietLoad()}, fmt.Errorf("quiet run: %s has no base %s: %w", depot.Name, base, err)
+		commit, err = git("-C", depot.Path, "show-ref", "--verify", "--hash", "refs/remotes/"+base)
+	}
+	if err != nil {
+		return QuietResult{Load: quietLoad()}, fmt.Errorf("quiet run: %s has no base %s, local or remote-tracking: %w: %s", depot.Name, base, err, commit)
 	}
 	tmp, err := os.MkdirTemp("", "yardr-quiet-")
 	if err != nil {
