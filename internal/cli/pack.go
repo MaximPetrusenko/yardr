@@ -114,6 +114,10 @@ func (f *importFlags) registerAnswers(c *cobra.Command) {
 // Execute adds nothing to what a red check has printed.
 func (a *app) loadPack(w io.Writer, ctx context.Context, st store.API, arg, depot, auth, home string) (*pack.Pack, error) {
 	p, err := resolvePack(ctx, st, arg, depot, auth, home)
+	return a.checkedPack(w, p, err)
+}
+
+func (a *app) checkedPack(w io.Writer, p *pack.Pack, err error) (*pack.Pack, error) {
 	var errs pack.Errors
 	if a.json && errors.As(err, &errs) {
 		enc := json.NewEncoder(w)
@@ -262,31 +266,15 @@ func embeddedPacks() []string {
 	return out
 }
 
-// openPack completes f's options for this yard (packOptions) and reads the
-// pack arg names. A directory is read first, before the store is opened: a
-// pack that is not valid is told its mistakes wherever it is checked, with
-// no yard there to ask. A name is the yard's to resolve. yard, when given,
-// runs before the yard is first reached for: pack check, which the first-run
-// check lets through for the directory's sake, makes that check there.
+// openPack checks a directory even on a home with no yard. A name needs
+// the yard first, as does the plan of a valid directory.
 func (a *app) openPack(w, warn io.Writer, ctx context.Context, arg string, f *packFlags, yard func() error, validate bool) (store.API, *config.Config, *pack.Pack, error) {
 	var p *pack.Pack
 	if store.IsPackDir(arg) {
-		// Home for a URL pack's --auth, from the config alone and creating
-		// nothing: the store is not opened until the pack has been read.
-		home := f.opts.Home
-		if home == "" && pack.IsURL(arg) && f.auth != "" {
-			cfg, err := a.configReadOnly()
-			if err != nil {
-				return nil, nil, nil, err
-			}
-			home = cfg.Home
-		}
 		var err error
-		if p, err = a.loadPack(w, ctx, nil, arg, f.opts.Depot, f.auth, home); err != nil {
+		if p, err = a.openPackDir(w, ctx, arg, f); err != nil {
 			return nil, nil, nil, err
 		}
-		// Before the yard is asked anything: a directory pack is fully
-		// known, so --depot is held to it here.
 		if validate {
 			if err := checkDepot(p, f.opts.Depot); err != nil {
 				return nil, nil, nil, err

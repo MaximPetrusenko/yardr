@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 
 	"github.com/spf13/cobra"
 
@@ -13,7 +14,8 @@ import (
 // repoLineHelp is what check and apply say of a depot's own line.
 const repoLineHelp = `
 With --depot and no name, the line is the depot's own: ` + store.RepoLineFile + ` at the tip
-of the depot's base branch, never of the working tree. The depot follows its
+of the depot's base branch, never of the working tree. Naming that depot's
+.yardr directory reads the same line and implies its depot. The depot follows its
 flows from there as soon as they land, each with its roles, max, pace and
 for, and the yard stores none of them. What is left to apply is what the yard
 keeps: its script groups and scripts, its people groups, and the depot's
@@ -54,6 +56,35 @@ func loadRepoRecord(ctx context.Context, st store.API, rec store.PackImport) (*p
 		return nil, fmt.Errorf("line %s was imported from the repository of depot %s, whose line is called %s now: yardr line check --depot %s", rec.Pack, rec.Depot, p.Name, rec.Depot)
 	}
 	return p, err
+}
+
+// openPackDir asks an existing yard before reading a local directory.
+// Even a missing or broken working copy can have a valid line on the base.
+func (a *app) openPackDir(w io.Writer, ctx context.Context, arg string, f *packFlags) (*pack.Pack, error) {
+	home := f.opts.Home
+	cfg, err := a.configReadOnly()
+	if pack.IsURL(arg) && f.auth != "" && home == "" {
+		if err != nil {
+			return nil, err
+		}
+		home = cfg.Home
+	}
+	// Without a usable home, check the files alone. A valid directory
+	// will reach the yard's own diagnostic when it needs a plan.
+	if err == nil && !pack.IsURL(arg) && f.auth == "" {
+		st, err := a.storeIfAny(ctx, cfg)
+		if err != nil {
+			return nil, err
+		}
+		if st != nil {
+			p, owner, err := pack.LoadYardDir(ctx, st, arg, f.opts.Depot)
+			if owner != nil {
+				f.opts.Depot = owner.Name
+			}
+			return a.checkedPack(w, p, err)
+		}
+	}
+	return a.loadPack(w, ctx, nil, arg, f.opts.Depot, f.auth, home)
 }
 
 // checkDepot holds --depot to the pack: a pack of kind source is imported

@@ -757,7 +757,7 @@ operator; it changes no option, recommendation, default or pick.`,
 			if c.Flags().Changed("run-shell") {
 				q.Run = &store.AskRun{General: []string{askRunDir, askRunShell}, Shell: true}
 			} else if c.Flags().Changed("run") || c.Flags().Changed("run-word") {
-				if q.Run, err = askRunCarried(askRun, askRunWords, askRunTest, c.Flags().Changed("run-test"), askRunRole, c.Flags().Changed("run-role"), askRunSays, askRunMakes, askRunFlow, c.Flags().Changed("run-flow"), askRunFlowLines); err != nil {
+				if q.Run, err = askRunCarried(c.Context(), st, askRun, askRunWords, askRunTest, c.Flags().Changed("run-test"), askRunRole, c.Flags().Changed("run-role"), askRunSays, askRunMakes, askRunFlow, c.Flags().Changed("run-flow"), askRunFlowLines); err != nil {
 					return err
 				}
 				q.Run.Cmd = askRunCmd

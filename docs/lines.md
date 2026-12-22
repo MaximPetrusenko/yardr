@@ -169,10 +169,9 @@ It writes neither the store nor the yard's files. `create` is missing;
 existing yard group is used for the line's group.
 
 A connector and a line with no flows, groups or crew need no `--depot`. Any
-other line needs one. The line is validated before the depot is asked for: a
-valid line is told that it is valid and how to name a depot (`yardr depot list`
-shows the yard's), and the command exits 1, since it makes no plan without
-one.
+other line needs one, implied for a depot's own directory. If a valid
+line needs a depot and none is given or implied, the command tells you how
+to name one (`yardr depot list` shows the yard's) and exits 1.
 
 Use `--diff` to compare differing files. Use `--json` for the plan and answers
 as data. The command exits 1 for an invalid line or refused plan.
@@ -187,6 +186,25 @@ line in the depot's repository, `.yardr/line.yaml`
 yardr line check --depot web
 yardr line apply --depot web
 ```
+
+Giving the path to the depot's `.yardr` directory reads the same line.
+You can omit `--depot` with that path. Naming another depot is refused.
+
+To ask for approval on a bead, give the same command in `--run` or on
+the `R:` line of an ask read from standard input.
+
+```sh
+yardr bead ask <bead> - <<'ASK'
+Q: Apply web's own line?
+C: The line has landed on the base branch.
+R: yardr line apply --depot web
+ASK
+```
+
+The card shows the full directory command, the base branch, each pointer to
+clear, each import to replace and the files in full. If the files do not fit,
+the yard refuses the card. An unrelated commit on the base leaves the card
+valid. Changing the manifest or any file it names requires a new card.
 
 The line is read from the tip of the depot's base branch, never from its working
 tree, and the depot already follows its flows from there. An apply therefore

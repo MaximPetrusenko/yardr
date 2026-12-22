@@ -91,4 +91,35 @@ func TestRepoLineCheckAndApply(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	wantText(t, out, "role builders of flow issue, stage new")
+
+	t.Run("directory", func(t *testing.T) {
+		a, repo := packYard(t, map[string]string{
+			store.RepoLineFile: "name: own\napi: 19\nflows:\n  default:\n    stages:\n      new: { group: assembly, outcomes: { done: merged } }\n      merged: { end: true }\ngroups:\n  assembly: { run: land }\n",
+			".yardr/land":      "#!/bin/sh\ntrue\n",
+		})
+		writeFile(t, filepath.Join(repo, store.RepoLineFile), "broken: [\n")
+		link := filepath.Join(repo, "alias")
+		if err := os.Symlink(store.RepoLineDir, link); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.st.SetFlowPointer(ctx, "web", "", "code", "me"); err != nil {
+			t.Fatal(err)
+		}
+		for _, verb := range []string{"check", "apply"} {
+			if _, err := run(t, a.packCmd(), verb, link, "--depot", "api"); err == nil || !strings.Contains(err.Error(), "depot web") || !strings.Contains(err.Error(), "depot api") {
+				t.Errorf("%s for another depot: %v", verb, err)
+			}
+		}
+		out, err := run(t, a.packCmd(), "check", link)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantText(t, out, "web-assembly", "cleared: .yardr/line.yaml says it")
+		if _, err := run(t, a.packCmd(), "apply", filepath.Join(repo, store.RepoLineDir), "--yes"); err != nil {
+			t.Fatal(err)
+		}
+		if records, err := a.st.Packs(ctx); err != nil || len(records) != 1 || records[0].Depot != "web" || records[0].Source != store.RepoLineDir {
+			t.Errorf("directory import = %+v, %v", records, err)
+		}
+	})
 }

@@ -29,7 +29,7 @@ func carryYard(t *testing.T) (*store.Store, string, string) {
 	t.Helper()
 	ctx := context.Background()
 	home := t.TempDir()
-	st, err := store.Open(filepath.Join(home, "y.db"), agents.Catalogue())
+	st, err := store.Open(filepath.Join(home, "y.db"), pack.Catalogue())
 	if err != nil {
 		t.Fatal(err)
 	}

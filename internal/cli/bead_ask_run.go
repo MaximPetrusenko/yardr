@@ -5,6 +5,7 @@
 package cli
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -75,18 +76,18 @@ func checkShellAskFlags(c *cobra.Command) error {
 // yardr pack. A pack apply of a relative directory is sent absolute, against
 // the directory the ask is typed in, since a relative path means nothing to
 // the yard's server.
-func askRunCarried(command string, words []string, test string, testSet bool, role string, roleSet bool, says, makes []string, flow string, flowSet bool, flowLines []string) (*store.AskRun, error) {
+func askRunCarried(ctx context.Context, st store.API, command string, words []string, test string, testSet bool, role string, roleSet bool, says, makes []string, flow string, flowSet bool, flowLines []string) (*store.AskRun, error) {
 	if len(words) > 0 {
 		if command != "" {
 			return nil, fmt.Errorf("--run proposes a command of the list and --run-word gives a general card's words: one of the two")
 		}
 		return &store.AskRun{General: normalizePackWords(words)}, nil
 	}
-	command = normalizePackCommand(command)
-	command, err := packApplyAbsDir(command)
+	command, err := packApplyAbsDir(ctx, st, command)
 	if err != nil {
 		return nil, err
 	}
+	command = normalizePackCommand(command)
 	run := &store.AskRun{Argv: []string{command}}
 	// Source add carries its file: read once here, beside the ask, so the
 	// store holds the bytes the card shows.
@@ -338,13 +339,37 @@ func normalizePackCommand(command string) string {
 	return command
 }
 
+// unnamedLineDepot finds --depot only when no positional name was given.
+// Every flag on this row takes a value. The store checks the flags.
+func unnamedLineDepot(args []string) string {
+	var depot string
+	for i := 0; i < len(args); i++ {
+		flag, value, set := strings.Cut(args[i], "=")
+		if !strings.HasPrefix(flag, "--") {
+			return ""
+		}
+		if !set {
+			i++
+			if i == len(args) {
+				return ""
+			}
+			value = args[i]
+		}
+		if flag == "--depot" {
+			depot = value
+		}
+	}
+	return depot
+}
+
 // packApplyAbsDir is a pack apply run ask's command with a relative
 // directory made absolute, against the directory the ask is typed in: the
 // yard stores the command as its server reads it, and a relative path
 // means nothing there. A bare name, a URL and an absolute directory stand
 // as typed, as does any other command, and a line the store will refuse
-// is refused there, rewritten or not.
-func packApplyAbsDir(command string) (string, error) {
+// is refused there, rewritten or not. With --depot alone a line names
+// the depot's own directory, so the card shows the command in full.
+func packApplyAbsDir(ctx context.Context, st store.API, command string) (string, error) {
 	if !plainRunLine(command) {
 		return command, nil
 	}
@@ -353,10 +378,21 @@ func packApplyAbsDir(command string) (string, error) {
 	if len(words) > 0 && words[0] == "yardr" {
 		at = 1
 	}
-	if len(words)-at < 3 || words[at] != "pack" || words[at+1] != "apply" {
+	if len(words)-at < 3 || words[at+1] != "apply" || !slices.Contains([]string{"pack", "line", "connector"}, words[at]) {
 		return command, nil
 	}
 	dir := words[at+2]
+	if name := unnamedLineDepot(words[at+2:]); name != "" && words[at] != "connector" {
+		r, err := st.GetDepot(ctx, name)
+		if err != nil {
+			return "", err
+		}
+		dir = filepath.Join(r.Path, store.RepoLineDir)
+		if !filepath.IsAbs(dir) || len(strings.Fields(dir)) != 1 || !plainRunLine(dir) {
+			return "", fmt.Errorf("depot %s: %q is not an absolute directory a run ask can name", name, dir)
+		}
+		return strings.Join(slices.Insert(words, at+2, dir), " "), nil
+	}
 	if !store.IsPackDir(dir) || pack.IsURL(dir) || filepath.IsAbs(dir) {
 		return command, nil
 	}

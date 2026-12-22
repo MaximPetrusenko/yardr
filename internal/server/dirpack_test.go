@@ -20,7 +20,7 @@ func TestDirectoryPackReading(t *testing.T) {
 	ctx := context.Background()
 	st, home, _ := carryYard(t)
 	dir := dirPack(t)
-	reading, err := readDirectoryPack(ctx, dir, "", store.Mappings{}, st, home)
+	reading, _, err := readDirectoryPack(ctx, dir, "", store.Mappings{}, st, home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,9 +38,26 @@ func TestDirectoryPackReading(t *testing.T) {
 		reading.Sources[0].Files[0].Program != "dirmail-mint" || reading.Sources[0].Files[0].Text != dirPackMint {
 		t.Fatalf("the sources = %+v", reading.Sources)
 	}
-	if _, err := readDirectoryPack(ctx, t.TempDir(), "", store.Mappings{}, st, home); err == nil ||
+	if _, _, err := readDirectoryPack(ctx, t.TempDir(), "", store.Mappings{}, st, home); err == nil ||
 		!strings.Contains(err.Error(), "pack.yaml") {
 		t.Fatalf("an empty directory reads as %v", err)
+	}
+	root := t.TempDir()
+	own := filepath.Join(root, store.RepoLineDir)
+	if err := os.Mkdir(own, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, store.RepoLineFile), []byte("name: own\napi: 19\ngroups:\n  people: { people: true }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutDepot(ctx, store.Depot{Name: "web", Kind: store.DepotDir, Path: root}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if r, _, err := readDirectoryPack(ctx, own, "", store.Mappings{}, st, home); err != nil || r.Depot != "web" || !pack.FromRepo(*r.Import) {
+		t.Fatalf("implied depot: %+v, %v", r, err)
+	}
+	if _, _, err := readDirectoryPack(ctx, own, "other", store.Mappings{}, st, home); err == nil || !strings.Contains(err.Error(), "depot web") || !strings.Contains(err.Error(), "depot other") {
+		t.Fatalf("another depot: %v", err)
 	}
 }
 
@@ -212,4 +229,168 @@ func TestDirectoryPackApplyEndToEnd(t *testing.T) {
 	if want := "MODE=quick HOST=box.example.com " + filepath.Join(home, "packs", "mini", "scripts", "land"); err != nil || g.Config["cmd"] != want {
 		t.Fatalf("yardr-assembly = %+v, %v, want cmd %q", g, err, want)
 	}
+
+	t.Run("depot line", func(t *testing.T) {
+		st, home, bead := carryYard(t)
+		st.SetDirectoryPackReader(directoryReaderFor(home))
+		repo := t.TempDir()
+		dirGit(t, repo, "init", "-q", "-b", "main")
+		dir := filepath.Join(repo, store.RepoLineDir)
+		write := func(name, text string) {
+			t.Helper()
+			path := filepath.Join(dir, name)
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		commit := func(name, text string) {
+			t.Helper()
+			write(name, text)
+			dirGit(t, repo, "add", "--", store.RepoLineDir)
+			dirGit(t, repo, "commit", "-qm", name)
+		}
+		const stage = "flows/default/new.md"
+		const script = "#!/bin/sh\necho base\n"
+		write("line.yaml", `name: own
+api: 19
+flows:
+  default:
+    stages:
+      new: { group: assembly, file: flows/default/new.md, outcomes: { done: merged } }
+      merged: { end: true }
+  bugs:
+    type: bug
+    stages:
+      new: { group: assembly, outcomes: { done: merged } }
+      merged: { end: true }
+groups:
+  assembly: { run: land }
+`)
+		write(stage, "Land from the base.\n")
+		commit("land", script)
+		if err := st.PutDepot(ctx, store.Depot{Name: "web", Path: repo, Base: "main"}, "mckean"); err != nil {
+			t.Fatal(err)
+		}
+		flow, err := store.ParseFlow("new -> merged\nmerged terminal\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		flow.Name = "stored"
+		if _, err := st.PutFlow(ctx, *flow, "mckean"); err != nil {
+			t.Fatal(err)
+		}
+		old := store.PackImport{Pack: "old", Depot: "web"}
+		for _, typ := range []string{"", "bug"} {
+			if err := st.SetFlowPointer(ctx, "web", typ, flow.Name, "mckean"); err != nil {
+				t.Fatal(err)
+			}
+			old.Objects = append(old.Objects, store.PackObject{Kind: "pointer", Type: typ, Flow: flow.Name})
+		}
+		if _, err := st.RecordPack(ctx, old, true, "mckean"); err != nil {
+			t.Fatal(err)
+		}
+		ask := func() uint64 {
+			t.Helper()
+			seq, err := st.AddAsk(ctx, bead, packAskOf(dir+" --depot web"), "yardmaster")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return seq
+		}
+		for _, name := range []string{"land", stage} {
+			seq := ask()
+			commit(name, "changed\n")
+			if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
+				t.Fatalf("approval after changing %s: %v", name, err)
+			}
+			if name == "land" {
+				commit(name, script)
+			}
+		}
+		if ptrs, err := st.FlowPointers(ctx); err != nil || len(ptrs) != 2 {
+			t.Fatalf("stale approval changed pointers: %+v, %v", ptrs, err)
+		}
+		if _, err := st.GetGroup(ctx, "web-assembly"); err == nil {
+			t.Fatal("stale approval made the group")
+		}
+		commit(stage, "Land from the base.\n")
+		write("land", "working copy\n")
+		seq := ask()
+		lines := resolvedLines(t, st, bead, seq)
+		for _, want := range []string{
+			"depot web, .yardr/line.yaml at main in yardr ",
+			"pointer depot web -> stored", "pointer depot web type bug -> stored",
+			"import old: change", "replaced by line own", "keeping its script and people groups",
+			"group web-assembly: create", "file land", "echo base",
+			"file " + stage, "Land from the base.", "file line.yaml",
+		} {
+			if !strings.Contains(lines, want) {
+				t.Errorf("card lacks %q:\n%s", want, lines)
+			}
+		}
+		if strings.Contains(lines, "working copy") {
+			t.Fatalf("card shows the working copy:\n%s", lines)
+		}
+		dirGit(t, repo, "commit", "--allow-empty", "-qm", "unrelated")
+		if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0); err != nil {
+			t.Fatal(err)
+		}
+		// The first boot cleared just the depot pointer before it stopped.
+		claim, err := st.ClaimCarry(ctx, "boot-one", time.Now())
+		if err != nil || claim == nil {
+			t.Fatalf("claim: %+v, %v", claim, err)
+		}
+		if err := st.SetFlowPointer(ctx, "web", "", "", "mckean"); err != nil {
+			t.Fatal(err)
+		}
+		// Stop again after replacing the import, before recording completion.
+		c := testCarrier(st, home, "boot-one")
+		run, err := c.askRun(ctx, claim)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, failure := c.carryPackApply(ctx, claim, run); failure != "" {
+			t.Fatal(failure)
+		}
+		drain(t, st, home, "boot-two")
+		if rec := carryState(t, st, bead, seq); rec.State != store.CarryDone {
+			t.Fatalf("retry: %+v", rec)
+		}
+		if ptrs, err := st.FlowPointers(ctx); err != nil || len(ptrs) != 0 {
+			t.Errorf("pointers left: %+v, %v", ptrs, err)
+		}
+		if flows, err := st.ListFlows(ctx); err != nil || len(flows) != 1 || flows[0].Name != "stored" {
+			t.Errorf("stored flows: %+v, %v", flows, err)
+		}
+		if recs, err := st.Packs(ctx); err != nil || len(recs) != 1 || recs[0].Pack != "own" || !pack.FromRepo(recs[0]) || recs[0].Commit != dirGit(t, repo, "rev-parse", "main") {
+			t.Errorf("import: %+v, %v", recs, err)
+		}
+		installed := filepath.Join(home, "packs", "own", "land")
+		if group, err := st.GetGroup(ctx, "web-assembly"); err != nil || group.Config["cmd"] != installed {
+			t.Errorf("group: %+v, %v", group, err)
+		}
+		if data, err := os.ReadFile(installed); err != nil || string(data) != script {
+			t.Errorf("installed script: %q, %v", data, err)
+		}
+		// Now the current flows themselves are from the moving base.
+		seq = ask()
+		dirGit(t, repo, "commit", "--allow-empty", "-qm", "another unrelated commit")
+		if _, err := st.ApproveAsk(ctx, bead, seq, "mckean", true, nil, 0); err != nil {
+			t.Fatal(err)
+		}
+		// A stage is read in place. Its text still counts against the
+		// whole card, and a change after approval also stops the carry.
+		write("land", script)
+		commit(stage, strings.Repeat("x", store.MaxRunPackFiles+1))
+		if _, err := st.AddAsk(ctx, bead, packAskOf(dir), "yardmaster"); err == nil || !strings.Contains(err.Error(), "a card holds at most") {
+			t.Fatalf("oversize stage on a card: %v", err)
+		}
+		drain(t, st, home, "boot-two")
+		if rec := carryState(t, st, bead, seq); rec.State != store.CarryFailed || !strings.Contains(rec.Result, "sha256") {
+			t.Fatalf("changed after approval: %+v", rec)
+		}
+	})
 }

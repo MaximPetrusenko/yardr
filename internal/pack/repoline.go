@@ -21,7 +21,19 @@ import (
 // pointers that stood in front of its flows.
 
 // repoAt is the commit a repository line was read at, "" in a dir depot.
-type repoAt struct{ commit string }
+type repoAt struct {
+	commit string
+	files  []string
+}
+
+// RepoFiles names every file the digest covers for a depot's own line,
+// including the ones followed in place and never installed in the yard.
+func (p *Plan) RepoFiles() []string {
+	if p.repo == nil {
+		return nil
+	}
+	return slices.Clone(p.repo.files)
+}
 
 // RepoLine reads the flows of the line whose directory is fsys, as the store
 // follows them (store.LineReader).
@@ -46,14 +58,68 @@ func Catalogue() store.Catalogue {
 	return c
 }
 
+// LoadYardDir reads a directory in the context of a yard. A depot's own
+// line belongs to that depot alone, even through a link to its directory.
+// Only an absent line leaves the directory to the ordinary pack reader.
+func LoadYardDir(ctx context.Context, st store.API, dir, depot string) (*Pack, *store.Depot, error) {
+	resolved, err := store.ResolvePackDir(dir)
+	if err != nil {
+		return nil, nil, err
+	}
+	depots, err := st.Depots(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, r := range depots {
+		if r.Path == "" {
+			continue
+		}
+		own, err := store.ResolvePackDir(filepath.Join(r.Path, store.RepoLineDir))
+		if err != nil {
+			return nil, nil, err
+		}
+		if resolved != own {
+			continue
+		}
+		p, err := loadRepo(ctx, r)
+		if err != nil {
+			return nil, nil, err
+		}
+		if p == nil {
+			continue
+		}
+		if depot != "" && depot != r.Name {
+			return nil, nil, fmt.Errorf("%s is depot %s's own line, which cannot be applied to depot %s", dir, r.Name, depot)
+		}
+		return p, &r, nil
+	}
+	p, err := LoadDir(dir)
+	return p, nil, err
+}
+
+// RepoBase names where the depot's own line is read.
+func RepoBase(r store.Depot) string {
+	if r.IsDir() {
+		return r.Path
+	}
+	return or(r.Base, "origin/main")
+}
+
 // LoadRepo reads depot r's own line from the tip of its base branch, or a dir
 // depot's from its directory.
 func LoadRepo(ctx context.Context, r store.Depot) (*Pack, error) {
+	p, err := loadRepo(ctx, r)
+	if err == nil && p == nil {
+		return nil, fmt.Errorf("depot %s has no line of its own: there is no %s at %s", r.Name, store.RepoLineFile, RepoBase(r))
+	}
+	return p, err
+}
+
+func loadRepo(ctx context.Context, r store.Depot) (*Pack, error) {
 	var tree fs.FS
 	commit := ""
-	base := or(r.Base, "origin/main")
+	base := RepoBase(r)
 	if r.IsDir() {
-		base = r.Path
 		// A dangling manifest is still a broken line, not no line.
 		if _, err := os.Lstat(filepath.Join(r.Path, store.RepoLineFile)); err == nil {
 			tree = os.DirFS(filepath.Join(r.Path, store.RepoLineDir))
@@ -69,7 +135,7 @@ func LoadRepo(ctx context.Context, r store.Depot) (*Pack, error) {
 		}
 	}
 	if tree == nil {
-		return nil, fmt.Errorf("depot %s has no line of its own: there is no %s at %s", r.Name, store.RepoLineFile, base)
+		return nil, nil
 	}
 	p, err := Load(tree, store.RepoLineDir)
 	if err != nil {
@@ -78,7 +144,7 @@ func LoadRepo(ctx context.Context, r store.Depot) (*Pack, error) {
 	if p.Noun() != "line" {
 		return nil, fmt.Errorf("depot %s: %s is a %s, and a depot's own is a line", r.Name, store.RepoLineFile, p.Noun())
 	}
-	p.repo = &repoAt{commit}
+	p.repo = &repoAt{commit: commit, files: p.named()}
 	return p, nil
 }
 

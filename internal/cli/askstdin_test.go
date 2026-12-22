@@ -52,11 +52,11 @@ func TestParseAskStdin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run, err := askRunCarried(flowAsk.run, nil, "", false, "", false, nil, nil, "", false, flowAsk.flowLines)
+	run, err := askRunCarried(t.Context(), nil, flowAsk.run, nil, "", false, "", false, nil, nil, "", false, flowAsk.flowLines)
 	if err != nil || run.Flow != "in -> work\nwork -> done\ndone terminal" {
 		t.Errorf("flow lines carried as %+v, %v, want their ordered lines", run, err)
 	}
-	if _, err := askRunCarried(flowAsk.run, nil, "", false, "", false, nil, nil, "code.flow", true, flowAsk.flowLines); err == nil ||
+	if _, err := askRunCarried(t.Context(), nil, flowAsk.run, nil, "", false, "", false, nil, nil, "code.flow", true, flowAsk.flowLines); err == nil ||
 		!strings.Contains(err.Error(), "one of the two") {
 		t.Errorf("a flow file and F: lines together = %v, want one of the two", err)
 	}
@@ -392,11 +392,11 @@ func testBeadAskStdin(t *testing.T) {
 // the help with their stdin labels and settings.
 func TestBeadAskRunWord(t *testing.T) {
 	t.Parallel()
-	got, err := askRunCarried("", []string{"group", "set", "builders", "args=--do it"}, "", false, "", false, nil, nil, "", false, nil)
+	got, err := askRunCarried(t.Context(), nil, "", []string{"group", "set", "builders", "args=--do it"}, "", false, "", false, nil, nil, "", false, nil)
 	if err != nil || got.Argv != nil || len(got.General) != 4 || got.General[3] != "args=--do it" {
 		t.Errorf("askRunCarried words = %+v, %v, want them in order as General alone", got, err)
 	}
-	if _, err := askRunCarried("up", []string{"up"}, "", false, "", false, nil, nil, "", false, nil); err == nil ||
+	if _, err := askRunCarried(t.Context(), nil, "up", []string{"up"}, "", false, "", false, nil, nil, "", false, nil); err == nil ||
 		!strings.Contains(err.Error(), "one of the two") {
 		t.Errorf("askRunCarried with both forms = %v, want one of the two", err)
 	}

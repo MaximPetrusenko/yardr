@@ -425,7 +425,7 @@ func (c *carrier) carryPackApply(ctx context.Context, rec *store.Carry, run *sto
 	// A card written before mappings were carried has no mappings; its
 	// recorded depot still names the target it was approved for.
 	depot, mappings := run.Pack.Depot, run.Pack.Mappings
-	dir := name
+	var p *pack.Pack
 	var reading *store.PackReading
 	var err error
 	// A URL holds a slash, so it reads as a directory below: judge it
@@ -436,10 +436,10 @@ func (c *carrier) carryPackApply(ctx context.Context, rec *store.Carry, run *sto
 	} else if store.IsPackDir(name) {
 		// As the card resolved it, so the reading below is held to the
 		// label the card pins.
-		if dir, err = store.ResolvePackDir(name); err != nil {
-			return nil, nil, failWords(err.Error(), terminal)
+		var dir string
+		if dir, err = store.ResolvePackDir(name); err == nil {
+			reading, p, err = readDirectoryPack(ctx, dir, depot, mappings, c.st, c.home)
 		}
-		reading, err = c.st.ReadDirPack(ctx, dir, depot, mappings)
 	} else {
 		reading, err = c.st.ReadPack(ctx, name, depot, mappings)
 	}
@@ -448,9 +448,8 @@ func (c *carrier) carryPackApply(ctx context.Context, rec *store.Carry, run *sto
 	// held below, the plan and the copy (appliedpack.go). A pack apply card
 	// of a name stays pinned to the binary; one of a directory is read
 	// from it, held to the card's digest below.
-	var applied *pack.Pack
 	if errors.Is(err, store.ErrNotEmbedded) && isSetupCarry(rec) {
-		reading, applied, err = readApplied(ctx, name, depot, mappings, c.st, c.home)
+		reading, p, err = readApplied(ctx, name, depot, mappings, c.st, c.home)
 	}
 	if err != nil {
 		return nil, nil, failWords(err.Error(), terminal)
@@ -468,39 +467,15 @@ func (c *carrier) carryPackApply(ctx context.Context, rec *store.Carry, run *sto
 	if reading.Depot != depot {
 		return nil, nil, staleWords(fmt.Sprintf("line %s would now be re-applied to depot %s, not %s", name, reading.Depot, depot), terminal)
 	}
-	p, sub := applied, fs.FS(nil)
-	var urlPack *pack.Pack
-	switch {
-	case applied != nil:
-		sub = os.DirFS(applied.Dir)
-	case store.IsPackURL(name):
-		// A repository card's pack, fetched again and held to the digest
-		// the card names: the plan below is held to it before anything
-		// writes, so a second fetch decides no different bytes.
-		if urlPack, err = c.loadRepoPack(name, run.Pack.Digest); err != nil {
+	if p == nil {
+		if store.IsPackURL(name) {
+			p, err = c.loadRepoPack(name, run.Pack.Digest)
+		} else {
+			p, _, err = c.load(name)
+		}
+		if err != nil {
 			return nil, nil, failWords(err.Error(), terminal)
 		}
-		p = urlPack
-	case store.IsPackDir(name):
-		// A directory card's pack, loaded from the directory the card
-		// names: the plan below is held to the card's digest before
-		// anything writes.
-		var dirPack *pack.Pack
-		if dirPack, err = pack.LoadDir(dir); err != nil {
-			return nil, nil, failWords(err.Error(), terminal)
-		}
-		p, sub = dirPack, os.DirFS(dirPack.Dir)
-	default:
-		if p, sub, err = c.load(name); err != nil {
-			return nil, nil, failWords(err.Error(), terminal)
-		}
-	}
-	// planFiles reads a file of the pack by its path in it: from the
-	// fetched bytes for a repository pack, never from a second answer of
-	// the server, and from the pack's files otherwise.
-	planFiles := func(rel string) ([]byte, error) { return fs.ReadFile(sub, rel) }
-	if urlPack != nil {
-		planFiles = urlPack.ReadFile
 	}
 	plan, err := pack.Build(ctx, c.st, p, packOptions(depot, c.home, mappings))
 	if err != nil {
@@ -537,7 +512,11 @@ func (c *carrier) carryPackApply(ctx context.Context, rec *store.Carry, run *sto
 	// card replaces is the card's own (run.Pack.Replace), never read from the
 	// command's words again: each replaced file stands as change on the card.
 	if run.Pack.Plan != nil {
-		if err := holdDepotObjects(run.Pack.Plan, askPlanFrom(planFiles, plan, answers, open, calls, run.Pack.Replace)); err != nil {
+		rebuilt := askPlanFrom(p.ReadFile, plan, answers, open, calls, run.Pack.Replace)
+		if err := c.completedRepoChanges(ctx, plan, run.Pack.Plan, rebuilt); err != nil {
+			return nil, nil, failWords(err.Error(), terminal)
+		}
+		if err := holdDepotObjects(run.Pack.Plan, rebuilt); err != nil {
 			return nil, nil, staleWords(fmt.Sprintf("ask %d: %s", rec.Ask, err), terminal)
 		}
 	}
@@ -590,7 +569,11 @@ func (c *carrier) carryPackApply(ctx context.Context, rec *store.Carry, run *sto
 		if err != nil {
 			return nil, nil, failWords(err.Error(), terminal)
 		}
-		if err := verifyDepotObjects(run.Pack.Plan, askPlanFrom(planFiles, after, answers, open, calls, nil)); err != nil {
+		verified := askPlanFrom(p.ReadFile, after, answers, open, calls, nil)
+		if err := c.completedRepoChanges(ctx, after, run.Pack.Plan, verified); err != nil {
+			return nil, nil, failWords(err.Error(), terminal)
+		}
+		if err := verifyDepotObjects(run.Pack.Plan, verified); err != nil {
 			return nil, nil, failWords(err.Error(), terminal)
 		}
 		for _, obj := range after.Objects {

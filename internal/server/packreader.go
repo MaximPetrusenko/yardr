@@ -452,7 +452,7 @@ func askPlanFrom(read func(rel string) ([]byte, error), plan *pack.Plan, answers
 					raw = pack.Fill(raw, plan.Fill)
 				}
 				ao.Text = string(raw)
-			} else if slices.Contains(replace, o.Name) {
+			} else {
 				out.Refused = append(out.Refused, fmt.Sprintf("file %s cannot be read to show the %s's text whole", o.Name, plan.Noun()))
 			}
 			if !utf8.ValidString(ao.Text) || hasOld && !utf8.ValidString(oldText) {
@@ -462,7 +462,42 @@ func askPlanFrom(read func(rel string) ([]byte, error), plan *pack.Plan, answers
 		}
 		out.Objects = append(out.Objects, ao)
 	}
+	for _, name := range plan.Replaces {
+		out.Objects = append(out.Objects, store.AskPlanObject{
+			Kind: "import", Name: name, Action: pack.Change,
+			Changes: []store.AskChange{{Field: "record", Old: name, New: "replaced by line " + plan.Pack + ", keeping its script and people groups"}},
+		})
+	}
+	files := plan.RepoFiles()
+	for _, name := range files {
+		// What the yard copies already carries its installed text above.
+		// The rest stays in the repository, held to the same card bounds.
+		i := slices.IndexFunc(out.Objects, func(o store.AskPlanObject) bool { return o.Kind == "file" && o.Name == name })
+		if i < 0 {
+			i = len(out.Objects)
+			out.Objects = append(out.Objects, store.AskPlanObject{Kind: "file", Name: name, Action: pack.Unchanged})
+		}
+		o := &out.Objects[i]
+		if o.FileNewSHA != "" {
+			continue
+		}
+		raw, err := read(name)
+		if err != nil {
+			out.Refused = append(out.Refused, fmt.Sprintf("file %s cannot be read to show the line's text whole", name))
+			continue
+		}
+		if !utf8.Valid(raw) {
+			out.NonText = append(out.NonText, name)
+		}
+		sum := sha256.Sum256(raw)
+		o.Text, o.FileNewSHA = string(raw), hex.EncodeToString(sum[:])
+	}
 	for _, g := range plan.Governs {
+		// A repository line's pointer changes already say what it replaces.
+		// Now would pin a commit and change as each pointer is cleared.
+		if len(files) != 0 {
+			g.Now = ""
+		}
 		out.Governs = append(out.Governs, store.AskGovern{Type: g.Type, Flow: g.Flow, Now: g.Now})
 	}
 	return out

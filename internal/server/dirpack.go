@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"yardr.dev/yardr/internal/pack"
 	"yardr.dev/yardr/internal/store"
@@ -24,21 +25,53 @@ import (
 // digest. home is the yard's, as packReaderFor's.
 func directoryReaderFor(home string) store.PackReader {
 	return func(ctx context.Context, dir string, depot string, mappings store.Mappings, yard store.API) (*store.PackReading, error) {
-		return readDirectoryPack(ctx, dir, depot, mappings, yard, home)
+		reading, _, err := readDirectoryPack(ctx, dir, depot, mappings, yard, home)
+		return reading, err
 	}
 }
 
-// readDirectoryPack reads the pack in the directory dir: its kind, each
-// declared source's whole text with each command file's bytes, and for a
-// depot kind the plan built against the named depot with the named
-// mappings, or, naming neither, against the depot that already holds the
-// pack, as a re-apply always has. The directory stands resolved, as its
-// caller judged it (store.ResolvePackDir).
-func readDirectoryPack(ctx context.Context, dir string, depot string, mappings store.Mappings, yard store.API, home string) (*store.PackReading, error) {
-	p, err := pack.LoadDir(dir)
+// readDirectoryPack returns the load as well as the reading so a carry
+// plans and copies from the same tree. A depot's base can advance between
+// readings. Its name belongs in the label, its bytes in the digest.
+func readDirectoryPack(ctx context.Context, dir string, depot string, mappings store.Mappings, yard store.API, home string) (*store.PackReading, *pack.Pack, error) {
+	p, owner, err := pack.LoadYardDir(ctx, yard, dir, depot)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	label := fmt.Sprintf("directory %s in yardr %s", p.Dir, version.Describe())
-	return readPack(ctx, p, p.ReadFile, label, dir, depot, mappings, yard, home)
+	label := "directory " + p.Dir
+	if owner != nil {
+		depot = owner.Name
+		label = fmt.Sprintf("depot %s, %s at %s", depot, store.RepoLineFile, pack.RepoBase(*owner))
+	}
+	reading, err := readPack(ctx, p, p.ReadFile, label+" in yardr "+version.Describe(), dir, depot, mappings, yard, home)
+	return reading, p, err
+}
+
+// completedRepoChanges restores the unchanged side of a removal for the
+// carry checks. A repository line plans every pointer it can clear, so a
+// different pointer would still appear as new work. An import, however,
+// can still stand and no longer qualify for replacement.
+func (c *carrier) completedRepoChanges(ctx context.Context, plan *pack.Plan, card, now *store.AskPlan) error {
+	if plan.Dir != store.RepoLineDir {
+		return nil
+	}
+	for _, o := range card.Objects {
+		if o.Action != pack.Change || (o.Kind != "pointer" && o.Kind != "import") {
+			continue
+		}
+		if slices.ContainsFunc(now.Objects, func(n store.AskPlanObject) bool { return n.Kind == o.Kind && n.Name == o.Name }) {
+			continue
+		}
+		if o.Kind == "import" {
+			records, err := c.st.Packs(ctx)
+			if err != nil {
+				return err
+			}
+			if slices.ContainsFunc(records, func(r store.PackImport) bool { return r.Depot == plan.Depot && r.Pack == o.Name }) {
+				continue
+			}
+		}
+		now.Objects = append(now.Objects, store.AskPlanObject{Kind: o.Kind, Name: o.Name, Action: pack.Unchanged})
+	}
+	return nil
 }

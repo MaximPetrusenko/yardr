@@ -2584,17 +2584,20 @@ func TestPackApplyAbsDir(t *testing.T) {
 		{"pack apply .", "pack apply " + abs(".")},
 		{"pack apply /abs/team --depot web", "pack apply /abs/team --depot web"},
 		{"pack apply team", "pack apply team"},
+		{"pack apply --depot web team", "pack apply --depot web team"},
+		{"line apply --depot=web --sha256 abc team", "line apply --depot=web --sha256 abc team"},
+		{"connector apply --depot web", "connector apply --depot web"},
 		{"pack apply https://example.com/packs/team/", "pack apply https://example.com/packs/team/"},
 		{"pack apply", "pack apply"},
 		{"source add x/y.yaml", "source add x/y.yaml"},
 		{"pack apply a,b", "pack apply a,b"},
 	} {
-		if got, err := packApplyAbsDir(c.in); err != nil || got != c.want {
+		if got, err := packApplyAbsDir(t.Context(), nil, c.in); err != nil || got != c.want {
 			t.Errorf("packApplyAbsDir(%q) = %q, %v, want %q", c.in, got, err, c.want)
 		}
 	}
 	// A leading line or connector word (after an optional yardr) becomes pack
-	// before packApplyAbsDir runs, for both --run and --run-word.
+	// for both --run and --run-word.
 	for _, c := range []struct{ in, want string }{
 		{"yardr line apply starter --depot x", "yardr pack apply starter --depot x"},
 		{"line apply ./rel --depot web", "pack apply " + abs("./rel") + " --depot web"},
@@ -2603,7 +2606,7 @@ func TestPackApplyAbsDir(t *testing.T) {
 		{"yardr linear apply x", "yardr linear apply x"},
 		{"depot add line", "depot add line"},
 	} {
-		got, err := askRunCarried(c.in, nil, "", false, "", false, nil, nil, "", false, nil)
+		got, err := askRunCarried(t.Context(), nil, c.in, nil, "", false, "", false, nil, nil, "", false, nil)
 		if err != nil || len(got.Argv) != 1 || got.Argv[0] != c.want {
 			t.Errorf("askRunCarried(%q) = %+v, %v, want %q", c.in, got, err, c.want)
 		}
@@ -2615,7 +2618,7 @@ func TestPackApplyAbsDir(t *testing.T) {
 		{[]string{"yardr", "connector", "list"}, []string{"yardr", "pack", "list"}},
 		{[]string{"depot", "add", "line"}, []string{"depot", "add", "line"}},
 	} {
-		got, err := askRunCarried("", c.in, "", false, "", false, nil, nil, "", false, nil)
+		got, err := askRunCarried(t.Context(), nil, "", c.in, "", false, "", false, nil, nil, "", false, nil)
 		if err != nil || !slices.Equal(got.General, c.want) {
 			t.Errorf("askRunCarried words %v = %+v, %v, want %v", c.in, got, err, c.want)
 		}
@@ -2720,6 +2723,13 @@ func TestBeadAskRunPackApply(t *testing.T) {
 		if !strings.Contains(shown, want) {
 			t.Errorf("prime lacks %q:\n%s", want, shown)
 		}
+	}
+	if err := os.Mkdir(filepath.Join(checkout, store.RepoLineDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, err = y.as(t, "yardmaster", "ask", b.ID, "Apply the depot's line?", "--context", "why", "--run", "yardr line apply --depot site")
+	if err != nil || !strings.Contains(out, "to approve, yardr line apply "+filepath.Join(checkout, store.RepoLineDir)+" --depot site") {
+		t.Fatalf("the depot's own line: %q, %v", out, err)
 	}
 	// A pack of the packs repository, named by its URL and pinned, is a
 	// card, shown by prime with the URL whole and the digest the card
