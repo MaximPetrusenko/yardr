@@ -78,6 +78,7 @@ func TestEdgeValue(t *testing.T) {
 	for _, e := range []store.Edge{
 		{URL: "https://my.yardr.dev", Key: key, Handle: "mckean", Name: "airy"},
 		{URL: "http://127.0.0.1:8080", Key: key, Handle: "a1-b2", Name: "a1-b2", HookPublicURL: "https://hooks.example.net/hooks"},
+		{URL: "https://my.yardr.dev", Key: key, Handle: "mckean", Name: "airy", Findable: true},
 	} {
 		got, err := store.ParseEdge(e.String())
 		if err != nil || got != e {
@@ -93,6 +94,16 @@ func TestEdgeValue(t *testing.T) {
 	}
 	if got := (store.Edge{URL: "https://my.yardr.dev", Key: key, Handle: "mckean", Name: "mac"}).MCPURL(); got != "https://my.yardr.dev/mcp/mckean/mac" {
 		t.Errorf("MCPURL = %q, want https://my.yardr.dev/mcp/mckean/mac", got)
+	}
+	// A value with no word on findable, as one written before there was any
+	// holds, reads as not findable, and a yard that is not findable writes
+	// none.
+	before := `{"url":"https://my.yardr.dev","key":"` + key + `","handle":"mckean","name":"airy"}`
+	if got, err := store.ParseEdge(before); err != nil || got.Findable || got != e {
+		t.Errorf("ParseEdge(%s) = %+v, %v; want it not findable", before, got, err)
+	}
+	if strings.Contains(e.String(), "findable") {
+		t.Errorf("the edge of a yard that is not findable is written as %s", e)
 	}
 	// A value written before yards had names holds none, and reads as named
 	// as its account.

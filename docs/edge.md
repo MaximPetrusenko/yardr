@@ -16,6 +16,7 @@ serves them for ([below](#previews-through-the-edge)).
 ```sh
 yardr edge connect https://my.yardr.dev   # fetch the edge's key, show it, enrol by a code
 yardr edge status                          # what this yard is connected to, how its link is, and its MCP address
+yardr edge findable on                     # let whoever has this yard's address read its peer URL and keys
 yardr edge disconnect                      # leave the edge, and put back the hook address from before
 ```
 
@@ -104,6 +105,48 @@ before connecting, or clears it when there was none. One you changed after
 connecting stays as you left it. The settings are cleared whether or not the
 edge answers; when it does not, the command says so, and its row waits for
 its operator.
+
+## Being findable
+
+A connected yard has an address at the edge,
+`https://my.yardr.dev/<account>/<yard>`, made of the account's handle and the
+yard's name. Its operator chooses whether whoever has that address may look
+the yard up by it. A yard connects not findable.
+
+```text
+$ yardr edge findable on
+findable: https://my.yardr.dev/mckean/airy
+Anyone who has this address can read this yard's peer URL and public keys.
+```
+
+**What a stranger sees.** While the yard is findable, the edge answers a
+WebFinger lookup of its address (RFC 7033), which needs no sign-in:
+
+```sh
+curl --get https://my.yardr.dev/.well-known/webfinger \
+  --data-urlencode resource=https://my.yardr.dev/mckean/airy
+```
+
+The answer holds the yard's address, its peer URL
+(`https://my.yardr.dev/peers/mckean/airy`,
+[peers.md](peers.md#linking-two-yards)), the key it signs with and its
+encryption key, both as `yardr peer key` prints them. It names no person,
+crew member or bead, and links no yard: a link still takes both operators.
+While the yard is not findable the edge answers that address as it answers one
+that names no yard, so the lookup tells nobody whether a yard is there.
+
+`yardr edge findable off` takes it back. Neither needs a new connect or a
+code: the yard sends the edge its enrolment again, and the `edge` setting
+changes once the edge has answered with the same account and yard name. A
+running server then dials its link again, as it does for any change of that
+setting. `yardr edge status` says whether the yard is findable, and
+`yardr edge disconnect` ends it with the connection, since the edge drops the
+yard's row. When the edge was not told of a disconnect, the row stays, findable
+or not, until the edge's operator drops it; connecting to that edge again turns
+findable off too, since a yard connects not findable. Only the operator changes
+it, in a terminal on the yard's machine or by approving a general card that
+carries the command ([users.md](users.md#what-stays-with-the-operator)). A
+hosted yard cannot be findable at the edge.
 
 ## What the edge reads, and what it never holds
 
@@ -306,6 +349,7 @@ checks the gateway's JWT and acts as the mapped yard user.
 | account, handle, sign-up | the edge's, by invite | the edge's, by verified sign-up |
 | webhook URL | `https://my.yardr.dev/hooks/<account>/<yard>/<hook>` | the same |
 | peer URL | `https://my.yardr.dev/peers/<account>/<yard>` | the same |
+| address a stranger looks it up by | none: a hosted yard cannot be findable at the edge | `https://my.yardr.dev/<account>/<yard>`, once [findable](#being-findable) is on |
 | how the edge reaches it | TCP to its container or droplet | the link the yard opened |
 | footplate | Kratos session plus device token, pairing by code | the same, through the link |
 | web view | `https://my.yardr.dev/y/<name>/`, signed in as the account that owns the yard | the same, through the socket the view keeps to the edge ([below](#the-web-view-of-a-connected-yard)) |

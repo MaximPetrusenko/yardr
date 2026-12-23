@@ -48,6 +48,8 @@ connected yard dials out, so it needs no open port and no tunnel of its own.
                               and enrol the yard by a code you approve in a
                               browser
   yardr edge status           what this yard is connected to
+  yardr edge findable on|off  let whoever has this yard's address at the edge
+                              read its peer URL and public keys, or stop
   yardr edge disconnect       leave the edge, and put back the address
                               webhooks were reached at before
   yardr edge mint-google <url> <source>
@@ -60,7 +62,7 @@ connected yard dials out, so it needs no open port and no tunnel of its own.
                               provider's terms on your reading of them
 
 Connecting sets the edge setting and hook_public_url (yardr settings).`}
-	cmd.AddCommand(a.edgeConnectCmd(), a.edgeStatusCmd(), a.edgeDisconnectCmd(), a.edgeMintGoogleCmd(), a.edgeSetupGoogleCmd())
+	cmd.AddCommand(a.edgeConnectCmd(), a.edgeStatusCmd(), a.edgeFindableCmd(), a.edgeDisconnectCmd(), a.edgeMintGoogleCmd(), a.edgeSetupGoogleCmd())
 	return cmd
 }
 
@@ -82,6 +84,10 @@ type edgeView struct {
 	MCPURL        string `json:"mcp_url,omitempty"`
 	HookPublicURL string `json:"hook_public_url,omitempty"`
 	Replaced      string `json:"replaced_hook_public_url,omitempty"`
+	// Findable is what this yard last told the edge, and Address the yard's
+	// address there, said only while it is findable.
+	Findable bool   `json:"findable"`
+	Address  string `json:"address,omitempty"`
 	// ApprovedBy is who approved the yard at the edge, said when connecting.
 	ApprovedBy string `json:"approved_by,omitempty"`
 	// Link is the link as the running server last said it is, said by
@@ -118,8 +124,12 @@ func edgeLinkLine(s edgelink.State, known bool, yardr string) string {
 }
 
 func viewOf(e store.Edge, settings map[string]string) edgeView {
-	return edgeView{Connected: true, URL: e.URL, Key: e.Key, Handle: e.Handle, Name: e.Name, HooksURL: e.HooksURL(),
-		MCPURL: e.MCPURL(), HookPublicURL: settings[store.HookPublicURLSetting], Replaced: e.HookPublicURL}
+	view := edgeView{Connected: true, URL: e.URL, Key: e.Key, Handle: e.Handle, Name: e.Name, HooksURL: e.HooksURL(),
+		MCPURL: e.MCPURL(), HookPublicURL: settings[store.HookPublicURLSetting], Replaced: e.HookPublicURL, Findable: e.Findable}
+	if e.Findable {
+		view.Address = findableAddress(e)
+	}
+	return view
 }
 
 // edgeOf is the edge the yard is connected to, or a refusal that says so.
@@ -250,7 +260,8 @@ func (a *app) edgeConnect(c *cobra.Command, address, as string) error {
 	if err != nil {
 		return err
 	}
-	en, err := client.Enrol(ctx, edgeKey, yard, encPub, name)
+	// A yard connects not findable: only yardr edge findable publishes it.
+	en, err := client.Enrol(ctx, edgeKey, yard, encPub, name, false)
 	if err != nil {
 		return fmt.Errorf("%w: nothing was written", err)
 	}
@@ -340,8 +351,9 @@ func (a *app) edgeStatusCmd() *cobra.Command {
 		Use: "status", Short: "Say which edge this yard is connected to", Args: cobra.NoArgs,
 		Long: `Says which edge this yard is connected to: its address, the key this yard
 pinned, the account's handle and this yard's name at the edge, where
-webhooks reach it through the edge, and its MCP address there. It reads
-what yardr edge connect wrote and does not call the edge.`,
+webhooks reach it through the edge, its MCP address there, and whether it is
+findable. It reads what yardr edge connect and findable wrote and does not
+call the edge.`,
 		RunE: func(c *cobra.Command, _ []string) error {
 			ctx := c.Context()
 			st, err := a.store(ctx)
@@ -378,6 +390,11 @@ what yardr edge connect wrote and does not call the edge.`,
 				fmt.Fprintf(w, "link      %s\n", edgeLinkLine(s, known, yardrAt(cfg.Home)))
 				fmt.Fprintf(w, "hooks     %s/<hook>\n", view.HooksURL)
 				fmt.Fprintf(w, "mcp       %s\n", view.MCPURL)
+				if view.Findable {
+					fmt.Fprintf(w, "findable  yes, at %s\n", view.Address)
+				} else {
+					fmt.Fprintln(w, "findable  no")
+				}
 				if view.HookPublicURL != view.HooksURL {
 					now := "unset"
 					if view.HookPublicURL != "" {

@@ -24,6 +24,12 @@
 //	                      presented beside the signing key since the sealed
 //	                      peer wire, so the edge can publish both (design
 //	                      yardr-4687 §3.5); an edge from before it ignores it.
+//	                      "findable": true is added where the yard's person
+//	                      turned findable on, so the edge answers a lookup of
+//	                      the yard's address; an enrolment without it is not
+//	                      findable. A yard the edge knows already replaces
+//	                      what the edge holds of it by asking again, with no
+//	                      new code.
 //	                      Answered {"code", "expires"} (RFC 3339, shown to
 //	                      the person and read as unknown if it is anything
 //	                      else) while no one has
@@ -382,11 +388,17 @@ type Enrolment struct {
 }
 
 // Enrol begins the enrolment of the yard whose key is yard and whose
-// encryption public key is enc, which calls itself name, with the edge
-// whose key is edgeKey: the first call, which the edge answers with a
-// code. The caller shows the code and Waits.
-func (c *Client) Enrol(ctx context.Context, edgeKey string, yard ed25519.PrivateKey, enc, name string) (*Enrolment, error) {
-	body, err := json.Marshal(map[string]string{"key": store.Public(yard), "enc": enc, "name": name})
+// encryption public key is enc, which calls itself name and is findable where
+// findable says so, with the edge whose key is edgeKey: the first call, which
+// the edge answers with a code, or with the handle and name of a yard it
+// knows already. The caller shows the code and Waits.
+func (c *Client) Enrol(ctx context.Context, edgeKey string, yard ed25519.PrivateKey, enc, name string, findable bool) (*Enrolment, error) {
+	said := map[string]any{"key": store.Public(yard), "enc": enc, "name": name}
+	// Left out when off, as a yard from before findable leaves it out.
+	if findable {
+		said["findable"] = true
+	}
+	body, err := json.Marshal(said)
 	if err != nil {
 		return nil, err
 	}

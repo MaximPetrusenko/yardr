@@ -560,6 +560,16 @@ func TestEdgeIsTheOperatorsOnly(t *testing.T) {
 	if len(edge.State().Drops) != 0 || edgeSetting(t, st).Handle != "mckean" {
 		t.Error("a refused disconnect changed the yard or the edge")
 	}
+	// Publishing the yard is gated as connecting it is, and the edge is asked
+	// nothing.
+	calls := len(edge.State().Enrols)
+	_, _, err = edgeAs(t, st, srv.Client(), "yardmaster", "edge", "findable", "on")
+	if err == nil || !strings.Contains(err.Error(), "only the operator (jo) may connect this yard to an edge; this is yardmaster") {
+		t.Errorf("edge findable on as the yardmaster = %v", err)
+	}
+	if len(edge.State().Enrols) != calls || edgeSetting(t, st).Findable {
+		t.Error("a refused findable changed the yard or the edge")
+	}
 	// Reading is anyone's.
 	if out, _, err := edgeAs(t, st, srv.Client(), "yardmaster", "edge", "status"); err != nil || !strings.Contains(out, "as mckean/mckean") {
 		t.Errorf("edge status as the yardmaster = %q, %v", out, err)
@@ -661,6 +671,7 @@ func TestEdgeStatus(t *testing.T) {
 		"edge      "+srv.URL+"  (key ed25519:"+edge.PublicKey()+", as mckean/mckean)",
 		"hooks     "+srv.URL+"/hooks/mckean/mckean/<hook>",
 		"mcp       "+srv.URL+"/mcp/mckean/mckean",
+		"findable  no",
 		"          hook_public_url was https://hooks.example.net/hooks before connecting; yardr edge disconnect puts it back")
 	if strings.Contains(out, "note ") {
 		t.Errorf("status of a connected yard whose hook_public_url is the edge's has a note:\n%s", out)
@@ -670,6 +681,17 @@ func TestEdgeStatus(t *testing.T) {
 		MCPURL: srv.URL + "/mcp/mckean/mckean", HookPublicURL: srv.URL + "/hooks/mckean/mckean", Replaced: "https://hooks.example.net/hooks"}
 	if err := json.Unmarshal([]byte(out), &view); err != nil || view != want {
 		t.Errorf("status --json = %+v, %v; want %+v", view, err, want)
+	}
+	if !strings.Contains(out, `"findable": false`) {
+		t.Errorf("status --json of a yard that is not findable does not say so:\n%s", out)
+	}
+	mustEdge(t, st, srv.Client(), "edge", "findable", "on")
+	out, _ = mustEdge(t, st, nothing, "edge", "status")
+	edgeLines(t, out, "findable  yes, at "+srv.URL+"/mckean/mckean")
+	out, _ = mustEdge(t, st, nothing, "edge", "status", "--json")
+	want.Findable, want.Address = true, srv.URL+"/mckean/mckean"
+	if err := json.Unmarshal([]byte(out), &view); err != nil || view != want {
+		t.Errorf("status --json of a findable yard = %+v, %v; want %+v", view, err, want)
 	}
 
 	// A hook_public_url that was changed after connecting is told: hooks
@@ -708,7 +730,7 @@ func TestEdgeSettingThatCannotBeRead(t *testing.T) {
 	odd := &settingsOverride{API: st, extra: map[string]string{store.EdgeSetting: `{"url":"https://my.yardr.dev","key":"nope"}`}}
 	rememberEnv(t, odd, yardEnv(t, st))
 
-	for _, args := range [][]string{{"edge", "status"}, {"edge", "connect", srv.URL}} {
+	for _, args := range [][]string{{"edge", "status"}, {"edge", "connect", srv.URL}, {"edge", "findable", "on"}} {
 		_, _, err := edgeAs(t, odd, srv.Client(), "jo", args...)
 		if err == nil || !strings.Contains(err.Error(), "edge: the edge's key:") || !strings.Contains(err.Error(), "yardr edge disconnect clears it") {
 			t.Errorf("yardr %s = %v, want the setting refused with how it is cleared", strings.Join(args, " "), err)

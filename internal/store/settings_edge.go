@@ -39,6 +39,9 @@ type Edge struct {
 	// HookPublicURL is the hook_public_url that connecting replaced, which
 	// disconnecting puts back; "" when there was none.
 	HookPublicURL string `json:"hook_public_url,omitempty"`
+	// Findable is what this yard last told the edge: whether anyone who has
+	// its address there may look up its peer URL and public keys.
+	Findable bool `json:"findable,omitempty"`
 }
 
 // edgeHandle is what an edge may call an account or one of its yards: one

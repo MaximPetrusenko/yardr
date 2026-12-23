@@ -26,7 +26,9 @@ import (
 // and serves the link at GET /edge/link (edgelink.go). A request is
 // checked as a peer's is, signed by the yard whose key it names, to this
 // edge's key, within yardkey.MaxSkew; every answer is signed with the key
-// the stand-in is told to sign with.
+// the stand-in is told to sign with. It answers the WebFinger lookup of a
+// yard that enrolled findable at GET /.well-known/webfinger, which anyone
+// may ask and which is not signed.
 //
 // It is an http.Handler: a test serves it with httptest.NewTLSServer, whose
 // client trusts its certificate, or httptest.NewServer for the loopback
@@ -54,6 +56,17 @@ type Edge struct {
 	// then again.
 	previews    map[string]int
 	lastPreview int
+	// rows are the yards a person has approved, by key, with what each
+	// presented when it last enrolled: what the lookup answers from, as the
+	// edge's map is.
+	rows map[string]edgeRow
+}
+
+// edgeRow is one approved yard: the account's handle, the name it was approved
+// under, and what it presents to be found.
+type edgeRow struct {
+	handle, name, enc string
+	findable          bool
 }
 
 // EdgeBehaviour is what a test changes about an Edge, with Behave.
@@ -124,9 +137,10 @@ type EdgeBehaviour struct {
 
 // EdgeEnrol is one enrolling call as the edge took it.
 type EdgeEnrol struct {
-	// Key, Enc and Name are the yard's, from the body; Time and Sig the
-	// signature's own.
+	// Key, Enc, Name and Findable are the yard's, from the body; Time and Sig
+	// the signature's own.
 	Key, Enc, Name, Time, Sig string
+	Findable                  bool
 }
 
 // EdgeMint is one mint call as the edge took it.
@@ -190,7 +204,7 @@ func NewEdge() (*Edge, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Edge{key: key, asked: map[string]int{}, members: map[string]bool{}, previews: map[string]int{},
+	return &Edge{key: key, asked: map[string]int{}, members: map[string]bool{}, previews: map[string]int{}, rows: map[string]edgeRow{},
 		b: EdgeBehaviour{Served: key, Signer: key, ApproveAfter: 1, Handle: "mckean", Name: "mckean", Email: "chris@mckean.co"}}, nil
 }
 
@@ -252,6 +266,8 @@ func (e *Edge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		e.previewReport(w, r)
 	case "GET /edge/link":
 		e.link(w, r)
+	case "GET /.well-known/webfinger":
+		e.webFinger(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -287,13 +303,16 @@ func (e *Edge) enrol(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in struct{ Key, Enc, Name string }
+	var in struct {
+		Key, Enc, Name string
+		Findable       bool
+	}
 	if json.Unmarshal(body, &in) != nil || in.Key != r.Header.Get(yardkey.HeaderKey) || in.Name == "" {
 		e.answer(w, r, http.StatusBadRequest, map[string]string{"refused": "an enrolment names the yard's key, the one that signed it, and its name"})
 		return
 	}
 	e.mu.Lock()
-	e.state.Enrols = append(e.state.Enrols, EdgeEnrol{in.Key, in.Enc, in.Name, r.Header.Get(yardkey.HeaderTime), r.Header.Get(yardkey.HeaderSig)})
+	e.state.Enrols = append(e.state.Enrols, EdgeEnrol{Key: in.Key, Enc: in.Enc, Name: in.Name, Findable: in.Findable, Time: r.Header.Get(yardkey.HeaderTime), Sig: r.Header.Get(yardkey.HeaderSig)})
 	e.asked[in.Key]++
 	calls, b := e.asked[in.Key], e.b
 	e.mu.Unlock()
@@ -303,6 +322,9 @@ func (e *Edge) enrol(w http.ResponseWriter, r *http.Request) {
 	case calls > b.ApproveAfter:
 		e.mu.Lock()
 		e.state.Approved = true
+		// What the yard presents replaces what it presented before, so one
+		// that leaves findable out is no longer findable.
+		e.rows[in.Key] = edgeRow{handle: b.Handle, name: b.Name, enc: in.Enc, findable: in.Findable}
 		e.mu.Unlock()
 		e.answer(w, r, http.StatusOK, map[string]string{"handle": b.Handle, "name": b.Name, "email": b.Email})
 	default:
@@ -546,9 +568,51 @@ func (e *Edge) disconnect(w http.ResponseWriter, r *http.Request) {
 	e.state.Drops = append(e.state.Drops, r.Header.Get(yardkey.HeaderKey))
 	delete(e.asked, r.Header.Get(yardkey.HeaderKey))
 	status := e.b.DisconnectStatus
+	// The row goes only where the answer says it is gone, as the router's
+	// does: a disconnect the edge refuses leaves the yard looked up as before.
+	if status == 0 || status == http.StatusOK || status == http.StatusNotFound {
+		delete(e.rows, r.Header.Get(yardkey.HeaderKey))
+	}
 	e.mu.Unlock()
 	if status == 0 {
 		status = http.StatusOK
 	}
 	e.answer(w, r, status, map[string]string{})
+}
+
+// webFinger answers the lookup of a yard by its address, the edge's origin,
+// the account's handle and the yard's name, as the router does (its README,
+// "The WebFinger lookup"): the record of a findable yard, and one 404 for
+// every other address. The origin is the one the request came to, since a
+// test's server has no configured one.
+func (e *Edge) webFinger(w http.ResponseWriter, r *http.Request) {
+	origin := "https://" + r.Host
+	if r.TLS == nil {
+		origin = "http://" + r.Host
+	}
+	resource := r.URL.Query().Get("resource")
+	e.mu.Lock()
+	var key string
+	var row edgeRow
+	for k, have := range e.rows {
+		if have.findable && resource == origin+"/"+have.handle+"/"+have.name {
+			key, row = k, have
+		}
+	}
+	e.mu.Unlock()
+	if key == "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		json.NewEncoder(w).Encode(map[string]string{"error": "edge: no yard that asked to be found is at that address"})
+		return
+	}
+	link := func(rel, href string) map[string]string {
+		return map[string]string{"rel": "https://yardr.dev/peers/" + rel, "href": href}
+	}
+	links := []map[string]string{link("endpoint", origin+"/peers/"+row.handle+"/"+row.name), link("signing-key", "data:,"+key)}
+	if row.enc != "" {
+		links = append(links, link("encryption-key", "data:,"+row.enc))
+	}
+	w.Header().Set("Content-Type", "application/jrd+json")
+	json.NewEncoder(w).Encode(map[string]any{"subject": resource, "links": links})
 }

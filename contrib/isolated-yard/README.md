@@ -133,7 +133,9 @@ how a trial gets a timeout after a write.
 With `-edge` it is an edge too, for a yard to connect to with `yardr edge
 connect http://A`: it approves the yard at once, with no code, as the yard
 `kestrel` of the account `ada`, and answers a preview or a kept page with the
-host an edge gives it ("A page that shows what an edge gave", below).
+host an edge gives it ("A page that shows what an edge gave", below). After
+`yardr edge findable on`, `curl --get http://A/.well-known/webfinger
+--data-urlencode resource=http://A/ada/kestrel` is answered with its record.
 
 ## Copilot in a yard
 

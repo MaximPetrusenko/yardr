@@ -68,6 +68,8 @@
 // reports of previews and kept pages are answered with the hosts an edge gives
 // them. A page of the view that draws one, a kept page's address on
 // /pages/<id>, can then be shot (../README.md, "Looking at a page of the view").
+// Once the yard is findable (yardr edge findable on) the WebFinger lookup of
+// its address, http://A/ada/kestrel, is answered at http://A/.well-known/webfinger.
 package main
 
 import (
@@ -174,7 +176,7 @@ func handler(gs *githubstandin.Server, ls *linearstandin.Server, s *standin.Serv
 	mux := http.NewServeMux()
 	gh, lin := gs.Handler(), ls.Handler()
 	if edge != nil {
-		for _, path := range []string{"/edge/", "/mint/", "/member/", "/preview/"} {
+		for _, path := range []string{"/edge/", "/mint/", "/member/", "/preview/", "/.well-known/webfinger"} {
 			mux.Handle(path, edge)
 		}
 	}
