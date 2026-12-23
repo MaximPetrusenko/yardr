@@ -377,8 +377,11 @@ names its person and its slice.
   and in `yardr crew show`. See [timers.md](timers.md).
 - **Journal:** one bead per crew member (`<name>-journal`). `yardr crew journal`
   keeps the decisions and the context worth keeping (≤4 KB): what happened and
-  why, to look up later. `yardr crew handoff` ends the session: write what you
-  are doing, what is next, what to watch and anything decided in conversation,
+  why, to look up later. In a yard with an operator, a user who is not one
+  cannot put a plain note on it: they write to the crew member with
+  `yardr mail <name>`, or answer the question where it is asked.
+  `yardr crew handoff` ends the session: write what you are doing, what is
+  next, what to watch and anything decided in conversation,
   with bead ids, not history (max 6 KB); context lives in bead notes, the
   journal and memories, which recall and bead show read. A handoff need not
   repeat picks still good, which the next prime lists. A crew member hands

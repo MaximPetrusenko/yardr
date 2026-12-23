@@ -122,6 +122,27 @@ func (w *wtx) addNotedRef(row *beadRow, text, actor, notify string, files []Blob
 	return w.addNotedNotifySession(row, NoteNote, text, actor, notify, files, "")
 }
 
+// checkNote keeps bead-specific note gates together because graph.go is at its line ceiling.
+func (w *wtx) checkNote(row *beadRow, kind, actor string, files []BlobRef) error {
+	if err := w.checkPageNote(row, kind, files); err != nil {
+		return err
+	}
+	return w.checkJournalNote(row, kind, actor)
+}
+
+// checkJournalNote refuses a member's plain note on a journal: every session of
+// the crew member reads it there, and mail is what asks whom the crew member serves.
+// A note with a ref is the yard's own words about a page (addNotedRef), so it stands.
+func (w *wtx) checkJournalNote(row *beadRow, kind, actor string) error {
+	if row.Type != TypeJournal || !isPlainNote(kind) || w.noteRef != "" || w.Bucket(bUsers).Get([]byte(actor)) == nil {
+		return nil
+	}
+	if ops, err := operatorsIn(w.Tx); err != nil || ops.none() || ops.is(actor) {
+		return err
+	}
+	return fmt.Errorf("bead %s is a journal, and takes no note from %s: write to a crew member with yardr mail <name>, or answer the question where it is asked", row.ID, actor)
+}
+
 func (w *wtx) checkPageNote(row *beadRow, kind string, files []BlobRef) error {
 	if row.Type != TypePage || !isPlainNote(kind) || len(files) == 0 {
 		return nil

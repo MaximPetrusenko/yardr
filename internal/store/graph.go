@@ -1154,7 +1154,7 @@ func (w *wtx) addNotedNotify(row *beadRow, kind, text, actor, notify string, fil
 // addNotedNotifySession is addNotedNotify tagging the note with the crew
 // session that wrote it (addNoteSession).
 func (w *wtx) addNotedNotifySession(row *beadRow, kind, text, actor, notify string, files []BlobRef, session string) (*Note, error) {
-	if err := w.checkPageNote(row, kind, files); err != nil {
+	if err := w.checkNote(row, kind, actor, files); err != nil {
 		return nil, err
 	}
 	if kind != NoteNote {

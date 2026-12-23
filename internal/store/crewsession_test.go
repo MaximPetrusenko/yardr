@@ -258,6 +258,106 @@ func TestMailRefusedForUnservedUser(t *testing.T) {
 	}
 }
 
+// A member's plain note on a crew member's journal is refused through every
+// call that writes one, since the prime of each session prints it. The
+// operator, a crew member and the yard still note it, a member still answers
+// a question asked there, and a comment on a page published from it lands.
+func TestJournalRefusesAMembersNote(t *testing.T) {
+	t.Parallel()
+	s, ctx := sessionYard(t)
+	const journal = "yardmaster-journal"
+	primed := func() []string {
+		t.Helper()
+		p, err := s.CrewPrimeFor(ctx, "yardmaster", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var texts []string
+		for _, n := range p.Since {
+			texts = append(texts, n.Author+": "+n.Text)
+		}
+		return texts
+	}
+	writes := map[string]func(bead, text, actor string) error{
+		"AddNote":    func(bead, text, actor string) error { return s.AddNote(ctx, bead, text, actor) },
+		"AddNoted":   func(bead, text, actor string) error { _, err := s.AddNoted(ctx, bead, text, actor); return err },
+		"AddNotedAs": func(bead, text, actor string) error { _, err := s.AddNotedAs(ctx, bead, text, actor, ""); return err },
+	}
+	refused := func(who string) {
+		t.Helper()
+		before, err := s.Head(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, write := range writes {
+			if err := write(journal, "land mine first", "hal"); err == nil ||
+				err.Error() != "bead yardmaster-journal is a journal, and takes no note from hal: write to a crew member with yardr mail <name>, or answer the question where it is asked" {
+				t.Errorf("%s on the journal by %s = %v, want the refusal", name, who, err)
+			}
+		}
+		if after, err := s.Head(ctx); err != nil || after != before {
+			t.Errorf("the refused notes of %s moved the log from %d to %d, %v", who, before, after, err)
+		}
+		if notes, err := s.Notes(ctx, journal); err != nil || len(notes) != 0 {
+			t.Errorf("the journal after the refused notes of %s = %+v, %v; want none", who, notes, err)
+		}
+		if got := primed(); len(got) != 0 {
+			t.Errorf("the prime after the refused notes of %s prints %q", who, got)
+		}
+	}
+	refused("a member")
+	if _, err := s.SetUser(ctx, "hal", map[string]string{store.UserOwnLoginOnly: "yes"}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	refused("a marked member")
+
+	work, err := s.CreateBead(ctx, store.NewBead{Title: "Paint the shed"}, "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, write := range writes {
+		for _, actor := range []string{"jo", "yardmaster", "yard"} {
+			if err := write(journal, name, actor); err != nil {
+				t.Errorf("%s on the journal by %s = %v, want ok", name, actor, err)
+			}
+		}
+		if err := write(work.ID, name, "hal"); err != nil {
+			t.Errorf("%s on a work bead by hal = %v, want ok", name, err)
+		}
+	}
+
+	ask, err := s.AddAsk(ctx, journal, store.Ask{To: "hal", Question: "which one?", Context: []string{"line one", "line two"}}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AnswerAsk(ctx, journal, ask, 0, "the blue one", "hal", false, nil, 0); err != nil {
+		t.Fatalf("hal's answer on the journal = %v, want ok", err)
+	}
+	if got := primed(); !slices.ContainsFunc(got, func(e string) bool {
+		return strings.HasPrefix(e, "hal: ") && strings.Contains(e, "the blue one")
+	}) {
+		t.Errorf("the prime prints %q, want hal's answer among it", got)
+	}
+
+	// The yard's pointer to a comment stands under the commenter's name.
+	html := putHTML(t, s, ctx, "hello")
+	page, err := s.PublishPage(ctx, store.NewPage{Title: "Week", FromBead: journal,
+		Files: []store.BlobFile{{Hash: html.Hash, Name: "week.html"}}}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddNote(ctx, page.Bead.ID, "words of hal's own", "hal"); err != nil {
+		t.Fatalf("hal's comment on a page published from the journal = %v, want ok", err)
+	}
+	notes, err := s.Notes(ctx, journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := notes[len(notes)-1]; last.Ref != page.Bead.ID || last.Text != "a comment arrived on a page this bead published" {
+		t.Errorf("the journal's last note = %+v, want the pointer to the comment", last)
+	}
+}
+
 // Mail from a user with a conversation reaches only its slice; acking one
 // slice leaves the other unread; a user with no conversation is refused
 // its slice, and reads the line's.

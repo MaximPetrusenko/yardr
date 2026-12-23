@@ -1027,7 +1027,7 @@ var apiCalls = []apiCall{
 	},
 	{
 		method: "AddNote",
-		says:   "Puts a plain note on the bead, as `yardr bead note` does. Words about a question with no option chosen go here, and leave the ask open. On a `bead@peer`, a question another yard asked, it is refused: notes stay local, and words for the asker go as mail to `asker@peer`. With `files` the note carries files, as one written with `yardr bead note --file` does. A note with no words, empty or only white space, is refused, with files or without. It answers nothing; the note is then a `noted` event in the stream.",
+		says:   "Puts a plain note on the bead, as `yardr bead note` does. Words about a question with no option chosen go here, and leave the ask open. On a `bead@peer`, a question another yard asked, it is refused: notes stay local, and words for the asker go as mail to `asker@peer`. With `files` the note carries files, as one written with `yardr bead note --file` does. A note with no words, empty or only white space, is refused, with files or without. So is one on a crew member's journal from a user who is not an operator, in a yard that has one: they write to the crew member with `Mail`, or answer the question where it is asked. It answers nothing; the note is then a `noted` event in the stream.",
 		args: []field{
 			{"bead", "string", "the bead"},
 			{"text", "string", "the note; it may not be empty or only white space"},

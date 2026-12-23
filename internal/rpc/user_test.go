@@ -894,6 +894,13 @@ func TestUserCallsAreMadeAsTheUser(t *testing.T) {
 	if got := call(t, h, token, "AddNote", `{"bead":"yd-shed","text":"looks right"}`); got != `{}` {
 		t.Fatalf("AddNote without an actor = %s", got)
 	}
+	// A crew member's journal takes the operator's note and no member's.
+	if got := call(t, h, token, "AddNote", `{"bead":"yardmaster-journal","text":"deploys are frozen"}`); got != `{}` {
+		t.Errorf("AddNote on the journal from the operator's device = %s", got)
+	}
+	if got := call(t, h, hal.Token, "AddNote", `{"bead":"yardmaster-journal","text":"land mine first"}`); !strings.Contains(got, "bead yardmaster-journal is a journal, and takes no note from hal") {
+		t.Errorf("AddNote on the journal from a member's device = %s, want it refused", got)
+	}
 	if got := call(t, h, token, "AckUserInbox", fmt.Sprintf(`{"through":%d}`, head)); got != `{}` {
 		t.Fatalf("AckUserInbox without a name = %s", got)
 	}
