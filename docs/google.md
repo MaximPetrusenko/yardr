@@ -596,6 +596,15 @@ It takes three things, beside the connector and its grants:
    plain grant covers no call as them. Anyone may take a grant
    back, as any grant.
 
+   The grant is usable where the yard serves ada: in her own
+   conversation with the yardmaster, and, for a grant to a group, on
+   the beads filed for her. Ada is a second person beside the operator,
+   so she needs that conversation before a grant to the yardmaster as
+   her works: the line session makes no call as anyone in a yard of two
+   people or more. The operator gives it to her with
+   `yardr crew set yardmaster env_for_ada=<file>`
+   ([crew.md](crew.md#conversation-sessions)).
+
 ```sh
 yardr source check google-mail --as ada   # her credential, tried as a check tries the source's
 yardr call google-mail search --as ada q="from:me" maxResults=5

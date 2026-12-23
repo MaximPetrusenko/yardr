@@ -1368,11 +1368,11 @@ who comes later gets the same preset on one card, as a run ask.
 
 With --as <user> the call is made with that user's credential, from their
 env_file: a grant of it is that user's to give alone, and the operator is
-refused it, at a terminal as on a card. It covers no plain call, and a
-plain grant no call as them.
+refused it, at a terminal as on a card. It covers no plain call, and a plain
+grant no call as them. It is usable in their own conversation with the crew
+member, on their beads and, in a yard of one person, from the line session.
 
-A session whose bead came from another yard makes no call, whatever its
-group is granted.`,
+A session on a bead from another yard makes no call, whatever its grants.`,
 		Example: `  yardr source grant crm read --group builders --group reviewers
   yardr source grant crm customer --crew yardmaster
   yardr source grant crm note --group support

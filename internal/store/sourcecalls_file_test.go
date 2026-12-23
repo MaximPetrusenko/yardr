@@ -326,7 +326,7 @@ func TestSourceFileCallGrants(t *testing.T) {
 	if _, err := s.GrantSource(ctx, "docs", "content", store.Grantee{Group: "builders"}, "ada", "ada"); err != nil {
 		t.Fatal(err)
 	}
-	_, builder := session(t, s, "builders")
+	_, builder := sessionFor(t, s, "builders", "ada")
 	res, err = s.CallSource(ctx, store.SourceCall{Source: "docs", Call: "content", Session: builder.ID, Actor: "x", As: "ada",
 		Params: map[string]string{"id": "7"}})
 	if err != nil || res.File == nil {

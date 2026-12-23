@@ -594,6 +594,7 @@ type Callables struct {
 type sourceCaller struct {
 	sess     *Session    // a bead's session
 	crew     *CrewMember // or a crew member
+	user     string      // whose conversation pane the crew member calls from, "" for the line session and one told by its actor alone
 	operator bool        // or the operator, who may make any call to try it
 	actor    string
 	// refused is why this caller makes no call at all, with its status.
@@ -667,12 +668,12 @@ func (s *Store) sourceCallerIn(ctx context.Context, tx *bolt.Tx, session, actor 
 		c.refused = fmt.Sprintf("this pane is session %s, not %s: a call is made as the session of the pane it comes from", sess.ID, session)
 		return c, nil
 	case sess == nil:
-		crew, err := paneCrew(tx, callerOf(ctx))
+		crew, user, err := paneCrewSession(tx, callerOf(ctx))
 		if err != nil {
 			return nil, err
 		}
 		if crew != nil {
-			c.crew = crew
+			c.crew, c.user = crew, user
 			return c, nil
 		}
 		if session != "" {
@@ -717,8 +718,8 @@ func (s *Store) sourceCallerIn(ctx context.Context, tx *bolt.Tx, session, actor 
 // may says whether the caller may make call c of d as the user as (""
 // for a plain call): "" when it may, else why not, with the status of the
 // refusal. A plain grant covers no call as a user, and a grant as a user
-// no plain call. The operator may make any call as any user, to try it,
-// as the operator may make any call.
+// no plain call, nor one from where the caller does not serve that user
+// (servesNot). The operator may make any call as any user, to try it.
 func (c *sourceCaller) may(tx *bolt.Tx, d *source.Declaration, call *source.Call, as string) (refused, status string, err error) {
 	if c.refused != "" {
 		return c.refused, c.status, nil
@@ -740,7 +741,12 @@ func (c *sourceCaller) may(tx *bolt.Tx, d *source.Declaration, call *source.Call
 		return "", "", err
 	}
 	if g.Covers(call, as) {
-		return "", "", nil
+		if as != "" {
+			if refused, err = c.servesNot(tx, as); refused != "" {
+				status = CallNotGranted
+			}
+		}
+		return refused, status, err
 	}
 	flag := "--group " + to.Group
 	if to.Crew != "" {
@@ -798,8 +804,8 @@ func (s *Store) SessionCalls(ctx context.Context, session string) (*Callables, e
 }
 
 // callables are the calls of every source the caller may make: each plain
-// call its plain grant covers, and each call as a user its grants as one
-// cover, as the command that makes it.
+// call, and each as a user it holds a grant as, as the command that makes
+// it.
 func (c *sourceCaller) callables(tx *bolt.Tx) (*Callables, error) {
 	out := &Callables{Caller: c.String(), Calls: []Callable{}}
 	err := each(tx, bSources, "", func(_ []byte, src *Source) error {
@@ -808,9 +814,9 @@ func (c *sourceCaller) callables(tx *bolt.Tx) (*Callables, error) {
 		if err != nil {
 			return nil
 		}
-		// The caller's grants as a user, for the as-lines below; the
+		// Plainly, and as each user the caller holds a grant as; the
 		// operator holds none (maySource is not a grant).
-		var asGrants []SourceGrant
+		users := []string{""}
 		if to, ok := c.grantee(); ok {
 			grants, err := grantsOf(tx, d.Name)
 			if err != nil {
@@ -818,30 +824,24 @@ func (c *sourceCaller) callables(tx *bolt.Tx) (*Callables, error) {
 			}
 			for _, g := range grants {
 				if g.As != "" && g.Grantee == to {
-					asGrants = append(asGrants, g)
+					users = append(users, g.As)
 				}
 			}
 		}
 		for i := range d.Calls {
 			call := &d.Calls[i]
-			refused, status, err := c.may(tx, d, call, "")
-			if err != nil {
-				return err
-			}
-			switch {
-			case refused == "":
-				out.Calls = append(out.Calls, Callable{Source: d.Name, Name: call.Name, Kind: call.Kind, About: call.About, Params: call.Params, File: call.Answer.File})
-			case status == CallFromPeer || c.refused != "":
-				// Why it may call nothing at all, not that one call is
-				// not granted.
-				out.Refused = refused
-				continue
-			}
-			// Not granted plainly: an as grant may still cover it as a
-			// user, and the word must be typed, so a call lists each.
-			for _, g := range asGrants {
-				if g.Covers(call, g.As) {
-					out.Calls = append(out.Calls, Callable{Source: d.Name, Name: call.Name, Kind: call.Kind, About: call.About, Params: call.Params, File: call.Answer.File, As: g.As})
+			for _, as := range users {
+				refused, status, err := c.may(tx, d, call, as)
+				if err != nil {
+					return err
+				}
+				switch {
+				case refused == "":
+					out.Calls = append(out.Calls, Callable{Source: d.Name, Name: call.Name, Kind: call.Kind, About: call.About, Params: call.Params, File: call.Answer.File, As: as})
+				case status == CallFromPeer || c.refused != "":
+					// Why it may call nothing at all, not that one call
+					// is not granted.
+					out.Refused = refused
 				}
 			}
 		}
@@ -1093,7 +1093,7 @@ func (s *Store) CallSource(ctx context.Context, req SourceCall) (*SourceAnswer, 
 			return err
 		}
 		if why == "" && !caller.operator && mintsHosted(d.MintArgv(s.home, src.MintCommand)) {
-			if allowance, why, status, err = w.hostedAllowance(ctx, caller, src, d, call, &req, CallHostedGoogle); err != nil {
+			if allowance, why, status, err = w.hostedAllowance(caller, src, d, call, &req, CallHostedGoogle); err != nil {
 				return err
 			}
 		}

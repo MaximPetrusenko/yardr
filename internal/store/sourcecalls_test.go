@@ -113,11 +113,24 @@ func crmYard(t *testing.T, s store.API) context.Context {
 	return ctx
 }
 
-// session starts a session of group on a new bead.
+// session starts a session of group on a new bead, which jo files.
 func session(t *testing.T, s store.API, group string) (*store.Bead, *store.Session) {
 	t.Helper()
+	return sessionOn(t, s, group, store.NewBead{})
+}
+
+// sessionFor is session on a bead for user.
+func sessionFor(t *testing.T, s store.API, group, user string) (*store.Bead, *store.Session) {
+	t.Helper()
+	return sessionOn(t, s, group, store.NewBead{For: user})
+}
+
+// sessionOn is session on the bead nb makes.
+func sessionOn(t *testing.T, s store.API, group string, nb store.NewBead) (*store.Bead, *store.Session) {
+	t.Helper()
 	ctx := context.Background()
-	b, err := s.CreateBead(ctx, store.NewBead{Title: "a", Depot: "yard", Stage: "new"}, "jo")
+	nb.Title, nb.Depot, nb.Stage = "a", "yard", "new"
+	b, err := s.CreateBead(ctx, nb, "jo")
 	if err != nil {
 		t.Fatal(err)
 	}

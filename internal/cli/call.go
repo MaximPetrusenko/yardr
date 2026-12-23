@@ -53,10 +53,13 @@ With --as <user> the call is made with that user's credential, from their
 env file, and held to a grant as them (yardr source grant <source>
 read|<call> --group <group>|--crew <crew member> --as <user>): a plain
 grant covers no call as a user, and a grant as a user no plain call, so
-the word must be typed. The credential is given on a card (yardr bead ask
-<bead> - --secret <source> --as <user>, the question on stdin). The operator may make
-any call as any user whose file sets the names, to try it. The record of
-the call names the user beside who called.
+the word must be typed. A grant as a user is usable only where the caller
+serves them: in their own conversation with the crew member, on a bead filed
+for them and, in a yard of one person, from the crew member's line session.
+The credential is given on a card (yardr bead ask <bead> - --secret <source>
+--as <user>, the question on stdin). The operator may make any call as any
+user whose file sets the names, to try it. The record of the call names the
+user beside who called.
 
 A call is a read or an update, which changes something in the service. An
 update is granted by its name alone (yardr source grant crm note --group

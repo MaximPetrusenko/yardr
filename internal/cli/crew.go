@@ -1347,11 +1347,13 @@ func (a *app) primeCrew(w io.Writer, ctx context.Context, st store.API, name, us
 	if len(others) > 0 {
 		v["crew"] = others
 	}
-	// What the crew member's grants let it call, whoever primes it.
-	calls, err := crewCalls(ctx, st, name)
+	// What the crew member may call, as the store tells it of the pane that
+	// primes: in a person's conversation, the calls as them too.
+	may, err := st.SourceCalls(ctx, "", name)
 	if err != nil {
 		return err
 	}
+	calls := may.Calls
 	if len(calls) > 0 {
 		v["calls"] = calls
 	}
@@ -1755,33 +1757,4 @@ func grantedTo(grants []store.SourceGrant, to store.Grantee) []store.SourceGrant
 		}
 	}
 	return out
-}
-
-// crewCalls are the calls the crew member name may make: those of each
-// source its grants cover, with the user for one made as them. File is
-// set from the declaration, as the store's own callables set it, so the
-// prime can mark a call that writes a file.
-func crewCalls(ctx context.Context, st store.API, name string) ([]store.Callable, error) {
-	grants, err := st.SourceGrants(ctx, "")
-	if err != nil {
-		return nil, err
-	}
-	var out []store.Callable
-	for _, g := range grantedTo(grants, store.Grantee{Crew: name}) {
-		src, err := st.GetSource(ctx, g.Source)
-		if err != nil {
-			return nil, err
-		}
-		// One this build does not read has no call this build makes.
-		d, err := src.Declaration()
-		if err != nil {
-			continue
-		}
-		for i := range d.Calls {
-			if c := &d.Calls[i]; g.Covers(c, g.As) {
-				out = append(out, store.Callable{Source: d.Name, Name: c.Name, Kind: c.Kind, About: c.About, Params: c.Params, File: c.Answer.File, As: g.As})
-			}
-		}
-	}
-	return out, nil
 }

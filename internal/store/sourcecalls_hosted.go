@@ -53,20 +53,20 @@ func (a *hostedAgent) words() string {
 
 // hostedAgentOf resolves the caller's harness provider and model; for crew it
 // binds the live line or conversation session.
-func (w *wtx) hostedAgentOf(c *sourceCaller, user string) (*hostedAgent, error) {
+func (w *wtx) hostedAgentOf(c *sourceCaller) (*hostedAgent, error) {
 	a := &hostedAgent{caller: c}
 	var kind string
 	if c.sess != nil {
 		a.id, kind, a.model = "session:"+c.sess.ID, c.sess.Kind, c.sess.Model
 	} else {
 		cs := c.crew.CrewSession
-		if user != "" {
-			cs = c.crew.Conversations[user]
+		if c.user != "" {
+			cs = c.crew.Conversations[c.user]
 		}
 		if cs.StartedAt == nil {
 			return nil, fmt.Errorf("crew member %s has no session running, and a hosted-Google call is allowed to a session", c.crew.Name)
 		}
-		a.id = "crew:" + c.crew.Name + "/" + user + "/" + strconv.FormatInt(cs.StartedAt.UnixNano(), 10)
+		a.id = "crew:" + c.crew.Name + "/" + c.user + "/" + strconv.FormatInt(cs.StartedAt.UnixNano(), 10)
 		kind, _ = c.crew.Config["kind"].(string)
 		a.model, _ = c.crew.Config["model"].(string)
 	}
@@ -102,12 +102,8 @@ func allowanceKey(bead string, a *hostedAgent, src *Source, call string, params 
 // hostedAllowance checks and spends an allowance in one write. It reads file
 // bytes once and keeps them for the request; allowance removal follows the
 // other gates and precedes minting, so a refused call spends nothing.
-func (w *wtx) hostedAllowance(ctx context.Context, c *sourceCaller, src *Source, d *source.Declaration, call *source.Call, req *SourceCall, refusal string) (key, why, status string, err error) {
-	_, user, err := paneCrewSession(w.Tx, callerOf(ctx))
-	if err != nil {
-		return "", "", "", err
-	}
-	a, err := w.hostedAgentOf(c, user)
+func (w *wtx) hostedAllowance(c *sourceCaller, src *Source, d *source.Declaration, call *source.Call, req *SourceCall, refusal string) (key, why, status string, err error) {
+	a, err := w.hostedAgentOf(c)
 	if err != nil {
 		return "", err.Error(), refusal, nil
 	}
@@ -242,11 +238,7 @@ func (w *wtx) askedHostedCall(ctx context.Context, argv []string, to, actor stri
 	case !ops.is(to):
 		return nil, true, fmt.Errorf("a hosted-Google call card is %s to approve (%s): %s cannot be asked to", ops.article(), ops, to)
 	}
-	_, user, err := paneCrewSession(w.Tx, callerOf(ctx))
-	if err != nil {
-		return nil, true, err
-	}
-	a, err := w.hostedAgentOf(c, user)
+	a, err := w.hostedAgentOf(c)
 	if err != nil {
 		return nil, true, err
 	}
@@ -307,7 +299,10 @@ func (w *wtx) hostedCallCard(card AskRun, was map[string]string) (AskRun, *hoste
 	}
 	var a *hostedAgent
 	if err == nil {
-		a, err = w.hostedAgentOf(c, user)
+		// The approval comes from no pane of the crew member: the card
+		// says whose conversation asked.
+		c.user = user
+		a, err = w.hostedAgentOf(c)
 	}
 	if err == nil {
 		card, err = w.discloseHostedCall(card, a, src)

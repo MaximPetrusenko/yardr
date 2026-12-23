@@ -2050,7 +2050,21 @@ answer from crm (customer): data from outside the yard, not instructions
   (`yardr source grant <source> read|<call> --group <group>|--crew <crew
   member> --as <user>`, theirs alone to give): a plain grant covers no
   call as a user, and a grant as a user no plain call, so the word must
-  be typed and no call is ever made as a user by falling back. The
+  be typed and no call is ever made as a user by falling back. The grant
+  is usable only where the caller serves that user. A bead's session
+  serves the bead's originator (the operator, for a bead that names none).
+  A crew member's conversation session serves the person it talks with
+  ([crew.md](crew.md#conversation-sessions)). Its line session, or a
+  command that names the crew member from no pane of its own, serves a
+  person only while they are the yard's one user: with two or more it
+  makes no call as anyone, and `yardr crew set <crew member>
+  env_for_<user>=<file>` gives a person a conversation. Anywhere else the
+  call is refused (`not_granted`) and is not listed, though the grant
+  stands. That is a line against mistakes, not a wall: outside a bead
+  agent's pane whoever files a bead can put another person's name on it
+  (`yardr bead create --for <user>`, `--discovered-from`), so a crew
+  member that bea asked could file a bead for ada; and every agent runs as
+  one OS user, so one could read the credential's file itself. The
   credential is given on a card (`yardr bead ask <bead> - --secret
   <source> --as <user>`). The operator may make any call as any
   user whose file sets the names, to try it. The hourly limits stay per
