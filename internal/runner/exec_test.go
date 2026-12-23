@@ -876,6 +876,14 @@ func TestExecLeavesItsExitForTheYardToRead(t *testing.T) {
 		// line is no line of the tail.
 		long := run(`head -c 70000 /dev/zero | tr '\0' x; echo; echo last`)
 		exits(long, 0, "last")
+		// Where nothing but blank lines follows such a line, its end is all
+		// there is to show, so it is the tail.
+		for _, after := range []string{"", "; echo"} {
+			x, ok := e.Exit(ctx, run(`head -c 70000 /dev/zero | tr '\0' x; echo end`+after), 20)
+			if !ok || !strings.HasPrefix(x.Tail, "…x") || !strings.HasSuffix(x.Tail, "xend") {
+				t.Errorf("Exit of the long line%s = %v with a tail of %d bytes starting %.10q, want the line's end", after, ok, len(x.Tail), x.Tail)
+			}
+		}
 		mustT(t, os.Truncate(log, int64(len("first\n"))))
 		exits(long, 0, "")
 	})

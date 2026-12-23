@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -376,6 +377,31 @@ func TestDeclaredReplyPostedOnce(t *testing.T) {
 	if in["body"] != "answer with files" || fmt.Sprint(in["files"]) != "[/y/blobs/a /y/blobs/b]" {
 		t.Fatalf("reply with files stdin = %v", in)
 	}
+
+	// Both commands are told what they answer: the delivery's message, its
+	// sender and what its source said of it. One that has none of these, as
+	// the delivery above, gets the same keys, empty.
+	told := func(message, id, name string, fields map[string]any) {
+		t.Helper()
+		want := map[string]any{"message": message, "actor": map[string]any{"id": id, "name": name}, "fields": fields}
+		for _, cmd := range []string{"reply", "posted"} {
+			in := lastJSON(t, filepath.Join(dir, cmd+".stdin"))
+			got := map[string]any{"message": in["message"], "actor": in["actor"], "fields": in["fields"]}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s stdin tells %v, want %v", cmd, got, want)
+			}
+		}
+	}
+	told("", "", "", map[string]any{})
+	mail := hooks.Envelope{Source: "acme", Type: "comment", Thread: hooks.Thread{ID: "issue-1"}, Message: "c2", Parent: "c1",
+		Actor: hooks.Party{ID: "u-ann", Name: "Ann"}, Fields: map[string][]string{"team": {"ENG"}, "speaker": {"ada"}}}
+	if _, err := ad.Posted(ctx, mail, key, "tok-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ad.Reply(ctx, mail, "", "answer", key, "tok-1"); err != nil {
+		t.Fatal(err)
+	}
+	told("c2", "u-ann", "Ann", map[string]any{"team": []any{"ENG"}, "speaker": []any{"ada"}})
 }
 
 // A reply goes under the root of the conversation it answers, listed to

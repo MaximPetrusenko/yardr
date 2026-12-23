@@ -761,6 +761,13 @@ an octet stream otherwise. A value that is no media type is refused, and so is
 `content_type` on any other parameter type. A connector whose declaration names
 `content_type` says `api: 21`.
 
+### API 22
+
+The `message`, `actor` and `fields` fields of the stdin of `thread.reply` and
+`thread.posted`: the delivery being answered, as
+[integrations.md](integrations.md#commands-a-file-names) says. An earlier build
+sends none of them. A connector whose thread command reads them says `api: 22`.
+
 ## Left out
 
 These are not in the API, and each can join it by a rise of the number if a

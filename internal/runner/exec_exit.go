@@ -151,8 +151,8 @@ func exitLine(path string, pid int, start uint64) (code int, ok bool) {
 }
 
 // readEnd is the last limit bytes of what the file at path holds after its
-// first from bytes. Only where the read begins past from is what precedes its
-// first line break left out, as part of a line it has no start of.
+// first from bytes. A read begun past from drops its part line, unless only
+// blank lines follow: then it ends one long line and is all there is to show.
 func readEnd(path string, from, limit int64) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -165,7 +165,7 @@ func readEnd(path string, from, limit int64) ([]byte, error) {
 	}
 	at := max(info.Size()-limit, min(from, info.Size()))
 	b, err := io.ReadAll(io.NewSectionReader(f, at, info.Size()-at))
-	if _, rest, cut := bytes.Cut(b, []byte{'\n'}); err == nil && at > from && cut {
+	if _, rest, _ := bytes.Cut(b, []byte{'\n'}); err == nil && at > from && len(bytes.TrimSpace(rest)) > 0 {
 		b = rest
 	}
 	return b, err

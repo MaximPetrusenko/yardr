@@ -64,7 +64,8 @@ const askRunList = `  peer add <name> <invite>
       the ask carries the declaration and each command file it names, the
       card shows it whole and a replacement's changes (strong, code); a
       commands-free add runs at approval, one naming commands is carried
-      out by the server after it; an absolute program stays in a terminal
+      out by the server after it; an absolute program stays in a terminal,
+      so name a file beside the declaration that runs it
   source move <from> <to>
       what the yard keeps under the source <from> is folded into the source
       <to>, which the yard declares: its hooks, identities, crew grants of

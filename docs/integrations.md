@@ -1264,8 +1264,10 @@ git does, once a depot's git is pointed at the copy.
 
 ```yaml
 thread:
-  reply:  [linear/thread, reply]      # in  {thread, parent, body, key, files?} out {id, url}
-  posted: [linear/thread, posted]     # in  {thread, key}                    out {id, url} or {}
+  reply:  [linear/thread, reply]      # in  {thread, parent, body, key, files?, message, actor, fields}
+                                      #                                      out {id, url}
+  posted: [linear/thread, posted]     # in  {thread, key, message, actor, fields}
+                                      #                                      out {id, url} or {}
   read:   [linear/thread, read]       # in  {thread}                         out {messages: [...]}
   file:   [telegram/thread, get]      # in  {ref, dir, max_bytes}            out {path, bytes}
   place:  team                        # what --in is called in this source
@@ -1307,6 +1309,15 @@ git:                                  # what git uses to reach the source's repo
   `thread.opened` is handed `since`, when the attempt was put on record in
   RFC 3339, so it can bound its search; a command that needs no bound
   ignores the field.
+- **`thread.reply` and `thread.posted` are told what they answer.** Beside
+  their own keys each gets `message`, the source's id of the message the
+  delivery is (`""` for a delivery that is no message); `actor`, who sent
+  it, as `{id, name}`; and `fields`, what the source said of it, an object
+  of lists (`{}` for none), with `speaker` where the yard set it. All three
+  are always there, and are the delivery's even where `--to` names another
+  message. A comment the yard posts by itself in a linked issue answers no
+  delivery, so they are empty there. An older yardr sends none of them: a
+  command that can do nothing without them refuses in plain words.
 - **`thread.file` fetches a file a kept delivery names.** The envelope
   names each file by the source's ref (`files`, below); once the
   delivery is kept and answered, the receiver hands each ref to
@@ -1412,9 +1423,20 @@ git:                                  # what git uses to reach the source's repo
   `~/.yardr/sources/<name>/` (the relative path kept, each mode 0700) and
   the command runs from there; `yardr source show` lists each command with
   its file and the file's sha256; `yardr source rm` removes the directory.
-  An absolute program is the operator's own and is not copied. `yardr
-  source check` says of each command whether its program is there and can
-  be run; it runs none.
+  An absolute program is the operator's own and is not copied, and a card
+  (`yardr bead ask`) does not take one. A card does take a file beside the
+  declaration that runs the program, with the command naming that file:
+
+  ```sh
+  #!/bin/sh
+  exec /opt/tool/bin/tool "$@"
+  ```
+
+  The ask carries that file's text, so it never holds a credential: where
+  it needs one, it names the path of the file that has it. `yardr source
+  check` says of each command whether its program is there and can be run,
+  and runs none; for a file like this one it looks at the file and not at
+  the program behind it.
 - **What a command is handed** is its environment: `PATH`, `HOME`, `USER`
   and `LOGNAME`, the proxy and CA variables, the variable `credential.env`
   names and `YARDR_SOURCE_BASE`, the selected base — so a test can

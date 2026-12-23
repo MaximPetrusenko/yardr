@@ -31,7 +31,7 @@ const File = "pack.yaml"
 // API is the highest pack API this yardr reads, defined in docs/pack-api.md.
 // A pack names its API with api; one above this is refused before other keys.
 // It rises by one in a release that adds stable pack API.
-const API = 21
+const API = 22
 
 // Pack keeps every ordered part of a pack: flows, stages, outcomes, groups and crew.
 type Pack struct {

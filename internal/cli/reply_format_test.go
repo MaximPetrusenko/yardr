@@ -54,7 +54,9 @@ func testReplyFormats(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := lastStdin(t, dir, "reply")
-	want := map[string]any{"thread": "issue-1", "parent": "c1", "body": body, "format": "markdown", "key": in["key"]}
+	ann := map[string]any{"id": "u-ann", "name": "Ann"} // the delivery's sender
+	want := map[string]any{"thread": "issue-1", "parent": "c1", "body": body, "format": "markdown", "key": in["key"],
+		"message": "c2", "actor": ann, "fields": map[string]any{}}
 	if !reflect.DeepEqual(in, want) || !uuid4.MatchString(in["key"].(string)) {
 		t.Fatalf("formatted command input: %v", in)
 	}
@@ -62,7 +64,8 @@ func testReplyFormats(t *testing.T) {
 		t.Fatal(err)
 	}
 	in = lastStdin(t, dir, "reply")
-	want = map[string]any{"thread": "issue-1", "parent": "c1", "body": "legacy", "key": in["key"]}
+	want = map[string]any{"thread": "issue-1", "parent": "c1", "body": "legacy", "key": in["key"],
+		"message": "c2", "actor": ann, "fields": map[string]any{}}
 	if !reflect.DeepEqual(in, want) {
 		t.Fatalf("legacy command input: %v", in)
 	}

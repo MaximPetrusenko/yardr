@@ -4,8 +4,8 @@
 // what was carded. A commands-free add runs in the approval's own write;
 // an add that names commands stores its declaration there and is carried
 // out by the server's file step (B3). A name the yard has is replaced on a
-// card of its own (runask_sourcereplace.go); an absolute program stays the
-// operator's alone in a terminal.
+// card of its own (runask_sourcereplace.go); an absolute program is refused
+// by the card (sourceAddCard).
 package store
 
 import (
@@ -34,9 +34,9 @@ func parseSourceAdd(rest []string) ([]string, error) {
 
 // carriedSource validates what a source add ask carries and answers its
 // declaration parsed by the store itself. file names the text in errors,
-// as source add names it. absolute says the case that stays the
-// operator's alone and exists that the name stands, which the card
-// replaces; err refuses the ask for anything else it holds.
+// as source add names it. absolute says that a command names an absolute
+// program, which the card refuses, and exists that the name stands, which
+// the card replaces; err refuses the ask for anything else it holds.
 func (w *wtx) carriedSource(run AskRun) (d *source.Declaration, carried AskSource, absolute, exists bool, err error) {
 	file := run.Argv[2]
 	if len(run.Carried) != 1 {
@@ -114,17 +114,13 @@ func (w *wtx) carriedSource(run AskRun) (d *source.Declaration, carried AskSourc
 
 // checkSourceAdd is adding a source's own check as the asker: a source
 // whose bytes the ask can carry may be proposed, one the yard has
-// included (its card is a replacement's), and an absolute program is the
-// operator's alone, in maySource's words with its mark. PutSource keeps
-// its own check, so a replacement by a crew member's own command is
-// refused as before.
+// included (its card is a replacement's); an absolute program is refused
+// by the card, in sourceAddCard. PutSource keeps its own check, so a
+// replacement by a crew member's own command is refused as before.
 func checkSourceAdd(ctx context.Context, w *wtx, run AskRun, actor string) error {
-	d, _, absolute, _, err := w.carriedSource(run)
+	d, _, _, _, err := w.carriedSource(run)
 	if err != nil {
 		return err
-	}
-	if absolute {
-		return w.may(ctx, actor, ActAddSource, Object{Kind: KindSource, Name: d.Name})
 	}
 	return w.may(ctx, actor, ActAddSource, Object{Kind: KindSource, Name: d.Name, Ask: Askable})
 }
@@ -151,7 +147,7 @@ func (w *wtx) sourceAddCard(run AskRun, asking bool) (AskRun, error) {
 	carried.Old, carried.Removed, carried.Inventory = nil, nil, nil
 	switch {
 	case absolute:
-		return AskRun{}, fmt.Errorf("source %s: a command of its declaration names an absolute program, which is the operator's own to have installed: add it with yardr source add %s in a terminal", d.Name, run.Argv[2])
+		return AskRun{}, fmt.Errorf("source %s: a command of its declaration names an absolute program, which a card does not take: name a file beside the declaration that runs it, whose text the ask carries, or add it with yardr source add %s in a terminal", d.Name, run.Argv[2])
 	case exists && (asking || storedReplacement(run, d.Name)):
 		return w.sourceReplaceCard(run, d, carried)
 	case exists:

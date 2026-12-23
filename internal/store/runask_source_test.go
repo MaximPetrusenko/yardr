@@ -594,10 +594,10 @@ func TestSourceAddRefusals(t *testing.T) {
 		{"does not parse", []AskSource{{Name: "x", Text: "not a declaration"}}, "want a mapping"},
 		{"an empty select", []AskSource{{Name: "phone", Text: strings.Replace(phoneDecl, "path: /me } }", `path: /me }, answer: { select: [""] } }`, 1)}}, "calls.ping.answer.select"},
 		{"another name carried", func() []AskSource { c := carriedOf(t, phoneDecl, nil); c[0].Name = "other"; return c }(), "its declaration names phone"},
-		{"an absolute program", carriedOf(t, strings.Replace(wiredDecl, "[wired/limits,", "[/bin/limits,", 1), wiredFiles), "it is the operator's alone"},
+		{"an absolute program", carriedOf(t, strings.Replace(wiredDecl, "[wired/limits,", "[/bin/limits,", 1), wiredFiles), "name a file beside the declaration that runs it"},
 		// The yard has crm: these are refused as they are for a free name,
 		// since a replacement carries its bytes in the same way.
-		{"an absolute program replacing a source", carriedOf(t, crmLimits("/bin/limits"), nil), "it is the operator's alone"},
+		{"an absolute program replacing a source", carriedOf(t, crmLimits("/bin/limits"), nil), "name a file beside the declaration that runs it"},
 		{"a declaration too long replacing a source", []AskSource{{Name: "crm", Text: strings.Replace(runCRM, "name: crm\n", "name: crm\nabout: "+strings.Repeat("a", 9000)+"\n", 1)}}, "a card holds at most 8192"},
 		{"a file too long replacing a source", carriedOf(t, crmLimits("crm/limits"), map[string]string{"crm/limits": strings.Repeat("a", 9000)}), "a card holds at most 8192"},
 		{"bytes are not their hash replacing a source", func() []AskSource {
@@ -1337,5 +1337,19 @@ func TestSourceAddReplacementIsCarriedOut(t *testing.T) {
 	}
 	if carry, err := y.CarryOf(y.ctx, y.bead, seq); err != nil || carry == nil {
 		t.Fatalf("a replacement over copies that stand left no carrying record: %+v, %v", carry, err)
+	}
+
+	// A standing command that names an absolute program, which no card
+	// takes, is replaced by a file beside the declaration that runs it.
+	y, _ = runYard(t)
+	if _, err := y.PutSource(y.ctx, "crm.yaml", crmLimits("/bin/limits"), "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	wrapper := "#!/bin/sh\nexec /bin/limits \"$@\"\n"
+	ask = sourceAddAsk(carriedOf(t, crmLimits("crm/limits"), map[string]string{"crm/limits": wrapper}))
+	ask.Run.Argv = []string{"source add crm.yaml"}
+	seq = y.ask(t, ask, "yardmaster")
+	if done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil || done.Result != CarryPending {
+		t.Fatalf("the approval of a file that runs the absolute program = %+v, %v", done, err)
 	}
 }

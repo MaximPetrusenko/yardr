@@ -292,19 +292,19 @@ func declaredThread(d Declared, env Envelope) (string, error) {
 
 // Reply posts body in the thread of the delivery env, under the
 // conversation of message to ("" for the delivery's own), by
-// thread.reply: in {thread, parent, body, key}, out {id, url}. The parent
-// is the root of the conversation, listed to find it where the envelope
-// does not carry it; the key is the comment's own id where the source
-// takes one, so a retry finds it with Posted.
+// thread.reply: in {thread, parent, body, key} and what answering adds,
+// out {id, url}. The parent is the root of the conversation, listed to find
+// it where the envelope does not carry it; the key is the comment's own id
+// where the source takes one, so a retry finds it with Posted.
 func (d Declared) Reply(ctx context.Context, env Envelope, to, body, key, cred string) (Message, error) {
 	return d.reply(ctx, env, to, body, key, "", nil, cred)
 }
 
 // ReplyFiles posts body with the local files paths in the thread of the
-// delivery env, by thread.reply: in {thread, parent, body, key, files},
-// out {id, url}. The command reads the files. Only a source whose file
-// says its replies take files is asked (FilerFor): one that ignores
-// unknown keys would send the words and drop the files.
+// delivery env, by thread.reply: the same in with files added. The command
+// reads the files. Only a source whose file says its replies take files is
+// asked (FilerFor): one that ignores unknown keys would send the words and
+// drop the files.
 func (d Declared) ReplyFiles(ctx context.Context, env Envelope, to, body, key string, files []string, cred string) (Message, error) {
 	return d.reply(ctx, env, to, body, key, "", files, cred)
 }
@@ -318,7 +318,7 @@ func (d Declared) reply(ctx context.Context, env Envelope, to, body, key, format
 	if err != nil {
 		return Message{}, err
 	}
-	in := map[string]any{"thread": thread, "parent": parent, "body": body, "key": key}
+	in := answering(env, map[string]any{"thread": thread, "parent": parent, "body": body, "key": key})
 	if format != "" {
 		in["format"] = format
 	}
@@ -341,6 +341,20 @@ func (d Declared) reply(ctx context.Context, env Envelope, to, body, key, format
 		return Message{}, err
 	}
 	return m, nil
+}
+
+// answering adds to in, the input of a command that answers the delivery env,
+// the message it is, who sent it and what its source said of it. Each key is
+// always there, empty where the delivery has none, so that only an older
+// yardr leaves one out.
+func answering(env Envelope, in map[string]any) map[string]any {
+	fields := env.Fields
+	if fields == nil {
+		fields = map[string][]string{} // an object, never null
+	}
+	in["message"], in["fields"] = env.Message, fields
+	in["actor"] = map[string]string{"id": env.Actor.ID, "name": env.Actor.Name}
+	return in
 }
 
 // replyParent is the parent thread.reply takes for a reply to env, under
@@ -390,15 +404,15 @@ func (d Declared) replyParent(ctx context.Context, env Envelope, to, cred string
 }
 
 // Posted finds the comment an earlier Reply with key left in the thread of
-// env, by thread.posted: in {thread, key}, out {id, url} or {} for none.
-// A retry asks before it posts, so an attempt whose answer was lost is not
-// posted twice.
+// env, by thread.posted: in {thread, key} and what answering adds, out
+// {id, url} or {} for none. A retry asks before it posts, so an attempt
+// whose answer was lost is not posted twice.
 func (d Declared) Posted(ctx context.Context, env Envelope, key, cred string) (*Message, error) {
 	thread, err := declaredThread(d, env)
 	if err != nil {
 		return nil, err
 	}
-	in := map[string]any{"thread": thread, "key": key}
+	in := answering(env, map[string]any{"thread": thread, "key": key})
 	var found *Message
 	err = d.runThread(ctx, "thread.posted", d.D.Thread.Posted, in, cred, func(out []byte) error {
 		var o struct {
