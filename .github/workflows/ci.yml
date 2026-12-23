@@ -169,4 +169,6 @@ jobs:
           command -v shellcheck >/dev/null || { sudo apt-get update && sudo apt-get install -y shellcheck; }
           grep -rlE '^#!(/bin/|/usr/bin/env )(sh|bash)' .yardr/test install.sh contrib conformance | xargs shellcheck
 
-  # The macOS legs are in ci-macos.yml (why: its comment).
+  # No job here runs on a macOS runner: GitHub is sometimes short of them, and
+  # a job it cannot place is cancelled and turns the run red. The yard's Mac
+  # runs the gate, in pr-ci and at each landing.

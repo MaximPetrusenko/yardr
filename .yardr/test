@@ -3318,7 +3318,6 @@ CLAUDE.md                      -
 .github/                       -
 .github/workflows/release.yml  contrib/release
 .github/workflows/ci.yml       .
-.github/workflows/ci-macos.yml .
 .gitignore                     -
 conformance/                   conformance/bdp
 '

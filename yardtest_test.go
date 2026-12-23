@@ -402,17 +402,15 @@ type ciStep struct {
 }
 
 type ciJob struct {
-	If             string   `yaml:"if"`
 	RunsOn         string   `yaml:"runs-on"`
 	TimeoutMinutes int      `yaml:"timeout-minutes"`
 	Steps          []ciStep `yaml:"steps"`
 }
 
-// ciWorkflow is the part of a CI workflow (.github/workflows/ci.yml and
-// ci-macos.yml) the cases that hold it to a rule read. It is read as YAML, not
-// as lines, so that a comment naming a step or a condition cannot stand for it.
+// ciWorkflow is the part of a workflow (.github/workflows/ci.yml and
+// release.yml) the cases that hold it to a rule read. It is read as YAML, not
+// as lines, so that a comment naming a step or a runner cannot stand for it.
 type ciWorkflow struct {
-	On          map[string]any `yaml:"on"`
 	Concurrency struct {
 		Group            string `yaml:"group"`
 		CancelInProgress any    `yaml:"cancel-in-progress"`
@@ -420,17 +418,10 @@ type ciWorkflow struct {
 	Jobs map[string]ciJob `yaml:"jobs"`
 }
 
-// ciYML is the CI workflow as this checkout has it, the Linux run; ciMacosYML
-// is the workflow of its macOS legs, run on pull requests only so that a runner
-// GitHub cannot give leaves main green (ci-macos.yml says why).
+// ciYML is the CI workflow as this checkout has it.
 func ciYML(t *testing.T) ciWorkflow {
 	t.Helper()
 	return workflowYML(t, "ci.yml")
-}
-
-func ciMacosYML(t *testing.T) ciWorkflow {
-	t.Helper()
-	return workflowYML(t, "ci-macos.yml")
 }
 
 // workflowYML is the workflow file under .github/workflows as this checkout
@@ -446,11 +437,6 @@ func workflowYML(t *testing.T, file string) ciWorkflow {
 		t.Fatal(err)
 	}
 	return ci
-}
-
-// runsGate says whether a step of the job runs the test command.
-func (j ciJob) runsGate() bool {
-	return slices.ContainsFunc(j.Steps, func(s ciStep) bool { return strings.Contains(s.Run, "sh "+yardTest) })
 }
 
 // ciStaticcheck is the command of the step of CI's scan job that runs
@@ -7018,89 +7004,18 @@ func TestYardTestBudgets(t *testing.T) {
 		}
 	})
 
-	// The macOS runner's image ships no shellcheck, as the ubuntu one does,
-	// and the gate fails where the tool is missing instead of skipping (the
-	// shellchecked step above), so a macOS job that runs the gate installs
-	// the tool first. The landing's own run is on a machine that has it, so
-	// a job without the step shows red only in CI, after the landing. The
-	// workflow is read as YAML, not as lines, so that a comment naming the
-	// install cannot stand for the step.
-	t.Run("a macOS job of ci-macos.yml installs shellcheck before it runs the gate", func(t *testing.T) {
-		t.Parallel()
-		gated := 0
-		for name, job := range ciMacosYML(t).Jobs {
-			if !strings.HasPrefix(job.RunsOn, "macos-") {
-				continue
-			}
-			installed := false
-			for _, step := range job.Steps {
-				installed = installed || strings.Contains(step.Run, "brew install shellcheck")
-				if !strings.Contains(step.Run, "sh "+yardTest) {
-					continue
-				}
-				gated++
-				if !installed {
-					t.Errorf("ci-macos.yml job %s runs the gate on a macOS runner with no step before it that runs `brew install shellcheck`: the image ships none, and the gate fails where it is missing", name)
-				}
-			}
-		}
-		if gated == 0 {
-			t.Error("ci-macos.yml has no macOS job that runs the gate: the leg this test holds to installing shellcheck is gone, or this reads none of its jobs")
-		}
-	})
-
-	// A pull request meets both Mac jobs before review. Main has met the
-	// yard's Mac at landing and keeps the Linux backstop; no Mac job there can
-	// turn it red for want of a hosted runner. The trigger carries the rule,
-	// so a job needs no event condition of its own.
-	t.Run("ci-macos.yml runs all its macOS jobs on pull requests only", func(t *testing.T) {
-		t.Parallel()
-		ci := ciMacosYML(t)
-		if _, ok := ci.On["pull_request"]; !ok || len(ci.On) != 1 {
-			t.Errorf("ci-macos.yml triggers are %v, want only pull_request: no macOS job should run on a push to main", ci.On)
-		}
-		gated, others := 0, 0
-		for name, job := range ci.Jobs {
-			if !strings.HasPrefix(job.RunsOn, "macos-") {
-				continue
-			}
-			if job.If != "" {
-				t.Errorf("ci-macos.yml job %s has condition %q, want none: the workflow trigger applies to both jobs", name, job.If)
-			}
-			if job.runsGate() {
-				gated++
-				continue
-			}
-			others++
-		}
-		if gated == 0 || others == 0 {
-			t.Errorf("ci-macos.yml has %d macOS jobs that run the gate and %d that do not: the legs this test holds are gone, or this reads none of its jobs", gated, others)
-		}
-	})
-
 	// GitHub's hosted macOS runners are sometimes short, and a job no runner
 	// takes within 15 minutes is cancelled, which fails the workflow it is a job
-	// of with no test failed. ci.yml is the Linux run, the backstop for main, and
-	// the yard reads its failure as the tests' own, so the Mac legs are a workflow
-	// of their own, ci-macos.yml, which that failure falls on instead. A job of
-	// ci.yml on a macOS runner brings the red back, and the legs keep the names
-	// that a status check goes by.
-	t.Run("ci.yml has no job on a macOS runner, ci-macos.yml has the legs by their names", func(t *testing.T) {
+	// of with no test failed. ci.yml is the run of every pull request and the
+	// backstop for main, and the yard reads its failure as the tests' own, so no
+	// job of it runs on a macOS runner: the yard's Mac runs the gate, in pr-ci
+	// and at each landing.
+	t.Run("ci.yml has no job on a macOS runner", func(t *testing.T) {
 		t.Parallel()
 		for name, job := range ciYML(t).Jobs {
 			if strings.HasPrefix(job.RunsOn, "macos-") {
-				t.Errorf("ci.yml job %s runs on a macOS runner: a Mac GitHub cannot supply would fail the run on main, so the macOS legs are ci-macos.yml's", name)
+				t.Errorf("ci.yml job %s runs on a macOS runner: one GitHub cannot supply would turn the run red with no test failed, and the yard's Mac runs the gate", name)
 			}
-		}
-		var legs []string
-		for name, job := range ciMacosYML(t).Jobs {
-			if strings.HasPrefix(job.RunsOn, "macos-") {
-				legs = append(legs, name)
-			}
-		}
-		slices.Sort(legs)
-		if want := []string{"test-macos", "test-macos-plain"}; !slices.Equal(legs, want) {
-			t.Errorf("ci-macos.yml has the macOS jobs %q, want %q: a status check is named by its job", legs, want)
 		}
 	})
 
@@ -7149,27 +7064,17 @@ func TestYardTestBudgets(t *testing.T) {
 	// pull request keeps its ref, so that a newer push still cancels the run it
 	// supersedes. GitHub evaluates the expression and this test does not: it
 	// holds the text the workflow's comment explains, so that a change to the
-	// expression has to be made here too, and read. The macOS workflow runs on
-	// pull requests only, with a group per ref under a prefix of its own, so
-	// that the two workflows share none.
-	t.Run("ci.yml groups pushes by commit and pull requests by ref, ci-macos.yml by ref only", func(t *testing.T) {
+	// expression has to be made here too, and read.
+	t.Run("ci.yml groups pushes by commit and pull requests by ref", func(t *testing.T) {
 		t.Parallel()
-		const group = "${{ github.event_name == 'push' && github.sha || github.ref }}"
-		for _, c := range []struct {
-			file   string
-			ci     ciWorkflow
-			want   string
-			cancel any
-		}{
-			{"ci.yml", ciYML(t), "ci-" + group, "${{ github.event_name == 'pull_request' }}"},
-			{"ci-macos.yml", ciMacosYML(t), "ci-macos-${{ github.ref }}", true},
-		} {
-			if got := c.ci.Concurrency.Group; got != c.want {
-				t.Errorf("%s concurrency group is %q, want %q: ci.yml names each push by commit and both workflows name a pull request by ref", c.file, got, c.want)
-			}
-			if got := c.ci.Concurrency.CancelInProgress; got != c.cancel {
-				t.Errorf("%s cancel-in-progress is %v, want %v: a newer push cancels a pull request's run, while main's Linux backstop keeps running", c.file, got, c.cancel)
-			}
+		ci := ciYML(t)
+		const group = "ci-${{ github.event_name == 'push' && github.sha || github.ref }}"
+		if got := ci.Concurrency.Group; got != group {
+			t.Errorf("ci.yml concurrency group is %q, want %q: each push to main has a group of its own, its commit, and a pull request one per ref", got, group)
+		}
+		const cancel = "${{ github.event_name == 'pull_request' }}"
+		if got := ci.Concurrency.CancelInProgress; got != cancel {
+			t.Errorf("ci.yml cancel-in-progress is %v, want %v: a newer push cancels a pull request's run, while a run on main keeps running", got, cancel)
 		}
 	})
 
