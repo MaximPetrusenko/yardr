@@ -508,12 +508,10 @@ func (s *Store) GetUser(ctx context.Context, name string) (*User, error) {
 // web_jwt_users maps to them. The login folder and its env file stay on disk.
 // The user the operator setting names is not removed: the setting names
 // someone else first. Nor is the last operator: the yard would then take
-// an admin change from anyone (notOperator). Like adding one, it is an
-// operator's to do (operatorOnly).
+// an admin change from anyone (notOperator); nor a teammate, on a yard with
+// an edge (keepsTeammate). Like adding one, it is an operator's (operatorOnly).
 func (s *Store) DeleteUser(ctx context.Context, name, actor string) error {
-	return s.write(func(w *wtx) error {
-		return w.deleteUser(ctx, name, actor)
-	})
+	return s.write(func(w *wtx) error { return w.deleteUser(ctx, name, actor, false) })
 }
 
 // effectiveEnvFile is the file a user's credential and address are read
@@ -630,9 +628,9 @@ func (w *wtx) clearUserCredential(name string, u *User) error {
 	return nil
 }
 
-// deleteUser is DeleteUser inside the transaction, which removeTeammate
-// shares to remove the user an approved removal names.
-func (w *wtx) deleteUser(ctx context.Context, name, actor string) error {
+// deleteUser is DeleteUser inside the transaction, which removeTeammate shares
+// for an approved uninvite: that alone removes a teammate the edge holds.
+func (w *wtx) deleteUser(ctx context.Context, name, actor string, uninvite bool) error {
 	if err := w.may(ctx, actor, ActRemoveUser, Object{Kind: KindUser, Name: name, Ask: Askable}); err != nil {
 		return err
 	}
@@ -641,6 +639,8 @@ func (w *wtx) deleteUser(ctx context.Context, name, actor string) error {
 		return err
 	}
 	if err := keepsOperator(w.Tx, u, "removed"); err != nil {
+		return err
+	} else if err := w.keepsTeammate(name); err != nil && !uninvite {
 		return err
 	}
 	// Before any grant is deleted and before the file is touched: where

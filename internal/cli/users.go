@@ -227,8 +227,9 @@ The inbox has everything either way.`,
 and what waited to be told them. The mail stays in the log. The addresses
 that signed in as them (web_jwt_users) map to nobody from then on.
 
-A teammate invited through the edge is removed with yardr user uninvite, on
-a card (yardr bead ask --run), since user rm does not tell the edge.
+On a yard connected to an edge, a user web_jwt_users maps an address to is
+refused: the run ask "user uninvite <name>" (yardr bead ask) removes them, and
+tells the edge.
 
 What carries their own login (yardr user add --login) goes in the same
 write: every group whose login_for is the user, with its routes, every

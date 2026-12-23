@@ -313,12 +313,17 @@ env file on disk, as `user rm` says.
 the group whose `login_for` is the user with its routes, every route for their
 beads, and the user from the yardmaster's `for=` and `env_for_<name>`. The
 addresses that signed in as them (`web_jwt_users`) map to nobody from then on.
-A teammate invited through the edge is removed with `yardr user uninvite`
-instead, on a card, since `user rm` does not tell the edge. `user rm`
-leaves the login folder and the env file on disk, with the transcripts in
-them, and says where they are: no command erases them yet. A user added again
-under the name finds them and is refused until they are moved away, since a
-name is reusable and the first's login must not be the second's.
+On a yard connected to an edge, `user rm` refuses a user `web_jwt_users` maps
+an address to, and names the run ask that removes them and tells the edge:
+`user uninvite <name>`, a card an operator approves. Where the edge refuses the
+uninvite for good, the operator takes the person's entry out of `web_jwt_users`
+(`yardr settings set web_jwt_users "<the other entries>"`); `yardr user rm`
+then removes them, and the edge is not told.
+
+`user rm` leaves the login folder and the env file on disk, with the
+transcripts in them, and says where they are: no command erases them yet. A
+user added again under the name finds them and is refused until they are moved
+away, since a name is reusable and the first's login must not be the second's.
 
 **One name, one party.** Crew members and users share their names, because
 mail to a name reaches one inbox: `user add` refuses a crew member's name,

@@ -5,6 +5,9 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -559,6 +562,83 @@ func TestUninviteCardAndRemovalWrite(t *testing.T) {
 	}
 	if all, _ := y.Settings(y.ctx); all[WebJWTUsersSetting] != "ada@example.net=ada" {
 		t.Fatalf("the mapping after removing a user already gone: %q", all[WebJWTUsersSetting])
+	}
+}
+
+// user rm refuses a teammate while the yard has an edge, naming the
+// uninvite, and leaves all that is theirs as it was. The uninvite's own
+// write removes them; user rm still removes a user no address maps to, and
+// on a yard with no edge a mapped one too.
+func TestDeleteUserRefusesATeammate(t *testing.T) {
+	t.Parallel()
+	y := teammateYard(t)
+	if err := y.WriteInvite(y.ctx, "eve", "eve@example.net", RoleMember, false, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y.AddDevice(y.ctx, "eve", "phone", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	file, err := userEnvFile(y.home, "eve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const secret = "CRM_TOKEN=eve-token\n"
+	if err := os.WriteFile(file, []byte(secret), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	was, err := y.GetUser(y.ctx, "eve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := y.headNow(t)
+	const want = `user eve is a teammate: web_jwt_users maps eve@example.net to them and this yard is connected to an edge, which user rm does not tell. Remove them with the run ask "user uninvite eve" (yardr bead ask), which an operator approves`
+	if err := y.DeleteUser(y.ctx, "eve", "mckean"); err == nil || err.Error() != want {
+		t.Fatalf("user rm of a teammate = %v\nwant %s", err, want)
+	}
+	// Who may not remove a user is told that, and nothing of the mapping.
+	if err := y.DeleteUser(y.ctx, "eve", "ada"); err == nil || !strings.Contains(err.Error(), "may remove a user; this is ada") {
+		t.Fatalf("user rm of a teammate by a member = %v", err)
+	}
+	if u, err := y.GetUser(y.ctx, "eve"); err != nil || !reflect.DeepEqual(u, was) {
+		t.Fatalf("eve after the refusal = %+v, %v, want %+v", u, err, was)
+	}
+	if devices, err := y.Devices(y.ctx, "eve"); err != nil || len(devices) != 1 {
+		t.Fatalf("eve's devices after the refusal = %+v, %v", devices, err)
+	}
+	if b, err := os.ReadFile(file); err != nil || string(b) != secret {
+		t.Fatalf("eve's credential file after the refusal = %q, %v", b, err)
+	}
+	if all, _ := y.Settings(y.ctx); all[WebJWTUsersSetting] != "eve@example.net=eve" {
+		t.Fatalf("the mapping after the refusal = %q", all[WebJWTUsersSetting])
+	}
+	if now := y.headNow(t); now != head {
+		t.Fatalf("the refusals wrote events: the head went from %d to %d", head, now)
+	}
+	if err := y.DeleteUser(y.ctx, "ada", "mckean"); err != nil {
+		t.Fatalf("user rm of a user no address maps to = %v", err)
+	}
+	if err := y.RemoveTeammate(y.ctx, "eve", "mckean"); err != nil {
+		t.Fatalf("the uninvite's write = %v", err)
+	}
+	if _, err := y.GetUser(y.ctx, "eve"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("eve after the uninvite's write: %v", err)
+	}
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("eve's credential file after the uninvite's write: %v", err)
+	}
+
+	y2 := teammateYard(t)
+	if err := y2.WriteInvite(y2.ctx, "eve", "eve@example.net", RoleMember, false, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if err := y2.SetSetting(y2.ctx, EdgeSetting, "", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if err := y2.DeleteUser(y2.ctx, "eve", "mckean"); err != nil {
+		t.Fatalf("user rm of a mapped user with no edge = %v", err)
 	}
 }
 

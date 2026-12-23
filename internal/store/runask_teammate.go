@@ -561,6 +561,23 @@ func (s *Store) WriteInvite(ctx context.Context, name, email, role string, crewT
 	return s.write(func(w *wtx) error { return w.inviteTeammate(ctx, name, email, role, crewTalk, actor) })
 }
 
+// keepsTeammate refuses user rm for a teammate of a yard connected to an
+// edge: their membership there would stand, and userUninviteCard takes no
+// removal of a user who is gone here.
+func (w *wtx) keepsTeammate(name string) error {
+	if _, connected, err := EdgeOf(map[string]string{EdgeSetting: w.settingValue(EdgeSetting)}); err != nil || !connected {
+		return err
+	}
+	mapping, _, err := w.webJWTUsers()
+	if err != nil {
+		return fmt.Errorf("user %s is not removed: %s: %w", name, WebJWTUsersSetting, err)
+	}
+	if emails := mappedEmails(mapping, name); len(emails) > 0 {
+		return fmt.Errorf("user %s is a teammate: %s maps %s to them and this yard is connected to an edge, which user rm does not tell. Remove them with the run ask \"user uninvite %s\" (yardr bead ask), which an operator approves", name, WebJWTUsersSetting, strings.Join(emails, ", "), name)
+	}
+	return nil
+}
+
 // removeTeammate makes an approved removal's yard writes in one write:
 // the user, with everything deleteUser drops, their mapping entries among
 // it. Where no such user stands, an entry that still names them goes alone.
@@ -568,7 +585,7 @@ func (s *Store) WriteInvite(ctx context.Context, name, email, role string, crewT
 // both gone and writes nothing.
 func (w *wtx) removeTeammate(ctx context.Context, name string, actor string) error {
 	if w.Bucket(bUsers).Get([]byte(name)) != nil {
-		return w.deleteUser(ctx, name, actor)
+		return w.deleteUser(ctx, name, actor, true)
 	}
 	return w.dropMapping(ctx, name, actor)
 }

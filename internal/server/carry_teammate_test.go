@@ -555,10 +555,10 @@ func TestCarryInviteOwedRetryKeepsOperatorsRemoval(t *testing.T) {
 	if did, err := c.carryNext(ctx); !did || err == nil {
 		t.Fatalf("carryNext with the edge down = %v, %v, want it taken and still owed", did, err)
 	}
-	if err := st.DeleteUser(ctx, "eve", "mckean"); err != nil {
+	if err := st.SetSetting(ctx, store.WebJWTUsersSetting, "", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SetSetting(ctx, store.WebJWTUsersSetting, "", "mckean"); err != nil {
+	if err := st.DeleteUser(ctx, "eve", "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	wrapped.setDown(false)
