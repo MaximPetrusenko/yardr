@@ -1116,24 +1116,27 @@ func TestWebMappingPickUnderAFreshSignIn(t *testing.T) {
 	}
 
 	// Someone new's name rides the challenge and the return picks them:
-	// the name stands in no redirect, and the new user is mapped.
+	// the name stands in no redirect, and the new user is mapped. The
+	// redirect's state is random base64url, which never writes a dot, so a
+	// name that holds one is found there only if it leaked.
+	const newName = "hal.b"
 	b3, seq3 := y.mappingCard("U999")
-	r = y.post("/beads/"+b3, tok, y.pickForm(b3, seq3, y.pickOf(b3, seq3, store.MappingSomeoneNew), "hal"))
+	r = y.post("/beads/"+b3, tok, y.pickForm(b3, seq3, y.pickOf(b3, seq3, store.MappingSomeoneNew), newName))
 	if r.status != http.StatusSeeOther {
 		t.Fatalf("POST someone new: %d: %s", r.status, r.body)
 	}
 	loc, err = url.Parse(r.header.Get("Location"))
-	if err != nil || strings.Contains(r.header.Get("Location"), "hal") {
+	if err != nil || strings.Contains(r.header.Get("Location"), newName) {
 		t.Fatalf("someone new goes to %q, want the re-authentication without the name", r.header.Get("Location"))
 	}
-	if _, err := y.st.GetUser(ctx, "hal"); !errors.Is(err, store.ErrNotFound) {
+	if _, err := y.st.GetUser(ctx, newName); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("the challenge added the user: %v", err)
 	}
 	r = y.getNoFollow(loc.Query().Get("return_to"), y.token("jo@example.net", authAt(time.Now().Add(5*time.Second))))
 	if r.status != http.StatusSeeOther || r.header.Get("Location") != "/beads/"+b3 {
 		t.Fatalf("GET someone new's return: %d %q: %s", r.status, r.header.Get("Location"), r.body)
 	}
-	if u, err := y.st.GetUser(ctx, "hal"); err != nil || !u.IsIn("talk", "U999") {
+	if u, err := y.st.GetUser(ctx, newName); err != nil || !u.IsIn("talk", "U999") {
 		t.Fatalf("someone new was not mapped: %+v, %v", u, err)
 	}
 

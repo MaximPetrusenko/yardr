@@ -294,7 +294,9 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 			t.Errorf("version 2 of the board lacks %q", want)
 		}
 	}
-	if n := strings.Count(boardBody, "signup-b"); n != 1 || strings.Contains(boardBody, "f201") {
+	// The frame past 200 is looked for with its #, as an option's value has
+	// it: the page's CSRF value is random hex, which can spell f201 alone.
+	if n := strings.Count(boardBody, "signup-b"); n != 1 || strings.Contains(boardBody, "#f201") {
 		t.Errorf("version 2 names signup-b %d times, want the comment's link alone, and no frame past 200", n)
 	}
 	for at, want := range map[string]string{
