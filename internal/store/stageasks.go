@@ -386,13 +386,14 @@ func questionQuote(notes []Note, actor string) []string {
 // asked at which stage and, where the bead carries a finish note, that the
 // change is built and its tests passed. Where failed is set instead, the stage
 // whose failed outcome brought the bead here, the question says it failed and
-// the line which group (else the actor) reported that. A template that accepts:
+// the line which group (else the actor) reported that. before (hereBefore),
+// where set, is the line right after the header. A template that accepts:
 // a head has its line after those (headLine). The template's own lines stand
 // word for word after them: its authors write literal text, and nothing in it
 // is filled in. It is a copy, since the template is the stage file's and every
 // member's card is built from it, and the header is frozen into each card as it
 // is put, whatever the bead and its notes become.
-func (t *AskTemplate) framed(row *beadRow, notes []Note, quoteBy, group, back, failed string, dir bool) *AskTemplate {
+func (t *AskTemplate) framed(row *beadRow, notes []Note, quoteBy, group, back, failed, before string, dir bool) *AskTemplate {
 	card := *t
 	title := OneLine(row.Title)
 	card.Question = fmt.Sprintf("%s — %s: %s", t.Question, row.ID, title)
@@ -401,6 +402,9 @@ func (t *AskTemplate) framed(row *beadRow, notes []Note, quoteBy, group, back, f
 		head += fmt.Sprintf(" (branch %s)", Branch(row.ID))
 	}
 	card.Context = []string{head}
+	if before != "" {
+		card.Context = append(card.Context, before)
+	}
 	finish := finishLine(notes)
 	if back != "" {
 		card.Question = fmt.Sprintf("%s asks a question before the bead goes on — %s: %s", back, row.ID, title)
@@ -546,7 +550,11 @@ func (w *wtx) putStageAsks(row *beadRow, stage string, entry uint64, f *Flow, tm
 			tmpl.Options[i].Consequence = strings.TrimSuffix(o.Consequence, ".") + ": " + line
 		}
 	}
-	card := tmpl.framed(row, notes, quoteBy, group, back, failed, depot.IsDir())
+	before, err := tmpl.hereBefore(w.Tx, row.UUID, notes, f, stage, entry)
+	if err != nil {
+		return err
+	}
+	card := tmpl.framed(row, notes, quoteBy, group, back, failed, before, depot.IsDir())
 	// Whether a card went to a person: a crew member's is not the person's
 	// question yet, and FallThroughStageAsk tells the issue when it is.
 	person := false

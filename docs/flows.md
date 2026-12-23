@@ -1085,6 +1085,22 @@ the template's options and no more: a stage's card has no `You decide`, which an
 writes still gets, since on a card that moves the bead it recorded words and
 moved nothing.
 
+A card put on a bead that was here before says so. Where a card of the same
+stage on the same bead was answered in an earlier stay, one line follows the
+bead's: "Here before: <who> answered <option> on <date>; then <stage>
+<outcome>: <the first line of that session's note>." It names the latest such
+answer and what brought the bead back after it, as in "Here before: ada
+answered done on Tue 15 Dec 14:11; then approved failed: rebase onto main
+conflicts in count.go." What brought it back is the first move after the
+answered stay that led from a later stage of the flow to this one or an earlier
+one. The "then" part is left out where that was a move by hand, or where the
+answer itself sent the bead back, as `changes` does. The note is left out where
+its reporter wrote none, and where that outcome is the `question` or `failed`
+that put this card, whose note the header quotes in any case. The question, the
+options and the template's lines stay as the stage file has them. A card that
+was put aside, declined or taken back is no answer and adds no line, and an
+`input` card and a card that is a hand question's own never have one.
+
 A card that shows a head. A `choice` template that says `accepts: <outcome>`
 puts one more line of the yard's own on its card, after the bead header and
 the finish line: `Head: <short commit>, pushed by <who> at <time> UTC, +<added>

@@ -89,12 +89,16 @@ func reportedEntry(tx *bolt.Tx, entry uint64) (actor, outcome, group, from strin
 // the card: the question the card has, the lines it quotes under it, each
 // option with what picking it does, and where the answer is given. The card's
 // first context line is the bead's header with its branch, which is the
-// yard's and no use there; the bead's id is in the question. Answering on the
-// issue is not offered: nothing reads a comment as an answer to a card.
+// yard's and no use there; the bead's id is in the question. Nor is the line of
+// an earlier answer after it (hereBefore), which names a person. Answering on
+// the issue is not offered: nothing reads a comment as an answer to a card.
 func askComment(id string, ask Ask) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "**%s**\n", OneLine(ask.Question))
-	for _, line := range ask.Context[min(1, len(ask.Context)):] {
+	for i, line := range ask.Context[min(1, len(ask.Context)):] {
+		if i == 0 && strings.HasPrefix(line, "Here before: ") {
+			continue
+		}
 		fmt.Fprintf(&b, "\n- %s", OneLine(line))
 	}
 	if len(ask.Options) > 0 {

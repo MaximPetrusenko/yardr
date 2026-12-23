@@ -770,6 +770,138 @@ func TestStageAskFailedEntry(t *testing.T) {
 	}
 }
 
+// A card put on a bead whose card at that stage was answered before says so in
+// one line after the bead's header: who picked what and when, and the outcome
+// that brought the bead back since, with the first line of its reporter's note.
+// The question and the options stay the template's. A first visit has no line,
+// nor has one after a card that was put aside, nor an input card.
+func TestStageAskHereBefore(t *testing.T) {
+	t.Parallel()
+	const (
+		flow = "new -> approve on done\napprove -> approved on done | new on changes\n" +
+			"approved -> merged on done | new on failed | approve on question\nmerged terminal\n"
+		section  = "Land it or not.\n\n## Ask\nkind: %s\nquestion: Should this bead land?\ncontext:\n- Your call.\n"
+		conflict = "Rebase onto main conflicts in count.go.\nKeep both changes."
+	)
+	choice := fmt.Sprintf(section, "choice") + "done: It lands.\nchanges: It goes back.\n"
+	// Each step is a move: an outcome by who with a note, a pick of the open
+	// card by ada, a put-aside, or a move by hand to a stage.
+	type step struct{ who, outcome, note, hand, ask string }
+	built := step{who: "builder", outcome: "done"}
+	pick := func(outcome string) step { return step{who: "ada", outcome: outcome} }
+	failed := step{who: "assembly", outcome: "failed", note: conflict}
+	for _, c := range []struct {
+		name  string
+		file  string
+		steps []step
+		want  []string // after the header; %s is when ada last picked
+	}{
+		{"a first visit", choice, []step{built}, nil},
+		{"approved, failed to land, built again", choice, []step{built, pick("done"), failed, built},
+			[]string{"Here before: ada answered done on %s; then approved failed: Rebase onto main conflicts in count.go."}},
+		{"the latest answer and what followed it", choice,
+			[]step{built, pick("changes"), built, pick("done"), failed, built},
+			[]string{"Here before: ada answered done on %s; then approved failed: Rebase onto main conflicts in count.go."}},
+		{"a failure with no note of its reporter's", choice,
+			[]step{built, pick("done"), {who: "assembly", outcome: "failed"}, built},
+			[]string{"Here before: ada answered done on %s; then approved failed."}},
+		{"the answer itself sent it back", choice, []step{built, pick("changes"), built},
+			[]string{"Here before: ada answered changes on %s."}},
+		{"a hand sent it back", choice, []step{built, pick("done"), {who: "me", hand: "new"}, built},
+			[]string{"Here before: ada answered done on %s."}},
+		{"the question that put this card is quoted once", choice,
+			[]step{built, pick("done"), {who: "assembly", outcome: "question", note: "Land it on a red base?"}},
+			[]string{"Here before: ada answered done on %s; then approved question.", "Land it on a red base?"}},
+		{"a hand question's own card has no earlier-answer line", fmt.Sprintf(section, "moves"),
+			[]step{built, pick("done"), {who: "assembly", outcome: "question", note: "May this land?", ask: "Which way?"}},
+			[]string{"A hand question."}},
+		{"a check card", fmt.Sprintf(section, "check"), []step{built, pick("done"), failed, built},
+			[]string{"Here before: ada answered Done on %s; then approved failed: Rebase onto main conflicts in count.go."}},
+		{"a moves card", fmt.Sprintf(section, "moves"), []step{built, pick("done"), failed, built},
+			[]string{"Here before: ada answered done on %s; then approved failed: Rebase onto main conflicts in count.go."}},
+		{"an input card", fmt.Sprintf(section, "input"), []step{built, pick("done"), failed, built}, nil},
+		{"a card put aside, then moved by hand", choice,
+			[]step{built, {who: "ada", outcome: "later"}, {who: "ada", hand: "new"}, built}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			y := stageMovesYardOf(t, flow, map[string]string{"approve": c.file}, map[string][]string{"approve": {"ada"}})
+			check := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			b, err := y.api.CreateBead(y.ctx, store.NewBead{Title: "the work", Depot: "web", Stage: "new"}, "me")
+			check(err)
+			open := func() store.ResolvedAsk {
+				t.Helper()
+				asks := stageAsks(t, y.api, b.ID)
+				if len(asks) == 0 || asks[len(asks)-1].State != store.AskOpen || asks[len(asks)-1].Ask.Stage != "approve" {
+					t.Fatalf("asks = %+v, want an open approve card last", asks)
+				}
+				return asks[len(asks)-1]
+			}
+			var first store.Ask
+			for _, s := range c.steps {
+				switch {
+				case s.hand != "":
+					_, err = y.api.Advance(y.ctx, b.ID, s.hand, store.Expect{}, s.who)
+				case s.who == "ada":
+					card := open()
+					first = card.Ask
+					ans := store.Answer{Ask: card.Note.Seq, Later: s.outcome == "later"}
+					if len(card.Ask.Options) == 0 {
+						ans.Words = "land it"
+					} else if !ans.Later {
+						ans.Option = 1 + slices.Index(card.Ask.Move, s.outcome)
+					}
+					err = y.api.AddAnswer(y.ctx, b.ID, ans, "ada")
+				default:
+					if s.ask != "" {
+						_, err = y.api.AddAsk(y.ctx, b.ID, store.Ask{Question: s.ask, To: "ada", Context: []string{"A hand question."},
+							Options: []store.AskOption{{Label: "Land", Consequence: "the change lands"}, {Label: "Rework", Consequence: "the bead goes back"}},
+							Move:    []string{"done", "changes"}}, s.who)
+						check(err)
+					}
+					_, err = y.api.Done(y.ctx, b.ID, s.outcome, s.note, store.Expect{}, s.who)
+				}
+				check(err)
+			}
+			notes, err := y.api.Notes(y.ctx, b.ID)
+			check(err)
+			var when string
+			for _, n := range notes {
+				if n.Kind == store.NoteAnswer && n.Author == "ada" {
+					when = n.At.Local().Format("Mon 2 Jan 15:04")
+				}
+			}
+			card := open().Ask
+			want := []string{"Bead: " + b.ID + " — the work (branch yard/" + b.ID + ")"}
+			for _, line := range c.want {
+				want = append(want, strings.Replace(line, "%s", when, 1))
+			}
+			ownQuestion := c.steps[len(c.steps)-1].ask
+			if ownQuestion == "" {
+				want = append(want, "Your call.")
+			}
+			if !slices.Equal(card.Context, want) {
+				t.Errorf("context =\n%q\nwant\n%q", card.Context, want)
+			}
+			q := "Should this bead land? — " + b.ID + ": the work"
+			if ownQuestion != "" {
+				q = ownQuestion + " — " + b.ID + ": the work"
+			}
+			if card.Question != q {
+				t.Errorf("question = %q, want the template's, %q", card.Question, q)
+			}
+			if ownQuestion == "" && first.Stage != "" && !slices.Equal(cardOf(card), cardOf(first)) {
+				t.Errorf("offers %q, want what the first card offered, %q", cardOf(card), cardOf(first))
+			}
+		})
+	}
+}
+
 // Creating a bead directly in a templated stage puts its ask with the
 // created event as Entry.
 func TestStageAskCreateBeadEntry(t *testing.T) {
@@ -957,6 +1089,11 @@ func TestStageAskReentry(t *testing.T) {
 	}
 	if got[2].Ask.Entry == got[0].Ask.Entry {
 		t.Fatalf("fresh entry %d equals the old %d", got[2].Ask.Entry, got[0].Ask.Entry)
+	}
+	when := got[0].Current.Note.At.Local().Format("Mon 2 Jan 15:04")
+	want := "Here before: ada answered You decide on " + when + "."
+	if len(got[2].Ask.Context) < 2 || got[2].Ask.Context[1] != want {
+		t.Errorf("fresh card context = %q, want the earlier answer %q", got[2].Ask.Context, want)
 	}
 }
 

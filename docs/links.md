@@ -277,10 +277,11 @@ either: the issue's own move answers it.
 **What it says.** The card's question, with the bead's id and title; the lines
 under it, which are the builder's own first lines of its question and the
 stage's; each option with what picking it does; and where to answer: the
-yard's card, with `yardr review` at the yard or in footplate. A reply on the
-issue does not answer the question, and the comment says so. It is written as
-the card is put and says what the card does however long it waits to be
-posted.
+yard's card, with `yardr review` at the yard or in footplate. The card's line
+about an earlier answer at the stage ("Here before: ...") is left out, since it
+names a person of the yard. A reply on the issue does not answer the question,
+and the comment says so. It is written as the card is put and says what the card
+does however long it waits to be posted.
 
 **As the crew member.** The comment is posted with the credential in the
 `--as` crew member's `env_file`, as a move is, and only when that crew member

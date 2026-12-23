@@ -1208,7 +1208,11 @@ func TestContributorsTriageCardIsOfTheHead(t *testing.T) {
 		t.Fatalf("after the push %s is in %s with accepted_head %v, want triage with the earlier %s", b.ID, got, accepted(b.ID), fixtureSHA)
 	}
 	card = theCard(b.ID, movedSHA)
-	if line := card.Ask.Context[1]; !strings.HasPrefix(line, "Head: c0ffee5, pushed by someone at ") || !strings.HasSuffix(line, " UTC, +120 -30 in 4 files, as the delivery that told it said.") {
+	// The card was answered here before, and says so between the bead and the head.
+	if line := card.Ask.Context[1]; !strings.HasPrefix(line, "Here before: mckean answered accepted on ") || !strings.Contains(line, "; then review unaccepted: ") {
+		t.Errorf("the card of the pushed head tells of the first yes as %q", line)
+	}
+	if line := card.Ask.Context[2]; !strings.HasPrefix(line, "Head: c0ffee5, pushed by someone at ") || !strings.HasSuffix(line, " UTC, +120 -30 in 4 files, as the delivery that told it said.") {
 		t.Errorf("the card of the pushed head names it as %q", line)
 	}
 

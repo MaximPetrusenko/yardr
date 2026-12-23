@@ -1,0 +1,1 @@
+`internal/store` +73: mckean, mail 412601 (granted up to +75 over the week's allowance): a stage card on a bead whose card there was answered before says what was answered and what brought the bead back

@@ -184,6 +184,29 @@ func TestAskPutQueuesAComment(t *testing.T) {
 		again[0].Error != "the source is down" || again[0].RetryAt == nil {
 		t.Fatalf("after a failed try: %+v", again)
 	}
+
+	// Asked again after ada answered, the card says who answered before. The
+	// issue is told what it was the first time, and nobody's name.
+	if err := s.AddAnswer(ctx, "yard-1", store.Answer{Ask: stageAsks(t, s, "yard-1")[0].Note.Seq, Option: 1, Words: "hal owns it"}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddNote(ctx, "yard-1", "Suggest backlog: the post cannot say who owns it.\nWho should own this report?", "yardr-yard-1-new"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Done(ctx, "yard-1", "question", "", store.Expect{}, "yardr-yard-1-new"); err != nil {
+		t.Fatal(err)
+	}
+	cards := stageAsks(t, s, "yard-1")
+	if len(cards) != 2 || len(cards[1].Ask.Context) < 2 || !strings.HasPrefix(cards[1].Ask.Context[1], "Here before: ada answered new on ") {
+		t.Fatalf("asks %+v, want a second card that says ada answered before", cards)
+	}
+	second := commentsOf(t, s)
+	if len(second) != 2 {
+		t.Fatalf("comments %+v, want one for each question", second)
+	}
+	if want := commentBody("yard-1"); second[1].Body != want {
+		t.Fatalf("second body:\n%s\nwant:\n%s", second[1].Body, want)
+	}
 }
 
 // Only a question put to a person on an issue they can be told on is
