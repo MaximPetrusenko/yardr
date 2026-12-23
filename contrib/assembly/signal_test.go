@@ -911,8 +911,9 @@ func creditLoop(t *testing.T, script string) string {
 // integrate-train's and pr-ci's watchers credit the race-lock wait with
 // merge-local's loop, copied: the scripts are installed one file each, so there
 // is none to source. A fix to one is made in all, as the copies of merge-local
-// are one script (TestMergeLocalCopiesIdentical): yardr-bywx fixed merge-local
-// alone, and a train late in the queue was killed with every test green.
+// are one script (TestPackMergeLocalsAreTheReferenceAssembly in internal/pack):
+// yardr-bywx fixed merge-local alone, and a train late in the queue was killed
+// with every test green.
 func TestCopiedScriptBlocksStayEqual(t *testing.T) {
 	for _, script := range []string{"integrate-train", "pr-ci"} {
 		if want, got := creditLoop(t, "merge-local"), creditLoop(t, script); got != want {

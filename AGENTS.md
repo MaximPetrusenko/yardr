@@ -253,7 +253,7 @@ it lists every exported name with its comment, faster than grepping.
   (for `closefds`, those `closefdsScripts` lists, in
   `contrib/assembly/signal_test.go`). A change to `pr-ci` or `deploy-void`
   goes into its copy in a pack too. Check the copies with
-  `go test ./contrib/assembly ./internal/pack -run 'TestMergeLocalCopies|TestPackMergeLocals|TestCopiedScriptBlocks|TestLowerRows|TestPRMergeSquash|TestPRCICopy|TestWebsiteDeployVoid'`.
+  `go test ./contrib/assembly ./internal/pack -run 'TestPackMergeLocals|TestCopiedScriptBlocks|TestLowerRows|TestPRMergeSquash|TestPRCICopy|TestWebsiteDeployVoid'`.
 
 ## Conventions
 

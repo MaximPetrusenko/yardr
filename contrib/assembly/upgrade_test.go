@@ -102,26 +102,6 @@ exit 1
 	return writeScript(t, fake, "go", script)
 }
 
-// The five copies of merge-local are one script: the assembly runs the
-// installed contrib copy, a yard without a checkout the starter pack's, and
-// the design, contributors and website packs carry the starter's byte for
-// byte. A change to one is made in all five.
-func TestMergeLocalCopiesIdentical(t *testing.T) {
-	want, err := os.ReadFile("merge-local")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range []string{"../../packs/starter/scripts/merge-local", "../../packs/design/scripts/merge-local", "../../packs/contributors/scripts/merge-local", "../../packs/website/scripts/merge-local"} {
-		got, err := os.ReadFile(p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if string(got) != string(want) {
-			t.Errorf("%s differs from contrib/assembly/merge-local: change all five", p)
-		}
-	}
-}
-
 // The contributors pack carries pr-ci for the group that works its wait for
 // the yard's CI, byte for byte the one in contrib/assembly that a yard installs
 // and `yardr upgrade` refreshes: a change to one is made in both.
