@@ -213,15 +213,16 @@ func openDefault(prefix string) []field {
 func secretAsked(prefix string) []field {
 	return []field{
 		{prefix + "secret", "object?", "what a secret ask asks for, as `Bead` says it; absent on any other ask"},
-		{prefix + "secret.source", "string", "the declared source the secret is the credential of; with `user`, `crew` or `as`, the source the address or credential is in; empty on a login or harness-key ask"},
-		{prefix + "secret.env", "array of string", "the names to ask the person a value for; with a harness-key ask, variables in that harness kind's `login_env`"},
+		{prefix + "secret.source", "string", "the declared source the secret is the credential of; with `user`, `crew` or `as`, the source the address or credential is in; empty on a login, harness-key or group ask"},
+		{prefix + "secret.env", "array of string", "the names to ask the person a value for; with a harness-key ask, variables in that harness kind's `login_env`; with `group`, the variables each session of the group is to have"},
 		{prefix + "secret.user", "string?", "the user whose own address in the source is asked for; absent on an ask for the source's credential"},
 		{prefix + "secret.crew", "string?", "the crew member whose own credential in the source is asked for, or on a harness-key ask the crew member whose harness, not logged in, it is asked for (the key goes to the operator's key file of the kind, which every session on the operator's login reads); absent on any other secret ask"},
 		{prefix + "secret.as", "string?", "with `login`, the user whose login that is; otherwise the user whose own credential in the source is asked for; absent on any other secret ask"},
 		{prefix + "secret.login", "string?", "the waiting login the value goes to; with `as`, the login is that user's own; absent on any other secret ask"},
 		{prefix + "secret.harness", "string?", "the harness kind whose API key is asked for; absent on any other secret ask"},
+		{prefix + "secret.group", "string?", "the group whose sessions get the values in their environment; absent on any other secret ask"},
 		{prefix + "secret.line", "string", "what the card says is asked for, in the yard's words"},
-		{prefix + "secret.reach", "array of string?", "what the value reaches once it is given, in short lines under the line: where it lands, which reads use it, and which do not; absent on a harness-key ask and a waiting login's input, whose line already says where the value goes"},
+		{prefix + "secret.reach", "array of string?", "what the value reaches once it is given, in short lines under the line: where it lands, which reads use it, and which do not; with `group`, also which names the file has already and which other groups and crew members read the same file; absent on a harness-key ask and a waiting login's input, whose line already says where the value goes"},
 		{prefix + "concealed", "bool?", "whether a secret ask's value is drawn hidden: false where the source marks every asked name as no secret; absent (concealed) on any other ask"},
 	}
 }
@@ -824,15 +825,16 @@ var apiCalls = []apiCall{
 			{"asks[].picks_before", "number?", "how many picks there were before the current one, so a client can say \"changed\"; absent when there were none"},
 			weighed("asks[].")[0], weighed("asks[].")[1], weighed("asks[].")[2], showsCode("asks[]."),
 			{"asks[].secret", "object?", "what a secret ask asks for; absent on any other ask. Such an ask has no options and takes no words: show it with a field that does not echo, and answer it with [`GiveSecret`](#for-the-operator-alone). `AnswerAsk` refuses a pick and words on it, and `DeclineAsk` words"},
-			{"asks[].secret.source", "string", "the declared source the secret is the credential of; with `user`, `crew` or `as`, the source the address or credential is in; empty on a login or harness-key ask"},
-			{"asks[].secret.env", "array of string", "the names to ask the person a value for, each a variable of the source's credential; with `user`, the one variable the source reads of a user's file; with `crew`, variables of the source's credential; with `as`, the names a call as that user mints or uses; on a login ask, the one name the input is asked for; on a harness-key ask, variables of the kind's `login_env`"},
+			{"asks[].secret.source", "string", "the declared source the secret is the credential of; with `user`, `crew` or `as`, the source the address or credential is in; empty on a login, harness-key or group ask"},
+			{"asks[].secret.env", "array of string", "the names to ask the person a value for, each a variable of the source's credential; with `user`, the one variable the source reads of a user's file; with `crew`, variables of the source's credential; with `as`, the names a call as that user mints or uses; on a login ask, the one name the input is asked for; on a harness-key ask, variables of the kind's `login_env`; with `group`, the variables each session of the group is to have"},
 			{"asks[].secret.user", "string?", "the user whose own address in the source is asked for (`yardr bead ask --secret <source> --for-user <user>`): the value goes to a file of that user's, and is theirs to give or the operator's. Absent on an ask for the source's credential. A client needs nothing new for it: the field, the call and `line` are the same"},
 			{"asks[].secret.crew", "string?", "the crew member whose own credential in the source is asked for, or on a harness-key ask the crew member whose harness, not logged in, it is asked for; the value is the operator's to give. A source credential goes to a file of that crew member's and takes effect when the crew member next starts; a harness key goes to the operator's key file of the kind, which every session on the operator's login reads, and restarts the sessions of that kind on that login whose harness is not logged in (at its login screen, or answering a nudge that it is not) when given. Absent on any other secret ask"},
 			{"asks[].secret.as", "string?", "with `login`, the user whose login that is; otherwise the user whose own credential in the source is asked for (`yardr bead ask --secret <source> --as <user>`): the value goes to a file of that user's, and is theirs to give or the operator's. Absent on any other secret ask. A client needs nothing new for it: the field, the call and `line` are the same"},
 			{"asks[].secret.login", "string?", "the waiting login the value goes to (`yardr bead ask --secret-login <login>`): the reference the login's leader printed in its input need, handed the value and kept nowhere; with `as`, the login is that user's own and theirs to give. Absent on any other secret ask. A client needs nothing new for it: the field, the call and `line` are the same"},
 			{"asks[].secret.harness", "string?", "the harness kind whose API key is asked for; absent on any other secret ask"},
-			{"asks[].secret.line", "string", "what the card says is asked for, in the yard's words and never the asker's: the names, the source, and where the source's calls go; with `user`, whose address it is and the command that tells them through the source; with `crew`, whose credential it is, that the env_file line is the one written, and when it takes effect; with `as`, whose credential it is and that a call made as them reads it; with `login`, the waiting login the value goes to, and whose it is where `as` names a user; with `harness`, whose API key it is and when it takes effect. Show it as it is"},
-			{"asks[].secret.reach", "array of string?", "what the value reaches once it is given, in short lines under the line: where it lands, which reads use it, and which do not. Absent on a harness-key ask and a waiting login's input, whose line already says where the value goes"},
+			{"asks[].secret.group", "string?", "the group whose sessions get the values in their environment (`yardr bead ask --secret-group <group> --env NAME,NAME`): they go to the group's `env_file`, are the operator's to give, and are in each session of the group from its next start. An agent or a script of the group can read them, so a client does not say of such an ask that only the yard's server reads the value. Absent on any other secret ask"},
+			{"asks[].secret.line", "string", "what the card says is asked for, in the yard's words and never the asker's: the names, the source, and where the source's calls go; with `user`, whose address it is and the command that tells them through the source; with `crew`, whose credential it is, that the env_file line is the one written, and when it takes effect; with `as`, whose credential it is and that a call made as them reads it; with `login`, the waiting login the value goes to, and whose it is where `as` names a user; with `harness`, whose API key it is and when it takes effect; with `group`, which group it is for and when its sessions have it. Show it as it is"},
+			{"asks[].secret.reach", "array of string?", "what the value reaches once it is given, in short lines under the line: where it lands, which reads use it, and which do not; with `group`, also which names the file has already, which are replaced, and which other groups and crew members read the same file. Absent on a harness-key ask and a waiting login's input, whose line already says where the value goes"},
 			{"asks[].concealed", "bool?", "whether a secret ask's value is drawn hidden: false where the source marks every asked name as no secret, which is shown with a field that echoes; absent (concealed) on any other ask"},
 			{"asks[].given", "array of string?", "the names a secret ask was given values for, which reads \"gave `<names>`\"; absent on any other ask and until it is given"},
 			{"asks[].depot_push", "object?", "the yard's depot-push card for turning one depot's push to its HTTPS origin on or off. Absent on any other ask, and on a device that is not the current operator's; the socket tells the whole card. It has no options and takes no words: `AnswerAsk` refuses a pick and words on it, and it is approved with [`ApproveAsk`](#for-the-operator-alone), by the operator, at the yard or from a device of the operator. Approval carries the change out after the call; it never runs `git push`"},
@@ -1332,7 +1334,7 @@ var apiOperatorCalls = []apiCall{
 	},
 	{
 		method: "GiveSecret",
-		says:   "Answers a secret ask (an ask of `Bead` with `secret`): the values go into the file the source's credential is read from, and the answer on the bead holds the names and never a value. A value is kept in that file and nowhere else: not in the store, an event, a note or the log, and no call reads one back. It is what `yardr bead answer --secret` does. It is the operator's to give: on the socket it is refused for anyone else and for a call that comes from the pane of an agent, whatever `actor` says, and on the listener it is there for a device of the operator and for no other caller. An ask with `secret.user` asks for that user's own address in the source instead: the value goes into the user's `env_file`, or with none set into `users/<user>.env` in the yard's home, which is then set; it is that user's to give or the operator's, on the socket and from a device of either, and it does not set the user's `notify`. An ask with `secret.crew` asks for that crew member's own credential in the source instead: the value goes into the crew member's `env_file`, or with none set into `crew/<name>.env` in the yard's home, which is then set; it is the operator's to give, on the socket and from a device of the operator, restarts nothing, and takes effect when the crew member next starts. An ask with `secret.harness` asks for that harness kind's API key instead: the names come from the kind's `login_env`; the values go into the operator's key file of the kind, `harness/<kind>/<operator>.env` in the yard's home, which every session of the kind on the operator's login reads as it starts (the crew, groups without `login_for`, the operator's conversations), and no crew member's `env_file` is set. It is the operator's to give, on the socket and from a device of the operator; it is kept in that file and not in the store, an event, a note or the log. Giving it restarts the sessions of that kind on the operator's login whose harness is not logged in (at its login screen, or answering a nudge that it is not), and new sessions use the key. An ask with `secret.as` asks for that user's own credential in the source instead: the value goes into the user's `env_file`, or with none set into `users/<user>.env` in the yard's home, which is then set; it is that user's to give or the operator's, on the socket and from a device of either, and the source needs no `notify` key. An ask with `secret.login` asks for the input of the harness login that waits under that reference instead: the value is handed to the waiting login and kept nowhere — not in a file, the store, an event, a note or the log — and the answer holds the names as any giving does; it is the operator's to give, on the socket and from a device of the operator, and is refused when no login waits under the reference. With `secret.as` beside it the login is that user's own (the sign-in `yardr user add --login` leads for them): the code its sign-in page shows is theirs to give, or the operator's for them, on the socket and from a device of either. A wait is the login of one user, recorded when its leader registers it (the user whose login the group it is led for carries, the operator's for a login led with no group), so a giving is refused, and the login left waiting, when the ask is for another user's login: `secret.as`, else the user it is asked of. Refused too: an ask that is declined or taken back, names that are not exactly `asks[].secret.env`, an empty value, and one with a line break or white space at either end; a refusal never repeats a value. Giving again replaces what was given. Every secret ask is weighty ([weighty cards](#weighty-cards)): the call is refused unless it says `weighed`, before anything is written, and the ask stays open. The answer is then a `noted` event in the stream.",
+		says:   "Answers a secret ask (an ask of `Bead` with `secret`): the values go into the file the source's credential is read from, and the answer on the bead holds the names and never a value. A value is kept in that file and nowhere else: not in the store, an event, a note or the log, and no call reads one back. It is what `yardr bead answer --secret` does. It is the operator's to give: on the socket it is refused for anyone else and for a call that comes from the pane of an agent, whatever `actor` says, and on the listener it is there for a device of the operator and for no other caller. An ask with `secret.user` asks for that user's own address in the source instead: the value goes into the user's `env_file`, or with none set into `users/<user>.env` in the yard's home, which is then set; it is that user's to give or the operator's, on the socket and from a device of either, and it does not set the user's `notify`. An ask with `secret.crew` asks for that crew member's own credential in the source instead: the value goes into the crew member's `env_file`, or with none set into `crew/<name>.env` in the yard's home, which is then set; it is the operator's to give, on the socket and from a device of the operator, restarts nothing, and takes effect when the crew member next starts. An ask with `secret.harness` asks for that harness kind's API key instead: the names come from the kind's `login_env`; the values go into the operator's key file of the kind, `harness/<kind>/<operator>.env` in the yard's home, which every session of the kind on the operator's login reads as it starts (the crew, groups without `login_for`, the operator's conversations), and no crew member's `env_file` is set. It is the operator's to give, on the socket and from a device of the operator; it is kept in that file and not in the store, an event, a note or the log. Giving it restarts the sessions of that kind on the operator's login whose harness is not logged in (at its login screen, or answering a nudge that it is not), and new sessions use the key. An ask with `secret.group` asks for values of that group's environment instead: they go into the group's `env_file`, whose other lines stay, or with none set into `group-env/<group>.env` in the yard's home, which is then set; it is the operator's to give, on the socket and from a device of the operator, restarts nothing, and each session of the group has the values from its next start. It is refused, and is to be asked again, where the group is gone, has no sessions now or has another `env_file` than when the ask was written. An ask with `secret.as` asks for that user's own credential in the source instead: the value goes into the user's `env_file`, or with none set into `users/<user>.env` in the yard's home, which is then set; it is that user's to give or the operator's, on the socket and from a device of either, and the source needs no `notify` key. An ask with `secret.login` asks for the input of the harness login that waits under that reference instead: the value is handed to the waiting login and kept nowhere — not in a file, the store, an event, a note or the log — and the answer holds the names as any giving does; it is the operator's to give, on the socket and from a device of the operator, and is refused when no login waits under the reference. With `secret.as` beside it the login is that user's own (the sign-in `yardr user add --login` leads for them): the code its sign-in page shows is theirs to give, or the operator's for them, on the socket and from a device of either. A wait is the login of one user, recorded when its leader registers it (the user whose login the group it is led for carries, the operator's for a login led with no group), so a giving is refused, and the login left waiting, when the ask is for another user's login: `secret.as`, else the user it is asked of. Refused too: an ask that is declined or taken back, names that are not exactly `asks[].secret.env`, an empty value, and one with a line break or white space at either end; a refusal never repeats a value. Giving again replaces what was given. Every secret ask is weighty ([weighty cards](#weighty-cards)): the call is refused unless it says `weighed`, before anything is written, and the ask stays open. The answer is then a `noted` event in the stream.",
 		args: []field{
 			{"bead", "string", "the bead"},
 			{"ask", "number", "the ask note's seq"},
@@ -1348,6 +1350,7 @@ var apiOperatorCalls = []apiCall{
 			`{"bead":"yd-crm","ask":%d,"values":{"CRM_UPDATE_TOKEN":"what-the-person-typed"},"actor":"jo","weighed":true}`,
 			`{"bead":"yd-crm","ask":%d,"values":{"CRM_TOKEN":"what-the-person-typed"},"actor":"jo","weighed":true}`,
 			`{"bead":"yd-crm","ask":%d,"values":{"ANTHROPIC_API_KEY":"what-the-person-typed"},"actor":"jo","weighed":true}`,
+			`{"bead":"yd-crm","ask":%d,"values":{"SIGN_TOKEN":"what-the-person-typed"},"actor":"jo","weighed":true}`,
 		},
 		fields: []field{
 			{"given", "array of string", "the names that were written"},
@@ -1358,8 +1361,9 @@ var apiOperatorCalls = []apiCall{
 			{"user", "string?", "whose own address was given, and whose file `file` is; with `harness`, whose login's key file `file` is; absent for a source's credential"},
 			{"crew", "string?", "whose own credential was given, and whose file `file` is; absent for a source's credential, a user's address and a harness key"},
 			{"harness", "string?", "the harness kind whose API key was given; absent for any other secret"},
+			{"group", "string?", "the group whose environment values were given, and whose file `file` is; absent for any other secret"},
 			{"as", "string?", "whose own credential was given, and whose file `file` is; absent for a source's credential and for a user's address"},
-			{"next", "string?", "with `user`: the command that comes next, in a line to show as it is: the one that tells the user through the source, or once that is set the one that sends a test message; with `crew` or `harness`: when the value takes effect, in a line to show as it is; with `as`: the command that tries it as that user, in a line to show as it is; absent for a source's credential"},
+			{"next", "string?", "with `user`: the command that comes next, in a line to show as it is: the one that tells the user through the source, or once that is set the one that sends a test message; with `crew`, `harness` or `group`: when the value takes effect, in a line to show as it is; with `as`: the command that tries it as that user, in a line to show as it is; absent for a source's credential"},
 		},
 		after: "The file and the store are two writes. When the yard wrote the file and could not record it, the error's message says so with the names and the file, and the ask is open still: give it again. When the call ends without a reply (the server went away), the value may be written: say so, never \"sent\", and give it again.",
 	},
@@ -2773,7 +2777,7 @@ func apiStore(t *testing.T) (*store.Store, string) {
 	}
 	_, err = st.GiveSecret(ctx, crm.ID, address("Your id at the pager", "pager"), map[string]string{"PAGER_USER": "typed-in-the-fixture"}, "jo", true)
 	must(err)
-	apiSecretAsks = [7]uint64{updates, token, address("Your id at the phone service", "phone"), 0, 0, 0, 0}
+	apiSecretAsks = [8]uint64{updates, token, address("Your id at the phone service", "phone"), 0, 0, 0, 0, 0}
 
 	// And what jo writes the yardmaster from there is in jo's conversation
 	// with the yardmaster. Last again, for the seqs above.
@@ -3007,6 +3011,18 @@ func apiStore(t *testing.T) (*store.Store, string) {
 	_, err = st.GiveSecret(ctx, crm.ID, harnessKey("The API key Claude Code needs at first login"),
 		map[string]string{"ANTHROPIC_API_KEY": "typed-in-the-fixture"}, "jo", true)
 	must(err)
+
+	// And values for a group's environment, as for a harness key: one
+	// open for the request, one given here. Beside it, since the queue and the
+	// cards show the newest alone and those below have fields to show.
+	groupEnv := func(question string) uint64 {
+		return ask(crm.ID, store.Ask{Question: question, To: "jo",
+			Context: []string{"Create one at https://signing.example.com/tokens."},
+			Secret:  &store.AskSecret{Group: "builders", Env: []string{"SIGN_TOKEN"}}})
+	}
+	_, err = st.GiveSecret(ctx, crm.ID, groupEnv("The token the builders sign with"), map[string]string{"SIGN_TOKEN": "typed-in-the-fixture"}, "jo", true)
+	must(err)
+	apiSecretAsks[7] = groupEnv("The builders' new signing token")
 
 	// The operator's words to the agents, so that Settings has them to
 	// show. Last again, for the seqs above.
@@ -3906,12 +3922,12 @@ var apiPairAsk uint64
 // DevicePairCloseSelf, so that call has a pairing of jo's to end.
 var apiCloseAsk uint64
 
-// apiSecretAsks are the seven secret asks GiveSecret answers in the doc, by
+// apiSecretAsks are the eight secret asks GiveSecret answers in the doc, by
 // seq, as the fixture last made them: two for a source's credential, one
 // for a user's own address in a source, one for a waiting login's input,
 // one for a crew member's credential, one for a user's own credential in a
-// source, and one for a harness key.
-var apiSecretAsks [7]uint64
+// source, one for a harness key, and one for a group's environment.
+var apiSecretAsks [8]uint64
 
 // apiLoginCodeAsk is the code card LoginCode reads in the doc, by seq.
 var apiLoginCodeAsk uint64
@@ -4771,7 +4787,7 @@ func fenced(lang string, text ...string) []string {
 // it, and the doc is the same on every run.
 const exampleHome = "/home/jo/.yardr"
 
-var homeSources = regexp.MustCompile(`/[^" ]*/(sources|users|crew|harness)/`)
+var homeSources = regexp.MustCompile(`/[^" ]*/(sources|users|crew|harness|group-env)/`)
 
 // homeHookSecret stands a hook card's secret file under the example home:
 // the card names the hook's file by its path, which is under the yard's

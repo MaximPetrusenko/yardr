@@ -353,7 +353,7 @@ Mail was queued for one of a linked yard: the conversation with `<data.to>@<data
 
 ```json
 {
-  "seq": 215,
+  "seq": 219,
   "kind": "mail",
   "actor": "jo",
   "data": {
@@ -381,7 +381,7 @@ A user or a crew member acknowledged its mail: either everything through `data.t
 
 ```json
 {
-  "seq": 217,
+  "seq": 221,
   "kind": "mail_read",
   "data": {
     "reader": "jo",
@@ -404,13 +404,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 389,
+  "seq": 394,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 387
+    "through": 392
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -432,13 +432,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 388,
+  "seq": 393,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 387
+    "through": 392
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -514,7 +514,7 @@ A crew member's session's harness was found not logged in (its login screen, or 
 
 ```json
 {
-  "seq": 128,
+  "seq": 132,
   "kind": "crew_login",
   "data": {
     "crew": "signalman",
@@ -558,11 +558,11 @@ The yard fetched the files of a kept hook delivery and recorded them: [`Delivery
 
 ```json
 {
-  "seq": 136,
+  "seq": 140,
   "kind": "hook_files",
   "actor": "hook:telegram",
   "data": {
-    "seq": 135
+    "seq": 139
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -582,7 +582,7 @@ A user acknowledged their notifications, in this client or another.
 
 ```json
 {
-  "seq": 219,
+  "seq": 223,
   "kind": "notifications_read",
   "data": {
     "reader": "jo",
@@ -732,7 +732,7 @@ A hook's thread made its bounded few beads in a day, so the event that would hav
 
 ```json
 {
-  "seq": 189,
+  "seq": 193,
   "kind": "flap_held",
   "actor": "yard",
   "data": {
@@ -1531,8 +1531,8 @@ A call that came plain is taken on any other yard for one ask: the daemon's ask
 for the code a harness login waits for
 ([crew.md](crew.md#the-yard-leads-a-harnesss-login)). It is a secret ask with
 `secret.login` set and `secret.env` of `["INPUT"]`, and with `secret.source`
-empty and none of `secret.hook`, `secret.harness`, `secret.user`,
-`secret.crew` and `secret.as` beside it. The code is used once, within
+empty and none of `secret.hook`, `secret.harness`, `secret.group`,
+`secret.user`, `secret.crew` and `secret.as` beside it. The code is used once, within
 minutes, and the yard hands it to the waiting login in its memory and keeps
 it nowhere. To know which ask a call names, such a yard reads the body of a
 plain giving, so it has its body read before it is refused, and nothing of
@@ -1599,7 +1599,7 @@ POST /call/Head
 {}
 
 {
-  "result": 212
+  "result": 216
 }
 ```
 
@@ -1662,8 +1662,8 @@ POST /call/Users
   "result": [
     {
       "name": "hal",
-      "cursor": 163,
-      "notification_cursor": 163
+      "cursor": 167,
+      "notification_cursor": 167
     },
     {
       "name": "jo",
@@ -1673,8 +1673,8 @@ POST /call/Users
     },
     {
       "name": "sam",
-      "cursor": 162,
-      "notification_cursor": 162
+      "cursor": 166,
+      "notification_cursor": 166
     }
   ]
 }
@@ -2195,7 +2195,7 @@ POST /call/Conversation
       "as": "jo"
     },
     {
-      "seq": 213,
+      "seq": 217,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2204,7 +2204,7 @@ POST /call/Conversation
       "on": "Line · footplate · default · review"
     },
     {
-      "seq": 214,
+      "seq": 218,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2230,7 +2230,7 @@ POST /call/Conversation
 {
   "result": [
     {
-      "seq": 213,
+      "seq": 217,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2239,7 +2239,7 @@ POST /call/Conversation
       "on": "Line · footplate · default · review"
     },
     {
-      "seq": 214,
+      "seq": 218,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2266,7 +2266,7 @@ POST /call/Conversation
 {
   "result": [
     {
-      "seq": 215,
+      "seq": 219,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "clerk@north",
@@ -2744,6 +2744,33 @@ POST /call/UserAsks
         "bead_title": "Read the CRM",
         "topic": "",
         "ask": 50,
+        "question": "The builders' new signing token",
+        "asker": "yardmaster",
+        "since": "2026-10-08T09:30:00Z",
+        "turn": 0,
+        "secret": {
+          "source": "",
+          "env": ["SIGN_TOKEN"],
+          "group": "builders",
+          "reach": ["lands in: the group's env_file", "read by: each session of the group builders as it starts; an agent or a script of the group can read the values", "not reached: a session already running", "replaces: SIGN_TOKEN, which the file has already"],
+          "line": "a secret: SIGN_TOKEN, for the group builders; each of its sessions gets them from its next start"
+        },
+        "weight": [
+          {
+            "class": "credential",
+            "line": "gives a credential or an address to the yard: SIGN_TOKEN, for the group builders; each of its sessions gets them from its next start"
+          },
+          {
+            "class": "code",
+            "line": "brings a program the yard will run: SIGN_TOKEN, set for each session of the group builders, can change what it runs"
+          }
+        ]
+      },
+      {
+        "bead": "yd-crm",
+        "bead_title": "Read the CRM",
+        "topic": "",
+        "ask": 53,
         "question": "Hook the bot's messages up?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -2772,7 +2799,7 @@ POST /call/UserAsks
         "bead": "yd-links",
         "bead_title": "Move the links",
         "topic": "topic:linear-out",
-        "ask": 51,
+        "ask": 54,
         "question": "Turn push off for the yard depot?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -2795,7 +2822,7 @@ POST /call/UserAsks
         "bead": "yd-links",
         "bead_title": "Move the links",
         "topic": "topic:linear-out",
-        "ask": 54,
+        "ask": 57,
         "question": "Can the note wait?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -2805,7 +2832,7 @@ POST /call/UserAsks
         "bead": "yd-crm",
         "bead_title": "Read the CRM",
         "topic": "",
-        "ask": 56,
+        "ask": 59,
         "question": "Pair jo's watch?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -2827,7 +2854,7 @@ POST /call/UserAsks
         "bead": "yd-crm",
         "bead_title": "Read the CRM",
         "topic": "",
-        "ask": 57,
+        "ask": 60,
         "question": "Pair jo's second phone?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -2849,7 +2876,7 @@ POST /call/UserAsks
         "bead": "yd-greet",
         "bead_title": "The greeting",
         "topic": "",
-        "ask": 60,
+        "ask": 63,
         "question": "Welcome the newcomer on Monday?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -2859,7 +2886,7 @@ POST /call/UserAsks
         "bead": "yd-greet",
         "bead_title": "The greeting",
         "topic": "",
-        "ask": 61,
+        "ask": 64,
         "question": "A lunch for the newcomer?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -2869,7 +2896,7 @@ POST /call/UserAsks
         "bead": "yd-greet",
         "bead_title": "The greeting",
         "topic": "",
-        "ask": 62,
+        "ask": 65,
         "question": "A desk by the window?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -2879,7 +2906,7 @@ POST /call/UserAsks
         "bead": "yd-greet",
         "bead_title": "The greeting",
         "topic": "",
-        "ask": 63,
+        "ask": 66,
         "question": "A plant for the newcomer's desk?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -2889,7 +2916,7 @@ POST /call/UserAsks
         "bead": "yd-links",
         "bead_title": "Move the links",
         "topic": "topic:linear-out",
-        "ask": 75,
+        "ask": 78,
         "question": "Which name does the new tool take?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -2903,7 +2930,7 @@ POST /call/UserAsks
         "bead": "yd-links",
         "bead_title": "Move the links",
         "topic": "topic:linear-out",
-        "ask": 74,
+        "ask": 77,
         "question": "Which name does the new flag take?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -2920,7 +2947,7 @@ POST /call/UserAsks
         "bead": "yd-proofed",
         "bead_title": "Proof the autumn notes",
         "topic": "",
-        "ask": 72,
+        "ask": 75,
         "question": "Any notes on the proof? — yd-proofed: Proof the autumn notes",
         "asker": "yard",
         "since": "2026-10-08T09:30:00Z",
@@ -2933,7 +2960,7 @@ POST /call/UserAsks
         "bead": "yd-links",
         "bead_title": "Move the links",
         "topic": "topic:linear-out",
-        "ask": 70,
+        "ask": 73,
         "question": "Which look should the page have?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -2946,7 +2973,7 @@ POST /call/UserAsks
         "bead": "yd-links",
         "bead_title": "Move the links",
         "topic": "topic:linear-out",
-        "ask": 68,
+        "ask": 71,
         "question": "Which of the findings get fixed in this change?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -2963,7 +2990,7 @@ POST /call/UserAsks
         "bead": "yd-crm",
         "bead_title": "Read the CRM",
         "topic": "",
-        "ask": 66,
+        "ask": 69,
         "question": "Use the bot's current table?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -2994,7 +3021,7 @@ POST /call/UserAsks
         "bead": "yd-letin",
         "bead_title": "A message reached talk from U111 in channel C1. Who is this?",
         "topic": "",
-        "ask": 64,
+        "ask": 67,
         "question": "A message reached talk from U111 in channel C1. Who is this?",
         "asker": "yard",
         "since": "2026-10-08T09:30:00Z",
@@ -3002,7 +3029,7 @@ POST /call/UserAsks
         "state": "answered",
         "option": 6,
         "option_label": "Let in, once",
-        "delivered": [194, 195],
+        "delivered": [198, 199],
         "weight": [
           {
             "class": "as-user",
@@ -3014,7 +3041,7 @@ POST /call/UserAsks
         "bead": "yd-crm",
         "bead_title": "Read the CRM",
         "topic": "",
-        "ask": 58,
+        "ask": 61,
         "question": "Invite Rhea to the yard?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -3043,7 +3070,7 @@ POST /call/UserAsks
         "bead": "yd-greet",
         "bead_title": "The greeting",
         "topic": "",
-        "ask": 52,
+        "ask": 55,
         "question": "Turn push off for the yard depot?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -3071,7 +3098,7 @@ POST /call/UserAsks
         "bead": "yd-crm",
         "bead_title": "Read the CRM",
         "topic": "",
-        "ask": 48,
+        "ask": 51,
         "question": "May the builders write notes in the CRM?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -3091,6 +3118,35 @@ POST /call/UserAsks
           {
             "class": "outside",
             "line": "lets the yard change something outside it: group builders may call put of crm (an update)"
+          }
+        ]
+      },
+      {
+        "bead": "yd-crm",
+        "bead_title": "Read the CRM",
+        "topic": "",
+        "ask": 48,
+        "question": "The token the builders sign with",
+        "asker": "yardmaster",
+        "since": "2026-10-08T09:30:00Z",
+        "turn": 1,
+        "state": "answered",
+        "secret": {
+          "source": "",
+          "env": ["SIGN_TOKEN"],
+          "group": "builders",
+          "reach": ["lands in: group-env/builders.env in the yard's home, mode 0600, which the yard sets as the group's env_file", "read by: each session of the group builders as it starts; an agent or a script of the group can read the values", "not reached: a session already running"],
+          "line": "a secret: SIGN_TOKEN, for the group builders; each of its sessions gets them from its next start"
+        },
+        "given": ["SIGN_TOKEN"],
+        "weight": [
+          {
+            "class": "credential",
+            "line": "gives a credential or an address to the yard: SIGN_TOKEN, for the group builders; each of its sessions gets them from its next start"
+          },
+          {
+            "class": "code",
+            "line": "brings a program the yard will run: SIGN_TOKEN, set for each session of the group builders, can change what it runs"
           }
         ]
       },
@@ -3390,15 +3446,16 @@ POST /call/UserAsks
 | `open[].weight[].class` | string | `credential`, `as-user`, `outside`, `code`, `trust` or `reads`. A later build may add a class: draw one a client does not know as weighty, with its line |
 | `open[].weight[].line` | string | the yard's line for the class with what this card does, as a terminal card prints it after `WEIGHTY · <class>: ` |
 | `open[].secret` | object, may be absent | what a secret ask asks for, as `Bead` says it; absent on any other ask |
-| `open[].secret.source` | string | the declared source the secret is the credential of; with `user`, `crew` or `as`, the source the address or credential is in; empty on a login or harness-key ask |
-| `open[].secret.env` | array of string | the names to ask the person a value for; with a harness-key ask, variables in that harness kind's `login_env` |
+| `open[].secret.source` | string | the declared source the secret is the credential of; with `user`, `crew` or `as`, the source the address or credential is in; empty on a login, harness-key or group ask |
+| `open[].secret.env` | array of string | the names to ask the person a value for; with a harness-key ask, variables in that harness kind's `login_env`; with `group`, the variables each session of the group is to have |
 | `open[].secret.user` | string, may be absent | the user whose own address in the source is asked for; absent on an ask for the source's credential |
 | `open[].secret.crew` | string, may be absent | the crew member whose own credential in the source is asked for, or on a harness-key ask the crew member whose harness, not logged in, it is asked for (the key goes to the operator's key file of the kind, which every session on the operator's login reads); absent on any other secret ask |
 | `open[].secret.as` | string, may be absent | with `login`, the user whose login that is; otherwise the user whose own credential in the source is asked for; absent on any other secret ask |
 | `open[].secret.login` | string, may be absent | the waiting login the value goes to; with `as`, the login is that user's own; absent on any other secret ask |
 | `open[].secret.harness` | string, may be absent | the harness kind whose API key is asked for; absent on any other secret ask |
+| `open[].secret.group` | string, may be absent | the group whose sessions get the values in their environment; absent on any other secret ask |
 | `open[].secret.line` | string | what the card says is asked for, in the yard's words |
-| `open[].secret.reach` | array of string, may be absent | what the value reaches once it is given, in short lines under the line: where it lands, which reads use it, and which do not; absent on a harness-key ask and a waiting login's input, whose line already says where the value goes |
+| `open[].secret.reach` | array of string, may be absent | what the value reaches once it is given, in short lines under the line: where it lands, which reads use it, and which do not; with `group`, also which names the file has already and which other groups and crew members read the same file; absent on a harness-key ask and a waiting login's input, whose line already says where the value goes |
 | `open[].concealed` | bool, may be absent | whether a secret ask's value is drawn hidden: false where the source marks every asked name as no secret; absent (concealed) on any other ask |
 | `open[].run` | object, may be absent | the command a run ask proposes, as `Bead` says it; absent on any other ask. The row carries the card's follow-ons as `follows` beside it, as `Bead` says them |
 | `open[].run.argv` | array of string | the command in words, without the leading `yardr`. On a run ask that sets a setting, adds a source, sets up a connector, or applies a line with a depot or mappings named, a device of the current operator is told them, whoever the ask was put to. Any other device is told `[]`, even the device of a user the ask was put to while they were the operator, and so is every device of a yard with no operator. The socket tells the whole card |
@@ -3425,15 +3482,16 @@ POST /call/UserAsks
 | `decided[].weight[].class` | string | `credential`, `as-user`, `outside`, `code`, `trust` or `reads`. A later build may add a class: draw one a client does not know as weighty, with its line |
 | `decided[].weight[].line` | string | the yard's line for the class with what this card does, as a terminal card prints it after `WEIGHTY · <class>: ` |
 | `decided[].secret` | object, may be absent | what a secret ask asks for, as `Bead` says it; absent on any other ask |
-| `decided[].secret.source` | string | the declared source the secret is the credential of; with `user`, `crew` or `as`, the source the address or credential is in; empty on a login or harness-key ask |
-| `decided[].secret.env` | array of string | the names to ask the person a value for; with a harness-key ask, variables in that harness kind's `login_env` |
+| `decided[].secret.source` | string | the declared source the secret is the credential of; with `user`, `crew` or `as`, the source the address or credential is in; empty on a login, harness-key or group ask |
+| `decided[].secret.env` | array of string | the names to ask the person a value for; with a harness-key ask, variables in that harness kind's `login_env`; with `group`, the variables each session of the group is to have |
 | `decided[].secret.user` | string, may be absent | the user whose own address in the source is asked for; absent on an ask for the source's credential |
 | `decided[].secret.crew` | string, may be absent | the crew member whose own credential in the source is asked for, or on a harness-key ask the crew member whose harness, not logged in, it is asked for (the key goes to the operator's key file of the kind, which every session on the operator's login reads); absent on any other secret ask |
 | `decided[].secret.as` | string, may be absent | with `login`, the user whose login that is; otherwise the user whose own credential in the source is asked for; absent on any other secret ask |
 | `decided[].secret.login` | string, may be absent | the waiting login the value goes to; with `as`, the login is that user's own; absent on any other secret ask |
 | `decided[].secret.harness` | string, may be absent | the harness kind whose API key is asked for; absent on any other secret ask |
+| `decided[].secret.group` | string, may be absent | the group whose sessions get the values in their environment; absent on any other secret ask |
 | `decided[].secret.line` | string | what the card says is asked for, in the yard's words |
-| `decided[].secret.reach` | array of string, may be absent | what the value reaches once it is given, in short lines under the line: where it lands, which reads use it, and which do not; absent on a harness-key ask and a waiting login's input, whose line already says where the value goes |
+| `decided[].secret.reach` | array of string, may be absent | what the value reaches once it is given, in short lines under the line: where it lands, which reads use it, and which do not; with `group`, also which names the file has already and which other groups and crew members read the same file; absent on a harness-key ask and a waiting login's input, whose line already says where the value goes |
 | `decided[].concealed` | bool, may be absent | whether a secret ask's value is drawn hidden: false where the source marks every asked name as no secret; absent (concealed) on any other ask |
 | `decided[].run` | object, may be absent | the command a run ask proposes, as `Bead` says it; absent on any other ask. The row carries the card's follow-ons as `follows` beside it, as `Bead` says them |
 | `decided[].run.argv` | array of string | the command in words, without the leading `yardr`. On a run ask that sets a setting, adds a source, sets up a connector, or applies a line with a depot or mappings named, a device of the current operator is told them, whoever the ask was put to. Any other device is told `[]`, even the device of a user the ask was put to while they were the operator, and so is every device of a yard with no operator. The socket tells the whole card |
@@ -3792,6 +3850,33 @@ POST /call/UserOpenAsks
         "bead_title": "Read the CRM",
         "topic": "",
         "ask": 50,
+        "question": "The builders' new signing token",
+        "asker": "yardmaster",
+        "since": "2026-10-08T09:30:00Z",
+        "turn": 0,
+        "secret": {
+          "source": "",
+          "env": ["SIGN_TOKEN"],
+          "group": "builders",
+          "reach": ["lands in: the group's env_file", "read by: each session of the group builders as it starts; an agent or a script of the group can read the values", "not reached: a session already running", "replaces: SIGN_TOKEN, which the file has already"],
+          "line": "a secret: SIGN_TOKEN, for the group builders; each of its sessions gets them from its next start"
+        },
+        "weight": [
+          {
+            "class": "credential",
+            "line": "gives a credential or an address to the yard: SIGN_TOKEN, for the group builders; each of its sessions gets them from its next start"
+          },
+          {
+            "class": "code",
+            "line": "brings a program the yard will run: SIGN_TOKEN, set for each session of the group builders, can change what it runs"
+          }
+        ]
+      },
+      {
+        "bead": "yd-crm",
+        "bead_title": "Read the CRM",
+        "topic": "",
+        "ask": 53,
         "question": "Hook the bot's messages up?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -3820,7 +3905,7 @@ POST /call/UserOpenAsks
         "bead": "yd-links",
         "bead_title": "Move the links",
         "topic": "topic:linear-out",
-        "ask": 51,
+        "ask": 54,
         "question": "Turn push off for the yard depot?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -3843,7 +3928,7 @@ POST /call/UserOpenAsks
         "bead": "yd-links",
         "bead_title": "Move the links",
         "topic": "topic:linear-out",
-        "ask": 54,
+        "ask": 57,
         "question": "Can the note wait?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -3853,7 +3938,7 @@ POST /call/UserOpenAsks
         "bead": "yd-crm",
         "bead_title": "Read the CRM",
         "topic": "",
-        "ask": 56,
+        "ask": 59,
         "question": "Pair jo's watch?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -3875,7 +3960,7 @@ POST /call/UserOpenAsks
         "bead": "yd-crm",
         "bead_title": "Read the CRM",
         "topic": "",
-        "ask": 57,
+        "ask": 60,
         "question": "Pair jo's second phone?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -3897,7 +3982,7 @@ POST /call/UserOpenAsks
         "bead": "yd-greet",
         "bead_title": "The greeting",
         "topic": "",
-        "ask": 60,
+        "ask": 63,
         "question": "Welcome the newcomer on Monday?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -3907,7 +3992,7 @@ POST /call/UserOpenAsks
         "bead": "yd-greet",
         "bead_title": "The greeting",
         "topic": "",
-        "ask": 61,
+        "ask": 64,
         "question": "A lunch for the newcomer?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -3917,7 +4002,7 @@ POST /call/UserOpenAsks
         "bead": "yd-greet",
         "bead_title": "The greeting",
         "topic": "",
-        "ask": 62,
+        "ask": 65,
         "question": "A desk by the window?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -3927,7 +4012,7 @@ POST /call/UserOpenAsks
         "bead": "yd-greet",
         "bead_title": "The greeting",
         "topic": "",
-        "ask": 63,
+        "ask": 66,
         "question": "A plant for the newcomer's desk?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -3937,7 +4022,7 @@ POST /call/UserOpenAsks
         "bead": "yd-links",
         "bead_title": "Move the links",
         "topic": "topic:linear-out",
-        "ask": 75,
+        "ask": 78,
         "question": "Which name does the new tool take?",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -3964,15 +4049,16 @@ POST /call/UserOpenAsks
 | `open[].weight[].class` | string | `credential`, `as-user`, `outside`, `code`, `trust` or `reads`. A later build may add a class: draw one a client does not know as weighty, with its line |
 | `open[].weight[].line` | string | the yard's line for the class with what this card does, as a terminal card prints it after `WEIGHTY · <class>: ` |
 | `open[].secret` | object, may be absent | what a secret ask asks for, as `Bead` says it; absent on any other ask |
-| `open[].secret.source` | string | the declared source the secret is the credential of; with `user`, `crew` or `as`, the source the address or credential is in; empty on a login or harness-key ask |
-| `open[].secret.env` | array of string | the names to ask the person a value for; with a harness-key ask, variables in that harness kind's `login_env` |
+| `open[].secret.source` | string | the declared source the secret is the credential of; with `user`, `crew` or `as`, the source the address or credential is in; empty on a login, harness-key or group ask |
+| `open[].secret.env` | array of string | the names to ask the person a value for; with a harness-key ask, variables in that harness kind's `login_env`; with `group`, the variables each session of the group is to have |
 | `open[].secret.user` | string, may be absent | the user whose own address in the source is asked for; absent on an ask for the source's credential |
 | `open[].secret.crew` | string, may be absent | the crew member whose own credential in the source is asked for, or on a harness-key ask the crew member whose harness, not logged in, it is asked for (the key goes to the operator's key file of the kind, which every session on the operator's login reads); absent on any other secret ask |
 | `open[].secret.as` | string, may be absent | with `login`, the user whose login that is; otherwise the user whose own credential in the source is asked for; absent on any other secret ask |
 | `open[].secret.login` | string, may be absent | the waiting login the value goes to; with `as`, the login is that user's own; absent on any other secret ask |
 | `open[].secret.harness` | string, may be absent | the harness kind whose API key is asked for; absent on any other secret ask |
+| `open[].secret.group` | string, may be absent | the group whose sessions get the values in their environment; absent on any other secret ask |
 | `open[].secret.line` | string | what the card says is asked for, in the yard's words |
-| `open[].secret.reach` | array of string, may be absent | what the value reaches once it is given, in short lines under the line: where it lands, which reads use it, and which do not; absent on a harness-key ask and a waiting login's input, whose line already says where the value goes |
+| `open[].secret.reach` | array of string, may be absent | what the value reaches once it is given, in short lines under the line: where it lands, which reads use it, and which do not; with `group`, also which names the file has already and which other groups and crew members read the same file; absent on a harness-key ask and a waiting login's input, whose line already says where the value goes |
 | `open[].concealed` | bool, may be absent | whether a secret ask's value is drawn hidden: false where the source marks every asked name as no secret; absent (concealed) on any other ask |
 | `open[].run` | object, may be absent | the command a run ask proposes, as `Bead` says it; absent on any other ask. The row carries the card's follow-ons as `follows` beside it, as `Bead` says them |
 | `open[].run.argv` | array of string | the command in words, without the leading `yardr`. On a run ask that sets a setting, adds a source, sets up a connector, or applies a line with a depot or mappings named, a device of the current operator is told them, whoever the ask was put to. Any other device is told `[]`, even the device of a user the ask was put to while they were the operator, and so is every device of a yard with no operator. The socket tells the whole card |
@@ -4255,7 +4341,7 @@ POST /call/Cards
 {
   "result": [
     {
-      "id": "ask:yd-links:74",
+      "id": "ask:yd-links:77",
       "kind": "ask",
       "state": "answered",
       "turn": 1,
@@ -4322,16 +4408,16 @@ One card of [`Cards`](#cards) by its `id`, with its bead's `body`. A `move:<bead
 
 ```
 POST /call/GetCard
-{"id":"ask:yd-greet:63","actor":"jo","viewer":"jo"}
+{"id":"ask:yd-greet:66","actor":"jo","viewer":"jo"}
 
 {
   "result": {
-    "id": "ask:yd-greet:63",
+    "id": "ask:yd-greet:66",
     "kind": "ask",
     "state": "open",
     "turn": 0,
     "bead": "yd-greet",
-    "ask": 63,
+    "ask": 66,
     "asker": "yardmaster",
     "title": "A plant for the newcomer's desk?",
     "context": ["the newcomer arrives Monday."],
@@ -4597,7 +4683,7 @@ POST /call/Bead
         "turn": 1
       },
       {
-        "ask": 51,
+        "ask": 54,
         "to": "jo",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -4621,7 +4707,7 @@ POST /call/Bead
         ]
       },
       {
-        "ask": 54,
+        "ask": 57,
         "to": "jo",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -4632,7 +4718,7 @@ POST /call/Bead
         "turn": 1
       },
       {
-        "ask": 68,
+        "ask": 71,
         "to": "jo",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -4666,7 +4752,7 @@ POST /call/Bead
         "turn": 1
       },
       {
-        "ask": 70,
+        "ask": 73,
         "to": "jo",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -4711,7 +4797,7 @@ POST /call/Bead
         "turn": 1
       },
       {
-        "ask": 74,
+        "ask": 77,
         "to": "jo",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -4740,7 +4826,7 @@ POST /call/Bead
         "turn": 1
       },
       {
-        "ask": 75,
+        "ask": 78,
         "to": "jo",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -5387,6 +5473,63 @@ POST /call/Bead
         "to": "jo",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
+        "question": "The token the builders sign with",
+        "context": ["Create one at https://signing.example.com/tokens."],
+        "options": [],
+        "state": "answered",
+        "turn": 1,
+        "secret": {
+          "source": "",
+          "env": ["SIGN_TOKEN"],
+          "group": "builders",
+          "reach": ["lands in: group-env/builders.env in the yard's home, mode 0600, which the yard sets as the group's env_file", "read by: each session of the group builders as it starts; an agent or a script of the group can read the values", "not reached: a session already running"],
+          "line": "a secret: SIGN_TOKEN, for the group builders; each of its sessions gets them from its next start"
+        },
+        "given": ["SIGN_TOKEN"],
+        "weight": [
+          {
+            "class": "credential",
+            "line": "gives a credential or an address to the yard: SIGN_TOKEN, for the group builders; each of its sessions gets them from its next start"
+          },
+          {
+            "class": "code",
+            "line": "brings a program the yard will run: SIGN_TOKEN, set for each session of the group builders, can change what it runs"
+          }
+        ]
+      },
+      {
+        "ask": 50,
+        "to": "jo",
+        "asker": "yardmaster",
+        "since": "2026-10-08T09:30:00Z",
+        "question": "The builders' new signing token",
+        "context": ["Create one at https://signing.example.com/tokens."],
+        "options": [],
+        "state": "open",
+        "turn": 0,
+        "secret": {
+          "source": "",
+          "env": ["SIGN_TOKEN"],
+          "group": "builders",
+          "reach": ["lands in: the group's env_file", "read by: each session of the group builders as it starts; an agent or a script of the group can read the values", "not reached: a session already running", "replaces: SIGN_TOKEN, which the file has already"],
+          "line": "a secret: SIGN_TOKEN, for the group builders; each of its sessions gets them from its next start"
+        },
+        "weight": [
+          {
+            "class": "credential",
+            "line": "gives a credential or an address to the yard: SIGN_TOKEN, for the group builders; each of its sessions gets them from its next start"
+          },
+          {
+            "class": "code",
+            "line": "brings a program the yard will run: SIGN_TOKEN, set for each session of the group builders, can change what it runs"
+          }
+        ]
+      },
+      {
+        "ask": 51,
+        "to": "jo",
+        "asker": "yardmaster",
+        "since": "2026-10-08T09:30:00Z",
         "question": "May the builders write notes in the CRM?",
         "context": ["The import leaves a note on each account it touches."],
         "options": [],
@@ -5410,7 +5553,7 @@ POST /call/Bead
         ]
       },
       {
-        "ask": 50,
+        "ask": 53,
         "to": "jo",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -5441,7 +5584,7 @@ POST /call/Bead
         ]
       },
       {
-        "ask": 56,
+        "ask": 59,
         "to": "jo",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -5464,7 +5607,7 @@ POST /call/Bead
         ]
       },
       {
-        "ask": 57,
+        "ask": 60,
         "to": "jo",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -5487,7 +5630,7 @@ POST /call/Bead
         ]
       },
       {
-        "ask": 58,
+        "ask": 61,
         "to": "jo",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -5516,7 +5659,7 @@ POST /call/Bead
         ]
       },
       {
-        "ask": 66,
+        "ask": 69,
         "to": "jo",
         "asker": "yardmaster",
         "since": "2026-10-08T09:30:00Z",
@@ -5578,7 +5721,7 @@ POST /call/Bead
     "notes": [],
     "asks": [
       {
-        "ask": 64,
+        "ask": 67,
         "to": "jo",
         "asker": "yard",
         "since": "2026-10-08T09:30:00Z",
@@ -5621,7 +5764,7 @@ POST /call/Bead
         "state": "answered",
         "option": 6,
         "turn": 1,
-        "delivered": [194, 195],
+        "delivered": [198, 199],
         "weight": [
           {
             "class": "as-user",
@@ -5659,7 +5802,7 @@ POST /call/Bead
     "labels": ["page:shared"],
     "notes": [
       {
-        "seq": 79,
+        "seq": 82,
         "kind": "note",
         "author": "yardmaster",
         "text": "first draft",
@@ -5686,7 +5829,7 @@ POST /call/Bead
         "ref": "yd-page-src"
       },
       {
-        "seq": 81,
+        "seq": 84,
         "kind": "note",
         "author": "jo",
         "text": "the total is last week's",
@@ -5805,15 +5948,16 @@ POST /call/Bead
 | `asks[].weight[].line` | string | the yard's line for the class with what this card does, as a terminal card prints it after `WEIGHTY · <class>: ` |
 | `asks[].shows_code` | bool, may be absent | `true` on a code card, an open ask the yard asked that shows a sign-in code it holds in memory: read the code with [`LoginCode`](#for-the-operator-alone) and show it, large and selectable, under the question, or the refusal in its place. The code is in no field of the ask. Absent on any other ask, and on a row that is no longer open |
 | `asks[].secret` | object, may be absent | what a secret ask asks for; absent on any other ask. Such an ask has no options and takes no words: show it with a field that does not echo, and answer it with [`GiveSecret`](#for-the-operator-alone). `AnswerAsk` refuses a pick and words on it, and `DeclineAsk` words |
-| `asks[].secret.source` | string | the declared source the secret is the credential of; with `user`, `crew` or `as`, the source the address or credential is in; empty on a login or harness-key ask |
-| `asks[].secret.env` | array of string | the names to ask the person a value for, each a variable of the source's credential; with `user`, the one variable the source reads of a user's file; with `crew`, variables of the source's credential; with `as`, the names a call as that user mints or uses; on a login ask, the one name the input is asked for; on a harness-key ask, variables of the kind's `login_env` |
+| `asks[].secret.source` | string | the declared source the secret is the credential of; with `user`, `crew` or `as`, the source the address or credential is in; empty on a login, harness-key or group ask |
+| `asks[].secret.env` | array of string | the names to ask the person a value for, each a variable of the source's credential; with `user`, the one variable the source reads of a user's file; with `crew`, variables of the source's credential; with `as`, the names a call as that user mints or uses; on a login ask, the one name the input is asked for; on a harness-key ask, variables of the kind's `login_env`; with `group`, the variables each session of the group is to have |
 | `asks[].secret.user` | string, may be absent | the user whose own address in the source is asked for (`yardr bead ask --secret <source> --for-user <user>`): the value goes to a file of that user's, and is theirs to give or the operator's. Absent on an ask for the source's credential. A client needs nothing new for it: the field, the call and `line` are the same |
 | `asks[].secret.crew` | string, may be absent | the crew member whose own credential in the source is asked for, or on a harness-key ask the crew member whose harness, not logged in, it is asked for; the value is the operator's to give. A source credential goes to a file of that crew member's and takes effect when the crew member next starts; a harness key goes to the operator's key file of the kind, which every session on the operator's login reads, and restarts the sessions of that kind on that login whose harness is not logged in (at its login screen, or answering a nudge that it is not) when given. Absent on any other secret ask |
 | `asks[].secret.as` | string, may be absent | with `login`, the user whose login that is; otherwise the user whose own credential in the source is asked for (`yardr bead ask --secret <source> --as <user>`): the value goes to a file of that user's, and is theirs to give or the operator's. Absent on any other secret ask. A client needs nothing new for it: the field, the call and `line` are the same |
 | `asks[].secret.login` | string, may be absent | the waiting login the value goes to (`yardr bead ask --secret-login <login>`): the reference the login's leader printed in its input need, handed the value and kept nowhere; with `as`, the login is that user's own and theirs to give. Absent on any other secret ask. A client needs nothing new for it: the field, the call and `line` are the same |
 | `asks[].secret.harness` | string, may be absent | the harness kind whose API key is asked for; absent on any other secret ask |
-| `asks[].secret.line` | string | what the card says is asked for, in the yard's words and never the asker's: the names, the source, and where the source's calls go; with `user`, whose address it is and the command that tells them through the source; with `crew`, whose credential it is, that the env_file line is the one written, and when it takes effect; with `as`, whose credential it is and that a call made as them reads it; with `login`, the waiting login the value goes to, and whose it is where `as` names a user; with `harness`, whose API key it is and when it takes effect. Show it as it is |
-| `asks[].secret.reach` | array of string, may be absent | what the value reaches once it is given, in short lines under the line: where it lands, which reads use it, and which do not. Absent on a harness-key ask and a waiting login's input, whose line already says where the value goes |
+| `asks[].secret.group` | string, may be absent | the group whose sessions get the values in their environment (`yardr bead ask --secret-group <group> --env NAME,NAME`): they go to the group's `env_file`, are the operator's to give, and are in each session of the group from its next start. An agent or a script of the group can read them, so a client does not say of such an ask that only the yard's server reads the value. Absent on any other secret ask |
+| `asks[].secret.line` | string | what the card says is asked for, in the yard's words and never the asker's: the names, the source, and where the source's calls go; with `user`, whose address it is and the command that tells them through the source; with `crew`, whose credential it is, that the env_file line is the one written, and when it takes effect; with `as`, whose credential it is and that a call made as them reads it; with `login`, the waiting login the value goes to, and whose it is where `as` names a user; with `harness`, whose API key it is and when it takes effect; with `group`, which group it is for and when its sessions have it. Show it as it is |
+| `asks[].secret.reach` | array of string, may be absent | what the value reaches once it is given, in short lines under the line: where it lands, which reads use it, and which do not; with `group`, also which names the file has already, which are replaced, and which other groups and crew members read the same file. Absent on a harness-key ask and a waiting login's input, whose line already says where the value goes |
 | `asks[].concealed` | bool, may be absent | whether a secret ask's value is drawn hidden: false where the source marks every asked name as no secret, which is shown with a field that echoes; absent (concealed) on any other ask |
 | `asks[].given` | array of string, may be absent | the names a secret ask was given values for, which reads "gave `<names>`"; absent on any other ask and until it is given |
 | `asks[].depot_push` | object, may be absent | the yard's depot-push card for turning one depot's push to its HTTPS origin on or off. Absent on any other ask, and on a device that is not the current operator's; the socket tells the whole card. It has no options and takes no words: `AnswerAsk` refuses a pick and words on it, and it is approved with [`ApproveAsk`](#for-the-operator-alone), by the operator, at the yard or from a device of the operator. Approval carries the change out after the call; it never runs `git push` |
@@ -6581,7 +6725,7 @@ POST /call/TakeBead
   "result": {
     "by": "jo",
     "at": "2026-10-08T09:30:00Z",
-    "card": 83,
+    "card": 86,
     "branch": "yard/yd-footer",
     "base": "b8511cd6cf399a9f27b1a36f54e15464cf5f4bdb",
     "remote": "forge.example/acme/web"
@@ -6598,7 +6742,7 @@ POST /call/TakeBead
     "by": "jo",
     "via": "laptop",
     "at": "2026-10-08T09:30:00Z",
-    "card": 84,
+    "card": 87,
     "earlier": true,
     "repeat": true,
     "branch": "yard/yd-header",
@@ -6698,14 +6842,14 @@ POST /call/DeclineAsk
 
 ```
 POST /call/AnswerAskExpected
-{"bead":"yd-greet","ask":60,"turn":0,"option":1,"words":"Monday it is","actor":"jo"}
+{"bead":"yd-greet","ask":63,"turn":0,"option":1,"words":"Monday it is","actor":"jo"}
 
 {}
 ```
 
 ```
 POST /call/AnswerAskExpected
-{"bead":"yd-greet","ask":60,"turn":1,"option":2,"actor":"jo"}
+{"bead":"yd-greet","ask":63,"turn":1,"option":2,"actor":"jo"}
 
 {}
 ```
@@ -6723,7 +6867,7 @@ POST /call/AnswerAskExpected
 
 ```
 POST /call/DeferAskExpected
-{"bead":"yd-greet","ask":61,"turn":0,"actor":"jo"}
+{"bead":"yd-greet","ask":64,"turn":0,"actor":"jo"}
 
 {}
 ```
@@ -6743,7 +6887,7 @@ POST /call/DeferAskExpected
 
 ```
 POST /call/DeclineAskExpected
-{"bead":"yd-greet","ask":62,"turn":0,"words":"the desk is taken","actor":"jo"}
+{"bead":"yd-greet","ask":65,"turn":0,"words":"the desk is taken","actor":"jo"}
 
 {}
 ```
@@ -6833,7 +6977,7 @@ The files a kept hook delivery carried, as the yard fetched them: a photo, a doc
 
 ```
 POST /call/DeliveryFiles
-{"seq":135}
+{"seq":139}
 
 {
   "result": [
@@ -7664,7 +7808,7 @@ POST /call/MailExchange
         ]
       },
       {
-        "seq": 285,
+        "seq": 289,
         "at": "2026-10-08T09:30:00Z",
         "from": "jo",
         "to": "yardmaster",
@@ -7721,11 +7865,11 @@ Makes one action a card of [`Cards`](#cards) offers, through the write of this p
 
 ```
 POST /call/ActCard
-{"req":{"id":"ask:yd-greet:63","action":"pick","turn":0,"option":1},"actor":"jo"}
+{"req":{"id":"ask:yd-greet:66","action":"pick","turn":0,"option":1},"actor":"jo"}
 
 {
   "result": {
-    "id": "ask:yd-greet:63",
+    "id": "ask:yd-greet:66",
     "action": "pick",
     "state": "answered",
     "turn": 1
@@ -7928,7 +8072,7 @@ yard's line for it and what this card does. A routine card has none.
 | `credential` | gives a credential or an address to the yard | every secret ask; `user key`; `connector setup`, which takes an account |
 | `as-user` | lets calls or words count as a person's | `source grant ... --as <user>`; a secret ask with `secret.as`; `user identity`; a mapping ask, whose picks write a user's identity |
 | `outside` | lets the yard change something outside it | `source grant` of an update call, or of a preset holding one; `source set` of `calls_per_hour` or `updates_per_hour` that raises the updates a caller can make in an hour, the lower of the two; `source set` of `base` or `host`; `connector setup` whose preset grants an update call; `line apply --depot` whose mappings grant an update call or let a crew member open threads |
-| `code` | brings a program the yard will run | a `source add` that replaces a source, whatever it changes; `source add` and `line apply` whose command files are new or differ from the copies that stand; `connector setup`, whose connector's command files it brings whatever stands, or whose preset grants a call that sends a file; a depot line's first install whose plan makes files, groups or crew; `line apply --depot` with a `--bind`, or whose mappings grant a call that sends a file; `crew add`, which starts a new agent on the role its card shows whole; `group add`, which starts sessions of the command or the agent its card shows; a general run card (`--run-word`, `G:`), which runs any command no card fits as typed and so always weighs `code`; a shell card (`--run-shell` and `--run-dir`, or `X:` and `D:`), which runs one `/bin/sh` line as typed and always weighs `code` |
+| `code` | brings a program the yard will run | a `source add` that replaces a source, whatever it changes; `source add` and `line apply` whose command files are new or differ from the copies that stand; `connector setup`, whose connector's command files it brings whatever stands, or whose preset grants a call that sends a file; a depot line's first install whose plan makes files, groups or crew; `line apply --depot` with a `--bind`, or whose mappings grant a call that sends a file; `crew add`, which starts a new agent on the role its card shows whole; `group add`, which starts sessions of the command or the agent its card shows; a general run card (`--run-word`, `G:`), which runs any command no card fits as typed and so always weighs `code`; a shell card (`--run-shell` and `--run-dir`, or `X:` and `D:`), which runs one `/bin/sh` line as typed and always weighs `code`; a secret ask with `secret.group`, whose values are in the environment of each session of the group |
 | `trust` | widens who the yard listens to | `user add`; `peer allow` adding a kind, raising the mail limit, or exposing, trusting or sending on (`--expose`, `--trust`, `--reach`); `peer add`; `peer set`; `crew set peers=` adding a peer; `hook add`; `crew identity`; `line apply --depot` with `--members` |
 | `reads` | widens what a standing grant of read reaches | `source add`, `line apply` or `connector setup` that replaces a declaration with a new or changed read call while someone holds a grant of `read` of it |
 
@@ -8072,7 +8216,7 @@ Refused with `This code is gone: the login it was for has ended.` for a card ans
 
 ### `GiveSecret`
 
-Answers a secret ask (an ask of `Bead` with `secret`): the values go into the file the source's credential is read from, and the answer on the bead holds the names and never a value. A value is kept in that file and nowhere else: not in the store, an event, a note or the log, and no call reads one back. It is what `yardr bead answer --secret` does. It is the operator's to give: on the socket it is refused for anyone else and for a call that comes from the pane of an agent, whatever `actor` says, and on the listener it is there for a device of the operator and for no other caller. An ask with `secret.user` asks for that user's own address in the source instead: the value goes into the user's `env_file`, or with none set into `users/<user>.env` in the yard's home, which is then set; it is that user's to give or the operator's, on the socket and from a device of either, and it does not set the user's `notify`. An ask with `secret.crew` asks for that crew member's own credential in the source instead: the value goes into the crew member's `env_file`, or with none set into `crew/<name>.env` in the yard's home, which is then set; it is the operator's to give, on the socket and from a device of the operator, restarts nothing, and takes effect when the crew member next starts. An ask with `secret.harness` asks for that harness kind's API key instead: the names come from the kind's `login_env`; the values go into the operator's key file of the kind, `harness/<kind>/<operator>.env` in the yard's home, which every session of the kind on the operator's login reads as it starts (the crew, groups without `login_for`, the operator's conversations), and no crew member's `env_file` is set. It is the operator's to give, on the socket and from a device of the operator; it is kept in that file and not in the store, an event, a note or the log. Giving it restarts the sessions of that kind on the operator's login whose harness is not logged in (at its login screen, or answering a nudge that it is not), and new sessions use the key. An ask with `secret.as` asks for that user's own credential in the source instead: the value goes into the user's `env_file`, or with none set into `users/<user>.env` in the yard's home, which is then set; it is that user's to give or the operator's, on the socket and from a device of either, and the source needs no `notify` key. An ask with `secret.login` asks for the input of the harness login that waits under that reference instead: the value is handed to the waiting login and kept nowhere — not in a file, the store, an event, a note or the log — and the answer holds the names as any giving does; it is the operator's to give, on the socket and from a device of the operator, and is refused when no login waits under the reference. With `secret.as` beside it the login is that user's own (the sign-in `yardr user add --login` leads for them): the code its sign-in page shows is theirs to give, or the operator's for them, on the socket and from a device of either. A wait is the login of one user, recorded when its leader registers it (the user whose login the group it is led for carries, the operator's for a login led with no group), so a giving is refused, and the login left waiting, when the ask is for another user's login: `secret.as`, else the user it is asked of. Refused too: an ask that is declined or taken back, names that are not exactly `asks[].secret.env`, an empty value, and one with a line break or white space at either end; a refusal never repeats a value. Giving again replaces what was given. Every secret ask is weighty ([weighty cards](#weighty-cards)): the call is refused unless it says `weighed`, before anything is written, and the ask stays open. The answer is then a `noted` event in the stream.
+Answers a secret ask (an ask of `Bead` with `secret`): the values go into the file the source's credential is read from, and the answer on the bead holds the names and never a value. A value is kept in that file and nowhere else: not in the store, an event, a note or the log, and no call reads one back. It is what `yardr bead answer --secret` does. It is the operator's to give: on the socket it is refused for anyone else and for a call that comes from the pane of an agent, whatever `actor` says, and on the listener it is there for a device of the operator and for no other caller. An ask with `secret.user` asks for that user's own address in the source instead: the value goes into the user's `env_file`, or with none set into `users/<user>.env` in the yard's home, which is then set; it is that user's to give or the operator's, on the socket and from a device of either, and it does not set the user's `notify`. An ask with `secret.crew` asks for that crew member's own credential in the source instead: the value goes into the crew member's `env_file`, or with none set into `crew/<name>.env` in the yard's home, which is then set; it is the operator's to give, on the socket and from a device of the operator, restarts nothing, and takes effect when the crew member next starts. An ask with `secret.harness` asks for that harness kind's API key instead: the names come from the kind's `login_env`; the values go into the operator's key file of the kind, `harness/<kind>/<operator>.env` in the yard's home, which every session of the kind on the operator's login reads as it starts (the crew, groups without `login_for`, the operator's conversations), and no crew member's `env_file` is set. It is the operator's to give, on the socket and from a device of the operator; it is kept in that file and not in the store, an event, a note or the log. Giving it restarts the sessions of that kind on the operator's login whose harness is not logged in (at its login screen, or answering a nudge that it is not), and new sessions use the key. An ask with `secret.group` asks for values of that group's environment instead: they go into the group's `env_file`, whose other lines stay, or with none set into `group-env/<group>.env` in the yard's home, which is then set; it is the operator's to give, on the socket and from a device of the operator, restarts nothing, and each session of the group has the values from its next start. It is refused, and is to be asked again, where the group is gone, has no sessions now or has another `env_file` than when the ask was written. An ask with `secret.as` asks for that user's own credential in the source instead: the value goes into the user's `env_file`, or with none set into `users/<user>.env` in the yard's home, which is then set; it is that user's to give or the operator's, on the socket and from a device of either, and the source needs no `notify` key. An ask with `secret.login` asks for the input of the harness login that waits under that reference instead: the value is handed to the waiting login and kept nowhere — not in a file, the store, an event, a note or the log — and the answer holds the names as any giving does; it is the operator's to give, on the socket and from a device of the operator, and is refused when no login waits under the reference. With `secret.as` beside it the login is that user's own (the sign-in `yardr user add --login` leads for them): the code its sign-in page shows is theirs to give, or the operator's for them, on the socket and from a device of either. A wait is the login of one user, recorded when its leader registers it (the user whose login the group it is led for carries, the operator's for a login led with no group), so a giving is refused, and the login left waiting, when the ask is for another user's login: `secret.as`, else the user it is asked of. Refused too: an ask that is declined or taken back, names that are not exactly `asks[].secret.env`, an empty value, and one with a line break or white space at either end; a refusal never repeats a value. Giving again replaces what was given. Every secret ask is weighty ([weighty cards](#weighty-cards)): the call is refused unless it says `weighed`, before anything is written, and the ask stays open. The answer is then a `noted` event in the stream.
 
 | argument | type | |
 |---|---|---|
@@ -8182,6 +8326,21 @@ POST /call/GiveSecret
 }
 ```
 
+```
+POST /call/GiveSecret
+{"bead":"yd-crm","ask":50,"values":{"SIGN_TOKEN":"what-the-person-typed"},"actor":"jo","weighed":true}
+
+{
+  "result": {
+    "given": ["SIGN_TOKEN"],
+    "file": "/home/jo/.yardr/group-env/builders.env",
+    "group": "builders",
+    "next": "each session of the group builders reads it from its next start",
+    "credential": "SIGN_TOKEN is set in /home/jo/.yardr/group-env/builders.env"
+  }
+}
+```
+
 | field of the result | type | |
 |---|---|---|
 | `given` | array of string | the names that were written |
@@ -8192,8 +8351,9 @@ POST /call/GiveSecret
 | `user` | string, may be absent | whose own address was given, and whose file `file` is; with `harness`, whose login's key file `file` is; absent for a source's credential |
 | `crew` | string, may be absent | whose own credential was given, and whose file `file` is; absent for a source's credential, a user's address and a harness key |
 | `harness` | string, may be absent | the harness kind whose API key was given; absent for any other secret |
+| `group` | string, may be absent | the group whose environment values were given, and whose file `file` is; absent for any other secret |
 | `as` | string, may be absent | whose own credential was given, and whose file `file` is; absent for a source's credential and for a user's address |
-| `next` | string, may be absent | with `user`: the command that comes next, in a line to show as it is: the one that tells the user through the source, or once that is set the one that sends a test message; with `crew` or `harness`: when the value takes effect, in a line to show as it is; with `as`: the command that tries it as that user, in a line to show as it is; absent for a source's credential |
+| `next` | string, may be absent | with `user`: the command that comes next, in a line to show as it is: the one that tells the user through the source, or once that is set the one that sends a test message; with `crew`, `harness` or `group`: when the value takes effect, in a line to show as it is; with `as`: the command that tries it as that user, in a line to show as it is; absent for a source's credential |
 
 The file and the store are two writes. When the yard wrote the file and could not record it, the error's message says so with the names and the file, and the ask is open still: give it again. When the call ends without a reply (the server went away), the value may be written: say so, never "sent", and give it again.
 
@@ -8229,12 +8389,12 @@ POST /call/ApproveAsk
 
 ```
 POST /call/ApproveAsk
-{"bead":"yd-crm","ask":56,"actor":"jo","weighed":true}
+{"bead":"yd-crm","ask":59,"actor":"jo","weighed":true}
 
 {
   "result": {
     "bead": "yd-crm",
-    "ask": 56,
+    "ask": 59,
     "asker": "yardmaster",
     "argv": ["user", "device", "pair", "jo", "watch", "--url", "https://mac.example.net"],
     "does": ["opens a pairing for the device watch of jo, reached at https://mac.example.net.", "jo has 1 device: phone (never used).", "Approval opens the pairing for that device alone: its code is good for ten minutes and for one device, and whoever has the code within those minutes is answered with that device's token.", "Nothing in the yard keeps the code after it is used or runs out.", "The new device then calls as jo until yardr user device rm jo watch, and jo will then have 2 devices."],
@@ -8317,7 +8477,7 @@ POST /call/SourceGrants
           "at": "2026-10-08T09:30:00Z",
           "by": "jo",
           "bead": "yd-crm",
-          "ask": 48,
+          "ask": 51,
           "asker": "yardmaster"
         },
         "read": {
@@ -10060,7 +10220,7 @@ POST /call/UninviteTeammate
 {
   "result": {
     "bead": "yd-uninvite",
-    "ask": 108
+    "ask": 112
   }
 }
 ```
@@ -10103,7 +10263,7 @@ POST /call/InviteTeammate
 {
   "result": {
     "bead": "yd-invite",
-    "ask": 109
+    "ask": 113
   }
 }
 ```
@@ -10890,7 +11050,7 @@ Reads the messages a mapping card holds: the bodies of the deliveries of a sende
 
 ```
 POST /call/IdentityHeldPayloads
-{"bead":"yd-held","ask":110,"actor":"jo"}
+{"bead":"yd-held","ask":114,"actor":"jo"}
 
 {
   "result": ["{\"channel\":\"C1\",\"sender\":\"U222\",\"text\":\"Is the shed still free on Monday?\"}"]
@@ -10911,7 +11071,7 @@ Reads the stored body of a hook event, as `yardr hook show <seq>` does: the deli
 
 ```
 POST /call/HookPayload
-{"seq":194}
+{"seq":198}
 
 {
   "result": "eyJjaGFubmVsIjoiQzEiLCJzZW5kZXIiOiJVMTExIiwidGV4dCI6IkNhbiB0aGUgc2hlZCBsYW5kIG9uIE1vbmRheT8ifQ=="
@@ -11426,7 +11586,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 385
+    "head": 390
   }
 }
 ```
@@ -11474,7 +11634,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 385
+    "head": 390
   }
 }
 ```
@@ -11517,7 +11677,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 385
+    "head": 390
   }
 }
 ```

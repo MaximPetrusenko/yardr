@@ -469,7 +469,41 @@ hook is set up by two asks on one bead, this one first: give the secret here,
 then approve the hook's own run ask below. Before
 approving the hook, giving again replaces the secret file; once the hook
 stands with the yard's file, a fresh secret ask rotates it the same way, and
-a file that breaks the rule (open to others, or a link) is refused, not repaired. If the yard says the value is
+a file that breaks the rule (open to others, or a link) is refused, not repaired.
+
+The last kind is for a group's environment: `yardr bead ask <id> -
+--secret-group <group> --env NAME,NAME` names the variables, and you type
+their values. They are yours as the operator to give, and each session of the
+group has them from its next start; nothing restarts one that runs. This is
+such a card for a group whose file another group reads too:
+
+```
+  WEIGHTY · credential: gives a credential or an address to the yard: SIGN_TOKEN and SIGN_USER, for the group signers; each of its sessions gets them from its next start
+  WEIGHTY · code: brings a program the yard will run: SIGN_TOKEN and SIGN_USER, set for each session of the group signers, can change what it runs
+  The token the release is signed with
+  Create one at https://signing.example.com/tokens.
+  a secret: SIGN_TOKEN and SIGN_USER, for the group signers; each of its sessions gets them from its next start
+  the value is kept out of notes, events and logs; each such session receives it in its environment
+  lands in: the group's env_file
+  read by: each session of the group signers as it starts; an agent or a script of the group can read the values
+  not reached: a session already running
+  replaces: SIGN_USER, which the file has already
+  also given to: the group post, whose env file is the same file
+```
+
+The values go into the group's `env_file`, whose other lines stay. A group
+with none gets one of the yard's own, `<home>/group-env/<group>.env` (mode
+`0600`, in a directory of mode `0700`), which the giving sets on the group.
+The card names variables, groups and crew members, and no path but that one.
+It is a strong card, since a
+variable can change what a program does, so the hosted web takes it only
+under a fresh sign-in. It is refused when it is asked for a group the yard
+has not, a `manual` group, which has no sessions, and the names `PATH`,
+`HOME` and any that start with `LD_`, `DYLD_`, `GIT_` or `YARDR_`. Where the
+group is gone by the time you answer, has become one without sessions or has
+another `env_file`, nothing is given and the crew member is to ask again.
+
+If the yard says the value is
 written and could not be recorded, give it again. Words, a pick, and a
 decline's words are refused on such an ask and kept nowhere, so the value
 cannot land in a note by mistake: `--later` puts it aside as any ask, and
@@ -545,7 +579,7 @@ a source's `env_file` and
 `mint_command`, taking a
 peer's identity back (`peer identity --rm`), a user's `env_file`,
 `group add` that replaces a group or names `env_file=` or `log=`, `group set`
-of `env_file` or of free `args`, or `--unset` of `cmd`, `env_file` or
+of `env_file` (the values themselves go on a secret card, `--secret-group`) or of free `args`, or `--unset` of `cmd`, `env_file` or
 `prompt`, a crew member's `env_file` and
 `env_command`, `crew set` of free `args`, or `--unset` of `prompt`, and a crew
 `add` that names `env_file`, `env_command`, free `args` or any grant

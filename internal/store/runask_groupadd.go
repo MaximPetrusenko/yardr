@@ -86,7 +86,7 @@ func parseGroupAdd(rest []string) ([]string, error) {
 		case "env_command":
 			return fmt.Errorf("--run takes %s: %s is a crew member's setting, and no group reads it", groupAddUse, k)
 		case "env_file":
-			return fmt.Errorf("--run takes %s: %s says where a group's secrets are read from, and no card carries it yet: add the group without it", groupAddUse, k)
+			return fmt.Errorf("--run takes %s: %s says where a group's secrets are read from: add the group without it, and its values are given on its secret card (--secret-group <name> --env NAME,NAME)", groupAddUse, k)
 		case "log":
 			return fmt.Errorf("--run takes %s: log is no part of this card: add the group without it, then file yardr group set <name> log=<file> as a general card (G:)", groupAddUse)
 		case GroupPeer, GroupRemote, GroupTries:
@@ -442,7 +442,7 @@ func (w *wtx) groupAddCard(run AskRun, _ bool) (AskRun, error) {
 	if dir := str("worktrees"); dir != "" {
 		does = append(does, "Its bead worktrees are made under "+dir+".")
 	}
-	does = append(does, "It sets no env_file, which no card carries yet.")
+	does = append(does, "It sets no env_file: values for the group's environment are given on a secret card of its own.")
 	seenMap := map[string]string{}
 	if spec.prompt != "" {
 		sum := sha256.Sum256([]byte(spec.prompt))

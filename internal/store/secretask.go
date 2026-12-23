@@ -17,7 +17,9 @@
 // the operator's for them, as their address is.
 // A waiting login's input (AskSecret.Login) is handed to it and kept
 // nowhere; a harness API key (AskSecret.Harness) is kept in the operator's
-// key file for its kind and read by sessions on that login.
+// key file for its kind and read by sessions on that login. A group's
+// environment values (AskSecret.Group) are kept in the group's env file
+// (groupsecret.go).
 package store
 
 import (
@@ -62,6 +64,10 @@ type AskSecret struct {
 	// file names it. Set instead of a source, with Crew: the crew member
 	// whose login screen the key is asked for, not the only reader of it.
 	Harness string `json:"harness,omitempty"`
+	// Group is the destination; GroupFile hashes its env_file, and GroupReach snapshots readers and names.
+	Group      string   `json:"group,omitempty"`
+	GroupFile  string   `json:"group_file,omitempty"`
+	GroupReach []string `json:"group_reach,omitempty"`
 	// Host is where the source's calls go, the scheme and host of its base:
 	// what the card says beside the source's name. It is kept on the ask
 	// because the views render an ask from its note alone; GiveSecret
@@ -118,6 +124,9 @@ func (s AskSecret) Names() string { return strings.Join(s.Env, " and ") }
 // says the reach the person consents to: every session of the kind that
 // burns the operator's login reads it.
 func (s AskSecret) Line(cat Catalogue) string {
+	if s.Group != "" {
+		return fmt.Sprintf("a secret: %s, for the group %s; each of its sessions gets them from its next start", s.Names(), s.Group)
+	}
 	if s.Hook != "" {
 		return fmt.Sprintf("a secret: the signing secret for the hook %s (POST /hooks/%s), for the source %s (%s)", s.Hook, s.Hook, s.Source, hostSays(s.Host))
 	}
@@ -174,6 +183,8 @@ type SecretAsked struct {
 	Hook string `json:"hook,omitempty"`
 	// Harness is the kind whose API key is asked for; absent on any other secret.
 	Harness string `json:"harness,omitempty"`
+	// Group is the group whose sessions get the values; absent on any other secret.
+	Group string `json:"group,omitempty"`
 	// LoginRun and LoginPaste are the credential's sign-in steps, as
 	// AskSecret's: absent where it declares none.
 	LoginRun   []string `json:"login_run,omitempty"`
@@ -188,7 +199,7 @@ func (a Ask) asked(cat Catalogue) *SecretAsked {
 	if a.Secret == nil {
 		return nil
 	}
-	return &SecretAsked{Source: a.Secret.Source, Env: a.Secret.Env, User: a.Secret.User, Crew: a.Secret.Crew, As: a.Secret.As, Login: a.Secret.Login, Hook: a.Secret.Hook, Harness: a.Secret.Harness, LoginRun: a.Secret.LoginRun, LoginPaste: a.Secret.LoginPaste, Reach: a.Secret.Reach(), Line: a.Secret.Line(cat)}
+	return &SecretAsked{Source: a.Secret.Source, Env: a.Secret.Env, User: a.Secret.User, Crew: a.Secret.Crew, As: a.Secret.As, Login: a.Secret.Login, Hook: a.Secret.Hook, Harness: a.Secret.Harness, Group: a.Secret.Group, LoginRun: a.Secret.LoginRun, LoginPaste: a.Secret.LoginPaste, Reach: a.Secret.Reach(), Line: a.Secret.Line(cat)}
 }
 
 // concealed is the ask's concealment as a client shows it: false where the
@@ -254,6 +265,9 @@ func concealedAsk(d *source.Declaration, names []string) *bool {
 // (askedLogin), and with a Harness that crew member's key or, without one,
 // the operator's key asked from Providers (askedHarnessKey).
 func (w *wtx) askedSecret(sec AskSecret, to string, row *beadRow, actor string) (*AskSecret, error) {
+	if strings.TrimSpace(sec.Group) != "" {
+		return w.askedGroupSecret(sec, to)
+	}
 	if strings.TrimSpace(sec.Login) != "" {
 		return w.askedLogin(sec, to)
 	}
@@ -318,17 +332,25 @@ func (w *wtx) askedSecret(sec AskSecret, to string, row *beadRow, actor string) 
 	if len(sec.Env) > 0 {
 		env = slices.DeleteFunc(slices.Clone(has), func(n string) bool { return !slices.Contains(sec.Env, n) })
 	}
-	ops, err := operatorsIn(w.Tx)
-	if err != nil {
+	if err := w.operatorGives(to, "setting a source's credential"); err != nil {
 		return nil, err
 	}
-	switch {
-	case ops.none():
-		return nil, fmt.Errorf("a secret is the operator's to give, and this yard has none: yardr settings set operator <name>")
-	case !ops.is(to):
-		return nil, fmt.Errorf("a secret is %s to give (%s): setting a source's credential is theirs alone, so %s cannot be asked for one", ops.article(), ops, to)
-	}
 	return withLogin(&AskSecret{Source: d.Name, Env: env, Host: sourceHost(d), Concealed: concealedAsk(d, env)}, d), nil
+}
+
+// operatorGives refuses to ask anyone but an operator for a secret that is the
+// operator's alone to give; doing says what giving it is.
+func (w *wtx) operatorGives(to, doing string) error {
+	ops, err := operatorsIn(w.Tx)
+	switch {
+	case err != nil:
+		return err
+	case ops.none():
+		return fmt.Errorf("a secret is the operator's to give, and this yard has none: yardr settings set operator <name>")
+	case !ops.is(to):
+		return fmt.Errorf("a secret is %s to give (%s): %s is theirs alone, so %s cannot be asked for one", ops.article(), ops, doing, to)
+	}
+	return nil
 }
 
 // hookSecretEnv is the one name a hook's signing secret is given under:
@@ -379,15 +401,8 @@ func (w *wtx) askedHookSecret(d *source.Declaration, hook string, sec AskSecret,
 	case had && standing.SecretFile != HookSecretFile(w.home, hook):
 		return nil, fmt.Errorf("hook %s is in the yard already: replacing it, secret included, is the operator's to type in a terminal (yardr hook add %s --source %s --secret-file <file>)", hook, hook, d.Name)
 	}
-	ops, err := operatorsIn(w.Tx)
-	if err != nil {
+	if err := w.operatorGives(to, "giving a hook's signing secret"); err != nil {
 		return nil, err
-	}
-	switch {
-	case ops.none():
-		return nil, fmt.Errorf("a secret is the operator's to give, and this yard has none: yardr settings set operator <name>")
-	case !ops.is(to):
-		return nil, fmt.Errorf("a secret is %s to give (%s): giving a hook's signing secret is theirs alone, so %s cannot be asked for one", ops.article(), ops, to)
 	}
 	return &AskSecret{Source: d.Name, Env: []string{hookSecretEnv(hook)}, Host: sourceHost(d), Hook: hook}, nil
 }
@@ -518,15 +533,8 @@ func (w *wtx) askedHarnessKey(sec AskSecret, to string, row *beadRow, actor stri
 	if len(sec.Env) > 0 {
 		names = slices.DeleteFunc(slices.Clone(loginEnv), func(n string) bool { return !slices.Contains(sec.Env, n) })
 	}
-	ops, err := operatorsIn(w.Tx)
-	if err != nil {
+	if err := w.operatorGives(to, "giving a harness API key"); err != nil {
 		return nil, err
-	}
-	switch {
-	case ops.none():
-		return nil, fmt.Errorf("a secret is the operator's to give, and this yard has none: yardr settings set operator <name>")
-	case !ops.is(to):
-		return nil, fmt.Errorf("a secret is %s to give (%s): giving a harness API key is theirs alone, so %s cannot be asked for one", ops.article(), ops, to)
 	}
 	return &AskSecret{Harness: kind, Crew: crew, Env: names}, nil
 }
@@ -592,15 +600,8 @@ func (w *wtx) askedCrewSecret(d *source.Declaration, crew string, env []string, 
 	if len(env) > 0 {
 		names = slices.DeleteFunc(slices.Clone(has), func(n string) bool { return !slices.Contains(env, n) })
 	}
-	ops, err := operatorsIn(w.Tx)
-	if err != nil {
+	if err := w.operatorGives(to, "giving a crew member's credential"); err != nil {
 		return nil, err
-	}
-	switch {
-	case ops.none():
-		return nil, fmt.Errorf("a secret is the operator's to give, and this yard has none: yardr settings set operator <name>")
-	case !ops.is(to):
-		return nil, fmt.Errorf("a secret is %s to give (%s): giving a crew member's credential is theirs alone, so %s cannot be asked for one", ops.article(), ops, to)
 	}
 	return withLogin(&AskSecret{Source: d.Name, Env: names, Host: sourceHost(d), Crew: crew, Concealed: concealedAsk(d, names)}, d), nil
 }

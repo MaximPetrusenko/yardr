@@ -374,7 +374,7 @@ func testBeadAskStdin(t *testing.T) {
 	}
 
 	const unread = "a question\nand a line of context\n"
-	for _, flag := range [][]string{{"--secret", "-"}, {"--secret", "-", "--for-user", "-"}, {"--secret", "-", "--for-crew", "-"}, {"--secret", "-", "--as", "-"}, {"--secret-login", "-"}, {"--secret-hook", "-", "--source", "-"}} {
+	for _, flag := range [][]string{{"--secret", "-"}, {"--secret", "-", "--for-user", "-"}, {"--secret", "-", "--for-crew", "-"}, {"--secret", "-", "--as", "-"}, {"--secret-login", "-"}, {"--secret-hook", "-", "--source", "-"}, {"--secret-group", "-", "--env", "-"}} {
 		in := strings.NewReader(unread)
 		c := a.beadCmd()
 		c.SetIn(in)
@@ -452,6 +452,7 @@ func TestBeadAskRunWord(t *testing.T) {
 		{[]string{"--secret", "crm"}, "one of the two"},
 		{[]string{"--secret-login", "claude-1"}, "one of the two"},
 		{[]string{"--secret-hook", "gh", "--source", "gh"}, "one of the two"},
+		{[]string{"--secret-group", "builders", "--env", "SIGN_TOKEN"}, "one of the two"},
 	}
 	shellForms := [][]string{
 		{"--run-shell", "git stash"},

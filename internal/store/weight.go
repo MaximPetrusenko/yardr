@@ -365,9 +365,13 @@ func storedWeight(notes []Note, seq uint64) []AskWeight {
 
 // secretWeight is a secret ask's weight: every form gives the yard a
 // value, and one for a user's own credential is read when a call is made
-// as them.
+// as them. A group's values are code too: a variable can change what the
+// programs of its sessions do.
 func secretWeight(cat Catalogue, sec AskSecret) []AskWeight {
 	out := []AskWeight{weighs(WeightCredential, strings.TrimPrefix(sec.Line(cat), "a secret: "))}
+	if sec.Group != "" {
+		out = append(out, weighs(WeightCode, fmt.Sprintf("%s, set for each session of the group %s, can change what it runs", sec.Names(), sec.Group)))
+	}
 	// A login's input goes to the login that waits, and no call reads it.
 	if sec.As != "" && sec.Login == "" {
 		out = append(out, weighs(WeightAsUser, fmt.Sprintf("a call of the source %s made --as %s reads it as %s's own", sec.Source, sec.As, sec.As)))

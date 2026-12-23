@@ -35,6 +35,8 @@ const mintReach = "mint: where the source mints, these names are its inputs; a s
 // running sees the value.
 func (s AskSecret) Reach() []string {
 	switch {
+	case s.Group != "":
+		return s.GroupReach
 	case s.Harness != "" || s.Login != "":
 		return nil
 	case s.Hook != "":
@@ -98,8 +100,8 @@ func (s AskSecret) ReachGiven() []string {
 // is, and for a value kept in a file its Reach.
 func (s AskSecret) cardLines() []string {
 	switch {
-	case s.Harness != "":
-		return []string{"the value is kept out of notes, events and logs; each such session receives it in its environment"}
+	case s.Harness != "" || s.Group != "":
+		return append([]string{"the value is kept out of notes, events and logs; each such session receives it in its environment"}, s.Reach()...)
 	case s.Login != "":
 		return []string{"it goes to the waiting login only; it is kept nowhere, and no agent is shown it"}
 	}

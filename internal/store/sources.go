@@ -726,6 +726,20 @@ func (k *sourceKey) failed(err error) error {
 // a test of what that leaves; nil outside one.
 var afterKeyRename func() error
 
+// write is the last step of a giving into an env file: values into file, for
+// the holder who names. Nothing may follow it in the write but the commit.
+func (k *sourceKey) write(file, who string, values map[string]string) error {
+	resolved, renamed, err := WriteEnvFile(file, values)
+	k.file, k.renamed = resolved, k.renamed || renamed
+	if err != nil {
+		return fmt.Errorf("%s: %w", who, err)
+	}
+	if afterKeyRename != nil {
+		return afterKeyRename()
+	}
+	return nil
+}
+
 // checkURLCredential holds a value given for a credential that is the
 // address to what a base is, refusing it where it is given instead of at
 // the first call, which for a webhook is also the test. The refusal is
@@ -833,16 +847,7 @@ func (w *wtx) keySource(ctx context.Context, home, name string, values map[strin
 		return err
 	}
 	k.src, k.names = src, names
-	resolved, renamed, err := WriteEnvFile(file, values)
-	k.file = resolved
-	k.renamed = k.renamed || renamed
-	if err != nil {
-		return fmt.Errorf("source %s: %w", name, err)
-	}
-	if afterKeyRename != nil {
-		return afterKeyRename()
-	}
-	return nil
+	return k.write(file, "source "+name, values)
 }
 
 // DeleteSource removes the source, and with it who was granted its calls,

@@ -260,7 +260,7 @@ func (w *wtx) generalRefusal(ctx context.Context, words []string, actor string) 
 			return fmt.Errorf("a general run card names a file the yard has not read only as an absolute path, so the card and the run read the one file: %s is relative", word)
 		}
 		if generalEnvFileWord(word) {
-			return fmt.Errorf("a general run card never names env_file: that file holds secrets no card can show, and no card carries the setting yet; a source's credential goes on its secret card (--secret <source>, with --for-crew <member> for a crew member's own)")
+			return fmt.Errorf("a general run card never names env_file: that file holds secrets no card can show; a group's values go on its secret card (--secret-group <group> --env NAME,NAME), and a source's credential goes on its secret card (--secret <source>, with --for-crew <member> for a crew member's own)")
 		}
 	}
 	if w.settingValue(HostedSetting) == "true" && hostingOnly(words) {

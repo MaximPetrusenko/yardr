@@ -245,9 +245,9 @@ const askRunList = `  peer add <name> <invite>
       read-only file of the yard's own, roles/<name>.<digest>.md, which is
       the group's prompt: a later change to the file named reaches no
       session, and a file the yard wrote is not one to name. env_file, log,
-      timeout, nice and a peer group stay out (yardr group set <name>
-      env_file=<file> in a terminal), and a name in use is refused, since
-      this adds and never replaces
+      timeout, nice and a peer group stay out (values for its environment
+      go on a secret card, --secret-group), and a name in use is refused,
+      since this adds and never replaces
   crew set <name> open_threads=<sources> | set_state=<sources> | peers=<peers>
       a crew member may open threads or set the status of threads in the
       sources, or mail crew members of the peers

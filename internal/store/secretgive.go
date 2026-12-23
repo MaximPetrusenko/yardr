@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -47,6 +46,9 @@ import (
 // operator alone: no source declares it, so the kind's harness file holds
 // the names instead, and it takes effect as each session of the kind on
 // the operator's login next starts.
+//
+// An ask for a group's environment values (AskSecret.Group) is given the same
+// way into the group's env file (giveGroupSecret), by the operator alone.
 //
 // An ask for a hook's signing secret (AskSecret.Hook) is given the same
 // way into the hook's secret file the yard owns (giveHookSecret), by the
@@ -138,7 +140,9 @@ func (w *wtx) giveSecret(ctx context.Context, s *Store, home, id string, ask uin
 	sec := asked.Secret
 	// Before the note is put: an agent's giving writes nothing, not even
 	// what the transaction would take back.
-	if sec.Harness != "" {
+	if sec.Group != "" {
+		err = w.may(ctx, actor, ActChangeGroup, Object{Kind: KindGroup, Name: sec.Group, Does: "give the group " + sec.Group + " its environment"})
+	} else if sec.Harness != "" {
 		err = w.may(ctx, actor, ActGiveHarnessKey, Object{Kind: KindHarness, Name: sec.Harness, To: sec.Crew})
 	} else if sec.User != "" {
 		err = w.may(ctx, actor, ActTell, Object{Kind: KindUser, Name: sec.User})
@@ -174,6 +178,9 @@ func (w *wtx) giveSecret(ctx context.Context, s *Store, home, id string, ask uin
 	if err := w.freshGivenRefusal(ask, weight, actor); err != nil {
 		return err
 	}
+	if sec.Group != "" {
+		return w.giveGroupSecret(ctx, row, ask, sec, values, actor, k)
+	}
 	if sec.Harness != "" {
 		return w.giveHarnessKey(ctx, home, row, ask, sec, values, actor, k)
 	}
@@ -204,11 +211,7 @@ func (w *wtx) giveSecret(ctx context.Context, s *Store, home, id string, ask uin
 			return err
 		}
 	}
-	text, err := json.Marshal(Answer{Ask: ask, Given: sec.Env})
-	if err != nil {
-		return err
-	}
-	if _, err := w.addGiven(row, string(text), actor); err != nil {
+	if err := w.addGiven(row, ask, sec.Env, actor); err != nil {
 		return err
 	}
 	if sec.Hook != "" {
@@ -323,16 +326,7 @@ func (w *wtx) giveCrewSecret(ctx context.Context, home string, sec *AskSecret, s
 		return err
 	}
 	k.src, k.crew, k.names = src, saved, names
-	resolved, renamed, err := WriteEnvFile(file, values)
-	k.file = resolved
-	k.renamed = k.renamed || renamed
-	if err != nil {
-		return fmt.Errorf("crew member %s: %w", sec.Crew, err)
-	}
-	if afterKeyRename != nil {
-		return afterKeyRename()
-	}
-	return nil
+	return k.write(file, "crew member "+sec.Crew, values)
 }
 
 // crewSecretFile is the env file a secret for the crew member r is written
@@ -428,24 +422,11 @@ func (w *wtx) giveHarnessKey(ctx context.Context, home string, row *beadRow, ask
 	if err != nil {
 		return err
 	}
-	text, err := json.Marshal(Answer{Ask: ask, Given: sec.Env})
-	if err != nil {
-		return err
-	}
-	if _, err := w.addGiven(row, string(text), actor); err != nil {
+	if err := w.addGiven(row, ask, sec.Env, actor); err != nil {
 		return err
 	}
 	k.harness, k.login, k.names = &h, operator, names
-	resolved, renamed, err := WriteEnvFile(file, values)
-	k.file = resolved
-	k.renamed = k.renamed || renamed
-	if err != nil {
-		return fmt.Errorf("harness %s: %w", h.Kind, err)
-	}
-	if afterKeyRename != nil {
-		return afterKeyRename()
-	}
-	return nil
+	return k.write(file, "harness "+h.Kind, values)
 }
 
 // giveLogin is giveSecret for an ask for a waiting login's input: the value
@@ -480,12 +461,7 @@ func (w *wtx) giveLogin(s *Store, row *beadRow, ask uint64, sec *AskSecret, to s
 		}
 		lg.sent, lg.id, lg.given = true, sec.Login, slices.Clone(sec.Env)
 	}
-	text, err := json.Marshal(Answer{Ask: ask, Given: sec.Env})
-	if err != nil {
-		return err
-	}
-	_, err = w.addGiven(row, string(text), actor)
-	return err
+	return w.addGiven(row, ask, sec.Env, actor)
 }
 
 // givable decides whether values may be given to the ask seq among notes,

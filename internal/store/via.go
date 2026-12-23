@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"time"
@@ -234,13 +235,17 @@ func (w *wtx) addWitnessed(row *beadRow, text, actor string, stored []AskWeight)
 // claims none, as its approval claims none (witnessStrong), and a giving
 // with no witness on its call claims none either. The witness is kept on
 // the answer's event alone, as addWitnessed keeps it.
-func (w *wtx) addGiven(row *beadRow, text, actor string) (*Note, error) {
+func (w *wtx) addGiven(row *beadRow, ask uint64, names []string, actor string) error {
+	text, err := json.Marshal(Answer{Ask: ask, Given: names})
+	if err != nil {
+		return err
+	}
 	if w.hasFresh && w.deviceViaOf(actor) == "" {
 		w.witness = WitnessFreshSignIn
 	}
-	n, err := w.addNoted(row, NoteAnswer, text, actor)
+	_, err = w.addNoted(row, NoteAnswer, string(text), actor)
 	w.witness = ""
-	return n, err
+	return err
 }
 
 // addAnswerNote records an answer as addNoted does, witnessed where the

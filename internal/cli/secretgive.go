@@ -56,7 +56,7 @@ func (a *app) giveSecret(c *cobra.Command, st store.API, id string, seq uint64) 
 			fmt.Fprintf(w, "%s gave %s · it went to the waiting login %s, and is kept nowhere\n", a.who(), strings.Join(keyed.Given, " and "), keyed.Login)
 		})
 	}
-	if secret.Harness != "" {
+	if secret.Harness != "" || secret.Group != "" {
 		values, err := readHarnessKeys(secret, c.InOrStdin(), typedUnseen(c.InOrStdin(), c.ErrOrStderr()))
 		if err != nil {
 			return err
@@ -74,6 +74,7 @@ func (a *app) giveSecret(c *cobra.Command, st store.API, id string, seq uint64) 
 			if keyed.Next != "" {
 				fmt.Fprintln(w, "next: "+keyed.Next)
 			}
+			printReach(w, secret)
 		})
 	}
 	src, err := st.GetSource(c.Context(), secret.Source)

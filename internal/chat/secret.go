@@ -56,6 +56,7 @@ type secretField struct {
 	source string
 	login  string
 	hook   string
+	group  string
 	env    []string
 	values map[string]string
 	in     textinput.Model
@@ -75,8 +76,8 @@ type secretField struct {
 func (s *secretField) name() string { return s.env[len(s.values)] }
 
 // label is what stands before the field: the name asked for now, which of
-// them it is where there are several, and the source, or the waiting login
-// it goes to.
+// them it is where there are several, and the source, or the waiting
+// login, hook or group it goes to.
 func (s *secretField) label() string {
 	if s.gate != "" {
 		return "type " + s.gate + " to give it, the card is weighty  "
@@ -90,6 +91,9 @@ func (s *secretField) label() string {
 	}
 	if s.hook != "" {
 		return label + " for the hook " + s.hook + "  "
+	}
+	if s.group != "" {
+		return label + " for the group " + s.group + "  "
 	}
 	return label + " for " + s.source + "  "
 }
@@ -185,7 +189,7 @@ func (m *Model) ask() tea.Cmd {
 	}
 	in.EchoCharacter = '•'
 	in.Cursor.Style = look.cursor
-	m.secret = &secretField{bead: r.Note.Bead, ask: r.Note.Seq, source: r.Ask.Secret.Source, login: r.Ask.Secret.Login, hook: r.Ask.Secret.Hook,
+	m.secret = &secretField{bead: r.Note.Bead, ask: r.Note.Seq, source: r.Ask.Secret.Source, login: r.Ask.Secret.Login, hook: r.Ask.Secret.Hook, group: r.Ask.Secret.Group,
 		env: r.Ask.Secret.Env, values: map[string]string{}, in: in, echo: in.EchoMode}
 	if len(r.Ask.Weight) > 0 {
 		// The number is the person's typing, and shows as they type it.
@@ -285,7 +289,8 @@ func (m *Model) give() tea.Cmd {
 			// A user's own address: the yard's next line, which is not
 			// the check of a source's credential.
 			text += " · " + keyed.Next
-		} else {
+		} else if s.group == "" {
+			// A group's values are of no source, so there is none to check.
 			text += fmt.Sprintf(" · %s source check %s", yardr, s.source)
 		}
 		return gaveMsg{text: without(text, s.values)}

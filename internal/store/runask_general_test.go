@@ -59,9 +59,9 @@ func TestGeneralAskRefusals(t *testing.T) {
 		{"user device add ada phone", "--run user device pair ada phone"},
 		{"source key crm", "secret card (--secret crm)"},
 		{"source set crm mint_command=/bin/mint", "secret card (--secret <source>)"},
-		{"group set builders env_file=/tmp/x", "no card carries the setting yet"},
-		{"crew set yardmaster env_file=/tmp/x", "no card carries the setting yet"},
-		{"group add g5 --runner exec --set env_file=/tmp/x", "no card carries it yet"},
+		{"group set builders env_file=/tmp/x", "secret card (--secret-group builders --env NAME,NAME)"},
+		{"crew set yardmaster env_file=/tmp/x", "a source's credential goes on its secret card (--secret <source>, with --for-crew <member>"},
+		{"group add g5 --runner exec --set env_file=/tmp/x", "secret card (--secret-group <name> --env NAME,NAME)"},
 		{"crew add jo kind=claude env_file=/tmp/x", "no card carries it yet"},
 		{"bead answer yardr-x 1", "answered in person"},
 	} {

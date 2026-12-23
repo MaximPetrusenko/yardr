@@ -103,14 +103,20 @@ func readHookKeys(secret *store.AskSecret, in io.Reader, typed func(prompt strin
 	return values, nil
 }
 
-// readHarnessKeys reads the values a harness-key secret ask asks for, as
-// readHookKeys reads a hook's: unseen from a terminal, or as NAME=value
-// lines from anything else. There is no declaration to read them against:
-// the ask names them from the kind's harness file. No error holds a value.
+// readHarnessKeys reads the values a harness-key secret ask asks for, or one
+// for a group's environment, as readHookKeys reads a hook's: unseen from a
+// terminal, or as NAME=value lines from anything else. There is no
+// declaration to read them against: the ask names them. No error holds a value.
 func readHarnessKeys(secret *store.AskSecret, in io.Reader, typed func(prompt string) (string, error)) (map[string]string, error) {
 	label := secret.Harness
 	if h, ok := agents.Lookup(secret.Harness); ok && h.Label != "" {
 		label = h.Label
+	}
+	what := "the API key " + label + " runs with"
+	prompt := ", " + what + " (nothing is shown as you type): "
+	if secret.Group != "" {
+		what = "the group " + secret.Group
+		prompt = " for " + what + " (nothing is shown as you type): "
 	}
 	values := map[string]string{}
 	if typed == nil {
@@ -121,29 +127,29 @@ func readHarnessKeys(secret *store.AskSecret, in io.Reader, typed func(prompt st
 		for _, e := range env {
 			k, v, _ := strings.Cut(e, "=")
 			if !slices.Contains(secret.Env, k) {
-				return nil, fmt.Errorf("the API key %s runs with: standard input sets a name that was not asked for (%s)", label, strings.Join(secret.Env, ", "))
+				return nil, fmt.Errorf("%s: standard input sets a name that was not asked for (%s)", what, strings.Join(secret.Env, ", "))
 			}
 			values[k] = v
 		}
 		for _, n := range secret.Env {
 			if _, ok := values[n]; !ok {
-				return nil, fmt.Errorf("the API key %s runs with: standard input has no line %s=<value>", label, n)
+				return nil, fmt.Errorf("%s: standard input has no line %s=<value>", what, n)
 			}
 		}
 		if len(values) == 0 {
-			return nil, fmt.Errorf("the API key %s runs with: standard input has no NAME=value line, and nothing is written", label)
+			return nil, fmt.Errorf("%s: standard input has no NAME=value line, and nothing is written", what)
 		}
 		return values, nil
 	}
 	for _, n := range secret.Env {
-		v, err := typed(fmt.Sprintf("%s, the API key %s runs with (nothing is shown as you type): ", n, label))
+		v, err := typed(n + prompt)
 		if err != nil {
-			return nil, fmt.Errorf("the API key %s runs with: reading %s: %w", label, n, err)
+			return nil, fmt.Errorf("%s: reading %s: %w", what, n, err)
 		}
 		if v = strings.TrimSpace(v); v != "" {
 			values[n] = v
 		} else {
-			return nil, fmt.Errorf("the API key %s runs with: nothing was typed for %s, and nothing is written", label, n)
+			return nil, fmt.Errorf("%s: nothing was typed for %s, and nothing is written", what, n)
 		}
 	}
 	return values, nil

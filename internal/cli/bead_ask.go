@@ -10,7 +10,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/notify"
 	"yardr.dev/yardr/internal/store"
 )
@@ -21,7 +20,7 @@ func (a *app) newBeadAskCmd() *cobra.Command {
 	var askNew, askSeveral bool
 	var askRecommend, askDefault, askBy string
 	var askBead store.NewBead
-	var askSecret, askForUser, askForCrew, askAs, askRun, askRunTest, askRunRole, askSecretLogin, askSecretHook, askHookSource string
+	var askSecret, askForUser, askForCrew, askAs, askRun, askRunTest, askRunRole, askSecretLogin, askSecretHook, askHookSource, askSecretGroup string
 	var askRunFlow, askFollows, askRunShell, askRunDir, askRunCmd string
 	var askRunSays, askRunMakes, askRunWords, askRunFlowLines []string
 	var askDepotPush, askDepotPushOff string
@@ -81,7 +80,7 @@ With - no text is a flag: --context, --option, --why, --run, --run-word,
 which would read the same stdin. The flags that name no prose (--to,
 --recommend, --about, the files --run-flow and --run-role name and the
 rest) go beside it. The secret flags name a source, a user, a
-crew member or a login, and never read stdin: the value is typed unseen
+crew member, a group or a login, and never read stdin: the value is typed unseen
 where it is given (yardr bead answer <id> <ask> --secret), so that no
 history keeps it.
 
@@ -291,6 +290,17 @@ a hook that serves another source, or a standing hook with a custom secret file.
 file is rotated by this ask: giving replaces what the file holds. For a new hook, this is the first ask; the hook itself
 is the second ask on the same bead (--run hook add <hook> --source <source>, or R: on stdin): the operator gives the
 secret first, then approves the hook, whose approval runs only with the secret standing in its file.
+
+--secret-group <group> --env NAME,NAME asks the operator for the values of
+those variables for the group: each of its sessions has them in its
+environment from its next start. The values typed go into the group's
+env_file, which keeps its other lines, or with none set into
+<home>/group-env/<group>.env, which is then set on the group. The card names
+the variables the file has already, which are replaced, and every other group
+or crew member that reads the same file. It is refused for a group the yard
+has not, a group of people, which has no sessions, and for PATH, HOME and
+names that start with LD_, DYLD_, GIT_ or YARDR_. At the giving it is refused
+where the group is gone or its env_file is another by then: ask again.
 
 --run <command>, or R: <command> on stdin, proposes one yardr command that is
 the operator's to give, for the operator to approve: a crew member that needs it asks this way instead
@@ -590,8 +600,11 @@ operator; it changes no option, recommendation, default or pick.`,
 			if err := checkShellAskFlags(c); err != nil {
 				return err
 			}
-			if len(askEnv) > 0 && askSecret == "" && !c.Flags().Changed("secret-login") && !c.Flags().Changed("secret-hook") {
-				return fmt.Errorf("--env narrows a secret ask: it goes with --secret <source>")
+			if err := checkGroupSecretFlags(c); err != nil {
+				return err
+			}
+			if len(askEnv) > 0 && askSecret == "" && !c.Flags().Changed("secret-login") && !c.Flags().Changed("secret-hook") && !c.Flags().Changed("secret-group") {
+				return fmt.Errorf("--env narrows a secret ask, or names a group's variables: it goes with --secret <source> or --secret-group <group>")
 			}
 			switch {
 			case c.Flags().Changed("depot-push") && c.Flags().Changed("depot-push-off"):
@@ -749,6 +762,9 @@ operator; it changes no option, recommendation, default or pick.`,
 			if c.Flags().Changed("secret-hook") {
 				q.Secret = &store.AskSecret{Source: askHookSource, Hook: askSecretHook}
 			}
+			if c.Flags().Changed("secret-group") {
+				q.Secret = &store.AskSecret{Group: askSecretGroup, Env: askEnv}
+			}
 			if c.Flags().Changed("depot-push") {
 				q.DepotPush = &store.AskDepotPush{Depot: askDepotPush}
 			}
@@ -864,39 +880,7 @@ operator; it changes no option, recommendation, default or pick.`,
 					if askNew {
 						on = fmt.Sprintf("%s created; ask %d on it", b.ID, seq)
 					}
-					if secret.Hook != "" {
-						fmt.Fprintf(w, "%s for %s: a secret, the signing secret for the hook %s (POST /hooks/%s)\n", on, who, secret.Hook, secret.Hook)
-						return
-					}
-					if secret.Login != "" {
-						whose := "the"
-						if secret.As != "" {
-							whose = secret.As + "'s"
-						}
-						fmt.Fprintf(w, "%s for %s: a secret, %s for %s waiting login %s\n", on, who, secret.Names(), whose, secret.Login)
-						return
-					}
-					if secret.User != "" {
-						fmt.Fprintf(w, "%s for %s: a secret, %s, %s's own address in the source %s\n", on, who, secret.Names(), secret.User, secret.Source)
-						return
-					}
-					if secret.Harness != "" {
-						label := secret.Harness
-						if h, ok := agents.Lookup(secret.Harness); ok && h.Label != "" {
-							label = h.Label
-						}
-						fmt.Fprintf(w, "%s for %s: a secret, %s, the API key %s runs with on the operator's login, %s\n", on, who, secret.Names(), label, secret.KeyAskedFor())
-						return
-					}
-					if secret.Crew != "" {
-						fmt.Fprintf(w, "%s for %s: a secret, %s, for crew member %s in the source %s\n", on, who, secret.Names(), secret.Crew, secret.Source)
-						return
-					}
-					if secret.As != "" {
-						fmt.Fprintf(w, "%s for %s: a secret, %s of the source %s, as %s\n", on, who, secret.Names(), secret.Source, secret.As)
-						return
-					}
-					fmt.Fprintf(w, "%s for %s: a secret, %s of the source %s\n", on, who, secret.Names(), secret.Source)
+					fmt.Fprintf(w, "%s for %s: a secret, %s\n", on, who, askedForSecret(secret))
 					return
 				}
 				if depotPush != nil {
@@ -946,6 +930,7 @@ operator; it changes no option, recommendation, default or pick.`,
 	ask.Flags().StringVar(&askSecret, "secret", "", "ask for the credential of this declared source: answered with a value typed unseen, never with words")
 	ask.Flags().StringVar(&askSecretHook, "secret-hook", "", "with --source: ask for the signing secret of this hook of a declared source: answered with a value typed unseen, kept in the hook's secret file")
 	ask.Flags().StringVar(&askHookSource, "source", "", "with --secret-hook: the declared source the hook serves")
+	ask.Flags().StringVar(&askSecretGroup, "secret-group", "", "with --env: ask for the values of these variables for each session of this group: answered with values typed unseen, kept in the group's env_file")
 	ask.Flags().StringVar(&askSecretLogin, "secret-login", "", "ask for the input of the harness login waiting under this reference (its leader's input need names it): handed to the login, kept nowhere; with --as, the login is that user's own")
 	ask.Flags().StringVar(&askForUser, "for-user", "", "with --secret: ask for this user's own address in the source (the variable its notify key names), kept in the user's env_file")
 	ask.Flags().StringVar(&askForCrew, "for-crew", "", "with --secret: ask for this crew member's own credential in the source (the variables its credential names), kept in the crew member's env_file")
@@ -964,7 +949,7 @@ operator; it changes no option, recommendation, default or pick.`,
 	ask.Flags().StringArrayVar(&askRunFlowLines, "run-flow-line", nil, "with --run flow set <name> (R:): one line of the flow the ask carries (F: on stdin), repeatable in order, instead of --run-flow <file>")
 	ask.Flags().StringVar(&askDepotPush, "depot-push", "", "turn this depot's push to its origin on as one decision for the operator to approve: YARDR_PUSH=origin in <depot>-assembly's cmd and the connector's helper in the depot's git config, carried out by the server")
 	ask.Flags().StringVar(&askDepotPushOff, "depot-push-off", "", "turn this depot's push off as one decision for the operator to approve: the exact reverse of --depot-push for the depot")
-	ask.Flags().StringSliceVar(&askEnv, "env", nil, "with --secret: only these variables of the source's credential (default the mint's inputs where the declaration names a mint, else every one it names)")
+	ask.Flags().StringSliceVar(&askEnv, "env", nil, "with --secret-group: the variables to ask for, as NAME,NAME; with --secret: only these variables of the source's credential (default the mint's inputs where the declaration names a mint, else every one it names)")
 	ask.Flags().BoolVar(&askTakeBack, "take-back", false, "take an open ask back instead of asking: <id> <ask> <reason|-> (the asker's, the operator's, or a crew member passing a stage ask up)")
 	ask.Flags().BoolVar(&askUse, "use", false, "record a use of a limited pick instead of asking: <id> <ask> <what|-> (the asker's or the operator's)")
 	ask.Flags().BoolVar(&askSaysOn, "says", false, "sign lines onto an open ask instead of asking: <id> <ask> <lines|-> (a crew member's or the operator's)")

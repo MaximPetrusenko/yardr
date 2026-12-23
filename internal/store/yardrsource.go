@@ -414,6 +414,8 @@ func answerSentence(cat Catalogue, actor, bead, asker string, askSeq uint64, ask
 		return oneLine(fmt.Sprintf("%s approved ask %d on %s, and the yard ran: %s", actor, askSeq, bead, ans.Ran.CommandOf(ask.Run)))
 	case len(ans.Given) > 0 && ask.Secret != nil && ask.Secret.User != "":
 		return oneLine(fmt.Sprintf("%s gave %s, %s's own address in the source %s (ask %d on %s)", actor, strings.Join(ans.Given, " and "), ask.Secret.User, ask.Secret.Source, askSeq, bead))
+	case len(ans.Given) > 0 && ask.Secret != nil && ask.Secret.Group != "":
+		return oneLine(fmt.Sprintf("%s gave %s for the group %s (ask %d on %s)", actor, strings.Join(ans.Given, " and "), ask.Secret.Group, askSeq, bead))
 	case len(ans.Given) > 0 && ask.Secret != nil && ask.Secret.Harness != "":
 		label := ask.Secret.Harness
 		if l := cat.label(ask.Secret.Harness); l != "" {

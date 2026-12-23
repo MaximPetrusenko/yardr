@@ -200,6 +200,9 @@ var aloneList = []aloneCommand{{
 				return apart{fmt.Errorf("group set with --unset %s defines what the yard runs", word)}
 			}
 			key, value, ok := strings.Cut(word, "=")
+			if ok && key == "env_file" {
+				return fmt.Errorf("group set with %s says where the group's secrets are read from: the values are given on the group's secret card (--secret-group %s --env NAME,NAME)", word, argv[2])
+			}
 			if ok && (slices.Contains(aloneGroupKeys, key) || key == "--unset" && slices.Contains(aloneGroupKeys, value) || key == "runner" && value == "exec") {
 				return apart{fmt.Errorf("group set with %s defines what the yard runs", word)}
 			}

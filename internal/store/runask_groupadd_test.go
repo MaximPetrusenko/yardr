@@ -361,7 +361,7 @@ func TestRunAskGroupAddRefusesLeftOutKeys(t *testing.T) {
 		argv []string
 		want string
 	}{
-		{"env_file", []string{"group", "add", "post", "--runner", "exec", "--set", "cmd=/srv/bin/post", "--set", "env_file=/srv/post.env"}, "no card carries it yet: add the group without it"},
+		{"env_file", []string{"group", "add", "post", "--runner", "exec", "--set", "cmd=/srv/bin/post", "--set", "env_file=/srv/post.env"}, "add the group without it, and its values are given on its secret card (--secret-group <name> --env NAME,NAME)"},
 		{"env_command", []string{"group", "add", "post", "--runner", "herdr", "--set", "env_command=printenv"}, "a crew member's setting, and no group reads it"},
 		{"log", []string{"group", "add", "post", "--runner", "exec", "--set", "cmd=/srv/bin/post", "--set", "log=/srv/post.log"}, "yardr group set <name> log=<file>"},
 		{"peer runner", []string{"group", "add", "post", "--runner", "peer", "--set", "peer=airy"}, "a peer group hands its beads to another yard"},

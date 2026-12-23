@@ -526,14 +526,5 @@ func (w *wtx) keyUser(ctx context.Context, home, name, srcName string, values ma
 		}
 	}
 	k.src, k.user, k.as, k.names = src, u, credential, names
-	resolved, renamed, err := WriteEnvFile(file, values)
-	k.file = resolved
-	k.renamed = k.renamed || renamed
-	if err != nil {
-		return fmt.Errorf("user %s: %w", name, err)
-	}
-	if afterKeyRename != nil {
-		return afterKeyRename()
-	}
-	return nil
+	return k.write(file, "user "+name, values)
 }

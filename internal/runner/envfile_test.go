@@ -13,6 +13,7 @@ import (
 
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/storetest"
 )
 
 // An exec session's command inherits the daemon's environment, but not the
@@ -111,6 +112,18 @@ func TestExecStartLoadsGroupEnvFile(t *testing.T) {
 	}
 	if raw, _ := os.ReadFile(job.Group.Config["log"].(string)); strings.Contains(string(raw), envSecret) {
 		t.Errorf("the session's log shows the value:\n%s", raw)
+	}
+
+	// A value given on the group's secret card reaches its next session too.
+	job, out = execEnvJob(t, &store.Depot{Name: "web", Path: t.TempDir(), Base: "main"}, "")
+	delete(job.Group.Config, "env_file")
+	job.Group.Runner = "exec"
+	job.Group = storetest.GiveGroupEnv(t, job.Group, "SIGN_TOKEN", envSecret)
+	if _, err := e.Start(context.Background(), job); err != nil {
+		t.Fatal(err)
+	}
+	if got := waitFile(t, out); !strings.Contains(got, "SIGN_TOKEN="+envSecret+"\n") {
+		t.Errorf("the command lacks the value given for the group:\n%s", got)
 	}
 }
 

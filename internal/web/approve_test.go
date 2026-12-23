@@ -1460,6 +1460,19 @@ func TestWebCardApprovalPerClassOfWeight(t *testing.T) {
 				return askAs(y, bead, store.Ask{Question: "The API key for the CRM", Secret: &store.AskSecret{Source: "crm"}}),
 					url.Values{"action": {"give"}, "secret-CRM_TOKEN": {"s3cret"}}
 			}},
+		{name: "credential and code", classes: []string{store.WeightCredential, store.WeightCode}, give: true, complete: true,
+			ask: func(y *approveYard, bead string) (uint64, url.Values) {
+				must(y.t, y.st.PutGroup(context.Background(), store.Group{Name: "release", Runner: "exec", Config: map[string]any{"cmd": "make release"}}, "jo"))
+				return askAs(y, bead, store.Ask{Question: "The signing token", Secret: &store.AskSecret{Group: "release", Env: []string{"SIGN_TOKEN"}}}),
+					url.Values{"action": {"give"}, "secret-SIGN_TOKEN": {"s3cret"}}
+			},
+			intact: func(t *testing.T, y *approveYard) {
+				g, err := y.st.GetGroup(context.Background(), "release")
+				must(t, err)
+				if g.Config["env_file"] != nil {
+					t.Errorf("the challenge set the group's env_file: %v", g.Config)
+				}
+			}},
 		{name: "credential on a setup", classes: []string{store.WeightCredential}, weighty: true, complete: true,
 			ask: func(y *approveYard, bead string) (uint64, url.Values) {
 				servesLightSetupmail(y.own)

@@ -40,6 +40,9 @@ type SourceKeyed struct {
 	// it takes effect, in a line: as each session on that login next
 	// starts.
 	Harness string `json:"harness,omitempty"`
+	// Group is the group whose environment values were given, and whose env
+	// file File is. Next is when they take effect, in a line.
+	Group string `json:"group,omitempty"`
 	// As is whose own credential in the source was given, and whose file
 	// File is; "" for a source's credential and for a user's address.
 	// Next is then the command that tries it, in a line: the source's
@@ -84,6 +87,12 @@ func (k *sourceKey) keyed(home string) *SourceKeyed {
 		if u.Notify != k.src.Name {
 			out.Next = fmt.Sprintf("yardr user set %s %s=%s tells %s through it", u.Name, UserNotify, k.src.Name, u.Name)
 		}
+		return out
+	}
+	if k.group != "" {
+		out.Group = k.group
+		out.State = fmt.Sprintf("%s is set in %s", strings.Join(k.names, " and "), k.file)
+		out.Next = fmt.Sprintf("each session of the group %s reads it from its next start", k.group)
 		return out
 	}
 	if h := k.harness; h != nil {
@@ -132,7 +141,9 @@ type sourceKey struct {
 	login   string
 	// hook is the hook whose signing secret was given, "" for a
 	// credential: File is then the hook's secret file.
-	hook    string
+	hook string
+	// group is the group whose environment was given, "" for any other.
+	group   string
 	names   []string
 	file    string
 	renamed bool

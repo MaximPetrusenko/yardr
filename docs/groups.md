@@ -132,8 +132,10 @@ that text to a read-only file of the yard's own, `roles/<name>.<digest>.md`
 under the home (the digest is the text's SHA-256), which is the group's
 prompt: a later change to the file the ask named reaches no session, and a
 file the yard wrote is not one to name, since a new prompt is a new file.
-Set `env_file`, `log`, `timeout`, `nice` and `compute` in a terminal with
-`group set` after the group is added. The card leaves those keys out.
+Set `log`, `timeout`, `nice` and `compute` in a terminal with `group set`
+after the group is added. The card leaves those keys out, and `env_file`
+too: values for the group's environment are given on a secret card of their
+own ([Outbound credentials](#outbound-credentials)).
 A peer group needs no card. The card only adds groups, so it refuses a
 name already in use. A crew
 member that needs any other of those asks the operator for it, with the
@@ -1732,6 +1734,10 @@ act outside the yard, such as the path of a deploy key, comes from a `0600`
 file, not from `cmd`, which is in the store, nor from the environment the
 daemon happened to be started with.
 
+A crew member asks you for its values with `yardr bead ask <id> -
+--secret-group signalbox-deploy --env NAME,NAME`, and you type them unseen.
+To point the group at a file you keep yourself:
+
 ```sh
 yardr group set signalbox-deploy env_file=~/.yardr/deploy/signalbox.env
 ```
@@ -2360,6 +2366,23 @@ key it sets itself.
 yardr group add yardr-reviewers --runner herdr --set kind=codex … \
   --set env_file=~/.yardr/groups/reviewers.env
 ```
+
+You need not write the file by hand. The yardmaster, or anyone at work on a
+bead, asks for the values on a secret card
+([chat.md](chat.md#questions-for-you)), which names the variables and never a
+value or a path:
+
+```sh
+yardr bead ask <id> - --secret-group yardr-reviewers --env GITHUB_TOKEN
+```
+
+You type the values unseen, and the yard's server sets them in the group's
+`env_file` and keeps its other lines. A group with no `env_file` gets
+`<home>/group-env/<group>.env`, which the same giving sets on it. The next
+session of the group starts with them. The card says which names the file has
+already and names every other group and crew member that reads the same file.
+Removing a variable, and pointing a group at a file that exists, stay yours
+in a terminal.
 
 A file that is missing, not a regular file or open to others stops the
 group, not the bead: nothing is created, the session is aborted without

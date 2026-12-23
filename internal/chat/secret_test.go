@@ -625,10 +625,61 @@ func TestOwnAddressIsTypedInTheField(t *testing.T) {
 	f.lack(value, value[:8])
 }
 
+// A value for a group's environment is typed in the field with the group
+// named before it, and the line afterwards says when the group's sessions
+// have it. No source is named, nor a check of one, even where the answer
+// says nothing of what comes next.
+func TestGroupSecretIsTypedInTheField(t *testing.T) {
+	t.Parallel()
+	st, bead := shortYard(t)
+	ctx := context.Background()
+	must(t, st.PutGroup(ctx, store.Group{Name: "builders", Runner: "herdr"}, me))
+	seq, err := st.AddAsk(ctx, bead, store.Ask{Question: "The signing token", To: me,
+		Context: []string{"Create one at https://signing.example.com/tokens."},
+		Secret:  &store.AskSecret{Group: "builders", Env: []string{"SIGN_TOKEN"}}}, "chief")
+	must(t, err)
+	v := withAsks(t, st, "chief", 200, 40)
+	f := &frames{v: v}
+	v.shows("a secret: SIGN_TOKEN, for the group builders")
+
+	const value = "s-4f9a0c17e2b84d6f"
+	f.opens(seq)
+	v.shows("SIGN_TOKEN for the group builders")
+	f.send(pasted(value))
+	f.send(tea.KeyMsg{Type: tea.KeyEnter})
+	g, err := st.GetGroup(ctx, "builders")
+	must(t, err)
+	file, _ := g.Config["env_file"].(string)
+	if text, err := os.ReadFile(file); err != nil || string(text) != "SIGN_TOKEN="+value+"\n" {
+		t.Fatalf("the file %q holds %q (%v)", file, text, err)
+	}
+	v.showsUnwrapped("ada gave SIGN_TOKEN · it is set in " + file + " · each session of the group builders reads it from its next start")
+	v.hides("source check")
+	f.lack(value, value[:8])
+
+	m := &Model{ctx: ctx, opt: Options{Me: me, Yardr: "yardr", Secrets: noNext{}},
+		secret: &secretField{group: "builders", env: []string{"SIGN_TOKEN"}, values: map[string]string{"SIGN_TOKEN": value}}}
+	if got := m.give()().(gaveMsg); got.bad || got.text != "ada gave SIGN_TOKEN · it is set in /srv/builders.env" {
+		t.Fatalf("an answer with no next line: %+v", got)
+	}
+}
+
+// noNext answers a giving for a group with no line for what comes next.
+type noNext struct{ store.API }
+
+func (noNext) GiveSecret(context.Context, string, uint64, map[string]string, string, bool) (*store.SourceKeyed, error) {
+	return &store.SourceKeyed{Group: "builders", Given: []string{"SIGN_TOKEN"}, File: "/srv/builders.env"}, nil
+}
+
 // A login input is typed in the field with the waiting login named before
-// it, as a source's credential names its source.
+// it, as a source's credential names its source, and a value for a group's
+// environment names the group.
 func TestSecretFieldNamesTheWaitingLogin(t *testing.T) {
 	t.Parallel()
+	g := &secretField{group: "builders", env: []string{"SIGN_TOKEN"}, values: map[string]string{}}
+	if got := g.label(); got != "SIGN_TOKEN for the group builders  " {
+		t.Fatalf("label = %q", got)
+	}
 	s := &secretField{login: "claude-a1b2c3d4", env: []string{"INPUT"}, values: map[string]string{}}
 	if got := s.label(); got != "INPUT for the waiting login claude-a1b2c3d4  " {
 		t.Fatalf("label = %q", got)

@@ -1123,7 +1123,7 @@ func TestRunAskListRefusals(t *testing.T) {
 		{"group set builders --unset cmd", "group set with --unset cmd defines what the yard runs: " + "file yardr group set builders --unset cmd " + general},
 		{"group set builders dir=/tmp", "group set with dir=/tmp defines what the yard runs: " + "file yardr group set builders dir=/tmp " + general},
 		{"group set builders --unset dir", "group set with --unset dir defines what the yard runs: " + "file yardr group set builders --unset dir " + general},
-		{"group set builders env_file=/tmp/builders.env", "group set with env_file=/tmp/builders.env defines what the yard runs: " + "a general run card never names env_file"},
+		{"group set builders env_file=/tmp/builders.env", "group set with env_file=/tmp/builders.env says where the group's secrets are read from: the values are given on the group's secret card (--secret-group builders --env NAME,NAME)"},
 		{"group set builders --unset env_file", "group set with --unset env_file defines what the yard runs: " + "file yardr group set builders --unset env_file " + general},
 		{"group set builders kind=codex", "group set with kind=codex defines what the yard runs: " + "file yardr group set builders kind=codex " + general},
 		{"group set builders --unset kind", "group set with --unset kind defines what the yard runs: " + "file yardr group set builders --unset kind " + general},

@@ -40,7 +40,7 @@ const (
 
 const noTerminalCardTypes = "- to approve a yardr command that `yardr bead ask --help` names under `--run`: a run ask (`settings set <key> <value>` is one such command);\n" +
 	"- to approve a yardr command that `--run` does not take: a general card, which the yardmaster files (`G:` lines, one word of the command on each);\n" +
-	"- to give a credential, a harness login's code or a webhook's signing secret: a secret ask (`--secret`, `--secret-login`, `--secret-hook`);\n" +
+	"- to give a credential, a harness login's code, a webhook's signing secret or values for a group's environment: a secret ask (`--secret`, `--secret-login`, `--secret-hook`, `--secret-group`);\n" +
 	"- to set up a connector's source: a setup ask, the run ask `connector setup <connector> --crew <name> --preset <preset> --account <source>|new|keep`.\n\n"
 
 // noTerminalDelegated is the paragraph a yard reads where its delegation switch

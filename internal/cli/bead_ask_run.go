@@ -50,7 +50,7 @@ func checkShellAskFlags(c *cobra.Command) error {
 		return fmt.Errorf("--run proposes a command of the list and %s files a shell card: one of the two", which)
 	case c.Flags().Changed("run-word"):
 		return fmt.Errorf("--run-word gives a general card's words and %s files a shell card: one of the two", which)
-	case c.Flags().Changed("secret") || c.Flags().Changed("secret-login") || c.Flags().Changed("secret-hook"):
+	case c.Flags().Changed("secret") || c.Flags().Changed("secret-login") || c.Flags().Changed("secret-hook") || c.Flags().Changed("secret-group"):
 		return fmt.Errorf("%s files a shell card and a secret flag asks for a value: one of the two", which)
 	case c.Flags().Changed("run-test") || c.Flags().Changed("run-cmd") || c.Flags().Changed("run-role") || c.Flags().Changed("run-says") || c.Flags().Changed("run-makes") || c.Flags().Changed("run-flow") || c.Flags().Changed("run-flow-line"):
 		return fmt.Errorf("%s files a shell card: --run-test, --run-cmd, --run-role, --run-says, --run-makes, --run-flow and --run-flow-line go beside --run, not beside it", which)

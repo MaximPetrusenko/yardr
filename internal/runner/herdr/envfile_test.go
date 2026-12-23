@@ -133,6 +133,21 @@ func TestHerdrStartLoadsGroupEnvFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkEnvStart(t, readCalls(t, calls), "tab.create", "yard-13-review", handle, logs.String())
+
+	// A value given on the group's secret card reaches its next agent too.
+	h, calls, logs = envHerdr(t, wt)
+	h.YardHome = t.TempDir()
+	job = dispatch.Job{
+		Bead:    store.Bead{ID: "yard-13", Stage: "review"},
+		Group:   storetest.GiveGroupEnv(t, store.Group{Name: "yard-review", Runner: "herdr"}, "LINEAR_API_KEY", envSecret),
+		Depot:   &store.Depot{Name: "yard", Path: t.TempDir(), Base: "main"},
+		Session: store.Session{ID: "s1"},
+	}
+	handle, err = h.Start(context.Background(), job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkEnvStart(t, readCalls(t, calls), "tab.create", "yard-13-review", handle, logs.String())
 }
 
 func TestHerdrCodexUsesLaunchHome(t *testing.T) {
