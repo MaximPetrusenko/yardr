@@ -584,6 +584,9 @@ runtest() {
   wait "$pid" && rc=0 || rc=$?
   pid=
   unwatched
+  # A run that left its last line open has it closed in the log, so that the
+  # line added below is one of its own.
+  [ -z "$(tail -c 1 "$log")" ] || echo >>"$log"
   # A command that passed as its deadline came has passed. The marker is
   # empty until the watcher writes to it, so the deadline came if it holds
   # something.

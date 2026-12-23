@@ -154,7 +154,8 @@ func TestIntegrateTrainWritesThroughNoPlantedSymlink(t *testing.T) {
 	t.Parallel()
 	w := newIntegrateTrainWatcherRun(t, "check.sh", "1", 0)
 	t.Cleanup(func() { killWatcherSleepers(t, w.record, "1") })
-	if err := os.WriteFile(filepath.Join(w.repo, "check.sh"), []byte("echo from the base\nsleep 30\n"), 0o644); err != nil {
+	// The script leaves its last line open when the deadline kills it.
+	if err := os.WriteFile(filepath.Join(w.repo, "check.sh"), []byte("echo from the base\nprintf still-running\nsleep 30\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	watcherGit(t, w.repo, "add", "check.sh")
@@ -198,6 +199,9 @@ func TestIntegrateTrainWritesThroughNoPlantedSymlink(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Fatalf("the run did not use the base's copy up to its deadline (no %q):\n%s", want, out)
 		}
+	}
+	if want := "still-running\nintegrate-train: the tests ran past their deadline"; !strings.Contains(out, want) {
+		t.Errorf("the deadline line does not start a line of its own (no %q):\n%s", want, out)
 	}
 
 	for _, v := range victims {

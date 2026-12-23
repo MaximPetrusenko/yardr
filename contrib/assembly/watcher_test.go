@@ -790,9 +790,11 @@ func TestMergeLocalOutputReachesItsOwnAsItIsWritten(t *testing.T) {
 		want       []string
 	}{
 		{"green", "echo last-of-the-run", []string{"first-of-the-run\n", "last-of-the-run\n"}},
-		{"red", "echo last-of-the-run; exit 1", []string{"first-of-the-run\n", "last-of-the-run\n", "merge-local: load at the start: "}},
+		{"red", "echo last-of-the-run; exit 1", []string{"first-of-the-run\n", "last-of-the-run\nmerge-local: load at the start: "}},
 		// The script's next line must not be joined to one left open.
 		{"no last newline", "printf last-of-the-run", []string{"first-of-the-run\n", "last-of-the-run\n"}},
+		// Nor must the line a red run appends to the log.
+		{"red, no last newline", "printf last-of-the-run; exit 1", []string{"first-of-the-run\n", "last-of-the-run\nmerge-local: load at the start: "}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

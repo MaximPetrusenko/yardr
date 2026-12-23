@@ -44,12 +44,12 @@ import (
 // and the pull request's head when what ran is their merge) in one write, so
 // that a kill at the deadline leaves both lines or neither, then does what the
 // files of $FAKE_GH tell it: ci-signals (end itself by SIGTERM that many
-// times), ci-sleep (sleep, in a child whose pid it writes to sleep-pid), during
-// (the commit the pull request's head moves to while it runs) and ci-exit (exit
-// with that status), during-base (the target branch the pull request changes
-// to while the tests run). A tree with a file RED is red, and so is one that
-// lacks a file that needs lists: a stand-in for a rule of the base that a head
-// which predates it breaks.
+// times), ci-sleep (leave a line open, then sleep, in a child whose pid it
+// writes to sleep-pid), during (the commit the pull request's head moves to
+// while it runs) and ci-exit (exit with that status), during-base (the target
+// branch the pull request changes to while the tests run). A tree with a file
+// RED is red, and so is one that lacks a file that needs lists: a stand-in for a
+// rule of the base that a head which predates it breaks.
 const baseCI = `here=$(pwd); at=$(git rev-parse HEAD); parents=$(git rev-list --parents -n 1 HEAD | cut -d' ' -f2-)
 printf 'ci.sh of the base: in %s, at %s, landing=%s, app=%s, base=%s\nci.sh of the base: parents %s\n' "$here" "$at" "${YARDR_LANDING-unset}" "${GITHUB_APP_ID-unset}" "${YARDR_BASE-unset}" "$parents"
 d=$FAKE_GH
@@ -64,7 +64,7 @@ if [ -e "$d/signal-parent" ]; then
   kill -TERM "$(ps -o ppid= -p "$PPID" | tr -d ' ')"
   wait
 fi
-if [ -e "$d/ci-sleep" ]; then sh -c 'sleep 300 & echo $! >"$1"; wait' sh "$d/sleep-pid"; fi
+if [ -e "$d/ci-sleep" ]; then printf still-running; sh -c 'sleep 300 & echo $! >"$1"; wait' sh "$d/sleep-pid"; fi
 [ ! -e "$d/during" ] || cp "$d/during" "$d/head"
 [ ! -e "$d/during-base" ] || cp "$d/during-base" "$d/base-ref"
 [ ! -e "$d/ci-exit" ] || exit "$(cat "$d/ci-exit")"
@@ -612,6 +612,13 @@ func TestPRCIJudgesTheHead(t *testing.T) {
 					}
 					if err != nil {
 						t.Fatal(err)
+					}
+					// The script left its line open before it started its sleep,
+					// and the deadline line starts a line of its own all the same,
+					// after the note's indent.
+					want := `still-running\n +pr-ci: the tests ran past their deadline of 1s and were killed`
+					if notes := c.notesOf(id); !regexp.MustCompile(want).MatchString(notes) {
+						t.Errorf("%s: no note matches %q:\n%s", tc.what, want, notes)
 					}
 					pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
 					if err != nil {

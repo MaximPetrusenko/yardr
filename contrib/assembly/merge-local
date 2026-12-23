@@ -1308,6 +1308,9 @@ runtest() {
           fi
           tail -n 200 <"$f" 2>/dev/null || true
         } >>"$latefile"
+        # An open last line is closed here too. The end looked at is the
+        # copy's, in $latefile: go test may still be writing $f.
+        [ -z "$(tail -c 1 "$latefile")" ] || echo >>"$latefile"
       done
     seen=
     while t=$(tree "$pid") && [ "$t" != "$seen" ]; do
@@ -1330,6 +1333,10 @@ runtest() {
   step "$t0" "$RUN"
   secs=$((secs + took))
   unwatched
+  # A run that left its last line open has it closed in the log, so that what
+  # is added below starts a line of its own. The follower prints the newline
+  # with the rest, so the script's output has it too.
+  [ -z "$(tail -c 1 "$log")" ] || echo >>"$log"
   # A command that passed as its deadline came has passed. The marker is
   # empty until the watcher writes to it, so the deadline came if it holds
   # something.
@@ -1343,9 +1350,6 @@ runtest() {
     echo "merge-local: load at the start: $load0; at the end: $(uptime | sed 's/^ *//')" >>"$log"
   fi
   unfollow
-  # A run that left its last line open has it closed here, so that the
-  # script's next line is its own.
-  [ -z "$(tail -c 1 "$log")" ] || echo
   lines=$(wc -l <"$log" | tr -d ' ')
   out=$(tail -n "$TAIL" "$log")
   # The failing tests a red note keeps ahead of the tail: the full log's

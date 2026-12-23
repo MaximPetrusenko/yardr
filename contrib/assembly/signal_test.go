@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -283,7 +284,8 @@ func TestMergeLocalTestsDeadlineKeepsGoTestOutput(t *testing.T) {
 		y.commit(y.wt, "b.txt", "bead\n")
 		outFile := filepath.Join(y.home, "yardr-test.out")
 		ready := filepath.Join(y.home, "ready")
-		y.tests(`echo "test: go test output in ` + outFile + `" >&2; printf 'ok  m/a 0.1s\n--- FAIL: TestB\n' >` + outFile + `; : >` + ready + `; sleep 300`)
+		// Both the command and go test's file leave their last line open.
+		y.tests(`echo "test: go test output in ` + outFile + `" >&2; printf 'ok  m/a 0.1s\n--- FAIL: TestB' >` + outFile + `; printf still-running; : >` + ready + `; sleep 300`)
 		y.opts = "TMPDIR=" + shellQuote(y.home) + " YARDR_TEST_TIMEOUT=1"
 
 		y.assembly()
@@ -305,6 +307,16 @@ func TestMergeLocalTestsDeadlineKeepsGoTestOutput(t *testing.T) {
 		for _, want := range []string{"ok  m/a 0.1s", "--- FAIL: TestB"} {
 			if !strings.Contains(after, want) {
 				t.Fatalf("notes after %q lack %q:\n%s", head, want, notes)
+			}
+		}
+		// What the script appends is joined to neither open line: each starts a
+		// line, after the note's indent.
+		for _, want := range []string{
+			`still-running\n +merge-local: the tests ran past their deadline of 1s and were killed\n`,
+			`--- FAIL: TestB\n +merge-local: load at the start: `,
+		} {
+			if !regexp.MustCompile(want).MatchString(notes) {
+				t.Errorf("notes do not match %q:\n%s", want, notes)
 			}
 		}
 	})
