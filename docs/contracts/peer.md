@@ -28,7 +28,12 @@ An HTTP protocol between two yards, each on its own build.
   and `confirm` (`internal/pairing/pairing.go:PathHello`,
   `internal/pairing/pairing.go:PathReveal`,
   `internal/pairing/pairing.go:PathConfirm`), which a yard that is no peer yet
-  makes to one that opened a pairing. Their bytes are
+  makes to one that opened a pairing. One more comes from a yard that is no
+  peer: `POST /peers/link` asks to be linked, with the asker's own address
+  (`internal/yards/link.go:PathLink`). It is signed and not sealed, and so is
+  its answer, and it makes no link: the yard that is asked looks the address
+  up, sees that the key there is the one that signed, and logs
+  `peer_link_asked`. Their bytes are
   [peers.md, The requests](../peers.md#the-requests).
 - **The signature and the seal.** Each request and each answer carries an
   HTTP Message Signature (RFC 9421) of the sender's ed25519 key, and each body
@@ -126,6 +131,10 @@ for its `v` stays in the outbox as given up, with its reason.
 | 15 | On the edge link, a socket that falls silent is counted dead after `DeadAfter`, told down as unanswered pings and dialled again, and the new link serves. | `TestLinkDialsAgainAfterASilentSocket` |
 | 16 | On the edge link, an answer that does not fit one frame goes as a stream, the head with an empty body and then the body in data frames, and the link serves the next call as before. | `TestLinkStreamsAnAnswerLargerThanOneFrame` |
 | 17 | On the edge link, the frames that cross are those listed in the doc comment of `internal/edgelink/link.go:LinkPath`, which the edge defines. | unchecked |
+| 18 | An ask to be linked that is not signed for this yard, by the key it names, over the body that came is refused with nothing looked up and nothing logged, and so is one over a limit: 5 lookups an hour for a host, 5 for a key and 60 in all. | `TestLinkRefusedBeforeTheLookup`, `TestLinkLookupLimits` |
+| 19 | An ask to be linked is logged only when the record at the address it names holds the key that signed it, once a day for a key and 32 times a day at most. It adds no peer. | `TestLinkRefusedAfterTheLookup`, `TestLinkAsked`, `TestLinkAsksToldInADay`, `TestPeerLink` |
+| 20 | A peer whose URL came from a lookup is connected to at a public address only, checked at each connection, until an operator types its URL. | `TestMarkedPeerIsDialledAtAPublicAddressOnly`, `TestPublicPeer` |
+| 21 | No request to a peer follows a redirect. | `TestCallerFollowsNoRedirect` |
 
 ## The edge link
 

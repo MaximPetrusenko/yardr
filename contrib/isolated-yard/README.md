@@ -136,6 +136,10 @@ connect http://A`: it approves the yard at once, with no code, as the yard
 host an edge gives it ("A page that shows what an edge gave", below). After
 `yardr edge findable on`, `curl --get http://A/.well-known/webfinger
 --data-urlencode resource=http://A/ada/kestrel` is answered with its record.
+A second yard that connects (`edge connect http://A --as laptop`) is approved
+under the name it presents, and each reaches the other through the stand-in:
+once both are findable, `yardr peer link http://A/ada/laptop` links them, as in
+[peers.md](../../docs/peers.md#by-address).
 
 ## Copilot in a yard
 

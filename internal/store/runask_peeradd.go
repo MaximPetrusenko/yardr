@@ -47,7 +47,7 @@ func (w *wtx) peerAddCard(argv []string, asking bool) (AskRun, error) {
 	}
 	// The peer the approval will make, as runPeerAdd makes it: what peerFree
 	// checks is what is stored.
-	p := Peer{Name: name, Key: inv.Key, Enc: inv.Enc, URL: inv.URL, Calls: inv.Name}
+	p := Peer{Name: name, Key: inv.Key, Enc: inv.Enc, URL: inv.URL, Public: inv.Public, Calls: inv.Name}
 	if err := peerFree(w.Tx, &p); err != nil {
 		if asking {
 			return AskRun{}, err
@@ -62,7 +62,9 @@ func (w *wtx) peerAddCard(argv []string, asking bool) (AskRun, error) {
 		}
 	}
 	called := "called at " + inv.URL
-	if inv.URL == "" {
+	if inv.Public {
+		called += ", at a public address only"
+	} else if inv.URL == "" {
 		called = "never called: it calls this one and asks for what waits here"
 	}
 	// The keys the link will pin, as runPeerAdd pins them. An invite without
@@ -112,7 +114,7 @@ func runPeerAdd(ctx context.Context, w *wtx, argv []string, actor string, by *ap
 	// The invite's encryption key is pinned with its signing key, as the
 	// terminal command pins it: a peer without it is refused by the sealed
 	// wire until it is re-linked (peersealed.go), however it was added.
-	p, err := w.addPeer(ctx, Peer{Name: argv[2], Key: inv.Key, Enc: inv.Enc, URL: inv.URL, Calls: inv.Name}, actor, by)
+	p, err := w.addPeer(ctx, Peer{Name: argv[2], Key: inv.Key, Enc: inv.Enc, URL: inv.URL, Public: inv.Public, Calls: inv.Name}, actor, by)
 	if err != nil {
 		return "", err
 	}

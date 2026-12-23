@@ -47,12 +47,13 @@ func (w *wtx) setPeerURL(ctx context.Context, name, url, actor string, by *appro
 	}
 	before := clonePeer(p)
 	was := p.URL
-	p.URL = url
+	wasPublic := p.Public
+	p.URL, p.Public = url, false // typed, so the operator's word and no lookup's
 	if err := p.cleanURL(); err != nil {
 		return nil, err
 	}
 	switch {
-	case p.URL != was:
+	case p.URL != was || wasPublic:
 	case was == "":
 		return nil, fmt.Errorf("peer %s has no URL already: this yard never calls it", name)
 	default:

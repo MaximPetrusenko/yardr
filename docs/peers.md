@@ -11,6 +11,7 @@ another](#beads-from-a-linked-yard): both sides are built, and code crosses
 through a git remote both yards use.
 
 ```sh
+yardr peer link https://my.yardr.dev/ada/laptop   # link a findable yard by its address, and ask it to link back
 yardr peer pair                                # in a terminal: a form that asks, on both yards
 yardr peer pair --url http://10.0.0.5:8790     # on the yard that can be reached: shows a code
 yardr peer pair http://10.0.0.5:8790 K7QM-2XPD # on the other: links the two, and pings
@@ -66,12 +67,101 @@ they offer.
 ## Linking two yards
 
 Here `north` is a server that can be reached and `laptop` is behind a
-router. Each operator runs their own half. There are two ways to the same
-stored link: [pairing](#pairing), when one operator can read a short code to
-the other, and [by hand](#by-hand-invite-lines), with a line from each
+router. Each operator runs their own half. There are three ways to the same
+stored link: [by address](#by-address), when both yards are findable at an
+edge; [pairing](#pairing), when one operator can read a short code to
+the other; and [by hand](#by-hand-invite-lines), with a line from each
 carried to the other.
 
-Either way the yard that is called needs to be **reachable where it is
+### By address
+
+A yard that is connected to the edge and [findable](edge.md#being-findable)
+has an address, such as `https://my.yardr.dev/ada/laptop`. Two such yards link
+with one command on each, and nothing secret is passed between the operators:
+
+```sh
+yardr peer link https://my.yardr.dev/ada/laptop       # on kestrel
+yardr peer link https://my.yardr.dev/ada/kestrel      # on laptop
+```
+
+The first run looks the address up and reads what an invite holds: the yard's
+name, its two public keys and the URL it is called at. It adds the peer from
+that, under the last part of the address or `--name`, with both keys pinned.
+Then it asks the other yard to link back, naming this yard's own address. That
+yard looks the address up in turn, and when it holds the key that signed the
+ask, the event `peer_link_asked` tells whoever hears `attention` there, the
+yardmaster unless you changed it. Nothing is linked by an ask: the other
+operator runs the command too, or does not.
+
+This is a run between two yards on one machine, on the stand-in edge of
+[`contrib/isolated-yard`](../contrib/isolated-yard/README.md), which is why the
+addresses are `http://127.0.0.1`; `--home` is left out of the commands it names:
+
+```text
+ada$ yardr peer link http://127.0.0.1:54952/ada/laptop
+looked up http://127.0.0.1:54952/ada/laptop: signing key hg-gB5Py9gnH-Ig5Kg12XDMMIcwJMdoU9kEtz7uxPuc, called at http://127.0.0.1:54952/peers/ada/laptop
+peer laptop added, with both its keys pinned
+asked: laptop was told. Its operator links this yard there with: yardr peer link http://127.0.0.1:54952/ada/kestrel
+the link carries nothing until each yard allows it: yardr peer allow laptop --send ping --receive ping
+
+hal$ yardr events --kind peer_link_asked
+    20 12-23 19:38:08  -        peer_link_asked yard         address=http://127.0.0.1:54952/ada/kestrel key=kBIBgR5f-L-BmYsO_fAYVdWsjJsbJNPVSZfVk9nV__w name=kestrel
+hal$ yardr peer link http://127.0.0.1:54952/ada/kestrel
+looked up http://127.0.0.1:54952/ada/kestrel: signing key kBIBgR5f-L-BmYsO_fAYVdWsjJsbJNPVSZfVk9nV__w, called at http://127.0.0.1:54952/peers/ada/kestrel
+peer kestrel added, with both its keys pinned
+linked: kestrel has this yard as a peer too
+the link carries nothing until each yard allows it: yardr peer allow kestrel --send ping --receive ping
+
+ada$ yardr peer allow laptop --send ping --receive ping
+warning: laptop has not said what its yardr understands (an older yardr, or nothing has come from it yet): a ping sent to it may be refused there
+peer laptop: send ping; receive ping; expose nobody
+hal$ yardr peer allow kestrel --send ping --receive ping
+peer kestrel: send ping; receive ping; expose nobody
+ada$ yardr peer ping laptop --timeout 20s
+pong from laptop in 80ms: the ping went by push, the pong came by push
+hal$ yardr peer ping kestrel --timeout 20s
+pong from kestrel in 228ms: the ping went by push, the pong came by push
+```
+
+**Run it again** to ask again. A yard whose key is a peer here already is only
+asked, under the name it has. A name that is a peer with another key is
+refused, and both keys are printed: the address now answers with a key this
+yard did not pin.
+
+**What it rests on.** Whoever answers for the address, the edge for a yard at
+one, says which keys are read, once, when the link is made. After that the
+pinned keys decide, and the edge cannot speak for the other yard. To be sure of
+the first time, compare the signing key the command prints with what `yardr
+peer key` prints on the other yard.
+
+**Which addresses.** An `https` URL on port 443, of a host name with two parts
+or more. An IP address, a user, a query and a fragment are refused, and so is
+a name under `.local`, `.localhost`, `.internal` or `.home.arpa`. The record is
+one GET of `/.well-known/webfinger` at that host, of at most 32 KiB in at most
+five seconds, and a redirect is not followed. The URL it names is held to the
+same rules. The one exception is a yard connected to a stand-in edge over plain
+`http` on its own machine, for addresses under that edge.
+
+**Where such a peer is called.** The URL came from a record and not from you,
+so this yard connects to it at a public address only, and checks each
+connection: a name that later points at a machine of your network is refused.
+`yardr peer show` says so beside the URL, and a URL you [type
+yourself](#changing-where-a-peer-is-called) takes the mark away. These
+connections go through no HTTP proxy. A yard that reaches the internet only
+through one links [by hand](#by-hand-invite-lines).
+
+**A crew member** who runs it adds nothing and sends nothing. The command
+prints the `peer add <name> <invite>` line to propose on a run card, with an
+invite that starts `yardr-peer-3` and carries that mark. Once you approve it,
+the same command asks the other yard.
+
+**A yard that is not findable** has no address to ask from. It adds the peer,
+sends nothing, and prints its own invite for the other operator to add, and
+names `yardr edge findable on`.
+
+### Where a yard is called
+
+For the other two ways the yard that is called needs to be **reachable where it is
 called.** Usually that is a listener of its own. The other yard's requests
 come in on the server's hook listener, under `/peers/`, beside `/hooks/`:
 
@@ -605,6 +695,10 @@ terminal.
 
 As with a rename, the other yard hears nothing of it, and the link stays
 what it is. It is one write, which logs `peer_url_set`.
+
+A peer [linked by address](#by-address) is called at a public address only.
+`peer set --url` ends that for the link: the URL is your word now, and may
+name a machine of your own network.
 
 **What waits for the peer still waits**, under the sequence numbers and
 with the tries it had. That is what removing the peer and adding it again
@@ -1393,6 +1487,14 @@ yardr peer allow airy --mail-limit 100
 peer airy: send mail; receive mail; expose yardmaster
 mail: takes 100 mails and asks an hour, and 800 files
 ```
+
+A yard that is no peer can only ask [to be linked](#by-address), and what that
+costs is bounded too. A key costs nothing to make, so a stranger with fresh
+ones can cause up to 60 lookups an hour and 32 `peer_link_asked` events a day
+on this yard, and no more. Within the 60, at most 5 lookups an hour are of
+addresses at one host and 5 are for one key. What a lookup said, a failure too,
+stands for five minutes for that whole address. A key is told of once a day.
+The counts are the server's own and start again when it does.
 
 - **1 to 10000**, and `--mail-limit 30` is the default again. To take more
   than the link does is the operator's; to take less is anyone's, as
@@ -3311,7 +3413,8 @@ how many of each it removed per peer (`peers` on `store_pruned`, and in what
 
 ## The requests
 
-Two requests. The paths below are the yard's own; through an edge whose
+Two requests between peers, and [one](#the-ask-to-be-linked) from a yard that
+is none yet. No redirect is followed by any of them. The paths below are the yard's own; through an edge whose
 base stands in front of the yard's (the address form `peer add` derives
 from a linked answer, or an enrolment), the sender signs the whole path
 of the URL it sent to and the receiver derives `@path` from the target
@@ -3395,6 +3498,33 @@ wire's interim limit of four large reads at once is gone: headers-first
 is what made the large read safe to grant, so there is nothing left for
 it to bound.
 
+### The ask to be linked
+
+`POST /peers/link`, body `{"address": "<the asking yard's>"}`, at most 4 KiB,
+is what [`yardr peer link`](#by-address) sends to a yard it has just looked up.
+It is signed as a peer's request is, but the body and the answers cross in
+clear, since the yard that is asked does not know the other's encryption key.
+Neither says anything that is not public. In this order, the yard that is asked:
+
+1. checks that `Yardr-Peer-To` is its own key and that the signature holds
+   under the key its own `keyid` names, from the headers alone;
+2. reads the body and checks it against the signed digest;
+3. answers `linked` to a key that is a peer's, and looks nothing up;
+4. looks the address up, within [the limits](#how-much-mail-a-link-takes), and
+   checks that the record's signing key is the key that signed;
+5. logs `peer_link_asked`, once a day for a key, and answers `asked`.
+
+| answer | when |
+|---|---|
+| 200 `{"state": "linked"}` | the asking yard is a peer here |
+| 202 `{"state": "asked"}` | its address holds. The answer is the same when the ask was not logged, because its key was told of within the day or 32 others were |
+| 400 `{"refused": "bad_request"}`, `"bad_address"` | the body is too large, not the signed one or no ask; or the address is none this yard looks up |
+| 401 | step 1 failed: the words every request gets that is no peer's, unsigned |
+| 403 `{"refused": "not_found_there"}` | the lookup failed, or the record names another key |
+| 429 `{"refused": "rate_limited"}` | over a limit: nothing was looked up |
+
+Every answer but the 401 is signed, as any answer to a peer is.
+
 ### A pairing's requests
 
 Pairing confirm remains outside the sealed peer-message wire. It uses the
@@ -3431,6 +3561,7 @@ with is 401, as any request that is no peer's.
 | `peer_removed` | `peer rm` | `peer`, `messages_dropped`, `identities` (each `source`, `id`, `crew`) that went with it, `crew` that could mail it and no longer can, `beads` it sent that now say their link is removed, `beads_away` of this yard's that were there and ended as `undelivered`, `asks` it asked that were dropped (each person they were for gets one mail from `yard` listing theirs); `approved`, the `bead` and `ask` of the run ask the operator approved, when it was removed that way |
 | `peer_renamed` | `peer rename` | `from`, `to`; `peer`, the new name; `messages` that waited and moved with it; `crew` whose `peers` setting followed, `groups` whose `peer` setting did, `subscriptions`: who holds a subscription whose `peer=` or `speaker=` filter did; `approved`, the `bead` and `ask` of the run ask the operator approved, when it was renamed that way |
 | `peer_url_set` | `peer set --url` | `peer`; `url` as it is now, absent for a peer that is no longer called; `was`, the URL it had, absent when it had none; `approved`, the `bead` and `ask` of the run ask the operator approved, when it was set that way |
+| `peer_link_asked` | a yard that is no peer here [asked to be linked](#by-address), and its address holds its key; once a day for a key, and 32 a day at most. By `yard`. It is of the class `attention` | `address`, where the yard is found, for `yardr peer link <address>`; `name`, the last part of it; `key`, its signing key |
 | `peer_intake` | `peer intake` | `peer`; `depot`, `flow`, `limit`, `default`, or `none` (with `depot`, one intake's; without it, all); `approved`, the `bead` and `ask` of the run ask the operator approved, when it was set that way |
 | `peer_identity_set` | `peer identity --id` | `peer`, `crew`, `source`, `id`; `was`, the id the crew member had in the source, when it replaced another; `approved`, the `bead` and `ask` of the run ask the operator approved, when it was set that way. A `sender_unignored` follows when the id was on the source's ignore list |
 | `peer_identity_removed` | `peer identity --rm` | `peer`, `crew`, `source`, `id` taken back |
@@ -3544,6 +3675,10 @@ error of each, and `yardr doctor` has a `peers` line
 | the two checks differ | say no on both. Something between the yards changed what crossed, or the code was read to someone else: pair again over another way, or [by hand](#by-hand-invite-lines) |
 | `the link is saved, and not proved yet: …` | the pairing is done, the ping is owed: usually no daemon (`yardr daemon`, then `yardr peer ping <name>`) |
 | `answered 401, not signed with its key` | the other yard has not added this one, the clocks are more than five minutes apart, or something between the two answered |
+| `looking up … no yard that can be found is at that address (404)` | the address is mistyped, or that yard is not findable: its operator runs `yardr edge findable on`. The edge does not say which |
+| `… refused it (403): looking up … did not show it this yard's key`, on `peer link` | the other yard looked this one's address up and did not find this yard's key: `yardr edge status` says whether this yard is findable, and at what address. What it found stands for five minutes, so wait that long before asking again |
+| `… takes no more asks for now (429)`, on `peer link` | the other yard made as many lookups as [it does in an hour](#how-much-mail-a-link-takes): ask again in an hour. This side of the link stands |
+| `an address another service chose is dialled only where it is public` | the peer was [linked by address](#by-address), and its name points at a private address now. If it is a machine of yours, type its URL: `yardr peer set <name> --url <url>` |
 | `answered 503, not signed with its key`, for a peer called through the edge | the yard is offline or unknown at the edge: it connects, and the pushes and pulls go through again |
 | `the link does not carry ping out` | `yardr peer allow <name> --send ping` here |
 | `refused by the peer: its link does not carry ping in` | `yardr peer allow <name> --receive ping` there |

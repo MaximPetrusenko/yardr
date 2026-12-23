@@ -1551,6 +1551,21 @@ func TestRunAskPeerAdd(t *testing.T) {
 		t.Fatalf("the link a yardr-peer-2 invite makes by a card = %+v, want its encryption key %q pinned, and sealed", p, encPub)
 	}
 
+	// The invite yardr peer link prints (yardr-peer-3) is of a yard that was
+	// looked up: the card says where it is dialled, and the approval keeps the
+	// mark.
+	found := Invite{Name: "kestrel", Key: mkkey("found"), Enc: encPub, URL: "https://my.example.com/peers/ada/kestrel", Public: true}
+	seq = y.ask(t, runAsk("peer add ada "+found.String()), "yardmaster")
+	if does := y.asked(t, seq).Ask.Run.Does[0]; !strings.HasSuffix(does, ", called at "+found.URL+", at a public address only.") {
+		t.Fatalf("the card of a yardr-peer-3 invite says %q", does)
+	}
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	if p := y.peerOf(t, "ada"); !p.Public || p.URL != found.URL || !p.Sealed() {
+		t.Fatalf("the link a yardr-peer-3 invite makes by a card = %+v, want it marked", p)
+	}
+
 	// Asking refuses what the command would refuse, with nothing stored.
 	airyInvite := Invite{Name: "yardr", Key: airyKey}.String()
 	for _, c := range []struct{ command, want string }{

@@ -564,7 +564,43 @@ func publicOnly(_, address string, _ syscall.RawConn) error {
 		host = host[:i]
 	}
 	if ip := net.ParseIP(host); ip == nil || !isPublicIP(ip) {
-		return fmt.Errorf("a redirected file goes only to a public address, and %s is not", host)
+		return fmt.Errorf("an address another service chose is dialled only where it is public, and %s is not", host)
+	}
+	return nil
+}
+
+// PublicTransport is a direct transport, with no proxy, that connects to a
+// public address and to nothing else, checked at each connection it makes
+// (publicOnly): for a URL that a stranger's record names, such as a yard's
+// that was looked up by its address. It waits bound for an answer's first
+// byte, and with no bound as long as the request's context lets it.
+func PublicTransport(bound time.Duration) *http.Transport {
+	return dialCheckedTransport(publicOnly, bound)
+}
+
+// LoopbackTransport is PublicTransport's counterpart for a stand-in on this
+// machine: it connects to the loopback and to nothing else.
+func LoopbackTransport(bound time.Duration) *http.Transport {
+	return dialCheckedTransport(loopbackOnly, bound)
+}
+
+// PublicHost refuses a host that does not resolve, and one with any address
+// that is not public: a name that resolves to a mixture is refused whole. It
+// says so before a connection is made, and in place of the check at the
+// connection it holds nothing, since a name can answer otherwise a moment
+// later.
+func PublicHost(ctx context.Context, host string) error {
+	ips, err := resolvedIPs(ctx, host)
+	if err != nil {
+		return fmt.Errorf("the host %s cannot be resolved: %w", host, err)
+	}
+	if len(ips) == 0 {
+		return fmt.Errorf("the host %s has no address", host)
+	}
+	for _, ip := range ips {
+		if !isPublicIP(ip) {
+			return fmt.Errorf("the host %s has the address %s, which is not public", host, ip)
+		}
 	}
 	return nil
 }

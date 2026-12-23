@@ -204,6 +204,10 @@ it lists every exported name with its comment, faster than grepping.
   an exec group's command, the quiet run).
 - `web`: the browser UI: server-rendered pages plus htmx; routes in
   `server.go`, CSS/JS in `assets/`.
+- `webfinger`: looks a yard up by its address (`yardr peer link`, and the ask
+  another yard sends): one bounded GET of its WebFinger record, dialled at a
+  public address only, read into a `store.Invite`; adds no peer and keeps
+  nothing.
 - `yardkey`: making the yard's keypair and the request, link and frame
   signatures over the store's key types; no HTTP servers.
 - `yards`: talking to peer yards (caller and receiver sides).

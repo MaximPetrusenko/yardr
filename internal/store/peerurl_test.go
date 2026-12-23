@@ -1,11 +1,14 @@
 package store_test
 
 import (
+	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/storetest"
 )
 
 // SetPeerURL changes the peer's URL and nothing else of the link, in one
@@ -97,6 +100,41 @@ func TestSetPeerURL(t *testing.T) {
 	} {
 		if e := evs[i]; e.Actor != "jo" || len(e.Data) != len(want) || e.Data["peer"] != want["peer"] || e.Data["url"] != want["url"] || e.Data["was"] != want["was"] {
 			t.Errorf("peer_url_set %d = %s %+v, want %+v", i, e.Actor, e.Data, want)
+		}
+	}
+}
+
+// The mark of a peer whose URL came from a lookup outlives the store's
+// closing, and every change of the link but one: a URL typed in its place is
+// the operator's word, which may name a machine of this network.
+func TestPublicPeer(t *testing.T) {
+	t.Parallel()
+	ctx, path := context.Background(), filepath.Join(t.TempDir(), "yard.db")
+	s := storetest.Open(t, path)
+	_, enc, err := store.GenerateEnc()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const url = "https://my.example.com/peers/ada/kestrel"
+	if _, err := s.AddPeer(ctx, store.Peer{Name: "kestrel", Key: otherKey(t), Enc: enc, URL: url, Public: true}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AllowPeer(ctx, "kestrel", store.PeerAllow{Send: []string{"ping"}}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s = storetest.Open(t, path)
+	if p, err := s.GetPeer(ctx, "kestrel"); err != nil || !p.Public || p.URL != url {
+		t.Fatalf("the peer after a restart = %+v, %v; want it marked", p, err)
+	}
+	if p, err := s.SetPeerURL(ctx, "kestrel", url, "jo"); err != nil || p.Public || p.URL != url {
+		t.Fatalf("SetPeerURL with the looked-up URL = %+v, %v; want the typed URL unmarked", p, err)
+	}
+	for _, typed := range []string{"http://10.0.0.5:8790", ""} {
+		if p, err := s.SetPeerURL(ctx, "kestrel", typed, "jo"); err != nil || p.Public || p.URL != typed {
+			t.Fatalf("SetPeerURL(%q) = %+v, %v; want no mark", typed, p, err)
 		}
 	}
 }

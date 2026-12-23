@@ -90,11 +90,11 @@ type Peer struct {
 	// key, pinned beside it, empty on a link made before sealed bodies.
 	Key string `json:"key"`
 	Enc string `json:"enc,omitempty"`
-	// URL is where it can be called; empty for a yard that cannot be,
-	// which calls this one and asks for what waits.
-	URL string `json:"url,omitempty"`
-	// Calls is what the yard called itself in its invite.
-	Calls string `json:"calls,omitempty"`
+	// URL is where it can be called; empty for a yard that cannot be, which calls this one and asks for
+	// what waits. Public: it came from a lookup, and is dialled at a public address only (Invite.Public).
+	URL    string `json:"url,omitempty"`
+	Public bool   `json:"public,omitempty"`
+	Calls  string `json:"calls,omitempty"` // what the yard called itself in its invite
 	// Send and Receive are the kinds of messages the link carries, each
 	// direction on its own. A new link carries none.
 	Send    []string `json:"send"`

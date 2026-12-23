@@ -131,7 +131,8 @@ The answer holds the yard's address, its peer URL
 (`https://my.yardr.dev/peers/mckean/airy`,
 [peers.md](peers.md#linking-two-yards)), the key it signs with and its
 encryption key, both as `yardr peer key` prints them. It names no person,
-crew member or bead, and links no yard: a link still takes both operators.
+crew member or bead, and links no yard: a link still takes both operators, who can each make their
+half of it from the other's address ([`yardr peer link`](peers.md#by-address)).
 While the yard is not findable the edge answers that address as it answers one
 that names no yard, so the lookup tells nobody whether a yard is there.
 

@@ -31,10 +31,10 @@ func (a *app) peerCmd() *cobra.Command {
 		Long: `Two yards are linked when the operator of each has added the other, by its
 public key. They share no store: each sends the other signed messages, and
 takes only the kinds its operator allowed, each direction on its own. A new
-link carries nothing.
+link carries nothing. Two yards findable at an address link by it, on both:
 
-The short way, when one operator can read a code to the other:
-
+  yardr peer link <address>            such as https://my.yardr.dev/ada/laptop
+When one operator can read a code to the other:
   yardr peer pair                      in a terminal: a form, on both yards. Else,
                                        on the yard that can be reached: shows a code
   yardr peer pair <address> <code>     on the other: the yards exchange their keys,
@@ -144,7 +144,7 @@ remove the peer first to replace it.`,
 			if err != nil {
 				return err
 			}
-			p, err := st.AddPeer(ctx, store.Peer{Name: args[0], Key: inv.Key, Enc: inv.Enc, URL: inv.URL, Calls: inv.Name}, a.who())
+			p, err := st.AddPeer(ctx, store.Peer{Name: args[0], Key: inv.Key, Enc: inv.Enc, URL: inv.URL, Public: inv.Public, Calls: inv.Name}, a.who())
 			if err != nil {
 				return err
 			}
@@ -242,7 +242,7 @@ remove the peer first to replace it.`,
 					fmt.Fprintf(w, "  sealed   %s\n", store.ReLinkLine(p.Name))
 				}
 				if p.URL != "" {
-					fmt.Fprintf(w, "  url      %s: this yard posts to it and asks it for what waits there\n", p.URL)
+					fmt.Fprintf(w, "  url      %s%s: this yard posts to it and asks it for what waits there\n", p.URL, map[bool]string{true: " (looked up, and called at a public address only)"}[p.Public])
 				} else {
 					fmt.Fprintln(w, "  url      none: this yard never calls it; it calls this one")
 				}
@@ -674,7 +674,7 @@ both yards must allow ping both ways.`,
 	}
 	ping.Flags().DurationVar(&timeout, "timeout", 30*time.Second, "how long to wait for the pong")
 
-	cmd.AddCommand(a.pairCmd(), key, invite, add, list, show, rm, rename, set, allow, a.peerIntakeCmd(), a.peerIdentityCmd(), ping)
+	cmd.AddCommand(a.pairCmd(), a.peerLinkCmd(), key, invite, add, list, show, rm, rename, set, allow, a.peerIntakeCmd(), a.peerIdentityCmd(), ping)
 	return cmd
 }
 

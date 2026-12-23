@@ -20,6 +20,7 @@ internal/hooks/**
 # Linked yards and devices, and who one is trusted as.
 internal/peer/**
 internal/pairing/**
+internal/webfinger/**
 internal/yards/**
 # Declared sources: where a credential is sent, and what a call may do.
 internal/source*/**

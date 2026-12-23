@@ -6,8 +6,10 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -226,6 +228,21 @@ func (e *Edge) link(w http.ResponseWriter, r *http.Request) {
 	if err := writeFrame(ctx, c, map[string]string{"type": "welcome"}); err != nil {
 		return
 	}
+	if r.Header.Get("Yardr-Link-Role") == "" {
+		e.mu.Lock()
+		if e.yards == nil {
+			e.yards = map[string]*EdgeLink{}
+		}
+		e.yards[from] = l
+		e.mu.Unlock()
+		defer func() {
+			e.mu.Lock()
+			if e.yards[from] == l {
+				delete(e.yards, from)
+			}
+			e.mu.Unlock()
+		}()
+	}
 	e.linkCh() <- l
 	defer close(l.done)
 	for {
@@ -340,6 +357,56 @@ func (e *Edge) link(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+// forward hands a peer's request to the yard /peers/<handle>/<name>/ names,
+// down its link, and the yard's answer back, as the router does: the path and
+// the query as they were sent, since they are signed, and the scheme the edge
+// was called with, which the yard derives the signed authority from. A yard
+// that is unknown or has no link is 503 away. An answer in pieces is refused:
+// the peer messages of a test fit one frame.
+func (e *Edge) forward(w http.ResponseWriter, r *http.Request) {
+	at := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/peers/"), "/", 3)
+	if len(at) != 3 || at[2] != "peers/messages" && at[2] != "peers/link" {
+		http.NotFound(w, r)
+		return
+	}
+	e.mu.Lock()
+	var l *EdgeLink
+	for key, row := range e.rows {
+		if row.handle == at[0] && row.name == at[1] {
+			l = e.yards[key]
+		}
+	}
+	e.mu.Unlock()
+	if l == nil {
+		w.Header().Set("X-Edge-Refusal", "away")
+		http.Error(w, "edge: that yard is away", http.StatusServiceUnavailable)
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		http.Error(w, "edge: the request was not read", http.StatusBadRequest)
+		return
+	}
+	header := r.Header.Clone()
+	header.Set("X-Forwarded-Proto", "http")
+	if r.TLS != nil {
+		header.Set("X-Forwarded-Proto", "https")
+	}
+	f := l.Frame(r.Method, r.URL.RequestURI(), header, body, false)
+	a, err := l.Deliver(r.Context(), f)
+	if err != nil || a.Stream {
+		// A peer that hung up ends its question at the yard too.
+		_ = l.SendEnd(context.WithoutCancel(r.Context()), f.ID)
+		http.Error(w, "edge: the yard gave no whole answer", http.StatusBadGateway)
+		return
+	}
+	for name, values := range a.Header {
+		w.Header()[http.CanonicalHeaderKey(name)] = values
+	}
+	w.WriteHeader(a.Status)
+	w.Write(a.Body)
 }
 
 func writeFrame(ctx context.Context, c *websocket.Conn, v any) error {

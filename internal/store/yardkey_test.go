@@ -43,11 +43,17 @@ func newKeyFile(t *testing.T, path string) ed25519.PrivateKey {
 func TestInvite(t *testing.T) {
 	t.Parallel()
 	key := Public(newKey(t))
+	_, enc, err := GenerateEnc()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, inv := range []Invite{
 		{Name: "north", Key: key, URL: "http://10.0.0.5:8790"},
 		{Name: "north", Key: key, URL: "https://yard.example.com/y"},
 		{Name: "mac", Key: key, URL: "https://my.yardr.dev/peers/mckean/mac"},
 		{Name: "laptop.2", Key: key},
+		{Name: "kestrel", Key: key, Enc: enc, URL: "https://my.example.com/peers/ada/kestrel"},
+		{Name: "kestrel", Key: key, Enc: enc, URL: "https://my.example.com/peers/ada/kestrel", Public: true},
 	} {
 		line := inv.String()
 		if strings.ContainsAny(line, " \t\n'\"$") {
@@ -67,6 +73,9 @@ func TestInvite(t *testing.T) {
 		"yardr-peer-1,north," + key + ",ftp://h", "yardr-peer-1,north," + key + ",http://",
 		"yardr-peer-1,north," + key + ",http://h:1?x=1", "yardr-peer-1,north," + key + ",http://u:p@h:1",
 		"yardr-peer-1,north," + key + ",http://h:1,more",
+		// A looked-up yard's names an https URL, and its encryption key.
+		"yardr-peer-3,north," + key, "yardr-peer-3,north," + key + "," + enc, "yardr-peer-3,north," + key + "," + enc + ",http://my.example.com",
+		"yardr-peer-3,north," + key + ",https://my.example.com", "yardr-peer-4,north," + key + "," + enc,
 	} {
 		if inv, err := ParseInvite(bad); err == nil {
 			t.Errorf("ParseInvite(%q) = %+v, want an error", bad, inv)

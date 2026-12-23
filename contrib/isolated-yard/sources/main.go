@@ -70,6 +70,9 @@
 // /pages/<id>, can then be shot (../README.md, "Looking at a page of the view").
 // Once the yard is findable (yardr edge findable on) the WebFinger lookup of
 // its address, http://A/ada/kestrel, is answered at http://A/.well-known/webfinger.
+// A second yard that connects is approved under the name it presents, and what
+// either sends to http://A/peers/ada/<yard> goes down the other's link, so two
+// yards can be linked by address (yardr peer link).
 package main
 
 import (
@@ -176,7 +179,7 @@ func handler(gs *githubstandin.Server, ls *linearstandin.Server, s *standin.Serv
 	mux := http.NewServeMux()
 	gh, lin := gs.Handler(), ls.Handler()
 	if edge != nil {
-		for _, path := range []string{"/edge/", "/mint/", "/member/", "/preview/", "/.well-known/webfinger"} {
+		for _, path := range []string{"/edge/", "/mint/", "/member/", "/preview/", "/peers/", "/.well-known/webfinger"} {
 			mux.Handle(path, edge)
 		}
 	}

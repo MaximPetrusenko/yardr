@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,7 +29,9 @@ import (
 // edge's key, within yardkey.MaxSkew; every answer is signed with the key
 // the stand-in is told to sign with. It answers the WebFinger lookup of a
 // yard that enrolled findable at GET /.well-known/webfinger, which anyone
-// may ask and which is not signed.
+// may ask and which is not signed, and forwards what a peer sends under
+// /peers/<handle>/<name>/ down the link of the yard named (edgelink.go). It
+// serves any number of yards at once.
 //
 // It is an http.Handler: a test serves it with httptest.NewTLSServer, whose
 // client trusts its certificate, or httptest.NewServer for the loopback
@@ -60,6 +63,9 @@ type Edge struct {
 	// presented when it last enrolled: what the lookup answers from, as the
 	// edge's map is.
 	rows map[string]edgeRow
+	// yards are the links up now that carry a yard's peer requests, by key:
+	// the last one welcomed of the yard's own role.
+	yards map[string]*EdgeLink
 }
 
 // edgeRow is one approved yard: the account's handle, the name it was approved
@@ -84,7 +90,8 @@ type EdgeBehaviour struct {
 	ApproveAfter int
 	// Handle is the account's, and Name the yard's among its yards. Name
 	// is the account's own until a test says otherwise: the yard named as
-	// its account, as an edge with one yard per account has it.
+	// its account, as an edge with one yard per account has it. A second
+	// yard is approved under the name it presents, since the first has Name.
 	Handle, Name, Email string
 	// Now is the time a request is judged by; nil is the clock.
 	Now func() time.Time
@@ -269,6 +276,10 @@ func (e *Edge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /.well-known/webfinger":
 		e.webFinger(w, r)
 	default:
+		if strings.HasPrefix(r.URL.Path, "/peers/") {
+			e.forward(w, r)
+			return
+		}
 		http.NotFound(w, r)
 	}
 }
@@ -324,6 +335,12 @@ func (e *Edge) enrol(w http.ResponseWriter, r *http.Request) {
 		e.state.Approved = true
 		// What the yard presents replaces what it presented before, so one
 		// that leaves findable out is no longer findable.
+		for key, have := range e.rows {
+			if key != in.Key && have.handle == b.Handle && have.name == b.Name {
+				b.Name = in.Name
+				break
+			}
+		}
 		e.rows[in.Key] = edgeRow{handle: b.Handle, name: b.Name, enc: in.Enc, findable: in.Findable}
 		e.mu.Unlock()
 		e.answer(w, r, http.StatusOK, map[string]string{"handle": b.Handle, "name": b.Name, "email": b.Email})

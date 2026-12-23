@@ -1063,8 +1063,8 @@ const KindAttention = "attention"
 // that went round a loop of its flow as often as the flow allows is sent to
 // the stage the flow names, usually a person's, and is otherwise found only
 // by whoever looks there, and folded and fold_refused because a siding that
-// folds, or that is ready and cannot, moves beads no one asked to move, or
-// moves none where someone must step in.
+// folds, or that is ready and cannot, moves beads no one asked to move, or moves none where someone
+// must step in. peer_link_asked is of them because another yard waits for this one's operator.
 // A kind added here reaches every crew member and subscription that names
 // the class, whenever it was made: the name is what is stored, and it is
 // resolved when an event is matched.
@@ -1072,7 +1072,7 @@ var AttentionKinds = []string{"gave_up", "session_blocked", "unrouted", "strande
 	"crew_gave_up", "runtime_down", "session_idle", "session_aged", "session_stalled",
 	"session_harness_error", "session_harness_dialog", "session_model_mismatch", "session_prompt_gave_up", "move_refused", "make_refused", "flap_held", "held", "nudge_held", "backup_failed",
 	"note_untold", "install_failed", "rolled_back", HookQuiet, QuietFailed, "base_diverged", RoundsReached,
-	"folded", FoldRefused}
+	"folded", FoldRefused, "peer_link_asked"}
 
 // KindsOf are the kinds word names where a kind is given: those of the
 // class when it is the class's name, else the one kind.

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -56,10 +57,12 @@ func ParsePublic(s string) (ed25519.PublicKey, error) {
 // inviteTag starts an invite, so a line that is something else is told
 // apart, and a later form from this one. inviteTag2 carries both keys: a
 // yard added from a yardr-peer-1 line has no encryption key pinned, and
-// the new wire refuses it with the re-link line (peersealed.go).
+// the new wire refuses it with the re-link line (peersealed.go). inviteTag3
+// is inviteTag2's for a yard looked up by its address (Invite.Public).
 const (
 	inviteTag  = "yardr-peer-1"
 	inviteTag2 = "yardr-peer-2"
+	inviteTag3 = "yardr-peer-3"
 )
 
 var inviteName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$`)
@@ -76,6 +79,10 @@ type Invite struct {
 	Key  string `json:"key"`
 	Enc  string `json:"enc,omitempty"`
 	URL  string `json:"url,omitempty"`
+	// Public says the URL came from a lookup and not from an operator's
+	// hand, so it is dialled at a public address only. yardr peer link
+	// prints such an invite, for use on its own yard.
+	Public bool `json:"public,omitempty"`
 }
 
 // String is the invite as one line to paste: no spaces, nothing a shell
@@ -91,23 +98,26 @@ func (i Invite) String() string {
 		return strings.Join(parts, ",")
 	}
 	parts := []string{inviteTag2, i.Name, i.Key, i.Enc}
+	if i.Public {
+		parts[0] = inviteTag3
+	}
 	if i.URL != "" {
 		parts = append(parts, i.URL)
 	}
 	return strings.Join(parts, ",")
 }
 
-// ParseInvite reads an invite as String writes it, either version.
+// ParseInvite reads an invite as String writes it, any version.
 func ParseInvite(s string) (Invite, error) {
 	parts := strings.Split(strings.TrimSpace(s), ",")
-	if len(parts) < 3 || (parts[0] != inviteTag && parts[0] != inviteTag2) {
+	if len(parts) < 3 || !slices.Contains([]string{inviteTag, inviteTag2, inviteTag3}, parts[0]) {
 		return Invite{}, fmt.Errorf("%q is no invite: want the line yardr peer invite prints (%s,<name>,<key>,<encryption key>[,<url>])", clipErr(s), inviteTag2)
 	}
-	inv := Invite{Name: parts[1], Key: parts[2]}
+	inv := Invite{Name: parts[1], Key: parts[2], Public: parts[0] == inviteTag3}
 	rest := parts[3:]
-	if parts[0] == inviteTag2 {
+	if parts[0] != inviteTag {
 		if len(rest) < 1 {
-			return Invite{}, fmt.Errorf("invite: the %s line carries no encryption key", inviteTag2)
+			return Invite{}, fmt.Errorf("invite: the %s line carries no encryption key", parts[0])
 		}
 		inv.Enc, rest = rest[0], rest[1:]
 		if _, err := ParseEncPublic(inv.Enc); err != nil {
@@ -128,6 +138,9 @@ func ParseInvite(s string) (Invite, error) {
 		inv.URL = u
 	} else if len(rest) > 1 {
 		return Invite{}, fmt.Errorf("%q is no invite: too many fields", clipErr(s))
+	}
+	if inv.Public && !strings.HasPrefix(inv.URL, "https://") {
+		return Invite{}, fmt.Errorf("invite: the %s line names no https URL", inviteTag3)
 	}
 	return inv, nil
 }

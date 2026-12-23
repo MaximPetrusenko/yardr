@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/yardkey"
 )
@@ -71,6 +72,28 @@ type Caller struct {
 	Heard func(context.Context, store.Peer, store.PeerAnswer)
 }
 
+// publicTransport is what a peer found by its address is dialled over. A test
+// puts a listener of its own behind it, since none has a public address.
+var publicTransport = source.PublicTransport
+
+// clientFor is what a request to p is made with. A peer whose URL came from a
+// lookup is dialled at a public address only, checked at every connection,
+// whatever HTTP is: the name was public when it was looked up, and may point
+// at a machine of this network by now. That transport has no bound of its own,
+// since a held pull answers late and the caller's context bounds it. Any other
+// URL is the operator's word, a private address too, and goes over HTTP.
+//
+// No redirect is followed, to either: the signature covers the target, so a
+// request sent on to another is one its receiver refuses.
+func (c *Caller) clientFor(p store.Peer) *http.Client {
+	client := *c.client()
+	if p.Public {
+		client = http.Client{Transport: publicTransport(0)}
+	}
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &client
+}
+
 // answerOf is a peer's answer as it crossed: its status, the opened body,
 // and the material the store checks the sealed original with.
 type answerOf struct {
@@ -98,6 +121,35 @@ func (c *Caller) do(ctx context.Context, p store.Peer, method, path string, body
 	if !p.Sealed() {
 		return nil, errors.New(store.ReLinkLine(p.Name))
 	}
+	var wire []byte
+	if body != nil {
+		var err error
+		if wire, err = yardkey.SealBody(store.Public(c.Key), p.Key, p.Enc, body); err != nil {
+			return nil, fmt.Errorf("peer %s: %w", p.Name, err)
+		}
+	}
+	out, err := c.send(ctx, p, method, path, wire, maxAnswer)
+	if errors.Is(err, ErrUnsigned) {
+		return nil, fmt.Errorf("peer %s answered %d, %w: this yard is not a peer of it there, the clocks are more than %s apart, or something between the two answered",
+			p.Name, out.status, ErrUnsigned, yardkey.MaxSkew)
+	} else if err != nil {
+		return nil, err
+	}
+	if openAnswer && len(out.wire) > 0 {
+		opened, err := yardkey.OpenBody(c.Enc, p.Key, store.Public(c.Key), out.wire)
+		if err != nil {
+			return nil, fmt.Errorf("peer %s answered %d, %w: its answer does not open", p.Name, out.status, ErrUnsigned)
+		}
+		out.body = opened
+	}
+	return out, nil
+}
+
+// send makes one request to p, signed over wire, the body as it crosses (nil
+// for none), and reads an answer of at most limit bytes. An answer p's key did
+// not sign comes with ErrUnsigned and its status alone: what it says is
+// anyone's text.
+func (c *Caller) send(ctx context.Context, p store.Peer, method, path string, wire []byte, limit int) (*answerOf, error) {
 	now := time.Now
 	if c.Now != nil {
 		now = c.Now
@@ -110,12 +162,6 @@ func (c *Caller) do(ctx context.Context, p store.Peer, method, path string, body
 	authority, err := store.PeerAuthority(u.Scheme, u.Host)
 	if err != nil {
 		return nil, fmt.Errorf("peer %s: %w", p.Name, err)
-	}
-	var wire []byte
-	if body != nil {
-		if wire, err = yardkey.SealBody(store.Public(c.Key), p.Key, p.Enc, body); err != nil {
-			return nil, fmt.Errorf("peer %s: %w", p.Name, err)
-		}
 	}
 	nonce, err := store.NewPeerNonce()
 	if err != nil {
@@ -140,24 +186,20 @@ func (c *Caller) do(ctx context.Context, p store.Peer, method, path string, body
 	// The peer equivalent of a declared source's DisableKeepAlives
 	// (internal/source).
 	req.Close = true
-	if body != nil {
+	if wire != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	client := c.HTTP
-	if client == nil {
-		client = http.DefaultClient
-	}
-	resp, err := client.Do(req)
+	resp, err := c.clientFor(p).Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	answerWire, err := io.ReadAll(io.LimitReader(resp.Body, int64(maxAnswer)+1))
+	answerWire, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(answerWire) > maxAnswer {
-		return nil, fmt.Errorf("peer %s: its answer is larger than %d bytes", p.Name, maxAnswer)
+	if len(answerWire) > limit {
+		return nil, fmt.Errorf("peer %s: its answer is larger than %d bytes", p.Name, limit)
 	}
 	if resp.StatusCode == http.StatusNoContent && resp.Header.Get(HoldHeader) == "capped" {
 		// The edge ended a held pull itself: no answer was lost, so it is
@@ -168,17 +210,7 @@ func (c *Caller) do(ctx context.Context, p store.Peer, method, path string, body
 	out := &answerOf{status: resp.StatusCode, wire: answerWire, req: reqDesc,
 		input: resp.Header.Get(yardkey.HeaderSigInput), sig: resp.Header.Get(yardkey.HeaderSignature), digest: resp.Header.Get(yardkey.HeaderContentDigest)}
 	if err := yardkey.VerifyPeerResponse(p.Key, resp.StatusCode, reqDesc, resp.Header.Get(yardkey.HeaderPeerNonce), out.digest, out.input, out.sig, answerWire); err != nil {
-		// What an unsigned answer says is anyone's text: only its status
-		// is passed on.
-		return nil, fmt.Errorf("peer %s answered %d, %w: this yard is not a peer of it there, the clocks are more than %s apart, or something between the two answered",
-			p.Name, resp.StatusCode, ErrUnsigned, yardkey.MaxSkew)
-	}
-	if openAnswer && len(answerWire) > 0 {
-		opened, err := yardkey.OpenBody(c.Enc, p.Key, store.Public(c.Key), answerWire)
-		if err != nil {
-			return nil, fmt.Errorf("peer %s answered %d, %w: its answer does not open", p.Name, resp.StatusCode, ErrUnsigned)
-		}
-		out.body = opened
+		return &answerOf{status: resp.StatusCode}, ErrUnsigned
 	}
 	return out, nil
 }

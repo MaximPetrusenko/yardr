@@ -245,6 +245,7 @@ var eventDataTold = map[string][]string{
 	"peer_removed":          {"approved", "asks", "beads", "beads_away", "crew", "messages_dropped", "peer"},
 	"peer_renamed":          {"approved", "crew", "from", "groups", "hooks", "messages", "peer", "subscriptions", "to"},
 	"peer_url_set":          {"approved", "peer"},
+	"peer_link_asked":       {"key", "name"},
 	"peer_paired":           {"key", "pairing", "peer", "role"},
 	"peer_pair_opened":      {"expires", "pairing", "role"},
 	"peer_pair_refused":     {"key", "pairing", "peer", "reason", "role", "wrong_codes"},

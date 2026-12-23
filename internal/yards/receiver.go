@@ -112,11 +112,14 @@ type Store interface {
 	PeerWake(ctx context.Context, key string) (<-chan struct{}, error)
 }
 
-// Receiver serves Path and nothing else.
+// Receiver serves Path, PathLink and a pairing's paths, and nothing else.
 type Receiver struct {
 	st Store
 	// pair is the yard's side of a pairing; nil for a yard that takes none.
 	pair PairStore
+	// asks is what a link asked for by address needs (link.go); nil for a
+	// yard that takes none.
+	asks *linkAsks
 	key  string // the file of this yard's key
 	log  *slog.Logger
 	now  func() time.Time
@@ -137,6 +140,9 @@ func NewReceiver(st Store, keyFile string, log *slog.Logger) *Receiver {
 	rc := &Receiver{st: st, key: keyFile, log: log, now: time.Now, held: map[string]chan struct{}{}, maxHeld: maxHeld}
 	// The store is both; a test's stand-in for its messages may be only one.
 	rc.pair, _ = st.(PairStore)
+	if ls, ok := st.(LinkStore); ok {
+		rc.asks = newLinkAsks(ls)
+	}
 	return rc
 }
 
@@ -162,6 +168,8 @@ func (rc *Receiver) Handler() http.Handler {
 				w.Header().Set("Allow", "GET, POST")
 				http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 			}
+		case rc.asks != nil && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, PathLink):
+			rc.link(w, r)
 		case rc.pair != nil && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, pairing.PathHello):
 			rc.pairHello(w, r)
 		case rc.pair != nil && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, pairing.PathReveal):
@@ -219,12 +227,10 @@ func (rc *Receiver) verify(w http.ResponseWriter, r *http.Request) (*from, bool)
 		rc.reject(w, "", "store", http.StatusInternalServerError, err)
 		return nil, false
 	}
-	authority, err := store.PeerAuthority(peerRequestScheme(r), r.Host)
+	desc, err := described(r)
 	if err != nil {
 		return unauthorized(p.Name, "authority", err)
 	}
-	desc := store.PeerRequestSig{Method: r.Method, Authority: authority, Path: r.URL.EscapedPath(), Query: r.URL.RawQuery,
-		To: r.Header.Get(yardkey.HeaderPeerTo), Nonce: r.Header.Get(yardkey.HeaderPeerNonce), Digest: r.Header.Get(yardkey.HeaderContentDigest)}
 	if desc.To != own {
 		return unauthorized(p.Name, "wrong_peer", fmt.Errorf("signed for %s, not for this yard", clipKey(desc.To)))
 	}
@@ -284,6 +290,13 @@ func (rc *Receiver) verify(w http.ResponseWriter, r *http.Request) (*from, bool)
 		}
 	}
 	return &from{peer: p, key: key, req: desc, body: body}, true
+}
+
+// described is what r's signature has to cover, as r came.
+func described(r *http.Request) (store.PeerRequestSig, error) {
+	authority, err := store.PeerAuthority(peerRequestScheme(r), r.Host)
+	return store.PeerRequestSig{Method: r.Method, Authority: authority, Path: r.URL.EscapedPath(), Query: r.URL.RawQuery,
+		To: r.Header.Get(yardkey.HeaderPeerTo), Nonce: r.Header.Get(yardkey.HeaderPeerNonce), Digest: r.Header.Get(yardkey.HeaderContentDigest)}, err
 }
 
 // peerRequestScheme recovers the target scheme that an edge terminates
@@ -603,14 +616,19 @@ func (rc *Receiver) answer(w http.ResponseWriter, f *from, code int, v any) {
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		return
 	}
-	input, sig, digest := yardkey.SignPeerResponse(f.key, code, f.req, sealed)
+	writeSigned(w, f.key, f.req, code, sealed)
+}
+
+// writeSigned writes body as it crosses, signed as the answer to req.
+func writeSigned(w http.ResponseWriter, key ed25519.PrivateKey, req store.PeerRequestSig, code int, body []byte) {
+	input, sig, digest := yardkey.SignPeerResponse(key, code, req, body)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set(yardkey.HeaderSigInput, input)
 	w.Header().Set(yardkey.HeaderSignature, sig)
 	w.Header().Set(yardkey.HeaderContentDigest, digest)
-	w.Header().Set(yardkey.HeaderPeerNonce, f.req.Nonce)
+	w.Header().Set(yardkey.HeaderPeerNonce, req.Nonce)
 	w.WriteHeader(code)
-	_, _ = w.Write(sealed)
+	_, _ = w.Write(body)
 }
 
 // answerOld writes an answer signed the way before the sealed wire: a
