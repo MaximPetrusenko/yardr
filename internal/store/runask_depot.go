@@ -88,20 +88,22 @@ func (w *wtx) depotTestCard(run AskRun, asking bool) (AskRun, error) {
 	}, nil
 }
 
-// depotTestStale says why the ask seq for depot test is approved no
-// more: the depot's test command was set since the card was written, or
-// is the proposed one already, and nothing is left to change.
-func (w *wtx) depotTestStale(seq uint64, was, now AskRun) error {
-	name := was.Argv[2]
-	if key := "depot " + name; was.Seen[key] != now.Seen[key] {
-		var d Depot
-		if ok, err := get(w.Tx, bDepots, name, &d); err == nil && ok && d.Test == was.Test {
-			return fmt.Errorf("ask %d proposes %s as the test command of the depot %s, and it is set already: nothing is left to change. %s", seq, was.Test, name, nothingRan)
-		}
-		e := lastEvent(w.Tx, "depot_updated", naming("depot", name))
-		return fmt.Errorf("ask %d was written when the test command of the depot %s was another: it was changed since%s. %s", seq, name, since(e), nothingRan)
+// depotStale says why the ask seq for depot test or depot base is approved no
+// more: what it changes was set since the card was written, or is what it
+// proposes already, and nothing is left to change.
+func (w *wtx) depotStale(seq uint64, was, now AskRun) error {
+	name, what, proposed := was.Argv[2], "test command", was.Test
+	if was.Argv[1] == "base" {
+		what, proposed = "base", was.Argv[3]
 	}
-	return staleCard(seq, was, now)
+	switch key := "depot " + name; {
+	case was.Seen[key] == now.Seen[key]:
+		return staleCard(seq, was, now)
+	case now.Seen[key] == seen(proposed):
+		return fmt.Errorf("ask %d proposes %s as the %s of the depot %s, and it is set already: nothing is left to change. %s", seq, proposed, what, name, nothingRan)
+	}
+	e := lastEvent(w.Tx, "depot_updated", naming("depot", name))
+	return fmt.Errorf("ask %d was written when the %s of the depot %s was another: it was changed since%s. %s", seq, what, name, since(e), nothingRan)
 }
 
 // runDepotTest sets the depot's test command to the carried one as actor,

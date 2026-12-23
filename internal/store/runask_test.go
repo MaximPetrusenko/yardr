@@ -136,7 +136,7 @@ func TestRunAskIsStoredInTheYardsForm(t *testing.T) {
 func TestRunAskRefusals(t *testing.T) {
 	t.Parallel()
 	y, _ := runYard(t)
-	const list = "--run takes a command of the list (" + "yardr peer add <name> <invite>, yardr peer allow <peer> --send <kinds> | --receive <kinds> | --expose <names> | --trust <name>@<peer>=<user> | --reach <name>@<peer>=<user> | --mail-limit <n>, yardr peer intake <peer> --depot <depot> --flow <flow> [--limit <n>] [--default], yardr peer identity <peer> <crew> --source <source> --id <id>, yardr peer rm <name>, yardr source set <source> calls_per_hour=<n>|updates_per_hour=<n>, yardr source grant <source> read|<call>|--preset <preset> --group <group>|--crew <crew member> [--as <user>], yardr source add <file>, yardr source check <source> --user <user>, " + PackApplyUse + ", " + ConnectorSetupUse + ", " + hookAddUse + ", yardr subscribe <user> yardr [--done] [--where <key>=<value>], yardr user set <user> tell=<parts>, yardr user key <user> <source>, yardr user add <name>, yardr user invite <name> --email <address> [--role operator] [--crew-talk yes|no], yardr user uninvite <name>, yardr crew add <name> kind=<kind> model=<model> preset=<preset> dir=<dir>, yardr group add <name> --runner <runner> [--limit <n>] [--set k=v ...], yardr crew set <name> open_threads=<sources> | set_state=<sources> | peers=<peers>, yardr user identity <user> --source <source> [--id <id>] [--key <key>], yardr crew identity <crew> --source <source> [--id <id>] [--key <key>], yardr settings set <key> <value>, yardr peer rename <old> <new>, yardr up, yardr depot test <depot>, yardr call <source> <call> [param=value ...] [--as <user>], yardr crew set <name> prompt=<file> | preset=<preset> | kind=<kind> | model=<model> | dir=<dir>, yardr depot add <name> --clone <url> [--kind git] [--base <branch>] | yardr depot add <name> --kind dir, " + devicePairUse + ", " + flowSetUse + ", " + flowCopyUse + ", " + flowSetStageUse + ", yardr group set <name> prompt=<file> | cmd=<command> | preset=<preset> | effort=<level> | model=<model>, " + harnessInstallUse + ", " + hookRmUse + ", " + packInstallUse + ", yardr peer set <name> --url <url>, " + providerUse + ", " + harnessLogoutUse + ", " + seatSetUse + ", " + sourceDestUse + ", " + sourceMoveUse + ", " + userLoginUse + ", " + userRoleUse + "): anything else is run directly, or typed by the operator in a terminal"
+	const list = "--run takes a command of the list (" + "yardr peer add <name> <invite>, yardr peer allow <peer> --send <kinds> | --receive <kinds> | --expose <names> | --trust <name>@<peer>=<user> | --reach <name>@<peer>=<user> | --mail-limit <n>, yardr peer intake <peer> --depot <depot> --flow <flow> [--limit <n>] [--default], yardr peer identity <peer> <crew> --source <source> --id <id>, yardr peer rm <name>, yardr source set <source> calls_per_hour=<n>|updates_per_hour=<n>, yardr source grant <source> read|<call>|--preset <preset> --group <group>|--crew <crew member> [--as <user>], yardr source add <file>, yardr source check <source> --user <user>, " + PackApplyUse + ", " + ConnectorSetupUse + ", " + hookAddUse + ", yardr subscribe <user> yardr [--done] [--where <key>=<value>], yardr user set <user> tell=<parts>, yardr user key <user> <source>, yardr user add <name>, yardr user invite <name> --email <address> [--role operator] [--crew-talk yes|no], yardr user uninvite <name>, yardr crew add <name> kind=<kind> model=<model> preset=<preset> dir=<dir>, yardr group add <name> --runner <runner> [--limit <n>] [--set k=v ...], yardr crew set <name> open_threads=<sources> | set_state=<sources> | peers=<peers>, yardr user identity <user> --source <source> [--id <id>] [--key <key>], yardr crew identity <crew> --source <source> [--id <id>] [--key <key>], yardr settings set <key> <value>, yardr peer rename <old> <new>, yardr up, yardr depot test <depot>, yardr depot base <depot> <branch>, yardr call <source> <call> [param=value ...] [--as <user>], yardr crew set <name> prompt=<file> | preset=<preset> | kind=<kind> | model=<model> | dir=<dir>, yardr depot add <name> --clone <url> [--kind git] [--base <branch>] | yardr depot add <name> --kind dir, " + devicePairUse + ", " + flowSetUse + ", " + flowCopyUse + ", " + flowSetStageUse + ", yardr group set <name> prompt=<file> | cmd=<command> | preset=<preset> | effort=<level> | model=<model>, " + harnessInstallUse + ", " + hookRmUse + ", " + packInstallUse + ", yardr peer set <name> --url <url>, " + providerUse + ", " + harnessLogoutUse + ", " + seatSetUse + ", " + sourceDestUse + ", " + sourceMoveUse + ", " + userLoginUse + ", " + userRoleUse + "): anything else is run directly, or typed by the operator in a terminal"
 	for _, c := range []struct {
 		name  string
 		ask   func(a *Ask)
@@ -926,9 +926,25 @@ func depotTestAsk(y *askYard, t *testing.T, standing, proposed string) uint64 {
 		Run:     &AskRun{Argv: []string{"depot test web"}, Test: proposed}}, "yardmaster")
 }
 
-// A depot test ask is stored with the depot, its test command now and the
-// proposed one, each whole and verbatim, whatever the asker sent for the
-// yard's sentences, and weighs code: the command the yard will run.
+// depotBaseYard is a run yard with the git depot web, whose base stands at
+// base, and a directory depot notes.
+func depotBaseYard(t *testing.T, base string) *askYard {
+	t.Helper()
+	y, _ := runYard(t)
+	for _, d := range []Depot{
+		{Name: "web", Path: "/srv/web", Base: base, Test: "make test"},
+		{Name: "notes", Kind: DepotDir, Path: "/srv/notes"},
+	} {
+		if err := y.PutDepot(y.ctx, d, "mckean"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return y
+}
+
+// Depot test and base asks show what stands and what the command changes.
+// The test command is carried whole and weighs code; the base card weighs
+// nothing and gives the same command with the old ref as its way back.
 func TestDepotTestAskCard(t *testing.T) {
 	t.Parallel()
 	y, _ := runYard(t)
@@ -969,17 +985,69 @@ func TestDepotTestAskCard(t *testing.T) {
 		run.Back != "clear the depot's test command in a terminal" || run.BackBy != "only the operator" {
 		t.Fatalf("the card says %+v", run)
 	}
+
+	// A depot base card shows the old ref, weighs nothing, and gives the same
+	// command with that ref as its way back.
+	y3 := depotBaseYard(t, "origin/main")
+	baseAsk := listAsk("mckean", "depot base web origin/trunk")
+	baseAsk.Run.Does = []string{"a routine change"}
+	baseAsk.Run.Back = "yardr depot rm web"
+	baseAsk.Run.Seen = map[string]string{"depot web": "another"}
+	seq = y3.ask(t, baseAsk, "yardmaster")
+	got = y3.asked(t, seq)
+	wantBase := AskRun{
+		Argv:        []string{"depot", "base", "web", "origin/trunk"},
+		Description: "Change a depot's base",
+		Does: []string{"the base of the depot web becomes origin/trunk (now: origin/main). A branch made from the base from now on starts there; " +
+			"a bead that has a branch keeps it. From now on work lands on origin/trunk, and the depot's .yardr/ files are read from it."},
+		Back:   "yardr depot base web origin/main",
+		BackBy: "only the operator",
+		Seen:   map[string]string{"depot web": seen("origin/main")},
+	}
+	run = *got.Ask.Run
+	if !slices.Equal(run.Argv, wantBase.Argv) || run.Description != wantBase.Description || !slices.Equal(run.Does, wantBase.Does) ||
+		run.Back != wantBase.Back || run.BackBy != wantBase.BackBy || !sameMap(run.Seen, wantBase.Seen) {
+		t.Fatalf("the base ask stores\n%+v\nwant\n%+v", run, wantBase)
+	}
+	if len(got.Ask.Weight) != 0 {
+		t.Fatalf("the base ask weighs %+v, want nothing", got.Ask.Weight)
+	}
+	card = strings.Join(got.Lines(testCatalogue()), "\n")
+	for _, line := range []string{"origin/trunk (now: origin/main)", "only the operator can take it back: yardr depot base web origin/main"} {
+		if !strings.Contains(card, line) {
+			t.Errorf("the base card lacks %q:\n%s", line, card)
+		}
+	}
+	if _, err := y3.ApproveAsk(y3.ctx, y3.bead, seq, "mckean", false, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	back := y3.asked(t, y3.ask(t, listAsk("mckean", run.Back), "yardmaster")).Ask.Run
+	if !slices.Equal(back.Argv, []string{"depot", "base", "web", "origin/main"}) || back.Back != "yardr depot base web origin/trunk" {
+		t.Fatalf("the way back is carded as %+v", back)
+	}
+
+	// A depot with no base reads as none set, and no card clears one.
+	y4 := depotBaseYard(t, "")
+	run = *y4.asked(t, y4.ask(t, listAsk("mckean", "depot base web origin/main"), "yardmaster")).Ask.Run
+	if len(run.Does) != 1 || !strings.HasPrefix(run.Does[0], "the base of the depot web becomes origin/main (now: none set). ") ||
+		run.Back != "no card clears a base" || run.BackBy != "only the operator" {
+		t.Fatalf("the base card says %+v", run)
+	}
 }
 
-// A depot test ask is refused, storing nothing, for what the row refuses:
-// a depot the yard has not, no carried command, one past what a card
-// shows whole or with a line break in it, one that would change nothing,
-// and from the operator, who runs it themselves. Nothing of the command
-// goes through argv: shell characters there are refused as ever.
+// Depot test and base asks are refused, storing nothing, for what their rows
+// refuse: a depot the yard has not, a directory depot for a base, an invalid
+// base, no carried command, one past what a card shows whole or with a line
+// break in it, one that would change nothing, and from the operator, who runs
+// it themselves. Nothing of a command goes through argv: shell characters
+// there are refused as ever.
 func TestDepotTestRefusals(t *testing.T) {
 	t.Parallel()
 	y, _ := runYard(t)
 	if err := y.PutDepot(y.ctx, Depot{Name: "web", Path: "/srv/web", Base: "origin/main", Test: "make test"}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.PutDepot(y.ctx, Depot{Name: "notes", Kind: DepotDir, Path: "/srv/notes"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	ask := func(argv []string, test string) Ask {
@@ -1009,15 +1077,34 @@ func TestDepotTestRefusals(t *testing.T) {
 			t.Errorf("%s = %v, want %q", c.name, err, c.want)
 		}
 	}
+	for _, c := range []struct {
+		name  string
+		words string
+		actor string
+		want  string
+	}{
+		{"unknown depot", "depot base north origin/main", "yardmaster", "depot north: not found"},
+		{"a directory depot", "depot base notes origin/main", "yardmaster", "depot notes is a directory depot: it has no base"},
+		{"no branch name", "depot base web a..b", "yardmaster", `depot web: base "a..b" is not a branch name`},
+		{"would change nothing", "depot base web origin/main", "yardmaster", "is origin/main already, so the command would change nothing"},
+		{"the operator asks", "depot base web origin/trunk", "mckean", "needs no approval: run it yourself"},
+		{"no branch", "depot base web", "yardmaster", "a depot and a branch, not 1 words"},
+		{"a word over", "depot base web origin/trunk extra", "yardmaster", "a depot and a branch, not 3 words"},
+		{"shell in argv", "depot base web origin/trunk;reboot", "yardmaster", "';' is none of their characters"},
+	} {
+		if _, err := y.AddAsk(y.ctx, y.bead, listAsk("mckean", c.words), c.actor); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s = %v, want %q", c.name, err, c.want)
+		}
+	}
 	if notes, err := y.Notes(y.ctx, y.bead); err != nil || len(notes) != 0 {
 		t.Fatalf("the refused asks left %d notes, %v", len(notes), err)
 	}
 }
 
-// Approving a depot test ask weighed sets the depot's test command
-// exactly, and the depot_updated event carries the ask it was approved
-// on. Approving unweighed is refused, as for any weighty card, and the
-// ask stays open; a second approval runs nothing twice.
+// Approving a depot test ask weighed sets its command exactly, and the
+// depot_updated event carries the ask it was approved on. The routine depot
+// base card approves without weight and changes only that field. A second
+// approval runs nothing twice.
 func TestDepotTestApprove(t *testing.T) {
 	t.Parallel()
 	y, _ := runYard(t)
@@ -1049,10 +1136,35 @@ func TestDepotTestApprove(t *testing.T) {
 		!strings.Contains(err.Error(), "was approved already") {
 		t.Fatalf("approving again = %v", err)
 	}
+
+	// A routine depot base card can be approved without a weight, and changes
+	// only the base recorded on the depot.
+	y2 := depotBaseYard(t, "origin/main")
+	seq = y2.ask(t, listAsk("mckean", "depot base web origin/trunk"), "yardmaster")
+	done, err = y2.ApproveAsk(y2.ctx, y2.bead, seq, "mckean", false, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done.Result != "depot web: base: origin/trunk" {
+		t.Fatalf("the base approval recorded %q", done.Result)
+	}
+	wantDepot := Depot{Name: "web", Path: "/srv/web", Kind: DepotGit, Base: "origin/trunk", Test: "make test"}
+	if d, err := y2.GetDepot(y2.ctx, "web"); err != nil || *d != wantDepot {
+		t.Fatalf("the depot holds %+v, %v; want %+v", d, err, wantDepot)
+	}
+	baseEvents, err := y2.EventsOfKind(y2.ctx, "depot_updated", 10)
+	if err != nil || len(baseEvents) != 3 || baseEvents[2].Data["base"] != "origin/trunk" {
+		t.Fatalf("base depot_updated events = %+v, %v", baseEvents, err)
+	}
+	y2.approved(t, baseEvents[2], seq)
+	if _, err := y2.ApproveAsk(y2.ctx, y2.bead, seq, "mckean", false, nil, 0); err == nil ||
+		!strings.Contains(err.Error(), "was approved already") {
+		t.Fatalf("approving base again = %v", err)
+	}
 }
 
-// An approval is refused when the depot's test command was set after the
-// ask was written: the card no longer matches, and nothing runs.
+// An approval is refused when the depot's test command or base was set after
+// its ask was written: the card no longer matches, and nothing runs.
 func TestDepotTestApproveStale(t *testing.T) {
 	t.Parallel()
 	y, _ := runYard(t)
@@ -1075,6 +1187,26 @@ func TestDepotTestApproveStale(t *testing.T) {
 	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "proposes go test ./... as the test command of the depot web, and it is set already: nothing is left to change") {
 		t.Fatalf("approving applied = %v", err)
+	}
+
+	y2 := depotBaseYard(t, "origin/main")
+	baseSeq := y2.ask(t, listAsk("mckean", "depot base web origin/trunk"), "yardmaster")
+	if err := y2.PutDepot(y2.ctx, Depot{Name: "web", Path: "/srv/web", Base: "origin/next", Test: "make test"}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y2.ApproveAsk(y2.ctx, y2.bead, baseSeq, "mckean", false, nil, 0); err == nil ||
+		!strings.Contains(err.Error(), "was written when the base of the depot web was another: it was changed since") {
+		t.Fatalf("approving stale base = %v", err)
+	}
+	if d, err := y2.GetDepot(y2.ctx, "web"); err != nil || d.Base != "origin/next" {
+		t.Fatalf("the refused base approval set %+v, %v", d, err)
+	}
+	if err := y2.PutDepot(y2.ctx, Depot{Name: "web", Path: "/srv/web", Base: "origin/trunk", Test: "make test"}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y2.ApproveAsk(y2.ctx, y2.bead, baseSeq, "mckean", false, nil, 0); err == nil ||
+		!strings.Contains(err.Error(), "proposes origin/trunk as the base of the depot web, and it is set already: nothing is left to change") {
+		t.Fatalf("approving applied base = %v", err)
 	}
 }
 
@@ -1635,8 +1767,8 @@ func TestRunAskPeerSet(t *testing.T) {
 	}
 }
 
-// A depot test uses the same permission check as PutDepot for both the
-// proposer and the operator.
+// A depot test and a depot base use the same permission check as PutDepot for
+// both the proposer and the operator.
 func TestRunAskDepotUsesItsStoreCheck(t *testing.T) {
 	t.Parallel()
 	y, _ := runYard(t)
@@ -1650,6 +1782,8 @@ func TestRunAskDepotUsesItsStoreCheck(t *testing.T) {
 	}{
 		{[]string{"depot test web"}, "go test ./...",
 			Depot{Name: "web", Path: "/srv/web", Base: "origin/main", Test: "go test ./..."}},
+		{[]string{"depot base web origin/trunk"}, "",
+			Depot{Name: "web", Path: "/srv/web", Base: "origin/trunk", Test: "make test"}},
 	} {
 		rc, argv, err := parseRun(c.command)
 		if err != nil {

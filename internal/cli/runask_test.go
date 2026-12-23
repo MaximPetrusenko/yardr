@@ -804,8 +804,11 @@ const (
 // or runs through a command it builds itself, has no entry, since nothing
 // would read one.
 func runCLI(a *app) map[string]*cobra.Command {
+	// depot test and depot base are added to depot by the root.
+	depot := a.depotCmd()
+	depot.AddCommand(a.depotFieldCmds()...)
 	return map[string]*cobra.Command{"peer": a.peerCmd(), "source": a.sourceCmd(), "subscribe": a.subscribeCmd(),
-		"user": a.userCmd(), "crew": a.crewCmd(), "settings": a.settingsCmd(), "hook": a.hookCmd(), "seat": a.seatCmd()}
+		"user": a.userCmd(), "crew": a.crewCmd(), "settings": a.settingsCmd(), "hook": a.hookCmd(), "seat": a.seatCmd(), "depot": depot}
 }
 
 // The store's list of commands a run ask may name is held to the CLI: each
@@ -885,10 +888,11 @@ func TestRunListIsTheCLIs(t *testing.T) {
 		"yardr crew identity <crew> --source <source> [--id <id>] [--key <key>]": {
 			"crew identity yardmaster --source crm --id u2",
 		},
-		"yardr settings set <key> <value>": {"settings set max_sessions 20"},
-		"yardr peer rename <old> <new>":    {"peer rename airy north"},
-		"yardr up":                         {"up"},
-		"yardr depot test <depot>":         {"depot test web"},
+		"yardr settings set <key> <value>":  {"settings set max_sessions 20"},
+		"yardr peer rename <old> <new>":     {"peer rename airy north"},
+		"yardr up":                          {"up"},
+		"yardr depot test <depot>":          {"depot test web"},
+		"yardr depot base <depot> <branch>": {"depot base web origin/trunk"},
 		"yardr depot add <name> --clone <url> [--kind git] [--base <branch>] | yardr depot add <name> --kind dir": {"depot add shed --clone file:///repos/shed.git", "depot add notes --kind dir"},
 		"yardr flow set <name>": {"flow set code"},
 		"yardr flow set-stage <flow> <stage> [--digest <sha256|none>]": {"flow set-stage code review"},
@@ -1015,6 +1019,13 @@ func TestRunListIsTheCLIs(t *testing.T) {
 			if use == "yardr hook rm <name>" {
 				for _, y := range []*cliYard{approved, typed} {
 					seedHook(t, y)
+				}
+			}
+			if use == "yardr depot base <depot> <branch>" {
+				for _, y := range []*cliYard{approved, typed} {
+					if err := y.st.PutDepot(context.Background(), store.Depot{Name: "web", Path: "/srv/web", Base: "origin/main", Test: "make test"}, "jo"); err != nil {
+						t.Fatal(err)
+					}
 				}
 			}
 			if config, ok := map[string]map[string]any{
@@ -1935,6 +1946,10 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				depots, err := y.st.Depots(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
 				hooks, err := y.st.Hooks(ctx)
 				if err != nil {
 					t.Fatal(err)
@@ -1965,7 +1980,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				}
 				var changes []map[string]any
 				for _, kind := range []string{"peer_added", "peer_allowed", "source_set", "source_granted", "subscribed", "user_set",
-					"peer_renamed", "peer_removed", "user_added", "crew_defined", "setting_changed", "source_added", "hook_added", "identity_set", "identity_removed", "sender_unignored", "peer_intake", "peer_identity_set", "peer_url_set", "hook_removed", "route_set"} {
+					"peer_renamed", "peer_removed", "user_added", "crew_defined", "setting_changed", "source_added", "hook_added", "identity_set", "identity_removed", "sender_unignored", "peer_intake", "peer_identity_set", "peer_url_set", "hook_removed", "route_set", "depot_updated"} {
 					evs, err := y.st.EventsOfKind(ctx, kind, 10)
 					if err != nil {
 						t.Fatal(err)
@@ -1996,7 +2011,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				text, err := json.Marshal(map[string]any{"peers": peers, "sources": sources, "grants": grants, "hooks": hookRows, "devices": devices,
 					"subscriptions": jo.Subscriptions, "tell": jo.Tell, "changes": changes, "users": users, "groups": groupNames,
 					"crew":     map[string]any{"name": crew.Name, "runner": crew.Runner, "journal": crew.Journal, "config": crew.Config, "identities": crew.Identities},
-					"settings": settings})
+					"settings": settings, "depots": depots})
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -313,6 +313,10 @@ const askRunList = `  peer add <name> <invite>
       beside the ask: the card shows the depot, the command now and the
       proposed one whole, and approving sets exactly that; clearing one
       stays in a terminal
+  depot base <depot> <branch>
+      the depot's base becomes that branch: the card shows the base now
+      and then, and the same command with the old branch takes it back;
+      clearing one stays in a terminal
   depot add <name> --clone <url> [--kind git] [--base <branch>] | yardr depot add <name> --kind dir
       a first git depot, cloned into the yard's depots directory when
       approved and carried out by the server: the card shows the name,

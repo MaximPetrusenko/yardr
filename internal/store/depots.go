@@ -3,7 +3,7 @@
 // one is the operator's, and a run ask may propose it by cloning a
 // repository (runask_depotadd.go); changing what one holds is the
 // operator's too, and a run ask may propose a held depot's test command
-// (runask_depot.go).
+// (runask_depot.go) or base (runask_depotbase.go).
 package store
 
 import (
@@ -51,9 +51,9 @@ func (r *Depot) IsDir() bool { return r.Kind == DepotDir }
 // holds: what tests a depot must not change unseen. A depot given no kind is
 // a git depot. Adding a depot the yard has not is the operator's, and a run
 // ask may propose it; it is never delegated, since a depot names code the
-// yard fetches and runs. Changing an existing depot's path, kind or base is
-// the operator's alone; its test command is the operator's, and a run ask may
-// propose it. Re-adding one with all four unchanged is anyone's.
+// yard fetches and runs. Changing an existing depot's path or kind is the
+// operator's alone; its test command and base are the operator's, and a run
+// ask may propose either. Re-adding one with all four unchanged is anyone's.
 // From a session's or a crew member's pane the write is recorded as that
 // session's actor or that crew member, whatever actor says; from anywhere
 // else, as given (paneAuthor).
@@ -104,8 +104,8 @@ func (s *Store) PutDepot(ctx context.Context, r Depot, actor string) error {
 // putDepot is PutDepot inside the transaction, so that an approved run
 // ask changes the test command in the write that records its approval:
 // by is then the ask it was approved on, which the event carries.
-// Changing the test command is the operator's, and a run ask may propose
-// it; the base, the path and the kind are the operator's alone. Adding a
+// Changing the test command or the base is the operator's, and a run ask may
+// propose either; the path and the kind are the operator's alone. Adding a
 // depot is the operator's and a run ask may propose it
 // (ActAddDepot), which covers a test command named with it: the depot
 // add card shows that command whole.
@@ -127,7 +127,7 @@ func (w *wtx) putDepot(ctx context.Context, r Depot, actor string, by *approvedO
 			}
 		}
 		if r.Base != was.Base {
-			if err := w.may(ctx, actor, ActChangeDepotBase, Object{Kind: KindDepot, Name: r.Name, Delegate: true}); err != nil {
+			if err := w.may(ctx, actor, ActChangeDepotBase, Object{Kind: KindDepot, Name: r.Name, Ask: Askable, Delegate: true}); err != nil {
 				return err
 			}
 		}

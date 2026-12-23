@@ -526,9 +526,18 @@ var runList = []runCommand{{
 	parse:       parseDepotTest,
 	checkRun:    checkDepotTest,
 	cardRun:     (*wtx).depotTestCard,
-	stale:       (*wtx).depotTestStale,
+	stale:       (*wtx).depotStale,
 	weigh:       depotTestWeight,
 	runRun:      runDepotTest,
+}, {
+	words:       []string{"depot", "base"},
+	use:         "yardr depot base <depot> <branch>",
+	description: "Change a depot's base",
+	parse:       parseDepotBase,
+	check:       checkDepotBase,
+	card:        (*wtx).depotBaseCard,
+	stale:       (*wtx).depotStale,
+	run:         runDepotBase,
 }}
 
 // askedRun checks the command a run ask for the user to proposes, written
