@@ -89,6 +89,14 @@ Only the user reads their queue of decisions
 ([`UserAsks`](api.md#userasks)), and an operator any user's; on the socket
 the reader is the call's `actor`, as for the inbox.
 
+**Mail between two people stays between them; what the crew is told does
+not.** No other person's device or web view shows that mail, though an
+operator can read any inbox at the shell. The crew's journal and memories,
+and files that came in by webhook, are open to everyone in the yard. No
+setting changes that, and since all agents run as one user of the machine
+none could be a wall. People who must not see each other's work need a yard
+each.
+
 `yardr user set <user> role=operator` or `role=member` is an operator's to
 give: typed at the shell, or approved on a card (`yardr bead ask <id> -` with
 an `R: user set <user> role=operator` line, [chat.md](chat.md#questions-for-you)),
@@ -1240,8 +1248,9 @@ check in yardr it is a line, not a wall ([Who is acting](#who-is-acting)).
 [api.md](api.md#the-calls), the event stream and the files of its user's
 own mail, of notes and of kept hook deliveries
 ([api.md](api.md#over-the-network)), and nothing else the yard's socket
-serves: no move of a bead is on the listener, whoever calls, and of the
-settings only the telemetry switch. A device of an operator (a user whose
+serves: of the moves of a bead it makes those its user is offered
+([`MoveBead`](api.md#movebead)) and no others, and of the settings only the
+telemetry switch. A device of an operator (a user whose
 role is `operator`, any of them) has more calls, and no other device has
 them ([api.md](api.md#for-the-operator-alone)). It gives the credential a
 [secret ask](chat.md#questions-for-you) asks for, typed where the operator

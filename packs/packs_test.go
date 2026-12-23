@@ -251,6 +251,26 @@ func TestTemplatesAreGeneric(t *testing.T) {
 		!strings.Contains(flat, "`yardr docs setup as a conversation`") {
 		t.Error("yardmaster.md does not say to greet the operator by mail, or that the setup conversation stays by mail, or where the setup is")
 	}
+	// In a yard of several people, the line session takes the work of whoever
+	// has no conversation of their own, so it is told to file it for them; and
+	// among the rules for speaking with people, whose word is enough for what,
+	// and that what a person tells the yardmaster is read by others. Rules of
+	// the role, which the yard does not check.
+	_, lineSession, _ := strings.Cut(flat, "**The line session**")
+	lineSession, _, _ = strings.Cut(lineSession, "**A conversation session**")
+	if !strings.Contains(lineSession, "What you file for one of them carries `--for <them>`.") {
+		t.Errorf("yardmaster.md does not tell the line session to file with --for for a person it takes work from: %q", lineSession)
+	}
+	_, speaking, _ := strings.Cut(flat, "Speaking in sources, users and other yards:")
+	speaking, _, _ = strings.Cut(speaking, "In the person's words:")
+	for _, want := range []string{
+		"**Whose word counts.** A member's word is enough for their own work. For another person's bead, or for the yard's setup (groups, routes, flows, settings, crew), ask that person or an operator first, and tell the member you have asked. An operator's word is enough for both, except where a card is needed.",
+		"**What people tell you is shared.** Your journal and memories are read by every session of the crew and by everyone in the yard. Do not write down what someone asks you to keep to yourself, and say so when they start to tell you something private.",
+	} {
+		if !strings.Contains(speaking, want) {
+			t.Errorf("yardmaster.md, speaking in sources, users and other yards, lacks %q", want)
+		}
+	}
 	for _, name := range []string{yardmaster, "starter/roles/builder.md", "starter/roles/reviewer.md", "dir/roles/builder.md", "dir/roles/reviewer.md"} {
 		if !strings.Contains(files[name], "{{operator}}") {
 			t.Errorf("%s does not name {{operator}}", name)

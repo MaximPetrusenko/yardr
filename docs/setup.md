@@ -74,12 +74,12 @@ the operator the mail between them and the yardmaster and nothing of its pane.
 So when the yardmaster's first prompt asks it to greet them, it does so by
 mail: `yardr mail <operator> - <<'MAIL'`, first what they want to hand over
 first, in plain words, then what it needs from them for the next step, and
-`MAIL` on a line of its own. The setup is then a conversation
-by mail: the operator answers in the chat, the answer reaches the
-yardmaster's inbox, and it writes back with `yardr mail <operator> -`. It
-stays by mail for as long as they write by mail, since what the yardmaster
-prints in its pane they do not see. If they write in its pane instead, it
-answers there.
+`MAIL` on a line of its own. It goes on in the words of their answer. The
+setup is then a conversation by mail: the operator answers in the chat, the
+answer reaches the yardmaster's inbox, and it writes back with
+`yardr mail <operator> -`. It stays by mail for as long as they write by mail,
+since what the yardmaster prints in its pane they do not see. If they write in
+its pane instead, it answers there.
 
 The operator can take the same steps in their own terminal, as the
 [forms](#the-pages) below: `yardr setup` reads the same list, does the first
