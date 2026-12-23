@@ -142,6 +142,16 @@ func (p PageViewer) ownComments() int {
 	return own
 }
 
+// OpenURL is where f, a page of the current version, opens inert: the version's
+// own address for the file AtAddress names, whose form can be sent from there
+// (pageform.go), and the blob for any other.
+func (p PageViewer) OpenURL(f PageFile) string {
+	if p.AtAddress(f) {
+		return pageVersionPath(p.ID, strconv.Itoa(p.Version))
+	}
+	return blobURL(f.Hash, f.Name)
+}
+
 func (p PageViewer) Self() string { return "/pages/" + url.PathEscape(p.ID) }
 
 // CommentID is the comment box's id, which htmx preserves across refreshes.
@@ -259,15 +269,30 @@ func keptPageVersion(rest string) (int, bool) {
 }
 
 // keptPageFile is the page version n of the kept page holds, 0 being the
-// current one: the first of the version's files that is a page. Versions are
-// numbered as /pages/<id> numbers them.
+// current one.
 func keptPageFile(ctx context.Context, st store.API, page string, n int) (store.BlobRef, error) {
-	notes, err := st.Notes(ctx, page)
+	versions, err := keptPageVersions(ctx, st, page)
 	if err != nil {
 		return store.BlobRef{}, err
 	}
+	return versionPage(versions, page, n)
+}
+
+// keptPageVersions are the versions of a kept page, the first one first, as
+// /pages/<id> numbers them.
+func keptPageVersions(ctx context.Context, st store.API, page string) ([]store.Note, error) {
+	notes, err := st.Notes(ctx, page)
+	if err != nil {
+		return nil, err
+	}
 	versions := slices.DeleteFunc(notes, func(n store.Note) bool { return !store.IsPageVersion(n) })
 	slices.SortStableFunc(versions, func(a, b store.Note) int { return cmp.Compare(a.Seq, b.Seq) })
+	return versions, nil
+}
+
+// versionPage is the page that version n of versions holds, 0 being the newest:
+// the first of the version's files that is a page.
+func versionPage(versions []store.Note, page string, n int) (store.BlobRef, error) {
 	if n == 0 {
 		n = len(versions)
 	}
@@ -326,14 +351,13 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 	s.respond(w, r, Page{Template: "pages", Kind: "list", Title: "Pages", Data: d, head: head, stream: "seq", live: liveStage})
 }
 
-func (s *Server) pageViewer(ctx context.Context, id, hostport string) (*PageViewer, error) {
+// readablePage is the published page id where the acting user may read it: one
+// they may not read, no page and a request that acts as no one are all the same
+// missing page.
+func (s *Server) readablePage(ctx context.Context, id string) (*store.Bead, error) {
 	as := s.acting(ctx)
 	if as == "" {
 		return nil, fmt.Errorf("page %s: %w", id, store.ErrNotFound)
-	}
-	head, err := s.st.Head(ctx)
-	if err != nil {
-		return nil, err
 	}
 	if ok, err := s.st.KeptPageCanSee(ctx, as, id); err != nil {
 		return nil, err
@@ -346,6 +370,19 @@ func (s *Server) pageViewer(ctx context.Context, id, hostport string) (*PageView
 	}
 	if b.Type != store.TypePage {
 		return nil, fmt.Errorf("page %s: %w", id, store.ErrNotFound)
+	}
+	return b, nil
+}
+
+func (s *Server) pageViewer(ctx context.Context, id, hostport string) (*PageViewer, error) {
+	as := s.acting(ctx)
+	head, err := s.st.Head(ctx)
+	if err != nil {
+		return nil, err
+	}
+	b, err := s.readablePage(ctx, id)
+	if err != nil {
+		return nil, err
 	}
 	notes, err := s.st.Notes(ctx, b.ID)
 	if err != nil {
@@ -453,25 +490,9 @@ func (s *Server) handlePagePost(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	as := s.acting(ctx)
-	id := r.PathValue("id")
-	if as == "" {
-		s.fail(w, r, fmt.Errorf("page %s: %w", id, store.ErrNotFound))
-		return
-	}
-	if ok, err := s.st.KeptPageCanSee(ctx, as, id); err != nil {
-		s.fail(w, r, err)
-		return
-	} else if !ok {
-		s.fail(w, r, fmt.Errorf("page %s: %w", id, store.ErrNotFound))
-		return
-	}
-	b, err := s.st.GetBead(ctx, id)
+	b, err := s.readablePage(ctx, r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
-		return
-	}
-	if b.Type != store.TypePage {
-		s.fail(w, r, fmt.Errorf("page %s: %w", id, store.ErrNotFound))
 		return
 	}
 	comment := strings.TrimSpace(r.PostFormValue("comment"))

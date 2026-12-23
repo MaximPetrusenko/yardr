@@ -101,7 +101,8 @@ func TestBasePathFromEdge(t *testing.T) {
 		}
 		for _, m := range addressAttr.FindAllStringSubmatch(r.body, -1) {
 			v := html.UnescapeString(m[2])
-			if path, ok := strings.CutPrefix(v, prefix); ok && m[1] == "href" && !strings.HasPrefix(path, "/blobs/") {
+			// A blob and a version of a page are bytes of their author's.
+			if path, ok := strings.CutPrefix(v, prefix); ok && m[1] == "href" && !strings.HasPrefix(path, "/blobs/") && !strings.Contains(path, "/v/") {
 				queue = append(queue, path)
 			}
 		}
@@ -139,6 +140,26 @@ func TestBasePathFromEdge(t *testing.T) {
 		!strings.Contains(r.body, `>Open</a>`) ||
 		!strings.Contains(r.body, `href="`+prefix+`/blobs/`+deck.Hash+`/talk.html#s1"`) {
 		t.Errorf("GET /pages/%s under %s: want Open and Present links and no Run/run links or dangling separator, status %d", published.Bead.ID, prefix, r.status)
+	}
+
+	// A page's form in JWT mode, under the prefix from Open to the confirm
+	// screen, which names the token's user; a member who may not read the page
+	// is told nothing of it.
+	version := "/pages/" + published.Bead.ID + "/v/1"
+	if r := y.getNoFollow("/pages/"+published.Bead.ID, jo, under...); !strings.Contains(r.body, `href="`+prefix+version+`" hx-boost="false">Open</a>`) {
+		t.Errorf("GET /pages/%s under %s: Open does not lead to %s", published.Bead.ID, prefix, version)
+	}
+	if r := y.getNoFollow(version+"?team=blue", jo, under...); r.status != http.StatusOK || !strings.Contains(r.body, `content="0;url=`+prefix+version+`/send?team=blue"`) {
+		t.Errorf("a submit under %s = %d:\n%s", prefix, r.status, r.body)
+	}
+	if r := y.getNoFollow(version+"/send?team=blue", jo, under...); r.status != http.StatusOK || !strings.Contains(r.body, "wants to send this as jo.") ||
+		!strings.Contains(r.body, `href="`+prefix+version+`" hx-boost="false">Back to the page</a>`) || len(outsidePrefix(r.body, prefix)) != 0 {
+		t.Errorf("the confirm screen under %s = %d, outside the prefix %q:\n%s", prefix, r.status, outsidePrefix(r.body, prefix), r.body)
+	}
+	for _, path := range []string{version, version + "/send?team=blue"} {
+		if r := y.getNoFollow(path, y.token("sam@example.net"), under...); r.status != http.StatusNotFound {
+			t.Errorf("GET %s as a member who may not read the page = %d, want 404", path, r.status)
+		}
 	}
 
 	// The stream's fragments: the feed's entry and a bead's card.

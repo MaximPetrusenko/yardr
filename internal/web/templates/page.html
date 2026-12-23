@@ -43,7 +43,7 @@
           {{- end}}
         </div>
         <div class="wv-page-file__actions">
-          <a class="wv-btn wv-btn--primary" href="{{at (blobURL .Hash .Name)}}" hx-boost="false">Open</a>
+          <a class="wv-btn wv-btn--primary" href="{{at ($p.OpenURL .)}}" hx-boost="false">Open</a>
           {{- with .PresentURL}}
           <a class="wv-btn" href="{{at .}}" hx-boost="false">Present</a>
           {{- end}}

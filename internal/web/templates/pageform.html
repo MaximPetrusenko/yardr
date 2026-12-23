@@ -1,0 +1,55 @@
+{{- /* /pages/<id>/v/<n>/send, the confirm screen of a published page's form,
+       the record form of the bead's stage kind: who would send what, and
+       every field in the order it came, hidden ones too. The names and values
+       are the page's and its reader's words, written as text by
+       html/template. The page is not live: it says what one submit sent. */ -}}
+{{define "content"}}
+{{- with .Data}}
+<article class="wv-page" data-kind="{{$.Kind}}">
+  <header class="wv-head">
+    <a class="wv-back" href="{{at .Page}}">{{template "chev"}}{{.ID}}</a>
+    <h1 class="wv-title">Send this form?</h1>
+    <p class="wv-lede">The page “{{.Title}}” ({{.ID}}, version {{.Version}}) wants to send this as {{.As}}.</p>
+    {{- if gt .Current .Version}}
+    <p class="wv-callout">This form is from version {{.Version}}. The page has a newer one, version {{.Current}}.</p>
+    {{- end}}
+    {{- with .Refused}}
+    <p class="wv-callout">This form cannot be sent: {{.}}.</p>
+    {{- end}}
+  </header>
+  <section class="wv-block" id="fields">
+    <h2 class="wv-sh"><span>What it sends</span><span class="wv-sh__count">{{len .Fields}}</span></h2>
+    {{- if .Fields}}
+    <dl class="wv-facts">
+      {{- range .Fields}}
+      <dt>{{.Name}}</dt><dd class="wv-text">{{.Value}}</dd>
+      {{- end}}
+    </dl>
+    {{- else if not .Refused}}
+    <p class="wv-none">The form sent no field.</p>
+    {{- end}}
+  </section>
+  <div class="wv-ask__row">
+    {{- if not .Refused}}
+    <p class="wv-faint">Sending is not built yet, so nothing was sent.</p>
+    {{- end}}
+    <a class="wv-btn" href="{{at .Form}}" hx-boost="false">Back to the page</a>
+  </div>
+</article>
+{{- end}}
+{{end}}
+{{- /* The step between a submit and the confirm screen (movePageForm): a page
+       of its own, with no shell, since it knows no reader. The link is for a
+       browser that does not follow the refresh. */ -}}
+{{define "pageform-move"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="refresh" content="0;url={{at .}}">
+<title>Your form</title>
+</head>
+<body><p><a href="{{at .}}">Go on to what the form sends</a></p></body>
+</html>
+{{end}}

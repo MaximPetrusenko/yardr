@@ -205,6 +205,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /previews", s.operatorPage("previews page", s.handlePreviews))
 	s.mux.HandleFunc("GET /pages", s.handlePages)
 	s.mux.HandleFunc("GET /pages/{id}", s.handlePage)
+	// A version of a page with its form able to submit, and the screen that
+	// shows what the form would send (pageform.go).
+	s.mux.HandleFunc("GET /pages/{id}/v/{n}", s.handlePageVersion)
+	s.mux.HandleFunc("GET /pages/{id}/v/{n}/send", s.handlePageForm)
 	s.mux.HandleFunc("GET /flows", s.handleFlows)
 	s.mux.HandleFunc("GET /beads", s.handleBeads)
 	s.mux.HandleFunc("GET /beads/{id}", s.handleBead)
