@@ -681,9 +681,7 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 			if line := d.logins[key]; line != "" {
 				d.markCrewLogin(ctx, s, line)
 			}
-			if why.tells() {
-				d.nudgeHeld(ctx, def.Journal, s.who(map[string]any{}), s.st.Handle, "a nudge", why)
-			}
+			d.nudgeHeld(ctx, def.Journal, s.who(map[string]any{}), s.st.Handle, "a nudge", why)
 			return nil
 		}
 	}
@@ -753,9 +751,7 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 			if line := d.logins[key]; line != "" {
 				d.markCrewLogin(ctx, s, line)
 			}
-			if why.tells() {
-				d.nudgeHeld(ctx, def.Journal, s.who(map[string]any{}), s.st.Handle, "the first prompt", why)
-			}
+			d.nudgeHeld(ctx, def.Journal, s.who(map[string]any{}), s.st.Handle, "the first prompt", why)
 			return nil
 		}
 		// Waiting on a human (e.g. a trust prompt): say so once.
@@ -796,6 +792,11 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 	}
 	if !idle {
 		d.crewWorkingPass(ctx, runner, s, status)
+		if status == "blocked" {
+			// No nudge looks here while it is blocked, and the look sends a known dialog its Esc.
+			_, why := d.dialogAt(ctx, runner, key, s.st.Handle)
+			d.nudgeHeld(ctx, def.Journal, s.who(map[string]any{}), s.st.Handle, "a nudge", why)
+		}
 		return nil
 	}
 	if asked, err := d.crewContext(ctx, runner, s, true); asked || err != nil {
@@ -894,9 +895,7 @@ func (d *Dispatcher) crewNudgeInput(ctx context.Context, runner Runner, s *membe
 		if line := d.logins[key]; line != "" {
 			d.markCrewLogin(ctx, s, line)
 		}
-		if why.tells() {
-			d.nudgeHeld(ctx, s.member.Journal, s.who(map[string]any{}), s.st.Handle, "a nudge", why)
-		}
+		d.nudgeHeld(ctx, s.member.Journal, s.who(map[string]any{}), s.st.Handle, "a nudge", why)
 		return true, nil
 	}
 	return false, nil

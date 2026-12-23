@@ -300,7 +300,8 @@ func TestMemoryDir(t *testing.T) {
 
 // Five kinds name a dialog their harness draws in place of its input:
 // Kimi's question to a session that sat idle past its cache (yardr-vsen),
-// Claude Code's auto mode offer (yardr-xk55), Codex's offer to switch
+// Claude Code's auto mode offer (yardr-xk55) and computer use question
+// (issue #110), Codex's offer to switch
 // models at its rate limit (yardr-dzjx), agy's start-up notice (yardr-7xf1)
 // and opencode's update dialog (yardr-crfh). Either of the lines a question
 // may begin with is its dialog's, and no other kind has a dialog.
@@ -374,14 +375,21 @@ func TestDialogs(t *testing.T) {
 			t.Errorf("opencode: %q is of dialog %q, want %q", line, got, want)
 		}
 	}
-	// Claude Code's offer to set auto mode up (yardr-xk55), by its title as
-	// the pane of a builder showed it; the same words mid-sentence are not it.
+	// Claude Code's offer to set auto mode up (yardr-xk55) and its question
+	// about computer use (issue #110), by their titles as a pane showed them;
+	// the same words mid-sentence are not it, nor is any answer.
 	claude, _ := Lookup("claude")
 	for line, want := range map[string]string{
 		"Teach auto mode about your environment?":                "auto_mode_setup",
 		"Auto mode works better when it knows your environment.": "",
 		"❯ 1. Yes": "",
 		"It asked: Teach auto mode about your environment? I said no": "",
+		"Turn on computer use?":                  "computer_use",
+		"Turn on computer use? It asked me that": "",
+		"It asked: Turn on computer use?":        "",
+		"❯ Not now":                              "",
+		"Turn on":                                "",
+		"enter to confirm · esc to cancel":       "",
 	} {
 		got := ""
 		for _, d := range claude.Dialogs {

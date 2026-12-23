@@ -185,7 +185,7 @@ func TestInterruptAgentSendsNothingAtADialog(t *testing.T) {
 		"\n ❯ 1. Yes\n   2. Not now\n" +
 		"\n Enter to confirm · Esc to cancel\n"
 	const login = "Select login method:\n❯ 1. Claude account with subscription · Pro, Max, Team, or Enterprise\n"
-	for name, screen := range map[string]string{"dialog": dialog, "login": login} {
+	for name, screen := range map[string]string{"dialog": dialog, "computer use": computerUseDialog, "login": login} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			h, calls := interruptHerdrScreen(t, "working", 0, screen)

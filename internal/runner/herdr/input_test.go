@@ -108,6 +108,7 @@ func TestInputDialogDismissesOffersWithEsc(t *testing.T) {
 		want       bool
 	}{
 		{"claude", "auto_mode_setup", true},
+		{"claude", "computer_use", true},
 		{"codex", "rate_limit_switch", true},
 		{"agy", "notice", true},
 		{"opencode", "update", true},
@@ -130,6 +131,10 @@ func TestInputDialogDismissesOffersWithEsc(t *testing.T) {
 				"\n ❯ 1. Yes\n   2. Not now\n   3. Don't show again\n" +
 				"\n Enter to confirm · Esc to cancel\n",
 			dialog: "auto_mode_setup", line: "Teach auto mode about your environment?",
+		},
+		"claude computer use": {
+			kind: "claude", empty: claudeEmpty, offer: computerUseDialog,
+			dialog: "computer_use", line: "Turn on computer use?",
 		},
 		"codex rate-limit switch": {
 			kind: "codex", empty: codexEmpty,
@@ -200,6 +205,17 @@ esac`)
 			}
 			if got, err := os.ReadFile(log); err != nil || strings.Count(string(got), "escape") != 2 {
 				t.Fatalf("keys after second offer = %q, %v; want two escapes", got, err)
+			}
+			// One still drawn when its redraw is long over is a new one,
+			// though no read saw the pane without it: it gets its own Esc.
+			last := h.dismissedDialogs["p1"]
+			last.at = last.at.Add(-dialogRedraw)
+			h.dismissedDialogs["p1"] = last
+			if _, _, err := h.InputDialog(context.Background(), handle); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := os.ReadFile(log); err != nil || strings.TrimSpace(string(got)) != "p1 escape\np1 escape\np1 escape" {
+				t.Fatalf("keys after a third offer = %q, %v; want three escapes and no other key", got, err)
 			}
 		})
 	}

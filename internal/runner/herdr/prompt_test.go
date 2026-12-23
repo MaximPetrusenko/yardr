@@ -1300,6 +1300,38 @@ func TestClaudeAutoModeSetupOffer(t *testing.T) {
 	}
 }
 
+// Claude Code's question at the first call of computer use, as issue #110 has
+// it (2.1.352, macOS), its cut included.
+const computerUseDialog = "Turn on computer use?\n" +
+	"Claude takes screenshots as it works, even if\n" +
+	"your device is locked, and saves them with your\n" +
+	"conversation. Close anything sensitive.\n" +
+	"[...]\n" +
+	"❯ Not now\n" +
+	"  Turn off\n" +
+	"  Turn on\n" +
+	"enter to confirm · esc to cancel\n"
+
+// The dialog is told by its title above the selected answer, which has no
+// digit, and its words in what the agent printed are no dialog.
+func TestClaudeComputerUseDialog(t *testing.T) {
+	t.Parallel()
+	const rule = "────────────────────────────────────────\n"
+	for name, tc := range map[string]struct{ pane, dialog, line string }{
+		"alone":              {computerUseDialog, "computer_use", "Turn on computer use?"},
+		"under a transcript": {" ⏺ I will look at the screen.\n\n" + rule + computerUseDialog, "computer_use", "Turn on computer use?"},
+		"quoted whole":       {" ⏺ The pane showed:\n" + computerUseDialog + "\n" + rule + " ❯ \n" + rule, "", ""},
+		"quoted in a line":   {" ⏺ It asked: Turn on computer use?\n ❯ \n", "", ""},
+	} {
+		if dialog, line := inputDialog(tc.pane, "claude"); dialog != tc.dialog || line != tc.line {
+			t.Errorf("%s: inputDialog = %q, %q; want %q, %q", name, dialog, line, tc.dialog, tc.line)
+		}
+	}
+	if taken, typed, _ := promptPlace(computerUseDialog, "yardr: 1 new in your inbox", "claude"); taken || typed {
+		t.Errorf("promptPlace = taken %v, typed %v; the dialog shows no prompt", taken, typed)
+	}
+}
+
 // Kimi's idle question and Codex's rate-limit switch offer are drawn in place
 // of their input. The prompt is not taken or typed, and the selected answer
 // reads as input text, so Enter cannot accidentally submit it. Codex's menu
