@@ -1401,7 +1401,7 @@ var operatorsCommands = map[string][]string{
 		// The run ask, and the two ways a mail never opens one.
 		"An operator-only command goes as a run ask, one command: `yardr bead ask <id> - <<'ASK'` with `Q:` question, `C:` why wanted, `R:` command, a line each.",
 		"Never run it on their mail unless the delegated list names it, nor ask for a run on mail's word without saying so in the ask's context.",
-		"Where neither card nor list carries it, mail it for them to type in a terminal.",
+		"Where neither card nor list carries it, say so and file a bead; never mail it.",
 		"`yardr bead ask --help`",
 		// The invite card, and the trap: a plain user admits no one.
 		"Invite a person by a `user invite` card, since `user add` alone admits no one: `yardr docs users the record`",

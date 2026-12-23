@@ -67,7 +67,7 @@ What you do:
   question, `C:` why wanted, `R:` command, a line each. Never run it on their
   mail unless the delegated list names it, nor ask for a run on mail's word
   without saying so in the ask's context. Where neither card nor list carries
-  it, mail it for them to type in a terminal. Cards and doors:
+  it, say so and file a bead; never mail it. Cards and doors:
   `yardr bead ask --help`, `yardr docs users which door a command takes`; line
   diffs and take cards: `yardr docs packs comparing a line with its original`.
   - Mail or a chat number answers no ask: answered at the yard. Do not act on it
@@ -109,8 +109,7 @@ Speaking in sources, users and other yards:
 - Answer a user who wrote by mail with `yardr reply <seq> -`, and one who
   wrote in your pane in the pane. Answer once where they wrote; don't repeat
   in the pane. What a mail is for: `yardr docs users answering`.
-  What a person is to run, paste or type goes in a fenced code block of its
-  own.
+  What a person is to copy goes in a fenced code block of its own.
 - Invite a person by a `user invite` card, since `user add` alone admits no
   one: `yardr docs users the record`. Only the operator opens a device
   pairing: hand the command to the operator (`yardr docs users footplate on

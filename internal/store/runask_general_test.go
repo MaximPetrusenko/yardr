@@ -34,8 +34,8 @@ func generalRefused(t *testing.T, y *askYard, ask Ask, actor, want string) {
 }
 
 // A general card is refused at filing for what the list carries, for
-// the verbatim never-list, for the alone words and for its own gates,
-// each in words that say why.
+// the verbatim never-list, for the alone words, for its own gates and for
+// what a hosted yard leaves to its service, each in words that say why.
 func TestGeneralAskRefusals(t *testing.T) {
 	t.Parallel()
 	y := generalYard(t)
@@ -129,6 +129,35 @@ func TestGeneralAskRefusals(t *testing.T) {
 	generalRefused(t, y, generalAsk("bead", "create", "x"), "ada", "yardmaster's")
 	generalRefused(t, y, Ask{Question: "May I?", To: "ada", Context: []string{"c"},
 		Run: &AskRun{General: []string{"bead", "create", "x"}}}, "yardmaster", "to approve")
+	if err := y.SetSetting(y.ctx, HostedSetting, "true", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	const hostingRefusal = "this is the hosting service's on a hosted yard"
+	checkHostedRefusal := func(words []string) {
+		t.Helper()
+		_, err := y.AddAsk(y.ctx, y.bead, generalAsk(words...), "yardmaster")
+		if err == nil || !strings.Contains(err.Error(), hostingRefusal) {
+			t.Errorf("hosted general-card command was not refused for the hosting service")
+			return
+		}
+		if strings.Contains(err.Error(), "abc") || strings.Contains(err.Error(), "/tmp/gh.secret") {
+			t.Errorf("hosted general-card refusal exposed a credential or secret-file path")
+		}
+	}
+	for _, words := range hostingCards {
+		checkHostedRefusal(words)
+		checkHostedRefusal(append([]string{"yardr"}, words...))
+	}
+	y.ask(t, generalAsk("edge", "status"), "yardmaster")
+	y.ask(t, generalAsk("bead", "create", "--secret-file", "is", "a", "flag"), "yardmaster")
+}
+
+// hostingCards are the commands a hosted yard leaves to the hosting service.
+var hostingCards = [][]string{
+	{"edge", "connect", "https://edge.example.com", "--code", "abc"},
+	{"edge", "disconnect"},
+	{"hook", "add", "gh", "--source", "github", "--secret-file", "/tmp/gh.secret"},
+	{"hook", "add", "gh", "--source", "github", "--secret-file=/tmp/gh.secret"},
 }
 
 // deletedCards is one set of words for each command whose card of its
@@ -182,6 +211,12 @@ func TestGeneralAskFiles(t *testing.T) {
 		}
 		if run.Description != generalDescription || run.Back != "" || run.BackBy != "" {
 			t.Errorf("%s: the card reads description %q back %q backBy %q", tc.name, run.Description, run.Back, run.BackBy)
+		}
+	}
+	for _, words := range hostingCards {
+		seq := y.ask(t, generalAsk(words...), "yardmaster")
+		if run := y.asked(t, seq).Ask.Run; !slices.Equal(run.General, words) {
+			t.Errorf("on a yard that is not hosted %q stores %v, want the words whole", words, run.General)
 		}
 	}
 	// A setter typed with its space rides as one word, whole.

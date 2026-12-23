@@ -1320,17 +1320,13 @@ func (a *app) primeCrew(w io.Writer, ctx context.Context, st store.API, name, us
 	if steps, err := setupSteps(ctx, st); err == nil && nextStep(steps) == nil {
 		role = withoutFirstRun(role)
 	}
-	v := map[string]any{"prime": p, "role": role}
-	// A role is written for any yard and cannot know that its people have no
-	// terminal; the yard does, so every crew member's prime says it, whatever
-	// its role says.
+	// No yard sends its people to a terminal, and a role may still say to, so
+	// every crew member's prime says it, whatever its role says.
 	noTerm, err := noTerminalSection(ctx, st)
 	if err != nil {
 		return err
 	}
-	if noTerm != "" {
-		v["no_terminal"] = noTerm
-	}
+	v := map[string]any{"prime": p, "role": role, "no_terminal": noTerm}
 	op, err := primeOperator(ctx, st)
 	if err != nil {
 		return err
@@ -1384,9 +1380,7 @@ func (a *app) primeCrew(w io.Writer, ctx context.Context, st store.API, name, us
 		printPrimeSections(w, sections)
 		// After the role, so it reads after the lines it supersedes; a
 		// member with no role is told as well.
-		if noTerm != "" {
-			fmt.Fprintf(w, "## No terminal\n\n%s\n\n", noTerm)
-		}
+		fmt.Fprintf(w, "## No terminal\n\n%s\n\n", noTerm)
 		if op != nil {
 			fmt.Fprintf(w, "## The operator: %s\n\n%s\n\n", op.Name, strings.Join(op.lines(), "\n\n"))
 		}

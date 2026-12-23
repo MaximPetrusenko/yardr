@@ -726,12 +726,12 @@ func TestPrimeCrewOpensHowYouWorkWithMemory(t *testing.T) {
 	}
 }
 
-// testPrimeCrewHostedYardHasNoTerminal checks the hosted case of the settings
-// that change what a crew prime says: the section a hosted yard adds, which
-// names the yardmaster's own run of the operator's command where the
-// delegation switch reads on (unset, as hosted reads) and does not where it
-// reads off.
-func testPrimeCrewHostedYardHasNoTerminal(t *testing.T) {
+// testPrimeCrewHasNoTerminal checks the No terminal section of every crew
+// member's prime in its four readings: a yard that is hosted or not, with the
+// delegation switch on or off. Unset, the switch reads as hosted does, so the
+// yardmaster's own run of the operator's command is named on a hosted yard and
+// not on another.
+func testPrimeCrewHasNoTerminal(t *testing.T) {
 	t.Helper()
 	st := userYard(t)
 	ctx := context.Background()
@@ -747,26 +747,67 @@ func testPrimeCrewHostedYardHasNoTerminal(t *testing.T) {
 		t.Helper()
 		return mustAs(t, st, name, append([]string{"prime", "--crew", name}, more...)...)
 	}
-	// The section as a prime prints it: with the delegated run's paragraph
-	// where the switch reads on, as it did before there was one where it
-	// reads off.
-	section := "## No terminal\n\n" + noTerminalDelegatedRule + "\n\n"
-	sectionOff := "## No terminal\n\n" + noTerminalRule + "\n\n"
-
-	plain, plainClerk, plainJSON := prime("yardmaster"), prime("clerk"), prime("yardmaster", "--json")
-	if strings.Contains(plain, "No terminal") || strings.Contains(plainClerk, "No terminal") || strings.Contains(plainJSON, "no_terminal") {
-		t.Fatalf("a yard that is not hosted primes the section:\n%s", plain)
+	// The section as a prime prints it.
+	printed := func(hosted, delegated bool) string {
+		return "## No terminal\n\n" + noTerminalText(hosted, delegated) + "\n\n"
 	}
-	// Said outright, hosted=false is the same yard as one that never set it.
+	section, sectionOff := printed(true, true), printed(true, false)
+	own, ownDelegated := printed(false, false), printed(false, true)
+
+	// A yard that is not hosted and never set the switch: its own opening, the
+	// steps that stay on its machine, and no delegated run.
+	plain, plainClerk := prime("yardmaster"), prime("clerk")
+	if !strings.Contains(plain, own) || !strings.Contains(plainClerk, own) {
+		t.Fatalf("a yard that is not hosted primes no section of its own:\n%s", plain)
+	}
+	for _, sec := range []string{own, ownDelegated} {
+		for _, want := range []string{
+			"This yard sends nobody to a terminal",
+			"footplate, the web window and `yardr chat`",
+			"upgrading, stopping or removing the yard",
+			"who the operator is, where the yard listens and what it installs",
+			"say which step it is and why, and mail no command to type",
+		} {
+			if !strings.Contains(sec, want) {
+				t.Errorf("the section of a yard that is not hosted lacks %q:\n%s", want, sec)
+			}
+		}
+		if strings.Contains(sec, "hosted") {
+			t.Errorf("the section of a yard that is not hosted speaks of a hosted one:\n%s", sec)
+		}
+	}
+	if strings.Contains(own, "elegat") {
+		t.Errorf("the section names the delegated run where the switch is off:\n%s", own)
+	}
+	// What every reading says: the general card among the cards, what a
+	// refusal means and what is done with a command nothing carries.
+	for _, sec := range []string{section, sectionOff, own, ownDelegated} {
+		for _, want := range []string{
+			"supersedes every line of your role",
+			"a yardr command that `--run` does not take: a general card",
+			"`G:` lines",
+			"neither `--run` nor a general card takes it",
+			"A command the yard refused is not filed again as a shell line; say what was refused and why.",
+			"never mailed as text to type",
+		} {
+			if !strings.Contains(sec, want) {
+				t.Errorf("a reading of the section lacks %q:\n%s", want, sec)
+			}
+		}
+	}
+	// Said outright, hosted=false is the same yard as one that never set it,
+	// and so is the switch said to be off.
 	mustAs(t, st, "jo", "settings", "set", "hosted", "false")
 	if got := prime("yardmaster"); got != plain {
 		t.Errorf("hosted=false changed the prime:\n%s\nwas:\n%s", got, plain)
 	}
-	// The switch makes no section of its own: a yard that is not hosted has a
-	// terminal, so the paragraph is part of the hosted section or nowhere.
-	mustAs(t, st, "jo", "settings", "set", store.DelegationSetting, "true")
+	mustAs(t, st, "jo", "settings", "set", store.DelegationSetting, "off")
 	if got := prime("yardmaster"); got != plain {
-		t.Errorf("delegation on, on a yard that is not hosted, changed the prime:\n%s\nwas:\n%s", got, plain)
+		t.Errorf("delegation off, on a yard that is not hosted, changed the prime:\n%s\nwas:\n%s", got, plain)
+	}
+	mustAs(t, st, "jo", "settings", "set", store.DelegationSetting, "true")
+	if got, want := prime("yardmaster"), strings.Replace(plain, own, ownDelegated, 1); got != want || got == plain {
+		t.Errorf("delegation on, on a yard that is not hosted:\n%s\nwant:\n%s", got, want)
 	}
 	mustAs(t, st, "jo", "settings", "set", store.DelegationSetting, "")
 
@@ -777,16 +818,19 @@ func testPrimeCrewHostedYardHasNoTerminal(t *testing.T) {
 	if sec < 0 {
 		t.Fatalf("a hosted yard's prime lacks the section:\n%s", out)
 	}
-	if got := out[:sec] + out[sec+len(section):]; got != plain {
-		t.Errorf("the hosted prime is not the plain one with the section added:\n%s\nplain:\n%s", got, plain)
+	if got := strings.Replace(out, section, own, 1); got != plain {
+		t.Errorf("the hosted prime is not the plain one with its own section:\n%s\nplain:\n%s", got, plain)
+	}
+	if strings.Contains(section, "stay the operator's on the yard's own machine") {
+		t.Errorf("a hosted yard's section leaves steps to the operator on its machine:\n%s", section)
 	}
 	// The words that make it a rule: who has no terminal, what it supersedes,
-	// the three cards, the yardmaster's run beside them (the operator's mail it
+	// the cards, the yardmaster's run beside them (the operator's mail it
 	// takes, the citation it makes, who tells the operator, what it is instead
 	// of, and what stays a card) and the fallback for a command none carries.
 	for _, want := range []string{
+		"This is a hosted yard",
 		"no terminal and no ssh",
-		"supersedes every line of your role",
 		"the fenced code block for a command no card carries",
 		"the one for a command that is the operator's alone",
 		"\"hand the command to the operator\"",
@@ -804,9 +848,8 @@ func testPrimeCrewHostedYardHasNoTerminal(t *testing.T) {
 		"`yardr docs users \"The yardmaster for the operator\"`",
 		"the yardmaster's role (Run an operator's command for them)",
 		"The cards stay for what the list leaves out",
-		"A command that neither a card nor the delegated list carries is one the yard refuses as a run ask",
+		"A command that neither a card nor the delegated list carries is one the list leaves out and the yard refuses",
 		"File a bead for the yard to grow the card (`yardr bead create`",
-		"never mailed as text to type",
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("the section lacks %q:\n%s", want, section)
@@ -836,24 +879,24 @@ func testPrimeCrewHostedYardHasNoTerminal(t *testing.T) {
 	if !strings.Contains(out, "**Run an operator's command for them.**") {
 		t.Errorf("the paragraph names the role's \"Run an operator's command for them\", and the yardmaster's role has no such section:\n%s", out)
 	}
-	// After the role and before the rest of the prime. The role's lines it
-	// supersedes are still in the role, and nothing after the section says
-	// them again.
+	// After the role and before the rest of the prime. A line it supersedes
+	// that the role still has is in the role, and nothing after the section
+	// says it again.
 	role, inbox := strings.Index(out, "## Your role"), strings.Index(out, "## Inbox")
 	if !(0 <= role && role < sec && sec < inbox) {
 		t.Errorf("the section is not between the role and the inbox (role %d, section %d, inbox %d):\n%s", role, sec, inbox, out)
 	}
-	for _, line := range []string{
-		"for them to type in a terminal",
-		"What a person is to run, paste or type goes in a fenced code block",
-		"hand the command to the operator",
-	} {
-		if !strings.Contains(out[role:sec], line) || strings.Contains(out[sec+len(section):], line) {
-			t.Errorf("%q is not in the role alone, before the section:\n%s", line, out)
+	if line := "hand the command to the operator"; !strings.Contains(out[role:sec], line) || strings.Contains(out[sec+len(section):], line) {
+		t.Errorf("%q is not in the role alone, before the section:\n%s", line, out)
+	}
+	// The role yardr ships mails no command to type.
+	for _, line := range []string{"type in a terminal", "What a person is to run"} {
+		if strings.Contains(out[role:sec], line) {
+			t.Errorf("the shipped role still says %q:\n%s", line, out[role:sec])
 		}
 	}
 	clerk := prime("clerk")
-	if got := strings.Replace(clerk, section, "", 1); got != plainClerk || got == clerk || strings.Contains(clerk, "## Your role") {
+	if got := strings.Replace(clerk, section, own, 1); got != plainClerk || got == clerk || strings.Contains(clerk, "## Your role") {
 		t.Errorf("a member with no role is not told as one with a role is:\n%s", clerk)
 	}
 
@@ -868,7 +911,7 @@ func testPrimeCrewHostedYardHasNoTerminal(t *testing.T) {
 		}
 		return v.NoTerminal
 	}
-	if got := jsonRule(); got != noTerminalDelegatedRule {
+	if got := jsonRule(); got != noTerminalText(true, true) {
 		t.Errorf("prime --json no_terminal = %q, want the section's words", got)
 	}
 
@@ -885,18 +928,17 @@ func testPrimeCrewHostedYardHasNoTerminal(t *testing.T) {
 			t.Errorf("delegation=%s changed the hosted prime:\n%s\nwas:\n%s", on, got, out)
 		}
 	}
-	// The operator turned it off: the section reads as it did before there was a
-	// delegated run, for the yardmaster, for a member with no role and in the
+	// The operator turned it off: the section names no delegated run, for the yardmaster, for a member with no role and in the
 	// JSON, and the cards are all it names.
 	mustAs(t, st, "jo", "settings", "set", store.DelegationSetting, "false")
 	off := prime("yardmaster")
 	if want := strings.Replace(out, section, sectionOff, 1); off != want || off == out || strings.Contains(off, "Delegation is on here") {
-		t.Errorf("delegation=false did not give the section as it read before:\n%s\nwant:\n%s", off, want)
+		t.Errorf("delegation=false did not give the section without the delegated run:\n%s\nwant:\n%s", off, want)
 	}
 	if got, want := prime("clerk"), strings.Replace(clerk, section, sectionOff, 1); got != want {
 		t.Errorf("a member with no role, delegation off:\n%s\nwant:\n%s", got, want)
 	}
-	if got := jsonRule(); got != noTerminalRule {
+	if got := jsonRule(); got != noTerminalText(true, false) {
 		t.Errorf("delegation=false: prime --json no_terminal = %q, want the section's words without the paragraph", got)
 	}
 	// Off said as the step is the same yard as false.
@@ -909,7 +951,7 @@ func testPrimeCrewHostedYardHasNoTerminal(t *testing.T) {
 	mustAs(t, st, "jo", "settings", "set", "hosted", "")
 	mustAs(t, st, "jo", "settings", "set", store.DelegationSetting, "")
 	if got := prime("yardmaster"); got != plain {
-		t.Errorf("unsetting hosted left the section:\n%s", got)
+		t.Errorf("unsetting hosted left the hosted section:\n%s", got)
 	}
 }
 

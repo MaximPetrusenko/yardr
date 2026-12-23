@@ -392,15 +392,18 @@ names its person and its slice.
   `yardr recall <words>`, which searches entries as well as memories, or whole
   with `yardr prime --bead <name>-journal`; `yardr crew show` prints the last
   few first lines.
-- **Prime:** a new session reads `yardr prime --crew <name>`: its role, on a
-  hosted yard a "No terminal" section after it (its people have no terminal,
-  so requests needing the operator's approval go by card; where delegation is
-  on, as it is on a hosted yard unless its operator turned it off, a command
-  on the delegated list that the operator asked for in a local mail to the
-  yardmaster is the yardmaster's to run, with no card and no bead filed for
-  one, citing that mail, and the yard tells the operator after it ran; a
-  command that neither a card nor the delegated list carries is filed as a
-  bead and never mailed as text to type; the `hosted` setting in
+- **Prime:** a new session reads `yardr prime --crew <name>`: its role, a
+  "No terminal" section after it (no yard sends its people to a terminal,
+  and on a hosted yard they have none, so requests needing the operator's
+  approval go by card; where delegation is on, as it is on a hosted yard
+  unless its operator turned it off, a command on the delegated list that
+  the operator asked for in a local mail to the yardmaster is the
+  yardmaster's to run, with no card and no bead filed for one, citing that
+  mail, and the yard tells the operator after it ran; a command that neither
+  a card nor the delegated list carries is filed as a bead and never mailed
+  as text to type, nor filed again as a shell line; on a yard you run
+  yourself the section also names the few steps that stay yours on its
+  machine; the `hosted` setting in
   [configuration.md](configuration.md#settings)), how the operator wants
   agents to work with them when the yard says
   ([configuration.md](configuration.md#how-agents-work-with-you)), the

@@ -477,9 +477,14 @@ operator has no terminal, each row names the door they have instead.
 | A secret value, `env_file` and `env_command`, a source's key and mint command, where a credential is read from | The secret asks: the person gives the value on their device, and the yard writes it to its file where no agent reads it. In the hosted web the bead's page draws a concealed field for a secret ask and gives it under a fresh sign-in; every other web window draws no field, since every secret ask is weighty and a weighty card has no gate there ([web.md](web.md#one-bead)) |
 | A user's role, adding or removing a user, inviting a teammate, a device, a link's trust | The cards as they stand (`user set … role=`, `user add`, `user invite`, `user uninvite`, `user login`, `peer add` and the other link cards), and the general card for `user rm` and `user device rm`, the strong ones under a fresh sign-in in the hosted web. The operator pairs their own first device through the hosted web |
 | Removing a source or a hook, moving a source's records or its links | The `source move` and `hook rm` cards, and the general card for `source rm` and `link move`. A source's `base`, `host` and `site` move on the `source set … base=`/`host=`/`site=` card (or, at setup, by `--source-base` and the host or site the operator types there) |
-| A hook add with a custom secret file, changing a hook's secret file | A terminal on a yard you run yourself, the host on a hosted one. Rotating the secret itself, where the file is the yard's own for the hook, is the hook's own secret card; a file that breaks the rule (open to others, or a link) is refused there, not repaired |
-| A depot's path and kind, removing a depot, clearing a test command, the yard-wide `permissions_preset` | The same: the provisioner makes the depots of a hosted yard |
-| The Alone settings (who the operator is, where the yard serves from, whether it is hosted, the edge's record), `edge connect` and `disconnect`, installing a release, `uninstall --purge` | A terminal on a yard you run yourself, the hosting service on a hosted one. The delegation switch is an exception: its two doors above are the operator's. So are the values of `ask_defaults` and `ask_default_min`, which a `settings set` run card carries; unsetting either stays in a terminal |
+| A hook add with a custom secret file, changing a hook's secret file | On a yard you run yourself, the general card, which shows the file's path. A hosted yard refuses `hook add --secret-file` on a card: file the `hook add` card without the flag, and the yard keeps the secret in a file of its own. Rotating the secret itself, where the file is the yard's own for the hook, is the hook's own secret card; a file that breaks the rule (open to others, or a link) is refused there, not repaired |
+| A depot's path and kind, removing a depot, clearing a test command | The general card; a test command is cleared by `depot add` with the depot whole. A hosted yard's depots are made by its provisioner, or on the `depot add --clone` card |
+| The settings that say what the yard installs, signs with or allows: `auto_upgrade`, `default_pack`, `upgrade_from`, `upgrade_restore`, `codesign_identity`, `permissions_preset`, `pre_nudge_gate`, `backup_dir`, `herdr_session` | No card. The operator sets them on their own machine, the hosting service on a hosted yard |
+| The settings that say who the operator is and where the yard listens: `operator`, `hosted`, `edge`, `router_addr`, `web_addr` and the other `web_` settings, `hook_addr`, `bdp_addr`, `provider_terms` | No card: a wrong value locks the yard's people out or lets strangers in. The operator sets them on their own machine, the hosting service on a hosted yard |
+| `edge connect` and `edge disconnect` | The general card on a yard you run yourself. A hosted yard refuses them on a card, since its edge is the only door its people have: they are the hosting service's |
+| Upgrading the yard (`upgrade`) | No card. The operator does it on their own machine, the hosting service on a hosted yard |
+| Stopping or removing the yard (`down`, `uninstall`, `daemon`, `server`) | No card, since a carried stop kills the server that carries it. The operator does it on their own machine, the hosting service on a hosted yard |
+| The delegation switch, `ask_defaults` and `ask_default_min` | A `settings set` run card carries their values, and the switch has the hosted web's Config page too. No card unsets `ask_defaults` or `ask_default_min`: set the default, `off` or `1h`, instead |
 | Reading every user's timers, `store prune` by hand | Each user reads their own timers, and the daemon prunes |
 
 ### Which door a command takes
@@ -493,14 +498,22 @@ the card shows ([chat.md](chat.md#questions-for-you) shows the cards). The
 yard checks whether the asker can run it and whether it is the operator's
 alone.
 
-An operator-only command goes on a card where one carries it; when delegation
-is on, a command in the delegated list can run on the operator's cited local
-mail instead. Where neither path carries it, the yardmaster mails one the yard
-marks operator's alone in a fenced code block, one command by itself, for them
-to type in a terminal. A hosted yard's people have no terminal, so there a
-command that neither a card nor the list carries is never mailed to type: the
-yardmaster tells them that no card carries it and files a bead for the yard to
-grow one.
+An operator-only command goes on a card where one carries it: its own card
+where `--run` takes it, else a general card (`G:` lines, one word of the
+command on each). When delegation is on, a command in the delegated list can
+run on the operator's cited local mail instead.
+
+No yard sends a person to a terminal, hosted or not. A command that neither a
+card nor the list carries is never mailed to type: the yardmaster tells them
+that no card carries it, what it was for and what stays undone, and files a
+bead for the yard to grow one. The steps that stay on the yard's own machine
+(upgrading, stopping or removing it, and the settings [above](#what-stays-with-the-operator)
+that ride no card) get no such bead: the yardmaster says which step it is, why
+no card carries it and who does it, the operator on their own machine or the
+hosting service on a hosted yard. A command the yard refused is not filed again
+as a shell line; the yardmaster says what was refused and why. Every crew
+member's prime says all this in its "No terminal" section
+([crew.md](crew.md)).
 
 A card's command that the delegated list does not name is never run for the
 operator on their mail: the yardmaster asks the card and the operator approves
@@ -647,12 +660,13 @@ it is answered. A person who wants to be told of events subscribes to them
 notifications. Mail is for talk: a decision that is theirs, a fault they
 should know, an answer. It does not say what a notification says.
 
-What a person is to run, paste or type goes in a fenced code block of its
-own: three backticks on a line before and after, one block for each thing to
-copy, and nothing in the block that is not to be copied: no prompt sign, no
+What a person is to copy, an address or a text to paste, goes in a fenced code
+block of its own: three backticks on a line before and after, one block for
+each thing to copy, and nothing in the block that is not to be copied: no prompt sign, no
 comment, no placeholder left for them to edit without saying so in the text
 above. Everything else stays plain sentences. A mail holds 4 KB, and a block
-counts.
+counts. A command for the yard is never such a thing to copy: it goes by
+[the door it takes](#which-door-a-command-takes).
 
 ### A page in a note
 

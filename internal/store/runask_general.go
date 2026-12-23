@@ -258,6 +258,10 @@ func (w *wtx) askedGeneral(ctx context.Context, run AskRun, to, actor string) (*
 	if err := generalNever(words); err != nil {
 		return nil, err
 	}
+	if w.settingValue(HostedSetting) == "true" && hostingOnly(words) {
+		// Do not echo these words: they can hold an edge code or a machine path.
+		return nil, fmt.Errorf("a general card never carries this command: this is the hosting service's on a hosted yard")
+	}
 	if err := w.matchAlone(ctx, words, actor, true); err != nil {
 		return nil, err
 	}
@@ -336,6 +340,14 @@ func generalNever(words []string) error {
 		}
 	}
 	return nil
+}
+
+// hostingOnly is whether the words cut a yard off its edge, the one door a
+// hosted yard's people have, or name a secret file of a machine they cannot reach.
+func hostingOnly(words []string) bool {
+	command := strings.Join(words[:min(2, len(words))], " ")
+	return command == "edge connect" || command == "edge disconnect" || command == "hook add" &&
+		slices.ContainsFunc(words, func(word string) bool { return word == "--secret-file" || strings.HasPrefix(word, "--secret-file=") })
 }
 
 // generalStale says why the approval of the general ask seq is refused:
