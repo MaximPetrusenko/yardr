@@ -140,10 +140,10 @@ type NewBead struct {
 	// originator alone, unless For names another user outright.
 	DiscoveredFrom string
 	// For names the user the bead is for outright: its originator, which
-	// must be a user that exists. It wins over DiscoveredFrom outside a
-	// bead agent's pane; from one it is refused, and the pane bead's
-	// originator (or the origin's) is the only way another person's name
-	// arrives.
+	// must be a user that exists. It wins over DiscoveredFrom, but is refused
+	// from a bead agent's pane, where another person's name comes by the pane
+	// bead's originator or the origin's alone, and from a conversation's pane
+	// for anyone but its own person.
 	For string
 	// BlockedBy names the beads that must close before this one is ready
 	// (handles or UUIDs). The blocks edges are made with the bead, in the
@@ -327,18 +327,20 @@ func (s *Store) CreateBead(ctx context.Context, nb NewBead, actor string) (*Bead
 	return created, err
 }
 
-// checkFor refuses user as a new bead's For: from the pane of a bead's
-// agent, whatever actor the command names, for the route keyword any, and
-// for a user that does not exist. The pane is told by the store's own
-// records (paneSession), as checkMembers and maySpeakAs tell it: an agent
-// must not spend another person's subscription by naming them. Everywhere
-// else --for is the yard's existing actor trust, a line against mistakes
-// and not a wall.
+// checkFor refuses user as a new bead's For from a bead agent's pane, or
+// anyone but the person from a conversation's pane, whatever actor the
+// command names. A bead agent cannot spend another person's subscription
+// by naming them. It also refuses the route keyword any and users that do
+// not exist. Elsewhere --for follows the yard's existing actor trust, a
+// line against mistakes and not a wall.
 func checkFor(tx *bolt.Tx, pid int, user string) error {
 	if sess, err := paneSession(tx, pid); err != nil {
 		return err
 	} else if sess != nil && !sess.Manual() {
 		return fmt.Errorf("--for %s: a bead's agent files for its own bead's originator alone (this is the pane of session %s, whatever actor the command names); file without --for", user, sess.ID)
+	}
+	if err := checkConversationFor(tx, pid, user); err != nil {
+		return err
 	}
 	if user == OriginatorAny {
 		return fmt.Errorf("--for %s: an originator is a person, not the route keyword %q", user, OriginatorAny)
@@ -349,26 +351,22 @@ func checkFor(tx *bolt.Tx, pid int, user string) error {
 	return nil
 }
 
-// CheckFor reports why CreateBead would refuse user as NewBead.For: from
-// the pane of a bead's agent, or for a user that does not exist. The
-// command asks before it creates, so a server from before --for, which
-// does not know the question, creates nothing instead of a bead without
-// its originator.
+// CheckFor reports why CreateBead would refuse user as NewBead.For, in
+// checkFor's words. The command asks before it creates, so a server from
+// before --for, which does not know the question, creates nothing instead
+// of a bead without its originator.
 func (s *Store) CheckFor(ctx context.Context, user string) error {
 	return s.read(func(tx *bolt.Tx) error { return checkFor(tx, callerOf(ctx), user) })
 }
 
-// originatorFor is the originator of the bead nb makes for actor: the
-// user the bead is for, whose subscription builds it. A bead made from
-// others (a fold) has its oldest member's as stored, whoever makes it. An
-// explicit For wins over every default, outside a bead agent's pane; a
-// follow-up inherits the origin's originator, as stored; what is filed
-// from a bead agent's pane takes the pane bead's; a person creating a bead
-// is its originator; and a crew member's actor, a hook's, and any other
-// actor that is no user's leave the bead the operator's, as every bead is.
-// A default never spends another person's subscription: only an explicit
-// For, or arriving through a bead already theirs, puts another person's
-// name on a bead.
+// originatorFor is the user whose subscription builds the bead. A fold
+// keeps the originator set from its members, and an explicit For wins
+// where checkFor allows it. A conversation's pane makes the bead its
+// person's, whatever it follows up on; a bead agent's pane makes it the
+// pane bead's. Elsewhere a follow-up inherits the discovered bead's
+// originator, a user actor's create is theirs, and other actors' creates
+// are the operator's. The pane rules keep actor selection from changing
+// whom a conversation or bead agent files for.
 func (w *wtx) originatorFor(ctx context.Context, nb NewBead, actor string) (string, error) {
 	if nb.originator != nil {
 		return *nb.originator, nil
@@ -378,6 +376,9 @@ func (w *wtx) originatorFor(ctx context.Context, nb NewBead, actor string) (stri
 			return "", err
 		}
 		return nb.For, nil
+	}
+	if _, user, err := paneConversation(w.Tx, callerOf(ctx)); err != nil || user != "" {
+		return user, err
 	}
 	if nb.DiscoveredFrom != "" {
 		origin, err := w.loadBead(nb.DiscoveredFrom)
@@ -401,11 +402,7 @@ func (w *wtx) originatorFor(ctx context.Context, nb NewBead, actor string) (stri
 	if w.Bucket(bUsers).Get([]byte(actor)) != nil {
 		return actor, nil
 	}
-	operator, err := operatorIn(w.Tx)
-	if err != nil {
-		return "", err
-	}
-	return operator, nil
+	return operatorIn(w.Tx)
 }
 
 // beadReads is what a write that makes a bead needs read before it, since

@@ -31,7 +31,7 @@ import (
 // at all, nothing is filed and the refusal lists the person's projects
 // by name, so they can name one in the next call. The bead is filed for
 // the actor through the same path every filing takes (checkFor refuses
-// another person's from a bead agent's pane, and the members gate holds),
+// another person's from an agent's pane, and the members gate holds),
 // at the priority a bead made without one has.
 func (s *Store) FileBead(ctx context.Context, title, body, project, actor string) (*Bead, error) {
 	if strings.TrimSpace(title) == "" {

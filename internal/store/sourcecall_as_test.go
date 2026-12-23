@@ -241,6 +241,7 @@ func TestSourceCallAsWithoutTheNames(t *testing.T) {
 	}
 
 	t.Run("bead originator scope", testSourceCallAsServesTheBeadsOriginator)
+	t.Run("a conversation's follow-up", testSourceCallAsOnAConversationsFollowUp)
 }
 
 // What a caller may call lists each call as its command: a plain call
@@ -567,6 +568,35 @@ func testSourceCallAsServesTheConversationsUser(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A follow-up that bia's conversation files on ada's bead is bia's, so the
+// session that works it makes no call as ada on the grant ada's own beads
+// use. The owning store, not the socket's client, so that the claim is not
+// the pane's.
+func testSourceCallAsOnAConversationsFollowUp(t *testing.T) {
+	_, s := storetest.NewOwned(t)
+	ctx := asYard(t, s)
+	hits := countedCRM(t, s, ctx)
+	if _, err := s.GrantSource(ctx, "crm", store.GrantRead, store.Grantee{Group: "builders"}, "ada", "ada"); err != nil {
+		t.Fatal(err)
+	}
+	adas, err := s.CreateBead(ctx, store.NewBead{Title: "ada's", Depot: "yard"}, "ada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.CreateBead(conversation(t, s, ctx, "bia"), store.NewBead{Title: "more of it", Depot: "yard", Stage: "new", DiscoveredFrom: adas.ID}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := s.Claim(ctx, b.ID, "builders", "new", "yard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusedAs(t, s, hits, func(as string) error {
+		_, err := s.CallSource(ctx, store.SourceCall{Source: "crm", Call: "ping", As: as, Session: sess.ID, Actor: "x"})
+		return err
+	}, "ada", "bead "+b.ID+" is for bia")
 }
 
 // The line session serves the one person of a yard that has no other, with

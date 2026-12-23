@@ -288,10 +288,15 @@ bounded to 32 characters), and its workspace is labelled
 The two sessions divide the work: the line session keeps the yard, and
 a conversation session talks with its person and files and shapes their
 beads, with `--for <them>` on every create so their work bills their
-subscription. It never runs the line: no triage of faults, no releasing
-or un-holding builders, no moving a bead past `new`, no landings. The
-yardmaster's role says the split for both sessions (Which session you
-are, in the base `yardr line show starter` prints).
+subscription. A bead created in a conversation is that person's with or
+without `--for`, a follow-up on another person's bead
+(`--discovered-from`) included, and `--for` anyone else is refused there,
+an operator's conversation being held to it too: the other person asks for
+the work themselves. A conversation session never runs the line: no
+triage of faults, no releasing or un-holding builders, no moving a bead
+past `new`, no landings. The yardmaster's role says the split for both
+sessions (Which session you are, in the base `yardr line show starter`
+prints).
 
 A person with no login of their own has no conversation session: they
 talk to the line session, whose slice holds their mail, and on the

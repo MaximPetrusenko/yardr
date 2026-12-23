@@ -233,6 +233,67 @@ func TestForRefusedFromBeadPane(t *testing.T) {
 	}
 }
 
+// What is filed from a conversation's pane is its person's, whatever actor
+// the command names and whatever bead it follows up on, and --for anyone
+// else is refused and creates nothing. An operator's conversation is held to
+// it as a member's is.
+func TestConversationFilesForItsPerson(t *testing.T) {
+	t.Parallel()
+	for _, person := range []string{"hal", "jo"} {
+		t.Run(person, func(t *testing.T) {
+			t.Parallel()
+			s, ctx := sessionYard(t)
+			// Before the pane is recorded: over the socket every call of
+			// this process is the pane's from then on.
+			adas, err := s.CreateBead(ctx, store.NewBead{Title: "ada's"}, "ada")
+			if err != nil || adas.Originator != "ada" {
+				t.Fatalf("ada's bead = %+v, %v", adas, err)
+			}
+			serveYardmaster(t, s, ctx, "", map[string]string{person: "/tmp/person.env"})
+			pane, shell := paneCtx(t, ctx)
+			if err := s.CrewStartingFor(ctx, "yardmaster", person, shell); err != nil {
+				t.Fatal(err)
+			}
+
+			head, _ := s.Head(ctx)
+			want := "--for ada: this is " + person + "'s conversation with crew member yardmaster, whatever actor the command names, and what is filed in it is " + person + "'s; file without --for, or have ada ask for it themselves"
+			for _, actor := range []string{"yardmaster", "jo", "ada"} {
+				for _, from := range []string{"", adas.ID} {
+					_, err := s.CreateBead(pane, store.NewBead{Title: "x", For: "ada", DiscoveredFrom: from}, actor)
+					if err == nil || !strings.Contains(err.Error(), want) {
+						t.Errorf("--for ada as %s from %q = %v, want %q", actor, from, err, want)
+					}
+				}
+			}
+			if err := s.CheckFor(pane, "ada"); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("CheckFor ada = %v, want %q", err, want)
+			}
+			if err := s.CheckFor(pane, person); err != nil {
+				t.Errorf("CheckFor %s = %v", person, err)
+			}
+			if now, _ := s.Head(ctx); now != head {
+				t.Fatalf("the refusals logged %d events", now-head)
+			}
+
+			for _, nb := range []store.NewBead{
+				{Title: "with no --for"},
+				{Title: "with --for", For: person},
+				{Title: "from ada's", DiscoveredFrom: adas.ID},
+			} {
+				for _, actor := range []string{"yardmaster", "ada"} {
+					b, err := s.CreateBead(pane, nb, actor)
+					if err != nil {
+						t.Fatalf("%s as %s: %v", nb.Title, actor, err)
+					}
+					if got := createdOriginator(t, s, ctx, b); b.Originator != person || got != person {
+						t.Errorf("%s as %s: originator %q, created event %q, want %s", nb.Title, actor, b.Originator, got, person)
+					}
+				}
+			}
+		})
+	}
+}
+
 // A manual pane is a person at work, not an agent's: --for is allowed
 // from it, and the actor's rule reads the create.
 func TestForAllowedFromManualPane(t *testing.T) {

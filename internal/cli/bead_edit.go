@@ -114,7 +114,7 @@ A title given as - alone is one line. One with no words on stdin is refused.`,
 	f.StringArrayVar(&createMeta, "meta", nil, "metadata key=value (repeatable), e.g. model=opus")
 	f.StringSliceVar(&nb.BlockedBy, "blocked-by", nil, "beads that must close first; made with the bead, so an unknown one creates nothing")
 	f.StringVar(&nb.DiscoveredFrom, "discovered-from", "", "the bead this one was found while working on (open or closed, any depot); recorded as an edge, never blocks")
-	f.StringVar(&nb.For, "for", "", "the user the bead is for, whose subscription builds it (must exist; refused from a bead agent's pane)")
+	f.StringVar(&nb.For, "for", "", "the user the bead is for, whose subscription builds it (must exist; refused from a bead agent's pane; from a conversation session, only its own person)")
 	f.StringArrayVar(&tracks, "tracks", nil, "outside issue the bead tracks: its URL, or the seq of a hook delivery from it (one per source; see yardr link)")
 	f.StringArrayVar(&relates, "relates", nil, "outside issue the bead relates to, never moves (repeatable)")
 	return create

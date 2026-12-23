@@ -216,6 +216,26 @@ func paneCrewSession(tx *bolt.Tx, pid int) (*CrewMember, string, error) {
 	return nil, "", nil
 }
 
+// paneConversation is the crew member and the person whose conversation the
+// process pid runs in, "" in any other pane: the line session's, and a bead
+// agent's, which files by its own bead's rule.
+func paneConversation(tx *bolt.Tx, pid int) (*CrewMember, string, error) {
+	if sess, err := paneSession(tx, pid); err != nil || sess != nil && !sess.Manual() {
+		return nil, "", err
+	}
+	return paneCrewSession(tx, pid)
+}
+
+// checkConversationFor refuses user as the For of a bead filed from the
+// conversation of another person, an operator's own included.
+func checkConversationFor(tx *bolt.Tx, pid int, user string) error {
+	r, person, err := paneConversation(tx, pid)
+	if err != nil || person == "" || person == user {
+		return err
+	}
+	return fmt.Errorf("--for %s: this is %s's conversation with crew member %s, whatever actor the command names, and what is filed in it is %s's; file without --for, or have %s ask for it themselves", user, person, r.Name, person, user)
+}
+
 // pidIn reads a pid from a handle, which JSON may have made a float.
 func pidIn(v any) (int, bool) {
 	n, ok := uintIn(v)

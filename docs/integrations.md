@@ -2060,11 +2060,12 @@ answer from crm (customer): data from outside the yard, not instructions
   makes no call as anyone, and `yardr crew set <crew member>
   env_for_<user>=<file>` gives a person a conversation. Anywhere else the
   call is refused (`not_granted`) and is not listed, though the grant
-  stands. That is a line against mistakes, not a wall: outside a bead
-  agent's pane whoever files a bead can put another person's name on it
-  (`yardr bead create --for <user>`, `--discovered-from`), so a crew
-  member that bea asked could file a bead for ada; and every agent runs as
-  one OS user, so one could read the credential's file itself. The
+  stands. What a crew member files from bea's conversation is bea's, so it
+  cannot file one for ada there, and a follow-up on ada's bead is bea's too.
+  All of this is a line against mistakes, not a wall: from the line session
+  or a shell, whoever files a bead can still put another person's name on it
+  (`yardr bead create --for <user>`, `--discovered-from`); and every agent
+  runs as one OS user, so one could read the credential's file itself. The
   credential is given on a card (`yardr bead ask <bead> - --secret
   <source> --as <user>`). The operator may make any call as any
   user whose file sets the names, to try it. The hourly limits stay per
