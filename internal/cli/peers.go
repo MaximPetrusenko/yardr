@@ -674,7 +674,7 @@ both yards must allow ping both ways.`,
 	}
 	ping.Flags().DurationVar(&timeout, "timeout", 30*time.Second, "how long to wait for the pong")
 
-	cmd.AddCommand(a.pairCmd(), a.peerLinkCmd(), key, invite, add, list, show, rm, rename, set, allow, a.peerIntakeCmd(), a.peerIdentityCmd(), ping)
+	cmd.AddCommand(a.pairCmd(), a.peerLinkCmd(), key, invite, add, list, show, rm, rename, set, allow, a.peerIntakeCmd(), a.peerIdentityCmd(), ping, a.peerVerifyCmd())
 	return cmd
 }
 

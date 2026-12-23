@@ -31,6 +31,7 @@ yardr peer allow north --receive bead          # take the beads north sends to b
 yardr peer intake north --depot web --flow incoming   # where they go; the flow's first stage says who looks first
 yardr peer list
 yardr peer show north
+yardr peer verify north                        # six digits to compare with north's operator
 yardr peer rename north uplink                 # this yard's name for the link, and all that names it
 yardr peer set north --url https://north.example.com   # where this yard calls it; --url "" for never
 yardr peer rm north
@@ -131,8 +132,11 @@ yard did not pin.
 **What it rests on.** Whoever answers for the address, the edge for a yard at
 one, says which keys are read, once, when the link is made. After that the
 pinned keys decide, and the edge cannot speak for the other yard. To be sure of
-the first time, compare the signing key the command prints with what `yardr
-peer key` prints on the other yard.
+the first time, compare both whole keys, `key` and `enc` in `yardr peer show
+<name>` here, with the two that `yardr peer key` prints on the other yard. The
+signing key alone does not show it: a host that serves the genuine signing key
+with an encryption key of its own could read what this yard sends. [`yardr peer
+verify`](#checking-the-pinned-keys) is the quick check for a mistake.
 
 **Which addresses.** An `https` URL on port 443, of a host name with two parts
 or more. An IP address, a user, a query and a fragment are refused, and so is
@@ -557,6 +561,41 @@ yard carried to the other.
 
    The ping waits 30s for its pong, or as long as `--timeout` says (`yardr
    peer ping north --timeout 120s`).
+
+### Checking the pinned keys
+
+However the link was made, each yard can print six digits made from the keys it
+holds, and the two operators compare them:
+
+```sh
+# on north
+yardr peer verify laptop
+482 913
+laptop should show the same digits, from yardr peer verify <its name for this yard>
+# on laptop
+yardr peer verify north
+482 913
+north should show the same digits, from yardr peer verify <its name for this yard>
+```
+
+The digits are made from the four public keys of the link: this yard's two, as
+`yardr peer key` prints them, and the two it pinned for the peer. Each yard
+computes them from its own stored link, so the same keys give the same digits on
+both, whoever runs it first. Nothing is sent to the other yard and nothing is
+recorded.
+
+**Different digits** mean that the yards pinned different keys, by mistake or
+because one is stale, and the link is not to be trusted until that is explained.
+**The same digits** do not rule out someone who swapped a key on purpose: six
+digits are about 20 bits, so such a person can have chosen a key whose digits
+agree. A [pairing's check](#what-pairing-rests-on) is the stronger one: there
+someone in the middle gets one try in a million at two checks that agree, and
+cannot search for keys that give them. To be sure of the keys themselves, compare
+them whole: `key` and `enc` in `yardr peer show <name>` here, with the two that
+`yardr peer key` prints on the other yard.
+
+A peer with no encryption key pinned, from before sealed bodies, is refused with
+the line that says how to link it again.
 
 ## Trying it on one machine
 

@@ -55,7 +55,9 @@ only asks again.
 The link carries nothing until yardr peer allow says what, on each yard.
 
 Whoever answers for the address decides which keys are read. To be sure of
-them, compare them with what yardr peer key prints on the other yard.
+them, compare both whole keys, key and enc in yardr peer show <name> here, with
+the two that yardr peer key prints on the other yard. yardr peer verify <name>
+is the quick check for a mistake.
 
 Only the operator adds a peer. For anyone else the command adds nothing, sends
 nothing and prints the peer add line to propose on a run card (yardr bead ask

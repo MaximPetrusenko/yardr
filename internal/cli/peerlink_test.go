@@ -140,6 +140,16 @@ func TestPeerLink(t *testing.T) {
 		t.Fatalf("north was told of a yard it has linked: %d", n)
 	}
 
+	// Each yard's digits are of the same four keys, whoever computes them.
+	digits := north.digits(t, "south")
+	south.a.json = true
+	var verified struct{ Peer, Digits string }
+	if err := json.Unmarshal([]byte(south.must(t, "verify", "attic")), &verified); err != nil ||
+		verified.Peer != "attic" || verified.Digits != digits {
+		t.Fatalf("verify --json from south = %+v, %v; north shows %s", verified, err, digits)
+	}
+	south.a.json = false
+
 	north.must(t, "allow", "south", "--send", "ping", "--receive", "ping")
 	south.must(t, "allow", "attic", "--send", "ping", "--receive", "ping")
 	pass, stop := context.WithCancel(ctx)
@@ -210,7 +220,8 @@ func TestPeerLinkByACrewMember(t *testing.T) {
 // A yard that is not findable has no address to ask from: it adds the peer,
 // sends nothing, and prints its own invite, which the other yard adds. A name
 // that is a peer with another key is refused with both keys, and so is an
-// address no yard is found at.
+// address no yard is found at. A peer with no encryption key has no digits to
+// verify, and one pinned with another encryption key shows other digits.
 func TestPeerLinkWithoutAnAddressAndWithAnotherKey(t *testing.T) {
 	t.Parallel()
 	north, south := newCLIYard(t, "north"), newCLIYard(t, "south")
@@ -225,6 +236,9 @@ func TestPeerLinkWithoutAnAddressAndWithAnotherKey(t *testing.T) {
 	ctx, other := context.Background(), airyKey(t)
 	if _, err := north.st.AddPeer(ctx, store.Peer{Name: "south", Key: other}, "jo"); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := north.peer(t, "verify", "south"); err == nil || err.Error() != store.ReLinkLine("south") {
+		t.Fatalf("verify of a peer with no encryption key = %v", err)
 	}
 	southKey, err := store.Load(south.a.cfg.PeerKey())
 	if err != nil {
@@ -248,7 +262,25 @@ func TestPeerLinkWithoutAnAddressAndWithAnotherKey(t *testing.T) {
 	if n := len(south.asks(t)); n != 0 {
 		t.Fatalf("a yard with no address asked %d times", n)
 	}
+
+	// north's signing key with an encryption key that is not north's, as a
+	// host that serves the record could make it: other digits than north's.
+	_, wrong, err := store.GenerateEnc()
+	if err != nil {
+		t.Fatal(err)
+	}
+	swapped := own
+	swapped.Enc = wrong
+	south.must(t, "add", "north", swapped.String())
+	digits := north.digits(t, "attic")
+	if got := south.digits(t, "north"); got == digits {
+		t.Errorf("a swapped encryption key shows the same digits, %s", got)
+	}
+	south.must(t, "rm", "north")
 	south.must(t, "add", "north", own.String())
+	if got := south.digits(t, "north"); got != digits {
+		t.Errorf("south shows %s, north %s", got, digits)
+	}
 }
 
 // The invite of a yard that was looked up, typed at a terminal, links it with
