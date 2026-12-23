@@ -32,7 +32,7 @@ An ask is in its addressee's queue from the moment it is filed, whatever the bea
 
 **An ask answered before the bead arrives moves nothing.** Filing an ask and moving the bead are two writes. A pick made between them is recorded on the ask, the takeover passes over an answered ask, and `decide` puts its ordinary card. The case "answered early" in the same test file pins the first half.
 
-**Who may take an ask back.** `yardr bead ask --take-back` is for the one who asked and for the operator. I ran it: a critic is refused on an ask the designer filed. The takeover looks at every ask someone filed by hand, whatever it is about and whoever it is for (`handQuestion` and `handAskStands`), so one unrelated ask still open on the design is enough to keep the stage's card away. An unrelated ask that is answered or taken back before the bead arrives does no harm.
+**Who may take an ask back.** `yardr bead ask --take-back` on an ask someone filed by hand is for the one who asked and for the operator. A crew member may also pass a stage's ask up. I ran it: a critic is refused on an ask the designer filed. The takeover looks at every ask someone filed by hand, whatever it is about and whoever it is for (`handQuestion` and `handAskStands`), so one unrelated ask still open on the design is enough to keep the stage's card away. An unrelated ask that is answered or taken back before the bead arrives does no harm.
 
 **Neighbouring mechanisms.**
 
@@ -58,7 +58,7 @@ All of them take context lines, options, consequences and the recommended option
 
 ## 3. The proposal
 
-**One card for the whole design. It lists every question with the designer's pick, and its first option approves the design with those picks.** The takeover described in section 2 carries it. What is new is one outcome in the design flow, the text of four stage files, and the advice on a card's length in `docs/api.md` and in the help of `yardr bead ask`. Nothing the program does changes.
+**One card for the whole design. It lists every question with the designer's pick, and its first option approves the design with those picks.** The takeover described in section 2 carries it. What is new is one outcome in the design flow, the text of four stage files, and the advice on a card's length in `docs/api.md` and in the help of `yardr bead ask`. No Go code and no store behaviour changes.
 
 ### Who does what
 
@@ -76,7 +76,7 @@ The card needs to be the only open ask on the bead when the bead arrives. `yardr
 - *The critic's own*, from an earlier round: it takes it back.
 - *Someone else's*: it cannot take it back, and it does not wait for an answer. It files the card to the person who decides, not to itself (without `--to` an ask goes to the operator; where `decide` has other people, `--to` names one of them). It adds the line `C: Ask <n> is open on this bead too, so your pick is recorded and the yardmaster moves the bead.` Then it leaves with `question` as usual, says the same in its note, and mails the yardmaster.
 
-In that second case the person has two cards, the other ask and the design's, with every question and pick on the latter. What is lost is the move: the pick is recorded and the yardmaster moves the bead with `yardr bead advance`. If the other ask is answered or taken back before the bead arrives, the design's card becomes the stage's card after all and moves the bead itself. I ran both.
+In that second case, where the other ask is addressed to the same person, they have two cards, the other ask and the design's, with every question and pick on the latter. Where it is addressed to someone else, the person has the design's card and the other ask is in its own addressee's queue. What is lost is the move: the pick is recorded and the yardmaster moves the bead with `yardr bead advance`. If the other ask is answered or taken back before the bead arrives, the design's card becomes the stage's card after all and moves the bead itself. I ran both.
 
 The critic must not address the card to itself in this case. It would then be in nobody's queue, and the person would see only the other ask.
 

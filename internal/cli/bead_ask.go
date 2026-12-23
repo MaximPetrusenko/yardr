@@ -61,7 +61,7 @@ instead, a letter and a space, in any order and one line a field, since no
 field continues on the next:
 
   Q: the question, once
-  C: a line of context (two to five, at least one)
+  C: a line of context (two to five, at least one; a line for each of several questions)
   O: <label>: <consequence>, one line for each option (": " separates; a label cannot contain ": ")
   W: why the recommended one, once (--recommend names it)
   R: the command a run ask proposes, once (--run)
@@ -96,11 +96,11 @@ the person left the question to the asker, who decides and notes what it
 took.
 
 An ask with no --option wants words; it is answered with --words. An ask
-needs --context (at least one line; write two to five) and a consequence
-on every option, so the card is never empty; both are refused without.
---to defaults to the yard's operator. --recommend names an option by
-number or exact label, case ignored, with --why saying why in a line;
-without them no option is marked.
+needs --context (at least one line; write two to five, or a line for each
+question on a card that lists several) and a consequence on every option, so
+the card is never empty; both are refused without. --to defaults to the yard's
+operator. --recommend names an option by number or exact label, case ignored,
+with --why saying why in a line; without them no option is marked.
 
 --several makes an ask whose answer is one or more of its options, for
 "which of these get fixed" and the like. It needs options and takes no

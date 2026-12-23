@@ -235,6 +235,63 @@ func askMovesTakeOverTheQuestion(t *testing.T) {
 	if lines := strings.Join(stageAsks(t, y.api, id)[0].Lines(agents.Catalogue()), "\n"); !strings.Contains(lines, fmt.Sprintf("answer with: yardr bead answer %s %d <n> [words]", id, seq)) {
 		t.Fatalf("the hand ask answered early reads:\n%s\nwant its way to answer again", lines)
 	}
+
+	// An early pick moves nothing, so the bead that goes on to decide after it
+	// gets the stage's ordinary card: it is never left without one.
+	toDecide(id)
+	got = stageAsks(t, y.api, id)
+	if len(got) != 3 || got[0].State != store.AskAnswered || got[1].State != store.AskOpen || got[2].State != store.AskOpen {
+		t.Fatalf("on arrival after an early pick: %+v, want the answered ask and a card for each of two people", got)
+	}
+	if c = got[1].Ask; !c.Moves || !slices.Equal(c.Move, []string{"->new", "->backlog"}) {
+		t.Fatalf("the card after an early pick: %+v, want the stage's card of moves", c)
+	}
+
+	// The shape of a design's card (packs/design, critique.md): filed to the
+	// agent that files it, a line for each of nine questions, two options that
+	// move to one stage. Until the bead arrives it is in no person's queue, so
+	// no pick comes early; then decide's people hold the card with all nine
+	// lines, and the pick with words moves the bead.
+	id = newBead("nine questions", "new")
+	var nine []string
+	for i := 1; i <= 9; i++ {
+		nine = append(nine, fmt.Sprintf("Q%d. Which way? Pick: a, this one.", i))
+	}
+	file(id, store.Ask{
+		Question: "Approve with these picks?", To: "the-agent", Context: nine,
+		Options: []store.AskOption{{Label: "Approve with the picks", Consequence: "all nine as listed"}, {Label: "Approve with Q2 as b", Consequence: "the rest as listed"}},
+		Move:    []string{"new", "new"},
+	})
+	queued := func() (asks []uint64) {
+		t.Helper()
+		q, err := y.api.UserAsks(y.ctx, "ada", "ada")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, o := range q.Open {
+			if o.Bead == id {
+				asks = append(asks, o.Ask)
+			}
+		}
+		return asks
+	}
+	if before := queued(); len(before) != 0 {
+		t.Fatalf("ada's queue before the bead arrives holds asks %v of it, want none", before)
+	}
+	toDecide(id)
+	cards = stageAsks(t, y.api, id)[1:]
+	if len(cards) != 2 || !slices.Equal(queued(), []uint64{cards[0].Note.Seq}) {
+		t.Fatalf("on arrival: cards %+v, ada's queue %v, want ada's card in it", cards, queued())
+	}
+	if want := append([]string{"Bead: " + id + " — nine questions (branch yard/" + id + ")"}, nine...); !slices.Equal(cards[0].Ask.Context, want) {
+		t.Fatalf("the card says %q, want every line: %q", cards[0].Ask.Context, want)
+	}
+	if err := y.api.AddAnswer(y.ctx, id, store.Answer{Ask: cards[0].Note.Seq, Option: 1, Words: "Q5 b"}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	if picked := stageAsks(t, y.api, id)[1].Current.Answer; y.stage(t, id) != "new" || picked.Option != 1 || picked.Words != "Q5 b" {
+		t.Fatalf("after the pick with words the bead is in %s with %+v, want new with option 1 and the words", y.stage(t, id), picked)
+	}
 }
 
 // Where no person of the stage can be given a card, it goes to the operator as

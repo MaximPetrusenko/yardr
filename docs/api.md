@@ -5761,7 +5761,7 @@ POST /call/Bead
 | `asks[].asker` | string | who asked: a name, or `name@peer` for a question another yard asked |
 | `asks[].since` | time | when the ask was written (as sent, for a question another yard asked) |
 | `asks[].question` | string | the question in one line, as a person would ask it |
-| `asks[].context` | array of string | what the question is about, two to five lines |
+| `asks[].context` | array of string | what the question is about, a line each: two to five on most asks, more on a card that lists several questions |
 | `asks[].says` | array of string, may be absent | a run ask's annotations (`yardr bead ask --says`), each `<who> says: <line>`, kept out of `context`, whose lines a client heads with the asker's name; on any other ask they end `context` |
 | `asks[].options` | array | the options in order, `you decide` last, except on a card the yard puts for a stage, which offers its own options alone (one put before still ends in it); none wants words |
 | `asks[].options[].label` | string | the option's label |

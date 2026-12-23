@@ -50,5 +50,42 @@ each item: change the document, or say in your note why not.
 Before the bead leaves as `done`: the document is committed on the branch,
 the depot's test command passes if it has one, and a note on the bead
 summarises the document in ten lines or fewer, the open questions first.
+Where there are open questions, a second note, the card note (below), holds
+the card that asks them. No ask of yours stays open on the bead (`yardr bead
+ask --take-back <id> <ask> -`, with why on stdin): a question for `decide`
+belongs in the card note.
 Leave as `question` only when you cannot draft without an answer, and say
 exactly what you need.
+
+The card note lets the person answer every open question with one pick: the
+critic files it as the ask that becomes `decide`'s card. Write it with
+`yardr bead note <id> - <<'NOTE'`, with nothing in it but the card, in the
+form `yardr bead ask <id> -` reads:
+
+```text
+Q: Approve <the design, in a few words> with these picks?
+C: Q1. <question> Pick: <letter>, <answer>
+C: Q2. <question> Pick: <letter>, <answer>
+O: Approve with the picks: every question as listed, except where your words name one
+O: Approve with Q2 as <letter>: <what that changes>; the rest as listed
+O: Back to draft: say what is missing
+O: Park it: nothing is built
+W: the reasons and costs are in section 5 of the document
+```
+
+- The critic finds it by its first line, which starts `Q:`.
+- One `C:` line for each open question, with its `Q` number and your pick: its
+  letter and the answer in words. Give section 5 the same numbers and letters,
+  so that a reply of `Q2 b` points at something. The card numbers its own
+  options, which is why these are not plain numbers.
+- `Approve with the picks` comes first, then at most two `Approve with Q<n> as
+  <letter>`, for the questions where the choice is close, then `Back to draft`
+  and `Park it`. A label cannot hold a colon followed by a space.
+- With exactly one open question, its own options stand in place of the
+  `Approve` ones, your pick first; `Back to draft` and `Park it` follow as
+  above.
+- Keep the `W:` line: the critic marks your first option recommended, and a
+  recommendation needs its reason.
+
+With no open question, write no card note. Each draft with open questions
+writes its own, even where nothing changed, so that the newest is this draft's.

@@ -948,7 +948,7 @@ func TestDesignPack(t *testing.T) {
 		"backlog (backlog) -> draft,decide",
 		"draft (builders) done:critique question:decide -> backlog",
 		"decide (decisions) -> approved,draft,backlog",
-		"critique (reviewers) done:decide changes:draft(max 2 then decide)",
+		"critique (reviewers) done:decide changes:draft(max 2 then decide) question:decide",
 		"approved (assembly) done:merged failed:draft(max 3 then decide) question:decide",
 		"merged ()",
 	}; !slices.Equal(edges, want) {
@@ -958,7 +958,7 @@ func TestDesignPack(t *testing.T) {
 	kept := p.Flows[0].StoreFlow("design.design")
 	words := kept.String()
 	for _, want := range []string{
-		"critique -> decide on done | draft on changes max 2 then decide\n",
+		"critique -> decide on done | decide on question | draft on changes max 2 then decide\n",
 		"approved -> merged on done | draft on failed max 3 then decide | decide on question\n",
 	} {
 		if !strings.Contains(words, want) {

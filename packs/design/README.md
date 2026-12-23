@@ -32,7 +32,7 @@ format and how a line maps to a yard are in
 backlog -> draft | decide
 draft -> critique on done | decide on question | backlog
 decide -> approved | draft | backlog
-critique -> decide on done | draft on changes max 2 then decide
+critique -> decide on done | decide on question | draft on changes max 2 then decide
 approved -> merged on done | draft on failed max 3 then decide | decide on question
 merged terminal
 ```
@@ -40,9 +40,9 @@ merged terminal
 | stage | worked by | what happens |
 |---|---|---|
 | `backlog` | `backlog`, people | the bead waits until its question is clear enough to draft from |
-| `draft` | `builders` | an agent writes `docs/design/<date>-<bead>-<name>.md` on the bead's branch: what exists, the smallest proposal, the open questions, the beads it would become |
-| `critique` | `reviewers` | another agent checks the document's claims in the code and its proposal against the repository's principles, and changes nothing. `changes` sends it back to `draft`, twice at most ([below](#limits-on-rounds)); from the third critique on the stage file has it go on to a person |
-| `decide` | `decisions`, people | a person reads the document and both notes, answers the open questions, and moves the bead to `approved`, back to `draft`, or to `backlog`; the yard puts a card on the bead offering these moves, and picking one moves it |
+| `draft` | `builders` | an agent writes `docs/design/<date>-<bead>-<name>.md` on the bead's branch: what exists, the smallest proposal, the open questions, the beads it would become. Where questions are open it also writes, on a note of its own, the card that asks them |
+| `critique` | `reviewers` | another agent checks the document's claims in the code and its proposal against the repository's principles, and changes nothing. `changes` sends it back to `draft`, twice at most ([below](#limits-on-rounds)); from the third critique on the stage file has it go on to a person. A design with open questions goes on as `question`, once the critic has filed the card the writer wrote; one with none goes on as `done` |
+| `decide` | `decisions`, people | a person reads the document and both notes, answers the open questions, and moves the bead to `approved`, back to `draft`, or to `backlog`; the yard puts a card on the bead offering these moves, and picking one moves it. Where the critic filed the design's card, that card is the one: each question with the writer's pick, and a first option that approves the design with those picks |
 | `approved` | `assembly` | the document lands on the depot's base, after the depot's test command. `failed` sends it back to `draft`, three times at most ([below](#limits-on-rounds)) |
 
 A design bead is made as any bead, with its type: `yardr bead create

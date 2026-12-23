@@ -1561,13 +1561,13 @@ func TestStageAskInputCheck(t *testing.T) {
 	}
 }
 
-// stageMovesFlow is the shape of the design pack's flow: critique's done
-// leads to decide, which the flow leaves by bare edges, to approved, back to
-// draft or to backlog, none of them an outcome. Critique's changes may go back
-// to draft twice.
+// stageMovesFlow is the shape of the design pack's flow: critique's done and
+// question lead to decide, which the flow leaves by bare edges, to approved,
+// back to draft or to backlog, none of them an outcome. Critique's changes may
+// go back to draft twice.
 const stageMovesFlow = "backlog -> draft\n" +
 	"draft -> critique on done | backlog\n" +
-	"critique -> decide on done | draft on changes max 2 then decide\n" +
+	"critique -> decide on done | draft on changes max 2 then decide | decide on question\n" +
 	"decide -> approved | draft | backlog\n" +
 	"approved -> merged\n" +
 	"merged terminal\n"
@@ -1691,6 +1691,7 @@ func TestStageAskMoves(t *testing.T) {
 	want := [][3]string{
 		{"done", "done", "The bead moves to decide."},
 		{"changes", "changes", "The bead goes back to draft, with your words as the note. Round 1 of 2. The flow allows 2 rounds back to draft; after that it goes to decide instead."},
+		{"question", "question", "The bead moves to decide."},
 	}
 	if diff := cardOf(card); !slices.Equal(diff, want) {
 		t.Fatalf("critique offers\n%q\nwant\n%q", diff, want)
@@ -1896,6 +1897,101 @@ func TestStageAskMovesYieldToAHandAsk(t *testing.T) {
 	y.toDecide(t, id)
 	if got, want := states(id), []string{"Why hidden?: open", "Hidden or deleted?: open"}; !slices.Equal(got, want) {
 		t.Fatalf("two asks open on arrival: %q, want only %q", got, want)
+	}
+
+	// The design flow's critic files the card of the design's picks, one move
+	// an option in their order, and leaves critique with question (packs/design,
+	// critique.md). With someone else's ask open it addresses the card to the
+	// person who decides. Two asks stand then, so neither is taken over and no
+	// card of the stage's is put: both are in that person's queue, and a pick on
+	// each is recorded while the bead stays in decide. Where the other is taken
+	// back before the bead arrives, the critic's is the one ask again: it
+	// becomes the card, and its pick moves the bead.
+	picks := store.Ask{
+		Question: "Approve the design with these picks?", To: "ada",
+		Context: []string{"Q1. Does a retry wait? Pick: a, yes.", "Q2. Where is the count set? Pick: b, in the depot."},
+		Options: []store.AskOption{
+			{Label: "Approve with the picks", Consequence: "every question as listed"},
+			{Label: "Approve with Q2 as a", Consequence: "the rest as listed"},
+			{Label: "Back to draft", Consequence: "say what is missing"},
+			{Label: "Park it", Consequence: "nothing is built"},
+		},
+		Move: []string{"approved", "approved", "draft", "backlog"}, Recommend: 1, Why: "the reasons are in the document",
+	}
+	critiqued := func(title string) (id string, theirs, design uint64) {
+		t.Helper()
+		id = newBead(title)
+		theirs, err := y.api.AddAsk(y.ctx, id, words, "jo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := y.api.Advance(y.ctx, id, "critique", store.Expect{}, "me"); err != nil {
+			t.Fatal(err)
+		}
+		if design, err = y.api.AddAsk(y.ctx, id, picks, "the-critic"); err != nil {
+			t.Fatal(err)
+		}
+		return id, theirs, design
+	}
+	leave := func(id string) {
+		t.Helper()
+		if _, err := y.api.Done(y.ctx, id, "question", "", store.Expect{}, "me"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	id, theirs, design := critiqued("design beside another ask")
+	leave(id)
+	if got, want := states(id), []string{"Why hidden?: open", "Approve the design with these picks?: open"}; !slices.Equal(got, want) {
+		t.Fatalf("the critic's card beside another ask: %q, want only %q", got, want)
+	}
+	queue, err := y.api.UserAsks(y.ctx, "ada", "ada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var queued []uint64
+	for _, o := range queue.Open {
+		if o.Bead == id {
+			queued = append(queued, o.Ask)
+		}
+	}
+	if !slices.Equal(queued, []uint64{theirs, design}) {
+		t.Fatalf("ada's queue holds asks %v of the bead, want %d and %d", queued, theirs, design)
+	}
+	if err := y.api.AddAnswer(y.ctx, id, store.Answer{Ask: theirs, Words: "the docs say hidden"}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.api.AddAnswer(y.ctx, id, store.Answer{Ask: design, Option: 1}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := states(id), []string{"Why hidden?: answered", "Approve the design with these picks?: answered"}; !slices.Equal(got, want) || y.stage(t, id) != "decide" {
+		t.Fatalf("after a pick on each the bead is in %s with %q, want decide and %q", y.stage(t, id), got, want)
+	}
+
+	id, theirs, design = critiqued("other ask taken back")
+	if err := y.api.TakeBackAsk(y.ctx, id, theirs, "no longer needed", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	leave(id)
+	arrived := stageAsks(t, y.api, id)
+	if len(arrived) != 3 || arrived[1].Note.Seq != design || arrived[1].State != store.AskTakenBack || arrived[2].State != store.AskOpen {
+		t.Fatalf("on arrival: %+v, want the critic's ask taken back and its card open", arrived)
+	}
+	onCard := arrived[2].Ask
+	wantCard := [][3]string{
+		{"Approve with the picks", "->approved", "every question as listed (the bead moves to approved)"},
+		{"Approve with Q2 as a", "->approved", "the rest as listed (the bead moves to approved)"},
+		{"Back to draft", "->draft", "say what is missing (the bead goes back to draft, with your words as the note. It comes through critique again)"},
+		{"Park it", "->backlog", "nothing is built (the bead goes back to backlog, with your words as the note. It comes through critique again)"},
+	}
+	if onCard.To != "ada" || onCard.Stage != "decide" || onCard.Recommend != 1 || !slices.Equal(onCard.Context[1:], picks.Context) || !slices.Equal(cardOf(onCard), wantCard) {
+		t.Fatalf("the card is to %s, recommends %d, says %q and offers\n%q\nwant\n%q", onCard.To, onCard.Recommend, onCard.Context, cardOf(onCard), wantCard)
+	}
+	if err := y.api.AddAnswer(y.ctx, id, store.Answer{Ask: arrived[2].Note.Seq, Option: 2, Words: "Q1 b"}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	if y.stage(t, id) != "approved" {
+		t.Fatalf("after the pick the bead is in %s, want approved", y.stage(t, id))
 	}
 
 	// A question that takes several picks is not taken over: its picks are no
