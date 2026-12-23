@@ -2,10 +2,12 @@ package source
 
 import (
 	"encoding/json"
+	"mime"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
@@ -161,8 +163,8 @@ func (r *reader) callCommand(f entry, whose string) []string {
 func (r *reader) param(e entry) Param {
 	p := Param{Name: e.key}
 	typed := false
-	var pattern, most, values, defaultValue, logE, jsonE *entry
-	for _, f := range r.entries(e.v, e.path, "type", "pattern", "max", "values", "optional", "default", "log", "json") {
+	var pattern, most, values, defaultValue, logE, jsonE, contentTypeE *entry
+	for _, f := range r.entries(e.v, e.path, "type", "pattern", "max", "values", "optional", "default", "log", "json", "content_type") {
 		switch f.key {
 		case "type":
 			typed = true
@@ -186,6 +188,8 @@ func (r *reader) param(e entry) Param {
 			p.Log, _ = r.boolean(f.v, f.path)
 		case "json":
 			jsonE = &f
+		case "content_type":
+			contentTypeE = &f
 		}
 	}
 	if e.v.Kind != yaml.MappingNode {
@@ -228,6 +232,18 @@ func (r *reader) param(e entry) Param {
 	}
 	if only(jsonE, "file") {
 		p.JSON, _ = r.boolean(jsonE.v, jsonE.path)
+	}
+	if only(contentTypeE, "file") {
+		if s, ok := r.str(contentTypeE.v, contentTypeE.path); ok {
+			// The value goes into a header as it stands, and ParseMediaType
+			// takes a line break between parameters, which would end it.
+			mediaType, _, err := mime.ParseMediaType(s)
+			if err != nil || !strings.Contains(mediaType, "/") || strings.ContainsFunc(s, unicode.IsControl) {
+				r.errf(contentTypeE.v, contentTypeE.path, "%q is no media type: want type/subtype, as application/json", s)
+			} else {
+				p.ContentType = s
+			}
+		}
 	}
 	if only(values, "enum") {
 		p.Values = r.strs(values.v, values.path)

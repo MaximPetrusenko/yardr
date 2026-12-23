@@ -63,6 +63,19 @@
 # not name (that it is dropped is the likely reading, not a proven one),
 # and which other binding types the list takes, so no other is kept.
 #
+# The module of a Worker upload goes as a part of type
+# application/javascript+module, checked on 23 December 2026.
+# Documented: the reference for Upload Worker Module
+# (developers.cloudflare.com/api/resources/workers/subresources/scripts/methods/update/)
+# says "JavaScript ES module parts use the
+# `application/javascript+module` content type", the multipart example
+# at developers.cloudflare.com/workers/platform/infrastructure-as-code/
+# sends the module with it, and the deploy tests above show wrangler
+# sending index.js with it and a text module as text/plain. So script
+# names its content_type: unnamed, a JavaScript file is sniffed as
+# text/plain. Not documented: what Cloudflare does with an ES module
+# sent as text/plain.
+#
 # GET /accounts is the one call whose reference page names no
 # API-token security and no permission group: that page is
 # incomplete, and the contract is wrangler, which this connector reads
@@ -197,7 +210,7 @@ calls:
     params:
       account: { type: string, pattern: "^[0-9a-f]{32}$", max: 32, log: true }
       name: { type: string, pattern: "^[a-z0-9][a-z0-9_-]{0,63}$", max: 64, log: true }
-      script: { type: file, max: 10485760 }
+      script: { type: file, max: 10485760, content_type: application/javascript+module }
       compatibility_date: { type: string, pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", max: 10, default: "2026-10-01", log: true }
     request:
       method: PUT

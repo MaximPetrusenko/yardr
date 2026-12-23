@@ -750,6 +750,17 @@ number: applying the line again writes its script and `env` names into the
 group's `cmd`, where an earlier build left the group as it was. `yardr line
 check --json` carries the new `cmd` in the object's `changes`.
 
+### API 21
+
+A call parameter of type `file` may say `content_type`: the media type the file
+is sent as, such as `application/javascript+module`, both as a part of a
+multipart upload and as the whole body ([API 10](#api-10)). Without it, a
+part's type is sniffed from what the file holds, and the whole body goes as
+`application/json` where the parameter says `json` ([API 13](#api-13)) and as
+an octet stream otherwise. A value that is no media type is refused, and so is
+`content_type` on any other parameter type. A connector whose declaration names
+`content_type` says `api: 21`.
+
 ## Left out
 
 These are not in the API, and each can join it by a rise of the number if a

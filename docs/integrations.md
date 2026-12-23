@@ -1135,7 +1135,8 @@ key is given once, for that host and site.
   operator.
 - **What a file can say**: JSON requests, multipart file uploads and one
   file as the whole body (`body: "{bundle}"`: its own bytes as an octet
-  stream, for a service whose upload takes nothing else) over HTTPS, with
+  stream, or as the type the parameter's [`content_type`](pack-api.md#api-21)
+  names, for a service whose upload takes nothing else) over HTTPS, with
   five minutes in place of 30 seconds for a call that sends a file
   ([pack-api.md](pack-api.md#api-10)), a parameter of type `secret-file`
   whose value names a file the

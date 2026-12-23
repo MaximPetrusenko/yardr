@@ -14,7 +14,7 @@
 # The source is named cloudflare: yardr knows Cloudflare as this connector
 # alone.
 name: cloudflare
-api: 13
+api: 21
 kind: connector
 setup: SETUP.md
 

@@ -33,11 +33,12 @@ func (c *Call) rawFile() (p *Param, ok bool) {
 
 // requestBody is the body of the call's request and its Content-Type, nil
 // and "" for a call with none: the JSON a build command printed, sent as it
-// is; else, for a body that is one file parameter alone, that file's bytes
-// as an octet stream, or as application/json where the parameter says the
-// file is JSON; else, for one that names a file among other values, a
-// multipart upload; else the template filled, as JSON. The errors are fixed
-// words: what a body holds is never said, since it may hold a secret.
+// is; else, for a body that is one file parameter alone, that file's bytes,
+// as the content type the parameter declares, else as application/json where
+// it says the file is JSON, else as an octet stream; else, for one that names
+// a file among other values, a multipart upload; else the template filled, as
+// JSON. The errors are fixed words: what a body holds is never said, since it
+// may hold a secret.
 func (c *Call) requestBody(built json.RawMessage, vals map[string]value, credential string) (body io.Reader, contentType string, err error) {
 	file, raw := c.rawFile()
 	switch {
@@ -45,6 +46,8 @@ func (c *Call) requestBody(built json.RawMessage, vals map[string]value, credent
 		return bytes.NewReader(built), "application/json", nil
 	case c.Request.Body == nil:
 		return nil, "", nil
+	case raw && file.ContentType != "":
+		return bytes.NewReader(vals[file.Name].file), file.ContentType, nil
 	case raw && file.JSON:
 		return bytes.NewReader(vals[file.Name].file), "application/json", nil
 	case raw:
@@ -129,7 +132,7 @@ func (c *Call) multipart(vals map[string]value, credential string) (raw []byte, 
 					if !given {
 						continue
 					}
-					if err := writeFilePart(w, k, val.text, val.file); err != nil {
+					if err := writeFilePart(w, k, val.text, p.ContentType, val.file); err != nil {
 						return nil, "", err
 					}
 					continue
@@ -160,11 +163,15 @@ func (c *Call) multipart(vals map[string]value, credential string) (raw []byte, 
 
 // writeFilePart writes one file parameter as a part of an upload: the
 // body's key is the part's name, the path's base its file name, and its
-// type is sniffed from what the file holds, as a client's upload goes.
-func writeFilePart(w *multipart.Writer, key, path string, data []byte) error {
+// type is contentType, the parameter's own, or without one is sniffed from
+// what the file holds, as a client's upload goes.
+func writeFilePart(w *multipart.Writer, key, path, contentType string, data []byte) error {
+	if contentType == "" {
+		contentType = http.DetectContentType(data)
+	}
 	h := textproto.MIMEHeader{}
 	h.Set("Content-Disposition", multipart.FileContentDisposition(key, filepath.Base(path)))
-	h.Set("Content-Type", http.DetectContentType(data))
+	h.Set("Content-Type", contentType)
 	part, err := w.CreatePart(h)
 	if err != nil {
 		return err

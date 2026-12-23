@@ -321,7 +321,8 @@ func uploadParts(t *testing.T, sent sent) []uploadPart {
 // A body that names a file parameter goes as a multipart upload: the file
 // one file part under the body's key for it, every other value a text
 // field. The part carries the file's own name and the type sniffed from
-// what it holds, and an optional value left out stays out.
+// what it holds, unless its parameter names one, and an optional value
+// left out stays out.
 func TestDoSendsAFileAsMultipart(t *testing.T) {
 	const file = `name: bot
 base: https://bot.example.com
@@ -382,22 +383,30 @@ calls:
     kind: update
     params:
       path: { type: file }
+      module: { type: file, content_type: application/javascript+module, optional: true }
       limit: { type: int }
       open: { type: bool }
       tag: { type: string }
     request:
       method: POST
       path: /upload
-      body: { file: "{path}", limit: "{limit}", open: "{open}", meta: { tag: "{tag}" }, note: "for {tag}" }
+      body: { file: "{path}", module: "{module}", limit: "{limit}", open: "{open}", meta: { tag: "{tag}" }, note: "for {tag}" }
 `
 	d = declared(t, typed, "https://typed.example.com", s.URL)
-	if _, err := Do(context.Background(), d, "upload", map[string]string{"path": upload, "limit": "20", "open": "true", "tag": "x"}, "", noSecrets); err != nil {
+	// A script is plain text to whoever sniffs it: its parameter says more.
+	script := "export default {}\n"
+	module := filepath.Join(t.TempDir(), "worker.js")
+	if err := os.WriteFile(module, []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Do(context.Background(), d, "upload", map[string]string{"path": upload, "module": module, "limit": "20", "open": "true", "tag": "x"}, "", noSecrets); err != nil {
 		t.Fatal(err)
 	}
 	want = []uploadPart{
 		{"file", "notes.txt", "application/pdf", content},
 		{"limit", "", "", "20"},
 		{"meta", "", "", `{"tag":"x"}`},
+		{"module", "worker.js", "application/javascript+module", script},
 		{"note", "", "", "for x"},
 		{"open", "", "", "true"},
 	}
@@ -418,7 +427,7 @@ calls:
 		t.Fatalf("filename was not safely escaped in multipart body: %q", trickyBody)
 	}
 	call, _ := d.Call("upload")
-	params := map[string]string{"path": upload, "limit": "20", "open": "true", "tag": "x"}
+	params := map[string]string{"path": upload, "module": module, "limit": "20", "open": "true", "tag": "x"}
 	inputs, err := call.ReadInputs(params, noSecrets)
 	if err != nil {
 		t.Fatal(err)
@@ -438,8 +447,8 @@ calls:
 }
 
 // A body that is one file parameter alone is the file's bytes as they are:
-// no form around them, an octet stream whatever the file holds, and as long
-// as the file is. The rest of the request is every call's: the path with its
+// no form around them, an octet stream whatever the file holds unless its
+// parameter says otherwise, and as long as the file is. The rest of the request is every call's: the path with its
 // values, the query, the credential in its header.
 func TestDoSendsAFileRaw(t *testing.T) {
 	const file = `name: store
@@ -462,6 +471,22 @@ calls:
       doc: { type: file, json: true, max: 65536 }
     request:
       method: PUT
+      path: /config
+      body: "{doc}"
+  module:
+    kind: update
+    params:
+      script: { type: file, content_type: application/javascript+module }
+    request:
+      method: PUT
+      path: /module
+      body: "{script}"
+  patch:
+    kind: update
+    params:
+      doc: { type: file, json: true, content_type: application/merge-patch+json }
+    request:
+      method: PATCH
       path: /config
       body: "{doc}"
 `
@@ -538,6 +563,23 @@ calls:
 	}
 	if got := s.got(); len(got) != 4 {
 		t.Fatalf("a file that is not JSON was sent: %+v", got[len(got)-1])
+	}
+
+	// A file that names its content type goes with it, in place of the octet
+	// stream, and of application/json where the file is JSON too.
+	if err := os.WriteFile(doc, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i, tc := range []struct{ call, param, contentType string }{
+		{"module", "script", "application/javascript+module"},
+		{"patch", "doc", "application/merge-patch+json"},
+	} {
+		if _, err := Do(context.Background(), d, tc.call, map[string]string{tc.param: doc}, token, noSecrets); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.got(); len(got) != 5+i || got[4+i].ContentType != tc.contentType || !bytes.Equal(got[4+i].Body, content) {
+			t.Fatalf("%s: sent = %+v, want the file's bytes as %s", tc.call, got, tc.contentType)
+		}
 	}
 }
 

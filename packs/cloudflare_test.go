@@ -251,6 +251,12 @@ func (s *cloudflareStandin) sent() (body, contentType string) {
 // field is what the last request's multipart upload holds under name.
 func (s *cloudflareStandin) field(name string) string {
 	s.t.Helper()
+	return strings.Join(s.form().Value[name], "")
+}
+
+// form is the last request's multipart upload.
+func (s *cloudflareStandin) form() *multipart.Form {
+	s.t.Helper()
 	body, contentType := s.sent()
 	_, params, err := mime.ParseMediaType(contentType)
 	if err != nil {
@@ -260,7 +266,7 @@ func (s *cloudflareStandin) field(name string) string {
 	if err != nil {
 		s.t.Fatalf("no multipart upload: %v: %q", err, body)
 	}
-	return strings.Join(form.Value[name], "")
+	return form
 }
 
 func cloudflareDeclaration(t *testing.T, standin string) *source.Declaration {
@@ -415,6 +421,9 @@ func TestCloudflareUpdateCallsAgainstTheStandin(t *testing.T) {
 	}
 	if !strings.Contains(body, script) {
 		t.Errorf("worker_upload body lacks the file's bytes: %q", body)
+	}
+	if parts := standin.form().File["worker.js"]; len(parts) != 1 || parts[0].Header.Get("Content-Type") != "application/javascript+module" {
+		t.Errorf("worker_upload sent no worker.js part of type application/javascript+module: %q", body)
 	}
 	metadata := `{"compatibility_date":"2026-10-01","keep_bindings":["secret_text","secret_key"],"main_module":"worker.js"}`
 	if got := standin.field("metadata"); got != metadata {

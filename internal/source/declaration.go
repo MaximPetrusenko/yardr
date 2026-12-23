@@ -355,6 +355,11 @@ type Param struct {
 	// as application/json. It is for a service whose write replaces a whole
 	// document, which a body built from a few parameters would cut short.
 	JSON bool `json:"json,omitempty"`
+	// ContentType is the media type a file is sent as, as a part of an
+	// upload or as the whole body. Without it a part's type is sniffed
+	// from what the file holds, and the sniffing takes a script for plain
+	// text, whatever a service wants it named.
+	ContentType string `json:"content_type,omitempty"`
 
 	re *regexp.Regexp
 }
@@ -372,8 +377,8 @@ type Request struct {
 	// sent as a multipart upload instead: each file parameter one file
 	// part, every other value a text field; one that is exactly one file
 	// parameter, "{param}", as that file's bytes as they are, an octet
-	// stream. A body that names a file is bounded by UploadTimeout, not
-	// Timeout.
+	// stream unless the parameter says otherwise. A body that names a file
+	// is bounded by UploadTimeout, not Timeout.
 	Body any `json:"body,omitempty"`
 }
 
