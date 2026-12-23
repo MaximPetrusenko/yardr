@@ -269,8 +269,9 @@ with the device's token, so a person who does not trust the edge with those
 messages reads them from a sealed device, whose calls cross as ciphertext, or
 on the yard's own machine.
 The operator's own writes, a stage file's save, a prompt's, a group's settings,
-a yard-default route's change and a copy of a depot's flows (`PutStageFile`,
-`PutPrompt`, `PutGroupSettings`, `PutRoute`, `CopyRepoFlows`), need no card and
+a yard-default route's change, a copy of a depot's flows and a file of a
+depot's repository, read or saved (`PutStageFile`, `PutPrompt`,
+`PutGroupSettings`, `PutRoute`, `CopyRepoFlows`, `DepotFile`), need no card and
 cross the link too. A
 hosted yard takes them from a paired device of the operator. Any other yard
 takes them only when the call came sealed, because the edge reads the token of

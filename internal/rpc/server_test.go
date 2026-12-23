@@ -16,7 +16,9 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/agents"
+	"yardr.dev/yardr/internal/scripttest"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/testload"
 )
 
 // The tests' stores do not wait for the disk (store.NoSyncEnv). storetest
@@ -29,7 +31,15 @@ func TestMain(m *testing.M) {
 	if os.Getenv(store.NoSyncEnv) == "" {
 		os.Setenv(store.NoSyncEnv, "1")
 	}
-	os.Exit(m.Run())
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "GIT_") {
+			os.Unsetenv(k)
+		}
+	}
+	testload.PreferRealGit()
+	code := m.Run()
+	scripttest.Remove()
+	os.Exit(code)
 }
 
 func checkProvidersKindsSayInstallLoginAndKeyStatus(t *testing.T) {

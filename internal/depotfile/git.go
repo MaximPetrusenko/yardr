@@ -35,11 +35,29 @@ func GitPath(ctx context.Context, dir, name string) (string, error) {
 }
 
 func git(ctx context.Context, dir string, args ...string) (string, error) {
+	return gitWith(ctx, dir, "", nil, args...)
+}
+
+// gitWith is git with text on its stdin and env added to its environment.
+func gitWith(ctx context.Context, dir, stdin string, env []string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, GitTimeout)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
+	// An edit's author comes from the depot's git config, not the environment
+	// of the yard process that happened to start it.
+	for _, kv := range cmd.Environ() {
+		key, _, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(key, "GIT_AUTHOR_") || strings.HasPrefix(key, "GIT_COMMITTER_") {
+			continue
+		}
+		cmd.Env = append(cmd.Env, kv)
+	}
+	cmd.Env = append(cmd.Env, env...)
 	cmd.WaitDelay = time.Second
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {

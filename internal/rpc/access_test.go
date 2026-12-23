@@ -26,7 +26,7 @@ func TestAccessClassesEveryServedMethod(t *testing.T) {
 	t.Parallel()
 	served := newAPI(nil, StreamWriteTimeout).methods
 	// These calls are served on the socket and implemented outside store.API.
-	computed := []string{"Arrivals", "Flows", "Providers", "ProviderStatus", "SourceStatus", "ProviderStep", "PutBlobPart", "Limits", "Cards", "GetCard", "ActCard", "CallerKind"}
+	computed := []string{"Arrivals", "Flows", "Providers", "ProviderStatus", "SourceStatus", "ProviderStep", "DepotFile", "PutBlobPart", "Limits", "Cards", "GetCard", "ActCard", "CallerKind"}
 	for _, name := range computed {
 		if _, ok := served[name]; !ok {
 			t.Errorf("%s is not served on the socket", name)
@@ -57,7 +57,7 @@ func TestAccessClassesEveryServedMethod(t *testing.T) {
 			t.Errorf("%s has class %v, want admin", name, got)
 		}
 	}
-	for _, name := range []string{"SessionScreen", "InterruptSession", "ClearNudgeHold", "Line", "Providers", "ProviderStatus", "SourceStatus", "SourceChecked", "Prime", "Teammates", "TelemetryShow", "TelemetrySet", "SetSwitch", "DevicePairState", "DevicePairOpenSelf", "DevicePairCodeSelf", "DevicePairAskOwn", "LoginCode"} {
+	for _, name := range []string{"SessionScreen", "InterruptSession", "ClearNudgeHold", "Line", "Providers", "ProviderStatus", "SourceStatus", "SourceChecked", "Prime", "Teammates", "TelemetryShow", "TelemetrySet", "SetSwitch", "DevicePairState", "DevicePairOpenSelf", "DevicePairCodeSelf", "DevicePairAskOwn", "LoginCode", "DepotFile"} {
 		if got := Access[name]; got != Operator {
 			t.Errorf("%s has class %v, want operator", name, got)
 		}

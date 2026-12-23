@@ -836,3 +836,56 @@ func TestLineStageFileOfAStoreFlow(t *testing.T) {
 		t.Errorf("a good ## Ask section warned %q", sf.Warning)
 	}
 }
+
+// A flow_set reported through LogDispatch is no save of a stage file. A crew
+// member may report one, but with no digest: the Line answers the latest
+// prev_digest of a stage's flow_set as the text its last save replaced, and
+// a report naming another kept text would offer that one to be put back.
+func TestLogDispatchFlowSetNamesNoPriorText(t *testing.T) {
+	t.Parallel()
+	y := stageYard(t)
+	if err := y.PutDepot(y.ctx, Depot{Name: "web"}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.SetFlowPointer(y.ctx, "web", "", "code", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	prior := func() string {
+		t.Helper()
+		l, err := y.Line(y.ctx, "web")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range l.Flows {
+			for _, s := range f.Stages {
+				if f.Name == "code" && s.Stage == "work" && s.StageFile != nil {
+					return s.StageFile.PriorText
+				}
+			}
+		}
+		t.Fatal("the Line has no stage file of work in the flow code")
+		return ""
+	}
+	v1, v2, v3 := "Loose.\n", "Strict.\n", "Stricter.\n"
+	for _, c := range [][2]string{{v1, stageNone}, {v2, sha256Hex(v1)}, {v3, sha256Hex(v2)}} {
+		if _, err := y.PutStageFile(y.ctx, "code", "work", c[0], c[1], "mckean", true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := prior(); got != v2 {
+		t.Fatalf("the Line's prior is %q, want %q", got, v2)
+	}
+	for _, key := range []string{"prev_digest", "digest"} {
+		data := map[string]any{"flow": "code", "stage": "work", key: sha256Hex(v1)}
+		if err := y.LogDispatch(y.ctx, "", "flow_set", "crew", data); err == nil {
+			t.Errorf("a reported flow_set with %s was taken", key)
+		}
+	}
+	if got := prior(); got != v2 {
+		t.Errorf("after a reported flow_set the Line's prior is %q, want %q", got, v2)
+	}
+	report := map[string]any{"flow": "code", "stage": "work", "depot": "web", "commit": strings.Repeat("a", 40)}
+	if err := y.LogDispatch(y.ctx, "", "flow_set", "crew", report); err != nil {
+		t.Errorf("a depot file's flow_set was refused: %v", err)
+	}
+}

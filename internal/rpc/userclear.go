@@ -346,7 +346,7 @@ func teammatesInTheClear(r *http.Request, router, what, readHere string) string 
 // settings the router's address alone, so a call that has no use for the
 // hosted setting costs no read of it.
 func (u *UserServer) operatorInTheClear(r *http.Request, name string) string {
-	if name == "PutStageFile" || name == "CopyRepoFlows" || name == "PutPrompt" || name == "PutGroupSettings" || name == "PutRoute" || name == "SetSwitch" {
+	if name == "PutStageFile" || name == "DepotFile" || name == "CopyRepoFlows" || name == "PutPrompt" || name == "PutGroupSettings" || name == "PutRoute" || name == "SetSwitch" {
 		return stageWriteInTheClear(r, name, func() bool { return u.hosted(r.Context()) })
 	}
 	return inTheClear(r, name, u.routerAddr(r.Context()), false, false)
@@ -391,18 +391,13 @@ func judgedAsApproval(name string, body []byte) (approve, pick bool) {
 	return false, a.Shown > 0 && (a.Option != 0 || len(a.Picks) > 0)
 }
 
-// stageWriteInTheClear says why a save of a stage file, a prompt or a group's
-// settings, a change of a route or a switch, or a copy of a depot's flows
-// (PutStageFile, PutPrompt, PutGroupSettings, PutRoute, SetSwitch,
-// CopyRepoFlows), is not taken from the request r, "" when it is. Their writes
-// become instructions the yard's agents see or run: stage files for beads,
-// prompts for sessions, the model and login a group's sessions start with, the
-// group a stage's beads go to, a shell line's card, and copied flows. The operator's device token
-// goes with the request, so they are held to an approval's rule, which
-// teammatesInTheClear holds whatever the call: over https or from the yard's
-// own machine, never from a request whose proxy says it came in plain, and
-// never from the router's peer, which the empty router passed here names none
-// of.
+// stageWriteInTheClear says why an operator's flow, prompt, group, route or
+// switch write, and the read or save of a depot file, are not taken from r.
+// Their writes become instructions the yard's agents see or run: stage files,
+// prompts, a group's model and login, routes, shell lines, or copied flows.
+// The operator's device token goes with each request, so they are taken only
+// over https or from the yard's own machine, never from a plain proxy or the
+// router's peer.
 //
 // Down the link from the edge a device of the operator (operatorCall) is taken
 // on a hosted yard, whose service runs the edge and the machine the yard lives
@@ -416,6 +411,9 @@ func judgedAsApproval(name string, body []byte) (approve, pick bool) {
 func stageWriteInTheClear(r *http.Request, name string, hosted func() bool) string {
 	what, here := "saving a stage file", "save it on the yard's machine (`yardr flow set-stage`)."
 	switch name {
+	case "DepotFile":
+		what, here = "reading or saving a file in a depot's repository",
+			"read it on the yard's machine, or edit and commit the file in its repository there."
 	case "CopyRepoFlows":
 		what, here = "copying a depot's repository flows", "copy them on the yard's machine (`yardr flow copy-repo`)."
 	case "PutPrompt":

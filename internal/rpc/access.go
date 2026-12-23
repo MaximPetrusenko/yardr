@@ -295,6 +295,7 @@ var Access = map[string]Class{
 	"ProviderStatus":      Operator, // the plan and usage of the operator's subscriptions, and the words of a limits command that failed
 	"SourceStatus":        Operator, // which sources are connected, and how each service last answered
 	"ProviderStep":        Operator, // files a provider step on the operator's provider journal
+	"DepotFile":           Operator, // reads a depot's flow or stage file, or commits one to its base; the store's ActChangeFlow gate too
 	"Prime":               Operator, // a role and a depot's rules are the operator's to read, and on the socket alone
 
 	// The log and the store.

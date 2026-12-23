@@ -206,7 +206,7 @@ A project that names no depot (nothing is filed, and the refusal lists the perso
 POST /call/FileBead
 {"title":"Water the allotment","project":"storage","actor":"jo"}
 
-{"error":{"code":"error","message":"I don't know which of your projects this belongs to. Your projects are: drafts, kit, linegit, notes, web, yard. Tell me which one you mean, and I'll file it there"}}
+{"error":{"code":"error","message":"I don't know which of your projects this belongs to. Your projects are: drafts, kit, linegit, notes, press, web, yard. Tell me which one you mean, and I'll file it there"}}
 ```
 
 A request the caller did not file (nothing is changed, and the refusal says nothing of whether such work exists):
@@ -403,13 +403,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 382,
+  "seq": 386,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 380
+    "through": 384
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -431,13 +431,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 381,
+  "seq": 385,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 380
+    "through": 384
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -903,15 +903,16 @@ nothing else. What is not the same:
   `ApproveAsk` is the call on the listener that has the operator's
   commands run: the command of a run ask, which is one of a fixed list
   ([users.md](users.md#devices) has them, row by row), a connector's setup
-  among them. `PutStageFile` and `CopyRepoFlows`
-  change what every bead of a flow is shown, a stage file and a copy of a
-  depot's flows, and the listener holds them to an approval's rule.
+  among them. `PutStageFile`, `DepotFile` and `CopyRepoFlows`
+  change what every bead of a flow is shown, a stage file, a file of a
+  depot's repository and a copy of a depot's flows, and the listener holds them
+  to an approval's rule.
 - **Arguments by name only.** The array yardr's own builds send is refused.
 - **Every call is made as the device's user.** The `name` of `GetUser`, the
   inbox calls, `UserAsks`, `UserOpenAsks`, `Waiting` and `BeadMoves`, and the `actor` of `Mail`, `MailPeer`,
   `AnswerAsk`, `DeferAsk`, `DeclineAsk`, their three guarded writes,
   `TakeBackAsk`, `TakeBead`, `AddNote`, `CommentPage`, `MoveBead`,
-  `GiveSecret`, `ApproveAsk`, `TelemetrySet`, `PutStageFile`,
+  `GiveSecret`, `ApproveAsk`, `TelemetrySet`, `PutStageFile`, `DepotFile`,
   `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch`, `CopyRepoFlows` and `IdentityHeldPayloads`, may be left out: the yard fills in the user. One that names anyone else is refused with the
   code `error` (`this device calls as jo: "actor" is jo or left out, not
   yardmaster`). One side of `Conversation` is the user: `a` left out is the
@@ -1406,18 +1407,18 @@ reads (mode 0600) or in the system's key store, never in a settings file.
 
 A secret, an approval, the grant list, the teammates list, a removal
 or an invite filing, a provider step, a code card's sign-in code, a session's screen, a depot's line and the yard's ready stages, the yard's providers and their recorded and current limits, the yard's sources and how each last answered, the yard's groups and routes, the telemetry switch, a stage
-file's or a prompt's save, a group's settings save, a route's or a switch's change, a copy of a depot's flows, the messages a mapping card holds and
+file's or a prompt's save, a flow or stage file of a depot's repository, a group's settings save, a route's or a switch's change, a copy of a depot's flows, the messages a mapping card holds and
 a webhook delivery's body are what the yard holds
 to this itself, as far as it can see.
 [`GiveSecret`, `ApproveAsk`, `SourceGrants`, `Teammates`,
 `UninviteTeammate`, `InviteTeammate`, `ProviderStep`, `LoginCode`, `SessionScreen`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, `TelemetryShow`, `TelemetrySet`,
-`PutStageFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch`, `CopyRepoFlows`, `IdentityHeldPayloads` and
+`PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch`, `CopyRepoFlows`, `IdentityHeldPayloads` and
 `HookPayload`](#for-the-operator-alone) are taken only from a request
 that reached the listener from the yard's own machine, where the proxy or
 tunnel that ends TLS stands (or a client on that machine) — the
 approval, `SessionScreen`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, the teammates
 calls, `LoginCode` (sealed or plain, as the code of a harness login is given), `IdentityHeldPayloads` and `HookPayload` also down the link from
-the edge, `PutStageFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch` and `CopyRepoFlows` there on a hosted yard and, on any
+the edge, `PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch` and `CopyRepoFlows` there on a hosted yard and, on any
 other, when the call came sealed, and `GiveSecret` there for every secret on a
 hosted yard and, on any
 other, for every secret when the call came sealed from the operator's device and
@@ -1570,7 +1571,7 @@ when the request says it came to the router over https
 peer. The header is read for a yes here, as it is read for a no from the
 yard's own machine: without it, or saying anything but https, the call is
 refused as from any other machine. From the router's peer `ApproveAsk`,
-`InviteTeammate`, `TelemetrySet`, `SetSwitch`, `PutStageFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute` and `CopyRepoFlows` are refused
+`InviteTeammate`, `TelemetrySet`, `SetSwitch`, `PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute` and `CopyRepoFlows` are refused
 as from anywhere else: down the link from the edge the approvals and the
 invite filing are taken, and the save, the copy and `SetSwitch` as above, from the router never, and
 the telemetry switch is changed from neither.
@@ -7855,6 +7856,12 @@ a save from a stolen device can be put back. A copy replaces only an unused
 earlier copy, and the commands it names (`back`) point the depot at the
 repository again.
 
+`DepotFile` lets the same device save a flow or stage file of a depot's
+repository, as one commit on the depot's base that no test and no review has
+passed. It is weighty code and the operator's as the two above are. It has no
+card: a crew member or a user proposes such a change as a bead of the depot. A
+save from a stolen device is taken back as any commit is, with `git revert`.
+
 What a give through a device writes says how it came, as its other writes
 do: the `noted` event of the answer, and `source_set` (for a user's own
 address or credential `user_set`) where the file is new, carry `data.via`.
@@ -7872,7 +7879,8 @@ tells these to a device of the operator alone, and to any other device the
 event names the source, the user or the hook and not them ([over the
 network](#over-the-network)).
 
-A save through a device writes a `flow_set` event with `data.via`. A copy
+A save through a device writes a `flow_set` event with `data.via`, that of
+`DepotFile` with the `depot` and the `commit` too. A copy
 writes a `flow_set` and a `flow_pointer_set` for each flow it copies, and a
 `flow_set` for each stage file it writes over or removes, each with `data.via`.
 The value is the device's name, and `<device> via edge` down the link.
@@ -7948,7 +7956,7 @@ ask stays open, to be approved where its weight is shown. A routine card
 is approved without `weighed` as it always was, and a client from before
 the argument, which leaves it out, makes the same calls it did.
 
-Two calls that are no card take `weighed` too. `PutStageFile` and
+Some calls that are no card take `weighed` too. `PutStageFile` and
 `CopyRepoFlows` write what a `flow set-stage` card and a `flow copy-repo` card
 would, and the yard weighs both of those `code`, always. Without `weighed` the
 call is refused before anything is read or written, with the code `error` and
@@ -7957,7 +7965,8 @@ a card's tail: `saving a stage file is weighty (code): a client sends
 repository flows is weighty (code):` and the same tail. The gate is the client's
 here as it is for a card. A client sends `weighed: true` after its person has
 passed the gate, and a client from before the argument is refused with these
-words.
+words. A save by `DepotFile` is refused so too (`saving a depot's flow or stage
+file is weighty (code):` and the same tail), and a read by it takes no `weighed`.
 
 `PutPrompt` takes `weighed` as those two do (`saving a prompt is weighty
 (code):` and the same tail). `PutGroupSettings` is weighed as the group set card
@@ -10499,6 +10508,83 @@ POST /call/CopyRepoFlows
 
 A depot's pointers are copied together, so run the `back` commands in the order of `flows`: the depot's pointer stands in front of the repository's files, so it is pointed back first. The flows, pointers and events are one write, all in place or none. When the call ends without a reply (the server went away), a client cannot know whether the copy was made: say "the yard did not answer; read the depot's flows again", never "copied", and read [`Line`](#line) of the depot again, which says which flow governs each stage.
 
+### `DepotFile`
+
+Reads a flow or stage file of a git depot's repository, or saves it as one commit on the depot's base. Without `text` it reads: the file at the tip of the base, as the repository has it, so `{{operator}}` stands in the text as it is written there, and a save writes it back unchanged. A file the base does not have is `found: false` and no error, and a save makes it.
+
+With `text` it saves, and the edit is in force at once, since the yard reads a depot's flows from that base: **a saved edit passes neither the depot's tests nor its review**. The yard fetches the remote the depot's landings push to (`YARDR_PUSH` in the cmd of the group `<depot>-assembly`), makes the commit `chore: Edit <path> in the yard` under the depot's own git identity on the remote's tip, or on the local base where that is ahead, pushes it, never forced, and moves the local base to it by fast-forward. Commits of the base that were not pushed yet go with it. A depot whose landings push nowhere gets a local commit.
+
+The save is refused, with nothing changed, where the file changed since `read_at`, where the text changes nothing, where the base has diverged from the remote's or is checked out with uncommitted changes, where a flow would no longer read or no stage would read the stage file, and where the remote cannot be fetched or takes no push, in the remote's words. Both a read and a save refuse a directory depot, a base that is no local branch, a path that is not `.yardr/line.yaml` or a `.flow` or `.md` file under `.yardr/flows/`, and one that is a symbolic link on the base or under one, naming its target. A remote or a base that moves while the save is made has it start over once. The call ends within 25 s.
+
+A save is weighty code, as [`PutStageFile`](#putstagefile) is ([weighty cards](#weighty-cards)): without `weighed` it is refused before anything is read. Reading and saving are the operator's. The listener takes the call as it takes `PutStageFile`: over https or from the yard's own machine, never from the router's peer, and down the link from the edge on a hosted yard or, on any other yard, only in a call that came sealed ([TLS is yours](#tls-is-yours-and-the-clients-rule)). A save is recorded as a `flow_set` event with the `flow`, the `stage` (absent for a flow file, as both are for `line.yaml`), the `depot` and the `commit`, and `via` when a device made it.
+
+| argument | type | |
+|---|---|---|
+| `depot` | string | a git depot |
+| `path` | string | the file, from the repository's root: `.yardr/line.yaml`, or a `.flow` or `.md` file under `.yardr/flows/` |
+| `text` | string | the file whole, to save it; left out or `null`, the file is read. An empty string is a text |
+| `read_at` | string | for a save, the `commit` the read answered: a file that changed since is refused, and a change to any other file is no obstacle |
+| `actor` | string | who reads or saves: the operator's name; a device calls as its user, and the field may be left out |
+| `weighed` | bool | for a save, `true` once the person has seen that it is weighty and has passed the client's gate; left out, `false`, and the save is refused |
+
+```
+POST /call/DepotFile
+{"depot":"press","path":".yardr/flows/default/proof.md","actor":"jo"}
+
+{
+  "result": {
+    "path": ".yardr/flows/default/proof.md",
+    "text": "Read the proof, then ask {{operator}}.\n",
+    "found": true,
+    "commit": "0123456789abcdef0123456789abcdef01234567"
+  }
+}
+```
+
+```
+POST /call/DepotFile
+{"depot":"press","path":".yardr/flows/default/proof.md","text":"Read the proof aloud, then ask {{operator}}.\n","read_at":"0123456789abcdef0123456789abcdef01234567","actor":"jo","weighed":true}
+
+{
+  "result": {
+    "path": ".yardr/flows/default/proof.md",
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "base": "main",
+    "pushed_to": "origin",
+    "behind": false
+  }
+}
+```
+
+```
+POST /call/DepotFile
+{"depot":"press","path":".yardr/flows/default.flow","text":"set -> printed\nprinted terminal\n","read_at":"0123456789abcdef0123456789abcdef01234567","actor":"jo","weighed":true}
+
+{
+  "result": {
+    "path": ".yardr/flows/default.flow",
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "base": "main",
+    "pushed_to": "origin",
+    "behind": false,
+    "warning": ".yardr/flows/default/proof.md: flow default has no stage proof; stages: set, printed"
+  }
+}
+```
+
+| field of the result | type | |
+|---|---|---|
+| `path` | string | the file |
+| `commit` | string | of a read, the base's tip it was read at, which the save names as `read_at`; of a save, the commit it made |
+| `text` | string, may be absent | of a read: the file as it stands there, empty where it was not found |
+| `found` | bool, may be absent | of a read: whether the base has the file |
+| `base` | string, may be absent | of a save: the branch the commit is on |
+| `pushed_to` | string, may be absent | of a save: the remote the commit was pushed to; absent where the depot's landings push nowhere, and the commit is local |
+| `behind` | bool, may be absent | of a save: `true` where the remote has the commit and the yard's own base could not be moved to it, so the edit is saved and not in force yet; `warning` says why, and the next save or landing brings the base up |
+| `warning` | string, may be absent | of a save: what to tell the person beside it, a line each: a stage file the edit of a flow leaves with no stage, a `.flow` file the yard reads no flow from, why the base is `behind`; absent where there is nothing |
+
+When a save ends without a reply (the server went away), a client cannot know whether it was made: say "the yard did not answer; read the file again", never "saved", and read the file again.
+
 ### `PutPrompt`
 
 Saves the prompt of a herdr group or of a crew member, as the approval of a `group set` or `crew set` prompt card does, at once and with no card. The text is written to a read-only file of the yard's own, `<home>/roles/<name>.<sha256>.md`, named by the SHA-256 of the text, and the group or member is pointed at it, so the next session started for it reads the new text. A group's relative prompt (`roles/<name>.md`) that the yard's home holds, for a depot without its own file, is written in place over that file instead, keeping its mode, and the config stays the relative path: every depot without its own file reads the new text, and one with its own keeps reading it. The file that held the old text stays on disk (the in-place save keeps a copy at `<home>/roles/<group>.<sha256>.md` first), and the answer names it, so one more save of the old text puts it back. The save is held to the prompt as the client read it: `expect_digest` is the `digest` of the prompt [`Line`](#line) answered, and a prompt that moved since is refused, naming both digests. A prompt a card cannot carry is refused with the Line's `why`; a depot's own role file is changed in its repository and is refused; text a card would refuse (blank, over 8192 bytes, not UTF-8, control characters or a mark the yard draws) is refused. A prompt is weighty code, as the card is ([weighty cards](#weighty-cards)): without `weighed` the call is refused before anything is read or written. The operator makes it. On the socket the store refuses anyone else, whatever `actor` says, so a crew member or a bead's agent proposes the card instead. On the listener it is there for a device of the operator and for no other caller, and taken as `PutStageFile` is ([TLS is yours](#tls-is-yours-and-the-clients-rule)). A save that points a group or member at the new file is recorded as the `group_set` or crew event that change records; a save in place as `group_set` with `group`, `prompt` (the file written), `digest` and `prev_digest`; no event carries the text.
@@ -10881,6 +10967,12 @@ POST /call/Groups
     },
     {
       "name": "line-script",
+      "runner": "exec",
+      "config": {},
+      "limit": 1
+    },
+    {
+      "name": "press-assembly",
       "runner": "exec",
       "config": {},
       "limit": 1
@@ -11287,7 +11379,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 378
+    "head": 382
   }
 }
 ```
@@ -11335,7 +11427,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 378
+    "head": 382
   }
 }
 ```
@@ -11378,7 +11470,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 378
+    "head": 382
   }
 }
 ```

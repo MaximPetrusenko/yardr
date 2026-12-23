@@ -35,6 +35,7 @@ import (
 	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/blobpart"
 	"yardr.dev/yardr/internal/cards"
+	"yardr.dev/yardr/internal/depotfile"
 	"yardr.dev/yardr/internal/eta"
 	"yardr.dev/yardr/internal/limits"
 	"yardr.dev/yardr/internal/peer"
@@ -240,6 +241,7 @@ func newAPI(st *store.Store, writeTimeout time.Duration) *api {
 			defer providerStepMu.Unlock()
 			return providerStep(ctx, st, kind, step, actor, weighed)
 		})}
+	methods["DepotFile"] = method{"DepotFile", reflect.ValueOf(depotfile.Call(st))}
 	// Who the store takes the caller to be, the answer allowed reads before
 	// every call: yardr down asks it, to refuse an agent's pane before it
 	// stops anything, which the calls it goes on to make would not.

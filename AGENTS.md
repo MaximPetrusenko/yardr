@@ -87,7 +87,9 @@ it lists every exported name with its comment, faster than grepping.
   command under a ticket without a yard server.
 - `config`: yard settings, the home layout, `YARDR_*` environment, and
   running operator-configured commands for what they print.
-- `depotfile`: reads a depot's standing working-rules file.
+- `depotfile`: reads a depot's files at its base (the standing working-rules
+  file, roles), and is the call `DepotFile` (`edit.go`): a flow or stage file
+  read there, or saved as one commit on the base, pushed as a landing pushes.
 - `dispatch`: the daemon's pass: wakes on a committed write, re-reads
   state, routes beads, runs the crew, keeps backups, keeps the disk while it
   is short (`diskkeep.Looks`), removes rotated

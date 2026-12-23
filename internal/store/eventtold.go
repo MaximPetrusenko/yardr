@@ -226,7 +226,7 @@ var eventDataTold = map[string][]string{
 	// are held.
 	"depot_updated":        {"depot", "kind", "base", "approved"},
 	"depot_removed":        {"depot", "flow_pointers", "routes"},
-	"flow_set":             {"flow", "stage", "digest", "prev_digest"},
+	"flow_set":             {"flow", "stage", "digest", "prev_digest", "depot", "commit"},
 	"flow_removed":         {"flow"},
 	"flow_pointer_set":     {"depot", "flow", "type"},
 	"flow_pointer_cleared": {"depot", "type"},

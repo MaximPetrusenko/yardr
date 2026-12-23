@@ -1638,14 +1638,18 @@ depot that follows the flow, is shown the new text as what to do there, so the
 holder can tell the yard's agents what to do. The token can also copy the
 flows of a depot's repository into the yard ([api.md](api.md#copyrepoflows)),
 which points the depot at the copies, so that what lands in the repository
-stops governing it. Neither call installs a program or gives a credential, and
-neither is a card. What an agent is shown as its instructions still decides what
+stops governing it. And it can save a flow or stage file in a depot's
+repository ([api.md](api.md#depotfile)): one commit on the depot's base, pushed
+where its landings push, that passes neither the depot's tests nor its review.
+None of these calls installs a program or gives a credential, and
+none is a card. What an agent is shown as its instructions still decides what
 it runs, which is why the cards are strong (`code`). Each call says
 `weighed: true`, which a stolen token says as easily as a person does.
 
 Several things stand against it. A device of any other user is answered as for
 a method the yard does not have. The pane of a crew member or of a bead's agent
-on the yard's socket is refused, and files the card instead. Both calls are
+on the yard's socket is refused, and files the card, or a bead of the depot for
+a file of its repository, instead. The calls are
 taken only over https or from the yard's own machine, never from the router's
 peer. Down the link from the edge a hosted yard takes them, and any other yard
 takes them only in a call that came sealed: a plain call is refused, in words
@@ -1657,6 +1661,7 @@ A save keeps the text it replaces in `<home>/stage-history/<sha256>`, and
 `yardr flow set-stage <flow> <stage> -f <file>` puts it back, which is the
 card's undo too. A copy is taken back with the commands it names (`yardr depot
 source <depot> flow depot`), which leave the copy in the store, unused.
+A commit in a depot's repository is taken back with `git revert`.
 `yardr user device rm` refuses the device's next request and undoes nothing
 that it wrote.
 

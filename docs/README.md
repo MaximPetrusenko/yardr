@@ -60,7 +60,7 @@ internal/version    build revisions; notices a new binary installed over a runni
 internal/cli        cobra commands
 internal/config     where yardr keeps its state: --home, YARDR_HOME, ~/.yardr
 internal/agents     the agent CLIs herdr can start: their models and unattended flags
-internal/depotfile  reading a depot's file from its base, where a bead cannot have changed it
+internal/depotfile  reading a depot's file from its base, where a bead cannot have changed it, and the operator's save of a flow or stage file there
 internal/hooks      webhook endpoints: each delivery becomes one hook event
 internal/chat       the view behind yardr chat
 internal/pack       reads line, connector and frame files and plans what importing one would change

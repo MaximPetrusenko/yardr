@@ -138,7 +138,8 @@ yardr reads them from the tip of the depot's **base branch**
 (`git cat-file blob <base>:.yardr/flows/...`), never from a bead's branch
 or the checkout's working tree: a builder who edits a flow on `yard/<bead>`
 changes nothing for that bead. The edit applies once it has been reviewed
-and landed on the base. That review applies to a depot that keeps its flow
+and landed on the base, or once the operator has [saved it
+there](#saving-a-file-in-the-repository). That review applies to a depot that keeps its flow
 in its repository; a depot set up by `yardr depot init` follows a line's flow in
 the store ([below](#named-flows-and-pointers)), which is reviewed where the
 line is kept. Re-applying a line leaves an existing stored flow as it is;
@@ -193,9 +194,51 @@ not the base. It is display-only: moves, routes and claims still read the base.
 Uncommitted working-tree edits are not read; commit on the branch first. `--ref`
 applies only to a git depot, not a named flow or a directory depot.
 
+### Saving a file in the repository
+
+The operator's client can save a flow or stage file of a git depot, or its
+`line.yaml`, where it is: [`DepotFile`](api.md#depotfile) reads the file at the
+tip of the base, and saves it as one commit there, `chore: Edit <path> in the
+yard`, under the depot's own git identity. It is in force at once, as anything
+on the base is.
+
+**A saved edit passes neither the depot's tests nor its review**, also where
+the depot's [`.yardr/security_paths`](#done-safe-and-the-security-paths) lists the file. The yard
+checks one thing: that the flows still read. A flow that would not, and a stage
+file that no stage would read, are refused in the words `yardr flow list` and
+`yardr flow show` use. In a depot whose tests read its flow files, an edit can
+turn the next landing red. `git revert` takes an edit back, like any commit.
+
+The commit is pushed to the remote the depot's landings push to (`YARDR_PUSH`
+in the cmd of the group `<depot>-assembly`), never forced, with any commits of
+the base that were not pushed yet. Where the remote takes no push to the base,
+since it takes pull requests only, say, the save is refused with the remote's
+words and nothing has changed. A depot whose landings push nowhere gets a local
+commit. The text is saved as it was written: `{{operator}}` stands in it as the
+repository has it, and is filled in only where the yard shows the file.
+
+The save is refused where the file changed since it was read, where the base
+has diverged from the remote's, and where a checkout of the base has
+uncommitted changes. Once the remote has the commit, the edit is saved: if the
+local base cannot be moved to it then, the answer says `behind`, and the next
+save or landing brings the base up.
+
+A save does not wait for a landing, and takes no lock against one:
+
+- **A landing it overtakes fails its last step**, the fast-forward of the base,
+  and its bead goes to the flow's `failed` outcome, to be landed again on the
+  base as it is now.
+- **A save and a landing that push within the same second or two can leave the
+  base diverged** from the remote's. Both then refuse and say so, until somebody
+  joins the two by hand.
+
+The save is logged as `flow_set`, with the `flow`, the `stage` for a stage file,
+the `depot` and the `commit`, and `via` for the device that made it.
+
 ## Copying a repository's flows into the store
 
-A flow in a depot's repository is changed on a branch and landed, and `yardr
+A flow in a depot's repository is changed on a branch and landed, or [saved
+there](#saving-a-file-in-the-repository) by the operator's device, and `yardr
 flow set` and `yardr flow set-stage` change the store's flows only. To edit
 the flows of a depot, and what their stages say, in the yard, copy them there
 when you choose to, with one command:
@@ -781,7 +824,9 @@ A flow in a depot's repository has its stage files in the repository, so
 `flow set-stage` refuses it, naming the path to change there:
 `.yardr/flows/<flow>/<stage>.md` for a flow, and
 `.yardr/flows/type/<type>/<stage>.md` for a type's, edited on a branch and
-committed. Nothing here writes a branch or a commit. To edit a repository
+committed. The command writes no branch and no commit; the operator's device
+can save the file as one commit on the depot's base ([Saving a file in the
+repository](#saving-a-file-in-the-repository)). To edit a repository
 flow's stage files in the yard instead, copy the flow into the store first
 ([Copying a repository's flows into the store](#copying-a-repositorys-flows-into-the-store)).
 

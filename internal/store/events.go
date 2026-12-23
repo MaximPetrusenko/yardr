@@ -197,14 +197,14 @@ const (
 const RoundsReached = "rounds_reached"
 
 // DispatchKinds are events the daemon and its runners report about the work
-// they supervise. Most are accepted by LogDispatch; session_usage is written
-// only by RecordUsage with the handle change it records. move_refused is the
-// store's own (see Store.refused) and is here as what it is: a report on a
-// session that changes nothing.
+// they supervise. LogDispatch accepts most; only RecordUsage writes session_usage.
+// move_refused is the store's own (see Store.refused), a report that changes nothing.
+// flow_set is a depot file's save (depotfile.Call): a crew member can report one under
+// its own name, but with no digest, which the Line reads back as a stage's prior text.
 var DispatchKinds = []string{
 	"daemon_replaced", "daemon_started", "replace_skipped",
 	"session_prompted", "session_harness_starting", "session_prompt_lost", "session_prompt_typed", "session_prompt_gave_up", "session_blocked", "session_unblocked", "session_idle", "session_idle_nudge", "session_aged", "session_stalled", "session_unstalled", "session_harness_error", "session_harness_dialog", "session_harness_retry", "session_model_mismatch", "session_snoozed", "session_usage", "session_forget_failed",
-	"move_refused",
+	"move_refused", "flow_set",
 	"runtime_down", "runtime_up",
 	// The web process reports its edge link through the socket API too.
 	"edge_link_up", "edge_link_down",
@@ -224,13 +224,13 @@ var DispatchKinds = []string{
 // the report is recorded as that session's actor or that crew member,
 // whatever actor says; from anywhere else, as given (paneAuthor).
 func (s *Store) LogDispatch(ctx context.Context, bead, kind, actor string, data map[string]any) error {
-	if kind == "session_usage" {
-		return fmt.Errorf("session_usage is recorded by RecordUsage")
+	if kind == "session_usage" || kind == "flow_set" && (data["digest"] != nil || data["prev_digest"] != nil) {
+		return fmt.Errorf("%s, as given, is the store's own record (RecordUsage, a save of a stage file), never a report", kind)
 	}
 	if !slices.Contains(DispatchKinds, kind) {
 		return fmt.Errorf("event kind %q is not a dispatch event", kind)
 	}
-	return s.write(func(w *wtx) error {
+	return s.writeVia(ctx, func(w *wtx) error {
 		resolved, err := paneAuthor(w.Tx, callerOf(ctx), actor)
 		if err != nil {
 			return err
