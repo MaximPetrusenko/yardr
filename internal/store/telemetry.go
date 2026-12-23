@@ -61,7 +61,7 @@ type TelemetryPreview struct {
 // TelemetrySwitch serves the telemetry switch to the store's API: on,
 // off and show through the one implementation. The process that owns
 // the store registers it, as it registers how that process reads a
-// pane's screen (SetPaneReader); a store no server owns has none.
+// session's screen (SetScreenReader); a store no server owns has none.
 type TelemetrySwitch interface {
 	TelemetryOn(ctx context.Context, st API, statePath, actor string, now time.Time) (*TelemetryChange, error)
 	TelemetryOff(ctx context.Context, st API, statePath, actor string, now time.Time) (*TelemetryChange, error)

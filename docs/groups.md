@@ -1713,8 +1713,18 @@ the group's `log`, one file for all its sessions. A leading `~/` in `log`
 means the daemon user's home. A group with no `log` gets a file per session,
 `<home>/logs/sessions/yard-<session>.log`, in the yard's home so that it
 goes when the home does. The session's handle names the file either way
-(`yardr --json session list --all`, `handle.log`).
+(`yardr --json session list --all`, `handle.log`), and where the session's
+output starts in it (`handle.log_from`).
 Nothing prunes these files.
+
+The operator watches a script run by reading its session's screen: the
+[`SessionScreen`](api.md#sessionscreen) call, by the session's id or by the
+name the board shows, `exec pid <pid>`. It answers what the command has
+printed so far, from where the session's output starts in the file, at most
+the last 64 KiB of that and of those the last 200 lines, and only while the
+session is live. Two sessions of one group that run at once with one `log`
+are mixed in the answer; those of a group with no `log` never are. A log can
+hold a secret as a pane can, so the call is the operator's alone.
 
 An exec group takes `env_file` as a herdr group does
 ([Outbound credentials](#outbound-credentials)): what its script needs to
@@ -2946,7 +2956,8 @@ Two things opencode draws over its screen are known by its file:
 
   The operator's `SessionScreen` call also reads the visible screen. It takes
   a session id, the herdr agent name of a live session (the name shown on the
-  board), or a crew member's name.
+  board), or a crew member's name. A session an exec group runs has no pane,
+  and the call reads its log instead ([Runners](#runners)).
 
   What such a read gives depends on the harness. One that prints to the
   normal screen has its transcript in herdr's scrollback, and the read is its last lines, up to

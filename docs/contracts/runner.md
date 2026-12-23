@@ -68,7 +68,7 @@ Sessions and their handles. Live sessions survive a restart of the server and an
 Each runner builds its handle in `Start`:
 
 - `manual` (`internal/runner/notify.go:Manual.Start`) writes `manual`, and `notify` and `session` when it shows a notification.
-- `exec` (`internal/runner/exec.go:Exec.Start`) writes `pid`, `log` and `start`, the start time that tells the process from a later one with its pid, and, for a group with `exit=outcome`, `exit`, the file its process's exit is left in (`internal/runner/exec_exit.go:exitKey`).
+- `exec` (`internal/runner/exec.go:Exec.Start`) writes `pid`, `log`, `log_from`, the size of `log` as the command starts, which is where the session's own output begins, and `start`, the start time that tells the process from a later one with its pid, and, for a group with `exit=outcome`, `exit`, the file its process's exit is left in (`internal/runner/exec_exit.go:exitKey`).
 - `peer` (`internal/runner/peer.go:Peer.Start`) writes `peer`, `bead` and, once the message is sent, `message`.
 - `herdr` writes for a bead's session `agent`, `branch`, `repo`, `workspace`,
   `worktree`, `tab`, `pane`, `brief`, and `pull` and `pull_head` or `head` for

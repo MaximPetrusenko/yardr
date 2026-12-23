@@ -156,10 +156,10 @@ var listenerOnly = map[string]bool{
 // secret, but the whole grant graph is the operator's to read, so it is here
 // and not in Calls.
 //
-// SessionScreen reads what a running session's pane shows: its visible
-// screen with the ANSI styling, so the operator sees whether something
-// hangs. It changes nothing, but a screen can show what an agent printed,
-// a secret among it, so it is the operator's to read and no one else's.
+// SessionScreen reads what a running session shows: a pane's screen, styled,
+// or an exec session's log, mixed where its group runs two at once with one
+// `log` set, never where it sets none. It changes nothing, but it may hold a
+// secret, so it is the operator's to read and no one else's.
 //
 // Line reads one depot's line: its governing flows with their stages,
 // who serves each stage, the stage files and the prompts, whole (design

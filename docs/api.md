@@ -1447,9 +1447,9 @@ of its own: an approval's refusal sends the person to `yardr bead answer <bead>
 <option>`. A pick that names none
 runs none, and is served wherever it comes from. The grant list holds none either
 and approves nothing; it is held to the rule because the operator's device
-token goes with the request. A session's screen can show what an agent
-printed, a secret among it, so `SessionScreen` is held to the rule for what
-the screen carries, and crosses the link as an approval does. A depot's line
+token goes with the request. A session's screen can show what an agent or a
+script printed, a secret among it, so `SessionScreen` is held to the rule for
+what the screen carries, and crosses the link as an approval does. A depot's line
 carries a group's `cmd` and its prompts whole, so `Line` is held to the rule
 for what the line carries, and crosses the link as an approval does. Ready stages
 carry their stage text and agent role text too, so `ReadyStages` is held to the
@@ -8331,11 +8331,11 @@ POST /call/SourceGrants
 
 ### `SessionScreen`
 
-Reads what a running session's pane shows: its visible screen with the terminal's ANSI styling, so the operator sees whether something hangs (a dialog, a login screen, a spinner). `session` is a session id, the herdr agent name of a live session (starting or running), or a crew member's name, in that order; the agent name is the name the board shows, and a crew member's is its own session's screen. The read is passive: it moves nothing in the pane, on the alternate screen or off it. The reply is the screen alone: no width or height rides with it, and a client that draws it measures them itself. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller. A screen can show what an agent printed, a secret among it, so the listener takes it only over https or from the yard's own machine, like the other calls of this list, and down the link from the edge from a paired device of the operator, as an approval ([edge.md](edge.md#footplate-through-the-link)).
+Reads what a running session shows, so the operator sees whether something hangs (a dialog, a login screen, a spinner): the visible screen of its pane, with the terminal's ANSI styling, or, for a session an exec group runs (a landing, a deploy, a stage script), what its command has printed so far. `session` is a session id, the herdr agent name of a live session (starting or running) or its runner as the board shows it (`exec pid 1234`), or a crew member's name, in that order; a crew member's name is its own session's screen. Reading a pane is passive: it moves nothing in the pane, on the alternate screen or off it. An exec session has no pane, and its log is read instead, only while the session is live: from where its own output starts in the file, at most the last 64 KiB of that and of those the last 200 lines, with colours and carriage returns left in. Two sessions of one group that run at once with one `log` are mixed in the answer; a group with no `log` has a file for each session and never is. It is refused, as having no pane, for a session with neither a pane nor a log, and for an exec session that has ended, since what follows its output in the file may be another's. The reply is the screen alone: no width or height rides with it, and a client that draws it measures them itself. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller. A screen can show what an agent or a script printed, a secret among it, so the listener takes it only over https or from the yard's own machine, like the other calls of this list, and down the link from the edge from a paired device of the operator, as an approval ([edge.md](edge.md#footplate-through-the-link)).
 
 | argument | type | |
 |---|---|---|
-| `session` | string | a session id, a live session's herdr agent name, or a crew member's name for its own session's screen |
+| `session` | string | a session id, a live session's herdr agent name or its runner as the board shows it (`exec pid 1234`), or a crew member's name for its own session's screen |
 
 ```
 POST /call/SessionScreen
@@ -8350,7 +8350,7 @@ POST /call/SessionScreen
 
 | field of the result | type | |
 |---|---|---|
-| `screen` | string | the pane's visible screen, with the terminal's ANSI styling |
+| `screen` | string | the pane's visible screen, with the terminal's ANSI styling, or what an exec session's command has printed to its log |
 
 ### `InterruptSession`
 

@@ -194,11 +194,12 @@ func (r *runner) serve(ctx context.Context) (string, bool, error) {
 	// How a hosted-Google source call mints: in-process through the edge,
 	// never by running the mint command its setting names.
 	st.SetHostedMint(hostedMintFor(st, c))
-	// How the operator's SessionScreen reads a pane's screen: herdr, as
-	// the runner builds it, with the store to follow the yard's herdr
-	// session setting on every read.
+	// How the operator's SessionScreen reads a session: a pane's screen from
+	// herdr, as the runner builds it, with the store to follow the yard's herdr
+	// session setting on every read, and an exec session's log from its file
+	// (screen.go).
 	runner := &herdr.Herdr{Bin: "herdr", WorktreeRoot: c.Worktrees(), YardHome: c.Home, Store: st}
-	st.SetPaneReader(runner)
+	st.SetScreenReader(screenReader{panes: runner})
 	// The same herdr soft-interrupts an agent for InterruptSession, behind
 	// the pane ownership fence.
 	st.SetInterrupter(runner)

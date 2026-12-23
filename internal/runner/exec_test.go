@@ -152,7 +152,8 @@ func TestExecSaysWhatCmdIsWhenItIsNoString(t *testing.T) {
 // With no config.log a session logs under the yard's home, where it was the
 // system temp dir: an isolated yard, whose environment has no TMPDIR, left
 // one file per session in /tmp that removing the yard did not take
-// (yardr-q2g8). config.log still wins.
+// (yardr-q2g8). config.log still wins, and one log takes every session's
+// output, so the handle keeps where each one's starts in it.
 func TestExecLogsUnderTheHome(t *testing.T) {
 	// Serial: sets HOME and TMPDIR.
 	ctx := context.Background()
@@ -161,7 +162,7 @@ func TestExecLogsUnderTheHome(t *testing.T) {
 	t.Setenv("HOME", userHome)
 	t.Setenv("TMPDIR", tmp)
 	e := &Exec{Home: home, noReap: true}
-	start := func(session string, cfg map[string]any) string {
+	start := func(session string, cfg map[string]any) (string, uint64) {
 		t.Helper()
 		h, err := e.Start(ctx, dispatch.Job{
 			Bead:    store.Bead{ID: "b-1"},
@@ -173,20 +174,25 @@ func TestExecLogsUnderTheHome(t *testing.T) {
 		mustT(t, err)
 		_, _ = syscall.Wait4(pid, nil, 0, nil) // the command's output is all written
 		log, _ := h["log"].(string)
-		if b, err := os.ReadFile(log); err != nil || string(b) != "said\n" {
-			t.Errorf("session %s: log %s holds %q (%v), want what the command said", session, log, b, err)
+		from, ok := UintOf(h["log_from"])
+		b, err := os.ReadFile(log)
+		if err != nil || !ok || from > uint64(len(b)) || string(b[from:]) != "said\n" {
+			t.Errorf("session %s: log %s holds %q from %v (%v), want what the command said", session, log, b, h["log_from"], err)
 		}
-		return log
+		return log, from
 	}
-	if got, want := start("s-1", map[string]any{"cmd": "echo said"}), filepath.Join(home, "logs", "sessions", "yard-s-1.log"); got != want {
-		t.Errorf("default log = %s, want %s", got, want)
+	if got, _ := start("s-1", map[string]any{"cmd": "echo said"}); got != filepath.Join(home, "logs", "sessions", "yard-s-1.log") {
+		t.Errorf("default log = %s, want it under the home", got)
 	}
 	set := filepath.Join(t.TempDir(), "own.log")
-	if got := start("s-2", map[string]any{"cmd": "echo said", "log": set}); got != set {
-		t.Errorf("log with config.log = %s, want %s", got, set)
+	if got, from := start("s-2", map[string]any{"cmd": "echo said", "log": set}); got != set || from != 0 {
+		t.Errorf("log with config.log = %s from %d, want %s from its start", got, from, set)
 	}
-	if got, want := start("s-3", map[string]any{"cmd": "echo said", "log": "~/x.log"}), filepath.Join(userHome, "x.log"); got != want {
-		t.Errorf("log with config.log = %s, want %s", got, want)
+	if got, from := start("s-4", map[string]any{"cmd": "echo said", "log": set}); got != set || from != uint64(len("said\n")) {
+		t.Errorf("the second session on one log = %s from %d, want %s from the first's end", got, from, set)
+	}
+	if got, _ := start("s-3", map[string]any{"cmd": "echo said", "log": "~/x.log"}); got != filepath.Join(userHome, "x.log") {
+		t.Errorf("log with config.log = %s, want it under the user's home", got)
 	}
 	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
 		t.Errorf("the temp dir holds %v (%v), want nothing", left, err)

@@ -10,25 +10,28 @@ import (
 	"yardr.dev/yardr/internal/storetest"
 )
 
-// screenHerdr is a PaneReader that answers every pane with screen, keeping
-// the pane it was asked for.
-type screenHerdr struct {
+// fakeScreens is a ScreenReader that answers every handle with screen, or
+// with err, keeping the handle it was asked for.
+type fakeScreens struct {
 	screen string
-	pane   string
+	err    error
+	handle map[string]any
 }
 
-func (f *screenHerdr) PaneScreen(_ context.Context, pane string) (string, error) {
-	f.pane = pane
-	return f.screen, nil
+func (f *fakeScreens) Screen(_ context.Context, h map[string]any) (string, error) {
+	f.handle = h
+	return f.screen, f.err
 }
 
-// SessionScreen answers the pane's screen through the store's reader: by
-// session id, by the herdr agent name of a live session, and by crew
-// member's name for the member's own session. What none names is not
-// found, and a finished session's agent name names nothing; a session with
-// no pane recorded is refused naming it; and a store no server gave a
-// reader is refused naming the server. Two live sessions with one agent
-// name are refused naming both.
+// SessionScreen answers what a session shows through the store's reader: by
+// session id, by the herdr agent name of a live session or its runner as the
+// board shows it, and by crew member's name for the member's own session.
+// What none names is not found, and a finished session's agent name or runner
+// names nothing; a session with neither a pane nor a log is refused naming
+// it, and so is a finished one with a log alone, since what follows its
+// output in the file is another's; and a store no server gave a reader is
+// refused naming the server. Two live sessions with one agent name are
+// refused naming both.
 func TestSessionScreen(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -64,20 +67,49 @@ func TestSessionScreen(t *testing.T) {
 	_, err = api.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "me")
 	must(err)
 	must(api.CrewStarted(ctx, "yardmaster", map[string]any{"pane": "w1:p2"}))
+	must(api.PutGroup(ctx, store.Group{Name: "gate", Runner: "exec", Limit: 4, Config: map[string]any{"cmd": "true"}}, "me"))
+	script := func(title string, pid int) string {
+		t.Helper()
+		bead, err := api.CreateBead(ctx, store.NewBead{Title: title}, "me")
+		must(err)
+		s, err := api.Claim(ctx, bead.ID, "gate", "new", "me")
+		must(err)
+		must(api.MarkRunning(ctx, s.ID, map[string]any{"pid": pid, "log": "gate.log"}))
+		return s.ID
+	}
+	running, ended := script("Test the shed", 4343), script("Test the fence", 4444)
+	must(api.EndSession(ctx, ended, "died", "the script exited"))
 
-	fake := &screenHerdr{screen: "\x1b[1mPaint the shed\x1b[0m\n$ "}
-	st.SetPaneReader(fake)
-	for _, c := range []struct{ session, pane string }{
-		{sess.ID, "w1:p1"},
-		{"mend-new", "w1:p3"},
-		{"yardmaster", "w1:p2"},
+	fake := &fakeScreens{screen: "\x1b[1mPaint the shed\x1b[0m\n$ "}
+	st.SetScreenReader(fake)
+	for _, c := range []struct{ session, pane, log string }{
+		{sess.ID, "w1:p1", ""},
+		{"mend-new", "w1:p3", ""},
+		{"yardmaster", "w1:p2", ""},
+		{running, "", "gate.log"},
+		{"exec pid 4343", "", "gate.log"},
 	} {
 		got, err := api.SessionScreen(ctx, c.session)
 		if err != nil {
 			t.Fatalf("SessionScreen(%q) = %v", c.session, err)
 		}
-		if got.Screen != fake.screen || fake.pane != c.pane {
-			t.Errorf("SessionScreen(%q) = %q of %s, want the reader's screen of %s", c.session, got.Screen, fake.pane, c.pane)
+		pane, _ := fake.handle["pane"].(string)
+		log, _ := fake.handle["log"].(string)
+		if got.Screen != fake.screen || pane != c.pane || log != c.log {
+			t.Errorf("SessionScreen(%q) = %q of %v, want the reader's screen of pane %q or log %q", c.session, got.Screen, fake.handle, c.pane, c.log)
+		}
+	}
+	fake.err = errors.New("the log is gone")
+	if _, err := api.SessionScreen(ctx, running); err == nil || !strings.Contains(err.Error(), running) || !strings.Contains(err.Error(), "the log is gone") {
+		t.Errorf("SessionScreen with a reader that fails = %v, want its error naming the session %s", err, running)
+	}
+	fake.err = nil
+	if _, err := api.SessionScreen(ctx, ended); err == nil || !strings.Contains(err.Error(), "has no pane") {
+		t.Errorf("SessionScreen(%s) = %v, want a finished session's log refused", ended, err)
+	}
+	for _, name := range []string{"exec pid 4444", "exec"} {
+		if _, err := api.SessionScreen(ctx, name); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("SessionScreen(%q) = %v, want not found", name, err)
 		}
 	}
 	duplicate, err := api.CreateBead(ctx, store.NewBead{Title: "Mend the wall"}, "me")
@@ -101,8 +133,8 @@ func TestSessionScreen(t *testing.T) {
 	if _, err := api.SessionScreen(ctx, paneLess.ID); err == nil || !strings.Contains(err.Error(), "has no pane") {
 		t.Errorf("SessionScreen(%s) = %v, want it refused for having no pane", paneLess.ID, err)
 	}
-	st.SetPaneReader(nil)
-	if _, err := api.SessionScreen(ctx, sess.ID); err == nil || !strings.Contains(err.Error(), "no server has registered a pane reader") {
+	st.SetScreenReader(nil)
+	if _, err := api.SessionScreen(ctx, sess.ID); err == nil || !strings.Contains(err.Error(), "no server has registered a screen reader") {
 		t.Errorf("SessionScreen without a reader = %v, want it refused naming the server", err)
 	}
 }

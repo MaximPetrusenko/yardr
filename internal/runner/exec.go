@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -130,6 +131,8 @@ func (e *Exec) Start(ctx context.Context, job dispatch.Job) (map[string]any, err
 		return nil, err
 	}
 	defer logf.Close()
+	// Where this session's output starts: a group's log holds every session's.
+	from, _ := logf.Seek(0, io.SeekEnd)
 
 	cmd := exec.Command("sh", "-c", cmdline)
 	if err := underNice(cmd, job.Group.Nice()); err != nil {
@@ -156,7 +159,7 @@ func (e *Exec) Start(ctx context.Context, job dispatch.Job) (map[string]any, err
 		return nil, err
 	}
 	pid := cmd.Process.Pid
-	h := map[string]any{"pid": pid, "log": logPath}
+	h := map[string]any{"pid": pid, "log": logPath, "log_from": from}
 	// The start time tells this process apart from a later one that reuses
 	// its pid. It is set at fork, so reading it before the exec is fine.
 	if st, err := procStat(pid); err == nil {

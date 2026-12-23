@@ -121,11 +121,11 @@ func edgeCall(t *testing.T, h http.Handler, token, method, body string) string {
 	return strings.TrimSpace(w.Body.String())
 }
 
-// userPaneReader is the pane reader of the listener test: every pane
+// userScreenReader is the screen reader of the listener test: every session
 // answers with the same styled screen.
-type userPaneReader string
+type userScreenReader string
 
-func (r userPaneReader) PaneScreen(_ context.Context, _ string) (string, error) {
+func (r userScreenReader) Screen(context.Context, map[string]any) (string, error) {
 	return string(r), nil
 }
 
@@ -315,7 +315,7 @@ func TestUserServesTheCallsAndNoOther(t *testing.T) {
 	if err := st.CrewStarted(context.Background(), "yardmaster", map[string]any{"pane": "p1"}); err != nil {
 		t.Fatal(err)
 	}
-	st.SetPaneReader(userPaneReader("\x1b[1mYardr yardmaster\x1b[0m\n❯ "))
+	st.SetScreenReader(userScreenReader("\x1b[1mYardr yardmaster\x1b[0m\n❯ "))
 	w = ask(h, http.MethodPost, "/user/call/SessionScreen", token, unread{t})
 	for _, want := range []string{
 		"a session's screen is taken over https only",

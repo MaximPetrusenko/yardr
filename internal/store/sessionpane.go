@@ -11,45 +11,51 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
-// SessionScreen is what a running session's pane shows: its visible screen,
-// with the terminal's styling left in as SGR escapes.
+// SessionScreen is what a running session shows: its pane's visible screen,
+// with the terminal's styling left in as SGR escapes, or the end of what an
+// exec session's command has printed.
 type SessionScreen struct {
 	Screen string `json:"screen"`
 }
 
-// PaneReader reads a pane's visible screen, styled: the read SessionScreen
-// answers with. The process that owns the store registers it
-// (SetPaneReader); a store no server owns has none.
-type PaneReader interface {
-	PaneScreen(ctx context.Context, pane string) (string, error)
+// ScreenReader reads what a session shows, from its runner's handle: the read
+// SessionScreen answers with. The process that owns the store registers it
+// (SetScreenReader); a store no server owns has none.
+type ScreenReader interface {
+	Screen(ctx context.Context, handle map[string]any) (string, error)
 }
 
-// SetPaneReader tells the store how its owning process reads a pane's
+// SetScreenReader tells the store how its owning process reads a session's
 // screen, as SetPackReader tells it how it reads the packs yardr embeds. A
 // store no server owns has none, and refuses a screen read, naming the server.
-func (s *Store) SetPaneReader(r PaneReader) { s.paneReader = r }
+func (s *Store) SetScreenReader(r ScreenReader) { s.screenReader = r }
 
-// SessionScreen answers what the session's pane shows: the visible screen
-// of the session session names, with its ANSI styling, read passively — the
-// read moves nothing in the pane (docs/groups.md "How a pane is read").
-// session is a session id, the herdr agent name of a live session
-// (starting or running), or a crew member's name, in that order: an agent
-// name is the name the board shows, a crew member's its own session's
-// screen. It is the operator's call
-// (rpc.OperatorCalls): on the socket the operator's alone, and on the
-// listener a device of an operator's. A screen can show what an agent
-// printed, a secret among it.
+// SessionScreen answers what the session session names shows: its pane's
+// visible screen with the ANSI styling, read passively (docs/groups.md "How a
+// pane is read"), or what an exec session's command has printed to its log.
+// session is a session id, the herdr agent name of a live session (starting or
+// running) or its runner as the board shows it ("exec pid 1234"), or a crew
+// member's name, in that order; a crew member's name is its own session's
+// screen. It is the operator's call (rpc.OperatorCalls): on the socket the
+// operator's alone, and on the listener a device of an operator's. A screen
+// can show what an agent or a script printed, a secret among it.
 func (s *Store) SessionScreen(ctx context.Context, session string) (*SessionScreen, error) {
-	pane, err := s.sessionPane(ctx, session)
+	h, what, live, err := s.sessionHandle(ctx, session)
 	if err != nil {
 		return nil, err
 	}
-	if s.paneReader == nil {
-		return nil, fmt.Errorf("session %s: no server has registered a pane reader on this store", session)
+	// A log is read only while its session is live: a group's sessions may
+	// share one, and what follows a finished session's output is another's.
+	pane, _ := h["pane"].(string)
+	if log, _ := h["log"].(string); pane == "" && (log == "" || !live) {
+		return nil, fmt.Errorf("%s has no pane", what)
 	}
-	screen, err := s.paneReader.PaneScreen(ctx, pane)
+	if s.screenReader == nil {
+		return nil, fmt.Errorf("%s: no server has registered a screen reader on this store", what)
+	}
+	screen, err := s.screenReader.Screen(ctx, h)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", what, err)
 	}
 	return &SessionScreen{Screen: screen}, nil
 }
@@ -70,7 +76,7 @@ type Interrupter interface {
 }
 
 // SetInterrupter tells the store how its owning process soft-interrupts an
-// agent, as SetPaneReader does for a screen read.
+// agent, as SetScreenReader does for a screen read.
 func (s *Store) SetInterrupter(i Interrupter) { s.interrupter = i }
 
 // InterruptSession soft-cancels the turn of the running session session
@@ -175,26 +181,13 @@ func (s *Store) ClearNudgeHold(ctx context.Context, session string) (lifted bool
 	return lifted, err
 }
 
-// sessionPane is the pane of the session session names (sessionHandle);
-// a session without a pane is refused.
-func (s *Store) sessionPane(ctx context.Context, session string) (string, error) {
-	h, what, _, err := s.sessionHandle(ctx, session)
-	if err != nil {
-		return "", err
-	}
-	if pane, _ := h["pane"].(string); pane != "" {
-		return pane, nil
-	}
-	return "", fmt.Errorf("%s has no pane", what)
-}
-
 // sessionHandle is the runner handle of the session session names, with
 // how a refusal names it and whether it is live: a session id first, else
-// the herdr agent name of one live session, else a crew member's name,
-// whose own session's handle it is. The agent name is read through the
-// live index, so a finished session's no longer names it. An agent name
-// shared by two live sessions is refused and names both; an unmatched name
-// is not found.
+// one live session by its herdr agent name or as the board shows its runner,
+// else a crew member's name, whose own session's handle it is. The agent name
+// and the runner are read through the live index, so a finished session
+// answers to neither. A name shared by two live sessions is refused and names
+// both; an unmatched name is not found.
 func (s *Store) sessionHandle(ctx context.Context, session string) (handle map[string]any, what string, live bool, err error) {
 	sess, err := s.GetSession(ctx, session)
 	if err != nil && !errors.Is(err, ErrNotFound) {
@@ -215,7 +208,9 @@ func (s *Store) sessionHandle(ctx context.Context, session string) (handle map[s
 			return err
 		}
 		for _, l := range live {
-			if agent, _ := l.Handle["agent"].(string); agent != "" && agent == session {
+			// A bare runner's name ("exec", "manual") names no session.
+			agent, _ := l.Handle["agent"].(string)
+			if shown := l.RunnerShown(); agent != "" && agent == session || shown == session && shown != l.RunnerName() {
 				matches = append(matches, match{l.ID, session, l.Handle, l.State == "running" && !l.Manual()})
 			}
 		}
@@ -242,7 +237,7 @@ func (s *Store) sessionHandle(ctx context.Context, session string) (handle map[s
 		for i, m := range matches {
 			ids[i] = m.id
 		}
-		return nil, "", false, fmt.Errorf("agent name %s names live sessions %s", session, strings.Join(ids, ", "))
+		return nil, "", false, fmt.Errorf("%s names live sessions %s", session, strings.Join(ids, ", "))
 	}
 	if len(matches) == 1 {
 		return matches[0].handle, "session " + session, matches[0].running, nil
