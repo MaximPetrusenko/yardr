@@ -55,28 +55,73 @@ func baseRepo(t *testing.T) (repo, sha string) {
 }
 
 // Many files are read in one git process, each as ReadDepotFile reads one:
-// found with its text and where, missing as not found, a directory as its
-// own error while the rest are still read. With no depot, or no files,
-// nothing is read and no process starts.
+// an in-repository link gives its target's text, missing is not found, and a
+// directory or broken link is its own error while the rest are still read.
+// With no depot, or no files, nothing is read and no process starts.
 func TestReadDepotFilesReadsTogether(t *testing.T) {
-	repo, sha := baseRepo(t)
+	repo, _ := baseRepo(t)
+	links := []struct{ rel, target, text, kind string }{
+		{".yardr/depot.md", "../docs/rules.md", "Rules.\n", ""},
+		{".yardr/roles/gone.md", "nowhere.md", "", "link to nothing"},
+		{".yardr/roles/out.md", "../../../outside.md", "", "link out of the repository"},
+		{".yardr/roles/loop.md", "loop.md", "", "link to itself"},
+		{".yardr/roles/under.md", "builder.md/under", "", "link through a file"},
+		{".yardr/roles/docs.md", "../../docs", "", "tree"},
+	}
+	if err := os.MkdirAll(filepath.Join(repo, "docs"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "docs", "rules.md"), []byte("Rules.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	add := []string{"add", "docs"}
+	var rels []string
+	for _, l := range links {
+		if err := os.Symlink(l.target, filepath.Join(repo, l.rel)); err != nil {
+			t.Fatal(err)
+		}
+		add, rels = append(add, l.rel), append(rels, l.rel)
+	}
+	for _, args := range [][]string{add, {"commit", "-q", "-m", "links"}} {
+		out, err := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	shaOut, err := exec.Command("git", "-C", repo, "rev-parse", "main").CombinedOutput()
+	if err != nil {
+		t.Fatalf("git rev-parse main: %v\n%s", err, shaOut)
+	}
+	sha := strings.TrimSpace(string(shaOut))
 	calls := countingGit(t)
 	depot := &store.Depot{Name: "r", Path: repo, Base: "main"}
-	files, got, err := ReadDepotFiles(depot, ".yardr/roles/builder.md", ".yardr/roles/reviewer.md", ".yardr/roles", ".yardr/depot.md")
+	paths := []string{".yardr/roles/reviewer.md", ".yardr/roles"}
+	paths = append(paths, rels...)
+	paths = append(paths, ".yardr/roles/builder.md")
+	files, got, err := ReadDepotFiles(depot, paths...)
 	if err != nil || got != sha {
 		t.Fatalf("= sha %q, %v; want %q", got, err, sha)
 	}
-	if f := files[0]; !f.Found || string(f.Text) != "Base builder.\nNo newline at the end" || f.Where != "main:.yardr/roles/builder.md" || f.Err != nil {
-		t.Errorf("builder.md = %+v", f)
-	}
-	if f := files[1]; f.Found || f.Where != "main:.yardr/roles/reviewer.md" || f.Err != nil {
+	if f := files[0]; f.Found || f.Where != "main:.yardr/roles/reviewer.md" || f.Err != nil {
 		t.Errorf("reviewer.md (working tree only) = %+v, want not found on the base", f)
 	}
-	if f := files[2]; f.Found || f.Err == nil || f.Err.Error() != "main:.yardr/roles is a tree, not a file" {
+	if f := files[1]; f.Found || f.Err == nil || f.Err.Error() != "main:.yardr/roles is a tree, not a file" {
 		t.Errorf(".yardr/roles = %+v, want its own error", f)
 	}
-	if f := files[3]; f.Found || f.Err != nil {
-		t.Errorf("depot.md = %+v, want not found", f)
+	for i, l := range links {
+		f := files[i+2]
+		if l.kind == "" {
+			if !f.Found || f.Err != nil || string(f.Text) != l.text {
+				t.Errorf("%s = %+v, want the target's text", l.rel, f)
+			}
+			continue
+		}
+		if want := "main:" + l.rel + " is a " + l.kind + ", not a file"; f.Found || f.Err == nil || f.Err.Error() != want {
+			t.Errorf("%s = %+v, want %q", l.rel, f, want)
+		}
+	}
+	if f := files[len(files)-1]; !f.Found || f.Err != nil || string(f.Text) != "Base builder.\nNo newline at the end" {
+		t.Errorf("builder.md after the links = %+v", f)
 	}
 	if none, _, err := ReadDepotFiles(nil, ".yardr/roles/builder.md"); err != nil || none[0].Found {
 		t.Errorf("no depot = %+v, %v; want not found", none, err)
@@ -90,6 +135,20 @@ func TestReadDepotFilesReadsTogether(t *testing.T) {
 	}
 	if n := len(strings.Split(strings.TrimSpace(string(lines)), "\n")); n != 1 {
 		t.Errorf("%d git processes, want 1:\n%s", n, lines)
+	}
+	// One file at a time is read the same way.
+	if text, where, _, err := ReadDepotFile(depot, DepotRules); err != nil || string(text) != "Rules.\n" || where != "main:.yardr/depot.md" {
+		t.Errorf("depot.md = %q, where %q, %v; want the target's text", text, where, err)
+	}
+	if text, _, _, err := ReadDepotFile(depot, filepath.Join(".yardr", "roles", "gone.md")); err == nil || errors.Is(err, fs.ErrNotExist) || text != nil {
+		t.Errorf("a role linked to nothing = %q, %v; want its own error", text, err)
+	}
+	lines, err = os.ReadFile(calls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(lines), "\n"); n != 3 {
+		t.Errorf("three reads started %d git processes:\n%s", n, lines)
 	}
 }
 

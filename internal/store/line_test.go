@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -512,6 +513,22 @@ func TestLineUnreadableGroupPrompt(t *testing.T) {
 	}, st.HomeDir())
 	if !errors.Is(err, context.Canceled) || len(text) != 0 {
 		t.Errorf("canceled base prompt read = %q, %v; want cancellation without the working-tree prompt", text, err)
+	}
+	// A role that is a link is read as the file of the commit it points to,
+	// under the link's own path. One that leads to nothing is the read's own
+	// failure, and the home's copy does not stand in for it.
+	must(os.Symlink("../../docs/role.md", filepath.Join(dir, ".yardr", "roles", "linked.md")))
+	must(os.Symlink("nowhere.md", filepath.Join(dir, ".yardr", "roles", "gone.md")))
+	commitFiles(t, dir, map[string]string{"docs/role.md": "Linked prompt."})
+	must(os.WriteFile(filepath.Join(st.HomeDir(), "roles", "gone.md"), []byte("Home prompt."), 0o644))
+	depot := &store.Depot{Name: "web", Path: dir, Base: "main"}
+	text, src, _, err := store.LookupPrompt(ctx, "roles/linked.md", depot, st.HomeDir())
+	if err != nil || string(text) != "Linked prompt." || src.Kind != store.PromptDepot || src.Path != filepath.Join(".yardr", "roles", "linked.md") {
+		t.Errorf("linked role = %q from %+v, %v; want the target's text under the link's path", text, src, err)
+	}
+	text, _, _, err = store.LookupPrompt(ctx, "roles/gone.md", depot, st.HomeDir())
+	if err == nil || errors.Is(err, fs.ErrNotExist) || len(text) != 0 || !strings.Contains(err.Error(), "main:.yardr/roles/gone.md") {
+		t.Errorf("role linked to nothing = %q, %v; want its read's failure", text, err)
 	}
 }
 

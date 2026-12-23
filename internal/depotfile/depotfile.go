@@ -30,7 +30,8 @@ const DepotRules = ".yardr/depot.md"
 // working tree is read only when the depot has no base that resolves (a
 // directory that is no git checkout) or is a dir depot. where names the
 // place looked, for the not-found error, and sha the base commit read, empty
-// for the working tree.
+// for the working tree. A link on the base is read as the file of that commit
+// it points to, and one that leads to none is an error.
 func ReadDepotFile(depot *store.Depot, rel string) (text []byte, where, sha string, err error) {
 	// A base with a newline in it is no ref, and would be two requests to
 	// the git that reads a line for each.
@@ -228,12 +229,13 @@ type batch struct {
 	errb   bytes.Buffer
 }
 
-// openBatch starts git for the depot's base and files. A nil batch with no
-// error is git that would not start (no git): no base to read from, as one
-// that ends before it has answered.
+// openBatch starts git for the depot's base and files, following a link within
+// the commit: a link's own blob is its target's path, never a file's text. A
+// nil batch with no error is git that would not start (no git): no base to
+// read from, as one that ends before it has answered.
 func openBatch(depot *store.Depot) (*batch, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), GitTimeout)
-	cmd := exec.CommandContext(ctx, "git", "-C", depot.Path, "cat-file", "--batch")
+	cmd := exec.CommandContext(ctx, "git", "-C", depot.Path, "cat-file", "--batch", "--follow-symlinks")
 	cmd.WaitDelay = time.Second
 	b := &batch{ctx: ctx, cancel: cancel, cmd: cmd}
 	cmd.Stderr = &b.errb
@@ -255,9 +257,21 @@ func openBatch(depot *store.Depot) (*batch, error) {
 	return b, nil
 }
 
+// linkFaults names, by the word git answers with, what is wrong with a link it
+// cannot follow to an object of the commit: git answers "<word> <size>" in
+// place of an object's header, then that many bytes of a path and a newline.
+// notdir is also its answer to a path through a plain file, with no link in it.
+var linkFaults = map[string]string{
+	"symlink":  "link out of the repository", // an absolute one too
+	"dangling": "link to nothing",
+	"loop":     "link to itself",
+	"notdir":   "link through a file",
+}
+
 // ask sends one object name and reads git's answer to it: the object's id,
 // type and content, or known false for the "missing" (or "ambiguous") git
-// says of a name it cannot give an object for.
+// says of a name it cannot give an object for. A link git cannot follow to an
+// object is known, and its kind is what linkFaults calls it.
 func (b *batch) ask(name string) (oid, kind string, body []byte, known bool, err error) {
 	// A failed write shows as the read that follows it failing.
 	io.WriteString(b.stdin, name+"\n")
@@ -269,11 +283,15 @@ func (b *batch) ask(name string) (oid, kind string, body []byte, known bool, err
 	if ok && (head == "missing" || head == "ambiguous") {
 		return "", "", nil, false, nil
 	}
+	var word string
 	var size int64
-	if n, _ := fmt.Sscanf(line, "%s %s %d\n", &oid, &kind, &size); n != 3 || size < 0 {
+	if n, _ := fmt.Sscanf(line, "%s %d\n", &word, &size); n == 2 && size >= 0 && linkFaults[word] != "" {
+		kind = linkFaults[word]
+	} else if n, _ := fmt.Sscanf(line, "%s %s %d\n", &oid, &kind, &size); n != 3 || size < 0 {
 		return "", "", nil, false, fmt.Errorf("unexpected answer %q", strings.TrimSpace(line))
 	}
-	// The content is followed by a newline of git's own.
+	// What follows, an object's content or a link's path, ends in a newline of
+	// git's own.
 	body = make([]byte, size+1)
 	if _, err := io.ReadFull(b.out, body); err != nil {
 		return "", "", nil, false, err

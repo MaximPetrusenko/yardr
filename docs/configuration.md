@@ -119,8 +119,11 @@ from the tip of the depot's base like a role (a dir depot's from its
 directory as it is): never from a bead's branch, so a bead cannot rewrite
 what its agents are told. A depot without the file gets briefs as if it were
 not there, and a file that cannot be read fails the session start as a
-missing prompt does. The file is plain markdown with no placeholder filling:
-the depot writes its literal names.
+missing prompt does. In a git depot a role or `depot.md` that is a link is
+read as the file it points to in the same commit, and one that is absolute,
+leads out of the repository or reaches no file fails the session start. The
+file is plain markdown with no placeholder filling: the depot writes its
+literal names.
 
 Crew members have no depot: a crew member's `prompt` is an absolute path (a
 relative one is read from its directory). The yardmaster's is the yard's own

@@ -70,11 +70,11 @@ func noRevision(rev string) error {
 	return nil
 }
 
-// securityPaths reads the depot's SecurityPathsFile at the tip of its base.
-// A depot with no such file has no list. If git cannot resolve the base, the
-// list cannot be established, so the check refuses rather than treating it
-// as absent. A list that cannot be read or has a line git would refuse is an
-// error: the file says the depot wants the check, so it is not skipped.
+// securityPaths reads the depot's SecurityPathsFile at the tip of its base, a
+// link as the file it points to (its own blob is a path, not a list). A depot
+// with no such file has none. A base git cannot resolve, and a list that cannot
+// be read or has a line git would refuse, are errors: what cannot be told
+// holds the check, and is never taken for a list that is absent.
 func securityPaths(ctx context.Context, d Depot) ([]string, error) {
 	base := or(d.Base, "origin/main")
 	if err := noRevision(base); err != nil {
@@ -92,11 +92,11 @@ func securityPaths(ctx context.Context, d Depot) ([]string, error) {
 	if len(listed) == 0 {
 		return nil, nil
 	}
-	text, err := git(ctx, d.Path, "cat-file", "blob", commit+":"+SecurityPathsFile)
+	texts, err := catBlobs(ctx, d.Path, commit, []string{SecurityPathsFile}, "--follow-symlinks")
 	if err != nil {
-		return nil, fmt.Errorf("reading %s at %s: %w", SecurityPathsFile, base, err)
+		return nil, fmt.Errorf("reading %s at %s: %w", SecurityPathsFile, base, errUnwrapBlob(err))
 	}
-	paths, err := ParseSecurityPaths(text)
+	paths, err := ParseSecurityPaths(texts[0])
 	if err != nil {
 		return nil, fmt.Errorf("%s at %s: %w", SecurityPathsFile, base, err)
 	}

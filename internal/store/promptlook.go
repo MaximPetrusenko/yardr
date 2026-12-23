@@ -157,11 +157,11 @@ func readDepotPrompt(ctx context.Context, depot *Depot, rel string) (text []byte
 			if len(strings.TrimSpace(string(list))) == 0 {
 				return nil, where, "", fs.ErrNotExist
 			}
-			text, err := git(ctx, depot.Path, "cat-file", "blob", sha+":"+gitPath)
+			texts, err := catBlobs(ctx, depot.Path, sha, []string{gitPath}, "--follow-symlinks")
 			if err != nil {
-				return nil, where, "", err
+				return nil, where, "", fmt.Errorf("reading %s: %w", where, errUnwrapBlob(err))
 			}
-			return text, where, sha, nil
+			return texts[0], where, sha, nil
 		}
 		if ctx.Err() != nil {
 			return nil, where, "", ctx.Err()

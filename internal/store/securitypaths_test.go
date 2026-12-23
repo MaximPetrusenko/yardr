@@ -154,6 +154,28 @@ func TestDoneSafeRefusedOnASecurityPath(t *testing.T) {
 	if b, err := s.Done(ctx, "web-d", store.DoneSafe, "", store.Expect{}, "me"); err != nil || b.Stage != "approved" {
 		t.Fatalf("done-safe on a diff that touches no security path: %+v, %v", b, err)
 	}
+
+	// A list that is a link is read as the file of the commit it points to, so
+	// beads refused above are refused still. One that leads to no file of the
+	// commit holds the report as a list that cannot be read does: the target's
+	// path is not taken for a list that names nothing.
+	outside := t.TempDir()
+	writeFiles(t, outside, map[string]string{"list": "go.mod\n"})
+	linked := "go.mod\ninstall.sh\n"
+	commitFiles(t, dir, map[string]string{"shared/list": linked, ".yardr/lists/all": linked})
+	for _, c := range []struct{ target, id, want string }{
+		{"../shared/list", "web-m", `touches "go.mod"`},
+		{"lists/all", "web-i", `touches "install.sh"`},
+		{"nowhere", "web-h", "could not be told"},
+		{filepath.Join(outside, "list"), "web-p", "could not be told"},
+	} {
+		linkFile(t, dir, store.SecurityPathsFile, c.target)
+		commitFiles(t, dir, nil)
+		_, err := s.Done(ctx, c.id, store.DoneSafe, "", store.Expect{}, "me")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("done-safe on %s with the list linked to %s: %v, want %q", c.id, c.target, err, c.want)
+		}
+	}
 }
 
 // From a bead's agent, an advance to the stage done-safe sends a bead to is

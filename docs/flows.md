@@ -613,7 +613,10 @@ git's `:(glob)` magic reads it: `*` stays within a directory, `**` crosses
 directories, `internal/store/**` is everything under that directory and
 `go.mod` that file alone. A line that starts with a colon is given to git as
 it is, with the magic it carries (`:(exclude)docs/**`). Depot yardr's own file
-is [`.yardr/security_paths`](../.yardr/security_paths).
+is [`.yardr/security_paths`](../.yardr/security_paths). A list that is a link is
+read as the file it points to in the same commit, and one that is absolute,
+leads out of the repository or reaches no file refuses `done-safe`; a change to
+the target is held only if the list names the target.
 
 When `done-safe` is reported (`yardr bead done <id> --outcome done-safe`, by a
 session, a person or the web view) and the bead's diff touches a file a
