@@ -72,8 +72,8 @@ func (w *wtx) yardmasterName(crew []CrewMember) string {
 	return "yardmaster"
 }
 
-// loginYard is what planning a login reads of the yard, as the
-// transaction holds it.
+// loginYard is what planning a login and an invite card read of the yard,
+// as the transaction holds it, each list sorted by its key.
 func (w *wtx) loginYard() (groups []Group, routes []Route, depots []Depot, users []User, crew []CrewMember, err error) {
 	steps := []func() error{
 		func() error {

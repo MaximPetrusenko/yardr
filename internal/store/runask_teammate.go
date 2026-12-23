@@ -202,6 +202,10 @@ func (w *wtx) userInviteCard(argv []string, asking bool) (AskRun, error) {
 		devices := keys(w.Tx, bDevices, name+"\x00")
 		makes = fmt.Sprintf("keeps the user %s, who stands already, as they stand: their role %s, %s, their %s, settings, inbox and groups are kept and nothing of them is changed; it maps %s to %s in %s: signed in at the edge as %s, they act as %s.", name, stood.RoleOf(), mark, countNoun(len(devices), "device"), email, name, WebJWTUsersSetting, email, name)
 	}
+	groups, routes, _, _, crew, err := w.loginYard()
+	if err != nil {
+		return AskRun{}, err
+	}
 	does := []string{
 		makes,
 		fmt.Sprintf("reports the invite to the edge for the yard %s/%s (member add): until the report lands the card reads as not yet at the edge, and nobody is admitted meanwhile.", edge.Handle, edge.Name),
@@ -210,18 +214,15 @@ func (w *wtx) userInviteCard(argv []string, asking bool) (AskRun, error) {
 	if !crewTalk {
 		does = append(does, fmt.Sprintf("%s can write to no crew member on the operator's subscription. They are marked own-login-only; each crew member serves them only where its for= allows them and their env with it stands.", name))
 	} else {
-		served, err := w.inviteServedCrew(name)
-		if err != nil {
-			return AskRun{}, err
-		}
-		if len(served) == 0 {
+		if served := inviteServedCrew(name, crew); len(served) == 0 {
 			does = append(does, fmt.Sprintf("%s can write to none of the crew.", name))
 		} else {
 			does = append(does, fmt.Sprintf("%s can write to %s. Their answers spend the operator's subscription until %s has a login of their own.", name, strings.Join(served, " and "), name))
 		}
 		does = append(does, "They are not marked own-login-only.")
 	}
-	spend, hasRoute, err := w.inviteBeadsSpend(name)
+	does = append(does, fmt.Sprintf("what %s tells the crew is shared: its journal and memories are open to everyone in the yard.", name))
+	spend, hasRoute, err := w.inviteBeadsSpend(name, groups, routes)
 	if err != nil {
 		return AskRun{}, err
 	}
@@ -232,7 +233,11 @@ func (w *wtx) userInviteCard(argv []string, asking bool) (AskRun, error) {
 	} else {
 		does = append(does, fmt.Sprintf("%s's beads wait, since no route takes them.", name))
 	}
-	does = append(does, fmt.Sprintf("%s gets no web view: the edge refuses a member, and they come in by a paired device.", name))
+	web := "gets no web view: the edge refuses a member, and they come in by a paired device."
+	if w.settingValue(HostedSetting) == "true" {
+		web = "signs in to this yard's web view, which shows them what a member may read, and pairs their first device there."
+	}
+	does = append(does, inviteMoves(name, groups), name+" "+web)
 	if role == RoleOperator {
 		does = append(does, fmt.Sprintf("the user %s can approve and administer this yard: they hold the operator role, not only a member's.", name))
 	}
@@ -298,20 +303,46 @@ func inviteKeeps(u *User, mapping map[string]string, role string, crewTalk bool)
 	return nil
 }
 
-// inviteServedCrew are the crew members serving name, sorted: bbolt
-// iterates keys in order. Serves is the same predicate the write gate
-// uses, so a for= that already names the invited person counts as
-// serving them. Asked unmarked: the invited person has no record yet,
-// and only members carry the mark.
-func (w *wtx) inviteServedCrew(name string) ([]string, error) {
-	var out []string
-	err := each(w.Tx, bCrew, "", func(_ []byte, r *CrewMember) error {
+// inviteServedCrew are the crew members serving name, in crew's order.
+// Serves is the same predicate the write gate uses, so a for= that already
+// names the invited person counts as serving them. Asked unmarked: they have
+// no record yet, and only members carry the mark.
+func inviteServedCrew(name string, crew []CrewMember) (out []string) {
+	for _, r := range crew {
 		if r.Serves(name, false) {
 			out = append(out, r.Name)
 		}
-		return nil
-	})
-	return out, err
+	}
+	return out
+}
+
+// inviteMoves words which people groups let name move the beads that wait
+// with them, as checkMembers does: a group with no members lets anyone. A
+// siding and an outside group offer their beads to nobody (parkedBead).
+func inviteMoves(name string, groups []Group) string {
+	var moves, open []string
+	for _, g := range groups {
+		if _, siding := SidingOf(g); g.Runner != "manual" || siding || OutsideGroup(g) || len(g.Members) > 0 && !slices.Contains(g.Members, name) {
+			continue
+		}
+		moves = append(moves, g.Name)
+		if len(g.Members) == 0 {
+			open = append(open, g.Name)
+		}
+	}
+	if len(moves) == 0 {
+		return name + " can move no bead that waits with people."
+	}
+	noun, anyone := "groups", ""
+	if len(moves) == 1 {
+		noun = "group"
+	}
+	if len(open) == 1 {
+		anyone = fmt.Sprintf(": %s names no members, which means anyone", open[0])
+	} else if len(open) > 1 {
+		anyone = fmt.Sprintf(": %s name no members, which means anyone", strings.Join(open, " and "))
+	}
+	return fmt.Sprintf("%s can move beads that wait with the people %s %s, and answer their cards%s.", name, noun, strings.Join(moves, " and "), anyone)
 }
 
 // inviteBeadsSpend reports whether any route would take name's beads to
@@ -321,27 +352,16 @@ func (w *wtx) inviteServedCrew(name string) ([]string, error) {
 // the operator's accounts. It also reports whether any route takes the
 // name's beads at all, since a route to a group that starts no agents or
 // a personal route does not spend the operator's subscription.
-func (w *wtx) inviteBeadsSpend(name string) (bool, bool, error) {
+func (w *wtx) inviteBeadsSpend(name string, groups []Group, routes []Route) (spend, hasRoute bool, err error) {
 	operator, err := operatorIn(w.Tx)
 	if err != nil {
 		return false, false, err
 	}
-	var routes []Route
-	if err := each(w.Tx, bRoutes, "", func(_ []byte, r *Route) error {
-		routes = append(routes, *r)
-		return nil
-	}); err != nil {
-		return false, false, err
-	}
 	byName := map[string]Group{}
-	if err := each(w.Tx, bGroups, "", func(_ []byte, g *Group) error {
-		byName[g.Name] = *g
-		return nil
-	}); err != nil {
-		return false, false, err
+	for _, g := range groups {
+		byName[g.Name] = g
 	}
 	def := w.settingValue(DefaultKindSetting)
-	var hasRoute bool
 	for _, r := range routes {
 		if !r.MatchesOriginator(name, operator) {
 			continue

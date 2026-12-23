@@ -170,9 +170,19 @@ ones with `for=` unset; where none serves them, that they can write
 to none), whose answers spend the operator's subscription until the
 person has a login of their own; whether their beads build on the
 operator's accounts on the routes that take them, may be routed without
-building on the operator's accounts, or wait since no route takes them;
-and that they get no web view (the edge refuses a member) and come in by
-a paired device. Whether a member may write to the crew on the
+building on the operator's accounts, or wait since no route takes them.
+It says that what they tell the crew is shared: its journal and memories
+are open to everyone in the yard. It names the people groups that let them
+move the beads waiting there and answer their cards: those whose members
+name them, and those that name no members, which means anyone; a siding and
+an `outside` group are left out, and with no other group the card says they
+can move no bead that waits with people. And it says what they get of the
+web: on a hosted yard they sign in to its web view, which shows them what
+a member may read, and pair their first device there; on a yard of your
+own that is connected to the edge they get no web view (the edge refuses a
+member) and come in by a paired device. A card filed before any of this
+changed is refused at approval, naming the sentence that reads otherwise
+now, and is filed again. Whether a member may write to the crew on the
 operator's subscription is the invite's `--crew-talk`, no unless filed
 yes: with no the person is marked own-login-only, writes to no crew
 member on the operator's subscription, and each crew member serves them

@@ -1,0 +1,1 @@
+`internal/store` +20: mckean, ask 46766 of yardr-qcey and mail 412601 (23 Dec 2026, up to +20, written on yardr-ctwa by the yardmaster): the invite card names the people groups whose beads the person can move, says crew talk is shared, and says what they get of the web by yard

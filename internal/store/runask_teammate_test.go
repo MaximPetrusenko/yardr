@@ -53,7 +53,9 @@ func TestInviteCardAndApprovalDefersToCarrier(t *testing.T) {
 		"the edge mails this email a link to set a password unless an account there holds it already, and the result says which",
 		"eve can write to yardmaster", "Their answers spend the operator's subscription until eve has a login of their own", "They are not marked own-login-only",
 		"eve's beads wait, since no route takes them",
-		"eve gets no web view: the edge refuses a member", "they come in by a paired device"} {
+		"what eve tells the crew is shared: its journal and memories are open to everyone in the yard.",
+		"eve can move no bead that waits with people.",
+		"eve gets no web view: the edge refuses a member, and they come in by a paired device."} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("the invite card lacks %q:\n%s", want, joined)
 		}
@@ -100,6 +102,8 @@ func TestInviteCardAndApprovalDefersToCarrier(t *testing.T) {
 	}
 	if joined := strings.Join(y2.asked(t, seq2).Ask.Run.Does, " "); strings.Contains(joined, "can approve and administer") {
 		t.Errorf("a member invite claims the operator's powers:\n%s", joined)
+	} else if !strings.Contains(joined, "what eve tells the crew is shared: its journal and memories are open to everyone in the yard.") {
+		t.Errorf("a member invite lacks the sharing sentence:\n%s", joined)
 	}
 	// An approval is held to the mapping it was carded against.
 	if err := y2.SetSetting(y2.ctx, WebJWTUsersSetting, "other@example.net=ada", "mckean"); err != nil {
@@ -190,6 +194,7 @@ func TestInviteCardAndApprovalDefersToCarrier(t *testing.T) {
 	}
 	t.Run("crew-talk", func(t *testing.T) { inviteCrewTalkCards(t) })
 	t.Run("standing user", testInviteCardKeepsAStandingUser)
+	t.Run("people groups", testInviteCardNamesThePeopleGroups)
 }
 
 // The invite card refuses, before any write, a crew name, a user the
@@ -335,6 +340,64 @@ func testInviteCardKeepsAStandingUser(t *testing.T) {
 		if rec, _ := y.CarryOf(y.ctx, y.bead, seq); rec != nil {
 			t.Errorf("%s: the refused approval left a carrying record %+v", c.name, rec)
 		}
+	}
+}
+
+// testInviteCardNamesThePeopleGroups checks which groups the card says the
+// person can move beads of, that a group whose members change after it was
+// filed makes it stale, and what a hosted yard's card says of the web.
+func testInviteCardNamesThePeopleGroups(t *testing.T) {
+	y := teammateYard(t)
+	put := func(g Group) {
+		t.Helper()
+		if err := y.PutGroup(y.ctx, g, "mckean"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file := func(role string) (uint64, []string) {
+		t.Helper()
+		seq := y.ask(t, teammateAsk("user invite eve --email eve@example.net --role "+role), "yardmaster")
+		return seq, y.asked(t, seq).Ask.Run.Does
+	}
+	put(Group{Name: "decisions", Runner: "manual", Members: []string{"mckean"}})
+	put(Group{Name: "waiters", Runner: "manual", Config: map[string]any{"outside": true}})
+	put(Group{Name: "siding", Runner: "manual", Config: map[string]any{"fold": 4}})
+	put(Group{Name: "builders", Runner: "herdr", Config: map[string]any{"kind": "claude"}})
+	if _, does := file(RoleMember); !slices.Contains(does, "eve can move no bead that waits with people.") {
+		t.Errorf("a yard with no people group for eve cards %q", does)
+	}
+	put(Group{Name: "triage", Runner: "manual", Members: []string{"ada", "eve"}})
+	named := "eve can move beads that wait with the people group triage, and answer their cards."
+	if _, does := file(RoleMember); !slices.Contains(does, named) {
+		t.Errorf("a yard whose one group for eve names them cards %q, want %q", does, named)
+	}
+	put(Group{Name: "backlog", Runner: "manual"})
+	one := "eve can move beads that wait with the people groups backlog and triage, and answer their cards: backlog names no members, which means anyone."
+	for _, role := range []string{RoleMember, RoleOperator} {
+		if _, does := file(role); !slices.Contains(does, one) {
+			t.Errorf("the %s's card says %q, want %q", role, does, one)
+		}
+	}
+	put(Group{Name: "ready", Runner: "manual"})
+	two := "eve can move beads that wait with the people groups backlog and ready and triage, and answer their cards: backlog and ready name no members, which means anyone."
+	seq, does := file(RoleMember)
+	if !slices.Contains(does, two) {
+		t.Errorf("a yard with two open groups cards %q, want %q", does, two)
+	}
+
+	put(Group{Name: "ready", Runner: "manual", Members: []string{"mckean"}})
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
+		!strings.Contains(err.Error(), two) || !strings.Contains(err.Error(), one) {
+		t.Errorf("approving after ready gained members = %v, want both sentences", err)
+	}
+
+	if err := y.SetSetting(y.ctx, HostedSetting, "true", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	_, does = file(RoleMember)
+	if !slices.Contains(does, "eve signs in to this yard's web view, which shows them what a member may read, and pairs their first device there.") ||
+		strings.Contains(strings.Join(does, " "), "gets no web view") {
+		t.Errorf("a hosted yard's card says of the web %q", does)
 	}
 }
 
