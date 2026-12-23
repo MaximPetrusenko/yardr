@@ -242,8 +242,8 @@ func newAPI(st *store.Store, writeTimeout time.Duration) *api {
 			return providerStep(ctx, st, kind, step, actor, weighed)
 		})}
 	methods["DepotFile"] = method{"DepotFile", reflect.ValueOf(depotfile.Call(st))}
-	// Who the store takes the caller to be, the answer allowed reads before
-	// every call: yardr down asks it, to refuse an agent's pane before it
+	// Who the store takes the caller to be, the answer allowed judges every
+	// call but a read by: yardr down asks it, to refuse an agent's pane before it
 	// stops anything, which the calls it goes on to make would not.
 	methods["CallerKind"] = method{"CallerKind", reflect.ValueOf(st.CallerOf)}
 	// A file in parts, which wait on the yard until it is whole

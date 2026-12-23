@@ -80,6 +80,9 @@ func (c Class) allows(kind store.CallerKind) bool {
 // carry no caller, so this is the socket's line.
 func allowed(ctx context.Context, st *store.Store, name string) error {
 	c := Access[name]
+	if c == Read { // every kind may (allows), and finding the caller is half a read's cost
+		return nil
+	}
 	kind, err := st.CallerOf(ctx)
 	if err != nil {
 		return err
