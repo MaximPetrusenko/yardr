@@ -432,7 +432,7 @@ For a home other than the default, every command doctor prints is `yardr
 | field | |
 |---|---|
 | `home`, `yard` | the home; whether a yard is set up in it |
-| `machine` | the programs: `program`, `for`, `found` (on PATH and, for a harness whose file says what its version flag must print, that harness: a program that answers it as another is not found, [above](#a-program-that-answers-as-another)), `path` (where it is found; where the program is that answered as another), `get` (when missing, and for the program that answered as another), `command` (for a missing program whose `get` starts with a command to paste into a terminal, as herdr's does: that command alone, so that it is copied whole; absent otherwise), `login_shell_path` (where the login shell finds one that is missing), `fetch` (for one that is missing and that yardr pins a file for on this system, a Mac or a Linux box: [below](#a-program-fetched)), `any_of` (on the item `a harness`, on a Mac: the harnesses that can be fetched, each an item with its `fetch`), `harness` (the kind, for a harness), `label` (the harness's name as people write it, for a harness), `provider` (who makes it, for a harness; absent when the file names none), `harness_file` (the version of yardr's file for the kind; absent when it has none), `harness_login` (true for a kind whose login a program can lead: [below](#a-harnesss-login-led-by-a-program); absent for a kind that is logged in in a terminal), `offers` (the models the kind's file suggests: each a `model` id, a `label`, and what it is `recommended` for; absent when the file names none), `optional` (a harness nothing runs on yet), `version` with `state` (`answers`, `fails`, `hangs`, `not_harness`, `not_checked`) and `output` (the first line it printed; for `not_harness`, what it printed in place of the harness's name); for herdr, `server` with `state` (`running`, `not_running`, `unknown`) and `output` (what herdr said); under `--try`, for a harness, `try` with `state` (`ok`, `fails`, `hangs`, `not_tried`) and `output` (the answer's last line, what it printed, or why it was not tried) |
+| `machine` | the programs: `program`, `for`, `found` (on PATH and, for a harness whose file says what its version flag must print, that harness: a program that answers it as another is not found, [above](#a-program-that-answers-as-another)), `path` (where it is found; where the program is that answered as another), `get` (when missing, and for the program that answered as another), `command` (for a missing program whose `get` starts with a command to paste into a terminal, as herdr's does: that command alone, so that it is copied whole; absent otherwise), `login_shell_path` (where the login shell finds one that is missing), `fetch` (for one that is missing and that yardr pins a file for on this system, a Mac or a Linux box: [below](#a-program-fetched)), `any_of` (on the item `a harness`: the harnesses that can be fetched on this machine, a Mac or a Linux box, each an item with its `fetch`), `harness` (the kind, for a harness), `label` (the harness's name as people write it, for a harness), `provider` (who makes it, for a harness; absent when the file names none), `harness_file` (the version of yardr's file for the kind; absent when it has none), `harness_login` (true for a kind whose login a program can lead: [below](#a-harnesss-login-led-by-a-program); absent for a kind that is logged in in a terminal), `offers` (the models the kind's file suggests: each a `model` id, a `label`, and what it is `recommended` for; absent when the file names none), `optional` (a harness nothing runs on yet), `version` with `state` (`answers`, `fails`, `hangs`, `not_harness`, `not_checked`) and `output` (the first line it printed; for `not_harness`, what it printed in place of the harness's name); for herdr, `server` with `state` (`running`, `not_running`, `unknown`) and `output` (what herdr said); under `--try`, for a harness, `try` with `state` (`ok`, `fails`, `hangs`, `not_tried`) and `output` (the answer's last line, what it printed, or why it was not tried) |
 | `tried` | whether `--try` was given |
 | `state` | `server` (`running`, `not_running`, `unreachable`), `server_error`, `daemon`, `daemon_lost_at` (the daemon's last pass where a `daemon_lost` event stands with no start after it; absent otherwise), `yardmaster` (`name`, `crew`, `enabled`, `running`, `state`, `agent`, `failures`, `reason`: why it is not running, the failed start's error or, with none, the block the daemon logged that no start has followed), `crew`, `failing`, `login` (the crew whose harness is not logged in, at its login screen or answering a nudge that it is not, each with `name`, `kind` and `line`; absent when there is none), `held`, `cycles` (each a list of ids in blocking order, the first repeated at the end; absent when there is none), `mail` (`user`, `unread`, `from`; only when who runs it is a user), `parties` (the `names` notes), `copied_on` (the `crew` notes on a copied `--on`), `config` (the `config` notes; absent when there is none), `stale_packs` (the `packs` notes; absent when there is none), `stray_memory` (the `crew` notes on a harness's own memory; absent when there is none); absent with no yard |
 | `steps` | each `key`, `title`, `done`, `detail`, `next` (the command) when not done, `depot` (the depot the command names) once the yard has one, and `optional` (true on a step the setup does not wait for) |
@@ -443,15 +443,14 @@ For a home other than the default, every command doctor prints is `yardr
 
 ## A program fetched
 
-A Mac as it comes has no npm and no Homebrew, and the person a window such
-as footplate sets a yard up for has no terminal open. So for a program that
-is missing, `yardr doctor --json` says how a program can fetch it with nothing
-but the machine: one file its maker publishes, of one version, with the
+A machine as it comes has no npm, nor a Mac Homebrew, and the person a window
+such as footplate sets a yard up for has no terminal open. So for a program
+that is missing, `yardr doctor --json` says how a program can fetch it with
+nothing but the machine: one file its maker publishes, of one version, with the
 checksum it had when yardr's data was verified. It says so on macOS and on
 Linux, on arm64 and amd64, wherever yardr pins a file for that system and
-architecture: herdr has one for each of the four, and a harness has files for
-a Mac alone. Doctor fetches nothing itself. This is data for a program that
-does, and for one fetch of yardr's own: [the onboarding](#the-onboarding-installs-herdr)
+architecture: herdr, Claude Code and Codex have one for each of the four.
+Doctor fetches nothing itself. This is data for a program that does, and for one fetch of yardr's own: [the onboarding](#the-onboarding-installs-herdr)
 installs herdr from it, on a yes.
 
 ```json
@@ -512,34 +511,33 @@ update`, Claude Code's own updates in the background, `codex update`.
 | program | what is fetched | verified from, and on |
 |---|---|---|
 | herdr 0.9.4 | the release's binary for the system, a Mac or a Linux box, moved to `~/.local/bin/herdr` | on 2026-11-05: <https://herdr.dev/docs/install/>, "Download manually"; the checksums are those of <https://herdr.dev/latest.json>, and each of the four files (Mac and Linux, arm64 and amd64) was downloaded that day and found to be of the size and sum pinned. The Linux files are static executables. herdr publishes no signature and its binaries are signed ad hoc, by no Developer ID: the checksum here is all that says the file is the one that was verified |
-| Claude Code 2.1.296 | the release's binary, run with `install 2.1.296`, which puts the launcher at `~/.local/bin/claude` | on 2026-10-13: <https://code.claude.com/docs/en/setup>, "Binary integrity and code signing", and Anthropic's own installer (<https://claude.ai/install.sh>), which does the same two things; the checksums are those of the version's `manifest.json`, which Anthropic signs. The binaries are signed by Developer ID Application: Anthropic PBC (Q6L2SF6YDW). `install` needs the network and downloads the version once more itself: the checksum here is of the installer that is run, and what ends at `path` is Anthropic's own download of that version |
-| Codex 0.162.1 | the archive the README names for a Mac, whose one member is moved to `~/.local/bin/codex` | on 2026-10-13: <https://github.com/openai/codex/blob/main/README.md>; the checksums are the digests of <https://releases.openai.com/codex/channels/latest>. The binaries are signed by Developer ID Application: OpenAI OpCo, LLC (2DC432GLL2). It is the README's binary alone, without what OpenAI's installer puts beside it |
+| Claude Code 2.1.296 | the release's binary for the system, a Mac or a Linux box, run with `install 2.1.296`, which puts the launcher at `~/.local/bin/claude` | on 2026-12-23: <https://code.claude.com/docs/en/setup>, "Binary integrity and code signing", and Anthropic's own installer (<https://claude.ai/install.sh>), which does the same two things; the checksums are those of the version's `manifest.json`, which Anthropic signs, and each of the four files was downloaded that day and found to be of the size and sum pinned. The Mac binaries are signed by Developer ID Application: Anthropic PBC (Q6L2SF6YDW); the Linux ones carry no signature of their own, and need glibc: they do not run on a musl system such as Alpine. `install` needs the network and downloads the version once more itself: the checksum here is of the installer that is run, and what ends at `path` is Anthropic's own download of that version |
+| Codex 0.162.1 | the archive the README names for the system, a Mac or a Linux box, whose one member is moved to `~/.local/bin/codex` | on 2026-12-23: <https://github.com/openai/codex/blob/main/README.md>; the checksums are the digests GitHub gives for the assets of the release (<https://github.com/openai/codex/releases/tag/rust-v0.162.1>), and each of the four archives was downloaded that day and found to be of the size and sum pinned. The Mac binaries are signed by Developer ID Application: OpenAI OpCo, LLC (2DC432GLL2). It is the README's binary alone, without what OpenAI's installer puts beside it |
 
 git has no `fetch`: on a Mac it is always `xcode-select --install`, Apple's
 own dialog. agy, muse, opencode, grok, kimi, kiro, pi and every kind with no harness
 file have none either, because no way of theirs was verified: an item with no
 `fetch` is a program installed by hand, and its `get` says where. A `fetch` is
 given where a file is pinned for the system and architecture doctor runs on,
-and only there: herdr has one on a Mac and on a Linux box, but no harness has a
-file for Linux, so on Linux a missing harness has no `fetch`, `any_of` is
-absent, and every missing program but herdr keeps its `get` alone.
+and only there: on any other, no missing program has one, and `any_of` is
+absent.
 
 On a home with no yard and no harness installed, the machine has one item
-for the harness, `a harness`. On a Mac it carries `any_of`: an item for each
-harness that can be fetched (`harness`, `program`, `get`, `fetch`), any one
-of which answers it.
+for the harness, `a harness`. It carries `any_of`: an item for each harness
+that can be fetched on this machine (`harness`, `program`, `get`, `fetch`),
+any one of which answers it.
 
 `yardr harness show <kind> --json` prints a kind's `fetch` as its file has
 it, on any system: `path` with `~` for the home, and under `targets` the
-file for each kind of Mac (`darwin/arm64`, `darwin/amd64`), where doctor
-gives the one of this machine. herdr's is beside its hint in
-`internal/cli/needs.go`.
+file for each system (`darwin/arm64`, `darwin/amd64`, `linux/arm64`,
+`linux/amd64`), where doctor gives the one of this machine. herdr's is beside
+its hint in `internal/cli/needs.go`.
 
 **A fetch changes only with a bead that verifies it again.** That bead reads
 the maker's own page, downloads the file for every system the fetch names
-(both kinds of Mac, and herdr's two Linux files), compares each with the
+(a Mac and a Linux box, of both architectures), compares each with the
 checksum the maker publishes, runs the program in an empty home where it can
-(a Linux file cannot be run on a Mac), and sets `verified` to that page and
+(a Linux file in a clean container), and sets `verified` to that page and
 that day for all of them. A new version, a new address and a new way to put
 the program in place are each such a change. The loader refuses a fetch that
 is not https, whose address does not name its version, or that names a

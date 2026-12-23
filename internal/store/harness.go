@@ -34,7 +34,7 @@ type Harness struct {
 	// Install says where to get the harness: yardr prints it and never
 	// runs it. "" when no source is known here.
 	Install string `yaml:"install" json:"install,omitempty"`
-	// Fetch is how the harness gets onto a Mac without a terminal, for a
+	// Fetch is how the harness gets onto a machine without a terminal, for a
 	// program that fetches it; nil when no such way is known, and the
 	// harness is installed by hand, as Install says.
 	Fetch *Fetch `yaml:"fetch" json:"fetch,omitempty"`

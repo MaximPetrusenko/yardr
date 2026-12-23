@@ -4,7 +4,7 @@ label: Claude Code
 provider: Anthropic
 install: npm install -g @anthropic-ai/claude-code (https://claude.com/claude-code)
 
-# On a Mac without a terminal (docs/doctor.md, "A program fetched").
+# On a Mac or a Linux box without a terminal (docs/doctor.md, "A program fetched").
 # Anthropic's own installer (https://claude.ai/install.sh) does this and no
 # more: it downloads the binary of the version from downloads.claude.ai,
 # checks it against the sha256 in that version's manifest.json, and runs it
@@ -20,10 +20,20 @@ install: npm install -g @anthropic-ai/claude-code (https://claude.com/claude-cod
 # (manifest.json.sig, OpenPGP, key
 # https://downloads.claude.ai/keys/claude-code.asc), and both binaries are
 # signed by Developer ID Application: Anthropic PBC (Q6L2SF6YDW).
+#
+# The Linux files are the manifest's linux-arm64 and linux-x64, which need
+# glibc; its musl builds are not pinned. They carry no signature of their
+# own, so the manifest's is what says who made them. On 2026-12-23 all four
+# files were downloaded and had the manifest's size and sha256, and the
+# manifest's signature was good. The linux/arm64 one was run that day in a
+# clean Debian 13 container, as an ordinary user with an empty home:
+# `install 2.1.296` put the launcher at ~/.local/bin/claude, wrote no shell
+# profile, and `claude --version` there answered 2.1.296. The linux/amd64
+# one was not run, and nobody logged in with either.
 fetch:
   verified:
     from: https://code.claude.com/docs/en/setup
-    on: 2026-10-13
+    on: 2026-12-23
   version: 2.1.296
   path: ~/.local/bin/claude
   run: [install, 2.1.296]
@@ -36,6 +46,14 @@ fetch:
       url: https://downloads.claude.ai/claude-code-releases/2.1.296/darwin-x64/claude
       sha256: a6bf4f30be241053a923f3820ad23c5991d2f5ac2935b3a8dd64da218d9cc603
       size: 249194752
+    linux/arm64:
+      url: https://downloads.claude.ai/claude-code-releases/2.1.296/linux-arm64/claude
+      sha256: f1f6e96e0d8342b9dbf41d7e88255397a6a52ce3d8736ad6a4c6b59c9b62fefa
+      size: 256434168
+    linux/amd64:
+      url: https://downloads.claude.ai/claude-code-releases/2.1.296/linux-x64/claude
+      sha256: 24972e3bc859fab2b46ed4c1e51f7d6130f06d3bd550811a114640de3370d0de
+      size: 257068216
 
 # Claude Code asks whether a folder is trusted the first time it is started
 # in it, and has no flag that skips the question: yardr answers it

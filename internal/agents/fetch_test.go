@@ -1,38 +1,47 @@
 package agents
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
 	"yardr.dev/yardr/internal/store"
 )
 
-// The fetches yardr is built with: claude and codex have one, for both
-// kinds of Mac and for nothing else, and a kind whose maker's way was not
-// verified has none, which is what says it is installed by hand.
+// The fetches yardr is built with, by the systems each kind has a file for,
+// and no other: a kind that is not here has no fetch, because its maker's way
+// was not verified, which is what says it is installed by hand.
 func TestFetchOfHarnessFiles(t *testing.T) {
+	macAndLinux := []string{"darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64"}
+	systems := map[string][]string{
+		"claude": macAndLinux,
+		"codex":  macAndLinux,
+	}
 	for _, h := range Harnesses {
-		want := h.Kind == "claude" || h.Kind == "codex"
-		if (h.Fetch != nil) != want {
-			t.Errorf("%s: fetch %v, want one: %v", h.Kind, h.Fetch, want)
-		}
+		want := systems[h.Kind]
 		if h.Fetch == nil {
+			if want != nil {
+				t.Errorf("%s: no fetch, want one for %v", h.Kind, want)
+			}
 			if h.Fetch.For("darwin", "arm64", "/Users/x") != nil {
 				t.Errorf("%s: a download of no fetch", h.Kind)
 			}
 			continue
 		}
-		for _, arch := range []string{"arm64", "amd64"} {
-			d := h.Fetch.For("darwin", arch, "/Users/x")
-			if d == nil || d.Path != "/Users/x/.local/bin/"+h.Kind || d.Version != h.Fetch.Version || d.Verified != h.Fetch.Verified ||
+		if got := slices.Sorted(maps.Keys(h.Fetch.Targets)); !slices.Equal(got, want) {
+			t.Errorf("%s has a file for %v, want %v", h.Kind, got, want)
+		}
+		for _, system := range want {
+			goos, arch, _ := strings.Cut(system, "/")
+			d := h.Fetch.For(goos, arch, "/home/x")
+			if d == nil || d.Path != "/home/x/.local/bin/"+h.Kind || d.Version != h.Fetch.Version || d.Verified != h.Fetch.Verified ||
 				d.URL == "" || len(d.SHA256) != 64 || d.Size == 0 {
-				t.Errorf("%s on darwin/%s: %+v", h.Kind, arch, d)
+				t.Errorf("%s on %s: %+v", h.Kind, system, d)
 			}
 		}
-		for _, sys := range [][2]string{{"linux", "amd64"}, {"linux", "arm64"}, {"windows", "amd64"}} {
-			if d := h.Fetch.For(sys[0], sys[1], "/home/x"); d != nil {
-				t.Errorf("%s is fetched on %s/%s: %+v", h.Kind, sys[0], sys[1], d)
-			}
+		if d := h.Fetch.For("windows", "amd64", "/home/x"); d != nil {
+			t.Errorf("%s is fetched on windows/amd64: %+v", h.Kind, d)
 		}
 	}
 	// Claude Code is put in place by its own install command, of the very
@@ -41,8 +50,22 @@ func TestFetchOfHarnessFiles(t *testing.T) {
 	if got := strings.Join(claude.Run, " "); got != "install "+claude.Version {
 		t.Errorf("claude is run with %q", got)
 	}
-	if d := codex.For("darwin", "arm64", "/Users/x"); d.Member != "codex-aarch64-apple-darwin" || d.Run != nil {
-		t.Errorf("codex: %+v", d)
+	if codex.Run != nil {
+		t.Errorf("codex is run with %q", codex.Run)
+	}
+	// Each system has its own file, by the names the makers give the systems.
+	for system, name := range map[string]struct{ claude, codex string }{
+		"darwin/arm64": {"darwin-arm64", "codex-aarch64-apple-darwin"},
+		"darwin/amd64": {"darwin-x64", "codex-x86_64-apple-darwin"},
+		"linux/arm64":  {"linux-arm64", "codex-aarch64-unknown-linux-musl"},
+		"linux/amd64":  {"linux-x64", "codex-x86_64-unknown-linux-musl"},
+	} {
+		if f := claude.Targets[system]; !strings.HasSuffix(f.URL, "/"+name.claude+"/claude") || f.Member != "" {
+			t.Errorf("claude on %s: %+v", system, f)
+		}
+		if f := codex.Targets[system]; f.Member != name.codex || !strings.HasSuffix(f.URL, "/"+name.codex+".tar.gz") {
+			t.Errorf("codex on %s: %+v", system, f)
+		}
 	}
 }
 

@@ -108,11 +108,10 @@ func TestDoctorFetchOnMac(t *testing.T) {
 
 // On Linux doctor --json says for a missing program how a program that fetches
 // gets it, as on a Mac: where yardr pins a file for the system and the
-// architecture, which today is herdr's alone, one static executable for each
-// architecture. No harness pins a file for Linux, so a missing harness keeps
-// its hint to install it by hand and the line that says no harness is
-// installed lists none that can be fetched; git has no way anywhere. A machine
-// that no file is pinned for gets none.
+// architecture. herdr has one static executable for each architecture, and the
+// line that says no harness is installed lists claude and codex, each with its
+// file for the architecture; git has no way anywhere. A machine that no file is
+// pinned for gets none.
 func TestDoctorFetchOnLinux(t *testing.T) {
 	fakeTools(t, nil)
 	stub(t, &loginShell, func() string { return "" })
@@ -138,29 +137,43 @@ func TestDoctorFetchOnLinux(t *testing.T) {
 			t.Errorf("herdr on linux/%s as json: %s, %v", tc.arch, b, err)
 		}
 
-		for program, n := range m {
-			if program != "herdr" && (n.Fetch != nil || n.AnyOf != nil || n.Command != "" || n.Get == "") {
-				t.Errorf("%s on linux/%s: get %q, command %q, fetch %+v, any_of %+v", program, tc.arch, n.Get, n.Command, n.Fetch, n.AnyOf)
+		if git := m["git"]; git.Fetch != nil || git.AnyOf != nil || git.Command != "" || git.Get == "" {
+			t.Errorf("git on linux/%s: %+v", tc.arch, git)
+		}
+		none := m["a harness"]
+		if none.Found || none.Get == "" || none.Command != "" || none.Fetch != nil || len(none.AnyOf) != 2 {
+			t.Fatalf("a harness on linux/%s: %+v", tc.arch, none)
+		}
+		for i, kind := range []string{"claude", "codex"} {
+			n, pinned := none.AnyOf[i], agents.Harnesses[i].Fetch.Targets["linux/"+tc.arch]
+			if f := n.Fetch; n.Harness != kind || n.Program != kind || n.Found || n.Get != agents.InstallHint(kind) || f == nil ||
+				f.Path != "/home/pat/.local/bin/"+kind || f.FetchFile != pinned {
+				t.Errorf("any_of %d on linux/%s: %+v, fetch %+v", i, tc.arch, n, f)
 			}
 		}
 	}
 
-	// A harness is as missing as it can be here, a claude on PATH that is
-	// another program, and has no fetch: its file pins no Linux box.
+	// A claude on PATH that is another program is as missing as none, and has
+	// its fetch, as on a Mac.
 	fakeTools(t, map[string]string{"claude": toolAnswers})
 	m := machineOf(t)
-	if c := m["claude"]; c.Found || c.Version == nil || c.Version.State != versionNotHarness || c.Get != agents.InstallHint("claude") || c.Fetch != nil {
+	if c := m["claude"]; c.Found || c.Version == nil || c.Version.State != versionNotHarness || c.Get != agents.InstallHint("claude") ||
+		c.Fetch == nil || c.Fetch.Path != "/home/pat/.local/bin/claude" {
 		t.Errorf("a claude that is another program: %+v", c)
 	}
-	if none := m["a harness"]; none.Found || none.Get == "" || none.Fetch != nil || none.AnyOf != nil {
+	if none := m["a harness"]; none.Found || none.Get == "" || none.Fetch != nil || len(none.AnyOf) != 2 {
 		t.Errorf("a harness: %+v", none)
 	}
 
 	// Where no file is pinned for the architecture there is no fetch, on Linux
 	// as on a Mac, and the hint is what is left.
 	stub(t, &goarch, "riscv64")
-	if herdr := machineOf(t)["herdr"]; herdr.Fetch != nil || herdr.Get == "" || herdr.Command != "curl -fsSL https://herdr.dev/install.sh | sh" {
+	m = machineOf(t)
+	if herdr := m["herdr"]; herdr.Fetch != nil || herdr.Get == "" || herdr.Command != "curl -fsSL https://herdr.dev/install.sh | sh" {
 		t.Errorf("herdr on linux/riscv64: %+v", herdr)
+	}
+	if none := m["a harness"]; none.Get == "" || none.AnyOf != nil {
+		t.Errorf("a harness on linux/riscv64: %+v", none)
 	}
 }
 

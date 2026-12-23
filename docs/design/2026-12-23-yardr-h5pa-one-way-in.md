@@ -1,6 +1,6 @@
 # One way in, from yardr.dev to a yard on your phone
 
-Design yardr-h5pa, proposed 2026-12-23. A proposal as it was decided on, not a description of what the code does today; the decision is on the bead.
+Design yardr-h5pa, proposed 2026-12-23. A proposal as it was decided on, not a description of what the code does today; the decision is on the bead. Where it differs from the proposal, a sentence marked "Decided on 23 Dec 2026" stands beside the text and says so; build from that.
 
 A person who has never used yardr arrives at yardr.dev. They have an account with Claude, ChatGPT, Gemini or Copilot, a Mac or a Linux machine, and a phone. Nothing is installed, and they do not use a terminal. This page shows the way they take today, the way they should take, and the small steps between the two.
 
@@ -80,7 +80,7 @@ The first run asks for a "provider" in step 6, but only among programs that are 
 | Offered on a clean Mac | yes, "install" | yes, "install" | no | no |
 | Offered on a clean Linux machine | a line of text, no button | the same | the same | the same |
 | Offered if installed by hand | yes | yes | yes, marked "needs a terminal once to log in" | the same mark |
-| Sign-in without a terminal | yes: a page, then a code to copy back | meant to be: a page, and a code to type there. **Neither is shown today** (next row) | not in yardr. The program can do it: `agy login --no-browser` prints a page and waits for a code | not in yardr. The program can do it: `copilot login` prints a page and a code to type there |
+| Sign-in without a terminal | yes: a page, then a code to copy back | meant to be: a page, and a code to type there. **Neither is shown today** (next row) | not in yardr. The program can do it: `agy login --no-browser` prints a page and waits for a code | not in yardr. The program can do it: `copilot login --device-code` prints a page and a code to type there |
 | Where it breaks | The missing page button and the first screen (steps 7 and 9), both landed in yardr and not yet released | **Codex colours the lines that carry the page and the code, and yardr's recipe does not match a coloured line, so the window shows neither** (yardr-xvjf). After that, OpenAI's own page says a person must first turn on "device code login" in ChatGPT's security settings, and footplate does not say so. Codex's ordinary browser sign-in needs no such setting | No download, no sign-in recipe. No first-start screen is known to yardr but the folder question. No unattended mode is set, so it may stop to ask permission | No download, no sign-in recipe. It asks whether to trust the folder, which yardr's file for it does not name. It keeps the sign-in in the system's password store. Where there is none, it asks in the terminal whether to keep it in a plain file. yardr runs it without a terminal, and there its own help says it saves nothing and ends as failed |
 | **First agent today, no terminal** | **Mac: yes. Linux: no** | **no**, until yardr-xvjf is fixed | **no** | **no** |
 | Source | walked and read; yardr `harnesses/claude.yaml:23`, `:277`; [Anthropic on sign-in](https://code.claude.com/docs/en/authentication) | sign-in's start walked, with codex-cli 0.162.1 (the version yardr installs) and 0.177.3; `harnesses/codex.yaml:19`, `:57`; [OpenAI on sign-in](https://learn.chatgpt.com/docs/auth), [on plans](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan) | install and sign-in's start walked; `harnesses/agy.yaml`; [Google on plans](https://antigravity.google/docs/plans/) | install and sign-in's start walked; `harnesses/copilot.yaml`; `copilot login --help` of 1.0.129; [GitHub on sign-in](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli), [on installing](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli), [on plans](https://docs.github.com/en/copilot/get-started/plans) |
@@ -129,6 +129,8 @@ The choice comes first in the setup, before anything is installed, because it de
 - A second agent is added later, in the Providers view. That view stays what it is: settings, and not a welcome.
 
 yardr's own mechanisms carry most of this. A harness file with a download is offered by the first run, and one with a sign-in recipe is led through its login. So Gemini and Copilot need two files filled in, and not a new flow.
+
+**Decided on 23 Dec 2026: this question is not built.** There is no plain-file sign-in for Copilot and no `storeTokenPlaintext`. On a machine with no password store, Copilot is shown with one line why, and is not offered. The proposal was:
 
 One question is new, and only Copilot needs it. On a computer with no password store, Copilot's sign-in cannot be kept unless the person agrees to a plain file. Most desktops have a store, so few people see this:
 
@@ -250,7 +252,7 @@ The words:
 
 ## 4. The gaps, in landing order
 
-None of the new ones is filed; they wait for the picks in part 5. Sizes are the yard's own words. The one estimate the yard gives today is for footplate-xeqx, a medium bead: 25 minutes to 1 hour 8 minutes. A small one should take less.
+None of the new ones is filed; they wait for the picks in part 5. **Decided on 23 Dec 2026: all are filed but 6 and 24, which are dropped.** They are 4 yardr-nehb, 7 yardr-hfjf, 8 yardr-rw3h, 9 yardr-63ce, 10 footplate-5wc4, 11 footplate-sc6s, 12 footplate-gzsw, 13 yardr-hosted-gx0w, 14 footplate-ios-hkkt, 15 footplate-android-q117, 16 yardr-khwv, 17 yardr-kkav, 18 footplate-s7pe, 19 footplate-ios-j994, 20 footplate-android-cngt, 21 yardr-hosted-gnj2, 22 yardr.dev-jyep and 23 footplate-zdzx. Sizes are the yard's own words. The one estimate the yard gives today is for footplate-xeqx, a medium bead: 25 minutes to 1 hour 8 minutes. A small one should take less.
 
 | # | Depot | Goal in one line | Bead | Size |
 |---|---|---|---|---|
@@ -259,11 +261,11 @@ None of the new ones is filed; they wait for the picks in part 5. Sizes are the 
 | 3 | footplate | Connect to the relay from the window | footplate-xeqx, landed | medium |
 | 4 | yardr | Give Claude and Codex a Linux download, as they have for a Mac. The files exist at both makers for both processors | new | small |
 | 5 | yardr | ChatGPT: show the sign-in page and its code, which yardr misses because Codex colours those lines | yardr-xvjf, filed | small |
-| 6 | yardr | ChatGPT: offer Codex's ordinary browser sign-in first, and keep the device code as the second choice (see below) | new, after 5 | small |
+| 6 | yardr | ChatGPT: offer Codex's ordinary browser sign-in first, and keep the device code as the second choice (see below). **Decided on 23 Dec 2026: dropped.** Codex keeps the device code only; the page and the setup say which ChatGPT setting it needs | new, after 5 | small |
 | 7 | yardr | Gemini as a first agent: a pinned Antigravity download for Mac and Linux, a sign-in recipe on `agy login --no-browser`, its first-start screens, a permission mode and a recommended model | new | medium |
-| 8 | yardr | Copilot as a first agent: a pinned download for Mac and Linux, a sign-in recipe on `copilot login --device-code`, its folder question, a recommended model, and the plain-file question of part 2 (see below) | new | medium |
-| 9 | yardr | `yardr doctor` names all four agents, installed or not, each with the name people know it by. The name is one new field in the harness files | new, after 7 and 8 | small |
-| 10 | footplate | The first run asks "Which of these do you have?", with four equal choices and none picked beforehand, and can show the plain-file question | new, after 9 | medium |
+| 8 | yardr | Copilot as a first agent: a pinned download for Mac and Linux, a sign-in recipe on `copilot login --device-code`, its folder question, a recommended model, and the plain-file question of part 2 (see below). **Decided on 23 Dec 2026: no plain-file question.** With no password store on the machine, Copilot is shown with one line why, and is not offered | new | medium |
+| 9 | yardr | `yardr doctor` names all four agents, installed or not, each with the name people know it by. The name is one new field in the harness files | new, after 4, 5, 7 and 8 | small |
+| 10 | footplate | The first run asks "Which of these do you have?", with four equal choices and none picked beforehand, and can show the plain-file question. **Decided on 23 Dec 2026: no plain-file question.** Where Copilot cannot keep a sign-in, its choice shows the line why and cannot be picked | new, after 9 | medium |
 | 11 | footplate | "What this needs" works by clicks on Linux: the lines wrap, and git is asked for only when the folder is a repository (question 3) | new, after 10 | small |
 | 12 | footplate | Setup ends with "Use it from your phone": account, Connect, the phone's app, the code to scan, and an offer to start the yard at login. "Pair a phone" on an unconnected yard leads here | new, after 3 and 11 | medium |
 | 13 | yardr-hosted | `/connect` offers "Sign up" beside "Sign in" when signed out; `/ready` and `/connect` name footplate first and the terminal second | new, after 3 | small |
@@ -277,7 +279,7 @@ None of the new ones is filed; they wait for the picks in part 5. Sizes are the 
 | 21 | yardr-hosted | Put gap 13 on the live my.yardr.dev | new, after 13 and 18, the operator's | small |
 | 22 | yardr.dev | Build the page of part 3 and change the front page's button | new, after 18, 19, 20 and 21 | medium |
 | 23 | footplate | One person who uses no terminal goes the whole way, from yardr.dev to a card answered on their phone, and each stop is written down | new, after 22 | an hour or two, by a person |
-| 24 | yardr-hosted | Put Codex on the hosted machine, so that Station works with ChatGPT too. The page does not wait for it | new | small |
+| 24 | yardr-hosted | Put Codex on the hosted machine, so that Station works with ChatGPT too. The page does not wait for it. **Decided on 23 Dec 2026: dropped.** No Codex on Station | new | small |
 
 The page comes after all five releases on purpose. It promises a way without a terminal and a card on the phone, and that is true only once yardr, the desktop app, both phone apps and my.yardr.dev carry the changes. Gap 21 waits for the desktop release, so that my.yardr.dev does not name a button people do not have yet.
 
@@ -287,6 +289,8 @@ footplate-zdzx, the week's trial of footplate at the desk, can run any time afte
 
 Gemini and Copilot are each their own bead, so one that turns out hard does not hold the other. If either is late, gaps 9 and 10 go out with those that work.
 
+**Decided on 23 Dec 2026: gap 6 is dropped, and what it needs with it.** The proposal was:
+
 **What gap 6 needs beyond the recipe.** One `open_url` pattern takes both of Codex's pages; that was tried on both recordings. Two other things stand in the way (yardr `internal/cli/harnesslogin.go`):
 
 - The browser sign-in prints its page on the error output, and yardr looks for the page only on the ordinary output (`:371`). It has to read both.
@@ -294,13 +298,15 @@ Gemini and Copilot are each their own bead, so one that turns out hard does not 
 
 Without these the browser usually still opens, because Codex opens it itself. But there would be no button if it does not, which is the fault yardr-41w0 has just removed for Claude.
 
+**Decided on 23 Dec 2026: gap 8 asks no plain-file question, so none of this is built.** The proposal was:
+
 **What gap 8 needs for the plain file.** GitHub's page describes the question Copilot asks in a terminal, but not what happens when a person says no. Its help says what happens with no terminal: the sign-in is not saved and the command ends with status 1. So yardr must recognise that ending and ask the question itself. The setting is not one that `copilot config` can change; Copilot says to edit its `settings.json`. The exact words Copilot prints at that ending were not seen, since no sign-in was finished: the builder reads them on a machine with no password store.
 
 yardr-dz5e, which refuses phones that do not seal their calls, changes no step here: the apps in the stores today seal them.
 
 ## 5. The open questions
 
-The first option of each is the simplest and is recommended.
+The first option of each is the simplest and is recommended. **Decided on 23 Dec 2026: option a, for each of the six.**
 
 1. **When does a person make the account?**
    - a. Later, as the last step of setup. *Recommended.*

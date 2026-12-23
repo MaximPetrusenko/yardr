@@ -4,8 +4,8 @@ label: Codex
 provider: OpenAI
 install: npm install -g @openai/codex
 
-# On a Mac without a terminal (docs/doctor.md, "A program fetched").
-# Codex's README names these archives for a Mac: "Each archive contains a
+# On a Mac or a Linux box without a terminal (docs/doctor.md, "A program
+# fetched"). Codex's README names these archives for the two: "Each archive contains a
 # single entry with the platform baked into the name ..., so you likely want
 # to rename it to `codex` after extracting it." ~/.local/bin is where
 # OpenAI's own installer (https://chatgpt.com/codex/install.sh) puts codex.
@@ -16,10 +16,18 @@ install: npm install -g @openai/codex
 # an empty home. OpenAI's installer takes a larger archive than this one
 # (codex-package-*, with rg and helpers beside codex): this is the README's
 # binary alone. Its `--help` has `codex update`, which was not run.
+#
+# The Linux archives are the README's too, and it has no others for Linux:
+# they are built against musl. On 2026-12-23 all four archives were
+# downloaded from the addresses below and had the size and digest GitHub
+# gives for the assets of rust-v0.162.1. The linux/arm64 one was run
+# (`--version`) that day in a clean Debian 13 container, as an ordinary user
+# with an empty home. The linux/amd64 one was not run, and nobody logged in
+# with either.
 fetch:
   verified:
     from: https://github.com/openai/codex/blob/main/README.md
-    on: 2026-10-13
+    on: 2026-12-23
   version: 0.162.1
   path: ~/.local/bin/codex
   targets:
@@ -33,6 +41,16 @@ fetch:
       sha256: d68e39d8f62639f33f7d00656554cb9c3ef7809e664a3827e62ab3ace3c21b21
       size: 107055460
       member: codex-x86_64-apple-darwin
+    linux/arm64:
+      url: https://releases.openai.com/codex/releases/0.162.1/codex-aarch64-unknown-linux-musl.tar.gz
+      sha256: bf3ca2719f1143b1440fbd85c149379e696c782c50ad7991f8bfcec60b2600c1
+      size: 103595962
+      member: codex-aarch64-unknown-linux-musl
+    linux/amd64:
+      url: https://releases.openai.com/codex/releases/0.162.1/codex-x86_64-unknown-linux-musl.tar.gz
+      sha256: 86f268d81b898f3e144c5ecff2ad2fda2c5802e042d6195b72538fe0fa125057
+      size: 111350218
+      member: codex-x86_64-unknown-linux-musl
 
 # Codex asks whether a folder is trusted the first time it is started in
 # it: yardr answers it (internal/runner/herdr/trust.go). The dialog is its

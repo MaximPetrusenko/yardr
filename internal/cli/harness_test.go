@@ -46,8 +46,8 @@ func TestHarnessListAndShow(t *testing.T) {
 
 	out = ask(0, "harness", "show", "codex")
 	wantText(t, out, "codex  Codex, by OpenAI  (harnesses/codex.yaml, version 1)", "get it: npm install -g @openai/codex",
-		"on a Mac without a terminal: version 0.162.1 is fetched, checked against its sha256 and moved to ~/.local/bin/codex",
-		"(verified from https://github.com/openai/codex/blob/main/README.md on 2026-10-13;",
+		"on a Mac or a Linux box without a terminal: version 0.162.1 is fetched, checked against its sha256 and moved to ~/.local/bin/codex",
+		"(verified from https://github.com/openai/codex/blob/main/README.md on 2026-12-23;",
 		"trust: yardr answers its folder-trust dialog", "input begins with:    ›", "a message it took:    ›",
 		"unattended: --dangerously-bypass-approvals-and-sandbox", "always:     --no-daemon",
 		"model flag: --model",
@@ -230,13 +230,13 @@ func TestHarnessListAndShow(t *testing.T) {
 	// A kind's fetch for a Mac is printed as its file has it, every target;
 	// a kind with none says it is installed by hand.
 	if err := json.Unmarshal([]byte(ask(0, "harness", "show", "claude", "--json")), &shown); err != nil || shown.Fetch == nil ||
-		shown.Fetch.Path != "~/.local/bin/claude" || len(shown.Fetch.Targets) != 2 || shown.Fetch.Verified.On == "" ||
+		shown.Fetch.Path != "~/.local/bin/claude" || len(shown.Fetch.Targets) != 4 || shown.Fetch.Verified.On == "" ||
 		shown.Provider != "Anthropic" ||
 		!strings.HasPrefix(shown.Fetch.Targets["darwin/arm64"].URL, "https://downloads.claude.ai/claude-code-releases/"+shown.Fetch.Version+"/") {
 		t.Fatalf("show claude --json: %v, fetch %+v, provider %q", err, shown.Fetch, shown.Provider)
 	}
 	wantText(t, ask(0, "harness", "show", "claude"), "is fetched, checked against its sha256 and run with `install "+shown.Fetch.Version+"`, which puts it at ~/.local/bin/claude")
-	wantText(t, ask(0, "harness", "show", "kimi"), "on a Mac without a terminal: no way known, it is installed by hand")
+	wantText(t, ask(0, "harness", "show", "kimi"), "on a Mac or a Linux box without a terminal: no way known, it is installed by hand")
 	shown = store.Harness{}
 	if err := json.Unmarshal([]byte(ask(0, "harness", "show", "kimi", "--json")), &shown); err != nil || shown.Fetch != nil {
 		t.Fatalf("show kimi --json: %v, fetch %+v", err, shown.Fetch)
@@ -249,7 +249,7 @@ func TestHarnessListAndShow(t *testing.T) {
 	// (yardr-x394).
 	said := map[string]string{
 		"kind": "(harnesses/", "version": ", version ", "label": "(harnesses/", "provider": ", by ",
-		"aliases": "also asked for as: ", "install": "get it: ", "fetch": "on a Mac without a terminal: version ",
+		"aliases": "also asked for as: ", "install": "get it: ", "fetch": "on a Mac or a Linux box without a terminal: version ",
 		"trust": "trust: yardr answers", "marks": "Marks its pane is read by", "flags": "Flags\n",
 		"offers": "Models it offers", "session": "Session file locator", "model": "The model its agent reports", "context": "The context its agent holds",
 		"usage": "Tokens a session used", "action": "The latest tool call of its agent", "errors": "Error lines it stops on", "dialogs": "Dialogs it draws",

@@ -258,13 +258,13 @@ func printHarness(w io.Writer, h store.Harness, has bool) {
 	}
 	fmt.Fprintf(w, "  get it: %s\n", agents.InstallHint(h.Kind))
 	if f := h.Fetch; f == nil {
-		fmt.Fprintln(w, "  on a Mac without a terminal: no way known, it is installed by hand")
+		fmt.Fprintln(w, "  on a Mac or a Linux box without a terminal: no way known, it is installed by hand")
 	} else {
 		how := "moved to " + f.Path
 		if len(f.Run) > 0 {
 			how = "run with `" + strings.Join(f.Run, " ") + "`, which puts it at " + f.Path
 		}
-		fmt.Fprintf(w, "  on a Mac without a terminal: version %s is fetched, checked against its sha256 and %s\n", f.Version, how)
+		fmt.Fprintf(w, "  on a Mac or a Linux box without a terminal: version %s is fetched, checked against its sha256 and %s\n", f.Version, how)
 		fmt.Fprintf(w, "    (verified from %s on %s; --json has the addresses; yardr fetches nothing itself)\n", f.Verified.From, f.Verified.On)
 	}
 	if h.Trust != nil {

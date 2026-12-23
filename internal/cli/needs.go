@@ -310,8 +310,8 @@ func onPath(kind string) bool {
 // downloadFor is f for this machine and this user, as doctor's report says it
 // and as the onboarding installs from it (offerInstall): a fetch is given where
 // a target is pinned for this system and architecture, on any system. It is
-// nil where none is, and when the home is not known. A harness's file pins
-// Macs alone, so on Linux a missing harness stays a hint to install it by hand.
+// nil where none is, and when the home is not known: what is missing then
+// stays a hint to install it by hand.
 func downloadFor(f *store.Fetch) *store.Download {
 	home, err := userHomeDir()
 	if err != nil {
