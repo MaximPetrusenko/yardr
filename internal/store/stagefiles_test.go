@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -62,6 +63,21 @@ func TestStageFilesReadFromBase(t *testing.T) {
 		if path, text := stageFileOf(t, s, c.id); path != c.path || text != c.text {
 			t.Errorf("stage file of %s = %q %q, want %q %q", c.id, path, text, c.path, c.text)
 		}
+	}
+
+	// A link under the flows, a stage file's or a flow file's, is read as the
+	// file of the commit it points to, under the link's own path, and again
+	// when that file alone changes.
+	linkFile(t, dir, ".yardr/flows/default/new.md", "../../../docs/shared.md")
+	linkFile(t, dir, ".yardr/flows/alt.flow", "../../docs/alt.flow")
+	for _, text := range []string{"Shared.\n", "Shared, edited.\n"} {
+		commitFiles(t, dir, map[string]string{"docs/shared.md": text, "docs/alt.flow": repoAlt})
+		if path, got := stageFileOf(t, s, task.ID); path != ".yardr/flows/default/new.md" || got != text {
+			t.Errorf("a linked stage file = %q %q, want %q", path, got, text)
+		}
+	}
+	if next, err := s.NextStages(ctx, pinned.ID); err != nil || !slices.Equal(next.Stages, []string{"alt"}) {
+		t.Errorf("a linked flow file = %+v, %v", next, err)
 	}
 
 	// The same stage name in another flow is another file: review of
@@ -148,6 +164,38 @@ func TestStageFilesReadFromBase(t *testing.T) {
 	}
 	if next, err = s.NextStages(ctx, bare.ID); err != nil || next.StageFile != nil || next.Flow == nil {
 		t.Fatalf("depot without stage files: %+v, %v", next, err)
+	}
+
+	// A link that ends anywhere but at a file of the commit fails the read and
+	// names the stage file. The last is a directory whose listing, left unread,
+	// is more than the pipe holds: a git left writing it outlasts the deadline.
+	outside := t.TempDir()
+	writeFiles(t, outside, map[string]string{"secret.md": "Not of the repository.\n"})
+	big := map[string]string{}
+	for i := range 400 {
+		big[fmt.Sprintf("big/%0200d", i)] = ""
+	}
+	commitFiles(t, dir, big)
+	for _, target := range []string{filepath.Join(outside, "secret.md"), "../../../../secret.md", "nowhere.md", "new.md", "../../../big"} {
+		linkFile(t, dir, ".yardr/flows/default/new.md", target)
+		commitFiles(t, dir, nil)
+		fused, cancel := context.WithTimeout(ctx, time.Minute)
+		if _, err := s.RepoFlows(fused, "web"); err == nil || !strings.Contains(err.Error(), ".yardr/flows/default/new.md") || fused.Err() != nil {
+			t.Errorf("a stage file linked to %s: %v (deadline: %v)", target, err, fused.Err())
+		}
+		cancel()
+	}
+}
+
+// linkFile makes the file name in dir a link to target.
+func linkFile(t *testing.T, dir, name, target string) {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.Remove(p); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, p); err != nil {
+		t.Fatal(err)
 	}
 }
 

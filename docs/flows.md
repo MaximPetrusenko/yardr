@@ -674,7 +674,9 @@ directory of the flow's name:
 They are read like the flow itself: from the tip of the depot's base branch,
 never from a bead's branch or the working tree, so a bead cannot rewrite the
 definition of the stage it is in. An edit applies once it has landed on the
-base. A dir depot has no base and reads the directory as it is.
+base. A link is read as the file it points to in the same commit; one that is
+absolute, leads out of the repository or reaches no file is an error. A dir
+depot has no base and reads the directory as it is.
 
 Where such a file says `{{operator}}`, it reads with the operator setting's
 name in that place (`the operator` where none is set), filled at each read, so

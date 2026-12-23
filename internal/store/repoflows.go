@@ -574,7 +574,7 @@ func (c *repoCache) load(ctx context.Context, r Depot, ref string) (*RepoFlows, 
 			paths = append(paths, p)
 		}
 	}
-	texts, err := catBlobs(ctx, r.Path, out.Commit, paths)
+	texts, err := catBlobs(ctx, r.Path, out.Commit, paths, "--follow-symlinks")
 	if err != nil {
 		return nil, fmt.Errorf("depot %s: reading %s at %s: %w", r.Name, errBlob(err), base, errUnwrapBlob(err))
 	}
@@ -617,15 +617,15 @@ func errUnwrapBlob(err error) error {
 	return err
 }
 
-// catBlobs reads the blobs paths at commit in one `git cat-file --batch`,
-// in position, instead of starting git per file. A path the commit does
+// catBlobs reads the blobs paths at commit in one `git cat-file --batch` with
+// flags, in position, instead of starting git per file. A path the commit does
 // not have cannot happen (the paths were just listed at it), and fails its
 // read as git's missing would the one git started for it.
-func catBlobs(ctx context.Context, dir, commit string, paths []string) ([][]byte, error) {
+func catBlobs(ctx context.Context, dir, commit string, paths []string, flags ...string) ([][]byte, error) {
 	if len(paths) == 0 {
 		return nil, nil
 	}
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "cat-file", "--batch")
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "cat-file", "--batch"}, flags...)...)
 	var errb bytes.Buffer
 	cmd.Stderr = &errb
 	stdin, err := cmd.StdinPipe()
@@ -658,7 +658,7 @@ func catBlobs(ctx context.Context, dir, commit string, paths []string) ([][]byte
 			return nil, &blobErr{p, fmt.Errorf("git cat-file --batch: %s missing", name)}
 		}
 		if n, _ := fmt.Sscanf(line, "%s %s %d\n", &oid, &kind, &size); n != 3 || size < 0 || kind != "blob" {
-			stdin.Close()
+			cmd.Process.Kill() // git may be blocked writing what is left unread, a linked directory's tree say
 			cmd.Wait()
 			return nil, &blobErr{p, fmt.Errorf("git cat-file --batch: unexpected answer %q", strings.TrimSpace(line))}
 		}
