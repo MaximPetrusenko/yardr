@@ -48,6 +48,21 @@
 # takes {"rules":[...]} and replaces every rule of the phase. Each
 # answers {success, result}.
 #
+# The metadata of a Worker upload, checked on 23 December 2026 against
+# developers.cloudflare.com/workers/configuration/multipart-upload-metadata/
+# (modified 22 December 2026) and wrangler's deploy tests
+# (cloudflare/workers-sdk,
+# packages/wrangler/src/__tests__/deploy/formats.test.ts). Documented:
+# keep_bindings is the "list of binding types to preserve from the most
+# recently uploaded Worker version without re-supplying their values",
+# and an API upload with no compatibility_date gets 2021-11-02. So the
+# call sends both: the two secret types wrangler's uploads keep,
+# secret_text and secret_key, and a date, 2026-10-01 unless the caller
+# names another (the date the cloudflare-email connector's Worker is
+# written for). Not documented: what happens to a secret the list does
+# not name (that it is dropped is the likely reading, not a proven one),
+# and which other binding types the list takes, so no other is kept.
+#
 # GET /accounts is the one call whose reference page names no
 # API-token security and no permission group: that page is
 # incomplete, and the contract is wrangler, which this connector reads
@@ -183,10 +198,11 @@ calls:
       account: { type: string, pattern: "^[0-9a-f]{32}$", max: 32, log: true }
       name: { type: string, pattern: "^[a-z0-9][a-z0-9_-]{0,63}$", max: 64, log: true }
       script: { type: file, max: 10485760 }
+      compatibility_date: { type: string, pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", max: 10, default: "2026-10-01", log: true }
     request:
       method: PUT
       path: /accounts/{account}/workers/scripts/{name}
-      body: { "worker.js": "{script}", metadata: { main_module: "worker.js" } }
+      body: { "worker.js": "{script}", metadata: { main_module: "worker.js", compatibility_date: "{compatibility_date}", keep_bindings: ["secret_text", "secret_key"] } }
     answer: { select: [success, result], max: 262144 }
   worker_secret:
     kind: update

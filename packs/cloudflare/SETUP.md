@@ -159,14 +159,19 @@ write proposed and approved on its own card (step 5).
    ASK
    ```
    The upload card shows the file's SHA-256 digest; those bytes
-   are what is sent, and a changed file is a new card. The secret
-   card shows the secret's name and the file's name alone; the
-   yard reads the value from that file when the approved call is
-   made, and the value stands in no card, note or record. To send
-   an address to a Worker where a rule for it stands, list the
-   rules first (`email_rules`) and edit the standing rule rather
-   than making a second: `R: call cloudflare email_rule_edit
-   zone=<zone id> rule=<rule id> address=<address> worker=<worker>`.
+   are what is sent, and a changed file is a new card. An upload
+   over a standing Worker keeps its secrets; its other bindings
+   (plain variables, KV, D1 and so on) are not kept by this call.
+   The Worker runs under the compatibility date 2026-10-01 unless
+   the call names another with `compatibility_date=<YYYY-MM-DD>`,
+   and the card shows the date it sends. The secret card shows the
+   secret's name and the file's name alone; the yard reads the
+   value from that file when the approved call is made, and the
+   value stands in no card, note or record. To send an address to a
+   Worker where a rule for it stands, list the rules first
+   (`email_rules`) and edit the standing rule rather than making a
+   second: `R: call cloudflare email_rule_edit zone=<zone id>
+   rule=<rule id> address=<address> worker=<worker>`.
 
    A DNS record is made, or a standing one edited (its id from
    `dns_records`), one record to a card; `proxied` is `true` or

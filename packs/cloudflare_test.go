@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"io/fs"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -246,6 +248,21 @@ func (s *cloudflareStandin) sent() (body, contentType string) {
 	return s.body, s.contentType
 }
 
+// field is what the last request's multipart upload holds under name.
+func (s *cloudflareStandin) field(name string) string {
+	s.t.Helper()
+	body, contentType := s.sent()
+	_, params, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		s.t.Fatalf("content type %q: %v", contentType, err)
+	}
+	form, err := multipart.NewReader(strings.NewReader(body), params["boundary"]).ReadForm(1 << 20)
+	if err != nil {
+		s.t.Fatalf("no multipart upload: %v: %q", err, body)
+	}
+	return strings.Join(form.Value[name], "")
+}
+
 func cloudflareDeclaration(t *testing.T, standin string) *source.Declaration {
 	t.Helper()
 	raw, err := fs.ReadFile(packs.FS, "cloudflare/cloudflare.yaml")
@@ -354,13 +371,15 @@ func TestCloudflareCallsAgainstTheStandin(t *testing.T) {
 }
 
 // Every update call of the declaration, against the stand-in: the
-// upload sends the file's bytes as one part beside its metadata, the
-// secret sends the value its file holds and nothing names that value
-// but the request's body, the rule calls send the address and the
-// Worker, the edit to the standing rule's own address, the DNS calls
-// send proxied as a JSON boolean, and the tunnel and cache rule calls
-// send their JSON file as it is, as JSON, and nothing for a file that
-// is not JSON.
+// upload sends the file's bytes as one part beside its metadata, which
+// names a compatibility date, the caller's or the default, and asks to
+// keep the Worker's secrets, and nothing is sent for a value that is no
+// date; the secret sends the value its file holds and nothing names
+// that value but the request's body, the rule calls send the address
+// and the Worker, the edit to the standing rule's own address, the DNS
+// calls send proxied as a JSON boolean, and the tunnel and cache rule
+// calls send their JSON file as it is, as JSON, and nothing for a file
+// that is not JSON.
 func TestCloudflareUpdateCallsAgainstTheStandin(t *testing.T) {
 	standin := &cloudflareStandin{t: t, scopes: []string{"API Tokens Read", "Workers Scripts Edit", "Email Routing Addresses Read", "Email Routing Rules Edit", "Zone Read"}}
 	srv := httptest.NewServer(http.HandlerFunc(standin.handler))
@@ -372,8 +391,18 @@ func TestCloudflareUpdateCallsAgainstTheStandin(t *testing.T) {
 	if err := os.WriteFile(scriptFile, []byte(script), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res, err := source.Do(context.Background(), d, "worker_upload", map[string]string{
-		"account": cfAccount, "name": "mail-worker", "script": scriptFile}, cfToken, store.ReadSecretFile)
+	upload := map[string]string{"account": cfAccount, "name": "mail-worker", "script": scriptFile}
+	// First, while the stand-in has heard nothing: whatever it hears now
+	// was sent for a value that is no date.
+	notADate := map[string]string{"account": cfAccount, "name": "mail-worker", "script": scriptFile, "compatibility_date": "tomorrow"}
+	if _, err := source.Do(context.Background(), d, "worker_upload", notADate, cfToken, store.ReadSecretFile); err == nil ||
+		!strings.Contains(err.Error(), "parameter compatibility_date does not match") {
+		t.Errorf("worker_upload with a date that is none: err %v, want a refusal naming compatibility_date", err)
+	}
+	if got := standin.request(); got != "" {
+		t.Errorf("worker_upload with a date that is none sent %q", got)
+	}
+	res, err := source.Do(context.Background(), d, "worker_upload", upload, cfToken, store.ReadSecretFile)
 	if err != nil || !res.OK() {
 		t.Fatalf("worker_upload: %v, %+v", err, res)
 	}
@@ -384,8 +413,21 @@ func TestCloudflareUpdateCallsAgainstTheStandin(t *testing.T) {
 	if !strings.HasPrefix(contentType, "multipart/form-data; boundary=") {
 		t.Errorf("worker_upload content type %q, want a multipart upload", contentType)
 	}
-	if !strings.Contains(body, `"main_module":"worker.js"`) || !strings.Contains(body, script) {
-		t.Errorf("worker_upload body lacks its metadata or the file's bytes: %q", body)
+	if !strings.Contains(body, script) {
+		t.Errorf("worker_upload body lacks the file's bytes: %q", body)
+	}
+	metadata := `{"compatibility_date":"2026-10-01","keep_bindings":["secret_text","secret_key"],"main_module":"worker.js"}`
+	if got := standin.field("metadata"); got != metadata {
+		t.Errorf("worker_upload metadata %s, want %s", got, metadata)
+	}
+	// A second upload, over the standing Worker, under a date of its own.
+	upload["compatibility_date"] = "2026-12-01"
+	res, err = source.Do(context.Background(), d, "worker_upload", upload, cfToken, store.ReadSecretFile)
+	if err != nil || !res.OK() {
+		t.Fatalf("worker_upload with a date: %v, %+v", err, res)
+	}
+	if got, want := standin.field("metadata"), strings.Replace(metadata, "2026-10-01", "2026-12-01", 1); got != want {
+		t.Errorf("worker_upload metadata %s, want %s", got, want)
 	}
 	const secretValue = "mail-secret-value-123"
 	secretFile := filepath.Join(dir, "mail-key")
