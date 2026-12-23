@@ -620,14 +620,14 @@ func TestHarnessLoginRecipeShown(t *testing.T) {
 		t.Fatalf("show claude --json: %v, %+v", err, shown.LoginRecipe)
 	}
 	if r := shown.LoginRecipe; strings.Join(r.Argv, " ") != "auth login" || len(r.Methods) != 2 || r.Methods[1].Args[0] != "--console" ||
-		!strings.Contains(r.OpenURL, "visit: (https://") || r.Input != "^Paste code here if prompted" ||
-		r.Verified != (store.Verified{From: "claude auth login, Claude Code 2.1.288", On: "2026-10-13"}) {
+		!strings.Contains(r.OpenURL, "visit: )?(https://") || r.Input != "^Paste code here if prompted" ||
+		r.Verified != (store.Verified{From: "claude auth login, Claude Code 2.1.357", On: "2026-12-23"}) {
 		t.Errorf("claude's recipe: %+v", r)
 	}
 	wantText(t, show("claude"), "Login led by a program, with no terminal (yardr harness login claude --json)",
 		"  the command: claude auth login", `  method "Anthropic Console (API usage billing)": --console`,
 		"  where it takes input:   ^Paste code here if prompted",
-		"(read from claude auth login, Claude Code 2.1.288 on 2026-10-13; it may stop matching when the harness prints something else)",
+		"(read from claude auth login, Claude Code 2.1.357 on 2026-12-23; it may stop matching when the harness prints something else)",
 		"API key it runs with, offered on the yard's first-login ask", "  variables: ANTHROPIC_API_KEY",
 		`Use-this-API-key dialog, drawn with no login: yardr answers "Do you want to use this API key?" with Yes`)
 	shown = store.Harness{}

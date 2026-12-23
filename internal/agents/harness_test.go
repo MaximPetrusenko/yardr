@@ -655,10 +655,11 @@ func TestHints(t *testing.T) {
 	}
 }
 
-// Claude Code's login command is the one recipe (yardr-p7ex): the lines
-// `claude auth login` of 2.1.288 printed on pipes, with no credentials. The
-// address is the one group of a whole line and nothing but https, and the
-// line it waits on is read before it has ended. No other kind has a recipe.
+// Claude Code's recipe (yardr-p7ex) is read from the lines `claude auth
+// login` printed on pipes, with no credentials: 2.1.288 puts the address
+// behind the words and 2.1.357 on a line of its own. The address is the one
+// group of a whole line and nothing but https, and the line it waits on is
+// read before it has ended. Only claude and codex have a recipe.
 func TestLoginRecipe(t *testing.T) {
 	for _, h := range Harnesses {
 		if (h.LoginRecipe != nil) != (h.Kind == "claude" || h.Kind == "codex") {
@@ -685,6 +686,13 @@ func TestLoginRecipe(t *testing.T) {
 		"If the browser didn't open, visit: " + page + " and more":      "",
 		"Opening browser to sign in…":                                   "",
 		"Browser didn't open? Use the url below to sign in (c to copy)": "",
+
+		// 2.1.357 ends the line of the words at "visit:".
+		"If the browser didn't open, visit:": "",
+		page:                                 page,
+		"  " + page + "\r":                   page,
+		page + " and more":                   "",
+		"http://claude.ai/a":                 "",
 	} {
 		if got := r.Page(line); got != want {
 			t.Errorf("the page of %q: %q, want %q", line, got, want)

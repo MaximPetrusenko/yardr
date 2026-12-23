@@ -274,17 +274,27 @@ login:
 # What it prints when a login is made was not run: no builder logs in.
 # With --console the page it opens is on platform.claude.com. --sso and
 # --email were not run and are no method here.
+# Claude Code 2.1.357 puts the address on a line of its own (seen on 23 Dec
+# 2026, on pipes with no terminal, in an empty home, with no browser opener;
+# that run was of the subscription method only):
+#   Opening browser to sign in…
+#   If the browser didn't open, visit:
+#   https://claude.ai/oauth/authorize?...
+#   Paste code here if prompted >
+# 2.1.296, the version `fetch` above pins, still prints it behind "visit: ",
+# so open_url reads both: the words are optional, and a whole line that is
+# only an https address is the page.
 login_recipe:
   verified:
-    from: claude auth login, Claude Code 2.1.288
-    on: 2026-10-13
+    from: claude auth login, Claude Code 2.1.357
+    on: 2026-12-23
   argv: [auth, login]
   methods:
     - label: Claude subscription
       args: [--claudeai]
     - label: Anthropic Console (API usage billing)
       args: [--console]
-  open_url: '^If the browser didn.t open, visit: (https://\S+)$'
+  open_url: '^(?:If the browser didn.t open, visit: )?(https://\S+)$'
   input: '^Paste code here if prompted'
 
 # Claude Code's own sign-out, which `harness logout claude` runs once Claude

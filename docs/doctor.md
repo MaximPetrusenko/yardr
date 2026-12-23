@@ -716,8 +716,9 @@ the harness keeps it. yardr opens no browser: `open_url` is data.
 kind's `login_recipe` ([groups.md](groups.md#what-yardr-knows-of-a-kind);
 `yardr harness show claude` prints it): the login command, the methods it
 has flags for, and patterns for the line with the page and for the line it
-takes input on. Claude Code's was read from `claude auth login` of 2.1.288
-on 2026-10-13, run on pipes with no terminal and no credentials. A harness
+takes input on. Claude Code's was read from `claude auth login` of 2.1.357
+on 2026-12-23, run on pipes with no terminal and no credentials, and its page
+pattern reads the address on the line of the words or on its own. A harness
 that prints something else tomorrow breaks it: a line that no longer
 matches is a need that never comes, and the run then ends when the person
 gives up (the program closes stdin) or at 15 minutes. The login in a
