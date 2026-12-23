@@ -96,6 +96,22 @@ func LineTreeAt(ctx context.Context, dir, commit string) (fs.FS, error) {
 	return tree, nil
 }
 
+// yardrFiles lists the files under RepoLineDir at commit. A link or a file where
+// it, flows or roles goes would read as a depot with none, so it is an error.
+func yardrFiles(ctx context.Context, dir, commit string) ([]string, error) {
+	list, err := git(ctx, dir, "ls-tree", "-r", "-z", "--name-only", commit, "--", RepoLineDir) // no slash, or a link is not listed
+	files := strings.Split(string(list), "\x00")
+	if i := slices.IndexFunc(files, func(f string) bool { return f == RepoLineDir || f == RepoFlowDir || f == RepoLineDir+"/roles" }); i >= 0 {
+		err = fmt.Errorf("%s is a link or a file, and a git depot's must be a directory: commit the files there", files[i])
+	}
+	return files, err
+}
+
+// atOrUnder says files has p, or files in a directory p, whose read then fails.
+func atOrUnder(files []string, p string) bool {
+	return slices.ContainsFunc(files, func(f string) bool { return strings.HasPrefix(f+"/", p+"/") })
+}
+
 // lineStamp stamps a dir depot's line, using Lstat so a dangling manifest
 // stays in front of its .flow files, and "" says there is no manifest.
 func lineStamp(dir string) (string, error) {

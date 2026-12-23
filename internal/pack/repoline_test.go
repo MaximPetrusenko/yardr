@@ -188,8 +188,18 @@ func TestRepoLineIsFollowedFromTheBase(t *testing.T) {
 			t.Errorf("shed's line beside %s is %+v, %v", what, fs, err)
 		}
 	}
+	commitLink(t, dirs["web"], ".yardr/scripts", "scripts")
+	stops("a directory linked to itself", "script scripts/land is missing")
+	gitDo(t, dirs["web"], "reset", "-q", "--hard", "HEAD~1")
+	// A roles directory that is a link stops the store by its name, before the
+	// line, whose reader does not follow it either, is read.
 	commitLink(t, dirs["web"], ".yardr/roles", "roles")
-	stops("a directory linked to itself", "role roles/builder.md is missing")
+	if _, err := pack.LoadRepo(ctx, *web); err == nil || !strings.Contains(err.Error(), "role roles/builder.md is missing") {
+		t.Errorf("roles linked to itself loads with %v", err)
+	}
+	if fs, err := st.RepoFlows(ctx, "web"); err == nil || !strings.Contains(err.Error(), ".yardr/roles is a link or a file") {
+		t.Errorf("roles linked to itself is %+v, %v, want the store's refusal", fs, err)
+	}
 	gitDo(t, dirs["web"], "reset", "-q", "--hard", "HEAD~1")
 	commitLink(t, dirs["web"], ".yardr/line.yaml", "line.yaml")
 	stops("a manifest linked to itself", `got "line.yaml"`)

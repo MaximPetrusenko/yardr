@@ -148,7 +148,10 @@ the files when its commit moves (it caches them by commit). A depot without a
 path, or whose base does not exist in its checkout (`git rev-parse --verify
 --quiet` finds nothing), has no repo flows. Any other git failure, such as a
 path that is not a checkout, is an error for the beads that need the repo's
-flows, not "no flows".
+flows, not "no flows". So is a `.yardr`, or its `flows` or `roles` directory,
+that is a link or a file at the base: in a git depot these are directories,
+and anything else would read as a depot with none of the files under it. A
+dir depot follows the link.
 
 A file that does not parse is shown by `yardr flow list` with its error;
 a bead it would govern cannot be created or moved until the base is fixed,
@@ -617,7 +620,9 @@ it is, with the magic it carries (`:(exclude)docs/**`). Depot yardr's own file
 is [`.yardr/security_paths`](../.yardr/security_paths). A list that is a link is
 read as the file it points to in the same commit, and one that is absolute,
 leads out of the repository or reaches no file refuses `done-safe`; a change to
-the target is held only if the list names the target.
+the target is held only if the list names the target. A `.yardr`, or its
+`flows` or `roles` directory, that is itself a link or a file refuses it too:
+the list cannot be read through one.
 
 When `done-safe` is reported (`yardr bead done <id> --outcome done-safe`, by a
 session, a person or the web view) and the bead's diff touches a file a

@@ -530,6 +530,22 @@ func TestLineUnreadableGroupPrompt(t *testing.T) {
 	if err == nil || errors.Is(err, fs.ErrNotExist) || len(text) != 0 || !strings.Contains(err.Error(), "main:.yardr/roles/gone.md") {
 		t.Errorf("role linked to nothing = %q, %v; want its read's failure", text, err)
 	}
+	// So is a directory where a role goes, and a roles directory that is a
+	// link: the home's copy stands in for neither.
+	failed := func(role, want string) {
+		t.Helper()
+		must(os.WriteFile(filepath.Join(st.HomeDir(), "roles", role), []byte("Home prompt."), 0o644))
+		text, _, _, err := store.LookupPrompt(ctx, "roles/"+role, depot, st.HomeDir())
+		if err == nil || errors.Is(err, fs.ErrNotExist) || len(text) != 0 || !strings.Contains(err.Error(), want) {
+			t.Errorf("role %s = %q, %v; want a failure naming %q", role, text, err, want)
+		}
+	}
+	commitFiles(t, dir, map[string]string{".yardr/roles/dir.md/x": "x"})
+	failed("dir.md", "main:.yardr/roles/dir.md")
+	runGit(t, dir, "mv", ".yardr/roles", "docs/roles")
+	must(os.Symlink("../docs/roles", filepath.Join(dir, ".yardr", "roles")))
+	commitFiles(t, dir, nil)
+	failed("worker.md", ".yardr/roles is a link or a file")
 }
 
 func TestReadyStagesUsesPackReader(t *testing.T) {

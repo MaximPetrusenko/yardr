@@ -85,11 +85,11 @@ func securityPaths(ctx context.Context, d Depot) ([]string, error) {
 		return nil, fmt.Errorf("resolving base %s in %s: %w", base, d.Path, err)
 	}
 	commit := strings.TrimSpace(string(sha))
-	listed, err := git(ctx, d.Path, "ls-tree", "-z", "--name-only", commit, "--", SecurityPathsFile)
+	listed, err := yardrFiles(ctx, d.Path, commit)
 	if err != nil {
 		return nil, fmt.Errorf("listing %s at %s: %w", SecurityPathsFile, base, err)
 	}
-	if len(listed) == 0 {
+	if !atOrUnder(listed, SecurityPathsFile) {
 		return nil, nil
 	}
 	texts, err := catBlobs(ctx, d.Path, commit, []string{SecurityPathsFile}, "--follow-symlinks")

@@ -231,9 +231,8 @@ func TestDoneSafeEdgeHeldForABeadsAgentsAdvance(t *testing.T) {
 	}
 }
 
-// A file cannot be named to decide whether the report is safe when git
-// cannot resolve the configured base. Treating that as no list would let a
-// depot with a security_paths file on its base skip the check.
+// An unreadable base or list cannot decide whether the report is safe. Treating
+// either as no list would let a depot with security paths skip the check.
 func TestDoneSafeHeldWhenTheBaseCannotBeResolved(t *testing.T) {
 	t.Parallel()
 	dir := gitRepo(t, map[string]string{store.SecurityPathsFile: "internal/store/**\n"})
@@ -253,6 +252,44 @@ func TestDoneSafeHeldWhenTheBaseCannotBeResolved(t *testing.T) {
 	}
 	if got := stageOf(t, s, ctx, "web-a"); got != "review" {
 		t.Fatalf("the bead moved to %s", got)
+	}
+
+	// A linked .yardr and a directory where the list goes also hold done-safe.
+	// With no .yardr, there is no list to check and the flow can accept it.
+	dir = gitRepo(t, map[string]string{"shared/security_paths": "internal/store/**\n", "internal/store/auth.go": "package store\n"})
+	s = storetest.New(t)
+	if err := s.PutDepot(ctx, store.Depot{Name: "web", Path: dir, Base: "main"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	putFlow(t, s, "web", "", safeFlow)
+	reviewed(t, s, ctx, dir, "web-a", "main", touching(t, "internal/store/new.go"))
+	held := func(want string) {
+		t.Helper()
+		_, err := s.Done(ctx, "web-a", store.DoneSafe, "", store.Expect{}, "me")
+		if err == nil || !strings.Contains(err.Error(), "could not be told") || !strings.Contains(err.Error(), want) {
+			t.Fatalf("done-safe: %v, want a list that could not be told and %q", err, want)
+		}
+		if got := stageOf(t, s, ctx, "web-a"); got != "review" {
+			t.Fatalf("a refused done-safe moved the bead to %s", got)
+		}
+	}
+
+	if err := os.Symlink("shared", filepath.Join(dir, ".yardr")); err != nil {
+		t.Fatal(err)
+	}
+	commitFiles(t, dir, nil)
+	held(".yardr is a link or a file")
+
+	if err := os.Remove(filepath.Join(dir, ".yardr")); err != nil {
+		t.Fatal(err)
+	}
+	commitFiles(t, dir, map[string]string{store.SecurityPathsFile + "/all": "internal/store/**\n"})
+	held("reading " + store.SecurityPathsFile)
+
+	runGit(t, dir, "rm", "-q", "-r", ".yardr")
+	commitFiles(t, dir, nil)
+	if b, err := s.Done(ctx, "web-a", store.DoneSafe, "", store.Expect{}, "me"); err != nil || b.Stage != "approved" {
+		t.Fatalf("done-safe in a depot with no .yardr: %+v, %v", b, err)
 	}
 }
 

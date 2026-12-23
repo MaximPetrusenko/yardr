@@ -521,6 +521,42 @@ func TestRepoFlowsGitErrors(t *testing.T) {
 	if _, err := s.Advance(ctx, b.ID, "review", store.Expect{}, "me"); err == nil || !strings.Contains(err.Error(), "not a git repository") {
 		t.Fatalf("advance in plain: %v", err)
 	}
+
+	// A .yardr, or its flows or roles directory, that is a link or a file is an
+	// error that names it: read as it stands, the depot would have none of the
+	// files under it. One that is not there, or holds none of them, is none.
+	for _, c := range []struct{ depot, at, target, refused string }{
+		{"link", ".yardr", "shared", ".yardr"},
+		{"flows-link", ".yardr/flows", "../shared/flows", ".yardr/flows"},
+		{"roles-link", ".yardr/roles", "../shared/roles", ".yardr/roles"},
+		{"file", ".yardr", "", ".yardr"},
+		{"flows-file", ".yardr/flows", "", ".yardr/flows"},
+		{"roles-file", ".yardr/roles", "", ".yardr/roles"},
+		{"other", ".yardr/notes", "", ""},
+		{"none", "docs/notes", "", ""},
+	} {
+		dir := gitRepo(t, map[string]string{"shared/flows/default.flow": "new -> done\n", "shared/roles/w.md": "w"})
+		if c.target == "" {
+			commitFiles(t, dir, map[string]string{c.at: "x"})
+		} else {
+			if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(c.at)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(c.target, filepath.Join(dir, c.at)); err != nil {
+				t.Fatal(err)
+			}
+			commitFiles(t, dir, nil)
+		}
+		if err := s.PutDepot(ctx, store.Depot{Name: c.depot, Path: dir, Base: "main"}, "me"); err != nil {
+			t.Fatal(err)
+		}
+		rf, err := s.RepoFlows(ctx, c.depot)
+		if c.refused == "" && (err != nil || len(rf.Flows) != 0) {
+			t.Errorf("%s: repo flows = %+v, %v; want none", c.depot, rf, err)
+		} else if c.refused != "" && (err == nil || !strings.Contains(err.Error(), c.refused+" is a link or a file")) {
+			t.Errorf("%s: %v, want %s refused", c.depot, err, c.refused)
+		}
+	}
 }
 
 // Replacing a named flow is refused while an open bead that follows it, by

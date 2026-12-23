@@ -150,11 +150,11 @@ func readDepotPrompt(ctx context.Context, depot *Depot, rel string) (text []byte
 		raw, rerr := ResolveRef(ctx, depot.Path, depot.Base+"^{commit}")
 		if rerr == nil {
 			sha = strings.TrimSpace(string(raw))
-			list, lerr := git(ctx, depot.Path, "ls-tree", sha, "--", gitPath)
+			list, lerr := yardrFiles(ctx, depot.Path, sha)
 			if lerr != nil {
 				return nil, where, "", lerr
 			}
-			if len(strings.TrimSpace(string(list))) == 0 {
+			if !atOrUnder(list, gitPath) {
 				return nil, where, "", fs.ErrNotExist
 			}
 			texts, err := catBlobs(ctx, depot.Path, sha, []string{gitPath}, "--follow-symlinks")

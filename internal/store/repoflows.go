@@ -556,12 +556,11 @@ func (c *repoCache) load(ctx context.Context, r Depot, ref string) (*RepoFlows, 
 			return &cp, nil
 		}
 	}
-	list, err := git(ctx, r.Path, "ls-tree", "-r", "-z", "--name-only", out.Commit, "--", RepoFlowDir+"/", RepoLineFile)
+	listed, err := yardrFiles(ctx, r.Path, out.Commit)
 	if err != nil {
 		return nil, fmt.Errorf("depot %s: listing %s at %s: %w", r.Name, RepoFlowDir, base, err)
 	}
 	var paths []string
-	listed := strings.Split(string(list), "\x00")
 	if out.Line = slices.Contains(listed, RepoLineFile); out.Line {
 		tree, err := LineTreeAt(ctx, r.Path, out.Commit)
 		if err != nil {
