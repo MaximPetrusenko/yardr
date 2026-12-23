@@ -440,22 +440,22 @@ func TestMergeLocalRedRunNamesTheLoad(t *testing.T) {
 
 // The deadline counts only time not spent waiting for a compute ticket or the
 // race lock: a run that prints either waited line and then runs past LIMIT
-// but within LIMIT+N lands, not killed. Here LIMIT is 2, the wait 10, and the
-// run 4.
+// but within LIMIT+N lands, not killed. Here LIMIT is 10, the wait 20, and the
+// run 12.
 func TestMergeLocalTestsDeadlineExcludesRaceLockWait(t *testing.T) {
 	t.Parallel() // as its subtests are: see TestMain
 	for _, tc := range []struct {
 		name string
 		test string
 	}{
-		{"race lock", `echo "test: waited 10 s for the race lock"; sleep 4`},
-		{"compute", `echo "compute: waited 10 s"; sleep 4`},
+		{"race lock", `echo "test: waited 20 s for the race lock"; sleep 12`},
+		{"compute", `echo "compute: waited 20 s"; sleep 12`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			y := newYard(t)
 			tip := y.commit(y.wt, "b.txt", "bead\n")
 			y.tests(tc.test)
-			y.opts = "YARDR_TEST_TIMEOUT=2"
+			y.opts = "YARDR_TEST_TIMEOUT=10"
 
 			y.assembly()
 
@@ -474,8 +474,10 @@ func TestMergeLocalTestsDeadlineExcludesRaceLockWait(t *testing.T) {
 
 // A wait longer than LIMIT is still excluded before the command prints its
 // final wait line, for either spelling. Here it marks the wait at the start,
-// waits 4 seconds, then runs for 1 second: 5 seconds total is within
-// LIMIT+the wait (7).
+// waits 12 seconds, then runs for 1 second: 13 seconds total is within
+// LIMIT+the wait (22). LIMIT is 10 because the marker must reach the log before
+// the watcher first looks, LIMIT seconds in, and a loaded machine takes seconds
+// to start the command.
 func TestMergeLocalTestsDeadlineExcludesRaceLockWaitLongerThanLimit(t *testing.T) {
 	t.Parallel() // as its subtests are: see TestMain
 	for _, tc := range []struct {
@@ -483,8 +485,8 @@ func TestMergeLocalTestsDeadlineExcludesRaceLockWaitLongerThanLimit(t *testing.T
 		test string
 		real bool
 	}{
-		{"race lock", `echo "test: race lock wait started at $(date +%s)"; sleep 4; echo "test: waited 4 s for the race lock"; sleep 1`, false},
-		{"compute", `echo "compute: wait started at $(date +%s)"; sleep 4; echo "compute: waited 4 s"; sleep 1`, false},
+		{"race lock", `echo "test: race lock wait started at $(date +%s)"; sleep 12; echo "test: waited 12 s for the race lock"; sleep 1`, false},
+		{"compute", `echo "compute: wait started at $(date +%s)"; sleep 12; echo "compute: waited 12 s"; sleep 1`, false},
 		{"real compute queue", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -495,7 +497,7 @@ func TestMergeLocalTestsDeadlineExcludesRaceLockWaitLongerThanLimit(t *testing.T
 			y := newYard(t)
 			tip := y.commit(y.wt, "b.txt", "bead\n")
 			y.tests(tc.test)
-			y.opts = "YARDR_TEST_TIMEOUT=3"
+			y.opts = "YARDR_TEST_TIMEOUT=10"
 
 			y.assembly()
 
@@ -514,7 +516,7 @@ func TestMergeLocalTestsDeadlineExcludesRaceLockWaitLongerThanLimit(t *testing.T
 
 // A real ticket wait longer than the deadline is credited before the tests
 // run, as the synthetic compute marker above is. The held ticket is released
-// only after the script has queued for three seconds, past its two-second
+// only after the script has queued for twelve seconds, past its ten-second
 // deadline; the poll ends when the assembly has, and its minute is a fuse.
 func mergeLocalTicketWaitPastDeadline(t *testing.T) {
 	t.Helper()
@@ -523,7 +525,7 @@ func mergeLocalTicketWaitPastDeadline(t *testing.T) {
 	dir := t.TempDir()
 	ran := filepath.Join(dir, "ran")
 	y.tests(": >" + shellQuote(ran))
-	y.opts = "YARDR_TEST_TIMEOUT=2"
+	y.opts = "YARDR_TEST_TIMEOUT=10"
 	env := append(os.Environ(), "HOME="+y.userHome())
 
 	// The queue has one ticket, and another run holds it until the test lets go.
@@ -576,7 +578,7 @@ func mergeLocalTicketWaitPastDeadline(t *testing.T) {
 				since = time.Now()
 				queued <- since
 			}
-			if time.Since(since) >= 3*time.Second {
+			if time.Since(since) >= 12*time.Second {
 				return
 			}
 		}
@@ -593,8 +595,8 @@ func mergeLocalTicketWaitPastDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the tests did not run: %v\n%s", err, y.notes())
 	}
-	if waited := st.ModTime().Sub(started); waited < 2*time.Second {
-		t.Fatalf("the tests ran %s after the script queued, not past its deadline of 2 s: the wait proves nothing", waited)
+	if waited := st.ModTime().Sub(started); waited < 10*time.Second {
+		t.Fatalf("the tests ran %s after the script queued, not past its deadline of 10 s: the wait proves nothing", waited)
 	}
 	if b := y.bead(); b.Stage != "merged" || b.Status != "closed" {
 		t.Fatalf("bead %s/%s, want merged and closed, the wait for the ticket not counted against the deadline:\n%s", b.Stage, b.Status, y.notes())
@@ -819,20 +821,20 @@ func wantIntegrated(t *testing.T, y *yard) {
 // ticket or the race lock, as merge-local's does
 // (TestMergeLocalTestsDeadlineExcludesRaceLockWait): a run that prints either
 // waited line and then runs past LIMIT but within LIMIT+N goes to review, not
-// killed. Here LIMIT is 2, the wait 10, and the run 4.
+// killed. Here LIMIT is 10, the wait 20, and the run 12.
 func TestTrainTestsDeadlineExcludesRaceLockWait(t *testing.T) {
 	t.Parallel() // as its subtests are: see TestMain
 	for _, tc := range []struct {
 		name string
 		test string
 	}{
-		{"race lock", `echo "test: waited 10 s for the race lock"; sleep 4`},
-		{"compute", `echo "compute: waited 10 s"; sleep 4`},
+		{"race lock", `echo "test: waited 20 s for the race lock"; sleep 12`},
+		{"compute", `echo "compute: waited 20 s"; sleep 12`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			y := landedTrainYard(t, "true")
 			y.tests(tc.test)
-			y.opts = "YARDR_TEST_TIMEOUT=2"
+			y.opts = "YARDR_TEST_TIMEOUT=10"
 
 			y.exec("integrate-train", "yard-integrators", "r-e")
 
@@ -844,21 +846,21 @@ func TestTrainTestsDeadlineExcludesRaceLockWait(t *testing.T) {
 // A wait longer than LIMIT is still excluded before the command prints its
 // final wait line, for either spelling
 // (TestMergeLocalTestsDeadlineExcludesRaceLockWaitLongerThanLimit). Here it
-// marks the wait at the start, waits 4 seconds, then runs for 1 second: 5
-// seconds total is within LIMIT+the wait (7).
+// marks the wait at the start, waits 12 seconds, then runs for 1 second: 13
+// seconds total is within LIMIT+the wait (22).
 func TestTrainTestsDeadlineExcludesRaceLockWaitLongerThanLimit(t *testing.T) {
 	t.Parallel() // as its subtests are: see TestMain
 	for _, tc := range []struct {
 		name string
 		test string
 	}{
-		{"race lock", `echo "test: race lock wait started at $(date +%s)"; sleep 4; echo "test: waited 4 s for the race lock"; sleep 1`},
-		{"compute", `echo "compute: wait started at $(date +%s)"; sleep 4; echo "compute: waited 4 s"; sleep 1`},
+		{"race lock", `echo "test: race lock wait started at $(date +%s)"; sleep 12; echo "test: waited 12 s for the race lock"; sleep 1`},
+		{"compute", `echo "compute: wait started at $(date +%s)"; sleep 12; echo "compute: waited 12 s"; sleep 1`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			y := landedTrainYard(t, "true")
 			y.tests(tc.test)
-			y.opts = "YARDR_TEST_TIMEOUT=3"
+			y.opts = "YARDR_TEST_TIMEOUT=10"
 
 			y.exec("integrate-train", "yard-integrators", "r-e")
 
