@@ -3,6 +3,7 @@ package store
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -20,7 +21,19 @@ func (w *wtx) askedShell(run AskRun) (*AskRun, error) {
 	if dir, line, _ := strings.Cut(strings.Join(run.General, "\x00"), "\x00"); strings.TrimSpace(line) == "" || strings.ContainsFunc(dir+line, unicode.IsControl) || NoteLetters(dir+line) != dir+line || len(line) > MaxRunDepotTest || !filepath.IsAbs(dir) || filepath.Clean(dir) != dir {
 		return nil, fmt.Errorf("a shell card carries two words, a directory and one line, and shows both whole: the directory absolute and clean, the line not empty and at most %d bytes, neither with a control character (a longer script goes in a file the line runs)", MaxRunDepotTest)
 	}
+	if namesYardr(run.General[1]) {
+		return nil, fmt.Errorf("a shell card never runs yardr: file the command as its own card (R:), or as a general card (G:). If the line only names a path that ends in yardr, run it from that directory (D:)")
+	}
 	return shellCardFor(run.General, now().Add(generalTTL)), nil
+}
+
+// namesYardr says whether a shell line has yardr as a word of its own or as the last part of a path. It
+// stops an honest mistake, a refused command filed again as a shell line, and is no guard: a shell can
+// spell the name in ways no reading of the text finds, so the card still says the line can run yardr.
+func namesYardr(line string) bool {
+	return slices.ContainsFunc(strings.FieldsFunc(line, func(r rune) bool {
+		return unicode.IsSpace(r) || strings.ContainsRune("'\"\\=;&|(){}<>$`", r)
+	}), func(word string) bool { return word[strings.LastIndex(word, "/")+1:] == "yardr" })
 }
 
 // shellCardFor is the general card with the shell's words: no numbered word, whose cut would hide a long line.

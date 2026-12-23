@@ -289,7 +289,15 @@ in footplate's settings, on the hosted web's Config page after a fresh sign-in
 ([The switches](web.md#the-switches)), or in a
 terminal on the yard's machine
 (`yardr settings set shell_cards true`), and off the same way
-([`SetSwitch`](api.md#setswitch)), and never rides a card itself. The card
+([`SetSwitch`](api.md#setswitch)), and never rides a card itself. A line
+that names `yardr`, as a word of its own or as the last part of a path
+(`/usr/local/bin/yardr up`, `sh -c 'yardr up'`), is refused when it is
+filed, and the refusal names the card to file instead: the command's own
+(`R:`) or a general card (`G:`). A harmless line that names it is refused
+too (`grep yardr notes.txt`); the directory is not read, so a line may run
+in a checkout named `yardr`. This stops a mistake, a refused command filed
+again as a shell line, and is no security boundary: a line can still reach
+`yardr` through a script or a name the shell puts together. The card
 shows `cd <dir> && <line>` whole, says the yard has
 not checked it, that it can read every file that user reads and run
 `yardr` as that user, that an agent's own permission checks do not apply,

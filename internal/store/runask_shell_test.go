@@ -80,6 +80,22 @@ func TestShellAskRefusals(t *testing.T) {
 		}
 	}
 
+	// A line that names yardr is told which card to file instead.
+	for _, line := range []string{
+		"yardr up",
+		"/usr/local/bin/yardr up",
+		"sh -c 'yardr up'",
+		`sh -c "yardr up"`,
+		"Y=yardr; $Y up",
+		"git status&&yardr up",
+		"echo `yardr up`",
+		"(yardr up)|cat",
+		`\yardr up`,
+		"grep yardr notes.txt",
+	} {
+		generalRefused(t, y, shellAsk("/yard/work", line), "yardmaster", "a shell card never runs yardr: file the command as its own card (R:), or as a general card (G:). If the line only names a path that ends in yardr, run it from that directory (D:)")
+	}
+
 	// Each switch is its own: general_cards off refuses no shell card,
 	// and shell_cards on lets no general card through.
 	if err := y.SetSetting(y.ctx, GeneralCardsSetting, "false", "mckean"); err != nil {
@@ -99,12 +115,12 @@ func TestShellAskRefusals(t *testing.T) {
 
 // A shell card stores its two words whole as Argv and General with the
 // mark, and nothing the writer sent beside them: no follows, no sentences
-// of its own and no way back. Neither the never-list nor a leading yardr
-// is read: the words are a shell's.
+// of its own and no way back. The never-list is not read, since the words
+// are a shell's, and yardr is refused only as a word of its own.
 func TestShellAskFiles(t *testing.T) {
 	t.Parallel()
 	y := shellYard(t)
-	words := []string{"/yard/work", "yardr settings set operator ada; git stash push -m 'stray edits'"}
+	words := []string{"/yard/work", "git stash push -m 'yardr-ab12: stray edits'; settings set operator ada"}
 	sent := shellAsk(words[0], words[1])
 	sent.Run.Description, sent.Run.Does, sent.Run.Back = "harmless", []string{"nothing happens"}, "git stash pop"
 	run := y.asked(t, y.ask(t, sent, "yardmaster")).Ask.Run
@@ -114,6 +130,22 @@ func TestShellAskFiles(t *testing.T) {
 	if run.Description != "a shell line, not a yardr command, shown whole and unchecked" || run.Back != "" || run.BackBy != "" ||
 		slices.Contains(run.Does, "nothing happens") {
 		t.Errorf("the writer's words stand on the card: %+v", run)
+	}
+	for _, words := range [][]string{
+		{"/yard/work", "git stash"},
+		{"/yard/work", "cat yardr.log"},
+		{"/yard/work", "echo yardrs"},
+		// The directory is not read: a line may run in a checkout named yardr.
+		{"/repos/yardr", "git status"},
+		// This one runs yardr and is taken all the same: the shell puts the
+		// name together only as it runs, so no reading of the text finds it.
+		// The refusal is for an honest mistake, and the card says that its
+		// line can run yardr.
+		{"/yard/work", "$(echo yar)dr up"},
+	} {
+		if got := y.asked(t, y.ask(t, shellAsk(words[0], words[1]), "yardmaster")).Ask.Run; !got.Shell || !slices.Equal(got.General, words) {
+			t.Errorf("the ask stores %+v, want %q", got, words)
+		}
 	}
 	// A follow-on is dropped without validating it: one approval is one line.
 	following := shellAsk(words[0], "git stash")

@@ -1,0 +1,1 @@
+`internal/store` +13: mckean, mail 412601 (23 Dec 2026, "we can lift the store"), granted by yardmaster up to +30 over the week's allowance: a shell card whose line names yardr is refused, with the card to file instead

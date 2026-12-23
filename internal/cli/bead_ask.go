@@ -389,18 +389,18 @@ the asker. --run-word goes with no --run and no --run-test,
 
 --run-shell <line> with --run-dir <dir>, or X: <line> and D: <dir> on
 stdin, proposes a shell card: one /bin/sh line run in an absolute
-directory. Only the yardmaster files one, only for an operator, and only
-while shell_cards stands true: it is off until the operator turns it on
-(yardr settings set shell_cards true in a terminal), and never rides a
-card itself. The card shows cd <dir> && <line> whole and says the yard
-has not checked it and that no way back is shown; it weighs code and is
-good for one hour. Approving runs the line once on the yard's machine as
-the user the yard runs as, with no stdin, a short environment and a
-two-minute stop, and its output is told to the agents that read the
-bead. Never put a credential in the line, because the line is stored on
-the ask and printed on the card. Both flags need each other, and neither
-goes beside --run, --run-word, --run-test, --run-role, --run-says,
---run-makes, --run-flow, --run-flow-line or --depot-push.
+directory. Only the yardmaster files one, for an operator, while
+shell_cards stands true (yardr settings set shell_cards true in a
+terminal; off by default), and it never rides a card itself. A line that
+names yardr is refused, a harmless one too: file the command with --run or
+--run-word. That stops a mistake and is no security boundary. The card
+shows cd <dir> && <line> whole, says the yard has not checked it and shows
+no way back; it weighs code and is good for one hour. Approving runs it
+once as the user the yard runs as, with no stdin, a short environment and
+a two-minute stop; the agents that read the bead get its output. Never put
+a credential in the line: the card stores and prints it. Both flags go
+together, and neither beside --run, --run-word, --run-test, --run-role,
+--run-says, --run-makes, --run-flow, --run-flow-line or --depot-push.
 
 --depot-push <depot> turns one depot's push to its origin on as one
 decision, and --depot-push-off <depot> turns it off again: the yard's
