@@ -3,8 +3,11 @@ package source
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -202,6 +205,51 @@ func TestInstallNeedInstallsNothing(t *testing.T) {
 	err = InstallNeed(context.Background(), d, d.Needs[0], argv)
 	if err == nil || !strings.Contains(err.Error(), "installed nothing") {
 		t.Fatalf("InstallNeed = %v, want an installed-nothing refusal", err)
+	}
+}
+
+// Linux does not start a file while any process holds it open for writing
+// (text file busy), and a process forked beside the write carries its
+// descriptor until it execs: a program just written must start at once
+// while others start processes. Not parallel: it starts processes as fast
+// as it can.
+func TestInstallProgramStartsAtOnceBesideForks(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux refuses to start a file that is open for writing")
+	}
+	stop := make(chan struct{})
+	var forks sync.WaitGroup
+	for range 4 {
+		forks.Go(func() {
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				// A starter that fails starts nothing to race with, and the
+				// test would pass having tried nothing.
+				if err := exec.Command("/bin/true").Run(); err != nil {
+					t.Errorf("/bin/true: %v", err)
+					return
+				}
+			}
+		})
+	}
+	defer func() {
+		close(stop)
+		forks.Wait()
+	}()
+	for i := range 300 {
+		path, err := WriteInstallProgram([]byte("#!/bin/sh\nexit 0\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = exec.Command(path).Run()
+		os.Remove(path)
+		if err != nil {
+			t.Fatalf("run %d of a program just written: %v", i, err)
+		}
 	}
 }
 

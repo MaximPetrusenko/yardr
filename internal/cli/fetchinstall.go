@@ -22,6 +22,7 @@ import (
 
 	"github.com/charmbracelet/huh"
 
+	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -172,25 +173,14 @@ func runFetched(ctx context.Context, d *store.Download, file []byte) (string, er
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("the installer cannot be written: %w", err)
 	}
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(d.Path)+".fetch-*")
+	tmp, err := source.WriteProgram(dir, "."+filepath.Base(d.Path)+".fetch-*", file, 0o755)
 	if err != nil {
 		return "", fmt.Errorf("the installer cannot be written: %w", err)
 	}
-	defer os.Remove(tmp.Name())
-	if _, writeErr := tmp.Write(file); writeErr == nil {
-		err = tmp.Close()
-	} else {
-		err = writeErr
-	}
-	if err == nil {
-		err = os.Chmod(tmp.Name(), 0o755)
-	}
-	if err != nil {
-		return "", fmt.Errorf("the installer cannot be written: %w", err)
-	}
+	defer os.Remove(tmp)
 	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, tmp.Name(), d.Run...)
+	cmd := exec.CommandContext(ctx, tmp, d.Run...)
 	cmd.Stdin = strings.NewReader("")
 	ownGroup(cmd)
 	out, err := cmd.CombinedOutput()
@@ -304,29 +294,19 @@ func placeProgram(ctx context.Context, path string, file []byte) (string, error)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("the program cannot be written: %w", err)
 	}
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".fetch-*")
+	tmp, err := source.WriteProgram(dir, "."+filepath.Base(path)+".fetch-*", file, 0o755)
 	if err != nil {
 		return "", fmt.Errorf("the program cannot be written: %w", err)
 	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(file)
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Chmod(tmp.Name(), 0o755)
-	}
-	if err != nil {
-		return "", fmt.Errorf("the program cannot be written: %w", err)
-	}
-	says, err := versionOf(ctx, tmp.Name())
+	defer os.Remove(tmp)
+	says, err := versionOf(ctx, tmp)
 	if err != nil {
 		return "", err
 	}
 	if err := requireAbsent(path); err != nil {
 		return "", err
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
+	if err := os.Rename(tmp, path); err != nil {
 		return "", fmt.Errorf("the program cannot be put in place: %w", err)
 	}
 	return says, nil

@@ -83,9 +83,8 @@ func closedAddress(t *testing.T) string {
 // alone, and the version flag answers. Each way it can fail writes nothing
 // that stays (a directory made for it excepted, once the file was proved),
 // a file at the place is never replaced, and what is put in place is the
-// whole file with mode 0755. A serial test: it starts the files it writes,
-// and a fork of a test beside it, holding the write end of one for a moment,
-// would fail that start with ETXTBSY.
+// whole file with mode 0755. A serial test: it sets versionTimeout, which
+// the package's other tests read.
 func TestInstallDownload(t *testing.T) {
 	closed := closedAddress(t)
 	n := len(herdrScript)
@@ -111,6 +110,10 @@ func TestInstallDownload(t *testing.T) {
 	const failing = "#!/bin/sh\necho no good >&2\nexit 3\n"
 	const silent = "#!/bin/sh\nexit 0\n"
 	const hangs = "#!/bin/sh\nexec sleep 60\n"
+	// An installer: asked to install, it puts herdrScript beside itself,
+	// which is where the program goes.
+	const installer = "#!/bin/sh\n[ \"$1\" = install ] || exit 2\ncat >\"${0%/*}/herdr\" <<'EOF'\n" +
+		herdrScript + "EOF\nchmod 755 \"${0%/*}/herdr\"\n"
 	tarBody := func(member, body string) string {
 		var buf bytes.Buffer
 		gz := gzip.NewWriter(&buf)
@@ -140,6 +143,7 @@ func TestInstallDownload(t *testing.T) {
 		after   func(t *testing.T, path string)    // what it must be after a failure
 		timeout time.Duration                      // for the version flag; a long one when 0
 		member  string                             // the pinned file is a member of an archive
+		run     []string                           // the pinned file is an installer, run with these
 		hits    int32                              // times the stand-in is asked
 		want    string                             // part of the error; "" installs
 		not     string                             // and what the error does not say
@@ -164,6 +168,10 @@ func TestInstallDownload(t *testing.T) {
 			want: "printed no version", madeDir: true},
 		{name: "a program that does not answer", pin: hangs, serve: serves(hangs), timeout: time.Second, hits: 1,
 			want: "did not answer --version within 1s", madeDir: true},
+		{name: "an installer", pin: installer, serve: serves(installer), run: []string{"install"}, hits: 1,
+			left: []string{"herdr"}, madeDir: true},
+		{name: "an installer that fails", pin: failing, serve: serves(failing), run: []string{"install"}, hits: 1,
+			want: "the installer failed (exit status 3: no good)", madeDir: true},
 		{name: "a file at the place", serve: serves(herdrScript),
 			before: func(t *testing.T, path string) {
 				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -215,6 +223,7 @@ func TestInstallDownload(t *testing.T) {
 			}
 			d := pinnedFile(srv.URL+"/file", path, cmp.Or(tc.pin, herdrScript))
 			d.Member = tc.member
+			d.Run = tc.run
 
 			says, err := installDownload(context.Background(), trusting(srv), d)
 

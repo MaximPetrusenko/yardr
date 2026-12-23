@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"yardr.dev/yardr/internal/config"
@@ -100,12 +101,21 @@ func (d *Declaration) MissingNeeds() []Need {
 	return out
 }
 
-// WriteInstallProgram stands an install's bytes as a program to run:
-// a relative install is a file beside its declaration, carried as
-// text, so what runs is a copy of exactly those bytes, mode 0700 as
-// every command copy stands. The caller removes the file.
-func WriteInstallProgram(data []byte) (string, error) {
-	f, err := os.CreateTemp("", "yardr-install-*")
+// WriteProgram writes data as a program to run, a new file in dir (the
+// system's temporary directory where dir is empty) named by pattern as
+// os.CreateTemp reads it, with mode, and returns its path. The caller
+// removes the file.
+//
+// It holds syscall.ForkLock for reading from the open to the close: Linux
+// does not start a file while any process holds it open for writing (text
+// file busy), and a fork made beside the write carries its descriptor
+// until the child execs, so a program could be refused the moment after it
+// was written (see writeCommandFiles). Starting the program is for the
+// caller, after the hold: starting a process takes the lock for writing.
+func WriteProgram(dir, pattern string, data []byte, mode os.FileMode) (string, error) {
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	f, err := os.CreateTemp(dir, pattern)
 	if err != nil {
 		return "", err
 	}
@@ -119,11 +129,19 @@ func WriteInstallProgram(data []byte) (string, error) {
 		_ = os.Remove(path)
 		return "", err
 	}
-	if err := os.Chmod(path, CopyMode); err != nil {
+	if err := os.Chmod(path, mode); err != nil {
 		_ = os.Remove(path)
 		return "", err
 	}
 	return path, nil
+}
+
+// WriteInstallProgram stands an install's bytes as a program to run:
+// a relative install is a file beside its declaration, carried as
+// text, so what runs is a copy of exactly those bytes, mode 0700 as
+// every command copy stands. The caller removes the file.
+func WriteInstallProgram(data []byte) (string, error) {
+	return WriteProgram("", "yardr-install-*", data, CopyMode)
 }
 
 // InstallArgv is a need's install as it is run for data, the bytes
