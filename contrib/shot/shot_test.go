@@ -30,6 +30,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -405,13 +406,22 @@ func frameStandin(t *testing.T, want string, exitCode int) (env []string, args, 
 	return []string{"SHOT_CHROME=" + bin}, args, wrap
 }
 
+// asSystem is the PATH of a script whose uname says it runs on system: the
+// frame a narrow shot takes is macOS's alone, and both sides of that choice
+// run on any machine. The stand-in goes in dir, beside any the test put there.
+func asSystem(t *testing.T, dir, system string) string {
+	t.Helper()
+	scripttest.Write(t, filepath.Join(dir, "uname"), "#!/bin/sh\necho "+system+"\n")
+	return "PATH=" + dir + string(os.PathListSeparator) + os.Getenv("PATH")
+}
+
 // The script passes the page to Chrome with its flags, and removes the
 // throwaway profile afterwards. The window is 1280 wide where SHOT_WIDTH is
 // unset (or empty, as SHOT_TIMEOUT's is) and as wide as it says where it is
 // set, and 800 high either way; Chrome is passed one window flag, never two
-// that disagree. Under 500 wide Chrome is passed a frame of that width
-// holding the page, not the page itself, since no narrower window lays out
-// narrower; at 500 and above the page goes direct.
+// that disagree. On macOS, under 500 wide, Chrome is passed a frame of that
+// width holding the page, not the page itself, since no narrower window lays
+// out narrower there; elsewhere, and at 500 and above, the page goes direct.
 func TestShotPassesFlagsToChrome(t *testing.T) {
 	if _, err := exec.LookPath("curl"); err != nil {
 		t.Skip("no curl: it checks the page before the shot")
@@ -423,15 +433,18 @@ func TestShotPassesFlagsToChrome(t *testing.T) {
 		width  string // the shot's width, as the window flag and the frame carry it
 		window string // the one window flag Chrome is passed
 		wrap   bool   // Chrome is passed a frame page, not the page itself
+		system string // what uname says the script runs on
 	}{
-		{"SHOT_WIDTH unset", nil, "1280", "--window-size=1280,800", false},
-		{"SHOT_WIDTH empty", []string{"SHOT_WIDTH="}, "1280", "--window-size=1280,800", false},
-		{"SHOT_WIDTH=390", []string{"SHOT_WIDTH=390"}, "390", "--window-size=390,800", true},
-		{"SHOT_WIDTH=499", []string{"SHOT_WIDTH=499"}, "499", "--window-size=499,800", true},
-		{"SHOT_WIDTH=500", []string{"SHOT_WIDTH=500"}, "500", "--window-size=500,800", false},
+		{"SHOT_WIDTH unset", nil, "1280", "--window-size=1280,800", false, "Darwin"},
+		{"SHOT_WIDTH empty", []string{"SHOT_WIDTH="}, "1280", "--window-size=1280,800", false, "Darwin"},
+		{"SHOT_WIDTH=390", []string{"SHOT_WIDTH=390"}, "390", "--window-size=390,800", true, "Darwin"},
+		{"SHOT_WIDTH=499", []string{"SHOT_WIDTH=499"}, "499", "--window-size=499,800", true, "Darwin"},
+		{"SHOT_WIDTH=500", []string{"SHOT_WIDTH=500"}, "500", "--window-size=500,800", false, "Darwin"},
+		{"SHOT_WIDTH=390 on Linux", []string{"SHOT_WIDTH=390"}, "390", "--window-size=390,800", false, "Linux"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			env, argsFile, wrapFile := frameStandin(t, "shot", 0)
+			env = append(env, asSystem(t, t.TempDir(), c.system))
 			out := filepath.Join(t.TempDir(), "shot.png")
 			rc, outText := runShot(shotCtx(t), t, []string{s.URL + "/page", out}, append(env, c.env...)...)
 			if rc != 0 {
@@ -511,7 +524,7 @@ func TestShotPassesFlagsToChrome(t *testing.T) {
 // seconds in milliseconds, so a page whose assets arrive late is shot with
 // them; without it, unset or empty, Chrome is passed no budget flag at all,
 // exactly the flags it takes today. The budget composes with a narrow
-// window: a framed shot carries it too.
+// window: a framed shot, macOS's, carries it too.
 func TestShotPassesWaitBudgetToChrome(t *testing.T) {
 	if _, err := exec.LookPath("curl"); err != nil {
 		t.Skip("no curl: it checks the page before the shot")
@@ -530,6 +543,7 @@ func TestShotPassesWaitBudgetToChrome(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			env, argsFile := standin(t, "shot", 0)
+			env = append(env, asSystem(t, t.TempDir(), "Darwin"))
 			out := filepath.Join(t.TempDir(), "shot.png")
 			rc, text := runShot(shotCtx(t), t, []string{s.URL + "/page", out}, append(env, c.env...)...)
 			if rc != 0 {
@@ -568,7 +582,7 @@ func TestShotEscapesTheFramedURL(t *testing.T) {
 	fake := filepath.Join(dir, "curl")
 	scripttest.Write(t, fake, "#!/bin/sh\nexit 0\n")
 	env, argsFile, wrapFile := frameStandin(t, "shot", 0)
-	env = append(env, "SHOT_WIDTH=390", "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	env = append(env, "SHOT_WIDTH=390", asSystem(t, dir, "Darwin"))
 	url := s.URL + `/page?a=1&b=<2>&c="3"`
 	out := filepath.Join(t.TempDir(), "shot.png")
 	rc, text := runShot(shotCtx(t), t, []string{url, out}, env...)
@@ -592,10 +606,10 @@ func TestShotEscapesTheFramedURL(t *testing.T) {
 	}
 }
 
-// Under 500 wide the page is shot through a frame, so one that forbids
-// framing is refused naming the header, before Chrome runs and with no file;
-// at 500 and above the same page shoots direct, and a page whose policy
-// names no frame rule shoots framed.
+// Under 500 wide on macOS the page is shot through a frame, so one that
+// forbids framing is refused naming the header, before Chrome runs and with no
+// file; at 500 and above, and on any other system, the same page shoots direct,
+// and a page whose policy names no frame rule shoots framed.
 func TestShotRefusesAFramingForbiddenPage(t *testing.T) {
 	if _, err := exec.LookPath("curl"); err != nil {
 		t.Skip("no curl: it checks the page before the shot")
@@ -634,18 +648,21 @@ func TestShotRefusesAFramingForbiddenPage(t *testing.T) {
 		width  string
 		refuse bool
 		token  string // the header the refusal names
+		system string // what uname says the script runs on
 	}{
-		{"DENY", "/deny", "390", true, "X-Frame-Options"},
-		{"SAMEORIGIN", "/sameorigin", "390", true, "X-Frame-Options"},
-		{"lowercase", "/lower", "390", true, "X-Frame-Options"},
-		{"frame-ancestors alone", "/ancestors-none", "390", true, "frame-ancestors"},
-		{"frame-ancestors among others", "/ancestors-mixed", "390", true, "frame-ancestors"},
-		{"a policy with no frame rule shoots", "/csp-other", "390", false, ""},
-		{"a forbidden page shoots direct at 1280", "/deny", "1280", false, ""},
-		{"a forbidden page shoots direct at 500", "/ancestors-none", "500", false, ""},
+		{"DENY", "/deny", "390", true, "X-Frame-Options", "Darwin"},
+		{"SAMEORIGIN", "/sameorigin", "390", true, "X-Frame-Options", "Darwin"},
+		{"lowercase", "/lower", "390", true, "X-Frame-Options", "Darwin"},
+		{"frame-ancestors alone", "/ancestors-none", "390", true, "frame-ancestors", "Darwin"},
+		{"frame-ancestors among others", "/ancestors-mixed", "390", true, "frame-ancestors", "Darwin"},
+		{"a policy with no frame rule shoots", "/csp-other", "390", false, "", "Darwin"},
+		{"a forbidden page shoots direct at 1280", "/deny", "1280", false, "", "Darwin"},
+		{"a forbidden page shoots direct at 500", "/ancestors-none", "500", false, "", "Darwin"},
+		{"a forbidden page shoots at 390 on Linux", "/deny", "390", false, "", "Linux"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			env, argsFile := standin(t, "shot", 0)
+			env = append(env, asSystem(t, t.TempDir(), c.system))
 			out := filepath.Join(t.TempDir(), "shot.png")
 			rc, text := runShot(shotCtx(t), t, []string{s.URL + c.path, out}, append(env, "SHOT_WIDTH="+c.width)...)
 			if !c.refuse {
@@ -1355,13 +1372,24 @@ func lineWith(text, sub string) string {
 // widthPage is one local page at /page whose background tells the width it
 // was laid out at: pink past 420 px, green at or under it. A shot laid out
 // 390 wide shows green; the left slice of a 500-wide layout shows pink, the
-// rule never having fired.
+// rule never having fired. /busy is the same page, still at work when it has
+// loaded: a script holds its thread in a synchronous request that /slow takes
+// a while to answer, so a shot that does not wait for the page to paint shows
+// nothing of it.
 func widthPage(t *testing.T) *httptest.Server {
 	t.Helper()
+	const width = "<html><head><style>body{background:#ffc0cb}@media(max-width:420px){body{background:#008000}}</style></head><body></body></html>"
+	const busy = "<script>onload=function(){setTimeout(function(){var x=new XMLHttpRequest();x.open('GET','/slow',false);x.send()},0)}</script>"
 	mux := http.NewServeMux()
-	mux.HandleFunc("/page", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html")
-		_, _ = w.Write([]byte("<html><head><style>body{background:#ffc0cb}@media(max-width:420px){body{background:#008000}}</style></head><body></body></html>"))
+	for path, body := range map[string]string{"/page": width, "/busy": strings.Replace(width, "</body>", busy+"</body>", 1)} {
+		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte(body))
+		})
+	}
+	mux.HandleFunc("/slow", func(w http.ResponseWriter, r *http.Request) {
+		// How long the page is busy: what the test gives the shot, not a wait.
+		time.Sleep(300 * time.Millisecond)
 	})
 	s := httptest.NewServer(mux)
 	t.Cleanup(s.Close)
@@ -1461,8 +1489,11 @@ func TestShotKeepsAnExitThatBeatTheHostDeadline(t *testing.T) {
 // with the reason
 // (windowVerdict): a slow machine or a host whose Chrome cannot finish is
 // not a failure of the shot code, and the skip must not cost the full
-// minute. A skip ends the test, so the second shot is taken only where the
-// first was made, and a skip costs one deadline.
+// minute. A skip ends the test, so a shot is taken only where the ones before
+// it were made, and a skip costs one deadline. The last shot is of a page
+// still at work when it has loaded (/busy), which a shot that waits for the
+// page to paint shows and one through a frame does not; macOS takes the frame
+// under 500 wide, so that shot is not taken there.
 func TestShotWritesAWindowSizedPNG(t *testing.T) {
 	// Chrome can exit after writing the shot while one of its helpers still
 	// holds stdout or stderr. This stand-in makes that process relationship
@@ -1511,16 +1542,22 @@ func TestShotWritesAWindowSizedPNG(t *testing.T) {
 	s := widthPage(t)
 	timeout := windowTimeout()
 	for _, c := range []struct {
+		path    string
 		env     []string
 		w, h    uint32
 		r, g, b uint8 // the background the page shows laid out w wide
 	}{
-		{nil, 1280, 800, 0xff, 0xc0, 0xcb},
-		{[]string{"SHOT_WIDTH=390"}, 390, 800, 0x00, 0x80, 0x00},
+		{"/page", nil, 1280, 800, 0xff, 0xc0, 0xcb},
+		{"/page", []string{"SHOT_WIDTH=390"}, 390, 800, 0x00, 0x80, 0x00},
+		{"/busy", []string{"SHOT_WIDTH=390"}, 390, 800, 0x00, 0x80, 0x00},
 	} {
+		if c.path == "/busy" && runtime.GOOS == "darwin" {
+			t.Log("the busy page is not shot on macOS, which takes a frame under 500 wide")
+			continue
+		}
 		out := filepath.Join(t.TempDir(), "shot.png")
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
-		rc, text := runShot(ctx, t, []string{s.URL + "/page", out},
+		rc, text := runShot(ctx, t, []string{s.URL + c.path, out},
 			append([]string{"SHOT_TIMEOUT=" + strconv.Itoa(int(timeout/time.Second))}, c.env...)...)
 		cancel()
 		// The load is read after the shot: a minute's wait is long enough for
@@ -1532,10 +1569,10 @@ func TestShotWritesAWindowSizedPNG(t *testing.T) {
 			t.Fatal(why)
 		}
 		if w, h := pngSize(t, out); w != c.w || h != c.h {
-			t.Errorf("the shot with %q is %dx%d, want %dx%d", c.env, w, h, c.w, c.h)
+			t.Errorf("the shot of %s with %q is %dx%d, want %dx%d", c.path, c.env, w, h, c.w, c.h)
 		}
 		if r, g, b := shotPixel(t, out); !closeTo(r, g, b, c.r, c.g, c.b) {
-			t.Errorf("the shot with %q shows #%02x%02x%02x, want the #%02x%02x%02x of a page laid out %d wide", c.env, r, g, b, c.r, c.g, c.b, c.w)
+			t.Errorf("the shot of %s with %q shows #%02x%02x%02x, want the #%02x%02x%02x of a page laid out %d wide", c.path, c.env, r, g, b, c.r, c.g, c.b, c.w)
 		}
 	}
 }

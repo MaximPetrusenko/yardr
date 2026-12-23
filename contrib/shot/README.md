@@ -14,9 +14,17 @@ contrib/shot/shot <url> <file>
 The window is 1280 wide, or `SHOT_WIDTH` pixels where that is set
 (`SHOT_WIDTH=390 contrib/shot/shot <url> <file>` is a phone's width), and 800
 high either way. The page is laid out for a window of that width, not cropped
-from a wider one. Widths under 500 go through a same-machine frame, so the
-layout width is exact; a page that forbids framing is refused. A `SHOT_WIDTH`
-that is not a positive number is refused, naming it, before Chrome runs.
+from a wider one. A `SHOT_WIDTH` that is not a positive number is refused,
+naming it, before Chrome runs.
+
+Chrome on macOS lays out every window narrower than 500 as 500 wide, so there
+a width under 500 goes through a same-machine frame, which keeps the layout
+width exact, and a page that forbids framing is refused. The frame has a limit:
+Chrome waits for a page it shoots to paint, but not for one inside a frame, so
+under 500 wide on macOS a page still busy when it finishes loading can come out
+white, with exit 0. Shoot it with `agent-browser` instead (set the viewport to
+the shot's size, open the URL, `screenshot`). Elsewhere the page is shot direct
+at any width.
 
 The URL is `http://` or `https://`, and the file is not a symbolic link:
 anything else is refused. It refuses a page that is not there and a file that cannot be written, with

@@ -6,9 +6,12 @@
 # refuses a page that is not there and a file that cannot be written, with the
 # reason, before Chrome runs; afterwards a shot Chrome wrote nothing to is
 # refused the same way, since headless Chrome exits 0 however the page loaded.
-# Under 500 wide the page is shot inside a frame of that width, since Chrome
-# on macOS lays every narrower window out 500 wide; a page that forbids
-# framing is refused instead, naming the header.
+# On macOS, under 500 wide, the page is shot inside a frame of that width,
+# since Chrome there lays every narrower window out 500 wide; a page that
+# forbids framing is refused instead, naming the header. Chrome waits for a
+# page it shoots to paint but not for one inside a frame, so a framed page
+# still busy when it finishes loading can come out white, with exit 0: shoot
+# it with agent-browser. Elsewhere the page is shot direct at any width.
 #
 # A URL with a #fragment that names a place in the page (<url>#delete) is
 # refused, with exit 2 and before the page is fetched: headless Chrome shoots
@@ -146,7 +149,8 @@ in_127_8() {
 }
 
 # The throwaway profile is made before the page check: besides Chrome's
-# profile it holds the check's headers and, under 500 wide, the frame page.
+# profile it holds the check's headers and, where the page is framed, the
+# frame page.
 prof=$(mktemp -d "${TMPDIR:-/tmp}/shot.XXXXXX") ||
   { echo "shot: cannot make a profile directory" >&2; exit 1; }
 trap 'rm -rf "${prof:?}"' EXIT
@@ -259,14 +263,16 @@ case "$SHOT_WIDTH" in
 esac
 [ "$SHOT_WIDTH" -gt 0 ] 2>/dev/null || { echo "shot: SHOT_WIDTH=$SHOT_WIDTH is not a positive number of pixels" >&2; exit 1; }
 
-# Under 500 wide the page is shot through a frame: Chrome on macOS will not
-# make a window narrower than 500, so a direct shot at such a width lays the
-# page out 500 wide and the PNG is its left slice. The wrapper is one iframe
-# at the shot's width, shot by file:// with the same window flag; the PNG's
-# left edge is then the frame's, at the exact width. At 500 and above the
-# page is shot direct, as before.
+# On macOS, under 500 wide, the page is shot through a frame: Chrome there
+# will not make a window narrower than 500, so a direct shot at such a width
+# lays the page out 500 wide and the PNG is its left slice. The wrapper is one
+# iframe at the shot's width, shot by file:// with the same window flag; the
+# PNG's left edge is then the frame's, at the exact width. The frame has a
+# cost: Chrome waits for the page it shoots to paint, not for one inside a
+# frame, so a page still busy when it has loaded can come out white through
+# it. Elsewhere, and at 500 and above on every system, the page is shot direct.
 shoot=$url
-if [ "$SHOT_WIDTH" -lt 500 ]; then
+if [ "$SHOT_WIDTH" -lt 500 ] && [ "$(uname -s)" = Darwin ]; then
   # file:// is never same-origin with the page, so any framing opt-out
   # forbids the wrapper, whatever its value; the shot is refused naming it,
   # before Chrome runs and before the out file is touched.
