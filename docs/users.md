@@ -2342,3 +2342,86 @@ it where it refused. A page just published has none for a moment, until the yard
 has told the edge of it; `yardr page show` then has it. A private page's address
 says `(you alone)`; after `yardr page unshare`, the address is the owner's alone
 again. With `--json` the host is `host`, left out while there is none.
+
+### A form on a page
+
+A page can hold a plain HTML form. Its reader fills it in, sees what it sends on a
+confirm screen of the web view, and presses Send there. What they typed then stands
+in the yard under their name, as a new bead or as a comment on the page.
+
+```html
+<form>
+  <input type="hidden" name="yardr:files" value="request@webapp">
+  <label>What do you need? <input name="title" required></label>
+  <label>Team <select name="team"><option>blue</option><option>green</option></select></label>
+  <label>Why <textarea name="why"></textarea></label>
+  <button>Send</button>
+  <p>To send this, open the page in the yard's web view.</p>
+</form>
+```
+
+```sh
+yardr page publish --page form.html --title "Request a box"
+```
+
+Leave out `method` and `action`. A form with `method="post"` is refused, and one
+with an `action` of its own leads elsewhere or nowhere. The form belongs in the
+page's first HTML file: in any other file, and in an older version opened from the
+page's list, its button does nothing.
+
+The button works where the web view opens the page with **Open**. In footplate, on
+the phones, under Run and at the page's address at the edge the page looks the same
+and the button does nothing, which is why the example has the line under it.
+
+**`yardr:files` says where the form goes.**
+
+- With `<type>@<depot>`, Send files a bead of that type in that depot, in the first
+  stage of its flow, with the reader as its originator. The title is the field
+  `title`, or the page's title where the form has none.
+- Without it, Send leaves a comment on the page, `Form sent from version 1:` and the
+  fields. The bead that published the page gets its note, as for any comment.
+
+A form cannot name a stage. It cannot file a `journal`, a `memory`, a `kept-page` or a
+`question` either, since none of them is work. The confirm screen names the type, the
+depot and the first stage, and the user whose login an agent there works with. The
+routes decide that as for any bead ([groups.md](groups.md)), so sharing a page with
+a form does not by itself open your subscription to its readers.
+
+Where ada sends the form above, the bead reads:
+
+```text
+Sent by ada from the page “Request a box” (<id>, version 1): the fields below come from a form on that page.
+
+yardr:files: request@webapp
+title: A staging box for the demo
+team: blue
+why: The old one is gone.
+  It is needed by Friday.
+```
+
+Every value has an entry of its own, in the order the browser sent them, and the
+further lines of a value are indented by two spaces. A name sent twice, as by two
+ticked boxes of one name, is two entries. A box left unticked is not sent. The bead's
+metadata has each field but `yardr:files` as `form.<name>`, here `form.title`,
+`form.team` and `form.why`, for the scripts of its stages. That is always one string,
+with the values of a repeated name joined by a line break. A script that must tell two
+values from one value of two lines reads the body.
+
+The limits:
+
+- 8 KiB for the whole form as the browser encodes it, and 50 fields, each value of a
+  repeated name counted.
+- A field's name is 1 to 64 of the letters `a` to `z` and `A` to `Z`, digits, `.`, `_`
+  and `-`. Names that begin with `yardr:` are the yard's, and `yardr:files` is the only
+  one there is.
+- `yardr:files` and `title` are sent once each.
+
+Past any of them the confirm screen says why, and nothing is sent.
+
+**A form is no place for a password or anything private.** The answers travel in the
+page's address, so they stay in the browser's history, and in the log of a proxy in
+front of the view where it keeps one.
+
+**If a bead cannot go on without the answer, it is an ask, not a form.** An ask names a
+person, waits for them and moves its bead (`yardr bead ask`). A form waits for nobody:
+whoever may read the page can send it, once, often or never.

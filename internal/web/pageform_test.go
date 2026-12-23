@@ -7,12 +7,17 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"yardr.dev/yardr/docs"
+	"yardr.dev/yardr/internal/pack"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/storetest"
 	"yardr.dev/yardr/internal/web"
 )
 
@@ -39,6 +44,7 @@ func TestPageFormReachesTheConfirmScreen(t *testing.T) {
 	for _, u := range []string{"ada", "bob"} {
 		must(t, func() error { _, err := st.AddUser(ctx, u, "op"); return err }())
 	}
+	must(t, st.PutDepot(ctx, store.Depot{Name: "webapp", Base: "origin/main"}, "op"))
 	viewFor := func(user string) *fixture {
 		t.Helper()
 		return (&fixture{t: t, client: testClient(t), st: st, home: pf.home}).as(t, user)
@@ -168,13 +174,13 @@ func TestPageFormReachesTheConfirmScreen(t *testing.T) {
 		"The page “Request a &lt;box&gt;” (" + id + ", version 2) wants to send this as ada.",
 		`<dt>team</dt><dd class="wv-text">blue</dd>`, `<dt>team</dt><dd class="wv-text">green</dd>`,
 		"<dd class=\"wv-text\">The old one\nis gone</dd>", "&lt;b&gt;a box&lt;/b&gt;",
-		"Sending is not built yet", `href="` + v2 + `" hx-boost="false">Back to the page</a>`,
+		`href="` + v2 + `" hx-boost="false">Back to the page</a>`,
 	} {
 		if !strings.Contains(screen.body, want) {
 			t.Errorf("the confirm screen lacks %q", want)
 		}
 	}
-	for _, no := range []string{"<b>a box", "a newer one", "cannot be sent", "<form"} {
+	for _, no := range []string{"<b>a box", "a newer one", "cannot be sent"} {
 		if strings.Contains(screen.body, no) {
 			t.Errorf("the confirm screen holds %q", no)
 		}
@@ -243,7 +249,7 @@ func TestPageFormReachesTheConfirmScreen(t *testing.T) {
 		if c.refused == "" {
 			continue
 		}
-		if body := ada.get(v2 + "/send?" + c.query).body; !strings.Contains(body, "This form cannot be sent: ") || strings.Contains(body, "Sending is not built yet") || strings.Contains(body, "<b>") {
+		if body := ada.get(v2 + "/send?" + c.query).body; !strings.Contains(body, "This form cannot be sent: ") || strings.Contains(body, "<form") || strings.Contains(body, "<b>") {
 			t.Errorf("%s: the confirm screen does not say it is refused:\n%.400s", c.name, body)
 		}
 	}
@@ -286,5 +292,296 @@ func TestNoWriteFromAPagesForm(t *testing.T) {
 	// The page's own address takes no POST at all.
 	if r := y.post("/pages/1/v/1", jo, url.Values{}, "Origin", "null"); r.status != http.StatusMethodNotAllowed {
 		t.Errorf("POST of a version's address = %d, want 405", r.status)
+	}
+}
+
+// pageFormYard is a yard whose depot webapp starts a request in triage, which
+// people work, and anything else in new, which agents build: bob's beads on
+// bob's login, hal's on the operator's. ada published version 1 of a shared
+// page from the bead work, and every one of them has a view.
+type pageFormYard struct {
+	*pagesFixture
+	page, work string
+	views      map[string]*fixture
+}
+
+func newPageFormYard(t *testing.T, html []byte) *pageFormYard {
+	t.Helper()
+	ctx := context.Background()
+	y := &pageFormYard{pagesFixture: newPagesFixture(t), views: map[string]*fixture{}}
+	st := y.st
+	for _, u := range []string{"op", "ada", "bob", "hal"} {
+		must(t, func() error { _, err := st.AddUser(ctx, u, "op"); return err }())
+	}
+	must(t, st.SetSetting(ctx, store.OperatorSetting, "op", "op"))
+	must(t, st.PutDepot(ctx, store.Depot{Name: "webapp", Base: "origin/main"}, "op"))
+	for typ, text := range map[string]string{"request": "triage -> done\ndone terminal\n", "": "new -> done\ndone terminal\n"} {
+		f, err := store.ParseFlow(text)
+		must(t, err)
+		f.Name = "flow" + typ
+		must(t, func() error { _, err := st.PutFlow(ctx, *f, "op"); return err }())
+		must(t, st.SetFlowPointer(ctx, "webapp", typ, f.Name, "op"))
+	}
+	must(t, st.PutGroup(ctx, store.Group{Name: "desk", Runner: "manual"}, "op"))
+	must(t, st.PutGroup(ctx, store.Group{Name: "builders", Runner: "herdr", Config: map[string]any{"kind": "claude"}, Limit: 1}, "op"))
+	must(t, st.PutGroup(ctx, store.Group{Name: "bob-builders", Runner: "herdr", Config: map[string]any{"kind": "claude", "login_for": "bob"}, Limit: 1}, "op"))
+	for _, r := range []store.Route{
+		{Stage: "triage", Group: "desk", Originator: ptr(store.OriginatorAny)},
+		{Stage: "new", Group: "bob-builders", Originator: ptr("bob")},
+		{Stage: "new", Group: "builders", Originator: ptr("hal")},
+	} {
+		must(t, func() error { _, err := st.AddRoute(ctx, r, "op"); return err }())
+	}
+	work, err := st.CreateBead(ctx, store.NewBead{Title: "make the form", Type: "task", For: "ada"}, "ada")
+	must(t, err)
+	blob, err := st.PutBlob(ctx, html)
+	must(t, err)
+	page, err := st.PublishPage(ctx, store.NewPage{Title: "Request a box", For: "ada", FromBead: work.ID,
+		Files: []store.BlobFile{{Hash: blob.Hash, Name: "form.html"}}}, "ada")
+	must(t, err)
+	must(t, func() error { _, err := st.SharePage(ctx, page.Bead.ID, true, "ada"); return err }())
+	y.page, y.work = page.Bead.ID, work.ID
+	for _, u := range []string{"ada", "bob", "hal"} {
+		y.views[u] = (&fixture{t: t, client: testClient(t), st: st, home: y.home}).as(t, u)
+	}
+	return y
+}
+
+func (y *pageFormYard) address() string { return "/pages/" + y.page + "/v/1/send" }
+
+// sendForm is the confirm screen's form, by what Send on it posts.
+var sendForm = regexp.MustCompile(`(?s)<form class="wv-ask__row" method="post" action="([^"]+)">.*?<input type="hidden" name="csrf" value="([^"]+)">.*?<input type="hidden" name="query" value="([^"]*)">`)
+
+// send opens the confirm screen of query as user and presses Send on it.
+func (y *pageFormYard) send(user, query string) resp {
+	y.t.Helper()
+	f := y.views[user]
+	screen := f.get(y.address() + "?" + query)
+	m := sendForm.FindStringSubmatch(screen.body)
+	if m == nil {
+		y.t.Fatalf("the confirm screen of %q has no Send:\n%s", query, screen.body)
+	}
+	return f.postForm(html.UnescapeString(m[1]), url.Values{"csrf": {m[2]}, "query": {html.UnescapeString(m[3])}},
+		"Origin", f.ts.URL, "X-CSRF-Token", m[2])
+}
+
+// filed is the bead a Send answered with, which it leads to.
+func (y *pageFormYard) filed(r resp) *store.Bead {
+	y.t.Helper()
+	id, ok := strings.CutPrefix(r.header.Get("Location"), "/beads/")
+	if r.status != http.StatusSeeOther || !ok {
+		y.t.Fatalf("Send = %d to %q, want 303 to the bead it filed:\n%s", r.status, r.header.Get("Location"), r.body)
+	}
+	b, err := y.st.GetBead(context.Background(), id)
+	must(y.t, err)
+	return b
+}
+
+// everything is how many beads the yard has and how many notes the page and
+// the bead that published it have: what a refused Send leaves as it was.
+func (y *pageFormYard) everything() [3]int {
+	y.t.Helper()
+	ctx := context.Background()
+	beads, err := y.st.ListBeads(ctx, store.BeadFilter{All: true})
+	must(y.t, err)
+	page, err := y.st.Notes(ctx, y.page)
+	must(y.t, err)
+	work, err := y.st.Notes(ctx, y.work)
+	must(y.t, err)
+	return [3]int{len(beads), len(page), len(work)}
+}
+
+const plainForm = "<!doctype html><title>Request a box</title><form><input name=title><button>Send</button></form>"
+
+// Send files what the confirm screen lists: a comment on the page by its
+// reader, or a bead of the reader's in the first stage of its flow.
+func TestPageFormSends(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	y := newPageFormYard(t, []byte(plainForm))
+	const fields = "team=blue&why=The+old+one%0D%0Ais+gone&team=green&csrf=a%22b&empty="
+	const text = "team: blue\nwhy: The old one\n  is gone\nteam: green\ncsrf: a\"b\nempty: "
+
+	// Without yardr:files: a comment, and the publishing bead hears of it.
+	if body := y.views["bob"].get(y.address() + "?" + fields).body; !strings.Contains(body, "It adds this to the page as a comment by bob.") {
+		t.Error("the confirm screen does not say that Send comments on the page as bob")
+	}
+	before := y.everything()
+	if r := y.send("bob", fields); r.status != http.StatusSeeOther || r.header.Get("Location") != "/pages/"+y.page {
+		t.Fatalf("Send of a comment = %d to %q", r.status, r.header.Get("Location"))
+	}
+	if got, want := y.everything(), [3]int{before[0], before[1] + 1, before[2] + 1}; got != want {
+		t.Errorf("beads, notes of the page and of its bead = %v after a comment, want %v", got, want)
+	}
+	notes, err := y.st.Notes(ctx, y.page)
+	must(t, err)
+	if n := notes[len(notes)-1]; n.Author != "bob" || n.Text != "Form sent from version 1:\n"+text {
+		t.Errorf("the comment is by %s: %q", n.Author, n.Text)
+	}
+	notes, err = y.st.Notes(ctx, y.work)
+	must(t, err)
+	if n := notes[len(notes)-1]; n.Author != "bob" || n.Ref != y.page {
+		t.Errorf("the publishing bead's note = %+v, want bob's, pointing at the page", n)
+	}
+
+	// With it: the member's bead, not the page's author's.
+	b := y.filed(y.send("bob", "yardr%3Afiles=request%40webapp&"+fields))
+	if b.Type != "request" || b.Depot == nil || *b.Depot != "webapp" || b.Stage != "triage" || b.Priority != store.DefaultPriority ||
+		b.Originator != "bob" || b.CreatedBy == nil || *b.CreatedBy != "bob" || b.Title != "Request a box" {
+		t.Errorf("the form filed %+v", b)
+	}
+	if want := "Sent by bob from the page “Request a box” (" + y.page + ", version 1): the fields below come from a form on that page.\n\nyardr:files: request@webapp\n" + text; b.Body != want {
+		t.Errorf("its body is %q, want %q", b.Body, want)
+	}
+	meta := map[string]any{"form.team": "blue\ngreen", "form.why": "The old one\nis gone", "form.csrf": `a"b`, "form.empty": ""}
+	if !reflect.DeepEqual(b.Metadata, meta) {
+		t.Errorf("its metadata is %v, want %v", b.Metadata, meta)
+	}
+	// The title is the field title, as one line; a blank one is the page's.
+	for title, want := range map[string]string{"+A%0Abox+": "A box", "++": "Request a box", strings.Repeat("a", 200): strings.Repeat("a", 160) + "…"} {
+		if b := y.filed(y.send("bob", "yardr%3Afiles=request%40webapp&title="+title)); b.Title != want {
+			t.Errorf("a form titled %q filed %q, want %q", title, b.Title, want)
+		}
+	}
+}
+
+// The confirm screen says what Send files, where that starts and whose login
+// builds it there: the one a route's first group declares, the operator's for a
+// subsidy route, and none for a stage that people work or no route takes. A
+// role the flow names for the stage goes before the routes, as in dispatch.
+func TestPageFormSaysWhoBuilds(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	y := newPageFormYard(t, []byte(plainForm))
+	f, err := store.ParseFlow("new -> done\ndone terminal\n")
+	must(t, err)
+	f.Name, f.Roles = "seated", map[string]store.StageRole{"new": {Role: "desk"}}
+	must(t, func() error { _, err := y.st.PutFlow(ctx, *f, "op"); return err }())
+	must(t, y.st.SetFlowPointer(ctx, "webapp", "seated", "seated", "op"))
+	for _, c := range []struct{ user, typ, stage, login string }{
+		{"bob", "task", "new", "bob"},
+		{"hal", "task", "new", "op"},
+		{"ada", "task", "new", ""},
+		{"bob", "request", "triage", ""},
+		{"bob", "seated", "new", ""},
+	} {
+		query := "?yardr%3Afiles=" + c.typ + "%40webapp"
+		var d web.PageForm
+		y.views[c.user].getJSON(y.address()+query, &d)
+		if want := (web.FormBead{Type: c.typ, Depot: "webapp", Stage: c.stage, Login: c.login}); d.Refused != "" || d.Files == nil || *d.Files != want {
+			t.Errorf("%s's %s: files %+v, refused %q, want %+v", c.user, c.typ, d.Files, d.Refused, want)
+		}
+		body := y.views[c.user].get(y.address() + query).body
+		says := "It files a bead of type " + c.typ + " in webapp, as " + c.user + "'s work. The bead starts in the stage " + c.stage + "."
+		if c.login != "" {
+			says += " An agent there works on it with " + c.login + "'s login."
+		}
+		if !strings.Contains(body, says+"</p>") {
+			t.Errorf("%s's %s: the confirm screen lacks %q", c.user, c.typ, says)
+		}
+	}
+}
+
+// What cannot be filed says why, on the screen and to a Send that comes all
+// the same, and files nothing. A Send that is not the view's own is refused.
+func TestPageFormSendRefused(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	y := newPageFormYard(t, []byte(plainForm))
+	bob := y.views["bob"]
+	before := y.everything()
+	post := func(query string, headers ...string) resp {
+		return bob.postForm(y.address(), url.Values{"query": {query}}, headers...)
+	}
+	for query, why := range map[string]string{
+		"yardr:files=journal@webapp":                            "a bead of type journal is none",
+		"yardr:files=memory@webapp":                             "a bead of type memory is none",
+		"yardr:files=kept-page@webapp":                          "a bead of type kept-page is none",
+		"yardr:files=question@webapp":                           "a bead of type question is none",
+		"yardr:files=request@nowhere":                           "depot nowhere: not found",
+		"yardr:files=request":                                   "names a type and a depot",
+		"yardr:files=@webapp":                                   "names a type and a depot",
+		"yardr:files=request@":                                  "names a type and a depot",
+		"yardr:files=":                                          "names a type and a depot",
+		"yardr:files=request@webapp&yardr:files=request@webapp": "the field yardr:files twice",
+		"yardr:stage=new":                                       `the field "yardr:stage" is none the yard knows`,
+		"why=" + strings.Repeat("a", 8<<10):                     "a form may send 8192",
+	} {
+		screen := bob.get(y.address() + "?" + query)
+		sent := post(query, "Origin", bob.ts.URL)
+		for at, r := range map[string]resp{"the confirm screen": screen, "Send": sent} {
+			if body := html.UnescapeString(r.body); r.status != http.StatusOK || !strings.Contains(body, "This form cannot be sent: ") || !strings.Contains(body, why) || strings.Contains(body, "<form") {
+				t.Errorf("%.60s: %s = %d and does not say %q alone:\n%.600s", query, at, r.status, why, body)
+			}
+		}
+	}
+	// What only the store refuses, it refuses in its words.
+	if r := post("yardr:files=Re+quest@webapp", "Origin", bob.ts.URL); r.status != http.StatusOK || !strings.Contains(r.body, "This form cannot be sent: bead type &#34;Re quest&#34;") || r.header.Get("HX-Push-Url") != "false" {
+		t.Errorf("Send of a type that is no name = %d:\n%.600s", r.status, r.body)
+	}
+
+	const query = "yardr:files=request@webapp"
+	for name, r := range map[string]resp{
+		"from another origin": post(query, "Origin", "https://example.com"),
+		"with no origin":      post(query),
+		"with no CSRF value":  post(query, "Origin", bob.ts.URL, "X-CSRF-Token", "none"),
+		"with no cookie":      bob.bare().postForm(y.address(), url.Values{"query": {query}, "csrf": {bob.csrf}}, "Origin", bob.ts.URL),
+	} {
+		if r.status != http.StatusForbidden {
+			t.Errorf("Send %s = %d, want 403", name, r.status)
+		}
+	}
+	_, err := y.st.SharePage(ctx, y.page, false, "ada")
+	must(t, err)
+	if r := post(query, "Origin", bob.ts.URL); r.status != http.StatusNotFound || strings.Contains(r.body, "Request a box") {
+		t.Errorf("Send by one who may no longer read the page = %d, want 404", r.status)
+	}
+	if got := y.everything(); got != before {
+		t.Errorf("beads, notes of the page and of its bead = %v after refusals, want %v", got, before)
+	}
+}
+
+// The form docs/users.md shows its authors, dressed and published as the page
+// says, files the bead the page says it does.
+func TestPageFormOfTheDocs(t *testing.T) {
+	t.Parallel()
+	page, err := docs.FS.ReadFile("users.md")
+	must(t, err)
+	_, section, ok := strings.Cut(string(page), "\n### A form on a page\n")
+	if !ok {
+		t.Fatal("docs/users.md has no section A form on a page")
+	}
+	block := func(lang string) string {
+		t.Helper()
+		_, rest, _ := strings.Cut(section, "\n```"+lang+"\n")
+		text, _, ok := strings.Cut(rest, "\n```\n")
+		if !ok {
+			t.Fatalf("the section has no %s block", lang)
+		}
+		return text
+	}
+	form, body := block("html"), block("text")
+	frame, err := pack.FrameFor(context.Background(), storetest.Open(t, filepath.Join(t.TempDir(), "yard.db")), t.TempDir(), "", pack.FrameKindPage)
+	must(t, err)
+	dressed, err := pack.Dress(frame, []byte(form), "Request a box")
+	must(t, err)
+	y := newPageFormYard(t, dressed)
+	if served := y.views["ada"].get("/pages/" + y.page + "/v/1"); !strings.Contains(served.body, form) {
+		t.Fatalf("the page is served without the form as the docs have it:\n%s", served.body)
+	}
+
+	// The browser's part: each field by its name, in the order of the page.
+	typed := map[string]string{"title": "A staging box for the demo", "why": "The old one is gone.\r\nIt is needed by Friday."}
+	var query []string
+	for _, m := range regexp.MustCompile(`<(?:input|select|textarea)[^>]* name="([^"]+)"(?: value="([^"]+)")?[^>]*>(?:<option>([^<]+))?`).FindAllStringSubmatch(form, -1) {
+		query = append(query, url.QueryEscape(m[1])+"="+url.QueryEscape(typed[m[1]]+m[2]+m[3]))
+	}
+	b := y.filed(y.send("ada", strings.Join(query, "&")))
+	if want := strings.ReplaceAll(body, "<id>", y.page); b.Body != want {
+		t.Errorf("the bead reads\n%s\nand the docs say\n%s", b.Body, want)
+	}
+	meta := map[string]any{"form.title": typed["title"], "form.team": "blue", "form.why": "The old one is gone.\nIt is needed by Friday."}
+	if b.Type != "request" || *b.Depot != "webapp" || b.Stage != "triage" || b.Originator != "ada" || b.Title != typed["title"] || !reflect.DeepEqual(b.Metadata, meta) {
+		t.Errorf("the docs' form filed %+v", b)
 	}
 }

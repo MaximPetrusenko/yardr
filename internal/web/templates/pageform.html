@@ -29,12 +29,28 @@
     <p class="wv-none">The form sent no field.</p>
     {{- end}}
   </section>
-  <div class="wv-ask__row">
-    {{- if not .Refused}}
-    <p class="wv-faint">Sending is not built yet, so nothing was sent.</p>
+  {{- if not .Refused}}
+  <section class="wv-block" id="does">
+    <h2 class="wv-sh"><span>What Send does</span></h2>
+    {{- with .Files}}
+    <p class="wv-text">It files a bead of type {{.Type}} in {{.Depot}}, as {{$.Data.As}}'s work. The bead starts in the stage {{.Stage}}.{{with .Login}} An agent there works on it with {{.}}'s login.{{end}}</p>
+    {{- else}}
+    <p class="wv-text">It adds this to the page as a comment by {{.As}}.</p>
     {{- end}}
+  </section>
+  {{- /* One hidden field holds the whole query: with an input for each field, a
+         page's field named csrf would stand beside the view's own. */}}
+  <form class="wv-ask__row" method="post" action="{{at .Send}}">
+    {{template "csrf"}}
+    <input type="hidden" name="query" value="{{.Query}}">
+    <button class="wv-btn wv-btn--primary" type="submit">Send</button>
+    <a class="wv-btn" href="{{at .Form}}" hx-boost="false">Back to the page</a>
+  </form>
+  {{- else}}
+  <div class="wv-ask__row">
     <a class="wv-btn" href="{{at .Form}}" hx-boost="false">Back to the page</a>
   </div>
+  {{- end}}
 </article>
 {{- end}}
 {{end}}
