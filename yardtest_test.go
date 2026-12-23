@@ -5754,8 +5754,12 @@ wait
 	case <-time.After(10 * time.Second):
 		t.Fatalf("the gate is still queued 10 s after TERM, output:\n%s%s", stdout.String(), stderr.String())
 	}
-	if elapsed := time.Since(start); elapsed >= 2*time.Second {
-		t.Errorf("the gate ended %s after TERM, want within 2 s", elapsed)
+	// The span holds more than the kill: the TERM report's ps listings, the
+	// survivors' first poll where the gate's output is piped, and the
+	// summary's git, which a busy machine stretches to seconds. The bound
+	// only has to tell that apart from sitting out the stand-in's 30 s queue.
+	if elapsed := time.Since(start); elapsed >= 5*time.Second {
+		t.Errorf("the gate ended %s after TERM, want within 5 s", elapsed)
 	}
 	var ee *exec.ExitError
 	if !errors.As(runErr, &ee) {
