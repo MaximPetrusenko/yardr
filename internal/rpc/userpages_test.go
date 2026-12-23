@@ -395,7 +395,9 @@ func TestUserAddNoteGatedByPageLeg(t *testing.T) {
 		if !strings.Contains(hidden, "not-found") || strings.ReplaceAll(hidden, id, "yd-none") != none {
 			t.Errorf("bob CommentPage(private page, route=%q) = %s, want the answer of a bead that is not there, %s", remote, hidden, none)
 		}
-		if got := on(tok["bob"], id, blob.Hash+"#s2", remote); !strings.Contains(got, "not-found") || strings.Contains(got, "s2") {
+		// The answer names the bead, and a random handle can spell "s2": the
+		// slide asked for has an l and an i, which no handle holds.
+		if got := on(tok["bob"], id, blob.Hash+"#slide2", remote); !strings.Contains(got, "not-found") || strings.Contains(got, "slide2") {
 			t.Errorf("bob CommentPage(private page, a slide it lacks, route=%q) = %s, want not-found alone", remote, got)
 		}
 		if got := on(tok["ada"], id, at, remote); !strings.Contains(got, `"heading":"Secret total","version":1`) {

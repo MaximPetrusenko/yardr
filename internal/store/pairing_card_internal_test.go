@@ -122,6 +122,10 @@ func TestPairingCardConfirms(t *testing.T) {
 	}
 	bead, seq, ask := h.card(t)
 	shown, want := CheckHalves(tr.Check())
+	// Random by construction, so not read for the typed digits: the other
+	// yard's key (base64url), the pairing's id (hex) and the carrier's
+	// handle (base32).
+	random := []string{tr.Joiner.Key, opened.ID, bead}
 	text := strings.Join(append([]string{ask.Question}, ask.Context...), "\n")
 	if ask.To != "jo" || ask.Pair != opened.ID || len(ask.Options) != 0 {
 		t.Fatalf("the card = %+v", ask)
@@ -131,7 +135,7 @@ func TestPairingCardConfirms(t *testing.T) {
 			t.Errorf("the card does not say %q:\n%s", line, text)
 		}
 	}
-	if hasDigits(text, want) || strings.Contains(text, code) {
+	if hasDigits(blind(text, random...), want) || strings.Contains(text, code) {
 		t.Errorf("the card shows what it asks for or the code:\n%s", text)
 	}
 	if !StrongWeight(ask.Weight) {
@@ -206,7 +210,7 @@ func TestPairingCardConfirms(t *testing.T) {
 			t.Errorf("the code is written (code arm, code %q, want %s): %q", code, want, w)
 		case strings.Contains(w, dashless):
 			t.Errorf("the code is written (dashless arm, code %q, want %s): %q", code, want, w)
-		case hasDigits(w, want):
+		case hasDigits(blind(w, random...), want):
 			t.Errorf("the typed digits are written (digits arm, code %q, want %s): %q", code, want, w)
 		}
 	}
@@ -256,6 +260,17 @@ func isHexLetter(c byte) bool {
 	return c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
 }
 
+// blind is s without the values in it that are random by construction, whose
+// letters spell three given digits now and then. None of them comes from
+// what was typed, so the check's typed half written beside one is still
+// found.
+func blind(s string, random ...string) string {
+	for _, v := range random {
+		s = strings.ReplaceAll(s, v, "<random>")
+	}
+	return s
+}
+
 // The digit-boundary check the leak scan trusts (yardr-cex8, yardr-xnhk):
 // the fixed URL's digits are no recording of the typed half, while the
 // half spaced, bare, glued to non-hex letters or against punctuation is. A
@@ -263,10 +278,13 @@ func isHexLetter(c byte) bool {
 // not a recording: the forced collision below is three of an id's hex
 // digits at hex glue. The URL holds two of the wants as substrings, so
 // this table fails under the substring check it replaces and passes under
-// the boundary one.
+// the boundary one. A yard's key is random base64url and can spell the
+// half between any letters (yardr-edr7, the key below): blind takes it out,
+// and leaves a recording beside it.
 func TestHasDigits(t *testing.T) {
 	// Sequential, like the file's tests.
 	url := "url=http://10.0.0.5:8790"
+	const key = "5KTmZm6gmrcZT_3mtFV152GFU35PxN1-l8N-nwzXCvE"
 	for _, c := range []struct {
 		s, want string
 		leak    bool
@@ -285,6 +303,9 @@ func TestHasDigits(t *testing.T) {
 		{"pairing=AE41D879C0B2E3F4A5B6C7D8E9F0A1B2", "879", false},
 		{"8790", "879", false},
 		{"1879", "879", false},
+		{"key=" + key, "152", true},
+		{blind("key="+key, key), "152", false},
+		{blind("typed 152, key="+key, key), "152", true},
 	} {
 		if got := hasDigits(c.s, c.want); got != c.leak {
 			t.Errorf("hasDigits(%q, %q) = %v, want %v", c.s, c.want, got, c.leak)
@@ -337,7 +358,8 @@ func TestCardCheckHalvesDiffer(t *testing.T) {
 	if !strings.Contains(text, shown) {
 		t.Errorf("the card does not show %q:\n%s", shown, text)
 	}
-	if hasDigits(text, want) {
+	// The joiner's key is on the card, and random.
+	if hasDigits(blind(text, joiner.Key), want) {
 		t.Errorf("the card shows what it asks for (%q, from a first hash of %q):\n%s", want, raw, text)
 	}
 }
@@ -494,6 +516,10 @@ func TestPairCallConfirms(t *testing.T) {
 		t.Fatalf("the card is on %s ask %d, the call says %s ask %d", bead, seq, reg.Bead, reg.Ask)
 	}
 	want, shown := CheckHalves(tr.Check())
+	// Random by construction, so not read for the typed digits: the other
+	// yard's key, the call's id, the carrier's handle, and the fraction of a
+	// second in the hour's end, which this test's clock takes from real time.
+	random := []string{tr.Host.Key, reg.ID, bead, reg.Expires.Format(time.RFC3339Nano)}
 	text := strings.Join(append([]string{ask.Question}, ask.Context...), "\n")
 	if ask.To != "jo" || ask.Pair != reg.ID || len(ask.Options) != 0 {
 		t.Fatalf("the card = %+v", ask)
@@ -503,7 +529,7 @@ func TestPairCallConfirms(t *testing.T) {
 			t.Errorf("the card does not say %q:\n%s", line, text)
 		}
 	}
-	if hasDigits(text, want) {
+	if hasDigits(blind(text, random...), want) {
 		t.Errorf("the card shows what it asks for (%s):\n%s", want, text)
 	}
 	if !StrongWeight(ask.Weight) {
@@ -579,7 +605,7 @@ func TestPairCallConfirms(t *testing.T) {
 		}
 	}
 	for _, w := range written {
-		if hasDigits(w, want) || strings.Contains(w, tr.Commit) || strings.Contains(w, tr.Joiner.Nonce) || strings.Contains(w, tr.Host.Nonce) {
+		if hasDigits(blind(w, random...), want) || strings.Contains(w, tr.Commit) || strings.Contains(w, tr.Joiner.Nonce) || strings.Contains(w, tr.Host.Nonce) {
 			t.Errorf("the typed digits %s or the transcript are written: %q", want, w)
 		}
 	}
