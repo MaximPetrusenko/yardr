@@ -154,6 +154,13 @@ func TestMergeLocalTestsDeadlineIsRed(t *testing.T) {
 		!strings.Contains(notes, "  started\n") || strings.Contains(notes, "ended by signal") {
 		t.Fatalf("the deadline is not reported as a red run:\n%s", notes)
 	}
+	// The lines the script appends once the run is killed reach its own output,
+	// after what the command printed, as they reach the note.
+	for _, want := range []string{"\nstarted\n", "\nmerge-local: the tests ran past their deadline of 1s and were killed\n", "\nmerge-local: load at the start: "} {
+		if n := strings.Count(y.log, want); n != 1 {
+			t.Errorf("the script's output holds %q %d times, want once:\n%s", want, n, y.log)
+		}
+	}
 	// The deadline is 1 s: a loaded machine can kill the command before it starts its sleep, leaving
 	// no pid and nothing to outlive the kill. Only a loaded machine excuses that (testload.Loaded).
 	b, err := os.ReadFile(pids)
@@ -248,9 +255,10 @@ func TestMergeLocalTestsDeadlineNamesWhatRuns(t *testing.T) {
 }
 
 // Where the gate runs go test into a file of its own (named on stderr by
-// "test: go test output in <path>"), killing the gate at the deadline skips
-// its cat, so the watcher copies what each existing named file holds into
-// the deadline marker: its ok/FAIL/---/panic lines and its last 200 lines.
+// "test: go test output in <path>"), killing the gate at the deadline can leave
+// the log without the last of it, so the watcher copies what each existing
+// named file holds into the deadline marker: its ok/FAIL/---/panic lines and
+// its last 200 lines.
 // A named file that does not exist adds nothing and the kill goes on.
 func TestMergeLocalTestsDeadlineKeepsGoTestOutput(t *testing.T) {
 	t.Parallel() // as its subtests are: see TestMain
@@ -913,7 +921,8 @@ func creditLoop(t *testing.T, script string) string {
 // is none to source. A fix to one is made in all, as the copies of merge-local
 // are one script (TestPackMergeLocalsAreTheReferenceAssembly in internal/pack):
 // yardr-bywx fixed merge-local alone, and a train late in the queue was killed
-// with every test green.
+// with every test green. The follow of the tests' output is one in merge-local
+// and the depot's test command too, which follows its go test steps.
 func TestCopiedScriptBlocksStayEqual(t *testing.T) {
 	for _, script := range []string{"integrate-train", "pr-ci"} {
 		if want, got := creditLoop(t, "merge-local"), creditLoop(t, script); got != want {
@@ -925,6 +934,11 @@ func TestCopiedScriptBlocksStayEqual(t *testing.T) {
 		if got := markedBlock(t, s.path, closefdsOpen, closefdsClose); got != want {
 			t.Errorf("%s's closefds differs from merge-local's: change all\nmerge-local:\n%s\n%s:\n%s", s.path, want, s.path, got)
 		}
+	}
+	const open, close = "# --- follow: ", "# --- end of follow ---\n"
+	follow := markedBlock(t, "merge-local", open, close)
+	if got := markedBlock(t, "../../.yardr/test", open, close); got != follow {
+		t.Errorf(".yardr/test's follow differs from merge-local's: change both\nmerge-local:\n%s\n.yardr/test:\n%s", follow, got)
 	}
 }
 
@@ -1064,14 +1078,15 @@ const (
 
 // closefdsScripts are the scripts that close what they inherited before they
 // start a command of the depot's or the operator's, merge-local first, and how
-// many timeout watchers each runs, which close it for their sleeps too:
-// merge-local's and integrate-train's have one for the tests and one for the
-// file size table rewrite before them (yardr-19sp).
+// many subshells of each call closefds bare, for the sleeps they start: the
+// timeout watchers, of which merge-local's and integrate-train's have one for
+// the tests and one for the file size table rewrite before them (yardr-19sp),
+// and merge-local's third, the follower of the tests' output.
 var closefdsScripts = []struct {
-	path     string
-	watchers int
+	path string
+	bare int
 }{
-	{"merge-local", 2},
+	{"merge-local", 3},
 	{"integrate-train", 2},
 	{"pr-ci", 1},
 	{"../deploy/deploy-dokku", 0},
@@ -1079,19 +1094,19 @@ var closefdsScripts = []struct {
 }
 
 // Every command these scripts start from a subshell is started after
-// closefds, named for the refusal it may owe, and their watchers call it
-// bare, for the sleeps they start. merge-local's and integrate-train's runs
+// closefds, named for the refusal it may owe, and their watchers and follower
+// call it bare, for the sleeps they start. merge-local's and integrate-train's runs
 // show that in the tests of their descriptors; this reads the rest, whose
 // fixtures (a pull request, a Void project) cost more than the line they would
 // pin.
 func TestCloseFdsComesBeforeEveryStart(t *testing.T) {
 	for _, s := range closefdsScripts {
 		lines := strings.Split(readFile(t, s.path), "\n")
-		starts, watchers := 0, 0
+		starts, bare := 0, 0
 		for i, line := range lines {
 			code := strings.TrimSpace(line)
 			if code == "closefds" {
-				watchers++
+				bare++
 			}
 			if strings.HasPrefix(code, "#") || !(strings.Contains(code, "exec sh ") || strings.Contains(code, `exec "$Y" compute `)) {
 				continue
@@ -1110,8 +1125,8 @@ func TestCloseFdsComesBeforeEveryStart(t *testing.T) {
 		if starts == 0 {
 			t.Errorf("%s starts no command by exec sh: has the start moved?", s.path)
 		}
-		if watchers != s.watchers {
-			t.Errorf("%s calls closefds bare %d times, want %d (its watchers')", s.path, watchers, s.watchers)
+		if bare != s.bare {
+			t.Errorf("%s calls closefds bare %d times, want %d (its watchers' and follower's)", s.path, bare, s.bare)
 		}
 	}
 }

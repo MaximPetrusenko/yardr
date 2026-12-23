@@ -58,7 +58,8 @@
 # that moved while the tests ran, and a test command
 # that says it
 # could not run (exit 2), or anything it cannot land without touching a
-# dirty tree, is held. A
+# dirty tree, is held. What the test command prints reaches this script's own
+# output while it runs, all of it, and the note carries its last lines. A
 # run ended by a signal is run once more, and held if a
 # signal ends it again. A depot with no test command lands untested, and the
 # note says so. It never forces and never pushes anything but a fast-forward.
@@ -165,6 +166,17 @@ unwatched() {
   wait "$watch" 2>/dev/null
   watch=
 }
+# unfollow ends the follower of a run's output (follow, below), after a run and
+# by bye: the end file, no longer empty, says the output is whole, and the
+# follower prints what is left of it and goes. An end file that cannot be
+# written, on a full disk, ends it by a kill, or the script would wait on it
+# for good.
+unfollow() {
+  [ -n "${follower:-}" ] || return 0
+  echo >"$endfile" || kill "$follower" 2>/dev/null
+  wait "$follower" 2>/dev/null
+  follower=
+}
 # cleanup removes the run's files, whichever of them exist: when a run is over
 # and by bye.
 cleanup() {
@@ -173,6 +185,7 @@ cleanup() {
   [ -z "${latefile:-}" ] || rm -f "$latefile"
   [ -z "${napfile:-}" ] || rm -f "$napfile"
   [ -z "${copy:-}" ] || rm -f "$copy"
+  [ -z "${endfile:-}" ] || rm -f "$endfile"
   return 0
 }
 # stoprun stops the command the script started, and every process below it. A
@@ -203,13 +216,16 @@ bye() {
   trap '' TERM INT
   unwatched
   stoprun
+  unfollow
   cleanup
   return 0
 }
 # pid is only the command this script starts (the file size table rewrite, then
-# the test command), never a handle inherited from the exec group's environment.
-unset pid
+# the test command), and follower only what follows the tests' output: never a
+# handle inherited from the exec group's environment.
+unset pid follower
 pid=
+follower=
 trap 'bye' EXIT
 # A signal that kills the script does not run its EXIT trap in every shell
 # (dash's does not), so TERM and INT exit, which does, as a shell would, 128+n.
@@ -476,6 +492,36 @@ closefds() {
   exit 2
 }
 # --- end of closefds ---
+
+# --- follow: the same text in merge-local and .yardr/test (a test holds them equal) ---
+# follow prints what the file $1 gains while it is written, and returns once the
+# writer is done and all of it is printed: $2 is a file that is empty until then.
+# It is started in the background, and ended by writing to $2 and waiting for it.
+# Not tail -f, whose kill can lose the last lines and which can outlive a killed
+# script. Ended by a file and not a signal, since a shell started with TERM
+# ignored cannot trap one, and the wait would never return. $$ is the script's
+# own pid in a subshell too, so a follower whose script was killed ends within a
+# moment. last is read before the size, so that what was written before the end
+# is always printed. It goes by the file's size, so where a file has a second
+# writer both append: one writing at its own offset would overwrite what was
+# already printed, and what it put there would not be.
+follow() {
+  seen=0
+  while :; do
+    last=
+    [ ! -s "$2" ] || last=1
+    size=$(wc -c <"$1" 2>/dev/null | tr -d ' ')
+    case "$size" in ''|*[!0-9]*) return 0 ;; esac
+    if [ "$size" -gt "$seen" ]; then
+      tail -c "+$((seen + 1))" <"$1" | head -c "$((size - seen))"
+      seen=$size
+    fi
+    [ -z "$last" ] || return 0
+    kill -0 "$$" 2>/dev/null || return 0
+    sleep 0.2
+  done
+}
+# --- end of follow ---
 
 # --- lowerrows: the same text in merge-local and integrate-train (a test holds them equal) ---
 # lowerrows lowers the file size table of the depot's test command to the files
@@ -1054,7 +1100,9 @@ gradle_fails() {
 # what it waited for a compute ticket or the race lock. It adds the seconds the run took to $secs,
 # which a second run after a signal adds to. A red run's full log stays in
 # $log until the outcome attaches it to the bead; a green run's is removed
-# at once, as ever.
+# at once, as ever. The whole output reaches this script's own too, as the
+# command writes it (follow), so that the session's log and screen show how
+# far the tests are.
 #
 # The bound is sh's own, since timeout(1) is not everywhere (macOS has none):
 # the command runs in the background beside a watcher that sleeps $LIMIT
@@ -1072,6 +1120,7 @@ runtest() {
   log=$(mktemp "${TMPDIR:-/tmp}/merge-local.XXXXXX") || hold "cannot make a file for the tests' output"
   napfile=$(mktemp "${TMPDIR:-/tmp}/merge-local.XXXXXX") || hold "cannot make a file for the timeout watcher"
   latefile=$(mktemp "${TMPDIR:-/tmp}/merge-local.XXXXXX") || hold "cannot make a file for the timeout watcher"
+  endfile=$(mktemp "${TMPDIR:-/tmp}/merge-local.XXXXXX") || hold "cannot make a file to end the output's follower"
   copy=
   if [ "$WHAT" = "the base's copy of $TEST" ]; then
     copy=$(mktemp "${TMPDIR:-/tmp}/merge-local.XXXXXX") || hold "cannot make a file for the copy of $TEST"
@@ -1108,8 +1157,18 @@ runtest() {
     # the command in its tree, and what the wrapper prints of its wait goes to
     # the log, where the watcher below credits it.
     if [ -n "$copy" ]; then exec "$Y" compute "$@" --why "$RUN of $BEAD" -- sh "$copy"; else exec "$Y" compute "$@" --why "$RUN of $BEAD" -- sh -c "$TEST"; fi
-  ) >"$log" 2>&1 </dev/null &
+    # Appending, as the watcher below does to the same log: a run writing at
+    # its own offset would overwrite the watcher's line, and follow, which
+    # goes by the file's size, would not print what landed on it.
+  ) >>"$log" 2>&1 </dev/null &
   pid=$!
+  # What the run prints reaches this script's output, the session's log, as it
+  # comes. The follower's sleeps hold none of the run's inherited files.
+  (
+    closefds
+    follow "$log" "$endfile"
+  ) </dev/null &
+  follower=$!
   (
     nap=
     trap 'kill "$nap" 2>/dev/null; exit 0' TERM
@@ -1186,10 +1245,12 @@ runtest() {
     # the Go runtime prints on SIGQUIT before it exits and go test copies into
     # its output file, naming the test that was running. Where the gate ran go
     # test into a file of its own (named in the log by a "test: go test output
-    # in <path>" line), killing the gate skips its cat, so the watcher copies
-    # what each existing file holds (its ok/FAIL/---/panic lines and its last
-    # 200 lines) into the marker after the SIGQUIT wait and before the kill,
-    # where the log takes it after the kill. A process is a go test binary
+    # in <path>" line), the log may not have all of it: a gate that copies the
+    # file when the step ends has copied nothing, and the kill takes the
+    # follower of one that follows it, so the watcher copies what each existing
+    # file holds (its ok/FAIL/---/panic lines and its last 200 lines) into the
+    # marker after the SIGQUIT wait and before the kill, where the log takes it
+    # after the kill. A process is a go test binary
     # only when its program (the first word of its command line) ends in
     # .test: yardr compute and the sh it runs carry the test command among
     # their arguments, and yardr is a Go program whose goroutine dump would
@@ -1281,6 +1342,10 @@ runtest() {
   if [ "$rc" != 0 ]; then
     echo "merge-local: load at the start: $load0; at the end: $(uptime | sed 's/^ *//')" >>"$log"
   fi
+  unfollow
+  # A run that left its last line open has it closed here, so that the
+  # script's next line is its own.
+  [ -z "$(tail -c 1 "$log")" ] || echo
   lines=$(wc -l <"$log" | tr -d ' ')
   out=$(tail -n "$TAIL" "$log")
   # The failing tests a red note keeps ahead of the tail: the full log's
@@ -1305,8 +1370,8 @@ runtest() {
   fi
   latefile=
   napfile=
+  endfile=
   copy=
-  printf '%s\n' "$out"
 }
 # What a note says of a run's output: all of it, or its end.
 shown() {

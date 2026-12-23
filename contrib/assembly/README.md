@@ -74,6 +74,9 @@ the base has (`--test .yardr/test`), the base's copy of that file is what
 runs, with sh: a bead cannot change the script that judges it, and a change
 to the script counts from the next bead on. A depot with no test command
 lands untested, and the note says so.
+What the command prints reaches the script's own output, the landing's log,
+as it is written, all of it, so the session's screen (docs/groups.md,
+"Runners") shows how far the tests are.
 The note of a red run starts with the branch, the commit, the base and what
 ran, and carries the last 200 lines of the output: what matters of a long
 run is the test command's to print at its end.

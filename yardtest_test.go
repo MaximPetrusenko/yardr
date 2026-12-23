@@ -1559,8 +1559,8 @@ func TestYardTestSelects(t *testing.T) {
 		// A file's row is that file only: .yardr/test is not a prefix of
 		// .yardr/tests.md, which no row knows.
 		{"the script itself", []string{".yardr/test"}, []string{
-			pre + ".yardr/test changed: read by the tests of . internal/dispatch",
-			testedNoRace + " m.test/m m.test/m/internal/dispatch"}},
+			pre + ".yardr/test changed: read by the tests of . contrib/assembly internal/dispatch",
+			testedNoRace + " m.test/m m.test/m/contrib/assembly m.test/m/internal/dispatch"}},
 		{"a file its name begins", []string{".yardr/tests.md"}, []string{
 			pre + ".yardr/tests.md is read by no known package: testing everything"}},
 		// conformance/bdp's test runs the scripts under conformance/ and nothing
@@ -3384,12 +3384,15 @@ func TestYardTestMakesItsTempFilesInTMPDIR(t *testing.T) {
 }
 
 // runlogged prints "test: go test output in <path>" to stderr before running a
-// go test step, writes go test's output into that file while it runs, and cats
-// that same file afterward; non-go-test steps print no such marker.
+// go test step, writes go test's output into that file while it runs, and
+// follows that file to stdout as it grows (follow), so that a reader of the run
+// sees each line while go test still runs; non-go-test steps print no such
+// marker.
 func TestYardTestRunloggedNamesGoTestOutputFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, dir, "runlogged.sh", scriptFunc(t, gateScript(t), "runlogged")+"\"$@\"\n")
+	gate := gateScript(t)
+	writeFile(t, dir, "runlogged.sh", scriptFunc(t, gate, "mktemp")+scriptFunc(t, gate, "follow")+scriptFunc(t, gate, "runlogged")+"\"$@\"\n")
 
 	t.Run("go test", func(t *testing.T) {
 		t.Parallel()
@@ -3401,11 +3404,15 @@ while [ ! -f "$FAKE/release" ]; do
   kill -0 "$TEST_PID" 2>/dev/null || exit 0
   sleep 0.05
 done
+echo "ok  m/b 0.2s"
 `,
 		})
 		runlog := filepath.Join(tmp, "run.log")
 		stdoutPath := filepath.Join(tmp, "stdout")
 		stderrPath := filepath.Join(tmp, "stderr")
+		// A step run again is given the file of the run before, which is not
+		// to be printed a second time.
+		writeFile(t, tmp, "run.log", "ok  m/before 9s\n")
 		stdoutFile, err := os.Create(stdoutPath)
 		if err != nil {
 			t.Fatal(err)
@@ -3440,15 +3447,20 @@ done
 			}
 		})
 
+		// While go test is still running (it waits for release), stdout holds
+		// the line it printed.
 		pollUntil(t, 10*time.Second, 10*time.Millisecond, func(_ time.Time) bool {
-			_, err := os.Stat(filepath.Join(fake, "wrote"))
-			return err == nil
+			if _, err := os.Stat(filepath.Join(fake, "wrote")); err != nil {
+				return false
+			}
+			b, err := os.ReadFile(stdoutPath)
+			return err == nil && string(b) == "ok  m/a 0.1s\n"
 		}, func(fuse time.Duration) {
-			t.Fatalf("fake go test did not write its output within %s", fuse)
+			b, _ := os.ReadFile(stdoutPath)
+			t.Fatalf("stdout = %q, want go test's line while it still runs, within %s", b, fuse)
 		})
 
-		// While go test is still running, stderr already names the file, that
-		// file already holds what go test wrote, and stdout has nothing yet.
+		// Meanwhile stderr names the file, and the file holds what go test wrote.
 		errBytes, err := os.ReadFile(stderrPath)
 		if err != nil {
 			t.Fatal(err)
@@ -3468,15 +3480,7 @@ done
 		if string(midLog) != "ok  m/a 0.1s\n" {
 			t.Fatalf("named file %s holds %q while running, want %q", named, string(midLog), "ok  m/a 0.1s\n")
 		}
-		midOut, err := os.ReadFile(stdoutPath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(midOut) != 0 {
-			t.Fatalf("stdout before go test exited = %q, want empty", string(midOut))
-		}
-
-		// Once go test finishes, runlogged cats that same file to stdout.
+		// Once go test finishes, stdout holds the whole of the file, once.
 		if err := os.WriteFile(filepath.Join(fake, "release"), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -3489,8 +3493,16 @@ done
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(finalOut) != string(midLog) {
-			t.Fatalf("stdout after exit = %q, want named file contents %q", string(finalOut), string(midLog))
+		final, err := os.ReadFile(named)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := "ok  m/a 0.1s\nok  m/b 0.2s\n"; string(finalOut) != want || string(final) != want {
+			t.Fatalf("stdout after exit = %q, and the named file %q, want %q in both", finalOut, final, want)
+		}
+		// The end file that told the follower go test was done is gone.
+		if left, err := filepath.Glob(filepath.Join(tmp, "yardr-test.*")); err != nil || len(left) != 0 {
+			t.Errorf("runlogged left %v (%v)", left, err)
 		}
 	})
 
@@ -6027,7 +6039,7 @@ func gateIgnorerKilled(t *testing.T, fake string, pg int, stderr fmt.Stringer) {
 
 // yardTestProbe pulls the budget checks out of .yardr/test: the three
 // allow-lists, the three functions that judge them, and what they call
-// (took, runlogged, machineload and loadedmachine, and for the file size
+// (took, follow, runlogged, machineload and loadedmachine, and for the file size
 // budget sizelines, generatedfiles and filesizeview, which it shares with the
 // sizes run),
 // sizewaits, which reads the same load for the race leg's wait factor, and
@@ -6058,6 +6070,7 @@ func yardTestProbe(t *testing.T) (probe string, overDirs []string, sleepSites in
 		return start + mid + end
 	}
 	took := cut("\ntook() {", "}\n")
+	followfn := cut("\nfollow() {\n", "\n}\n")
 	runlogfn := cut("\nrunlogged() {", "}\n")
 	over := cut("\nover60='\n", "\n'\n")
 	machinefn := cut("\nmachineload() {\n", "\n}\n")
@@ -6078,7 +6091,7 @@ func yardTestProbe(t *testing.T) (probe string, overDirs []string, sleepSites in
 	markfn := cut("\nnomarkers() {\n", "\n}\n")
 	hostfn := cut("\nnohostnames() {\n", "\n}\n")
 	shellfn := cut("\nshellchecked() {\n", "\n}\n")
-	if !strings.Contains(pkgfn, "60 s budget") || !strings.Contains(sleepfn, "500 ms budget") || !strings.Contains(filesizefn, "1000 lines allow-listed") || !strings.Contains(sizelinefn, "wc -l") || !strings.Contains(genfn, "Code generated") || !strings.Contains(viewfn, "no row, fails over") || !strings.Contains(warnfn, "filesizeview warn") || !strings.Contains(markfn, "redaction marker scan") || !strings.Contains(hostfn, hostScanStep) || !strings.Contains(shellfn, "| xargs shellcheck") || !strings.Contains(machinefn, "load $avg on $cores cores") || !strings.Contains(loadfn, "machineload") || !strings.Contains(sizefn, "YARDR_TEST_LOAD=") || !strings.Contains(eitherfn, `echo "$1"`) || !strings.Contains(gatefn, "awk") || !strings.Contains(legfn, "gatepar") {
+	if !strings.Contains(pkgfn, "60 s budget") || !strings.Contains(sleepfn, "500 ms budget") || !strings.Contains(filesizefn, "1000 lines allow-listed") || !strings.Contains(sizelinefn, "wc -l") || !strings.Contains(genfn, "Code generated") || !strings.Contains(viewfn, "no row, fails over") || !strings.Contains(warnfn, "filesizeview warn") || !strings.Contains(markfn, "redaction marker scan") || !strings.Contains(hostfn, hostScanStep) || !strings.Contains(shellfn, "| xargs shellcheck") || !strings.Contains(followfn, "tail -c") || !strings.Contains(machinefn, "load $avg on $cores cores") || !strings.Contains(loadfn, "machineload") || !strings.Contains(sizefn, "YARDR_TEST_LOAD=") || !strings.Contains(eitherfn, `echo "$1"`) || !strings.Contains(gatefn, "awk") || !strings.Contains(legfn, "gatepar") {
 		t.Fatal("the probe missed the budget functions: move it with .yardr/test")
 	}
 	for _, line := range strings.Split(over, "\n") {
@@ -6126,7 +6139,7 @@ func yardTestProbe(t *testing.T) (probe string, overDirs []string, sleepSites in
 	for _, n := range keys {
 		sites += n
 	}
-	return took + runlogfn + over + machinefn + loadfn + sizefn + eitherfn + gatefn + legfn + pkgfn + long + sleepfn + sizes + sizelinefn + genfn + viewfn + warnfn + filesizefn + markfn + hostfn + shellfn + "\n\"$@\"\n", overDirs, sites, sizeRows
+	return took + followfn + runlogfn + over + machinefn + loadfn + sizefn + eitherfn + gatefn + legfn + pkgfn + long + sleepfn + sizes + sizelinefn + genfn + viewfn + warnfn + filesizefn + markfn + hostfn + shellfn + "\n\"$@\"\n", overDirs, sites, sizeRows
 }
 
 // A test that leaves an orphan holding stdout open must still let go

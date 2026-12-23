@@ -235,7 +235,10 @@ the store, dispatch, bdp and web suites again over the socket when the
 plain selection holds one of them; the socket step's output is printed
 when the first has ended, and the run is red when either is) runs once
 per bead, in the assembly, on exactly the commit that lands (section 4):
-the assembly runs the same `.yardr/test` with `YARDR_LANDING=1`. The
+the assembly runs the same `.yardr/test` with `YARDR_LANDING=1`. What
+`go test` prints reaches the landing's log as it is written, so that the log
+shows how far the run is; the socket step's output alone waits for the first
+step to end. The
 whole suite (`go test -race` on every package) no longer gates each
 bead: it runs on a quiet machine as a backstop
 ([testing.md](testing.md), R6), and where someone runs
@@ -599,8 +602,11 @@ for the test command themselves, so a wrap in the command shares theirs
    `sh -c`. Either way it runs under a compute ticket the script takes for
    it ([compute.md](compute.md#which-runs-take-a-ticket)): weight 2 in class
    `landing` for a landing, weight 1 for a wagon's tests, and a command that
-   takes a ticket of its own shares it. A depot with no test command lands
-   untested, and the note says so. Red reports the outcome `failed` (to
+   takes a ticket of its own shares it. What the command prints reaches the
+   landing's log as it is written, all of it, so the session's screen
+   ([groups.md](groups.md#runners)) shows how far the tests are. A depot with
+   no test command lands untested, and the note says so. Red reports the
+   outcome `failed` (to
    `new`; to `open` for a train),
    or advances to `new` in a flow without outcomes. The note starts with
    the branch, the commit the tests ran on, the base and what ran, and

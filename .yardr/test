@@ -231,6 +231,8 @@ worker=
 ceilingsdir=
 beside=
 beside_counts=
+# endfile is runlogged's, there while go test runs.
+endfile=
 # deadline_pid is the watchdog of a run with a deadline, deadline_file the file
 # it writes when the deadline has passed, and deadline_stage_file its current
 # step (deadlinewatch); all three are the main run's, and empty in what it
@@ -252,6 +254,7 @@ finish() {
   [ -z "$ceilingsdir" ] || [ ! -d "$ceilingsdir" ] || rm -rf "$ceilingsdir"
   [ -z "$beside" ] || [ ! -e "$beside" ] || rm -f "$beside"
   [ -z "$beside_counts" ] || [ ! -e "$beside_counts" ] || rm -f "$beside_counts"
+  [ -z "$endfile" ] || rm -f "$endfile"
   [ -z "$deadline_pid" ] || kill "$deadline_pid" 2>/dev/null || true
   [ -z "$deadline_file" ] || [ ! -e "$deadline_file" ] || rm -f "$deadline_file"
   [ -z "$worker" ] || exit "$rc"
@@ -385,6 +388,35 @@ gatephase() {
     printf '%s\n' "$*" >"$deadline_stage_file" 2>/dev/null || true
   fi
 }
+# --- follow: the same text in merge-local and .yardr/test (a test holds them equal) ---
+# follow prints what the file $1 gains while it is written, and returns once the
+# writer is done and all of it is printed: $2 is a file that is empty until then.
+# It is started in the background, and ended by writing to $2 and waiting for it.
+# Not tail -f, whose kill can lose the last lines and which can outlive a killed
+# script. Ended by a file and not a signal, since a shell started with TERM
+# ignored cannot trap one, and the wait would never return. $$ is the script's
+# own pid in a subshell too, so a follower whose script was killed ends within a
+# moment. last is read before the size, so that what was written before the end
+# is always printed. It goes by the file's size, so where a file has a second
+# writer both append: one writing at its own offset would overwrite what was
+# already printed, and what it put there would not be.
+follow() {
+  seen=0
+  while :; do
+    last=
+    [ ! -s "$2" ] || last=1
+    size=$(wc -c <"$1" 2>/dev/null | tr -d ' ')
+    case "$size" in ''|*[!0-9]*) return 0 ;; esac
+    if [ "$size" -gt "$seen" ]; then
+      tail -c "+$((seen + 1))" <"$1" | head -c "$((size - seen))"
+      seen=$size
+    fi
+    [ -z "$last" ] || return 0
+    kill -0 "$$" 2>/dev/null || return 0
+    sleep 0.2
+  done
+}
+# --- end of follow ---
 # again runs a go step, and once more when it failed because a file of Go's
 # build cache was gone. Seen on 7 Oct 2026 at 00:46 (yardr-n1v5's landing)
 # and at about 00:50 (yardr-k4ky's review): go vet said "could not import ...
@@ -445,10 +477,14 @@ gatephase() {
 # Do not retry more than once: a cache retry consumes the one retry, and a
 # second failure stands.
 # A test can leave a process holding its output open. A regular file
-# lets the run give back its ticket as soon as go test itself has ended.
-# Name the file on stderr before go test runs so an outer deadline killer
-# (merge-local) can still read what go test had printed if it kills the gate
-# before cat runs.
+# lets the run give back its ticket as soon as go test itself has ended,
+# and follow copies it to the run's output while go test writes it, so that
+# whoever reads the run sees each package as it ends. Name the file on stderr
+# before go test runs so an outer deadline killer (merge-local) can still read
+# what go test had printed once it has killed the gate, follower and all. The
+# file is emptied before it is followed, as a rerun is given the file of the
+# run before it. An end file that cannot be written, on a full disk, ends the
+# follower by a kill, or the run would wait on it for good.
 runlogged() {
   runlog=$1
   shift
@@ -456,8 +492,15 @@ runlogged() {
     *" go test "*)
       echo "test: go test output in $runlog" >&2
       runstatus=0
+      : >"$runlog"
+      endfile=$(mktemp)
+      follow "$runlog" "$endfile" &
+      follower=$!
       "$@" >"$runlog" 2>&1 || runstatus=$?
-      cat "$runlog"
+      echo >"$endfile" || kill "$follower"
+      wait "$follower"
+      rm -f "$endfile"
+      endfile=
       ;;
     *)
       { runstatus=0; "$@" 2>&1 || runstatus=$?; echo "$runstatus" >"$runlog.rc"; } | tee "$runlog"
@@ -3184,6 +3227,8 @@ since="since $base ($said), from $fromshort"
 # their echoes from here. A landing of the script alone is the plain selection,
 # so without the row a reworded line would land with its reader unmoved, and the
 # quiet run, after the landing, would be what found it.
+# It names contrib/assembly too, whose TestCopiedScriptBlocksStayEqual holds
+# the follow block of this script and of merge-local equal.
 reads='
 packs/starter/                 internal/pack internal/cli
 packs/design/                  contrib/assembly internal/pack
@@ -3202,7 +3247,7 @@ packs/website/                 internal/pack
 packs/testdata/                packs
 .yardr/flows/                 internal/cli internal/dispatch internal/store contrib/assembly packs
 .yardr/security_paths          internal/store
-.yardr/test                    . internal/dispatch
+.yardr/test                    . contrib/assembly internal/dispatch
 internal/                       internal/rpc
 internal/previewtest/          .
 internal/scripttest/           .

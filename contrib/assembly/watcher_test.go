@@ -5,7 +5,8 @@ package assembly
 // and when merge-local itself is killed with TERM, both go with it (an
 // orphaned sleep once held the machine race lock past the run:
 // yardr-tsms). The sleep also starts with no inherited file open: every fd
-// above 2 closed.
+// above 2 closed. The follower that copies the command's output to the script's
+// own goes with the run in the same ways, and sleeps with none either.
 //
 // These tests run merge-local directly, without a yard: a throwaway
 // repository with base main and branch yard/r-1 in its worktree, a stub
@@ -632,6 +633,7 @@ func TestMergeLocalKilledWithTermLeavesNoSleepBehind(t *testing.T) {
 	nap, watcher := awaitWatcherSleep(t, cmd, w.tmp, w.record, "1789")
 	assertWatcherNapFileMode(t, w.tmp, nap)
 	child := awaitTestChild(t, pidFile)
+	follower := awaitFollower(t, group)
 	touch(t, arm)
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
@@ -660,7 +662,168 @@ func TestMergeLocalKilledWithTermLeavesNoSleepBehind(t *testing.T) {
 	}
 	awaitNoWatcherSleepers(t, w.record, "1789")
 	assertWatcherSleepFds(t, w.record, "1789")
+	assertGone(t, follower, "the follower of the output")
 	assertNothingLeft(t, made)
+}
+
+// awaitFollower waits for the follower of merge-local's output to be asleep
+// between two looks and returns its pid: in the script's process group, the
+// parent of a sleep of 0.2 s, which nothing else of a run short of its
+// deadline sleeps.
+func awaitFollower(t *testing.T, group int) int {
+	t.Helper()
+	for deadline := time.Now().Add(testload.Scale(time.Minute)); ; time.Sleep(20 * time.Millisecond) {
+		out, err := exec.Command("ps", "-A", "-o", "pid=", "-o", "ppid=", "-o", "pgid=", "-o", "command=").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range strings.Split(string(out), "\n") {
+			f := strings.Fields(line)
+			if len(f) < 5 || f[2] != strconv.Itoa(group) || f[len(f)-1] != "0.2" || filepath.Base(f[len(f)-2]) != "sleep" {
+				continue
+			}
+			ppid, err := strconv.Atoi(f[1])
+			if err != nil {
+				t.Fatalf("ps line %q: %v", line, err)
+			}
+			return ppid
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no follower of the output slept in group %d:\n%s", group, out)
+		}
+	}
+}
+
+// followRun is merge-local in a process group of its own, its output in a
+// file, on a test command that prints a line, waits to be released and then
+// ends as then says.
+type followRun struct {
+	w                  *watcherRun
+	cmd                *exec.Cmd
+	release, out, made string
+}
+
+func startFollowRun(t *testing.T, limit, first, then string) *followRun {
+	t.Helper()
+	release := filepath.Join(t.TempDir(), "release")
+	// The wait also ends when the test binary is gone, so a killed run leaves
+	// no command polling. Its sleep is the system's, not the recording one.
+	test := "echo " + shellQuote(first) + "; while [ ! -f " + shellQuote(release) + " ]; do kill -0 \"$YARDR_TEST_PID\" 2>/dev/null || exit 0; /bin/sleep 0.05; done; " + then
+	w := newWatcherRun(t, test, limit, 0)
+	r := &followRun{w: w, release: release, out: filepath.Join(w.tmp, "out"),
+		made: recordMktemp(t, filepath.Join(filepath.Dir(w.record), "bin"))}
+	log, err := os.Create(r.out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	r.cmd = w.cmd()
+	r.cmd.Stdout, r.cmd.Stderr = log, log
+	r.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := r.cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	group := r.cmd.Process.Pid
+	t.Cleanup(func() {
+		_ = syscall.Kill(-group, syscall.SIGKILL)
+		_ = r.cmd.Wait()
+	})
+	return r
+}
+
+// await waits for the run's output to hold want, while its command still waits
+// to be released.
+func (r *followRun) await(t *testing.T, want string) {
+	t.Helper()
+	for deadline := time.Now().Add(testload.Scale(time.Minute)); ; time.Sleep(20 * time.Millisecond) {
+		b, err := os.ReadFile(r.out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), want) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the output never held %q while the command ran:\n%s", want, b)
+		}
+	}
+}
+
+// finish releases the command, waits for the run to end and returns its output,
+// each line of want in it once, with no process of the run left and no file.
+func (r *followRun) finish(t *testing.T, want ...string) {
+	t.Helper()
+	group := r.cmd.Process.Pid
+	touch(t, r.release)
+	err := r.cmd.Wait()
+	b, readErr := os.ReadFile(r.out)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if err != nil {
+		t.Fatalf("merge-local: %v\n%s", err, b)
+	}
+	for _, line := range want {
+		if n := strings.Count(string(b), line); n != 1 {
+			t.Errorf("the output holds %q %d times, want once:\n%s", line, n, b)
+		}
+	}
+	for deadline := time.Now().Add(testload.Scale(10 * time.Second)); testload.GroupRunning(group); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("a process of the run outlived it (group %d):\n%s", group, b)
+		}
+	}
+	assertNothingLeft(t, r.made)
+}
+
+// What merge-local's test command prints reaches the script's own output while
+// the command still runs, each line once, and the follower that copies it goes
+// with the run: a green one, a red one, one whose last line is left open, one
+// whose deadline the watcher says grew, which it appends to the log while the
+// command still writes it, and one killed with KILL, which only its follower's
+// own look for the script's pid can end. (A TERM is
+// TestMergeLocalKilledWithTermLeavesNoSleepBehind's.)
+func TestMergeLocalOutputReachesItsOwnAsItIsWritten(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, then string
+		want       []string
+	}{
+		{"green", "echo last-of-the-run", []string{"first-of-the-run\n", "last-of-the-run\n"}},
+		{"red", "echo last-of-the-run; exit 1", []string{"first-of-the-run\n", "last-of-the-run\n", "merge-local: load at the start: "}},
+		// The script's next line must not be joined to one left open.
+		{"no last newline", "printf last-of-the-run", []string{"first-of-the-run\n", "last-of-the-run\n"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r := startFollowRun(t, "1799", "first-of-the-run", c.then)
+			r.await(t, "first-of-the-run\n")
+			r.finish(t, c.want...)
+			assertWatcherSleepFds(t, r.w.record, "0.2")
+		})
+	}
+	// The watcher appends its line while the command has yet to print its last,
+	// which must not be written over it.
+	t.Run("a deadline that grows", func(t *testing.T) {
+		t.Parallel()
+		limit := strconv.Itoa(int(testload.Scale(time.Second) / time.Second))
+		throttle := "test: go test -p=1 (load 3.0 on 10 cores)"
+		grown := "deadline " + limit + " s x 10 for -p=1 on 10 cores\n"
+		r := startFollowRun(t, limit, throttle, "echo after-the-deadline-grew")
+		r.await(t, grown)
+		r.finish(t, throttle+"\n", grown, "after-the-deadline-grew\n")
+	})
+	t.Run("killed with KILL", func(t *testing.T) {
+		t.Parallel()
+		r := startFollowRun(t, "1799", "first-of-the-run", "echo never-printed")
+		r.await(t, "first-of-the-run\n")
+		follower := awaitFollower(t, r.cmd.Process.Pid)
+		if err := r.cmd.Process.Kill(); err != nil {
+			t.Fatal(err)
+		}
+		_ = r.cmd.Wait()
+		assertGone(t, follower, "the follower of the output")
+	})
 }
 
 // A landing's test command starts with no descriptor above 2 that the
