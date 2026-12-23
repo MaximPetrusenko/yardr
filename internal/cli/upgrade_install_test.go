@@ -1252,3 +1252,127 @@ func TestUpgradeRestartViewsRefused(t *testing.T) {
 		t.Fatalf("refused restart = %v, want the command named", err)
 	}
 }
+
+// A rollback puts the web view's login service back on the old build with
+// the server and the daemon: once the server is back, before the daemon. A
+// restart that fails is told and does not count the yard as down.
+func TestUpgradeRunRollbackRestartsView(t *testing.T) {
+	// viewScene is newUpgradeScene with a web view kept as a login service, a
+	// daemon that runs and a gate that fails. It records, in order, what the
+	// run restarts and which binary each restart of the view found. The
+	// manager refuses its restart numbered refuse, 0 for none.
+	viewScene := func(t *testing.T, refuse int) (sc *upgradeScene, unitName string, did *[]string) {
+		t.Helper()
+		sc = newUpgradeScene(t)
+		sc.gate = func() error { return errors.New("the new build does not answer") }
+		// The scene's build writes this same binary, so the one that runs
+		// before the upgrade is marked to be told from it.
+		const mark = "the old build"
+		f, err := os.OpenFile(sc.target, os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = f.WriteString(mark)
+		if err := errors.Join(err, f.Close()); err != nil {
+			t.Fatal(err)
+		}
+
+		srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+		t.Cleanup(srv.Close)
+		services := t.TempDir()
+		stub(t, &serviceDir, func() (string, error) { return services, nil })
+		_, unitName, path, err := unitFile(config.At(sc.home), svcWeb)
+		if err != nil {
+			t.Fatal(err)
+		}
+		u := &unit{Kind: svcWeb, Manager: managerOf(), Name: unitName, Path: path, Home: sc.home,
+			Program: sc.target, Args: []string{"web", "serve", "--addr", srv.Listener.Addr().String()}}
+		if err := os.WriteFile(path, []byte(u.render()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		unlock, err := lockDaemon(config.At(sc.home).DaemonLock(), 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(unlock)
+
+		did = &[]string{}
+		stub(t, &upgradeServerStart, func(context.Context, *config.Config) error {
+			*did = append(*did, "server start")
+			return nil
+		})
+		stub(t, &upgradeStartDaemon, func([]string, *config.Config) (int, error) {
+			*did = append(*did, "daemon start")
+			return 1, nil
+		})
+		restarts := 0
+		stub(t, &serviceCtl, func(_ context.Context, name string, args ...string) (string, error) {
+			b, err := os.ReadFile(sc.target)
+			if err != nil {
+				return "", err
+			}
+			build := "new"
+			if strings.HasSuffix(string(b), mark) {
+				build = "old"
+			}
+			*did = append(*did, fmt.Sprintf("%s on the %s build", strings.Join(append([]string{name}, args...), " "), build))
+			if restarts++; restarts == refuse {
+				return "unit not loaded", errors.New("exit status 1")
+			}
+			return "", nil
+		})
+		return sc, unitName, did
+	}
+	wantDid := func(unitName string) []string {
+		restart := "systemctl --user restart " + unitName
+		return []string{restart + " on the new build", "server start", restart + " on the old build", "daemon start"}
+	}
+
+	t.Run("on the old build", func(t *testing.T) {
+		sc, unitName, did := viewScene(t, 0)
+
+		out, err := sc.upgrade(t, "--timeout", "50ms")
+
+		if err == nil || !strings.Contains(err.Error(), "was rolled back to") {
+			t.Fatalf("upgrade = %v, want a rollback\n%s", err, out)
+		}
+		if want := wantDid(unitName); !slices.Equal(*did, want) {
+			t.Fatalf("the run did %q, want %q", *did, want)
+		}
+		if strings.Contains(err.Error(), "web view") {
+			t.Fatalf("a restart that worked is told: %v", err)
+		}
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		sc, unitName, did := viewScene(t, 2)
+
+		out, err := sc.upgrade(t, "--timeout", "50ms")
+
+		told := sc.home + ": the web view could not be restarted: systemctl --user restart " + unitName
+		if err == nil || !strings.Contains(err.Error(), "was rolled back to") || !strings.Contains(err.Error(), told) {
+			t.Fatalf("upgrade = %v, want a rollback that tells %q\n%s", err, told, out)
+		}
+		if _, err := os.Stat(config.At(sc.home).UpgradeFailed()); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("the yard is marked down: %v", err)
+		}
+		if want := wantDid(unitName); !slices.Equal(*did, want) {
+			t.Fatalf("the run did %q, want %q", *did, want)
+		}
+		evs, err := sc.st.EventsSince(context.Background(), 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var outcome string
+		for _, e := range evs {
+			if e.Kind == store.RolledBack {
+				yard, _ := e.Data["yard_0"].(map[string]any)
+				outcome, _ = yard["outcome"].(string)
+			}
+		}
+		if !strings.Contains(outcome, "; the web view could not be restarted: ") {
+			t.Fatalf("the yard's outcome = %q, want the failed restart in it", outcome)
+		}
+	})
+}

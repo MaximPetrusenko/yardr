@@ -764,15 +764,24 @@ func TestUpgradeRunScriptsCurrent(t *testing.T) {
 
 // When the gate fails the upgrade rolls back, and the scripts go back with
 // the binary: the yard ends on the old bytes, in the old mode, and the
-// output says so.
+// output says so. With no web view kept as a login service, the service
+// manager is asked for nothing.
 func TestUpgradeRunRollbackPutsScriptsBack(t *testing.T) {
 	sc := newUpgradeScene(t)
 	sc.gate = func() error { return errors.New("the new build does not answer") }
+	var asked []string
+	stub(t, &serviceCtl, func(_ context.Context, name string, args ...string) (string, error) {
+		asked = append(asked, strings.Join(append([]string{name}, args...), " "))
+		return "", nil
+	})
 
 	out, err := sc.upgrade(t, "--timeout", "50ms")
 
 	if err == nil || !strings.Contains(err.Error(), "rolled back") {
 		t.Fatalf("upgrade = %v, want a rollback\n%s", err, out)
+	}
+	if len(asked) != 0 {
+		t.Fatalf("the service manager was asked %q with no web service", asked)
 	}
 	if got := scriptText(t, sc.scripts); got != scriptOld {
 		t.Fatalf("merge-local = %q after the rollback, want the old bytes", got)

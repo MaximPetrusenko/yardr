@@ -547,6 +547,16 @@ func (a *app) upgradeRun(w, warn io.Writer, ctx context.Context, cfg *config.Con
 					continue
 				}
 			}
+			// The view was restarted on the new build before the gate. It is
+			// restarted again once the server it reads is back, and before
+			// the daemon, so that a daemon that will not start does not leave
+			// it on the refused build. A view that fails does not count the
+			// yard as down, and goes into reason too, since a yard's outcome
+			// alone reaches no mail.
+			if err := upgradeRestartViews(ctx, yc); err != nil {
+				outcome += fmt.Sprintf("; the web view could not be restarted: %v", err)
+				reason += fmt.Sprintf("; %s: the web view could not be restarted: %v", before.home, err)
+			}
 			if before.daemon {
 				if _, err := upgradeStartDaemon(a.environ(), yc); err != nil {
 					outcome = "the daemon could not be started again: " + err.Error()

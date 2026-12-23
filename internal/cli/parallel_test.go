@@ -403,6 +403,7 @@ var allowSerial = map[string]string{
 	"TestUpgradeRunInstall":                                   "newUpgradeScene,t.Setenv",
 	"TestUpgradeRunRefreshesScripts":                          "newUpgradeScene",
 	"TestUpgradeRunRollbackPutsScriptsBack":                   "newUpgradeScene",
+	"TestUpgradeRunRollbackRestartsView":                      "newUpgradeScene",
 	"TestUpgradeRunScriptsCurrent":                            "newUpgradeScene",
 	"TestUpgradeWithoutCheck":                                 "stubNoRelease",
 	"TestUpgradeScriptsModeIgnoresUmask":                      "syscall.Umask",

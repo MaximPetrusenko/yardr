@@ -430,6 +430,12 @@ upgrade. Unlike `down` it stops no agent: agents already running keep
 running through the restart, and their sessions are in the pre-install
 snapshot, so the restored yard knows them.
 
+A web view that runs as a login service is restarted on the old build
+once its yard's server is back, since the upgrade restarted it on the
+new one before the gate. A restart that fails is told with the rollback
+and does not count the yard as down. A view started by hand is left
+alone.
+
 Whether a store must go back too is answered by the old build itself,
 per yard: it is started on the current store, and if it refuses with
 the newer-schema error that yard's pre-install copy is put in the
