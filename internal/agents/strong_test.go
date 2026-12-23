@@ -141,6 +141,7 @@ func TestYardFileMayNotMarkStrong(t *testing.T) {
 	// is refused for them.
 	plain := strings.ReplaceAll(string(body), "      strong: true\n", "")
 	plain = strings.ReplaceAll(plain, "    esc: cancels the auto mode offer with Esc\n", "")
+	plain = strings.ReplaceAll(plain, "    esc: cancels the computer use dialog with Esc\n", "")
 	unmarked := fstest.MapFS{"claude.yaml": {Data: withoutKeys(t, []byte(plain), guardedWordKeys...)}}
 	if _, err := load(unmarked, false); err != nil {
 		t.Errorf("a yard's file that marks nothing strong: %v", err)

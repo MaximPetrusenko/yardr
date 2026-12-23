@@ -98,7 +98,8 @@ func TestHarnessListAndShow(t *testing.T) {
 		"Background work of its agent, drawn under its input: not idle to the idle limit while it shows",
 		`  (^| · )\d+ shells?( · |$)`,
 		"Dialogs it draws in place of its input: told of at once (nudge_held); answered only where the row says",
-		`auto_mode_setup  ^Teach auto mode about your environment\?  Esc (cancelled)`)
+		`auto_mode_setup  ^Teach auto mode about your environment\?  Esc (cancelled)`,
+		`computer_use     ^Turn on computer use\?$                   Esc (cancelled)`)
 	// agy's start-up notice is cancelled with Esc, as the runner does.
 	wantText(t, ask(0, "harness", "show", "agy"),
 		"Dialogs it draws in place of its input: told of at once (nudge_held); answered only where the row says",

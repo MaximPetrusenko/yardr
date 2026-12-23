@@ -618,9 +618,10 @@ hand off when its conversation allows.
   `reason: dialog`, `dialog` (the word for it), `text` (the dialog's first
   line) and the pane. It is raised once for a dialog, however many nudges
   come to it while it is open, and also when the nudge yardr just typed is
-  what the harness answered with the dialog. The runner cancels Claude
-  Code's auto mode offer, Codex's switch offer, and agy's notice with Esc;
-  other dialogs are left for a person.
+  what the harness answered with the dialog, or when the member is blocked
+  at it with no nudge due. The runner cancels Claude Code's auto mode offer
+  and its "Turn on computer use?", Codex's switch offer, and agy's notice
+  with Esc; other dialogs are left for a person.
 - The harness's login screen, drawn in place of its input, is told of the
   same way: at once and once, with `reason: not_logged_in`, `line` (the
   line of the screen) and the pane, and the hint names the command that

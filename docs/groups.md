@@ -2470,10 +2470,34 @@ yardr knows the offer by `dialogs` in `harnesses/claude.yaml` (the word is
 `auto_mode_setup`, the line the offer's title). When it sees it, the runner
 sends Esc once to cancel it, and does not choose an answer: "Yes" starts a
 setup that writes to your settings. A held prompt or nudge is then delivered
-after Claude Code returns to its input. The runner waits for the dialog to
-redraw before sending Esc again, so a delayed repaint cannot send repeated
-keys to the agent's input. You can also turn the offer off in Claude Code's
+after Claude Code returns to its input. The runner sends no second Esc for
+10 seconds unless it sees the dialog gone first, so a delayed repaint cannot
+send repeated keys to the agent's input; a dialog still drawn after that is
+taken for a new one. You can also turn the offer off in Claude Code's
 settings as above.
+
+On macOS, Claude Code asks before an agent first uses computer use, and may
+ask again at a later call. herdr says the agent is blocked while the question
+shows:
+
+```text
+Turn on computer use?
+Claude takes screenshots as it works, even if
+your device is locked, and saves them with your
+conversation. Close anything sensitive.
+[...]
+❯ Not now
+  Turn off
+  Turn on
+enter to confirm · esc to cancel
+```
+
+yardr knows it as `computer_use` in the same `dialogs`, and cancels it with
+Esc the same way. A crew member blocked there is sent the Esc on the
+daemon's next look (every 30 seconds, or sooner when something happens in
+the yard), mail or no mail, and its mail is delivered once it is idle. yardr never picks an answer: "Turn on" lets the agent see the screen,
+and that is yours to allow. Because that look may come at once, do not
+count on time to answer the question in a crew member's pane.
 
 Claude Code also offers its fullscreen renderer, once its onboarding is done
 and before it takes a message. The offer is drawn in place of its input, and

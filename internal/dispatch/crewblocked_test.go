@@ -896,3 +896,62 @@ func TestCrewBlockedCardWithoutKeysOffersRestartAlone(t *testing.T) {
 		t.Errorf("the handle's mark is %v, want one with no keys", mark)
 	}
 }
+
+// A blocked member past its first prompt is looked at for a dialog its
+// harness file names: the look is what sends the dialog its Esc (the herdr
+// runner's InputDialog). It is told of once per appearance, types nothing
+// while the dialog stands, and the waiting mail is nudged once it is gone.
+func TestCrewBlockedAtAKnownDialogIsLookedAt(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, n, d, agent := blockedSetup(t, "jo")
+	f, journal := n.crewRunner, journalOf(t, s)
+	draw := func(dialog, line string) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.dialog, f.line = dialog, line
+	}
+	nudges := func() int {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return len(f.nudges)
+	}
+	told := func(want int) {
+		t.Helper()
+		evs, err := s.Events(ctx, journal, 1000)
+		must(t, err)
+		got := 0
+		for _, e := range evs {
+			if e.Kind == "nudge_held" && e.Data["dialog"] == "computer_use" {
+				got++
+			}
+		}
+		if got != want {
+			t.Fatalf("nudge_held for the dialog %d times; want %d", got, want)
+		}
+	}
+	must(t, s.Mail(ctx, "yardmaster", "are you there?", "jo"))
+	before := nudges()
+	draw("computer_use", "Turn on computer use?")
+	must(t, d.Reconcile(ctx))
+	must(t, d.Reconcile(ctx))
+	told(1)
+	if got := nudges(); got != before {
+		t.Fatalf("%d nudges typed at the dialog; want none", got-before)
+	}
+
+	draw("", "")
+	f.set(agent, "working")
+	must(t, d.Reconcile(ctx))
+	draw("computer_use", "Turn on computer use?")
+	f.set(agent, "blocked")
+	must(t, d.Reconcile(ctx))
+	told(2)
+
+	draw("", "")
+	f.set(agent, "idle")
+	must(t, d.Reconcile(ctx))
+	if got := nudges(); got != before+1 {
+		t.Fatalf("%d nudges once the dialog is gone; want the waiting mail's one", got-before)
+	}
+}

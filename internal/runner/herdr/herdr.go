@@ -64,7 +64,7 @@ import (
 // Worktrees live at <root>/<depot>/<bead>.
 type Herdr struct {
 	dialogMu         sync.Mutex
-	dismissedDialogs map[string]string
+	dismissedDialogs map[string]dismissedDialog // by pane
 	// stops is, by pane, the end of the pane of an agent herdr calls working
 	// while it shows an error its harness stops on, and since when (stopped).
 	stopMu     sync.Mutex

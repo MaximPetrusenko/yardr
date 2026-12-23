@@ -187,16 +187,16 @@ func (d *Dispatcher) recordContextOnRestart(ctx context.Context, runner Runner, 
 	}
 }
 
-// crewWorkingOver drops what a working session no longer sits at: a dialog
-// or gate hold remembered from an idle spell, the login mark when the runtime says
-// working (a blocked status can still be a login screen, so that mark stays),
+// crewWorkingOver drops what a working session no longer sits at: a gate hold
+// remembered from an idle spell, the dialog and the login mark when the runtime says
+// working (a blocked status can still be at either, so those stay),
 // and the harness marks of the idle spell. It runs whether or not this pass
 // read context, so a read that keeps failing cannot leave those marks in place.
 func (d *Dispatcher) crewWorkingOver(ctx context.Context, s *memberSession, status string) {
 	key := s.key()
 	delete(d.gateHeld, key)
-	delete(d.dialogs, key)
 	if status == "working" {
+		delete(d.dialogs, key)
 		d.markCrewLogin(ctx, s, "")
 		// The error mark of a crew session stays through its agent working,
 		// which a stopped harness does for a moment when it is typed to, to

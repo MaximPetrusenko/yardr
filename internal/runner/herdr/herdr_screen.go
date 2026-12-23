@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
@@ -319,6 +320,17 @@ func (h *Herdr) PeekDialog(ctx context.Context, handle map[string]any) (dialog, 
 	return dialog, line, nil
 }
 
+// dismissedDialog is a dialog a pane was sent Esc at, and when.
+type dismissedDialog struct {
+	dialog string
+	at     time.Time
+}
+
+// dialogRedraw is how long a pane may still show a dialog after its Esc.
+// One drawn later than that is taken for a new appearance: an agent may be
+// asked again within seconds, with no look at its pane in between.
+const dialogRedraw = 10 * time.Second
+
 // InputDialog names the dialog the harness of the session's agent has
 // drawn where its input is, by the word its kind's file has for it
 // (harnesses/<kind>.yaml, `dialogs`), and gives the dialog's first line;
@@ -334,8 +346,8 @@ func (h *Herdr) InputDialog(ctx context.Context, handle map[string]any) (dialog,
 		return "", "", nil
 	}
 	// A dialog the runner cancels gets its Esc once per appearance: remember
-	// the cancel until a read sees the dialog go away, since the pane may
-	// take a pass to redraw after the key.
+	// the cancel until a read sees the dialog go away or dialogRedraw is
+	// over, since the pane may take a pass to redraw after the key.
 	h.dialogMu.Lock()
 	kind, _ := handle["kind"].(string)
 	if kind == "" {
@@ -343,10 +355,13 @@ func (h *Herdr) InputDialog(ctx context.Context, handle map[string]any) (dialog,
 	}
 	if agents.DialogEsc(kind, dialog) != "" {
 		if h.dismissedDialogs == nil {
-			h.dismissedDialogs = map[string]string{}
+			h.dismissedDialogs = map[string]dismissedDialog{}
 		}
-		alreadyDismissed := h.dismissedDialogs[pane] == dialog
-		h.dismissedDialogs[pane] = dialog
+		last := h.dismissedDialogs[pane]
+		alreadyDismissed := last.dialog == dialog && time.Since(last.at) < dialogRedraw
+		if !alreadyDismissed {
+			h.dismissedDialogs[pane] = dismissedDialog{dialog: dialog, at: time.Now()}
+		}
 		h.dialogMu.Unlock()
 		if !alreadyDismissed {
 			if err := h.sendKey(ctx, pane, "escape"); err != nil {
