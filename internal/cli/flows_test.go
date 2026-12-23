@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -365,6 +366,50 @@ func TestFlowSetStdin(t *testing.T) {
 	}
 	if !slices.Equal(f.Stages, []string{"a", "b"}) {
 		t.Fatalf("flow stages = %+v", f.Stages)
+	}
+
+	// The text has no words for what a line said of a stage: the next set
+	// keeps it for the stages that stay, and names what goes with the rest.
+	held := store.StageRole{Role: "builders", Max: 2, Pace: store.PaceOff,
+		For: []store.ForEntry{{When: "label=eyes", Role: "designers"}}}
+	lined, err := store.ReadFlow("pipe", "a -> b\nb -> c\nc terminal\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lined.Roles = map[string]store.StageRole{"a": held, "b": {Role: "testers", Max: 1, Pace: store.PaceOff,
+		For: []store.ForEntry{{When: "priority=0", Pace: store.PaceOff}}}}
+	if _, err := st.PutFlow(ctx, *lined, "me"); err != nil {
+		t.Fatal(err)
+	}
+	set := func(text string) (warned string) {
+		t.Helper()
+		c := a.flowCmd()
+		var errs bytes.Buffer
+		c.SetErr(&errs)
+		c.SetIn(strings.NewReader(text))
+		if out, err := run(t, c, "set", "pipe", "-f", "-"); err != nil {
+			t.Fatalf("flow set -f -: %v\n%s%s", err, out, errs.String())
+		}
+		if f, err = st.GetFlow(ctx, "pipe"); err != nil {
+			t.Fatal(err)
+		}
+		return errs.String()
+	}
+	warned := set("a -> c\nc terminal\n")
+	if want := (map[string]store.StageRole{"a": held}); !reflect.DeepEqual(f.Roles, want) {
+		t.Errorf("roles after the set = %+v, want %+v", f.Roles, want)
+	}
+	if want := "warn: gone with their stages: b (role testers max 1 pace off, for priority=0: pace off)\n"; !strings.Contains(warned, want) {
+		t.Errorf("warned %q, want %q", warned, want)
+	}
+
+	// A JSON flow with roles of its own is stored with those.
+	warned = set(`{"stages":["a","c"],"transitions":{"a":["c"]},"terminal":["c"],"roles":{"a":{"role":"others"}}}`)
+	if want := (map[string]store.StageRole{"a": {Role: "others"}}); !reflect.DeepEqual(f.Roles, want) {
+		t.Errorf("roles of the JSON flow = %+v, want %+v", f.Roles, want)
+	}
+	if strings.Contains(warned, "gone with") {
+		t.Errorf("a JSON flow with roles of its own warned %q", warned)
 	}
 }
 

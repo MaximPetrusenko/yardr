@@ -169,3 +169,28 @@ func (f *Flow) RolesText() string {
 	}
 	return b.String()
 }
+
+// KeepRoles gives f, a normalized flow read from text, what have, the flow
+// that stands, says of the stages f keeps, which a .flow text has no words
+// for; a flow with roles of its own is left as given. It answers what goes
+// with the stages f drops or ends at, in have's order: "<stage> (<record>)".
+func (f *Flow) KeepRoles(have *Flow) (gone []string) {
+	if f.Roles != nil || have == nil {
+		return nil
+	}
+	kept := map[string]StageRole{}
+	for _, s := range have.Stages {
+		r, ok := have.Roles[s]
+		switch {
+		case !ok:
+		case slices.Contains(f.Stages, s) && !f.IsTerminal(s):
+			kept[s] = r
+		default:
+			gone = append(gone, fmt.Sprintf("%s (%s)", s, r))
+		}
+	}
+	if len(kept) > 0 {
+		f.Roles = kept
+	}
+	return gone
+}

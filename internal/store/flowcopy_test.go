@@ -1110,8 +1110,10 @@ func TestRunAskFlowCopyRepoReplacesOnePlace(t *testing.T) {
 	t.Parallel()
 	y := listYard(t)
 	y.dirDepotWith(t, "web", map[string]string{
-		"default.flow":         copyDefault,
-		"type/issue.flow":      "open -> work\nwork -> review\nreview -> done\ndone terminal\n",
+		"default.flow": copyDefault,
+		// A flow file with roles, which the proposed text has no words for.
+		"type/issue.flow": `{"stages":["open","work","review","done"],"transitions":{"open":["work"],"work":["review"],"review":["done"]},"terminal":["done"],
+			"roles":{"work":{"role":"builders","max":2,"pace":"off","for":[{"when":"label=eyes","role":"designers"}]},"review":{"role":"reviewers"}}}`,
 		"default/new.md":       "Build it.\n",
 		"type/issue/work.md":   "Work it.\n",
 		"type/issue/review.md": "Review it.\n",
@@ -1125,6 +1127,7 @@ func TestRunAskFlowCopyRepoReplacesOnePlace(t *testing.T) {
 	strongHas(t, run.Does,
 		"the flow of type/issue is not copied as the repository has it: it is changed as below",
 		"Stages removed: review.",
+		"Gone with them, and not brought back by setting the old text again: review (role reviewers).",
 		"The proposed flow, whole:",
 		"open -> work",
 		"Stage files left behind for removed stages: review.")
@@ -1141,6 +1144,9 @@ func TestRunAskFlowCopyRepoReplacesOnePlace(t *testing.T) {
 	}
 	if want := []string{"open", "work", "done"}; !slices.Equal(got.Stages, want) {
 		t.Errorf("proposed flow stages = %v, want %v", got.Stages, want)
+	}
+	if want := (map[string]StageRole{"work": {Role: "builders", Max: 2, Pace: PaceOff, For: []ForEntry{{When: "label=eyes", Role: "designers"}}}}); !reflect.DeepEqual(got.Roles, want) {
+		t.Errorf("proposed flow roles = %+v, want %+v", got.Roles, want)
 	}
 	if sf, _ := y.homeFile(t, "web.issue", "work"); sf != "Work it.\n" {
 		t.Errorf("kept stage file = %q", sf)

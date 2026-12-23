@@ -71,20 +71,29 @@ flow in a depot's repository has them beside it: ` + store.RepoFlowDir + `/<name
 				}
 				text = string(raw)
 			}
-			f, err := store.ParseFlow(text)
+			f, err := store.ReadFlow(args[0], text)
 			if err != nil {
 				return err
 			}
-			f.Name = args[0]
 			st, err := a.store(c.Context())
 			if err != nil {
 				return err
 			}
+			// The text has no words for a stage's role, max, pace and for, so
+			// the flow that stands hands them on.
+			have, err := st.GetFlow(c.Context(), f.Name)
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+			gone := f.KeepRoles(have)
 			saved, err := st.PutFlow(c.Context(), *f, a.who())
 			if err != nil {
 				return err
 			}
 			// Beside the result, so --json stays the flow.
+			if len(gone) > 0 {
+				fmt.Fprintf(c.ErrOrStderr(), "warn: gone with their stages: %s\n", strings.Join(gone, "; "))
+			}
 			a.warnStagesWithoutAsk(c.ErrOrStderr(), c.Context(), st, saved)
 			return a.out(c.OutOrStdout(), saved, func(w io.Writer) { fmt.Fprintf(w, "flow %s: %d stages\n", saved.Name, len(saved.Stages)) })
 		},

@@ -75,6 +75,36 @@ func TestRunAskFlowSetCarriesTheWholeFlow(t *testing.T) {
 	}
 }
 
+// A flow set card keeps what a line said of the stages that stay, and names
+// what goes with the ones its text drops or makes terminal.
+func TestRunAskFlowSetKeepsWhatALineSaidOfStages(t *testing.T) {
+	t.Parallel()
+	y := listYard(t)
+	f, err := ReadFlow("code", "in -> work\nwork -> check\ncheck -> done\ndone terminal\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := StageRole{Role: "builders", Max: 2, Pace: PaceOff, For: []ForEntry{{When: "label=eyes", Role: "designers"}}}
+	f.Roles = map[string]StageRole{"in": held, "work": {Role: "testers", Max: 1, Pace: PaceOff}, "check": {Role: "reviewers"}}
+	if _, err := y.PutFlow(y.ctx, *f, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	seq := y.ask(t, flowSetAsk("code", "in -> work | done\nwork terminal\ndone terminal\n"), "yardmaster")
+	strongHas(t, y.asked(t, seq).Ask.Run.Does,
+		"Stages removed: check.",
+		"Gone with them, and not brought back by setting the old text again: work (role testers max 1 pace off); check (role reviewers).")
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	got, err := y.GetFlow(y.ctx, "code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]StageRole{"in": held}; !reflect.DeepEqual(got.Roles, want) {
+		t.Errorf("roles after the card = %+v, want %+v", got.Roles, want)
+	}
+}
+
 // A flow set card that removes a stage with an open bead in it is
 // refused naming the bead, at the ask and again at approval, and a flow
 // no order can be made of is refused at the ask. A flow a pack manages

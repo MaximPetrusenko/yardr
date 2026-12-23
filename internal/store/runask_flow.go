@@ -66,6 +66,7 @@ func parseFlowSet(rest []string) ([]string, error) {
 type flowSetSpec struct {
 	have *Flow
 	want Flow
+	gone []string // the records of the stages want drops (KeepRoles)
 }
 
 // flowPackManaged is the pack that manages the store flow name, by
@@ -111,6 +112,7 @@ func (w *wtx) flowSetProposal(run AskRun) (flowSetSpec, error) {
 	} else if !ok {
 		spec.have = nil
 	}
+	spec.gone = spec.want.KeepRoles(spec.have)
 	if strays, err := w.flowCardStrays(spec.want); err != nil {
 		return flowSetSpec{}, err
 	} else if len(strays) > 0 {
@@ -127,13 +129,8 @@ func (w *wtx) flowSetProposal(run AskRun) (flowSetSpec, error) {
 // at the name, then "pinning it: ..." for beads that name it.
 func (w *wtx) flowCardStrays(want Flow) ([]string, error) {
 	var out []string
-	var ptrs []FlowPointer
-	if err := each(w.Tx, bFlowPtrs, "", func(_ []byte, p *FlowPointer) error {
-		if p.Flow == want.Name {
-			ptrs = append(ptrs, *p)
-		}
-		return nil
-	}); err != nil {
+	ptrs, _, err := w.flowReach(want.Name)
+	if err != nil {
 		return nil, err
 	}
 	for _, p := range ptrs {
@@ -158,7 +155,7 @@ func (w *wtx) flowCardStrays(want Flow) ([]string, error) {
 		}
 	}
 	var pinned []string
-	err := each(w.Tx, bBeads, "", func(_ []byte, r *beadRow) error {
+	err = each(w.Tx, bBeads, "", func(_ []byte, r *beadRow) error {
 		if r.Status != "closed" && !NotWork[r.Type] && PinnedFlow(&r.Bead) == want.Name && !slices.Contains(want.Stages, r.Stage) {
 			pinned = append(pinned, fmt.Sprintf("%s (%s)", r.ID, r.Stage))
 		}
@@ -226,7 +223,7 @@ func (w *wtx) flowSetCard(run AskRun, asking bool) (AskRun, error) {
 		have := *spec.have
 		seenFlow = seen(have)
 		does = append(does, fmt.Sprintf("changes the flow %s whole: its stages, their order and where each leads, as the lines below say, and nothing else of it.", want.Name))
-		does = append(does, flowDiffLines(have, want)...)
+		does = append(does, flowDiffLines(have, want, spec.gone)...)
 		does = append(does,
 			"The flow that stands, whole:",
 		)
@@ -332,8 +329,8 @@ func flowReachWords(pointers []FlowPointer, pinned []string) []string {
 }
 
 // flowDiffLines are the card's lines for what a flow change adds,
-// removes and reorders, before the two flows whole.
-func flowDiffLines(have, want Flow) []string {
+// removes and reorders, and which records go, before the two flows whole.
+func flowDiffLines(have, want Flow, gone []string) []string {
 	var added, removed []string
 	for _, s := range want.Stages {
 		if !slices.Contains(have.Stages, s) {
@@ -356,6 +353,9 @@ func flowDiffLines(have, want Flow) []string {
 	}
 	if len(removed) > 0 {
 		lines = append(lines, "Stages removed: "+strings.Join(removed, ", ")+".")
+	}
+	if len(gone) > 0 {
+		lines = append(lines, "Gone with them, and not brought back by setting the old text again: "+strings.Join(gone, "; ")+".")
 	}
 	return lines
 }
@@ -385,11 +385,11 @@ func flowSetWeight(_ *wtx, run AskRun) ([]AskWeight, error) {
 }
 
 // runFlowSet sets the flow as actor, through the store function the
-// terminal's flow set calls in its shape (PutFlow, inside this
-// write): the stranding held once more, the flow saved, and flow_set
-// recorded, so what is saved is what the card showed. A pack's flow is
-// saved the same way and its import record is left as the import wrote
-// it, never rewritten to the yard's flow: the record's digest of the
+// terminal's flow set calls in its shape (PutFlow, inside this write):
+// the stranding held once more (flowSetProposal), the flow saved, and
+// flow_set recorded, so what is saved is what the card showed. A pack's
+// flow is saved the same way and its import record is left as the import
+// wrote it, never rewritten to the yard's flow: the record's digest of the
 // pack's version is what the next pack apply holds the yard's flow
 // against, so the card's change reads there as the yard's and is kept.
 func runFlowSet(ctx context.Context, w *wtx, run AskRun, actor string, _ *approvedOn) (string, error) {
@@ -399,14 +399,6 @@ func runFlowSet(ctx context.Context, w *wtx, run AskRun, actor string, _ *approv
 	}
 	if err := w.packPutFlow(ctx, spec.want, actor); err != nil {
 		return "", err
-	}
-	strays, err := flowStrays(w.Tx, spec.want)
-	if err != nil {
-		return "", err
-	}
-	if len(strays) > 0 {
-		return "", fmt.Errorf("the new flow %s lacks the stage of open beads %s; advance them to a stage it has, or pin them to another flow (yardr bead update <id> --meta flow=<name>), then set the flow again",
-			spec.want.Name, strings.Join(strays, "; "))
 	}
 	if err := w.event("", "flow_set", actor, map[string]any{"flow": spec.want.Name}); err != nil {
 		return "", err

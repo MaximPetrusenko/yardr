@@ -1271,7 +1271,17 @@ func TestStageWithoutGroupLeavesExistingRoute(t *testing.T) {
 	if route.Route.Group != "" || route.Changes[0].New != "(no route)" {
 		t.Fatalf("route operation = %+v", route)
 	}
+	// The line's flow says no roles, so writing it clears those a flow of its
+	// name came by after the plan was made.
+	roled := *find(t, plan, "flow", "hand.default").Flow
+	roled.Roles = map[string]store.StageRole{"triage": {Role: "old"}}
+	if _, err := st.PutFlow(ctx, roled, "me"); err != nil {
+		t.Fatal(err)
+	}
 	apply(t, st, plan, nil)
+	if f, err := st.GetFlow(ctx, "hand.default"); err != nil || f.Roles != nil {
+		t.Fatalf("applied flow = %+v, %v; want the line's, with no roles", f, err)
+	}
 	routes, err := st.Routes(ctx)
 	if err != nil {
 		t.Fatal(err)

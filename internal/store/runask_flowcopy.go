@@ -116,7 +116,7 @@ func (w *wtx) flowCopyPlan(run AskRun) (*copyPlan, error) {
 			if err := want.normalize(); err != nil {
 				return nil, err
 			}
-			it.want = want
+			it.want, it.gone = want, want.KeepRoles(it.df.Flow)
 			it.files = it.files[:0]
 			for _, stage := range want.Stages {
 				sf := repo.StageFile(it.df.Flow.Name, stage)
@@ -242,7 +242,7 @@ func (w *wtx) flowCopyCard(run AskRun, _ bool) (AskRun, error) {
 		does = append(does, line)
 		if it.want != nil {
 			does = append(does, fmt.Sprintf("the flow of %s is not copied as the repository has it: it is changed as below", copyPlace(it.df.Type)))
-			does = append(does, flowDiffLines(*it.df.Flow, *it.want)...)
+			does = append(does, flowDiffLines(*it.df.Flow, *it.want, it.gone)...)
 			does = append(does, "The proposed flow, whole:")
 			does = append(does, textLines(strings.TrimSpace(it.want.String()))...)
 			if len(it.dropped) > 0 {
