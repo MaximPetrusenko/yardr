@@ -209,6 +209,8 @@ func TestFollowOnsRunAfterTheirLead(t *testing.T) {
 // A follow-on is refused where it would follow no card: a lead on another
 // bead or answered, a follow-on, another person's card, an option of a
 // command or a command of a pick, and a sixth on one lead, which says why.
+// One that carries a text is refused too, since no card would show the text,
+// and the same command asked alone is a card of its own that does.
 func TestFollowOnRefusals(t *testing.T) {
 	t.Parallel()
 	y := listYard(t)
@@ -220,6 +222,23 @@ func TestFollowOnRefusals(t *testing.T) {
 	answered := y.ask(t, listAsk("mckean", cmd), "yardmaster")
 	y.answer(t, Answer{Ask: answered, Decline: true, Words: "no"}, "mckean")
 	toAda := y.ask(t, listAsk("ada", "subscribe ada yardr --done"), "yardmaster")
+	const role = "You are the porter.\n"
+	porter := []string{"crew", "add", "porter", "kind=claude"}
+	onLead := func(a Ask) Ask {
+		a.Run.Follows = &AskFollows{Lead: lead}
+		return a
+	}
+	carries := func(name string) string {
+		return "--follows " + itoa(lead) + `: a card shows none of a follow-on's texts, and this command carries "` + name + `": ask it alone`
+	}
+	written := func() int {
+		notes, err := y.Notes(y.ctx, y.bead)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(notes)
+	}
+	before := written()
 	for _, c := range []struct {
 		ask  Ask
 		want string
@@ -232,10 +251,16 @@ func TestFollowOnRefusals(t *testing.T) {
 		{followAsk(pick, 0, cmd), "proposes no command: name the option"},
 		{followAsk(pick, 3, cmd), "has no option 3"},
 		{followAsk(pick, 4, cmd), "has no option 4"},
+		{onLead(crewAddAsk(role, porter...)), carries("role")},
+		{onLead(flowSetAsk("code", "in -> work\nwork -> done\ndone terminal\n")), carries("flow")},
+		{onLead(sourceAddAsk(carriedOf(t, phoneDecl, nil))), carries("phone.yaml")},
 	} {
 		if _, err := y.AddAsk(y.ctx, y.bead, c.ask, "yardmaster"); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("following %+v = %v, want %q", c.ask.Run.Follows, err, c.want)
 		}
+	}
+	if n := written() - before; n != 0 {
+		t.Errorf("the refused follow-ons wrote %d notes", n)
 	}
 	for range MaxFollows - 1 {
 		y.ask(t, followAsk(lead, 0, cmd), "yardmaster")
@@ -247,6 +272,17 @@ func TestFollowOnRefusals(t *testing.T) {
 	}
 	// Each option counts its own five.
 	y.ask(t, followAsk(pick, 1, cmd), "yardmaster")
+
+	// Asked alone, the crew add is a card of its own, which draws its role.
+	alone := y.ask(t, crewAddAsk(role, porter...), "yardmaster")
+	q, err := y.UserAsks(y.ctx, "mckean", "mckean")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(q.Open, func(o OpenAsk) bool { return o.Ask == alone })
+	if i < 0 || q.Open[i].Run == nil || !slices.Equal(q.Open[i].Run.Files, []RunFile{{Name: "role", Text: role}}) {
+		t.Fatalf("the queue = %+v, want the crew add as a card of its own with its role", q.Open)
+	}
 }
 
 // Declining the lead declines its follow-ons in the same write; a pick runs

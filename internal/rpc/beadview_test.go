@@ -115,7 +115,8 @@ func TestMemberFollowOnsHeldFromNonOperator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const groupCmd = "VAR_A=1 /srv/bin/post-runner --all"
+	const groupRunner = "/srv/bin/post-runner"
+	const groupCmd = "VAR_A=1 " + groupRunner + " --all"
 	const generalSecret = "hidden-general-secret"
 	gen, err := y.st.AddAsk(ctx, "yd-crm", store.Ask{
 		Question: "May I?", To: "jo", Context: []string{"it is needed for the work"},
@@ -124,9 +125,10 @@ func TestMemberFollowOnsHeldFromNonOperator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A follow-on carries no text, so this one's command is one word of argv.
 	group, err := y.st.AddAsk(ctx, "yd-crm", store.Ask{
 		Question: "May I?", To: "jo", Context: []string{"it is needed for the work"},
-		Run: &store.AskRun{Argv: []string{"group", "add", "followgrp", "--runner", "exec"}, Cmd: groupCmd, Follows: &store.AskFollows{Lead: lead, Option: 1}},
+		Run: &store.AskRun{Argv: []string{"group", "add", "followgrp", "--runner", "exec", "--set", "cmd=" + groupRunner}, Follows: &store.AskFollows{Lead: lead, Option: 1}},
 	}, "yardmaster")
 	if err != nil {
 		t.Fatal(err)

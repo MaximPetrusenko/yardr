@@ -367,7 +367,8 @@ on a card is shown whole on a phone and read aloud by voice clients, and
 five still fit one screen and one hearing. More than that is a plan, which
 yardr line apply carries. A follow-on is checked against the yard as it
 stands when it is filed, so one that needs what the lead makes is a card of
-its own after the lead runs.
+its own after the lead runs. A command that carries a text (a role, a flow,
+a hook table, a test command, a source) is asked on a card of its own.
 
 --run-word <word>, repeatable, or G: <word> on stdin, proposes any
 yardr command no card of the list fits, as verbatim words, one word a

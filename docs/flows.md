@@ -1209,7 +1209,8 @@ what the lead makes is a card of its own after the lead runs. It is refused for 
 declined, taken back or a follow-on itself, one asked of someone else, one that names a default (a default never
 runs a command), a device pairing (its code is shown only to whoever approves its own card), and a sixth follow-on of one lead or option. Five is the cap because every command on a card is
 shown whole on a phone and read aloud by voice clients, and five still fit one screen and one hearing; more than
-that is a plan, which `line apply` carries.
+that is a plan, which `line apply` carries. A command that carries a text (a role, a flow, a hook table, a test
+command, a source) is asked on a card of its own, since no card shows a follow-on's texts.
 
 A bead's agent that sends its bead to decide with a question of options says,
 with `yardr bead ask --move <name>` beside each `--option`, where picking that
