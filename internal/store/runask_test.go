@@ -927,19 +927,25 @@ func depotTestAsk(y *askYard, t *testing.T, standing, proposed string) uint64 {
 }
 
 // depotBaseYard is a run yard with the git depot web, whose base stands at
-// base, and a directory depot notes.
-func depotBaseYard(t *testing.T, base string) *askYard {
+// base, and a directory depot notes. web is the path of web's checkout, which
+// has the refs origin/main and origin/trunk.
+func depotBaseYard(t *testing.T, base string) (y *askYard, web string) {
 	t.Helper()
-	y, _ := runYard(t)
+	web = t.TempDir()
+	gitRun(t, web, "init", "-q", "-b", "main")
+	gitRun(t, web, "commit", "-q", "--allow-empty", "-m", "base")
+	gitRun(t, web, "update-ref", "refs/remotes/origin/main", "HEAD")
+	gitRun(t, web, "update-ref", "refs/remotes/origin/trunk", "HEAD")
+	y, _ = runYard(t)
 	for _, d := range []Depot{
-		{Name: "web", Path: "/srv/web", Base: base, Test: "make test"},
+		{Name: "web", Path: web, Base: base, Test: "make test"},
 		{Name: "notes", Kind: DepotDir, Path: "/srv/notes"},
 	} {
 		if err := y.PutDepot(y.ctx, d, "mckean"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	return y
+	return y, web
 }
 
 // Depot test and base asks show what stands and what the command changes.
@@ -988,7 +994,7 @@ func TestDepotTestAskCard(t *testing.T) {
 
 	// A depot base card shows the old ref, weighs nothing, and gives the same
 	// command with that ref as its way back.
-	y3 := depotBaseYard(t, "origin/main")
+	y3, _ := depotBaseYard(t, "origin/main")
 	baseAsk := listAsk("mckean", "depot base web origin/trunk")
 	baseAsk.Run.Does = []string{"a routine change"}
 	baseAsk.Run.Back = "yardr depot rm web"
@@ -1027,7 +1033,7 @@ func TestDepotTestAskCard(t *testing.T) {
 	}
 
 	// A depot with no base reads as none set, and no card clears one.
-	y4 := depotBaseYard(t, "")
+	y4, _ := depotBaseYard(t, "")
 	run = *y4.asked(t, y4.ask(t, listAsk("mckean", "depot base web origin/main"), "yardmaster")).Ask.Run
 	if len(run.Does) != 1 || !strings.HasPrefix(run.Does[0], "the base of the depot web becomes origin/main (now: none set). ") ||
 		run.Back != "no card clears a base" || run.BackBy != "only the operator" {
@@ -1037,19 +1043,13 @@ func TestDepotTestAskCard(t *testing.T) {
 
 // Depot test and base asks are refused, storing nothing, for what their rows
 // refuse: a depot the yard has not, a directory depot for a base, an invalid
-// base, no carried command, one past what a card shows whole or with a line
-// break in it, one that would change nothing, and from the operator, who runs
-// it themselves. Nothing of a command goes through argv: shell characters
+// base, one that does not resolve in the checkout, no carried command, one
+// past what a card shows whole or with a line break in it, one that would
+// change nothing, and from the operator, who runs it themselves. Nothing of a command goes through argv: shell characters
 // there are refused as ever.
 func TestDepotTestRefusals(t *testing.T) {
 	t.Parallel()
-	y, _ := runYard(t)
-	if err := y.PutDepot(y.ctx, Depot{Name: "web", Path: "/srv/web", Base: "origin/main", Test: "make test"}, "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	if err := y.PutDepot(y.ctx, Depot{Name: "notes", Kind: DepotDir, Path: "/srv/notes"}, "mckean"); err != nil {
-		t.Fatal(err)
-	}
+	y, web := depotBaseYard(t, "origin/main")
 	ask := func(argv []string, test string) Ask {
 		return Ask{Question: "Change the test command?", To: "mckean",
 			Context: []string{"why"}, Run: &AskRun{Argv: argv, Test: test}}
@@ -1086,6 +1086,7 @@ func TestDepotTestRefusals(t *testing.T) {
 		{"unknown depot", "depot base north origin/main", "yardmaster", "depot north: not found"},
 		{"a directory depot", "depot base notes origin/main", "yardmaster", "depot notes is a directory depot: it has no base"},
 		{"no branch name", "depot base web a..b", "yardmaster", `depot web: base "a..b" is not a branch name`},
+		{"a branch not there", "depot base web origin/mian", "yardmaster", `base "origin/mian" does not resolve in ` + web + " (found: main, origin/main)"},
 		{"would change nothing", "depot base web origin/main", "yardmaster", "is origin/main already, so the command would change nothing"},
 		{"the operator asks", "depot base web origin/trunk", "mckean", "needs no approval: run it yourself"},
 		{"no branch", "depot base web", "yardmaster", "a depot and a branch, not 1 words"},
@@ -1139,7 +1140,7 @@ func TestDepotTestApprove(t *testing.T) {
 
 	// A routine depot base card can be approved without a weight, and changes
 	// only the base recorded on the depot.
-	y2 := depotBaseYard(t, "origin/main")
+	y2, web := depotBaseYard(t, "origin/main")
 	seq = y2.ask(t, listAsk("mckean", "depot base web origin/trunk"), "yardmaster")
 	done, err = y2.ApproveAsk(y2.ctx, y2.bead, seq, "mckean", false, nil, 0)
 	if err != nil {
@@ -1148,7 +1149,7 @@ func TestDepotTestApprove(t *testing.T) {
 	if done.Result != "depot web: base: origin/trunk" {
 		t.Fatalf("the base approval recorded %q", done.Result)
 	}
-	wantDepot := Depot{Name: "web", Path: "/srv/web", Kind: DepotGit, Base: "origin/trunk", Test: "make test"}
+	wantDepot := Depot{Name: "web", Path: web, Kind: DepotGit, Base: "origin/trunk", Test: "make test"}
 	if d, err := y2.GetDepot(y2.ctx, "web"); err != nil || *d != wantDepot {
 		t.Fatalf("the depot holds %+v, %v; want %+v", d, err, wantDepot)
 	}
@@ -1164,7 +1165,8 @@ func TestDepotTestApprove(t *testing.T) {
 }
 
 // An approval is refused when the depot's test command or base was set after
-// its ask was written: the card no longer matches, and nothing runs.
+// its ask was written: the card no longer matches, and nothing runs. So is one
+// whose branch is gone, which leaves the ask open.
 func TestDepotTestApproveStale(t *testing.T) {
 	t.Parallel()
 	y, _ := runYard(t)
@@ -1189,9 +1191,9 @@ func TestDepotTestApproveStale(t *testing.T) {
 		t.Fatalf("approving applied = %v", err)
 	}
 
-	y2 := depotBaseYard(t, "origin/main")
+	y2, web := depotBaseYard(t, "origin/main")
 	baseSeq := y2.ask(t, listAsk("mckean", "depot base web origin/trunk"), "yardmaster")
-	if err := y2.PutDepot(y2.ctx, Depot{Name: "web", Path: "/srv/web", Base: "origin/next", Test: "make test"}, "mckean"); err != nil {
+	if err := y2.PutDepot(y2.ctx, Depot{Name: "web", Path: web, Base: "origin/next", Test: "make test"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := y2.ApproveAsk(y2.ctx, y2.bead, baseSeq, "mckean", false, nil, 0); err == nil ||
@@ -1201,12 +1203,28 @@ func TestDepotTestApproveStale(t *testing.T) {
 	if d, err := y2.GetDepot(y2.ctx, "web"); err != nil || d.Base != "origin/next" {
 		t.Fatalf("the refused base approval set %+v, %v", d, err)
 	}
-	if err := y2.PutDepot(y2.ctx, Depot{Name: "web", Path: "/srv/web", Base: "origin/trunk", Test: "make test"}, "mckean"); err != nil {
+	if err := y2.PutDepot(y2.ctx, Depot{Name: "web", Path: web, Base: "origin/trunk", Test: "make test"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := y2.ApproveAsk(y2.ctx, y2.bead, baseSeq, "mckean", false, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "proposes origin/trunk as the base of the depot web, and it is set already: nothing is left to change") {
 		t.Fatalf("approving applied base = %v", err)
+	}
+
+	y3, web3 := depotBaseYard(t, "origin/main")
+	gone := y3.ask(t, listAsk("mckean", "depot base web origin/trunk"), "yardmaster")
+	gitRun(t, web3, "update-ref", "-d", "refs/remotes/origin/trunk")
+	if _, err := y3.ApproveAsk(y3.ctx, y3.bead, gone, "mckean", false, nil, 0); err == nil ||
+		!strings.Contains(err.Error(), `base "origin/trunk" does not resolve in `+web3+" (found: main, origin/main)") {
+		t.Fatalf("approving with the branch gone = %v", err)
+	}
+	if d, err := y3.GetDepot(y3.ctx, "web"); err != nil || d.Base != "origin/main" {
+		t.Fatalf("the refused approval set %+v, %v", d, err)
+	}
+	// The ask stayed open: with the branch back, the same card is approved.
+	gitRun(t, web3, "update-ref", "refs/remotes/origin/trunk", "HEAD")
+	if _, err := y3.ApproveAsk(y3.ctx, y3.bead, gone, "mckean", false, nil, 0); err != nil {
+		t.Fatalf("approving with the branch back = %v", err)
 	}
 }
 

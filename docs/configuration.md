@@ -256,7 +256,10 @@ as every depot did before. The ref is read and nothing is fetched: where the
 remote changed its default branch since the clone, `git remote set-head
 origin --auto` brings the checkout up to it, and `--base` says another
 branch outright. A base that does not resolve is refused, naming the
-branches that would: a repository with no commit has none.
+branches that would: a repository with no commit has none. `yardr depot
+base`, which changes a depot's base later, and its run card refuse one the
+same way, so a branch that is only on the remote is refused until the
+checkout has fetched it.
 
 Bead branches (`yard/<bead>`) start from the depot's base, brought up to its
 remote before each new worktree: a local base is fast-forwarded to its

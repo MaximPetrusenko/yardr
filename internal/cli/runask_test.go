@@ -798,6 +798,18 @@ const (
 	crewSetUse  = "yardr crew set <name> prompt=<file> | preset=<preset> | kind=<kind> | model=<model> | dir=<dir>"
 )
 
+// originRepo is a git checkout with one commit that has the refs origin/main
+// and origin/trunk, for a depot whose base has to resolve.
+func originRepo(t *testing.T) string {
+	t.Helper()
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "base")
+	gitIn(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+	gitIn(t, repo, "update-ref", "refs/remotes/origin/trunk", "HEAD")
+	return repo
+}
+
 // runCLI are the commands of internal/cli that the rows of the store's
 // list stand for, by the word a stored command begins with. Only the words
 // the test looks up are here: a row it holds to its card or its help alone,
@@ -1022,8 +1034,9 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				}
 			}
 			if use == "yardr depot base <depot> <branch>" {
+				repo := originRepo(t)
 				for _, y := range []*cliYard{approved, typed} {
-					if err := y.st.PutDepot(context.Background(), store.Depot{Name: "web", Path: "/srv/web", Base: "origin/main", Test: "make test"}, "jo"); err != nil {
+					if err := y.st.PutDepot(context.Background(), store.Depot{Name: "web", Path: repo, Base: "origin/main", Test: "make test"}, "jo"); err != nil {
 						t.Fatal(err)
 					}
 				}

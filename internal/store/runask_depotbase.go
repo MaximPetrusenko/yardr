@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"strings"
 )
 
 // parseDepotBase reads the words of depot base <depot> <branch>.
@@ -19,6 +20,28 @@ func parseDepotBase(rest []string) ([]string, error) {
 // checkDepotBase is putDepot's own check as the asker, which a run ask may propose.
 func checkDepotBase(ctx context.Context, w *wtx, argv []string, actor string) error {
 	return w.may(ctx, actor, ActChangeDepotBase, Object{Kind: KindDepot, Name: argv[2], Ask: Askable})
+}
+
+// CheckBaseResolves refuses a base that names no commit in the checkout at
+// path, listing the refs that would: bead branches start from the base.
+func CheckBaseResolves(ctx context.Context, path, base string) error {
+	if _, err := ResolveRef(ctx, path, base+"^{commit}"); err != nil {
+		refs, _ := git(ctx, path, "for-each-ref", "--format=%(refname:short)",
+			"refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master",
+			"refs/heads/main", "refs/heads/master")
+		return fmt.Errorf("base %q does not resolve in %s (found: %s)", base, path, strings.Join(strings.Fields(string(refs)), ", "))
+	}
+	return nil
+}
+
+// readyDepotBase runs CheckBaseResolves before the write, since git must not
+// run inside one. What the card refuses in its own words is left to it.
+func readyDepotBase(ctx context.Context, s *Store, _ AskRun, argv []string) (map[string]*RepoFlows, error) {
+	d, err := s.GetDepot(ctx, argv[2])
+	if err != nil || d.IsDir() || !validBase(argv[3]) {
+		return nil, nil
+	}
+	return nil, CheckBaseResolves(ctx, d.Path, argv[3])
 }
 
 // depotBaseCard is the card of depot base <depot> <branch>. It refuses a dir

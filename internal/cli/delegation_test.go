@@ -204,6 +204,28 @@ func TestDelegatedRunFromTheCLI(t *testing.T) {
 			t.Errorf("the effort paragraph has a line of %d bytes, past the 78 of the other helps: %q", len(line), line)
 		}
 	}
+
+	// depot base refuses a base that does not resolve in the depot's checkout,
+	// at a terminal and delegated alike, naming what would, and changes
+	// nothing. A base that resolves is stored; an empty one and a directory
+	// depot go on to the store as before.
+	repo := originRepo(t)
+	mustAs(t, st, "jo", "depot", "add", "web", repo, "--base", "origin/main")
+	refused := `base "origin/mian" does not resolve in ` + repo + " (found: main, origin/main)"
+	refusedAs(t, st, "jo", refused, "depot", "base", "web", "origin/mian")
+	refusedAs(t, st, "yardmaster", refused, "depot", "base", "web", "origin/mian", "--for", "jo", "--mail", mail)
+	if d, err := st.GetDepot(ctx, "web"); err != nil || d.Base != "origin/main" {
+		t.Errorf("a refused depot base left %+v, %v", d, err)
+	}
+	mustAs(t, st, "yardmaster", "depot", "base", "web", "origin/trunk", "--for", "jo", "--mail", mail)
+	if show := mustAs(t, st, "jo", "delegation", "show", "5"); !strings.Contains(show, "taken back by: yardr depot base web origin/main") {
+		t.Errorf("the delegated depot base's record:\n%s", show)
+	}
+	mustAs(t, st, "jo", "depot", "base", "web", "")
+	if d, err := st.GetDepot(ctx, "web"); err != nil || d.Base != "" {
+		t.Errorf("an empty base left %+v, %v", d, err)
+	}
+	refusedAs(t, st, "jo", "depot docs is a directory depot: it has no base", "depot", "base", "docs", "origin/main")
 }
 
 // A delegated run's record keeps the command as typed: its path, its words and

@@ -538,6 +538,7 @@ var runList = []runCommand{{
 	card:        (*wtx).depotBaseCard,
 	stale:       (*wtx).depotStale,
 	run:         runDepotBase,
+	ready:       readyDepotBase,
 }}
 
 // askedRun checks the command a run ask for the user to proposes, written

@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"yardr.dev/yardr/internal/store"
 )
@@ -17,12 +16,8 @@ func addBase(ctx context.Context, path, given string) (string, error) {
 	if base == "" {
 		base = defaultBase(ctx, path)
 	}
-	if _, err := store.ResolveRef(ctx, path, base+"^{commit}"); err != nil {
-		refs, _ := git(ctx, path, "for-each-ref", "--format=%(refname:short)",
-			"refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master",
-			"refs/heads/main", "refs/heads/master")
-		return "", fmt.Errorf("base %q does not resolve in %s (found: %s); pass --base",
-			base, path, strings.Join(strings.Fields(refs), ", "))
+	if err := store.CheckBaseResolves(ctx, path, base); err != nil {
+		return "", fmt.Errorf("%w; pass --base", err)
 	}
 	return base, nil
 }

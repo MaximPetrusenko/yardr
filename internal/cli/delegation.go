@@ -280,7 +280,7 @@ func effortDefaultWords(c *cobra.Command, path, args []string) []string {
 // base changed alone, as the cards of the same words change them, for the
 // operator at a terminal and for the yardmaster's delegated run.
 func (a *app) depotFieldCmds() []*cobra.Command {
-	set := func(c *cobra.Command, name string, change func(*store.Depot)) error {
+	set := func(c *cobra.Command, name string, change func(*store.Depot) error) error {
 		st, err := a.store(c.Context())
 		if err != nil {
 			return err
@@ -289,7 +289,9 @@ func (a *app) depotFieldCmds() []*cobra.Command {
 		if err != nil {
 			return err
 		}
-		change(d)
+		if err := change(d); err != nil {
+			return err
+		}
 		if err := st.PutDepot(c.Context(), *d, a.who()); err != nil {
 			return err
 		}
@@ -309,17 +311,32 @@ depot add with the depot whole.`,
 			if strings.TrimSpace(args[1]) == "" {
 				return fmt.Errorf("depot test %s: name a command; clearing it is yardr depot add with the depot whole", args[0])
 			}
-			return set(c, args[0], func(d *store.Depot) { d.Test = args[1] })
+			return set(c, args[0], func(d *store.Depot) error {
+				d.Test = args[1]
+				return nil
+			})
 		},
 	}
 	base := &cobra.Command{
-		Use:     "base <depot> <base>",
-		Short:   "Change a depot's base",
-		Long:    `Sets the ref the depot's bead branches start from, as yardr depot add --base does.`,
+		Use:   "base <depot> <base>",
+		Short: "Change a depot's base",
+		Long: `Sets the ref the depot's bead branches start from, as yardr depot add --base
+does. A base that does not resolve in the depot's checkout is refused.`,
 		Example: `  yardr depot base web origin/trunk`,
 		Args:    cobra.ExactArgs(2),
 		RunE: func(c *cobra.Command, args []string) error {
-			return set(c, args[0], func(d *store.Depot) { d.Base = args[1] })
+			return set(c, args[0], func(d *store.Depot) error {
+				// PutDepot runs no git, so it holds a base to a branch's
+				// shape alone. A directory depot and an empty base go on to
+				// it, which says what it refuses of them.
+				if !d.IsDir() && args[1] != "" {
+					if err := store.CheckBaseResolves(c.Context(), d.Path, args[1]); err != nil {
+						return err
+					}
+				}
+				d.Base = args[1]
+				return nil
+			})
 		},
 	}
 	return []*cobra.Command{test, base}
