@@ -134,6 +134,7 @@ func TestRefusalsGiveTheFixAfterOrInLowerCase(t *testing.T) {
 		{"SessionScreen", here + "."},
 		{"SessionAction", here + "."},
 		{"Line", here + "."},
+		{"ReadyStages", here + "."},
 		{"Groups", here + " (`yardr group list`)."},
 		{"Routes", here + " (`yardr route list`)."},
 		{"Providers", here + "."},
@@ -163,6 +164,8 @@ func TestRefusalsGiveTheFixAfterOrInLowerCase(t *testing.T) {
 		{"ProviderStep", "file it on the yard's machine."},
 		{"IdentityHeldPayloads", "read them on the yard's machine."},
 		{"HookPayload", here + " (`yardr hook show <seq>`)."},
+		{"Line", here + "."},
+		{"ReadyStages", here + "."},
 		{"Groups", here + " (`yardr group list`)."},
 		{"Routes", here + " (`yardr route list`)."},
 		{"Providers", here + "."},
@@ -292,6 +295,53 @@ func TestOperatorInTheClearChangesNoOtherCall(t *testing.T) {
 		for _, name := range []string{"PutStageFile", "DepotFile", "CopyRepoFlows", "PutPrompt", "PutGroupSettings", "PutRoute", "SetSwitch"} {
 			if got := u.operatorInTheClear(clearRequest("192.0.2.15:40000", "https"), name); !strings.Contains(got, "in plain HTTP from another machine") {
 				t.Errorf("%s from the router's peer, router %q: %q, want it refused as from another machine", name, setting.router, got)
+			}
+		}
+	}
+}
+
+// A call of OperatorCalls with no case of its own in inTheClear falls to the
+// words for a giving, which tell of a secret or a typed account that was never
+// sent. So of the calls the listener judges, which are all but socketOnly, only
+// GiveSecret may be refused in them. ReadyStages and Line are taken from a
+// device down the link, sealed or not, and from the router, and refused
+// elsewhere in words that name them.
+func TestOnlyAGivingIsRefusedInAGivingsWords(t *testing.T) {
+	_, u, _ := userYard(t)
+	for name := range OperatorCalls {
+		if socketOnly[name] || name == "GiveSecret" {
+			continue
+		}
+		for _, c := range []struct{ name, remote, proto string }{
+			{"down the link", linkRemoteAddr, ""},
+			{"down the link behind a proxy that says plain", linkRemoteAddr, "http"},
+			{"from another machine", "203.0.113.9:40000", ""},
+			{"behind a proxy that says plain", "127.0.0.1:40000", "http"},
+		} {
+			got := u.operatorInTheClear(clearRequest(c.remote, c.proto), name)
+			for _, word := range []string{"a secret", "an account typed"} {
+				if strings.Contains(got, word) {
+					t.Errorf("%s %s is refused %q, want it not to say %q", name, c.name, got, word)
+				}
+			}
+		}
+	}
+
+	for _, call := range []struct{ name, what string }{
+		{"ReadyStages", "the ready stages list"},
+		{"Line", "a depot's line"},
+	} {
+		sealed := clearRequest(linkRemoteAddr, "")
+		sealed = sealed.WithContext(context.WithValue(sealed.Context(), e2eSessionKey{}, &e2eSession{}))
+		for _, r := range []*http.Request{clearRequest(linkRemoteAddr, ""), sealed, clearRequest("192.0.2.15:40000", "https")} {
+			if got := inTheClear(r, call.name, "192.0.2.15", false, false); got != "" {
+				t.Errorf("%s from %s is refused %q", call.name, r.RemoteAddr, got)
+			}
+		}
+		for _, r := range []*http.Request{clearRequest(linkRemoteAddr, "http"), clearRequest("203.0.113.9:40000", ""), clearRequest("127.0.0.1:40000", "http")} {
+			got := inTheClear(r, call.name, "192.0.2.15", false, false)
+			if want := call.what + " is taken over https only"; !strings.HasPrefix(got, want) {
+				t.Errorf("%s from %s is refused %q, want it to begin %q", call.name, r.RemoteAddr, got, want)
 			}
 		}
 	}

@@ -1564,8 +1564,10 @@ paired device of theirs where the yard is hosted. A
 giving that is taken is held to the approvals' rule there: when the edge says
 the device reached it in plain HTTP, it is refused as they are.
 
-A hosted yard takes `GiveSecret`, `SourceGrants`, `SessionScreen`, `SessionAction`,
-`Teammates`, `UninviteTeammate`, `TelemetryShow`, `IdentityHeldPayloads` and
+A hosted yard takes `GiveSecret`, `SourceGrants`, `LoginCode`, `SessionScreen`,
+`SessionAction`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`,
+`SourceStatus`, `Limits`, `Groups`, `Routes`, `Teammates`,
+`UninviteTeammate`, `ProviderStep`, `TelemetryShow`, `IdentityHeldPayloads` and
 `HookPayload` from one peer besides
 its own machine: its router, the address the `router_addr` setting names,
 when the request says it came to the router over https

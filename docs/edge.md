@@ -255,10 +255,11 @@ a paired device of the operator down the link, as from the yard's own
 machine. On a plain call the edge reads the screen with the device's
 token, as it reads every plain call; over a sealed channel the screen
 crosses as ciphertext and no token crosses with it. `SessionAction`, the latest
-thing that session's agent did, and `Line`, a depot's line,
-and `Providers` and `ProviderStatus`, the providers board and what the daemon
-last read of their limits, and `Groups` and `Routes`, the yard's groups and
-routes, cross the same way. A member's device
+thing that session's agent did, and `Line`, a depot's line, and `ReadyStages`,
+the yard's ready stages, and `Providers` and `ProviderStatus`, the providers
+board and what the daemon last read of their limits, and `SourceStatus`, how
+each source last answered, and `Limits`, the current limits, and `Groups` and
+`Routes`, the yard's groups and routes, cross the same way. A member's device
 is answered as for a method the yard does not have.
 Teammates cross with them too: `Teammates`, `UninviteTeammate` and
 `InviteTeammate` are taken from a paired device of the operator down the
