@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A rough layout of yardr.dev/get-started</title>
+<style>
+/* Colours are yardr-design's tokens/colors.css. The page's own faces are the site's; this sketch takes the system's. */
+:root{--bg:#101112;--card:#161718;--line:#333538;--soft:#232426;--ink:#E9E9EA;--mid:#ABADB0;--faint:#808286;--rust:#B54E22;--rust4:#E2794A}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "IBM Plex Sans",system-ui,sans-serif}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:13px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 clamp(20px,4vw,56px)}
+nav{border-bottom:1px solid var(--soft)}
+nav .wrap{display:flex;gap:24px;align-items:center;height:56px;color:var(--mid)}
+nav b{color:var(--ink);font-size:18px;margin-right:8px}
+nav .on{color:var(--rust4)}
+h1{font-size:clamp(40px,5.4vw,68px);line-height:1;letter-spacing:-.03em;margin:44px 0 12px}
+.lede{color:var(--mid);font-size:20px;margin:0 0 30px;max-width:44ch}
+.three{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:18px;align-items:stretch}
+.c{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:22px;display:flex;flex-direction:column}
+.c.first{border-color:var(--rust4)}
+.top{display:flex;justify-content:space-between;gap:12px;color:var(--faint)}
+.top .rec{color:var(--rust4)}
+h2{font-size:25px;line-height:1.15;letter-spacing:-.02em;margin:14px 0 8px}
+.c p{color:var(--mid);margin:0 0 16px;font-size:16px}
+.c .end{margin-top:auto}
+.btn{display:inline-block;padding:10px 16px;border-radius:6px;border:1px solid var(--line);color:var(--ink)}
+.btn.p{background:var(--rust);border-color:var(--rust);color:#fff}
+.c .note{margin:12px 0 0;color:var(--faint);font-size:14px}
+h3{font-size:22px;margin:40px 0 12px}
+ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:18px;border-top:1px solid var(--line)}
+li{padding-top:14px;font-size:15px;color:var(--mid)}
+li b{display:block;color:var(--ink);font-size:16px}
+li .mono{color:var(--rust4)}
+.phone{display:none}
+.foot{border-top:1px solid var(--soft);margin-top:32px;padding:18px 0 28px;color:var(--mid);font-size:15px}
+u{text-decoration-color:var(--rust4);text-underline-offset:3px;color:var(--ink)}
+@media(max-width:760px){
+nav .wrap{gap:14px;font-size:12px}
+h1{margin-top:30px}.lede{font-size:18px;margin-bottom:22px}
+.three,ol{grid-template-columns:1fr}
+.three{gap:14px}.c{padding:18px}
+.desk{display:none}.phone{display:block;border:1px dashed var(--line);border-radius:6px;padding:10px 14px;color:var(--mid);font-size:16px}.phone b{color:var(--ink)}
+ol{gap:0}li{border-bottom:1px solid var(--soft);padding:12px 0}
+}
+</style>
+</head>
+<body>
+<nav><div class="wrap mono"><b>yardr</b><span class="on">Get started</span><span>How it works</span><span>Packs</span><span>Why</span></div></nav>
+<main class="wrap">
+<h1>Get started</h1>
+<p class="lede">Three ways to run yardr. Most people want the first.</p>
+<div class="three">
+<section class="c first"><div class="top mono"><span>self-hosted with relay</span><span class="rec">Recommended</span></div>
+<h2>Your computer, and your phone</h2>
+<p>yardr runs on your Mac or Linux machine. With a free account, your phone reaches it from anywhere while that machine is on.</p>
+<div class="end"><span class="btn p desk">Download for macOS</span><span class="phone">On your computer, open <b>yardr.dev/get-started</b></span><p class="note">Setup asks for the account once yardr runs. <u>Other platforms</u></p></div></section>
+<section class="c"><div class="top mono"><span>self-hosted</span></div>
+<h2>Your computer alone</h2>
+<p>The same download, with no account. You answer at your desk, and can add the phone later.</p>
+<div class="end"><span class="btn desk">Download for macOS</span><span class="phone">The same page, on your computer</span><p class="note">On a server? <u>Install from a terminal</u></p></div></section>
+<section class="c"><div class="top mono"><span>station</span><span>by invitation</span></div>
+<h2>A computer we run</h2>
+<p>We run yardr for you. You open it in a browser and on your phone, and install nothing on a computer. You bring an Anthropic API key.</p>
+<div class="end"><span class="btn">Ask for an invite</span><p class="note">On Windows? This, or a Mac or Linux machine beside it.</p></div></section>
+</div>
+<h3>The first way, step by step</h3>
+<ol>
+<li><span class="mono">01</span><b>Download footplate</b>Open it and press "set up a yard here".</li>
+<li><span class="mono">02</span><b>Pick your agent</b>Claude, ChatGPT, Gemini or Copilot, with the plan you have.</li>
+<li><span class="mono">03</span><b>Hand it some work</b>Pick a folder and say what is to be done.</li>
+<li><span class="mono">04</span><b>Make your free account</b>An email address and a password. Then press Connect.</li>
+<li><span class="mono">05</span><b>Scan with your phone</b>Sign in once. The next question comes to you there.</li>
+</ol>
+<div class="foot">No developers on your team? <u>yardr.team</u> is for you.<br>Before you connect: <u>what the relay can read and keep</u>.</div>
+</main>
+</body>
+</html>
