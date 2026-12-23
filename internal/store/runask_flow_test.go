@@ -75,8 +75,8 @@ func TestRunAskFlowSetCarriesTheWholeFlow(t *testing.T) {
 	}
 }
 
-// A flow set card keeps what a line said of the stages that stay, and names
-// what goes with the ones its text drops or makes terminal.
+// A flow set card keeps what a line said of the stages that stay, names each
+// stage's record that changes, and takes a change of roles alone for a change.
 func TestRunAskFlowSetKeepsWhatALineSaidOfStages(t *testing.T) {
 	t.Parallel()
 	y := listYard(t)
@@ -92,7 +92,9 @@ func TestRunAskFlowSetKeepsWhatALineSaidOfStages(t *testing.T) {
 	seq := y.ask(t, flowSetAsk("code", "in -> work | done\nwork terminal\ndone terminal\n"), "yardmaster")
 	strongHas(t, y.asked(t, seq).Ask.Run.Does,
 		"Stages removed: check.",
-		"Gone with them, and not brought back by setting the old text again: work (role testers max 1 pace off); check (role reviewers).")
+		"Stage work role: role testers max 1 pace off now; on approval none.",
+		"Stage check role: role reviewers now; on approval none.",
+		"Setting the old text again does not bring back what these lines change: the flow text has no words for it.")
 	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -103,6 +105,71 @@ func TestRunAskFlowSetKeepsWhatALineSaidOfStages(t *testing.T) {
 	if want := map[string]StageRole{"in": held}; !reflect.DeepEqual(got.Roles, want) {
 		t.Errorf("roles after the card = %+v, want %+v", got.Roles, want)
 	}
+
+	// approved files the flow set of name with text, approves it, and answers
+	// the card's lines and take-back words, and the flow as it then stands.
+	approved := func(name, text string) (AskRun, Flow) {
+		t.Helper()
+		seq := y.ask(t, flowSetAsk(name, text), "yardmaster")
+		run := *y.asked(t, seq).Ask.Run
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
+			t.Fatal(err)
+		}
+		got, err := y.GetFlow(y.ctx, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return run, *got
+	}
+	setAlready := func(name, text string) {
+		t.Helper()
+		if _, err := y.AddAsk(y.ctx, y.bead, flowSetAsk(name, text), "yardmaster"); err == nil ||
+			!strings.Contains(err.Error(), "flow "+name+" is set so already") {
+			t.Errorf("asking %q again = %v, want it refused as set so already", text, err)
+		}
+	}
+	// JSON with a role changed and nothing else is a change.
+	designers := `{"stages":["in","work","done"],"transitions":{"in":["work","done"]},"terminal":["work","done"],"roles":{"in":{"role":"designers"}}}`
+	run, stands := approved("code", designers)
+	strongHas(t, run.Does,
+		"changes the flow code whole: its stages, their order, where each leads and who works each,",
+		"Stage in role: role builders max 2 pace off, for label=eyes: role designers now; on approval role designers.",
+		"Setting the old text again does not bring back what these lines change")
+	if want := "; the roles above come back only with the flow as JSON (the flow object of yardr flow show code --json, read before approving)"; !strings.HasSuffix(run.Back, want) {
+		t.Errorf("taken back by %q, want it to end %q", run.Back, want)
+	}
+	if want := (map[string]StageRole{"in": {Role: "designers"}}); !reflect.DeepEqual(stands.Roles, want) {
+		t.Errorf("roles after the card of JSON = %+v, want %+v", stands.Roles, want)
+	}
+	setAlready("code", designers)
+	setAlready("code", stands.String())
+	// A move added beside a role changed shows both.
+	run, _ = approved("code", `{"stages":["in","work","done","check"],"transitions":{"in":["work","done","check"],"check":["done"]},"terminal":["work","done"],"roles":{"in":{"role":"builders"},"check":{"role":"reviewers"}}}`)
+	strongHas(t, run.Does,
+		"Stages added: check.",
+		"Stage in role: role designers now; on approval role builders.",
+		"Stage check role: none now; on approval role reviewers.",
+		"stage in leads to work, done, check (now: work, done).")
+	// A flow new to the store names the roles it stands with.
+	fresh := `{"stages":["in","done"],"transitions":{"in":["done"]},"terminal":["done"],"roles":{"in":{"role":"builders","max":1}}}`
+	run, _ = approved("fresh", fresh)
+	strongHas(t, run.Does, "adds the flow fresh", "in -> done", "Stage in role: none now; on approval role builders max 1.")
+	strongLacks(t, run.Does, "Setting the old text again")
+	// A flow with no roles has none in its JSON either, so no flow set takes
+	// new ones off a stage it keeps, and the card says so.
+	bare, err := ParseFlow("in -> done\ndone terminal\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bare.Name = "bare"
+	if _, err := y.PutFlow(y.ctx, *bare, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	run, _ = approved("bare", fresh)
+	if want := "; the flow that stands has no roles, so setting it again leaves the roles above on the stages it keeps"; !strings.HasSuffix(run.Back, want) {
+		t.Errorf("taken back by %q, want it to end %q", run.Back, want)
+	}
+	setAlready("bare", bare.String())
 }
 
 // A flow set card that removes a stage with an open bead in it is

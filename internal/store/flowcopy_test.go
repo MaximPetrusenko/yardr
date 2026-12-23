@@ -1127,7 +1127,8 @@ func TestRunAskFlowCopyRepoReplacesOnePlace(t *testing.T) {
 	strongHas(t, run.Does,
 		"the flow of type/issue is not copied as the repository has it: it is changed as below",
 		"Stages removed: review.",
-		"Gone with them, and not brought back by setting the old text again: review (role reviewers).",
+		"Stage review role: role reviewers now; on approval none.",
+		"Setting the old text again does not bring back what these lines change: the flow text has no words for it.",
 		"The proposed flow, whole:",
 		"open -> work",
 		"Stage files left behind for removed stages: review.")
@@ -1158,6 +1159,17 @@ func TestRunAskFlowCopyRepoReplacesOnePlace(t *testing.T) {
 	if err != nil || !slices.Equal(ptrs, []FlowPointer{{Depot: "web", Flow: "web.default"}, {Depot: "web", Type: "issue", Flow: "web.issue"}}) {
 		t.Errorf("pointers = %+v, %v", ptrs, err)
 	}
+	t.Run("a proposal as JSON names each record that differs from the repository's", func(t *testing.T) {
+		y := listYard(t)
+		moves := `{"stages":["open","work","done"],"transitions":{"open":["work"],"work":["done"]},"terminal":["done"],`
+		y.dirDepotWith(t, "web", map[string]string{"default.flow": moves + `"roles":{"work":{"role":"builders"}}}`})
+		ask := copyAsk("web", "default")
+		ask.Run.Flow = moves + `"roles":{"open":{"role":"triagers"},"work":{"role":"designers"}}}`
+		strongHas(t, y.asked(t, y.ask(t, ask, "yardmaster")).Ask.Run.Does,
+			"Stage open role: none now; on approval role triagers.",
+			"Stage work role: role builders now; on approval role designers.",
+			"Setting the old text again does not bring back what these lines change")
+	})
 	t.Run("proposal repairs repository drift", func(t *testing.T) {
 		y := listYard(t)
 		dir := y.dirDepotWith(t, "web", map[string]string{"default.flow": copyDefault, "default/review.md": "Review it.\n"})

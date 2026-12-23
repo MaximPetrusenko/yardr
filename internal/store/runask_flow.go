@@ -66,7 +66,6 @@ func parseFlowSet(rest []string) ([]string, error) {
 type flowSetSpec struct {
 	have *Flow
 	want Flow
-	gone []string // the records of the stages want drops (KeepRoles)
 }
 
 // flowPackManaged is the pack that manages the store flow name, by
@@ -112,7 +111,7 @@ func (w *wtx) flowSetProposal(run AskRun) (flowSetSpec, error) {
 	} else if !ok {
 		spec.have = nil
 	}
-	spec.gone = spec.want.KeepRoles(spec.have)
+	spec.want.KeepRoles(spec.have)
 	if strays, err := w.flowCardStrays(spec.want); err != nil {
 		return flowSetSpec{}, err
 	} else if len(strays) > 0 {
@@ -187,7 +186,7 @@ func checkFlowSet(ctx context.Context, w *wtx, run AskRun, actor string) error {
 
 // flowsEqual says whether two flows stand the same, as stored.
 func flowsEqual(a, b Flow) bool {
-	return slices.Equal(a.Stages, b.Stages) && slices.Equal(a.Terminal, b.Terminal) &&
+	return slices.Equal(a.Stages, b.Stages) && slices.Equal(a.Terminal, b.Terminal) && a.RolesText() == b.RolesText() &&
 		fmt.Sprint(a.Transitions) == fmt.Sprint(b.Transitions) && fmt.Sprint(a.Outcomes) == fmt.Sprint(b.Outcomes)
 }
 
@@ -218,12 +217,13 @@ func (w *wtx) flowSetCard(run AskRun, asking bool) (AskRun, error) {
 			fmt.Sprintf("adds the flow %s, which no flow of the store stands under yet: its stages in order are %s.", want.Name, strings.Join(want.Stages, ", ")),
 			"On approval the flow stands as the lines below write it, whole:")
 		does = append(does, textLines(strings.TrimSpace(want.String()))...)
+		does = append(does, roleLines(Flow{}, want)...)
 		seenFlow = seen("")
 	} else {
 		have := *spec.have
 		seenFlow = seen(have)
-		does = append(does, fmt.Sprintf("changes the flow %s whole: its stages, their order and where each leads, as the lines below say, and nothing else of it.", want.Name))
-		does = append(does, flowDiffLines(have, want, spec.gone)...)
+		does = append(does, fmt.Sprintf("changes the flow %s whole: its stages, their order, where each leads and who works each, as the lines below say, and nothing else of it.", want.Name))
+		does = append(does, flowDiffLines(have, want)...)
 		does = append(does,
 			"The flow that stands, whole:",
 		)
@@ -235,8 +235,14 @@ func (w *wtx) flowSetCard(run AskRun, asking bool) (AskRun, error) {
 		}
 	}
 	back := "yardr flow set " + want.Name + " with the flow that stands, carried whole as this card shows it (at a terminal, yardr flow set " + want.Name + " -f <file> with that text)"
+	// Only the flow as JSON has words for roles, and not even it where the flow
+	// that stands has none: a flow given without roles keeps them (KeepRoles).
 	if spec.have == nil {
 		back = "yardr flow rm " + want.Name + " in a terminal: no flow stood under the name"
+	} else if spec.have.Roles == nil && want.Roles != nil {
+		back += "; the flow that stands has no roles, so setting it again leaves the roles above on the stages it keeps"
+	} else if len(roleLines(*spec.have, want)) > 0 {
+		back += "; the roles above come back only with the flow as JSON (the flow object of yardr flow show " + want.Name + " --json, read before approving)"
 	}
 	var after []string
 	if pack, depot, err := w.flowPackManaged(want.Name); err != nil {
@@ -329,8 +335,8 @@ func flowReachWords(pointers []FlowPointer, pinned []string) []string {
 }
 
 // flowDiffLines are the card's lines for what a flow change adds,
-// removes and reorders, and which records go, before the two flows whole.
-func flowDiffLines(have, want Flow, gone []string) []string {
+// removes and reorders, and which records change, before the flows whole.
+func flowDiffLines(have, want Flow) []string {
 	var added, removed []string
 	for _, s := range want.Stages {
 		if !slices.Contains(have.Stages, s) {
@@ -354,10 +360,7 @@ func flowDiffLines(have, want Flow, gone []string) []string {
 	if len(removed) > 0 {
 		lines = append(lines, "Stages removed: "+strings.Join(removed, ", ")+".")
 	}
-	if len(gone) > 0 {
-		lines = append(lines, "Gone with them, and not brought back by setting the old text again: "+strings.Join(gone, "; ")+".")
-	}
-	return lines
+	return append(lines, roleLines(have, want)...)
 }
 
 // flowSetStale says why the ask seq for flow set is approved no more:

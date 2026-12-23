@@ -46,11 +46,12 @@ and removes nothing until they point elsewhere.
 A flow that came from a line also holds what the line says of each stage: its
 role, `max`, `pace` and `for`. The flow text has no words for these, so
 `flow set` keeps them for every stage that stays. Those of a stage that the new
-text drops, or makes terminal, go with it and are named, in a terminal as
-`warn: gone with their stages: ...` on stderr, and on the card of a `flow set`
-ask, as on the card of a `flow copy-repo` ask that changes a flow. Setting the
-old text again does not bring them back. A JSON flow that gives roles of its
-own is stored with those.
+text drops, or makes terminal, go with it, and a terminal names them as
+`warn: gone with their stages: ...` on stderr. A JSON flow that gives roles of
+its own is stored with those, and a change of roles alone is a change. The card
+of a `flow set` ask, and of a `flow copy-repo` ask that changes a flow, names
+each stage's record that changes. Setting the old text again does not bring
+back a record that went or changed.
 
 `depot flow`, setting or clearing a pointer, checks every open bead the
 change would hand to another flow: the depot's beads, or the type's, that

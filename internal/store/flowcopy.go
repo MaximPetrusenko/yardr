@@ -118,7 +118,6 @@ type copyItem struct {
 	back    string   // the command that points the pointer back at the repository
 	want    *Flow    // when a copy ask replaces this repository flow
 	dropped []string // stage names removed from this item's repository flow
-	gone    []string // the records of the stages want drops (KeepRoles)
 }
 
 // copyPlan is what a copy would do, read from the yard as it stands: the

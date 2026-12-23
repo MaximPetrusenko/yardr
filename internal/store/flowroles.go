@@ -194,3 +194,21 @@ func (f *Flow) KeepRoles(have *Flow) (gone []string) {
 	}
 	return gone
 }
+
+// roleLines are a card's lines for the records a flow change alters, which the
+// flow text the card shows has no words for: a line for each stage, the ones
+// want drops last, and one more where a record that stood goes or changes.
+func roleLines(have, want Flow) (lines []string) {
+	dropped := slices.DeleteFunc(slices.Clone(have.Stages), func(s string) bool { return slices.Contains(want.Stages, s) })
+	lost := false
+	for _, s := range append(slices.Clone(want.Stages), dropped...) {
+		if was, now := have.Roles[s].String(), want.Roles[s].String(); was != now {
+			lines = append(lines, fmt.Sprintf("Stage %s role: %s now; on approval %s.", s, or(was, "none"), or(now, "none")))
+			lost = lost || was != ""
+		}
+	}
+	if lost {
+		lines = append(lines, "Setting the old text again does not bring back what these lines change: the flow text has no words for it.")
+	}
+	return lines
+}
