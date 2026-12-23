@@ -22,7 +22,8 @@ type FoldedSiding struct {
 	// Members are the beads the carrier folds, oldest first; empty for an
 	// advance, which folds none.
 	Members []string `json:"members"`
-	// Left are the siding's ineligible beads, oldest first, which stay.
+	// Left are the siding's other beads, oldest first, which stay: the
+	// ineligible ones, and those of another originator.
 	Left []string `json:"left"`
 	To   string   `json:"to"`
 	// Trigger is what made the siding ready: "count" or "wait".
@@ -83,10 +84,10 @@ type sidingMember struct {
 // FoldSidings folds every ready siding at at: one whose open beads number
 // at least its group's fold, or whose latest bead entered at least
 // fold_after ago. The count and the clock cover every open bead in the
-// siding, stuck or not; eligibility only decides who leaves, and the rest
-// stay, named in the folded event's left. A ready siding with one eligible
-// bead advances it, not folded. The dispatcher calls it on each pass, with
-// its clock.
+// siding, stuck or not and whoever's; the eligible beads of one originator,
+// the oldest one's, leave, and the rest stay, named in the folded event's
+// left. When that is one bead it is advanced, not folded. The dispatcher
+// calls it on each pass, with its clock.
 //
 // beads and routes are the open beads and the yard's routes, listed once
 // for the pass: the dispatcher shares waits'. What the write folds is read
@@ -277,10 +278,10 @@ func (s *Store) FoldSidings(ctx context.Context, at time.Time, beads []Bead, rou
 }
 
 // foldOrRefuseSiding settles one ready siding in one write: its eligible
-// members, read again inside it, through w.fold, the one eligible bead
-// advanced alone, or one fold_refused when the siding cannot fold: its
-// stage has no next stage, or its eligible beads weigh more than the
-// group's fold_max. A refusal is told once per member set: the write
+// members of one originator, the oldest one's, read again inside it, through
+// w.fold, the one such bead advanced alone, or one fold_refused when the
+// siding cannot fold: its stage has no next stage, or those beads weigh more
+// than the group's fold_max. A refusal is told once per member set: the write
 // compares the set with the siding's last fold_refused, read here, since
 // the event is the siding's own memory of being told. What the write needs
 // read before it is read here: the gates its closes flip, the stage files
@@ -396,7 +397,9 @@ func (s *Store) foldOrRefuseSiding(ctx context.Context, at time.Time, key siding
 		}
 		var eligible, left []sidingMember
 		for _, m := range kept {
-			if m.stuck == "" {
+			// One person's beads to a carrier (checkFoldOriginator): the
+			// others' wait here for a later pass.
+			if m.stuck == "" && (len(eligible) == 0 || or(m.row.Originator, operator) == or(eligible[0].row.Originator, operator)) {
 				eligible = append(eligible, m)
 			} else {
 				left = append(left, m)

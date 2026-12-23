@@ -455,6 +455,89 @@ func TestSidingsFoldApartByDepot(t *testing.T) {
 	}
 }
 
+// A siding folds the beads of one person at a time, the oldest eligible
+// one's: the count covers everyone's, the other person's beads are named in
+// left and stay, and a later pass takes them once the siding is ready again. A
+// bead with no originator is the operator's. The ceiling reads the beads taken
+// alone, and one taken alone is advanced.
+func TestSidingFoldsOneOriginatorAtATime(t *testing.T) {
+	t.Parallel()
+	y := newSidingYard(t, 4, "8h")
+	ctx := context.Background()
+	if _, err := y.AddUser(ctx, "sam", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	mk := func(title, whose string) *Bead {
+		t.Helper()
+		b, err := y.CreateBead(ctx, NewBead{Title: title, Depot: "web", Stage: "siding", For: whose}, "me")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	one := func(what string) FoldedSiding {
+		t.Helper()
+		pass := y.pass()
+		if len(pass.Folded) != 1 || len(pass.Refused) != 0 {
+			t.Fatalf("%s: pass = %+v, want one fold and no refusal", what, pass)
+		}
+		return pass.Folded[0]
+	}
+	// The oldest bead is sam's and held, so mckean's are the oldest eligible.
+	h := mk("held", "sam")
+	if _, err := y.SetHold(ctx, h.ID, true, Expect{}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	a, b, c, d := mk("first", "mckean"), mk("second", "sam"), mk("third", "mckean"), mk("fourth", "sam")
+	if err := y.write(func(w *wtx) error {
+		row, err := w.loadBead(c.ID)
+		if err != nil {
+			return err
+		}
+		row.Originator = ""
+		return w.mintBead(row, "test")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Four eligible beads of 2 points are over the ceiling of 6; two are not.
+	f := one("mckean's")
+	left := []string{h.ID, b.ID, d.ID}
+	if f.Advanced || f.Trigger != "count" || !reflect.DeepEqual(f.Members, []string{a.ID, c.ID}) || !reflect.DeepEqual(f.Left, left) {
+		t.Errorf("fold = %+v, want a count fold of [%s %s] with %v left", f, a.ID, c.ID, left)
+	}
+	if got, err := y.GetBead(ctx, f.Carrier); err != nil || got.Originator != "mckean" {
+		t.Errorf("carrier = %+v, %v; want mckean's", got, err)
+	}
+	if evs := eventsOf(t, y.Store, f.Carrier, "folded"); len(evs) != 1 || !reflect.DeepEqual(evs[0].Data["left"], []any{h.ID, b.ID, d.ID}) {
+		t.Errorf("folded events = %+v, want one with %v left", evs, left)
+	}
+	for _, id := range left {
+		if got, err := y.GetBead(ctx, id); err != nil || got.Status != "open" || got.Stage != "siding" {
+			t.Errorf("%s = %+v, %v; want open in siding", id, got, err)
+		}
+	}
+
+	// Three are left, so the siding waits until a fourth arrives.
+	if pass := y.pass(); len(pass.Folded) != 0 || pass.Next == nil {
+		t.Fatalf("pass = %+v, want no fold and a due for the beads left", pass)
+	}
+	e := mk("fifth", "mckean")
+	f = one("sam's")
+	if f.Advanced || !reflect.DeepEqual(f.Members, []string{b.ID, d.ID}) || !reflect.DeepEqual(f.Left, []string{h.ID, e.ID}) {
+		t.Errorf("fold = %+v, want [%s %s] with [%s %s] left", f, b.ID, d.ID, h.ID, e.ID)
+	}
+	if got, err := y.GetBead(ctx, f.Carrier); err != nil || got.Originator != "sam" {
+		t.Errorf("carrier = %+v, %v; want sam's", got, err)
+	}
+
+	// The oldest person's one bead moves on by itself, past the others'.
+	g, i := mk("sixth", "sam"), mk("seventh", "sam")
+	f = one("mckean's one")
+	if !f.Advanced || f.Carrier != e.ID || !reflect.DeepEqual(f.Left, []string{h.ID, g.ID, i.ID}) {
+		t.Errorf("fold = %+v, want %s advanced with [%s %s %s] left", f, e.ID, h.ID, g.ID, i.ID)
+	}
+}
+
 // Two flows of one depot that both name the siding stage fold apart, each
 // into its own flow's next stage.
 func TestSidingsFoldApartByFlow(t *testing.T) {

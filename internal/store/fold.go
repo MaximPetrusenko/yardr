@@ -71,7 +71,7 @@ type FoldWatcher struct {
 // that, and each of them closed "folded into <carrier>". It is all or
 // nothing. A member that is closed, worked by a session, another yard's,
 // a train's child, blocked by an open bead that is not folded with it or a
-// train (checkFoldable), members of two depots or of two flows, and a caller in the
+// train (checkFoldable), members of two depots, originators or flows, and a caller in the
 // pane of a bead's agent (which may close only its own bead) are refused
 // before anything is made, and a fold that fails after it leaves nothing
 // behind. A manual group's claim is a person's turn, not a session at work, so
@@ -157,8 +157,8 @@ func (s *Store) FoldBeads(ctx context.Context, ids []string, opts FoldOptions, a
 // files are, and one folded event. reads are what readsFor read for the
 // oldest member, look how the gates are read: the members' own, which a
 // blocked member is refused by, and those the closes flip. left names the
-// members' fellows the fold leaves where they are (a siding's ineligible
-// beads, oldest first, as members are); a hand fold leaves none. trigger
+// members' fellows the fold leaves where they are (a siding's other beads,
+// oldest first, as members are); a hand fold leaves none. trigger
 // says what folded them ("hand", or what made a siding ready) and is
 // written into the body.
 //
@@ -191,6 +191,11 @@ func (w *wtx) fold(ctx context.Context, reads *beadReads, look *untilLooks, memb
 		}
 	}
 	if err := checkFoldDepot(members); err != nil {
+		return nil, err
+	}
+	if operator, err := operatorIn(w.Tx); err != nil {
+		return nil, err
+	} else if err := checkFoldOriginator(members, operator); err != nil {
 		return nil, err
 	}
 	oldest := oldestOf(members)
@@ -504,6 +509,24 @@ func checkFoldDepot(members []*beadRow) error {
 			in[i] = fmt.Sprintf("%s in %s", m.ID, depot(m))
 		}
 		return fmt.Errorf("a fold takes the beads of one depot, and these are in more: %s", strings.Join(in, ", "))
+	}
+	return nil
+}
+
+// checkFoldOriginator refuses members of more than one originator, naming each
+// one's: a carrier has one, whose login and source grants its sessions use, and
+// those serve that person's beads alone. An empty originator is the operator's.
+func checkFoldOriginator(members []*beadRow, operator string) error {
+	whose := func(m *beadRow) string { return or(m.Originator, operator) }
+	for _, m := range members[1:] {
+		if whose(m) == whose(members[0]) {
+			continue
+		}
+		of := make([]string, len(members))
+		for i, m := range members {
+			of[i] = fmt.Sprintf("%s for %s", m.ID, or(whose(m), "nobody"))
+		}
+		return fmt.Errorf("a fold takes the beads of one originator, and these are for more: %s", strings.Join(of, ", "))
 	}
 	return nil
 }

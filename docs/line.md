@@ -1858,9 +1858,11 @@ write, all or nothing:
 
 The members must be open, not worked by a session, of one depot and one
 flow, and this yard's own: a bead that came from another yard and has not
-gone back, or is away at one, is refused. A bead a manual group holds is not
-worked by a session, since its claim is a person's turn and nothing runs. It
-is folded, and the fold ends the claim. A bead that an open bead blocks
+gone back, or is away at one, is refused. A fold takes the beads of one
+originator, and refuses those of several, naming each one's; a bead with none
+counts as the operator's. A bead a manual group holds is not worked by a
+session, since its claim is a person's turn and nothing runs. It is folded,
+and the fold ends the claim. A bead that an open bead blocks
 (`yardr bead show` says `blocked by`) is refused, naming the blocker: the
 fold re-points what a member blocks and not what blocks it, so the carrier
 would be ready while the blocker is open. Fold it once the blocker closes,

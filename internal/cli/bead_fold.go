@@ -34,13 +34,14 @@ fold_after or fold_max), in the stage the siding leads to first; beads in
 different stages need --to. --title replaces the title the carrier gets,
 "<depot> bundle: <title>; <title>".
 
-The beads must be open, not worked by a session, and of one depot and one
-flow, and none may have come from another yard, be away at one, be a child of
-a train, or be blocked by an open bead that is not folded with it. The carrier
-is made without its members' blockers, so it would be ready while they are
-open, and outside their train, so it would land on the depot's base and not
-the train's branch: take a bead off its train first (dep rm <train> <bead> -k
-parent) and put the carrier on it after (dep add <train> <carrier> -k parent).
+The beads must be open, not worked by a session, and of one depot, one
+originator (a bead with none is the operator's) and one flow, and none may
+have come from another yard, be away at one, be a child of a train, or be
+blocked by an open bead that is not folded with it. The carrier is made
+without its members' blockers, so it would be ready while they are open, and
+outside their train, so it would land on the depot's base and not the train's
+branch: take a bead off its train first (dep rm <train> <bead> -k parent) and
+put the carrier on it after (dep add <train> <carrier> -k parent).
 A manual group's claim is a person's turn, not a session at work, so a bead it
 holds is folded and the fold ends the claim. A fold is all or nothing: a bead
 it cannot take leaves everything as it was. --json prints the carrier, with

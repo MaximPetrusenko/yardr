@@ -59,8 +59,8 @@ merged terminal
 // governs; web, whose beads follow fold.g unless they pin fold.f; repo, a
 // directory depot whose repository holds a default flow and one for each of
 // the types release and chain; and mixed, the same repository with its beads pointed at fold.g,
-// so that only a bead pinned to the repository's default needs it. mckean and
-// sam are its users, ada a crew member, builders a group that can hold ten
+// so that only a bead pinned to the repository's default needs it. mckean, its
+// operator, and sam are its users, ada a crew member, builders a group that can hold ten
 // sessions and desk a manual group of sam's, so that a bead can have watchers
 // of each kind.
 func foldYard(t *testing.T) *Store {
@@ -114,6 +114,10 @@ func foldYard(t *testing.T) *Store {
 		if err := s.SetFlowPointer(ctx, depot, "", "fold.g", "me"); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// Last: with an operator, the depots above are the operator's to add.
+	if err := s.SetSetting(ctx, OperatorSetting, "mckean", "mckean"); err != nil {
+		t.Fatal(err)
 	}
 	return s
 }
@@ -633,18 +637,21 @@ func TestFoldBeads(t *testing.T) {
 		},
 		{
 			name: "its originator is the oldest member's, not whoever folds", depot: "plain", opts: FoldOptions{To: "ready"},
-			members: []NewBead{{Title: "a", For: "sam"}, bead("b"), bead("c")},
-			fold:    []int{2, 0, 1},
+			members: []NewBead{{Title: "a", For: "sam"}, {Title: "b", For: "sam"}},
 			check: func(t *testing.T, s *Store, got *Bead, made []Bead, st *foldState) {
 				foldWant(t, "originator", got.Originator, "sam")
 			},
 		},
 		{
-			name: "its originator is the oldest member's when the folder is another's", depot: "plain", opts: FoldOptions{To: "ready"},
-			members: []NewBead{bead("a"), {Title: "b", For: "sam"}}, actor: "sam",
-			check: func(t *testing.T, s *Store, got *Bead, made []Bead, st *foldState) {
-				foldWant(t, "originator", got.Originator, "mckean")
-			},
+			name: "members of two originators are refused, each named with its own", depot: "plain", opts: FoldOptions{To: "ready"},
+			members: []NewBead{{ID: "plain-o1", Title: "a", For: "sam"}, {ID: "plain-o2", Title: "b"}, {ID: "plain-o3", Title: "c"}},
+			fold:    []int{2, 0, 1},
+			wantErr: "plain-o3 for mckean, plain-o1 for sam, plain-o2 for mckean",
+		},
+		{
+			name: "members of two originators are refused when the folder is one of them", depot: "plain", opts: FoldOptions{To: "ready"},
+			members: []NewBead{{ID: "plain-o4", Title: "a"}, {ID: "plain-o5", Title: "b", For: "sam"}}, actor: "sam",
+			wantErr: "plain-o4 for mckean, plain-o5 for sam",
 		},
 		{
 			name: "its originator is empty when the oldest member's is", depot: "plain", opts: FoldOptions{To: "ready"},

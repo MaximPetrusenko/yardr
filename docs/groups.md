@@ -2189,7 +2189,9 @@ the carrier in the first stage the flow leads on to from the siding, so that
 `siding -> ready | backlog` has it wait at `ready` for a person and
 `siding -> new` builds it at once. Beads that cannot move count but stay,
 and are named in the fold; one bead ready alone moves on by itself, not
-folded. `yardr bead fold` folds by hand, and without `--to`
+folded. A fold takes the beads of one originator, that of the oldest bead that
+can move, and leaves the others' in the siding for a later one. `yardr bead
+fold` folds by hand, and without `--to`
 starts the carrier in that same stage. `yardr flow show <depot>` says where
 each siding stands against its numbers ([flows.md](flows.md#a-siding)).
 
