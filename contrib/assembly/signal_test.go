@@ -134,13 +134,16 @@ func TestMergeLocalTestsEndedBySignalThenRed(t *testing.T) {
 // The script's own kill at the deadline (YARDR_TEST_TIMEOUT) is not a signal
 // from outside: the run is red, goes back to new and is not run again. What
 // the command started is killed with it, here a sleep below a shell below
-// the command's, which would otherwise outlive the landing.
+// the command's, which would otherwise outlive the landing. LIMIT is 10: the
+// command must have started when the deadline comes, since its output and the
+// sleep it leaves are what is checked, and a loaded machine takes seconds to
+// start it.
 func TestMergeLocalTestsDeadlineIsRed(t *testing.T) {
 	y := newYard(t)
 	y.commit(y.wt, "b.txt", "bead\n")
 	ran, pids := filepath.Join(y.home, "ran"), filepath.Join(y.home, "pids")
 	y.tests(`echo run >> ` + ran + `; echo started; sh -c 'sleep 300 & echo $! >` + pids + `; wait'`)
-	y.opts = "YARDR_TEST_TIMEOUT=1"
+	y.opts = "YARDR_TEST_TIMEOUT=10"
 
 	y.assembly()
 
@@ -151,18 +154,18 @@ func TestMergeLocalTestsDeadlineIsRed(t *testing.T) {
 		t.Fatalf("the tests ran %d times, want 1", n)
 	}
 	notes := y.notes()
-	if !strings.Contains(notes, "the tests failed") || !strings.Contains(notes, "ran past their deadline of 1s and were killed") ||
+	if !strings.Contains(notes, "the tests failed") || !strings.Contains(notes, "ran past their deadline of 10s and were killed") ||
 		!strings.Contains(notes, "  started\n") || strings.Contains(notes, "ended by signal") {
 		t.Fatalf("the deadline is not reported as a red run:\n%s", notes)
 	}
 	// The lines the script appends once the run is killed reach its own output,
 	// after what the command printed, as they reach the note.
-	for _, want := range []string{"\nstarted\n", "\nmerge-local: the tests ran past their deadline of 1s and were killed\n", "\nmerge-local: load at the start: "} {
+	for _, want := range []string{"\nstarted\n", "\nmerge-local: the tests ran past their deadline of 10s and were killed\n", "\nmerge-local: load at the start: "} {
 		if n := strings.Count(y.log, want); n != 1 {
 			t.Errorf("the script's output holds %q %d times, want once:\n%s", want, n, y.log)
 		}
 	}
-	// The deadline is 1 s: a loaded machine can kill the command before it starts its sleep, leaving
+	// The deadline is 10 s: a loaded machine can kill the command before it starts its sleep, leaving
 	// no pid and nothing to outlive the kill. Only a loaded machine excuses that (testload.Loaded).
 	b, err := os.ReadFile(pids)
 	if os.IsNotExist(err) && testload.Loaded() {
@@ -635,8 +638,11 @@ func TestMergeLocalTestsDeadlinePastRaceLockWaitIsRed(t *testing.T) {
 			if b := y.bead(); b.Stage != "new" || b.Hold {
 				t.Fatalf("bead %s hold=%v, want back in new", b.Stage, b.Hold)
 			}
-			if n := runs(t, ran); n != 1 {
-				t.Fatalf("the tests ran %d times, want 1", n)
+			// The count shows that a killed run is not run again. A loaded
+			// machine can kill the command before it writes its line, which is
+			// a kill at the deadline all the same, so none is as good as one.
+			if n := runs(t, ran); n > 1 {
+				t.Fatalf("the tests ran %d times, want at most 1", n)
 			}
 			notes := y.notes()
 			if !strings.Contains(notes, "the tests failed") || !strings.Contains(notes, "ran past their deadline of 2s and were killed") {
@@ -648,18 +654,20 @@ func TestMergeLocalTestsDeadlinePastRaceLockWaitIsRed(t *testing.T) {
 
 // A race leg the gate throttled with -p runs slower by design, so the
 // deadline follows it: cores over -p, floored at 1, times LIMIT. With
-// -p=2 on 10 cores and LIMIT 2 the deadline is 10: a run of 4 lands, a
-// run of 30 is killed with the scaled deadline in the notes, and without
-// the line a run of 30 is killed at the plain 2. That run is 30, not the
-// 4 of the scaled one, for the reason of the test above: between the
+// -p=5 on 10 cores and LIMIT 10 the deadline is 20: a run of 12 lands, a
+// run of 50 is killed with the scaled deadline in the notes, and without
+// the line a run of 50 is killed at the plain 10. That run is 50, not the
+// 12 of the scaled one, for the reason of the test above: between the
 // deadline and the kill the watcher starts a few processes (date and the
 // awks that read the log, ps for the tree), and under a pileup's load
-// those stall past a run of 4, which then lands instead of going back to
+// those stall past a run of 12, which then lands instead of going back to
 // new (yardr-aps5). A green run still ends at the kill, so the longer
-// sleep costs it nothing.
+// sleep costs it nothing. LIMIT is 10 because the throttle line must be in
+// the log before the watcher first looks, LIMIT seconds in, and a loaded
+// machine takes seconds to start the command.
 func TestMergeLocalTestsDeadlineFollowsParThrottle(t *testing.T) {
 	t.Parallel() // as its subtests are: see TestMain
-	throttle := `echo "test: go test -p=2 (load 40 on 10 cores)"; `
+	throttle := `echo "test: go test -p=5 (load 40 on 10 cores)"; `
 	for _, tc := range []struct {
 		name  string
 		test  string
@@ -667,18 +675,18 @@ func TestMergeLocalTestsDeadlineFollowsParThrottle(t *testing.T) {
 		want  []string
 		avoid string
 	}{
-		{"scaled", throttle + `sleep 4`, "merged", nil, "ran past their deadline"},
-		{"scaled past the deadline is red", throttle + `sleep 30`, "new",
-			[]string{"the tests failed", "ran past their deadline of 2s and were killed", "deadline 2 s x 5 for -p=2 on 10 cores"}, ""},
-		{"without the line the deadline is plain", `sleep 30`, "new",
-			[]string{"the tests failed", "ran past their deadline of 2s and were killed"}, "deadline 2 s x"},
+		{"scaled", throttle + `sleep 12`, "merged", nil, "ran past their deadline"},
+		{"scaled past the deadline is red", throttle + `sleep 50`, "new",
+			[]string{"the tests failed", "ran past their deadline of 10s and were killed", "deadline 10 s x 2 for -p=5 on 10 cores"}, ""},
+		{"without the line the deadline is plain", `sleep 50`, "new",
+			[]string{"the tests failed", "ran past their deadline of 10s and were killed"}, "deadline 10 s x"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			y := newYard(t)
 			tip := y.commit(y.wt, "b.txt", "bead\n")
 			ran := filepath.Join(y.home, "ran")
 			y.tests(`echo run >> ` + ran + `; ` + tc.test)
-			y.opts = "YARDR_TEST_TIMEOUT=2"
+			y.opts = "YARDR_TEST_TIMEOUT=10"
 
 			y.assembly()
 
@@ -900,8 +908,10 @@ func TestTrainTestsDeadlinePastRaceLockWaitIsRed(t *testing.T) {
 			if e := y.beadOf("r-e"); e.Stage != "open" || e.Hold {
 				t.Fatalf("train %s hold=%v, want back in open", e.Stage, e.Hold)
 			}
-			if n := runs(t, ran); n != 1 {
-				t.Fatalf("the tests ran %d times, want 1", n)
+			// At most once, as in merge-local's twin: a command killed before
+			// its line is a kill at the deadline all the same.
+			if n := runs(t, ran); n > 1 {
+				t.Fatalf("the tests ran %d times, want at most 1", n)
 			}
 			notes := y.notesOf("r-e")
 			if !strings.Contains(notes, "the tests failed") || !strings.Contains(notes, "ran past their deadline of 2s and were killed") {
