@@ -3,6 +3,7 @@ package runner
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -835,6 +836,49 @@ func TestExecLeavesItsExitForTheYardToRead(t *testing.T) {
 			}
 		})
 	}
+	t.Run("sessions share a log", func(t *testing.T) {
+		ctx := context.Background()
+		e := &Exec{Home: filepath.Join(t.TempDir(), "home")}
+		log := filepath.Join(t.TempDir(), "gate.log")
+		run := func(cmd string) map[string]any {
+			t.Helper()
+			h, err := e.Start(ctx, dispatch.Job{
+				Bead:    store.Bead{ID: "b-1"},
+				Session: store.Session{ID: "s-1"},
+				Group: store.Group{Name: "gate", Runner: "exec", Config: map[string]any{
+					"cmd": cmd, "dir": t.TempDir(), "log": log, "exit": "outcome"}},
+			})
+			mustT(t, err)
+			return h
+		}
+		// Exit waits for the reaper Start runs, so it answers once the command has
+		// ended, and the next session starts after it.
+		exits := func(h map[string]any, code int, tail string) {
+			t.Helper()
+			if x, ok := e.Exit(ctx, h, 20); !ok || x.Code != code || x.Tail != tail {
+				t.Errorf("Exit = %+v, %v; want status %d with the tail %q", x, ok, code, tail)
+			}
+		}
+		exits(run("echo first"), 0, "first")
+		exits(run("exit 1"), 1, "")
+
+		// The store keeps a handle as JSON, so its numbers come back as float64.
+		b, err := json.Marshal(run("echo third"))
+		mustT(t, err)
+		var third map[string]any
+		mustT(t, json.Unmarshal(b, &third))
+		exits(third, 0, "third")
+		// A handle from a build before log_from was kept reads the file's end.
+		delete(third, "log_from")
+		exits(third, 0, "first\nthird")
+
+		// More than the 64 KiB that Exit reads: what the cut leaves of the long
+		// line is no line of the tail.
+		long := run(`head -c 70000 /dev/zero | tr '\0' x; echo; echo last`)
+		exits(long, 0, "last")
+		mustT(t, os.Truncate(log, int64(len("first\n"))))
+		exits(long, 0, "")
+	})
 }
 
 // One file holds the exits of a group's sessions that share a log, and a

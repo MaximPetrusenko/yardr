@@ -96,7 +96,7 @@ func (e *Exec) leaveExit(path string, pid int, start uint64, ws syscall.WaitStat
 	}
 }
 
-// Exit is how the session's process ended and the end of its log
+// Exit is how the session's process ended and the end of what it printed
 // (dispatch.Exiter). ok is false where the handle names no file (the group
 // had no exit setting when the session started) or the file holds no line for
 // this process. The process is gone when this is asked, and a reaper of this
@@ -121,9 +121,9 @@ func (e *Exec) Exit(ctx context.Context, h map[string]any, lines int) (dispatch.
 	}
 	x := dispatch.Exit{Code: code}
 	if log, _ := h["log"].(string); log != "" {
-		// A log that cannot be read says so without its local path in the note:
-		// the exit moves the bead all the same.
-		if b, err := readEnd(log, exitBytes); err != nil {
+		from, _ := UintOf(h["log_from"])
+		// An unreadable log says so without its local path; the bead still moves.
+		if b, err := readEnd(log, int64(from), exitBytes); err != nil {
 			x.Tail = "(log not readable)"
 		} else {
 			x.Tail = dispatch.CutTail(string(b), lines)
@@ -135,7 +135,7 @@ func (e *Exec) Exit(ctx context.Context, h map[string]any, lines int) (dispatch.
 // exitLine is the status the last line of the file at path that names the
 // process pid, started at start, holds.
 func exitLine(path string, pid int, start uint64) (code int, ok bool) {
-	b, err := readEnd(path, exitBytes)
+	b, err := readEnd(path, 0, exitBytes)
 	if err != nil {
 		return 0, false
 	}
@@ -150,10 +150,10 @@ func exitLine(path string, pid int, start uint64) (code int, ok bool) {
 	return 0, false
 }
 
-// readEnd is the last limit bytes of the file at path, from the start of a
-// line: where the read begins inside the file, what precedes its first line
-// break is left out, as part of a line it has no start of.
-func readEnd(path string, limit int64) ([]byte, error) {
+// readEnd is the last limit bytes of what the file at path holds after its
+// first from bytes. Only where the read begins past from is what precedes its
+// first line break left out, as part of a line it has no start of.
+func readEnd(path string, from, limit int64) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -163,9 +163,9 @@ func readEnd(path string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	from := max(info.Size()-limit, 0)
-	b, err := io.ReadAll(io.NewSectionReader(f, from, info.Size()-from))
-	if _, rest, cut := bytes.Cut(b, []byte{'\n'}); err == nil && from > 0 && cut {
+	at := max(info.Size()-limit, min(from, info.Size()))
+	b, err := io.ReadAll(io.NewSectionReader(f, at, info.Size()-at))
+	if _, rest, cut := bytes.Cut(b, []byte{'\n'}); err == nil && at > from && cut {
 		b = rest
 	}
 	return b, err

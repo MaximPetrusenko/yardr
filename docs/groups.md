@@ -1779,11 +1779,13 @@ reports its status through the bead's flow, as the script's own `yardr bead
 done` would have: `done` on status 0, `failed` on any other (a process a
 signal ended has the status `sh` gives it, 128 plus the signal). The move is
 the yard's and ends the session with it. Its note on the bead names the
-session and the status and carries the last 20 lines of the session's log, so
-a script that prints a secret prints it onto the bead as well. The stage's flow
-says where each outcome goes; a stage whose flow has no `failed` outcome, or a
-bead no flow governs, cannot take the move, and the session ends as `died` as
-it always has, with the flow's refusal in its reason.
+session and the status and carries the last 20 lines of what the session
+printed, so a script that prints a secret prints it onto the bead as well.
+Sessions of one group that run at once with one `log` are mixed in those lines;
+those of a group with no `log` never are. The stage's flow says where each
+outcome goes; a stage whose flow has no `failed` outcome, or a bead no flow
+governs, cannot take the move, and the session ends as `died` as it always has,
+with the flow's refusal in its reason.
 
 A script that moves its own bead keeps its move: the yard acts only for a
 session whose bead is still its own when the process is found gone. A group
