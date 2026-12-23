@@ -55,7 +55,7 @@ func parseSourceDest(rest []string) ([]string, error) {
 	if !hasDestSetting(rest) {
 		return nil, errNotRow
 	}
-	args, _, err := runWords(sourceDestUse, "source set", "the operator's", rest, nil)
+	args, _, err := runWords(sourceDestUse, "source set", rest, nil)
 	if err != nil {
 		return nil, err
 	}

@@ -1809,7 +1809,7 @@ internal/store/peers.go 1513 peer records and their allowances
 internal/store/peersend.go 1261 sending beads to peers and settling them
 internal/store/policy.go 1164 the permission gates and their rules
 internal/store/routing.go 2534 groups, routes and their config merges
-internal/store/runask_list.go 1187 ask cards, labels and preset reading
+internal/store/runask_list.go 1186 ask cards, labels and preset reading
 internal/store/sourcecalls.go 1232 source grants and callables
 internal/store/subscriptions.go 1121 identities, subscriptions and where-clauses
 internal/store/users.go 1197 user records and operator words

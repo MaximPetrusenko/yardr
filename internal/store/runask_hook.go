@@ -2,7 +2,7 @@
 // declared source, or the hook that stands replaced whole, whose signing
 // secret is given on the hook's own secret card (secretask.go) into the
 // file the yard owns for the hook. The card names no secret file of the
-// asker's: one stays the operator's in a terminal, and a replacement
+// asker's: one is a general card's (G:), and a replacement
 // keeps the file it stands with. The table it carries is in
 // runask_hooktable.go, beside the card that shows it.
 package store
@@ -29,14 +29,14 @@ const hookAddUse = "yardr hook add <name> --source <declared source> [--unknown 
 // parseHookAdd reads the words of hook add <name> --source <source>
 // [--unknown <word>] [--as <crew member>] [--map <line>]. The secret file
 // is the yard's to name, so no file flag is read: one that is given is
-// refused as the operator's to type in a terminal by runWords, as --says
+// refused as no part of the card by runWords, as --says
 // and --makes are, which ride beside argv instead (AskHookTable). --source
 // and --as are read once each, --unknown once and held to the three the
 // hook takes, and --map sorted however it was typed; that --unknown names
 // a source hearing by identity, and what each map line says, is the
 // card's to refuse, from the declaration it reads.
 func parseHookAdd(rest []string) ([]string, error) {
-	args, values, err := runWords(hookAddUse, "hook add", "the operator's", rest, map[string]bool{"--source": true, "--unknown": true, "--as": true, "--map": true})
+	args, values, err := runWords(hookAddUse, "hook add", rest, map[string]bool{"--source": true, "--unknown": true, "--as": true, "--map": true})
 	if err != nil {
 		return nil, err
 	}
@@ -362,15 +362,15 @@ func runHookAdd(ctx context.Context, w *wtx, run AskRun, actor string, by *appro
 	if had {
 		if standing.Source != sourceName {
 			if _, wasD, err := sourceIn(w.Tx, standing.Source); err == nil && (wasD.Hook.RegistersSecret() || d.Hook.RegistersSecret()) {
-				return "", fmt.Errorf("hook %s: its source would move from %s to %s, and one of them registers its webhooks itself: %s", name, standing.Source, sourceName, hookTableTerminal(name, sourceName))
+				return "", fmt.Errorf("hook %s: its source would move from %s to %s, and one of them registers its webhooks itself: %s", name, standing.Source, sourceName, hookMovedApart)
 			}
 		}
 		secret, _, err := ReadSecretFile(standing.SecretFile)
 		if err != nil {
-			return "", fmt.Errorf("hook %s: its signing secret file %s cannot be read: write the secret to it in a terminal: %w", name, standing.SecretFile, err)
+			return "", fmt.Errorf("hook %s: its signing secret file %s cannot be read: %s: %w", name, standing.SecretFile, hookSecretAgain, err)
 		}
 		if len(secret) == 0 {
-			return "", fmt.Errorf("hook %s: its signing secret file %s is empty: write the secret to it in a terminal, since a card keeps the file a replacement stands with", name, standing.SecretFile)
+			return "", fmt.Errorf("hook %s: its signing secret file %s is empty, and a card keeps the file a replacement stands with: %s", name, standing.SecretFile, hookSecretAgain)
 		}
 		saved, err := w.putHook(ctx, Hook{Name: name, Source: sourceName, SecretFile: standing.SecretFile, Unknown: unknownWord, As: as, Map: mapping, Says: says, Makes: makes}, actor, by, Askable)
 		if err != nil {

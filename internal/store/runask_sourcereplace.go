@@ -18,9 +18,9 @@ import (
 )
 
 // cardTooLong refuses a source add card past MaxRunSourceCardLines: a
-// card is read whole, so a source it cannot hold is typed in a terminal.
-func cardTooLong(name string, lines int, file string) error {
-	return fmt.Errorf("source %s: its card would run to %d lines: a card is read whole, so this is the operator's to type in a terminal (yardr source add %s)", name, lines, file)
+// card is read whole, so a source it cannot hold is made smaller.
+func cardTooLong(name string, lines int) error {
+	return fmt.Errorf("source %s: its card would run to %d lines: a card is read whole, so declare fewer calls, or split it into two sources", name, lines)
 }
 
 // sourceReplaceCard is the card of source add <file> for the declaration
@@ -32,12 +32,11 @@ func cardTooLong(name string, lines int, file string) error {
 // asked again as a card. The approval is held to the source as it stands
 // and to its copies (Seen), so a change to either makes it stale.
 func (w *wtx) sourceReplaceCard(run AskRun, d *source.Declaration, carried AskSource) (AskRun, error) {
-	file := run.Argv[2]
 	src, _, err := sourceIn(w.Tx, d.Name)
 	if err != nil {
-		return AskRun{}, fmt.Errorf("source %s: the declaration that stands is not one this yardr reads, so a card cannot show what it replaces: it is the operator's to type in a terminal (yardr source add %s): %s", d.Name, file, OneLine(err.Error()))
+		return AskRun{}, fmt.Errorf("source %s: the declaration that stands is not one this yardr reads, so a card cannot show what it replaces, and replacing it is %s: %s", d.Name, w.whose(), OneLine(err.Error()))
 	}
-	pay, err := w.packReplacement(&carried, d, fmt.Sprintf("this is the operator's to type in a terminal (yardr source add %s)", file))
+	pay, err := w.packReplacement(&carried, d)
 	if err != nil {
 		return AskRun{}, err
 	}
@@ -45,7 +44,7 @@ func (w *wtx) sourceReplaceCard(run AskRun, d *source.Declaration, carried AskSo
 		pay += len(f.Text)
 	}
 	if pay > MaxRunPackFiles {
-		return AskRun{}, fmt.Errorf("source %s: its carried file texts and diffs run to %d bytes: a card holds at most %d together, so this is the operator's to type in a terminal (yardr source add %s)", d.Name, pay, MaxRunPackFiles, file)
+		return AskRun{}, fmt.Errorf("source %s: its carried file texts and diffs run to %d bytes: a card holds at most %d together, so make its files shorter", d.Name, pay, MaxRunPackFiles)
 	}
 	// A source with its credential's file keeps it, so none is owed after.
 	lines, err := w.packOneSourceDoes(carried, d, src.EnvFile != "", src.Base)
@@ -61,7 +60,7 @@ func (w *wtx) sourceReplaceCard(run AskRun, d *source.Declaration, carried AskSo
 	}
 	does := append([]string{safeSourceCardLine(fmt.Sprintf("it replaces one source and %s, and changes nothing else. It grants no call, makes no hook, and sets no credential's file: the source keeps its env_file, mint_command, base or host, call limits and ignored senders, and every grant of it stands, now for this declaration.", copies))}, lines...)
 	if len(does) > MaxRunSourceCardLines {
-		return AskRun{}, cardTooLong(d.Name, len(does), file)
+		return AskRun{}, cardTooLong(d.Name, len(does))
 	}
 	fingerprint, err := w.sourceSeen(src)
 	if err != nil {

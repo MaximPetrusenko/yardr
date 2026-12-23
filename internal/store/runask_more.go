@@ -133,7 +133,7 @@ func foldIdentityKey(tx *bolt.Tx, name, key string) string {
 func parseSettingSet(rest []string) ([]string, error) {
 	const use = "yardr settings set <key> <value>"
 	if len(rest) == 1 {
-		return nil, fmt.Errorf("--run takes %s: one key and one value; unsetting one takes an empty value, and is typed in a terminal", use)
+		return nil, apart{fmt.Errorf("--run takes %s: one key and one value, and unsetting one takes an empty value, a last --run-word \"\" of a general card", use)}
 	}
 	if len(rest) < 2 {
 		return nil, fmt.Errorf("--run takes %s: one key and one value, not %d words", use, len(rest))
@@ -147,7 +147,7 @@ func parseSettingSet(rest []string) ([]string, error) {
 	for _, word := range rest[1:] {
 		for _, mark := range []string{"--", "="} {
 			if strings.HasPrefix(word, mark) {
-				return nil, fmt.Errorf("--run takes %s: a value word that begins with %q is not taken; type the command in a terminal", use, mark)
+				return nil, apart{fmt.Errorf("--run takes %s: a value word that begins with %q is not taken", use, mark)}
 			}
 		}
 	}
@@ -329,11 +329,10 @@ func runPeerRename(ctx context.Context, w *wtx, argv []string, actor string, by 
 }
 
 // parseUp reads the words of yardr up: none. With a flag the command is
-// the operator's to type in a terminal, where the operator chooses what
-// its flags do.
+// no part of this card, which starts what is not running and asks nothing.
 func parseUp(rest []string) ([]string, error) {
 	if len(rest) > 0 {
-		return nil, fmt.Errorf("--run takes yardr up, and up with %s is the operator's to type in a terminal", strings.Join(rest, " "))
+		return nil, apart{fmt.Errorf("--run takes yardr up, and up with %s is no part of this card", strings.Join(rest, " "))}
 	}
 	return nil, nil
 }

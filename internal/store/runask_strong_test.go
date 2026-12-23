@@ -700,7 +700,7 @@ func TestRunAskStrongSetRefusals(t *testing.T) {
 		{"crew set clerk preset=approve-for-me", "does not skip the agent's permission prompts"},
 		{"crew set clerk preset=yolo", `codex has no permission preset "yolo"`},
 		// A grant, and what the grants row refuses, are the grants row's.
-		{"crew set clerk --unset prompt", "prompt is the operator's alone, typed in a terminal and never proposed as a run ask"},
+		{"crew set clerk --unset prompt", "prompt is no grant of a crew member, and defines what the yard runs: file yardr crew set clerk --unset prompt as a general card (G:)"},
 	} {
 		if _, err := y.AddAsk(y.ctx, y.bead, listAsk("mckean", c.command), "yardmaster"); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("--run %q = %v, want %q", c.command, err, c.want)

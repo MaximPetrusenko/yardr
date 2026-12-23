@@ -115,7 +115,7 @@ func TestRunAskFlowSetStageAddsAndReplaces(t *testing.T) {
 		"adds the stage file of stage work of the flow code, where none stands: "+file,
 		"On approval the file holds the text below, whole:", "Build it.", "", "Tests pass.")
 	strongLacks(t, r.Ask.Run.Does, "The text that stands", "Warning")
-	if want := "remove " + file + " in a terminal: no stage file stood for stage work of flow code"; r.Ask.Run.Back != want || r.Ask.Run.BackBy != "only the operator" {
+	if want := "rm " + file + " on a shell card (D:, X:): no stage file stood for stage work of flow code"; r.Ask.Run.Back != want || r.Ask.Run.BackBy != "only the operator" {
 		t.Errorf("taken back by %q (%s), want %q", r.Ask.Run.Back, r.Ask.Run.BackBy, want)
 	}
 	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "weighty") {
@@ -490,7 +490,7 @@ func TestRunAskFlowSetStageWarnsOfABrokenAsk(t *testing.T) {
 		// a save takes, by a copy.
 		want := "yardr flow set-stage code work -f " + y.historyPath(c.stands) + ", where the yard keeps the text that stands once this is approved"
 		if !utf8.ValidString(c.stands) {
-			want = "cp " + y.historyPath(c.stands) + " " + y.stagePath("work") + " in a terminal, where the yard keeps the text that stands once this is approved: it is not valid UTF-8"
+			want = "cp " + y.historyPath(c.stands) + " " + y.stagePath("work") + " on a shell card (D:, X:), where the yard keeps the text that stands once this is approved: it is not valid UTF-8"
 		}
 		if !strings.HasPrefix(r.Ask.Run.Back, want) {
 			t.Errorf("taken back by %q, want it to begin %q", r.Ask.Run.Back, want)

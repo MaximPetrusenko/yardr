@@ -207,9 +207,6 @@ func (w *wtx) askedGeneral(ctx context.Context, run AskRun, to, actor string) (*
 	if actor != ym {
 		return nil, fmt.Errorf("a general run card is the yardmaster's (%s) to file: this is %s", ym, or(actor, "nobody"))
 	}
-	if !run.Shell && w.settingValue(GeneralCardsSetting) == "false" {
-		return nil, fmt.Errorf("general run cards are off: the operator turned them off, and turns them on again in footplate's settings, on the hosted web's Config page or on the yard's machine with yardr settings set %s true", GeneralCardsSetting)
-	}
 	ops, err := operatorsIn(w.Tx)
 	if err != nil {
 		return nil, err
@@ -230,39 +227,7 @@ func (w *wtx) askedGeneral(ctx context.Context, run AskRun, to, actor string) (*
 	if len(words) == 0 {
 		return nil, fmt.Errorf("a general run card names no command: give the command as verbatim words, one word a --run-word or a G: line")
 	}
-	if strings.HasPrefix(words[0], "-") {
-		// The never-list and the alone match read the command from the
-		// first words; the CLI finds it past a flag, and the carrying out
-		// refuses any flag among them (internal/cli/generalcard.go).
-		return nil, fmt.Errorf("a general run card names its command first, with no flag before it: put %s after the command's words", words[0])
-	}
-	for _, word := range words {
-		if strings.ContainsFunc(word, unicode.IsControl) {
-			return nil, fmt.Errorf("a general run card shows every word whole, and a word holds a control character the card cannot show: %s", runCommandLine(words))
-		}
-		if word == "-" {
-			return nil, fmt.Errorf("a general run card carries no standard input: a lone - word reads it, and the yard carries none, so name the words the command takes instead")
-		}
-		if word == "--actor" || word == "--home" || strings.HasPrefix(word, "--actor=") || strings.HasPrefix(word, "--home=") {
-			return nil, fmt.Errorf("a general run card never names --actor or --home: the yard runs the command as the operator who approves it, from the yard's home")
-		}
-	}
-	for _, word := range words {
-		if value, ok := generalFileWord(word); ok && !strings.HasPrefix(value, "/") {
-			return nil, fmt.Errorf("a general run card names a file the yard has not read only as an absolute path, so the card and the run read the one file: %s is relative", word)
-		}
-		if generalEnvFileWord(word) {
-			return nil, fmt.Errorf("a general run card never names env_file: that file holds secrets no card can show, so set it in a terminal")
-		}
-	}
-	if err := generalNever(words); err != nil {
-		return nil, err
-	}
-	if w.settingValue(HostedSetting) == "true" && hostingOnly(words) {
-		// Do not echo these words: they can hold an edge code or a machine path.
-		return nil, fmt.Errorf("a general card never carries this command: this is the hosting service's on a hosted yard")
-	}
-	if err := w.matchAlone(ctx, words, actor, true); err != nil {
+	if err := w.generalRefusal(ctx, words, actor); err != nil {
 		return nil, err
 	}
 	if c, _, err := parseRow(words); err == nil {
@@ -270,6 +235,49 @@ func (w *wtx) askedGeneral(ctx context.Context, run AskRun, to, actor string) (*
 	}
 	card := generalCardFor(words, now().Add(generalTTL), false)
 	return &card, nil
+}
+
+// generalRefusal checks whether general cards are on and the words fit: a
+// refused typed card names them by it too (door).
+func (w *wtx) generalRefusal(ctx context.Context, words []string, actor string) error {
+	if strings.HasPrefix(words[0], "-") {
+		// The never-list and the alone match read the command from the
+		// first words; the CLI finds it past a flag, and the carrying out
+		// refuses any flag among them (internal/cli/generalcard.go).
+		return fmt.Errorf("a general run card names its command first, with no flag before it: put %s after the command's words", words[0])
+	}
+	for _, word := range words {
+		if strings.ContainsFunc(word, unicode.IsControl) {
+			return fmt.Errorf("a general run card shows every word whole, and a word holds a control character the card cannot show: %s", runCommandLine(words))
+		}
+		if word == "-" {
+			return fmt.Errorf("a general run card carries no standard input: a lone - word reads it, and the yard carries none, so name the words the command takes instead")
+		}
+		if word == "--actor" || word == "--home" || strings.HasPrefix(word, "--actor=") || strings.HasPrefix(word, "--home=") {
+			return fmt.Errorf("a general run card never names --actor or --home: the yard runs the command as the operator who approves it, from the yard's home")
+		}
+		if value, ok := generalFileWord(word); ok && !strings.HasPrefix(value, "/") {
+			return fmt.Errorf("a general run card names a file the yard has not read only as an absolute path, so the card and the run read the one file: %s is relative", word)
+		}
+		if generalEnvFileWord(word) {
+			return fmt.Errorf("a general run card never names env_file: that file holds secrets no card can show, and no card carries the setting yet; a source's credential goes on its secret card (--secret <source>, with --for-crew <member> for a crew member's own)")
+		}
+	}
+	if w.settingValue(HostedSetting) == "true" && hostingOnly(words) {
+		// Do not echo these words: they can hold an edge code or a machine path.
+		return fmt.Errorf("a general card never carries this command: this is the hosting service's on a hosted yard")
+	}
+	err := generalNever(words)
+	if err == nil {
+		err = w.matchAlone(ctx, words, actor, true)
+	}
+	if _, ok := err.(apart); ok {
+		return fmt.Errorf("%v: it is %s, and no card carries it", err, w.whose())
+	}
+	if err == nil && w.settingValue(GeneralCardsSetting) == "false" {
+		return fmt.Errorf("general run cards are off: the operator turned them off, and turns them on again in footplate's settings, on the hosted web's Config page or on the yard's machine with yardr settings set %s true", GeneralCardsSetting)
+	}
+	return err
 }
 
 // generalNever refuses the verbatim words the general card never
@@ -280,21 +288,18 @@ func (w *wtx) askedGeneral(ctx context.Context, run AskRun, to, actor string) (*
 // through the CLI's own validation.
 func generalNever(words []string) error {
 	line := runCommandLine(words)
-	has := func(flag string) bool { return slices.Contains(words, flag) }
 	flagWord := func(flag string) bool {
 		return slices.ContainsFunc(words, func(word string) bool { return word == flag || strings.HasPrefix(word, flag+"=") })
 	}
 	switch {
-	case len(words) >= 2 && words[0] == "bead" && words[1] == "answer":
-		return fmt.Errorf("a general card never carries %s: an ask that settles another ask is answered in person, never carried", line)
-	case len(words) >= 2 && words[0] == "bead" && words[1] == "ask" && has("--take-back"):
+	case len(words) >= 2 && words[0] == "bead" && (words[1] == "answer" || words[1] == "ask" && slices.Contains(words, "--take-back")):
 		return fmt.Errorf("a general card never carries %s: an ask that settles another ask is answered in person, never carried", line)
 	case words[0] == "upgrade":
-		return fmt.Errorf("a general card never carries %s: upgrading rewrites the yard itself, and is the operator's in a terminal", line)
+		return apart{fmt.Errorf("a general card never carries %s, which rewrites the yard itself", line)}
 	case words[0] == "watch":
 		return fmt.Errorf("a general card never carries %s: watch never returns, and the yard carries one command at a time", line)
 	case words[0] == "down" || words[0] == "uninstall" || words[0] == "daemon" || words[0] == "server":
-		return fmt.Errorf("a general card never carries %s: a carried stop kills the server that carries it, and it would run again at the next start", line)
+		return apart{fmt.Errorf("a general card never carries %s, since a carried stop kills the server that carries it and would run again at the next start", line)}
 	case words[0] == "reply" || words[0] == "react" || words[0] == "inbox":
 		return fmt.Errorf("a general card never carries %s: it acts on a seq or thread the card does not show, and as the operator it reads as their own word", line)
 	case len(words) >= 2 && words[0] == "user" && words[1] == "key":
@@ -321,7 +326,13 @@ func generalNever(words []string) error {
 			return fmt.Errorf("no setting %q; there is: %s", key, strings.Join(SettingKeys(), ", "))
 		}
 		if settingSetAsk(key, value) == Alone {
-			return fmt.Errorf("a general card never carries %s: setting %s is the operator's alone, typed in a terminal and never proposed as a run ask", line, key)
+			never := fmt.Errorf("a general card never carries %s", line)
+			if _, ok := Switches[key]; ok {
+				return fmt.Errorf("%v: %s is the operator's own switch, in footplate's settings or on the hosted web's Config page", never, key)
+			} else if unset, ok := unsetReads[key]; ok {
+				return fmt.Errorf("%v: a card of the list sets %s to a value it takes (--run settings set), and unset it reads as %s", never, key, unset)
+			}
+			return apart{never}
 		}
 	}
 	if len(words) >= 2 && words[0] == "source" && words[1] == "set" {
@@ -332,7 +343,7 @@ func generalNever(words []string) error {
 			}
 			if candidate == "env_file" || candidate == "mint_command" ||
 				strings.HasPrefix(candidate, "env_file=") || strings.HasPrefix(candidate, "mint_command=") {
-				return fmt.Errorf("a general card never carries %s: env_file and mint_command name a credential's file or mint no card can show", line)
+				return fmt.Errorf("a general card never carries %s: env_file and mint_command name a credential's file or mint no card can show, and the credential goes on the source's secret card (--secret <source>)", line)
 			}
 		}
 		if !slices.ContainsFunc(words, func(word string) bool { return strings.Contains(word, "=") }) {
@@ -341,6 +352,10 @@ func generalNever(words []string) error {
 	}
 	return nil
 }
+
+// unsetReads are the settings a card sets by value and never unsets
+// (settingSetAsk), each with the value that means the same.
+var unsetReads = map[string]string{AskDefaultsSetting: "off", AskDefaultMinSetting: "1h", DelegationSetting: "off, or mail on a hosted yard"}
 
 // hostingOnly is whether the words cut a yard off its edge, the one door a
 // hosted yard's people have, or name a secret file of a machine they cannot reach.

@@ -101,7 +101,7 @@ func packApplyWords(rest []string) (string, string, Mappings, []string, string, 
 			return "", "", m, nil, "", fmt.Errorf("--run takes %s, and applying with %s shapes the import, which a card answers none of: it is the operator's to type in a terminal (yardr line check %s or yardr connector check %s shows its plan there)", PackApplyUse, flag, "<name>", "<name>")
 		}
 	}
-	args, values, err := runWords(PackApplyUse, "apply", "the operator's", rest, packApplyFlags)
+	args, values, err := runWords(PackApplyUse, "apply", rest, packApplyFlags)
 	if err != nil {
 		return "", "", m, nil, "", err
 	}

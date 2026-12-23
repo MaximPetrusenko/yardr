@@ -28,10 +28,10 @@ func TestParseRowTellsTheFormsOfUserSetApart(t *testing.T) {
 		{line: "user set ada role=chief", want: `role="chief": a user's role is operator or member`},
 		{line: "user set role=operator", want: "one user and one role=, not 1 words"},
 		{line: "user set ada role=operator tell=asks", want: "one user and one role=, not 3 words"},
-		{line: "user set ada role=operator --force", want: "user set with --force is the operator's to type in a terminal"},
+		{line: "user set ada role=operator --force", want: "user set with --force is no part of this card"},
 		{line: "user set role=operator ada", want: "the user first, then role=<role>"},
 		// What is neither form is refused in the older row's words.
-		{line: "user set ada notify=talk", want: "user set with notify= is typed by the operator"},
+		{line: "user set ada notify=talk", want: "user set with notify= is no part of this card"},
 		{line: "user set ada colour=blue", want: `"colour=blue" is no tell=`},
 	} {
 		row, argv, err := parseRow([]string{c.line})

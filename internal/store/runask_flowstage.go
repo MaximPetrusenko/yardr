@@ -46,7 +46,7 @@ func init() {
 // two words). The text itself goes beside argv, in the ask's --run-flow,
 // since --run quotes nothing of it.
 func parseFlowSetStage(rest []string) ([]string, error) {
-	args, values, err := runWords(flowSetStageUse, "flow set-stage", "the operator's", rest, map[string]bool{"--digest": true})
+	args, values, err := runWords(flowSetStageUse, "flow set-stage", rest, map[string]bool{"--digest": true})
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +103,7 @@ func (w *wtx) flowSetStageProposal(run AskRun, asking bool) (flowSetStageSpec, e
 	case strings.TrimSpace(run.Flow) == "":
 		return spec, fmt.Errorf("flow set-stage %s %s carries no text: the stage file goes beside --run, in --run-flow <file>; --run takes the flow, the stage and the digest alone", flow, stage)
 	case len(run.Flow) > MaxRunFlow:
-		return spec, fmt.Errorf("flow set-stage %s %s: the text it carries is %d bytes: a card shows it whole and holds at most %d, so this is the operator's to set in a terminal (yardr flow set-stage <flow> <stage> -f <file>)", flow, stage, len(run.Flow), MaxRunFlow)
+		return spec, fmt.Errorf("flow set-stage %s %s: the text it carries is %d bytes: a card shows it whole and holds at most %d, so make it shorter, and have it name a file of the depot's repository that says the rest", flow, stage, len(run.Flow), MaxRunFlow)
 	}
 	if why := stageUnshown(run.Flow); why != "" {
 		return spec, fmt.Errorf("flow set-stage %s %s: the text it carries is no text a card shows as written: %s", flow, stage, why)
@@ -164,7 +164,7 @@ func (w *wtx) flowSetStageCard(run AskRun, asking bool) (AskRun, error) {
 	var back string
 	if st.digest == stageNone {
 		does = append(does, fmt.Sprintf("adds the stage file of stage %s of the flow %s, where none stands: %s. Whoever works a bead in the stage is shown it, in every depot that follows the flow.", spec.stage, spec.flow, target))
-		back = fmt.Sprintf("remove %s in a terminal: no stage file stood for stage %s of flow %s", target, spec.stage, spec.flow)
+		back = fmt.Sprintf("rm %s on a shell card (D:, X:): no stage file stood for stage %s of flow %s", target, spec.stage, spec.flow)
 	} else {
 		does = append(does, fmt.Sprintf("replaces the stage file of stage %s of the flow %s whole: %s. Whoever works a bead in the stage is shown the new text in place of the text that stands, in every depot that follows the flow.", spec.stage, spec.flow, target))
 		if why := stageUnshown(st.text); why != "" || len(st.text) > MaxRunFlow {
@@ -183,7 +183,7 @@ func (w *wtx) flowSetStageCard(run AskRun, asking bool) (AskRun, error) {
 		if utf8.ValidString(st.text) {
 			back = fmt.Sprintf("yardr flow set-stage %s %s -f %s, where the yard keeps the text that stands once this is approved", spec.flow, spec.stage, st.history)
 		} else {
-			back = fmt.Sprintf("cp %s %s in a terminal, where the yard keeps the text that stands once this is approved: it is not valid UTF-8, which yardr flow set-stage does not take", st.history, target)
+			back = fmt.Sprintf("cp %s %s on a shell card (D:, X:), where the yard keeps the text that stands once this is approved: it is not valid UTF-8, which yardr flow set-stage does not take", st.history, target)
 		}
 	}
 	does = append(does, "On approval the file holds the text below, whole:")

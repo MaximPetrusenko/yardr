@@ -34,7 +34,7 @@ const ActChangeFlow Action = "change a flow's stages"
 const flowSetUse = "yardr flow set <name>"
 
 // MaxRunFlow is the most flow text a flow set ask carries: a card
-// shows it whole, so past this the flow is set in a terminal.
+// shows it whole, so past this the flow goes in a repository.
 const MaxRunFlow = 32 << 10
 
 func init() {
@@ -95,7 +95,7 @@ func (w *wtx) flowSetProposal(run AskRun) (flowSetSpec, error) {
 		return flowSetSpec{}, fmt.Errorf("flow set %s carries no flow: the flow goes beside --run, in --run-flow <file> (F: lines on stdin); --run takes the name alone", name)
 	}
 	if len(run.Flow) > MaxRunFlow {
-		return flowSetSpec{}, fmt.Errorf("flow set %s: the flow it carries is %d bytes: a card shows it whole and holds at most %d, so this is the operator's to type in a terminal", name, len(run.Flow), MaxRunFlow)
+		return flowSetSpec{}, fmt.Errorf("flow set %s: the flow it carries is %d bytes: a card shows it whole and holds at most %d, so make it shorter, or keep it in the depot's repository as .yardr/flows/%s.flow", name, len(run.Flow), MaxRunFlow, name)
 	}
 	want, err := ParseFlow(run.Flow)
 	if err != nil {
@@ -238,7 +238,7 @@ func (w *wtx) flowSetCard(run AskRun, asking bool) (AskRun, error) {
 	// Only the flow as JSON has words for roles, and not even it where the flow
 	// that stands has none: a flow given without roles keeps them (KeepRoles).
 	if spec.have == nil {
-		back = "yardr flow rm " + want.Name + " in a terminal: no flow stood under the name"
+		back = "yardr flow rm " + want.Name + " on a general card (G:): no flow stood under the name"
 	} else if spec.have.Roles == nil && want.Roles != nil {
 		back += "; the flow that stands has no roles, so setting it again leaves the roles above on the stages it keeps"
 	} else if len(roleLines(*spec.have, want)) > 0 {

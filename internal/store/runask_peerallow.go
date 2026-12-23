@@ -97,7 +97,7 @@ const peerAllowUse = "--run takes yardr peer allow <peer> --send <kinds> | --rec
 // Narrowing any of those is anyone's, and is run directly. The limit and
 // the rest are two asks: what each changes is carded apart.
 func parsePeerAllow(rest []string) ([]string, error) {
-	args, values, err := runWords(peerAllowUse, "peer allow", "the operator's", rest, map[string]bool{
+	args, values, err := runWords(peerAllowUse, "peer allow", rest, map[string]bool{
 		"--send": true, "--receive": true, "--no-send": true, "--no-receive": true,
 		"--expose": true, "--no-expose": true, "--trust": true, "--no-trust": true,
 		"--reach": true, "--no-reach": true, "--mail-limit": true,

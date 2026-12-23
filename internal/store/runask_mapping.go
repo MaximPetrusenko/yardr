@@ -61,7 +61,7 @@ func (p identityParty) row() runCommand {
 // at least. Listing (--source left out) and removing (--rm) are no run ask:
 // one needs no approval, and the other is typed.
 func (p identityParty) parse(rest []string) ([]string, error) {
-	args, values, err := runWords(p.use, p.word+" identity", "the operator's", rest, map[string]bool{"--source": true, "--id": true, "--key": true})
+	args, values, err := runWords(p.use, p.word+" identity", rest, map[string]bool{"--source": true, "--id": true, "--key": true})
 	if err != nil {
 		return nil, err
 	}

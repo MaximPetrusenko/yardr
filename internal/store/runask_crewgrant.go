@@ -69,7 +69,7 @@ func parseCrewGrant(rest []string) ([]string, error) {
 	if crewSetNamesStrong(rest) {
 		return nil, errNotRow
 	}
-	args, values, err := runWords(crewGrantUse, "crew set", "the asker's", rest, map[string]bool{"--unset": true})
+	args, values, err := runWords(crewGrantUse, "crew set", rest, map[string]bool{"--unset": true})
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func parseCrewGrant(rest []string) ([]string, error) {
 		if k, _, ok := strings.Cut(kv, "="); !ok || k == "" {
 			return nil, fmt.Errorf("%q: want key=value (--unset <key> removes a setting)", kv)
 		} else if slices.Contains(crewAloneKeys, k) {
-			return nil, fmt.Errorf("--run takes %s: %s is the operator's alone, typed in a terminal and never proposed as a run ask", crewGrantUse, k)
+			return nil, apart{fmt.Errorf("--run takes %s: %s is no grant of a crew member, and defines what the yard runs", crewGrantUse, k)}
 		} else if !slices.Contains(crewGrantKeys, k) {
 			return nil, fmt.Errorf("--run takes %s: %s is no grant of a crew member, and is set directly", crewGrantUse, k)
 		}
@@ -88,7 +88,7 @@ func parseCrewGrant(rest []string) ([]string, error) {
 	var unsets []string
 	for _, k := range values["--unset"] {
 		if slices.Contains(crewAloneKeys, k) {
-			return nil, fmt.Errorf("--run takes %s: %s is the operator's alone, typed in a terminal and never proposed as a run ask", crewGrantUse, k)
+			return nil, apart{fmt.Errorf("--run takes %s: %s is no grant of a crew member, and defines what the yard runs", crewGrantUse, k)}
 		}
 		if !slices.Contains(crewGrantKeys, k) {
 			return nil, fmt.Errorf("--run takes %s: %s is no grant of a crew member, and is unset directly", crewGrantUse, k)

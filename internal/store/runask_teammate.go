@@ -31,7 +31,7 @@ const userInviteUse = "yardr user invite <name> --email <address> [--role operat
 // and each default stores as none given. An explicit no with an operator
 // is refused: an operator is never marked.
 func parseUserInvite(rest []string) ([]string, error) {
-	args, values, err := runWords(userInviteUse, "user invite", "the operator's", rest, map[string]bool{"--email": true, "--role": true, "--crew-talk": true})
+	args, values, err := runWords(userInviteUse, "user invite", rest, map[string]bool{"--email": true, "--role": true, "--crew-talk": true})
 	if err != nil {
 		return nil, err
 	}

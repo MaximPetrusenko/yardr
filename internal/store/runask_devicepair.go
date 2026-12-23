@@ -74,7 +74,7 @@ func parseDevicePair(rest []string) ([]string, error) {
 			return nil, fmt.Errorf("--run takes %s: a pairing card takes no --qr, since its approval shows the QR code and the code to the approver; ask it without --qr", devicePairUse)
 		}
 	}
-	args, values, err := runWords(devicePairUse, "user device pair", "the operator's", rest, map[string]bool{"--url": true})
+	args, values, err := runWords(devicePairUse, "user device pair", rest, map[string]bool{"--url": true})
 	if err != nil {
 		return nil, err
 	}

@@ -455,7 +455,7 @@ func TestBeadAskRunPeerIntakeAndIdentity(t *testing.T) {
 	}
 	for _, c := range []struct{ command, want string }{
 		{"peer intake airy --depot web --none", "needs no approval: run it yourself"},
-		{"peer identity airy mayor --source talk --rm", "peer identity with --rm is the operator's to type in a terminal"},
+		{"peer identity airy mayor --source talk --rm", "peer identity with --rm is no part of this card: file yardr peer identity airy mayor --source talk --rm as a general card (G:)"},
 		{"peer add north abc", `"abc" is no invite: want the line yardr peer invite prints (yardr-peer-2,<name>,<key>,<encryption key>[,<url>])`},
 	} {
 		if _, err := y.as(t, "yardmaster", "ask", b.ID, "May I?", "--context", "why", "--run", c.command); err == nil || !strings.Contains(err.Error(), c.want) {

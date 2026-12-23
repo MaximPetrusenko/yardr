@@ -41,8 +41,7 @@ func hookRmAsk(command string) Ask {
 // hook named is removed, and the approval is held to the hook as the card
 // saw it. It is the way back from a hook add, and says so: a hook made as
 // the card makes it is added again by that card, one set to do more comes
-// back on a card carrying its table, and only a secret file of the
-// operator's is typed in a terminal.
+// back on a card carrying its table, whoever's its secret file was.
 func TestRunAskHookRm(t *testing.T) {
 	t.Parallel()
 	y := hookRmYard(t)
@@ -134,27 +133,31 @@ func TestRunAskHookRm(t *testing.T) {
 	y.approved(t, evs[0], seq)
 
 	// The hook that stands apart with a secret file of the operator's is
-	// described by what goes with it, and no card brings it back.
+	// described by what goes with it. Its source hears nothing here, so that
+	// is what a card brings back first.
 	seq = y.ask(t, hookRmAsk("hook rm crm"), "ada")
 	run = y.asked(t, seq).Ask.Run
 	if !slices.Contains(run.Does, "What it was set to do goes with it: 1 line it says of a bead.") {
 		t.Errorf("the card says %q", run.Does)
 	}
-	if !strings.HasPrefix(run.Back, "no card brings it back") || run.BackBy != "nobody" {
+	if run.Back != "no hook add card brings it back: the source crm has no hook declaration; add it on a source add card first" || run.BackBy != "only the operator" {
 		t.Errorf("the card is taken back by %q, %q", run.Back, run.BackBy)
 	}
 
-	// One set to do more, with the file the yard owns for it, comes back
-	// on a hook add card carrying its table.
-	if _, err := y.PutHook(y.ctx, Hook{Name: "tab", Source: "linear", SecretFile: HookSecretFile(y.home, "tab"),
-		Says: []Say{{Where: map[string]string{"stage": "review"}, Outcome: "done"}}}, "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	seq = y.ask(t, hookRmAsk("hook rm tab"), "ada")
-	run = y.asked(t, seq).Ask.Run
+	// One set to do more comes back on a hook add card carrying its table,
+	// with the file the yard owns for it or, given its secret again, with one
+	// of the operator's.
 	want := "a hook add card carrying the table that stood brings it back: yardr bead ask <bead> - with Q: <question> and R: yardr hook add tab --source linear and S: and M: lines of that table (the hook_added event holds what stood) on stdin (its signing secret is given again on the hook's own secret card)"
-	if run.Back != want || run.BackBy != "only the operator" {
-		t.Errorf("the card is taken back by %q, %q; want %q", run.Back, run.BackBy, want)
+	for _, file := range []string{HookSecretFile(y.home, "tab"), filepath.Join(y.home, "elsewhere.secret")} {
+		if _, err := y.PutHook(y.ctx, Hook{Name: "tab", Source: "linear", SecretFile: file,
+			Says: []Say{{Where: map[string]string{"stage": "review"}, Outcome: "done"}}}, "mckean"); err != nil {
+			t.Fatal(err)
+		}
+		seq = y.ask(t, hookRmAsk("hook rm tab"), "ada")
+		run = y.asked(t, seq).Ask.Run
+		if run.Back != want || run.BackBy != "only the operator" {
+			t.Errorf("with the secret in %s the card is taken back by %q, %q; want %q", file, run.Back, run.BackBy, want)
+		}
 	}
 
 	t.Run("source removed", func(t *testing.T) {
@@ -169,7 +172,7 @@ func TestRunAskHookRm(t *testing.T) {
 		for _, command := range []string{"hook rm linear", "hook rm tab"} {
 			seq := y.ask(t, hookRmAsk(command), "yardmaster")
 			run := y.asked(t, seq).Ask.Run
-			want := "no hook add card brings it back: the source linear is gone; add it and its hook declaration in a terminal first"
+			want := "no hook add card brings it back: the source linear is gone; add it with its hook declaration on a source add card first"
 			if run.Back != want || run.BackBy != "only the operator" {
 				t.Errorf("%s is taken back by %q, %q; want %q", command, run.Back, run.BackBy, want)
 			}
@@ -189,7 +192,7 @@ calls:
 		}
 		seq := y.ask(t, hookRmAsk("hook rm linear"), "yardmaster")
 		run := y.asked(t, seq).Ask.Run
-		want := "no hook add card brings it back: the source linear has no hook declaration; add it in a terminal first"
+		want := "no hook add card brings it back: the source linear has no hook declaration; add it on a source add card first"
 		if run.Back != want || run.BackBy != "only the operator" {
 			t.Errorf("the card is taken back by %q, %q; want %q", run.Back, run.BackBy, want)
 		}
@@ -216,7 +219,7 @@ calls:
 		}
 		seq := y.ask(t, hookRmAsk("hook rm linear"), "yardmaster")
 		run := y.asked(t, seq).Ask.Run
-		want := "no hook add card brings it back: the source linear no longer hears by identity, so its --unknown setting cannot be restored; restore identity hearing in a terminal first"
+		want := "no hook add card brings it back: the source linear no longer hears by identity, so its --unknown setting cannot be restored; restore identity hearing on a source add card first"
 		if run.Back != want || run.BackBy != "only the operator" {
 			t.Errorf("the card is taken back by %q, %q; want %q", run.Back, run.BackBy, want)
 		}
@@ -254,7 +257,7 @@ calls:
 		}
 		seq := y.ask(t, hookRmAsk("hook rm bot"), "yardmaster")
 		run := y.asked(t, seq).Ask.Run
-		want := "no hook add card brings it back: hook_public_url has no valid public hook address; set one in a terminal first"
+		want := "no hook add card brings it back: hook_public_url has no valid public hook address; set one on a settings set card first"
 		if run.Back != want || run.BackBy != "only the operator" {
 			t.Errorf("the card is taken back by %q, %q; want %q", run.Back, run.BackBy, want)
 		}

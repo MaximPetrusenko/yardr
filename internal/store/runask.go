@@ -56,12 +56,12 @@ const (
 	// bytes, is not counted again and keeps the card below MaxRunPackCarried.
 	MaxRunPackReplace = 256 << 10
 	// MaxRunDepotTest is the most a depot test ask carries: a card
-	// shows the command whole, so past this it is the operator's to
-	// type in a terminal.
+	// shows the command whole, so past this it goes in a script of the
+	// depot's repository.
 	MaxRunDepotTest = 4096
 	// MaxRunCrewRole is the most role text a crew add ask carries: a
-	// card shows it whole, so past this the member is added in a
-	// terminal. It fits a real role (porter.md, 55 lines) with room.
+	// card shows it whole, so past this the text names a file for the
+	// rest. It fits a real role (porter.md, 55 lines) with room.
 	MaxRunCrewRole = 8192
 )
 
@@ -563,7 +563,7 @@ func (w *wtx) askedRun(ctx context.Context, run AskRun, to, actor string) (*AskR
 	}
 	c, argv, err := parseRow(run.Argv)
 	if err != nil && err != errNotRow {
-		return nil, err
+		return nil, w.door(ctx, run.Argv, actor, err)
 	}
 	notRow := err == errNotRow
 	// A call an agent asks of a hosted-Google source is the one card an
@@ -587,7 +587,7 @@ func (w *wtx) askedRun(ctx context.Context, run AskRun, to, actor string) (*AskR
 		return nil, fmt.Errorf("%s; this is %s: say what is needed in a note on the bead (yardr bead note)", whose, or(actor, "nobody"))
 	}
 	if notRow {
-		return nil, w.checkAlone(ctx, run.Argv, actor)
+		return nil, w.door(ctx, run.Argv, actor, w.checkAlone(ctx, run.Argv, actor))
 	}
 	// The address on a user key claim comes only from the hook's dropped
 	// delivery path (ClaimAddress), which writes its own ask. AddAsk is a
@@ -622,7 +622,7 @@ func (w *wtx) askedRun(ctx context.Context, run AskRun, to, actor string) (*AskR
 			if ask, ok := IsOperatorOnly(err); !ok {
 				return nil, err
 			} else if ask == Alone {
-				return nil, aloneRefusal(err)
+				return nil, w.door(ctx, run.Argv, actor, apart{err})
 			}
 			// The one who would give it must be allowed it: the ask
 			// proposes what they would run. Their leg runs without the

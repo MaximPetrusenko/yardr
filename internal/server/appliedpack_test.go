@@ -281,7 +281,7 @@ func TestSetupCardOfAnAppliedDirectoryRefusesAPackOfAnotherKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := st.AddAsk(ctx, bead, setupRunOf(dirmailSetup), "yardmaster")
-	if err == nil || !strings.Contains(err.Error(), "connector setup sets up a connector, and line dirmail is kind git") {
+	if err == nil || !strings.Contains(err.Error(), "connector setup sets up a connector, and line dirmail has kind git") {
 		t.Fatalf("the ask = %v", err)
 	}
 }

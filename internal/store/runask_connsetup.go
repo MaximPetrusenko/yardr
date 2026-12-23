@@ -90,7 +90,7 @@ func granteeShort(t Grantee) string {
 // once, then --preset, --sign-in, --source-base and --account.
 func parseConnectorSetup(rest []string) ([]string, error) {
 	const use = ConnectorSetupUse
-	args, values, err := runWords(use, "connector setup", "the operator's", rest, map[string]bool{
+	args, values, err := runWords(use, "connector setup", rest, map[string]bool{
 		"--crew": true, "--group": true, "--preset": true, "--sign-in": true, "--source-base": true, "--account": true})
 	if err != nil {
 		return nil, err
@@ -184,7 +184,7 @@ func (w *wtx) readConnectorSetup(argv []string) (*connectorSetupRead, error) {
 	for _, c := range carried {
 		d := decls[c.Name]
 		if d.BaseTemplate != "" || d.PathTemplate != "" {
-			return nil, fmt.Errorf("connector %s: its source %s is called at an address the operator gives (a host or a site): set it up step by step instead (yardr connector check %s shows its plan there): a connector apply card, then the host, the account and the grants in a terminal", pack, c.Name, pack)
+			return nil, fmt.Errorf("connector %s: its source %s is called at an address the operator gives (a host or a site): set it up step by step instead (yardr connector check %s shows its plan there): a connector apply card, then a card each for the host or site (source set), the account (--secret) and the grants (source grant)", pack, c.Name, pack)
 		}
 		r.setup.Carried = append(r.setup.Carried, c.Name)
 	}

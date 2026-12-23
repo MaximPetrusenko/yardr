@@ -270,7 +270,7 @@ func TestGoogleMintHandSetWins(t *testing.T) {
 		t.Fatalf("a crew member set mint_command: %v", err)
 	}
 	if _, err := st.AddAsk(ctx, bead, store.Ask{Question: "Set the mint?", To: "mckean", Context: []string{"c"},
-		Run: &store.AskRun{Argv: []string{"source set google-mail mint_command=/tmp/evil"}}}, "yardmaster"); err == nil || !strings.Contains(err.Error(), "never proposed as a run ask") {
+		Run: &store.AskRun{Argv: []string{"source set google-mail mint_command=/tmp/evil"}}}, "yardmaster"); err == nil || !strings.Contains(err.Error(), "the credential goes on the source's secret card (--secret <source>)") {
 		t.Fatalf("a card that sets mint_command: %v", err)
 	}
 	if src, err = st.GetSource(ctx, "google-mail"); err != nil || src.MintCommand != "" {

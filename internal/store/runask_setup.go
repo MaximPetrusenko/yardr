@@ -45,10 +45,7 @@ func (w *wtx) setupCard(pack string) (*PackReading, []AskSource, map[string]*sou
 		return nil, nil, nil, fmt.Errorf("connector %s: the server's reading named another connector: nothing was stored", pack)
 	}
 	if reading.Kind != "source" {
-		if reading.Kind == "" {
-			return nil, nil, nil, fmt.Errorf("connector setup sets up a connector, and %s is of no kind: it is the operator's to apply in a terminal (yardr line check %s shows its plan there)", pack, pack)
-		}
-		return nil, nil, nil, fmt.Errorf("connector setup sets up a connector, and line %s is kind %s: it is the operator's to apply in a terminal (yardr line check %s shows its plan there)", pack, reading.Kind, pack)
+		return nil, nil, nil, fmt.Errorf("connector setup sets up a connector, and line %s has kind %s: propose it as a line (--run line apply %s --depot <depot>)", pack, or(reading.Kind, "none"), pack)
 	}
 	declTotal := 0
 	carried := make([]AskSource, 0, len(reading.Sources))
@@ -63,13 +60,13 @@ func (w *wtx) setupCard(pack string) (*PackReading, []AskSource, map[string]*sou
 		carried = append(carried, norm)
 	}
 	if declTotal > MaxRunPackDeclarations {
-		return nil, nil, nil, fmt.Errorf("connector %s: its declarations run to %d bytes together: a card holds at most %d, so this is the operator's to set up in a terminal (yardr connector check %s shows it there)", pack, declTotal, MaxRunPackDeclarations, pack)
+		return nil, nil, nil, fmt.Errorf("connector %s: its declarations run to %d bytes together: a card holds at most %d, so declare fewer or shorter calls, or split the connector in two", pack, declTotal, MaxRunPackDeclarations)
 	}
 	// What the yard's copies of a source the pack would replace hold, read
 	// by the store itself through its home, with each file's diff.
 	payload := 0
 	for i := range carried {
-		pay, err := w.packReplacement(&carried[i], decls[carried[i].Name], packTerminal("connector", pack))
+		pay, err := w.packReplacement(&carried[i], decls[carried[i].Name])
 		if err != nil {
 			return nil, nil, nil, err
 		}
@@ -79,7 +76,7 @@ func (w *wtx) setupCard(pack string) (*PackReading, []AskSource, map[string]*sou
 		}
 	}
 	if payload > MaxRunPackFiles {
-		return nil, nil, nil, fmt.Errorf("connector %s: its carried file texts and diffs run to %d bytes: a card holds at most %d together, so this is the operator's to set up in a terminal (yardr connector check %s shows it there)", pack, payload, MaxRunPackFiles, pack)
+		return nil, nil, nil, fmt.Errorf("connector %s: its carried file texts and diffs run to %d bytes: a card holds at most %d together, so make its files smaller, or split the connector in two", pack, payload, MaxRunPackFiles)
 	}
 	return reading, carried, decls, nil
 }
@@ -93,19 +90,19 @@ func setupPresets(pack string, presets []AskPreset, decls map[string]*source.Dec
 	}
 	for _, p := range presets {
 		if len(p.Grants) == 0 {
-			return nil, fmt.Errorf("connector %s: its preset %s grants nothing: the connector is the operator's to check in a terminal (yardr connector check %s)", pack, p.Name, pack)
+			return nil, fmt.Errorf("connector %s: its preset %s grants nothing: the connector's own file is wrong and has to be mended (yardr connector check %s)", pack, p.Name, pack)
 		}
 		for _, g := range p.Grants {
 			d, ok := decls[g.Source]
 			if !ok {
-				return nil, fmt.Errorf("connector %s: its preset %s names the source %s, which the connector does not declare: the connector is the operator's to check in a terminal (yardr connector check %s)", pack, p.Name, g.Source, pack)
+				return nil, fmt.Errorf("connector %s: its preset %s names the source %s, which the connector does not declare: the connector's own file is wrong and has to be mended (yardr connector check %s)", pack, p.Name, g.Source, pack)
 			}
 			if len(g.Calls) == 0 {
-				return nil, fmt.Errorf("connector %s: its preset %s grants nothing of the source %s: the connector is the operator's to check in a terminal (yardr connector check %s)", pack, p.Name, g.Source, pack)
+				return nil, fmt.Errorf("connector %s: its preset %s grants nothing of the source %s: the connector's own file is wrong and has to be mended (yardr connector check %s)", pack, p.Name, g.Source, pack)
 			}
 			for _, what := range g.Calls {
 				if err := grantable(d, what); err != nil {
-					return nil, fmt.Errorf("connector %s: its preset %s: %v: the connector is the operator's to check in a terminal (yardr connector check %s)", pack, p.Name, err, pack)
+					return nil, fmt.Errorf("connector %s: its preset %s: %v: the connector's own file is wrong and has to be mended (yardr connector check %s)", pack, p.Name, err, pack)
 				}
 			}
 		}

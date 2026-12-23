@@ -7,7 +7,7 @@
 // (carry.go). A dir depot has no fetch: the server makes its empty
 // directory in DepotsDir the same way. A card names no path, which the
 // yard cannot see from it, so a directory that stands elsewhere stays
-// typed in a terminal, as do removing a depot, re-cloning one and moving
+// a general card's, as do removing a depot, re-cloning one and moving
 // one.
 //
 // The row is registered here, beside its functions, and not in runList's
@@ -64,7 +64,7 @@ func IsDepotAddCarry(argv []string) bool {
 // words may hold: a dir depot has no fetch and no base, and the base of a
 // git one defaults as the terminal's does.
 func parseDepotAdd(rest []string) ([]string, error) {
-	args, values, err := runWords(depotAddUse, "depot add", "the operator's", rest, map[string]bool{"--clone": true, "--kind": true, "--base": true})
+	args, values, err := runWords(depotAddUse, "depot add", rest, map[string]bool{"--clone": true, "--kind": true, "--base": true})
 	if err != nil {
 		return nil, err
 	}
@@ -152,9 +152,9 @@ func depotAddTest(name string, run AskRun) (string, error) {
 	case strings.TrimSpace(proposed) == "":
 		return "", fmt.Errorf("depot add %s carries no test command: the command goes beside --run, in --run-test <command> (T: on stdin), and the depot is added with none where it names none", name)
 	case len(proposed) > MaxRunDepotTest:
-		return "", fmt.Errorf("depot add %s: the test command it carries is %d bytes: a card shows it whole and holds at most %d, so this is the operator's to type in a terminal", name, len(proposed), MaxRunDepotTest)
+		return "", fmt.Errorf("depot add %s: the test command it carries is %d bytes: a card shows it whole and holds at most %d, so %s", name, len(proposed), MaxRunDepotTest, depotTestScript)
 	case claimPlain(proposed) != proposed:
-		return "", fmt.Errorf("depot add %s: the test command it carries holds a line break or a control character, which no card shows: keep it to one line, or type it in a terminal", name)
+		return "", fmt.Errorf("depot add %s: the test command it carries holds a line break or a control character, which no card shows: keep it to one line, or %s", name, depotTestScript)
 	}
 	return proposed, nil
 }

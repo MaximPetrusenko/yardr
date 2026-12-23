@@ -298,7 +298,7 @@ func TestRunAskCrewIdentity(t *testing.T) {
 		"talk --id U2":            "crew member yardmaster is U2 in talk already: the command would change nothing",
 		"talk --id U7":            "crew member yardmaster: U7 in talk names crew member porter already",
 		"talk --id U9":            "crew member yardmaster: U9 in talk names user ada already",
-		"talk --rm":               "crew identity with --rm is the operator's to type",
+		"talk --rm":               "crew identity with --rm is no part of this card",
 		"talk":                    "--id and/or --key",
 		"talk --id U1 --id U4":    "--id once, not 2 times",
 		"talk porter --id U1":     "one crew member, not 2 words",

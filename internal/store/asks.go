@@ -381,12 +381,12 @@ func (s *Store) newAsk(ctx context.Context, ask Ask, actor string) (func(w *wtx,
 			return nil, fmt.Errorf("a command is approved in the yard that runs it, by its operator: %s is of another yard, and no approval crosses a link", ask.To)
 		}
 		// What can be refused without the yard's records is refused before
-		// the write: a command no row reads. What names no row is told
-		// apart inside, with the records: the asker's own to run, the
-		// operator's alone, or none the yard runs from a card. A row whose
-		// card reads git or the packs repository has it read here.
+		// the write: a command its row cannot read. What no card of the
+		// list carries is told apart inside, with the records: the asker's
+		// own to run, or who takes it instead (door). A row whose card
+		// reads git or the packs repository has it read here.
 		c, argv, err := parseRow(ask.Run.Argv)
-		if err != nil && err != errNotRow {
+		if _, inside := err.(apart); err != nil && err != errNotRow && !inside {
 			return nil, err
 		}
 		repos, ctx, err = prewriteRun(ctx, s, *ask.Run, c, argv)

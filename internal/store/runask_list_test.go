@@ -1042,19 +1042,19 @@ func TestRunAskListRefusals(t *testing.T) {
 	if _, err := y.GrantSource(y.ctx, "crm", "read", Grantee{Group: "builders"}, "", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	const terminal = "the operator's to type in a terminal"
-	const alone = "it is the operator's alone, typed in a terminal and never proposed as a run ask"
+	const apart = "no part of this card"
+	const general = "as a general card (G:)"
 	for _, c := range []struct{ command, want string }{
-		{"source set crm env_file=/tmp/crm.env", alone},
-		{"source set crm env_file=", "source set with env_file= and nothing after it is " + terminal},
-		{"source set crm mint_command=/usr/local/bin/mint", alone},
-		{"source set crm mint_command=", "source set with mint_command= and nothing after it is " + terminal},
+		{"source set crm env_file=/tmp/crm.env", "a source's credential goes on its secret card (--secret <source>"},
+		{"source set crm env_file=", "source set with env_file= and nothing after it is " + apart},
+		{"source set crm mint_command=/usr/local/bin/mint", "the credential goes on the source's secret card (--secret <source>)"},
+		{"source set crm mint_command=", "source set with mint_command= and nothing after it is " + apart},
 		{"source set crm base=eu", "names no bases"},
 		{"source set crm base=", "would change nothing"},
 		{"source set crm host=crm.example.net", "names no base_template"},
 		{"source set crm host=", "would change nothing"},
-		{"source set crm calls_per_hour=", "source set with calls_per_hour= and nothing after it is " + terminal},
-		{"source set crm calls_per_hour=200 --actor mckean", "source set with --actor is " + terminal},
+		{"source set crm calls_per_hour=", "source set with calls_per_hour= and nothing after it is " + apart},
+		{"source set crm calls_per_hour=200 --actor mckean", "source set with --actor is " + apart},
 		{"source set crm calls_per_hour=200 updates_per_hour=3", "one source and one setting, not 3 words"},
 		{"source set crm calls_per_hour=0", `source crm: calls_per_hour="0": want a whole number from 1`},
 		{"source set crm calls_per_hour=many", `calls_per_hour="many": want a whole number from 1`},
@@ -1062,7 +1062,7 @@ func TestRunAskListRefusals(t *testing.T) {
 		{"source set erp calls_per_hour=200", "source erp: not found"},
 		{"source add crm.yaml", "with the declaration of one source carried on the ask"},
 		{"source add /tmp/crm,backup.yaml", "',' is none of their characters"},
-		{"source key crm", alone},
+		{"source key crm", "the values are given on the source's secret card (--secret crm)"},
 		{"peer allow airy --trust mckean=mckean", "--trust mckean=mckean: name the sender as mail does, <name>@airy"},
 		{"peer allow airy --trust mckean@airy=mckean", `it exposes nobody called "mckean" to this yard`},
 		{"peer allow airy --reach mckean=mckean", "--reach mckean=mckean: name the sender as mail does, <name>@airy"},
@@ -1070,12 +1070,12 @@ func TestRunAskListRefusals(t *testing.T) {
 		{"peer add north abc", `"abc" is no invite: want the line yardr peer invite prints (yardr-peer-2,<name>,<key>,<encryption key>[,<url>])`},
 		{"peer add north abc\n", `'\n' is none of their characters`},
 		{"peer add north", "--run takes yardr peer add <name> <invite>: one peer and one invite, not 1 words"},
-		{"peer identity airy mayor --source linear --rm", "peer identity with --rm is the operator's to type in a terminal"},
+		{"peer identity airy mayor --source linear --rm", "peer identity with --rm is no part of this card"},
 		{"peer allow airy --mail-limit 300 --expose mckean", "is two asks: propose the limit and the rest apart"},
 		{"peer allow airy --mail-limit 300 --reach mckean=mckean", "is two asks: propose the limit and the rest apart"},
 		{"peer allow airy --mail-limit 300 --no-send mail", "is two asks: propose the limit and the rest apart"},
 		{"peer allow airy --mail-limit 300 --no-receive mail", "is two asks: propose the limit and the rest apart"},
-		{"source grant crm read --crew yardmaster --actor mckean", "source grant with --actor is " + terminal},
+		{"source grant crm read --crew yardmaster --actor mckean", "source grant with --actor is " + apart},
 		{"source grant crm read", "it names nobody the grant is for"},
 		{"source grant crm --crew yardmaster", "one source and read or one call, not 1 words"},
 		{"source grant crm read --crew", "--crew needs its value"},
@@ -1085,8 +1085,8 @@ func TestRunAskListRefusals(t *testing.T) {
 		{"source grant crm read --group nobody", "group nobody: not found"},
 		{"source grant crm read --group builders --crew yardmaster", "group builders is granted read of the source crm already"},
 		{"source grant crm find --group builders", "group builders may make find of the source crm already, through its grant of read"},
-		{"subscribe mckean linear --where type=issue", "a subscription to linear is the user's own or the operator's to type in a terminal"},
-		{"subscribe mckean yardr --done --scope mentions", "subscribe with --scope is the user's own or the operator's to type in a terminal"},
+		{"subscribe mckean linear --where type=issue", "a subscription to linear is no part of this card"},
+		{"subscribe mckean yardr --done --scope mentions", "subscribe with --scope is no part of this card"},
 		{"subscribe mckean yardr", "with neither it is every event of every bead"},
 		{"subscribe mckean --done", "one user and the source yardr, not 1 words"},
 		{"subscribe mckean yardr --where state=open", `subscribe: state "open": only done`},
@@ -1096,20 +1096,20 @@ func TestRunAskListRefusals(t *testing.T) {
 		{"subscribe yardmaster yardr --done", "a run ask subscribes a user of the yard (yardr user list), and yardmaster is none"},
 		{"subscribe eve yardr --done", "and eve is none"},
 		{"subscribe mckean yardr --where label=ui,web", "',' is none of their characters"},
-		{"user set mckean notify=ntfy", "user set with notify= is typed by the operator, or by the user themselves, in a terminal: it decides where a person's inbox goes, and with which credential"},
-		{"user set mckean webhook=routine", "user set with webhook= is typed by the operator, or by the user themselves, in a terminal: it decides where a person's inbox goes, and with which credential"},
-		{"user set mckean notify=", "user set with notify= is typed by the operator"},
-		{"user set mckean env_file=/tmp/mckean.env", "user set with env_file= is typed by the operator"},
-		{"user set mckean env_file=", "user set with env_file= is typed by the operator"},
-		{"user set mckean tell=mail notify=ntfy", "user set with notify= is typed by the operator"},
-		{"user set mckean tell=mail env_file=/tmp/mckean.env", "user set with env_file= is typed by the operator"},
-		{"user set mckean tell=mail tell=asks", "one user and one tell=, not 3 words. Anything more of user set is typed by the operator"},
+		{"user set mckean notify=ntfy", "user set with notify= is no part of this card, since it decides where a person's inbox goes, and with which credential"},
+		{"user set mckean webhook=routine", "user set with webhook= is no part of this card, since it decides where a person's inbox goes, and with which credential"},
+		{"user set mckean notify=", "user set with notify= is no part of this card"},
+		{"user set mckean env_file=/tmp/mckean.env", "user set with env_file= is no part of this card"},
+		{"user set mckean env_file=", "user set with env_file= is no part of this card"},
+		{"user set mckean tell=mail notify=ntfy", "user set with notify= is no part of this card"},
+		{"user set mckean tell=mail env_file=/tmp/mckean.env", "user set with env_file= is no part of this card"},
+		{"user set mckean tell=mail tell=asks", "one user and one tell=, not 3 words. Anything more of user set is asked apart"},
 		{"user set mckean tell=mail ada", "one user and one tell=, not 3 words"},
 		{"user set mckean", "one user and one tell=, not 1 words"},
 		{"user set tell=mail", "one user and one tell=, not 1 words"},
 		{"user set mckean mail", `"mail" is no tell=`},
 		{"user set mckean told=mail", `"told=mail" is no tell=`},
-		{"user set mckean tell=mail --actor mckean", "user set with --actor is the operator's to type in a terminal"},
+		{"user set mckean tell=mail --actor mckean", "user set with --actor is no part of this card"},
 		{"user set mckean tell=mail,beads", `user mckean: "beads" is no part a user is told of outside the yard: tell=<a list of notifications, mail, asks>, or nothing for all of them`},
 		{"user set mckean tell=,", `user mckean: "" is no part a user is told of outside the yard`},
 		{"user set eve tell=mail", "a run ask sets what a user of the yard is told of (yardr user list), and eve is none"},
@@ -1120,39 +1120,39 @@ func TestRunAskListRefusals(t *testing.T) {
 		// JSON is stored by the terminal as another type, and a prompt needs
 		// its text carried beside it.
 		{"group set builders cmd=true", "cmd=true reads as JSON, which the terminal stores as a value of its own type"},
-		{"group set builders --unset cmd", "group set with --unset cmd defines what the yard runs: " + alone},
-		{"group set builders dir=/tmp", "group set with dir=/tmp defines what the yard runs: " + alone},
-		{"group set builders --unset dir", "group set with --unset dir defines what the yard runs: " + alone},
-		{"group set builders env_file=/tmp/builders.env", "group set with env_file=/tmp/builders.env defines what the yard runs: " + alone},
-		{"group set builders --unset env_file", "group set with --unset env_file defines what the yard runs: " + alone},
-		{"group set builders kind=codex", "group set with kind=codex defines what the yard runs: " + alone},
-		{"group set builders --unset kind", "group set with --unset kind defines what the yard runs: " + alone},
-		{"group set builders args=--careful", "group set with args=--careful defines what the yard runs: " + alone},
-		{"group set builders --unset args", "group set with --unset args defines what the yard runs: " + alone},
+		{"group set builders --unset cmd", "group set with --unset cmd defines what the yard runs: " + "file yardr group set builders --unset cmd " + general},
+		{"group set builders dir=/tmp", "group set with dir=/tmp defines what the yard runs: " + "file yardr group set builders dir=/tmp " + general},
+		{"group set builders --unset dir", "group set with --unset dir defines what the yard runs: " + "file yardr group set builders --unset dir " + general},
+		{"group set builders env_file=/tmp/builders.env", "group set with env_file=/tmp/builders.env defines what the yard runs: " + "a general run card never names env_file"},
+		{"group set builders --unset env_file", "group set with --unset env_file defines what the yard runs: " + "file yardr group set builders --unset env_file " + general},
+		{"group set builders kind=codex", "group set with kind=codex defines what the yard runs: " + "file yardr group set builders kind=codex " + general},
+		{"group set builders --unset kind", "group set with --unset kind defines what the yard runs: " + "file yardr group set builders --unset kind " + general},
+		{"group set builders args=--careful", "group set with args=--careful defines what the yard runs: " + "file yardr group set builders args=--careful " + general},
+		{"group set builders --unset args", "group set with --unset args defines what the yard runs: " + "file yardr group set builders --unset args " + general},
 		{"group set builders prompt=roles/other.md", "the ask carries no prompt text"},
-		{"group set builders --unset prompt", "group set with --unset prompt defines what the yard runs: " + alone},
-		{"group set builders worktrees=/tmp/wt", "group set with worktrees=/tmp/wt defines what the yard runs: " + alone},
-		{"group set builders --unset worktrees", "group set with --unset worktrees defines what the yard runs: " + alone},
-		{"group set builders exit=outcome", "group set with exit=outcome defines what the yard runs: " + alone},
-		{"group set builders --unset exit", "group set with --unset exit defines what the yard runs: " + alone},
-		{"group set builders runner=exec", "group set with runner=exec defines what the yard runs: " + alone},
-		{"crew set yardmaster env_file=/tmp/yardmaster.env", "env_file is the operator's alone, typed in a terminal and never proposed as a run ask"},
-		{"crew set yardmaster env_command=op inject", "env_command is the operator's alone, typed in a terminal and never proposed as a run ask"},
-		{"crew set yardmaster --unset env_file", "env_file is the operator's alone, typed in a terminal and never proposed as a run ask"},
-		{"crew set yardmaster --unset env_command", "env_command is the operator's alone, typed in a terminal and never proposed as a run ask"},
-		{"crew set yardmaster args=--careful", "args is the operator's alone, typed in a terminal and never proposed as a run ask"},
+		{"group set builders --unset prompt", "group set with --unset prompt defines what the yard runs: " + "file yardr group set builders --unset prompt " + general},
+		{"group set builders worktrees=/tmp/wt", "group set with worktrees=/tmp/wt defines what the yard runs: " + "file yardr group set builders worktrees=/tmp/wt " + general},
+		{"group set builders --unset worktrees", "group set with --unset worktrees defines what the yard runs: " + "file yardr group set builders --unset worktrees " + general},
+		{"group set builders exit=outcome", "group set with exit=outcome defines what the yard runs: " + "file yardr group set builders exit=outcome " + general},
+		{"group set builders --unset exit", "group set with --unset exit defines what the yard runs: " + "file yardr group set builders --unset exit " + general},
+		{"group set builders runner=exec", "group set with runner=exec defines what the yard runs: " + "file yardr group set builders runner=exec " + general},
+		{"crew set yardmaster env_file=/tmp/yardmaster.env", "env_file is no grant of a crew member, and defines what the yard runs: " + "a general run card never names env_file"},
+		{"crew set yardmaster env_command=op inject", "env_command is no grant of a crew member, and defines what the yard runs: " + "file yardr crew set yardmaster env_command=op inject " + general},
+		{"crew set yardmaster --unset env_file", "env_file is no grant of a crew member, and defines what the yard runs: " + "file yardr crew set yardmaster --unset env_file " + general},
+		{"crew set yardmaster --unset env_command", "env_command is no grant of a crew member, and defines what the yard runs: " + "file yardr crew set yardmaster --unset env_command " + general},
+		{"crew set yardmaster args=--careful", "args is no grant of a crew member, and defines what the yard runs: " + "file yardr crew set yardmaster args=--careful " + general},
 		{"crew set yardmaster prompt=roles/other.md", "the ask carries no prompt text"},
-		{"crew set yardmaster --unset kind", "kind is the operator's alone, typed in a terminal and never proposed as a run ask"},
-		{"crew set yardmaster --unset args", "args is the operator's alone, typed in a terminal and never proposed as a run ask"},
-		{"crew set yardmaster --unset prompt", "prompt is the operator's alone, typed in a terminal and never proposed as a run ask"},
-		{"group set builders runner=herdr", "anything else is run directly, or typed by the operator in a terminal"},
+		{"crew set yardmaster --unset kind", "kind is no grant of a crew member, and defines what the yard runs: " + "file yardr crew set yardmaster --unset kind " + general},
+		{"crew set yardmaster --unset args", "args is no grant of a crew member, and defines what the yard runs: " + "file yardr crew set yardmaster --unset args " + general},
+		{"crew set yardmaster --unset prompt", "prompt is no grant of a crew member, and defines what the yard runs: " + "file yardr crew set yardmaster --unset prompt " + general},
+		{"group set builders runner=herdr", "file yardr group set builders runner=herdr " + general},
 		// Group add is a row of the list (runask_groupadd_test.go): a name in
 		// use is refused before anything else, and a group that sends beads
 		// to a linked yard, like a route to it, is anyone's to add (PutGroup
 		// and AddRoute check no one): the asker's own to run, so no card.
 		{"group add builders --runner exec --set cmd=make", "this adds, it never replaces"},
 		{"group add exchange --runner peer --set peer=airy", "a peer group hands its beads to another yard"},
-		{"route rm r-1", "anything else is run directly, or typed by the operator in a terminal"},
+		{"route rm r-1", "the yardmaster runs yardr route rm r-1 itself"},
 		{"user key mckean crm", "source crm: its declaration has no notify key"},
 	} {
 		if _, err := y.AddAsk(y.ctx, y.bead, listAsk("mckean", c.command), "yardmaster"); err == nil || !strings.Contains(err.Error(), c.want) {
@@ -1169,7 +1169,7 @@ func TestRunAskListRefusals(t *testing.T) {
 		}
 		return CorePolicy.May(ctx, tx, actor, act, obj)
 	}))
-	if _, err := y.AddAsk(y.ctx, y.bead, listAsk("mckean", "source key crm"), "yardmaster"); err == nil || !strings.Contains(err.Error(), alone) {
+	if _, err := y.AddAsk(y.ctx, y.bead, listAsk("mckean", "source key crm"), "yardmaster"); err == nil || !strings.Contains(err.Error(), "secret card (--secret crm)") {
 		t.Fatalf("--run %q = %v, want the operator's alone", "source key crm", err)
 	}
 	if got.Kind != KindSource || got.Name != "crm" {
@@ -1923,7 +1923,7 @@ func TestRunAskSettingSetCard(t *testing.T) {
 		!strings.Contains(err.Error(), `setting hook_public_url is "https://[2001:db8::1]:8790" already, so the command would change nothing`) {
 		t.Fatalf("asking for the value held = %v, want it refused as changing nothing", err)
 	}
-	// The addresses the servers bind stay the operator's alone.
+	// The addresses the servers bind stay the operator's, and no card's.
 	for _, c := range []string{
 		"settings set hook_addr 127.0.0.1:9999",
 		"settings set router_addr 172.18.0.2",
@@ -1933,8 +1933,8 @@ func TestRunAskSettingSetCard(t *testing.T) {
 		"settings set web_pages_host example.com",
 		"settings set bdp_addr 127.0.0.1:9996",
 	} {
-		if _, err := y.AddAsk(y.ctx, y.bead, listAsk("mckean", c), "yardmaster"); err == nil || !strings.Contains(err.Error(), "it is the operator's alone") {
-			t.Errorf("--run %q = %v, want the operator's alone", c, err)
+		if _, err := y.AddAsk(y.ctx, y.bead, listAsk("mckean", c), "yardmaster"); err == nil || !strings.Contains(err.Error(), "it is the operator's, on the yard's machine, and no card carries it") {
+			t.Errorf("--run %q = %v, want the operator's, on the yard's machine", c, err)
 		}
 	}
 
@@ -2138,8 +2138,8 @@ func TestRunAskNewRowsRefusals(t *testing.T) {
 		{"crew set yardmaster open_threads=erp", "source erp: not found"},
 		{"crew set yardmaster --unset peers", "needs no approval: run it yourself"},
 		{"settings set nosuch 1", `no setting "nosuch"`},
-		{"settings set max_sessions", "unsetting one takes an empty value, and is typed in a terminal"},
-		{"settings set operator eve", "may change a setting; this is yardmaster; it is the operator's alone"},
+		{"settings set max_sessions", `unsetting one takes an empty value, a last --run-word "" of a general card: file yardr settings set max_sessions as a general card (G:)`},
+		{"settings set operator eve", "may change a setting; this is yardmaster: a general card never carries yardr settings set operator eve: it is the operator's, on the yard's machine, and no card carries it"},
 		{"peer rename airy airy", "has that name already"},
 		{"peer rename eve north", "peer eve: not found"},
 		{"peer rm", "one peer, not 0 words"},
@@ -2338,14 +2338,13 @@ func TestRunAskUp(t *testing.T) {
 }
 
 // yardr up with a flag, and an ask from who may run it themselves, are
-// refused: the operator types up with --login in a terminal, and up at
-// all.
+// refused: a flag is no part of the card, and the operator runs up at all.
 func TestRunAskUpRefusals(t *testing.T) {
 	t.Parallel()
 	y := listYard(t)
 	for _, c := range []struct{ command, actor, want string }{
-		{"up --login", "yardmaster", "up with --login is the operator's to type in a terminal"},
-		{"up --json", "yardmaster", "up with --json is the operator's to type in a terminal"},
+		{"up --login", "yardmaster", "up with --login is no part of this card"},
+		{"up --json", "yardmaster", "up with --json is no part of this card"},
 		{"up", "mckean", "needs no approval: run it yourself"},
 	} {
 		if _, err := y.AddAsk(y.ctx, y.bead, listAsk("mckean", c.command), c.actor); err == nil || !strings.Contains(err.Error(), c.want) {

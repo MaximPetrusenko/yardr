@@ -50,7 +50,7 @@ const userSetDescription = "Set where, how and what a source tells a user, or th
 // the role, operator or member. A command with no role= among its words is
 // another row's, and answers errNotRow; one that mixes role= with any other
 // setting or flag is refused whole, since the other settings of a user are
-// not the role's and stay typed in a terminal.
+// not the role's and are asked apart.
 func parseUserRole(rest []string) ([]string, error) {
 	if !slices.ContainsFunc(rest, func(word string) bool {
 		key, _, _ := strings.Cut(word, "=")
@@ -58,12 +58,12 @@ func parseUserRole(rest []string) ([]string, error) {
 	}) {
 		return nil, errNotRow
 	}
-	args, _, err := runWords(userRoleUse, "user set", "the operator's", rest, nil)
+	args, _, err := runWords(userRoleUse, "user set", rest, nil)
 	if err != nil {
 		return nil, err
 	}
 	if len(args) != 2 {
-		return nil, fmt.Errorf("--run takes %s: one user and one %s=, not %d words. Anything more of user set is typed by the operator, or by the user themselves, in a terminal", userRoleUse, UserRole, len(args))
+		return nil, fmt.Errorf("--run takes %s: one user and one %s=, not %d words. Anything more of user set is asked apart", userRoleUse, UserRole, len(args))
 	}
 	key, role, ok := strings.Cut(args[1], "=")
 	if strings.Contains(args[0], "=") || !ok || key != UserRole {

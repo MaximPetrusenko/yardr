@@ -79,7 +79,7 @@ func (w *wtx) packCardReading(ctx context.Context, name, depot string, mappings 
 	reading, err := read(ctx, resolved, depot, mappings, w.store)
 	if err != nil {
 		if asking {
-			return nil, true, fmt.Errorf("%s: %s: it is the operator's to type in a terminal (yardr line check %s shows its plan there)", name, OneLine(err.Error()), name)
+			return nil, true, fmt.Errorf("%s: %s (yardr line check %s shows what it reads)", name, OneLine(err.Error()), name)
 		}
 		return nil, true, fmt.Errorf("was written from the folder %s as it stood, and it holds nothing to apply now: %s: the card is from before that changed", name, OneLine(err.Error()))
 	}
@@ -154,10 +154,10 @@ func (w *wtx) packDirCheckout(dir string) (string, error) {
 		return "", err
 	}
 	if !inside && nested {
-		return "", fmt.Errorf("%s: %s is inside a nested checkout, not the registered depot's main checkout (a worktree of a depot is not its main checkout): it is the operator's to apply in a terminal (yardr line apply %s)", dir, resolved, dir)
+		return "", fmt.Errorf("%s: %s is inside a nested checkout, not the registered depot's main checkout (a worktree of a depot is not its main checkout): a card applies one %s", dir, resolved, packCardFrom)
 	}
 	if !inside {
-		return "", fmt.Errorf("%s: %s is not inside a registered depot's main checkout of this yard (a worktree of a depot is not its main checkout): a card applies what yardr embeds, a folder inside one, or a yardr-packs URL pinned with --sha256; it is the operator's to apply in a terminal (yardr line apply %s)", dir, resolved, dir)
+		return "", fmt.Errorf("%s: %s is not inside a registered depot's main checkout of this yard (a worktree of a depot is not its main checkout): a card applies one %s", dir, resolved, packCardFrom)
 	}
 	return resolved, nil
 }
@@ -207,7 +207,7 @@ func packRecordRefusal(name string, rec *PackImport) error {
 	if from == "" {
 		from = "an import the record names nowhere"
 	}
-	return fmt.Errorf("%s: this yard imported it from %s, and a card applies what yardr embeds, a folder inside a depot's main checkout, or a yardr-packs URL pinned with --sha256: it is the operator's to apply in a terminal (yardr line apply %s)", name, from, name)
+	return fmt.Errorf("%s: this yard imported it from %s, and a card applies one %s", name, from, packCardFrom)
 }
 
 // packDirDigest reads the digest a --sha256 flag names, as

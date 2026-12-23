@@ -131,10 +131,8 @@ func setupRunAsk(command string) Ask {
 		Run:     &AskRun{Argv: strings.Fields(command)}}
 }
 
-// A connector setup run ask is filed in the yard's form, held whole from a
-// device that is no operator's, approved through ApproveAsk as weighty, and
-// recorded to be carried: the setup it names reads back with the account
-// taken from the source named and the preset's grants.
+// A connector setup card carries the source account and preset grants,
+// with the approval recorded for its later carry.
 func TestConnectorSetupRunAsk(t *testing.T) {
 	t.Parallel()
 	y, _ := runYard(t)
@@ -194,8 +192,7 @@ func TestConnectorSetupRunAsk(t *testing.T) {
 	}
 }
 
-// Each row exercises the setup ask path so refusals and accepted account
-// sources follow the same card validation.
+// Each case exercises setup validation through the ask path.
 func TestConnectorSetupRefusals(t *testing.T) {
 	t.Parallel()
 	y, _ := runYard(t)
@@ -265,6 +262,13 @@ func TestConnectorSetupRefusals(t *testing.T) {
 				t.Errorf("%s: the card says\n%s\nwant it to say %q", c.name, does, want)
 			}
 		}
+	}
+	y.Store.SetPackReader(func(_ context.Context, _, _ string, _ Mappings, _ API) (*PackReading, error) {
+		return &PackReading{Name: "acme"}, nil
+	})
+	if _, err := y.AddAsk(y.ctx, y.bead, setupRunAsk("pack setup acme --crew yardmaster --preset read --account acmeold"), "yardmaster"); err == nil ||
+		!strings.Contains(err.Error(), "line acme has kind none") {
+		t.Errorf("a pack with no kind: %v", err)
 	}
 }
 

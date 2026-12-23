@@ -36,7 +36,7 @@ func SourceCheckMessage(src, user string) (title, text string) {
 // refused as needing no approval by the check, not here: what the asker
 // may run themselves is the yard's to refuse, in its words.
 func parseSourceCheck(rest []string) ([]string, error) {
-	args, values, err := runWords(sourceCheckUse, "source check", "the operator's", rest, map[string]bool{"--user": true, "--as": true})
+	args, values, err := runWords(sourceCheckUse, "source check", rest, map[string]bool{"--user": true, "--as": true})
 	if err != nil {
 		return nil, err
 	}

@@ -68,13 +68,6 @@ func hookIssueMoves(tx *bolt.Tx, hook string) (int, error) {
 	return n, err
 }
 
-// hookSafeShape reports whether the hook is one a hook add card can make
-// again: no says, makes, map or acting crew member, and the secret file the
-// yard owns for it (HookSecretFile).
-func hookSafeShape(home string, h Hook) bool {
-	return h.As == "" && len(h.Map) == 0 && len(h.Says) == 0 && len(h.Makes) == 0 && h.SecretFile == HookSecretFile(home, h.Name)
-}
-
 // hookRmCard is the card of hook rm <name>: the hook goes, and with it
 // what it says, makes, maps and acts as; the deliveries it accepted stay,
 // the issue moves it still had to make are dropped and counted, and its
@@ -123,12 +116,11 @@ func (w *wtx) hookRmCard(argv []string, asking bool) (AskRun, error) {
 	if src, d, err := sourceIn(w.Tx, h.Source); err == nil && d.Hook != nil && d.Hook.Register != nil {
 		sentences = append(sentences, fmt.Sprintf("The webhook the yard registered at %s for it stays registered there: remove it at the service.", src.CalledAt(d)))
 	}
-	back, backBy := w.hookRmBack(h)
 	return AskRun{
 		Argv:   argv,
 		Does:   sentences,
-		Back:   back,
-		BackBy: backBy,
+		Back:   w.hookRmBack(h),
+		BackBy: "only the operator",
 		Seen: map[string]string{
 			"hook " + name:            seen(h.Source, h.SecretFile, h.Unknown, h.As, h.Map, h.Says, h.Makes),
 			"hook " + name + " moves": seen(moves),
@@ -140,53 +132,34 @@ func (w *wtx) hookRmCard(argv []string, asking bool) (AskRun, error) {
 // is not enough when its source is gone or no longer declares a hook; and a
 // source that registers its own secret makes it again without a secret card.
 // What it was set to do comes back on a hook add card carrying its table;
-// only a secret file of the operator's is typed in a terminal.
-func (w *wtx) hookRmBack(h Hook) (string, string) {
-	if h.SecretFile != HookSecretFile(w.home, h.Name) {
-		return "no card brings it back: a secret file of the operator's is typed by the operator in a terminal (yardr hook add)", "nobody"
-	}
+// a secret file of the operator's is not named again, and the yard keeps the
+// secret given for the hook that comes back.
+func (w *wtx) hookRmBack(h Hook) string {
 	_, d, err := sourceIn(w.Tx, h.Source)
 	if err != nil {
-		return fmt.Sprintf("no hook add card brings it back: the source %s is gone; add it and its hook declaration in a terminal first", h.Source), "only the operator"
+		return fmt.Sprintf("no hook add card brings it back: the source %s is gone; add it with its hook declaration on a source add card first", h.Source)
 	}
 	if d.Hook == nil {
-		return fmt.Sprintf("no hook add card brings it back: the source %s has no hook declaration; add it in a terminal first", h.Source), "only the operator"
+		return fmt.Sprintf("no hook add card brings it back: the source %s has no hook declaration; add it on a source add card first", h.Source)
 	}
 	if h.Unknown != "" && !d.HearsByIdentity() {
-		return fmt.Sprintf("no hook add card brings it back: the source %s no longer hears by identity, so its --unknown setting cannot be restored; restore identity hearing in a terminal first", h.Source), "only the operator"
+		return fmt.Sprintf("no hook add card brings it back: the source %s no longer hears by identity, so its --unknown setting cannot be restored; restore identity hearing on a source add card first", h.Source)
 	}
-	if !hookSafeShape(w.home, h) {
-		back := "a hook add card carrying the table that stood brings it back: yardr bead ask <bead> - with Q: <question> and R: " + runCommandLine(hookTableRestoreArgv(h))
+	back := runCommandLine(hookTableRestoreArgv(h))
+	if h.As != "" || len(h.Map)+len(h.Says)+len(h.Makes) > 0 {
+		back = "a hook add card carrying the table that stood brings it back: yardr bead ask <bead> - with Q: <question> and R: " + back
 		if len(h.Says) > 0 || len(h.Makes) > 0 {
 			back += " and S: and M: lines of that table (the hook_added event holds what stood)"
 		}
 		back += " on stdin"
-		if d.Hook.RegistersSecret() {
-			if _, err := w.hookPublicURL(h.Name); err != nil {
-				return fmt.Sprintf("no hook add card brings it back: %s has no valid public hook address; set one in a terminal first", HookPublicURLSetting), "only the operator"
-			}
-			return back + " (the yard makes the signing secret again when it registers the hook)", "only the operator"
-		}
-		return back + " (its signing secret is given again on the hook's own secret card)", "only the operator"
 	}
-	back := runCommandLine(hookAddArgv(h))
 	if d.Hook.RegistersSecret() {
 		if _, err := w.hookPublicURL(h.Name); err != nil {
-			return fmt.Sprintf("no hook add card brings it back: %s has no valid public hook address; set one in a terminal first", HookPublicURLSetting), "only the operator"
+			return fmt.Sprintf("no hook add card brings it back: %s has no valid public hook address; set one on a settings set card first", HookPublicURLSetting)
 		}
-		return back + " (the yard makes the signing secret again when it registers the hook)", "only the operator"
+		return back + " (the yard makes the signing secret again when it registers the hook)"
 	}
-	return back + " (its signing secret is given again on the hook's own secret card)", "only the operator"
-}
-
-// hookAddArgv is the hook add that makes the hook h again in the shape the
-// hook add card makes.
-func hookAddArgv(h Hook) []string {
-	argv := []string{"hook", "add", h.Name, "--source", h.Source}
-	if h.Unknown != "" {
-		argv = append(argv, "--unknown", h.Unknown)
-	}
-	return argv
+	return back + " (its signing secret is given again on the hook's own secret card)"
 }
 
 // hookRmWeight weighs a hook rm card trust, as the design does (yardr-m90n

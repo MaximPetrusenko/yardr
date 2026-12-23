@@ -49,7 +49,7 @@ func init() {
 // [param=value ...] [--as <user>] into the yard's stored form: the
 // parameters sorted by name, with --as last.
 func parseSourceCall(rest []string) ([]string, error) {
-	args, values, err := runWords(sourceCallUse, "call", "the operator's", rest, map[string]bool{"--as": true})
+	args, values, err := runWords(sourceCallUse, "call", rest, map[string]bool{"--as": true})
 	if err != nil {
 		return nil, err
 	}

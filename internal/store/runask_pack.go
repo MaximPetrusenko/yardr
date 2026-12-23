@@ -277,7 +277,7 @@ func validatePackSource(carried AskSource, noun, packName string) (*source.Decla
 			return nil, AskSource{}, fmt.Errorf("source %s: the command file %s is carried twice", d.Name, OneLine(f.Program))
 		}
 		if !utf8.ValidString(f.Text) {
-			return nil, AskSource{}, fmt.Errorf("source %s: the command file %s is not valid UTF-8 text: a card carries text only, so apply it in a terminal (yardr %s check %s)", d.Name, OneLine(f.Program), noun, packName)
+			return nil, AskSource{}, fmt.Errorf("source %s: the command file %s is not valid UTF-8 text: a card carries text only, so the %s %s has to carry it as a text file", d.Name, OneLine(f.Program), noun, packName)
 		}
 		sum := sha256.Sum256([]byte(f.Text))
 		if got := hex.EncodeToString(sum[:]); got != f.SHA256 {
@@ -366,13 +366,13 @@ func (w *wtx) packApplyCard(run AskRun, asking bool) (AskRun, error) {
 		carried = append(carried, norm)
 	}
 	if declTotal > MaxRunPackDeclarations {
-		return AskRun{}, fmt.Errorf("%s: its declarations run to %d bytes together: a card holds at most %d, so this is the operator's to type in a terminal (yardr %s apply %s)", name, declTotal, MaxRunPackDeclarations, noun, name)
+		return AskRun{}, fmt.Errorf("%s: its declarations run to %d bytes together: a card holds at most %d, so declare fewer or shorter calls, or split the %s in two", name, declTotal, MaxRunPackDeclarations, noun)
 	}
 	// What the yard's copies of a replaced source hold, read by the
 	// store itself through its home, with each file's diff.
 	for i := range carried {
 		d := decls[carried[i].Name]
-		pay, err := w.packReplacement(&carried[i], d, packTerminal(noun, name))
+		pay, err := w.packReplacement(&carried[i], d)
 		if err != nil {
 			return AskRun{}, err
 		}
@@ -450,11 +450,11 @@ func (w *wtx) packApplyCard(run AskRun, asking bool) (AskRun, error) {
 		card.BackBy = "the operator"
 	} else {
 		if reading.Depot == "" || reading.Plan == nil {
-			return AskRun{}, fmt.Errorf("line %s: it has no single depot to re-apply to: a first install, and one of several depots, is asked with its depot named and the mappings that answer its plan (the run ask %s apply %s --depot <depot>); a plan that still asks is the operator's to type in a terminal (yardr %s check %s --depot <depot> shows its plan there)", name, noun, name, noun, name)
+			return AskRun{}, fmt.Errorf("line %s: it has no single depot to re-apply to: a first install, and one of several depots, is asked with its depot named and the mappings that answer its plan (the run ask %s apply %s --depot <depot>); what a plan still asks is answered by more mappings on that command (yardr %s check %s --depot <depot> shows the plan)", name, noun, name, noun, name)
 		}
 		for _, group := range [][]string{reading.Plan.Missing, reading.Plan.Asks, reading.Plan.Refused, reading.Plan.NonText} {
 			if len(group) > 0 {
-				return AskRun{}, fmt.Errorf("line %s: its plan asks or refuses, so no card can apply it: %s: it is the operator's to type in a terminal (yardr %s check %s --depot %s shows its plan there)", name, strings.Join(group, "; "), noun, name, reading.Depot)
+				return AskRun{}, fmt.Errorf("line %s: its plan asks or refuses, so no card can apply it as it stands: %s: answer it with mappings on the command, or change the line (yardr %s check %s --depot %s shows the plan)", name, strings.Join(group, "; "), noun, name, reading.Depot)
 			}
 		}
 		if err := packReplaceWhole(name, reading, replace); err != nil {
@@ -490,7 +490,7 @@ func (w *wtx) packApplyCard(run AskRun, asking bool) (AskRun, error) {
 		card.Does = packReplaceDoes(does, replace)
 		card.Pack.Plan = reading.Plan
 		card.Description = fmt.Sprintf("Import a line into depot %s: set the yard to what it says", reading.Depot)
-		card.Back = fmt.Sprintf("no one command takes it back: read the standing state with yardr %s check %s --depot %s in a terminal", noun, name, reading.Depot)
+		card.Back = fmt.Sprintf("no one command takes it back: read the standing state with yardr %s check %s --depot %s", noun, name, reading.Depot)
 		card.BackBy = "the operator"
 	}
 	for i := range card.Does {
@@ -511,30 +511,25 @@ func (w *wtx) packApplyCard(run AskRun, asking bool) (AskRun, error) {
 		fileCap = MaxRunPackReplace
 	}
 	if payload > fileCap && !summary {
-		return AskRun{}, fmt.Errorf("%s: its carried file texts and diffs run to %d bytes: a card holds at most %d together, so this is the operator's to type in a terminal (yardr %s check %s shows it there)", name, payload, fileCap, noun, name)
+		return AskRun{}, fmt.Errorf("%s: its carried file texts and diffs run to %d bytes: a card holds at most %d together, so make its files smaller, or split the %s in two", name, payload, fileCap, noun)
 	}
 	if len(card.Does) > MaxRunSourceCardLines {
-		return AskRun{}, fmt.Errorf("%s: its card would run to %d lines: a card is read whole, so this is the operator's to type in a terminal (yardr %s check %s shows it there)", name, len(card.Does), noun, name)
+		return AskRun{}, fmt.Errorf("%s: its card would run to %d lines: a card is read whole, so split the %s in two", name, len(card.Does), noun)
 	}
 	return card, nil
 }
 
-// packTerminal ends a refusal of a pack's card for what a card cannot
-// show: the pack is the operator's to apply in a terminal, where check shows
-// its plan.
-func packTerminal(noun, pack string) string {
-	return fmt.Sprintf("this is the operator's to apply in a terminal (yardr %s check %s)", noun, pack)
-}
+// packCardFrom is where a card applies a line or connector from.
+const packCardFrom = "from what yardr embeds, a folder inside a depot's main checkout, or a yardr-packs URL pinned with --sha256"
 
 // packReplacement fills carried with what the yard holds of the source
 // it would replace: each command file's old and new SHA-256 with its
 // diff, the whole destination inventory, and each entry neither
 // declaration names as removed. It answers the diff and removed bytes
 // the ask carries, for the payload bound. If no source record stands,
-// it still cards any leftover files the copy step would replace.
-// terminal ends a refusal for a copy a card cannot show (a source add
-// card shares this with the pack rows).
-func (w *wtx) packReplacement(carried *AskSource, d *source.Declaration, terminal string) (int, error) {
+// it still cards any leftover files the copy step would replace. A copy a
+// card cannot show is for whoever has the machine to clear.
+func (w *wtx) packReplacement(carried *AskSource, d *source.Declaration) (int, error) {
 	_, was, sourceErr := sourceIn(w.Tx, carried.Name)
 	sourceMissing := errors.Is(sourceErr, ErrNotFound)
 	if sourceErr != nil && !sourceMissing {
@@ -585,7 +580,7 @@ func (w *wtx) packReplacement(carried *AskSource, d *source.Declaration, termina
 			continue // a new command file is already shown by sourceDoes
 		}
 		if hasOld && oldE.Symlink {
-			return 0, fmt.Errorf("source %s: the copy of %s is a symbolic link, not a regular text file: a card cannot show what it points to, so %s", carried.Name, OneLine(prog), terminal)
+			return 0, fmt.Errorf("source %s: the copy of %s is a symbolic link, not a regular text file: a card cannot show what it points to, so clearing it is %s", carried.Name, OneLine(prog), w.whose())
 		}
 		if oldSHA == newSHA {
 			continue
@@ -594,7 +589,7 @@ func (w *wtx) packReplacement(carried *AskSource, d *source.Declaration, termina
 		if hasOld {
 			data := contents[prog]
 			if !utf8.Valid(data) {
-				return 0, fmt.Errorf("source %s: the copy of %s that stands is not valid UTF-8 text: a card carries text only, so %s", carried.Name, prog, terminal)
+				return 0, fmt.Errorf("source %s: the copy of %s that stands is not valid UTF-8 text: a card carries text only, so clearing it is %s", carried.Name, prog, w.whose())
 			}
 			oldText = string(data)
 		}

@@ -326,8 +326,8 @@ func TestRunAskCrewAddRefusesLeftOutKeys(t *testing.T) {
 		argv []string
 		want string
 	}{
-		{"env_file", []string{"crew", "add", "porter", "kind=claude", "env_file=/tmp/x.env"}, "env is the operator's alone"},
-		{"env_command", []string{"crew", "add", "porter", "kind=claude", "env_command=printenv"}, "env is the operator's alone"},
+		{"env_file", []string{"crew", "add", "porter", "kind=claude", "env_file=/tmp/x.env"}, "no card carries it yet: add the member without it"},
+		{"env_command", []string{"crew", "add", "porter", "kind=claude", "env_command=printenv"}, "then file yardr crew set porter env_command=<command> as a general card (G:)"},
 		{"free args", []string{"crew", "add", "porter", "kind=claude", "args=--verbose"}, "name the kind's permission preset"},
 		{"open_threads grant", []string{"crew", "add", "porter", "kind=claude", "open_threads=crm"}, "proposed apart as"},
 		{"set_state grant", []string{"crew", "add", "porter", "kind=claude", "set_state=crm"}, "proposed apart as"},
@@ -387,7 +387,7 @@ func TestRunAskCrewAddRefusals(t *testing.T) {
 		{"files mark in role", crewAddAsk(NoteFilesMark+" dropped on a card\n", "crew", "add", "porter", "kind=claude", "dir="+home), "files mark"},
 		{"another's file at the role's name", crewAddAsk(role, "crew", "add", "builder", "kind=claude", "dir="+home), "holds other text than its name says"},
 		{"no role", crewAddAsk("", "crew", "add", "porter", "kind=claude", "dir="+home), "carries no role text"},
-		{"role past the bound", crewAddAsk(strings.Repeat("x", MaxRunCrewRole+1), "crew", "add", "porter", "kind=claude", "dir="+home), "yardr crew add"},
+		{"role past the bound", crewAddAsk(strings.Repeat("x", MaxRunCrewRole+1), "crew", "add", "porter", "kind=claude", "dir="+home), "carry a shorter one, in plain text, that names a file for the rest"},
 	} {
 		if _, err := y.AddAsk(y.ctx, y.bead, c.ask, "yardmaster"); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: AddAsk = %v, want a refusal saying %q", c.name, err, c.want)

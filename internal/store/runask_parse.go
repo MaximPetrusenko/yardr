@@ -69,15 +69,20 @@ func RunHeld(run AskRun) bool {
 // row's.
 var errNotRow = errors.New("is no command the yard runs from a card")
 
-// runNoneChar refuses a character no run command takes.
+// runNoneChar refuses a character no run command takes; a control character
+// no card takes either.
 func runNoneChar(c rune) error {
-	return fmt.Errorf("--run takes one yardr command of names, numbers and flags, split at spaces: %q is none of their characters, and nothing is quoted. A command that needs it is the operator's to type in a terminal", c)
+	err := fmt.Errorf("--run takes one yardr command of names, numbers and flags, split at spaces: %q is none of their characters, and nothing is quoted", c)
+	if unicode.IsControl(c) {
+		return fmt.Errorf("%v: no card shows it, so put what needs it in a script or a file of the depot's repository and name that", err)
+	}
+	return apart{err}
 }
 
 // unknownRun refuses words that are no row of the list and nothing the
 // yard names as alone or the asker's own to run.
 func unknownRun() error {
-	return fmt.Errorf("--run takes a command of the list (%s): anything else is run directly, or typed by the operator in a terminal", strings.Join(RunCommands(), ", "))
+	return apart{fmt.Errorf("--run takes a command of the list (%s), and anything else is run by whoever may or proposed another way", strings.Join(RunCommands(), ", "))}
 }
 
 // parseRun reads the command a run ask names, as its writer sent it, and

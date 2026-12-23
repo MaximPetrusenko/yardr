@@ -361,8 +361,8 @@ func TestRunAskGroupAddRefusesLeftOutKeys(t *testing.T) {
 		argv []string
 		want string
 	}{
-		{"env_file", []string{"group", "add", "post", "--runner", "exec", "--set", "cmd=/srv/bin/post", "--set", "env_file=/srv/post.env"}, "yardr group set <name> env_file=<file>"},
-		{"env_command", []string{"group", "add", "post", "--runner", "herdr", "--set", "env_command=printenv"}, "env is the operator's alone"},
+		{"env_file", []string{"group", "add", "post", "--runner", "exec", "--set", "cmd=/srv/bin/post", "--set", "env_file=/srv/post.env"}, "no card carries it yet: add the group without it"},
+		{"env_command", []string{"group", "add", "post", "--runner", "herdr", "--set", "env_command=printenv"}, "a crew member's setting, and no group reads it"},
 		{"log", []string{"group", "add", "post", "--runner", "exec", "--set", "cmd=/srv/bin/post", "--set", "log=/srv/post.log"}, "yardr group set <name> log=<file>"},
 		{"peer runner", []string{"group", "add", "post", "--runner", "peer", "--set", "peer=airy"}, "a peer group hands its beads to another yard"},
 		{"peer key", []string{"group", "add", "post", "--runner", "herdr", "--set", "peer=airy"}, "a peer group's"},
@@ -375,7 +375,7 @@ func TestRunAskGroupAddRefusesLeftOutKeys(t *testing.T) {
 		{"timeout", []string{"group", "add", "post", "--runner", "exec", "--set", "cmd=/srv/bin/post", "--set", "timeout=2h"}, "timeout is no setting of this card"},
 		{"nice", []string{"group", "add", "post", "--runner", "exec", "--set", "cmd=/srv/bin/post", "--set", "nice=10"}, "nice is no setting of this card"},
 		{"members", []string{"group", "add", "post", "--runner", "manual", "--members", "ada"}, "run it directly"},
-		{"another flag", []string{"group", "add", "post", "--runner", "exec", "--actor", "mckean"}, "the operator's to type in a terminal"},
+		{"another flag", []string{"group", "add", "post", "--runner", "exec", "--actor", "mckean"}, "group add with --actor is no part of this card"},
 		{"a setting beside the name", []string{"group", "add", "post", "cmd=/srv/bin/post", "--runner", "exec"}, "is no group name"},
 		{"two names", []string{"group", "add", "post", "other", "--runner", "exec"}, "one group, not post and other"},
 		{"no name", []string{"group", "add", "--runner", "exec"}, "names no group"},
@@ -475,7 +475,7 @@ func TestRunAskGroupAddRefusals(t *testing.T) {
 		{"a crew member's name", "", []string{"group", "add", "yardmaster", "--runner", "exec", "--set", "cmd=/srv/bin/post"}, "that is a crew member's name"},
 		{"the route keyword wait", "", []string{"group", "add", "wait", "--runner", "exec", "--set", "cmd=/srv/bin/post"}, "so no group takes the name"},
 		{"a name with a dot path part", "", []string{"group", "add", "a/../b", "--runner", "exec", "--set", "cmd=/srv/bin/post"}, "dot path part"},
-		{"a name of another shape", "", []string{"group", "add", "-x", "--runner", "exec"}, "the operator's to type in a terminal"},
+		{"a name of another shape", "", []string{"group", "add", "-x", "--runner", "exec"}, "group add with -x is no part of this card"},
 		{"exec with no command", "", []string{"group", "add", "post2", "--runner", "exec"}, "exec runner needs config.cmd"},
 		{"a key the runner does not read", "", with(exec, "--set", "kind=claude"), "nothing reads it"},
 		{"a command on a herdr group", "", with(herdr, "--set", "cmd=/srv/bin/post"), "nothing reads it"},
@@ -514,7 +514,7 @@ func TestRunAskGroupAddRefusals(t *testing.T) {
 		{"escape in prompt", "shown\x1b[8mhidden\n", with(herdr, "--set", "prompt="+any), "control characters"},
 		{"weight mark in prompt", "WEIGHTY · routine\n", with(herdr, "--set", "prompt="+any), "a mark the yard draws"},
 		{"files mark in prompt", NoteFilesMark + " dropped on a card\n", with(herdr, "--set", "prompt="+any), "a mark the yard draws"},
-		{"prompt past the bound", strings.Repeat("x", MaxRunCrewRole+1), with(herdr, "--set", "prompt="+any), "name a role as --set prompt=roles/<name>.md, or add the group in a terminal"},
+		{"prompt past the bound", strings.Repeat("x", MaxRunCrewRole+1), with(herdr, "--set", "prompt="+any), "name a role as --set prompt=roles/<name>.md, or carry a shorter one, in plain text, that names a file for the rest"},
 		// What the asker may run themselves needs no card.
 		{"a group of people", "", []string{"group", "add", "people", "--runner", "manual", "--limit", "3"}, "needs no approval: run it yourself"},
 	} {

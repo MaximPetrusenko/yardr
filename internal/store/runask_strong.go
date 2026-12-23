@@ -17,10 +17,6 @@ import (
 	"strings"
 )
 
-// strongApart says where what a card of the strong few does not carry is
-// changed instead.
-const strongApart = "the yardmaster runs the delegated settings for the operator on their mail (--for, --mail), and the rest are the operator's to type in a terminal"
-
 // strongKey says whether word is key=value for one of keys.
 func strongKey(word string, keys []string) bool {
 	k, _, ok := strings.Cut(word, "=")
@@ -49,7 +45,7 @@ func strongSetWords(use, command, noun string, keys, rest []string) (string, map
 			name = word
 		case strings.HasPrefix(word, "-"):
 			flag, _, _ := strings.Cut(word, "=")
-			return "", nil, fmt.Errorf("--run takes %s, and %s with %s is no part of this card, which carries %s and nothing else: %s", use, command, flag, strings.Join(keys, ", "), strongApart)
+			return "", nil, apart{fmt.Errorf("--run takes %s, and %s with %s is no part of this card, which carries %s and nothing else", use, command, flag, strings.Join(keys, ", "))}
 		default:
 			k, v, ok := strings.Cut(word, "=")
 			_, dup := sets[k]
@@ -58,7 +54,7 @@ func strongSetWords(use, command, noun string, keys, rest []string) (string, map
 			case !ok || k == "":
 				return "", nil, fmt.Errorf("--run takes %s: %q is no key=value", use, word)
 			case !slices.Contains(keys, k):
-				return "", nil, fmt.Errorf("--run takes %s: %s is no part of this card, which carries %s and nothing else: %s", use, k, strings.Join(keys, ", "), strongApart)
+				return "", nil, apart{fmt.Errorf("--run takes %s: %s is no part of this card, which carries %s and nothing else", use, k, strings.Join(keys, ", "))}
 			case dup:
 				return "", nil, fmt.Errorf("--run takes %s: %s is set twice", use, k)
 			case v == "":
@@ -121,7 +117,7 @@ func strongPreset(cat Catalogue, subject, kind, label string) (Permission, error
 	case !ok:
 		return Permission{}, noPreset(cat, subject, kind, label, "a strong one")
 	case !p.Strong:
-		return Permission{}, fmt.Errorf("%s: the %s preset %s does not skip the agent's permission prompts, so it is no card of the strong few: %s. A card carries a preset that never asks", subject, kind, p.Label, strongApart)
+		return Permission{}, fmt.Errorf("%s: the %s preset %s does not skip the agent's permission prompts, so it is no card of the strong few, which carries a preset that never asks: the yardmaster sets it on the operator's mail (--for, --mail), or a general card (G:) sets its flags as args", subject, kind, p.Label)
 	}
 	return p, nil
 }

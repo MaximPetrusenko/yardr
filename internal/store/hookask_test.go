@@ -521,7 +521,7 @@ func TestGiveHookSecretNotRecorded(t *testing.T) {
 
 // Each refusal of the two asks, by test: an undeclared source, a
 // source whose declaration has no hook key, a hook the yard has, and
-// the flags that stay in a terminal.
+// the flags that are no part of the card.
 func TestHookAskRefusals(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -536,9 +536,9 @@ func TestHookAskRefusals(t *testing.T) {
 		{"a run for a source with no hook key", hookRunAsk("hook add fresh --source crm"), "its declaration has no hook key"},
 		{"a run with a shapeless --map", hookRunAsk("hook add linear --source linear --map action=open"), `--map "action=open": want <bead type>:<stage>=<state>`},
 		{"a run with --as and no identity", hookRunAsk("hook add linear --source linear --as yardmaster"), "crew member yardmaster has no identity in linear"},
-		{"a run with --says", hookRunAsk("hook add linear --source linear --says event=issues"), "hook add with --says is the operator's to type in a terminal"},
-		{"a run with --makes", hookRunAsk("hook add linear --source linear --makes event=issues"), "hook add with --makes is the operator's to type in a terminal"},
-		{"a run with --secret-file", hookRunAsk("hook add linear --source linear --secret-file /tmp/x"), "hook add with --secret-file is the operator's to type in a terminal"},
+		{"a run with --says", hookRunAsk("hook add linear --source linear --says event=issues"), "hook add with --says is no part of this card"},
+		{"a run with --makes", hookRunAsk("hook add linear --source linear --makes event=issues"), "hook add with --makes is no part of this card"},
+		{"a run with --secret-file", hookRunAsk("hook add linear --source linear --secret-file /tmp/x"), "hook add with --secret-file is no part of this card"},
 		{"a run with no source", hookRunAsk("hook add linear"), "--source once"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -566,7 +566,7 @@ func TestHookAskRefusals(t *testing.T) {
 	}
 	replaced := y.ask(t, hookRunAsk("hook add linear --source linear"), "yardmaster")
 	if does := strings.Join(y.asked(t, replaced).Ask.Run.Does, "\n"); !strings.Contains(does, "it replaces the hook linear:") ||
-		!strings.Contains(does, "rotating it is the operator's in a terminal.") {
+		!strings.Contains(does, "rotating it is the operator's, who keeps that file.") {
 		t.Fatalf("a run ask for a hook the yard has says:\n%s", does)
 	}
 
@@ -920,7 +920,7 @@ func TestHookAskUnknown(t *testing.T) {
 		{"a word for no identity hearing", "hook add linear --source linear --unknown allow", "for a source with no identity hearing"},
 		{"--map with --unknown", "hook add chatx --source chatx --unknown allow --map action=open", `--map "action=open": want <bead type>:<stage>=<state>`},
 		{"--as with --unknown", "hook add chatx --source chatx --unknown allow --as yardmaster", "crew member yardmaster has no identity in chatx"},
-		{"--secret-file with --unknown", "hook add chatx --source chatx --unknown allow --secret-file /tmp/x", "hook add with --secret-file is the operator's to type in a terminal"},
+		{"--secret-file with --unknown", "hook add chatx --source chatx --unknown allow --secret-file /tmp/x", "hook add with --secret-file is no part of this card"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			y := chatxYard(t)

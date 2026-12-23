@@ -40,9 +40,9 @@ func init() {
 // the address it is called at. The address is kept in the one form the
 // command keeps it in (cleanURL), and one that form refuses is refused here
 // in its words. Taking the address away (--url "") is no word of a command
-// that is split at spaces and nowhere else: it stays in a terminal.
+// that is split at spaces and nowhere else: a general card (G:) takes it.
 func parsePeerSet(rest []string) ([]string, error) {
-	args, values, err := runWords(peerSetUse, "peer set", "the operator's", rest, map[string]bool{"--url": true})
+	args, values, err := runWords(peerSetUse, "peer set", rest, map[string]bool{"--url": true})
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +85,7 @@ func (w *wtx) peerSetCard(argv []string, asking bool) (AskRun, error) {
 	if asking && p.URL == to {
 		return AskRun{}, fmt.Errorf("peer %s is called at %s already, so the command would change nothing", name, to)
 	}
-	// A link that is never called is taken back to that in a terminal alone:
+	// A link that is never called is taken back to that on a general card:
 	// no word of a run ask holds an empty address.
 	now, back := "It is never called now: it calls this yard and asks for what waits here.", `""`
 	if p.URL != "" {

@@ -925,10 +925,10 @@ func TestAskDefaultsSettingAsk(t *testing.T) {
 		return ask(store.AskRun{Argv: []string{"settings", "set", key, value}})
 	}
 	for _, c := range []struct{ key, value, want string }{
-		{store.AskDefaultsSetting, "", "typed in a terminal"},
-		{store.AskDefaultMinSetting, "", "typed in a terminal"},
-		{store.AskDefaultsSetting, "yes", "operator's alone"},
-		{store.AskDefaultMinSetting, "soon", "operator's alone"},
+		{store.AskDefaultsSetting, "", "unset it reads as off"},
+		{store.AskDefaultMinSetting, "", "unset it reads as 1h"},
+		{store.AskDefaultsSetting, "yes", "sets ask_defaults to a value it takes"},
+		{store.AskDefaultMinSetting, "soon", "sets ask_default_min to a value it takes"},
 	} {
 		if _, err := set(c.key, c.value); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("settings set %s %q was proposed: %v, want a refusal that says %q", c.key, c.value, err, c.want)

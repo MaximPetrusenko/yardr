@@ -15,7 +15,7 @@ const ShellCardsSetting = "shell_cards"
 // a line's text, so the card says so (design yardr-dstz 3.7). A third word, joined by NUL, is a control character; so is anything the card's drawing drops (a bidi mark, bad UTF-8), which would run unseen.
 func (w *wtx) askedShell(run AskRun) (*AskRun, error) {
 	if w.settingValue(ShellCardsSetting) != "true" {
-		return nil, fmt.Errorf("shell cards are off: the operator turns them on with yardr settings set %s true", ShellCardsSetting)
+		return nil, fmt.Errorf("shell cards are off: the operator turns them on in footplate's settings, on the hosted web's Config page or on the yard's machine with yardr settings set %s true", ShellCardsSetting)
 	}
 	if dir, line, _ := strings.Cut(strings.Join(run.General, "\x00"), "\x00"); strings.TrimSpace(line) == "" || strings.ContainsFunc(dir+line, unicode.IsControl) || NoteLetters(dir+line) != dir+line || len(line) > MaxRunDepotTest || !filepath.IsAbs(dir) || filepath.Clean(dir) != dir {
 		return nil, fmt.Errorf("a shell card carries two words, a directory and one line, and shows both whole: the directory absolute and clean, the line not empty and at most %d bytes, neither with a control character (a longer script goes in a file the line runs)", MaxRunDepotTest)

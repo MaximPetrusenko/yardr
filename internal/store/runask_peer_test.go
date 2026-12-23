@@ -593,7 +593,7 @@ func TestRunAskPeerIntake(t *testing.T) {
 		{"peer intake nobody --depot web --flow incoming", "peer nobody: not found"},
 		{"peer intake --depot web --flow incoming", "it names no peer"},
 		{"peer intake airy north --depot web --flow incoming", "one peer, not airy and north"},
-		{"peer intake airy --depot web --flow incoming --actor mckean", "peer intake with --actor is the operator's to type in a terminal"},
+		{"peer intake airy --depot web --flow incoming --actor mckean", "peer intake with --actor is no part of this card"},
 	} {
 		if _, err := y.AddAsk(y.ctx, y.bead, runAsk(c.command), "yardmaster"); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("--run %q = %v, want %q", c.command, err, c.want)
@@ -791,8 +791,8 @@ func TestRunAskPeerIdentity(t *testing.T) {
 
 	for _, c := range []struct{ command, want string }{
 		{"peer identity north mayor --source talk --id U1", "mayor@north is U1 in talk already: the command would change nothing"},
-		{"peer identity north mayor --source talk --rm", "peer identity with --rm is the operator's to type in a terminal"},
-		{"peer identity north mayor --source talk --id U3 --rm", "peer identity with --rm is the operator's to type in a terminal"},
+		{"peer identity north mayor --source talk --rm", "peer identity with --rm is no part of this card"},
+		{"peer identity north mayor --source talk --id U3 --rm", "peer identity with --rm is no part of this card"},
 		{"peer identity north", "one peer and one crew member, not 1 words"},
 		{"peer identity north mayor", "one --source, not 0"},
 		{"peer identity north mayor --source talk", "one --id, not 0"},
@@ -800,7 +800,7 @@ func TestRunAskPeerIdentity(t *testing.T) {
 		{"peer identity north mayor --source linear --id U3", "linear is no source this yard declares"},
 		{"peer identity north may@or --source talk --id U3", `crew member "may@or" of a peer: use letters, digits`},
 		{"peer identity nobody mayor --source talk --id U3", "peer nobody: not found"},
-		{"peer identity north mayor --source talk --id U3 --key boss", "peer identity with --key is the operator's to type in a terminal"},
+		{"peer identity north mayor --source talk --id U3 --key boss", "peer identity with --key is no part of this card"},
 	} {
 		if _, err := y.AddAsk(y.ctx, y.bead, runAsk(c.command), "yardmaster"); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("--run %q = %v, want %q", c.command, err, c.want)

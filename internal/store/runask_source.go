@@ -44,7 +44,7 @@ func (w *wtx) carriedSource(run AskRun) (d *source.Declaration, carried AskSourc
 	}
 	carried = run.Carried[0]
 	if len(carried.Text) > MaxRunSourceDeclaration {
-		return nil, AskSource{}, false, false, fmt.Errorf("source %s: its declaration is %d bytes: a card holds at most %d, so this is the operator's to type in a terminal (yardr source add %s)", OneLine(carried.Name), len(carried.Text), MaxRunSourceDeclaration, file)
+		return nil, AskSource{}, false, false, fmt.Errorf("source %s: its declaration is %d bytes: a card holds at most %d, so declare fewer or shorter calls, or split it into two sources", OneLine(carried.Name), len(carried.Text), MaxRunSourceDeclaration)
 	}
 	d, err = source.Parse(file, []byte(carried.Text))
 	if err != nil {
@@ -61,10 +61,10 @@ func (w *wtx) carriedSource(run AskRun) (d *source.Declaration, carried AskSourc
 		}
 		byProgram[f.Program] = f
 		if len(f.Text) > MaxRunSourceCommandFile {
-			return nil, AskSource{}, false, false, fmt.Errorf("source %s: the command file %s is %d bytes: a card holds at most %d, so this is the operator's to type in a terminal (yardr source add %s)", d.Name, OneLine(f.Program), len(f.Text), MaxRunSourceCommandFile, file)
+			return nil, AskSource{}, false, false, fmt.Errorf("source %s: the command file %s is %d bytes: a card holds at most %d, so make it shorter", d.Name, OneLine(f.Program), len(f.Text), MaxRunSourceCommandFile)
 		}
 		if !utf8.ValidString(f.Text) {
-			return nil, AskSource{}, false, false, fmt.Errorf("source %s: the command file %s is not valid UTF-8 text: a card carries text only, so add it with yardr source add %s in a terminal", d.Name, OneLine(f.Program), file)
+			return nil, AskSource{}, false, false, fmt.Errorf("source %s: the command file %s is not valid UTF-8 text: a card carries text only, so name a text file, a script, in its place", d.Name, OneLine(f.Program))
 		}
 		sum := sha256.Sum256([]byte(f.Text))
 		if got := hex.EncodeToString(sum[:]); got != f.SHA256 {
@@ -73,7 +73,7 @@ func (w *wtx) carriedSource(run AskRun) (d *source.Declaration, carried AskSourc
 		total += len(f.Text)
 	}
 	if total > MaxRunSourceTexts {
-		return nil, AskSource{}, false, false, fmt.Errorf("source %s: its declaration with its command files is %d bytes: a card holds at most %d together, so this is the operator's to type in a terminal (yardr source add %s)", d.Name, total, MaxRunSourceTexts, file)
+		return nil, AskSource{}, false, false, fmt.Errorf("source %s: its declaration with its command files is %d bytes: a card holds at most %d together, so make its files shorter, or split it into two sources", d.Name, total, MaxRunSourceTexts)
 	}
 	// The files the declaration names, each once, in its own order.
 	var programs []string
@@ -170,9 +170,7 @@ func (w *wtx) sourceAddCard(run AskRun, asking bool) (AskRun, error) {
 			Carried: []AskSource{carried},
 		}, nil
 	}
-	file := run.Argv[2]
-	terminal := fmt.Sprintf("this is the operator's to type in a terminal (yardr source add %s)", file)
-	pay, err := w.packReplacement(&carried, d, terminal)
+	pay, err := w.packReplacement(&carried, d)
 	if err != nil {
 		return AskRun{}, err
 	}
@@ -180,7 +178,7 @@ func (w *wtx) sourceAddCard(run AskRun, asking bool) (AskRun, error) {
 		pay += len(f.Text)
 	}
 	if pay > MaxRunPackFiles {
-		return AskRun{}, fmt.Errorf("source %s: its carried file texts and diffs run to %d bytes: a card holds at most %d together, so %s", d.Name, pay, MaxRunPackFiles, terminal)
+		return AskRun{}, fmt.Errorf("source %s: its carried file texts and diffs run to %d bytes: a card holds at most %d together, so make its files shorter", d.Name, pay, MaxRunPackFiles)
 	}
 	diffs := commandDiffs(d, carried)
 	does := sourceDoesChanged(d, carried, diffs, false, "")
@@ -202,7 +200,7 @@ func (w *wtx) sourceAddCard(run AskRun, asking bool) (AskRun, error) {
 		seenMap["source "+d.Name] = seen("no source", carried.Inventory)
 	}
 	if len(does) > MaxRunSourceCardLines {
-		return AskRun{}, cardTooLong(d.Name, len(does), file)
+		return AskRun{}, cardTooLong(d.Name, len(does))
 	}
 	return AskRun{
 		Argv:    run.Argv,

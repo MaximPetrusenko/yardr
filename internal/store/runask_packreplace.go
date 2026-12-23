@@ -73,7 +73,7 @@ func packReplaceWhole(name string, reading *PackReading, replace []string) error
 		case i < 0 || reading.Plan.Objects[i].Action != "change":
 			return fmt.Errorf("line %s: --replace %s: the file does not differ in the plan, so there is nothing to replace (yardr line check %s --depot %s shows what differs)", name, f, name, reading.Depot)
 		case reading.Plan.Objects[i].FileNewSHA == "" || reading.Plan.Objects[i].FileOldSHA == "" || reading.Plan.Objects[i].OldText == nil:
-			return fmt.Errorf("line %s: --replace %s: the reading carries nothing of it to show whole, so this is the operator's to type in a terminal (yardr line apply %s --depot %s --replace %s)", name, f, name, reading.Depot, f)
+			return fmt.Errorf("line %s: --replace %s: the reading carries nothing of it to show whole, so propose the apply without it, which keeps the file that stands", name, f)
 		}
 	}
 	return nil

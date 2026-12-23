@@ -1,12 +1,9 @@
-// What is the operator's alone, as a run ask is refused it (askedRun):
-// commands the yard refuses anyone but the operator that no card may
-// propose. Alone are what defines what the yard runs or whom it trusts,
-// takes a file path, or reaches another yard. What a linked yard may do
-// through a link that is made already is not: what the link carries, where
-// its beads go and who its crew is here are the rows of runList, and the
-// approval of one that came through that peer's own reach is refused
-// (runCommand.link). Nor is a link itself: adding one, removing one and
-// moving its address are rows of runList.
+// What no card of the list carries, as a run ask is refused it (askedRun):
+// commands the yard refuses anyone but the operator, or that are the asker's
+// own to run, and who takes them instead: the general card where its checks
+// let them by (door), a card of another kind, or whoever's they are. What a
+// linked yard may do through its link, and adding, moving or removing one, are
+// rows of runList (runCommand.link).
 package store
 
 import (
@@ -16,11 +13,51 @@ import (
 	"strings"
 )
 
-// aloneRefusal renders an operator-only refusal with the alone mark as a
-// run ask's refusal: what it is, is the check's own words, and that it is
-// never proposed is the yard's.
-func aloneRefusal(err error) error {
-	return fmt.Errorf("%s; it is the operator's alone, typed in a terminal and never proposed as a run ask", err.Error())
+// apart marks a refusal of words no card of the list carries. A row's parse
+// reads no record of the yard, so what takes them instead is door's to add.
+type apart struct{ error }
+
+// whose is who does what no card carries: never the person asked for a card.
+func (w *wtx) whose() string {
+	if w.settingValue(HostedSetting) == "true" {
+		return "the hosting service's"
+	}
+	return "the operator's, on the yard's machine"
+}
+
+// door ends an apart refusal of the words sent with who takes them: the
+// general card where its own checks let them by, else what those checks say.
+// Any other error is answered as it is.
+func (w *wtx) door(ctx context.Context, sent []string, actor string, err error) error {
+	words := runAskWords(sent)
+	if _, ok := err.(apart); !ok || len(words) == 0 {
+		return err
+	}
+	line := "yardr " + strings.Join(words, " ")
+	command := strings.Join(words[:min(2, len(words))], " ")
+	refused := w.generalRefusal(ctx, words, actor)
+	if command == "route add" || command == "route rm" {
+		if refused != nil {
+			return fmt.Errorf("%v: the yardmaster runs %s itself; %v", err, line, refused)
+		}
+		return fmt.Errorf("%v: the yardmaster runs %s itself, and one a person is to see first goes as a general card (G:)", err, line)
+	}
+	if refused != nil {
+		if ask, ok := IsOperatorOnly(refused); ok && ask == Askable {
+			return err // a card of the list takes the command, in other words than these
+		} else if strings.HasPrefix(refused.Error(), err.Error()) {
+			return refused
+		}
+		return fmt.Errorf("%v: %v", err, refused)
+	}
+	if _, _, rowErr := parseRow(words); rowErr == nil {
+		return fmt.Errorf("%v: it is %s, and no card carries it", err, w.whose())
+	}
+	mail := ""
+	if slices.Contains([]string{"depot base", "group set", "crew set", "user set"}, command) {
+		mail = ", or, where the delegated list names it, the yardmaster runs it on the operator's mail (--for, --mail)"
+	}
+	return fmt.Errorf("%v: file %s as a general card (G:)%s", err, line, mail)
 }
 
 // needsNoApproval refuses a proposed command the asker may run themselves,
@@ -39,10 +76,9 @@ func needsNoApproval(argv []string) error {
 type aloneCommand struct {
 	// words begin the command.
 	words []string
-	// parse reads the words after words: handled says they are this
-	// command, and argv is them as the refusal names them. It reads no
-	// record of the yard.
-	parse func(rest []string) (argv []string, handled bool, err error)
+	// parse reads the words after words, as the refusal names them. It
+	// reads no record of the yard.
+	parse func(rest []string) (argv []string, err error)
 	// check is the command's own permission check, the same the store
 	// function refuses with, run as the asker: nil says the asker may
 	// run it themselves, an operator-only error with the alone mark
@@ -68,20 +104,20 @@ var aloneList = []aloneCommand{{
 	words: []string{"source", "add"},
 	parse: aloneArgs("yardr source add <file>", 1, 1),
 	check: func(ctx context.Context, w *wtx, argv []string, actor string) error {
-		return w.may(ctx, actor, ActAddSource, Object{Kind: KindSource})
+		return elsewhere(w.may(ctx, actor, ActAddSource, Object{Kind: KindSource}), "a source is added on a card of its own (--run source add "+argv[2]+")")
 	},
 }, {
 	words: []string{"source", "key"},
 	parse: aloneArgs("yardr source key <name> [NAME...]", 1, -1),
 	check: func(ctx context.Context, w *wtx, argv []string, actor string) error {
-		return w.may(ctx, actor, ActSetSourceKey, Object{Kind: KindSource, Name: argv[2]})
+		return elsewhere(w.may(ctx, actor, ActSetSourceKey, Object{Kind: KindSource, Name: argv[2]}), "the values are given on the source's secret card (--secret "+argv[2]+")")
 	},
 }, {
 	words: []string{"user", "device", "add"},
 	parse: aloneArgs("yardr user device add <user> <device>", 2, 2),
 	check: func(ctx context.Context, w *wtx, argv []string, actor string) error {
 		if err := w.may(ctx, actor, ActAddDevice, Object{Kind: KindUser, Name: argv[3]}); err != nil {
-			return err
+			return fmt.Errorf("%v: a person's device is paired on a card (--run user device pair %s %s)", err, argv[3], argv[4])
 		}
 		return deviceFree(w.Tx, argv[3], argv[4])
 	},
@@ -115,7 +151,7 @@ var aloneList = []aloneCommand{{
 		// No one check: applying a pack is many changes at once, each
 		// with its own check, and the pack is read from the machine it
 		// is applied on.
-		return fmt.Errorf("applying a line or connector changes many things at once, from files of this machine: it is the operator's alone, typed in a terminal and never proposed as a run ask")
+		return fmt.Errorf("applying a line or connector changes many things at once: a card applies one by its name, %s", packCardFrom)
 	},
 }, {
 	words: []string{"crew", "add"},
@@ -152,25 +188,20 @@ var aloneList = []aloneCommand{{
 		} else if ok {
 			return fmt.Errorf("crew add defines the member whole: to change one's grants propose %s apart", runCommandLine([]string{"crew", "set", name, grantSetOf(sets)}))
 		}
-		return w.may(ctx, actor, ActGrantCrew, Object{Kind: KindCrew, Name: name, Does: added[0]})
+		return elsewhere(w.may(ctx, actor, ActGrantCrew, Object{Kind: KindCrew, Name: name, Does: added[0]}),
+			"add the member without the grant, which has a card of its own (--run crew set "+name+" "+grantSetOf(sets)+")")
 	},
 }, {
 	words: []string{"group", "set"},
 	parse: aloneArgs("yardr group set <name> [key=value ...]", 0, -1),
 	check: func(ctx context.Context, w *wtx, argv []string, actor string) error {
-		// The store holds the same settings to the operator in
-		// checkGroupDefine; a proposal names them in words, before any
-		// stored group is read, and is refused in these words.
 		for i, word := range argv[2:] {
 			if slices.Contains(aloneGroupKeys, word) && i > 0 && argv[1+i] == "--unset" {
-				return fmt.Errorf("group set with --unset %s defines what the yard runs: it is the operator's alone, typed in a terminal and never proposed as a run ask", word)
+				return apart{fmt.Errorf("group set with --unset %s defines what the yard runs", word)}
 			}
 			key, value, ok := strings.Cut(word, "=")
-			if !ok {
-				continue
-			}
-			if slices.Contains(aloneGroupKeys, key) || key == "--unset" && slices.Contains(aloneGroupKeys, value) || key == "runner" && value == "exec" {
-				return fmt.Errorf("group set with %s defines what the yard runs: it is the operator's alone, typed in a terminal and never proposed as a run ask", word)
+			if ok && (slices.Contains(aloneGroupKeys, key) || key == "--unset" && slices.Contains(aloneGroupKeys, value) || key == "runner" && value == "exec") {
+				return apart{fmt.Errorf("group set with %s defines what the yard runs", word)}
 			}
 		}
 		return errNotRow
@@ -179,14 +210,13 @@ var aloneList = []aloneCommand{{
 
 // aloneArgs parses the rest of an alone command with min to max words
 // (max below zero: any number), answering them whole as the refusal
-// names them. The command is always handled: what it is refused as is
-// the check's.
-func aloneArgs(use string, min, max int) func(rest []string) ([]string, bool, error) {
-	return func(rest []string) ([]string, bool, error) {
+// names them: what the command is refused as is the check's.
+func aloneArgs(use string, min, max int) func(rest []string) ([]string, error) {
+	return func(rest []string) ([]string, error) {
 		if len(rest) < min || max >= 0 && len(rest) > max {
-			return nil, true, fmt.Errorf("--run takes %s", use)
+			return nil, fmt.Errorf("--run takes %s", use)
 		}
-		return rest, true, nil
+		return rest, nil
 	}
 }
 
@@ -239,15 +269,12 @@ func (w *wtx) matchAlone(ctx context.Context, words []string, actor string, verb
 		if len(words) < len(e.words) || !slices.Equal(words[:len(e.words)], e.words) {
 			continue
 		}
-		rest, handled, err := e.parse(words[len(e.words):])
+		rest, err := e.parse(words[len(e.words):])
 		if err != nil {
 			if verbatim {
 				continue
 			}
 			return err
-		}
-		if !handled {
-			continue
 		}
 		argv := append(slices.Clone(e.words), rest...)
 		if err := e.check(ctx, w, argv, actor); err != nil {
@@ -255,7 +282,7 @@ func (w *wtx) matchAlone(ctx context.Context, words []string, actor string, verb
 				continue
 			}
 			if ask, ok := IsOperatorOnly(err); ok && ask == Alone {
-				return aloneRefusal(err)
+				return apart{err}
 			}
 			return err
 		}
@@ -264,20 +291,31 @@ func (w *wtx) matchAlone(ctx context.Context, words []string, actor string, verb
 	return nil
 }
 
-// checkAlone refuses the words as a run ask when they name what is the
-// operator's alone or the asker's own to run, and answers errNotRow for
-// none the yard runs from a card. It reads the yard's records through
-// the commands' own checks, as askedRun reads them for a row.
-func (w *wtx) checkAlone(ctx context.Context, sent []string, actor string) error {
+// runAskWords are the words of a run ask's command, without a leading yardr.
+func runAskWords(sent []string) []string {
 	words := strings.Fields(strings.Join(sent, " "))
 	if len(words) > 0 && words[0] == "yardr" {
-		words = words[1:]
+		return words[1:]
 	}
-	comma := strings.Contains(strings.Join(sent, " "), ",")
+	return words
+}
+
+// elsewhere ends a check's refusal with the card that does the step.
+func elsewhere(err error, card string) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%v: %s", err, card)
+}
+
+// checkAlone refuses the words of no row as a run ask: as matchAlone names
+// them, or as no command of the list.
+func (w *wtx) checkAlone(ctx context.Context, sent []string, actor string) error {
+	words := runAskWords(sent)
 	if err := w.matchAlone(ctx, words, actor, false); err != nil {
 		return err
 	}
-	if comma {
+	if strings.Contains(strings.Join(sent, " "), ",") {
 		return runNoneChar(',')
 	}
 	return unknownRun()

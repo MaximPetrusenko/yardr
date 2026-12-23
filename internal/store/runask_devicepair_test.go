@@ -410,7 +410,7 @@ func runAskDevicePairRefusals(t *testing.T) {
 		{"one word", "user device pair ada", "mckean", "yardmaster", "one user and one device, not 1 words"},
 		{"qr flag", "user device pair ada tablet --qr", "mckean", "yardmaster", "ask it without --qr"},
 		{"qr flag with value", "user device pair ada tablet --qr=true", "mckean", "yardmaster", "ask it without --qr"},
-		{"end flag", "user device pair --end", "mckean", "yardmaster", "the operator's"},
+		{"end flag", "user device pair --end", "mckean", "yardmaster", "it is the operator's, on the yard's machine, and no card carries it"},
 		{"no address", "user device pair ada tablet", "mckean", "yardmaster", "no listener a device can call"},
 		{"the operator asks", "user device pair ada tablet --url https://mac.example.net", "mckean", "mckean", "needs no approval: run it yourself"},
 		{"another user is asked", "user device pair ada tablet --url https://mac.example.net", "eve", "yardmaster", "this command is ada's to approve, or the operator's (mckean) for them"},

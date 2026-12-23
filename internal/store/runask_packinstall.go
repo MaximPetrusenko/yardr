@@ -209,13 +209,13 @@ func (w *wtx) packInstallCardNeeds(argv []string, asking bool) (AskRun, []resolv
 			does = append(does, safeSourceCardLine(fmt.Sprintf("the install of %s names an absolute program now.", rn.need.Program)))
 			seenMap["need "+rn.need.Program] = seen(rn.need.Program, "absolute")
 		case len(rn.file.Text) > MaxRunSourceCommandFile:
-			return AskRun{}, nil, fmt.Errorf("%s %s: the install file %s of %s is %d bytes: a card holds at most %d, so this is the operator's to type in a terminal (yardr %s install %s)", noun, pack, rn.file.Program, rn.need.Program, len(rn.file.Text), MaxRunSourceCommandFile, noun, pack)
+			return AskRun{}, nil, fmt.Errorf("%s %s: the install file %s of %s is %d bytes: a card holds at most %d, so make it shorter", noun, pack, rn.file.Program, rn.need.Program, len(rn.file.Text), MaxRunSourceCommandFile)
 		case strings.IndexFunc(rn.file.Text, crewRoleHidden) >= 0 || strings.Contains(rn.file.Text, NoteFilesMark) || strings.Contains(rn.file.Text, WeightMark):
-			return AskRun{}, nil, fmt.Errorf("%s %s: the install file %s of %s holds control characters or a mark the yard draws on a card itself, which a card would not show as written: install it with yardr %s install %s in a terminal", noun, pack, rn.file.Program, rn.need.Program, noun, pack)
+			return AskRun{}, nil, fmt.Errorf("%s %s: the install file %s of %s holds control characters or a mark the yard draws on a card itself, which a card would not show as written: take them out of it", noun, pack, rn.file.Program, rn.need.Program)
 		default:
 			totalText += len(rn.file.Text)
 			if totalText > MaxRunSourceTexts {
-				return AskRun{}, nil, fmt.Errorf("%s %s: its install files run to %d bytes together: a card holds at most %d, so this is the operator's to type in a terminal (yardr %s install %s)", noun, pack, totalText, MaxRunSourceTexts, noun, pack)
+				return AskRun{}, nil, fmt.Errorf("%s %s: its install files run to %d bytes together: a card holds at most %d, so make them shorter", noun, pack, totalText, MaxRunSourceTexts)
 			}
 			does = append(does, safeSourceCardLine(fmt.Sprintf("the install file %s (sha256 %s, %d bytes) is run as %s; its text whole:", rn.file.Program, rn.file.SHA256, len(rn.file.Text), showCommand(rn.need.Install))))
 			does = append(does, strings.Split(strings.TrimRight(rn.file.Text, "\n"), "\n")...)

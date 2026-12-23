@@ -4,8 +4,7 @@
 // the check stays one. At a terminal the same words take the command
 // itself (yardr depot test <depot> <command>), for the operator and
 // for the yardmaster's delegated run. A depot's path and kind stay the
-// operator's alone in a terminal: they name this machine, not the
-// hosted yard.
+// general card's (G:): they name this machine, not the hosted yard.
 package store
 
 import (
@@ -25,6 +24,9 @@ func parseDepotTest(rest []string) ([]string, error) {
 	return []string{rest[0]}, nil
 }
 
+// depotTestScript is where a test command no card shows whole goes.
+const depotTestScript = "put it in a script of the depot's repository and propose the line that runs that script"
+
 // checkDepotTest is changing a depot's test command as the asker: the
 // check PutDepot refuses with, which a run ask may propose.
 func checkDepotTest(ctx context.Context, w *wtx, run AskRun, actor string) error {
@@ -43,9 +45,9 @@ func depotTestCarried(run AskRun) (string, error) {
 	case strings.TrimSpace(proposed) == "":
 		return "", fmt.Errorf("depot test %s carries no command: the command goes beside --run, in --run-test <command> (T: on stdin); --run takes the depot alone", name)
 	case len(proposed) > MaxRunDepotTest:
-		return "", fmt.Errorf("depot test %s: the command it carries is %d bytes: a card shows it whole and holds at most %d, so this is the operator's to type in a terminal", name, len(proposed), MaxRunDepotTest)
+		return "", fmt.Errorf("depot test %s: the command it carries is %d bytes: a card shows it whole and holds at most %d, so %s", name, len(proposed), MaxRunDepotTest, depotTestScript)
 	case claimPlain(proposed) != proposed:
-		return "", fmt.Errorf("depot test %s: the command it carries holds a line break or a control character, which no card shows: keep it to one line, or type it in a terminal", name)
+		return "", fmt.Errorf("depot test %s: the command it carries holds a line break or a control character, which no card shows: keep it to one line, or %s", name, depotTestScript)
 	}
 	return proposed, nil
 }
@@ -74,7 +76,7 @@ func (w *wtx) depotTestCard(run AskRun, asking bool) (AskRun, error) {
 	if d.Test != "" {
 		now = d.Test
 	}
-	back := "clear the depot's test command in a terminal"
+	back := fmt.Sprintf("yardr depot add %s with the depot whole and no --test, on a general card (G:), clears it", name)
 	if d.Test != "" {
 		back = fmt.Sprintf("yardr bead ask <bead> - with Q: <question>, R: depot test %s and T: <the old command above> on stdin", name)
 	}

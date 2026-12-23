@@ -29,7 +29,7 @@ const peerIntakeUse = "yardr peer intake <peer> --depot <depot> --flow <flow> [-
 // is anyone's to run, so it is read too, and the check says it needs no
 // approval.
 func parsePeerIntake(rest []string) ([]string, error) {
-	args, values, err := runWords(peerIntakeUse, "peer intake", "the operator's", rest, map[string]bool{
+	args, values, err := runWords(peerIntakeUse, "peer intake", rest, map[string]bool{
 		"--depot": true, "--flow": true, "--limit": true, "--default": false, "--none": false,
 	})
 	if err != nil {
@@ -296,7 +296,7 @@ const peerIdentityRule = "say who its own crew is here"
 // --source and --id, each once. Listing (no crew) and removing (--rm) are no
 // run ask: one needs no approval, and the other is typed.
 func parsePeerIdentity(rest []string) ([]string, error) {
-	args, values, err := runWords(peerIdentityUse, "peer identity", "the operator's", rest, map[string]bool{"--source": true, "--id": true})
+	args, values, err := runWords(peerIdentityUse, "peer identity", rest, map[string]bool{"--source": true, "--id": true})
 	if err != nil {
 		return nil, err
 	}

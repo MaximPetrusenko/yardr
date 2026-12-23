@@ -83,10 +83,12 @@ func parseGroupAdd(rest []string) ([]string, error) {
 				return fmt.Errorf("--run takes %s: %s=%s reads as JSON, which the terminal stores as a value of its own type and not as text: name a value that is plain text", groupAddUse, k, v)
 			}
 			sets[k] = v
-		case "env_file", "env_command":
-			return fmt.Errorf("--run takes %s: %s is the operator's alone, typed in a terminal and never proposed as a run ask: env is the operator's alone, so add the group without it and give it one in a terminal with yardr group set <name> env_file=<file>", groupAddUse, k)
+		case "env_command":
+			return fmt.Errorf("--run takes %s: %s is a crew member's setting, and no group reads it", groupAddUse, k)
+		case "env_file":
+			return fmt.Errorf("--run takes %s: %s says where a group's secrets are read from, and no card carries it yet: add the group without it", groupAddUse, k)
 		case "log":
-			return fmt.Errorf("--run takes %s: log is a file the yard appends to, and a file path rides no card: add the group without it and set it in a terminal with yardr group set <name> log=<file>, in the same trip as env_file", groupAddUse)
+			return fmt.Errorf("--run takes %s: log is no part of this card: add the group without it, then file yardr group set <name> log=<file> as a general card (G:)", groupAddUse)
 		case GroupPeer, GroupRemote, GroupTries:
 			// Said once the runner is known: it is a peer group's.
 			peerKey = k
@@ -113,7 +115,7 @@ func parseGroupAdd(rest []string) ([]string, error) {
 		case "--members":
 			return nil, fmt.Errorf("--run takes %s, and group add with --members adds a group of people, which anyone adds: run it directly", groupAddUse)
 		default:
-			return nil, fmt.Errorf("--run takes %s, and group add with %s is the operator's to type in a terminal", groupAddUse, flag)
+			return nil, apart{fmt.Errorf("--run takes %s, and group add with %s is no part of this card", groupAddUse, flag)}
 		}
 		if !joined {
 			if i+1 == len(rest) {
@@ -277,8 +279,11 @@ func (w *wtx) groupAddProposal(run AskRun) (groupAddSpec, error) {
 // text the ask carries (heldPrompt), and answers the path the group saves.
 func (w *wtx) groupPrompt(name, path, text string) (string, error) {
 	return w.heldPrompt(name, "group "+name, path, text, promptWords{
-		otherwise: "name a role as --set prompt=roles/<name>.md, or add the group in a terminal", spelled: "--set prompt=<path>"})
+		otherwise: "name a role as --set prompt=roles/<name>.md, or " + promptPlain, spelled: "--set prompt=<path>"})
 }
+
+// promptPlain is what to do with a prompt a card cannot carry.
+const promptPlain = "carry a shorter one, in plain text, that names a file for the rest"
 
 // promptWords are the words of a refusal about a prompt that depend on the
 // command it is for: where the change is made instead, for a text a card
@@ -437,7 +442,7 @@ func (w *wtx) groupAddCard(run AskRun, _ bool) (AskRun, error) {
 	if dir := str("worktrees"); dir != "" {
 		does = append(does, "Its bead worktrees are made under "+dir+".")
 	}
-	does = append(does, fmt.Sprintf("It sets no env_file: the operator gives one in a terminal, with yardr group set %s env_file=<file>.", spec.name))
+	does = append(does, "It sets no env_file, which no card carries yet.")
 	seenMap := map[string]string{}
 	if spec.prompt != "" {
 		sum := sha256.Sum256([]byte(spec.prompt))

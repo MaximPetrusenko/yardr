@@ -64,8 +64,10 @@ func parseCrewAdd(rest []string) ([]string, error) {
 		switch k {
 		case "kind", "model", "preset", "dir", "prompt":
 			sets[k] = v
-		case "env_file", "env_command":
-			return fmt.Errorf("--run takes %s: %s stays the operator's alone, typed in a terminal and never proposed as a run ask: env is the operator's alone", crewAddUse, k)
+		case "env_file":
+			return fmt.Errorf("--run takes %s: %s says where a member's secrets are read from, and no card carries it yet: add the member without it", crewAddUse, k)
+		case "env_command":
+			return fmt.Errorf("--run takes %s: %s is no part of this card: add the member without it, then file yardr crew set %s %s=<command> as a general card (G:)", crewAddUse, k, name, k)
 		case "args":
 			return fmt.Errorf("--run takes %s: free args are not proposed on this card: name the kind's permission preset as preset=<preset> instead, as yardr harness show <kind> lists them", crewAddUse)
 		case OpenThreads, SetState, MailPeers:
@@ -99,7 +101,7 @@ func parseCrewAdd(rest []string) ([]string, error) {
 			}
 			sets["dir"] = strings.TrimPrefix(word, "--dir=")
 		case strings.HasPrefix(word, "-"):
-			return nil, fmt.Errorf("--run takes %s, and crew add with %s is the operator's to type in a terminal", crewAddUse, strings.SplitN(word, "=", 2)[0])
+			return nil, apart{fmt.Errorf("--run takes %s, and crew add with %s is no part of this card", crewAddUse, strings.SplitN(word, "=", 2)[0])}
 		default:
 			if err := set(word); err != nil {
 				return nil, err
@@ -135,30 +137,6 @@ func crewAddOf(argv []string) (name, kind, model, preset, dir string) {
 		}
 	}
 	return name, kind, model, preset, dir
-}
-
-// crewAddTerminal is the terminal command a refusal sends the operator
-// to: the same member, added by hand, with the role written to a file
-// the operator names.
-func crewAddTerminal(name, kind, model, preset, dir string) string {
-	parts := []string{"yardr crew add " + name}
-	if kind != "" {
-		parts = append(parts, "--set kind="+kind)
-	}
-	if model != "" {
-		parts = append(parts, "--set model="+model)
-	}
-	if dir != "" {
-		parts = append(parts, "--dir "+dir)
-	}
-	return strings.Join(parts, " ")
-}
-
-func crewAddPresetArgs(preset string) string {
-	if preset == "" || PresetLabel(preset) == "none" {
-		return "no preset flags"
-	}
-	return "the " + preset + " preset's flags"
 }
 
 // crewAddProposal holds a crew add ask to the yard as it stands: the
@@ -213,18 +191,17 @@ func (w *wtx) crewAddProposal(run AskRun) (crewAddSpec, error) {
 		}
 		spec.preset, spec.presetArgs, spec.presetNote = p.Label, p.Args, p.Note
 	}
-	// The role text rides beside argv, whole. Past the bound it is the
-	// operator's to add in a terminal, where the file is named directly.
+	// The role text rides beside argv, whole, and is held to the bound.
 	role := run.Role
 	switch {
 	case strings.TrimSpace(role) == "":
 		return crewAddSpec{}, fmt.Errorf("crew add %s carries no role text: the role goes beside --run, in --run-role \"<file>\", or as prompt=<file> whose text the ask carries; --run takes the member and its kind, model, preset and dir alone", name)
 	case len(role) > MaxRunCrewRole:
-		return crewAddSpec{}, fmt.Errorf("crew add %s: the role text it carries is %d bytes, past the %d a card holds and shows whole: write it to a file and type %s in a terminal, with --set prompt=<that file> and %s as its args", name, len(role), MaxRunCrewRole, crewAddTerminal(name, kind, model, preset, dir), crewAddPresetArgs(preset))
+		return crewAddSpec{}, fmt.Errorf("crew add %s: the role text it carries is %d bytes, past the %d a card holds and shows whole: %s", name, len(role), MaxRunCrewRole, promptPlain)
 	case !utf8.ValidString(role):
 		return crewAddSpec{}, fmt.Errorf("crew add %s: the role text is not valid UTF-8, so a card cannot carry it whole", name)
 	case strings.IndexFunc(role, crewRoleHidden) >= 0 || strings.Contains(role, NoteFilesMark):
-		return crewAddSpec{}, fmt.Errorf("crew add %s: the role text holds control characters or the yard's files mark, which a card would not show as written: write it to a file and type %s in a terminal, with --set prompt=<that file> and %s as its args", name, crewAddTerminal(name, kind, model, preset, dir), crewAddPresetArgs(preset))
+		return crewAddSpec{}, fmt.Errorf("crew add %s: the role text holds control characters or the yard's files mark, which a card would not show as written: %s", name, promptPlain)
 	}
 	// The role goes to the file the yard names by its text's digest, as every
 	// prompt a card sets does (writePrompt). A file that stands there holds
@@ -521,7 +498,7 @@ func writeRoleFile(home, disk, role string, mode os.FileMode) error {
 // digest (writePrompt, as every prompt a card sets is written), and saves
 // the member through putCrew with its prompt there, its preset's flags as
 // its args, and no grant. The daemon starts an enabled member, as it
-// starts one added in a terminal.
+// starts one added at a terminal.
 func runCrewAdd(ctx context.Context, w *wtx, run AskRun, actor string, by *approvedOn) (string, error) {
 	spec, err := w.crewAddProposal(run)
 	if err != nil {

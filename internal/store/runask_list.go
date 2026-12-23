@@ -161,8 +161,8 @@ func doesWithoutBuild(does []string, label, build string) []string {
 // flag, and the values of the flags it takes, each in the order typed.
 // flags says of each whether it takes a value, which follows it or an "=".
 // Any other flag refuses the command whole, in the words of use: what else
-// the command does is not on the list, and is typed by whose.
-func runWords(use, command, whose string, rest []string, flags map[string]bool) (args []string, values map[string][]string, err error) {
+// the command does is not on the list, and is door's to place.
+func runWords(use, command string, rest []string, flags map[string]bool) (args []string, values map[string][]string, err error) {
 	values = map[string][]string{}
 	for i := 0; i < len(rest); i++ {
 		word := rest[i]
@@ -174,7 +174,7 @@ func runWords(use, command, whose string, rest []string, flags map[string]bool) 
 		takes, ok := flags[flag]
 		switch {
 		case !ok:
-			return nil, nil, fmt.Errorf("--run takes %s, and %s with %s is %s to type in a terminal", use, command, flag, whose)
+			return nil, nil, apart{fmt.Errorf("--run takes %s, and %s with %s is no part of this card", use, command, flag)}
 		case !takes && set:
 			return nil, nil, fmt.Errorf("--run takes %s: %s takes no value", use, flag)
 		case !takes:
@@ -208,7 +208,7 @@ func andList(words []string) string {
 // Destination settings (base, host) are claimed first by parseSourceDest.
 func parseSourceLimit(rest []string) ([]string, error) {
 	const use = "yardr source set <source> calls_per_hour=<n> or updates_per_hour=<n>"
-	args, _, err := runWords(use, "source set", "the operator's", rest, nil)
+	args, _, err := runWords(use, "source set", rest, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -223,7 +223,7 @@ func parseSourceLimit(rest []string) ([]string, error) {
 	case key != SourceCallsPerHour && key != SourceUpdatesPerHour && key != SourceEnvFile && key != SourceMintCommand:
 		return nil, fmt.Errorf("source %s: %s is no setting of a source (it has: %s)", name, key, strings.Join(SourceSettings, ", "))
 	case value == "":
-		return nil, fmt.Errorf("--run takes %s, and source set with %s= and nothing after it is the operator's to type in a terminal", use, key)
+		return nil, apart{fmt.Errorf("--run takes %s, and source set with %s= and nothing after it is no part of this card", use, key)}
 	}
 	if key == SourceEnvFile || key == SourceMintCommand {
 		return []string{name, args[1]}, nil
@@ -330,7 +330,7 @@ func (w *wtx) sourceLimitStale(seq uint64, was, now AskRun) error {
 // and the user last.
 func parseGrant(rest []string) ([]string, error) {
 	const use = "yardr source grant <source> read|<call>|--preset <preset> --group <group> or --crew <crew member> [--as <user>]"
-	args, values, err := runWords(use, "source grant", "the operator's", rest, map[string]bool{"--group": true, "--crew": true, "--as": true, "--preset": true})
+	args, values, err := runWords(use, "source grant", rest, map[string]bool{"--group": true, "--crew": true, "--as": true, "--preset": true})
 	if err != nil {
 		return nil, err
 	}
@@ -922,8 +922,7 @@ func runGrant(ctx context.Context, w *wtx, argv []string, actor string, by *appr
 // that takes one back names its filters.
 func parseSubscribe(rest []string) ([]string, error) {
 	const use = "yardr subscribe <user> yardr [--done] [--where <key>=<value>]"
-	const whose = "the user's own or the operator's"
-	args, values, err := runWords(use, "subscribe", whose, rest, map[string]bool{"--done": false, "--where": true})
+	args, values, err := runWords(use, "subscribe", rest, map[string]bool{"--done": false, "--where": true})
 	if err != nil {
 		return nil, err
 	}
@@ -931,7 +930,7 @@ func parseSubscribe(rest []string) ([]string, error) {
 	case len(args) != 2:
 		return nil, fmt.Errorf("--run takes %s: one user and the source yardr, not %d words", use, len(args))
 	case args[1] != SourceYardr:
-		return nil, fmt.Errorf("--run takes %s: it subscribes a user to the yard's own events, and a subscription to %s is %s to type in a terminal", use, args[1], whose)
+		return nil, apart{fmt.Errorf("--run takes %s: it subscribes a user to the yard's own events, and a subscription to %s is no part of this card", use, args[1])}
 	}
 	out := []string{args[0], SourceYardr}
 	done := len(values["--done"]) > 0
@@ -1095,17 +1094,17 @@ func runSubscribe(ctx context.Context, w *wtx, argv []string, actor string, by *
 // card.
 func parseUserTell(rest []string) ([]string, error) {
 	const use = "yardr user set <user> tell=<parts>"
-	args, _, err := runWords(use, "user set", "the operator's", rest, nil)
+	args, _, err := runWords(use, "user set", rest, nil)
 	if err != nil {
 		return nil, err
 	}
 	for _, arg := range args {
 		if key, _, ok := strings.Cut(arg, "="); ok && (key == UserNotify || key == UserWebhook || key == UserEnvFile) {
-			return nil, fmt.Errorf("--run takes %s, and user set with %s= is typed by the operator, or by the user themselves, in a terminal: it decides where a person's inbox goes, and with which credential", use, key)
+			return nil, apart{fmt.Errorf("--run takes %s, and user set with %s= is no part of this card, since it decides where a person's inbox goes, and with which credential", use, key)}
 		}
 	}
 	if len(args) != 2 {
-		return nil, fmt.Errorf("--run takes %s: one user and one %s=, not %d words. Anything more of user set is typed by the operator, or by the user themselves, in a terminal", use, UserTell, len(args))
+		return nil, fmt.Errorf("--run takes %s: one user and one %s=, not %d words. Anything more of user set is asked apart", use, UserTell, len(args))
 	}
 	name := args[0]
 	key, value, ok := strings.Cut(args[1], "=")

@@ -512,7 +512,7 @@ func TestSourceAddCardLineBound(t *testing.T) {
 	ask := sourceAddAsk(carried)
 	ask.Run.Argv = []string{"source add many.yaml"}
 	_, err := y.AddAsk(y.ctx, y.bead, ask, "yardmaster")
-	if err == nil || !strings.Contains(err.Error(), "card would run to") || !strings.Contains(err.Error(), "terminal") {
+	if err == nil || !strings.Contains(err.Error(), "card would run to") || !strings.Contains(err.Error(), "declare fewer calls, or split it into two sources") {
 		t.Fatalf("AddAsk = %v, want the card line bound refusal", err)
 	}
 	if notes, err := y.Notes(y.ctx, y.bead); err != nil || len(notes) != 0 {
@@ -616,7 +616,7 @@ func TestSourceAddRefusals(t *testing.T) {
 			s := sha256.Sum256([]byte(c[0].Files[0].Text))
 			c[0].Files[0].SHA256 = hex.EncodeToString(s[:])
 			return c
-		}(), "yardr source add phone.yaml in a terminal"},
+		}(), "a card carries text only, so name a text file"},
 		{"a declaration too long", []AskSource{{Name: "big", Text: big}}, "a card holds at most 8192"},
 		{"a file too long", func() []AskSource {
 			f := map[string]string{}

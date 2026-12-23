@@ -140,7 +140,7 @@ func (w *wtx) crewSetPlan(run AskRun) (RunPlan, crewSetSpec, error) {
 	spec.want = spec.have
 	if path, ok := sets["prompt"]; ok {
 		saved, err := w.heldPrompt(name, subject, path, run.Role, promptWords{
-			otherwise: "the prompt is set in a terminal, with yardr crew set " + name + " prompt=<file>", spelled: "prompt=<path>"})
+			otherwise: promptPlain, spelled: "prompt=<path>"})
 		if err != nil {
 			return RunPlan{}, spec, err
 		}

@@ -42,7 +42,7 @@ func TestParseDepotAdd(t *testing.T) {
 		{line: "depot add notes /srv/notes --kind dir", want: "one depot, not 2 words"},
 		{line: "depot add notes --kind dir --kind dir", want: "--kind once, not 2 times"},
 		{line: "depot add web --clone file:///a.git --kind bare", want: `--kind "bare": give git or dir`},
-		{line: "depot add web --clone file:///a.git --force", want: "depot add with --force is the operator's to type in a terminal"},
+		{line: "depot add web --clone file:///a.git --force", want: "depot add with --force is no part of this card"},
 	} {
 		row, argv, err := parseRow([]string{c.line})
 		if c.want != "" {

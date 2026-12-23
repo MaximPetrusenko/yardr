@@ -39,7 +39,7 @@ func init() {
 
 // parseFlowCopy reads flow copy-repo <depot> [<place>].
 func parseFlowCopy(rest []string) ([]string, error) {
-	args, _, err := runWords(flowCopyUse, "flow copy-repo", "the operator's", rest, nil)
+	args, _, err := runWords(flowCopyUse, "flow copy-repo", rest, nil)
 	if err != nil {
 		return nil, err
 	}

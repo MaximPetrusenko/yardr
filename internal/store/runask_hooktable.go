@@ -9,7 +9,7 @@
 // word and the secret file now and after. A table past the card's caps is
 // refused, not summarised. The secret file is never proposed: a
 // replacement keeps the file it stands with, and a file of the asker's
-// own stays in a terminal.
+// own is no part of this card.
 package store
 
 import (
@@ -33,7 +33,7 @@ type AskHookTable struct {
 
 // MaxRunHookTable is the most table text a hook add ask carries: its
 // says, makes and map lines with its --as crew member together. Past it
-// the hook is typed in a terminal, where hook add takes any table.
+// the table is made shorter.
 const MaxRunHookTable = 8192
 
 // hookTableEmpty reports whether run proposes no table: no --as, no
@@ -70,7 +70,7 @@ func hookTableOf(run AskRun) (as string, mapping map[string]string, says []Say, 
 	}
 	if total > MaxRunHookTable {
 		name, _ := hookAddOf(run.Argv)
-		return "", nil, nil, nil, fmt.Errorf("hook %s: its table is %d bytes: a card holds at most %d, so this is the operator's to type in a terminal (yardr hook add %s --source <source> --secret-file <file>)", name, total, MaxRunHookTable, name)
+		return "", nil, nil, nil, fmt.Errorf("hook %s: its table is %d bytes: a card holds at most %d, so %s", name, total, MaxRunHookTable, hookTableShorter)
 	}
 	mapping = map[string]string{}
 	for _, line := range mapLines {
@@ -414,12 +414,13 @@ func hookTableSection(standing *Hook, proposed Hook) []string {
 	return out
 }
 
-// hookTableTerminal ends a refusal of a hook's card for what a card cannot
-// show: the hook is the operator's to type in a terminal, where hook add
-// takes any table.
-func hookTableTerminal(name, source string) string {
-	return fmt.Sprintf("this is the operator's to type in a terminal (yardr hook add %s --source %s --secret-file <file>)", name, source)
-}
+// How a refusal of a hook's card ends: for a table a card cannot hold, a hook
+// whose move no one card makes, and a secret file that holds no secret.
+const (
+	hookTableShorter = "make its says, makes and map lines fewer or shorter"
+	hookMovedApart   = "remove the hook and add it for the new source, each on a card of its own (hook rm, hook add)"
+	hookSecretAgain  = "give the secret again on the hook's own secret card (--secret-hook), or, where the file is the operator's own, remove the hook and add it again, each on a card (hook rm, hook add)"
+)
 
 // hookTableCard is the card of hook add <name> with a table: a replacement
 // of the hook that stands, or a new hook carrying --says, --makes, --map
@@ -475,7 +476,7 @@ func (w *wtx) hookTableCard(run AskRun, asking bool) (AskRun, error) {
 	if had && standing.Source != sourceName {
 		_, wasD, err := sourceIn(w.Tx, standing.Source)
 		if err == nil && (wasD.Hook.RegistersSecret() || d.Hook.RegistersSecret()) {
-			return AskRun{}, fmt.Errorf("hook %s: its source would move from %s to %s, and one of them registers its webhooks itself: %s", name, standing.Source, sourceName, hookTableTerminal(name, sourceName))
+			return AskRun{}, fmt.Errorf("hook %s: its source would move from %s to %s, and one of them registers its webhooks itself: %s", name, standing.Source, sourceName, hookMovedApart)
 		}
 	}
 	var does []string
@@ -530,7 +531,7 @@ func (w *wtx) hookTableCard(run AskRun, asking bool) (AskRun, error) {
 	} else if wasUnknown != "" {
 		does = append(does, fmt.Sprintf("it has no identity hearing now; its stored --unknown %s was inactive.", wasUnknown))
 	}
-	secretLine := fmt.Sprintf("the signing secret stays in %s (mode 0600), the file the hook stands with; the value is in no note, event or answer, and rotating it is the operator's in a terminal.", standing.SecretFile)
+	secretLine := fmt.Sprintf("the signing secret stays in %s (mode 0600), the file the hook stands with; the value is in no note, event or answer, and rotating it is the operator's, who keeps that file.", standing.SecretFile)
 	if standing.SecretFile == HookSecretFile(w.home, name) {
 		secretLine = fmt.Sprintf("the signing secret stays in %s (mode 0600), the file the hook stands with; the value is in no note, event or answer, and rotating it uses the hook's own secret card (--secret-hook %s --source %s).", standing.SecretFile, name, sourceName)
 	}
@@ -598,10 +599,10 @@ func hookTableBack(standing Hook) string {
 }
 
 // hookTableSized refuses a hook table card past the card's line cap: a
-// card is read whole, so a table it cannot hold is typed in a terminal.
+// card is read whole, so a table it cannot hold is made shorter.
 func hookTableSized(run AskRun, name, source string, does []string, back, backBy string, seenMap map[string]string, ask []string) (AskRun, error) {
 	if len(does) > MaxRunSourceCardLines {
-		return AskRun{}, fmt.Errorf("hook %s: its card would run to %d lines: a card is read whole, so %s", name, len(does), hookTableTerminal(name, source))
+		return AskRun{}, fmt.Errorf("hook %s: its card would run to %d lines: a card is read whole, so %s", name, len(does), hookTableShorter)
 	}
 	out := AskRun{
 		Argv:   run.Argv,

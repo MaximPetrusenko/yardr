@@ -39,6 +39,34 @@ func generalRefused(t *testing.T, y *askYard, ask Ask, actor, want string) {
 func TestGeneralAskRefusals(t *testing.T) {
 	t.Parallel()
 	y := generalYard(t)
+	const theirs = "it is the operator's, on the yard's machine, and no card carries it"
+	// What the general card refuses too, --run does not send there: it says
+	// what does the step, or whose it is.
+	typed := func(line, want string) {
+		t.Helper()
+		if _, err := y.AddAsk(y.ctx, y.bead, listAsk("mckean", line), "yardmaster"); err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "as a general card (G:)") {
+			t.Errorf("--run %q = %v, want %q and no general card", line, err, want)
+		}
+	}
+	for _, c := range [][2]string{
+		{"upgrade --yes", theirs},
+		{"down", theirs},
+		{"settings set operator ada", theirs},
+		{"settings set web_addr", theirs},
+		{"settings set shell_cards true", "the operator's own switch"},
+		{"settings set ask_defaults", "unset it reads as off"},
+		{"user device pair ada phone --end", theirs},
+		{"user device add ada phone", "--run user device pair ada phone"},
+		{"source key crm", "secret card (--secret crm)"},
+		{"source set crm mint_command=/bin/mint", "secret card (--secret <source>)"},
+		{"group set builders env_file=/tmp/x", "no card carries the setting yet"},
+		{"crew set yardmaster env_file=/tmp/x", "no card carries the setting yet"},
+		{"group add g5 --runner exec --set env_file=/tmp/x", "no card carries it yet"},
+		{"crew add jo kind=claude env_file=/tmp/x", "no card carries it yet"},
+		{"bead answer yardr-x 1", "answered in person"},
+	} {
+		typed(c[0], c[1])
+	}
 	for _, tc := range []struct {
 		words []string
 		want  string
@@ -56,9 +84,9 @@ func TestGeneralAskRefusals(t *testing.T) {
 		{[]string{"upgrade", "--yes"}, "never carries"},
 		{[]string{"--json", "upgrade"}, "no flag before it"},
 		{[]string{"--json", "user", "device", "add", "ada", "phone"}, "no flag before it"},
-		{[]string{"source", "add", "/tmp/x.yaml"}, "operator's alone"},
-		{[]string{"source", "key", "crm"}, "operator's alone"},
-		{[]string{"user", "device", "add", "ada", "phone"}, "operator's alone"},
+		{[]string{"source", "add", "/tmp/x.yaml"}, "a source is added on a card of its own (--run source add /tmp/x.yaml)"},
+		{[]string{"source", "key", "crm"}, "secret card (--secret crm)"},
+		{[]string{"user", "device", "add", "ada", "phone"}, "--run user device pair ada phone"},
 		{[]string{"bead", "create", "--actor", "mckean", "Title"}, "--actor or --home"},
 		{[]string{"bead", "create", "Title", "--home=/tmp/y"}, "--actor or --home"},
 		{[]string{"peer", "allow", "airy", "--mail-limit", "--actor"}, "--actor or --home"},
@@ -66,28 +94,28 @@ func TestGeneralAskRefusals(t *testing.T) {
 		{[]string{"bead", "create", "bad\x00word"}, "control character"},
 		{[]string{"watch"}, "never carries"},
 		{[]string{"watch", "yardr-x"}, "never carries"},
-		{[]string{"settings", "set", "operator", "mckean"}, "operator's alone"},
-		{[]string{"settings", "set", "operator"}, "operator's alone"},
-		{[]string{"settings", "set", "operator="}, "operator's alone"},
-		{[]string{"settings", "set", "operator", "Some", "Name"}, "operator's alone"},
-		{[]string{"settings", "set", "operator", "what?"}, "operator's alone"},
+		{[]string{"settings", "set", "operator", "mckean"}, theirs},
+		{[]string{"settings", "set", "operator"}, theirs},
+		{[]string{"settings", "set", "operator="}, theirs},
+		{[]string{"settings", "set", "operator", "Some", "Name"}, theirs},
+		{[]string{"settings", "set", "operator", "what?"}, theirs},
 		{[]string{"depot", "base", "web", "origin/other"}, "has its own card"},
 		{[]string{"settings", "set", "yardmaster_delegation", "true"}, "has its own card"},
-		{[]string{"settings", "set", "yardmaster_delegation", ""}, "operator's alone"},
+		{[]string{"settings", "set", "yardmaster_delegation", ""}, "unset it reads as off, or mail on a hosted yard"},
 		{[]string{"settings", "set", "ask_defaults", "on"}, "has its own card"},
 		{[]string{"settings", "set", "ask_defaults", "off"}, "has its own card"},
 		{[]string{"settings", "set", "ask_default_min", "30m"}, "has its own card"},
-		{[]string{"settings", "set", "ask_defaults", ""}, "operator's alone"},
-		{[]string{"settings", "set", "ask_defaults="}, "operator's alone"},
-		{[]string{"settings", "set", "ask_defaults=on"}, "operator's alone"},
-		{[]string{"settings", "set", "ask_defaults", "on", "--json"}, "operator's alone"},
-		{[]string{"settings", "set", "yardmaster_delegation", "true", "--json"}, "operator's alone"},
-		{[]string{"settings", "set", "ask_defaults", "yes"}, "operator's alone"},
-		{[]string{"settings", "set", "ask_default_min", ""}, "operator's alone"},
-		{[]string{"settings", "set", "ask_default_min", "soon"}, "operator's alone"},
-		{[]string{"settings", "set", "general_cards", "true"}, "operator's alone"},
-		{[]string{"settings", "set", "auto_upgrade", "notify"}, "operator's alone"},
-		{[]string{"settings", "set", "shell_cards", "true"}, "operator's alone"},
+		{[]string{"settings", "set", "ask_defaults", ""}, "unset it reads as off"},
+		{[]string{"settings", "set", "ask_defaults="}, "unset it reads as off"},
+		{[]string{"settings", "set", "ask_defaults=on"}, "unset it reads as off"},
+		{[]string{"settings", "set", "ask_defaults", "on", "--json"}, "unset it reads as off"},
+		{[]string{"settings", "set", "yardmaster_delegation", "true", "--json"}, "unset it reads as off, or mail on a hosted yard"},
+		{[]string{"settings", "set", "ask_defaults", "yes"}, "unset it reads as off"},
+		{[]string{"settings", "set", "ask_default_min", ""}, "unset it reads as 1h"},
+		{[]string{"settings", "set", "ask_default_min", "soon"}, "unset it reads as 1h"},
+		{[]string{"settings", "set", "general_cards", "true"}, "the operator's own switch"},
+		{[]string{"settings", "set", "auto_upgrade", "notify"}, "the operator's own switch"},
+		{[]string{"settings", "set", "shell_cards", "true"}, "the operator's own switch"},
 		{[]string{"settings", "set", "no_such_key", "x"}, "no setting"},
 		{[]string{"settings", "set"}, "names no setting"},
 		{[]string{"source", "set", "crm", "env_file=/tmp/x"}, "never names env_file"},
@@ -111,8 +139,8 @@ func TestGeneralAskRefusals(t *testing.T) {
 		{[]string{"mail", "ada", "--file=/tmp/x", "hi"}, "never carries"},
 		{[]string{"call", "crm", "find", "--as", "ada"}, "never carries"},
 		{[]string{"call", "crm", "find", "--as=ada"}, "never carries"},
-		{[]string{"crew", "add", "jo", "--set", "peers=airy"}, "operator's alone"},
-		{[]string{"crew", "add", "jo", "--set", "open_threads=crm"}, "operator's alone"},
+		{[]string{"crew", "add", "jo", "--set", "peers=airy"}, "a card of its own (--run crew set jo peers=airy)"},
+		{[]string{"crew", "add", "jo", "--set", "open_threads=crm"}, "a card of its own (--run crew set jo open_threads=crm)"},
 		{[]string{"group", "set", "builders", "env_file=/tmp/x"}, "never names env_file"},
 		{[]string{"group", "add", "gx", "--set", "env_file=/tmp/x"}, "never names env_file"},
 		{[]string{"bead", "create", "env_file=/tmp/x"}, "never names env_file"},
@@ -133,6 +161,8 @@ func TestGeneralAskRefusals(t *testing.T) {
 	if err := y.SetSetting(y.ctx, HostedSetting, "true", "mckean"); err != nil {
 		t.Fatal(err)
 	}
+	typed("upgrade", "it is the hosting service's, and no card carries it")
+	typed("edge disconnect", "the hosting service's on a hosted yard")
 	const hostingRefusal = "this is the hosting service's on a hosted yard"
 	checkHostedRefusal := func(words []string) {
 		t.Helper()
@@ -219,6 +249,48 @@ func TestGeneralAskFiles(t *testing.T) {
 			t.Errorf("on a yard that is not hosted %q stores %v, want the words whole", words, run.General)
 		}
 	}
+	// What --run refuses in a form of its own row, or as what defines what the
+	// yard runs, names the general card, which then takes the same words.
+	for _, line := range []string{
+		"group set builders dir=/tmp",
+		"group set builders log=/tmp/builders.log",
+		"group set builders kind=codex",
+		"group set builders --unset env_file",
+		"group add g4 --runner exec --force",
+		"crew set yardmaster env_command=/usr/local/bin/env-of",
+		"crew set yardmaster --unset args",
+		"depot add shop --path /srv/shop",
+		"depot rm web",
+		"hook add gh --source crm --secret-file /tmp/gh.secret",
+		"peer identity airy mayor --source crm --rm",
+		"peer set airy --url http://airy.example.com --force",
+		"route rm r-1",
+		"source rm crm",
+		"source set crm calls_per_hour=",
+		"subscribe ada crm --done",
+		"user set ada notify=crm",
+		"user rm ada",
+		"user device rm ada phone",
+		"flow rm spare",
+		"store prune",
+		"timer list --all",
+		"up --login",
+	} {
+		_, err := y.AddAsk(y.ctx, y.bead, listAsk("mckean", line), "yardmaster")
+		if want := "file yardr " + line + " as a general card (G:)"; err == nil || !strings.Contains(err.Error(), want) && !strings.HasPrefix(line, "route ") || !strings.Contains(err.Error(), "as a general card (G:)") {
+			t.Errorf("--run %q = %v, want %q", line, err, want)
+		}
+		words := strings.Fields(line)
+		seq := y.ask(t, generalAsk(words...), "yardmaster")
+		if run := y.asked(t, seq).Ask.Run; !slices.Equal(run.General, words) {
+			t.Errorf("%q files %v, want the words whole", line, run.General)
+		}
+	}
+	// Unsetting takes an empty value, which only a general card's word holds.
+	if _, err := y.AddAsk(y.ctx, y.bead, listAsk("mckean", "settings set max_sessions"), "yardmaster"); err == nil || !strings.Contains(err.Error(), "as a general card (G:)") {
+		t.Errorf("--run settings set max_sessions = %v, want the general card named", err)
+	}
+	y.ask(t, generalAsk("settings", "set", "max_sessions", ""), "yardmaster")
 	// A setter typed with its space rides as one word, whole.
 	seq := y.ask(t, generalAsk("group", "set", "builders", "cmd =x"), "yardmaster")
 	if run := y.asked(t, seq).Ask.Run; len(run.General) != 4 || run.General[3] != "cmd =x" {
@@ -230,8 +302,8 @@ func TestGeneralAskFiles(t *testing.T) {
 		t.Errorf("a leading yardr stores %v", run.General)
 	}
 	for _, words := range deletedCards {
-		if _, err := y.AddAsk(y.ctx, y.bead, listAsk("mckean", words...), "yardmaster"); err == nil || !strings.Contains(err.Error(), "--run takes a command of the list") {
-			t.Errorf("--run %q = %v, want it refused as no command of the list", words, err)
+		if _, err := y.AddAsk(y.ctx, y.bead, listAsk("mckean", words...), "yardmaster"); err == nil || !strings.Contains(err.Error(), "--run takes a command of the list") || !strings.Contains(err.Error(), "as a general card (G:)") {
+			t.Errorf("--run %q = %v, want it refused as no command of the list, naming the general card", words, err)
 		}
 		seq := y.ask(t, generalAsk(words...), "yardmaster")
 		run := y.asked(t, seq).Ask.Run
@@ -566,7 +638,7 @@ func TestGeneralResumeFailsClaimedOnce(t *testing.T) {
 }
 
 // The stored words with General stripped are refused by a build
-// without the row, through its own unknown and alone words: mixed
+// without the row, through its own words: mixed
 // versions fail closed.
 func TestGeneralStrippedRefused(t *testing.T) {
 	t.Parallel()
@@ -574,15 +646,13 @@ func TestGeneralStrippedRefused(t *testing.T) {
 	seq := y.ask(t, generalAsk("group", "set", "builders", "args=--careful"), "yardmaster")
 	stored := y.asked(t, seq).Ask.Run.Argv
 	if _, err := y.AddAsk(y.ctx, y.bead, listAsk("mckean", stored...), "yardmaster"); err == nil ||
-		!strings.Contains(err.Error(), "operator's alone") {
-		t.Errorf("the stripped words as --run = %v, want the alone refusal", err)
+		!strings.Contains(err.Error(), "defines what the yard runs") {
+		t.Errorf("the stripped words as --run = %v, want them refused as no card of the list", err)
 	}
 }
 
-// Unset, general cards stand on and a fresh yard files one; a yard
-// the operator turned off refuses with the turned-off words, which name
-// each place that turns them on, and anyone but the yardmaster is refused, each before its
-// words are read.
+// General cards stand on unset. A yard with them off names how to turn
+// them on, and only the yardmaster may file one.
 func TestGeneralAskGates(t *testing.T) {
 	t.Parallel()
 	fresh := listYard(t)
@@ -594,6 +664,7 @@ func TestGeneralAskGates(t *testing.T) {
 		t.Fatal(err)
 	}
 	generalRefused(t, off, generalAsk("bead", "create", "x"), "yardmaster", "turned them off, and turns them on again in footplate's settings, on the hosted web's Config page or on the yard's machine with yardr settings set general_cards true")
+	generalRefused(t, off, listAsk("mckean", "route rm r-1"), "yardmaster", "general run cards are off")
 	y := generalYard(t)
 	if _, err := y.PutCrew(y.ctx, CrewMember{Name: "helper", Runner: "herdr", Dir: "/yard"}, "mckean"); err != nil {
 		t.Fatal(err)

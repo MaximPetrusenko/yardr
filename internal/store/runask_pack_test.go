@@ -248,7 +248,7 @@ func TestPackApplyCardNamesItsNoun(t *testing.T) {
 			&fakePack{label: "embedded in yardr test1"}},
 		{"a connector that carries none", "pack apply wired", "yardr connector apply wired", "yardr connector check wired",
 			&fakePack{label: "embedded in yardr test1", noSources: true}},
-		{"a line", "pack apply starter", "yardr line apply starter", "read the standing state with yardr line check starter --depot yardr in a terminal",
+		{"a line", "pack apply starter", "yardr line apply starter", "read the standing state with yardr line check starter --depot yardr",
 			&fakePack{label: "embedded in yardr test1", kind: "git", depot: "yardr", plan: plan}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1227,14 +1227,11 @@ func TestPackApplyDepotRefusals(t *testing.T) {
 	for _, want := range []string{
 		"no single depot",
 		`the run ask line apply starter --depot <depot>`,
-		"a plan that still asks is the operator's to type in a terminal",
+		"what a plan still asks is answered by more mappings on that command",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("no single depot: AddAsk = %v, want %q", err, want)
 		}
-	}
-	if strings.Contains(err.Error(), "a first install, and one of several depots, is the operator's to type in a terminal") {
-		t.Errorf("no single depot: a first install is called a terminal's: %v", err)
 	}
 	if notes, err := y.Notes(y.ctx, y.bead); err != nil || len(notes) != 0 {
 		t.Fatalf("the refused asks left %d notes, %v", len(notes), err)
@@ -1556,7 +1553,7 @@ func TestPackApplySummaryFold(t *testing.T) {
 }
 
 // A summary is written for a named depot and an addition alone: what it
-// cannot bind still refuses to a terminal in the whole card's words.
+// cannot bind is still refused in the whole card's words.
 func TestPackApplySummaryRefusals(t *testing.T) {
 	t.Parallel()
 	y, _ := runYard(t)
@@ -1564,7 +1561,7 @@ func TestPackApplySummaryRefusals(t *testing.T) {
 	f := &fakePack{label: "embedded in yardr test1", kind: "git", depot: "web", digest: summaryDigest, plan: largePlan(20, 7000)}
 	home := y.Store.home
 	y.setPack(f)
-	wholeWords := "a card holds at most 131072 together, so this is the operator's to type in a terminal"
+	wholeWords := "a card holds at most 131072 together, so make its files smaller, or split the line in two"
 
 	f.digest = ""
 	if _, err := y.AddAsk(y.ctx, y.bead, summaryAsk(), "yardmaster"); err == nil || !strings.Contains(err.Error(), wholeWords) {
@@ -1579,7 +1576,7 @@ func TestPackApplySummaryRefusals(t *testing.T) {
 	}
 
 	f.plan = largePlan(30, 40000)
-	if _, err := y.AddAsk(y.ctx, y.bead, summaryAsk(), "yardmaster"); err == nil || !strings.Contains(err.Error(), "a summary card carries at most 1048576 together, so this is the operator's to type in a terminal") {
+	if _, err := y.AddAsk(y.ctx, y.bead, summaryAsk(), "yardmaster"); err == nil || !strings.Contains(err.Error(), "a summary card carries at most 1048576 together, so make its files smaller, or split the line in two") {
 		t.Errorf("past the carried bound: AddAsk = %v", err)
 	}
 	f.plan = largePlan(20, 7000)
@@ -1783,7 +1780,7 @@ func TestPackApplyDirectoryRefusals(t *testing.T) {
 	}{
 		{"a pin naming another directory", " --depot web --sha256 " + wrong, "the pin is sha256:" + wrong + ", and the folder " + resolved + " as read has sha256:" + dirPackDigest, firstInstallPlan()},
 		{"a pin that is no digest", " --depot web --sha256 abc", `"abc": not a digest`, firstInstallPlan()},
-		{"past the file bound", " --depot web", "a card holds at most 131072 together, so this is the operator's to type in a terminal (yardr line check " + dir + " shows it there)", &AskPlan{Objects: []AskPlanObject{{Kind: "file", Name: "big", Action: "create", Text: strings.Repeat("a", MaxRunPackFiles+1)}}}},
+		{"past the file bound", " --depot web", "a card holds at most 131072 together, so make its files smaller, or split the line in two", &AskPlan{Objects: []AskPlanObject{{Kind: "file", Name: "big", Action: "create", Text: strings.Repeat("a", MaxRunPackFiles+1)}}}},
 		{"a plan that asks", " --depot web", "its plan asks or refuses, so no card can apply it", &AskPlan{Missing: []string{"group.web-builders.kind: which agent?"}}},
 		{"--yes is not a card flag", " --depot web --yes", "applying with --yes", firstInstallPlan()},
 	} {
@@ -1823,7 +1820,7 @@ func TestPackApplyDirectoryRefusals(t *testing.T) {
 			}}, nil
 	})
 	if _, err := y.AddAsk(y.ctx, y.bead, newAsk(" --depot web"), "yardmaster"); err == nil ||
-		!strings.Contains(err.Error(), "a card holds at most 262144") || !strings.Contains(err.Error(), "yardr line apply "+dir) {
+		!strings.Contains(err.Error(), "a card holds at most 262144, so declare fewer or shorter calls, or split the line in two") {
 		t.Fatalf("past the declaration bound: AddAsk = %v", err)
 	}
 	// A source pack to a depot names dropping the depot, not a setup.
@@ -1836,12 +1833,12 @@ func TestPackApplyDirectoryRefusals(t *testing.T) {
 	if _, err := y.AddAsk(y.ctx, y.bead, newAsk(" --depot nosuch"), "yardmaster"); err == nil || !strings.Contains(err.Error(), "depot nosuch") {
 		t.Fatalf("a missing depot: AddAsk = %v", err)
 	}
-	// A directory the reading fails on is the operator's in a terminal.
+	// A directory the reading fails on is refused with what shows it.
 	y.Store.SetDirectoryPackReader(func(ctx context.Context, dir string, depot string, mappings Mappings, yard API) (*PackReading, error) {
 		return nil, errors.New("pack.yaml: not found: a pack is a directory with a pack.yaml")
 	})
 	if _, err := y.AddAsk(y.ctx, y.bead, newAsk(" --depot web"), "yardmaster"); err == nil ||
-		!strings.Contains(err.Error(), "not found: a pack is a directory with a pack.yaml") || !strings.Contains(err.Error(), "yardr line check "+dir+" shows its plan there") {
+		!strings.Contains(err.Error(), "not found: a pack is a directory with a pack.yaml") || !strings.Contains(err.Error(), "yardr line check "+dir+" shows what it reads") {
 		t.Fatalf("an unreadable directory: AddAsk = %v", err)
 	}
 }
@@ -1882,7 +1879,7 @@ func TestPackApplyDirectoryPathRefusals(t *testing.T) {
 		{"a relative path", "pack apply packs/team", `"packs/team" is no absolute directory: a card names the folder as an absolute path inside a registered depot's main checkout`},
 		{"a URL", "pack apply https://example.com/packs/team/", "https://example.com/packs/team/: a URL is applied pinned: name its digest (--sha256, as yardr line check https://example.com/packs/team/ or yardr connector check https://example.com/packs/team/ prints it)"},
 		{"a URL with a pin", "pack apply https://example.com/packs/team/ --sha256 " + dirPackDigest, "https://example.com/packs/team/: no server has registered its fetching of the yardr-packs repository on this store"},
-		{"a record", "pack apply oldteam", "oldteam: this yard imported it from /elsewhere/oldteam, and a card applies what yardr embeds, a folder inside a depot's main checkout, or a yardr-packs URL pinned with --sha256"},
+		{"a record", "pack apply oldteam", "oldteam: this yard imported it from /elsewhere/oldteam, and a card applies one from what yardr embeds, a folder inside a depot's main checkout, or a yardr-packs URL pinned with --sha256"},
 		{"an unknown name", "pack apply nosuch", "pack nosuch: yardr embeds no pack of that name: it is the operator's to apply in a terminal (yardr pack check nosuch)"},
 	} {
 		dirCalled = false
@@ -1918,7 +1915,7 @@ func TestPackApplyDirectoryPathRefusals(t *testing.T) {
 	ask := packAsk()
 	ask.Run.Argv = []string{"pack apply " + wtdir + " --depot gitweb"}
 	if _, err := y.AddAsk(y.ctx, y.bead, ask, "yardmaster"); err == nil ||
-		!strings.Contains(err.Error(), "is not inside a registered depot's main checkout") || !strings.Contains(err.Error(), "yardr line apply "+wtdir) {
+		!strings.Contains(err.Error(), "is not inside a registered depot's main checkout") || !strings.Contains(err.Error(), "a card applies one from what yardr embeds") {
 		t.Errorf("a worktree: AddAsk = %v", err)
 	}
 	if dirCalled {
@@ -2289,10 +2286,10 @@ func TestPackApplyURLRefusals(t *testing.T) {
 		t.Errorf("a source pack to a depot: AddAsk = %v", err)
 	}
 	f.kind = "git"
-	// A pack the reading fails on is the operator's in a terminal.
+	// A pack the reading fails on is refused with what shows it.
 	u.readErr = errors.New("pack.yaml: not found: a pack is a directory with a pack.yaml")
 	if _, err := y.AddAsk(y.ctx, y.bead, newAsk(urlPackURL+" --depot web --sha256 "+urlPackDigest), "yardmaster"); err == nil ||
-		!strings.Contains(err.Error(), "not found: a pack is a directory with a pack.yaml") || !strings.Contains(err.Error(), "yardr line check "+urlPackURL+" shows its plan there") {
+		!strings.Contains(err.Error(), "not found: a pack is a directory with a pack.yaml") || !strings.Contains(err.Error(), "yardr line check "+urlPackURL+" shows what it reads") {
 		t.Errorf("an unreadable origin: AddAsk = %v", err)
 	}
 	u.readErr = nil
