@@ -426,15 +426,20 @@ When the bound expires with any covered yard not on the new build,
 path once and [puts back the scripts](#the-scripts) it replaced, then,
 in every covered yard, stops the daemon first and then the server —
 `yardr down`'s order — and starts again only what ran before the
-upgrade. Unlike `down` it stops no agent: agents already running keep
-running through the restart, and their sessions are in the pre-install
-snapshot, so the restored yard knows them.
+upgrade. A server that was stopped then, and that the upgrade started
+for the backup or the gate, is left stopped; a daemon or a web view that
+is started again starts the server it needs, as always. The upgrading
+yard's own server always counts as running: the upgrade reads that yard
+through it, and starts it before it notes what runs. Unlike `down` the
+rollback stops no agent: agents already running keep running through the
+restart, and their sessions are in the pre-install snapshot, so the
+restored yard knows them.
 
-A web view that runs as a login service is restarted on the old build
-once its yard's server is back, since the upgrade restarted it on the
-new one before the gate. A restart that fails is told with the rollback
-and does not count the yard as down. A view started by hand is left
-alone.
+A web view that runs as a login service is restarted on the old build,
+since the upgrade restarted it on the new one before the gate. Where the
+rollback starts its yard's server again, the view is restarted once that
+server is back. A restart that fails is told with the rollback and does
+not count the yard as down. A view started by hand is left alone.
 
 Whether a store must go back too is answered by the old build itself,
 per yard: it is started on the current store, and if it refuses with

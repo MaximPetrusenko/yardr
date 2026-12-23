@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -765,37 +766,70 @@ func TestUpgradeRunScriptsCurrent(t *testing.T) {
 // When the gate fails the upgrade rolls back, and the scripts go back with
 // the binary: the yard ends on the old bytes, in the old mode, and the
 // output says so. With no web view kept as a login service, the service
-// manager is asked for nothing.
+// manager is asked for nothing. The rollback starts a server again only
+// where one answered before the upgrade: one the upgrade started for the
+// backup is left stopped.
 func TestUpgradeRunRollbackPutsScriptsBack(t *testing.T) {
-	sc := newUpgradeScene(t)
-	sc.gate = func() error { return errors.New("the new build does not answer") }
-	var asked []string
-	stub(t, &serviceCtl, func(_ context.Context, name string, args ...string) (string, error) {
-		asked = append(asked, strings.Join(append([]string{name}, args...), " "))
-		return "", nil
-	})
+	for _, tc := range []struct {
+		name string
+		ran  bool     // the server answered before the upgrade
+		want []string // the server's starts and stops around the install
+	}{
+		{"server running", true, []string{"install", "stop", "start"}},
+		{"server stopped", false, []string{"start", "install", "stop"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sc := newUpgradeScene(t)
+			sc.gate = func() error { return errors.New("the new build does not answer") }
+			var asked, did []string
+			stub(t, &serviceCtl, func(_ context.Context, name string, args ...string) (string, error) {
+				asked = append(asked, strings.Join(append([]string{name}, args...), " "))
+				return "", nil
+			})
+			running := tc.ran
+			stub(t, &serverRunning, func(context.Context, *config.Config) bool { return running })
+			stub(t, &upgradeServerStart, func(context.Context, *config.Config) error {
+				running, did = true, append(did, "start")
+				return nil
+			})
+			stub(t, &upgradeServerStop, func(*config.Config) error {
+				running, did = false, append(did, "stop")
+				return nil
+			})
+			stub(t, &upgradeGoBuild, func(ctx context.Context, dir, file string) (string, error) {
+				did = append(did, "install")
+				return sc.build(ctx, dir, file)
+			})
 
-	out, err := sc.upgrade(t, "--timeout", "50ms")
+			out, err := sc.upgrade(t, "--timeout", "50ms")
 
-	if err == nil || !strings.Contains(err.Error(), "rolled back") {
-		t.Fatalf("upgrade = %v, want a rollback\n%s", err, out)
-	}
-	if len(asked) != 0 {
-		t.Fatalf("the service manager was asked %q with no web service", asked)
-	}
-	if got := scriptText(t, sc.scripts); got != scriptOld {
-		t.Fatalf("merge-local = %q after the rollback, want the old bytes", got)
-	}
-	if mode := scriptStat(t, sc.scripts).Mode().Perm(); mode != 0o755 {
-		t.Fatalf("merge-local mode = %v, want the old 0755", mode)
-	}
-	if _, err := os.Stat(sc.previous); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("the spent copy is still there: %v", err)
-	}
-	for _, want := range []string{"scripts    merge-local refreshed\n", "scripts    merge-local put back\n"} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("the output lacks %q:\n%s", want, out)
-		}
+			if err == nil || !strings.Contains(err.Error(), "rolled back") {
+				t.Fatalf("upgrade = %v, want a rollback\n%s", err, out)
+			}
+			if !slices.Equal(did, tc.want) {
+				t.Fatalf("the server and the install went %q, want %q", did, tc.want)
+			}
+			if _, err := os.Stat(config.At(sc.home).UpgradeFailed()); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("the yard is marked down: %v", err)
+			}
+			if len(asked) != 0 {
+				t.Fatalf("the service manager was asked %q with no web service", asked)
+			}
+			if got := scriptText(t, sc.scripts); got != scriptOld {
+				t.Fatalf("merge-local = %q after the rollback, want the old bytes", got)
+			}
+			if mode := scriptStat(t, sc.scripts).Mode().Perm(); mode != 0o755 {
+				t.Fatalf("merge-local mode = %v, want the old 0755", mode)
+			}
+			if _, err := os.Stat(sc.previous); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("the spent copy is still there: %v", err)
+			}
+			for _, want := range []string{"scripts    merge-local refreshed\n", "scripts    merge-local put back\n"} {
+				if !strings.Contains(out, want) {
+					t.Fatalf("the output lacks %q:\n%s", want, out)
+				}
+			}
+		})
 	}
 }
 

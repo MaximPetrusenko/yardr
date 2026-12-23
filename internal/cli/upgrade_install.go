@@ -416,12 +416,11 @@ func upgradeGateStart() uint64 {
 // starts a stopped server to verify it, and the rollback restarts only
 // what ran.
 type upgradeYardWas struct {
-	home      string
-	server    bool
-	daemon    bool
-	head      uint64
-	backup    string
-	startedBy bool // the upgrade started its server for the gate
+	home   string
+	server bool
+	daemon bool
+	head   uint64
+	backup string
 }
 
 // upgradePollResult is what one covered yard came to in the gate.
