@@ -293,6 +293,16 @@ To change this later, run /theme
 		mark("Dark mode (ANSI colors only)") + "\n" + mark("Light mode (ANSI colors only)") + "\n"
 }
 
+// autoThemeDialog is themeDialog as Claude Code 2.1.357 opens the picker in
+// a fresh home: the ✔ marks Auto (match terminal), the current theme, and
+// Dark mode has none; the cursor is on the option `on`. Only the line of
+// Auto was seen on 2.1.357; the rest of the screen is 2.1.288's, from
+// themeDialog.
+func autoThemeDialog(on string) string {
+	dialog := strings.Replace(themeDialog(on), "✔ Dark mode", "  Dark mode", 1)
+	return strings.Replace(dialog, "  Auto (match terminal)", "✔ Auto (match terminal)", 1)
+}
+
 // securityDialog is Claude Code 2.1.288's security notes as herdr's `pane
 // read --source visible` prints them at 80 columns in a fresh home: the
 // screen after the theme picker (and, with a key set, the API-key dialog),
@@ -500,6 +510,7 @@ func TestStartAgentAcceptsOnboarding(t *testing.T) {
 	}{
 		{"theme, cursor on Dark mode", 0, themeDialog("Auto (match terminal)"), themeDialog(dark), themeDialog(dark), false},
 		{"theme, cursor off Dark mode", 0, themeDialog("Auto (match terminal)"), themeDialog(dark), themeDialog("Auto (match terminal)"), true},
+		{"theme, opened on Auto", 0, autoThemeDialog(dark), autoThemeDialog("Auto (match terminal)"), autoThemeDialog("Auto (match terminal)"), false},
 		{"security notes", 1, securityDialog(), securityDialog(), securityDialog(), false},
 		{"fullscreen offer, cursor on Yes", 2, fullscreenOffer(yes), fullscreenOffer(notNow), fullscreenOffer(yes), true},
 		{"fullscreen offer, cursor on Not now", 2, fullscreenOffer(yes), fullscreenOffer(notNow), fullscreenOffer(notNow), false},

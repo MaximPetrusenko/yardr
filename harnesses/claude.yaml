@@ -348,11 +348,14 @@ api_key:
 #       Light mode (colorblind-friendly)
 #       Dark mode (ANSI colors only)
 #       Light mode (ANSI colors only)
-# The dialog opens with its cursor on Dark mode, and Enter takes it; the
-# ✔ marks the current theme, stays where it is when the cursor moves, and
-# is part of the answer's line. The question is 60 columns wide, so at a
-# narrow pane it wraps; only its start marks the dialog at every width
-# (yardr-q7rd).
+# The dialog opens with its cursor on the current theme, which the ✔ marks,
+# and Enter takes it: Dark mode in 2.1.296 and in the 2.1.288 screen above,
+# Auto (match terminal) in 2.1.357 (2.1.296 and 2.1.357 run in empty homes
+# in one container, 23 Dec 2026). The ✔ stays where it is when the cursor
+# moves and is part of the answer's line, so both answers are named below:
+# one of the two shows at a time, and yardr keeps the theme the harness
+# preselected. The question is 60 columns wide, so at a narrow pane it
+# wraps; only its start marks the dialog at every width (yardr-q7rd).
 #   Security notes:
 #
 #   1. Claude can make mistakes.
@@ -397,7 +400,7 @@ api_key:
 # on an operator who chose fullscreen.
 onboarding:
   - dialog: "Choose the text style"
-    answers: ["✔ Dark mode"]
+    answers: ["✔ Dark mode", "✔ Auto (match terminal)"]
     cursor: "❯"
   - dialog: "Security notes:"
     answers: ["Press Enter to continue…"]

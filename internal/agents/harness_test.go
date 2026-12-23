@@ -791,8 +791,9 @@ func TestLoginEntries(t *testing.T) {
 
 // The first-start screens a kind's file names for yardr to answer in turn
 // in a fresh home (yardr-dffh): Claude Code's theme picker and its security
-// notes, each as the pty read them. The picker opens with its cursor on
-// Dark mode, which the ✔ marks as the current theme; the security notes
+// notes, each as the pty read them. The picker opens with its cursor on the
+// current theme, which the ✔ marks: Dark mode in 2.1.296 and Auto (match
+// terminal) in 2.1.357, so both are answers; the security notes
 // name no cursor and are answered with Enter alone. The offer of its
 // fullscreen renderer is the last: it opens with its cursor on Yes, and the
 // answer is Not now, which is the second line, so the cursor is moved there.
@@ -805,7 +806,7 @@ func TestOnboarding(t *testing.T) {
 	}
 	claude, _ := Lookup("claude")
 	want := []store.Trust{
-		{Dialog: "Choose the text style", Answers: []string{"✔ Dark mode"}, Cursor: "❯"},
+		{Dialog: "Choose the text style", Answers: []string{"✔ Dark mode", "✔ Auto (match terminal)"}, Cursor: "❯"},
 		{Dialog: "Security notes:", Answers: []string{"Press Enter to continue…"}},
 		{Dialog: "Try the new fullscreen renderer?", Answers: []string{"2. Not now"}, Cursor: "❯"},
 	}

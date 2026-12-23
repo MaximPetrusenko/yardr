@@ -53,11 +53,12 @@ import (
 // handle under its own mark, since the entries stand at different times.
 // An entry with no cursor is answered with Enter alone.
 //
-// After a login the yard led, the onboarding is not answered but marked
-// done (see MarkOnboarded), so the sessions that start again on the login
-// do not meet it. A screen the harness draws behind it, and stops a start
-// the same way, has an entry of the same list: Claude Code's offer of its
-// fullscreen renderer is the last entry of its file, answered Not now.
+// After a login the yard led, or one `yardr harness login` led for the
+// machine's own home, the onboarding is not answered but marked done (see
+// MarkOnboarded), so the sessions that start on the login do not meet it.
+// A screen the harness draws behind it, and stops a start the same way, has
+// an entry of the same list: Claude Code's offer of its fullscreen renderer
+// is the last entry of its file, answered Not now.
 
 // trustWait bounds the wait for an agent to be ready after its trust dialog
 // was answered. Start runs inside the dispatcher's pass, so it is short; an
@@ -238,18 +239,20 @@ var _ dispatch.OnboardingMarker = (*Herdr)(nil)
 // MarkOnboarded marks the onboarding of kind's harness done in the home its
 // sessions start in (dispatch.OnboardingMarker), at the key its file names
 // (seed.onboarded): the dispatcher asks for it when a login the yard led has
-// been made, before the sessions not logged in start again. A login
-// command may write no such mark on the path the yard leads (Claude Code's
-// browser path, read in 2.1.310), so a session started on the new login
-// would draw the harness's first-start flow again, which can include its
-// login menu, and the crew start would wait on a person at it.
+// been made, before the sessions not logged in start again, and `yardr
+// harness login` asks for it itself when its login command ends well with
+// no --group, which may be before any daemon runs. A login command may write
+// no such mark on the path the yard leads (Claude Code's browser path, read
+// in 2.1.310), so a session started on the new login would draw the
+// harness's first-start flow again, which can include its login menu, and
+// the crew start would wait on a person at it.
 //
-// The home is this process's: the leader of the login ran in it, as a child
-// of the daemon, and the panes inherit it. As for folder trust, a home moved
-// by the kind's home_env is left alone, as is a store that is missing, which
-// the harness writes itself, and one already true is left untouched. It
-// never fails the restart that follows: at worst the screens draw and are
-// answered as before.
+// The home is this process's: the leader of the login runs in it, as a child
+// of the daemon or from a person's own command, and the panes inherit it. As
+// for folder trust, a home moved by the kind's home_env is left alone, as is
+// a store that is missing, which the harness writes itself, and one already
+// true is left untouched. It never fails its caller: at worst the screens
+// draw and are answered as before.
 func (h *Herdr) MarkOnboarded(_ context.Context, kind string) {
 	harness, _ := agents.Lookup(kind)
 	if harness.Seed == nil || len(harness.Seed.Onboarded) == 0 {

@@ -834,6 +834,13 @@ the first session seen working after its harness stopped on its login
 (`session_harness_error` with the reason `not_logged_in`), as when the
 operator logged the harness in by hand and started the session again.
 
+A login that `yardr harness login <kind> --json` leads without `--group`
+gets the same mark from that command itself, as soon as its login command
+ends well, so one made before the yard's daemon runs still starts its
+sessions past those screens. It marks the home of the user who runs it,
+and leaves it alone when that command's environment names a
+`CLAUDE_CONFIG_DIR`.
+
 One login is led per harness at a time: the machine's login of a harness
 is that of every crew member running it. Mail while a login is open asks
 nothing more. A login that ends without one (the leader's input waits

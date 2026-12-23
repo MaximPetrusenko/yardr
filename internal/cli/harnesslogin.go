@@ -19,6 +19,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"yardr.dev/yardr/internal/agents"
+	"yardr.dev/yardr/internal/runner/herdr"
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 )
@@ -249,12 +250,21 @@ func newLoginID(kind string) string {
 // leadLogin keeps the harness's environment and proving call together. A
 // connector gets only its declaration's command environment and names the
 // account itself when it succeeds.
+//
+// With no group's env the login lands in this process's own home, so once it
+// is made the harness's first start is marked done there, as the daemon
+// marks it for a login it leads (herdr.MarkOnboarded): a person, or a
+// program for them, may lead this one before a daemon runs, and the sessions
+// that start on it would draw the first-start screens. With a group's env it
+// lands in the folder that env names, which MarkOnboarded does not write.
 func leadLogin(ctx context.Context, h store.Harness, path string, in io.Reader, out io.Writer, env []string, group string, st store.API) error {
 	p := loginProgram{name: h.Kind, label: h.Label, recipe: h.LoginRecipe,
 		path: path, program: agents.Executable(h.Kind), args: h.LoginRecipe.Argv,
 		prove: func() tryCheck { return tryHarnessCall(ctx, h.Kind, path, env) }}
 	if env != nil {
 		p.env = append(os.Environ(), env...)
+	} else {
+		p.made = func() { (&herdr.Herdr{}).MarkOnboarded(ctx, h.Kind) }
 	}
 	return p.lead(ctx, in, out, group, st)
 }
@@ -264,6 +274,7 @@ type loginProgram struct {
 	recipe        *source.LoginRecipe
 	path, program string // executable path and the name shown on failure
 	args, env     []string
+	made          func()          // called once the login command has ended well, when set
 	prove         func() tryCheck // only a harness asks to prove its login
 }
 
@@ -504,6 +515,12 @@ func (p loginProgram) lead(ctx context.Context, in io.Reader, out io.Writer, gro
 			said = lastLines(secrets.redact(printed.String()), 3)
 		}
 		return fmt.Errorf("%s: %v: %s", command, err, said)
+	}
+
+	// Before anything more is said: whatever the answer to the check is, and
+	// before a program that leads reads done and starts the yard.
+	if p.made != nil {
+		p.made()
 	}
 
 	if p.prove == nil {

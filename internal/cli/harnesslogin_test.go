@@ -240,13 +240,32 @@ func (l *ledLogin) wrote(name string) string {
 	return string(b)
 }
 
+// notOnboarded is the home store of a Claude Code whose first start is not
+// marked done.
+const notOnboarded = `{"numStartups": 1}`
+
+// writeNotOnboarded writes notOnboarded as the home store of the run's HOME
+// (leadStandInAs sets it) and returns its path.
+func writeNotOnboarded(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(os.Getenv("HOME"), ".claude.json")
+	if err := os.WriteFile(path, []byte(notOnboarded), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 // A program leads Claude Code and Codex logins by JSON alone: each is asked
 // for a method, then the login needs are relayed until it ends. Claude Code's
 // page gives a code to the login command, which yardr keeps nowhere. Codex's
 // paired page takes the code directly and the login needs no input. Each
-// login asks whether to make the one real call after it ends.
+// login asks whether to make the one real call after it ends. A Claude Code
+// login marks its first start done in the home by then, so the sessions that
+// start on it draw no first-start screen.
 func TestHarnessLoginLedByJSON(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	l := leadStandIn(t)
+	home := writeNotOnboarded(t)
 	choose := l.need("choose")
 	if opts, _ := json.Marshal(choose["options"]); string(opts) != `["Claude subscription","Anthropic Console (API usage billing)"]` ||
 		choose["text"] != "How do you log in to Claude Code?" {
@@ -266,6 +285,10 @@ func TestHarnessLoginLedByJSON(t *testing.T) {
 	}
 	if calls := l.wrote("calls"); calls != "" {
 		t.Fatalf("a real call before it was confirmed: %q", calls)
+	}
+	var marked map[string]any
+	if err := json.Unmarshal([]byte(readFile(t, home)), &marked); err != nil || marked["hasCompletedOnboarding"] != true {
+		t.Errorf("the first start by the time of the check: %v, %v", err, marked)
 	}
 	l.answer(`{"confirm":true}`)
 	done := l.next()
@@ -375,9 +398,12 @@ func TestHarnessLoginStopsWithItsLeader(t *testing.T) {
 }
 
 // A login the harness refuses ends with what the harness said, status 1,
-// and no question about a real call: there is no login to prove.
+// and no question about a real call: there is no login to prove, and the
+// home is left as it was.
 func TestHarnessLoginFails(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	l := leadStandIn(t)
+	home := writeNotOnboarded(t)
 	l.need("choose")
 	l.answer(`{"choose":"Claude subscription"}`)
 	l.need("open_url")
@@ -397,6 +423,9 @@ func TestHarnessLoginFails(t *testing.T) {
 	}
 	if calls := l.wrote("calls"); calls != "" {
 		t.Errorf("a real call after a login that failed: %q", calls)
+	}
+	if got := readFile(t, home); got != notOnboarded {
+		t.Errorf("a login that failed wrote the home: %q", got)
 	}
 }
 
@@ -741,6 +770,28 @@ func TestHarnessLoginGroupLandsInGroupFolder(t *testing.T) {
 	}
 	if p := l.printed.String(); strings.Contains(p, "wrong#s2") || strings.Contains(p, "good#s1") {
 		t.Errorf("a code is printed:\n%s", p)
+	}
+
+	// The machine's own login would mark the home's first start done
+	// (TestHarnessLoginLedByJSON): one led for a group lands in the group's
+	// folder and leaves the home as it was.
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	again := leadStandInAs(t, &app{st: heldStore{st}, actor: "op"}, loginStandInGroup,
+		"harness", "login", "claude", "--group", "hal-builders", "--json")
+	home := writeNotOnboarded(t)
+	again.need("choose")
+	again.answer(`{"choose":"Claude subscription"}`)
+	again.need("open_url")
+	again.need("input")
+	again.answer(`{"input":"good#s1"}`)
+	again.need("confirm")
+	if got := readFile(t, home); got != notOnboarded {
+		t.Errorf("a login for a group wrote the home: %q", got)
+	}
+	again.answer(`{"confirm":false}`)
+	again.next()
+	if code := again.ends(); code != 0 {
+		t.Errorf("exit %d, want 0", code)
 	}
 }
 
