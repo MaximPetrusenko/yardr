@@ -435,12 +435,21 @@ func TestUserAddWithALogin(t *testing.T) {
 	// With the yardmaster serving a list, the user joins it; and the sign-in
 	// opened again, as JSON, for one who has it.
 	mustAs(t, st, "jo", "crew", "set", "yardmaster", "for=ada,jo")
-	if out, err = signedIn(t, st, "bob", "user", "add", "bob", "--login", "claude"); err != nil {
-		t.Fatalf("user add bob --login claude: %v\n%s", err, out)
+	refused := &crewRefused{API: st}
+	rememberEnv(t, refused, yardEnv(t, st))
+	if out, err = as(t, refused, "jo", "user", "add", "bob", "--login", "claude"); err == nil || err.Error() != loginSetupFailure("the yardmaster's conversation: the crew is not writable", "bob") {
+		t.Fatalf("user add bob --login claude = %v, want a taken-back setup\n%s", err, out)
+	}
+	assertLoginSetupGone(t, st, home, "bob")
+	if out, err = signedIn(t, st, "bob", "user", "login", "bob"); err != nil {
+		t.Fatalf("user login bob: %v\n%s", err, out)
 	}
 	bobEnv := filepath.Join(home, "groups", "bob.env")
 	if ym, err = st.GetCrew(ctx, "yardmaster"); err != nil || strings.Join(ym.Served(), ",") != "ada,bob,jo" || ym.EnvFor("bob") != bobEnv {
 		t.Errorf("the yardmaster after bob: %+v, %v", ym.Config, err)
+	}
+	if g, err := st.GetGroup(ctx, "bob-builders"); err != nil || g.LoginFor() != "bob" || g.Config["env_file"] != bobEnv {
+		t.Errorf("bob's group after retry: %+v, %v", g, err)
 	}
 	if got, want := strings.Join(routesFor(t, st, "bob"), "; "), "new P1 -> bob-builders; new any -> bob-builders; review any -> bob-reviewers; shape any -> bob-api-builders; shape any -> bob-web-builders"; got != want {
 		t.Errorf("bob's routes: %s\nwant %s", got, want)
@@ -605,8 +614,49 @@ func TestUserLoginSetsUpExistingUser(t *testing.T) {
 	if out, err := as(t, st, "jo", "user", "login", "ghost"); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Fatalf("user login ghost = %v, want the refusal\n%s", err, out)
 	}
+	mustAs(t, st, "jo", "user", "device", "add", "ada", "phone")
+	beforeRoutes, err := st.Routes(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	operatorReview, err := st.AddRoute(ctx, store.Route{Stage: "review", Group: "builders"}, "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ada := "ada"
+	planted, err := st.AddRoute(ctx, store.Route{Stage: "review", Group: "builders", Originator: &ada}, "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := as(t, st, "jo", "user", "login", "ada")
+	if err == nil || !strings.HasPrefix(err.Error(), "route: ") || !strings.HasSuffix(err.Error(), loginSetupFailureSuffix("ada")) || strings.Contains(err.Error(), "user rm") {
+		t.Fatalf("user login ada with a route planted = %v, want a taken-back setup\n%s", err, out)
+	}
+	assertLoginSetupGone(t, st, home, "ada", "review any -> builders")
+	if ds, err := st.Devices(ctx, "ada"); err != nil || len(ds) != 1 {
+		t.Errorf("ada's devices after a failed setup: %+v, %v", ds, err)
+	}
+	if rs, err := st.Routes(ctx); err != nil || len(rs) != len(beforeRoutes)+2 {
+		t.Errorf("the routes after the undo = %+v, %v, want the operator's and planted routes", rs, err)
+	}
+	if err := st.DeleteRoute(ctx, planted.ID, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeleteRoute(ctx, operatorReview.ID, "jo"); err != nil {
+		t.Fatal(err)
+	}
 
-	out, err := signedIn(t, st, "ada", "user", "login", "ada")
+	refused := &crewRefused{API: st}
+	rememberEnv(t, refused, yardEnv(t, st))
+	if out, err := as(t, refused, "jo", "user", "login", "ada"); err == nil || err.Error() != loginSetupFailure("the yardmaster's conversation: the crew is not writable", "ada") {
+		t.Fatalf("user login ada = %v, want a taken-back setup\n%s", err, out)
+	}
+	assertLoginSetupGone(t, st, home, "ada")
+	if ds, err := st.Devices(ctx, "ada"); err != nil || len(ds) != 1 {
+		t.Errorf("ada's devices after a failed crew update: %+v, %v", ds, err)
+	}
+
+	out, err = signedIn(t, st, "ada", "user", "login", "ada")
 	if err != nil {
 		t.Fatalf("user login ada: %v\n%s", err, out)
 	}
@@ -695,6 +745,99 @@ func TestUserLoginSetsUpExistingUser(t *testing.T) {
 	}
 	if b, err := st.GetBead(ctx, cyBead.ID); err != nil || b.Status == "open" {
 		t.Errorf("adopted bead after refusal stayed open: %+v, %v", b, err)
+	}
+
+	// A login folder with a file cannot be removed by the undo, so its path is
+	// named with the group that could not be deleted.
+	mustAs(t, st, "jo", "user", "add", "dee")
+	deeFolder := filepath.Join(home, "logins", "dee")
+	stuck := &crewRefused{API: st, keepGroups: true, before: func() {
+		if err := os.WriteFile(filepath.Join(deeFolder, "keep.txt"), nil, 0o600); err != nil {
+			t.Error(err)
+		}
+	}}
+	rememberEnv(t, stuck, yardEnv(t, st))
+	want := "the yardmaster's conversation: the crew is not writable; user dee stands, and of what this made these still stand: group dee-builders, the login folder " + deeFolder +
+		". Take them away, then yardr user login dee makes the login"
+	if out, err := as(t, stuck, "jo", "user", "login", "dee"); err == nil || err.Error() != want {
+		t.Fatalf("user login dee = %v, want %q\n%s", err, want, out)
+	}
+	if fi, err := os.Stat(deeFolder); err != nil || !fi.IsDir() {
+		t.Errorf("dee's login folder after the undo: %v, %v", fi, err)
+	}
+	if _, err := os.Stat(filepath.Join(deeFolder, "keep.txt")); err != nil {
+		t.Errorf("the file in dee's login folder after the undo: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(home, "groups", "dee.env")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("dee's env file after the undo: %v", err)
+	}
+	if g, err := st.GetGroup(ctx, "dee-builders"); err != nil || g.LoginFor() != "dee" {
+		t.Errorf("dee's group after the undo: %+v, %v", g, err)
+	}
+	if got := routesFor(t, st, "dee"); len(got) != 0 {
+		t.Errorf("dee's routes after the undo: %v", got)
+	}
+}
+
+// crewRefused refuses PutCrew calls after running before, when set. It can
+// also refuse DeleteGroup to leave part of a setup standing.
+type crewRefused struct {
+	store.API
+	before     func()
+	keepGroups bool
+}
+
+func (s *crewRefused) PutCrew(context.Context, store.CrewMember, string) (*store.CrewMember, error) {
+	if s.before != nil {
+		s.before()
+	}
+	return nil, errors.New("the crew is not writable")
+}
+
+func (s *crewRefused) DeleteGroup(ctx context.Context, name, actor string) (int, error) {
+	if s.keepGroups {
+		return 0, errors.New("the group is not removable")
+	}
+	return s.API.DeleteGroup(ctx, name, actor)
+}
+
+func loginSetupFailure(step, user string) string {
+	return step + loginSetupFailureSuffix(user)
+}
+
+func loginSetupFailureSuffix(user string) string {
+	return "; what this made is taken back, and user " + user + " stands without a login of their own: yardr user login " + user + " makes it"
+}
+
+func assertLoginSetupGone(t *testing.T, st store.API, home, user string, routes ...string) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := st.GetUser(ctx, user); err != nil {
+		t.Errorf("%s after a failed setup: %v", user, err)
+	}
+	for _, path := range []string{filepath.Join(home, "logins", user), filepath.Join(home, "groups", user+".env")} {
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("a failed setup left %s: %v", path, err)
+		}
+	}
+	groups, err := st.Groups(ctx)
+	if err != nil {
+		t.Errorf("groups after %s's failed setup: %v", user, err)
+	} else {
+		for _, g := range groups {
+			if g.LoginFor() == user {
+				t.Errorf("a failed setup left group %s", g.Name)
+			}
+		}
+	}
+	if got := routesFor(t, st, user); !slices.Equal(got, routes) {
+		t.Errorf("%s's routes after a failed setup: %v, want %v", user, got, routes)
+	}
+	if beads, err := st.ListBeads(ctx, store.BeadFilter{Type: store.TypeQuestion}); err != nil || store.SigningIn(beads, user, "claude", time.Now()) {
+		t.Errorf("%s's sign-in is open after a failed setup: %v", user, err)
+	}
+	if ym, err := st.GetCrew(ctx, "yardmaster"); err != nil || ym.EnvFor(user) != "" {
+		t.Errorf("the yardmaster after %s's failed setup: %+v, %v", user, ym.Config, err)
 	}
 }
 

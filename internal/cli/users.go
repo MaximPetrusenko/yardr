@@ -70,10 +70,11 @@ another's login. In this order, after checking that all of it can be made
 
 Routes to scripts and people take every originator's beads already, so they
 gain no copy and no twin; routes that already name an originator gain none
-either. Only claude is wired. The person reads the page and gives the code
-in a device (yardr user device pair); a sign-in that did not finish is
-opened again with yardr user login. yardr user rm takes what this made, and
-leaves the login folder.`,
+either. Only claude is wired. A setup that fails part way is taken back: the
+user stands, and yardr user login <name> makes it. The person reads the page
+and gives the code in a device (yardr user device pair); a sign-in that did
+not finish is opened again with yardr user login. yardr user rm takes what
+this made, and leaves the login folder.`,
 		Example: `  yardr user add ada                       # an inbox, no login of their own
   yardr user add ada --login claude        # and the groups, routes and sign-in on their own seat`,
 		RunE: func(c *cobra.Command, args []string) error {

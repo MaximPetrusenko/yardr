@@ -563,8 +563,7 @@ func TestUndoUserLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := testCarrier(st, home, "boot-one")
-	left := c.undoUserLogin(ctx, userLoginMade{folder: folder, env: env, groups: []string{"ada-builders"}, routes: []string{route.ID}}, "mckean")
+	left := LoginSetup{Folder: folder, Env: env, Groups: []string{"ada-builders"}, Routes: []string{route.ID}}.Undo(ctx, st, "mckean")
 	if len(left) != 1 || left[0] != "the login folder "+folder {
 		t.Fatalf("the undo left %v, want the login folder alone", left)
 	}

@@ -10,12 +10,14 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"yardr.dev/yardr/internal/agents"
+	"yardr.dev/yardr/internal/server"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -112,7 +114,8 @@ type userSignIn struct {
 
 // addUserLogin is yardr user add <name> --login <harness>: the user, then
 // what makes the person whole, then their sign-in. It says each step as it
-// is made, so that one that fails shows what stands and how to take it back.
+// is made. A step that fails takes back what was made and keeps the user
+// (buildUserLogin).
 func (a *app) addUserLogin(c *cobra.Command, st store.API, user, harness string) error {
 	ctx := c.Context()
 	p, err := a.planUserLogin(ctx, st, user, harness)
@@ -125,17 +128,12 @@ func (a *app) addUserLogin(c *cobra.Command, st store.API, user, harness string)
 			fmt.Fprintf(w, format+"\n", args...)
 		}
 	}
-	// The yard holds what was made when a step fails, and takes it back
-	// with user rm; the folder stays, as it does there.
-	failed := func(step string, err error) error {
-		return fmt.Errorf("%s: %w; user %s stands as far as it went, and yardr user rm %s takes back what the yard holds of it (the folder stays on disk)", step, err, user, user)
-	}
 	if _, err := st.AddUser(ctx, user, a.who()); err != nil {
 		return err
 	}
 	say("user %s added", user)
 
-	made, first, bead, err := a.buildUserLogin(c, st, p, "", say, failed)
+	made, first, bead, err := a.buildUserLogin(c, st, p, "", say)
 	if err != nil {
 		return err
 	}
@@ -161,45 +159,59 @@ func (a *app) addUserLogin(c *cobra.Command, st store.API, user, harness string)
 // groups, the twin routes, the sign-in's bead (bead, or a fresh one where
 // it names none) and the yardmaster's conversation, in that order. It
 // answers what it made, the first mirrored group and the sign-in's bead.
-// failed words a step's failure as the caller has it.
-func (a *app) buildUserLogin(c *cobra.Command, st store.API, p *store.UserLoginPlan, bead string, say func(string, ...any), failed func(string, error) error) (*userLoginMade, string, string, error) {
+// A step that fails takes back what this run made, as the user login
+// card's carrying out does, so that the same command can make it again.
+func (a *app) buildUserLogin(c *cobra.Command, st store.API, p *store.UserLoginPlan, bead string, say func(string, ...any)) (*userLoginMade, string, string, error) {
 	ctx := c.Context()
 	user, harness := p.User, p.Harness
-	made := &userLoginMade{User: user}
+	var setup server.LoginSetup
+	failMade := func(step string, err error) (*userLoginMade, string, string, error) {
+		// A signal that ended the command does not stop the undo.
+		end, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if left := setup.Undo(end, st, a.who()); len(left) > 0 {
+			return nil, "", "", fmt.Errorf("%s: %w; user %s stands, and of what this made these still stand: %s. Take them away, then yardr user login %s makes the login", step, err, user, strings.Join(left, ", "), user)
+		}
+		return nil, "", "", fmt.Errorf("%s: %w; what this made is taken back, and user %s stands without a login of their own: yardr user login %s makes it", step, err, user, user)
+	}
 	if err := os.MkdirAll(filepath.Dir(p.Folder), 0o700); err != nil {
-		return nil, "", "", failed("login folder", err)
+		return failMade("login folder", err)
 	}
 	if err := os.Mkdir(p.Folder, 0o700); err != nil {
-		return nil, "", "", failed("login folder", err)
+		return failMade("login folder", err)
 	}
+	setup.Folder = p.Folder
 	if err := os.MkdirAll(filepath.Dir(p.Env), 0o700); err != nil {
-		return nil, "", "", failed("env file", err)
+		return failMade("env file", err)
 	}
-	if err := writeNewFile(p.Env, []byte(p.EnvLine()), 0o600); err != nil {
-		return nil, "", "", failed("env file", err)
+	created, err := server.WriteLoginFile(p.Env, []byte(p.EnvLine()), 0o600)
+	if created {
+		setup.Env = p.Env
 	}
-	made.Folder, made.Env = p.Folder, p.Env
+	if err != nil {
+		return failMade("env file", err)
+	}
 	say("  login folder %s (0700), env file %s (0600)", p.Folder, p.Env)
 
 	var first string
 	for _, source := range p.Mirrors {
 		g := p.UserLoginGroup(source)
 		if err := st.PutGroup(ctx, g, a.who()); err != nil {
-			return nil, "", "", failed("group "+g.Name, err)
+			return failMade("group "+g.Name, err)
 		}
 		if first == "" {
 			first = g.Name
 		}
-		made.Groups = append(made.Groups, g.Name)
+		setup.Groups = append(setup.Groups, g.Name)
 		say("  group %s (a copy of %s: kind %s, login_for %s, limit %d)", g.Name, source.Name, harness, user, g.Limit)
 	}
 
 	for _, r := range p.Routes {
 		saved, err := st.AddRoute(ctx, r, a.who())
 		if err != nil {
-			return nil, "", "", failed("route", err)
+			return failMade("route", err)
 		}
-		made.Routes = append(made.Routes, saved.ID)
+		setup.Routes = append(setup.Routes, saved.ID)
 		scope := ""
 		if saved.Depot != nil {
 			scope = " in " + *saved.Depot
@@ -217,7 +229,7 @@ func (a *app) buildUserLogin(c *cobra.Command, st store.API, p *store.UserLoginP
 		var err error
 		bead, err = a.openSignIn(ctx, st, user, harness)
 		if err != nil {
-			return nil, "", "", failed("the sign-in", err)
+			return failMade("the sign-in", err)
 		}
 		openedHere = true
 	}
@@ -225,10 +237,10 @@ func (a *app) buildUserLogin(c *cobra.Command, st store.API, p *store.UserLoginP
 		if openedHere {
 			a.closeSignIn(ctx, st, bead, user)
 		}
-		return nil, "", "", failed("the yardmaster's conversation", err)
+		return failMade("the yardmaster's conversation", err)
 	}
-	made.Crew = p.Crew
 	say("  %s serves %s (%s%s)", p.Crew, user, store.EnvForPrefix, user)
+	made := &userLoginMade{User: user, Folder: setup.Folder, Env: setup.Env, Groups: setup.Groups, Routes: setup.Routes, Crew: p.Crew}
 	return made, first, bead, nil
 }
 
@@ -258,20 +270,6 @@ func (a *app) serveUser(ctx context.Context, st store.API, p *store.UserLoginPla
 			return err
 		}
 	}
-}
-
-// writeNewFile writes data to a file that is not there: a login's env file is
-// never written over.
-func writeNewFile(path string, data []byte, mode os.FileMode) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
 }
 
 // signInQuestion is the question of the ask for the person's code, and
@@ -515,21 +513,22 @@ func (a *app) userLoginCmd() *cobra.Command {
 yardr user add --login does after the user: the login folder and the env
 file that names it, a copy of every herdr group an operator route sends
 work to, a twin of each such route for their beads, and the yardmaster's
-conversation with them on that login. A user who has one (the groups
-whose login_for is the user) is only signed in again. Either way the
-sign-in is led as user add --login leads it at its end: the harness's own
-login runs into the groups' folder, the page to sign in on is mailed to
-the user, and the code it shows is asked of them, a secret that goes to
-the waiting login and is kept nowhere. It waits for the login to end,
-within the login's own timeouts (docs/doctor.md), proves it with one
-short call on the user's seat, starts their conversation again on it
-where it is not logged in, and says how it went. Use it when a
-teammate invited by user invite is to build on a seat of their own, when
-the sign-in did not finish, or to move a person's seat: the folder it
-signs in to is the one the groups' env_file names. With --bead <id> the
-sign-in stands on that bead instead of a new one: the user login
-carrier opens it and launches this command detached with it, and it
-must stand open, for this user, as a claude sign-in.`,
+conversation with them on that login. A setup that fails part way is taken
+back: the user stands, and yardr user login <name> makes it. A user who has
+one (the groups whose login_for is the user) is only signed in again. Either
+way the sign-in is led as user add --login leads it at its end: the
+harness's own login runs into the groups' folder, the page to sign in on is
+mailed to the user, and the code it shows is asked of them, a secret that
+goes to the waiting login and is kept nowhere. It waits for the login to
+end, within the login's own timeouts (docs/doctor.md), proves it with one
+short call on the user's seat, starts their conversation again on it where
+it is not logged in, and says how it went. Use it when a teammate invited
+by user invite is to build on a seat of their own, when the sign-in did not
+finish, or to move a person's seat: the folder it signs in to is the one the
+groups' env_file names. With --bead <id> the sign-in stands on that bead
+instead of a new one: the user login carrier opens it and launches this
+command detached with it, and it must stand open, for this user, as a claude
+sign-in.`,
 		RunE: func(c *cobra.Command, args []string) error {
 			ctx := c.Context()
 			name := args[0]
@@ -584,10 +583,7 @@ must stand open, for this user, as a claude sign-in.`,
 						fmt.Fprintf(w, format+"\n", args...)
 					}
 				}
-				failed := func(step string, err error) error {
-					return fmt.Errorf("%s: %w; user %s stands as far as it went, and yardr user rm %s takes back what the yard holds of it (the folder stays on disk)", step, err, name, name)
-				}
-				_, first, bead, err = a.buildUserLogin(c, st, p, bead, say, failed)
+				_, first, bead, err = a.buildUserLogin(c, st, p, bead, say)
 				if err != nil {
 					return err
 				}

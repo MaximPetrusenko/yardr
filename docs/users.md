@@ -317,7 +317,9 @@ made on a hosted yard — gets the same whole making from `yardr user
 login <name>` itself: where no group carries their login yet it runs the
 setup above first (the folder, the env file, the copies, the twin
 routes and the conversation), and where one does it only opens the
-sign-in again. An operator without a shell gives one by answering a run
+sign-in again. A setup that fails part way, at either command, is taken
+back: the user stands, and `yardr user login <name>` makes it. An operator
+without a shell gives one by answering a run
 card for `yardr user login <name>`: a first login is weighed code and
 as-user, a sign-in again as-user alone, and the approval is carried out
 by the yard's server, which makes the setup, opens the sign-in's bead

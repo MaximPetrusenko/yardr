@@ -62,45 +62,45 @@ func userLoginFail(why string) string {
 	return why + " Ask again if it is still wanted."
 }
 
-// userLoginMade is what one carrying out itself made of a first-time
-// setup, in the order it made it: the folder (its Mkdir succeeded), the
-// env file (its exclusive create succeeded), each mirrored group
-// (PutGroup succeeded) and each twin route (the id AddRoute returned).
-// A path or record that stood before is never on it, so undoing it
-// takes nothing of another's.
-type userLoginMade struct {
-	folder string
-	env    string
-	groups []string
-	routes []string
+// LoginSetup is what one run itself made of a first-time setup, the card's
+// carrying out or yardr's own command, in the order it made it: the folder
+// (its Mkdir succeeded), the env file (its exclusive create succeeded),
+// each mirrored group (PutGroup succeeded) and each twin route (the id
+// AddRoute returned). A path or record that stood before is never on it,
+// so undoing it takes nothing of another's.
+type LoginSetup struct {
+	Folder string
+	Env    string
+	Groups []string
+	Routes []string
 }
 
-// undoUserLogin takes back what made holds, in reverse: the routes,
-// the groups, the env file, then the folder. The folder goes with
-// os.Remove, not RemoveAll: a folder made a moment ago is empty, and
-// one that is not is left standing and named. It answers what still
-// stands, each named as it stands (a route by its id, a group by its
-// name, a file by its path); an empty answer means nothing stands.
-func (c *carrier) undoUserLogin(ctx context.Context, made userLoginMade, actor string) []string {
+// Undo takes back what made holds, in reverse: the routes, the groups,
+// the env file, then the folder. The folder goes with os.Remove, not
+// RemoveAll: a folder made a moment ago is empty, and one that is not is
+// left standing and named. It answers what still stands, each named as it
+// stands (a route by its id, a group by its name, a file by its path); an
+// empty answer means nothing stands.
+func (made LoginSetup) Undo(ctx context.Context, st store.API, actor string) []string {
 	var left []string
-	for i := len(made.routes) - 1; i >= 0; i-- {
-		if err := c.st.DeleteRoute(ctx, made.routes[i], actor); err != nil {
-			left = append(left, "route "+made.routes[i])
+	for i := len(made.Routes) - 1; i >= 0; i-- {
+		if err := st.DeleteRoute(ctx, made.Routes[i], actor); err != nil {
+			left = append(left, "route "+made.Routes[i])
 		}
 	}
-	for i := len(made.groups) - 1; i >= 0; i-- {
-		if _, err := c.st.DeleteGroup(ctx, made.groups[i], actor); err != nil {
-			left = append(left, "group "+made.groups[i])
+	for i := len(made.Groups) - 1; i >= 0; i-- {
+		if _, err := st.DeleteGroup(ctx, made.Groups[i], actor); err != nil {
+			left = append(left, "group "+made.Groups[i])
 		}
 	}
-	if made.env != "" {
-		if err := os.Remove(made.env); err != nil && !errors.Is(err, os.ErrNotExist) {
-			left = append(left, "the env file "+made.env)
+	if made.Env != "" {
+		if err := os.Remove(made.Env); err != nil && !errors.Is(err, os.ErrNotExist) {
+			left = append(left, "the env file "+made.Env)
 		}
 	}
-	if made.folder != "" {
-		if err := os.Remove(made.folder); err != nil && !errors.Is(err, os.ErrNotExist) {
-			left = append(left, "the login folder "+made.folder)
+	if made.Folder != "" {
+		if err := os.Remove(made.Folder); err != nil && !errors.Is(err, os.ErrNotExist) {
+			left = append(left, "the login folder "+made.Folder)
 		}
 	}
 	return left
@@ -210,9 +210,9 @@ func (c *carrier) carryUserLogin(ctx context.Context, rec *store.Carry, run *sto
 	}
 	// made holds what this run itself makes of the setup, so a failure
 	// in the span below undoes exactly that and nothing that stood.
-	var made userLoginMade
+	var made LoginSetup
 	failMade := func(why string) (string, string) {
-		return "", userLoginMadeFail(name, back, why, c.undoUserLogin(ctx, made, rec.Actor))
+		return "", userLoginMadeFail(name, back, why, made.Undo(ctx, c.st, rec.Actor))
 	}
 	if setup {
 		if err := os.MkdirAll(filepath.Dir(plan.Folder), 0o700); err != nil {
@@ -221,13 +221,13 @@ func (c *carrier) carryUserLogin(ctx context.Context, rec *store.Carry, run *sto
 		if err := os.Mkdir(plan.Folder, 0o700); err != nil {
 			return "", userLoginFail(fmt.Sprintf("the login folder of %s was not made: %v.", name, err))
 		}
-		made.folder = plan.Folder
+		made.Folder = plan.Folder
 		if err := os.MkdirAll(filepath.Dir(plan.Env), 0o700); err != nil {
 			return failMade(fmt.Sprintf("the env file of %s was not made: %v.", name, err))
 		}
-		created, err := writeLoginFile(plan.Env, []byte(plan.EnvLine()), 0o600)
+		created, err := WriteLoginFile(plan.Env, []byte(plan.EnvLine()), 0o600)
 		if created {
-			made.env = plan.Env
+			made.Env = plan.Env
 		}
 		if err != nil {
 			return failMade(fmt.Sprintf("the env file of %s was not made: %v.", name, err))
@@ -237,14 +237,14 @@ func (c *carrier) carryUserLogin(ctx context.Context, rec *store.Carry, run *sto
 			if err := c.st.PutGroup(ctx, g, rec.Actor); err != nil {
 				return failMade(fmt.Sprintf("group %s was not made: %v.", g.Name, err))
 			}
-			made.groups = append(made.groups, g.Name)
+			made.Groups = append(made.Groups, g.Name)
 		}
 		for _, r := range plan.Routes {
 			madeRoute, err := c.st.AddRoute(ctx, r, rec.Actor)
 			if err != nil {
 				return failMade(fmt.Sprintf("a route for %s's beads was not made: %v.", name, err))
 			}
-			made.routes = append(made.routes, madeRoute.ID)
+			made.Routes = append(made.Routes, madeRoute.ID)
 		}
 	}
 	// The sign-in's bead is opened before the yardmaster is updated, as
@@ -311,10 +311,10 @@ func (c *carrier) closeSignInBead(ctx context.Context, bead, user, actor string)
 	_, _ = c.st.CloseBead(ctx, bead, "the sign-in of "+user+" ended", store.Expect{}, actor)
 }
 
-// writeLoginFile writes data to a file that is not there: a login's env
+// WriteLoginFile writes data to a file that is not there: a login's env
 // file is never written over. It reports whether it created the file,
 // so a failed write is undone only where this call made the file.
-func writeLoginFile(path string, data []byte, mode os.FileMode) (bool, error) {
+func WriteLoginFile(path string, data []byte, mode os.FileMode) (bool, error) {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return false, err
