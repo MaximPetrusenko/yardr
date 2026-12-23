@@ -134,6 +134,50 @@ context:
   type: assistant
   usage: message.usage
 
+# The agent's latest tool call as one line, read from the same file when it
+# is asked for and kept nowhere
+# (docs/design/2026-12-22-yardr-ywx2-agent-action-line.md, "The words").
+# Each content block of a message is a line of its own, and a call is
+# written before it has run: on 23 Dec 2026 a builder's Bash call, Claude
+# Code 2.1.357, was the file's last line 9 s into the command, and the
+# result of another's came 329 s after its call. A tool not named here reads
+# "Working", and nothing of its input is shown: an MCP tool's description is
+# not the agent's words about what it does.
+action:
+  types: [assistant]
+  calls: message.content
+  name: name
+  input: input
+  at: timestamp
+  words: [description]
+  command: [command]
+  tools:
+    Bash: {say: Running a command}
+    Read: {say: Reading, file: file_path}
+    Edit: {say: Editing, file: file_path}
+    Write: {say: Writing, file: file_path}
+    NotebookEdit: {say: Editing, file: notebook_path}
+    Grep: {say: Searching}
+    Glob: {say: Searching}
+    WebSearch: {say: Searching the web}
+    WebFetch: {say: Reading a web page}
+    Agent: {say: Running a subagent}
+    Monitor: {say: Watching a command}
+    TaskOutput: {say: Waiting for a command}
+    TaskStop: {say: Stopping a command}
+    ScheduleWakeup: {say: Waiting}
+    SendMessage: {say: Sending a message}
+    AskUserQuestion: {say: Asking a question}
+    Skill: {say: Using a skill}
+    ToolSearch: {skip: true}
+    TodoWrite: {skip: true}
+    TaskCreate: {skip: true}
+    TaskUpdate: {skip: true}
+    TaskList: {skip: true}
+    TaskGet: {skip: true}
+    EnterPlanMode: {skip: true}
+    ExitPlanMode: {skip: true}
+
 # What a session used, in tokens, read from the same file once the session has
 # ended (docs/design/2026-10-21-yardr-qbqq-session-tokens.md, section 3.3).
 # The entries are tried in order, and the first that finds a line is the

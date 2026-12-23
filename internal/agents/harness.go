@@ -350,6 +350,9 @@ func load(fsys fs.FS, builtIn bool) ([]store.Harness, error) {
 		if err := checkWords(h); err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
+		if err := checkAction(h); err != nil {
+			return nil, fmt.Errorf("%s: %w", file, err)
+		}
 		// What the store cannot hold a file to, having no kinds of its own: the
 		// kind is one herdr starts, and a program fetched for it is named as
 		// herdr runs it.

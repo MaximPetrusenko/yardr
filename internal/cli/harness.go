@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -27,7 +28,8 @@ lines it stops on, the questions and the login screen it draws in place of
 its input, what it adds to a hint of yardr's, the flags yardr starts it
 with or offers, the models it suggests a person pick, where the model its
 agent reports is read, where the context it holds and the tokens it used
-are read, whether yardr answers its folder-trust dialog and its
+are read, what its latest tool call says in one line, whether yardr
+answers its folder-trust dialog and its
 first-start screens, the login command a program can lead its login by,
 and the API key it runs with. list and show print the
 files this build of yardr runs on;
@@ -93,6 +95,7 @@ func harnessKnown(h store.Harness) []string {
 	add(h.Model != nil, "reported model")
 	add(h.Context != nil, "context use")
 	add(len(h.Usage) > 0, "token count")
+	add(h.Action != nil, "latest action")
 	add(h.Trust != nil, "trust dialog")
 	add(h.Trust != nil && len(h.Trust.Env) > 0, "trust environment")
 	add(len(h.Onboarding) > 0, "onboarding screens answered")
@@ -146,6 +149,38 @@ func lineOf(typ, typeField string) string {
 		return "line whose " + typeField + " is " + typ
 	}
 	return "line of type " + typ
+}
+
+// printAction says how h's latest tool call is read as one line: where its
+// session file holds a call and what each tool named there says.
+func printAction(w io.Writer, h store.Harness) {
+	a, m := h.Action, h.Model
+	fmt.Fprintln(w, "\nThe latest tool call of its agent, as one line")
+	fmt.Fprintf(w, "  %s: %s of the last %s that holds one\n", sessionFiles(m.Home, m.HomeEnv, m.Glob), a.Calls, lineOf(strings.Join(a.Types, " or "), a.TypeField))
+	fmt.Fprintf(w, "  of a call, the tool's name at %s and its input at %s; the line's time at %s\n", a.Name, a.Input, a.At)
+	if len(a.Words) > 0 {
+		fmt.Fprintf(w, "  the agent's own words: %s of the input\n", strings.Join(a.Words, ", "))
+	}
+	if len(a.Command) > 0 {
+		fmt.Fprintf(w, "  a command with no words reads Running and its program: %s of the input\n", strings.Join(a.Command, ", "))
+	}
+	says := func(t store.ActionTool) string {
+		switch {
+		case t.Skip:
+			return "passed over"
+		case t.File != "":
+			return t.Say + " and the base name of " + t.File
+		}
+		return t.Say
+	}
+	for _, name := range slices.Sorted(maps.Keys(a.Tools)) {
+		t := a.Tools[name]
+		fmt.Fprintf(w, "  %s: %s\n", name, says(t))
+		for _, match := range t.Match {
+			fmt.Fprintf(w, "    %s: %s\n", match.Pattern, says(match))
+		}
+	}
+	fmt.Fprintln(w, "  any other tool: Working")
 }
 
 // atUnits are the words for the units a usage entry's at_unit names.
@@ -371,6 +406,9 @@ func printHarness(w io.Writer, h store.Harness, has bool) {
 			lines, counts, at := usageEntry(u)
 			fmt.Fprintf(w, "  %d. %s\n     counts: %s\n     time:   %s\n", i+1, lines, counts, at)
 		}
+	}
+	if h.Action != nil {
+		printAction(w, h)
 	}
 	if f := h.Forget; f != nil {
 		days := fmt.Sprintf("%d days", f.AfterDays)

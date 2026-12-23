@@ -215,6 +215,42 @@ context:
   tokens: [input_tokens]
   window_field: payload.info.model_context_window
 
+# The agent's latest tool call as one line, read from the same file when it
+# is asked for and kept nowhere
+# (docs/design/2026-12-22-yardr-ywx2-agent-action-line.md, "The words").
+# Codex's call is mostly a script (the tool exec), so its words come from
+# patterns over the script's text, tried in this order: the file a patch
+# names, then the program a command starts with. A call is written before it
+# has run: on 22 Dec 2026 a custom_tool_call stood last for 26 s before its
+# output line, and on 23 Dec 2026 eleven results of a live session,
+# codex-cli 0.177.3, came 29 to 30 s after their calls.
+action:
+  type_field: payload.type
+  types: [custom_tool_call, function_call]
+  calls: payload
+  name: name
+  input: input
+  at: timestamp
+  tools:
+    exec:
+      say: Running a script
+      match:
+        - {pattern: '\*\*\* Add File: (?P<file>[^\\"''`\n]+)', say: Writing}
+        - {pattern: '\*\*\* Update File: (?P<file>[^\\"''`\n]+)', say: Editing}
+        - {pattern: '\*\*\* Delete File: (?P<file>[^\\"''`\n]+)', say: Deleting}
+        - {pattern: 'tools\.exec_command\s*\(\s*\{(?s:.*?)\bcmd["'']?\s*:\s*"(?P<command>(?:\\.|[^"\\])*)"', say: Running a command}
+        - {pattern: 'tools\.exec_command\s*\(\s*\{(?s:.*?)\bcmd["'']?\s*:\s*''(?P<command>(?:\\.|[^''\\])*)''', say: Running a command}
+        - {pattern: 'tools\.exec_command\s*\(\s*\{(?s:.*?)\bcmd["'']?\s*:\s*`(?P<command>(?:\\.|[^`\\])*)`', say: Running a command}
+        - {pattern: 'tools\.exec_command\b', say: Running a command}
+        - {pattern: 'tools\.write_stdin\b', say: Waiting for a command}
+        - {pattern: 'tools\.view_image\b', say: Looking at an image}
+        - {pattern: 'tools\.web__', say: Searching the web}
+        - {pattern: 'tools\.update_plan\b|\bALL_TOOLS\b', skip: true}
+    js: {say: Running a script}
+    wait: {say: Waiting for a command}
+    sleep: {say: Waiting}
+    request_user_input_async: {say: Asking a question}
+
 # What a session used, in tokens, read from the same file once the session has
 # ended (docs/design/2026-10-21-yardr-qbqq-session-tokens.md, section 3.3).
 # Read on 22 Oct 2026 from the review session of yardr-mnc8 (session

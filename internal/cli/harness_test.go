@@ -29,8 +29,8 @@ func TestHarnessListAndShow(t *testing.T) {
 		return out
 	}
 	out := ask(0, "harness", "list")
-	wantText(t, out, "KIND", "claude    Claude Code  v1    pane marks, error lines, dialogs told of, login screen, background work, reported model, context use, token count, trust dialog, onboarding screens answered, unattended flags,",
-		"codex     Codex        v1    pane marks, error lines, dialogs told of, reported model, context use, token count, trust dialog, unattended flags, model flag, effort flag, flags always passed,",
+	wantText(t, out, "KIND", "claude    Claude Code  v1    pane marks, error lines, dialogs told of, login screen, background work, reported model, context use, token count, latest action, trust dialog, onboarding screens answered, unattended flags,",
+		"codex     Codex        v1    pane marks, error lines, dialogs told of, reported model, context use, token count, latest action, trust dialog, unattended flags, model flag, effort flag, flags always passed,",
 		"muse      Muse Code    v1    pane marks, error lines, login screen, background work, reported model, context use, token count, trust dialog, unattended flags,",
 		"kimi      Kimi         v1    pane marks, error lines, dialogs told of, hints, trust dialog, trust environment, unattended flags,",
 		"agy       Antigravity  v1    pane marks, error lines, dialogs told of, context use, trust dialog, model flag, effort flag, permission presets, version flag, one-shot call",
@@ -211,7 +211,11 @@ func TestHarnessListAndShow(t *testing.T) {
 		"rate_limited  ^Individual quota reached")
 	// Copilot draws its input two ways, so its file names two marks.
 	wantText(t, ask(0, "harness", "show", "copilot"), "input begins with:    ┃ or ❯", "a message it took:    ❯")
-	wantText(t, ask(0, "harness", "show", "claude"), "claude  Claude Code, by Anthropic  (harnesses/claude.yaml, version 1)")
+	wantText(t, ask(0, "harness", "show", "claude"), "claude  Claude Code, by Anthropic  (harnesses/claude.yaml, version 1)",
+		"message.content of the last line of type assistant that holds one", "the agent's own words: description of the input",
+		"Edit: Editing and the base name of file_path", "ToolSearch: passed over", "any other tool: Working")
+	wantText(t, ask(0, "harness", "show", "codex"), "line whose payload.type is custom_tool_call or function_call",
+		"exec: Running a script\n", `tools\.write_stdin\b: Waiting for a command`)
 	wantText(t, ask(0, "harness", "show", "pi"), "effort:     none: a group of this kind takes no effort=", "Models it offers", "none named: --model takes any id",
 		"pi  pi  (harnesses/pi.yaml, version 1)", `other   ^Error: Retry failed after \d+ attempts`)
 	wantText(t, ask(0, "harness", "show", "opencode"), "opencode  opencode  (harnesses/opencode.yaml, version 1)",
@@ -247,7 +251,7 @@ func TestHarnessListAndShow(t *testing.T) {
 		"aliases": "also asked for as: ", "install": "get it: ", "fetch": "on a Mac without a terminal: version ",
 		"trust": "trust: yardr answers", "marks": "Marks its pane is read by", "flags": "Flags\n",
 		"offers": "Models it offers", "session": "Session file locator", "model": "The model its agent reports", "context": "The context its agent holds",
-		"usage": "Tokens a session used", "errors": "Error lines it stops on", "dialogs": "Dialogs it draws",
+		"usage": "Tokens a session used", "action": "The latest tool call of its agent", "errors": "Error lines it stops on", "dialogs": "Dialogs it draws",
 		"login": "Login screen", "login_recipe": "Login led by a program", "logout": "Logout, run by a Providers remove card", "login_env": "API key it runs with",
 		"api_key": "Use-this-API-key dialog", "onboarding": "First-start screens", "background": "Background work",
 		"hints": "What it adds to a hint", "forget": "Forgetting a session the yard started",

@@ -62,7 +62,8 @@ type Harness struct {
 	// reading, so a harness's own total can come first and a sum of its
 	// lines after it as a fallback. nil when the file names none, and the
 	// kind's sessions are not counted.
-	Usage []UsageSource `yaml:"usage" json:"usage,omitempty"`
+	Usage  []UsageSource `yaml:"usage" json:"usage,omitempty"`
+	Action *ActionSource `yaml:"action" json:"action,omitempty"`
 	// Forget is how the yard makes the harness forget a session it started,
 	// some days after the session ended and its tokens were counted: the
 	// kind's own program, with the arguments the file names. nil when the file

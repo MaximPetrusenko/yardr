@@ -85,6 +85,13 @@ context:
   usage: data.usage
   tokens: [inputTokens, cacheReadTokens, cacheWriteTokens]
 
+# No action, so no line of what the agent is doing is read. A kind gets one
+# only once a tool call is seen in its session file while the call still
+# runs, or the line would name the call before
+# (docs/design/2026-12-22-yardr-ywx2-agent-action-line.md, "A kind must pass
+# a check first"). No Copilot session was at work to watch on 23 Dec 2026
+# (GitHub Copilot CLI 1.0.129).
+
 usage:
   - type: session.shutdown
     usage: data.accountingSnapshot.modelMetrics.*.usage

@@ -78,6 +78,15 @@ context:
     # OpenAI's API model docs: a 131,072 context window.
     gpt-oss-120b-medium: 131072
 
+# No action, so no line of what the agent is doing is read. A kind gets one
+# only once a tool call is seen in its session file while the call still
+# runs, or the line would name the call before
+# (docs/design/2026-12-22-yardr-ywx2-agent-action-line.md, "A kind must pass
+# a check first"). No Antigravity session was at work to watch on 23 Dec
+# 2026 (agy 1.6.3). Its action would also need the reader to find the file
+# by the session locator above: the reader goes by a model source, which
+# this file has none of.
+
 # agy asks whether a folder is trusted the first time it is started in
 # it: yardr answers it (internal/runner/herdr/trust.go). The dialog is its
 # question, the answer the one that accepts it, as agy 1.5.14 prints
