@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"net"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
@@ -86,6 +87,38 @@ func TestClassAllows(t *testing.T) {
 				t.Errorf("class %v allows %s = %v, want %v", c, k, got, row[i])
 			}
 		}
+	}
+}
+
+// Finding the caller is about half of what a read costs the server, and no
+// answer would refuse one, so only the other classes ask for it. The daemon check
+// is the first thing store.CallerOf asks, so it counts the asking.
+func TestOnlyWritesAskWhoCalls(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(filepath.Join(t.TempDir(), "yard.db"), agents.Catalogue())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close(context.Background()) })
+	asked := 0
+	st.SetDaemonChecker(func(int) bool { asked++; return true })
+	ctx := store.WithCaller(context.Background(), os.Getpid())
+	for name, c := range Access {
+		asked = 0
+		if err := allowed(ctx, st, name); err != nil {
+			t.Errorf("%s refused to the daemon: %v", name, err)
+		}
+		want := 1
+		if c == Read {
+			want = 0
+		}
+		if asked != want {
+			t.Errorf("%s (class %v) asked who calls %d times, want %d", name, c, asked, want)
+		}
+	}
+	asked = 0
+	if err := allowed(ctx, st, "NoSuchCall"); err == nil || asked != 1 {
+		t.Errorf("a call with no class: %v, asked %d times, want it refused after asking once", err, asked)
 	}
 }
 
