@@ -300,8 +300,10 @@ On 22 Oct 2026, across 170 passing test lines, runs spent 66% of their
 wall time waiting to run in sequence. Of those runs, 107 spent more than
 half their time waiting.
 
-After choosing the packages, the gate asks for one [compute ticket](compute.md).
-It covers the whole-tree checks, both test legs and any retries. A race run
+After choosing the packages, the gate runs `gofmt` and `shellcheck`, which
+compile nothing, so a finding of theirs fails the run before it asks for a
+ticket. Then it asks for one [compute ticket](compute.md). It covers the
+other whole-tree checks, both test legs and any retries. A race run
 asks for weight 2. So does a plain run that tests every package (`go.mod`,
 `go.sum` or a file no row knows) or selects at least 70% of the packages.
 Other runs ask for weight 1. Even a change that selects no package still

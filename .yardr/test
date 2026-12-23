@@ -13,7 +13,9 @@
 # seconds of tests. It is also what a wagon of a train passes to land on
 # its train's branch. A plain run is never raced: the race detector runs at
 # landing only (docs/testing.md R4), so a plain run tests with a plain go
-# test. After selection, one compute ticket covers the checks and tests.
+# test. After selection come gofmt and shellcheck, then one compute ticket
+# for the other checks and the tests: those two compile nothing, so a
+# finding of theirs fails the run without a wait in the queue.
 # A race run or a plain run covering at least 70% of the packages asks
 # for weight 2. Every other run asks for 1, even just the checks.
 #
@@ -2686,11 +2688,6 @@ whole() {
 racedrun() {
   leg=$1
   gatephase "preparing the landing test run"
-  filesizewarnings
-  # gofmt first: CI fails on it, so this must too. shellcheck next, for the
-  # same reason.
-  formatted
-  shellchecked
   again go vet ./...
   # CI runs on linux and this on a Mac: a darwin-only syscall.Getsid got
   # through (yardr-mrdt). vet cross-compiles, so no linux machine is needed.
@@ -3012,9 +3009,6 @@ diskfloor() {
 built() {
   [ -z "$YARDR_TEST_PLAN" ] || return 0
   gatephase "preparing the build checks"
-  filesizewarnings
-  formatted
-  shellchecked
   again go vet ./...
   again go build ./...
   sleepbudget
@@ -3055,9 +3049,10 @@ plainrun() {
   # shellcheck disable=SC2086
   again go test $pkgs
 }
-# The outer gate owns the selection, watchdog and summary. The worker
-# runs only the chosen steps, even when compute ran it without a ticket
-# (tickets off). A nested gate inherits the ticket but selects for itself.
+# The outer gate owns the selection, watchdog, summary and the checks ahead
+# of the ticket (ticket). The worker runs only the chosen steps, even when
+# compute ran it without a ticket (tickets off). A nested gate inherits the
+# ticket but selects for itself.
 selected() {
   if [ "$1" = plain ]; then
     plainrun "$2"
@@ -3070,6 +3065,15 @@ ticket() {
   if [ -n "$YARDR_TEST_PLAN" ]; then
     selected "$2" "$3"
   fi
+  # gofmt and shellcheck compile nothing and take seconds, so they run here,
+  # ahead of the ticket: a finding of theirs then fails the run at once, not
+  # after the wait in the queue, which the rerun would sit out again. CI fails
+  # on both, so this must too. Every run comes this way, so the worker's steps
+  # (built, racedrun) run neither. The near-ceiling warnings go first, so that
+  # a run gofmt fails still prints them.
+  filesizewarnings
+  formatted
+  shellchecked
   # An older yardr can answer an unknown command's --help with root
   # help and success. Require the command's own usage.
   if ! yardr compute --help 2>&1 | grep '^  yardr compute ' >/dev/null; then
@@ -3099,6 +3103,9 @@ ticket() {
 if [ "$1" = --selected ]; then
   worker=1
   tmp=$2 base=$3 said=$4 from=$5 fromshort=$6 deadline_stage_file=$7
+  # The run that started this one warned of the files near their ceilings
+  # ahead of its ticket (ticket), so filesizebudget's call warns of none here.
+  filesizewarnings_done=1
   selected "$8" "$9"
 fi
 diskfloor

@@ -5354,6 +5354,29 @@ exec "$@"
 	}
 }
 
+// gofmt and shellcheck compile nothing, so the gate runs them before it asks
+// for a ticket: a finding of either fails the run with none asked for, however
+// long the queue is.
+func TestYardTestFormatOrShellFindingNeverQueues(t *testing.T) {
+	t.Parallel()
+	m := newModGate(t)
+	for _, c := range []struct{ tool, fake, says string }{
+		{"gofmt", "#!/bin/sh\necho p.go\n", "gofmt needed on:\np.go\n"},
+		{"shellcheck", "#!/bin/sh\nexit 1\n", "test: shellcheck reported findings"},
+	} {
+		t.Run(c.tool, func(t *testing.T) {
+			t.Parallel()
+			b := m.box(t, map[string]string{c.tool: c.fake, "yardr": fakeCompute, "go": "#!/bin/sh\n"})
+			// A script for shellcheck to be given: the fixture has none.
+			writeFile(t, b.dir, "install.sh", "#!/bin/sh\n")
+			out, code := b.run(t, "YARDR_COMPUTE_HELD=")
+			wantRun(t, out, code, 1, c.says, ": fail,")
+			wantTicket(t, b.fake, "")
+			wantEmpty(t, b.tmp)
+		})
+	}
+}
+
 // wholeplain is the gate's verdict on a plain selection: the whole suite at
 // 70% of the suite's packages or more, counted from pick's lists, the test
 // variants folded to their package. The probe cuts it out of .yardr/test,

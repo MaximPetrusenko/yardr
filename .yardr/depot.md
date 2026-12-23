@@ -14,11 +14,13 @@ runs pinned the same way, as `go run <tool>@<version>`, say
 demands a go.mod edit and is refused. The command runs the tests
 without -race, whatever you changed: the race
 detector runs at landing only (docs/testing.md R4), and the first line says
-so. Run the gate directly. After selection it asks `yardr compute` for
-one ticket covering the checks, tests and retries. A race run or a plain
-run covering at least 70% of the packages asks for weight 2. Every other
-run asks for weight 1, even when no tests are selected. A landing asks in
-class `landing`, including a landing that changes nothing compiled.
+so. Run the gate directly. After selection it runs gofmt and shellcheck,
+which compile nothing, so a finding of theirs fails the run before it asks
+for a ticket. Then it asks `yardr compute` for one ticket covering the
+other checks, tests and retries. A race run or a plain run covering at
+least 70% of the packages asks for weight 2. Every other run asks for
+weight 1, even when no tests are selected. A landing asks in class
+`landing`, including a landing that changes nothing compiled.
 A nested gate shares the caller's ticket. Use `yardr compute list` to see
 who holds tickets and who waits. A plan and `sizes` take none. Where
 `yardr compute` is unavailable, the gate says so and runs without a ticket.

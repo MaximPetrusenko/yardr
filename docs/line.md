@@ -371,12 +371,14 @@ while sessions started mid-run is told as `quiet_unjudged` too, with the
 over-budget packages and the sessions that started, since the one-minute
 average lags and shows starters in neither sample.
 
-After selection the gate takes one [compute ticket](compute.md) for its
-checks, tests and retries. A race run or a plain run covering at least
-70% of the packages asks for weight 2. Other runs ask for weight 1,
-including a run that selects no package. A landing always asks in class
-`landing`. The daemon takes the full count for a quiet run and the gate
-shares that ticket. Use `yardr compute list` to see holders and waiters.
+After selection the gate runs `gofmt` and `shellcheck`, which compile
+nothing, so a finding of theirs fails the run before it asks for a ticket.
+It then takes one [compute ticket](compute.md) for its other checks, tests
+and retries. A race run or a plain run covering at least 70% of the
+packages asks for weight 2. Other runs ask for weight 1, including a run
+that selects no package. A landing always asks in class `landing`. The
+daemon takes the full count for a quiet run and the gate shares that
+ticket. Use `yardr compute list` to see holders and waiters.
 
 How many landing runs go at once is the assembly group's `limit`:
 every depot of this yard lands through one group
