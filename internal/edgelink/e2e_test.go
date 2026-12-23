@@ -137,14 +137,30 @@ func TestLinkOpensAnEnvelopeAfterTheFrameCheck(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("the enveloped call down the link = %d", status)
 	}
-	if outerHeader.Get("Content-Type") != "application/octet-stream" || strings.Contains(string(sealedAnswer), "sam") {
+	// The user as the opened answer holds them. The sealed body is searched
+	// for all of it, since ciphertext can spell the name alone by chance.
+	const userField = `"user":"sam"`
+	if outerHeader.Get("Content-Type") != "application/octet-stream" || strings.Contains(string(sealedAnswer), userField) {
 		t.Errorf("the outer answer head %v over a body that reads %q", outerHeader, sealedAnswer)
+	}
+	// The head crosses in the clear, where the name alone would show. The
+	// call's id is the device's own random one, which can spell it, so its
+	// header is held to that id and left out of the search.
+	clearHead := outerHeader.Clone()
+	if got := clearHead.Get(rpc.E2ECallHeader); got != base64.RawURLEncoding.EncodeToString(id) {
+		t.Errorf("the outer answer names call %q, want the device's", got)
+	}
+	clearHead.Del(rpc.E2ECallHeader)
+	for name, values := range clearHead {
+		if strings.Contains(strings.Join(values, " "), "sam") {
+			t.Errorf("the outer answer's %s header names the user: %q", name, values)
+		}
 	}
 	openedAnswer, err := session.OpenWhole(sealedAnswer, id, binding)
 	if err != nil {
 		t.Fatalf("the device cannot open the yard's answer: %v", err)
 	}
-	if !strings.Contains(string(openedAnswer), `"user":"sam"`) || !strings.Contains(string(openedAnswer), `"status":200`) {
+	if !strings.Contains(string(openedAnswer), userField) || !strings.Contains(string(openedAnswer), `"status":200`) {
 		t.Errorf("the inner answer = %s", openedAnswer)
 	}
 

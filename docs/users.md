@@ -485,7 +485,7 @@ operator has no terminal, each row names the door they have instead.
 | The settings that say what the yard installs, signs with or allows: `auto_upgrade`, `default_pack`, `upgrade_from`, `upgrade_restore`, `codesign_identity`, `permissions_preset`, `pre_nudge_gate`, `backup_dir`, `herdr_session` | No card. The operator sets them on their own machine, the hosting service on a hosted yard |
 | The settings that say who the operator is and where the yard listens: `operator`, `hosted`, `edge`, `router_addr`, `web_addr` and the other `web_` settings, `hook_addr`, `bdp_addr`, `provider_terms` | No card: a wrong value locks the yard's people out or lets strangers in. The operator sets them on their own machine, the hosting service on a hosted yard |
 | `edge connect` and `edge disconnect` | The general card on a yard you run yourself. A hosted yard refuses them on a card, since its edge is the only door its people have: they are the hosting service's |
-| `edge findable` | The general card on a yard you run yourself. A hosted yard cannot be [findable](edge.md#being-findable) at the edge |
+| `edge findable` | The general card. A hosted yard in a container cannot be [findable](edge.md#being-findable) at the edge |
 | Upgrading the yard (`upgrade`) | No card. The operator does it on their own machine, the hosting service on a hosted yard |
 | Stopping or removing the yard (`down`, `uninstall`, `daemon`, `server`) | No card, since a carried stop kills the server that carries it. The operator does it on their own machine, the hosting service on a hosted yard |
 | The delegation switch, `ask_defaults` and `ask_default_min` | A `settings set` run card carries their values, and the switch has the hosted web's Config page too. No card unsets `ask_defaults` or `ask_default_min`: set the default, `off` or `1h`, instead |
@@ -1801,12 +1801,14 @@ machine it talks to the yard over its socket, and nothing needs pairing. On anot
 from the device. The `--url` to give is an HTTPS one the device can reach:
 over HTTPS the connection protects the code and the device's token, as the
 sealed form of the QR code does by itself ([below](#enrolled-by-a-code)).
-Only an operator opens a pairing, with `yardr user device pair <user>
-<device> --url <address>`, and reads the code to the person, who types it
-into footplate. A pairing is never opened from an agent's pane, whoever the
-command says it is: a crew member hands the command to the operator. This
-is not `yardr peer pair`, which links two yards
-([peers.md](peers.md#pairing)).
+A pairing is opened by a `user device pair <user> <device> --url <address>`
+card, which a crew member files and the user or the operator approves, or by
+the operator with `yardr user device pair` at a terminal. Whoever opened it
+reads the code to the person, who types it into footplate, or the person
+scans the QR code. A crew member never opens one from its pane, whoever the
+command says it is: it files the card. [Enrolled by a
+code](#enrolled-by-a-code) has the rest. This is not `yardr peer pair`, which
+links two yards ([peers.md](peers.md#pairing)).
 
 ### Enrolled by a code
 

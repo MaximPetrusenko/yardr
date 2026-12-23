@@ -345,8 +345,9 @@ func TestEdgeDisconnectWhenTheEdgeCannotBeTold(t *testing.T) {
 
 	edge.Behave(func(b *standin.EdgeBehaviour) { b.DisconnectStatus = http.StatusForbidden })
 	out, errs := mustEdge(t, st, srv.Client(), "edge", "disconnect")
-	if !strings.Contains(errs, srv.URL+" was not told: the edge refused this yard (403). Its row for this yard stays until its operator drops it.") {
-		t.Errorf("the edge's refusal is not said on stderr:\n%s", errs)
+	// The yard is not findable, so the line about the row is all there is.
+	if want := srv.URL + " was not told: the edge refused this yard (403). Its row for this yard stays until its operator drops it.\n"; errs != want {
+		t.Errorf("the edge's refusal on stderr = %q, want %q alone", errs, want)
 	}
 	edgeLines(t, out, "disconnected from "+srv.URL)
 	if all := settingsOf(t, st); all[store.EdgeSetting] != "" || all[store.HookPublicURLSetting] != "" {
@@ -738,7 +739,8 @@ func TestEdgeSettingThatCannotBeRead(t *testing.T) {
 	}
 	out, errs := mustEdge(t, odd, srv.Client(), "edge", "disconnect")
 	edgeLines(t, out, "hook_public_url is https://hooks.example.net/hooks, which is not the address connecting set: left as it is", "disconnected from the edge")
-	if !strings.Contains(errs, "the edge was not told: the edge setting cannot be read") {
+	// Whether such a yard was findable is not known, so one line says it all.
+	if !strings.Contains(errs, "the edge was not told: the edge setting cannot be read") || strings.Count(errs, "\n") != 1 {
 		t.Errorf("disconnect of a setting it cannot read says on stderr: %q", errs)
 	}
 	if got := settingsOf(t, st)[store.HookPublicURLSetting]; got != "https://hooks.example.net/hooks" {

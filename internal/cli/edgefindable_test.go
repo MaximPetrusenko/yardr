@@ -151,16 +151,29 @@ func TestEdgeFindable(t *testing.T) {
 	}
 
 	// A disconnect the edge refuses leaves its row, so the address of a yard
-	// that was findable is still looked up. Connecting again enrols the yard
-	// not findable, which replaces what the row holds.
+	// that was findable is still looked up, and the command says so and how to
+	// stop it. Connecting again enrols the yard not findable, which replaces
+	// what the row holds.
 	mustEdge(t, st, srv.Client(), "edge", "findable", "on")
 	edge.Behave(func(b *standin.EdgeBehaviour) { b.DisconnectStatus = http.StatusForbidden })
-	mustEdge(t, st, srv.Client(), "edge", "disconnect")
+	_, errs := mustEdge(t, st, srv.Client(), "edge", "disconnect")
+	warned := "This yard was findable: while that row stands, " + address + " is still answered with its peer URL and public keys. To stop that, run yardr edge connect " + srv.URL + ", which connects it not findable, then yardr edge disconnect again if you want to leave.\n"
+	if !strings.Contains(errs, warned) {
+		t.Errorf("a refused disconnect of a findable yard lacks %q on stderr:\n%s", warned, errs)
+	}
 	if status, _ := lookupYard(t, srv, address); status != http.StatusOK {
 		t.Errorf("the lookup after a refused disconnect = %d, want 200", status)
 	}
 	mustEdge(t, st, srv.Client(), "edge", "connect", srv.URL)
 	if status, _ := lookupYard(t, srv, address); status != http.StatusNotFound {
 		t.Errorf("the lookup after connecting again = %d, want 404", status)
+	}
+
+	// A disconnect the edge takes drops the row, so it says nothing of that.
+	edge.Behave(func(b *standin.EdgeBehaviour) { b.DisconnectStatus = 0 })
+	mustEdge(t, st, srv.Client(), "edge", "findable", "on")
+	out, errs = mustEdge(t, st, srv.Client(), "edge", "disconnect")
+	if strings.Contains(out+errs, "findable") {
+		t.Errorf("a disconnect the edge took speaks of being findable:\n%s%s", out, errs)
 	}
 }

@@ -879,18 +879,17 @@ func testPrimeCrewHasNoTerminal(t *testing.T) {
 	if !strings.Contains(out, "**Run an operator's command for them.**") {
 		t.Errorf("the paragraph names the role's \"Run an operator's command for them\", and the yardmaster's role has no such section:\n%s", out)
 	}
-	// After the role and before the rest of the prime. A line it supersedes
-	// that the role still has is in the role, and nothing after the section
-	// says it again.
+	// After the role and before the rest of the prime, and nothing after the
+	// section says again a line it supersedes.
 	role, inbox := strings.Index(out, "## Your role"), strings.Index(out, "## Inbox")
 	if !(0 <= role && role < sec && sec < inbox) {
 		t.Errorf("the section is not between the role and the inbox (role %d, section %d, inbox %d):\n%s", role, sec, inbox, out)
 	}
-	if line := "hand the command to the operator"; !strings.Contains(out[role:sec], line) || strings.Contains(out[sec+len(section):], line) {
-		t.Errorf("%q is not in the role alone, before the section:\n%s", line, out)
+	if line := "hand the command to the operator"; strings.Contains(out[sec+len(section):], line) {
+		t.Errorf("%q is said after the section:\n%s", line, out)
 	}
 	// The role yardr ships mails no command to type.
-	for _, line := range []string{"type in a terminal", "What a person is to run"} {
+	for _, line := range []string{"type in a terminal", "What a person is to run", "hand the command to the operator"} {
 		if strings.Contains(out[role:sec], line) {
 			t.Errorf("the shipped role still says %q:\n%s", line, out[role:sec])
 		}

@@ -332,15 +332,9 @@ func TestShippedRolePointersResolve(t *testing.T) {
 			"R: user uninvite eve",
 			"A new address gets a set-password mail from the edge; an address with a verified account gets none, so whoever invited the person tells them to sign in",
 		}},
-		"users footplate on another machine": {has: []string{
-			"A person reads mail and answers asks in footplate",
-			"On the yard's own machine it talks to the yard over its socket, and nothing needs pairing",
-			"`hook_addr` sets where it listens, and the operator must make it reachable from the device",
-			"The `--url` to give is an HTTPS one the device can reach",
-			"the connection protects the code and the device's token",
-			"Only an operator opens a pairing, with `yardr user device pair <user> <device> --url <address>`, and reads the code to the person, who types it into footplate",
-			"A pairing is never opened from an agent's pane, whoever the command says it is: a crew member hands the command to the operator",
-			"This is not `yardr peer pair`, which links two yards",
+		"users enrolled by a code": {has: []string{
+			"A pairing is opened from a card too: `user device pair <user> <device> [--url <address>]` as a run ask, asked of the user it names or of the operator, and either approves it",
+			"approval opens the pairing and answers the code and the QR code once, to the approver alone",
 		}},
 		"peers mail between crew members": {has: []string{
 			"the crew member is allowed the peer: `yardr crew set <name> peers=north`",
@@ -424,6 +418,28 @@ func TestShippedRolePointersResolve(t *testing.T) {
 		t.Error("docs crew has no section matching \"speaking in sources\"")
 	} else if strings.Contains(section, "yardmaster.md") {
 		t.Error("crew.md's Speaking in sources still sends a reader to the yardmaster role file")
+	}
+	// Footplate's own section says who opens a pairing and how the code
+	// reaches the device. No role points at it, so it is held to its words
+	// here.
+	section, ok := docs.Section("users", "footplate on another machine")
+	if !ok {
+		t.Fatal("docs users has no section matching \"footplate on another machine\"")
+	}
+	flat := strings.Join(strings.Fields(section), " ")
+	for _, s := range []string{
+		"A person reads mail and answers asks in footplate",
+		"On the yard's own machine it talks to the yard over its socket, and nothing needs pairing",
+		"`hook_addr` sets where it listens, and the operator must make it reachable from the device",
+		"The `--url` to give is an HTTPS one the device can reach",
+		"the connection protects the code and the device's token",
+		"A pairing is opened by a `user device pair <user> <device> --url <address>` card, which a crew member files and the user or the operator approves, or by the operator with `yardr user device pair` at a terminal. Whoever opened it reads the code to the person, who types it into footplate, or the person scans the QR code",
+		"A crew member never opens one from its pane, whoever the command says it is: it files the card",
+		"This is not `yardr peer pair`, which links two yards",
+	} {
+		if !strings.Contains(flat, s) {
+			t.Errorf("docs users, Footplate on another machine, lacks %q", s)
+		}
 	}
 	// Not for want of looking: the roles point at the docs.
 	if found < 6 {

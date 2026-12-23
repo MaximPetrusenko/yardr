@@ -451,7 +451,9 @@ changed after connecting stays as you left it.
 The edge is asked first, and the settings are cleared whether or not it
 answers. A yard that cannot reach the edge, or that the edge no longer knows,
 is disconnected here all the same. The command then says the edge was not
-told, so its operator can drop the row. Only the operator disconnects a yard.`,
+told, so its operator can drop the row. For a yard that was findable it says
+too that the yard's address may still be answered, and how to stop that. Only
+the operator disconnects a yard.`,
 		RunE: func(c *cobra.Command, _ []string) error {
 			ctx := c.Context()
 			st, err := a.store(ctx)
@@ -513,6 +515,12 @@ told, so its operator can drop the row. Only the operator disconnects a yard.`,
 					fmt.Fprintf(w, "%s was asked to drop its row for this yard\n", where)
 				default:
 					fmt.Fprintf(c.ErrOrStderr(), "%s was not told: %s. Its row for this yard stays until its operator drops it.\n", where, left.EdgeError)
+					// The row goes on answering for a findable yard's address, and
+					// with the setting cleared edge findable off refuses, so
+					// connecting again is what stops it.
+					if left.Was != nil && left.Was.Findable {
+						fmt.Fprintf(c.ErrOrStderr(), "This yard was findable: while that row stands, %s is still answered with its peer URL and public keys. To stop that, run yardr edge connect %s, which connects it not findable, then yardr edge disconnect again if you want to leave.\n", findableAddress(*left.Was), left.Was.URL)
+					}
 				}
 				switch left.HookAction {
 				case "restored":

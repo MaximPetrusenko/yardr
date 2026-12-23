@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -293,10 +294,22 @@ wait
 			if err != nil || len(strings.Fields(string(pids))) != 2 {
 				t.Fatalf("login and child: %s, %v", pids, err)
 			}
+			// The sleep is the script's child, so init reaps it and not the
+			// login: it is still exiting for a moment after the run ended.
+			// The wait ends well before its 60 s, so one that was never
+			// killed fails.
 			for _, word := range strings.Fields(string(pids)) {
 				pid, err := strconv.Atoi(word)
-				if err != nil || testload.Running(pid) {
-					t.Errorf("process %s left behind: %v", word, err)
+				if err != nil {
+					t.Errorf("process %q: %v", word, err)
+					continue
+				}
+				for deadline := time.Now().Add(testload.Scale(5 * time.Second)); testload.Running(pid); time.Sleep(20 * time.Millisecond) {
+					if time.Now().After(deadline) {
+						_ = syscall.Kill(pid, syscall.SIGKILL)
+						t.Errorf("process %d left behind", pid)
+						break
+					}
 				}
 			}
 		})

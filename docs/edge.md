@@ -143,10 +143,11 @@ setting. `yardr edge status` says whether the yard is findable, and
 `yardr edge disconnect` ends it with the connection, since the edge drops the
 yard's row. When the edge was not told of a disconnect, the row stays, findable
 or not, until the edge's operator drops it; connecting to that edge again turns
-findable off too, since a yard connects not findable. Only the operator changes
-it, in a terminal on the yard's machine or by approving a general card that
-carries the command ([users.md](users.md#what-stays-with-the-operator)). A
-hosted yard cannot be findable at the edge.
+findable off too, since a yard connects not findable, and where the yard was
+findable `yardr edge disconnect` says so. Only the operator changes it, in a
+terminal on the yard's machine or by approving a general card that carries the
+command ([users.md](users.md#what-stays-with-the-operator)). A hosted yard on
+a droplet of its own can be findable too; one in a container cannot.
 
 ## What the edge reads, and what it never holds
 
@@ -349,7 +350,7 @@ checks the gateway's JWT and acts as the mapped yard user.
 | account, handle, sign-up | the edge's, by invite | the edge's, by verified sign-up |
 | webhook URL | `https://my.yardr.dev/hooks/<account>/<yard>/<hook>` | the same |
 | peer URL | `https://my.yardr.dev/peers/<account>/<yard>` | the same |
-| address a stranger looks it up by | none: a hosted yard cannot be findable at the edge | `https://my.yardr.dev/<account>/<yard>`, once [findable](#being-findable) is on |
+| address a stranger looks it up by | the same, for a yard on a droplet of its own; none for one in a container | `https://my.yardr.dev/<account>/<yard>`, once [findable](#being-findable) is on |
 | how the edge reaches it | TCP to its container or droplet | the link the yard opened |
 | footplate | Kratos session plus device token, pairing by code | the same, through the link |
 | web view | `https://my.yardr.dev/y/<name>/`, signed in as the account that owns the yard | the same, through the socket the view keeps to the edge ([below](#the-web-view-of-a-connected-yard)) |
