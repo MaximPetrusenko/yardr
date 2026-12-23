@@ -808,14 +808,17 @@ The lines are those `TestCorePackagesKeepUnderTheirCeilings` counts: the
 non-test `.go` files directly in the package's directory, as `wc -l` counts
 them. A row whose directory holds none is `test: sizes: package <package>
 gone`, and a tree with no such page has no package line. With paths, any number
-of them, it prints the line of each path's file alone, whatever its size, in the
-order given, and after them a package line for each package that a path under
-`internal/` is in and that has a row in the table: once however many paths name
-it, in the table's order, and none for a package with no row. A path need not
-name a file that exists, so the package of a file about to be written has its
-line too. `sh .yardr/test sizes <file> <file>` says how much room both files and
-their packages have, before a change is planned. The report judges nothing and
-always exits 0.
+of them, it prints for each, in the order given, the line of the path's file
+alone, whatever its size, or, for a directory under `internal/`, the lines it
+prints without a path of the files directly in it, and none where there are
+none. After them comes a package line for each package that a path under
+`internal/` is in or names and that has a row in the table: once however many
+paths name it, in the table's order, and none for a package with no row. A path
+need not name a file that exists, so the package of a file about to be written
+has its line too. `sh .yardr/test sizes <file> <file>` says how much room both
+files and their packages have, and `sh .yardr/test sizes <directory>` which of
+a package's files are at or near their ceilings, before a change is planned.
+The report judges nothing and always exits 0.
 Run it before planning a change to a file over 1000 lines: a listed file has no
 room, since the landing keeps its row at its size, so a change that grows one
 splits it first. `sh .yardr/test sizes --rewrite` is a second mode of the same

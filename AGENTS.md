@@ -328,7 +328,8 @@ it lists every exported name with its comment, faster than grepping.
   `sh .yardr/test sizes [path...]`: it reports
   each file's lines, ceiling and room in seconds, and after them the same for
   the package of each path under `internal/` that has a row in that table.
-  A file names the package it is in and a directory names its own package.
+  A file names the package it is in. A directory names its own package and
+  shows, of the files directly in it, the ones a run with no path would.
   With no path it reports the listed files, the files with little room left
   and every package of the table. It runs no gate step and exits 0. The gate
   fails a package over its ceiling in its "core package ceilings" step, after

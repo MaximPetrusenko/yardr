@@ -150,13 +150,16 @@
 # names it exempt. With paths it reports each named file in the order given,
 # then the room of each package named under internal/ that has a row in the
 # Line ceilings table of docs/contracts/core.md. A file names the package it
-# is in and a directory names its own package. Each appears once, in table
-# order (packagesizeview), its ceiling the row's cell and the raise files'
-# lines. Without a path it ends with the room of every package
-# of that table. The gate fails a package over its
-# ceiling in its core package ceilings step (mainceilings), which comes ahead
-# of every go test, where TestCorePackagesKeepUnderTheirCeilings holds the tree
-# only minutes in: run the report before adding lines to a package of that table.
+# is in. A directory under internal/ names its own package and is reported in
+# its place among the paths by its files: the lines a report without a path has
+# of those directly in it, so that a full file of the package is not missed
+# behind a package with room. Each package appears once, in table order
+# (packagesizeview), its ceiling the row's cell and the raise files' lines.
+# Without a path it ends with the room of every package of that table. The gate
+# fails a package over its ceiling in its core package ceilings step
+# (mainceilings), which comes ahead of every go test, where
+# TestCorePackagesKeepUnderTheirCeilings holds the tree only minutes in: run the
+# report before adding lines to a package of that table.
 #
 # `sh .yardr/test sizes --rewrite` is what the landing runs on what it lands: it
 # lowers the table in this file to the tree it is run in (filesizerewrite), so
@@ -2166,7 +2169,9 @@ generatedfiles() {
 # each row whose file is gone, for each file with no row once fewer than 50
 # lines of room are left, and for each generated file, whatever its size, as
 # exempt (it has no ceiling to have room under); with a path ($2), the line for
-# that file alone, small or not. Warnings include listed files and files with
+# that file alone, small or not; with a path that ends in a slash, a directory,
+# the lines the report without a path has of the files directly in it, and no
+# line where it has none. Warnings include listed files and files with
 # no row, using the row's ceiling or 1000 respectively, and no generated file.
 # A file over its ceiling is already named by
 # the budget's verdict. The view judges nothing and passes whatever it finds.
@@ -2176,7 +2181,13 @@ filesizeview() {
   printf '%s\n' "$filesizes" >"$table"
   generatedfiles >"$exempt"
   sizelines | awk -v mode="$1" -v want="$2" '
-    BEGIN { limit = 1000; near = 50 }
+    BEGIN { limit = 1000; near = 50; folder = want ~ /\/$/; one = want != "" && !folder }
+    # Whether the report is asked of f: of every file with no path, of the files
+    # directly in a directory, else of the one file.
+    function asked(f) {
+      if (folder) return index(f, want) == 1 && !index(substr(f, length(want) + 1), "/")
+      return want == "" || f == want
+    }
     FILENAME == ARGV[1] {
       if ($0 ~ /^[^ ]+ [0-9]+ /) {
         f = $0; sub(/ .*/, "", f)
@@ -2195,7 +2206,7 @@ filesizeview() {
       # A generated file has no ceiling, so it has no room to warn of and no
       # line of the table: a report names it exempt, whatever a row says.
       if (f in gen) {
-        if (mode != "warn" && (want == "" || f == want)) {
+        if (mode != "warn" && asked(f)) {
           printf "test: sizes: %s %d lines, generated, exempt\n", f, n
           shown++
         }
@@ -2210,7 +2221,7 @@ filesizeview() {
         }
         next
       }
-      if (want == "" ? (listed || n > c - near) : (f == want)) {
+      if (asked(f) && (one || listed || n > c - near)) {
         printf "test: sizes: %s %d/%d (%+d)%s\n", f, n, c, c - n, (listed ? "" : " no row, fails over " limit)
         shown++
       }
@@ -2219,11 +2230,11 @@ filesizeview() {
       if (mode == "warn") exit 0
       for (i = 1; i <= rows; i++) {
         f = order[i]
-        if ((f in seen) || (want != "" && f != want)) continue
+        if ((f in seen) || !asked(f)) continue
         printf "test: sizes: %s gone, its row says %d: the landing deletes the row\n", f, ceil[f]
         shown++
       }
-      if (want != "" && !shown) printf "test: sizes: %s is no non-test Go file here\n", want
+      if (one && !shown) printf "test: sizes: %s is no non-test Go file here\n", want
     }' "$table" "$exempt" - || true
   rm -f "$table" "$exempt"
 }
@@ -2854,11 +2865,12 @@ fi
 # every step, git and go among them, so it takes the seconds a find does. It
 # prints no test line, which would pass for the record of a run, and it exits 0
 # whatever it finds, since it judges nothing. A path is cut to the tree's own
-# spelling, as a person or a tool names a file, and asks of that file, each in
-# the order given. The packages of the paths under internal/ follow them, so
-# that the room of the package a change adds to is told beside its file's; a
-# package with no row has no line. With no path the report is all of it, every
-# file that has a line and every row of the table. --rewrite is the other mode
+# spelling, as a person or a tool names a file, and asks of that file, or, for a
+# directory under internal/, of the files directly in it, each in the order
+# given. The packages of the paths under internal/ follow them, so that the room
+# of the package a change adds to is told beside its files'; a package with no
+# row has no line. With no path the report is all of it, every file that has a
+# line and every row of the table. --rewrite is the other mode
 # (filesizerewrite), the landing's: it changes the table, and exits 1 for a file
 # over its row.
 if [ "$1" = sizes ]; then
@@ -2884,6 +2896,7 @@ if [ "$1" = sizes ]; then
         internal/*)
           p=${p%/}
           if [ -d "$p" ]; then
+            filesizeview report "$p/" || true
             pkgs=$pkgs$nl$p
           else
             filesizeview report "$p" || true

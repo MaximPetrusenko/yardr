@@ -7712,7 +7712,8 @@ loadedmachine() {
 // same page and files, and a line of them that cannot be read is named. With
 // paths it ends with the lines of the rows of the packages they are in, once
 // each and in the table's order, and none for a package with no row. A tree
-// with no page has none.
+// with no page has none. A path that is a directory under internal/ has the
+// lines the report without a path has of the files directly in it.
 func TestYardTestSizes(t *testing.T) {
 	t.Parallel()
 	_, _, _, sizeRows := yardTestProbe(t)
@@ -7751,6 +7752,13 @@ func TestYardTestSizes(t *testing.T) {
 			"internal/roomy/sub/c.go":   strings.Repeat("x\n", 50),
 			"internal/crowded/a.go":     strings.Repeat("x\n", 30),
 			"internal/roomy/gen/gen.go": generatedGo(1004),
+			// A directory of no package row, with a file near its ceiling
+			// among files a report leaves out.
+			"internal/full/near.go":     strings.Repeat("x\n", 960),
+			"internal/full/edge.go":     strings.Repeat("x\n", 950),
+			"internal/full/small.go":    strings.Repeat("x\n", 12),
+			"internal/full/big_test.go": strings.Repeat("x\n", 2000),
+			"internal/full/sub/near.go": strings.Repeat("x\n", 960),
 		})
 	}
 	dir := t.TempDir()
@@ -7798,6 +7806,8 @@ func TestYardTestSizes(t *testing.T) {
 		"internal/roomy/gen/gen.go": generated("internal/roomy/gen/gen.go", 1004),
 		"internal/roomy/gen.go":     generated("internal/roomy/gen.go", 1004),
 		"fake.go":                   noRow("fake.go", 1001),
+		"internal/full/near.go":     noRow("internal/full/near.go", 960),
+		"internal/full/sub/near.go": noRow("internal/full/sub/near.go", 960),
 	}
 	for _, row := range sizeRows[3:] {
 		byPath[row.path] = listed(row.path, row.ceil, row.ceil)
@@ -7812,6 +7822,19 @@ func TestYardTestSizes(t *testing.T) {
 		report = append(report, byPath[path])
 	}
 	report = append(report, goneLine)
+	// ofDir is the report cut to the files directly in one directory.
+	ofDir := func(in string) []string {
+		var lines []string
+		for _, path := range paths {
+			if filepath.Dir(path) == in {
+				lines = append(lines, byPath[path])
+			}
+		}
+		if filepath.Dir(gone.path) == in {
+			lines = append(lines, goneLine)
+		}
+		return lines
+	}
 	// The packages follow the files, a line for each row of the page in its
 	// order: the room as a signed number, which is negative over the ceiling,
 	// and the ceiling as plain digits, though the page groups its thousands.
@@ -7942,8 +7965,10 @@ func TestYardTestSizes(t *testing.T) {
 	// in the table's order and once, however many paths name it. A package with no
 	// row has none, as a file outside internal/ has none and a file under a
 	// package's directory is of the package it stands in; a row that is gone or
-	// cannot be read is told as the full report tells it. The run asks git and go
-	// for nothing and leaves nothing in TMPDIR, as the full report does.
+	// cannot be read is told as the full report tells it. A directory has, in its
+	// place among the paths, what the full report has of the files directly in
+	// it, and no line where that is nothing. The run asks git and go for nothing
+	// and leaves nothing in TMPDIR, as the full report does.
 	const roomyA, roomyB, crowdedA = "internal/roomy/a.go", "internal/roomy/b.go", "internal/crowded/a.go"
 	for _, c := range []struct {
 		name string
@@ -7961,12 +7986,18 @@ func TestYardTestSizes(t *testing.T) {
 		{"a file of a package with no row", []string{"internal/roomy/sub/c.go"},
 			[]string{noRow("internal/roomy/sub/c.go", 50)}},
 		{"a package directory", []string{"internal/roomy"},
-			[]string{packages[0]}},
+			[]string{generated("internal/roomy/gen.go", 1004), packages[0]}},
 		{"a package directory with a trailing slash", []string{"internal/roomy/"},
-			[]string{packages[0]}},
+			[]string{generated("internal/roomy/gen.go", 1004), packages[0]}},
 		{"a nested package directory with its own row", []string{"internal/roomy/gen"},
-			[]string{packages[2]}},
-		{"a directory with no row", []string{"internal/roomy/sub"}, nil},
+			[]string{generated("internal/roomy/gen/gen.go", 1004), packages[2]}},
+		{"a directory with listed files, one of them gone", []string{filepath.Dir(gone.path)},
+			ofDir(filepath.Dir(gone.path))},
+		{"a directory with a file near its ceiling, among the paths", []string{"internal/full", roomyA},
+			[]string{noRow("internal/full/near.go", 960), noRow(roomyA, 10), packages[0]}},
+		{"a directory with neither, its package with a row", []string{"internal/crowded"},
+			[]string{packages[1]}},
+		{"a directory with neither, and no row", []string{"internal/roomy/sub"}, nil},
 		{"a file outside internal/ beside a package's", []string{"small.go", roomyA},
 			[]string{noRow("small.go", 12), noRow(roomyA, 10), packages[0]}},
 		{"paths of a row that is gone and one that cannot be read", []string{"internal/vanished/x.go", "internal/lots/x.go"},
