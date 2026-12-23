@@ -212,6 +212,7 @@ type API interface {
 	Uncounted(ctx context.Context) ([]Session, error)
 	FailureCount(ctx context.Context, bead, stage string) (int, error)
 	SessionScreen(ctx context.Context, session string) (*SessionScreen, error)
+	SessionAction(ctx context.Context, session string) (*SessionAction, error)
 	InterruptSession(ctx context.Context, session string) (*SessionInterrupt, error)
 	ClearNudgeHold(ctx context.Context, session string) (bool, error)
 	Line(ctx context.Context, depot string) (*Line, error)

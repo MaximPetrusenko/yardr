@@ -73,14 +73,14 @@ const linkRemoteAddr = "edge:0"
 // An approval crosses on either: a paired device of the operator is the
 // operator (design yardr-xpf8), pairing is the grant and `yardr user device
 // rm` is the revoke, and the command an approval runs is fixed on the ask. A
-// session's screen crosses to the same device: pairing is the grant there
-// too, and a member's device is answered as for a method the yard does not
-// have (operatorCall). The teammates list and a teammate's removal filing cross
-// to the same device: a hosted yard's teammates are read and removed from
-// the operator's paired device. The edge sees the device's token with
-// each, and what an approval or a giving writes says it came by the edge
-// (call). If the edge says the device reached it over plain HTTP, the
-// approval, the secret, the screen, the list and the filing are still
+// session's screen and its latest action cross to the same device: pairing is
+// the grant there too, and a member's device is answered as for a method the
+// yard does not have (operatorCall). The teammates list and a teammate's
+// removal filing cross to the same device: a hosted yard's teammates are read
+// and removed from the operator's paired device. The edge sees the device's
+// token with each, and what an approval or a giving writes says it came by
+// the edge (call). If the edge says the device reached it over plain HTTP,
+// the approval, the secret, the screen, the list and the filing are still
 // refused.
 func inTheClear(r *http.Request, name, router string, crosses, member bool) string {
 	switch name {
@@ -90,7 +90,7 @@ func inTheClear(r *http.Request, name, router string, crosses, member bool) stri
 		return teammatesInTheClear(r, router, "a sign-in code", "read it on the yard's machine.")
 	case "SourceGrants":
 		return sourceGrantsInTheClear(r, router)
-	case "SessionScreen":
+	case "SessionScreen", "SessionAction":
 		return sessionScreenInTheClear(r, router)
 	case "Line":
 		return lineInTheClear(r, router)
@@ -233,11 +233,11 @@ func sourceGrantsInTheClear(r *http.Request, router string) string {
 	return ""
 }
 
-// sessionScreenInTheClear keeps a session's screen under the same transport
-// rule as the other operator calls: a screen can show what an agent
-// printed, a secret among it, so it is read over https or from the yard's
-// own machine, and down the link from the edge from a paired device of the
-// operator, as an approval is.
+// sessionScreenInTheClear keeps a session's screen, and SessionAction's line,
+// under the same transport rule as the other operator calls: a screen can show
+// what an agent printed, a secret among it, so it is read over https or from
+// the yard's own machine, and down the link from the edge from a paired device
+// of the operator, as an approval is.
 func sessionScreenInTheClear(r *http.Request, router string) string {
 	const crossed = " The device's token was sent with it and may have crossed a network in the clear: if it did, remove the device and add it again (yardr user device rm)."
 	const readHere = "read it on the yard's machine."

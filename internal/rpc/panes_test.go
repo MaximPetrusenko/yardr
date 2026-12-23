@@ -135,6 +135,10 @@ func TestSocketRefusesABeadsPaneWhatIsNotAnAgents(t *testing.T) {
 			_, err := c.SessionScreen(ctx, sess.ID)
 			return err
 		}},
+		{"SessionAction", func() error {
+			_, err := c.SessionAction(ctx, sess.ID)
+			return err
+		}},
 		{"InterruptSession", func() error {
 			_, err := c.InterruptSession(ctx, sess.ID)
 			return err
@@ -224,6 +228,10 @@ func TestSocketServesACrewPaneTheYardsRouting(t *testing.T) {
 	if _, err := c.DevicePairAskOwn(ctx, "jo", "tablet"); err == nil ||
 		!strings.Contains(err.Error(), "DevicePairAskOwn is the operator's alone") {
 		t.Errorf("DevicePairAskOwn from a crew pane = %v, want it the operator's alone", err)
+	}
+	if _, err := c.SessionAction(ctx, "yardmaster"); err == nil ||
+		!strings.Contains(err.Error(), "SessionAction is the operator's alone") {
+		t.Errorf("SessionAction from a crew pane = %v, want it the operator's alone", err)
 	}
 
 	if err := c.PutGroup(ctx, store.Group{Name: "builders", Runner: "herdr", Limit: 2}, "yardmaster"); err != nil {

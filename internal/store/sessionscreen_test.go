@@ -2,18 +2,22 @@ package store_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
 )
 
-// fakeScreens is a ScreenReader that answers every handle with screen, or
-// with err, keeping the handle it was asked for.
+// fakeScreens is a ScreenReader that answers every handle with screen, and
+// with action at at, or with err, keeping the handle it was asked for.
 type fakeScreens struct {
 	screen string
+	action string
+	at     time.Time
 	err    error
 	handle map[string]any
 }
@@ -21,6 +25,11 @@ type fakeScreens struct {
 func (f *fakeScreens) Screen(_ context.Context, h map[string]any) (string, error) {
 	f.handle = h
 	return f.screen, f.err
+}
+
+func (f *fakeScreens) Action(_ context.Context, h map[string]any) (string, time.Time, error) {
+	f.handle = h
+	return f.action, f.at, f.err
 }
 
 // SessionScreen answers what a session shows through the store's reader: by
@@ -31,7 +40,9 @@ func (f *fakeScreens) Screen(_ context.Context, h map[string]any) (string, error
 // it, and so is a finished one with a log alone, since what follows its
 // output in the file is another's; and a store no server gave a reader is
 // refused naming the server. Two live sessions with one agent name are
-// refused naming both.
+// refused naming both. SessionAction names a session the same way, and answers
+// a line only for a live one with a pane, from the reader: any other answers
+// nothing without asking it, and so does a store with no reader.
 func TestSessionScreen(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -112,6 +123,46 @@ func TestSessionScreen(t *testing.T) {
 			t.Errorf("SessionScreen(%q) = %v, want not found", name, err)
 		}
 	}
+	fake.action, fake.at = "Editing quota.go", time.Date(2026, 12, 22, 20, 1, 18, 0, time.UTC)
+	for _, c := range []struct{ session, pane string }{
+		{sess.ID, "w1:p1"},
+		{"mend-new", "w1:p3"},
+		{"yardmaster", "w1:p2"},
+		{running, ""},
+		{"exec pid 4343", ""},
+		{ended, ""},
+		{goneSess.ID, ""},
+		{paneLess.ID, ""},
+	} {
+		fake.handle = nil
+		got, err := api.SessionAction(ctx, c.session)
+		must(err)
+		b, err := json.Marshal(got)
+		must(err)
+		want := `{}`
+		if c.pane != "" {
+			want = `{"text":"Editing quota.go","at":"2026-12-22T20:01:18Z"}`
+		}
+		if pane, _ := fake.handle["pane"].(string); string(b) != want || pane != c.pane {
+			t.Errorf("SessionAction(%q) = %s of the reader's pane %q, want %s of %q", c.session, b, pane, want, c.pane)
+		}
+	}
+	// The reader is asked and has nothing to say, as herdr's for a kind with no
+	// action, a session with no file and a file with no call: the same answer.
+	fake.action, fake.at, fake.handle = "", time.Time{}, nil
+	if got, err := api.SessionAction(ctx, sess.ID); err != nil || *got != (store.SessionAction{}) || fake.handle == nil {
+		t.Errorf("SessionAction with nothing to say = %+v, %v, want nothing from the reader", got, err)
+	}
+	for _, name := range []string{"no-such-session", "sweep-new"} {
+		if _, err := api.SessionAction(ctx, name); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("SessionAction(%q) = %v, want not found", name, err)
+		}
+	}
+	fake.err = errors.New("permission denied")
+	if _, err := api.SessionAction(ctx, sess.ID); err == nil || !strings.Contains(err.Error(), sess.ID) || !strings.Contains(err.Error(), "permission denied") {
+		t.Errorf("SessionAction with a reader that fails = %v, want its error naming the session %s", err, sess.ID)
+	}
+	fake.err = nil
 	duplicate, err := api.CreateBead(ctx, store.NewBead{Title: "Mend the wall"}, "me")
 	must(err)
 	duplicateSess, err := api.Claim(ctx, duplicate.ID, "builders", "new", "me")
@@ -136,5 +187,8 @@ func TestSessionScreen(t *testing.T) {
 	st.SetScreenReader(nil)
 	if _, err := api.SessionScreen(ctx, sess.ID); err == nil || !strings.Contains(err.Error(), "no server has registered a screen reader") {
 		t.Errorf("SessionScreen without a reader = %v, want it refused naming the server", err)
+	}
+	if got, err := api.SessionAction(ctx, sess.ID); err != nil || *got != (store.SessionAction{}) {
+		t.Errorf("SessionAction without a reader = %+v, %v, want nothing to say", got, err)
 	}
 }

@@ -122,11 +122,15 @@ func edgeCall(t *testing.T, h http.Handler, token, method, body string) string {
 }
 
 // userScreenReader is the screen reader of the listener test: every session
-// answers with the same styled screen.
+// answers with the same styled screen, and the same latest action.
 type userScreenReader string
 
 func (r userScreenReader) Screen(context.Context, map[string]any) (string, error) {
 	return string(r), nil
+}
+
+func (r userScreenReader) Action(context.Context, map[string]any) (string, time.Time, error) {
+	return "Editing quota.go", time.Time{}, nil
 }
 
 func eventsOfKind(t *testing.T, st *store.Store, kind string) []store.Event {
@@ -210,7 +214,7 @@ func TestUserServesTheCallsAndNoOther(t *testing.T) {
 	if len(served) != len(Calls) || len(served) != wantCalls {
 		t.Errorf("%d calls are served and Calls has %d, want %d of each: %v", len(served), len(Calls), wantCalls, served)
 	}
-	wantOperators := []string{"ApproveAsk", "CopyRepoFlows", "GiveSecret", "Groups", "HookPayload", "IdentityHeldPayloads", "InviteTeammate", "Line", "LoginCode", "PutGroupSettings", "PutPrompt", "PutRoute", "PutStageFile", "ReadyStages", "Routes", "SessionScreen", "SetSwitch", "SourceGrants", "Teammates", "TelemetrySet", "TelemetryShow", "UninviteTeammate", "DepotFile", "Limits", "ProviderStatus", "ProviderStep", "Providers", "SourceStatus"}
+	wantOperators := []string{"ApproveAsk", "CopyRepoFlows", "GiveSecret", "Groups", "HookPayload", "IdentityHeldPayloads", "InviteTeammate", "Line", "LoginCode", "PutGroupSettings", "PutPrompt", "PutRoute", "PutStageFile", "ReadyStages", "Routes", "SessionAction", "SessionScreen", "SetSwitch", "SourceGrants", "Teammates", "TelemetrySet", "TelemetryShow", "UninviteTeammate", "DepotFile", "Limits", "ProviderStatus", "ProviderStep", "Providers", "SourceStatus"}
 	if !slices.Equal(operators, wantOperators) || len(OperatorCalls) != wantOperatorCalls {
 		t.Errorf("a device of the operator is served %v, want %v, and OperatorCalls has %d, want %d", operators, wantOperators, len(OperatorCalls), wantOperatorCalls)
 	}
@@ -312,80 +316,87 @@ func TestUserServesTheCallsAndNoOther(t *testing.T) {
 	// SessionScreen is the other operator-only read whose bearer token
 	// stays under the transport rule. The crew member's name resolves to
 	// its own session, whose visible screen keeps the ANSI styling.
+	// SessionAction, what its agent did last in its own words, is served by
+	// the same rule, and refused in the screen's words.
 	if err := st.CrewStarted(context.Background(), "yardmaster", map[string]any{"pane": "p1"}); err != nil {
 		t.Fatal(err)
 	}
 	st.SetScreenReader(userScreenReader("\x1b[1mYardr yardmaster\x1b[0m\n❯ "))
-	w = ask(h, http.MethodPost, "/user/call/SessionScreen", token, unread{t})
-	for _, want := range []string{
-		"a session's screen is taken over https only",
-		"in plain HTTP from another machine",
-		"The device's token was sent with it",
-		"yardr user device rm",
+	for _, c := range []struct{ name, answer string }{
+		{"SessionScreen", `"screen":"\u001b[1mYardr yardmaster\u001b[0m\n❯ "`},
+		{"SessionAction", `"text":"Editing quota.go"`},
 	} {
-		if !strings.Contains(w.Body.String(), want) {
-			t.Errorf("SessionScreen from another machine is answered %s, want it to say %q", w.Body, want)
+		w = ask(h, http.MethodPost, "/user/call/"+c.name, token, unread{t})
+		for _, want := range []string{
+			"a session's screen is taken over https only",
+			"in plain HTTP from another machine",
+			"The device's token was sent with it",
+			"yardr user device rm",
+		} {
+			if !strings.Contains(w.Body.String(), want) {
+				t.Errorf("%s from another machine is answered %s, want it to say %q", c.name, w.Body, want)
+			}
 		}
-	}
-	edge = httptest.NewRequest(http.MethodPost, "/user/call/SessionScreen", strings.NewReader(`{"session":"yardmaster"}`))
-	edge.RemoteAddr = linkRemoteAddr
-	edge.Header.Set("Authorization", "Bearer "+token)
-	w = httptest.NewRecorder()
-	h.ServeHTTP(w, edge)
-	if !strings.Contains(w.Body.String(), `"screen":"\u001b[1mYardr yardmaster\u001b[0m\n❯ "`) {
-		t.Errorf("SessionScreen over the edge is answered %s, want the styled screen", w.Body)
-	}
-	// A member's device is answered as for a method the yard does not
-	// have, and a device the edge says reached it in plain HTTP is
-	// refused before its body is read, as an approval is.
-	none, _ = json.Marshal(noSuchMethod("SessionScreen"))
-	edge = httptest.NewRequest(http.MethodPost, "/user/call/SessionScreen", strings.NewReader(`{"session":"yardmaster"}`))
-	edge.RemoteAddr = linkRemoteAddr
-	edge.Header.Set("Authorization", "Bearer "+tablet.Token)
-	w = httptest.NewRecorder()
-	h.ServeHTTP(w, edge)
-	if got := strings.TrimSpace(w.Body.String()); got != string(none) {
-		t.Errorf("SessionScreen over the edge from sam's device is answered %s, want %s", got, none)
-	}
-	edge = httptest.NewRequest(http.MethodPost, "/user/call/SessionScreen", unread{t})
-	edge.RemoteAddr = linkRemoteAddr
-	edge.Header.Set("Authorization", "Bearer "+token)
-	edge.Header.Set("X-Forwarded-Proto", "http")
-	w = httptest.NewRecorder()
-	h.ServeHTTP(w, edge)
-	for _, want := range []string{
-		"the proxy in front of the yard says this request came to it in plain HTTP",
-		"The device's token was sent with it",
-		"yardr user device rm",
-	} {
-		if !strings.Contains(w.Body.String(), want) {
-			t.Errorf("SessionScreen over the edge in plain HTTP is answered %s, want it to say %q", w.Body, want)
+		edge = httptest.NewRequest(http.MethodPost, "/user/call/"+c.name, strings.NewReader(`{"session":"yardmaster"}`))
+		edge.RemoteAddr = linkRemoteAddr
+		edge.Header.Set("Authorization", "Bearer "+token)
+		w = httptest.NewRecorder()
+		h.ServeHTTP(w, edge)
+		if !strings.Contains(w.Body.String(), c.answer) {
+			t.Errorf("%s over the edge is answered %s, want %s", c.name, w.Body, c.answer)
 		}
-	}
-	local = httptest.NewRequest(http.MethodPost, "/user/call/SessionScreen", strings.NewReader(`{"session":"yardmaster"}`))
-	local.RemoteAddr = "127.0.0.1:40000"
-	local.Header.Set("Authorization", "Bearer "+token)
-	w = httptest.NewRecorder()
-	h.ServeHTTP(w, local)
-	if !strings.Contains(w.Body.String(), `"screen":"\u001b[1mYardr yardmaster\u001b[0m\n❯ "`) {
-		t.Errorf("SessionScreen from the yard's machine is answered %s, want the styled screen", w.Body)
-	}
-	local = httptest.NewRequest(http.MethodPost, "/user/call/SessionScreen", strings.NewReader(`{"session":"nope"}`))
-	local.RemoteAddr = "127.0.0.1:40000"
-	local.Header.Set("Authorization", "Bearer "+token)
-	w = httptest.NewRecorder()
-	h.ServeHTTP(w, local)
-	if !strings.Contains(w.Body.String(), `"code":"not-found"`) {
-		t.Errorf("SessionScreen of no session is answered %s, want not found", w.Body)
-	}
-	routed = httptest.NewRequest(http.MethodPost, "/user/call/SessionScreen", strings.NewReader(`{"session":"yardmaster"}`))
-	routed.RemoteAddr = "192.0.2.15:40000"
-	routed.Header.Set("Authorization", "Bearer "+token)
-	routed.Header.Set("X-Forwarded-Proto", "https")
-	w = httptest.NewRecorder()
-	h.ServeHTTP(w, routed)
-	if !strings.Contains(w.Body.String(), `"screen":`) {
-		t.Errorf("SessionScreen through the TLS router is answered %s, want the screen", w.Body)
+		// A member's device is answered as for a method the yard does not
+		// have, and a device the edge says reached it in plain HTTP is
+		// refused before its body is read, as an approval is.
+		none, _ = json.Marshal(noSuchMethod(c.name))
+		edge = httptest.NewRequest(http.MethodPost, "/user/call/"+c.name, strings.NewReader(`{"session":"yardmaster"}`))
+		edge.RemoteAddr = linkRemoteAddr
+		edge.Header.Set("Authorization", "Bearer "+tablet.Token)
+		w = httptest.NewRecorder()
+		h.ServeHTTP(w, edge)
+		if got := strings.TrimSpace(w.Body.String()); got != string(none) {
+			t.Errorf("%s over the edge from sam's device is answered %s, want %s", c.name, got, none)
+		}
+		edge = httptest.NewRequest(http.MethodPost, "/user/call/"+c.name, unread{t})
+		edge.RemoteAddr = linkRemoteAddr
+		edge.Header.Set("Authorization", "Bearer "+token)
+		edge.Header.Set("X-Forwarded-Proto", "http")
+		w = httptest.NewRecorder()
+		h.ServeHTTP(w, edge)
+		for _, want := range []string{
+			"the proxy in front of the yard says this request came to it in plain HTTP",
+			"The device's token was sent with it",
+			"yardr user device rm",
+		} {
+			if !strings.Contains(w.Body.String(), want) {
+				t.Errorf("%s over the edge in plain HTTP is answered %s, want it to say %q", c.name, w.Body, want)
+			}
+		}
+		local = httptest.NewRequest(http.MethodPost, "/user/call/"+c.name, strings.NewReader(`{"session":"yardmaster"}`))
+		local.RemoteAddr = "127.0.0.1:40000"
+		local.Header.Set("Authorization", "Bearer "+token)
+		w = httptest.NewRecorder()
+		h.ServeHTTP(w, local)
+		if !strings.Contains(w.Body.String(), c.answer) {
+			t.Errorf("%s from the yard's machine is answered %s, want %s", c.name, w.Body, c.answer)
+		}
+		local = httptest.NewRequest(http.MethodPost, "/user/call/"+c.name, strings.NewReader(`{"session":"nope"}`))
+		local.RemoteAddr = "127.0.0.1:40000"
+		local.Header.Set("Authorization", "Bearer "+token)
+		w = httptest.NewRecorder()
+		h.ServeHTTP(w, local)
+		if !strings.Contains(w.Body.String(), `"code":"not-found"`) {
+			t.Errorf("%s of no session is answered %s, want not found", c.name, w.Body)
+		}
+		routed = httptest.NewRequest(http.MethodPost, "/user/call/"+c.name, strings.NewReader(`{"session":"yardmaster"}`))
+		routed.RemoteAddr = "192.0.2.15:40000"
+		routed.Header.Set("Authorization", "Bearer "+token)
+		routed.Header.Set("X-Forwarded-Proto", "https")
+		w = httptest.NewRecorder()
+		h.ServeHTTP(w, routed)
+		if !strings.Contains(w.Body.String(), c.answer) {
+			t.Errorf("%s through the TLS router is answered %s, want %s", c.name, w.Body, c.answer)
+		}
 	}
 	// Line is the operator's read of a depot's line, under the screen's
 	// transport rule with its own words: a cmd and a prompt cross only as

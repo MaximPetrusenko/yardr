@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+	"time"
 
 	runnerpkg "yardr.dev/yardr/internal/runner"
 )
@@ -22,10 +23,12 @@ const (
 
 // screenReader is the store's ScreenReader: a session with a pane is read as
 // herdr shows it, one without, an exec session's, from the log its command's
-// output goes to.
+// output goes to. The latest action is read from an agent's session file, so
+// only a session with a pane has one.
 type screenReader struct {
 	panes interface {
 		PaneScreen(ctx context.Context, pane string) (string, error)
+		Action(ctx context.Context, handle map[string]any) (string, time.Time, error)
 	}
 }
 
@@ -47,6 +50,19 @@ func (r screenReader) Screen(ctx context.Context, handle map[string]any) (string
 		return "", fmt.Errorf("cannot read its log: %w", err)
 	}
 	return screen, nil
+}
+
+func (r screenReader) Action(ctx context.Context, handle map[string]any) (string, time.Time, error) {
+	if pane, _ := handle["pane"].(string); pane == "" {
+		return "", time.Time{}, nil
+	}
+	text, at, err := r.panes.Action(ctx, handle)
+	// The caller knows the session, and not where the harness keeps its file.
+	var named *fs.PathError
+	if errors.As(err, &named) {
+		err = fmt.Errorf("cannot read its session file: %w", named.Err)
+	}
+	return text, at, err
 }
 
 // logScreen is what the file at path holds after its first from bytes, at

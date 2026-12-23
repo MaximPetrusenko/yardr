@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	bolt "go.etcd.io/bbolt"
 )
@@ -18,11 +19,19 @@ type SessionScreen struct {
 	Screen string `json:"screen"`
 }
 
-// ScreenReader reads what a session shows, from its runner's handle: the read
-// SessionScreen answers with. The process that owns the store registers it
-// (SetScreenReader); a store no server owns has none.
+// SessionAction is the latest thing a session's agent did, in a line, and when:
+// both left out where there is nothing to say.
+type SessionAction struct {
+	Text string    `json:"text,omitempty"`
+	At   time.Time `json:"at,omitzero"`
+}
+
+// ScreenReader reads what a session shows, from its runner's handle: the reads
+// SessionScreen and SessionAction answer with. The process that owns the store
+// registers it (SetScreenReader); a store no server owns has none.
 type ScreenReader interface {
 	Screen(ctx context.Context, handle map[string]any) (string, error)
+	Action(ctx context.Context, handle map[string]any) (string, time.Time, error)
 }
 
 // SetScreenReader tells the store how its owning process reads a session's
@@ -58,6 +67,25 @@ func (s *Store) SessionScreen(ctx context.Context, session string) (*SessionScre
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}
 	return &SessionScreen{Screen: screen}, nil
+}
+
+// SessionAction answers the latest thing the agent of a session did. It names a
+// session as SessionScreen does, and is the operator's alone: the words are the
+// agent's own. Nothing is stored. A session that is not live or has no pane, and
+// a store with no reader, answer nothing rather than an error.
+func (s *Store) SessionAction(ctx context.Context, session string) (*SessionAction, error) {
+	h, what, live, err := s.sessionHandle(ctx, session)
+	if err != nil {
+		return nil, err
+	}
+	a := &SessionAction{}
+	if pane, _ := h["pane"].(string); !live || pane == "" || s.screenReader == nil {
+		return a, nil
+	}
+	if a.Text, a.At, err = s.screenReader.Action(ctx, h); err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	return a, nil
 }
 
 // SessionInterrupt is what InterruptSession answers: the interrupt key was

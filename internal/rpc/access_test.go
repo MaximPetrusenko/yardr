@@ -57,7 +57,7 @@ func TestAccessClassesEveryServedMethod(t *testing.T) {
 			t.Errorf("%s has class %v, want admin", name, got)
 		}
 	}
-	for _, name := range []string{"SessionScreen", "InterruptSession", "ClearNudgeHold", "Line", "Providers", "ProviderStatus", "SourceStatus", "SourceChecked", "Prime", "Teammates", "TelemetryShow", "TelemetrySet", "SetSwitch", "DevicePairState", "DevicePairOpenSelf", "DevicePairCodeSelf", "DevicePairAskOwn", "LoginCode", "DepotFile"} {
+	for _, name := range []string{"SessionScreen", "SessionAction", "InterruptSession", "ClearNudgeHold", "Line", "Providers", "ProviderStatus", "SourceStatus", "SourceChecked", "Prime", "Teammates", "TelemetryShow", "TelemetrySet", "SetSwitch", "DevicePairState", "DevicePairOpenSelf", "DevicePairCodeSelf", "DevicePairAskOwn", "LoginCode", "DepotFile"} {
 		if got := Access[name]; got != Operator {
 			t.Errorf("%s has class %v, want operator", name, got)
 		}
@@ -214,7 +214,7 @@ func TestSocketPeerWithoutCredentialsCanOnlyRead(t *testing.T) {
 			t.Errorf("read call %s from an unidentified peer: %v", method, err)
 		}
 	}
-	for _, method := range []string{"AddNote", "PutGroup", "Claim", "Backup", "SessionScreen", "InterruptSession", "ClearNudgeHold", "Line", "Prime", "TelemetryShow", "TelemetrySet", "SetSwitch", "PlanRun"} {
+	for _, method := range []string{"AddNote", "PutGroup", "Claim", "Backup", "SessionScreen", "SessionAction", "InterruptSession", "ClearNudgeHold", "Line", "Prime", "TelemetryShow", "TelemetrySet", "SetSwitch", "PlanRun"} {
 		if err := allowed(ctx, st, method); err == nil {
 			t.Errorf("%s from an unidentified peer was allowed", method)
 		}

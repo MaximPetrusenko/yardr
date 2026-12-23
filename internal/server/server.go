@@ -196,8 +196,8 @@ func (r *runner) serve(ctx context.Context) (string, bool, error) {
 	st.SetHostedMint(hostedMintFor(st, c))
 	// How the operator's SessionScreen reads a session: a pane's screen from
 	// herdr, as the runner builds it, with the store to follow the yard's herdr
-	// session setting on every read, and an exec session's log from its file
-	// (screen.go).
+	// session setting on every read, and an exec session's log from its file;
+	// SessionAction reads an agent's session file (screen.go).
 	runner := &herdr.Herdr{Bin: "herdr", WorktreeRoot: c.Worktrees(), YardHome: c.Home, Store: st}
 	st.SetScreenReader(screenReader{panes: runner})
 	// The same herdr soft-interrupts an agent for InterruptSession, behind

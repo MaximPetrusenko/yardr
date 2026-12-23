@@ -1431,6 +1431,18 @@ var apiOperatorCalls = []apiCall{
 		},
 	},
 	{
+		method: "SessionAction",
+		says:   "Reads the latest thing the agent of a running session did, in one line, and when, so the operator sees what it is doing without reading its screen. `session` is what [`SessionScreen`](#sessionscreen) takes; an unknown one is `not-found`. The line is read at the call, from the latest tool call in the session file the harness writes as it goes, and is stored nowhere. It is the agent's own few words where it wrote some, else a verb and a file's base name, `Running` and a program's name, or a fixed phrase for the tool, at most 120 characters. The answer is `{}` where there is nothing to say: a session that is not running, one with no pane (an exec session, a person's claim), a harness whose calls the yard does not read, and a session with no file yet or no call in the last MiB of it. The text is the agent's own, its words or the names in its call, so it is the operator's alone: no event, no [`Bead`](#bead) answer and no page carries it. A client asks every 10 seconds at most, and only while it shows the bead: no event says that the line changed. It is served as `SessionScreen` is: on the socket the operator's alone, on the listener there for a device of the operator and for no other caller, taken only over https or from the yard's own machine, and down the link from the edge from a paired device of the operator, as an approval ([edge.md](edge.md#footplate-through-the-link)).",
+		args: []field{
+			{"session", "string", "a session id, a live session's herdr agent name, or a crew member's name"},
+		},
+		requests: []string{`{"session":"yardmaster"}`},
+		fields: []field{
+			{"text", "string?", "the line, without control characters; absent where there is nothing to say"},
+			{"at", "time?", "when the call the line is of was written; absent with `text`, and where the harness's file names no time that reads"},
+		},
+	},
+	{
 		method: "InterruptSession",
 		says:   "Soft-cancels the turn of a running agent: presses Escape once in its pane, through the runner, and never ends the pane or the process. `session` is a session id, the herdr agent name of a live session, or a crew member's name, as for [`SessionScreen`](#sessionscreen); a crew member's name is its line session, else its one live conversation session (several are refused, naming their agents). It is refused, with nothing sent, for a session that is not running, one with no pane, a yard whose server has no runner to send with, a pane that is no longer the session's (the herdr session or shell recorded for it is not the pane's now, checked before the read and again at the key, so a reused pane gets none), an agent a fresh read does not show working, and a harness other than `claude`, `codex` and `agy`. A reply says the key was sent, not that the turn has ended: read the session's screen or status for that. It is the operator's alone, on the socket alone: refused from every agent's pane, a crew member's included, and not served on the listener.",
 		args: []field{
@@ -2510,11 +2522,15 @@ func (apiInterrupter) InterruptAgent(context.Context, map[string]any) (bool, err
 }
 
 // apiScreenReader is the screen reader of the yard of the doc: every session
-// shows the same screen.
+// shows the same screen, and its agent did the same last.
 type apiScreenReader string
 
 func (r apiScreenReader) Screen(context.Context, map[string]any) (string, error) {
 	return string(r), nil
+}
+
+func (r apiScreenReader) Action(context.Context, map[string]any) (string, time.Time, error) {
+	return "Editing quota.go", time.Date(2026, 12, 22, 20, 1, 18, 0, time.UTC), nil
 }
 
 // apiStore is the store of apiYard, and the token of jo's device.

@@ -254,7 +254,8 @@ A session's screen crosses with the approvals: `SessionScreen` is taken from
 a paired device of the operator down the link, as from the yard's own
 machine. On a plain call the edge reads the screen with the device's
 token, as it reads every plain call; over a sealed channel the screen
-crosses as ciphertext and no token crosses with it. `Line`, a depot's line,
+crosses as ciphertext and no token crosses with it. `SessionAction`, the latest
+thing that session's agent did, and `Line`, a depot's line,
 and `Providers` and `ProviderStatus`, the providers board and what the daemon
 last read of their limits, and `Groups` and `Routes`, the yard's groups and
 routes, cross the same way. A member's device

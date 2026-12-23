@@ -10,13 +10,22 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
-// namedPanes is a herdr whose every pane shows its own id.
-type namedPanes struct{}
+// namedPanes is a herdr whose every pane shows its own id and acted in it, or
+// whose read of an agent's session file fails with err.
+type namedPanes struct{ err error }
 
 func (namedPanes) PaneScreen(_ context.Context, pane string) (string, error) {
 	return "screen of " + pane, nil
+}
+
+func (p namedPanes) Action(_ context.Context, handle map[string]any) (string, time.Time, error) {
+	if p.err != nil {
+		return "", time.Time{}, p.err
+	}
+	return "acted in " + handle["pane"].(string), time.Unix(1, 0), nil
 }
 
 // numbered is the lines first to last, each its own number filled out to width
@@ -90,5 +99,18 @@ func TestScreenReader(t *testing.T) {
 	}
 	if _, err := r.Screen(ctx, map[string]any{"log": filepath.Join(dir, "gone.log")}); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a missing log = %v, want it to stay a missing file", err)
+	}
+
+	// The latest action is herdr's reading of an agent's session file: a handle
+	// with no pane has none, and a failed read names no path of the harness's.
+	if text, at, err := r.Action(ctx, map[string]any{"pane": "w1:p1"}); err != nil || text != "acted in w1:p1" || at.IsZero() {
+		t.Errorf("Action of a handle with a pane = %q, %v, %v, want herdr's", text, at, err)
+	}
+	if text, at, err := r.Action(ctx, map[string]any{"pid": float64(4242), "log": log}); text != "" || !at.IsZero() || err != nil {
+		t.Errorf("Action of a handle with no pane = %q, %v, %v, want nothing", text, at, err)
+	}
+	denied := screenReader{panes: namedPanes{err: &fs.PathError{Op: "open", Path: filepath.Join(dir, "s1.jsonl"), Err: fs.ErrPermission}}}
+	if _, _, err := denied.Action(ctx, map[string]any{"pane": "w1:p1"}); err == nil || err.Error() != "cannot read its session file: permission denied" || !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("a session file that cannot be read = %v, want it refused without the path", err)
 	}
 }

@@ -493,6 +493,9 @@ func (c *Client) FailureCount(ctx context.Context, bead, stage string) (int, err
 func (c *Client) SessionScreen(ctx context.Context, session string) (*store.SessionScreen, error) {
 	return callV[*store.SessionScreen](c, ctx, "SessionScreen", session)
 }
+func (c *Client) SessionAction(ctx context.Context, session string) (*store.SessionAction, error) {
+	return callV[*store.SessionAction](c, ctx, "SessionAction", session)
+}
 func (c *Client) InterruptSession(ctx context.Context, session string) (*store.SessionInterrupt, error) {
 	return callV[*store.SessionInterrupt](c, ctx, "InterruptSession", session)
 }

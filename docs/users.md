@@ -1609,8 +1609,10 @@ reads a running session's screen down the link as from the yard's own
 machine, so a terminal opened over the edge shows what the session shows.
 The edge reads the screen with the device's token, as it reads every call.
 A screen can show what an agent printed, a secret among it, so a member's
-device is answered as for a method the yard does not have. `yardr user
-device rm` ends a device's reach at its next request.
+device is answered as for a method the yard does not have. The latest thing the
+session's agent did ([api.md](api.md#sessionaction)) crosses the same way, and
+a member's device is refused it too. `yardr user device rm` ends a device's
+reach at its next request.
 
 **A stolen device of the operator can read every grant, and no credential
 with it.** Until `yardr user device rm`, whoever holds its token can read

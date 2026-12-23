@@ -72,7 +72,8 @@ which only a person or a crew member does. An advance along the edge
 `done-safe` takes is held to the depot's security paths as the outcome is. Every call this page names is read or agent but those of
 [`OperatorCalls`](#over-the-network), which are admin, all but
 `SourceGrants`, which is read on the socket and the operator's on the
-listener, `SessionScreen`, `InterruptSession`, `Line`, `Prime`, `Teammates`, `TelemetryShow`,
+listener, `SessionScreen`, `SessionAction`, `InterruptSession`, `Line`, `Prime`, `Teammates`,
+`TelemetryShow`,
 `TelemetrySet`, `DevicePairState` and `DevicePairClose`, whose socket class
 is operator,
 and `UninviteTeammate` and `InviteTeammate`, whose socket class
@@ -1406,17 +1407,17 @@ address that is `http://` unless its host is loopback** (`127.0.0.1`, `::1`,
 reads (mode 0600) or in the system's key store, never in a settings file.
 
 A secret, an approval, the grant list, the teammates list, a removal
-or an invite filing, a provider step, a code card's sign-in code, a session's screen, a depot's line and the yard's ready stages, the yard's providers and their recorded and current limits, the yard's sources and how each last answered, the yard's groups and routes, the telemetry switch, a stage
+or an invite filing, a provider step, a code card's sign-in code, a session's screen or latest action, a depot's line and the yard's ready stages, the yard's providers and their recorded and current limits, the yard's sources and how each last answered, the yard's groups and routes, the telemetry switch, a stage
 file's or a prompt's save, a flow or stage file of a depot's repository, a group's settings save, a route's or a switch's change, a copy of a depot's flows, the messages a mapping card holds and
 a webhook delivery's body are what the yard holds
 to this itself, as far as it can see.
 [`GiveSecret`, `ApproveAsk`, `SourceGrants`, `Teammates`,
-`UninviteTeammate`, `InviteTeammate`, `ProviderStep`, `LoginCode`, `SessionScreen`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, `TelemetryShow`, `TelemetrySet`,
+`UninviteTeammate`, `InviteTeammate`, `ProviderStep`, `LoginCode`, `SessionScreen`, `SessionAction`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, `TelemetryShow`, `TelemetrySet`,
 `PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch`, `CopyRepoFlows`, `IdentityHeldPayloads` and
 `HookPayload`](#for-the-operator-alone) are taken only from a request
 that reached the listener from the yard's own machine, where the proxy or
 tunnel that ends TLS stands (or a client on that machine) — the
-approval, `SessionScreen`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, the teammates
+approval, `SessionScreen`, `SessionAction`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, the teammates
 calls, `LoginCode` (sealed or plain, as the code of a harness login is given), `IdentityHeldPayloads` and `HookPayload` also down the link from
 the edge, `PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch` and `CopyRepoFlows` there on a hosted yard and, on any
 other, when the call came sealed, and `GiveSecret` there for every secret on a
@@ -1430,8 +1431,8 @@ for a no and never for a yes). Any other is refused with
 the code `error`, in words that name the reason and say what may have
 crossed a network in the clear: `GiveSecret` carries its value, and every
 call carries the operator's device token. A reply may carry the grant list,
-a session's screen (`SessionScreen`), the teammates, a removal filing, the
-telemetry preview, the messages a mapping card holds or a delivery's body. A proxy on another machine that passes requests on to the
+a session's screen (`SessionScreen`) or latest action (`SessionAction`), the
+teammates, a removal filing, the telemetry preview, the messages a mapping card holds or a delivery's body. A proxy on another machine that passes requests on to the
 yard in plain HTTP is refused so: from there to the yard the value and the
 token would be readable. An approval holds no secret of its own; it is held
 to the rule so that a token read off a network cannot have a command of the
@@ -1450,8 +1451,9 @@ runs none, and is served wherever it comes from. The grant list holds none eithe
 and approves nothing; it is held to the rule because the operator's device
 token goes with the request. A session's screen can show what an agent or a
 script printed, a secret among it, so `SessionScreen` is held to the rule for
-what the screen carries, and crosses the link as an approval does. A depot's line
-carries a group's `cmd` and its prompts whole, so `Line` is held to the rule
+what the screen carries, and crosses the link as an approval does. The latest
+action is the agent's own words, so `SessionAction` is held with it. A depot's
+line carries a group's `cmd` and its prompts whole, so `Line` is held to the rule
 for what the line carries, and crosses the link as an approval does. Ready stages
 carry their stage text and agent role text too, so `ReadyStages` is held to the
 same rule and crosses the link as an approval does. The teammates
@@ -1562,7 +1564,7 @@ paired device of theirs where the yard is hosted. A
 giving that is taken is held to the approvals' rule there: when the edge says
 the device reached it in plain HTTP, it is refused as they are.
 
-A hosted yard takes `GiveSecret`, `SourceGrants`, `SessionScreen`,
+A hosted yard takes `GiveSecret`, `SourceGrants`, `SessionScreen`, `SessionAction`,
 `Teammates`, `UninviteTeammate`, `TelemetryShow`, `IdentityHeldPayloads` and
 `HookPayload` from one peer besides
 its own machine: its router, the address the `router_addr` setting names,
@@ -8360,6 +8362,31 @@ POST /call/SessionScreen
 | field of the result | type | |
 |---|---|---|
 | `screen` | string | the pane's visible screen, with the terminal's ANSI styling, or what an exec session's command has printed to its log |
+
+### `SessionAction`
+
+Reads the latest thing the agent of a running session did, in one line, and when, so the operator sees what it is doing without reading its screen. `session` is what [`SessionScreen`](#sessionscreen) takes; an unknown one is `not-found`. The line is read at the call, from the latest tool call in the session file the harness writes as it goes, and is stored nowhere. It is the agent's own few words where it wrote some, else a verb and a file's base name, `Running` and a program's name, or a fixed phrase for the tool, at most 120 characters. The answer is `{}` where there is nothing to say: a session that is not running, one with no pane (an exec session, a person's claim), a harness whose calls the yard does not read, and a session with no file yet or no call in the last MiB of it. The text is the agent's own, its words or the names in its call, so it is the operator's alone: no event, no [`Bead`](#bead) answer and no page carries it. A client asks every 10 seconds at most, and only while it shows the bead: no event says that the line changed. It is served as `SessionScreen` is: on the socket the operator's alone, on the listener there for a device of the operator and for no other caller, taken only over https or from the yard's own machine, and down the link from the edge from a paired device of the operator, as an approval ([edge.md](edge.md#footplate-through-the-link)).
+
+| argument | type | |
+|---|---|---|
+| `session` | string | a session id, a live session's herdr agent name, or a crew member's name |
+
+```
+POST /call/SessionAction
+{"session":"yardmaster"}
+
+{
+  "result": {
+    "text": "Editing quota.go",
+    "at": "2026-10-08T09:30:00Z"
+  }
+}
+```
+
+| field of the result | type | |
+|---|---|---|
+| `text` | string, may be absent | the line, without control characters; absent where there is nothing to say |
+| `at` | time, may be absent | when the call the line is of was written; absent with `text`, and where the harness's file names no time that reads |
 
 ### `InterruptSession`
 

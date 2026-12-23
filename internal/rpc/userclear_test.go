@@ -132,6 +132,7 @@ func TestRefusalsGiveTheFixAfterOrInLowerCase(t *testing.T) {
 		{"Limits", "read them on the yard's machine (`yardr limits`)."},
 		{"SourceGrants", here + " (`yardr source grants`)."},
 		{"SessionScreen", here + "."},
+		{"SessionAction", here + "."},
 		{"Line", here + "."},
 		{"Groups", here + " (`yardr group list`)."},
 		{"Routes", here + " (`yardr route list`)."},

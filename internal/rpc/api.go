@@ -158,8 +158,9 @@ var listenerOnly = map[string]bool{
 //
 // SessionScreen reads what a running session shows: a pane's screen, styled,
 // or an exec session's log, mixed where its group runs two at once with one
-// `log` set, never where it sets none. It changes nothing, but it may hold a
-// secret, so it is the operator's to read and no one else's.
+// `log` set, never where it sets none. SessionAction reads the last thing its
+// agent did, in its own words. Both change nothing and may hold a secret, so
+// they are the operator's to read and no one else's.
 //
 // Line reads one depot's line: its governing flows with their stages,
 // who serves each stage, the stage files and the prompts, whole (design
@@ -278,6 +279,7 @@ var OperatorCalls = map[string][]string{
 	"ApproveAsk":           {"bead", "ask", "actor", "weighed", "values", "shown"},
 	"SourceGrants":         {"source"},
 	"SessionScreen":        {"session"},
+	"SessionAction":        {"session"},
 	"InterruptSession":     {"session"},
 	"Line":                 {"depot"},
 	"Groups":               {},

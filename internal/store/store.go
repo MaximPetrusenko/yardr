@@ -215,8 +215,8 @@ type Store struct {
 	// owning process embeds, for a preset grant run ask (SetPresetReader,
 	// runask_list.go); nil where no server owns the store.
 	presetReader PresetReader
-	// screenReader reads a session's screen for SessionScreen
-	// (SetScreenReader, sessionpane.go); nil where no server owns the store.
+	// screenReader reads for SessionScreen and SessionAction (SetScreenReader,
+	// sessionpane.go); nil where no server owns the store.
 	screenReader ScreenReader
 	// interrupter soft-interrupts an agent for InterruptSession
 	// (SetInterrupter, sessionpane.go); nil where no server owns the store.
