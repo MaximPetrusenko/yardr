@@ -384,8 +384,9 @@ func TestApplyRepoLineReplacesTheOldImport(t *testing.T) {
 }
 
 // The check of a repository line refuses a placeholder that no read fills in
-// a stage file of its flows, whether or not the line names the file. A link in
-// the base's tree is not followed: one to itself would be followed for ever.
+// a stage file of its flows, whether or not the line names the file, and a
+// stage file that is a link, which it does not follow: one to itself would be
+// followed for ever, and what it points to would go unchecked.
 func TestRepoLineStageFilePlaceholders(t *testing.T) {
 	t.Parallel()
 	st, o, dirs := repoYard(t)
@@ -397,9 +398,25 @@ func TestRepoLineStageFilePlaceholders(t *testing.T) {
 		t.Fatal(err)
 	}
 	inRepo(t, dirs["web"], strings.NewReplacer("NAME", "web-line", "MAX", "1").Replace(ownLine), map[string]string{".yardr/flows/issue/triage.md": "Ask {{operator}},\nnot {{yardmaster}}.\n"})
-	want := []string{".yardr/flows/issue/triage.md:2: placeholder {{yardmaster}}: a repository's stage file is read in place, where {{operator}} alone is filled"}
+	linked := ".yardr/flows/default/land.md is not a regular file: a repository's stage file is read in place, and a link's target is not checked"
+	want := []string{linked, ".yardr/flows/issue/triage.md:2: placeholder {{yardmaster}}: a repository's stage file is read in place, where {{operator}} alone is filled"}
 	if got := ownPlan(t, st, o).Refused; !slices.Equal(got, want) {
 		t.Errorf("refused = %q, want %q", got, want)
+	}
+
+	// A dir depot is read from its directory, where the link is a symbolic
+	// link rather than the irregular file of a git tree, and a read follows it
+	// to what would reach whoever works the stage.
+	if err := os.WriteFile(filepath.Join(dirs["shed"], ".yardr", "shared.md"), []byte("Ask {{yardmaster}}.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitLink(t, dirs["shed"], ".yardr/flows/default/land.md", "../../shared.md")
+	if err := st.PutDepot(ctx, store.Depot{Name: "shed", Kind: store.DepotDir, Path: dirs["shed"]}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	o.Depot = "shed"
+	if got := ownPlan(t, st, o).Refused; !slices.Equal(got, []string{linked}) {
+		t.Errorf("refused in a dir depot = %q, want %q", got, linked)
 	}
 }
 

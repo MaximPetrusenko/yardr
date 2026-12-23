@@ -328,9 +328,13 @@ func (b *planner) repoFlows(have []store.Flow, pointers []store.FlowPointer, now
 		case err != nil || e.IsDir():
 		case strings.HasPrefix(p, "flows/") && strings.HasSuffix(p, ".flow"):
 			unread = append(unread, store.RepoLineDir+"/"+p)
-		case stages[p] && e.Type().IsRegular():
-			// A link is not read: one in a git tree to itself would be
-			// followed for ever.
+		case stages[p] && !e.Type().IsRegular():
+			// A link is refused, as a file the line names is, and not
+			// followed: what it points to would reach whoever works the
+			// stage unchecked, and following it would take a guard against
+			// a link that leads to itself.
+			b.refuse("%s/%s is not a regular file: a repository's stage file is read in place, and a link's target is not checked", store.RepoLineDir, p)
+		case stages[p]:
 			return b.refuseUnfilled(p)
 		}
 		return err
