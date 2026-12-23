@@ -19,8 +19,11 @@ const shellCardsSentence = "The yardmaster may ask you to run a shell command on
 
 // shellCardsRow is the Shell cards row of a Config page, unescaped, "" where
 // the page draws none.
-func shellCardsRow(body string) string {
-	_, rest, found := strings.Cut(squash(body), `<section class="wv-block" aria-label="Shell cards">`)
+func shellCardsRow(body string) string { return switchRow(body, "Shell cards") }
+
+// switchRow is the row of a Config page under name, as shellCardsRow.
+func switchRow(body, name string) string {
+	_, rest, found := strings.Cut(squash(body), `<section class="wv-block" aria-label="`+name+`">`)
 	if !found {
 		return ""
 	}
@@ -41,19 +44,131 @@ func shellCardsJSON(t *testing.T, body string) *struct{ Switch, Elsewhere string
 	return page.ShellCards
 }
 
-// The Config hub shows an operator the Shell cards switch beside the
-// delegation switch, with the sentence the app's own row says. Off is written
-// at once on the operator check alone; on is raised only under a fresh
-// sign-in: a request to turn it on without one starts the sign-in, bound to
-// this switch, and writes nothing, and the return spends the one-use state
-// and turns it on once, weighed. A member is shown no row and refused a POST,
-// and nothing but the switch changes. The delegation switch's sign-in
-// returns through the same route and still finds its own.
-func TestWebShellCardsSwitch(t *testing.T) {
+// The Config hub shows an operator the switches beside the delegation switch.
+// A member sees no row, a switch changes alone, and turning a weighty one on
+// takes the one-use fresh sign-in the delegation switch uses too.
+func TestWebSwitches(t *testing.T) {
 	t.Parallel()
 	y := newApproveYard(t, true)
 	ctx := context.Background()
 	jo, sam := y.token("jo@example.net"), y.token("sam@example.net")
+
+	{
+		// stand checks the three switches as the store holds them, shell_cards
+		// unset throughout.
+		stand := func(when, general, upgrade string) {
+			t.Helper()
+			s, err := y.st.Settings(ctx)
+			must(t, err)
+			if s[store.ShellCardsSetting] != "" || s[store.GeneralCardsSetting] != general || s[store.AutoUpgradeSetting] != upgrade {
+				t.Fatalf("%s the switches read %q, %q and %q, want them unset, %q and %q", when,
+					s[store.ShellCardsSetting], s[store.GeneralCardsSetting], s[store.AutoUpgradeSetting], general, upgrade)
+			}
+		}
+		turn := func(key, action, token string) resp {
+			t.Helper()
+			return y.post("/config/switch/"+key, token, url.Values{"action": {action}})
+		}
+		// row checks the row under name: its state, the button for the other
+		// one, posting to the switch's own route, and whether it asks a sign-in.
+		row := func(name, key, help, state string, signIn bool) {
+			t.Helper()
+			body := y.getNoFollow("/config", jo).body
+			got, class, other := switchRow(body, name), "wv-state", "on"
+			if state == "on" {
+				class, other = "wv-state wv-state--on", "off"
+			}
+			for _, want := range []string{`<p class="wv-setting__name">` + name + `</p>`, help,
+				`<span class="` + class + `">` + state + `</span><form method="post" action="/config/switch/` + key + `" hx-post="/config/switch/` + key + `"`,
+				`name="action" value="` + other + `">Turn ` + other + `</button></form>`} {
+				if !strings.Contains(got, want) {
+					t.Errorf("the %s row lacks %q:\n%s", name, want, got)
+				}
+			}
+			if strings.Contains(got, "fresh sign-in") != signIn {
+				t.Errorf("the %s row says a fresh sign-in, want it said: %v:\n%s", name, signIn, got)
+			}
+		}
+		const generalHelp = "The yardmaster may ask you to run a yardr command that has no card of its own. You see the whole command before you approve it. The yard cannot check what it does."
+		const noticesHelp = "The yard mails you when a new release of yardr is out. It installs nothing."
+
+		row("General cards", "general_cards", generalHelp, "on", false)
+		row("Upgrade notices", "auto_upgrade", noticesHelp, "off", false)
+		var page struct {
+			Shell   map[string]string `json:"shell_cards"`
+			General map[string]string `json:"general_cards"`
+			Notices map[string]string `json:"upgrade_notices"`
+		}
+		must(t, json.Unmarshal([]byte(y.getNoFollow("/config", jo, "Accept", "application/json").body), &page))
+		on, off := map[string]string{"switch": "on"}, map[string]string{"switch": "off"}
+		if !maps.Equal(page.Shell, off) || !maps.Equal(page.General, on) || !maps.Equal(page.Notices, off) {
+			t.Errorf("the JSON of /config tells the switches %v, want off, on and off", page)
+		}
+
+		// A member, whatever they post, and a key that is no switch.
+		if r := y.getNoFollow("/config", sam, "Accept", "application/json"); strings.Contains(r.body, "general_cards") || strings.Contains(r.body, "upgrade_notices") {
+			t.Errorf("the JSON of /config as sam tells a switch:\n%s", r.body)
+		}
+		for _, c := range []struct{ key, say string }{{"general_cards", "general cards are the operator&#39;s to turn on and off"}, {"auto_upgrade", "upgrade notices are the operator&#39;s to turn on and off"}} {
+			for _, action := range []string{"on", "off"} {
+				if r := turn(c.key, action, y.token("sam@example.net", authAt(time.Now().Add(5*time.Second)))); r.status != http.StatusOK || !strings.Contains(r.body, c.say) {
+					t.Errorf("sam turns %s %s: %d:\n%s", c.key, action, r.status, r.body)
+				}
+			}
+		}
+		for _, key := range []string{"operator", "upgrade_notices", "yardmaster_delegation"} {
+			if r := turn(key, "on", jo); r.status != http.StatusNotFound {
+				t.Errorf("turning %s on: %d, want no such switch:\n%s", key, r.status, r.body)
+			}
+		}
+		stand("after the refusals", "", "")
+
+		// Upgrade notices go on and off under the standing login.
+		for _, c := range []struct{ action, reads string }{{"on", "notify"}, {"off", "off"}, {"on", "notify"}} {
+			if r := turn("auto_upgrade", c.action, jo); r.status != http.StatusSeeOther || r.header.Get("Location") != "/config" {
+				t.Fatalf("turning upgrade notices %s: %d %q:\n%s", c.action, r.status, r.header.Get("Location"), r.body)
+			}
+			stand("with upgrade notices turned "+c.action, "", c.reads)
+		}
+		row("Upgrade notices", "auto_upgrade", noticesHelp, "on", false)
+
+		// General cards go off under it, and on only after the sign-in, whose
+		// state turns that switch on and no other.
+		if r := turn("general_cards", "off", jo); r.status != http.StatusSeeOther || r.header.Get("Location") != "/config" {
+			t.Fatalf("turning general cards off: %d %q:\n%s", r.status, r.header.Get("Location"), r.body)
+		}
+		stand("with general cards off", "false", "notify")
+		row("General cards", "general_cards", generalHelp, "off", true)
+		r := turn("general_cards", "on", jo)
+		loc, err := url.Parse(r.header.Get("Location"))
+		if r.status != http.StatusSeeOther || err != nil || loc.Path != "/edge/reauth" {
+			t.Fatalf("turning general cards on: %d %q, want the gateway re-authentication", r.status, r.header.Get("Location"))
+		}
+		back := loc.Query().Get("return_to")
+		if r := y.getNoFollow(back, jo); !strings.Contains(r.body, "not fresh") || !strings.Contains(r.body, "Turn general cards on again") {
+			t.Errorf("the return with no fresh sign-in: %d:\n%s", r.status, r.body)
+		}
+		stand("before the fresh sign-in", "false", "notify")
+		if r := y.getNoFollow(back, y.token("jo@example.net", authAt(time.Now().Add(5*time.Second)))); r.status != http.StatusSeeOther || r.header.Get("Location") != "/config" {
+			t.Fatalf("the fresh return: %d %q:\n%s", r.status, r.header.Get("Location"), r.body)
+		}
+		stand("after the fresh sign-in", "true", "notify")
+
+		// Off a hosted yard neither has a control, and a POST writes nothing.
+		must(t, y.st.SetSetting(ctx, store.HostedSetting, "false", "jo"))
+		body := y.getNoFollow("/config", jo).body
+		for _, c := range []struct{ name, key, value string }{{"General cards", "general_cards", "false"}, {"Upgrade notices", "auto_upgrade", "off"}} {
+			say := "Turn it off in footplate's settings or on the yard's machine with yardr settings set " + c.key + " " + c.value
+			if got := switchRow(body, c.name); !strings.Contains(got, say) || strings.Contains(got, "<form") {
+				t.Errorf("the %s row off a hosted yard lacks %q, or draws a control:\n%s", c.name, say, got)
+			}
+			if r := turn(c.key, "off", jo); r.status != http.StatusOK || !strings.Contains(html.UnescapeString(r.body), say) {
+				t.Errorf("turning %s off, off a hosted yard: %d:\n%s", c.key, r.status, r.body)
+			}
+		}
+		stand("off a hosted yard", "true", "notify")
+		must(t, y.st.SetSetting(ctx, store.HostedSetting, "true", "jo"))
+	}
 	signedIn := func(email string) string { return y.token(email, authAt(time.Now().Add(5*time.Second))) }
 	const post = "/config/switch/shell_cards"
 	reads := func() string {
@@ -182,7 +297,7 @@ func TestWebShellCardsSwitch(t *testing.T) {
 	if evs := writes(); len(evs) != 1 || evs[0].Actor != "jo" || evs[0].Data["value"] != "true" {
 		t.Fatalf("turning it on wrote %+v, want one change by jo to true", evs)
 	}
-	if r := y.getNoFollow(back, fresh); !strings.Contains(r.body, "used already") || !strings.Contains(r.body, "raise delegation or turn shell cards on again") || len(writes()) != 1 {
+	if r := y.getNoFollow(back, fresh); !strings.Contains(r.body, "used already") || !strings.Contains(r.body, "raise delegation or turn the switch on again") || len(writes()) != 1 {
 		t.Errorf("replaying the return: %d:\n%s", r.status, r.body)
 	}
 	r = y.getNoFollow("/config", jo)

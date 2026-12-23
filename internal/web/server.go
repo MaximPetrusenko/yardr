@@ -890,7 +890,7 @@ func (s *Server) postRoutes() {
 	s.mux.HandleFunc("POST /previews", s.operatorPage("previews page", s.handlePreviewsPost))
 	s.mux.HandleFunc("POST /telemetry", s.handleTelemetryPost)
 	s.mux.HandleFunc("POST /config/delegation", s.handleDelegationPost)
-	s.mux.HandleFunc("POST /config/switch/shell_cards", s.handleShellCardsPost)
+	s.mux.HandleFunc("POST /config/switch/{key}", s.handleSwitchPost)
 }
 
 // As is the user the view acts as, "" when it acts as none.

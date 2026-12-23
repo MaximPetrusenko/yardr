@@ -353,7 +353,7 @@ Mail was queued for one of a linked yard: the conversation with `<data.to>@<data
 
 ```json
 {
-  "seq": 213,
+  "seq": 215,
   "kind": "mail",
   "actor": "jo",
   "data": {
@@ -381,7 +381,7 @@ A user or a crew member acknowledged its mail: either everything through `data.t
 
 ```json
 {
-  "seq": 215,
+  "seq": 217,
   "kind": "mail_read",
   "data": {
     "reader": "jo",
@@ -404,13 +404,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 386,
+  "seq": 389,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 384
+    "through": 387
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -432,13 +432,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 385,
+  "seq": 388,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 384
+    "through": 387
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -582,7 +582,7 @@ A user acknowledged their notifications, in this client or another.
 
 ```json
 {
-  "seq": 217,
+  "seq": 219,
   "kind": "notifications_read",
   "data": {
     "reader": "jo",
@@ -732,7 +732,7 @@ A hook's thread made its bounded few beads in a day, so the event that would hav
 
 ```json
 {
-  "seq": 187,
+  "seq": 189,
   "kind": "flap_held",
   "actor": "yard",
   "data": {
@@ -923,8 +923,9 @@ nothing else. What is not the same:
   yard's description `yard_description`, the yardmaster's name `yardmaster`,
   `blob_max_bytes` and `files_max`,
   and the operator's own words to the agents, `operator_style` and
-  `operator_note`, whether the yard is hosted, `hosted`, and whether shell
-  cards may be filed, `shell_cards`, for a device of an operator alone, and for none in a yard with no operator. No other
+  `operator_note`, whether the yard is hosted, `hosted`, and the switches
+  that [`SetSwitch`](#setswitch) turns, `shell_cards`, `general_cards` and
+  `auto_upgrade`, for a device of an operator alone, and for none in a yard with no operator. No other
   setting is answered on the listener. A
   `setting_changed` in the stream follows the same rule: it has its
   `value` only for a key the device is told, and for any other it has the
@@ -1598,7 +1599,7 @@ POST /call/Head
 {}
 
 {
-  "result": 210
+  "result": 212
 }
 ```
 
@@ -1608,7 +1609,7 @@ POST /call/Head
 
 ### `Settings`
 
-The yard's operator setting, when set, its description in the operator's words, and its caps on a file; to the devices of an operator, also the operator's words to their agents whether the yard is a hosted one and whether shell cards may be filed. `yardr chat` reads the operator only to name them when the current name is not a user of the yard; a client can omit this call when it already knows who it is for and sends no file.
+The yard's operator setting, when set, its description in the operator's words, and its caps on a file; to the devices of an operator, also the operator's words to their agents whether the yard is a hosted one and its switches: whether shell cards and general cards may be filed, and whether the yard mails of a new release. `yardr chat` reads the operator only to name them when the current name is not a user of the yard; a client can omit this call when it already knows who it is for and sends no file.
 
 ```
 POST /call/Settings
@@ -1616,8 +1617,10 @@ POST /call/Settings
 
 {
   "result": {
+    "auto_upgrade": "off",
     "blob_max_bytes": "8388608",
     "files_max": "64",
+    "general_cards": "true",
     "hosted": "false",
     "operator": "jo",
     "operator_note": "I read diffs, not prose",
@@ -1636,12 +1639,14 @@ POST /call/Settings
 | `operator_note` | string, may be absent | the one line the operator asked agents to know about them; absent as `operator_style` is |
 | `hosted` | string, may be absent | `true` where the yard is a hosted one, which the hosting service made and runs (its provisioner writes it when it makes the yard, [configuration.md](configuration.md#settings)); `false` or absent where its operator runs the yard. Absent too to a device of any user who is not an operator, whatever the yard is. Only `true` says the yard is hosted |
 | `shell_cards` | string, may be absent | `true` where the yardmaster may file a shell card, which a device of the operator turns on and off with [`SetSwitch`](#setswitch); `false` or absent where it may not. Absent too to a device of any user who is not an operator |
+| `general_cards` | string, may be absent | `true` where the yardmaster may file a general card, which a device of the operator turns on and off with [`SetSwitch`](#setswitch); `false` where it may not. A yard that has never set it may file one, and a device of an operator is told so, `true`: it is always there for one, so where it is absent the yard is older than the switch and refuses it. Absent to a device of any user who is not an operator, and on the socket where the yard has not set it |
+| `auto_upgrade` | string, may be absent | `notify` where the yard mails its operator and its yardmaster when a newer release is out, which a device of the operator turns on and off with [`SetSwitch`](#setswitch); `off` where it does not, a yard that has never set it included. Always there for a device of an operator, and absent elsewhere, as `general_cards` is |
 | `yard_description` | string, may be absent | the yard's description in the operator's words, two or three sentences; absent when the operator has not set one |
 | `yardmaster` | string, may be absent | the name of the yard's yardmaster, the crew member that `ask_the_yardmaster` writes to; absent when the yard has not set one |
 | `blob_max_bytes` | string, may be absent | the most bytes `PutBlob` takes, and the most a file may be that is put with `PutBlobPart`, a whole number in a string; absent when the yard has not set one, and the cap is then 8388608 (8 MiB) |
 | `files_max` | string | how many files one mail or note may carry, a whole number in a string; the yard's own count, so a client needs no copy of the number |
 
-The operator's words are what every session of an agent reads when it starts (`yardr prime`), so the socket tells them to whoever calls, and every other setting with them. Over the network a device is told these keys alone: the words, `hosted` and `shell_cards` to a device of an operator and to no other, and to none in a yard with no operator; `yard_description` and `yardmaster` to every device. A `setting_changed` in a device's stream has its `value` only for a key the device is told; for any other it has the `key` and no `value`.
+The operator's words are what every session of an agent reads when it starts (`yardr prime`), so the socket tells them to whoever calls, and every other setting with them. Over the network a device is told these keys alone: the words, `hosted`, `shell_cards`, `general_cards` and `auto_upgrade` to a device of an operator and to no other, and to none in a yard with no operator; `yard_description` and `yardmaster` to every device. A `setting_changed` in a device's stream has its `value` only for a key the device is told; for any other it has the `key` and no `value`.
 
 `hosted` is how a client down the link from the edge learns which yard it has reached: a hosted yard takes `GiveSecret` there from the operator's device for every secret, and any other yard for every secret when the call came sealed and for a harness login's code alone when it came plain; either takes a member's own sign-in code from their sealed device ([TLS is yours](#tls-is-yours-and-the-clients-rule)).
 
@@ -2190,7 +2195,7 @@ POST /call/Conversation
       "as": "jo"
     },
     {
-      "seq": 211,
+      "seq": 213,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2199,7 +2204,7 @@ POST /call/Conversation
       "on": "Line · footplate · default · review"
     },
     {
-      "seq": 212,
+      "seq": 214,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2225,7 +2230,7 @@ POST /call/Conversation
 {
   "result": [
     {
-      "seq": 211,
+      "seq": 213,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2234,7 +2239,7 @@ POST /call/Conversation
       "on": "Line · footplate · default · review"
     },
     {
-      "seq": 212,
+      "seq": 214,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2261,7 +2266,7 @@ POST /call/Conversation
 {
   "result": [
     {
-      "seq": 213,
+      "seq": 215,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "clerk@north",
@@ -2997,7 +3002,7 @@ POST /call/UserAsks
         "state": "answered",
         "option": 6,
         "option_label": "Let in, once",
-        "delivered": [192, 193],
+        "delivered": [194, 195],
         "weight": [
           {
             "class": "as-user",
@@ -5616,7 +5621,7 @@ POST /call/Bead
         "state": "answered",
         "option": 6,
         "turn": 1,
-        "delivered": [192, 193],
+        "delivered": [194, 195],
         "weight": [
           {
             "class": "as-user",
@@ -7659,7 +7664,7 @@ POST /call/MailExchange
         ]
       },
       {
-        "seq": 283,
+        "seq": 285,
         "at": "2026-10-08T09:30:00Z",
         "from": "jo",
         "to": "yardmaster",
@@ -10347,14 +10352,14 @@ Deleting `<home>/telemetry.json` forgets the install id, a separate deliberate a
 
 ### `SetSwitch`
 
-Turns a switch of the yard on or off, as `yardr settings set` does on the yard's machine; the one switch is `shell_cards`, whether the yardmaster may file a shell card, and any other key is refused. On lets a line the card shows run as typed on the yard's machine, so it is weighty code ([weighty cards](#weighty-cards)): without `weighed` it is refused before anything is written. Off takes no `weighed`. It is the operator's to change: on the socket its Operator class refuses agent and crew panes, and the store's ActChangeSetting gate refuses anyone but the operator, whatever `actor` says; on the listener it is there for a device of the operator and for no other caller, and taken as `PutStageFile` is ([TLS is yours](#tls-is-yours-and-the-clients-rule)). It is recorded as `setting_changed`, with `via` when a device made it, and that event tells the switch to a device of the operator alone, as `Settings` does.
+Turns a switch of the yard on or off, as `yardr settings set` does on the yard's machine; the switches are `shell_cards`, whether the yardmaster may file a shell card, `general_cards`, whether it may file a general card, and `auto_upgrade`, whether the yard mails of a new release (on writes `notify`, off `off`). Any other key is refused with these named. On of `shell_cards` or `general_cards` lets a command the card shows run as typed on the yard's machine, so it is weighty code ([weighty cards](#weighty-cards)): without `weighed` it is refused before anything is written. Off takes no `weighed`, and `auto_upgrade` takes none either way. It is the operator's to change: on the socket its Operator class refuses agent and crew panes, and the store's ActChangeSetting gate refuses anyone but the operator, whatever `actor` says; on the listener it is there for a device of the operator and for no other caller, and taken as `PutStageFile` is ([TLS is yours](#tls-is-yours-and-the-clients-rule)). It is recorded as `setting_changed`, with `via` when a device made it, and that event tells the switch to a device of the operator alone, as `Settings` does.
 
 | argument | type | |
 |---|---|---|
-| `key` | string | the switch: `shell_cards` |
+| `key` | string | the switch: `shell_cards`, `general_cards` or `auto_upgrade` |
 | `on` | bool | `true` turns on, `false` turns off; left out reads as `false`, so only an explicit `true` turns on |
 | `actor` | string | who changes: the operator's name; a device calls as its user, and the field may be left out |
-| `weighed` | bool | `true` once the person has seen that turning it on is weighty and has passed the client's gate; left out, `false`, and on is refused before anything is written |
+| `weighed` | bool | `true` once the person has seen that turning it on is weighty and has passed the client's gate; left out, `false`, and on of `shell_cards` or `general_cards` is refused before anything is written |
 
 ```
 POST /call/SetSwitch
@@ -10382,10 +10387,23 @@ POST /call/SetSwitch
 }
 ```
 
+```
+POST /call/SetSwitch
+{"key":"auto_upgrade","on":true,"actor":"jo"}
+
+{
+  "result": {
+    "key": "auto_upgrade",
+    "was": false,
+    "is": true
+  }
+}
+```
+
 | field of the result | type | |
 |---|---|---|
 | `key` | string | the switch |
-| `was` | bool | whether it was on before the call |
+| `was` | bool | whether it was on before the call; `general_cards` was on where the yard had never set it |
 | `is` | bool | whether it is on now |
 
 ### `PutStageFile`
@@ -10893,7 +10911,7 @@ Reads the stored body of a hook event, as `yardr hook show <seq>` does: the deli
 
 ```
 POST /call/HookPayload
-{"seq":192}
+{"seq":194}
 
 {
   "result": "eyJjaGFubmVsIjoiQzEiLCJzZW5kZXIiOiJVMTExIiwidGV4dCI6IkNhbiB0aGUgc2hlZCBsYW5kIG9uIE1vbmRheT8ifQ=="
@@ -11408,7 +11426,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 382
+    "head": 385
   }
 }
 ```
@@ -11456,7 +11474,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 382
+    "head": 385
   }
 }
 ```
@@ -11499,7 +11517,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 382
+    "head": 385
   }
 }
 ```

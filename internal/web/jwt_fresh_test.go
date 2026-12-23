@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+
+	"yardr.dev/yardr/internal/store"
 )
 
 // The claim is read as seconds since the epoch, whole or with a fraction,
@@ -172,5 +174,18 @@ func TestFreshChallengeReturnStateIsOneUse(t *testing.T) {
 	s.putFresh("new", freshChallenge{bead: "yardr-four", ask: 6, user: "jo", at: time.Now()})
 	if _, ok := s.freshPending["secret-stale"]; ok {
 		t.Fatal("saving a challenge left an expired secret state pending")
+	}
+}
+
+// A toggle's sign-in returns to a weighty switch and to no other setting: a
+// challenge that names upgrade notices, which ask for none, or no switch at
+// all, is one no toggle raised.
+func TestFreshReturnTakesAWeightySwitchAlone(t *testing.T) {
+	t.Parallel()
+	for key, want := range map[string]bool{store.ShellCardsSetting: true, store.GeneralCardsSetting: true,
+		store.AutoUpgradeSetting: false, store.OperatorSetting: false, "": false} {
+		if _, ok := (&Server{}).freshReturnOf(nil, nil, switchChallenge+key); ok != want {
+			t.Errorf("the return of a sign-in for the switch %q is taken: %v, want %v", key, ok, want)
+		}
 	}
 }

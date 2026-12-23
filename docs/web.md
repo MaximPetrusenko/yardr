@@ -13,9 +13,9 @@ files a teammate's invite where the yard is hosted
 ([Acting as a user](#acting-as-a-user)), the Pairing page files the
 viewer's own pairing card and approves it in JWT mode
 ([Behind an auth gateway](#behind-an-auth-gateway)), and Config's
-delegation switch lowers or raises the yardmaster's step and its Shell cards
-switch turns shell cards on or off, each for the operator alone, and nothing
-else takes a write.
+delegation switch lowers or raises the yardmaster's step, and its Shell cards,
+General cards and Upgrade notices switches turn their settings on or off, each
+for the operator alone; nothing else takes a write.
 
 ```sh
 yardr web serve                          # http://127.0.0.1:8791/
@@ -503,8 +503,9 @@ files the viewer's own pairing card through `DevicePairAskOwn` and
 approves it through `ActCard`, in JWT mode
 ([Behind an auth gateway](#behind-an-auth-gateway)). Config's delegation
 switch lowers or raises the yardmaster's step as the operator alone,
-through `SetSetting`'s `delegation` setting. Config's Shell cards switch turns
-`shell_cards` on or off as the operator alone, through the socket's `SetSwitch`
+through `SetSetting`'s `delegation` setting. Config's Shell cards, General cards
+and Upgrade notices switches turn `shell_cards`, `general_cards` and
+`auto_upgrade` on or off as the operator alone, through the socket's `SetSwitch`
 ([api.md](api.md#setswitch)), on a hosted yard's view that holds the gate for a
 weighty card. Every
 other route stays GET, and with none of
@@ -833,8 +834,8 @@ origin; the test allows those and only those ([One bead](#one-bead)).
 | `/pages/<id>/v/<n>/send` | the confirm screen of that form, the bead's stage kind in its record form: the page, its id, the version, the user it would send as, whether the page has a newer version, and every field of the query in the order sent, what Send does with them, or why the form cannot be sent. Opening it sends nothing. A 404 as on the address above ([A form on a page](#a-form-on-a-page)) | `PageForm` |
 | `POST /pages/<id>/v/<n>/send` | Send on the confirm screen: files the form as a comment on the page, and answers 303 to `/pages/<id>`, or as a new bead of the acting user's, and answers 303 to `/beads/<id>`. A form that cannot be sent, and one the store refuses, draws the screen again with the reason. Held to the page's reading rule, and taken from the view's own pages only (`Origin` and CSRF checks) | `PageForm` |
 | `POST /pages/<id>` | adds a comment note to a published page the acting user holds a boundary leg to (waking the publishing bead's live session through a pointer note) and answers 303 to `/pages/<id>`. Taken from the view's own pages only (`Origin` and CSRF checks) | `PageViewer` |
-| `/config` | the hub of the configuration pages, a table and a sheet, the fourth stage kind: the pages of Settings by name with what each holds (Groups, Routes, People, Peers, Limits and Telemetry for the operator, Groups, Routes and Limits for a view acting as no one, no rows for a member) and, drawn for the operator alone, the yardmaster's delegation switch as a setting row with its step (`delegation`: `off`, `mail` or `timed`) and a button for each other step. Lowering the step takes the operator check alone; raising it takes the fresh sign-in a strong card takes, and on a view with no gateway to prove one it stays a terminal's. Beside it, for the operator alone, the Shell cards switch ([The Shell cards switch](#the-shell-cards-switch)). A write the store refuses is a red line under the head. A snapshot ([users.md](users.md#the-yardmaster-for-the-operator)) | `Config` |
-| `/config/delegation/fresh/<state>` | the same return for the toggles on `/config` that take a fresh sign-in: the yardmaster's delegation switch and the Shell cards switch. It spends the one-use state that raising the step, or turning shell cards on, minted for its operator, does what that state was raised for (the switch to the step, or shell cards on) and answers 303 to `/config`. The return writes nothing and draws Config again with why when its state was used already, expired, never raised or raised for something else, when the sign-in is not fresh, or when the yard is not hosted. A state spent or never raised cannot say which toggle it was for, and the words name both. Only the operator who raised the state can spend it ([users.md](users.md#the-yardmaster-for-the-operator)) | |
+| `/config` | the hub of the configuration pages, a table and a sheet, the fourth stage kind: the pages of Settings by name with what each holds (Groups, Routes, People, Peers, Limits and Telemetry for the operator, Groups, Routes and Limits for a view acting as no one, no rows for a member) and, drawn for the operator alone, the yardmaster's delegation switch as a setting row with its step (`delegation`: `off`, `mail` or `timed`) and a button for each other step. Lowering the step takes the operator check alone; raising it takes the fresh sign-in a strong card takes, and on a view with no gateway to prove one it stays a terminal's. Beside it, for the operator alone, the switches Shell cards, General cards and Upgrade notices ([The switches](#the-switches)). A write the store refuses is a red line under the head. A snapshot ([users.md](users.md#the-yardmaster-for-the-operator)) | `Config` |
+| `/config/delegation/fresh/<state>` | the same return for the toggles on `/config` that take a fresh sign-in: the yardmaster's delegation switch and the Shell cards and General cards switches. It spends the one-use state that raising the step, or turning either weighty switch on, minted for its operator, does what that state was raised for (the switch to the step, or the named switch on) and answers 303 to `/config`. The return writes nothing and draws Config again with why when its state was used already, expired, never raised or raised for something else, when the sign-in is not fresh, or when the yard is not hosted. A state spent or never raised cannot say which toggle it was for, and the words name delegation or the switch. Only the operator who raised the state can spend it ([users.md](users.md#the-yardmaster-for-the-operator)) | |
 | `/delegations` | the delegated runs' records as a table, the fourth stage kind, in Crew's mode: one row to a record, the newest first, at most 50, each with its id, which opens the record's page, when it ran, the operator it ran for, what opened it (`mail <seq>`), what it changed and, for a line or connector apply, its state (`yardr delegation list`); no record's body is read for it. An operator's alone, any operator's, and a 404 for anyone else. A snapshot | `DelegationList` |
 | `/delegations/<id>` | a delegated run's record, Crew's page in the sixth stage kind: the conversation's head with the yardmaster's name and state, and under it one letter from the yardmaster whose body is the record, with no thread and no composer: what the yardmaster ran for an operator, on which of their mails, what each setting held before and how the run is taken back (`yardr delegation show`); in the JSON, objects from a line or connector apply stand by name under `record.objects` and whole, with their diffs and before-states, under `record.plan`, and `member` is the yardmaster as `/crew` has it where it is still a crew member. An operator's alone, any operator's, and a 404 for anyone else. A snapshot ([Talk](#a-delegated-runs-record)) | `DelegationPage` |
 | `/depots` | the yard's depots as a table, the fourth stage kind: each with its kind, path, base and test command (`yardr depot list`), live. A member sees no path or test command. | `Depots` |
@@ -1232,30 +1233,38 @@ log is [the stream](#the-stream), which replays what is retained from
 when a client needs it: a handler in `lists.go` that ends in `listedPage`, the
 route in `routes`, a row here.
 
-### The Shell cards switch
+### The switches
 
-`/config` draws, for the operator alone and beside the delegation switch, the
-Shell cards switch: whether the yardmaster may file a shell card, one line the
-yard runs as typed once the operator approves it (`shell_cards`,
-[chat.md](chat.md#questions-for-you)). It is a setting row with the app's own
-sentence, as footplate's row says it, the state (`on` or `off`, a yard that
-never set it reading `off`) and the button for the other state. Turn off writes
-at once, through `SetSwitch` with no `weighed`. Turn on takes the fresh
-sign-in a strong card takes: it answers 303 to the gateway's re-authentication,
-returning to the same return as the delegation's, whose one-use state names the
-switch, and that return turns it on once with `weighed`, the fresh sign-in
-being the person's gate; inside the window of a sign-in this operator made a
-moment ago it writes at once. Nothing is written before then. Where this window
-cannot change the switch, on a yard that is not hosted or a view with no
-gateway to prove a sign-in, the row draws the state and no control and says
-where it is changed: `Turn it on in footplate's settings or on the yard's
-machine with yardr settings set shell_cards true`, or `Turn it off` and `false`
-where it stands on. A POST of the operator's there writes nothing and says the
-same. The page's JSON has `shell_cards` for the operator, with `switch` and,
-where the page draws no control, `elsewhere`. A member is shown no row and the
-JSON has no `shell_cards`, and a POST of theirs is refused with the hub drawn
-again. The POST is taken from the view's own pages only (the `Origin` check),
-else 403.
+`/config` draws, for the operator alone and beside the delegation switch, three
+switches of the yard, each a setting row with the app's own sentence, as
+footplate's row says it, the state (`on` or `off`) and the button for the other
+state:
+
+| row | setting | on means | never set, it reads |
+|---|---|---|---|
+| Shell cards | `shell_cards` | the yardmaster may file a shell card, one line the yard runs as typed once the operator approves it ([chat.md](chat.md#questions-for-you)) | `off` |
+| General cards | `general_cards` | the yardmaster may file a general card, a yardr command that has no card of its own | `on` |
+| Upgrade notices | `auto_upgrade` | the yard mails the operator and the yardmaster when a new release is out (`notify`); it installs nothing | `off` |
+
+The button posts to `/config/switch/<setting>`; a setting that is no switch is
+a 404. Turn off writes at once, through `SetSwitch` with no `weighed`
+([api.md](api.md#setswitch)), and so does Turn on of Upgrade notices. Turn on of
+Shell cards or General cards takes the fresh sign-in a strong card takes: it
+answers 303 to the gateway's re-authentication, returning to the same return as
+the delegation's, whose one-use state names the switch, and that return turns
+that switch on once with `weighed`, the fresh sign-in being the person's gate;
+inside the window of a sign-in this operator made a moment ago it writes at
+once. Nothing is written before then. Where this window cannot change the
+switches, on a yard that is not hosted or a view with no gateway to prove a
+sign-in, each row draws the state and no control and says where it is changed:
+`Turn it on in footplate's settings or on the yard's machine with yardr settings
+set shell_cards true`, or `Turn it off` and the setting's word for off where it
+stands on. A POST of the operator's there writes nothing and says the same. The
+page's JSON has `shell_cards`, `general_cards` and `upgrade_notices` for the
+operator, each with `switch` and, where the page draws no control, `elsewhere`.
+A member is shown no row and the JSON has none of the three, and a POST of
+theirs is refused with the hub drawn again. The POST is taken from the view's
+own pages only (the `Origin` check), else 403.
 
 ### JSON or HTML
 

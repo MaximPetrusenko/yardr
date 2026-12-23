@@ -243,8 +243,9 @@ func userOf(ctx context.Context) string {
 }
 
 // settings is Settings as a device is told it: the allow-listed settings
-// alone (store.DeviceTold), the operator's words and the hosted setting only
-// to a device of the operator. The socket tells whoever calls, since an
+// alone (store.DeviceTold), the operator's words, the hosted setting and the
+// switches only to a device of the operator, whose answer always has the
+// switches of store.TellSwitches. The socket tells whoever calls, since an
 // agent's session reads them there (yardr prime); over the network a device
 // is a person's, and anything else stays on the yard's own machine.
 func (u *UserServer) settings(ctx context.Context) (map[string]string, error) {
@@ -258,6 +259,9 @@ func (u *UserServer) settings(ctx context.Context) (map[string]string, error) {
 		if store.DeviceTold(key, operator) {
 			out[key] = value
 		}
+	}
+	if operator {
+		store.TellSwitches(out)
 	}
 	return out, nil
 }

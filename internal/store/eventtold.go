@@ -485,10 +485,9 @@ func EventFor(viewer string, operator bool, e Event) (Event, bool) {
 }
 
 // deviceSettings are the settings a device is told: the operator, the caps
-// on a file, the yard's description, the yardmaster's name, the operator's
-// own words to the agents, whether the yard is hosted and whether shell cards
-// may be filed, the last three to a device of the operator alone (DeviceTold),
-// which turns the last. What docs/api.md promises, and nothing else: no edge,
+// on a file, the yard's description, the yardmaster's name, and, to a device
+// of the operator alone (DeviceTold), the operator's own words to the agents,
+// whether the yard is hosted and the Switches, which it turns. What docs/api.md promises, and nothing else: no edge,
 // no hook URL, no JWT audience, no backup directory. Settings answers these
 // alone, and a setting_changed carries its value for these alone, so a lost
 // device token gives away no address or secret of the yard. The web view tells
@@ -509,21 +508,20 @@ var deviceSettings = []string{
 	StyleSetting,
 	NoteSetting,
 	HostedSetting,
-	ShellCardsSetting,
+	ShellCardsSetting, GeneralCardsSetting, AutoUpgradeSetting,
 	YardDescriptionSetting,
 	YardmasterSetting,
 }
 
 // DeviceTold reports whether the value of the setting key is told outside
-// the yard's own machine: one of deviceSettings, but the operator's own
-// words to the agents (operator_style, operator_note), whether the yard is
-// hosted and shell_cards only when operator: the reader is an operator. A
-// yard without an operator tells them to nobody.
+// the yard's own machine: one of deviceSettings, but the operator's own words
+// to the agents, whether the yard is hosted and the Switches only when
+// operator: the reader is one. A yard without one tells them to nobody.
 func DeviceTold(key string, operator bool) bool {
 	if !slices.Contains(deviceSettings, key) {
 		return false
 	}
-	if key == StyleSetting || key == NoteSetting || key == HostedSetting || key == ShellCardsSetting {
+	if _, turned := Switches[key]; turned || key == StyleSetting || key == NoteSetting || key == HostedSetting {
 		return operator
 	}
 	return true

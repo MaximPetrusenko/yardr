@@ -241,18 +241,20 @@ func (s *Server) handleRoutes(w http.ResponseWriter, r *http.Request) {
 
 // Config is /config: the hub of the yard's configuration pages, a sheet of
 // the pages Settings' list names, with Peers and Telemetry for the operator,
-// and for the operator the yardmaster's delegation switch and the Shell cards
-// switch. It is a snapshot, with no live part of its own.
+// and for the operator the yardmaster's delegation switch and the switches
+// of store.Switches. It is a snapshot, with no live part of its own.
 type Config struct {
 	Links []ConfigLink `json:"links"`
 	// Delegation is the yardmaster's delegation switch as it reads, the name
 	// of its step ("off", "mail" or "timed"), drawn with a button for each
 	// other step for an operator alone (delegation.go).
 	Delegation string `json:"delegation,omitempty"`
-	// ShellCards is the Shell cards switch as it reads, drawn for an operator
-	// alone, with its control where this window can change it
-	// (shellcards.go).
-	ShellCards *ShellCards `json:"shell_cards,omitempty"`
+	// ShellCards, GeneralCards and UpgradeNotices are the switches as they
+	// read, drawn for an operator alone, each with its control where this
+	// window can change it (shellcards.go).
+	ShellCards     *SwitchRow `json:"shell_cards,omitempty"`
+	GeneralCards   *SwitchRow `json:"general_cards,omitempty"`
+	UpgradeNotices *SwitchRow `json:"upgrade_notices,omitempty"`
 	// Error is why a POST did not write, back on the redrawn page.
 	Error string `json:"error,omitempty"`
 	Head  uint64 `json:"head"`
@@ -306,7 +308,9 @@ func (s *Server) config(w http.ResponseWriter, r *http.Request, why string) {
 			return
 		}
 		out.Delegation = delegationSwitch(settings)
-		out.ShellCards = s.shellCardsRow(settings)
+		out.ShellCards = s.switchRow(settings, store.ShellCardsSetting)
+		out.GeneralCards = s.switchRow(settings, store.GeneralCardsSetting)
+		out.UpgradeNotices = s.switchRow(settings, store.AutoUpgradeSetting)
 	}
 	out.Error = why
 	s.respond(w, r, Page{Template: "config", Kind: "table", Title: "Config", Data: out, head: head})

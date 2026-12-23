@@ -1,0 +1,1 @@
+`internal/store` +25: mckean, mail 412601 (23 Dec 2026, "we can lift the store"), granted by yardmaster up to +25 over the week's allowance, for SetSwitch taking general_cards and auto_upgrade beside shell_cards, and an operator's device told both

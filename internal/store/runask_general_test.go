@@ -85,6 +85,7 @@ func TestGeneralAskRefusals(t *testing.T) {
 		{[]string{"settings", "set", "ask_default_min", ""}, "operator's alone"},
 		{[]string{"settings", "set", "ask_default_min", "soon"}, "operator's alone"},
 		{[]string{"settings", "set", "general_cards", "true"}, "operator's alone"},
+		{[]string{"settings", "set", "auto_upgrade", "notify"}, "operator's alone"},
 		{[]string{"settings", "set", "shell_cards", "true"}, "operator's alone"},
 		{[]string{"settings", "set", "no_such_key", "x"}, "no setting"},
 		{[]string{"settings", "set"}, "names no setting"},
@@ -544,8 +545,8 @@ func TestGeneralStrippedRefused(t *testing.T) {
 }
 
 // Unset, general cards stand on and a fresh yard files one; a yard
-// the operator turned off in a terminal refuses with the turned-off
-// words, and anyone but the yardmaster is refused, each before its
+// the operator turned off refuses with the turned-off words, which name
+// each place that turns them on, and anyone but the yardmaster is refused, each before its
 // words are read.
 func TestGeneralAskGates(t *testing.T) {
 	t.Parallel()
@@ -557,7 +558,7 @@ func TestGeneralAskGates(t *testing.T) {
 	if err := off.SetSetting(off.ctx, GeneralCardsSetting, "false", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	generalRefused(t, off, generalAsk("bead", "create", "x"), "yardmaster", "turned them off")
+	generalRefused(t, off, generalAsk("bead", "create", "x"), "yardmaster", "turned them off, and turns them on again in footplate's settings, on the hosted web's Config page or on the yard's machine with yardr settings set general_cards true")
 	y := generalYard(t)
 	if _, err := y.PutCrew(y.ctx, CrewMember{Name: "helper", Runner: "herdr", Dir: "/yard"}, "mckean"); err != nil {
 		t.Fatal(err)

@@ -89,8 +89,12 @@ func TestShellAskRefusals(t *testing.T) {
 		t.Error("general_cards off refused a shell card")
 	}
 	generalRefused(t, y, generalAsk("bead", "create", "x"), "yardmaster", "turned them off")
-	// No run ask turns the switch on: it is the operator's alone.
-	generalRefused(t, y, listAsk("mckean", "settings", "set", ShellCardsSetting, "true"), "yardmaster", "alone")
+	// No run ask turns a switch, either way: each is the operator's alone.
+	for key, sw := range Switches {
+		for _, value := range sw.Values {
+			generalRefused(t, y, listAsk("mckean", "settings", "set", key, value), "yardmaster", "alone")
+		}
+	}
 }
 
 // A shell card stores its two words whole as Argv and General with the

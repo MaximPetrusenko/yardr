@@ -162,11 +162,8 @@ func generalEnvFileWord(word string) bool {
 	return strings.HasPrefix(candidate, "env_file=")
 }
 
-// GeneralCardsSetting says the yardmaster may file a general run
-// card (this file): any yardr command no specific card fits, shown
-// whole and unchecked, for the operator to approve. Unset it is on;
-// turning it off is the operator's in a terminal, and it never rides a
-// card (settingAsk leaves it Alone).
+// GeneralCardsSetting says the yardmaster may file a general run card
+// (this file); on unset, it never rides a card (settingAsk: Alone).
 const GeneralCardsSetting = "general_cards"
 
 // checkGeneralCards takes the general_cards setting's two values.
@@ -211,7 +208,7 @@ func (w *wtx) askedGeneral(ctx context.Context, run AskRun, to, actor string) (*
 		return nil, fmt.Errorf("a general run card is the yardmaster's (%s) to file: this is %s", ym, or(actor, "nobody"))
 	}
 	if !run.Shell && w.settingValue(GeneralCardsSetting) == "false" {
-		return nil, fmt.Errorf("general run cards are off: the operator turned them off in a terminal with yardr settings set %s false; they turn them on again there with yardr settings set %s true", GeneralCardsSetting, GeneralCardsSetting)
+		return nil, fmt.Errorf("general run cards are off: the operator turned them off, and turns them on again in footplate's settings, on the hosted web's Config page or on the yard's machine with yardr settings set %s true", GeneralCardsSetting)
 	}
 	ops, err := operatorsIn(w.Tx)
 	if err != nil {

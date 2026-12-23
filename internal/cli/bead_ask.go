@@ -374,9 +374,9 @@ a hook table, a test command, a source) is asked on a card of its own.
 yardr command no card of the list fits, as verbatim words, one word a
 use and in order: no line is split and no quoting is parsed, so a
 command with spaces rides as one word. Only the yardmaster files one,
-only for the operator, and only while general_cards stands true: it
-stands true until the operator turns it off in a terminal (yardr
-settings set general_cards false), and never rides a card itself. The card
+only for the operator, and only while general_cards stands true: it does
+until the operator turns it off (in footplate's settings, on the Config
+page or with yardr settings set), and never rides a card itself. The card
 shows the command whole and unchecked, one word a line with its
 length, says the yard has not checked it and that no way back is
 shown, and is good for one hour. What the list carries is refused,

@@ -8,8 +8,8 @@ package web
 // approval takes (approve.go): a fresh sign-in by this operator, held in a
 // one-use state bound to the toggle and its step and spent on the write.
 // Anywhere but a hosted web with a gateway, raising it stays a terminal's, as
-// a strong card does. The Shell cards switch (shellcards.go) returns through
-// the same route, told apart by the name of its challenge. A delegated
+// a strong card does. A weighty switch (shellcards.go) returns through the
+// same route, told apart by the name of its challenge. A delegated
 // record's page and the list of them are an operator's alone, as the store's
 // reads of them are.
 
@@ -126,7 +126,7 @@ func (s *Server) raiseDelegation(w http.ResponseWriter, r *http.Request, step st
 // its state was raised under: the words that say to raise the toggle again,
 // why a window that cannot prove a fresh sign-in cannot raise it, and the
 // write. A state no toggle raised, or none at all, has the words alone and
-// names both toggles, since a state that is spent or was never minted cannot
+// names both kinds of toggle, since a state that is spent or was never minted cannot
 // say whose it was.
 type freshReturn struct {
 	again    string
@@ -139,24 +139,25 @@ type freshReturn struct {
 func (f freshReturn) sentence() string { return strings.ToUpper(f.again[:1]) + f.again[1:] }
 
 // freshReturnOf is what the state raised under challenge does on its return
-// to the request r, ok false for a challenge that neither toggle raised: a
-// card's, the pairing's, or none.
+// to the request r, ok false for a challenge that no toggle raised: a card's,
+// the pairing's, or none. Of the switches it takes a weighty one's key and no
+// other, since no other asks for a sign-in.
 func (s *Server) freshReturnOf(w http.ResponseWriter, r *http.Request, challenge string) (back freshReturn, ok bool) {
 	if name, found := strings.CutPrefix(challenge, delegationChallenge); found {
 		if step, named := delegationStepNamed(name); named {
 			return freshReturn{"raise delegation again", delegationTerminal(step), func() { s.writeDelegation(w, r, step) }}, true
 		}
 	}
-	if key, found := strings.CutPrefix(challenge, switchChallenge); found && key == store.ShellCardsSetting {
-		return freshReturn{"turn shell cards on again", shellCardsTerminal(true), func() { s.writeShellCards(w, r, true) }}, true
+	if key, found := strings.CutPrefix(challenge, switchChallenge); found && store.Switches[key].Weighty {
+		return freshReturn{"turn " + switchWords[key].noun + " on again", switchTerminal(key, true), func() { s.writeSwitch(w, r, key, true, true) }}, true
 	}
-	return freshReturn{again: "raise delegation or turn shell cards on again"}, false
+	return freshReturn{again: "raise delegation or turn the switch on again"}, false
 }
 
 // handleDelegationFresh takes the gateway's return after a toggle's
-// sign-in, the delegation switch's or the Shell cards switch's: it spends the
+// sign-in, the delegation switch's or a weighty switch's: it spends the
 // one-use state and does what the toggle was raised for, which its challenge
-// names, raising the delegation to the step or turning shell cards on, or
+// names, raising the delegation to the step or turning that switch on, or
 // re-reads the hub with why it did not.
 func (s *Server) handleDelegationFresh(w http.ResponseWriter, r *http.Request) {
 	state := r.PathValue("state")

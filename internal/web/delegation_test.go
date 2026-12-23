@@ -84,7 +84,7 @@ func TestWebDelegationSwitch(t *testing.T) {
 	if body := squash(y.getNoFollow("/config", jo).body); !strings.Contains(body, `<span class="wv-state">off</span>`) ||
 		!strings.Contains(body, `<p class="wv-setting__help">Raising the step takes a fresh sign-in.</p>`) ||
 		!strings.Contains(body, `<button class="wv-btn" type="submit" name="action" value="mail">Set to mail</button><button class="wv-btn" type="submit" name="action" value="timed">Set to timed</button>`) ||
-		strings.Contains(body, `value="off"`) {
+		strings.Contains(switchRow(body, "Yardmaster for the operator"), `value="off"`) {
 		t.Errorf("GET /config after off: the switch is no setting row that is off:\n%s", body)
 	}
 	// A word that names no step is refused, and an empty one too: the store

@@ -69,7 +69,7 @@ func TestStageWriteInTheClear(t *testing.T) {
 			{"PutPrompt", "yardr group set <group> prompt=<file>"},
 			{"PutGroupSettings", "yardr group set <group> model=<model>"},
 			{"PutRoute", "yardr route set <id> --group <group>"},
-			{"SetSwitch", "yardr settings set shell_cards true"},
+			{"SetSwitch", "yardr settings set <switch> <value>"},
 		} {
 			t.Run(c.name+"/"+call.name, func(t *testing.T) {
 				r := httptest.NewRequest(http.MethodPost, "/user/call/"+call.name, nil)
@@ -688,7 +688,8 @@ func TestUserSavesAStageFileAndCopiesFlows(t *testing.T) {
 			{"PutGroupSettings", `{"group":"no-group","set":{"model":"opus"}}`, "changing group no-group is weighty (code): a client sends \"weighed\": true once its person has passed its gate"},
 			{"PutRoute", `{"op":"rm","id":"no-route"}`, "changing a route is weighty (code): a client sends \"weighed\": true once its person has passed its gate"},
 			{"SetSwitch", `{"key":"shell_cards","on":true}`, "turning shell_cards on is weighty (code): a client sends \"weighed\": true once its person has passed its gate"},
-			{"SetSwitch", `{"key":"general_cards","on":true,"weighed":true}`, `no switch "general_cards"; there is: shell_cards`},
+			{"SetSwitch", `{"key":"general_cards","on":true}`, "turning general_cards on is weighty (code): a client sends \"weighed\": true once its person has passed its gate"},
+			{"SetSwitch", `{"key":"operator","on":true,"weighed":true}`, `no switch "operator"; there is: shell_cards, general_cards, auto_upgrade`},
 		} {
 			if _, refused := answer(t, y.post(phone, y.jo, c.name, strings.NewReader(c.body), "")); refused != c.want {
 				t.Errorf("%s %s is refused %q, want %q", c.name, c.body, refused, c.want)
@@ -822,14 +823,17 @@ func TestUserSavesAStageFileAndCopiesFlows(t *testing.T) {
 				t.Errorf("%s is recorded as %+v, want the last by jo via phone", kind, evs)
 			}
 		}
-		// shell_cards is turned on with weighed and off without it, each
-		// answering the switch as it was and is, as jo via the device.
+		// A weighty switch is turned on with weighed and off without it, and
+		// auto_upgrade on without it, each answering the switch as it was and
+		// is, as jo via the device.
 		for _, c := range []struct {
 			body string
 			want store.SwitchChange
 		}{
 			{setSwitch, store.SwitchChange{Key: store.ShellCardsSetting, Is: true}},
 			{`{"key":"shell_cards","on":false}`, store.SwitchChange{Key: store.ShellCardsSetting, Was: true}},
+			{`{"key":"general_cards","on":false}`, store.SwitchChange{Key: store.GeneralCardsSetting, Was: true}},
+			{`{"key":"auto_upgrade","on":true}`, store.SwitchChange{Key: store.AutoUpgradeSetting, Is: true}},
 		} {
 			raw, refused := answer(t, y.post(phone, y.jo, "SetSwitch", strings.NewReader(c.body), ""))
 			var got store.SwitchChange
@@ -837,11 +841,11 @@ func TestUserSavesAStageFileAndCopiesFlows(t *testing.T) {
 				t.Fatalf("SetSwitch %s is answered %s (%q, %v), want %+v", c.body, raw, refused, err, c.want)
 			}
 		}
-		if settings, _ := y.st.Settings(context.Background()); settings[store.ShellCardsSetting] != "false" {
-			t.Errorf("shell_cards reads %q, want false", settings[store.ShellCardsSetting])
+		if settings, _ := y.st.Settings(context.Background()); settings[store.ShellCardsSetting] != "false" || settings[store.GeneralCardsSetting] != "false" || settings[store.AutoUpgradeSetting] != "notify" {
+			t.Errorf("the switches read %v, want shell_cards and general_cards false and auto_upgrade notify", settings)
 		}
-		if evs := y.events(t, "setting_changed"); len(evs) != 2 || evs[0].Actor != "jo" || store.Via(evs[0]) != "phone" || store.Via(evs[1]) != "phone" {
-			t.Errorf("the switch's changes are recorded as %+v, want two by jo via phone", evs)
+		if evs := y.events(t, "setting_changed"); len(evs) != 4 || slices.ContainsFunc(evs, func(e store.Event) bool { return e.Actor != "jo" || store.Via(e) != "phone" }) {
+			t.Errorf("the switches' changes are recorded as %+v, want four by jo via phone", evs)
 		}
 		// Each write is marked with the device and written as its user.
 		for _, kind := range []string{"flow_set", "flow_pointer_set"} {

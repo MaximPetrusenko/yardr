@@ -1051,10 +1051,13 @@ func TestUserPushRegisterRefused(t *testing.T) {
 // Settings tells a device only the settings docs/api.md promises: the
 // operator, the caps on a file, the yard's description, the yardmaster's
 // name, and the operator's own words to the agents, whether the yard is
-// hosted and shell_cards to a device of the operator alone.
+// hosted and the switches to a device of the operator alone.
 // hook_public_url and edge, set beside them, are answered to no device, and
-// the words, hosted and shell_cards are answered to sam's neither, nor to any device on a
-// yard that names no operator. Set to nothing a promised key is not there
+// the words, hosted and the switches are answered to sam's neither, nor to any
+// device on a yard that names no operator. The operator's is told
+// general_cards and auto_upgrade as they read where the yard has set neither,
+// so that a device told neither knows the yard has no such switch; the socket
+// goes on answering what is set. Set to nothing a promised key is not there
 // either. The socket answers every key to whoever calls, as before, since an
 // agent's session reads them there (yardr prime).
 func TestUserSettingsTellsADeviceThePromisedSettingsAlone(t *testing.T) {
@@ -1088,13 +1091,17 @@ func TestUserSettingsTellsADeviceThePromisedSettingsAlone(t *testing.T) {
 	}
 
 	bare := map[string]string{store.OperatorSetting: "jo", store.FilesMaxSetting: files}
-	check("with only the operator set", "the operator's device", settings(jo), bare)
+	unset := maps.Clone(bare)
+	unset[store.GeneralCardsSetting], unset[store.AutoUpgradeSetting] = "true", "off"
+	check("with only the operator set", "the operator's device", settings(jo), unset)
 	check("with only the operator set", "sam's device", settings(tablet.Token), bare)
 
 	set(store.StyleSetting, "work")
 	set(store.NoteSetting, "I read diffs, not prose")
 	set(store.HostedSetting, "true")
 	set(store.ShellCardsSetting, "true")
+	set(store.GeneralCardsSetting, "false")
+	set(store.AutoUpgradeSetting, "notify")
 	set(store.YardDescriptionSetting, "The south yard.")
 	set(store.YardmasterSetting, "mayor")
 	set(store.BlobMaxSetting, "16777216")
@@ -1113,6 +1120,8 @@ func TestUserSettingsTellsADeviceThePromisedSettingsAlone(t *testing.T) {
 	words[store.NoteSetting] = "I read diffs, not prose"
 	words[store.HostedSetting] = "true"
 	words[store.ShellCardsSetting] = "true"
+	words[store.GeneralCardsSetting] = "false"
+	words[store.AutoUpgradeSetting] = "notify"
 	check("set", "the operator's device", settings(jo), words)
 
 	// A yard set to false is told as it is set, so that a device reads the
@@ -1130,7 +1139,10 @@ func TestUserSettingsTellsADeviceThePromisedSettingsAlone(t *testing.T) {
 	check("with the note cleared", "the operator's device", settings(jo), words)
 	set(store.NoteSetting, "I read diffs, not prose")
 
-	// The socket answers every key to whoever calls, as it did.
+	// The socket answers every key to whoever calls, as it did, and none that
+	// is not set.
+	set(store.AutoUpgradeSetting, "")
+	words[store.AutoUpgradeSetting] = "off"
 	sock := socket(t)
 	serve(t, sock, Handler(st, nil).ServeHTTP)
 	var viaSocket struct{ Result map[string]string }
@@ -1142,6 +1154,9 @@ func TestUserSettingsTellsADeviceThePromisedSettingsAlone(t *testing.T) {
 		if _, ok := viaSocket.Result[key]; !ok {
 			t.Errorf("the socket answers %v, want %s among it", viaSocket.Result, key)
 		}
+	}
+	if got, ok := viaSocket.Result[store.AutoUpgradeSetting]; ok {
+		t.Errorf("the socket answers auto_upgrade %q, which the yard has not set", got)
 	}
 
 	words[store.NoteSetting] = "I read diffs, not prose"
@@ -1163,7 +1178,7 @@ func TestUserSettingsTellsADeviceThePromisedSettingsAlone(t *testing.T) {
 // A device's stream carries a setting_changed for every key, but its value
 // only for a setting the device is told, as in Settings: sam's stream has
 // the operator's value and none for hook_public_url, max_sessions, the
-// operator's words, whether the yard is hosted or shell_cards, while the
+// operator's words, whether the yard is hosted or the switches, while the
 // operator's own device has the values of the last three too. A device matches on the key
 // alone for what it reads again, so it keeps working without the values.
 func TestUserStreamHoldsBackUntoldSettingsValues(t *testing.T) {
@@ -1236,6 +1251,14 @@ func TestUserStreamHoldsBackUntoldSettingsValues(t *testing.T) {
 	set(store.ShellCardsSetting, "true")
 	check("sam's stream", sams, store.ShellCardsSetting, "", false)
 	check("the operator's stream", jos, store.ShellCardsSetting, "true", true)
+
+	set(store.GeneralCardsSetting, "false")
+	check("sam's stream", sams, store.GeneralCardsSetting, "", false)
+	check("the operator's stream", jos, store.GeneralCardsSetting, "false", true)
+
+	set(store.AutoUpgradeSetting, "notify")
+	check("sam's stream", sams, store.AutoUpgradeSetting, "", false)
+	check("the operator's stream", jos, store.AutoUpgradeSetting, "notify", true)
 
 	// The teammates mapping is read by Teammates alone: its change
 	// carries the key to every stream and its addresses to none.

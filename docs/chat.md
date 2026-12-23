@@ -266,7 +266,11 @@ A **general run card** carries any yardr command no card of the list fits,
 as verbatim words (`yardr bead ask --help`, `--run-word` and `G:`). Only
 the yardmaster files one, only for the operator, and only while
 `general_cards` stands true: it stands true until the operator turns it
-off in a terminal. The card shows the command whole and unchecked, one
+off, in footplate's settings, on the hosted web's Config page
+([The switches](web.md#the-switches)), or in a terminal on the yard's
+machine (`yardr settings set general_cards false`), and on again the same way
+([`SetSwitch`](api.md#setswitch)), which takes a fresh sign-in on the Config
+page. It never rides a card itself. The card shows the command whole and unchecked, one
 word a line with its length, says the yard has not checked it and that no
 way back is shown, and is good for one hour. It always weighs `code`, so
 it is strong. Approving runs the words as typed, as the operator, once,
@@ -282,7 +286,7 @@ and `--run-dir <dir>` or with `X:` and `D:` on stdin (`yardr bead ask
 --help`). Only the yardmaster files one, only for an operator, and only
 while `shell_cards` stands true: it is off until the operator turns it on
 in footplate's settings, on the hosted web's Config page after a fresh sign-in
-([The Shell cards switch](web.md#the-shell-cards-switch)), or in a
+([The switches](web.md#the-switches)), or in a
 terminal on the yard's machine
 (`yardr settings set shell_cards true`), and off the same way
 ([`SetSwitch`](api.md#setswitch)), and never rides a card itself. The card

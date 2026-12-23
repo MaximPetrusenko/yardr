@@ -391,7 +391,7 @@ func stageWriteInTheClear(r *http.Request, name string, hosted func() bool) stri
 	case "PutRoute":
 		what, here = "changing a route", "change it on the yard's machine (`yardr route set <id> --group <group>`)."
 	case "SetSwitch":
-		what, here = "changing a switch", "change it on the yard's machine (`yardr settings set shell_cards true`)."
+		what, here = "changing a switch", "change it on the yard's machine (`yardr settings set <switch> <value>`)."
 	}
 	if r.RemoteAddr == linkRemoteAddr {
 		// Only serveInner sets the session, so nothing a client sends claims
