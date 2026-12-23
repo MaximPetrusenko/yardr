@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
 )
@@ -145,4 +146,80 @@ func TestFlowCopyRepo(t *testing.T) {
 	if _, err := copyRepo("web"); err != nil {
 		t.Errorf("flow copy-repo as the operator: %v", err)
 	}
+
+	t.Run("a depot's own line", func(t *testing.T) {
+		home := t.TempDir()
+		st := storetest.NewIn(t, home)
+		dir := t.TempDir()
+		files := map[string]string{
+			store.RepoLineFile: `name: own
+api: 19
+flows:
+  default:
+    stages:
+      new: {group: builders, file: flows/default/new.md, outcomes: {done: merged}}
+      merged: {end: true}
+  hot:
+    type: issue
+    stages:
+      triage: {group: builders, file: flows/hot/triage.md, outcomes: {done: closed}}
+      closed: {end: true}
+groups:
+  builders: {agent: roles/builder.md}
+`,
+			".yardr/flows/default/new.md": "Default repository stage.\n",
+			".yardr/flows/hot/triage.md":  "Typed repository stage.\n",
+			".yardr/roles/builder.md":     "Build the bead.\n",
+		}
+		for name, text := range files {
+			path := filepath.Join(dir, filepath.FromSlash(name))
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := st.PutDepot(ctx, store.Depot{Name: "web", Kind: store.DepotDir, Path: dir}, "me"); err != nil {
+			t.Fatal(err)
+		}
+		a := &app{st: st, actor: "me", cfg: &config.Config{Home: home}}
+		out, err := run(t, a.flowCmd(), "copy-repo", "web")
+		if err != nil {
+			t.Fatalf("copy-repo: %v\n%s", err, out)
+		}
+		defaultBack := "yardr depot source web flow depot"
+		typeBack := "yardr depot source web flow --type issue depot"
+		if i, j := strings.Index(out, defaultBack), strings.Index(out, typeBack); i < 0 || j <= i {
+			t.Fatalf("the way back does not list default before issue:\n%s", out)
+		}
+
+		sources, err := run(t, a.depotSourcesCmd(), "web")
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed := strings.Join(sourceLines(t, sources), "\n")
+		for _, want := range []string{
+			"flow default store (store web.default) shadows .yardr/line.yaml#default",
+			"flow type/issue store (store web.issue) shadows .yardr/line.yaml#hot",
+			"stage issue:triage home (" + filepath.Join(home, "flows", "web.issue", "triage.md") + ") shadows .yardr/flows/hot/triage.md",
+		} {
+			if !strings.Contains(listed, want) {
+				t.Errorf("depot sources lacks %q:\n%s", want, listed)
+			}
+		}
+
+		if _, err := run(t, a.depotSourceCmd(), "web", "flow", "--type", "missing", "depot"); err == nil || !strings.Contains(err.Error(), store.RepoLineFile) {
+			t.Errorf("a missing type flow is not refused by the line: %v", err)
+		}
+		for _, args := range [][]string{{"web", "flow", "depot"}, {"web", "flow", "--type", "issue", "depot"}} {
+			if out, err := run(t, a.depotSourceCmd(), args...); err != nil {
+				t.Fatalf("switch to repository with %v: %v\n%s", args, err, out)
+			}
+		}
+		flows, err := st.DepotFlows(ctx, "web")
+		if err != nil || len(flows) != 2 || flows[0].Source.InStore() || flows[1].Source.InStore() || flows[1].Type != "issue" || flows[1].Flow.Name != "hot" {
+			t.Errorf("the depot does not follow its line again: %+v, %v", flows, err)
+		}
+	})
 }

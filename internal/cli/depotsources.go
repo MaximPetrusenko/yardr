@@ -364,10 +364,18 @@ func (b *sourcer) flows() error {
 		// since the store wins as a whole.
 		var behind []string
 		if g.Source.Kind == "store" {
-			behind = append(behind, place)
+			if found := repositoryFlow(repo, g.Type); found != nil {
+				behind = append(behind, found.Called())
+			} else {
+				behind = append(behind, place)
+			}
 			for _, rf := range repo.Flows {
 				if g.Type == "" && rf.Type != "" && !pointed[rf.Type] {
-					behind = append(behind, "type/"+rf.Type)
+					if found := repositoryFlow(repo, rf.Type); found != nil {
+						behind = append(behind, found.Called())
+					} else {
+						behind = append(behind, "type/"+rf.Type)
+					}
 				}
 			}
 		} else if g.Type == "" {

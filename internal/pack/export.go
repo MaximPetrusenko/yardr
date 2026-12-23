@@ -179,7 +179,7 @@ func (e *exporter) left(format string, args ...any) {
 // the store's name less the pack's that brought it; else the name whole.
 // A type's flow in the depot's repository has no name, and is called by
 // its type.
-func (e *exporter) flowKey(g store.DepotFlow, packs []store.PackImport) string {
+func (e *exporter) flowKey(g store.DepotFlow, packs []store.PackImport, repo *store.RepoFlows) string {
 	name := g.Flow.Name
 	for _, p := range packs {
 		if p.Flow != "" && FlowName(p.Pack, p.Flow) == name {
@@ -190,6 +190,9 @@ func (e *exporter) flowKey(g store.DepotFlow, packs []store.PackImport) string {
 		if key, ok := strings.CutPrefix(name, p.Pack+"."); ok && slices.ContainsFunc(p.Objects, func(o store.PackObject) bool { return o.Kind == "flow" && o.Name == name }) {
 			return key
 		}
+	}
+	if rf := store.ShadowedRepoFlow(repo, g); rf != nil && rf.Flow != nil {
+		name = rf.Flow.Name
 	}
 	if !validName.MatchString(name) && g.Type != "" {
 		return g.Type
@@ -219,12 +222,18 @@ func (e *exporter) flows() error {
 	from := map[string]string{}
 	for _, g := range governing {
 		f := g.Flow
-		key := e.flowKey(g, e.packs)
+		key := e.flowKey(g, e.packs, repo)
 		if !validName.MatchString(key) {
 			return fmt.Errorf("flow %s of depot %s: a line cannot call a flow %q (letters, digits, '.', '_' or '-')", f.Name, e.depot.Name, key)
 		}
-		if other, dup := from[key]; dup {
-			return fmt.Errorf("flows %s and %s of depot %s would both be %s in the line: rename one of them in the yard", other, flowOf(g), e.depot.Name, key)
+		if _, dup := from[key]; dup {
+			key = g.Flow.Name
+			if !validName.MatchString(key) && g.Type != "" {
+				key = g.Type
+			}
+			if other, dup := from[key]; dup {
+				return fmt.Errorf("flows %s and %s of depot %s would both be %s in the line: rename one of them in the yard", other, flowOf(g), e.depot.Name, key)
+			}
 		}
 		from[key] = flowOf(g)
 		if len(f.Terminal) == 0 {
@@ -559,8 +568,9 @@ func (e *exporter) role(prompt string) (text []byte, from string, err error) {
 // names turns the role and stage files back into a pack's: the operator's
 // name becomes {{operator}} again, wherever it stands as a whole word.
 // Filling keeps no record of where it filled, so this goes by the text, and
-// every place is listed for the author to read. A file that already holds
-// a placeholder is refused: no import would fill it.
+// every place a name was restored is listed for the author to read. A file
+// that already holds {{operator}} keeps it; every other placeholder is refused
+// because no import would fill it.
 //
 // The crew is not exported, so a crew member's name stays as it is, and
 // each place one stands is listed: the pack brings no crew member of that
@@ -593,8 +603,10 @@ func (e *exporter) names() error {
 		f := e.files[rel]
 		lines := strings.Split(string(f.text), "\n")
 		for i, line := range lines {
-			if m := placeholder.FindString(line); m != "" {
-				return fmt.Errorf("%s:%d: holds %s: the line would carry a placeholder that no import fills. Take the braces out of the file in the yard", f.from, i+1, m)
+			for _, m := range placeholder.FindAllString(line, -1) {
+				if m != "{{"+Operator+"}}" {
+					return fmt.Errorf("%s:%d: holds %s: the line would carry a placeholder that no import fills. Take the braces out of the file in the yard", f.from, i+1, m)
+				}
 			}
 		}
 		for i, line := range lines {
@@ -607,11 +619,20 @@ func (e *exporter) names() error {
 			if len(at) == 0 {
 				continue
 			}
+			restored := false
 			for k := len(at) - 1; k >= 0; k-- {
+				if at[k] >= 2 && at[k]+len(operator)+2 <= len(line) &&
+					line[at[k]-2:at[k]] == "{{" &&
+					line[at[k]+len(operator):at[k]+len(operator)+2] == "}}" {
+					continue
+				}
 				line = line[:at[k]] + "{{" + Operator + "}}" + line[at[k]+len(operator):]
+				restored = true
 			}
 			lines[i] = line
-			e.out.Restored = append(e.out.Restored, Place{File: rel, Line: i + 1})
+			if restored {
+				e.out.Restored = append(e.out.Restored, Place{File: rel, Line: i + 1})
+			}
 		}
 		f.text = []byte(strings.Join(lines, "\n"))
 		e.files[rel] = f

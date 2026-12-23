@@ -298,6 +298,25 @@ func flowLines(lines []depotSource, typ string) []depotSource {
 	return out
 }
 
+// repositoryFlow answers the repository flow that governs a bead type:
+// the depot's own flow is named default, while a typed flow keeps its Type.
+func repositoryFlow(repo *store.RepoFlows, typ string) *store.RepoFlow {
+	if repo == nil {
+		return nil
+	}
+	for i := range repo.Flows {
+		rf := &repo.Flows[i]
+		if typ == "" {
+			if rf.Type == "" && rf.Called() == "default" {
+				return rf
+			}
+		} else if rf.Type == typ {
+			return rf
+		}
+	}
+	return nil
+}
+
 // switchFlow gives the depot's flow, or the flow of its beads of type typ,
 // to the depot's repository (clearing the pointer) or to the flow a pack
 // imported into the depot left in the store (setting it). The store refuses
@@ -327,7 +346,13 @@ func switchFlow(ctx context.Context, st store.API, depotName, typ, to, home, act
 			return nil, err
 		}
 		path := store.RepoFlowDir + "/" + place + ".flow"
-		if !slices.ContainsFunc(repo.Flows, func(rf store.RepoFlow) bool { return rf.Called() == place }) {
+		rf := repositoryFlow(repo, typ)
+		if rf == nil {
+			if slices.ContainsFunc(repo.Flows, func(rf store.RepoFlow) bool {
+				return strings.HasPrefix(rf.Path, store.RepoLineFile)
+			}) {
+				return nil, fmt.Errorf("depot %s has no .yardr/line.yaml flow for %s: there is no flow of the depot for %s to switch to", depotName, place, whose)
+			}
 			return nil, fmt.Errorf("depot %s has no %s %s: there is no flow of the depot for %s to switch to", depotName, path, depotBase(depot), whose)
 		}
 		ptrs, err := st.FlowPointers(ctx)

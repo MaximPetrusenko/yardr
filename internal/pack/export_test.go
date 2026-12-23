@@ -742,7 +742,7 @@ func TestExportReadsRepositoryFlowsAndRoles(t *testing.T) {
 	files := map[string]string{
 		".yardr/flows/default.flow":             "new -> nested/review on done\nnested/review -> done on done\ndone terminal\n",
 		".yardr/flows/default/nested/review.md": "Review this work from the depot repository, then ask {{operator}}.\n",
-		".yardr/roles/builder.md":               "# Repository builder role\n",
+		".yardr/roles/builder.md":               "# Repository builder role\nAsk {{operator}}.\nAsk ann.\n",
 		"students/essay.txt":                    "PRIVATE-STUDENT-ESSAY\n",
 	}
 	for name, text := range files {
@@ -799,7 +799,8 @@ func TestExportReadsRepositoryFlowsAndRoles(t *testing.T) {
 	if err := st.SetSetting(ctx, store.OperatorSetting, "ann", "me"); err != nil {
 		t.Fatal(err)
 	}
-	ex, dir := export(t, st, "web", t.TempDir(), "")
+	home := t.TempDir()
+	ex, dir := export(t, st, "web", home, "")
 	p := load(t, dir)
 	if len(p.Flows) != 2 || len(p.Flows[0].Stages) != 3 || p.Flows[1].Type != pr || p.Flows[1].Name != shared.Name {
 		t.Fatalf("repository and shared flows = %+v", p.Flows)
@@ -820,15 +821,165 @@ func TestExportReadsRepositoryFlowsAndRoles(t *testing.T) {
 	if got := mustRead(t, filepath.Join(dir, filepath.FromSlash(review.File))); got != files[".yardr/flows/default/nested/review.md"] {
 		t.Errorf("stage file = %q", got)
 	}
-	if want := []pack.Place{{File: review.File, Line: 1}}; ex.Operator != "ann" || !slices.Equal(ex.Restored, want) {
+	if want := []pack.Place{{File: review.File, Line: 1}, {File: "roles/builders.md", Line: 3}}; ex.Operator != "ann" || !slices.Equal(ex.Restored, want) {
 		t.Errorf("{{operator}} put back for %q at %+v, want for ann at %+v", ex.Operator, ex.Restored, want)
 	}
-	if got := mustRead(t, filepath.Join(dir, "roles/builders.md")); got != files[".yardr/roles/builder.md"] {
+	if got := mustRead(t, filepath.Join(dir, "roles/builders.md")); got != "# Repository builder role\nAsk {{operator}}.\nAsk {{operator}}.\n" {
 		t.Errorf("role file = %q", got)
 	}
 	if leftHas(ex, "PRIVATE-STUDENT-ESSAY") || strings.Contains(strings.Join(treeLines(t, dir), "\n"), "PRIVATE-STUDENT-ESSAY") {
 		t.Fatal("a depot work file was copied into the pack")
 	}
+
+	operatorDir := filepath.Join(t.TempDir(), "operator")
+	op, err := pack.Export(ctx, st, pack.ExportOptions{Depot: "web", Home: home, Dir: operatorDir, Operator: "operator"})
+	if err != nil {
+		t.Fatalf("export with operator named operator: %v", err)
+	}
+	if len(op.Restored) != 0 {
+		t.Errorf("an existing {{operator}} was listed as restored: %+v", op.Restored)
+	}
+	if got := mustRead(t, filepath.Join(operatorDir, "roles/builders.md")); got != "# Repository builder role\nAsk {{operator}}.\nAsk ann.\n" {
+		t.Errorf("an existing {{operator}} changed when the operator is named operator: %q", got)
+	}
+
+	t.Run("copied repository flows use repository names", func(t *testing.T) {
+		for _, c := range []struct {
+			name    string
+			files   map[string]string
+			wantKey string
+		}{
+			{
+				name: "flow files",
+				files: map[string]string{
+					".yardr/flows/default.flow":         "new -> done\ndone terminal\n",
+					".yardr/flows/type/issue.flow":      "triage -> done\ndone terminal\n",
+					".yardr/flows/default/new.md":       "Default repository stage.\n",
+					".yardr/flows/type/issue/triage.md": "Typed repository stage.\n",
+					".yardr/roles/builder.md":           "Build the bead.\n",
+				},
+				wantKey: "issue",
+			},
+			{
+				name: "a depot line",
+				files: map[string]string{
+					store.RepoLineFile: `name: own
+api: 19
+flows:
+  default:
+    stages:
+      new: {group: builders, file: flows/default/new.md, outcomes: {done: merged}}
+      merged: {end: true}
+  hot:
+    type: issue
+    stages:
+      triage: {group: builders, file: flows/hot/triage.md, outcomes: {done: closed}}
+      closed: {end: true}
+groups:
+  builders: {agent: roles/builder.md}
+`,
+					".yardr/flows/default/new.md": "Default repository stage.\n",
+					".yardr/flows/hot/triage.md":  "Typed repository stage.\n",
+					".yardr/roles/builder.md":     "Build the bead.\n",
+				},
+				wantKey: "hot",
+			},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				home := t.TempDir()
+				st := storetest.NewIn(t, home)
+				repo := t.TempDir()
+				for name, text := range c.files {
+					path := filepath.Join(repo, filepath.FromSlash(name))
+					if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := st.PutDepot(ctx, store.Depot{Name: "web", Kind: store.DepotDir, Path: repo}, "me"); err != nil {
+					t.Fatal(err)
+				}
+				builder := store.Group{Name: "web-builders", Runner: "herdr", Limit: 1, Config: map[string]any{"kind": "claude", "prompt": "roles/builder.md"}}
+				if err := st.PutGroup(ctx, builder, "me"); err != nil {
+					t.Fatal(err)
+				}
+				depot := "web"
+				for _, stage := range []string{"new", "triage"} {
+					if _, err := st.AddRoute(ctx, store.Route{Stage: stage, Depot: &depot, Group: builder.Name}, "me"); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if _, err := st.CopyRepoFlows(ctx, "web", "me", true); err != nil {
+					t.Fatal(err)
+				}
+				governing, err := st.DepotFlows(ctx, "web")
+				if err != nil || len(governing) != 2 {
+					t.Fatalf("copied flows = %+v, %v", governing, err)
+				}
+				for _, g := range governing {
+					stage := "new"
+					if g.Type != "" {
+						stage = "triage"
+					}
+					sf, err := store.HomeStageFile(home, g.Flow.Name, stage)
+					if err != nil || sf == nil {
+						t.Fatalf("copied stage file for %s:%s = %+v, %v", g.Type, stage, sf, err)
+					}
+					if err := os.WriteFile(sf.Path, []byte("Edited in the yard: "+stage+".\n"), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				ex, dir := export(t, st, "web", home, "")
+				if len(ex.Flows) != 2 || ex.Flows[0].Name != "default" || ex.Flows[0].Type != "" || ex.Flows[1].Name != c.wantKey || ex.Flows[1].Type != "issue" {
+					t.Fatalf("exported flows = %+v", ex.Flows)
+				}
+				for _, want := range []struct{ path, text string }{
+					{"flows/default/new.md", "Edited in the yard: new.\n"},
+					{"flows/" + c.wantKey + "/triage.md", "Edited in the yard: triage.\n"},
+				} {
+					if got := mustRead(t, filepath.Join(dir, filepath.FromSlash(want.path))); got != want.text {
+						t.Errorf("%s = %q, want %q", want.path, got, want.text)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("a type copy of the default keeps a distinct name", func(t *testing.T) {
+		st := storetest.New(t)
+		home, repo := t.TempDir(), t.TempDir()
+		if err := os.MkdirAll(filepath.Join(repo, ".yardr", "flows"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(repo, ".yardr", "flows", "default.flow"), []byte("new -> done\ndone terminal\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.PutDepot(ctx, store.Depot{Name: "web", Kind: store.DepotDir, Path: repo}, "me"); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"default", "default.local"} {
+			f, err := store.ParseFlow("new -> done\ndone terminal\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.Name = name
+			if _, err := st.PutFlow(ctx, *f, "me"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := st.SetFlowPointer(ctx, "web", "", "default", "me"); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SetFlowPointer(ctx, "web", "issue", "default.local", "me"); err != nil {
+			t.Fatal(err)
+		}
+		ex, _ := export(t, st, "web", home, "")
+		if len(ex.Flows) != 2 || ex.Flows[0].Name != "default" || ex.Flows[0].Type != "" || ex.Flows[1].Name != "default.local" || ex.Flows[1].Type != "issue" {
+			t.Errorf("exported default and type copies = %+v", ex.Flows)
+		}
+	})
 }
 
 func mustRead(t *testing.T, name string) string {
@@ -978,8 +1129,8 @@ func TestExportRefuses(t *testing.T) {
 			route(t, st, store.Route{Stage: "a", Depot: &depot, Group: "web-bare"})
 			return st
 		}, want: []string{"group web-bare has no prompt"}},
-		{name: "a file that holds a placeholder", set: func(t *testing.T, st store.API, home string) store.API {
-			if err := os.WriteFile(filepath.Join(home, "role.md"), []byte("# A role\n\nAsk {{boss}}.\n"), 0o644); err != nil {
+		{name: "a file that holds an operator and an unknown placeholder", set: func(t *testing.T, st store.API, home string) store.API {
+			if err := os.WriteFile(filepath.Join(home, "role.md"), []byte("# A role\n\nAsk {{operator}} and {{boss}}.\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			route(t, st, store.Route{Stage: "a", Depot: &depot, Group: "web-one"})

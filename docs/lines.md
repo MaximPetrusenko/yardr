@@ -571,6 +571,10 @@ directory. It writes `line.yaml`, stage files in `flows/`, agent prompts in
 shared flow the depot points at, such as `contributors.pr` for a bead type.
 For a depot whose flows live in its repository, copy the directory's
 contents into `.yardr/` after reviewing the files.
+For a depot that already has a `.yardr/line.yaml`, the export is a new line:
+comments, `needs` and a script's `env` in the old one are not carried into it.
+When a flow edited in the yard stands in front of a repository flow, the
+export gives it the repository's name for that flow.
 
 A script group's file in `scripts/` is the script its command names by its
 full path, copied byte for byte. Where the command starts with a file of the
@@ -624,8 +628,8 @@ the depot uses among the files it leaves out.
 
 It never exports a bead, note, setting, secret, environment file, depot test
 command or people members. It refuses a whole stage given to another yard's
-group, ambiguous names, unreadable prompts, files containing unresolved
-placeholders, and a script group with a command no line can carry. A line
+group, ambiguous names, unreadable prompts, files containing a placeholder
+other than `{{operator}}`, and a script group with a command no line can carry. A line
 carries a command that names a script by its full path, or one that starts
 with a file of the depot by its path there and sets no variable from a
 command (`out=$(...)`) before it. Put any other command in a script of the
