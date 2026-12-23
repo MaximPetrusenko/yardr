@@ -282,11 +282,12 @@ request is ever served as the default user — and so is a start without
 A request without the header, or with a token that is malformed, badly
 signed, expired, of another issuer or for another audience, is 401; a valid
 token whose email maps to no user is 403, and so is a valid token for a
-user the yard removed, with no restart between the removal and the
-refusal. The email table follows `web_jwt_users` while the view runs, a
-moment after each change and with no restart: an address a change maps is
-honoured on its next request, one it takes out is refused on its next, and
-a cleared setting refuses every address; the rest of the `web_jwt_*`
+user the yard removed, also once another person is added under their name.
+The view follows `web_jwt_users` while it runs, with no restart. An address
+a change takes out is refused from its next request on, and its open
+streams end at the next event; a cleared setting refuses every address. An
+address a change maps is honoured a moment after the change. A request the
+yard cannot check against the setting is 503. The rest of the `web_jwt_*`
 settings are read when the view starts. The sandbox origin takes the same token on every request, so a
 note's bytes have no tokenless path. A reader on the yard's own machine,
 which holds no token, reads through the local-read listener instead

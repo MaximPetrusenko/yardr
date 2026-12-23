@@ -562,29 +562,31 @@ func (s *Store) WriteInvite(ctx context.Context, name, email, role string, crewT
 }
 
 // removeTeammate makes an approved removal's yard writes in one write:
-// the user (their devices, grants and login with them, as deleteUser
-// drops them) and every mapping entry that maps to them. A carrying out
-// taken up again, after the report it owed lands, finds both gone and
-// writes nothing.
+// the user, with everything deleteUser drops, their mapping entries among
+// it. Where no such user stands, an entry that still names them goes alone.
+// A carrying out taken up again, after the report it owed lands, finds
+// both gone and writes nothing.
 func (w *wtx) removeTeammate(ctx context.Context, name string, actor string) error {
 	if w.Bucket(bUsers).Get([]byte(name)) != nil {
-		if err := w.deleteUser(ctx, name, actor); err != nil {
-			return err
-		}
+		return w.deleteUser(ctx, name, actor)
 	}
+	return w.dropMapping(ctx, name, actor)
+}
+
+// dropMapping takes every address that maps to name out of web_jwt_users:
+// a name is reusable, and who signed in as its first holder must not act
+// as its second. It writes the setting only where an entry was there.
+func (w *wtx) dropMapping(ctx context.Context, name, actor string) error {
 	mapping, _, err := w.webJWTUsers()
 	if err != nil {
 		return fmt.Errorf("%s: %w", WebJWTUsersSetting, err)
 	}
-	changed := false
-	for email, u := range mapping {
-		if u == name {
-			delete(mapping, email)
-			changed = true
-		}
-	}
-	if !changed {
+	emails := mappedEmails(mapping, name)
+	if len(emails) == 0 {
 		return nil
+	}
+	for _, email := range emails {
+		delete(mapping, email)
 	}
 	return w.setSetting(ctx, WebJWTUsersSetting, formatWebJWTUsers(mapping), true, actor, nil)
 }

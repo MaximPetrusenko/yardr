@@ -224,7 +224,11 @@ The inbox has everything either way.`,
 	rm := &cobra.Command{
 		Use: "rm <name>", Short: "Remove a user (the mail stays in the log)", Args: cobra.ExactArgs(1),
 		Long: `Removes the user: their subscriptions, devices and telling outside the yard,
-and what waited to be told them. The mail stays in the log.
+and what waited to be told them. The mail stays in the log. The addresses
+that signed in as them (web_jwt_users) map to nobody from then on.
+
+A teammate invited through the edge is removed with yardr user uninvite, on
+a card (yardr bead ask --run), since user rm does not tell the edge.
 
 What carries their own login (yardr user add --login) goes in the same
 write: every group whose login_for is the user, with its routes, every

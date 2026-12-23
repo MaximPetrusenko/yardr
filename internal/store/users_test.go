@@ -398,6 +398,9 @@ func TestUserNameReused(t *testing.T) {
 	s := storetest.New(t)
 	ctx := context.Background()
 	party(t, s, "yardmaster")
+	if _, err := s.AddUser(ctx, "jo", "jo"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.AddUser(ctx, "ada", "jo"); err != nil {
 		t.Fatal(err)
 	}
@@ -412,6 +415,40 @@ func TestUserNameReused(t *testing.T) {
 	}
 	if box, _ := s.UserInbox(ctx, "ada", 0, "ada"); box.Unread != 0 {
 		t.Fatalf("the second ada has the first's unread mail: %+v", box)
+	}
+	// The addresses that signed in as the second ada go with her, each of
+	// them and nobody else's, in one change of the setting, so a third ada
+	// has none. Where no address maps to her the setting is not written.
+	const others = "jo@example.net=jo"
+	if err := s.SetSetting(ctx, store.WebJWTUsersSetting, "ada@example.net=ada,ada@work.example=ada,"+others, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		what    string
+		changes int
+	}{{"two addresses", 1}, {"no address", 0}} {
+		head, err := s.Head(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.DeleteUser(ctx, "ada", "jo"); err != nil {
+			t.Fatal(err)
+		}
+		changes := 0
+		for _, e := range kindsAfter(t, s, head) {
+			if e.Kind == "setting_changed" {
+				changes++
+			}
+		}
+		if changes != c.changes {
+			t.Errorf("removing an ada with %s logged %d setting_changed, want %d", c.what, changes, c.changes)
+		}
+		if _, err := s.AddUser(ctx, "ada", "jo"); err != nil {
+			t.Fatal(err)
+		}
+		if all, err := s.Settings(ctx); err != nil || all[store.WebJWTUsersSetting] != others {
+			t.Fatalf("after an ada with %s was removed and another added, %s = %q, %v, want %q", c.what, store.WebJWTUsersSetting, all[store.WebJWTUsersSetting], err, others)
+		}
 	}
 	if err := s.DeleteUser(ctx, "ada", "jo"); err != nil {
 		t.Fatal(err)

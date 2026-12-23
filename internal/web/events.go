@@ -256,7 +256,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 // alone, and a reader who is no operator is held the data their kind's row
 // lists nothing of. An event the stream leaves out is its id alone: no
 // message for the client, but its cursor passes it. In JWT mode the stream
-// ends when the mapped user has been removed.
+// ends when the user has been removed, whether or not another now has the
+// name (jwtUserStatus).
 func (s *Server) frame(ctx context.Context, e store.Event, format string) ([]byte, bool) {
 	var b bytes.Buffer
 	viewer := s.acting(ctx)
@@ -264,9 +265,9 @@ func (s *Server) frame(ctx context.Context, e store.Event, format string) ([]byt
 	// A request with no user has none to be removed: the local-read
 	// listener's readers are nobody's, in JWT mode too (LocalReadHandler).
 	if s.jwt != nil && viewer != "" {
-		var removed bool
-		operator, removed = s.jwtUserStatus(ctx, viewer)
-		if removed {
+		var refused int
+		operator, refused, _ = s.jwtUserStatus(ctx, jwtIdentityOf(ctx))
+		if refused != 0 {
 			return nil, false
 		}
 	} else {

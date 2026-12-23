@@ -69,12 +69,14 @@ func (s *Server) markMemberView(w http.ResponseWriter) {
 	}
 }
 
-// jwtIdentity is what a verified gateway token resolves to: the yard user
-// its email maps to, the operator role checked for this request,
-// when the token expires, and when the gateway last
-// authenticated the person (its auth_time claim), the zero time where the
-// token names none. It rides the request's context under jwtUserKey.
+// jwtIdentity is what a verified gateway token resolves to: its email in
+// lower case, as the email table holds it, the yard user that maps to, the
+// operator role checked for this request, when the token expires, and when
+// the gateway last authenticated the person (its auth_time claim), the zero
+// time where the token names none. It rides the request's context under
+// jwtUserKey.
 type jwtIdentity struct {
+	email    string
 	user     string
 	operator bool
 	exp      time.Time
@@ -191,8 +193,9 @@ const jwtUsersRetry = time.Second
 
 // followUsers keeps v's email table as the yard's web_jwt_users says until
 // ctx ends, as server.KeepEdge keeps the edge: an invite maps an address
-// while the view runs, and that person's next request must find it, as an
-// address a change takes out must be refused on its next.
+// while the view runs, and that person's next request must find it. It comes
+// to a change in its own time, so it is no gate for an address a change took
+// out: jwtUserStatus reads the setting now for that.
 //
 // The head is taken before the table is read, so a change made after the
 // read the view began with is in this one or on the stream behind the head,
@@ -227,8 +230,12 @@ func (s *Server) followUsers(ctx context.Context, v *jwtVerifier) {
 	reload := func() bool {
 		return ask("read the setting", func() error {
 			users, ok, err := s.settingUsers(ctx)
-			if err == nil && ok {
+			switch {
+			case err != nil:
+			case ok:
 				v.users.Store(&users)
+			default:
+				s.log.Warn(store.WebJWTUsersSetting + " does not parse, so the view keeps the table it has")
 			}
 			return err
 		})
@@ -245,10 +252,10 @@ func (s *Server) followUsers(ctx context.Context, v *jwtVerifier) {
 
 // settingUsers is the table the yard's web_jwt_users says now. An unset
 // setting says none: the empty table, which every address misses. ok is
-// false, after a warning, for a value that does not parse: the shape is
-// checked when the setting is set, so such a value is no word of the
-// operator's, and the table in place stands. The warning names no address,
-// which the parser's own words quote.
+// false for a value that does not parse: the shape is checked when the
+// setting is set, so such a value is no word of the operator's, and the table
+// in place stands. The parser's own words quote an address, so they are not
+// handed on for a log to hold.
 func (s *Server) settingUsers(ctx context.Context) (users map[string]string, ok bool, err error) {
 	all, err := s.st.Settings(ctx)
 	if err != nil {
@@ -259,7 +266,6 @@ func (s *Server) settingUsers(ctx context.Context) (users map[string]string, ok 
 		return map[string]string{}, true, nil
 	}
 	if users, err = store.ParseWebJWTUsers(raw); err != nil {
-		s.log.Warn(store.WebJWTUsersSetting + " does not parse, so the view keeps the table it has")
 		return nil, false, nil
 	}
 	return users, true, nil
@@ -315,16 +321,59 @@ func (v *jwtVerifier) verify(r *http.Request) (jwtIdentity, int, string) {
 	if ev, ok := verified["email_verified"]; ok && ev != true {
 		return deny(http.StatusUnauthorized, "the gateway's token is invalid: its email is unverified")
 	}
-	user, ok := (*v.users.Load())[strings.ToLower(email)]
+	email = strings.ToLower(email)
+	user, ok := (*v.users.Load())[email]
 	if !ok {
-		return deny(http.StatusForbidden, "the gateway's token names "+email+", and the yard has no user with that email ("+store.WebJWTUsersSetting+")")
+		return deny(http.StatusForbidden, unmappedEmail(email))
 	}
 	// Expiry was required and verified above; the stream closes at it.
 	var exp time.Time
 	if at, _ := verified.GetExpirationTime(); at != nil {
 		exp = at.Time
 	}
-	return jwtIdentity{user: user, exp: exp, authTime: authTimeOf(verified)}, 0, ""
+	return jwtIdentity{email: email, user: user, exp: exp, authTime: authTimeOf(verified)}, 0, ""
+}
+
+// unmappedEmail is the refusal of a token whose email maps to no user.
+func unmappedEmail(email string) string {
+	return "the gateway's token names " + email + ", and the yard has no user with that email (" + store.WebJWTUsersSetting + ")"
+}
+
+// jwtUserStatus is whether id still acts as its user, read now, for each
+// request and each event of an open stream: the operator role they have, or
+// the refusal's code and sentence. A user who is gone is refused, and so is
+// an address that no longer maps to them, since a name is reusable: whoever
+// is added under it is not who the address signed in as, and the email table
+// may not have come to the change yet (followUsers).
+//
+// The user is read first and the mapping last. A removal takes both in one
+// write, so a mapping that stands after the user was read says that no
+// removal came before, where the other order would take a user added between
+// the two reads for the one the address mapped to.
+//
+// A mapping that cannot be read vouches for nobody and refuses. One that does
+// not parse leaves the table's word standing, as the follower does, and no
+// user is removed over such a value (store.DeleteUser). A user who cannot be
+// read, though the mapping can, is served without the operator's role, and
+// the page handles its own read errors.
+func (s *Server) jwtUserStatus(ctx context.Context, id jwtIdentity) (operator bool, code int, msg string) {
+	u, err := s.st.GetUser(ctx, id.user)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, http.StatusForbidden, "the gateway's token acts as " + id.user + ", who is no longer a user of the yard"
+	}
+	operator = err == nil && u.IsOperator()
+	users, ok, err := s.settingUsers(ctx)
+	switch {
+	case err != nil:
+		// A reader who went away is no fault of the yard's.
+		if ctx.Err() == nil {
+			s.log.Warn("web_jwt_users: cannot read whom a token's address maps to", "err", err)
+		}
+		return false, http.StatusServiceUnavailable, "the yard did not answer whom the gateway's token acts as; ask again"
+	case ok && users[id.email] != id.user:
+		return false, http.StatusForbidden, store.WebJWTUsersSetting + " no longer maps the address in the gateway's token to the user it resolved to"
+	}
+	return operator, 0, ""
 }
 
 // authTimeOf is when the token says the gateway last authenticated the

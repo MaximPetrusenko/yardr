@@ -504,8 +504,8 @@ func (s *Store) GetUser(ctx context.Context, name string) (*User, error) {
 // reusable, and the first's access must not be the second's. For the same
 // reason it takes what carries their own login (UserLogin): the groups whose
 // login_for is the user, every route for their beads or to those groups, and
-// the user from each crew member's for= and env_for_<user>. The login folder
-// and the env file that names it stay on disk, which no command erases yet.
+// the user from each crew member's for= and env_for_<user>, and every address
+// web_jwt_users maps to them. The login folder and its env file stay on disk.
 // The user the operator setting names is not removed: the setting names
 // someone else first. Nor is the last operator: the yard would then take
 // an admin change from anyone (notOperator). Like adding one, it is an
@@ -686,6 +686,10 @@ func (w *wtx) deleteUser(ctx context.Context, name, actor string) error {
 	if err != nil {
 		return err
 	}
+	// The addresses that sign in as them, before the file for that reason too.
+	if err := w.dropMapping(ctx, name, actor); err != nil {
+		return fmt.Errorf("user %s is not removed: %w", name, err)
+	}
 	// The grants of calls made as them, in the same write as the record.
 	var asKeys []string
 	if err := each(w.Tx, bSourceGrants, "", func(k []byte, g *SourceGrant) error {
@@ -711,14 +715,10 @@ func (w *wtx) deleteUser(ctx context.Context, name, actor string) error {
 	} else if err := w.tellUserStale(name, u, nil, actor); err != nil {
 		return err
 	}
-	if err := dropNotifications(w.Tx, name); err != nil {
-		return err
-	}
-	if err := dropPushes(w.Tx, name); err != nil {
-		return err
-	}
-	if err := dropFootUser(w.Tx, name); err != nil {
-		return err
+	for _, drop := range []func(*bolt.Tx, string) error{dropNotifications, dropPushes, dropFootUser} {
+		if err := drop(w.Tx, name); err != nil {
+			return err
+		}
 	}
 	data := map[string]any{"user": name}
 	if len(asKeys) > 0 {

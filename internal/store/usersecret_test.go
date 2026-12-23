@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -394,5 +395,38 @@ func TestKeyUserCredentialKeepsAnEnvFile(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(file); string(b) != "# mine\nOTHER=1\nPAIR_TOKEN=tok-0f-ada\n" {
 		t.Fatalf("the file holds %q", b)
+	}
+}
+
+// A web_jwt_users value that does not parse refuses the removal of a user
+// before their credential file is touched: the file is no part of the
+// transaction, so a later refusal could not put it back.
+func TestDeleteUserRefusedWhereTheMappingDoesNotParse(t *testing.T) {
+	t.Parallel()
+	y, file := userSecretYard(t)
+	if _, err := y.KeyUserCredential(y.ctx, "ada", "gog", map[string]string{"GOG_ACCOUNT": "ada@example.com"}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	was, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := y.GetUser(y.ctx, "ada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// SetSetting refuses such a value, so it is written past it.
+	if err := y.write(func(w *wtx) error { return put(w.Tx, bSettings, WebJWTUsersSetting, "ada@example.net") }); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.DeleteUser(y.ctx, "ada", "mckean"); err == nil ||
+		!strings.Contains(err.Error(), "user ada is not removed: "+WebJWTUsersSetting) {
+		t.Fatalf("removing ada over a mapping that does not parse = %v", err)
+	}
+	if got, err := y.GetUser(y.ctx, "ada"); err != nil || !reflect.DeepEqual(got, user) {
+		t.Errorf("ada after the refusal = %+v, %v, want %+v", got, err, user)
+	}
+	if b, err := os.ReadFile(file); err != nil || !bytes.Equal(b, was) {
+		t.Errorf("ada's credential file after the refusal = %q, %v, want it as it was", b, err)
 	}
 }

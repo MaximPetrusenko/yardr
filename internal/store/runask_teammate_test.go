@@ -549,6 +549,17 @@ func TestUninviteCardAndRemovalWrite(t *testing.T) {
 	if err := y.RemoveTeammate(y.ctx, "eve", "mckean"); err != nil {
 		t.Fatalf("a taken-up removal writes again: %v", err)
 	}
+	// An entry left for a user who no longer stands, as user rm once left
+	// them, goes too.
+	if err := y.SetSetting(y.ctx, WebJWTUsersSetting, "ada@example.net=ada,eve@example.net=eve", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.RemoveTeammate(y.ctx, "eve", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if all, _ := y.Settings(y.ctx); all[WebJWTUsersSetting] != "ada@example.net=ada" {
+		t.Fatalf("the mapping after removing a user already gone: %q", all[WebJWTUsersSetting])
+	}
 }
 
 // A teammate carry left claimed while its report is owed does not hold

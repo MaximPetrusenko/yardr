@@ -203,7 +203,7 @@ func jwtServer(t *testing.T, st store.API, jwks *jwksStub, header string, users 
 	}
 	// The view follows the yard's web_jwt_users until the context ends: the
 	// test's, so that it ends with the test and not with the process.
-	if err := srv.UseJWT(t.Context(), cfg); err != nil {
+	if err := srv.UseJWT(context.WithValue(t.Context(), followerKey{}, true), cfg); err != nil {
 		t.Fatal(err)
 	}
 	return srv, home
@@ -418,49 +418,101 @@ func TestJWTModeServesAndRefuses(t *testing.T) {
 	}
 }
 
-// A user the yard removed is refused on a running view, with no restart:
-// the email table is the start's, but the user is read now. Whoever is
-// still a user is served.
+// A user the yard removed is refused on a running view, with no restart,
+// and stays refused when another person is added under their name: the
+// address went from web_jwt_users with them. Their open stream ends too.
+// The view's own table never learns of any of it here, since every read of
+// its follower fails, so nothing rests on how soon it does. Whoever is still
+// a user is served.
 func TestJWTRemovedUserRefused(t *testing.T) {
 	t.Parallel()
 	keys := mustJWTTestKeys(t)
 	jwks := newJWKStub(t, jwksDoc(t, rsaJWK("a", &keys.a.PublicKey)))
-	f := jwtFixture(t, jwks, "", map[string]string{"jo@example.net": "jo", "sam@example.net": "sam"})
+	st := &usersStore{API: storetest.New(t)}
+	st.failReads.Store(true)
+	srv, home := jwtServer(t, st, jwks, "", map[string]string{
+		"jo@example.net": "jo", "sam@example.net": "sam", "kim@example.net": "kim", "lee@example.net": "lee",
+	})
+	ts := httptest.NewServer(srv)
+	t.Cleanup(func() { shut(ts) })
+	f := &fixture{t: t, client: testClient(t), st: st, ts: ts, home: home}
 	ctx := context.Background()
 	must(t, f.st.SetSetting(ctx, store.OperatorSetting, "ada", "ada"))
-	for _, name := range []string{"jo", "sam"} {
-		must(t, func() error { _, err := f.st.AddUser(ctx, name, "ada"); return err }())
+	add := func(name string) {
+		t.Helper()
+		_, err := f.st.AddUser(ctx, name, "ada")
+		must(t, err)
+	}
+	for _, name := range []string{"jo", "sam", "lee"} {
+		add(name)
 	}
 	header := web.DefaultJWTHeader
 	jo := signRSA(t, keys.a, "a", jwtClaims("jo@example.net"))
 	if r := jwtGet(t, f.ts, "/", header, jo); r.status != 200 {
 		t.Fatalf("before the removal: status %d: %s", r.status, r.body)
 	}
-	head, err := f.st.Head(ctx)
-	must(t, err)
-	stream := f.stream(t, "/events?format=json&after="+strconv.FormatUint(head, 10), header, jo)
-	// The first event confirms the stream is following before the user is
-	// removed.
-	must(t, f.st.LogDispatch(ctx, "", "move_refused", "yard", map[string]any{"session": "s1", "reason": "not_allowed"}))
-	if got := stream.next(t); got.id <= head {
-		t.Fatalf("the stream's first event is %d, want after %d", got.id, head)
-	}
-	must(t, f.st.DeleteUser(ctx, "jo", "ada"))
-	// A live stream ends when the mapped yard user is removed too.
-	select {
-	case got, ok := <-stream.frames:
-		if ok {
-			t.Errorf("the stream sent event %d after the removal", got.id)
+	// follow opens a stream with token, and returns once an event has come
+	// down it, so that it is following before the user is removed.
+	follow := func(token string) *stream {
+		t.Helper()
+		head, err := f.st.Head(ctx)
+		must(t, err)
+		s := f.stream(t, "/events?format=json&after="+strconv.FormatUint(head, 10), header, token)
+		must(t, f.st.LogDispatch(ctx, "", "move_refused", "yard", map[string]any{"session": "s1", "reason": "not_allowed"}))
+		if got := s.next(t); got.id <= head {
+			t.Fatalf("the stream's first event is %d, want after %d", got.id, head)
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the stream did not end after the user was removed")
+		return s
 	}
+	ends := func(s *stream, what string) {
+		t.Helper()
+		select {
+		case got, ok := <-s.frames:
+			if ok {
+				t.Errorf("the stream sent event %d after %s", got.id, what)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("the stream did not end after %s", what)
+		}
+	}
+	stream := follow(jo)
+	must(t, f.st.DeleteUser(ctx, "jo", "ada"))
+	ends(stream, "the user was removed")
 	if r := jwtGet(t, f.ts, "/", header, jo); r.status != http.StatusForbidden || !strings.Contains(r.body, "no longer a user") {
 		t.Errorf("after the removal: status %d, want 403 naming the removed user: %s", r.status, r.body)
 	}
+	add("jo")
+	if r := jwtGet(t, f.ts, "/", header, jo); r.status != http.StatusForbidden || !strings.Contains(r.body, store.WebJWTUsersSetting+" no longer maps") {
+		t.Errorf("the first jo's token once another jo is added: status %d, want 403 naming the stale mapping: %s", r.status, r.body)
+	}
+	// A stream that comes to the removal only once the name is another's
+	// ends as well: its read of the user is held until then.
 	sam := signRSA(t, keys.a, "a", jwtClaims("sam@example.net"))
-	if r := jwtGet(t, f.ts, "/", header, sam); r.status != 200 {
+	stream = follow(sam)
+	reached, release := st.holdGetUser(t, "sam")
+	must(t, f.st.DeleteUser(ctx, "sam", "ada"))
+	select {
+	case <-reached:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the stream did not read its user after the removal")
+	}
+	add("sam")
+	release()
+	ends(stream, "the name was another's")
+	lee := signRSA(t, keys.a, "a", jwtClaims("lee@example.net"))
+	if r := jwtGet(t, f.ts, "/", header, lee); r.status != 200 {
 		t.Errorf("who is still a user: status %d, want 200: %s", r.status, r.body)
+	}
+	// A mapping that cannot be read vouches for nobody.
+	st.failAll.Store(true)
+	if r := jwtGet(t, f.ts, "/", header, lee); r.status != http.StatusServiceUnavailable {
+		t.Errorf("the yard does not answer whom the address maps to: status %d, want 503: %s", r.status, r.body)
+	}
+	st.failAll.Store(false)
+	// An address still mapped to a name that is no user's is told so.
+	kim := signRSA(t, keys.a, "a", jwtClaims("kim@example.net"))
+	if r := jwtGet(t, f.ts, "/", header, kim); r.status != http.StatusForbidden || !strings.Contains(r.body, "no longer a user") {
+		t.Errorf("mapped to no user: status %d, want 403 naming that: %s", r.status, r.body)
 	}
 }
 
@@ -471,13 +523,41 @@ type followerKey struct{}
 
 // usersStore is a store whose reads of web_jwt_users the test bends: raw
 // replaces the setting's value with one SetSetting would refuse, since it
-// checks the shape and no write leaves a value that does not parse, and
-// failRead fails the follower's next read of the settings.
+// checks the shape and no write leaves a value that does not parse, failRead
+// fails the follower's next read of the settings, failReads each of them and
+// failAll everybody's. holdGetUser holds a read of a user.
 type usersStore struct {
 	store.API
 	raw         atomic.Pointer[string]
 	failRead    atomic.Bool
+	failReads   atomic.Bool
+	failAll     atomic.Bool
 	clearOnHead atomic.Bool
+	held        atomic.Pointer[heldUser]
+}
+
+// heldUser is a read of the user name that says it was reached and waits.
+type heldUser struct {
+	name             string
+	reached, release chan struct{}
+}
+
+// holdGetUser holds the next read of the user name until release is called:
+// reached is closed when it has come.
+func (u *usersStore) holdGetUser(t *testing.T, name string) (reached <-chan struct{}, release func()) {
+	h := &heldUser{name: name, reached: make(chan struct{}), release: make(chan struct{})}
+	u.held.Store(h)
+	release = sync.OnceFunc(func() { close(h.release) })
+	t.Cleanup(release)
+	return h.reached, release
+}
+
+func (u *usersStore) GetUser(ctx context.Context, name string) (*store.User, error) {
+	if h := u.held.Load(); h != nil && h.name == name && u.held.CompareAndSwap(h, nil) {
+		close(h.reached)
+		<-h.release
+	}
+	return u.API.GetUser(ctx, name)
 }
 
 func (u *usersStore) Head(ctx context.Context) (uint64, error) {
@@ -490,7 +570,7 @@ func (u *usersStore) Head(ctx context.Context) (uint64, error) {
 }
 
 func (u *usersStore) Settings(ctx context.Context) (map[string]string, error) {
-	if ctx.Value(followerKey{}) != nil && u.failRead.CompareAndSwap(true, false) {
+	if u.failAll.Load() || ctx.Value(followerKey{}) != nil && (u.failReads.Load() || u.failRead.CompareAndSwap(true, false)) {
 		return nil, errors.New("yardr server: connection refused")
 	}
 	all, err := u.API.Settings(ctx)
