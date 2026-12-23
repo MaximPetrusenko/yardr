@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -192,7 +193,8 @@ func wantAcmeHeld(t *testing.T, err error, dir, command string, before int) {
 // yardr reply answers a declared source's delivery by running its thread
 // commands: thread.reply to post, thread.posted before a second attempt,
 // so an attempt whose answer was lost is posted once. A source declared at
-// another host than its credential was given for runs none of them.
+// another host than its credential was given for runs none of them, and a
+// reply its source gives no URL is named by its message id.
 func TestReplyDeclaredSource(t *testing.T) {
 	a, st, seq, dir := declaredThreadYard(t)
 	t.Setenv("ACME_TOKEN", "tok-1")
@@ -237,6 +239,23 @@ func TestReplyDeclaredSource(t *testing.T) {
 	}
 	if _, err := run(t, a.replyCmd(), "nope", "answer"); err == nil {
 		t.Fatal("an unknown event is answered")
+	}
+
+	// A chat message or a mail has no URL, so its source answers the id
+	// alone, and a blank line would not say that anything was posted.
+	scripttest.Write(t, filepath.Join(a.cfg.Home, "sources", "acme", "reply"),
+		"#!/bin/sh\n{ cat; echo; } >> "+dir+"/reply.stdin\nprintf '%s' '{\"id\":\"c-9\"}'\n")
+	for _, wantErr := range []string{"", "already posted as message c-9 in acme; not posted again\n"} {
+		c := a.replyCmd()
+		var warned bytes.Buffer
+		c.SetErr(&warned)
+		out, err = run(t, c, seq, "another")
+		if err != nil || out != "posted message c-9 in acme\n" || warned.String() != wantErr {
+			t.Fatalf("a reply with no URL: stdout %q, stderr %q (want %q), err %v", out, warned.String(), wantErr, err)
+		}
+	}
+	if runs := stdinRuns(t, dir, "reply"); runs != 2 {
+		t.Fatalf("reply ran %d times, want once for each of the two texts", runs)
 	}
 }
 

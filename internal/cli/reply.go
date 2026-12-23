@@ -164,7 +164,8 @@ a marker in the body for a service that uses one). Run again with the same text 
 lost answer (a timeout), yardr first looks for the comment that id made
 and does not post it twice. After posting, the crew member takes part in
 the thread at once (yardr thread list shows it, how=replied) and a replied
-event with the comment's id is logged. Prints the URL of the reply.`,
+event with the comment's id is logged. Prints the URL of the reply, or its
+message id where the source gives it none.`,
 		Example: `  yardr reply 4211 - < filed.md
   yardr reply 4211 --to 2174add1-f7c8-44e3-bbf3-2d60b5ea8bc9 - < answer.md
   yardr reply 13974 - < noted.md
@@ -337,19 +338,33 @@ event with the comment's id is logged. Prints the URL of the reply.`,
 						return fmt.Errorf("reply to event %d in %s: %w", seq, env.Source, threadRefused(ctx, st, env.Source, name, cred, err))
 					}
 				}
+			}
+			// A source need not give its reply a URL (a mail has none), and the
+			// message id, which a posted reply always has, names it then.
+			what := m.URL
+			if what == "" {
+				what = "message " + m.ID + " in " + env.Source
+			}
+			what = printable(what)
+			if !rp.Posted {
 				rec := store.Reply{Source: env.Source, Thread: env.Thread.ID, Title: env.Thread.Title, ThreadURL: env.Thread.URL,
 					URL: m.URL, Key: rp.Key, Message: m.ID, Seq: seq, Format: rp.Format}
 				if err := st.Replied(ctx, name, rec, name); err != nil {
-					return fmt.Errorf("posted %s, but could not record it: %w", printable(m.URL), err)
+					return fmt.Errorf("posted %s, but could not record it: %w", what, err)
 				}
 			}
 			return a.out(c.OutOrStdout(), map[string]any{"seq": seq, "crew": name, "source": env.Source, "thread": env.Thread.ID,
 				"url": m.URL, "message": m.ID, "repeated": already},
 				func(w io.Writer) {
 					if already {
-						fmt.Fprintf(c.ErrOrStderr(), "already posted as %s; not posted again\n", printable(m.URL))
+						fmt.Fprintf(c.ErrOrStderr(), "already posted as %s; not posted again\n", what)
 					}
-					fmt.Fprintln(w, printable(m.URL))
+					// A script reads the URL as the whole answer, so words saying
+					// that the reply went are put before an id alone.
+					if m.URL == "" {
+						fmt.Fprint(w, "posted ")
+					}
+					fmt.Fprintln(w, what)
 				})
 		},
 	}

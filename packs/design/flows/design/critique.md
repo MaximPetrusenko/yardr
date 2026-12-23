@@ -71,6 +71,16 @@ draft's. Copy its lines unchanged. Where you disagree with a pick, add one
 `C:` line saying so and, only if your alternative is a real contender, one
 more `O:` line.
 
+Where this draft wrote no card note, write the card yourself from section 5
+of the document, with the writer's picks and not yours, and say so in your
+note: `Q: Approve <the design> with these picks?`, one `C: Q<n>. <question>
+Pick: <letter>, <answer>` for each open question, then `O: Approve with the
+picks: every question as listed, except where your words name one`,
+`O: Back to draft: say what is missing`, `O: Park it: nothing is built`, and
+`W: the reasons and costs are in section 5 of the document`. With exactly one
+open question, its own options stand in place of `Approve with the picks`,
+the writer's pick first.
+
 The yard makes your ask `decide`'s card only if it is the one open ask on the
 bead when the bead arrives. `yardr bead show <id>` prints each ask with its
 state, and one put aside is still open. Before you file:

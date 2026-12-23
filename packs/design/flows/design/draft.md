@@ -17,6 +17,11 @@ description of what the code does today; the decision is on the bead.` The
 document is kept as it lands and is not rewritten later; a design that
 replaces it says so in its own first line.
 
+The branch changes nothing outside `docs/design/`: the document and, where it
+has pictures, a folder beside it. The landing holds a design that changes any
+other path, even an index line, a README or a test fixture, and even where the
+bead asks for one. Put such a change in part 6, in the bead that needs it.
+
 Its parts, in this order:
 
 1. **The question.** One paragraph, in the words of whoever asked where the
