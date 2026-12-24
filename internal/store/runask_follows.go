@@ -119,9 +119,9 @@ func (w *wtx) askedFollowing(ctx context.Context, run AskRun, row *beadRow, to, 
 	if IsDevicePairRun(out.Argv) {
 		return nil, fmt.Errorf("--follows %d: a device pairing is never a follow-on, since its code is shown only to whoever approves its own card: ask it alone", follows.Lead)
 	}
-	// No card draws a follow-on's texts (runFiles): one would be approved unseen.
-	if files := runFiles(*out); len(files) > 0 {
-		return nil, fmt.Errorf("--follows %d: a card shows none of a follow-on's texts, and this command carries %q: ask it alone", follows.Lead, files[0].Name)
+	// No card draws a follow-on's texts (runFiles) or plan (Pack): one would be approved unseen.
+	if words := strings.Fields(out.Command())[1:]; out.Pack != nil || len(runFiles(*out)) > 0 {
+		return nil, fmt.Errorf("--follows %d: a card shows none of a follow-on's texts or files, and %q carries some: ask it alone", follows.Lead, strings.Join(words[:min(2, len(words))], " "))
 	}
 	out.Follows = follows
 	return out, nil

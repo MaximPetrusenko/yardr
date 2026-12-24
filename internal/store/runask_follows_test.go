@@ -209,11 +209,25 @@ func TestFollowOnsRunAfterTheirLead(t *testing.T) {
 // A follow-on is refused where it would follow no card: a lead on another
 // bead or answered, a follow-on, another person's card, an option of a
 // command or a command of a pick, and a sixth on one lead, which says why.
-// One that carries a text is refused too, since no card would show the text,
+// One that carries a text or a plan is refused too, since no card would show it,
 // and the same command asked alone is a card of its own that does.
 func TestFollowOnRefusals(t *testing.T) {
 	t.Parallel()
 	y := listYard(t)
+	if err := y.PutDepot(y.ctx, Depot{Name: "web", Path: "/srv/web", Base: "origin/main", Test: "make test"}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	// A line of no source, so all it carries is its plan.
+	y.setPack(&fakePack{label: "embedded in yardr test1", kind: "git", depot: "yardr", noSources: true,
+		plan: &AskPlan{Objects: []AskPlanObject{{Kind: "file", Name: "roles/a.md", Action: "create",
+			FileNewSHA: strings.Repeat("b", 64), Text: "role\n", Diff: "+role\n"}}}})
+	lineApply := func() Ask {
+		a := packAsk()
+		a.Run.Argv = []string{"pack apply starter"}
+		return a
+	}
+	testCommand := listAsk("mckean", "depot test web")
+	testCommand.Run.Test = "make check"
 	const cmd = "source set crm calls_per_hour=30"
 	lead := y.ask(t, listAsk("mckean", cmd), "yardmaster")
 	follow := y.ask(t, followAsk(lead, 0, cmd), "yardmaster")
@@ -228,8 +242,8 @@ func TestFollowOnRefusals(t *testing.T) {
 		a.Run.Follows = &AskFollows{Lead: lead}
 		return a
 	}
-	carries := func(name string) string {
-		return "--follows " + itoa(lead) + `: a card shows none of a follow-on's texts, and this command carries "` + name + `": ask it alone`
+	carries := func(command string) string {
+		return "--follows " + itoa(lead) + `: a card shows none of a follow-on's texts or files, and "` + command + `" carries some: ask it alone`
 	}
 	written := func() int {
 		notes, err := y.Notes(y.ctx, y.bead)
@@ -251,13 +265,33 @@ func TestFollowOnRefusals(t *testing.T) {
 		{followAsk(pick, 0, cmd), "proposes no command: name the option"},
 		{followAsk(pick, 3, cmd), "has no option 3"},
 		{followAsk(pick, 4, cmd), "has no option 4"},
-		{onLead(crewAddAsk(role, porter...)), carries("role")},
-		{onLead(flowSetAsk("code", "in -> work\nwork -> done\ndone terminal\n")), carries("flow")},
-		{onLead(sourceAddAsk(carriedOf(t, phoneDecl, nil))), carries("phone.yaml")},
+		{onLead(crewAddAsk(role, porter...)), carries("crew add")},
+		{onLead(flowSetAsk("code", "in -> work\nwork -> done\ndone terminal\n")), carries("flow set")},
+		{onLead(sourceAddAsk(carriedOf(t, phoneDecl, nil))), carries("source add")},
+		{onLead(testCommand), carries("depot test")},
+		{onLead(lineApply()), carries("line apply")},
 	} {
 		if _, err := y.AddAsk(y.ctx, y.bead, c.ask, "yardmaster"); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("following %+v = %v, want %q", c.ask.Run.Follows, err, c.want)
 		}
+	}
+	// The hook table travels beside argv, like a role or a flow, and the
+	// follow-on refusal names the hook command that carries it.
+	hookYard := hookTableYard(t)
+	hookLead := hookYard.ask(t, listAsk("mckean", cmd), "yardmaster")
+	hook := hookTableAsk("hook add atlas --source linear --as yardmaster --map task:new=started",
+		[]string{"action=opened event=issues -> done"}, []string{"action=opened event=issues -> task:new"})
+	hook.Run.Follows = &AskFollows{Lead: hookLead}
+	hookBefore, err := hookYard.Notes(hookYard.ctx, hookYard.bead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hookWant := "--follows " + itoa(hookLead) + `: a card shows none of a follow-on's texts or files, and "hook add" carries some: ask it alone`
+	if _, err := hookYard.AddAsk(hookYard.ctx, hookYard.bead, hook, "yardmaster"); err == nil || !strings.Contains(err.Error(), hookWant) {
+		t.Errorf("following with a hook table = %v, want %q", err, hookWant)
+	}
+	if notes, err := hookYard.Notes(hookYard.ctx, hookYard.bead); err != nil || len(notes) != len(hookBefore) {
+		t.Errorf("the refused hook table follow-on left %d notes, %v; want %d", len(notes), err, len(hookBefore))
 	}
 	if n := written() - before; n != 0 {
 		t.Errorf("the refused follow-ons wrote %d notes", n)
@@ -265,7 +299,7 @@ func TestFollowOnRefusals(t *testing.T) {
 	for range MaxFollows - 1 {
 		y.ask(t, followAsk(lead, 0, cmd), "yardmaster")
 	}
-	_, err := y.AddAsk(y.ctx, y.bead, followAsk(lead, 0, cmd), "yardmaster")
+	_, err = y.AddAsk(y.ctx, y.bead, followAsk(lead, 0, cmd), "yardmaster")
 	if err == nil || !strings.Contains(err.Error(), "carries 5 follow-ons already") || !strings.Contains(err.Error(), "read aloud by voice clients") ||
 		!strings.Contains(err.Error(), "a plan, which yardr line apply carries") {
 		t.Fatalf("a sixth follow-on = %v", err)
@@ -273,8 +307,10 @@ func TestFollowOnRefusals(t *testing.T) {
 	// Each option counts its own five.
 	y.ask(t, followAsk(pick, 1, cmd), "yardmaster")
 
-	// Asked alone, the crew add is a card of its own, which draws its role.
+	// Asked alone, the crew add is a card of its own, which draws its role, and
+	// the line apply one with its plan.
 	alone := y.ask(t, crewAddAsk(role, porter...), "yardmaster")
+	apply := y.ask(t, lineApply(), "yardmaster")
 	q, err := y.UserAsks(y.ctx, "mckean", "mckean")
 	if err != nil {
 		t.Fatal(err)
@@ -282,6 +318,10 @@ func TestFollowOnRefusals(t *testing.T) {
 	i := slices.IndexFunc(q.Open, func(o OpenAsk) bool { return o.Ask == alone })
 	if i < 0 || q.Open[i].Run == nil || !slices.Equal(q.Open[i].Run.Files, []RunFile{{Name: "role", Text: role}}) {
 		t.Fatalf("the queue = %+v, want the crew add as a card of its own with its role", q.Open)
+	}
+	i = slices.IndexFunc(q.Open, func(o OpenAsk) bool { return o.Ask == apply })
+	if i < 0 || q.Open[i].Run == nil || q.Open[i].Run.Pack == nil || q.Open[i].Run.Pack.Plan == nil {
+		t.Fatalf("the queue = %+v, want the line apply as a card of its own with its plan", q.Open)
 	}
 }
 
