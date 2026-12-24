@@ -3373,7 +3373,10 @@ on its own.
   sender logs those messages as sent, and names what of it the asker did
   not take, with the reason: those the sender gives up
   (`peer_message_failed`) as it does a post answered 403. So a laptop behind
-  a router links to a server with only the server reachable.
+  a router links to a server with only the server reachable. An answer hands
+  over at most 32 messages and 1 MiB of bodies (or one larger message on its
+  own), in order: it ends at the first message that does not fit, and that one
+  and all behind it wait for the next question.
 
 One of two linked yards must be reachable. A yard that can be called asks
 all the same and is handed nothing: whether the other side has its URL is

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -701,9 +702,7 @@ func peerEvent(peer string, m PeerMessage, extra map[string]any) map[string]any 
 	if m.Re != "" {
 		data["re"] = m.Re
 	}
-	for k, v := range extra {
-		data[k] = v
-	}
+	maps.Copy(data, extra)
 	return data
 }
 
@@ -957,9 +956,7 @@ func (m *PeerOut) giveUp(w *wtx, reason string, extra map[string]any, refused bo
 			data["hash"], data["mail"] = fileHash, told.ID
 		}
 	}
-	for k, v := range extra {
-		data[k] = v
-	}
+	maps.Copy(data, extra)
 	if err := w.event("", "peer_message_failed", "yard", peerEvent(m.Peer, m.PeerMessage, data)); err != nil {
 		return err
 	}
@@ -1020,9 +1017,12 @@ func (s *Store) PeerHandOver(ctx context.Context, name, key string, after uint64
 				taken = append(taken, *m)
 			case !p.carries(m.Kind, false):
 				dropped = append(dropped, *m)
-			case len(page.Messages) < pullBatch && (size == 0 || size+len(m.Body) <= pullBatchBytes):
-				size += len(m.Body)
-				page.Messages = append(page.Messages, m.PeerMessage)
+			case len(page.Messages) < pullBatch:
+				// Counted even when it does not fit, so that none behind it fits:
+				// the peer's next question ends all up to the last it was handed.
+				if size += len(m.Body); size <= pullBatchBytes || len(page.Messages) == 0 {
+					page.Messages = append(page.Messages, m.PeerMessage)
+				}
 			}
 			return nil
 		})
