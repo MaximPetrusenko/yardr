@@ -96,7 +96,7 @@ func TestSourceGrantPresetRefusals(t *testing.T) {
 	jo, _ := presetYard(t, presetMail)
 	for _, c := range []struct{ args, want []string }{
 		{[]string{"grant", "google-mail", "--preset", "nosuch", "--crew", "yardmaster"},
-			[]string{"connector google-mail has no preset nosuch", "yardr pack show google-mail", "in a terminal"}},
+			[]string{"connector google-mail has no preset nosuch", "yardr pack show google-mail", "on a source grant card"}},
 		{[]string{"grant", "google-mail", "read", "--preset", "drafts", "--crew", "yardmaster"},
 			[]string{"want the source alone with --preset <name>"}},
 		{[]string{"grant", "google-mail", "--crew", "yardmaster"},
@@ -124,7 +124,7 @@ func TestSourceGrantPresetRefusals(t *testing.T) {
 	}
 	if _, err := run(t, jo.sourceCmd(), "grant", "crm", "--preset", "read", "--crew", "yardmaster"); err == nil ||
 		!strings.Contains(err.Error(), "source crm: no embedded connector declares it") ||
-		!strings.Contains(err.Error(), "in a terminal") {
+		!strings.Contains(err.Error(), "on a source grant card") {
 		t.Fatalf("a preset of a source no pack declares = %v", err)
 	}
 	jo, _ = presetYard(t, strings.Replace(presetMail, "  draft: { kind: update, request: { method: POST, path: /gmail/v1/users/me/drafts } }\n", "", 1))

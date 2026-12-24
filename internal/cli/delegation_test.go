@@ -141,7 +141,7 @@ func TestDelegatedRunFromTheCLI(t *testing.T) {
 	for _, n := range []string{"0", "-1"} {
 		refusedAs(t, st, "jo", "--limit is how many records to list", "delegation", "list", "--limit", n)
 	}
-	if _, err := as(t, st, "yardmaster", "hook", "add", "delegated", "--source", "token", "--secret-file", t.TempDir(), "--for", "jo", "--mail", mail); err == nil || !strings.Contains(err.Error(), "--secret-file is the operator's") {
+	if _, err := as(t, st, "yardmaster", "hook", "add", "delegated", "--source", "token", "--secret-file", t.TempDir(), "--for", "jo", "--mail", mail); err == nil || !strings.Contains(err.Error(), "give the secret on the hook's own secret card (--secret-hook)") {
 		t.Errorf("explicit secret file in a delegated hook add: %v", err)
 	}
 	// A group's effort is the operator's, and so is the word that returns it
@@ -436,7 +436,7 @@ func TestDelegatedPackApplyFromTheCLI(t *testing.T) {
 	// typed with one dash, as -take, is read as shorthands, which none has.
 	embedded := map[string]string{
 		"pack apply nosuchpack":                            "embeds none of that name",
-		"pack apply " + t.TempDir():                        "directory is the operator's to type in a terminal",
+		"pack apply " + t.TempDir():                        "a directory goes on an apply card",
 		"pack apply telegram -replace scripts/merge-local": "unknown shorthand flag: 'r' in -replace",
 	}
 	for _, f := range delegatedFlagRows {

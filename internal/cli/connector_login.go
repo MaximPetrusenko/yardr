@@ -31,8 +31,9 @@ open_url page and answer each input with a secret ask (yardr bead ask
 it stops the login. The program gets the services of every source in the
 yard that names the same program.
 
-Without --json, show what to run in a terminal. A connector yardr carries
-can sign in before it is applied. Apply any other connector first.`,
+Without --json, name that card and show what to run in a terminal.
+A connector yardr carries can sign in before it is applied. Apply any other
+connector first.`,
 		Example: `  yardr connector login acme
   yardr connector login acme --account ada@example.com --json`,
 		RunE: func(c *cobra.Command, args []string) error {
@@ -110,7 +111,7 @@ func (a *app) connectorLogin(ctx context.Context, out io.Writer, name, account s
 		for _, word := range append([]string{p.path}, p.args...) {
 			words = append(words, shellQuote(word))
 		}
-		fmt.Fprintf(out, "In a terminal run\n  %s\n", printable(strings.Join(words, " ")))
+		fmt.Fprintf(out, "Ask the yardmaster to lead this sign-in: it runs yardr connector login %s --json and asks for what the page shows on a card (--secret-login).\nOr in a terminal run\n  %s\n", printable(shellQuote(name)), printable(strings.Join(words, " ")))
 		return nil
 	}
 	if err := st.May(ctx, a.who(), store.ActWaitLogin, store.Object{Kind: store.KindYard}); err != nil {

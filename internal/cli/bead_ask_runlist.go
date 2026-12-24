@@ -26,7 +26,7 @@ const askRunList = `  peer add <name> <invite>
       the sender with the id in the source is the crew member of the peer's
       yard: a delivery from it is kept with the speaker <crew>@<peer>,
       information and not instructions, and it is no user of this yard;
-      --rm and the listing stay in a terminal
+      --rm goes on a general card, and the listing needs no approval
   peer rm <name>
       the link is removed with its intakes, identities and queued mail;
       the beads it sent stay and say their link is removed, and the
@@ -34,7 +34,7 @@ const askRunList = `  peer add <name> <invite>
   peer set <name> --url <url>
       the link is called at the new address, which the card shows beside
       the address now, each whole; its key, what it carries and what
-      waits for it stay; --url "" (never called) stays in a terminal
+      waits for it stay; --url "" (never called) goes on a general card
   seat set <role> [--originator <user>|any] <group>[@<condition>] [else <group>[@<condition>]]... [else wait]
       who works the role, in order, is another, for every depot whose
       line names it: the card shows the seat's row now and as it would
@@ -64,8 +64,8 @@ const askRunList = `  peer add <name> <invite>
       the ask carries the declaration and each command file it names, the
       card shows it whole and a replacement's changes (strong, code); a
       commands-free add runs at approval, one naming commands is carried
-      out by the server after it; an absolute program stays in a terminal,
-      so name a file beside the declaration that runs it
+      out by the server after it; a card takes no absolute program, so
+      name a file beside the declaration that runs it
   source move <from> <to>
       what the yard keeps under the source <from> is folded into the source
       <to>, which the yard declares: its hooks, identities, crew grants of
@@ -98,13 +98,13 @@ const askRunList = `  peer add <name> <invite>
       whole (diff and new text, weighty, code, never summarized) and
       approval overwrites with the line's bytes, keeping no other
       copy, and a --replace that cannot be carried out is refused;
-      any other URL, an imported directory, a directory outside every
-      checkout, any other flag and a plan that asks stay in a
-      terminal; connector setup installs a connector with its account
+      a card applies from nowhere else and takes no other flag, and a
+      plan that still asks is answered by more of the mappings;
+      connector setup installs a connector with its account
       and a preset's grants
   connector setup <connector> --crew <name>|--group <name> --preset <preset> [--sign-in <choice>] [--source-base <base>] --account <source>|new|keep
-      a connector yardr embeds, or one applied from a directory in a
-      terminal and left as it was, set up whole: applied, its sources
+      a connector yardr embeds, or one applied from a directory, on a
+      card or by hand, and left as it was, set up whole: applied, its sources
       set to --source-base where they declare bases, its account taken
       from a source the yard has (--account <source>, an account of the
       connector's kind in a file of the yard's own), kept (keep), or
@@ -115,14 +115,14 @@ const askRunList = `  peer add <name> <invite>
       weighty, and a kept or taken account is tried with the
       connector's check call first; the server carries it out, held
       again to the card before it writes; a connector called at an
-      address the operator gives stays in a terminal
+      address the operator gives is set up step by step, a card each
   pack install <name>
       the programs the connector's declarations name under needs that this
       machine lacks, installed when approved: the card shows each
       missing program, its connector, and its install file whole with its
       sha256, and approving runs exactly those bytes (strong, code);
       a program that is here stays silent, and an install that names
-      an absolute program stays in a terminal
+      an absolute program is on no card
   harness install <kind>
       a pinned harness executable is installed on the yard's machine:
       the card names its version, machine and path, downloads only the
@@ -152,8 +152,8 @@ const askRunList = `  peer add <name> <invite>
       lines ride beside --run (--run-says and --run-makes, S: and M:
       on stdin), and the card shows each table now and after, whole;
       for a source that hears by identity, --unknown names what an
-      unmapped sender is (unknown without it); a secret file of its
-      own stays in a terminal
+      unmapped sender is (unknown without it); --secret-file is no part
+      of this card
   hook rm <name>
       the hook is removed: POST /hooks/<name> takes no more deliveries,
       what it accepted stays, the issue moves it still had to make are
@@ -180,9 +180,9 @@ const askRunList = `  peer add <name> <invite>
       delivery reaches it from an address no user has, and carries
       that address shown on the card; approving writes it into the
       user's env file (0600) exactly where yardr user key writes it.
-      A --run naming it in a terminal carries no address and is
-      refused: the value there is typed unseen, as yardr user key
-      types it
+      A --run naming it carries no address and is
+      refused: the person gives theirs unseen, on a secret card of
+      their own (--secret <source> --for-user <user>)
   user add <name>
       a person becomes a user of the yard, and reads mail from now on
   user invite <name> --email <address> [--role operator] [--crew-talk yes|no]
@@ -217,7 +217,7 @@ const askRunList = `  peer add <name> <invite>
       listener's, or the edge's where the yard listens nowhere) and every
       device the user then has; asked of the user whose it is or of the
       operator, and either approves it (strong, trust); user device add
-      stays in a terminal, since its token has nowhere lawful to rest
+      is on no card, since its token has nowhere lawful to rest
   crew add <name> kind=<kind> model=<model> preset=<preset> dir=<dir>
       a new crew member on the kind the yard knows, with its model, the
       kind's named permission preset (never free args) and a directory
@@ -285,24 +285,24 @@ const askRunList = `  peer add <name> <invite>
       sets no effort refuses it; a model is the name the group's kind
       starts its agents with, shown now and as it will be; a kind, a
       directory and the rest of a group are not this card's: the yardmaster
-      sets those the operator has delegated on their mail, and the rest are
-      typed in a terminal
+      sets those the operator has delegated on their mail, and the rest go
+      on a general card, or for env_file on its secret card (--secret-group)
   user identity <user> --source <source> [--id <id>] [--key <key>]
       who the user is in the source: threads opened there for them are
       then assigned to the id or key, and where the source hears by
       identity a delivery from it is heard as theirs; asked of them or
-      of the operator, and --rm stays in a terminal
+      of the operator, and --rm goes on a general card
   crew identity <crew> --source <source> [--id <id>] [--key <key>]
       who the crew member is in the source: a mention or an assignment of
       the id or key there then reaches it; asked of the operator alone,
-      and --rm stays in a terminal
+      and --rm goes on a general card
   settings set <key> <value>
       the yard's own setting changes; who the operator is and the settings
       of where the yard reads and serves from are the operator's alone,
       while hook_public_url binds nothing and is a run ask's, and so are
       the values of ask_defaults (on or off) and ask_default_min (a span):
-      turning defaults on, and any span, weighs trust, and unsetting
-      either stays in a terminal
+      turning defaults on, and any span, weighs trust, and unset they
+      read as off and 1h, which a card sets
   peer rename <old> <new>
       the link is called by its new name; its key and what it carries stay
   up
@@ -312,11 +312,11 @@ const askRunList = `  peer add <name> <invite>
       the depot's test command becomes the command --run-test carries
       beside the ask: the card shows the depot, the command now and the
       proposed one whole, and approving sets exactly that; clearing one
-      stays in a terminal
+      goes on a general card, as depot add with the depot whole and no --test
   depot base <depot> <branch>
       the depot's base becomes that branch: the card shows the base now
       and then, and the same command with the old branch takes it back;
-      clearing one stays in a terminal
+      no card clears one
   depot add <name> --clone <url> [--kind git] [--base <branch>] | yardr depot add <name> --kind dir
       a first git depot, cloned into the yard's depots directory when
       approved and carried out by the server: the card shows the name,
@@ -330,7 +330,7 @@ const askRunList = `  peer add <name> <invite>
       directory of that name there and records a dir depot, which
       pack apply dir --depot <name> sets up next (routine, and weighty
       with code where a test rides); a directory at another path, a
-      re-clone and a removal stay in a terminal
+      re-clone and a removal go on a general card
   flow set <name>
       a store flow's stages, carried whole beside the command from the
       file --run-flow names or as F: lines in order, its stage order

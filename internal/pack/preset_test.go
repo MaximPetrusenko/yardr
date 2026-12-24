@@ -94,7 +94,7 @@ func TestPresetOfSource(t *testing.T) {
 
 // An unknown preset, a source no pack declares, two packs declaring one
 // source, and a preset granting nothing of the source are each refused
-// with the terminal grant by name; the unknown preset names pack show.
+// with the grant by name; the unknown preset names pack show.
 func TestPresetOfSourceRefusals(t *testing.T) {
 	fsys := presetFS()
 	fsys["second-pack/pack.yaml"] = &fstest.MapFile{Data: []byte(`name: second-pack
@@ -111,11 +111,11 @@ sources:
 		fsys           fstest.MapFS
 		want           []string
 	}{
-		{"acme", "nosuch", presetFS(), []string{"connector acme-pack has no preset nosuch", "yardr pack show acme-pack", "in a terminal", "yardr source grant acme read|<call>"}},
-		{"crm", "read", presetFS(), []string{"source crm: no embedded connector declares it", "in a terminal", "yardr source grant crm read|<call>"}},
-		{"acme", "read", fsys, []string{"the source acme is declared by acme-pack, second-pack", "in a terminal", "yardr source grant acme read|<call>"}},
+		{"acme", "nosuch", presetFS(), []string{"connector acme-pack has no preset nosuch", "yardr pack show acme-pack", "on a source grant card", "yardr source grant acme read|<call>"}},
+		{"crm", "read", presetFS(), []string{"source crm: no embedded connector declares it", "on a source grant card", "yardr source grant crm read|<call>"}},
+		{"acme", "read", fsys, []string{"the source acme is declared by acme-pack, second-pack", "on a source grant card", "yardr source grant acme read|<call>"}},
 		{"acme", "read", duplicateManifest, []string{"only one manifest", "connector.yaml", "pack.yaml"}},
-		{"acme-too", "beta-only", presetFS(), []string{"the preset beta-only of connector beta-pack grants nothing of the source acme-too", "in a terminal"}},
+		{"acme-too", "beta-only", presetFS(), []string{"the preset beta-only of connector beta-pack grants nothing of the source acme-too", "on a source grant card"}},
 	} {
 		if _, _, err := pack.PresetOfSource(c.fsys, c.source, c.preset); err == nil {
 			t.Fatalf("%s %s resolved", c.source, c.preset)
@@ -130,7 +130,7 @@ sources:
 }
 
 // A pack of another kind declaring the source carries no presets: the
-// grant is by name in a terminal.
+// grant is by name.
 func TestPresetOfSourceOtherKind(t *testing.T) {
 	fsys := fstest.MapFS{
 		"acme-pack/pack.yaml": &fstest.MapFile{Data: []byte(`name: acme-pack
@@ -143,7 +143,7 @@ sources:
 	}
 	if _, _, err := pack.PresetOfSource(fsys, "acme", "read"); err == nil ||
 		!strings.Contains(err.Error(), "only a connector carries presets") ||
-		!strings.Contains(err.Error(), "in a terminal") {
+		!strings.Contains(err.Error(), "on a source grant card") {
 		t.Fatalf("a depot pack declaring the source = %v", err)
 	}
 }

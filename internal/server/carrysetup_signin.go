@@ -60,7 +60,7 @@ func (c *carrier) carrySetupSignIn(ctx context.Context, rec *store.Carry, setup 
 }
 
 // carrySetupGWS restores each source's declared mint where an earlier setup
-// or terminal command overrode it, so choosing gws takes the connector's own
+// or a command overrode it, so choosing gws takes the connector's own
 // login path even after a hosted mint was set.
 func (c *carrier) carrySetupGWS(ctx context.Context, rec *store.Carry, setup *store.ConnectorSetup) ([]string, string) {
 	var lines []string
@@ -92,13 +92,13 @@ func setupSignInFailure(setup *store.ConnectorSetup, edge, why string) string {
 	if edge == "" {
 		edge = "<edge-url>"
 	}
-	return fmt.Sprintf("%s, but the hosted mint was not set: %s. Finish it with yardr edge setup-google %s in a terminal, or keep the connector's own mint with --sign-in gws on a new setup card; then grant the preset's calls: %s.",
+	return fmt.Sprintf("%s, but the hosted mint was not set: %s. What is left: yardr edge setup-google %s, on a general card (G:), or keep the connector's own mint with --sign-in gws on a new setup card; then the preset's grants, each on a card of its own: %s.",
 		setupStands(setup), why, edge, strings.Join(setupGrantCommands(setup), "; "))
 }
 
 // setupGWSFailure names how to restore the connector's mint and finish the
 // grants when clearing a prior override fails.
 func setupGWSFailure(setup *store.ConnectorSetup, name, why string) string {
-	return fmt.Sprintf("%s, but the connector's own mint was not restored for source %s: %s. Finish it with yardr source set %s mint_command= in a terminal, then grant the preset's calls: %s.",
+	return fmt.Sprintf("%s, but the connector's own mint was not restored for source %s: %s. What is left: yardr source set %s mint_command=, which no card carries and is the operator's, on the yard's machine; then the preset's grants, each on a card of its own: %s.",
 		setupStands(setup), name, why, name, strings.Join(setupGrantCommands(setup), "; "))
 }

@@ -249,7 +249,7 @@ func (w *wtx) giveHookSecret(home string, sec *AskSecret, src *Source, values ma
 	case had && standing.Source != sec.Source:
 		return fmt.Errorf("hook %s is in the yard already: it serves the source %s, not %s", sec.Hook, standing.Source, sec.Source)
 	case had && standing.SecretFile != HookSecretFile(home, sec.Hook):
-		return fmt.Errorf("hook %s is in the yard already: its signing secret is the file it names, changed in a terminal", sec.Hook)
+		return fmt.Errorf("hook %s is in the yard already: its signing secret is in a file of its own, which no secret card writes: remove the hook on a card (--run hook rm %s), then ask its secret and the hook again", sec.Hook, sec.Hook)
 	}
 	d, err := src.Declaration()
 	if err != nil {

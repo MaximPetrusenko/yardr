@@ -19,25 +19,25 @@ import (
 // (carryPackApply), the account step points the connector's sources at the
 // file the card named, and the grants step grants the preset's calls, one
 // call a write. Each step is verified back before the next runs; a failure
-// stops the rest and is recorded with what stands and the terminal
-// commands that finish it.
+// stops the rest and is recorded with what stands and the commands
+// that are left, by the card that takes each.
 
 // carrySetup carries out the approved connector setup run: held to its
 // card, then the apply, the base, the account, the sign-in and the grants,
 // each verified back. A failure of any step stops the rest and is recorded
 // on the ask (FailCarry).
 func (c *carrier) carrySetup(ctx context.Context, rec *store.Carry, run *store.AskRun) (string, string) {
-	terminal := "yardr connector setup " + strings.Join(run.Argv[2:], " ")
+	command := "yardr connector setup " + strings.Join(run.Argv[2:], " ")
 	// What the card was held to at approval is held again before anything
 	// is written: a connector, an account file or a grantee changed since
 	// stops the carrying out whole, with nothing applied and nothing
 	// granted.
 	if err := c.st.HoldConnectorSetup(ctx, rec.Ask, *run); err != nil {
-		return "", staleWords(err.Error(), terminal)
+		return "", staleWords(err.Error(), command)
 	}
 	setup, err := c.st.ConnectorSetupOf(ctx, run.Argv, rec.Actor)
 	if err != nil {
-		return "", staleWords(fmt.Sprintf("ask %d: %v", rec.Ask, err), terminal)
+		return "", staleWords(fmt.Sprintf("ask %d: %v", rec.Ask, err), command)
 	}
 	res, plan, failure := c.carryPackApply(ctx, rec, run)
 	if failure != "" {
@@ -115,8 +115,8 @@ func (c *carrier) carrySetupAccount(ctx context.Context, rec *store.Carry, run *
 	case store.AccountKeep:
 		file, stands := c.setupAccountStands(ctx, setup.Sources[0], setup.Names)
 		if !stands {
-			return "", fmt.Sprintf("connector %s is applied, but the account %s kept no longer stands in its file. Ask for it again (%s), or type it with %s in a terminal, then grant the preset's calls: %s.",
-				setup.Pack, names, setupSecretAsk(rec.Bead, setup.Sources[0]), setupKeyCommand(setup.Sources[0], setup.Names),
+			return "", fmt.Sprintf("connector %s is applied, but the account %s kept no longer stands in its file. Ask for it again (%s), then grant the preset's calls, each on a card of its own: %s.",
+				setup.Pack, names, setupSecretAsk(rec.Bead, setup.Sources[0]),
 				strings.Join(setupGrantCommands(setup), "; "))
 		}
 		return fmt.Sprintf("the account %s is kept in %s", names, file), ""
@@ -130,24 +130,26 @@ func (c *carrier) carrySetupAccount(ctx context.Context, rec *store.Carry, run *
 	}
 	for _, src := range setup.Sources {
 		if _, err := c.st.SetSource(ctx, src, store.SourceEnvFile, setup.File, rec.Actor); err != nil {
-			return "", fmt.Sprintf("connector %s is applied, but the source %s was not pointed at %s: %v. Finish it with %s in a terminal, then grant the preset's calls: %s.",
-				setup.Pack, src, setup.File, err, setupPointCommand(src, setup.File), strings.Join(setupGrantCommands(setup), "; "))
+			return "", fmt.Sprintf("connector %s is applied, but the source %s was not pointed at %s: %v. %s",
+				setup.Pack, src, setup.File, err, setupAgain(run.Argv))
 		}
 	}
 	// What stands is verified, never trusted: every source points at the
 	// file.
 	for _, src := range setup.Sources {
 		if s, err := c.st.GetSource(ctx, src); err != nil || s.EnvFile != setup.File {
-			return "", fmt.Sprintf("connector %s is applied, but the source %s does not point at %s after the pointing. Finish it with %s in a terminal, then grant the preset's calls: %s.",
-				setup.Pack, src, setup.File, setupPointCommand(src, setup.File), strings.Join(setupGrantCommands(setup), "; "))
+			return "", fmt.Sprintf("connector %s is applied, but the source %s does not point at %s after the pointing. %s",
+				setup.Pack, src, setup.File, setupAgain(run.Argv))
 		}
 	}
 	return fmt.Sprintf("the account %s is set in %s, the source %s's", names, setup.File, setup.Account), ""
 }
 
-// setupPointCommand is the terminal command pointing the source at the file.
-func setupPointCommand(src, file string) string {
-	return fmt.Sprintf("yardr source set %s env_file=%s", src, file)
+// setupAgain is what is left where a source was not pointed at the account's
+// file: the setup asked again, which points it and grants the preset's calls.
+// No other card names a file of credentials.
+func setupAgain(argv []string) string {
+	return "What is left: the pointing and the preset's grants. The setup asked again does both: yardr connector setup " + strings.Join(argv[2:], " ") + "."
 }
 
 // setupAccountStands reports whether the account stands for src: its file
@@ -201,7 +203,7 @@ func (c *carrier) carrySetupGrants(ctx context.Context, rec *store.Carry, setup 
 	// What stands is verified, never trusted: every planned call is read
 	// back from the yard.
 	if missing := c.setupMissingGrants(ctx, setup); len(missing) > 0 {
-		return nil, fmt.Sprintf("%s, but %s no longer stand after the granting. Finish it with %s in a terminal, or ask again if it is still wanted.",
+		return nil, fmt.Sprintf("%s, but %s no longer stand after the granting. What is left: %s. File each on a card of its own, or ask again if it is still wanted.",
 			setupStands(setup), strings.Join(missing, ", "), strings.Join(setupGrantCommands(setup), "; "))
 	}
 	return lines, ""
@@ -268,7 +270,7 @@ func (c *carrier) setupGrantFailure(ctx context.Context, setup *store.ConnectorS
 	if len(missing) == 0 {
 		return fmt.Sprintf("%s, but %s. Nothing further is missing: ask again if it is still wanted.", setupStands(setup), why)
 	}
-	return fmt.Sprintf("%s, but %s. Finish it with %s in a terminal, or ask again if it is still wanted.",
+	return fmt.Sprintf("%s, but %s. What is left: %s. File each on a card of its own, or ask again if it is still wanted.",
 		setupStands(setup), why, strings.Join(missing, "; "))
 }
 
@@ -339,12 +341,12 @@ func setupGranteeFlag(t store.Grantee) string {
 	return "--group " + t.Group
 }
 
-// setupGrantCommand is the terminal command granting one call.
+// setupGrantCommand is the command granting one call.
 func setupGrantCommand(src, call string, t store.Grantee) string {
 	return fmt.Sprintf("yardr source grant %s %s %s", src, call, setupGranteeFlag(t))
 }
 
-// setupGrantCommands are the terminal commands granting the preset whole.
+// setupGrantCommands are the commands granting the preset whole.
 func setupGrantCommands(setup *store.ConnectorSetup) []string {
 	var cmds []string
 	for _, t := range setup.To {
@@ -355,11 +357,6 @@ func setupGrantCommands(setup *store.ConnectorSetup) []string {
 		}
 	}
 	return cmds
-}
-
-// setupKeyCommand is the terminal command typing the account.
-func setupKeyCommand(src string, names []string) string {
-	return fmt.Sprintf("yardr source key %s %s", src, strings.Join(names, " "))
 }
 
 // setupSecretAsk is the secret ask that gives the account, in words.

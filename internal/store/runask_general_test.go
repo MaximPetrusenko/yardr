@@ -291,6 +291,20 @@ func TestGeneralAskFiles(t *testing.T) {
 		t.Errorf("--run settings set max_sessions = %v, want the general card named", err)
 	}
 	y.ask(t, generalAsk("settings", "set", "max_sessions", ""), "yardmaster")
+	// What a message sends to a general card, this one takes.
+	for _, words := range [][]string{
+		{"peer", "set", "airy", "--url", ""},
+		{"user", "identity", "ada", "--source", "crm", "--rm"},
+		{"crew", "identity", "yardmaster", "--source", "crm", "--rm"},
+		{"depot", "add", "web", "--path", "/srv/web", "--base", "main"},
+		{"depot", "add", "web", "--clone", "https://git.example.com/web.git", "--force"},
+		{"edge", "setup-google", "https://edge.example.com"},
+	} {
+		seq := y.ask(t, generalAsk(words...), "yardmaster")
+		if run := y.asked(t, seq).Ask.Run; !slices.Equal(run.General, words) {
+			t.Errorf("%q files %v, want the words whole", words, run.General)
+		}
+	}
 	// A setter typed with its space rides as one word, whole.
 	seq := y.ask(t, generalAsk("group", "set", "builders", "cmd =x"), "yardmaster")
 	if run := y.asked(t, seq).Ask.Run; len(run.General) != 4 || run.General[3] != "cmd =x" {

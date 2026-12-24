@@ -544,7 +544,7 @@ func TestChannelTellsASecretQuestionWithoutItsWords(t *testing.T) {
 	}
 	at := whenWords.FindString(got.Params.Content)
 	want := channelLine("A question is waiting for you: question "+q+" on \"Wire the CRM\", asked by yardmaster, "+at+".\n"+
-		"It asks for a secret, and secrets are never given here. Give it in the yard's window in your browser, or in a terminal on the machine the yard runs on: "+
+		"It asks for a secret, and secrets are never given here. Give it in footplate, in the yard's window in your browser, or in a terminal on the machine the yard runs on: "+
 		"yardr bead answer "+crm+" "+q+" --secret.",
 		map[string]string{"kind": "question", "work": crm, "question": q})
 	if at == "" || line != want {

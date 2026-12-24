@@ -51,7 +51,7 @@ func (s *Store) MailReply(ctx context.Context, to, text, actor string, answered 
 			return fmt.Errorf("message %d is mail from %s at a yard no longer linked (was %s): no address would reach its sender", answered, from, was)
 		}
 		if peer, _ := e.Data["from_peer"].(string); peer != "" {
-			return fmt.Errorf("message %d is from another yard (%s), which this window does not answer. Answer it in a terminal on the machine the yard runs on: `yardr mail %s <your answer>` (a crew member's mail there is answered with `yardr reply`)", answered, e.Actor, e.Actor)
+			return fmt.Errorf("message %d is from another yard (%s), which this window does not answer. Ask the yardmaster to send your answer there", answered, e.Actor)
 		}
 		if bead, _ := e.Data["from_bead"].(string); bead != "" {
 			return fmt.Errorf("message %d came from a session doing your work, and its answer is a note on that work, which this window does not write. Answer it from footplate, or ask the yardmaster", answered)

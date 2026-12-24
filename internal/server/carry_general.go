@@ -108,15 +108,15 @@ func withBead(words []string, bead string) []string {
 // with --bead <rec.Bead> inserted just before the first --, and answers
 // started at once so it does not hold the carrying-out lane. Otherwise
 // it answers what the command printed, or the failure with the stderr
-// tail and the terminal line.
+// tail and the command that is left.
 func (c *carrier) carryGeneral(ctx context.Context, rec *store.Carry) (string, string) {
 	if rec.Shell {
 		return c.carryShell(ctx, rec)
 	}
-	terminal := store.AskRun{Argv: rec.Argv}.Command()
+	command := store.AskRun{Argv: rec.Argv}.Command()
 	self, err := executable()
 	if err != nil {
-		return "", failWords(fmt.Sprintf("the yard's own binary is not found: %v.", err), terminal)
+		return "", failWords(fmt.Sprintf("the yard's own binary is not found: %v.", err), command)
 	}
 	// YARDR_GENERAL_CARD has the CLI refuse words whose command cobra
 	// finds past a flag (internal/cli/generalcard.go): the store read the
@@ -128,10 +128,10 @@ func (c *carrier) carryGeneral(ctx context.Context, rec *store.Carry) (string, s
 		cmd.Env = env
 		cmd.Dir = c.home
 		if _, err := SpawnDetached(cmd, os.DevNull); err != nil {
-			return "", failWords(err.Error()+".", terminal)
+			return "", failWords(err.Error()+".", command)
 		}
 		c.log.Info("carrying out a general tool install: it runs detached", "bead", rec.Bead, "ask", rec.Ask, "pid", cmd.Process.Pid)
-		return fmt.Sprintf("started %s; the result is noted on %s within 15 minutes", terminal, rec.Bead), ""
+		return fmt.Sprintf("started %s; the result is noted on %s within 15 minutes", command, rec.Bead), ""
 	}
 	argv := append([]string{self, "--home", c.home, "--actor", rec.Actor}, rec.Argv...)
 	out, _, err := config.Command{
@@ -143,7 +143,7 @@ func (c *carrier) carryGeneral(ctx context.Context, rec *store.Carry) (string, s
 		Max:     generalMax,
 	}.OutputWithStderr(ctx)
 	if err != nil {
-		return "", failWords(err.Error()+".", terminal)
+		return "", failWords(err.Error()+".", command)
 	}
 	return string(out), ""
 }

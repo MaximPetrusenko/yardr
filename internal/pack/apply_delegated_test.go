@@ -653,7 +653,7 @@ func TestDelegatedApplyRefusesATake(t *testing.T) {
 			t.Fatalf("a delegated replace of %v = %v, want a sentence for each name", rep, err)
 		}
 		for i, name := range rep {
-			if !strings.HasPrefix(sentences[i], "--replace "+name+": a delegated apply replaces nothing") || !strings.Contains(sentences[i], "the operator's, at a terminal or on a line apply card") {
+			if !strings.HasPrefix(sentences[i], "--replace "+name+": a delegated apply replaces nothing") || !strings.Contains(sentences[i], "the operator's, on a line apply card") {
 				t.Errorf("the sentence for %s = %q, want it to say a delegated apply replaces nothing, and where the operator replaces", name, sentences[i])
 			}
 		}

@@ -659,8 +659,8 @@ func TestHarnessLoginWithoutARecipe(t *testing.T) {
 		`{"error":"yardr has no login recipe for kimi: it is logged in in a terminal, on its own screen"}`)
 	wantText(t, ask(1, "harness", "login", "cursor", "--json"), `{"error":"yardr has no login recipe for cursor:`)
 	wantText(t, ask(0, "harness", "login", "kimi"), "yardr knows no login command of Kimi: start kimi in a terminal and log in on its own screen.")
-	wantText(t, ask(0, "harness", "login", "claude"), "Claude Code is logged in with its own command, in a terminal:\n  claude auth login\n",
-		"A program leads the same login for a person without one: yardr harness login claude --json")
+	wantText(t, ask(0, "harness", "login", "claude"), "Ask the yardmaster to lead the login of Claude Code: it runs yardr harness login claude --json and asks for what the page shows on a card (--secret-login).",
+		"Or log it in with its own command, in a terminal:\n  claude auth login\n")
 	if ask(1, "harness", "login", "nope"); !strings.Contains(errs.String(), "nope is no harness kind") {
 		t.Errorf("a kind herdr does not start: %q", errs.String())
 	}

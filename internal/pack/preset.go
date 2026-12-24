@@ -1,6 +1,6 @@
 // Preset grants (design yardr-7d4e, B7): `yardr source grant <source>
-// --preset <name>` grants one preset's calls of one source, in a terminal
-// and as a run ask. The preset is resolved against the packs yardr embeds:
+// --preset <name>` grants one preset's calls of one source, as typed and
+// as a run ask. The preset is resolved against the packs yardr embeds:
 // the one pack of kind source declaring the source, and its preset of that
 // name with the calls it grants of the source. The presets key of a pack's
 // manifest is read here too, beside what resolves it.
@@ -23,7 +23,7 @@ import (
 // of that name. It answers the pack's name and the preset's calls of the
 // source, in file order. A source no pack declares, two packs declaring
 // one source, an unknown preset, and a preset granting nothing of the
-// source are each refused with the terminal grant by name, which is what
+// source are each refused with the grant by name, which is what
 // is left where no preset names the calls.
 func PresetOfSource(fsys fs.FS, source, preset string) (string, []string, error) {
 	byName := func(what string) string {
@@ -60,21 +60,21 @@ func PresetOfSource(fsys fs.FS, source, preset string) (string, []string, error)
 	slices.Sort(declaring)
 	switch {
 	case len(declaring) == 0:
-		return "", nil, fmt.Errorf("source %s: no embedded connector declares it, so no preset names its calls: grant by name in a terminal (%s)", source, byName("read|<call>"))
+		return "", nil, fmt.Errorf("source %s: no embedded connector declares it, so no preset names its calls: grant by name on a source grant card (%s)", source, byName("read|<call>"))
 	case len(declaring) > 1:
-		return "", nil, fmt.Errorf("the source %s is declared by %s: a preset grant names one connector's preset, so grant by name in a terminal (%s)", source, strings.Join(declaring, ", "), byName("read|<call>"))
+		return "", nil, fmt.Errorf("the source %s is declared by %s: a preset grant names one connector's preset, so grant by name on a source grant card (%s)", source, strings.Join(declaring, ", "), byName("read|<call>"))
 	}
 	name := declaring[0]
 	if kinds[name] != KindSource {
-		return "", nil, fmt.Errorf("line %s declares the source %s and is of kind %s: only a connector carries presets, so grant by name in a terminal (%s)", name, source, orKind(kinds[name]), byName("read|<call>"))
+		return "", nil, fmt.Errorf("line %s declares the source %s and is of kind %s: only a connector carries presets, so grant by name on a source grant card (%s)", name, source, orKind(kinds[name]), byName("read|<call>"))
 	}
 	i := slices.IndexFunc(presets[name], func(pr Preset) bool { return pr.Name == preset })
 	if i < 0 {
-		return "", nil, fmt.Errorf("connector %s has no preset %s (yardr pack show %s prints its presets numbered): grant by name in a terminal (%s)", name, preset, name, byName("read|<call>"))
+		return "", nil, fmt.Errorf("connector %s has no preset %s (yardr pack show %s prints its presets numbered): grant by name on a source grant card (%s)", name, preset, name, byName("read|<call>"))
 	}
 	j := slices.IndexFunc(presets[name][i].Grants, func(g CallsAsked) bool { return g.Source == source })
 	if j < 0 {
-		return "", nil, fmt.Errorf("the preset %s of connector %s grants nothing of the source %s: grant by name in a terminal (%s)", preset, name, source, byName("read|<call>"))
+		return "", nil, fmt.Errorf("the preset %s of connector %s grants nothing of the source %s: grant by name on a source grant card (%s)", preset, name, source, byName("read|<call>"))
 	}
 	return name, slices.Clone(presets[name][i].Grants[j].Calls), nil
 }

@@ -47,13 +47,13 @@ func (p *Plan) beginDelegated(ctx context.Context, st store.API, o ApplyOptions,
 		return nil, nil
 	}
 	// Replacing a differing file overwrites what the yard has, which is the
-	// operator's to decide, at a terminal or on a card, and a delegated run
+	// operator's to decide, on a card or by hand, and a delegated run
 	// replaces nothing. Refused here, before the record and the first object,
 	// it leaves no partial import for applying again to finish.
 	if len(o.Replace) > 0 {
 		refused := make([]string, len(o.Replace))
 		for i, name := range o.Replace {
-			refused[i] = fmt.Sprintf("--replace %s: a delegated apply replaces nothing, since overwriting the yard's copy of a file is the operator's, at a terminal or on a %s apply card", name, p.Noun())
+			refused[i] = fmt.Sprintf("--replace %s: a delegated apply replaces nothing, since overwriting the yard's copy of a file is the operator's, on a %s apply card", name, p.Noun())
 		}
 		return nil, fmt.Errorf("nothing was changed: %s", strings.Join(refused, "; "))
 	}
@@ -197,7 +197,7 @@ func (p *Plan) delegatedBefore(ctx context.Context, st store.API, obj *Object, c
 		}
 		text := ck.files[obj.File.To]
 		if had && !utf8.Valid(old) || !utf8.Valid(text) {
-			return "", "", false, fmt.Errorf("%s %s: file %s is not text, so a delegated record cannot hold what stood: this %s is the operator's to type in a terminal", p.Noun(), p.Pack, obj.Name, p.Noun())
+			return "", "", false, fmt.Errorf("%s %s: file %s is not text, so neither a delegated record nor a card can show it: applying this %s is the operator's, on the yard's machine", p.Noun(), p.Pack, obj.Name, p.Noun())
 		}
 		return store.Unified(string(old), string(text)), string(old), had, nil
 	case "group":

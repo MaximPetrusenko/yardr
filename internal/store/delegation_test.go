@@ -594,11 +594,11 @@ func TestDelegatedRefusals(t *testing.T) {
 			d.Path = t.TempDir()
 			return y.api.PutDepot(ctx, *d, "yardmaster")
 		}, "change a depot's path"},
-		"hook --says":        {func() error { return hookAdd(store.Hook{Name: "h1", Says: []store.Say{{Outcome: "done"}}}) }, "with --says is the operator's"},
-		"hook --makes":       {func() error { return hookAdd(store.Hook{Name: "h2", Makes: []store.Make{{Type: "task"}}}) }, "with --makes is the operator's"},
-		"hook --map":         {func() error { return hookAdd(store.Hook{Name: "h3", Map: map[string]string{"task:review": "started"}}) }, "with --map is the operator's"},
-		"hook --as":          {func() error { return hookAdd(store.Hook{Name: "h4", As: "clerk"}) }, "with --as is the operator's"},
-		"hook --secret-file": {func() error { return hookAdd(store.Hook{Name: "h5", SecretFile: secret}) }, "with --secret-file is the operator's"},
+		"hook --says":        {func() error { return hookAdd(store.Hook{Name: "h1", Says: []store.Say{{Outcome: "done"}}}) }, "with --says is no part of a delegated run: file the change on its own card"},
+		"hook --makes":       {func() error { return hookAdd(store.Hook{Name: "h2", Makes: []store.Make{{Type: "task"}}}) }, "with --makes is no part of a delegated run: file the change on its own card"},
+		"hook --map":         {func() error { return hookAdd(store.Hook{Name: "h3", Map: map[string]string{"task:review": "started"}}) }, "with --map is no part of a delegated run: file the change on its own card"},
+		"hook --as":          {func() error { return hookAdd(store.Hook{Name: "h4", As: "clerk"}) }, "with --as is no part of a delegated run: file the change on its own card"},
+		"hook --secret-file": {func() error { return hookAdd(store.Hook{Name: "h5", SecretFile: secret}) }, "with --secret-file is no part of a delegated run: file the change on its own card"},
 	}
 	// Every preset the files mark Strong is refused, on a group and on a
 	// crew member: the leg reads the mark, so a preset added later is held
@@ -654,7 +654,7 @@ func TestDelegatedRefusals(t *testing.T) {
 }
 
 // A delegated run adds a new hook in the card's safe shape: replacing one
-// the yard has is the operator's in a terminal, as a table is, and stores
+// the yard has goes on a card, as a table does, and stores
 // nothing.
 func TestDelegatedHookReplacementRefused(t *testing.T) {
 	t.Parallel()
@@ -665,7 +665,7 @@ func TestDelegatedHookReplacementRefused(t *testing.T) {
 	}
 	ctx := y.as(y.mail, "")
 	if _, err := y.api.PutHook(ctx, h, "yardmaster"); err == nil ||
-		!strings.Contains(err.Error(), "a delegated run adds a new hook, and replacing one is the operator's to type in a terminal") {
+		!strings.Contains(err.Error(), "a delegated run adds a new hook, and replacing one is no part of a delegated run: file the change on its own card") {
 		t.Fatalf("a delegated hook replacement = %v", err)
 	}
 	if hooks, err := y.api.Hooks(y.ctx); err != nil || len(hooks) != 1 {

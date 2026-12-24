@@ -98,7 +98,7 @@ func packApplyWords(rest []string) (string, string, Mappings, []string, string, 
 	for _, word := range rest {
 		flag, _, _ := strings.Cut(word, "=")
 		if _, ok := packApplyFlags[flag]; strings.HasPrefix(word, "-") && !ok {
-			return "", "", m, nil, "", fmt.Errorf("--run takes %s, and applying with %s shapes the import, which a card answers none of: it is the operator's to type in a terminal (yardr line check %s or yardr connector check %s shows its plan there)", PackApplyUse, flag, "<name>", "<name>")
+			return "", "", m, nil, "", fmt.Errorf("--run takes %s, and applying with %s shapes the import, which a card answers none of: leave it out, and a card applies one %s", PackApplyUse, flag, PackCardFrom)
 		}
 	}
 	args, values, err := runWords(PackApplyUse, "apply", rest, packApplyFlags)
@@ -144,7 +144,7 @@ func packApplyWords(rest []string) (string, string, Mappings, []string, string, 
 			return "", "", m, nil, "", fmt.Errorf("%s: a URL is applied pinned: name its digest (--sha256, as yardr line check %s or yardr connector check %s prints it)", args[0], args[0], args[0])
 		}
 	} else if sha != "" && !IsPackDir(args[0]) {
-		return "", "", m, nil, "", fmt.Errorf("--run takes %s, and applying with --sha256 shapes the import, which a card answers none of: it is the operator's to type in a terminal (yardr line check %s or yardr connector check %s shows its plan there)", PackApplyUse, "<name>", "<name>")
+		return "", "", m, nil, "", fmt.Errorf("--run takes %s, and --sha256 pins a folder or a URL alone: a name is what yardr embeds, so leave it out", PackApplyUse)
 	}
 	if m.Flow, err = once("--flow"); err != nil {
 		return "", "", m, nil, "", err

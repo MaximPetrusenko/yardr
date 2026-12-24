@@ -59,8 +59,8 @@ writes read as you alone.
 
 One thing is never done here, on any connection: a secret is never
 given through MCP. A question that asks for one is refused in plain
-words naming where it is given instead (the yard's browser view, or
-yardr bead answer in a terminal here), and the question stays open.
+words naming where it is given instead (footplate, the yard's browser
+view, or yardr bead answer in a terminal here), and the question stays open.
 
 Built on the official Go SDK for MCP (the modelcontextprotocol
 go-sdk). It speaks MCP 2025-06-18 or later: the modern

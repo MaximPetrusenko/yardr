@@ -162,7 +162,7 @@ func TestBeadAsk(t *testing.T) {
 	}
 	defaulted := append(askArgs(id), "--default", "2", "--by", "4h")
 	if _, err = run(t, a.beadCmd(), defaulted...); err == nil || !strings.Contains(err.Error(), "ask_defaults is off") ||
-		!strings.Contains(err.Error(), "yardr settings set ask_defaults on") {
+		!strings.Contains(err.Error(), "--run settings set ask_defaults on") {
 		t.Fatalf("an ask with a default while the setting is off = %v", err)
 	}
 	if err := st.SetSetting(context.Background(), store.AskDefaultsSetting, "on", "mckean"); err != nil {

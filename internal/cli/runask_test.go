@@ -2576,7 +2576,7 @@ func TestSourceAddCarriedReadBounds(t *testing.T) {
 	if err := os.WriteFile(decl, []byte(strings.Repeat("a", store.MaxRunSourceDeclaration+1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sourceAddCarried("source add " + decl); err == nil || !strings.Contains(err.Error(), "8192 bytes") || !strings.Contains(err.Error(), "terminal") {
+	if _, err := sourceAddCarried("source add " + decl); err == nil || !strings.Contains(err.Error(), "8192 bytes") || !strings.Contains(err.Error(), "make it shorter, or split the source in two") {
 		t.Fatalf("an oversized declaration read = %v", err)
 	}
 
@@ -2588,7 +2588,7 @@ func TestSourceAddCarriedReadBounds(t *testing.T) {
 	if err := os.WriteFile(program, []byte(strings.Repeat("a", store.MaxRunSourceCommandFile+1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sourceAddCarried("source add " + decl); err == nil || !strings.Contains(err.Error(), "8192 bytes") || !strings.Contains(err.Error(), "terminal") {
+	if _, err := sourceAddCarried("source add " + decl); err == nil || !strings.Contains(err.Error(), "8192 bytes") || !strings.Contains(err.Error(), "make it shorter") || strings.Contains(err.Error(), "split the source in two") {
 		t.Fatalf("an oversized command file read = %v", err)
 	}
 }

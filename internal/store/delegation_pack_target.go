@@ -127,16 +127,16 @@ func (w *wtx) packGroupWrite(ctx context.Context, g *Group, actor string) error 
 		}
 		switch {
 		case g.Runner != want.Runner:
-			return fmt.Errorf("group %s: a delegated apply writes its runner as %s, not %s: that is the operator's to type in a terminal", g.Name, want.Runner, g.Runner)
+			return fmt.Errorf("group %s: a delegated apply writes its runner as %s, not %s: that is no part of a delegated apply: file the change on its own card", g.Name, want.Runner, g.Runner)
 		case g.Limit != want.Limit:
-			return fmt.Errorf("group %s: a delegated apply writes its limit as %d, not %d: that is the operator's to type in a terminal", g.Name, want.Limit, g.Limit)
+			return fmt.Errorf("group %s: a delegated apply writes its limit as %d, not %d: that is no part of a delegated apply: file the change on its own card", g.Name, want.Limit, g.Limit)
 		case !slices.Equal(g.Members, want.Members) && !(len(g.Members) == 0 && len(want.Members) == 0):
-			return fmt.Errorf("group %s: a delegated apply writes its members as %s, not %s: that is the operator's to type in a terminal", g.Name, strings.Join(want.Members, ","), strings.Join(g.Members, ","))
+			return fmt.Errorf("group %s: a delegated apply writes its members as %s, not %s: that is no part of a delegated apply: file the change on its own card", g.Name, strings.Join(want.Members, ","), strings.Join(g.Members, ","))
 		}
 		b := asStored(want.Config)
 		for _, k := range changedKeys(want.Config, g.Config) {
 			if _, named := b[k]; named || !answeredKey(k) || !openKeyStands(had, old.Config, g.Config, k) {
-				return fmt.Errorf("group %s: a delegated apply writes %s as its reading has it, not as given: that is the operator's to type in a terminal", g.Name, k)
+				return fmt.Errorf("group %s: a delegated apply writes %s as its reading has it, not as given: that is no part of a delegated apply: file the change on its own card", g.Name, k)
 			}
 		}
 	} else {
@@ -156,32 +156,32 @@ func (w *wtx) packGroupWrite(ctx context.Context, g *Group, actor string) error 
 		}
 		for _, k := range changedKeys(old.Config, g.Config) {
 			if had && !allowed[k] {
-				return fmt.Errorf("group %s: a delegated apply does not change %s on it: that is the operator's to type in a terminal", g.Name, k)
+				return fmt.Errorf("group %s: a delegated apply does not change %s on it: that is no part of a delegated apply: file the change on its own card", g.Name, k)
 			}
 			if !had && !allowed[k] {
-				return fmt.Errorf("group %s: a delegated apply does not set %s on it: that is the operator's to type in a terminal", g.Name, k)
+				return fmt.Errorf("group %s: a delegated apply does not set %s on it: that is no part of a delegated apply: file the change on its own card", g.Name, k)
 			}
 			if had {
 				if nv, ok := changeNew(obj, k); ok && planWords(asStored(g.Config)[k]) != nv {
-					return fmt.Errorf("group %s: a delegated apply writes %s as %s, not as given: that is the operator's to type in a terminal", g.Name, k, nv)
+					return fmt.Errorf("group %s: a delegated apply writes %s as %s, not as given: that is no part of a delegated apply: file the change on its own card", g.Name, k, nv)
 				}
 			}
 		}
 		if had && g.Runner != old.Runner {
 			if nv, ok := changeNew(obj, "runner"); !allowed["runner"] || (ok && nv != g.Runner) || (!ok && len(obj.Changes) > 0) {
-				return fmt.Errorf("group %s: a delegated apply does not change its runner: that is the operator's to type in a terminal", g.Name)
+				return fmt.Errorf("group %s: a delegated apply does not change its runner: that is no part of a delegated apply: file the change on its own card", g.Name)
 			}
 		}
 		if had && g.Limit != old.Limit {
 			nv, ok := changeNew(obj, "limit")
 			if !ok || nv != fmt.Sprint(g.Limit) {
-				return fmt.Errorf("group %s: a delegated apply writes its limit as it stood, not %d: that is the operator's to type in a terminal", g.Name, g.Limit)
+				return fmt.Errorf("group %s: a delegated apply writes its limit as it stood, not %d: that is no part of a delegated apply: file the change on its own card", g.Name, g.Limit)
 			}
 		}
 		if had && !slices.Equal(g.Members, old.Members) && !(len(g.Members) == 0 && len(old.Members) == 0) {
 			nv, ok := changeNew(obj, "members")
 			if !ok || nv != planWords(g.Members) {
-				return fmt.Errorf("group %s: a delegated apply writes its members as they stood, not as given: that is the operator's to type in a terminal", g.Name)
+				return fmt.Errorf("group %s: a delegated apply writes its members as they stood, not as given: that is no part of a delegated apply: file the change on its own card", g.Name)
 			}
 		}
 	}
@@ -255,7 +255,7 @@ func (w *wtx) packSubscriptionChanges(ctx context.Context, name string, before, 
 				if change.add {
 					word = "add"
 				}
-				return fmt.Errorf("crew member %s: a delegated apply does not %s subscription %s: that is the operator's to type in a terminal", name, word, sub.String())
+				return fmt.Errorf("crew member %s: a delegated apply does not %s subscription %s: that is no part of a delegated apply: file the change on its own card", name, word, sub.String())
 			}
 		}
 	}
@@ -324,18 +324,18 @@ func (w *wtx) packCrewWrite(ctx context.Context, def *CrewMember, actor string) 
 		}
 		switch {
 		case want.Runner != "" && def.Runner != want.Runner:
-			return fmt.Errorf("crew member %s: a delegated apply writes its runner as %s, not %s: that is the operator's to type in a terminal", def.Name, want.Runner, def.Runner)
+			return fmt.Errorf("crew member %s: a delegated apply writes its runner as %s, not %s: that is no part of a delegated apply: file the change on its own card", def.Name, want.Runner, def.Runner)
 		case def.Dir != want.Dir:
-			return fmt.Errorf("crew member %s: a delegated apply writes its directory as %s, not %s: that is the operator's to type in a terminal", def.Name, want.Dir, def.Dir)
+			return fmt.Errorf("crew member %s: a delegated apply writes its directory as %s, not %s: that is no part of a delegated apply: file the change on its own card", def.Name, want.Dir, def.Dir)
 		case !slices.Equal(def.On, want.On) && !(len(def.On) == 0 && len(want.On) == 0):
-			return fmt.Errorf("crew member %s: a delegated apply writes what it hears as %s, not as given: that is the operator's to type in a terminal", def.Name, strings.Join(want.On, ","))
+			return fmt.Errorf("crew member %s: a delegated apply writes what it hears as %s, not as given: that is no part of a delegated apply: file the change on its own card", def.Name, strings.Join(want.On, ","))
 		case want.MaxAge != def.MaxAge || want.HandoffGrace != def.HandoffGrace || want.ContextHandoff != def.ContextHandoff:
-			return fmt.Errorf("crew member %s: a delegated apply writes its rotation as its reading has it, not as given: that is the operator's to type in a terminal", def.Name)
+			return fmt.Errorf("crew member %s: a delegated apply writes its rotation as its reading has it, not as given: that is no part of a delegated apply: file the change on its own card", def.Name)
 		}
 		b := asStored(want.Config)
 		for _, k := range changedKeys(want.Config, def.Config) {
 			if _, named := b[k]; named || !answeredKey(k) || !openKeyStands(had, old.Config, def.Config, k) {
-				return fmt.Errorf("crew member %s: a delegated apply writes %s as its reading has it, not as given: that is the operator's to type in a terminal", def.Name, k)
+				return fmt.Errorf("crew member %s: a delegated apply writes %s as its reading has it, not as given: that is no part of a delegated apply: file the change on its own card", def.Name, k)
 			}
 		}
 	} else {
@@ -345,25 +345,25 @@ func (w *wtx) packCrewWrite(ctx context.Context, def *CrewMember, actor string) 
 		}
 		for _, k := range changedKeys(old.Config, def.Config) {
 			if !allowed[k] {
-				return fmt.Errorf("crew member %s: a delegated apply does not change %s on it: that is the operator's to type in a terminal", def.Name, k)
+				return fmt.Errorf("crew member %s: a delegated apply does not change %s on it: that is no part of a delegated apply: file the change on its own card", def.Name, k)
 			}
 			if had {
 				if nv, ok := changeNew(obj, k); ok && planWords(asStored(def.Config)[k]) != nv {
-					return fmt.Errorf("crew member %s: a delegated apply writes %s as %s, not as given: that is the operator's to type in a terminal", def.Name, k, nv)
+					return fmt.Errorf("crew member %s: a delegated apply writes %s as %s, not as given: that is no part of a delegated apply: file the change on its own card", def.Name, k, nv)
 				}
 			}
 		}
 		if had && (def.Dir != old.Dir || def.Runner != old.Runner || def.MaxAge != old.MaxAge || def.HandoffGrace != old.HandoffGrace || def.ContextHandoff != old.ContextHandoff) {
-			return fmt.Errorf("crew member %s: a delegated apply does not change its dir, runner or rotation: that is the operator's to type in a terminal", def.Name)
+			return fmt.Errorf("crew member %s: a delegated apply does not change its dir, runner or rotation: that is no part of a delegated apply: file the change on its own card", def.Name)
 		}
 		if had && !slices.Equal(def.On, old.On) && !(len(def.On) == 0 && len(old.On) == 0) {
 			nv, ok := changeNew(obj, "on")
 			if !ok || nv != planWords(def.On) {
-				return fmt.Errorf("crew member %s: a delegated apply writes what it hears as it stood, not as given: that is the operator's to type in a terminal", def.Name)
+				return fmt.Errorf("crew member %s: a delegated apply writes what it hears as it stood, not as given: that is no part of a delegated apply: file the change on its own card", def.Name)
 			}
 		}
 		if !had && def.Dir != "" && w.home != "" && def.Dir != w.home {
-			return fmt.Errorf("crew member %s: a delegated apply works a new member in the yard's home, not %s: that is the operator's to type in a terminal", def.Name, def.Dir)
+			return fmt.Errorf("crew member %s: a delegated apply works a new member in the yard's home, not %s: that is no part of a delegated apply: file the change on its own card", def.Name, def.Dir)
 		}
 	}
 	if !had {
@@ -481,7 +481,7 @@ func (w *wtx) packHookWrite(ctx context.Context, h *Hook, actor string) error {
 		return fmt.Errorf("hook %s: %w", h.Name, ErrNotFound)
 	}
 	if h.Source != was.Source || h.SecretFile != was.SecretFile || h.Unknown != was.Unknown {
-		return fmt.Errorf("hook %s: a delegated apply does not change its source, secret file or unmapped-sender policy: that is the operator's to type in a terminal", h.Name)
+		return fmt.Errorf("hook %s: a delegated apply does not change its source, secret file or unmapped-sender policy: that is no part of a delegated apply: file the change on its own card", h.Name)
 	}
 	if obj.Target != "" {
 		var want mapTarget
@@ -504,34 +504,34 @@ func (w *wtx) packHookWrite(ctx context.Context, h *Hook, actor string) error {
 		}
 		switch {
 		case h.As != as:
-			return fmt.Errorf("hook %s: a delegated apply acts as %s on it, not %s: that is the operator's to type in a terminal", h.Name, as, h.As)
+			return fmt.Errorf("hook %s: a delegated apply acts as %s on it, not %s: that is no part of a delegated apply: file the change on its own card", h.Name, as, h.As)
 		case !maps.Equal(h.Map, mp):
-			return fmt.Errorf("hook %s: a delegated apply writes its map as its reading has it, not as given: that is the operator's to type in a terminal", h.Name)
+			return fmt.Errorf("hook %s: a delegated apply writes its map as its reading has it, not as given: that is no part of a delegated apply: file the change on its own card", h.Name)
 		case !SameSays(h.Says, says):
-			return fmt.Errorf("hook %s: a delegated apply writes its says as its reading has them, not as given: that is the operator's to type in a terminal", h.Name)
+			return fmt.Errorf("hook %s: a delegated apply writes its says as its reading has them, not as given: that is no part of a delegated apply: file the change on its own card", h.Name)
 		case !SameMakes(h.Makes, makes):
-			return fmt.Errorf("hook %s: a delegated apply writes its makes as its reading has them, not as given: that is the operator's to type in a terminal", h.Name)
+			return fmt.Errorf("hook %s: a delegated apply writes its makes as its reading has them, not as given: that is no part of a delegated apply: file the change on its own card", h.Name)
 		}
 		return nil
 	}
 	if h.As != was.As {
 		if nv, ok := changeNew(obj, "as"); !ok || nv != h.As {
-			return fmt.Errorf("hook %s: a delegated apply acts as the hook does, not %s: that is the operator's to type in a terminal", h.Name, h.As)
+			return fmt.Errorf("hook %s: a delegated apply acts as the hook does, not %s: that is no part of a delegated apply: file the change on its own card", h.Name, h.As)
 		}
 	}
 	if !maps.Equal(h.Map, was.Map) {
 		if nv, ok := changeNew(obj, "map"); !ok || nv != mapWords(h.Map) {
-			return fmt.Errorf("hook %s: a delegated apply writes its map as it stood, not as given: that is the operator's to type in a terminal", h.Name)
+			return fmt.Errorf("hook %s: a delegated apply writes its map as it stood, not as given: that is no part of a delegated apply: file the change on its own card", h.Name)
 		}
 	}
 	if !SameSays(h.Says, was.Says) {
 		if nv, ok := changeNew(obj, "says"); !ok || nv != strings.Join(SayLines(h.Says), "; ") {
-			return fmt.Errorf("hook %s: a delegated apply writes its says as they stood, not as given: that is the operator's to type in a terminal", h.Name)
+			return fmt.Errorf("hook %s: a delegated apply writes its says as they stood, not as given: that is no part of a delegated apply: file the change on its own card", h.Name)
 		}
 	}
 	if !SameMakes(h.Makes, was.Makes) {
 		if nv, ok := changeNew(obj, "makes"); !ok || nv != strings.Join(MakeLines(h.Makes), "; ") {
-			return fmt.Errorf("hook %s: a delegated apply writes its makes as they stood, not as given: that is the operator's to type in a terminal", h.Name)
+			return fmt.Errorf("hook %s: a delegated apply writes its makes as they stood, not as given: that is no part of a delegated apply: file the change on its own card", h.Name)
 		}
 	}
 	return nil

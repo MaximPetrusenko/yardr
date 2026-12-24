@@ -202,7 +202,7 @@ func TestMailReplyRefusesPeerMail(t *testing.T) {
 	takePeerMail(t, own, key, "m1", "ada", "clerk", "is the ledger closed?")
 	seq := replySeq(t, api)
 	err := api.MailReply(ctx, "clerk@north", "Friday.", "ada", seq)
-	for _, want := range []string{"another yard", "clerk@north", "terminal", "yardr mail clerk@north", "yardr reply"} {
+	for _, want := range []string{"another yard", "clerk@north", "Ask the yardmaster to send your answer there"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("MailReply = %v, want %q", err, want)
 		}
@@ -381,7 +381,7 @@ func TestReplyMailKeepsInboxSpecifics(t *testing.T) {
 		mail uint64
 		want []string
 	}{
-		{"peer mail", box.Mail[0].Seq, []string{"another yard", "clerk@north", "terminal", "yardr mail clerk@north", "yardr reply"}},
+		{"peer mail", box.Mail[0].Seq, []string{"another yard", "clerk@north", "Ask the yardmaster to send your answer there"}},
 		{"session mail", box.Mail[1].Seq, []string{"a note on that work", "footplate", "yardmaster"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

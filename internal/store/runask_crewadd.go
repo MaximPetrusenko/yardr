@@ -197,11 +197,11 @@ func (w *wtx) crewAddProposal(run AskRun) (crewAddSpec, error) {
 	case strings.TrimSpace(role) == "":
 		return crewAddSpec{}, fmt.Errorf("crew add %s carries no role text: the role goes beside --run, in --run-role \"<file>\", or as prompt=<file> whose text the ask carries; --run takes the member and its kind, model, preset and dir alone", name)
 	case len(role) > MaxRunCrewRole:
-		return crewAddSpec{}, fmt.Errorf("crew add %s: the role text it carries is %d bytes, past the %d a card holds and shows whole: %s", name, len(role), MaxRunCrewRole, promptPlain)
+		return crewAddSpec{}, fmt.Errorf("crew add %s: the role text it carries is %d bytes, past the %d a card holds and shows whole: %s", name, len(role), MaxRunCrewRole, PromptPlain)
 	case !utf8.ValidString(role):
 		return crewAddSpec{}, fmt.Errorf("crew add %s: the role text is not valid UTF-8, so a card cannot carry it whole", name)
 	case strings.IndexFunc(role, crewRoleHidden) >= 0 || strings.Contains(role, NoteFilesMark):
-		return crewAddSpec{}, fmt.Errorf("crew add %s: the role text holds control characters or the yard's files mark, which a card would not show as written: %s", name, promptPlain)
+		return crewAddSpec{}, fmt.Errorf("crew add %s: the role text holds control characters or the yard's files mark, which a card would not show as written: %s", name, PromptPlain)
 	}
 	// The role goes to the file the yard names by its text's digest, as every
 	// prompt a card sets does (writePrompt). A file that stands there holds

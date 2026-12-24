@@ -177,7 +177,7 @@ func TestBeadAskRunGroupAdd(t *testing.T) {
 	if _, err := y.as(t, "yardmaster", "ask", b.ID, "Add big?", "--context", "why",
 		"--run", "group add big --runner herdr --set kind=claude --set prompt="+bigPrompt); err == nil ||
 		!strings.Contains(err.Error(), "is 16405 bytes, past the 8192") ||
-		!strings.Contains(err.Error(), "name a role as --set prompt=roles/<name>.md, or add the group in a terminal") {
+		!strings.Contains(err.Error(), "name a role as --set prompt=roles/<name>.md, or carry a shorter one, in plain text, that names a file for the rest") {
 		t.Errorf("group add with 16405-byte prompt = %v, want real size, role form and terminal hint", err)
 	}
 	exactPrompt := filepath.Join(home, "roles", "exact.md")

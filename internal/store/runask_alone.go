@@ -151,7 +151,7 @@ var aloneList = []aloneCommand{{
 		// No one check: applying a pack is many changes at once, each
 		// with its own check, and the pack is read from the machine it
 		// is applied on.
-		return fmt.Errorf("applying a line or connector changes many things at once: a card applies one by its name, %s", packCardFrom)
+		return fmt.Errorf("applying a line or connector changes many things at once: a card applies one by its name, %s", PackCardFrom)
 	},
 }, {
 	words: []string{"crew", "add"},

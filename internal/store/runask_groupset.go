@@ -126,7 +126,7 @@ func (w *wtx) groupSetProposal(run AskRun) (groupSetSpec, error) {
 	}
 	if path, ok := sets["prompt"]; ok {
 		saved, err := w.heldPrompt(name, subject, path, run.Role, promptWords{
-			otherwise: promptPlain, spelled: "prompt=<path>"})
+			otherwise: PromptPlain, spelled: "prompt=<path>"})
 		if err != nil {
 			return groupSetSpec{}, err
 		}

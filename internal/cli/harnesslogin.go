@@ -121,11 +121,15 @@ func (a *app) harnessLoginCmd() *cobra.Command {
 	var group string
 	cmd := &cobra.Command{
 		Use: "login <kind>", Short: "Lead a harness's login for a program, as JSON lines (--json)", Args: cobra.ExactArgs(1),
-		Long: `A harness is logged in with its own login, in a terminal. For a person
-who has none, a program (a window such as footplate) leads the login with
---json: yardr runs the harness's own login command, as the kind's file has
-it (login_recipe; yardr harness show <kind>), on pipes it holds, and prints
-what the login needs next, one JSON object a line:
+		Long: `A person logs a harness in on a card: a program (the yardmaster, or a
+window such as footplate) leads the login with --json, and asks for what the
+sign-in page shows with yardr bead ask --secret-login. A user's own login is
+a card of its own, yardr user login. A person in a terminal can run the
+harness's own login instead.
+
+With --json yardr runs the harness's own login command, as the kind's file
+has it (login_recipe; yardr harness show <kind>), on pipes it holds, and
+prints what the login needs next, one JSON object a line:
 
   {"need":"choose","text":"...","options":["...","..."]}   answered {"choose":"<an option>"}
   {"need":"open_url","url":"https://..."}                  the page to sign in on; no answer
@@ -149,8 +153,8 @@ whether it answered. A login that fails ends with {"error":"..."} and
 status 1; so does stdin closing before the login has ended, which stops the
 login command. What is put in is passed to the harness and kept nowhere.
 
-Without --json it says what to run in a terminal. Only a kind whose file has
-a recipe is led: the recipe is read from what one version of the harness
+Without --json it names the card and what to run in a terminal. Only a kind
+whose file has a recipe is led: the recipe is read from what one version of the harness
 printed, and may stop matching when the harness prints something else.
 
 With --group the login is led with that group's env: its env_file is read
@@ -192,8 +196,8 @@ operator the way the machine's own login does.`,
 						fmt.Fprintf(c.OutOrStdout(), "yardr knows no login command of %s: start %s in a terminal and log in on its own screen.\n", h.Label, exe)
 					}
 				} else {
-					fmt.Fprintf(c.OutOrStdout(), "%s is logged in with its own command, in a terminal:\n  %s %s\n", h.Label, exe, strings.Join(r.Argv, " "))
-					fmt.Fprintf(c.OutOrStdout(), "A program leads the same login for a person without one: yardr harness login %s --json\n", h.Kind)
+					fmt.Fprintf(c.OutOrStdout(), "Ask the yardmaster to lead the login of %s: it runs yardr harness login %s --json and asks for what the page shows on a card (--secret-login). A user's own login is a user login card.\n", h.Label, h.Kind)
+					fmt.Fprintf(c.OutOrStdout(), "Or log it in with its own command, in a terminal:\n  %s %s\n", exe, strings.Join(r.Argv, " "))
 					if group != "" {
 						fmt.Fprintf(c.OutOrStdout(), "With --group %s the same login is led with that group's env, so it lands in the folder its env names.\n", group)
 					}

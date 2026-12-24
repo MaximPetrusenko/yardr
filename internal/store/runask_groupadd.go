@@ -279,11 +279,11 @@ func (w *wtx) groupAddProposal(run AskRun) (groupAddSpec, error) {
 // text the ask carries (heldPrompt), and answers the path the group saves.
 func (w *wtx) groupPrompt(name, path, text string) (string, error) {
 	return w.heldPrompt(name, "group "+name, path, text, promptWords{
-		otherwise: "name a role as --set prompt=roles/<name>.md, or " + promptPlain, spelled: "--set prompt=<path>"})
+		otherwise: "name a role as --set prompt=roles/<name>.md, or " + PromptPlain, spelled: "--set prompt=<path>"})
 }
 
-// promptPlain is what to do with a prompt a card cannot carry.
-const promptPlain = "carry a shorter one, in plain text, that names a file for the rest"
+// PromptPlain is what to do with a prompt a card cannot carry.
+const PromptPlain = "carry a shorter one, in plain text, that names a file for the rest"
 
 // promptWords are the words of a refusal about a prompt that depend on the
 // command it is for: where the change is made instead, for a text a card

@@ -149,8 +149,8 @@ func TestCarryUp(t *testing.T) {
 	}
 }
 
-// An up that does not start fails the carry with its words and the
-// terminal command.
+// An up that does not start fails the carry with its words and the command
+// that is left, and sends nobody to a terminal.
 func TestCarryUpFailure(t *testing.T) {
 	ctx := context.Background()
 	st, home, bead := carryYard(t)
@@ -166,7 +166,7 @@ func TestCarryUpFailure(t *testing.T) {
 	}
 	rec := carryState(t, st, bead, seq)
 	if rec.State != store.CarryFailed || !strings.Contains(rec.Result, "the daemon would not start") ||
-		!strings.Contains(rec.Result, "Finish it with yardr up in a terminal") {
+		!strings.Contains(rec.Result, "What is left: yardr up. File it on a card of its own, or ask again if it is still wanted.") || strings.Contains(rec.Result, "terminal") {
 		t.Fatalf("the carrying record = %+v", rec)
 	}
 }

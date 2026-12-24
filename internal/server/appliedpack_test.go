@@ -182,7 +182,7 @@ func TestSetupCardOfAnAppliedDirectoryIsCarriedOut(t *testing.T) {
 
 // A setup card of a pack yardr does not embed is refused, nothing stored,
 // unless the operator applied it from a directory and left it as it was; each
-// refusal says why and names the terminal road.
+// refusal says why and names the apply card.
 func TestSetupCardOfAnAppliedDirectoryRefusals(t *testing.T) {
 	ctx := context.Background()
 	for _, tc := range []struct {
@@ -254,11 +254,11 @@ func TestSetupCardOfAnAppliedDirectoryRefusals(t *testing.T) {
 			st, home, bead := appliedYard(t)
 			tc.setup(t, st, home)
 			_, err := st.AddAsk(ctx, bead, setupRunOf(dirmailSetup), "yardmaster")
-			wantCmd := "yardr connector apply"
+			wantCmd := "--run connector apply"
 			if tc.name == "applied from a URL" || tc.name == "recorded as no directory" {
-				wantCmd = "yardr line apply"
+				wantCmd = "--run line apply"
 			}
-			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), wantCmd) {
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), wantCmd) || strings.Contains(err.Error(), "terminal") {
 				t.Fatalf("the ask = %v, want a refusal with %q naming %s", err, tc.want, wantCmd)
 			}
 			if notes, nerr := st.Notes(ctx, bead); nerr != nil || len(notes) != 0 {
@@ -414,7 +414,7 @@ func TestSetupOfAnAppliedDirectoryIsHeldToItsCommit(t *testing.T) {
 		drain(t, st, home, "boot-one")
 
 		rec := carryState(t, st, bead, seq)
-		if rec.State != store.CarryFailed || !strings.Contains(rec.Result, "has uncommitted changes now") || !strings.Contains(rec.Result, "yardr connector apply") {
+		if rec.State != store.CarryFailed || !strings.Contains(rec.Result, "has uncommitted changes now") || !strings.Contains(rec.Result, "--run connector apply") || strings.Contains(rec.Result, "terminal") {
 			t.Fatalf("the record = %+v", rec)
 		}
 		if grants, err := st.SourceGrants(ctx, "dirmail"); err != nil || len(grants) != 0 {
@@ -453,11 +453,36 @@ func TestSetupCardOfAnAppliedDirectoryHoldsTheRecordToTheOperator(t *testing.T) 
 			t.Fatalf("the record = %v, want the operator's refusal", err)
 		}
 		_, err := st.AddAsk(ctx, bead, setupRunOf(dirmailSetup), "yardmaster")
-		if err == nil || !strings.Contains(err.Error(), "has no record of applying one from a directory") || !strings.Contains(err.Error(), "yardr connector apply") {
+		if err == nil || !strings.Contains(err.Error(), "has no record of applying one from a directory") || !strings.Contains(err.Error(), "--run connector apply") {
 			t.Fatalf("the ask = %v", err)
 		}
 		if notes, nerr := st.Notes(ctx, bead); nerr != nil || len(notes) != 0 {
 			t.Fatalf("a refused ask stored %+v, %v", notes, nerr)
+		}
+	})
+
+	// The refusals send the asker to an apply card, so its record passes: it
+	// names the operator who approved the card, the folder and its commit.
+	t.Run("an approved apply card's record is asked", func(t *testing.T) {
+		st, home, bead := appliedYard(t)
+		st.SetDirectoryPackReader(directoryReaderFor(home))
+		dir := dirPackRepo(t)
+		if err := st.PutDepot(ctx, store.Depot{Name: "packs", Path: dir}, "mckean"); err != nil {
+			t.Fatal(err)
+		}
+		apply, err := st.AddAsk(ctx, bead, packAskOf(dir), "yardmaster")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.ApproveAsk(ctx, bead, apply, "mckean", true, nil, 0); err != nil {
+			t.Fatal(err)
+		}
+		drain(t, st, home, "boot-one")
+		if rec := onlyPackRecord(t, st); rec.By != "mckean" || rec.Commit != dirGit(t, dir, "rev-parse", "HEAD") {
+			t.Fatalf("the apply card's record = %+v", rec)
+		}
+		if _, err := st.AddAsk(ctx, bead, setupRunOf(dirmailSetup), "yardmaster"); err != nil {
+			t.Fatalf("the setup card after an apply card = %v", err)
 		}
 	})
 

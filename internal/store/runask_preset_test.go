@@ -26,7 +26,7 @@ func (f *presetFake) read(source, preset string) (*PresetReading, error) {
 	}
 	calls, ok := f.calls[preset]
 	if !ok {
-		return nil, fmt.Errorf("pack %s has no preset %s (yardr pack show %s prints its presets numbered): grant by name in a terminal (yardr source grant %s read|<call> --group <group> | --crew <crew member>)", f.pack, preset, f.pack, source)
+		return nil, fmt.Errorf("pack %s has no preset %s (yardr pack show %s prints its presets numbered): grant by name on a source grant card (yardr source grant %s read|<call> --group <group> | --crew <crew member>)", f.pack, preset, f.pack, source)
 	}
 	return &PresetReading{Pack: f.pack, Preset: preset, Label: f.label, Build: f.build, Calls: slices.Clone(calls)}, nil
 }

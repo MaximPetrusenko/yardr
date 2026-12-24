@@ -118,7 +118,7 @@ of its inbox.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			if delegatedRun(c) && c.Flags().Changed("secret-file") {
-				return fmt.Errorf("hook add with --secret-file is the operator's to type in a terminal")
+				return fmt.Errorf("hook add with --secret-file is no part of a delegated run: leave it out, and give the secret on the hook's own secret card (--secret-hook)")
 			}
 			st, err := a.store(c.Context())
 			if err != nil {

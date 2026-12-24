@@ -519,8 +519,8 @@ func (w *wtx) packApplyCard(run AskRun, asking bool) (AskRun, error) {
 	return card, nil
 }
 
-// packCardFrom is where a card applies a line or connector from.
-const packCardFrom = "from what yardr embeds, a folder inside a depot's main checkout, or a yardr-packs URL pinned with --sha256"
+// PackCardFrom is where a card applies a line or connector from.
+const PackCardFrom = "from what yardr embeds, a folder inside a depot's main checkout, or a yardr-packs URL pinned with --sha256"
 
 // packReplacement fills carried with what the yard holds of the source
 // it would replace: each command file's old and new SHA-256 with its

@@ -131,7 +131,7 @@ func TestGeneralEnvDropsCallerIdentity(t *testing.T) {
 }
 
 // A general command that fails fails the carry with its stderr tail
-// and the terminal line; one past the cap names the cap.
+// and the command that is left; one past the cap names the cap.
 func TestCarryGeneralFailures(t *testing.T) {
 	ctx := context.Background()
 	st, home, bead := generalCarrierYard(t)
@@ -149,7 +149,7 @@ func TestCarryGeneralFailures(t *testing.T) {
 	}
 	rec := carryState(t, st, bead, seq)
 	if rec.State != store.CarryFailed || !strings.Contains(rec.Result, "went-wrong") ||
-		!strings.Contains(rec.Result, "Finish it with yardr bead create Nope in a terminal") {
+		!strings.Contains(rec.Result, "What is left: yardr bead create Nope. File it on a card of its own") {
 		t.Fatalf("the carrying record = %+v", rec)
 	}
 
@@ -197,7 +197,7 @@ func TestCarryGeneralFailures(t *testing.T) {
 			}
 			rec := carryState(t, st3, bead3, seq3)
 			if rec.State != store.CarryFailed || !strings.Contains(rec.Result, tc.want) ||
-				!strings.Contains(rec.Result, "Finish it with yardr pack install l --tool t -- sh -c x in a terminal") {
+				!strings.Contains(rec.Result, "What is left: yardr pack install l --tool t -- sh -c x. File it on a card of its own") {
 				t.Fatalf("failed launch record = %+v", rec)
 			}
 		})

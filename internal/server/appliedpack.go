@@ -14,7 +14,7 @@ import (
 // A setup card of a pack yardr does not embed is carded from the directory
 // the operator applied the pack from, and from nothing else: a pack the yard
 // has no record of, one applied from a URL and one whose directory is no
-// longer what was applied are the operator's to apply in a terminal. What
+// longer what was applied are applied again first, on an apply card. What
 // the record keeps of the apply is the pin: the git commit the directory was
 // at and that it was clean. A directory at that commit and still clean holds
 // the bytes the operator applied, whoever has written to the repository
@@ -73,7 +73,7 @@ func appliedPack(ctx context.Context, name string, yard store.API) (*pack.Pack, 
 	}
 	const not = "yardr embeds no connector of that name"
 	if rec == nil {
-		return nil, "", fmt.Errorf("connector %s: %s, and this yard has no record of applying one from a directory: the operator applies it from its directory in a terminal first (yardr connector apply <directory>), and a setup card is asked after", name, not)
+		return nil, "", fmt.Errorf("connector %s: %s, and this yard has no record of applying one from a directory: apply it first %s, and ask the setup card after", name, not, applyCard("connector", "<folder>"))
 	}
 	noun, cmd := pack.RecordNoun(*rec), "line"
 	if noun == "connector" {
@@ -81,17 +81,17 @@ func appliedPack(ctx context.Context, name string, yard store.API) (*pack.Pack, 
 	}
 	switch {
 	case pack.IsURL(rec.Source):
-		return nil, "", fmt.Errorf("%s %s: %s, and this yard applied it from the URL %s: one at a URL is the operator's to apply in a terminal (yardr %s apply <url>), and no setup card is asked of one", noun, name, not, rec.Source, cmd)
+		return nil, "", fmt.Errorf("%s %s: %s, and this yard applied it from the URL %s: no setup card is asked of one at a URL. A card applies it (--run %s apply <url> --sha256 <digest>), its account goes on its source's secret card, and its calls on source grant cards", noun, name, not, rec.Source, cmd)
 	case !filepath.IsAbs(rec.Source):
-		return nil, "", fmt.Errorf("%s %s: %s, and this yard's record of it names %q, which is no directory it was applied from: the operator applies it from its directory in a terminal (yardr %s apply <directory>), and a setup card is asked after", noun, name, not, rec.Source, cmd)
+		return nil, "", fmt.Errorf("%s %s: %s, and this yard's record of it names %q, which is no directory it was applied from: apply it %s, and ask the setup card after", noun, name, not, rec.Source, applyCard(cmd, "<folder>"))
 	}
-	dir, terminal := rec.Source, "yardr "+cmd+" apply "+rec.Source
+	dir, again := rec.Source, applyCard(cmd, rec.Source)
 	p, err := pack.LoadDir(dir)
 	if err != nil {
-		return nil, "", fmt.Errorf("%s %s: the directory %s it was applied from does not hold it now: %w: the operator applies it again in a terminal (%s) and a setup card is asked after", pack.RecordNoun(*rec), name, dir, err, terminal)
+		return nil, "", fmt.Errorf("%s %s: the directory %s it was applied from does not hold it now: %w: apply it again %s, and ask the setup card after", pack.RecordNoun(*rec), name, dir, err, again)
 	}
 	if p.Name != name {
-		return nil, "", fmt.Errorf("%s %s: the directory %s it was applied from holds %s %s now: the operator applies it again in a terminal (%s) and a setup card is asked after", pack.RecordNoun(*rec), name, dir, p.Noun(), p.Name, terminal)
+		return nil, "", fmt.Errorf("%s %s: the directory %s it was applied from holds %s %s now: apply it again %s, and ask the setup card after", pack.RecordNoun(*rec), name, dir, p.Noun(), p.Name, again)
 	}
 	label := dir
 	if rec.Commit != "" {
@@ -102,9 +102,9 @@ func appliedPack(ctx context.Context, name string, yard store.API) (*pack.Pack, 
 		return p, label, nil
 	}
 	// The record is the card's trust, and anyone of the crew may write
-	// one over the socket: only the operator's own apply in a terminal
-	// is trusted. A yard with no operator holds nothing to anyone, as
-	// the operator's checks do.
+	// one over the socket: only an apply the operator made, or approved
+	// on a card, which records them too, is trusted. A yard with no
+	// operator holds nothing to anyone, as the operator's checks do.
 	users, err := yard.Users(ctx)
 	if err != nil {
 		return nil, "", err
@@ -124,24 +124,32 @@ func appliedPack(ctx context.Context, name string, yard store.API) (*pack.Pack, 
 		if by == "" {
 			by = "nobody"
 		}
-		return nil, "", fmt.Errorf("connector %s: this yard's record of it says %s applied it from %s, and a setup card is of a connector %s applied in a terminal: the operator applies it again in a terminal (%s) and a setup card is asked after", name, by, dir, store.OperatorWords(ops), terminal)
+		return nil, "", fmt.Errorf("connector %s: this yard's record of it says %s applied it from %s, and a setup card is of a connector %s applied, or approved the apply card of: apply it again %s, and ask the setup card after", name, by, dir, store.OperatorWords(ops), again)
 	}
 	switch {
 	case rec.Commit == "":
-		return nil, "", fmt.Errorf("connector %s: it was applied from %s, which was in no git repository then, so there is no commit to pin a setup card to: the operator keeps the connector in a repository and applies it again in a terminal (%s)", name, dir, terminal)
+		return nil, "", fmt.Errorf("connector %s: it was applied from %s, which was in no git repository then, so there is no commit to pin a setup card to: keep the connector in a repository and apply it again %s", name, dir, again)
 	case rec.Dirty:
-		return nil, "", fmt.Errorf("connector %s: it was applied from %s with uncommitted changes, so no commit says what was applied: the operator commits them and applies it again in a terminal (%s)", name, dir, terminal)
+		return nil, "", fmt.Errorf("connector %s: it was applied from %s with uncommitted changes, so no commit says what was applied: commit them and apply it again %s", name, dir, again)
 	}
 	sha, dirty := pack.Commit(dir)
 	switch {
 	case sha == "":
-		return nil, "", fmt.Errorf("connector %s: %s is in no git repository now, or git cannot say, so nothing pins it to the commit %s it was applied at: the operator applies it again in a terminal (%s)", name, dir, commit12(rec.Commit), terminal)
+		return nil, "", fmt.Errorf("connector %s: %s is in no git repository now, or git cannot say, so nothing pins it to the commit %s it was applied at: apply it again %s", name, dir, commit12(rec.Commit), again)
 	case sha != rec.Commit:
-		return nil, "", fmt.Errorf("connector %s: %s is at the commit %s now, not the %s it was applied at: the operator applies it again in a terminal (%s) and a setup card is asked after", name, dir, commit12(sha), commit12(rec.Commit), terminal)
+		return nil, "", fmt.Errorf("connector %s: %s is at the commit %s now, not the %s it was applied at: apply it again %s, and ask the setup card after", name, dir, commit12(sha), commit12(rec.Commit), again)
 	case dirty:
-		return nil, "", fmt.Errorf("connector %s: %s has uncommitted changes now, and a setup card is held to the commit %s it was applied at: the operator commits or drops them, or applies it again in a terminal (%s)", name, dir, commit12(rec.Commit), terminal)
+		return nil, "", fmt.Errorf("connector %s: %s has uncommitted changes now, and a setup card is held to the commit %s it was applied at: commit or drop them, or apply it again %s", name, dir, commit12(rec.Commit), again)
 	}
 	return p, label, nil
+}
+
+// applyCard is how the folder dir is applied so that a setup card can be of
+// it: on an apply card, whose record names the operator who approved it as
+// their own apply does. The card reads a folder inside a depot's main
+// checkout alone; one elsewhere is the operator's to apply by hand.
+func applyCard(cmd, dir string) string {
+	return fmt.Sprintf("on a card, from a folder inside a depot's main checkout (--run %s apply %s)", cmd, dir)
 }
 
 // commit12 is a commit as the card's label and yardr pack list name it: its

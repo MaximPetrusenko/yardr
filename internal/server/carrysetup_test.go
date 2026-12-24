@@ -233,7 +233,7 @@ func TestCarrySetupHeldAtCarry(t *testing.T) {
 			c.change(t, st, file)
 			drainMini(t, st, home, dir)
 			rec := carryState(t, st, bead, seq)
-			if rec.State != store.CarryFailed || !strings.Contains(rec.Result, c.words) || !strings.Contains(rec.Result, "nothing further was applied") {
+			if rec.State != store.CarryFailed || !strings.Contains(rec.Result, c.words) || !strings.Contains(rec.Result, "nothing further was applied. Ask again if it is still wanted: yardr connector setup acme ") || strings.Contains(rec.Result, "terminal") {
 				t.Fatalf("the record = %+v, want it failed saying %q", rec, c.words)
 			}
 			if src, err := st.GetSource(ctx, "acme"); c.name != "the source added" && err == nil {

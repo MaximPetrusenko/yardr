@@ -93,9 +93,9 @@ func (w *wtx) userKeyAddress(u *User, env string) (string, error) {
 // names, with that value, into the user's env file, and subscribes the
 // yard's hearer to that address beside it, so no terminal step is left
 // after the claim. Asking refuses a source that tells nobody, a user
-// the yard has not, no carried address (a command typed in a terminal
-// gives its value unseen, so it is typed there, not proposed), an
-// address with white space in it, and a user who has an address in the
+// the yard has not, no carried address (the person gives it unseen on a
+// secret card, so it is not proposed), an address with white space in it,
+// and a user who has an address in the
 // source already: a claim is offered only while they have none. The
 // approval is held to the source as declared, to the user, and to the
 // address their file sets now (Seen), so a giving in between is stale,
@@ -118,7 +118,7 @@ func (w *wtx) userKeyCard(run AskRun, asking bool) (AskRun, error) {
 	value := strings.TrimSpace(run.Value)
 	switch {
 	case value == "":
-		return AskRun{}, fmt.Errorf("user key %s %s carries no address: the value is typed unseen at a terminal (yardr user key %s %s), and a card carries only an address a delivery brought", user, srcName, user, srcName)
+		return AskRun{}, fmt.Errorf("user key %s %s carries no address: a card carries only one a delivery brought, and the person gives theirs unseen on a secret card (--secret %s --for-user %s)", user, srcName, srcName, user)
 	case strings.TrimSpace(value) != run.Value || strings.ContainsAny(value, " \t\r\n"):
 		return AskRun{}, fmt.Errorf("user key %s %s: the address it carries has white space in it, and no address the yard writes has", user, srcName)
 	case claimPlain(value) != value:

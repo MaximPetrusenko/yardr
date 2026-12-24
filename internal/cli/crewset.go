@@ -201,7 +201,7 @@ func (a *app) crewSetDryRun(c *cobra.Command, st store.API, name string, sets []
 	var role string
 	for _, kv := range sets {
 		if path, ok := strings.CutPrefix(kv, "prompt="); ok {
-			text, err := readCrewRoleFile(path, "the prompt is set in a terminal, with yardr crew set "+name+" prompt=<file>")
+			text, err := readCrewRoleFile(path, store.PromptPlain)
 			if err != nil {
 				return err
 			}

@@ -133,9 +133,8 @@ days. It is for a question that costs no more to undo than to ask again: one
 that costs more is a decision, and waits for its answer. The yard cannot tell
 the two apart from the options, so the operator decides whether it takes
 defaults at all: with ask_defaults off, as the yard ships, both flags are
-refused, and the operator turns it on with yardr settings set ask_defaults on,
-in a terminal or on a settings set run card. An ask with a default is told to
-nobody: it stands in the person's queue and is pushed to no phone, source or
+refused, and the operator turns it on with a settings set run card (settings
+set ask_defaults on). An ask with a default is told to nobody: it stands in the person's queue and is pushed to no phone, source or
 client, and no copy goes to a linked yard. It is refused for "You decide", for
 a number the ask has no option for, with --move, --run, the secret flags,
 --depot-push and --to <person>@<peer>, and on a closed bead.
@@ -304,8 +303,7 @@ where the group is gone or its env_file is another by then: ask again.
 
 --run <command>, or R: <command> on stdin, proposes one yardr command that is
 the operator's to give, for the operator to approve: a crew member that needs it asks this way instead
-of mailing the person a line to paste into a terminal. The
-command is written as it is typed, with or without the leading yardr, and is
+of mailing the person a line to type. The command is written as it is typed, with or without the leading yardr, and is
 one of the list the yard runs from a card:
 
 ` + askRunList + `
@@ -316,9 +314,10 @@ operator's alone is refused as a run ask: what defines what the yard runs
 command and a permission preset that never asks, a device added or paired,
 another yard paired or called elsewhere), what takes a file path, and what
 reaches another yard.
-Such a command is typed in a terminal. A link card (peer add, peer allow,
+The refusal names what takes it: the general card, a secret card, the
+pairing card, or whose it is. A link card (peer add, peer allow,
 peer intake, peer identity, peer rm, peer set) can be approved from this
-yard in a terminal or from a paired device. Peer add and peer set are
+yard, on a paired device or in a terminal. Peer add and peer set are
 always strong (trust): the hosted web approves them only under a fresh
 sign-in, and a paired device approves them as it approves any card.
 Approval through a peer's own reach is refused: it cannot add, widen, move
@@ -400,9 +399,8 @@ the asker. --run-word goes with no --run and no --run-test,
 --run-shell <line> with --run-dir <dir>, or X: <line> and D: <dir> on
 stdin, proposes a shell card: one /bin/sh line run in an absolute
 directory. Only the yardmaster files one, for an operator, while
-shell_cards stands true (yardr settings set shell_cards true in a
-terminal; off by default), and it never rides a card itself. A line that
-names yardr is refused, a harmless one too: file the command with --run or
+shell_cards stands true: the operator's own switch, in footplate's settings
+or on the hosted web's Config page, off by default. A line that names yardr is refused, a harmless one too: file the command with --run or
 --run-word. That stops a mistake and is no security boundary. The card
 shows cd <dir> && <line> whole, says the yard has not checked it and shows
 no way back; it weighs code and is good for one hour. Approving runs it

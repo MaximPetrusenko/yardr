@@ -88,7 +88,7 @@ const questionRule = "Ask the person about each waiting question one at a time, 
 // which is never through MCP: the answer tool says it where it refuses one,
 // and the channel where it tells that one waits.
 func secretGivenAt(work string, question uint64) string {
-	return fmt.Sprintf("Give it in the yard's window in your browser, or in a terminal on the machine the yard runs on: yardr bead answer %s %d --secret.", work, question)
+	return fmt.Sprintf("Give it in footplate, in the yard's window in your browser, or in a terminal on the machine the yard runs on: yardr bead answer %s %d --secret.", work, question)
 }
 
 // DefaultWait is how long ask_the_yardmaster holds its call open for a

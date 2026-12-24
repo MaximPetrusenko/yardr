@@ -268,17 +268,18 @@ func (c *carrier) askRun(ctx context.Context, rec *store.Carry) (*store.AskRun, 
 	return nil, fmt.Errorf("ask %d on %s holds no run ask to carry out", rec.Ask, rec.Bead)
 }
 
-// failWords is a carrying-out failure in words: what happened, what it
-// leaves, and the terminal command that finishes or undoes it.
-func failWords(why, terminal string) string {
-	return why + " Finish it with " + terminal + " in a terminal, or ask again if it is still wanted."
+// failWords is a carrying-out failure in words: what happened, and the
+// command that is left. It goes to the asker, who files that command, so it
+// sends nobody to a terminal.
+func failWords(why, left string) string {
+	return strings.TrimSuffix(why, ".") + ". What is left: " + left + ". File it on a card of its own, or ask again if it is still wanted."
 }
 
 // staleWords is a holding failure (3.4): the yard no longer holds what
 // the approval was held to, nothing further is applied, and the ask is
 // asked again if it is still wanted.
-func staleWords(why, terminal string) string {
-	return why + ": nothing further was applied. Ask again if it is still wanted, or finish it with " + terminal + " in a terminal."
+func staleWords(why, command string) string {
+	return why + ": nothing further was applied. Ask again if it is still wanted: " + command + "."
 }
 
 // carryLoose finishes a loose source add that names commands: the
@@ -286,21 +287,21 @@ func staleWords(why, terminal string) string {
 // text to the approved one, writes the carried bytes whole, and
 // verifies each file's SHA-256 and mode against the carried ones.
 func (c *carrier) carryLoose(ctx context.Context, rec *store.Carry, run *store.AskRun) (string, string) {
-	terminal := "yardr source add " + run.Argv[2]
+	command := "yardr source add " + run.Argv[2]
 	if len(run.Carried) != 1 {
-		return "", failWords(fmt.Sprintf("the ask carries %d sources, not one", len(run.Carried)), terminal)
+		return "", failWords(fmt.Sprintf("the ask carries %d sources, not one", len(run.Carried)), command)
 	}
 	carried := run.Carried[0]
 	src, err := c.st.GetSource(ctx, carried.Name)
 	if err != nil {
-		return "", failWords(fmt.Sprintf("source %s is not in the yard: its declaration was stored when the ask was approved and is gone since; nothing was written", carried.Name), terminal)
+		return "", failWords(fmt.Sprintf("source %s is not in the yard: its declaration was stored when the ask was approved and is gone since; nothing was written", carried.Name), command)
 	}
 	if src.Text != carried.Text {
 		what := "another declaration"
 		if d, err := src.Declaration(); err == nil {
 			what = fmt.Sprintf("another declaration (%s under %s)", plural(len(d.Calls), "call"), d.Address())
 		}
-		return "", failWords(fmt.Sprintf("source %s stands with %s than the one approved; nothing was written", carried.Name, what), terminal)
+		return "", failWords(fmt.Sprintf("source %s stands with %s than the one approved; nothing was written", carried.Name, what), command)
 	}
 	// A replacement card showed the command copies that stood. Hold those
 	// copies again before the delayed write, so a hand that changed one after
@@ -315,10 +316,10 @@ func (c *carrier) carryLoose(ctx context.Context, rec *store.Carry, run *store.A
 			}
 		}
 		if !found {
-			return "", failWords(fmt.Sprintf("the carrying record has no standing for source %s", carried.Name), terminal)
+			return "", failWords(fmt.Sprintf("the carrying record has no standing for source %s", carried.Name), command)
 		}
 		if _, err := c.st.CheckCarrySource(ctx, carried, fingerprint, snap); err != nil {
-			return "", staleWords(fmt.Sprintf("ask %d: %s", rec.Ask, err), terminal)
+			return "", staleWords(fmt.Sprintf("ask %d: %s", rec.Ask, err), command)
 		}
 	}
 	files := make([]source.FileCopy, len(carried.Files))
@@ -328,14 +329,14 @@ func (c *carrier) carryLoose(ctx context.Context, rec *store.Carry, run *store.A
 		want[f.Program] = f.SHA256
 	}
 	if err := source.WriteCopies(c.home, carried.Name, files); err != nil {
-		return "", failWords(fmt.Sprintf("source %s saved, but its commands' files were not copied: %v", carried.Name, err), terminal)
+		return "", failWords(fmt.Sprintf("source %s saved, but its commands' files were not copied: %v", carried.Name, err), command)
 	}
 	if err := source.VerifyCopies(c.home, carried.Name, want); err != nil {
-		return "", failWords(err.Error(), terminal)
+		return "", failWords(err.Error(), command)
 	}
 	d, err := source.Parse(run.Argv[2], []byte(carried.Text))
 	if err != nil {
-		return "", failWords(err.Error(), terminal)
+		return "", failWords(err.Error(), command)
 	}
 	if len(d.Calls) == 0 {
 		return fmt.Sprintf("source %s saved: no call, its limits command alone", d.Name), ""
@@ -346,8 +347,8 @@ func (c *carrier) carryLoose(ctx context.Context, rec *store.Carry, run *store.A
 // carryUp finishes an approved up: the server starts yardr up for the
 // home, detached, and the card reads that the daemon's start follows as
 // a daemon_started event, which is the recovery's evidence. The pid goes
-// to the server log; a spawn failure fails the carry with the terminal
-// command.
+// to the server log; a spawn failure fails the carry with the command that
+// is left.
 func (c *carrier) carryUp(ctx context.Context) (string, string) {
 	up := c.up
 	if up == nil {
@@ -408,17 +409,17 @@ func (c *carrier) carryPackApply(ctx context.Context, rec *store.Carry, run *sto
 	if run.Pack != nil && run.Pack.Kind == pack.KindSource {
 		cmd = "connector"
 	}
-	terminal := "yardr " + cmd + " apply " + name
+	command := "yardr " + cmd + " apply " + name
 	if run.Pack != nil && run.Pack.Depot != "" {
-		terminal += " --depot " + run.Pack.Depot
+		command += " --depot " + run.Pack.Depot
 	}
 	if store.IsPackURL(name) && run.Pack != nil && run.Pack.Digest != "" {
 		// A repository pack can only be applied pinned, so recovery words
 		// for its card carry the digest it was approved against.
-		terminal += " --sha256 " + run.Pack.Digest
+		command += " --sha256 " + run.Pack.Digest
 	}
 	if run.Pack == nil {
-		return nil, nil, failWords("the ask holds no line or connector reading to carry out", terminal)
+		return nil, nil, failWords("the ask holds no line or connector reading to carry out", command)
 	}
 	// The card's own depot and mappings, never a fresh reading of the
 	// ask's words: what approval runs is the plan the card showed. A
@@ -452,7 +453,7 @@ func (c *carrier) carryPackApply(ctx context.Context, rec *store.Carry, run *sto
 		reading, p, err = readApplied(ctx, name, depot, mappings, c.st, c.home)
 	}
 	if err != nil {
-		return nil, nil, failWords(err.Error(), terminal)
+		return nil, nil, failWords(err.Error(), command)
 	}
 	// The pack's side, held whole: who embeds it and the bytes as carded.
 	// The build is no part of it, as at the approval (LabelWithoutBuild):
@@ -462,10 +463,10 @@ func (c *carrier) carryPackApply(ctx context.Context, rec *store.Carry, run *sto
 	if reading.Name != run.Pack.Name || reading.Kind != run.Pack.Kind ||
 		store.LabelWithoutBuild(reading.Label, reading.Build) != store.LabelWithoutBuild(run.Pack.Label, cardedBuild) ||
 		!sameSources(reading.Sources, run.Carried) {
-		return nil, nil, staleWords(fmt.Sprintf("%s, whose %s differs", store.CardedAt(rec.Ask, run.Pack.Label, reading.Label, cardedBuild, reading.Build), pack.Noun(run.Pack.Kind, false)), terminal)
+		return nil, nil, staleWords(fmt.Sprintf("%s, whose %s differs", store.CardedAt(rec.Ask, run.Pack.Label, reading.Label, cardedBuild, reading.Build), pack.Noun(run.Pack.Kind, false)), command)
 	}
 	if reading.Depot != depot {
-		return nil, nil, staleWords(fmt.Sprintf("line %s would now be re-applied to depot %s, not %s", name, reading.Depot, depot), terminal)
+		return nil, nil, staleWords(fmt.Sprintf("line %s would now be re-applied to depot %s, not %s", name, reading.Depot, depot), command)
 	}
 	if p == nil {
 		if store.IsPackURL(name) {
@@ -474,25 +475,25 @@ func (c *carrier) carryPackApply(ctx context.Context, rec *store.Carry, run *sto
 			p, _, err = c.load(name)
 		}
 		if err != nil {
-			return nil, nil, failWords(err.Error(), terminal)
+			return nil, nil, failWords(err.Error(), command)
 		}
 	}
 	plan, err := pack.Build(ctx, c.st, p, packOptions(depot, c.home, mappings))
 	if err != nil {
-		return nil, nil, failWords(err.Error(), terminal)
+		return nil, nil, failWords(err.Error(), command)
 	}
 	// The pin pack apply --sha256 trusts, held to the digest the card
 	// named: a pack that moved since the approval installs nothing. A card
 	// from before digests has none.
 	if run.Pack.Digest != "" {
 		if err := plan.CheckDigest(run.Pack.Digest); err != nil {
-			return nil, nil, staleWords(fmt.Sprintf("ask %d: %s", rec.Ask, err), terminal)
+			return nil, nil, staleWords(fmt.Sprintf("ask %d: %s", rec.Ask, err), command)
 		}
 	}
 	answers, open, calls := pack.Answers{}, map[string]map[string]bool(nil), map[string]map[string]bool(nil)
 	if !mappings.IsZero() {
 		if answers, open, calls, err = mappingAnswers(ctx, c.st, plan, mappings, c.home); err != nil {
-			return nil, nil, failWords(err.Error(), terminal)
+			return nil, nil, failWords(err.Error(), command)
 		}
 	}
 	// The yard's side, a source at a time, before anything writes.
@@ -504,7 +505,7 @@ func (c *carrier) carryPackApply(ctx context.Context, rec *store.Carry, run *sto
 	for _, carried := range run.Carried {
 		state, err := c.st.CheckCarrySource(ctx, carried, run.Seen["source "+carried.Name], snaps[carried.Name])
 		if err != nil {
-			return nil, nil, staleWords(fmt.Sprintf("ask %d: %s", rec.Ask, err), terminal)
+			return nil, nil, staleWords(fmt.Sprintf("ask %d: %s", rec.Ask, err), command)
 		}
 		stored[carried.Name] = state == store.CarryStored
 	}
@@ -514,10 +515,10 @@ func (c *carrier) carryPackApply(ctx context.Context, rec *store.Carry, run *sto
 	if run.Pack.Plan != nil {
 		rebuilt := askPlanFrom(p.ReadFile, plan, answers, open, calls, run.Pack.Replace)
 		if err := c.completedRepoChanges(ctx, plan, run.Pack.Plan, rebuilt); err != nil {
-			return nil, nil, failWords(err.Error(), terminal)
+			return nil, nil, failWords(err.Error(), command)
 		}
 		if err := holdDepotObjects(run.Pack.Plan, rebuilt); err != nil {
-			return nil, nil, staleWords(fmt.Sprintf("ask %d: %s", rec.Ask, err), terminal)
+			return nil, nil, staleWords(fmt.Sprintf("ask %d: %s", rec.Ask, err), command)
 		}
 	}
 	// A source the yard holds with the pack's text already stored is
@@ -528,10 +529,10 @@ func (c *carrier) carryPackApply(ctx context.Context, rec *store.Carry, run *sto
 			continue
 		}
 		if _, err := c.st.PutSource(ctx, pack.Noun(run.Pack.Kind, false)+" "+name, carried.Text, rec.Actor); err != nil {
-			return nil, nil, failWords(fmt.Sprintf("source %s: %v", carried.Name, err), terminal)
+			return nil, nil, failWords(fmt.Sprintf("source %s: %v", carried.Name, err), command)
 		}
 		if failure := c.writeAndVerify(carried); failure != "" {
-			return nil, nil, failWords(failure, terminal)
+			return nil, nil, failWords(failure, command)
 		}
 	}
 	// Replace is the card's own: pass only files that still differ in plan
@@ -547,7 +548,7 @@ func (c *carrier) carryPackApply(ctx context.Context, rec *store.Carry, run *sto
 		ApprovedBead: rec.Bead, ApprovedAsk: rec.Ask, Replace: replace,
 	})
 	if err != nil {
-		return nil, nil, failWords(err.Error(), terminal)
+		return nil, nil, failWords(err.Error(), command)
 	}
 	// What stands is verified, never trusted: each source's stored
 	// text and each copied file, and for a depot pack every carded
@@ -555,26 +556,26 @@ func (c *carrier) carryPackApply(ctx context.Context, rec *store.Carry, run *sto
 	for _, carried := range run.Carried {
 		src, err := c.st.GetSource(ctx, carried.Name)
 		if err != nil {
-			return nil, nil, failWords(fmt.Sprintf("source %s does not stand after the import: %v", carried.Name, err), terminal)
+			return nil, nil, failWords(fmt.Sprintf("source %s does not stand after the import: %v", carried.Name, err), command)
 		}
 		if src.Text != carried.Text {
-			return nil, nil, failWords(fmt.Sprintf("source %s stands with another declaration than the %s's after the import", carried.Name, pack.Noun(run.Pack.Kind, false)), terminal)
+			return nil, nil, failWords(fmt.Sprintf("source %s stands with another declaration than the %s's after the import", carried.Name, pack.Noun(run.Pack.Kind, false)), command)
 		}
 		if failure := verifyCarried(c.home, carried); failure != "" {
-			return nil, nil, failWords(failure, terminal)
+			return nil, nil, failWords(failure, command)
 		}
 	}
 	if run.Pack.Plan != nil {
 		after, err := pack.Build(ctx, c.st, p, packOptions(depot, c.home, mappings))
 		if err != nil {
-			return nil, nil, failWords(err.Error(), terminal)
+			return nil, nil, failWords(err.Error(), command)
 		}
 		verified := askPlanFrom(p.ReadFile, after, answers, open, calls, nil)
 		if err := c.completedRepoChanges(ctx, after, run.Pack.Plan, verified); err != nil {
-			return nil, nil, failWords(err.Error(), terminal)
+			return nil, nil, failWords(err.Error(), command)
 		}
 		if err := verifyDepotObjects(run.Pack.Plan, verified); err != nil {
-			return nil, nil, failWords(err.Error(), terminal)
+			return nil, nil, failWords(err.Error(), command)
 		}
 		for _, obj := range after.Objects {
 			// Only what the plan was to write has a planned copy to be held
@@ -591,10 +592,10 @@ func (c *carrier) carryPackApply(ctx context.Context, rec *store.Carry, run *sto
 			}
 			data, err := os.ReadFile(obj.File.To)
 			if err != nil {
-				return nil, nil, failWords(fmt.Sprintf("file %s does not stand after the import: %v", obj.File.To, err), terminal)
+				return nil, nil, failWords(fmt.Sprintf("file %s does not stand after the import: %v", obj.File.To, err), command)
 			}
 			if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != obj.File.SHA256 {
-				return nil, nil, failWords(fmt.Sprintf("file %s hashes to %s after the import, not the planned %s", obj.File.To, hex.EncodeToString(sum[:]), obj.File.SHA256), terminal)
+				return nil, nil, failWords(fmt.Sprintf("file %s hashes to %s after the import, not the planned %s", obj.File.To, hex.EncodeToString(sum[:]), obj.File.SHA256), command)
 			}
 		}
 	}

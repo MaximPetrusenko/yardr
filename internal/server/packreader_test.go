@@ -344,12 +344,12 @@ func TestPresetReaderFor(t *testing.T) {
 	if _, err := read("google-mail", "nosuch"); err == nil ||
 		!strings.Contains(err.Error(), "connector google-mail has no preset nosuch") ||
 		!strings.Contains(err.Error(), "yardr pack show google-mail") ||
-		!strings.Contains(err.Error(), "in a terminal") {
+		!strings.Contains(err.Error(), "on a source grant card") {
 		t.Fatalf("an unknown preset = %v", err)
 	}
 	if _, err := read("crm", "read"); err == nil ||
 		!strings.Contains(err.Error(), "source crm: no embedded connector declares it") ||
-		!strings.Contains(err.Error(), "in a terminal") {
+		!strings.Contains(err.Error(), "on a source grant card") {
 		t.Fatalf("a source no embedded pack declares = %v", err)
 	}
 }
@@ -360,8 +360,8 @@ func TestReadEmbeddedDepotPack(t *testing.T) {
 	ctx := context.Background()
 	st := packReaderYard(t)
 	// Named with no depot, a pack no depot holds has none to re-apply to: the
-	// refusal says a first install is asked with its depot named, and leaves
-	// the terminal to a plan that still asks.
+	// refusal says a first install is asked with its depot named, and what
+	// shows the questions of its plan.
 	_, err := readEmbeddedPack(ctx, "starter", "", store.Mappings{}, st, t.TempDir())
 	if err == nil {
 		t.Fatal("a first install named with no depot was read")
@@ -369,7 +369,7 @@ func TestReadEmbeddedDepotPack(t *testing.T) {
 	for _, want := range []string{
 		"no standing import",
 		`the run ask line apply starter --depot <depot>`,
-		"a plan that still asks is the operator's to type in a terminal",
+		"yardr line check starter --depot <depot> shows what the plan asks",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("a first install named with no depot = %v, want %q", err, want)

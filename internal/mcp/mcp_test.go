@@ -2095,7 +2095,7 @@ func TestReplyToMailRefusesPeerMail(t *testing.T) {
 		t.Fatalf("ada's inbox = %+v, %v", box, err)
 	}
 	_, err = s.ReplyToMail(y.ctx, box.Mail[0].Seq, "Friday.")
-	for _, want := range []string{"another yard", "clerk@north", "terminal", "yardr mail clerk@north", "yardr reply"} {
+	for _, want := range []string{"another yard", "clerk@north", "Ask the yardmaster to send your answer there"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("ReplyToMail = %v, want %q", err, want)
 		}

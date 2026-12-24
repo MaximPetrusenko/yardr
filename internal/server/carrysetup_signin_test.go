@@ -212,7 +212,7 @@ func TestCarrySetupSignInRefusals(t *testing.T) {
 	for _, want := range []string{
 		"connector google-calendar is applied and the account GOOGLE_ACCOUNT is set in",
 		"the hosted mint was not set: connect first at " + srv.URL + "/connectors/google.",
-		"Finish it with yardr edge setup-google " + srv.URL + " in a terminal, or keep the connector's own mint with --sign-in gws on a new setup card; then grant the preset's calls: yardr source grant google-calendar read --crew yardmaster",
+		"What is left: yardr edge setup-google " + srv.URL + ", on a general card (G:), or keep the connector's own mint with --sign-in gws on a new setup card; then the preset's grants, each on a card of its own: yardr source grant google-calendar read --crew yardmaster",
 	} {
 		if !strings.Contains(lines, want) {
 			t.Fatalf("the failed card has no %q:\n%s", want, lines)

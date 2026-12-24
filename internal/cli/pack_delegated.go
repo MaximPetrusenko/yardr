@@ -106,18 +106,17 @@ func refuseFlags(c *cobra.Command, name, use, allow string) error {
 
 // delegatedPack is the pack a delegated apply takes: one yardr embeds,
 // by name alone, or one of the packs repository, by its URL and its pin.
-// Anything else — a directory, another URL, an imported pack — is the
-// operator's to type in a terminal, and is refused before a file of it is
-// read.
+// Anything else — a directory, another URL, an imported pack — is for a
+// card, and is refused before a file of it is read.
 func (a *app) delegatedPack(c *cobra.Command, name string, f *importFlags) (*pack.Pack, error) {
 	if pack.IsURL(name) {
 		return a.delegatedRepositoryPack(c, name, f)
 	}
 	if store.IsPackDir(name) {
-		return nil, fmt.Errorf("%s: a delegated run takes an embedded name or a yardr-packs URL with --sha256; a directory is the operator's to type in a terminal", name)
+		return nil, fmt.Errorf("%s: a delegated run takes an embedded name or a yardr-packs URL with --sha256; a directory goes on an apply card, and a card applies one %s", name, store.PackCardFrom)
 	}
 	if !packs.Carries(name) {
-		return nil, fmt.Errorf("%s: yardr embeds none of that name (it embeds %s): one from the yardr-packs repository is named by its URL (%s<name>/) and pinned with --sha256, and anything read from elsewhere is the operator's to type in a terminal", name, strings.Join(embeddedPacks(), ", "), pack.Repository)
+		return nil, fmt.Errorf("%s: yardr embeds none of that name (it embeds %s): one from the yardr-packs repository is named by its URL (%s<name>/) and pinned with --sha256, and a folder goes on an apply card, from inside a depot's main checkout", name, strings.Join(embeddedPacks(), ", "), pack.Repository)
 	}
 	if err := refuseFlags(c, name, "<name>", ""); err != nil {
 		return nil, err
@@ -157,7 +156,7 @@ func (a *app) delegatedRepositoryPack(c *cobra.Command, from string, f *importFl
 func (a *app) delegatedPackApply(c *cobra.Command, name string, f *importFlags) error {
 	ctx := c.Context()
 	if name == "" {
-		return errors.New("a depot's own line is the operator's to apply, in a terminal: a delegated run names its line")
+		return errors.New("a delegated run names its line: a depot's own goes on an apply card, by its folder (--run line apply <the depot's checkout>/.yardr)")
 	}
 	p, err := a.delegatedPack(c, name, f)
 	if err != nil {

@@ -151,7 +151,7 @@ func errFakeNoPack(name string) error {
 type fakeNoPack struct{ name string }
 
 func (e *fakeNoPack) Error() string {
-	return "pack " + e.name + ": yardr embeds no pack of that name: it is the operator's to apply in a terminal (yardr pack check " + e.name + ")"
+	return "pack " + e.name + ": yardr embeds no pack of that name (yardr pack check " + e.name + ")"
 }
 
 func packAsk() Ask {
@@ -310,7 +310,7 @@ func TestPackApplyRefusals(t *testing.T) {
 		{"pack apply wired --replace scripts/a --replace scripts/a", "--replace names scripts/a twice"},
 		{"pack apply wired --replace scripts/a", "a connector has none"},
 		{"pack apply wired --auth=x", "applying with --auth"},
-		{"pack apply wired --sha256 abc", "applying with --sha256"},
+		{"pack apply wired --sha256 abc", "--sha256 pins a folder or a URL alone"},
 		{"pack apply wired --prune", "applying with --prune"},
 		{"pack apply wired --pack-roles", "applying with --pack-roles"},
 		{"pack apply wired --depot-roles", "applying with --depot-roles"},
@@ -1858,7 +1858,7 @@ func TestPackApplyDirectoryPathRefusals(t *testing.T) {
 	})
 	y.Store.SetPackReader(func(ctx context.Context, name string, depot string, mappings Mappings, yard API) (*PackReading, error) {
 		if name == "oldteam" {
-			return nil, fmt.Errorf("pack %s: %w: a pack that is a directory, a URL or an earlier import's record is the operator's to apply in a terminal", name, ErrNotEmbedded)
+			return nil, fmt.Errorf("pack %s: %w", name, ErrNotEmbedded)
 		}
 		return nil, errFakeNoPack(name)
 	})
@@ -1880,7 +1880,7 @@ func TestPackApplyDirectoryPathRefusals(t *testing.T) {
 		{"a URL", "pack apply https://example.com/packs/team/", "https://example.com/packs/team/: a URL is applied pinned: name its digest (--sha256, as yardr line check https://example.com/packs/team/ or yardr connector check https://example.com/packs/team/ prints it)"},
 		{"a URL with a pin", "pack apply https://example.com/packs/team/ --sha256 " + dirPackDigest, "https://example.com/packs/team/: no server has registered its fetching of the yardr-packs repository on this store"},
 		{"a record", "pack apply oldteam", "oldteam: this yard imported it from /elsewhere/oldteam, and a card applies one from what yardr embeds, a folder inside a depot's main checkout, or a yardr-packs URL pinned with --sha256"},
-		{"an unknown name", "pack apply nosuch", "pack nosuch: yardr embeds no pack of that name: it is the operator's to apply in a terminal (yardr pack check nosuch)"},
+		{"an unknown name", "pack apply nosuch", "pack nosuch: yardr embeds no pack of that name (yardr pack check nosuch)"},
 	} {
 		dirCalled = false
 		ask := packAsk()

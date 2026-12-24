@@ -29,7 +29,7 @@ import (
 // delegationTerminal is why a window with no gateway to prove a fresh
 // sign-in cannot raise the step to step.
 func delegationTerminal(step store.DelegationStep) string {
-	return fmt.Sprintf("raising the yardmaster's delegation takes a fresh sign-in, which this window cannot prove: raise it at a terminal on the yard's machine (yardr settings set %s %s)", store.DelegationSetting, step)
+	return fmt.Sprintf("raising the yardmaster's delegation takes a fresh sign-in, which this window cannot prove: raise it on a settings set card approved in footplate, or on the yard's machine (yardr settings set %s %s)", store.DelegationSetting, step)
 }
 
 // delegationChallenge is the card a toggle's sign-in is bound to in

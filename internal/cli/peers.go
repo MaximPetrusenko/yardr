@@ -702,8 +702,8 @@ and a second id replaces the first.
 Only the operator sets or removes one. A crew member proposes setting one with
 a run ask (yardr bead ask --help), and the operator approves it from this
 yard: an approval that arrives through the reach of the peer it is about is
-refused, since a peer must not say who its own crew is here. Removing one is
-typed in a terminal. Without <crew> the command lists the link's, as yardr
+refused, since a peer must not say who its own crew is here. Removing one
+goes on a general card. Without <crew> the command lists the link's, as yardr
 peer show does. Removing the link removes them.`,
 		Example: `  yardr peer identity north mayor --source acme --id 4d3a2b1c-...
   yardr peer identity north

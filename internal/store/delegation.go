@@ -338,7 +338,7 @@ func presetOnly(cat Catalogue, subject, kind string, args any, has bool) error {
 				continue
 			}
 			if p.Strong {
-				return fmt.Errorf("%s: the %s preset %s skips the agent's permission prompts, and a delegated run never sets one: it is a card the operator approves before it runs, or theirs to type in a terminal", subject, kind, p.Label)
+				return fmt.Errorf("%s: the %s preset %s skips the agent's permission prompts, and a delegated run never sets one: it is a card the operator approves before it runs", subject, kind, p.Label)
 			}
 			return nil
 		}
@@ -677,7 +677,7 @@ func (w *wtx) keepDelegationBlob(data []byte) (*BlobRef, error) {
 		return nil, err
 	}
 	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("a delegated run's record is %d bytes, over the yard's blob cap of %d (%s): this run is the operator's to type in a terminal", len(data), limit, BlobMaxSetting)
+		return nil, fmt.Errorf("a delegated run's record is %d bytes, over the yard's blob cap of %d (%s): make the change smaller, or file it on its own card", len(data), limit, BlobMaxSetting)
 	}
 	sum := sha256.Sum256(data)
 	w.store.blobFileMu.Lock()
@@ -866,19 +866,19 @@ func (w *wtx) delegatedCrew(ctx context.Context, def CrewMember, actor string) (
 func (w *wtx) delegatedDepot(d *DelegatedCall, was Depot, had bool, r Depot) error {
 	if r.Test != was.Test {
 		if len(r.Test) > MaxRunDepotTest || claimPlain(r.Test) != r.Test {
-			return fmt.Errorf("depot %s: a delegated test command is one line of at most %d bytes, as the depot test card shows one whole: a longer one is the operator's to type in a terminal", r.Name, MaxRunDepotTest)
+			return fmt.Errorf("depot %s: a delegated test command is one line of at most %d bytes, as the depot test card shows one whole: %s", r.Name, MaxRunDepotTest, depotTestScript)
 		}
 	}
 	var changes []DelegatedChange
 	var backs []string
 	if !had {
 		return w.recordDelegated(d, "depot "+r.Name, DelegatedBody{Changes: []DelegatedChange{{Key: "path", Is: r.Path, Has: true}},
-			Back: "removing a depot is the operator's, in a terminal: yardr depot rm " + shellQuote(r.Name)})
+			Back: "removing a depot is the operator's: yardr depot rm " + shellQuote(r.Name)})
 	}
 	if r.Test != was.Test {
 		changes = append(changes, DelegatedChange{Key: "test", Was: was.Test, Had: was.Test != "", Is: r.Test, Has: true})
 		if was.Test == "" {
-			backs = append(backs, "clearing a depot's test command is the operator's, in a terminal")
+			backs = append(backs, "clearing a depot's test command is the operator's: yardr depot add "+shellQuote(r.Name)+" with the depot whole and no --test")
 		} else {
 			backs = append(backs, "yardr depot test "+shellQuote(r.Name)+" "+shellQuote(was.Test))
 		}
@@ -949,10 +949,10 @@ func (w *wtx) delegatedHook(ctx context.Context, h Hook, actor string) (*Hook, e
 		refused = "--secret-file"
 	}
 	if refused != "" {
-		return nil, fmt.Errorf("a delegated run takes %s, and hook add with %s is the operator's to type in a terminal", hookDelegateUse, refused)
+		return nil, fmt.Errorf("a delegated run takes %s, and hook add with %s is no part of a delegated run: file the change on its own card", hookDelegateUse, refused)
 	}
 	if w.Bucket(bHooks).Get([]byte(h.Name)) != nil {
-		return nil, fmt.Errorf("hook %s stands: a delegated run adds a new hook, and replacing one is the operator's to type in a terminal", h.Name)
+		return nil, fmt.Errorf("hook %s stands: a delegated run adds a new hook, and replacing one is no part of a delegated run: file the change on its own card", h.Name)
 	}
 	out, err := w.putHook(ctx, h, actor, nil, Alone)
 	if err != nil {

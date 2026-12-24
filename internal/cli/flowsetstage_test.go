@@ -283,7 +283,7 @@ func TestBeadAskRunFlowSetStage(t *testing.T) {
 		want  string
 	}{
 		{"no file", "", []string{"--run", "flow set-stage code review"}, "carries its text beside the ask, in --run-flow <file>"},
-		{"a file past the card", "", []string{"--run", "flow set-stage code review", "--run-flow", long}, "is 32769 bytes, past the 32768 a card holds and shows whole: set it with yardr flow set-stage in a terminal"},
+		{"a file past the card", "", []string{"--run", "flow set-stage code review", "--run-flow", long}, "is 32769 bytes, past the 32768 a card holds and shows whole: make it shorter, and have it name a file of the depot's repository that says the rest"},
 		{"a file that is no text", "", []string{"--run", "flow set-stage code review", "--run-flow", invalid}, "is not valid UTF-8 text"},
 		{"a directory", "", []string{"--run", "flow set-stage code review", "--run-flow", dir}, "the stage file is not a regular file"},
 		{"a file that is not there", "", []string{"--run", "flow set-stage code review", "--run-flow", filepath.Join(dir, "none.md")}, "no such file"},

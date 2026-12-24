@@ -101,7 +101,7 @@ func (s *Store) cardOpened(ctx context.Context, p *hostPairing, url, actor strin
 		}
 		return w.recordDelegated(d, "a pairing for a card", DelegatedBody{
 			Changes: []DelegatedChange{{Key: "pairing", Is: p.ID, Has: true}, {Key: "peer", Is: p.offer.As, Has: true}},
-			Back:    "the operator ends it in a terminal (yardr peer pair --end), or declines its card when it comes",
+			Back:    "the operator ends it (yardr peer pair --end), or declines its card when it comes",
 		})
 	})
 }

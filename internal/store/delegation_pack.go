@@ -131,7 +131,7 @@ func (s *Store) StartDelegatedPack(ctx context.Context, start DelegatedPackStart
 			return err
 		}
 		if int64(len(raw)) > limit {
-			return fmt.Errorf("%s: its record of before-state and diffs is %d bytes, over the yard's blob cap of %d (%s): it is the operator's to type in a terminal", start.Pack, len(raw), limit, BlobMaxSetting)
+			return fmt.Errorf("%s: its record of before-state and diffs is %d bytes, over the yard's blob cap of %d (%s): make the change smaller, or file it on its own card", start.Pack, len(raw), limit, BlobMaxSetting)
 		}
 		rec := Delegation{Yardmaster: ym, For: d.For, At: now(), Mail: d.Mail, Of: of, State: "started", Grants: start.Grants, Mappings: start.Mappings, Import: start.held}
 		for _, o := range start.Objects {
@@ -597,7 +597,7 @@ func (w *wtx) packFlowWrite(ctx context.Context, f Flow, actor string) error {
 			return err
 		}
 		if !reflect.DeepEqual(got, wantNorm) {
-			return fmt.Errorf("flow %s: a delegated apply writes it as its reading has it, not as given: that is the operator's to type in a terminal", f.Name)
+			return fmt.Errorf("flow %s: a delegated apply writes it as its reading has it, not as given: that is no part of a delegated apply: file the change on its own card", f.Name)
 		}
 	}
 	return nil
@@ -625,7 +625,7 @@ func (w *wtx) packPointerWrite(ctx context.Context, depot, typ, flow, actor stri
 			return err
 		}
 		if want.Depot != depot || want.Type != typ || want.Flow != flow {
-			return fmt.Errorf("depot %s: a delegated apply points it as its reading has it, not as given: that is the operator's to type in a terminal", depot)
+			return fmt.Errorf("depot %s: a delegated apply points it as its reading has it, not as given: that is no part of a delegated apply: file the change on its own card", depot)
 		}
 	}
 	return nil
@@ -674,7 +674,7 @@ func (w *wtx) packRouteWrite(ctx context.Context, r Route, actor string) error {
 		if want.Stage != r.Stage || want.Depot != *r.Depot || want.Type != derefStr(r.Type) || want.Group != r.Group ||
 			want.Originator != derefStr(r.Originator) || r.Label != nil || len(r.AndLabels) != 0 || r.BeadPriority != nil ||
 			r.Note != "" || r.When != "" || len(r.Else) != 0 {
-			return fmt.Errorf("route %s: a delegated apply writes it as its reading has it, not as given: that is the operator's to type in a terminal", name)
+			return fmt.Errorf("route %s: a delegated apply writes it as its reading has it, not as given: that is no part of a delegated apply: file the change on its own card", name)
 		}
 	}
 	return nil
@@ -739,7 +739,7 @@ func (w *wtx) packNoPrune(ctx context.Context, what, actor string) error {
 	if rec, _ := w.packRecordFor(ctx, actor); rec == nil {
 		return fmt.Errorf("%s: no started delegated record carries this write", what)
 	}
-	return fmt.Errorf("%s: a delegated apply removes nothing: that is the operator's to type in a terminal", what)
+	return fmt.Errorf("%s: a delegated apply removes nothing: that is no part of a delegated apply: file the change on its own card", what)
 }
 
 // packPutFlow is PutFlow's store of a flow, held under a delegated

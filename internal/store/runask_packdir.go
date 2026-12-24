@@ -97,7 +97,7 @@ func (w *wtx) packCardReading(ctx context.Context, name, depot string, mappings 
 // ResolvePackDir is dir as a directory pack's reading is of it:
 // absolutized, with symlinks followed. A path that resolves to nothing
 // stands as written: it is in no checkout, and where its absence is the
-// only thing wrong the read refuses it with the terminal road. The card
+// only thing wrong the read refuses it, naming the folder. The card
 // and the carrying out resolve the same word the same way, so the label
 // the card pins names the directory the carrying out reads.
 func ResolvePackDir(dir string) (string, error) {
@@ -154,10 +154,10 @@ func (w *wtx) packDirCheckout(dir string) (string, error) {
 		return "", err
 	}
 	if !inside && nested {
-		return "", fmt.Errorf("%s: %s is inside a nested checkout, not the registered depot's main checkout (a worktree of a depot is not its main checkout): a card applies one %s", dir, resolved, packCardFrom)
+		return "", fmt.Errorf("%s: %s is inside a nested checkout, not the registered depot's main checkout (a worktree of a depot is not its main checkout): a card applies one %s", dir, resolved, PackCardFrom)
 	}
 	if !inside {
-		return "", fmt.Errorf("%s: %s is not inside a registered depot's main checkout of this yard (a worktree of a depot is not its main checkout): a card applies one %s", dir, resolved, packCardFrom)
+		return "", fmt.Errorf("%s: %s is not inside a registered depot's main checkout of this yard (a worktree of a depot is not its main checkout): a card applies one %s", dir, resolved, PackCardFrom)
 	}
 	return resolved, nil
 }
@@ -207,7 +207,7 @@ func packRecordRefusal(name string, rec *PackImport) error {
 	if from == "" {
 		from = "an import the record names nowhere"
 	}
-	return fmt.Errorf("%s: this yard imported it from %s, and a card applies one %s", name, from, packCardFrom)
+	return fmt.Errorf("%s: this yard imported it from %s, and a card applies one %s", name, from, PackCardFrom)
 }
 
 // packDirDigest reads the digest a --sha256 flag names, as

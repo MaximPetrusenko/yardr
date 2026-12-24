@@ -202,8 +202,8 @@ func packApplyReplaceRefusals(t *testing.T) {
 	} {
 		a := packAsk()
 		a.Run.Argv = []string{argv}
-		if _, err := y.AddAsk(y.ctx, y.bead, a, "yardmaster"); err == nil || !strings.Contains(err.Error(), "terminal") {
-			t.Errorf("%s: AddAsk = %v, want refusal naming a terminal", argv, err)
+		if _, err := y.AddAsk(y.ctx, y.bead, a, "yardmaster"); err == nil || !strings.Contains(err.Error(), "leave it out, and a card applies one ") {
+			t.Errorf("%s: AddAsk = %v, want the flag left out and where a card applies from", argv, err)
 		}
 	}
 }

@@ -72,7 +72,7 @@ func stageRel(stage string) (string, error) {
 func stageText(text string) error {
 	switch {
 	case strings.TrimSpace(text) == "":
-		return errors.New("a stage file with nothing in it is no stage file: the yard reads it as none. To take a stage's file away, remove the file in a terminal")
+		return errors.New("a stage file with nothing in it is no stage file: the yard reads it as none. Taking a stage's file away is the operator's, on the yard's machine: remove the file")
 	case !utf8.ValidString(text):
 		return errors.New("a stage file is text: this is not valid UTF-8")
 	}

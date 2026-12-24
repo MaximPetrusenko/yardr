@@ -399,7 +399,7 @@ func (w *wtx) askedHookSecret(d *source.Declaration, hook string, sec AskSecret,
 	case had && standing.Source != d.Name:
 		return nil, fmt.Errorf("hook %s is in the yard already: it serves the source %s, not %s", hook, standing.Source, d.Name)
 	case had && standing.SecretFile != HookSecretFile(w.home, hook):
-		return nil, fmt.Errorf("hook %s is in the yard already: replacing it, secret included, is the operator's to type in a terminal (yardr hook add %s --source %s --secret-file <file>)", hook, hook, d.Name)
+		return nil, fmt.Errorf("hook %s is in the yard already: its secret is in a file of its own, which no secret card writes: remove the hook on a card (--run hook rm %s), then ask its secret and the hook again", hook, hook)
 	}
 	if err := w.operatorGives(to, "giving a hook's signing secret"); err != nil {
 		return nil, err

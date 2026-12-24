@@ -149,7 +149,7 @@ func TestBeadAskRunCrewAdd(t *testing.T) {
 	}
 	if _, err := y.as(t, "yardmaster", "ask", b.ID, "Add the cook?", "--context", "the yard needs a cook",
 		"--run", "crew add cook kind=claude preset=auto", "--run-role", longRole); err == nil ||
-		!strings.Contains(err.Error(), "yardr crew add cook") || !strings.Contains(err.Error(), "auto preset's flags as its args") {
-		t.Errorf("crew add with a role past the card bound = %v, want the terminal command and preset route", err)
+		!strings.Contains(err.Error(), "past the 8192 a card holds") || !strings.Contains(err.Error(), "carry a shorter one, in plain text, that names a file for the rest") {
+		t.Errorf("crew add with a role past the card bound = %v, want the bound and what to carry instead", err)
 	}
 }

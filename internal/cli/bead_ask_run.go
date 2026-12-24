@@ -128,7 +128,7 @@ func askRunCarried(ctx context.Context, st store.API, command string, words []st
 	// Group set and crew set carry the text of the prompt file their prompt=
 	// names the same way, when they name one.
 	if setPromptCommand(command) {
-		if run.Role, err = promptFileText(command, setPromptOtherwise(command)); err != nil {
+		if run.Role, err = promptFileText(command, store.PromptPlain); err != nil {
 			return nil, err
 		}
 	}
@@ -181,13 +181,13 @@ func flowSetStageCommand(command string) bool {
 
 // flowSetStageCarried reads what a run ask of flow set-stage carries: the
 // file --run-flow names, read once, so the store holds the bytes the card
-// shows. One longer than a card shows is refused here, naming the terminal
-// command that sets it.
+// shows. One longer than a card shows is refused here, saying what to do
+// with it.
 func flowSetStageCarried(file string, fileSet bool) (string, error) {
 	if !fileSet {
 		return "", fmt.Errorf("the run ask flow set-stage <flow> <stage> carries its text beside the ask, in --run-flow <file>")
 	}
-	data, err := readCardText(file, store.MaxRunFlow, "stage file", "set it with yardr flow set-stage in a terminal")
+	data, err := readCardText(file, store.MaxRunFlow, "stage file", "make it shorter, and have it name a file of the depot's repository that says the rest")
 	if err != nil {
 		return "", err
 	}
@@ -254,7 +254,7 @@ func readFlowFile(file string) ([]byte, error) {
 		return nil, fmt.Errorf("%s: %s", store.OneLine(file), store.OneLine(err.Error()))
 	}
 	if len(data) > store.MaxRunFlow {
-		return nil, fmt.Errorf("%s exceeds %d bytes: a run ask carries at most that, so set it with yardr flow set in a terminal", store.OneLine(file), store.MaxRunFlow)
+		return nil, fmt.Errorf("%s exceeds %d bytes: a run ask carries at most that, so make it shorter, or keep it in the depot's repository as .yardr/flows/<flow>.flow", store.OneLine(file), store.MaxRunFlow)
 	}
 	return data, nil
 }
@@ -451,20 +451,7 @@ func groupAddPrompt(command string) (string, error) {
 	if !groupAddCommand(command) {
 		return "", nil
 	}
-	return promptFileText(command, "name a role as --set prompt=roles/<name>.md, or add the group in a terminal")
-}
-
-// setPromptOtherwise is where a group set or crew set prompt past a card's
-// bound is set instead, matching the store's own refusal.
-func setPromptOtherwise(command string) string {
-	words := strings.Fields(command)
-	if len(words) > 0 && words[0] == "yardr" {
-		words = words[1:]
-	}
-	if len(words) >= 3 && (words[0] == "group" || words[0] == "crew") && words[1] == "set" {
-		return fmt.Sprintf("the prompt is set in a terminal, with yardr %s set %s prompt=<file>", words[0], words[2])
-	}
-	return "the prompt is set in a terminal"
+	return promptFileText(command, "name a role as --set prompt=roles/<name>.md, or "+store.PromptPlain)
 }
 
 // setPromptCommand reports whether command is the run ask group set <name>
@@ -532,71 +519,11 @@ func crewAddRole(command, runRole string, runRoleSet bool) (string, error) {
 	if file == "" {
 		return "", fmt.Errorf("--run-role needs a role file: the file whose text the crew add ask carries")
 	}
-	data, err := readCrewRoleFile(file, crewAddOtherwise(command))
+	data, err := readCrewRoleFile(file, store.PromptPlain)
 	if err != nil {
 		return "", err
 	}
 	return string(data), nil
-}
-
-// crewAddOtherwise is the terminal command and preset hint a refusal for a
-// crew add role past a card's bound points at, matching crewAddProposal.
-func crewAddOtherwise(command string) string {
-	words := strings.Fields(command)
-	if len(words) > 0 && words[0] == "yardr" {
-		words = words[1:]
-	}
-	if len(words) < 3 || words[0] != "crew" || words[1] != "add" {
-		return "add the crew member in a terminal"
-	}
-	name := words[2]
-	var kind, model, preset, dir string
-	for i := 3; i < len(words); i++ {
-		w := words[i]
-		switch {
-		case w == "--dir" && i+1 < len(words):
-			i++
-			dir = words[i]
-			continue
-		case strings.HasPrefix(w, "--dir="):
-			dir = strings.TrimPrefix(w, "--dir=")
-			continue
-		case w == "--set" && i+1 < len(words):
-			i++
-			w = words[i]
-		case strings.HasPrefix(w, "--set="):
-			w = strings.TrimPrefix(w, "--set=")
-		}
-		k, v, ok := strings.Cut(w, "=")
-		if !ok {
-			continue
-		}
-		switch k {
-		case "kind":
-			kind = v
-		case "model":
-			model = v
-		case "preset":
-			preset = v
-		case "dir":
-			dir = v
-		}
-	}
-	parts := []string{"yardr crew add " + name}
-	if kind != "" {
-		parts = append(parts, "--set kind="+kind)
-	}
-	if model != "" {
-		parts = append(parts, "--set model="+model)
-	}
-	if dir != "" {
-		parts = append(parts, "--dir "+dir)
-	}
-	presetArgs := "no preset flags"
-	if preset != "" && store.PresetLabel(preset) != "none" {
-		presetArgs = "the " + preset + " preset's flags"
-	}
-	return fmt.Sprintf("write it to a file and type %s in a terminal, with --set prompt=<that file> and %s as its args", strings.Join(parts, " "), presetArgs)
 }
 
 // crewPromptFile is the file prompt= names in a crew add command, as
@@ -751,7 +678,7 @@ func sourceAddCarried(command string) ([]store.AskSource, error) {
 		}
 		total += len(data)
 		if total > store.MaxRunSourceTexts {
-			return nil, fmt.Errorf("source %s: its declaration with command files exceeds %d bytes together: a card carries at most that, so add it with yardr source add %s in a terminal", d.Name, store.MaxRunSourceTexts, file)
+			return nil, fmt.Errorf("source %s: its declaration with command files exceeds %d bytes together: a card carries at most that, so make its files shorter, or split it into two sources", d.Name, store.MaxRunSourceTexts)
 		}
 		sum := sha256.Sum256(data)
 		files = append(files, store.AskFile{Program: prog, Text: string(data), SHA256: hex.EncodeToString(sum[:])})
@@ -800,7 +727,11 @@ func readSourceAskFile(file string, limit int, what string) ([]byte, error) {
 		return nil, fmt.Errorf("%s: %s", store.OneLine(file), store.OneLine(err.Error()))
 	}
 	if len(data) > limit {
-		return nil, fmt.Errorf("%s exceeds %d bytes: a run ask carries at most that, so add it with yardr source add %s in a terminal", what, limit, store.OneLine(file))
+		advice := "make it shorter"
+		if what == "the declaration" {
+			advice += ", or split the source in two"
+		}
+		return nil, fmt.Errorf("%s exceeds %d bytes: a run ask carries at most that, so %s", what, limit, advice)
 	}
 	return data, nil
 }
