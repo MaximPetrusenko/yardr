@@ -541,8 +541,9 @@ for the test command themselves, so a wrap in the command shares theirs
 
 1. brings the depot's base up to the remote named by `YARDR_PUSH`, by
    fast-forward only, so the rebase includes the remote's commits.
-   A base that diverged from the remote's branch reports
-   `failed` with a note saying so, and is never merged or forced. It skips
+   A base that diverged from the remote's branch holds the bead, with a
+   note saying so, and is never merged or forced: no builder can join the
+   two, so it waits for a person, who joins them and unholds it. It skips
    the fetch for [a train's branch](#a-chain-or-a-train). Before it
    rewrites anything it holds `yard/<bead>` to what was reviewed: every report
    of a done outcome (`bead done`, `review`, the web page, a card, a rule, an
@@ -634,18 +635,32 @@ for the test command themselves, so a wrap in the command shares theirs
    leak to find. A branch that moved while the tests ran (a commit pushed to
    it meanwhile) reports `failed` the same way, with both commits in the
    note: nothing the tests did not see lands;
-4. lands that commit, by its sha, by fast-forward only. Where the base is
+4. pushes that commit, by its sha, to the base of the remote `YARDR_PUSH`
+   names (off by default, never forced), before the local base moves. A
+   [child of a train](#a-chain-or-a-train) skips this step. The remote takes
+   such a push only as a fast-forward, so a commit that reached it during the
+   landing refuses the push, with nothing landed. The landing then starts over
+   from the top, in the same session: the base is brought up to the remote's,
+   the branch is rebased onto it and tested again, and the bead stays where it
+   is, with no round spent. It starts over too where the local base got a
+   commit of its own meanwhile, which the push would leave behind. It does so
+   at most twice: when a base moves a third time the bead is held, with a note
+   saying nothing landed. A push that fails for anything else (offline, a push
+   the remote refuses, a fetch that fails too) lands the commit here all the
+   same: the bead is merged, the next landing's push carries the commit, and
+   `YARDR_NOTIFY` (default the yard's `yardmaster` setting, else
+   `yardmaster`) is mailed. A group that sets `timeout` needs room for three
+   runs of the tests;
+5. lands that commit, by its sha, by fast-forward only. Where the base is
    checked out it fast-forwards that checkout, only when it is clean; a
    dirty one is someone's work in progress, so the bead is held with a note
-   saying so and the tree is never touched. Where the base is checked out
-   nowhere it moves the ref alone (`git fetch . <sha>:<base>`), which works
-   whatever state the depot's checkout is in: keep the base checked out
-   nowhere and a dirty checkout never blocks the queue;
-5. pushes the depot's base if `YARDR_PUSH` names a remote (off by default,
-   never forced). A [child of a train](#a-chain-or-a-train) skips this step.
-   A failed push leaves the bead merged. The next landing's push
-   carries it, and `YARDR_NOTIFY` (default the yard's `yardmaster` setting, else
-   `yardmaster`) is mailed;
+   saying so, before anything is pushed, and the tree is never touched. Where
+   the base is checked out nowhere it moves the ref alone
+   (`git fetch . <sha>:<base>`), which works whatever state the depot's
+   checkout is in: keep the base checked out nowhere and a dirty checkout
+   never blocks the queue. Where the push went through and the fast-forward
+   then fails, the bead is held too, since the remote has the commit already
+   and no builder can mend that;
 6. installs the landed build if the yard's `upgrade_from` setting names the
    bead's depot: it runs the installed yardr's `upgrade` and folds its
    one-line summary into the landing note, with the scripts the install
@@ -684,9 +699,10 @@ with `yardr group set <group> 'cmd=YARDR_LAND=squash <the rest of the cmd>'`.
 In squash mode merge-local replaces the branch's commits with one,
 between the lowering of the file size table (step 2) and the tests (step 3),
 so that the lowered table is in it and the commit the tests run on is the
-commit that is fast-forwarded onto the base (steps 3 and 4 as above). The
-commit is made with `git commit-tree`, so the yard's commit-msg hook, which
-would put its own trailers on it, never runs; the script writes them. It is a
+commit that is pushed and fast-forwarded onto the base (steps 3 to 5 as
+above). The commit is made with `git commit-tree`, so the yard's commit-msg
+hook, which would put its own trailers on it, never runs; the script writes
+them. It is a
 [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/) written
 from the bead, with the bead's id as a trailing reference, as GitHub's
 `(#123)`, and not as the scope:

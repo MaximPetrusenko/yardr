@@ -57,9 +57,11 @@ type Saved struct {
 // commit on that base, pushed as a landing pushes. Both are the operator's, as
 // a change of the store's flows is.
 //
-// It takes no lock against a landing. One it overtakes fails its last step, a
-// fast-forward, and a save and a landing that push at the same moment can
-// leave the base diverged, which both then refuse and name.
+// It takes no lock against a landing. One it overtakes starts over on the base
+// as it then is, where it pushes, and fails its last step, a fast-forward,
+// where it pushes nowhere. Each pushes before it moves the local base, so of
+// two pushes at the same moment the remote takes one and the other starts over:
+// neither leaves the base diverged.
 func Call(st store.API) func(ctx context.Context, depot, path string, text *string, readAt, actor string, weighed bool) (any, error) {
 	return func(ctx context.Context, depot, path string, text *string, readAt, actor string, weighed bool) (any, error) {
 		if err := st.May(ctx, actor, store.ActChangeFlow, store.Object{Kind: store.KindFlow, Name: path}); err != nil {

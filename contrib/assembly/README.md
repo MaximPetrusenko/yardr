@@ -18,7 +18,7 @@ train's branch for a child of a train). It is routed for `approved`.
 A [train's child](../../docs/line.md#a-chain-or-a-train) lands locally,
 without fetching or pushing the train's branch. For a landing on the
 depot's base, merge-local first brings it up to the remote named by
-`YARDR_PUSH`, by fast-forward only. A diverged base reports `failed` with a
+`YARDR_PUSH`, by fast-forward only. A diverged base holds the bead with a
 note saying so, never merged or forced. It lands only what the last verdict
 saw: every report of a done outcome, `bead done` or any other, keeps the
 commit the branch is at as the bead's `tip` (`none` where it reads no branch), and a branch that holds anything but that commit,
@@ -108,12 +108,14 @@ its 30 minutes when no go process can be using it. Best effort: a keep that fail
 in the log and the landing goes on to the tests. Where the installed
 yardr predates the command the step is skipped, and activates once the
 new yardr is in.
-Green fast-forwards the base to the commit the tests ran on, by its sha,
-only ever by fast-forward, and never in a dirty checkout (it holds
-instead); a branch that moved while the tests ran reports `failed` with
-both commits, so nothing untested lands. With `YARDR_PUSH` set, a landing on
-the depot's base pushes that base, never forced. A failed push mails
-`YARDR_NOTIFY` and leaves the bead merged.
+Green pushes the commit the tests ran on to the base of `YARDR_PUSH`, never
+forced, where that is set and the landing is on the depot's base, and then
+fast-forwards the base to it, by its sha, only ever by fast-forward, and never
+in a dirty checkout (it holds instead); a branch that moved while the tests
+ran reports `failed` with both commits, so nothing untested lands. A push
+refused because a base moved meanwhile has landed nothing: the landing starts
+over, rebasing and testing again, twice at most, and then holds the bead. Any
+other failed push mails `YARDR_NOTIFY` and leaves the bead merged.
 Where the yard's `upgrade_from` setting names the bead's depot it then runs
 the installed yardr's `upgrade`, and the landing note says how the install
 went (`merged 6a07178 (+412 code, +98 test), tested with the base's copy of .yardr/test in 355 s;
@@ -351,8 +353,9 @@ open-pr those and `YARDR_DEPOT_PATH`,
 test command, with `YARDR_TEST_TIMEOUT` in its cmd as merge-local has it.
 Options go in the group's `cmd`: `YARDR_PUSH`, a remote to push to (off when
 empty; pr-train and pr-merge default to `origin`), `YARDR_NOTIFY`, the crew member
-merge-local mails when its push fails (default the yard's `yardmaster` setting, else
-`yardmaster`), `YARDR_LAND`, `rebase` (the default) or `squash`, how a bead
+merge-local mails when its push fails and the remote has not moved (default the
+yard's `yardmaster` setting, else `yardmaster`), `YARDR_LAND`, `rebase` (the
+default) or `squash`, how a bead
 lands, read by merge-local and pr-merge (a copy of merge-local's message
 writer is in pr-merge, held equal by a test) and by merge-pr for a branch of the
 repository's own, `YARDR_TEST_TIMEOUT`, the seconds the test command may run

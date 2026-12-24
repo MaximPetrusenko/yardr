@@ -236,12 +236,14 @@ save or landing brings the base up.
 
 A save does not wait for a landing, and takes no lock against one:
 
-- **A landing it overtakes fails its last step**, the fast-forward of the base,
-  and its bead goes to the flow's `failed` outcome, to be landed again on the
-  base as it is now.
-- **A save and a landing that push within the same second or two can leave the
-  base diverged** from the remote's. Both then refuse and say so, until somebody
-  joins the two by hand.
+- **A landing it overtakes starts over** on the base as it is now, where the
+  depot's landings push ([line.md](line.md#4-approved-the-assembly-lands-it-on-main),
+  "merge-local"). One that pushes nowhere fails its last step, the fast-forward
+  of the base, and its bead goes to the flow's `failed` outcome, to be landed
+  again.
+- **A save and a landing that push at the same moment do not leave the base
+  diverged** from the remote's: each pushes before it moves the base, and the
+  remote takes only one of the two pushes. The other starts over on it.
 
 The save is logged as `flow_set`, with the `flow`, the `stage` for a stage file,
 the `depot` and the `commit`, and `via` for the device that made it.
