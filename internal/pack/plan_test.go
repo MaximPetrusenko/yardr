@@ -17,6 +17,7 @@ import (
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/hooks"
 	"yardr.dev/yardr/internal/pack"
+	"yardr.dev/yardr/internal/server"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
 	"yardr.dev/yardr/packs"
@@ -94,7 +95,7 @@ func withGitHub(t *testing.T, st store.API) {
 
 func load(t *testing.T, dir string) *pack.Pack {
 	t.Helper()
-	p, err := pack.LoadDir(dir)
+	p, err := server.LoadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +272,7 @@ func copyStarter(t *testing.T) string { return copyPack(t, starter) }
 func copyPack(t *testing.T, src string) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS(src)); err != nil {
+	if err := os.CopyFS(dir, packs.Checkout(src)); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(filepath.Join(dir, "scripts", "merge-local"), 0o755); err != nil {

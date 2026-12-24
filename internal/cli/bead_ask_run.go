@@ -25,6 +25,7 @@ import (
 	"yardr.dev/yardr/internal/pack"
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/packs"
 )
 
 // checkShellAskFlags enforces the --run-shell and --run-dir rules: neither
@@ -675,10 +676,17 @@ func sourceAskDeclaration(file string) (text []byte, known fs.FS, err error) {
 
 // sourceAskCommandFile reads the file the program prog of the source name
 // names: from the source yardr carries (known), else from beside the
-// declaration's file.
+// declaration's file, where one of yardr's packs in a checkout shows the files
+// it shares too (packs.Checkout).
 func sourceAskCommandFile(known fs.FS, declDir, prog, name string) ([]byte, error) {
 	if known != nil {
 		return fs.ReadFile(known, prog)
+	}
+	if files := packs.Checkout(declDir); files != nil {
+		// Looked at first: opening a pipe would wait for its writer.
+		if info, err := fs.Stat(files, prog); err == nil && info.Mode().IsRegular() {
+			return fs.ReadFile(files, prog)
+		}
 	}
 	return readSourceAskFile(filepath.Join(declDir, prog), store.MaxRunSourceCommandFile, "source "+name+" command file "+store.OneLine(prog))
 }

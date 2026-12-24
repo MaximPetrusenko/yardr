@@ -2,3 +2,4 @@
 *.test
 history.txt
 /dist
+/contrib/demo-line/scripts/

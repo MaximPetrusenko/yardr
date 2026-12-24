@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"yardr.dev/yardr/internal/pack"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/packs"
 )
 
 const starterMapLines = "task:merged=done task:new=started task:review-security=review task:review=review"
@@ -399,7 +399,7 @@ func TestPackCheckShowsTheLinesItAddsAndKeeps(t *testing.T) {
 	if out, err := run(t, a.packCmd(), applied...); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	contributors, err := pack.LoadDir("../../packs/contributors")
+	contributors, err := loadDir("../../packs/contributors")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,7 +410,7 @@ func TestPackCheckShowsTheLinesItAddsAndKeeps(t *testing.T) {
 
 	// A pack that lets go of a line drops nothing from the hook.
 	dir := filepath.Join(t.TempDir(), "contributors")
-	if err := os.CopyFS(dir, os.DirFS("../../packs/contributors")); err != nil {
+	if err := os.CopyFS(dir, packs.Checkout("../../packs/contributors")); err != nil {
 		t.Fatal(err)
 	}
 	text, err := os.ReadFile(filepath.Join(dir, "line.yaml"))

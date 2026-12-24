@@ -86,7 +86,7 @@ func appliedPack(ctx context.Context, name string, yard store.API) (*pack.Pack, 
 		return nil, "", fmt.Errorf("%s %s: %s, and this yard's record of it names %q, which is no directory it was applied from: apply it %s, and ask the setup card after", noun, name, not, rec.Source, applyCard(cmd, "<folder>"))
 	}
 	dir, again := rec.Source, applyCard(cmd, rec.Source)
-	p, err := pack.LoadDir(dir)
+	p, err := LoadDir(dir)
 	if err != nil {
 		return nil, "", fmt.Errorf("%s %s: the directory %s it was applied from does not hold it now: %w: apply it again %s, and ask the setup card after", pack.RecordNoun(*rec), name, dir, err, again)
 	}

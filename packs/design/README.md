@@ -22,9 +22,10 @@ format and how a line maps to a yard are in
   in. What a design asks of a builder and a reviewer is here, not in their
   roles.
 - `roles/builder.md`, `roles/reviewer.md` and `scripts/merge-local` are
-  the starter's, copied: a line names a group together with the role or the
-  script it runs, and these groups are the starter's. A test fails when a
-  copy drifts.
+  the starter's: a line names a group together with the role or the script it
+  runs, and these groups are the starter's. The repository holds each once,
+  outside this directory, and yardr reads it as this line's own
+  (`packs/shared.json` says where each is).
 
 ## The flow
 

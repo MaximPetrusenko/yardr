@@ -8,7 +8,7 @@ away what it made (the files of a test run, a directory to work in) and stops
 what it started (the test command and every process below it) before it
 reports; a script stopped sooner, by TERM or INT, does the same before it
 exits. Install them from `main`, not a checkout, so a branch cannot change
-how it is landed. The starter pack carries a copy of merge-local: a yard set
+how it is landed. The starter pack brings this same merge-local: a yard set
 up from it (`yardr setup`, `yardr depot init`) runs
 `~/.yardr/packs/starter/scripts/merge-local`, with no checkout of yardr
 (docs/setup.md).
@@ -294,8 +294,8 @@ its body or notes. Needs `gh` and `jq`. docs/line.md, "The public line", has the
 setup.
 
 post-review is also routed for `review-post` of the contributors pack's `pr` flow,
-which carries a copy of it that a test holds equal, and takes a bead of type `pr`
-as a pull request from outside, in a mode of its own: the pull request is the one
+which brings this same file, and takes a bead of type `pr` as a pull request
+from outside, in a mode of its own: the pull request is the one
 the tracks link names when the hook that made the bead made the link (`created_by`
 is `hook:<name>`), in place of the bead's `own_pr` and branch, which a
 contributor's pull request has not; the review is always a comment review; it
@@ -304,9 +304,8 @@ to push. It reports `done` or `changes` (a `done-safe` is sent back as `failed`)
 docs/line.md, "Posting a pull request's review", has the rules and the setup.
 
 **pr-ci** is routed for `ciwait` (type `pr`), the stage after a reviewer has
-read a pull request of the contributors pack, which carries a copy of it that
-a test holds equal, and is the yard's CI of it, whether or not the repository
-has GitHub Actions: it runs the depot's test command on the pull request's
+read a pull request of the contributors pack, which brings this same file, and
+is the yard's CI of it, whether or not the repository has GitHub Actions: it runs the depot's test command on the pull request's
 head merged into the base, on the yard's machine. It is the only CI of a
 repository with Actions off, and where Actions runs it is still the check
 merge-pr relies on (`ci_head`). It asks GitHub as the yard's App, as merge-pr

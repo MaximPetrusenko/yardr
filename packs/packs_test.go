@@ -903,30 +903,6 @@ func TestPacksShareNoParagraphAboutDirectories(t *testing.T) {
 	}
 }
 
-// The contributors pack works an accepted issue as the starter works a
-// bead, with the starter's own builder, reviewer and security reviewer roles
-// and script: its copies are the starter's, byte for byte, so the two never
-// say different things of one stage. A change to one of them is made in
-// both. A pack may not read another pack's file, which is why these are
-// copies and not references. Its yardmaster section is not one of them: what
-// the pack asks of its yardmaster is its own words there, held by the tests
-// that pin its sentences, not by a comparison with the starter's.
-func TestContributorsCarriesTheStartersRoles(t *testing.T) {
-	for _, name := range []string{"roles/builder.md", "roles/reviewer.md", "roles/review-security.md", "scripts/merge-local"} {
-		want, err := fs.ReadFile(packs.FS, packs.Starter+"/"+name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := fs.ReadFile(packs.FS, packs.Contributors+"/"+name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if string(got) != string(want) {
-			t.Errorf("packs/contributors/%s differs from packs/starter/%s: change both", name, name)
-		}
-	}
-}
-
 // The design pack is one flow, for the type design alone, so the pack
 // leaves the depot's own flow as it is: a document is drafted, argued
 // against, decided by a person and landed, and a critique may send it back
@@ -1010,21 +986,6 @@ func TestDesignPack(t *testing.T) {
 	}
 	if got := p.Crew[0].Stages; !slices.Equal(got, []string{"decide"}) {
 		t.Errorf("yardmaster hears stages %v, want decide alone: this flow has no clear", got)
-	}
-	// The same copies as the contributors pack's, for the same reason: a
-	// group both packs name is prompted from whichever was imported last.
-	for _, name := range []string{"roles/builder.md", "roles/reviewer.md", "scripts/merge-local"} {
-		want, err := fs.ReadFile(packs.FS, packs.Starter+"/"+name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := fs.ReadFile(packs.FS, packs.Design+"/"+name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if string(got) != string(want) {
-			t.Errorf("packs/design/%s differs from packs/starter/%s: change both", name, name)
-		}
 	}
 }
 
@@ -1248,27 +1209,6 @@ func TestWebsitePack(t *testing.T) {
 	for _, want := range []string{"## The way back", "## When a deploy fails"} {
 		if !strings.Contains(p.SetupText, want) {
 			t.Errorf("SETUP.md, which the yardmaster's section points at, lacks %q", want)
-		}
-	}
-	// The same copies as the design pack's, and the stage files too: a
-	// group both packs name is prompted from whichever was imported last,
-	// and a stage either flow works is read from the same text.
-	for _, name := range []string{
-		"roles/builder.md", "roles/merger.md", "roles/review-security.md", "roles/reviewer.md",
-		"flows/default/backlog.md", "flows/default/new.md", "flows/default/review.md",
-		"flows/default/review-security.md", "flows/default/clear.md", "flows/default/approved.md", "flows/default/decide.md",
-		"scripts/merge-local",
-	} {
-		want, err := fs.ReadFile(packs.FS, packs.Starter+"/"+name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := fs.ReadFile(packs.FS, packs.Website+"/"+name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if string(got) != string(want) {
-			t.Errorf("packs/website/%s differs from packs/starter/%s: change both", name, name)
 		}
 	}
 }
@@ -1952,8 +1892,8 @@ func TestContributorsPack(t *testing.T) {
 				t.Errorf("pr-reviewers calls = %+v, want github [pr_body pr_reviews pr_comments]", g.Calls)
 			}
 		case "pr-ci":
-			// One at a time: a script of the pack, whose copy of the one in
-			// contrib/assembly a test holds equal.
+			// One at a time: a script of the pack, which is the one in
+			// contrib/assembly (shared.json).
 			if g.Run != "scripts/pr-ci" || g.Limit != 1 {
 				t.Errorf("pr-ci = %+v", g)
 			}
@@ -1969,7 +1909,7 @@ func TestContributorsPack(t *testing.T) {
 			}
 		case "security-reviewers":
 			// The second review of an issue is the starter's group, with the
-			// starter's role copied (TestContributorsCarriesTheStartersRoles),
+			// starter's role copied (shared.json),
 			// the starter's limit and the agent of the first review, so the
 			// import asks nothing for it. A yard that has both packs has one
 			// group by the name, and the later import sets its limit.

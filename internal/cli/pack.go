@@ -148,7 +148,7 @@ func resolvePack(ctx context.Context, st store.API, arg, depot, auth, home strin
 		if auth != "" {
 			return nil, fmt.Errorf("--auth %q is for a URL: %s is a directory", auth, arg)
 		}
-		return pack.LoadDir(arg)
+		return loadDir(arg)
 	}
 	if arg == "" {
 		return pack.LoadRecord(ctx, st, store.PackImport{Depot: depot})
@@ -193,7 +193,7 @@ func resolvePack(ctx context.Context, st store.API, arg, depot, auth, home strin
 		if _, err := pack.Manifest(os.DirFS(rec.Source)); err != nil {
 			return nil, fmt.Errorf("%s %s was imported into %s from %s, which is gone or has no single readable manifest (%v): give the directory it is in now", pack.RecordNoun(*rec), arg, inDepot(rec.Depot), rec.Source, err)
 		}
-		p, err := pack.LoadDir(rec.Source)
+		p, err := loadDir(rec.Source)
 		if err == nil && p.Name != arg {
 			return nil, fmt.Errorf("%s %s was imported into %s from %s, which now holds %s %s: give the directory %s is in now", pack.RecordNoun(*rec), arg, inDepot(rec.Depot), rec.Source, p.Noun(), p.Name, arg)
 		}

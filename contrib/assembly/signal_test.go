@@ -947,8 +947,7 @@ func creditLoop(t *testing.T, script string) string {
 
 // integrate-train's and pr-ci's watchers credit the race-lock wait with
 // merge-local's loop, copied: the scripts are installed one file each, so there
-// is none to source. A fix to one is made in all, as the copies of merge-local
-// are one script (TestPackMergeLocalsAreTheReferenceAssembly in internal/pack):
+// is none to source. A fix to one is made in all:
 // yardr-bywx fixed merge-local alone, and a train late in the queue was killed
 // with every test green. The follow of the tests' output is one in merge-local
 // and the depot's test command too, which follows its go test steps.

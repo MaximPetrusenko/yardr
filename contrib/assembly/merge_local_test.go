@@ -1506,8 +1506,7 @@ func TestMergeLocalLeavesTheBaseHeadWhenTheBranchHasNoCommit(t *testing.T) {
 
 // The two scripts that lower the table carry one block, copied: they are
 // installed one file each, so there is none to source. A change to it is made in
-// both, as to the copies of merge-local
-// (TestPackMergeLocalsAreTheReferenceAssembly in internal/pack).
+// both.
 func TestLowerRowsIsTheSameInMergeLocalAndIntegrateTrain(t *testing.T) {
 	const open, closing = "# --- lowerrows: ", "# --- end of lowerrows ---\n"
 	want, got := markedBlock(t, "merge-local", open, closing), markedBlock(t, "integrate-train", open, closing)

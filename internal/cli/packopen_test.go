@@ -14,6 +14,7 @@ import (
 
 	"yardr.dev/yardr/internal/pack"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/packs"
 )
 
 // openPack is the starter pack in a directory of the test's, asking that
@@ -21,7 +22,7 @@ import (
 func openPack(t *testing.T, sources string) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS("../../packs/starter")); err != nil {
+	if err := os.CopyFS(dir, packs.Checkout("../../packs/starter")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(filepath.Join(dir, "scripts", "merge-local"), 0o755); err != nil {
@@ -80,7 +81,7 @@ func openApp(t *testing.T, sources ...string) *app {
 func seedPackHeld(t *testing.T, a *app, dir string) {
 	t.Helper()
 	ctx := context.Background()
-	p, err := pack.LoadDir(dir)
+	p, err := loadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

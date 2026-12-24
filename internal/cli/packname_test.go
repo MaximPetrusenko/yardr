@@ -27,22 +27,31 @@ func afterFirstLine(t *testing.T, out, wantIn string) string {
 	return rest
 }
 
-// The starter pack is in the binary: named, it gives the plan its directory
-// in the checkout gives.
+// A line is in the binary: named, it gives the plan its directory in the
+// checkout gives, digest and all, whichever files another line holds for it
+// (packs/shared.json).
 func TestPackCheckByNameIsTheEmbeddedPack(t *testing.T) {
 	t.Parallel()
 	a := packApp(t)
-	byName, err := run(t, a.packCmd(), "check", "starter", "--depot", "web")
-	if err != nil {
+	if err := a.st.PutDepot(context.Background(), store.Depot{Name: "notes", Kind: store.DepotDir, Path: t.TempDir()}, "me"); err != nil {
 		t.Fatal(err)
 	}
-	byDir, err := run(t, a.packCmd(), "check", "../../packs/starter", "--depot", "web")
-	if err != nil {
-		t.Fatal(err)
-	}
-	abs, _ := filepath.Abs("../../packs/starter")
-	if got, want := afterFirstLine(t, byName, "line starter (embedded in yardr "), afterFirstLine(t, byDir, "line starter ("+abs+")"); got != want {
-		t.Errorf("by name:\n%s\nby directory:\n%s", got, want)
+	for _, tc := range []struct{ line, depot string }{
+		{"starter", "web"}, {"website", "web"}, {"contributors", "web"}, {"design", "web"}, {"dir", "notes"},
+	} {
+		byName, err := run(t, a.packCmd(), "check", tc.line, "--depot", tc.depot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := "../../packs/" + tc.line
+		byDir, err := run(t, a.packCmd(), "check", dir, "--depot", tc.depot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		abs, _ := filepath.Abs(dir)
+		if got, want := afterFirstLine(t, byName, "line "+tc.line+" (embedded in yardr "), afterFirstLine(t, byDir, "line "+tc.line+" ("+abs+")"); got != want {
+			t.Errorf("by name:\n%s\nby directory:\n%s", got, want)
+		}
 	}
 	// Each shape opens its plan with its own noun: line, connector or frame.
 	for _, tc := range []struct {
@@ -65,7 +74,7 @@ func TestPackCheckByNameIsTheEmbeddedPack(t *testing.T) {
 func TestPackNameIsNeverADirectory(t *testing.T) {
 	a := packApp(t)
 	here := t.TempDir()
-	if err := os.CopyFS(filepath.Join(here, "starter"), os.DirFS("../../packs/starter")); err != nil {
+	if err := os.CopyFS(filepath.Join(here, "starter"), packs.Checkout("../../packs/starter")); err != nil {
 		t.Fatal(err)
 	}
 	// The directory's pack is told apart by its name.
@@ -147,7 +156,7 @@ func TestPackApplyTheEmbeddedPack(t *testing.T) {
 	if info, err := os.Stat(script); err != nil || info.Mode().Perm() != 0o755 {
 		t.Fatalf("%s: %v, mode %v", script, err, info)
 	}
-	want, _ := os.ReadFile("../../packs/starter/scripts/merge-local")
+	want, _ := fs.ReadFile(packs.FS, "starter/scripts/merge-local")
 	if got, _ := os.ReadFile(script); string(got) != string(want) {
 		t.Error("the installed script is not the pack's")
 	}
@@ -267,7 +276,7 @@ func TestPackByNameOfAnImport(t *testing.T) {
 	a := packApp(t)
 	requireNonInteractive(t)
 	dir := filepath.Join(t.TempDir(), "kept")
-	if err := os.CopyFS(dir, os.DirFS("../../packs/starter")); err != nil {
+	if err := os.CopyFS(dir, packs.Checkout("../../packs/starter")); err != nil {
 		t.Fatal(err)
 	}
 	args := append([]string{"apply", dir, "--depot", "web", "--yes"}, starterFlags...)

@@ -1,11 +1,10 @@
 package packs_test
 
 // These test install-gws, the install each google pack's declarations
-// name for gws (needs). It is one copy per pack, held to one text by
-// TestGoogleMintCopiesAgree, and the tests run the google-mail one on a
-// PATH of its own that holds a stand-in npm and uname and little else, so
-// no real npm, brew or gws is reached and a gws on this machine is not
-// found.
+// name for gws (needs). It is one file, which google-mail holds and the
+// other packs show (shared.json), and the tests run it there, on a PATH of
+// its own that holds a stand-in npm and uname and little else, so no real
+// npm, brew or gws is reached and a gws on this machine is not found.
 
 import (
 	"os"

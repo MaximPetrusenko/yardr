@@ -12,7 +12,7 @@ and it says how the demo is shown to a room (The room and Showing it, below).
 |---|---|
 | `demo-line` | the script: `up`, `reset`, `send`, `go`, `stop` and `status` (below) |
 | `isolation-check` | checks that the demo's Signalbox discloses nothing of another depot or the rest of the yard, in an isolated yard against a signalbox checkout (The room, below) |
-| `pack.yaml`, `roles/`, `flows/`, `scripts/` | the line: the flow `demo`, its groups, the roles of the agents, a text for each stage, and the assembly's script, a copy of `contrib/assembly/merge-local` |
+| `pack.yaml`, `roles/`, `flows/` | the line: the flow `demo`, its groups, the roles of the agents, and a text for each stage. The assembly's script is `contrib/assembly/merge-local`, which `up` copies to `scripts/`, where git ignores it |
 | `seed/` | the project, `tally`: a Go command that counts the words of its input, with its tests and a `test` script |
 | `beads/` | the four pieces of work, one Markdown file each |
 | `acts/` | what a replayed run plays in place of a builder and a reviewer (The replay, below): the dispatcher `act`, what its scripts share, and for each bead the patches and the scripts of its stages |

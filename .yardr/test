@@ -3207,7 +3207,8 @@ since="since $base ($said), from $fromshort"
 # The . on the contrib rows is the root package, whose test reads every .go
 # file of the repository (main_test.go) and holds every package's imports to
 # docs/contracts/core.md (arch_test.go): a package the binary imports runs it as
-# an importer does, and contrib's programs are imported by nothing. The test
+# an importer does, and the packages of contrib's programs are imported by
+# nothing (contrib itself embeds the scripts that packs shows). The test
 # helpers and generators under internal/ (previewtest, scripttest, standin,
 # storetest, rpc/gen, rpc/clientgen) are no dependency of the
 # root package or its tests either, so each has its row too, and a new one
@@ -3260,7 +3261,7 @@ internal/cli/testdata/         internal/cli
 internal/pack/testdata/        internal/pack
 internal/store/testdata/       internal/store
 internal/web/assets/README.md  internal/web
-contrib/assembly/merge-local   internal/cli internal/pack
+contrib/assembly/merge-local   internal/cli internal/pack contrib/demo-line
 contrib/assembly/integrate-train internal/cli
 contrib/assembly/pr-train      internal/cli
 contrib/assembly/pr-merge      internal/cli
@@ -3270,7 +3271,6 @@ contrib/assembly/post-review   internal/cli
 contrib/assembly/pr-ci         internal/cli
 contrib/assembly/              contrib/assembly .
 contrib/burn/                  contrib/burn .
-contrib/demo-line/scripts/merge-local internal/pack
 contrib/demo-line/             contrib/demo-line .
 contrib/print/                 contrib/print .
 contrib/shot/shot              internal/pack

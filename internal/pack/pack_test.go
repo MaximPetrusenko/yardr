@@ -17,6 +17,7 @@ import (
 
 	"yardr.dev/yardr/docs"
 	"yardr.dev/yardr/internal/pack"
+	"yardr.dev/yardr/internal/server"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
 	"yardr.dev/yardr/internal/testload"
@@ -134,7 +135,7 @@ func smallFiles(yaml string) map[string]string {
 }
 
 func TestStarterPackLoads(t *testing.T) {
-	p, err := pack.LoadDir(starter)
+	p, err := server.LoadDir(starter)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +225,7 @@ func TestStarterPackLoads(t *testing.T) {
 // init writes: the same rules, written in the pack's format, and the limits
 // on the rounds back to new in the words a flow file has them.
 func TestStarterFlowIsTheDepotInitFlow(t *testing.T) {
-	p, err := pack.LoadDir(starter)
+	p, err := server.LoadDir(starter)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +251,7 @@ merged terminal
 // review and once from clear has used its rounds: driven here through Done on
 // the starter's own flow, the next changes from clear goes to decide instead.
 func TestStarterClearWaitsForThePersonsYes(t *testing.T) {
-	p, err := pack.LoadDir(starter)
+	p, err := server.LoadDir(starter)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -978,38 +979,38 @@ func TestNoPackFile(t *testing.T) {
 	}
 }
 
-// Every pack's merge-local is a copy of the reference assembly
+// Every pack that lands beads shows the reference assembly
 // (contrib/assembly/merge-local), which a yard set up by hand installs from
-// there: a change to one must be made to all six, the demo line's
-// (contrib/demo-line) among them. An embedded file has no mode, so that each
-// is executable in the source is held here.
+// there, as its own script. An embedded file has no mode, so that it is
+// executable in the source is held here.
 func TestPackMergeLocalsAreTheReferenceAssembly(t *testing.T) {
 	want, err := os.ReadFile("../../contrib/assembly/merge-local")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{starter, design, contributors, website, "../../contrib/demo-line"} {
-		path := filepath.Join(p, "scripts", "merge-local")
-		got, err := os.ReadFile(path)
+	for _, p := range []string{starter, contributors, design, website} {
+		path := p + "/scripts/merge-local"
+		got, err := fs.ReadFile(packs.Checkout(p), "scripts/merge-local")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if string(got) != string(want) {
-			t.Errorf("%s differs from contrib/assembly/merge-local: change all six", path)
+			t.Errorf("%s is not contrib/assembly/merge-local, which packs/shared.json is to show there", path)
 		}
-		info, err := os.Stat(path)
+		info, err := fs.Stat(packs.Checkout(p), "scripts/merge-local")
 		if err != nil || info.Mode().Perm()&0o111 == 0 {
 			t.Errorf("%s must be executable: %v", path, err)
 		}
 	}
 }
 
-// The website pack's deploy script is the reference deploy's copy, as its
-// merge-local is the assembler's: a depot that takes the pack deploys with
+// The website pack's deploy script is the reference deploy, as its
+// merge-local is the reference assembly: a depot that takes the pack deploys with
 // what contrib/deploy carries. Both scripts are executable in the pack,
 // since an import installs a run: group from them.
 func TestWebsiteDeployVoidIsTheReferenceDeploy(t *testing.T) {
-	got, err := os.ReadFile(filepath.Join(website, "scripts", "deploy-void"))
+	line := packs.Checkout(website)
+	got, err := fs.ReadFile(line, "scripts/deploy-void")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1018,10 +1019,10 @@ func TestWebsiteDeployVoidIsTheReferenceDeploy(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(got) != string(want) {
-		t.Error("packs/website/scripts/deploy-void differs from contrib/deploy/deploy-void: change both")
+		t.Error("packs/website/scripts/deploy-void is not contrib/deploy/deploy-void, which packs/shared.json is to show there")
 	}
 	for _, name := range []string{"deploy-void", "merge-local"} {
-		info, err := os.Stat(filepath.Join(website, "scripts", name))
+		info, err := fs.Stat(line, "scripts/"+name)
 		if err != nil || info.Mode().Perm()&0o111 == 0 {
 			t.Errorf("packs/website/scripts/%s must be executable: %v", name, err)
 		}
@@ -1040,7 +1041,7 @@ func TestWebsiteDeployVoidIsTheReferenceDeploy(t *testing.T) {
 // script's Chrome runs with --disable-gpu, so it shoots a WebGL page blank and
 // exits 0; both the script and the role name WebGL among the pages sent to
 // agent-browser, since nothing else stops a builder handing on that blank shot.
-// Every pack's builder role says it, since each is its own copy.
+// Every pack that has a builder role for a git depot shows this one.
 func TestBuilderRoleQuotesTheShotFlags(t *testing.T) {
 	shot, err := os.ReadFile("../../contrib/shot/shot")
 	if err != nil {
@@ -1060,19 +1061,17 @@ func TestBuilderRoleQuotesTheShotFlags(t *testing.T) {
 		}
 	}
 	window := "--window-size=" + width[1] + "," + height[1]
-	for _, dir := range []string{starter, contributors, design, website} {
-		path := filepath.Join(dir, "roles", "builder.md")
-		role, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if want := width[1] + "x" + height[1]; !strings.Contains(string(role), want) {
-			t.Errorf("%s does not name %s, the window contrib/shot/shot shoots", path, want)
-		}
-		for _, want := range []string{"--headless", "--screenshot=", window, "SHOT_WIDTH", "SHOT_ANY_STATUS=1", "agent-browser", "#fragment", "WebGL"} {
-			if !strings.Contains(string(role), want) {
-				t.Errorf("%s does not quote %s", path, want)
-			}
+	path := filepath.Join(starter, "roles", "builder.md")
+	role, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := width[1] + "x" + height[1]; !strings.Contains(string(role), want) {
+		t.Errorf("%s does not name %s, the window contrib/shot/shot shoots", path, want)
+	}
+	for _, want := range []string{"--headless", "--screenshot=", window, "SHOT_WIDTH", "SHOT_ANY_STATUS=1", "agent-browser", "#fragment", "WebGL"} {
+		if !strings.Contains(string(role), want) {
+			t.Errorf("%s does not quote %s", path, want)
 		}
 	}
 }
@@ -1217,7 +1216,7 @@ func TestUnknownPlaceholderIsRefused(t *testing.T) {
 // The starter uses the placeholders it may: its roles name the operator and
 // its crew member, which is what an import fills.
 func TestStarterNamesItsPlaceholders(t *testing.T) {
-	p, err := pack.LoadDir(starter)
+	p, err := server.LoadDir(starter)
 	if err != nil {
 		t.Fatal(err)
 	}

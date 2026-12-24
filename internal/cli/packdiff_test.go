@@ -13,6 +13,7 @@ import (
 
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/packs"
 )
 
 // pack check --diff prints both texts and the unified diff for each differing
@@ -157,7 +158,7 @@ func TestPackCheckDiffReadsOriginalFromLabel(t *testing.T) {
 		t.Parallel()
 		a := packApp(t)
 		dir := t.TempDir()
-		if err := os.CopyFS(dir, os.DirFS("../../packs/starter")); err != nil {
+		if err := os.CopyFS(dir, packs.Checkout("../../packs/starter")); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Chmod(filepath.Join(dir, "scripts", "merge-local"), 0o755); err != nil {
@@ -208,7 +209,7 @@ func TestPackCheckDiffReadsOriginalFromLabel(t *testing.T) {
 		}
 		var gone atomic.Bool
 		var updated atomic.Bool
-		site := http.StripPrefix("/starter/", http.FileServer(http.FS(os.DirFS("../../packs/starter"))))
+		site := http.StripPrefix("/starter/", http.FileServer(http.FS(packs.Checkout("../../packs/starter"))))
 		origNew, err := os.ReadFile("../../packs/starter/flows/default/new.md")
 		if err != nil {
 			t.Fatal(err)

@@ -1,0 +1,21 @@
+{
+  "contrib/assembly/merge-local": ["packs/contributors/scripts", "packs/design/scripts", "packs/starter/scripts", "packs/website/scripts"],
+  "contrib/assembly/post-review": ["packs/contributors/scripts"],
+  "contrib/assembly/pr-ci": ["packs/contributors/scripts"],
+  "contrib/assembly/push-fix": ["packs/contributors/scripts"],
+  "contrib/deploy/deploy-void": ["packs/website/scripts"],
+  "packs/starter/roles/builder.md": ["packs/contributors/roles", "packs/design/roles", "packs/website/roles"],
+  "packs/starter/roles/merger.md": ["packs/website/roles"],
+  "packs/starter/roles/review-security.md": ["packs/contributors/roles", "packs/website/roles"],
+  "packs/starter/roles/reviewer.md": ["packs/contributors/roles", "packs/design/roles", "packs/website/roles"],
+  "packs/starter/flows/default/approved.md": ["packs/website/flows/default"],
+  "packs/starter/flows/default/backlog.md": ["packs/dir/flows/default", "packs/website/flows/default"],
+  "packs/starter/flows/default/clear.md": ["packs/website/flows/default"],
+  "packs/starter/flows/default/decide.md": ["packs/dir/flows/default", "packs/website/flows/default"],
+  "packs/starter/flows/default/new.md": ["packs/website/flows/default"],
+  "packs/starter/flows/default/review-security.md": ["packs/website/flows/default"],
+  "packs/starter/flows/default/review.md": ["packs/website/flows/default"],
+  "packs/google-mail/google-login": ["packs/google-calendar", "packs/google-docs", "packs/google-drive", "packs/google-sheets"],
+  "packs/google-mail/google-mint": ["packs/google-calendar", "packs/google-docs", "packs/google-drive", "packs/google-drive-shared", "packs/google-sheets"],
+  "packs/google-mail/install-gws": ["packs/google-calendar", "packs/google-docs", "packs/google-drive", "packs/google-drive-shared", "packs/google-sheets"]
+}
