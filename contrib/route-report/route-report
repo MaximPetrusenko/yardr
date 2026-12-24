@@ -1,0 +1,108 @@
+#!/bin/sh
+# route-report: what each group's work cost in each stage, from the event log.
+#
+#   yardr events --since 30d --json | contrib/route-report/route-report
+#
+# It reads the JSON of `yardr events --json` on stdin and prints one row for
+# each group and stage: how many closed beads the group claimed there, how
+# often per bead a later stage sent one back, how many sessions failed, how
+# long a claim took and the tokens its agents used. README.md beside it says
+# how each is counted. It runs no yardr command and changes nothing.
+#
+# Status: 0 printed, 1 the input is not the event log's JSON, 2 usage error or
+# no jq.
+set -eu
+
+[ $# -eq 0 ] || {
+  echo "usage: yardr events --since 30d --json | route-report" >&2
+  exit 2
+}
+command -v jq >/dev/null 2>&1 || {
+  echo "route-report: jq is not on PATH" >&2
+  exit 2
+}
+
+jq -rn '
+# The events that count a session as failed: the ones that keep a claim out of
+# the estimates the yard makes itself (etaFailedKinds in internal/store/eta.go).
+def failed: ["session_died", "session_failed", "session_blocked",
+  "session_stalled", "session_prompt_gave_up", "session_harness_error",
+  "session_harness_dialog"];
+
+# jq reads whole seconds only, so the fraction is cut off.
+def seconds: sub("\\.[0-9]+"; "") | fromdateiso8601;
+def median: sort | length as $n
+  | if $n == 0 then null else (.[($n - 1) / 2 | floor] + .[$n / 2 | floor]) / 2 end;
+def tenths: . * 10 | round / 10;
+def tokens: if . == null then "-" elif . < 1000 then "\(floor)"
+  elif . < 999950 then "\(. / 1000 | tenths)k" else "\(. / 1000000 | tenths)M" end;
+def span: if . == null then "-" else (. / 60 | round) as $m
+  | if $m < 60 then "\($m)m" else "\($m / 60 | floor)h \($m % 60)m" end end;
+def reach($stage): if index($stage) then . else . + [$stage] end;
+
+# One event of a bead, read into what is known of the bead so far. The events
+# are read bead by bead, since jq copies the state as it goes: one state for the
+# whole log would make a long log very slow.
+def read($e):
+  ($e.data // {}) as $d | ($d.session // "") as $id
+  | if $e.kind == "claimed" then
+      .visited |= reach($d.stage)
+      | .claims[$id] = {bead: $e.bead, group: $d.group, stage: $d.stage,
+          agent: ($d.kind != null), at: ($e.at | seconds)}
+      | .latest[$d.stage] = $id
+    elif $e.kind == "advanced" and $d.from != $d.to then
+      # The move ends the latest claim of the stage it leaves, unless that
+      # session failed or another group holds the bead by then.
+      .latest[$d.from] as $s
+      | if $s and .claims[$s].group == $d.group and (.claims[$s].failed | not)
+        then .claims[$s].took = ($e.at | seconds) - .claims[$s].at else . end
+      | .latest[$d.from] = null
+      # A move to a stage the bead reached before the one it leaves sends it
+      # back; a move on, and a first arrival, do not.
+      | .visited |= reach($d.from)
+      | if (.visited | index($d.to) // infinite) < (.visited | index($d.from))
+        then .back[$d.to] += 1 else .visited |= reach($d.to) end
+    elif $e.kind == "closed" then .closed = true
+    elif $e.kind == "reopened" then .closed = false
+    elif $e.kind == "session_usage" then
+      if .claims[$id] then .claims[$id].usage = $d.usage else . end
+    elif failed | index($e.kind) then
+      if .claims[$id] then .claims[$id].failed = true else . end
+    else . end;
+
+def counted: .usage != null and (.usage.missing // "") == "";
+def new: map(.usage | (.fresh_input // 0) + (.cache_write // 0) + (.output // 0)) | add // 0;
+
+# One row, from the claims of one group in one stage. back is how often the
+# bead of the claim was sent back to the stage.
+def row:
+  group_by(.bead) as $beads
+  | map(select(.agent)) as $agents
+  | ($agents | map(select(counted))) as $counted
+  | ($agents | map(select(.usage == null)) | length) as $pending
+  | (($agents | length) - ($counted | length) - $pending) as $uncounted
+  | [ .[0].group, .[0].stage, "\($beads | length)",
+    "\(($beads | map(.[0].back) | add) / ($beads | length) | tenths)",
+    "\(map(select(.failed)) | length)",
+    (map(.took // empty) | median | span),
+    # A bead takes part in the median only when all its sessions were counted.
+    ($beads | map(map(select(.agent)) | select(length > 0 and all(counted)) | new)
+      | median | tokens),
+    (if $agents == [] then "-" else
+      (if $pending + $uncounted > 0 or ($counted | any(.usage.partial)) then "≥" else "" end)
+      + ($counted | new | tokens) end),
+    "\($uncounted)", "\($pending)" ];
+
+(try input catch error("the input is empty or no JSON: give it yardr events --json"))
+| if type != "array" then error("the input is no list of events: give it yardr events --json") else . end
+| if length == 0 then "no events" else
+  "events since \(.[0].at)",
+  ( map(select(.bead)) | group_by(.bead)
+    | map(reduce .[] as $e ({claims: {}, latest: {}, visited: [], back: {}, closed: false}; read($e))
+        | select(.closed) | .back as $back | .claims[] | .back = ($back[.stage] // 0))
+    | group_by([.group, .stage]) | map(row)
+    | [["GROUP", "STAGE", "BEADS", "SENT BACK", "FAILED", "MEDIAN", "TOKENS/BEAD", "TOKENS", "UNCOUNTED", "PENDING"]] + .
+    | (transpose | map(map(length) | max)) as $width
+    | .[] | [., $width] | transpose
+    | map(.[0] + " " * (.[1] - (.[0] | length))) | join("  ") | sub(" +$"; "") )
+  end' || exit 1

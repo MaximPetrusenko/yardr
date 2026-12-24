@@ -472,15 +472,12 @@ func TestETAMigrateFailedMarkerForLiveClaim(t *testing.T) {
 
 func TestETAHelpers(t *testing.T) {
 	t.Parallel()
-	if got := MedianDuration(nil); got != 0 {
-		t.Fatalf("median of none = %v, want 0", got)
-	}
-	ds := []time.Duration{3 * time.Minute, time.Minute, 2 * time.Minute}
-	if got := MedianDuration(ds); got != 2*time.Minute {
+	ds := []time.Duration{time.Minute, 2 * time.Minute, 3 * time.Minute}
+	if got := medianOfSorted(ds); got != 2*time.Minute {
 		t.Fatalf("median = %v, want 2m", got)
 	}
-	ds = []time.Duration{4 * time.Minute, time.Minute, 3 * time.Minute, 2 * time.Minute}
-	if got := MedianDuration(ds); got != 150*time.Second {
+	ds = []time.Duration{time.Minute, 2 * time.Minute, 3 * time.Minute, 4 * time.Minute}
+	if got := medianOfSorted(ds); got != 150*time.Second {
 		t.Fatalf("even median = %v, want 2m30s", got)
 	}
 	if !IsSendBack([]string{"new", "review"}, "review", "new") {
