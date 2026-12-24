@@ -88,7 +88,7 @@ func TestOnlyTheOperatorMay(t *testing.T) {
 		return "change which flow " + of + " follows (the yardmaster files yardr depot flow ... as a general card, G: lines)"
 	}
 	writes := map[string]func(actor string) error{
-		"change a flow's stages (propose it on a card: R: flow set trains, or R: flow copy-repo <depot>)": func(a string) error {
+		"change a flow's stages (propose it on a card: R: flow set trains)": func(a string) error {
 			_, err := api.PutFlow(ctx, *flow, a)
 			return err
 		},
@@ -149,14 +149,6 @@ func TestOnlyTheOperatorMay(t *testing.T) {
 			return api.PutDepot(ctx, store.Depot{Name: "yard", Path: "/srv/yard", Base: "origin/other"}, a)
 		},
 		"remove a hook": func(a string) error { return api.DeleteHook(ctx, "no-such", a) },
-		"move links from one source to another": func(a string) error {
-			_, err := api.MoveLinkSource(ctx, "acme", "acme2", a)
-			return err
-		},
-		"move a source's records": func(a string) error {
-			_, err := api.MoveSourceRecords(ctx, "acme", "acme2", a)
-			return err
-		},
 		"add a hook": func(a string) error {
 			_, err := api.PutHook(ctx, store.Hook{Name: "h2", Source: "linear", SecretFile: "/tmp/h2.secret"}, a)
 			return err

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	bolt "go.etcd.io/bbolt"
 )
@@ -267,6 +268,8 @@ func (s *Seating) routeBy(f *Flow, routes []Route, b Bead, operator string, grou
 	if p.Wish == "" && b.Depot != nil {
 		if rec := flowPack(s.packs, *b.Depot, f.Name); rec != nil {
 			p.Pace = or(rec.Pace[b.Stage], p.Pace)
+		}
+		if rec := bindingPack(s.packs, *b.Depot, f.Name, p.Role); rec != nil {
 			if g, ok := groups[rec.Groups[p.Role]]; ok && g.Runner != "herdr" {
 				return &Route{Role: p.Role, Group: g.Name, Originator: &everyone}, p
 			}
@@ -288,6 +291,27 @@ func (s *Seating) routeBy(f *Flow, routes []Route, b Bead, operator string, grou
 	}
 	p.NoRowFor = BeadOriginator(b, operator)
 	return nil, p
+}
+
+// bindingPack is the import into depot that says what works role in the flow
+// name: the one that brought the flow, else, for a flow the depot has of its own
+// (<depot>.default, <depot>.<type>, as a save names it: PutDepotFlow), the one
+// import into the depot that binds the role. Such a flow was a line's before it
+// was saved under the depot's name, and its scripts go on working it. Two
+// imports that bind the role say nothing.
+func bindingPack(packs []PackImport, depot, name, role string) (rec *PackImport) {
+	if rec = flowPack(packs, depot, name); rec != nil || !strings.HasPrefix(name, depot+".") {
+		return rec
+	}
+	for i, p := range packs {
+		if p.Depot != depot || p.Groups[role] == "" {
+			continue
+		} else if rec != nil {
+			return nil
+		}
+		rec = &packs[i]
+	}
+	return rec
 }
 
 // Match is Route without how the bead came to it.

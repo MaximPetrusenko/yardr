@@ -133,12 +133,6 @@ func (c *Client) RemoveLink(ctx context.Context, id, issue, actor string) error 
 func (c *Client) MoveLink(ctx context.Context, issue, to, actor string) (*store.LinkChange, error) {
 	return callV[*store.LinkChange](c, ctx, "MoveLink", issue, to, actor)
 }
-func (c *Client) MoveLinkSource(ctx context.Context, from, to, actor string) (int, error) {
-	return callV[int](c, ctx, "MoveLinkSource", from, to, actor)
-}
-func (c *Client) MoveSourceRecords(ctx context.Context, from, to, actor string) (*store.SourceMove, error) {
-	return callV[*store.SourceMove](c, ctx, "MoveSourceRecords", from, to, actor)
-}
 func (c *Client) Links(ctx context.Context, id string) ([]store.Link, error) {
 	return callV[[]store.Link](c, ctx, "Links", id)
 }
@@ -405,8 +399,8 @@ func (c *Client) PutFlow(ctx context.Context, f store.Flow, actor string) (*stor
 func (c *Client) PutStageFile(ctx context.Context, flow, stage, text, expectDigest, actor string, weighed bool) (*store.LineStageFile, error) {
 	return callV[*store.LineStageFile](c, ctx, "PutStageFile", flow, stage, text, expectDigest, actor, weighed)
 }
-func (c *Client) CopyRepoFlows(ctx context.Context, depot, actor string, weighed bool) (*store.CopiedFlows, error) {
-	return callV[*store.CopiedFlows](c, ctx, "CopyRepoFlows", depot, actor, weighed)
+func (c *Client) PutDepotFlow(ctx context.Context, depot, typ string, flow *store.Flow, read string, files []store.StageSave, actor string, weighed bool) (*store.LineFlow, error) {
+	return callV[*store.LineFlow](c, ctx, "PutDepotFlow", depot, typ, flow, read, files, actor, weighed)
 }
 func (c *Client) ListFlows(ctx context.Context) ([]store.Flow, error) {
 	return callV[[]store.Flow](c, ctx, "ListFlows")

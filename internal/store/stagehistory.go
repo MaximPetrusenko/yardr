@@ -5,7 +5,8 @@
 // text, named by the SHA-256 of its bytes, which is what the save's flow_set
 // event records (prev_digest) and what a stage file's --digest names. Putting
 // the text back is one more save, of that file (yardr flow set-stage <flow>
-// <stage> -f <home>/stage-history/<sha256>).
+// <stage> -f <home>/stage-history/<sha256>). A flow that a save of a depot's
+// flow replaces (PutDepotFlow) is kept here the same way, as its JSON.
 //
 // The directory stands outside flows/, where HomeStageFiles would take a file
 // in it for a stage file named after no stage, and outside blobs/, the one
@@ -58,10 +59,10 @@ func StageHistoryPath(home, digest string) string {
 // what that run replaced (putStageFile).
 type stageWriteState struct {
 	// key names what a run of the write has written, "" before one has: "stage
-	// <flow> <stage>" for a stage file, or the marker of a copy of repository
-	// flows (copyRepoFlows), which begins "copy-repo " so that neither kind of
-	// write takes the other's for its own. A stage file's write leaves its
-	// file in prevDigest and prevText, and a copy leaves its files in copyPrev.
+	// <flow> <stage>" for a stage file, or "flows <depot>" for a save of a
+	// depot's flow (copyKey), so that neither kind of write takes the other's for
+	// its own. A stage file's write leaves its file in prevDigest and prevText,
+	// and a save of a flow leaves its files in copyPrev.
 	key string
 	// prevDigest and prevText are the file that run replaced, "" where it
 	// created the file or replaced one with nothing in it.

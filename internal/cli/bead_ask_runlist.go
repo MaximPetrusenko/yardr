@@ -66,14 +66,6 @@ const askRunList = `  peer add <name> <invite>
       commands-free add runs at approval, one naming commands is carried
       out by the server after it; a card takes no absolute program, so
       name a file beside the declaration that runs it
-  source move <from> <to>
-      what the yard keeps under the source <from> is folded into the source
-      <to>, which the yard declares: its hooks, identities, crew grants of
-      threads, subscriptions and followed threads, each counted on the card
-      (trust for hooks, as-user for users' identities, where there are
-      any); what both hold is kept once; there is no such command at a
-      terminal (a pack apply folds the records of its own sources): the
-      card is the way in, and the links of <from> move with link move
   source check <source> --user <user>
       one real test message to the user through the source, sent when
       the user or the operator approves; a check without --user needs
@@ -355,18 +347,4 @@ const askRunList = `  peer add <name> <invite>
       card saying that yardr pack apply never overwrites an existing
       stage file; a flow of a depot's repository is refused, naming the
       file to change on its branch (weighty, code)
-  flow copy-repo <depot> [<place>]
-      the flows of the depot's repository that govern its beads (its
-      default.flow, each type's file, and a named flow a pointer leads
-      to) are copied into the store with their stage files, and the depot
-      and each of those types are pointed at the copies together, so that
-      flow set and flow set-stage can change them: the card names each
-      file and the store flow it becomes, which replaces an unused
-      leftover of an earlier copy, what stays as it is in the store, that
-      the repository's files then stop governing those flows, and the
-      commands that point each pointer back, the depot's first; the
-      approval is held to the repository as the card read it, and a store
-      flow of a copy's name that a pointer or an open bead's pin follows,
-      or that a line manages, is refused at the ask and again at approval
-      (weighty, code)
 `

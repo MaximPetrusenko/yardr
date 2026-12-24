@@ -868,6 +868,19 @@ yardr source check pushover                                       # the credenti
 yardr source rm pushover
 ```
 
+A source's name is fixed when it is added. To give a service another name,
+add it under the new one and remove the old source. The credential, grants,
+hook, identities, subscriptions, followed threads and issue links of the old
+one do not come along, nor do its settings (call limits, hosts, mint command)
+and ignored senders: each is given again under the new name. An issue link
+stays with the old source, removed or not, until you take it off the bead and
+make it again:
+
+```sh
+yardr link rm work-h6ef https://linear.app/acme/issue/YRD-1
+yardr link add work-h6ef https://linear.app/acme/issue/YRD-1 --source tracker   # tracker: the new name
+```
+
 `base` is the default host for calls. A service that runs in multiple
 regions can also declare named bases, each held to the same checks as
 `base`:
@@ -1233,10 +1246,8 @@ key is given once, for that host and site.
   as one run card instead (`R: connector setup <connector> --crew <crew
   member> --preset <preset> --account <source>|new|keep`,
   [chat.md](chat.md#setting-up-a-connectors-sources)): the apply, the account
-  and the preset grants together. A source's records move to another
-  source on a card of their own (`source move`); removing a source
-  (`source rm <name>`) and moving its links (`link move`) ride the general
-  card ([chat.md](chat.md#questions-for-you)). Every
+  and the preset grants together. Removing a source (`source rm <name>`)
+  rides the general card ([chat.md](chat.md#questions-for-you)). Every
   other command of a source stays the operator's to type in a terminal:
   `source set env_file=` and `mint_command=`, and `source key` (a key is
   asked for with a secret ask). A source's destination moves on its own
@@ -1879,12 +1890,10 @@ proposed with a run ask as above
 ([peers.md](peers.md#a-sender-who-is-a-crew-member-of-the-other-yard)); only
 removing one (`peer identity --rm`) stays the operator's in a terminal.
 
-Folding one source's records into another that hears by identity (`source move`,
-or an apply folding `<name>-declared` into `<name>`) is refused where one sender
-would then name two speakers; the refusal names both. So is adding a source that
-hears by identity, or replacing its declaration with one that does, while one
-sender would name two speakers there, as ids given while it did not hear by
-identity may: give one of the two another identity, then add it again.
+Adding a source that hears by identity, or replacing its declaration with one
+that does, is refused while one sender would name two speakers there, as ids
+given while it did not hear by identity may; the refusal names both. Give one of
+the two another identity, then add it again.
 
 `fields[field]` must hold the address a user's env file sets under
 `address.env`, read as telling reads it; setting the address is the

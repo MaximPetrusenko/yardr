@@ -445,6 +445,11 @@ and creates only missing objects. These may include a group, flow, agent or
 people choice. It makes no change without confirmation; in a script use
 `--yes`.
 
+An ordinary apply asks the store whether its caller may record the import
+before its first write. If the store refuses, apply names the run card the
+operator can approve. A delegated run applies for the operator under its
+delegated record ([users.md](users.md#lines-run-for-the-operator)).
+
 | question | flag |
 |---|---|
 | take a yard group for a new script or people group | `--group <line>=<yard>` |
@@ -489,8 +494,7 @@ arguments and permissions no matter what `--bind` says.
 whether each requested thread source or call may be granted; no is the
 default. An explicit no is remembered, while an unanswered request can be
 asked on a later import. Without a terminal, with `--json` or with `--yes`,
-no permission is granted unless its flag says yes. A non-operator import
-grants neither permission.
+no permission is granted unless its flag says yes.
 
 `--open-threads <line-name>=<source>[,<source>]` grants the named sources;
 `=none` answers no for all requests from that crew member. It applies only
@@ -824,8 +828,8 @@ as the default. `yardr page show --kind board` prints the frame that applies.
 
 `yardr line check --json` prints the plan. When an answer flag is present, it
 wraps the plan with `answers`, `open_threads` and `calls`. `yardr line apply
---json` also reports `expose`, `maps_refused`, `sources_refused`, `result`,
-`folds` and `sets` alongside the plan and answers.
+--json` also reports `expose`, `maps_refused`, `sources_refused`, `result`
+and `sets` alongside the plan and answers.
 
 The plan is ordered: files, groups, flows, pointers, routes, crew members,
 subscriptions, maps and declared sources. Objects that prune records come
@@ -890,7 +894,6 @@ The apply JSON includes:
 | `result.mapped` | hook, source, acting crew member and map fields written |
 | `result.declared` | declared sources added or replaced |
 | `result.pruned`, `result.left` | records removed by pruning or left in place |
-| `folds` | links and records moved from a source's earlier declared name |
 | `sets` | source environment, notification and base choices |
 
 `digest` is the line digest as hex; `yardr line check` prints the same with

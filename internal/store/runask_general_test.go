@@ -204,7 +204,6 @@ var deletedCards = [][]string{
 	{"user", "device", "rm", "ada", "phone"},
 	{"bead", "update", "yardr-1", "--originator", "ada"},
 	{"crew", "restart", "yardmaster", "--for", "ada"},
-	{"link", "move", "--from-source", "linear", "--to-source", "lin-new"},
 	{"source", "rm", "crm"},
 	{"timer", "rm", "t1"},
 	{"user", "rm", "ada"},

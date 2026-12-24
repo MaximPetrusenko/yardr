@@ -404,13 +404,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 394,
+  "seq": 398,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 392
+    "through": 396
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -432,13 +432,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 393,
+  "seq": 397,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 392
+    "through": 396
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -905,9 +905,9 @@ nothing else. What is not the same:
   `ApproveAsk` is the call on the listener that has the operator's
   commands run: the command of a run ask, which is one of a fixed list
   ([users.md](users.md#devices) has them, row by row), a connector's setup
-  among them. `PutStageFile`, `DepotFile` and `CopyRepoFlows`
+  among them. `PutStageFile`, `DepotFile` and `PutDepotFlow`
   change what every bead of a flow is shown, a stage file, a file of a
-  depot's repository and a copy of a depot's flows, and the listener holds them
+  depot's repository and a save of a depot's flow, and the listener holds them
   to an approval's rule.
 - **Arguments by name only.** The array yardr's own builds send is refused.
 - **Every call is made as the device's user.** The `name` of `GetUser`, the
@@ -915,7 +915,7 @@ nothing else. What is not the same:
   `AnswerAsk`, `DeferAsk`, `DeclineAsk`, their three guarded writes,
   `TakeBackAsk`, `TakeBead`, `AddNote`, `CommentPage`, `MoveBead`,
   `GiveSecret`, `ApproveAsk`, `TelemetrySet`, `PutStageFile`, `DepotFile`,
-  `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch`, `CopyRepoFlows` and `IdentityHeldPayloads`, may be left out: the yard fills in the user. One that names anyone else is refused with the
+  `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch`, `PutDepotFlow` and `IdentityHeldPayloads`, may be left out: the yard fills in the user. One that names anyone else is refused with the
   code `error` (`this device calls as jo: "actor" is jo or left out, not
   yardmaster`). One side of `Conversation` is the user: `a` left out is the
   user, and a conversation between two others is refused. So `GetUser`
@@ -1410,18 +1410,18 @@ reads (mode 0600) or in the system's key store, never in a settings file.
 
 A secret, an approval, the grant list, the teammates list, a removal
 or an invite filing, a provider step, a code card's sign-in code, a session's screen or latest action, a depot's line and the yard's ready stages, the yard's providers and their recorded and current limits, the yard's sources and how each last answered, the yard's groups and routes, the telemetry switch, a stage
-file's or a prompt's save, a flow or stage file of a depot's repository, a group's settings save, a route's or a switch's change, a copy of a depot's flows, the messages a mapping card holds and
+file's or a prompt's save, a flow or stage file of a depot's repository, a group's settings save, a route's or a switch's change, a save of a depot's flow, the messages a mapping card holds and
 a webhook delivery's body are what the yard holds
 to this itself, as far as it can see.
 [`GiveSecret`, `ApproveAsk`, `SourceGrants`, `Teammates`,
 `UninviteTeammate`, `InviteTeammate`, `ProviderStep`, `LoginCode`, `SessionScreen`, `SessionAction`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, `TelemetryShow`, `TelemetrySet`,
-`PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch`, `CopyRepoFlows`, `IdentityHeldPayloads` and
+`PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch`, `PutDepotFlow`, `IdentityHeldPayloads` and
 `HookPayload`](#for-the-operator-alone) are taken only from a request
 that reached the listener from the yard's own machine, where the proxy or
 tunnel that ends TLS stands (or a client on that machine) — the
 approval, `SessionScreen`, `SessionAction`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, the teammates
 calls, `LoginCode` (sealed or plain, as the code of a harness login is given), `IdentityHeldPayloads` and `HookPayload` also down the link from
-the edge, `PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch` and `CopyRepoFlows` there on a hosted yard and, on any
+the edge, `PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch` and `PutDepotFlow` there on a hosted yard and, on any
 other, when the call came sealed, and `GiveSecret` there for every secret on a
 hosted yard and, on any
 other, for every secret when the call came sealed from the operator's device and
@@ -1481,7 +1481,7 @@ and `Routes` hold none either, and cross the link the same way. What a group's
 `config` names is the operator's to read: a script's command, the file its
 prompt is read from and the path of its env file, never what that file holds.
 So the two are held to the rule as `Line` is. A
-save of a stage file and a copy of a depot's flows hold no secret and approve
+save of a stage file and a save of a depot's flow hold no secret and approve
 nothing, but they write what every bead of a flow is then shown, and the
 operator's device token goes with the request. They are held to the rule for
 that reason. Down the link from the edge a hosted yard takes them, since its
@@ -1577,9 +1577,9 @@ when the request says it came to the router over https
 peer. The header is read for a yes here, as it is read for a no from the
 yard's own machine: without it, or saying anything but https, the call is
 refused as from any other machine. From the router's peer `ApproveAsk`,
-`InviteTeammate`, `TelemetrySet`, `SetSwitch`, `PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute` and `CopyRepoFlows` are refused
+`InviteTeammate`, `TelemetrySet`, `SetSwitch`, `PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute` and `PutDepotFlow` are refused
 as from anywhere else: down the link from the edge the approvals and the
-invite filing are taken, and the save, the copy and `SetSwitch` as above, from the router never, and
+invite filing are taken, and the saves and `SetSwitch` as above, from the router never, and
 the telemetry switch is changed from neither.
 
 Where a proxy stands in front for devices alone, let it pass `/user/` and
@@ -8000,15 +8000,16 @@ https or from the yard's own machine, like the other calls of this list.
 It never crosses a link to another yard: a secret ask is not sent to a
 peer, and is answered at the yard that asked.
 
-`PutStageFile` and `CopyRepoFlows` let the operator's own device make, with no
-card, what a crew member or a user proposes as a card (`flow set-stage`,
-`flow copy-repo`). Each is weighty code, so each takes `weighed` as an approval
-does, and is refused without it before anything is read or written. The store
+`PutStageFile` and `PutDepotFlow` let the operator's own device make, with no
+card, a change of what a depot's beads go through: a stage's text, which a crew
+member or a user proposes as a card (`flow set-stage`), and a depot's flow
+whole, of which they propose the flow (`flow set`). Each is weighty code, so
+each takes `weighed` as an approval does, and is refused without it before anything is read or written. The store
 holds both to the operator whoever calls: from the pane of a crew member or of
 a bead's agent on the socket they are refused, and a card is what that pane
-files. A save keeps the text it replaces in `<home>/stage-history/<sha256>`, so
-a save from a stolen device can be put back. A copy replaces only an unused
-earlier copy, and the commands it names (`back`) point the depot at the
+files. Both keep what they replace in `<home>/stage-history/<sha256>`, a text or
+a whole flow with its roles, so a save from a stolen device can be put back, and
+the `Line` names the command (`shadows.back`) that points a depot at its
 repository again.
 
 `DepotFile` lets the same device save a flow or stage file of a depot's
@@ -8035,9 +8036,11 @@ event names the source, the user or the hook and not them ([over the
 network](#over-the-network)).
 
 A save through a device writes a `flow_set` event with `data.via`, that of
-`DepotFile` with the `depot` and the `commit` too. A copy
-writes a `flow_set` and a `flow_pointer_set` for each flow it copies, and a
-`flow_set` for each stage file it writes over or removes, each with `data.via`.
+`DepotFile` with the `depot` and the `commit` too. `PutDepotFlow`
+writes a `flow_set` for each flow it writes, with the `prev_digest` of the one it
+replaced, a `flow_pointer_set` or `flow_pointer_cleared` for each pointer, and a
+`flow_set` for each stage text it saves, writes over or removes, each with
+`data.via`.
 The value is the device's name, and `<device> via edge` down the link.
 
 An approval never crosses a link to another yard either: a run ask is
@@ -8111,13 +8114,13 @@ ask stays open, to be approved where its weight is shown. A routine card
 is approved without `weighed` as it always was, and a client from before
 the argument, which leaves it out, makes the same calls it did.
 
-Some calls that are no card take `weighed` too. `PutStageFile` and
-`CopyRepoFlows` write what a `flow set-stage` card and a `flow copy-repo` card
-would, and the yard weighs both of those `code`, always. Without `weighed` the
+Some calls that are no card take `weighed` too. `PutStageFile` writes
+what a `flow set-stage` card would and `PutDepotFlow` what a `flow set` card
+would and more, and the yard weighs both `code`, always. Without `weighed` the
 call is refused before anything is read or written, with the code `error` and
 a card's tail: `saving a stage file is weighty (code): a client sends
-"weighed": true once its person has passed its gate`, or `copying a depot's
-repository flows is weighty (code):` and the same tail. The gate is the client's
+"weighed": true once its person has passed its gate`, or `saving a depot's
+flow is weighty (code):` and the same tail. The gate is the client's
 here as it is for a card. A client sends `weighed: true` after its person has
 passed the gate, and a client from before the argument is refused with these
 words. A save by `DepotFile` is refused so too (`saving a depot's flow or stage
@@ -9334,6 +9337,7 @@ POST /call/Line
         "name": "default",
         "type": "",
         "source": "store",
+        "digest": "0123456789abcdef0123456789abcdef-123456789abcdef0123456789abcdef0-23456789abcdef0123456789abcdef01",
         "stages": [
           {
             "stage": "new",
@@ -9469,6 +9473,7 @@ POST /call/Line
         "type": "",
         "source": "repo (directory)",
         "directory": "/home/jo/notes",
+        "digest": "0123456789abcdef0123456789abcdef-123456789abcdef0123456789abcdef0-23456789abcdef0123456789abcdef01",
         "stages": [
           {
             "stage": "inbox",
@@ -9581,6 +9586,14 @@ POST /call/Line
           "back": "yardr depot source notes flow --type bug depot"
         },
         "differs_from_repo": true,
+        "digest": "0123456789abcdef0123456789abcdef-123456789abcdef0123456789abcdef0-23456789abcdef0123456789abcdef01",
+        "governs": [
+          {
+            "depot": "notes",
+            "type": "chore",
+            "flow": "bugs"
+          }
+        ],
         "stages": [
           {
             "stage": "triage",
@@ -9601,6 +9614,61 @@ POST /call/Line
               "digest": "8ca143c7a04e2e4636b762c748129a1a916aeb333cfee8b99b7a68bfe2f848f9"
             },
             "differs_from_repo": true,
+            "role": {
+              "role": "fixers",
+              "max": 1,
+              "pace": "off",
+              "for": [
+                {
+                  "when": "label=urgent",
+                  "role": "strong-fixers",
+                  "pace": "off"
+                }
+              ]
+            },
+            "depot_max": 2,
+            "depot_pace": "off"
+          },
+          {
+            "stage": "fixed",
+            "next": [],
+            "terminal": true,
+            "other_routes": [],
+            "open": 0
+          }
+        ]
+      },
+      {
+        "name": "bugs",
+        "type": "chore",
+        "source": "pack bugs",
+        "digest": "0123456789abcdef0123456789abcdef-123456789abcdef0123456789abcdef0-23456789abcdef0123456789abcdef01",
+        "governs": [
+          {
+            "depot": "notes",
+            "type": "bug",
+            "flow": "bugs"
+          }
+        ],
+        "stages": [
+          {
+            "stage": "triage",
+            "next": ["fixed"],
+            "outcomes": [
+              {
+                "name": "done",
+                "to": "fixed"
+              }
+            ],
+            "terminal": false,
+            "other_routes": [],
+            "open": 0,
+            "warnings": ["stage triage has no route: beads there wait for a human"],
+            "stage_file": {
+              "path": "/home/jo/.yardr/flows/bugs/triage.md",
+              "text": "Find the cause, and write it down.\n",
+              "digest": "8ca143c7a04e2e4636b762c748129a1a916aeb333cfee8b99b7a68bfe2f848f9"
+            },
             "role": {
               "role": "fixers",
               "max": 1,
@@ -9673,6 +9741,7 @@ POST /call/Line
         "name": "default",
         "type": "",
         "source": "repo@abcdef0",
+        "digest": "0123456789abcdef0123456789abcdef-123456789abcdef0123456789abcdef0-23456789abcdef0123456789abcdef01",
         "stages": [
           {
             "stage": "draft",
@@ -9906,10 +9975,15 @@ POST /call/Line
 | `flows[].source` | string | `repo@<commit>` for a git depot's repository flow, `repo (directory)` for a dir depot's directory flow, `pack <name>` for a line-managed store flow, `store` for any other store flow |
 | `flows[].directory` | string, may be absent | the directory a dir depot's directory flow was read from; absent on any other flow |
 | `flows[].shadows` | object, may be absent | the repository file this store flow stands in front of, the source it was read at now, and the command that points the depot back at it; absent on a repository flow and on a store flow that shadows nothing |
-| `flows[].shadows.file` | string | the file as the depot's repository names it: `.yardr/flows/default.flow` for the depot's own flow, `.yardr/flows/type/<type>.flow` for a type's, or the named flow file a type's copy was made from |
+| `flows[].shadows.file` | string | the file as the depot's repository names it: `.yardr/flows/default.flow` for the depot's own flow, `.yardr/flows/type/<type>.flow` for a type's, or the named flow file the copy was made from |
 | `flows[].shadows.source` | string | where the repository is read now, as `source` says it of a repository flow: `repo@<commit>` for a git depot, `repo (directory)` for a dir depot; it moves with the base, and is kept nowhere |
-| `flows[].shadows.back` | string | the command that points the depot's flow, or its type's, back at the repository: for a type whose flow stands in front of a named flow of the repository (the depot's own `default.flow` among them), the pointer back at that flow (`yardr depot flow <depot> --type <type> <flow>`, as `flow copy-repo` answers it for a copy); empty where a store flow of that name stands in front of the file, since a pointer to the name would lead to it, so that flow has to be removed or renamed first; and for any other flow the clearing of its pointer (`yardr depot source <depot> flow [--type <type>] depot`). It is read off the file the flow stands in front of and does not say what a pointer led to before a copy, which the yard keeps no record of |
-| `flows[].differs_from_repo` | bool, may be absent | `true` where a flow in the store reads other than the files of the depot's repository it stands in front of, compared as both stand now: its stages and transitions, the file of one of its stages, a flow file there that does not parse, or, for the depot's own flow, a type's file there that no pointer of its own answers for. It does not say which side moved, since the yard records nothing of what a copy was made from. Absent where nothing differs, on a repository flow and on a store flow that stands in front of no file |
+| `flows[].shadows.back` | string | the command that points the depot's flow, or its type's, back at the repository: for a flow that stands in front of a named flow of the repository (`default.flow` among them for a type's flow, not for the depot's own), the pointer back at that flow (`yardr depot flow <depot> [--type <type>] <flow>`); empty where a store flow of that name stands in front of the file, since a pointer to the name would lead to it, so that flow has to be removed or renamed first; and for any other flow the clearing of its pointer (`yardr depot source <depot> flow [--type <type>] depot`). Where a first save copied a named flow that a pointer led to, the yard records its name, so the way back leads to it whatever the copy is called |
+| `flows[].differs_from_repo` | bool, may be absent | `true` where a flow in the store reads other than the files of the depot's repository it stands in front of, compared as both stand now: its stages, transitions and roles, the file of one of its stages, a flow file there that does not parse, or, for the depot's own flow, a type's file there that no pointer of its own answers for. It does not say which side moved, since the yard keeps no record of what the repository's files said when a copy was made. Absent where nothing differs, on a repository flow and on a store flow that stands in front of no file |
+| `flows[].digest` | string | what a save of the flow is held to ([`PutDepotFlow`](#putdepotflow)'s `read`): one value over the flow, by its name, its text and its roles, over the depot's pointers with every other one that leads to the flow, and over the flow and stage files of the depot's repository, by what they hold. It changes when any of these does, and not with a commit that touches none of them. Hand it back as it is; its form is no promise |
+| `flows[].governs` | array, may be absent | the other depots and types that follow this flow, which a change of it changes too; absent where there are none |
+| `flows[].governs[].depot` | string | the depot |
+| `flows[].governs[].type` | string, may be absent | the bead type; absent where the depot's own flow is meant |
+| `flows[].governs[].flow` | string | the flow, by the name the pointer gives it |
 | `flows[].stages` | array | the stages in the flow's order |
 | `flows[].stages[].stage` | string | the stage |
 | `flows[].stages[].next` | array of string | the stages a bead in it may move to, in the flow's order; empty where the flow allows none |
@@ -9962,7 +10036,7 @@ POST /call/Line
 | `flows[].stages[].stage_file.path` | string | the file, as `flow show` names it |
 | `flows[].stages[].stage_file.text` | string | the file whole |
 | `flows[].stages[].stage_file.digest` | string | the SHA-256 of `text` in lower case hex, as `sha256sum` prints it: what a save of the file is held to (`--digest` of `yardr flow set-stage`) |
-| `flows[].stages[].stage_file.prior_digest` | string, may be absent | the SHA-256 of the text the latest save of a store flow's stage file replaced (a `yardr flow copy-repo` that wrote over the file counts as one), which the yard keeps (`<home>/stage-history/<sha256>`); absent where that save created the file, where the kept text is gone, is not what its name says or is longer than 32 KiB, and on a flow of a depot's repository |
+| `flows[].stages[].stage_file.prior_digest` | string, may be absent | the SHA-256 of the text the latest save of a store flow's stage file replaced (a [`PutDepotFlow`](#putdepotflow) that wrote over the file counts as one), which the yard keeps (`<home>/stage-history/<sha256>`); absent where that save created the file, where the kept text is gone, is not what its name says or is longer than 32 KiB, and on a flow of a depot's repository |
 | `flows[].stages[].stage_file.prior_text` | string, may be absent | that text whole, as `yardr flow set-stage <flow> <stage> -f <home>/stage-history/<sha256>` puts it back; absent where `prior_digest` is |
 | `flows[].stages[].stage_file.warning` | string, may be absent | where the file's `## Ask` section is broken, as `<path>: <why>`, which `yardr flow show` warns of too; a save is never refused for it; absent where it is not |
 | `flows[].stages[].differs_from_repo` | bool, may be absent | `true` where the stage file of a store flow, or its lack of one, differs from the repository's file for the stage, byte for byte (a file with nothing in it is none); absent where it does not, and on a repository flow |
@@ -10623,57 +10697,204 @@ POST /call/PutStageFile
 
 A save of the text that stands replaces nothing and keeps nothing. When the call ends without a reply (the server went away), a client cannot know whether the file was saved: say "the yard did not answer; read the stage file again", never "saved", and read [`Line`](#line) again, whose `stage_file` carries the digest to hold the next save to.
 
-### `CopyRepoFlows`
+### `PutDepotFlow`
 
-Copies the flows of a depot's repository that govern its beads into the store, as `yardr flow copy-repo` does, so they can be changed in the yard. The depot's own flow (`default.flow`), the flow of each type that has a file (`type/<type>.flow`) and a named flow a pointer of the depot leads to become store flows, named `<depot>.default` and `<depot>.<type>` (with `.local` after a name the repository has a flow of). Their stage files are written under `<home>/flows/<flow>/`, and the depot and each of those types are pointed at the copies. It is all one write, so no bead is ever governed by half of the copy. A flow of the depot that governs from the store already stays as it is, and a depot with nothing to copy is refused, with what it has named. A store flow of a copy's name that no depot, type or open bead follows, and that no line manages, is what an earlier copy left when it was switched back, and the new copy replaces it with its stage files. One that is followed, or a line's, refuses the whole copy and names who follows it; nothing is written. The text of each stage file the copy writes over or removes is kept first, in `<home>/stage-history/<sha256>`, a read-only file named by the SHA-256 of the text, as `PutStageFile` keeps the text it replaces, and a text it cannot keep stops the copy with that file as it was. A markdown file among the old copy's files whose name no stage can have (one with a space in it, say), which the copy would remove and could not keep the text of, refuses the whole copy, naming the file; nothing is written. What lands in the repository's `.yardr/flows/` afterwards does not reach the flows copied. `back` is the command that points each pointer at the repository again, and leaves the copy in the store, unused. A copy is weighty code, as the card of the same name is ([weighty cards](#weighty-cards)): without `weighed` the call is refused before the repository is read or anything is written. The operator makes it. On the socket the store refuses anyone else, whatever `actor` says, so a crew member or a bead's agent proposes the card instead. On the listener it is there for a device of the operator and for no other caller. Each flow copied is recorded as a `flow_set` event and a `flow_pointer_set` event, and each stage file written over or removed as a `flow_set` event of its stage with the `digest` that stands now (`none` for a file removed) and the `prev_digest`, as a save is, each with `via` when a device made the copy. The listener takes the call as it takes `PutStageFile`: over https or from the yard's own machine, never from the router's peer, and down the link from the edge on a hosted yard or, on any other yard, only in a call that came sealed ([TLS is yours](#tls-is-yours-and-the-clients-rule)).
+Saves the flow of a depot, or with `type` of its beads of that type, in the yard's store, in one write that is in force at once: the flow whole, the texts of the stages that changed, and the pointer that makes the depot follow it.
+
+What the call does goes by what it is given. With `flow` that flow stands from then on, whole: nothing is carried over from the one before, so a role left out is removed. With `files` alone the texts are saved and the flow stays as it is. With neither, the depot goes back: with no `type`, every place that has a file in the depot's repository follows that file again, by the pointer that led to it where it is a named flow, and a type only the yard has a flow for keeps it; with a `type`, its beads follow the depot's own flow again, which is refused for a type that has a file in the repository, the named flow its flow was copied from among them. The flow given up stays in the store, unused.
+
+A place with no flow of its own gets one, named `<depot>.default` or `<depot>.<type>` (with `.local` after a name the repository has a flow of), and its pointer. The first save on a place that follows the repository takes every flow the repository governs the depot with into the store in the same write, with their stage files, since a pointer of the depot stands in front of all its files: what lands in `.yardr/flows/` afterwards is not read for them. A flow of such a name that nothing follows is replaced; one that a depot, a type or an open bead follows, or that a line manages, refuses the save, naming who follows it. A save on a flow the store has already changes it where it stands, for every depot and type that follows it (`governs` in the [`Line`](#line)).
+
+The save is refused, with nothing written, where anything the person read moved since: the flow, a pointer, a flow or stage file of the repository, or the text of a stage it saves, and the refusal says which. So is a flow that lacks the stage of an open bead, naming the beads of every depot that follows it, and a role that is new in the save and that nobody works: it has no seat, no people group has its name, and no line imported into the depot binds it. A yard with no seats takes every role. A stage's `max` or `pace` that the save changes is the one in force: a number of the depot's own for that stage (`yardr line apply --max`, `--pace`) is removed, and another depot's stays.
+
+What a save replaces is kept, each in `<home>/stage-history/<sha256>`: the text of each stage file it writes over or removes, as [`PutStageFile`](#putstagefile) keeps it, and the flow of the store it writes over, as JSON with its roles, which `yardr flow set <flow> -f <file>` puts back. The save is recorded as a `flow_set` event for each flow it writes, whose `prev_digest` names the kept flow where it replaced one, a `flow_pointer_set` or `flow_pointer_cleared` for each pointer, and a `flow_set` event with `stage`, `digest` and `prev_digest` for each text, each with `via` when a device made it.
+
+It is weighty code, as a stage file's save is ([weighty cards](#weighty-cards)): without `weighed` the call is refused before the repository is read. The operator makes it: on the socket the store refuses anyone else, whatever `actor` says, and on the listener it is there for a device of the operator and for no other caller. The listener takes it as it takes `PutStageFile`: over https or from the yard's own machine, never from the router's peer, and down the link from the edge on a hosted yard or, on any other yard, only in a call that came sealed ([TLS is yours](#tls-is-yours-and-the-clients-rule)).
 
 | argument | type | |
 |---|---|---|
-| `depot` | string | the depot whose repository's flows are copied |
-| `actor` | string | who copies: the operator's name; a device calls as its user, and the field may be left out |
-| `weighed` | bool | `true` once the person has seen that a copy of flows is weighty and has passed the client's gate; left out, `false`, and the call is refused before anything is read or written |
+| `depot` | string | the depot whose flow is saved |
+| `type` | string | the bead type whose flow it is; left out, the depot's own |
+| `flow` | object | the flow whole: `stages` in order, `transitions` (each stage's next stages), `terminal`, `outcomes` (each stage's, as `name`, `to`, `max`, `then`) and `roles` (each stage's `role`, `max`, `pace` and `for`), the JSON form `yardr flow set` reads; a `name` in it is not read. Left out, the flow stays, or with no `files` either the depot goes back |
+| `read` | string | the `digest` the [`Line`](#line) gave for the flow that governs the place, the depot's own for a type that has none, and `none` where no flow governs; it is never left out |
+| `files` | array | the stage texts saved with it, each `stage`, `text` (whole, UTF-8, with something in it) and `read`, what the save of that text is held to: the `digest` of the stage file as it was read, or `none` where the stage had none; left out, whatever stands is written over |
+| `actor` | string | who saves: the operator's name; a device calls as its user, and the field may be left out |
+| `weighed` | bool | `true` once the person has seen that a depot's flow is weighty and has passed the client's gate; left out, `false`, and the call is refused before anything is read or written |
 
 ```
-POST /call/CopyRepoFlows
-{"depot":"linegit","actor":"jo","weighed":true}
+POST /call/PutDepotFlow
+{"depot":"linegit","flow":{"stages":["draft","review","ask","parked","done"],"transitions":{"draft":["review","ask"],"review":["done","draft"],"ask":["done"]},"terminal":["parked","done"]},"read":"0123456789abcdef0123456789abcdef-123456789abcdef0123456789abcdef0-23456789abcdef0123456789abcdef01","files":[{"stage":"draft","text":"Prepare the draft, and say what is open.\n","read":"233cbac407020773ce35d86e7b5495c7d408d91bf38999c1208e1b25636e9de1"}],"actor":"jo","weighed":true}
 
 {
   "result": {
-    "depot": "linegit",
-    "source": "repo@abcdef0",
-    "flows": [
+    "name": "linegit.default",
+    "type": "",
+    "source": "store",
+    "digest": "0123456789abcdef0123456789abcdef-123456789abcdef0123456789abcdef0-23456789abcdef0123456789abcdef01",
+    "stages": [
       {
-        "from": ".yardr/flows/default.flow",
-        "flow": "linegit.default",
-        "stage_files": 1,
-        "back": "yardr depot source linegit flow depot"
-      }
-    ]
-  }
-}
-```
-
-```
-POST /call/CopyRepoFlows
-{"depot":"kit","actor":"jo","weighed":true}
-
-{
-  "result": {
-    "depot": "kit",
-    "source": "repo (directory)",
-    "flows": [
-      {
-        "from": ".yardr/flows/default.flow",
-        "flow": "kit.default",
-        "stage_files": 2,
-        "back": "yardr depot source kit flow depot"
+        "stage": "draft",
+        "next": ["review", "ask"],
+        "terminal": false,
+        "route": {
+          "id": "r-line-1",
+          "scope": "this depot's own",
+          "filters": {
+            "type": "",
+            "labels": [],
+            "priority": "",
+            "originator": ""
+          },
+          "chain": [
+            {
+              "name": "line-builder",
+              "when": "Weekly\u003c80",
+              "runner": "herdr",
+              "kind": "claude",
+              "prompt": {
+                "path": "roles/builder.md",
+                "source": "depot",
+                "found": ".yardr/roles/builder.md",
+                "commit": "0123456789abcdef0123456789abcdef01234567",
+                "text": "Build from the repository.\n",
+                "carriable": false,
+                "why": "it is a relative path, read against each depot"
+              }
+            },
+            {
+              "name": "line-missing",
+              "when": "5h\u003c90",
+              "runner": "herdr",
+              "kind": "claude",
+              "prompt": {
+                "path": "roles/missing.md",
+                "text": "",
+                "carriable": false,
+                "why": "it is a relative path, read against each depot",
+                "tried": ["main:.yardr/roles/missing.md", "/home/jo/.yardr/roles/missing.md"],
+                "error": "read /home/jo/.yardr/roles/missing.md: is a directory"
+              }
+            }
+          ],
+          "limit": 2
+        },
+        "other_routes": [
+          {
+            "id": "r-line-2",
+            "scope": "this depot's own",
+            "filters": {
+              "type": "task",
+              "labels": ["eyes"],
+              "priority": "P0-P1",
+              "originator": "any"
+            },
+            "group": "line-builder"
+          }
+        ],
+        "open": 0,
+        "stage_file": {
+          "path": "/home/jo/.yardr/flows/linegit.default/draft.md",
+          "text": "Prepare the draft, and say what is open.\n",
+          "digest": "85b3458aef42e337d0b5cb659acb543f108849dbab5f1556c94fe350e47eac97"
+        },
+        "differs_from_repo": true
       },
       {
-        "type": "release",
-        "from": ".yardr/flows/type/release.flow",
-        "flow": "kit.release",
-        "stage_files": 1,
-        "back": "yardr depot source kit flow --type release depot"
+        "stage": "ask",
+        "next": ["done"],
+        "outcomes": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "terminal": false,
+        "route": {
+          "id": "r-line-3",
+          "scope": "this depot's own",
+          "filters": {
+            "type": "",
+            "labels": [],
+            "priority": "",
+            "originator": "any"
+          },
+          "chain": [
+            {
+              "name": "line-peer",
+              "runner": "peer",
+              "yard": "north"
+            }
+          ],
+          "limit": 1
+        },
+        "other_routes": [],
+        "open": 0
+      },
+      {
+        "stage": "review",
+        "next": ["done", "draft"],
+        "terminal": false,
+        "route": {
+          "id": "r-line-4",
+          "scope": "this depot's own",
+          "filters": {
+            "type": "",
+            "labels": [],
+            "priority": "",
+            "originator": "any"
+          },
+          "chain": [
+            {
+              "name": "line-script",
+              "when": "machine.load\u003c80",
+              "runner": "exec",
+              "cmd": "scripts/fallback --fast"
+            }
+          ],
+          "limit": 1
+        },
+        "other_routes": [],
+        "open": 0
+      },
+      {
+        "stage": "parked",
+        "next": [],
+        "terminal": true,
+        "route": {
+          "id": "r-line-5",
+          "scope": "this depot's own",
+          "filters": {
+            "type": "",
+            "labels": [],
+            "priority": "",
+            "originator": ""
+          },
+          "chain": [
+            {
+              "name": "line-missing",
+              "runner": "herdr",
+              "kind": "claude",
+              "prompt": {
+                "path": "roles/missing.md",
+                "text": "",
+                "carriable": false,
+                "why": "it is a relative path, read against each depot",
+                "tried": ["main:.yardr/roles/missing.md", "/home/jo/.yardr/roles/missing.md"],
+                "error": "read /home/jo/.yardr/roles/missing.md: is a directory"
+              }
+            }
+          ],
+          "limit": 1
+        },
+        "other_routes": [],
+        "open": 0
+      },
+      {
+        "stage": "done",
+        "next": [],
+        "terminal": true,
+        "other_routes": [],
+        "open": 0
       }
     ]
   }
@@ -10681,41 +10902,112 @@ POST /call/CopyRepoFlows
 ```
 
 ```
-POST /call/CopyRepoFlows
-{"depot":"kit","actor":"jo","weighed":true}
+POST /call/PutDepotFlow
+{"depot":"kit","type":"hotfix","flow":{"stages":["fix","done"],"transitions":{"fix":["done"]},"terminal":["done"]},"read":"0123456789abcdef0123456789abcdef-123456789abcdef0123456789abcdef0-23456789abcdef0123456789abcdef01","files":[{"stage":"fix","text":"Fix it, and nothing beside it.\n","read":"none"}],"actor":"jo","weighed":true}
 
 {
   "result": {
-    "depot": "kit",
-    "source": "repo (directory)",
-    "flows": [
+    "name": "kit.hotfix",
+    "type": "hotfix",
+    "source": "store",
+    "digest": "0123456789abcdef0123456789abcdef-123456789abcdef0123456789abcdef0-23456789abcdef0123456789abcdef01",
+    "stages": [
       {
-        "from": ".yardr/flows/default.flow",
-        "flow": "kit.default",
-        "stage_files": 2,
-        "replaced": true,
-        "back": "yardr depot source kit flow depot"
+        "stage": "fix",
+        "next": ["done"],
+        "outcomes": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "terminal": false,
+        "other_routes": [],
+        "open": 0,
+        "warnings": ["stage fix has no route: beads there wait for a human"],
+        "stage_file": {
+          "path": "/home/jo/.yardr/flows/kit.hotfix/fix.md",
+          "text": "Fix it, and nothing beside it.\n",
+          "digest": "87fb21f7ab7cb0f330d166666167ee1b2cd8dc4668b52e645238f69ec1105017"
+        }
+      },
+      {
+        "stage": "done",
+        "next": [],
+        "terminal": true,
+        "other_routes": [],
+        "open": 0
       }
-    ],
-    "kept": ["type/release"]
+    ]
+  }
+}
+```
+
+```
+POST /call/PutDepotFlow
+{"depot":"kit","read":"0123456789abcdef0123456789abcdef-123456789abcdef0123456789abcdef0-23456789abcdef0123456789abcdef01","actor":"jo","weighed":true}
+
+{
+  "result": {
+    "name": "default",
+    "type": "",
+    "source": "repo (directory)",
+    "digest": "0123456789abcdef0123456789abcdef-123456789abcdef0123456789abcdef0-23456789abcdef0123456789abcdef01",
+    "stages": [
+      {
+        "stage": "plan",
+        "next": ["build"],
+        "outcomes": [
+          {
+            "name": "done",
+            "to": "build"
+          }
+        ],
+        "terminal": false,
+        "other_routes": [],
+        "open": 0,
+        "warnings": ["stage plan has no route: beads there wait for a human"],
+        "stage_file": {
+          "path": ".yardr/flows/default/plan.md",
+          "text": "Plan the work.\n",
+          "digest": "3f33a7182a7ba9ab3e2634ea98740a4e6531f3f5f1a3fc8310aae2b7232af07f"
+        }
+      },
+      {
+        "stage": "build",
+        "next": ["done"],
+        "outcomes": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "terminal": false,
+        "other_routes": [],
+        "open": 0,
+        "warnings": ["stage build has no route: beads there wait for a human"]
+      },
+      {
+        "stage": "done",
+        "next": [],
+        "terminal": true,
+        "other_routes": [],
+        "open": 0
+      }
+    ]
   }
 }
 ```
 
 | field of the result | type | |
 |---|---|---|
-| `depot` | string | the depot whose flows were copied |
-| `source` | string | where they were read: `repo@<short commit>` of the depot's base, or `repo (directory)` where its repository is a directory |
-| `flows` | array | each flow copied, the depot's own first and then one for each type, by type |
-| `flows[].type` | string, may be absent | the bead type the flow governs; absent on the depot's own flow |
-| `flows[].from` | string | its file in the repository |
-| `flows[].flow` | string | the store flow it was copied to |
-| `flows[].stage_files` | number | how many stage files were written under `<home>/flows/<flow>/`: those with text in them, of a stage the flow has |
-| `flows[].replaced` | bool, may be absent | `true` where an unused earlier copy under that name was replaced, its stage files with it; absent otherwise |
-| `flows[].back` | string | the command that points this pointer at the repository again, in a line to show as it is |
-| `kept` | array of string, may be absent | the places that governed the depot from the store already and were left as they are: `default`, or `type/<type>`; absent where there were none |
+| `name` | string | the flow that governs the place now |
+| `type` | string | the bead type it governs; `""` for the depot's own, also where a type went back to it |
+| `source` | string | where it stands, as the `Line` says it: `store` after a save, and the repository after going back |
+| `digest` | string | what the next save is held to |
+| `stages` | array | its stages, each as in [`Line`](#line) |
 
-A depot's pointers are copied together, so run the `back` commands in the order of `flows`: the depot's pointer stands in front of the repository's files, so it is pointed back first. The flows, pointers and events are one write, all in place or none. When the call ends without a reply (the server went away), a client cannot know whether the copy was made: say "the yard did not answer; read the depot's flows again", never "copied", and read [`Line`](#line) of the depot again, which says which flow governs each stage.
+The answer is the flow's entry in [`Line`](#line) as it stands after the save, with every field an entry has there, and `null` where the depot went back to a repository with no flow of its own. The flows, pointers and events are one write, all in place or none. When the call ends without a reply (the server went away), a client cannot know whether the flow was saved: say "the yard did not answer; read the depot's flows again", never "saved", and read [`Line`](#line) of the depot again.
 
 ### `DepotFile`
 
@@ -11588,7 +11880,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 390
+    "head": 394
   }
 }
 ```
@@ -11636,7 +11928,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 390
+    "head": 394
   }
 }
 ```
@@ -11679,7 +11971,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 390
+    "head": 394
   }
 }
 ```

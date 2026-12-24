@@ -405,41 +405,29 @@ func TestDelegatedApplySecondObjectFailureLeavesFailedRecord(t *testing.T) {
 	}
 }
 
-// A fold failure after RecordPack also leaves a failed record and a
-// mail, and keeps the partial import, for a pack of the packs repository
-// as for an embedded pack. The repository's source is written from its
-// text's hash on the record: the store has no reading of the pack to read
-// the text from inside the write.
-func TestDelegatedApplyFoldFailureLeavesFailedRecord(t *testing.T) {
+// A connector of kind source is applied by a delegated run, for a pack of the
+// packs repository as for an embedded pack. The repository's source is written
+// from its text's hash on the record: the store has no reading of the pack to
+// read the text from inside the write.
+func TestDelegatedApplyAddsASource(t *testing.T) {
 	for _, mode := range packModes {
 		t.Run(mode, func(t *testing.T) {
 			dir := writePack(t, sourcePackFiles())
 			st, _, dctx, setPlan, pk := delegatedYardFrom(t, mode, "acme-pack", dir)
-			if err := st.SetIdentity(ctx, "yardmaster", "acme", store.Identity{ID: "u-one"}, "jo"); err != nil {
-				t.Fatal(err)
-			}
-			if err := st.SetIdentity(ctx, "yardmaster", "acme-declared", store.Identity{ID: "u-two"}, "jo"); err != nil {
-				t.Fatal(err)
-			}
 			o := pack.Options{Home: t.TempDir()}
 			plan := build(t, st, pk(o), o)
 			setPlan(plan)
-			_, err := pack.Apply(dctx, st, plan, pack.ApplyOptions{Actor: "yardmaster"})
-			if err == nil || !strings.Contains(err.Error(), "its records were not folded in") {
-				t.Fatalf("err = %v", err)
+			if _, err := pack.Apply(dctx, st, plan, pack.ApplyOptions{Actor: "yardmaster"}); err != nil {
+				t.Fatal(err)
 			}
-			rec := latestDelegated(t, st)
-			if rec.State != "failed" {
-				t.Errorf("record state = %q, want failed", rec.State)
-			}
-			if text := packTelling(t, st); !strings.Contains(text, "state: failed") {
-				t.Errorf("the telling = %q, want the failed outcome", text)
+			if rec := latestDelegated(t, st); rec.State != "done" {
+				t.Errorf("record state = %q, want done", rec.State)
 			}
 			if _, err := st.GetSource(ctx, "acme"); err != nil {
-				t.Errorf("the source was not kept: %v", err)
+				t.Errorf("the source was not added: %v", err)
 			}
 			if recs, err := st.Packs(ctx); err != nil || len(recs) != 1 {
-				t.Errorf("import records = %v, %v; want the import kept and recorded", recs, err)
+				t.Errorf("import records = %v, %v; want the import recorded", recs, err)
 			}
 		})
 	}

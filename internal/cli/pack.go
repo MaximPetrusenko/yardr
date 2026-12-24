@@ -488,7 +488,7 @@ func (a *app) planImport(w, warn io.Writer, ctx context.Context, cmd, arg string
 		return nil, err
 	}
 	// A hook that acts as a crew member speaks as it: the store refuses
-	// it (store.PutHook); said here, the rest of the import is done.
+	// it (store.PutHook); said here, the plan names it.
 	refused := map[string]string{}
 	for _, o := range plan.Objects {
 		if o.Kind != "map" || o.Map == nil || (o.Action != pack.Create && o.Action != pack.Change) {
@@ -502,8 +502,8 @@ func (a *app) planImport(w, warn io.Writer, ctx context.Context, cmd, arg string
 		}
 	}
 	// A source is where a credential of the yard is sent: the line yardr
-	// source add draws. The store holds it for good; said here, the rest
-	// of the import is done.
+	// source add draws. The store holds it for good; said here, the plan
+	// names it.
 	sources := map[string]string{}
 	for _, o := range plan.Objects {
 		if o.Kind != "source" || o.Source == nil || (o.Action != pack.Create && o.Action != pack.Change) {
@@ -632,13 +632,10 @@ func (i *plannedImport) apply(w io.Writer, ctx context.Context, a *app, extra ma
 	}
 	if res != nil {
 		v := map[string]any{"plan": i.plan, "answers": i.answers, "open_threads": i.open, "calls": i.calls, "expose": i.expose, "maps_refused": i.refused, "sources_refused": i.sources, "result": res,
-			"folds": res.Folds, "sets": i.sets}
+			"sets": i.sets}
 		maps.Copy(v, extra)
 		if oerr := a.out(w, v, func(w io.Writer) {
 			printResult(w, i.plan, res, i.prune, i.answers, i.open, i.calls, i.expose, notDone(i.refused, i.sources), i.sets)
-			for _, f := range res.Folds {
-				printFold(w, f)
-			}
 			if after != nil {
 				after(w)
 			}
@@ -647,27 +644,6 @@ func (i *plannedImport) apply(w io.Writer, ctx context.Context, a *app, extra ma
 		}
 	}
 	return serr
-}
-
-// printFold says what the apply folded from a -declared name into the
-// source the pack brings.
-func printFold(w io.Writer, f pack.Fold) {
-	var parts []string
-	if f.Links > 0 {
-		parts = append(parts, plural(f.Links, "link"))
-	}
-	for _, c := range []struct {
-		n    int
-		word string
-	}{
-		{f.Hooks, "hook"}, {f.Identities, "identity"}, {f.Grants, "grant"},
-		{f.Subscriptions, "subscription"}, {f.Threads, "thread"},
-	} {
-		if c.n > 0 {
-			parts = append(parts, plural(c.n, c.word))
-		}
-	}
-	fmt.Fprintf(w, "folded %s into %s: %s\n", f.From, f.To, strings.Join(parts, ", "))
 }
 
 // notDone is why this run leaves out a stage map or a declared source,
@@ -749,7 +725,7 @@ type openAnswers struct {
 // flag. The safe answer exists here, and it is no, so a missing flag is no
 // error as it is for the import's other questions. Anyone but the operator
 // answers nothing, by flag or by form: the grant is the store's to refuse
-// (store.AllowOpening), and said here, the import does the rest.
+// (store.AllowOpening), and pack.Apply refuses them before any write.
 func (a *app) openThreads(ctx context.Context, st store.API, p *pack.Plan, flags []string, mayAsk bool) (*openAnswers, error) {
 	out := &openAnswers{Answers: map[string]map[string]bool{}, Notes: []string{}}
 	named := map[string][]string{}

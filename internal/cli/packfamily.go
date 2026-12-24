@@ -152,6 +152,11 @@ and moves the yard's record of it to where and at which commit it was read
 names does that, the record takes their name and the time, and the event is
 pack_applied instead.
 
+An ordinary apply asks the store whether its caller may record the import
+before its first write. If the store refuses, apply names the run card the
+operator can approve. A delegated run applies for the operator under its
+delegated record.
+
 New groups use the line's role, unless --depot-roles selects the depot's
 .yardr/roles/<name>.md. New crew members use the line's role; existing prompts
 stay. Applying a line writes only what the yard lacks of its flows, stage
@@ -202,8 +207,7 @@ operator's to grant, so the import asks, last and with no as the default,
 and only about a source this yard has a hook and a credential for; the plan
 says what any other source lacks. Without a terminal, with --json or with
 --yes, nothing is granted unless --open-threads says so, and the output
-names the flag. Run by anyone but the operator the import does the rest and
-grants nothing. An answer is recorded, so it is asked once.
+names the flag. An answer is recorded, so it is asked once.
 
 A line may ask that the yards this one is linked with see its crew member
 and may write to it (crew.<name>.expose_to_peers: true). That is the
@@ -211,8 +215,7 @@ operator's to grant too, per link, so the import asks "Expose <name> to
 <peer>?" once per peer the yard has, last and with no as the default. A line
 names no peer and no person, and sets nothing itself. No flag answers:
 without a terminal, with --json or with --yes, nobody is exposed, and yardr
-peer allow <peer> --expose <name> is the command that does. Run by anyone
-but the operator the import does the rest and exposes nobody. An answer is
+peer allow <peer> --expose <name> is the command that does. An answer is
 recorded by the peer, so it is asked once, and a peer linked later is asked
 about by the next import.
 
@@ -224,8 +227,7 @@ way: last, once per group or crew member and source, with no as the
 default, and only about a source whose env_file is set, so that an import
 which adds the source asks nothing and the one after yardr source set asks.
 Without a terminal, with --json or with --yes, nothing is granted unless
---calls says so. Run by anyone but the operator the import does the rest
-and grants nothing. An answer is recorded, so it is asked once; a grant is
+--calls says so. An answer is recorded, so it is asked once; a grant is
 taken back with yardr source revoke.
 
 A line may carry a stage map for a source (sources.<source>: as, hears):
@@ -236,9 +238,7 @@ both. It never makes a hook: without one the import goes through, sets
 nothing for that source and names the command, and the next apply sets it.
 It never lets the crew member set a status either: until the operator has
 (yardr crew set <crew member> set_state=<source>), the map moves nothing, and
-the plan and the output say so. As with yardr hook add --as, only the
-operator or that crew member's own session may have a hook act as a crew member:
-run by anyone else the import does the rest and sets no map.
+the plan and the output say so.
 
 A line may also carry what a source's events say of a bead (sources.<source>:
 says): lines of a filter over the event and the outcome it reports for the
@@ -261,13 +261,10 @@ notify=<name> env_file=<file>): the plan and the output give the commands
 that are owed. --source-env <source>=<file> and --notify
 <user>=<source>[,<envfile>] set both as the import runs, as yardr source
 set and yardr user set do, and are refused as there. Both are repeatable,
-and the last wins for one source or user. Setting a source's file is the
-operator's, and telling a user theirs or the operator's: run by anyone
-else the import does the rest and sets neither. Neither is asked for:
-nothing is set but what the flags give. A declaration
+and the last wins for one source or user. Neither is asked for: nothing is
+set but what the flags give. A declaration
 in a line has the keys ` + strings.Join(pack.DeclarationKeys, ", ") + `
-and no other. As with yardr source add, adding a source is the operator's:
-run by anyone else the import does the rest and adds none.
+and no other.
 
 A connector (kind: source) is imported into the yard itself, and
 into no depot: apply takes it without --depot, and refuses --depot for it.
@@ -276,8 +273,7 @@ which the import copies under <home>/sources/<name>/. The yard runs them
 all but the git credential helper, which a depot's git runs. The source's
 own credential file is still to be set where a call of it is granted
 (yardr source set <name> env_file=<file>); where none is and a crew member
-holds the key, the output says nothing of it. As for a declared source,
-adding it is the operator's: run by anyone else the import adds none.
+holds the key, the output says nothing of it.
 
 The one answer with a default is what a new group's or crew member's agent may
 do without asking. <preset> names one of the agent's permission presets by

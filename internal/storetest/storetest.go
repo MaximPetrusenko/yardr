@@ -143,6 +143,26 @@ func newInWithRPC(t testing.TB, home string, overRPC bool) (store.API, *store.St
 	return c, s
 }
 
+// SaveFlowAsRead saves the flow of depot as its Line reads it, with nothing
+// changed, as actor. On a depot that follows its repository that is the first
+// save, which takes every flow that governs it, and their stage files, into the
+// store (store.PutDepotFlow).
+func SaveFlowAsRead(t testing.TB, st store.API, depot, actor string) {
+	t.Helper()
+	ctx := context.Background()
+	line, err := st.Line(ctx, depot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	flows, err := st.DepotFlows(ctx, depot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.PutDepotFlow(ctx, depot, "", flows[0].Flow, line.Flows[0].Digest, nil, actor, true); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // RepoFlow is the path of the repository's .yardr/flows/<name>.flow, for a
 // test that wants a flow exactly as the repo carries it. The repository is
 // found from the test's working directory, and a flow the repo no longer

@@ -522,102 +522,25 @@ func TestPeerRenameCarriesHookSpeakerFilters(t *testing.T) {
 	}
 }
 
-// Folding a source's records into another's (pack apply folds
-// <name>-declared into <name>) takes the link's identities along, as it does
-// the users' and the crew's. Left behind, they would map a sender in a source
-// no delivery names. A crew member with a different id under each name is
-// refused, and the same id under both is kept once.
-func TestMoveSourceRecordsMovesPeerIdentities(t *testing.T) {
+// A source is not made to hear by identity again while a sender mapped to a
+// linked yard's crew member is a user or a crew member of this yard there
+// too, as an id given while it did not hear by identity may be. Two linked
+// yards never share an id: SetPeerIdentity refuses the second.
+func TestPutSourceRefusesPeerIdentityClashes(t *testing.T) {
 	t.Parallel()
-	y := peerIdentityYard(t)
-	if _, err := y.api.PutSource(y.ctx, "chat-declared.yaml", identitySource("chat-declared"), "jo"); err != nil {
-		t.Fatal(err)
-	}
-	y.mapPeer(t, "north", "chat-declared", "U7", "mayor")
-	y.mapPeer(t, "north", "chat-declared", "U8", "clerk")
-	y.mapPeer(t, "north", "talk", "T7", "mayor")
-	// The mayor has another id already in chat: the move is refused, and nothing moves.
-	y.mapPeer(t, "north", "chat", "U9", "mayor")
-	_, err := y.api.MoveSourceRecords(y.ctx, "chat-declared", "chat", "jo")
-	if err == nil || !strings.Contains(err.Error(), "mayor@north has one chat-declared identity and another chat identity") {
-		t.Fatalf("moving with two ids for the mayor = %v", err)
-	}
-	if p, _ := y.api.GetPeer(y.ctx, "north"); len(p.Identities) != 4 || p.Identities[0].Source != "chat" {
-		t.Fatalf("a refused move changed the link: %+v", p.Identities)
-	}
-
-	// The same id under both names is one identity afterwards.
-	if _, err := y.api.RemovePeerIdentity(y.ctx, "north", "mayor", "chat-declared", "jo"); err != nil {
-		t.Fatal(err)
-	}
-	y.mapPeer(t, "north", "chat-declared", "U9", "mayor")
-	moved, err := y.api.MoveSourceRecords(y.ctx, "chat-declared", "chat", "jo")
-	if err != nil || moved.Identities != 2 {
-		t.Fatalf("moved = %+v, %v", moved, err)
-	}
-	want := []store.PeerIdentity{
-		{Source: "chat", ID: "U8", Crew: "clerk"}, {Source: "chat", ID: "U9", Crew: "mayor"}, {Source: "talk", ID: "T7", Crew: "mayor"}}
-	if p, _ := y.api.GetPeer(y.ctx, "north"); !reflect.DeepEqual(p.Identities, want) {
-		t.Fatalf("after the move: %+v, want %+v", p.Identities, want)
-	}
-	if again, err := y.api.MoveSourceRecords(y.ctx, "chat-declared", "chat", "jo"); err != nil || again.Moved() {
-		t.Fatalf("moving again = %+v, %v", again, err)
-	}
-}
-
-// Folding a peer mapping into a source refuses an id a user, a crew member of
-// this yard or another linked yard already holds there. Otherwise the store
-// would make the sender ambiguous after both setters had kept that id
-// one-to-one.
-func TestMoveSourceRecordsRefusesPeerIdentityClashes(t *testing.T) {
-	t.Parallel()
-	for _, other := range []string{"user", "crew", "peer"} {
-		other := other
-		t.Run(other, func(t *testing.T) {
+	for name, want := range map[string]string{"ada": "mayor@north and user ada", "clerk": "crew member clerk and mayor@north"} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			y := peerIdentityYard(t)
-			if _, err := y.api.PutSource(y.ctx, "chat-declared.yaml", identitySource("chat-declared"), "jo"); err != nil {
+			y.mapPeer(t, "north", "chat", "U7", "mayor")
+			if _, err := y.api.PutSource(y.ctx, "chat.yaml", plainSource("chat"), "jo"); err != nil {
 				t.Fatal(err)
 			}
-			wantPair := "mayor@north and user ada"
-			switch other {
-			case "user":
-				if err := y.api.SetIdentity(y.ctx, "ada", "chat", store.Identity{ID: "U7"}, "jo"); err != nil {
-					t.Fatal(err)
-				}
-			case "crew":
-				if err := y.api.SetIdentity(y.ctx, "clerk", "chat", store.Identity{ID: "U7"}, "jo"); err != nil {
-					t.Fatal(err)
-				}
-				wantPair = "crew member clerk and mayor@north"
-			default:
-				key, _, err := yardkey.Ensure(filepath.Join(t.TempDir(), "south.key"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if _, err := y.api.AddPeer(y.ctx, store.Peer{Name: "south", Key: store.Public(key)}, "jo"); err != nil {
-					t.Fatal(err)
-				}
-				if _, err := y.api.SetPeerIdentity(y.ctx, "south", store.PeerIdentity{Source: "chat", ID: "U7", Crew: "mayor"}, "jo"); err != nil {
-					t.Fatal(err)
-				}
-				wantPair = "mayor@north and mayor@south"
-			}
-			y.mapPeer(t, "north", "chat-declared", "U7", "mayor")
-
-			head, err := y.api.Head(y.ctx)
-			if err != nil {
+			if err := y.api.SetIdentity(y.ctx, name, "chat", store.Identity{ID: "U7"}, "jo"); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := y.api.MoveSourceRecords(y.ctx, "chat-declared", "chat", "jo"); err == nil || !strings.Contains(err.Error(), wantPair+" would both name one sender in chat") {
-				t.Fatalf("moving a colliding identity = %v", err)
-			}
-			if now, _ := y.api.Head(y.ctx); now != head {
-				t.Fatalf("refused, yet %d events were logged", now-head)
-			}
-			p, err := y.api.GetPeer(y.ctx, "north")
-			if err != nil || !reflect.DeepEqual(p.Identities, []store.PeerIdentity{{Source: "chat-declared", ID: "U7", Crew: "mayor"}}) {
-				t.Fatalf("a refused move changed the mapping: %+v, %v", p.Identities, err)
+			if _, err := y.api.PutSource(y.ctx, "chat.yaml", identitySource("chat"), "jo"); err == nil || !strings.Contains(err.Error(), want+" would both name one sender in it") {
+				t.Fatalf("hearing by identity again = %v, want %q", err, want)
 			}
 		})
 	}

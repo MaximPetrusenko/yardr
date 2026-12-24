@@ -193,7 +193,7 @@ func TestPackApplySourceBaseKeepsRegion(t *testing.T) {
 }
 
 // A base the import may not set is set nowhere: run by anyone else the
-// import adds no source and ends at the record, before the base is even
+// import is refused before it writes anything, before the base is even
 // attempted.
 func TestPackApplySourceBaseSkipped(t *testing.T) {
 	t.Parallel()
@@ -203,9 +203,12 @@ func TestPackApplySourceBaseSkipped(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "only the operator (me) may record the import of posthog; this is web-builder-1") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	const notAdded = "the source posthog was not added: adding a source is the operator's (me), and this is web-builder-1"
+	const notAdded = "  not added: adding a source is the operator's (me), and this is web-builder-1\n"
 	if !strings.Contains(out, notAdded) {
 		t.Errorf("pack apply lacks %q:\n%s", notAdded, out)
+	}
+	if _, err := a.st.GetSource(context.Background(), "posthog"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("the source was added: %v", err)
 	}
 	if recs, err := a.st.Packs(context.Background()); err != nil || len(recs) != 0 {
 		t.Fatalf("another session's import recorded %+v, %v", recs, err)
@@ -470,8 +473,8 @@ func TestPackApplyNotifyRefusesBeforeWriting(t *testing.T) {
 }
 
 // Setting a source's file is the operator's, and telling a user theirs or
-// the operator's: run by anyone else the import does the rest, sets
-// neither, and ends at the record, before the sets are even attempted.
+// the operator's: run by anyone else the import is refused before it writes
+// anything, before the sets are even attempted.
 func TestPackApplyNotifyByAnother(t *testing.T) {
 	t.Parallel()
 	a := openApp(t)
@@ -486,9 +489,12 @@ func TestPackApplyNotifyByAnother(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "only the operator (me) may record the import of pushover; this is web-builder-1") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	const notAdded = "the source pushover was not added: adding a source is the operator's (me), and this is web-builder-1. The rest of the import does not depend on it\n"
+	const notAdded = "  not added: adding a source is the operator's (me), and this is web-builder-1\n"
 	if !strings.Contains(out, notAdded) {
 		t.Errorf("pack apply lacks %q:\n%s", notAdded, out)
+	}
+	if _, err := a.st.GetSource(context.Background(), "pushover"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("the source was added: %v", err)
 	}
 	if strings.Contains(out, "next, for source pushover") {
 		t.Errorf("a source that was not added has nothing to set next:\n%s", out)
@@ -498,8 +504,7 @@ func TestPackApplyNotifyByAnother(t *testing.T) {
 	}
 
 	// Even the user themselves cannot be told through a source this import
-	// was not allowed to add: the import ends at the record with neither
-	// setting written.
+	// was not allowed to add: it is refused with neither setting written.
 	b := openApp(t)
 	if _, err := run(t, b.userCmd(), "add", "ada"); err != nil {
 		t.Fatal(err)
@@ -509,7 +514,7 @@ func TestPackApplyNotifyByAnother(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "only the operator (me) may record the import of pushover; this is ada") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	const adaNotAdded = "the source pushover was not added: adding a source is the operator's (me), and this is ada."
+	const adaNotAdded = "  not added: adding a source is the operator's (me), and this is ada\n"
 	if !strings.Contains(out, adaNotAdded) {
 		t.Errorf("pack apply lacks %q:\n%s", adaNotAdded, out)
 	}

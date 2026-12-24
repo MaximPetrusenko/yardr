@@ -17,6 +17,7 @@ import (
 	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/storetest"
 )
 
 // trustDialog is Claude Code 2.1.288's folder-trust dialog as herdr's
@@ -1071,6 +1072,133 @@ func TestAcceptTrustAnswersLateDialog(t *testing.T) {
 		if !c.keys && strings.Contains(got, "send-keys") {
 			t.Errorf("%s: a key was sent:\n%s", c.name, got)
 		}
+	}
+}
+
+// Kimi's folder-trust dialog draws no input mark: its cursor is "❯" and its
+// input a box, so the pane never reads as the harness's screen. With
+// trust=false yardr leaves the dialog to a person and the first prompt waits
+// there: the session is told as held and blocked, not as a harness still
+// starting. Once the person has answered, the prompt is typed once and the
+// session follows the runtime again, also where the daemon started again
+// while the harness was still drawing.
+func TestKimiTrustDialogWithoutInputMarkIsBlocked(t *testing.T) {
+	t.Parallel()
+	kimi, _ := agents.Lookup("kimi")
+	for _, tc := range []struct {
+		name string
+		bead bool
+	}{{"crew member", false}, {"bead session", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			h, calls, screen := inputHerdr(t, "✨", kimiTrustDialog22(kimi.Trust.Answers[1]))
+			status := filepath.Join(t.TempDir(), "status")
+			runtime := func(value string) {
+				t.Helper()
+				mustT(t, os.WriteFile(status, []byte(value), 0o600))
+			}
+			runtime("idle")
+			h.Bin = deafHerdrBin(t, `case "$1 $2" in
+  "pane process-info"|"worktree create") exec '`+beadPassHerdr(t, t.TempDir())+`' "$@" ;;
+  "agent get") printf '{"result":{"agent":{"agent":"kimi","agent_status":"%s"}}}\n' "$(cat '`+status+`')" ;;
+  *) exec '`+h.Bin+`' "$@" ;;
+esac`)
+			h.YardHome, h.YardBin, h.WorktreeRoot = t.TempDir(), "/bin/yardr", t.TempDir()
+			h.AgentHomes = map[string]string{"kimi": t.TempDir()}
+			st := storetest.New(t)
+			h.Store = st
+			cfg := map[string]any{"kind": "kimi", "trust": false}
+			var journal string
+			if tc.bead {
+				mustT(t, st.PutDepot(ctx, store.Depot{Name: "r", Path: seedRepo(t), Base: "main"}, "me"))
+				mustT(t, st.PutGroup(ctx, store.Group{Name: "builders", Runner: "herdr", Config: cfg}, "me"))
+				_, err := st.AddRoute(ctx, store.Route{Stage: "new", Group: "builders"}, "me")
+				mustT(t, err)
+				b, err := st.CreateBead(ctx, store.NewBead{Title: "b0", Stage: "new", Depot: "r"}, "me")
+				mustT(t, err)
+				journal = b.ID
+			} else {
+				m, err := st.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr", Dir: t.TempDir(), Config: cfg}, "me")
+				mustT(t, err)
+				journal = m.Journal
+			}
+			var d *dispatch.Dispatcher
+			startDaemon := func() {
+				d = &dispatch.Dispatcher{Store: st, Runners: map[string]dispatch.Runner{"herdr": h}, PromptSettle: -1, PromptWait: -1}
+			}
+			startDaemon()
+			pass := func(n int) {
+				t.Helper()
+				for range n {
+					mustT(t, d.Reconcile(ctx))
+				}
+			}
+			events := func(kind string) (found []store.Event) {
+				t.Helper()
+				evs, err := st.Events(ctx, journal, 200)
+				mustT(t, err)
+				for _, e := range evs {
+					if e.Kind == kind {
+						found = append(found, e)
+					}
+				}
+				return found
+			}
+			// The bead's session is told blocked by its events, the crew member
+			// by its recorded status.
+			told := func(status string, blocked, unblocked int) {
+				t.Helper()
+				if tc.bead {
+					if b, u := len(events("session_blocked")), len(events("session_unblocked")); b != blocked || u != unblocked {
+						t.Fatalf("session_blocked %d and session_unblocked %d, want %d and %d", b, u, blocked, unblocked)
+					}
+					return
+				}
+				m, err := st.GetCrew(ctx, "yardmaster")
+				mustT(t, err)
+				if m.Status != status {
+					t.Fatalf("recorded status %q, want %q; handle %v", m.Status, status, m.Handle)
+				}
+			}
+			prompts := func() int { return strings.Count(calls(), "agent prompt ") }
+
+			pass(4)
+			told("blocked", 1, 0)
+			held := events("nudge_held")
+			if len(held) != 1 || held[0].Data["dialog"] != "trust" || held[0].Data["text"] != "Trust this folder?" {
+				t.Fatalf("want one nudge_held for the trust dialog, got %v", held)
+			}
+			if n := len(events("session_harness_starting")); n != 0 {
+				t.Errorf("session_harness_starting %d times for a harness that waits for a person", n)
+			}
+			if got := calls(); prompts() != 0 || strings.Contains(got, "send-keys") {
+				t.Fatalf("typed into the dialog:\n%s", got)
+			}
+
+			// A person has answered it, the harness draws, and the daemon
+			// starts again with no memory of the dialog.
+			screen(kimiWelcome)
+			startDaemon()
+			pass(3)
+			told("idle", 1, 1)
+			if n := prompts(); n != 0 {
+				t.Fatalf("typed %d prompts before the input was up:\n%s", n, calls())
+			}
+
+			screen(kimiWelcome + kimiBox("> "))
+			pass(3)
+			told("idle", 1, 1)
+			if n := prompts(); n != 1 || len(events("session_prompted")) != 1 || len(events("nudge_held")) != 1 {
+				t.Fatalf("with the input up: %d prompts, %d session_prompted, %d nudge_held; want one of each\n%s",
+					n, len(events("session_prompted")), len(events("nudge_held")), calls())
+			}
+			if !tc.bead {
+				runtime("working")
+				pass(2)
+				told("working", 1, 1)
+			}
+		})
 	}
 }
 

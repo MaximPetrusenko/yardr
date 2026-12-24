@@ -627,6 +627,127 @@ func TestPurgeDeletesTheHomeAndKeepsTheWork(t *testing.T) {
 	}
 }
 
+// depot rm says that nothing on disk is touched, and a depot registered again
+// at another path leaves its first clone behind the same way: the repository
+// in the home that no depot names is as much the person's as one that a depot
+// does. --purge keeps it whole with its branches, its worktree with a file in
+// no commit still has its history, and the list before the purge and both
+// answers after it name it. So it is with a bare repository, whose worktree
+// elsewhere in the home only its own git knows, and with the files of a dir
+// depot; an empty directory holds nothing to keep.
+func TestPurgeKeepsWhatNoDepotNames(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		unname func(t *testing.T, a *app, st store.API)
+	}{
+		{"removed", func(t *testing.T, a *app, _ store.API) {
+			if out, err := run(t, a.rootCmd(), "depot", "rm", "cloned"); err != nil {
+				t.Fatalf("depot rm: %v\n%s", err, out)
+			}
+		}},
+		{"registered again elsewhere", func(t *testing.T, _ *app, st store.API) {
+			elsewhere := store.Depot{Name: "cloned", Path: t.TempDir(), Kind: store.DepotDir}
+			if err := st.PutDepot(context.Background(), elsewhere, "Jo"); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			home, name, clone, _, a, _, st := purgeYard(t)
+			c.unname(t, a(false), st)
+			depots := filepath.Dir(clone.Path)
+			notes := filepath.Join(depots, "notes")
+			for _, dir := range []string{notes, filepath.Join(depots, "empty")} {
+				if err := os.Mkdir(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// A file named HEAD makes no repository of a directory.
+			for _, name := range []string{"note.txt", "HEAD"} {
+				if err := os.WriteFile(filepath.Join(notes, name), []byte("mine\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			linked, link := filepath.Join(t.TempDir(), "theirs.txt"), filepath.Join(depots, "link")
+			if err := os.WriteFile(linked, []byte("mine\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(filepath.Dir(linked), link); err != nil {
+				t.Fatal(err)
+			}
+			dirty := filepath.Join(resolve(home), "worktrees", "cloned", "cloned-1")
+			bare, loose := filepath.Join(depots, "bare"), filepath.Join(resolve(home), "loose")
+			gitIn(t, depots, "clone", "-q", "--bare", "--single-branch", "--branch", "main", clone.Path, bare)
+			gitIn(t, bare, "worktree", "add", "-q", "-b", "yard/bare-1", loose)
+			// As a person may have them set: git then finds no bare repository
+			// that it is not told of, and its status names no new file.
+			t.Setenv("GIT_CONFIG_COUNT", "2")
+			t.Setenv("GIT_CONFIG_KEY_0", "safe.bareRepository")
+			t.Setenv("GIT_CONFIG_VALUE_0", "explicit")
+			t.Setenv("GIT_CONFIG_KEY_1", "status.showUntrackedFiles")
+			t.Setenv("GIT_CONFIG_VALUE_1", "no")
+			if err := os.WriteFile(filepath.Join(loose, "new.txt"), []byte("mine\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			// Asked for the name, the person is told what stays; with none
+			// typed nothing is deleted.
+			stub(t, &interactive, func() bool { return true })
+			stub(t, &ask, func(...huh.Field) error { return nil })
+			out, err := run(t, a(false).rootCmd(), "uninstall", "--purge", "--yes")
+			if err == nil || !strings.Contains(err.Error(), "is not the yard's name") {
+				t.Fatalf("no name typed: %v\n%s", err, out)
+			}
+			wantText(t, out, "Kept too: "+bare+" (a repository no depot names).\n",
+				"Kept too: "+clone.Path+" (a repository no depot names).\n",
+				"Kept too: "+notes+" (a directory no depot names).\n")
+
+			rep, err := uninstallJSON(t, a(true), "--purge="+name, "--yes", "--handoff-wait", "0")
+			if err != nil || rep.Purge == nil || !rep.Purge.Deleted {
+				t.Fatalf("uninstall --purge --json: %v %+v", err, rep)
+			}
+			want := []keptPath{{bare, "a repository no depot names"}, {clone.Path, "a repository no depot names"},
+				{notes, "a directory no depot names"}, {loose, "a worktree: uncommitted changes"},
+				{dirty, "a worktree: uncommitted changes"}}
+			if !slices.Equal(rep.Purge.Kept, want) {
+				t.Errorf("kept %+v, want %+v", rep.Purge.Kept, want)
+			}
+			if got := gitIn(t, clone.Path, "branch", "--list", "yard/*"); !strings.Contains(got, "yard/cloned-1") || !strings.Contains(got, "yard/cloned-2") {
+				t.Errorf("the clone's branches after the purge: %s", got)
+			}
+			for _, w := range []string{dirty, loose} {
+				if got := gitIn(t, w, "log", "--oneline", "-1"); got == "" {
+					t.Errorf("the kept worktree %s has no history", w)
+				}
+			}
+			if got := gitIn(t, clone.Path, "worktree", "list"); strings.Contains(got, "cloned-2") || !strings.Contains(got, dirty) {
+				t.Errorf("the clone's worktrees after the purge:\n%s", got)
+			}
+			if _, err := os.Stat(filepath.Join(notes, "note.txt")); err != nil {
+				t.Errorf("the files of the directory: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(depots, "empty")); err == nil {
+				t.Error("the empty directory was kept")
+			}
+			if _, err := os.Lstat(link); err == nil {
+				t.Error("the link was kept")
+			}
+			if _, err := os.Stat(linked); err != nil {
+				t.Errorf("what the link leads to: %v", err)
+			}
+
+			// The list is read from the machine, so it is the same as text.
+			var text strings.Builder
+			rep.print(&text)
+			wantText(t, text.String(), "kept "+clone.Path+" (a repository no depot names)\n",
+				"  depot cloned       "+clone.Path+": your repository, which no depot names: yardr deletes nothing in it\n",
+				"    worktree         "+dirty+": branch yard/cloned-1, uncommitted changes\n",
+				"    branches         "+clone.Path+": 2 under yard/: yard/cloned-1, yard/cloned-2\n",
+				"  depot notes        "+notes+": your directory, which no depot names: yardr deletes nothing in it\n")
+		})
+	}
+}
+
 // A home with nothing of the person's in it is gone whole, and the answer
 // as data says so.
 func TestPurgeRemovesAHomeWithNothingKept(t *testing.T) {

@@ -92,10 +92,11 @@ type yardmasterPlace struct {
 	Pane        string `json:"pane"`
 }
 
-// startResult is what starting the yard came to: the daemon, and the
-// yardmaster's place once its session runs or, when it does not, what is
-// known and how to go on.
+// startResult is what starting the yard came to: herdr's server and the
+// daemon, and the yardmaster's place once its session runs or, when it does
+// not, what is known and how to go on.
 type startResult struct {
+	HerdrLog      string `json:"herdr_log,omitempty"`  // where the herdr server this run started logs; "" when it started none
 	DaemonStarted bool   `json:"daemon_started"`       // by this run; false when one ran already
 	DaemonLog     string `json:"daemon_log,omitempty"` // where the one this run started logs
 	// Running: the yardmaster's session runs and it answered its first prompt
@@ -112,7 +113,7 @@ type startResult struct {
 	Problem string   `json:"problem,omitempty"`
 	Known   []string `json:"known,omitempty"`
 	Next    []string `json:"next,omitempty"`
-	// said: the daemon's line was printed already, before the question that
+	// said: what was started was printed already, before the question that
 	// offers the yardmaster's pane (offerPane), and for a yardmaster that is
 	// not up the problem and its pane with it; print does not say them twice.
 	said bool
@@ -201,11 +202,26 @@ const (
 	paneScan = 200
 )
 
-// startYard starts the daemon in the background, unless one runs on the home
-// already, and waits up to wait for the yardmaster (waitYardmaster). It never
-// fails: what went wrong is in the result, in words for the person reading.
+// startYard starts herdr's server, unless it runs, and the daemon in the
+// background, unless one runs on the home already, and waits up to wait for
+// the yardmaster (waitYardmaster). It never fails: what went wrong is in the
+// result, in words for the person reading.
 func (a *app) startYard(ctx context.Context, cfg *config.Config, st store.API, yardmaster string, wait time.Duration, warn io.Writer) *startResult {
 	res := &startResult{}
+	// Without its server every start of the yardmaster fails and counts
+	// against it, so herdr's server comes first, as yardr up has it, and
+	// for a daemon that runs already too. With no herdr at all the wait
+	// says so at once.
+	if bin, _ := herdrProgram(ctx); bin != "" {
+		part, _ := a.upHerdr(ctx, cfg, false)
+		if !part.Running {
+			res.Problem, res.Next = part.Error, []string{part.Do}
+			return res
+		}
+		if part.Started {
+			res.HerdrLog = herdrLog(cfg)
+		}
+	}
 	var exited <-chan error
 	if !config.DaemonRunning(cfg.DaemonLock()) {
 		var err error
@@ -457,7 +473,7 @@ func (a *app) offerPane(w, warn io.Writer, ctx context.Context, cfg *config.Conf
 			fmt.Fprintf(w, "\nBack from %s's pane.\n", yardmaster)
 		}
 		fmt.Fprintf(w, "Waiting for %s to answer its first prompt (up to %s).\n", yardmaster, wait)
-		again := &startResult{DaemonStarted: res.DaemonStarted, DaemonLog: res.DaemonLog}
+		again := &startResult{HerdrLog: res.HerdrLog, DaemonStarted: res.DaemonStarted, DaemonLog: res.DaemonLog}
 		a.awaitYardmaster(ctx, cfg, st, yardmaster, wait, nil, again, warn)
 		*res = *again
 		// The daemon's line stands above; a yardmaster still not up is said
@@ -855,13 +871,16 @@ func (s *startResult) printKnownNext(w io.Writer) {
 	}
 }
 
-// printHead says, once, what print starts with: the daemon, and of a yardmaster
-// that is not up the problem and the last lines of its pane.
+// printHead says, once, what print starts with: what was started, and of a
+// yardmaster that is not up the problem and the last lines of its pane.
 func (s *startResult) printHead(w io.Writer) {
 	if s.said {
 		return
 	}
 	s.said = true
+	if s.HerdrLog != "" {
+		fmt.Fprintf(w, "herdr's server is started, in the background; it logs to %s.\n", s.HerdrLog)
+	}
 	if s.DaemonStarted {
 		fmt.Fprintf(w, "The daemon is started, in the background; it logs to %s.\n", s.DaemonLog)
 	} else if s.Running || len(s.Known) > 0 {

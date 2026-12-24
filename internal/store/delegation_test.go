@@ -560,15 +560,7 @@ func TestDelegatedRefusals(t *testing.T) {
 			return err
 		}, "may remove a device of ada"},
 		"a source removal": {func() error { return y.api.DeleteSource(ctx, "linear", "yardmaster") }, "removing a source"},
-		"a records move": {func() error {
-			_, err := y.api.MoveSourceRecords(ctx, "linear", "pushover", "yardmaster")
-			return err
-		}, "move a source's records"},
-		"a links move": {func() error {
-			_, err := y.api.MoveLinkSource(ctx, "linear", "pushover", "yardmaster")
-			return err
-		}, "move links from one source to another"},
-		"a hook removal": {func() error { return y.api.DeleteHook(ctx, "linear", "yardmaster") }, "remove a hook"},
+		"a hook removal":   {func() error { return y.api.DeleteHook(ctx, "linear", "yardmaster") }, "remove a hook"},
 		// An invite is not on the delegated list (design yardr-m90n 3.3):
 		// the yardmaster's InviteTeammate files the card, as any asker's,
 		// and its approval stays the operator's.

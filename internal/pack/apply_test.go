@@ -270,31 +270,28 @@ func TestApplyOverAYardSetUpByHand(t *testing.T) {
 	}
 }
 
-// An import subscribes the invoker itself, and is left unrecorded: only
-// the operator records an import, so a crew member's ends at the record
-// with the run card named, what it wrote kept.
-func TestApplySubscribingTheInvokerItselfPassesUnrecorded(t *testing.T) {
+// Only the operator records an import, so a crew member's is refused before
+// it writes anything, the invoker's own subscriptions among them, with the
+// run card named.
+func TestApplyByACrewMemberSubscribesNothing(t *testing.T) {
 	st, o := yard(t)
 	withLinear(t, st)
+	member(t, st, "boss", false, nil)
 	o.Crew = map[string]string{"yardmaster": "boss"}
 	plan := build(t, st, load(t, starter), o)
-	seedGroups(t, st, plan, answered(t, plan, answers))
-	plan = build(t, st, load(t, starter), o)
+	before := head(t, st)
 	res, err := pack.Apply(ctx, st, plan, pack.ApplyOptions{Answers: answered(t, plan, answers), Actor: "boss"})
-	if err == nil || !strings.Contains(err.Error(), "only the operator (me) may record the import of starter; this is boss") ||
-		!strings.Contains(err.Error(), "applying again records nothing") ||
+	if res != nil || err == nil || !strings.Contains(err.Error(), "only the operator (me) may record the import of starter; this is boss") ||
+		!strings.Contains(err.Error(), "nothing was changed") ||
 		!strings.Contains(err.Error(), "yardr bead ask --new - with Q: Apply line starter to depot web?, C: the operator must approve the line's import and R: line apply starter --depot web on stdin") {
-		t.Fatalf("apply as boss = %+v, %v; want the import written and the record refused with the run card", res, err)
-	}
-	if res == nil || !res.Wrote() || res.Recorded {
-		t.Fatalf("result = %+v, want it written and unrecorded", res)
+		t.Fatalf("apply as boss = %+v, %v; want it refused with the run card", res, err)
 	}
 	boss, err := st.GetCrew(ctx, "boss")
-	if err != nil || len(boss.Subscriptions) != 4 {
+	if err != nil || len(boss.Subscriptions) != 0 {
 		t.Fatalf("boss = %+v, %v", boss, err)
 	}
-	if recs, _ := st.Packs(ctx); len(recs) != 0 {
-		t.Fatalf("a crew member's import was recorded: %+v", recs)
+	if got := kinds(t, st, before); len(got) != 0 {
+		t.Fatalf("a refused import logged %v", got)
 	}
 	// The record is the one place a digest enters the yard, so a crew member
 	// who writes one of its own, to have the yard's flow read as what an
@@ -308,25 +305,25 @@ func TestApplySubscribingTheInvokerItselfPassesUnrecorded(t *testing.T) {
 	}
 }
 
-// An import creating or changing another crew member's subscription fails
-// loud: no silent skip, which would leave the yard quieter than the pack
-// says without saying so. Nothing is recorded.
+// A crew member's import that would change another's subscriptions is refused
+// before it writes anything: loud, never a silent skip, which would leave the
+// yard quieter than the pack says without saying so.
 func TestApplyFailsLoudSubscribingAnotherCrew(t *testing.T) {
-	const want = "only boss or the operator (me) changes what boss is told; this is clerk"
-
 	st, o := yard(t)
 	withLinear(t, st)
 	if _, err := st.PutCrew(ctx, store.CrewMember{Name: "clerk", Runner: "herdr"}, "me"); err != nil {
 		t.Fatal(err)
 	}
+	member(t, st, "boss", false, nil)
 	o.Crew = map[string]string{"yardmaster": "boss"}
 	plan := build(t, st, load(t, starter), o)
-	seedGroups(t, st, plan, answered(t, plan, answers))
-	plan = build(t, st, load(t, starter), o)
 	res, err := pack.Apply(ctx, st, plan, pack.ApplyOptions{Answers: answered(t, plan, answers), Actor: "clerk"})
-	if res != nil || err == nil || !strings.Contains(err.Error(), "subscription boss ") ||
-		!strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "the import stopped here") {
+	if res != nil || err == nil || !strings.Contains(err.Error(), "only the operator (me) may record the import of starter; this is clerk") ||
+		!strings.Contains(err.Error(), "nothing was changed") {
 		t.Fatalf("create as another crew = %+v, %v; want the refusal loud", res, err)
+	}
+	if boss, err := st.GetCrew(ctx, "boss"); err != nil || len(boss.Subscriptions) != 0 {
+		t.Fatalf("boss = %+v, %v; want no subscription written", boss, err)
 	}
 	if recs, _ := st.Packs(ctx); len(recs) != 0 {
 		t.Fatalf("a failed import was recorded: %+v", recs)
@@ -1164,9 +1161,14 @@ func TestApplyMeetsTheStoresConfigCheck(t *testing.T) {
 		t.Fatal("the starter pack plans no herdr group but web-builders to try the refusal on")
 	}
 
+	// The yardmaster is no crew member until this import makes one, so the
+	// yard, with no operator, lets the import start and refuses its record
+	// alone: the rule moved between the two checks, and what was written
+	// stays.
 	plan = build(t, st, load(t, starter), o)
 	res, err := pack.Apply(ctx, st, plan, pack.ApplyOptions{Answers: answered(t, plan, nil), Actor: "yardmaster"})
 	if err == nil || !strings.Contains(err.Error(), "may record the import of starter") ||
+		!strings.Contains(err.Error(), "the import itself is done") ||
 		!strings.Contains(err.Error(), "applying again records nothing") {
 		t.Fatalf("the import as yardmaster = %+v, %v; want it written and the record refused", res, err)
 	}

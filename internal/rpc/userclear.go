@@ -307,14 +307,14 @@ func teammatesInTheClear(r *http.Request, router, what, readHere string) string 
 // operatorInTheClear is inTheClear for a call of OperatorCalls that the
 // listener judges before it reads the body, which is every one but a giving
 // and a setup approval down the link. A save of a stage file, a prompt or a
-// group's settings, a change of a route or a switch and a copy of a depot's
-// repository flows have a rule of their own (stageWriteInTheClear), which asks whether
+// group's settings, a change of a route or a switch and a save of a depot's
+// flow have a rule of their own (stageWriteInTheClear), which asks whether
 // the yard is hosted only down the link, and only when the answer decides. Any
 // other call is judged by inTheClear as it always was and reads of the yard's
 // settings the router's address alone, so a call that has no use for the
 // hosted setting costs no read of it.
 func (u *UserServer) operatorInTheClear(r *http.Request, name string) string {
-	if name == "PutStageFile" || name == "DepotFile" || name == "CopyRepoFlows" || name == "PutPrompt" || name == "PutGroupSettings" || name == "PutRoute" || name == "SetSwitch" {
+	if name == "PutStageFile" || name == "DepotFile" || name == "PutDepotFlow" || name == "PutPrompt" || name == "PutGroupSettings" || name == "PutRoute" || name == "SetSwitch" {
 		return stageWriteInTheClear(r, name, func() bool { return u.hosted(r.Context()) })
 	}
 	return inTheClear(r, name, u.routerAddr(r.Context()), false, false)
@@ -382,8 +382,8 @@ func stageWriteInTheClear(r *http.Request, name string, hosted func() bool) stri
 	case "DepotFile":
 		what, here = "reading or saving a file in a depot's repository",
 			"read it on the yard's machine, or edit and commit the file in its repository there."
-	case "CopyRepoFlows":
-		what, here = "copying a depot's repository flows", "copy them on the yard's machine (`yardr flow copy-repo`)."
+	case "PutDepotFlow":
+		what, here = "saving a depot's flow", "save it on the yard's machine (`yardr flow set`)."
 	case "PutPrompt":
 		what, here = "saving a prompt", "set it on the yard's machine (`yardr group set <group> prompt=<file>`)."
 	case "PutGroupSettings":

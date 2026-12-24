@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	bolt "go.etcd.io/bbolt"
 )
 
 // Line is one depot's line: its flows, and below them its crew members'
@@ -51,8 +53,13 @@ type LineFlow struct {
 	// nothing reads. It is compared live and kept nowhere, so it does not say
 	// which side moved. Absent on a repository flow, on a store flow that
 	// shadows nothing and where nothing differs.
-	DiffersFromRepo bool        `json:"differs_from_repo,omitempty"`
-	Stages          []LineStage `json:"stages"`
+	DiffersFromRepo bool `json:"differs_from_repo,omitempty"`
+	// Digest is what a save of the flow is held to (PutDepotFlow's read), and
+	// Governs the pointers of other depots and types that lead to the flow, which
+	// a save changes for them too.
+	Digest  string        `json:"digest"`
+	Governs []FlowPointer `json:"governs,omitempty"`
+	Stages  []LineStage   `json:"stages"`
 	// Warnings are the flow's stranded beads, as flow show prints them.
 	Warnings []string `json:"warnings,omitempty"`
 }
@@ -108,8 +115,8 @@ type LineStageFile struct {
 	// what a save's expectDigest (yardr flow set-stage --digest) holds it to.
 	Digest string `json:"digest,omitempty"`
 	// PriorDigest and PriorText are the text the latest save of a store flow's
-	// stage file replaced (a copy of a depot's repository flows that wrote over
-	// the file counts as one), which the yard keeps (StageHistoryDir) so that
+	// stage file replaced (a save of a depot's flow that wrote over the file
+	// counts as one), which the yard keeps (StageHistoryDir) so that
 	// the save can be undone by one more; absent where that save created the file,
 	// the kept text is gone, is not what its name says or is longer than a
 	// card carries (MaxRunFlow), and on a flow of a depot's repository.
@@ -338,13 +345,19 @@ func (s *Store) Line(ctx context.Context, depot string) (*Line, error) {
 			return nil, err
 		}
 		lf.DiffersFromRepo = flowDiffers
+		if err := s.read(func(tx *bolt.Tx) (err error) {
+			lf.Digest, lf.Governs, err = flowRead(tx, repo, &rf)
+			return err
+		}); err != nil {
+			return nil, err
+		}
 		if shadowed := ShadowedRepoFlow(repo, rf); shadowed != nil {
 			back := copyBackCommand(depot, rf.Type)
-			// A type's flow in front of a named flow of the repository goes back by
-			// the pointer to it, as clearing its pointer would leave the type to a
-			// file the repository lacks, or by none where a store flow of that name
-			// stands in front of it: a pointer is looked up in the store first.
-			if rf.Type != "" && shadowed.Type == "" {
+			// A named flow of the repository is gone back to by the pointer to it,
+			// as clearing the pointer would not lead there, or by no command where a
+			// store flow of that name stands in front of it: a pointer is looked up
+			// in the store first.
+			if backByPointer(shadowed, rf.Type) {
 				back = pointerBackCommand(depot, rf.Type, shadowed.Name)
 				if slices.ContainsFunc(flowNames(shadowed.Name), func(n string) bool { _, err := s.GetFlow(ctx, n); return err == nil }) {
 					back = ""

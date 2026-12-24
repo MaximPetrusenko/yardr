@@ -11,6 +11,7 @@ import (
 
 	"yardr.dev/yardr/internal/pack"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/storetest"
 )
 
 // ownLine is a depot's own line: an agent, a script and a people role, a max
@@ -390,6 +391,72 @@ func TestApplyRepoLineReplacesTheOldImport(t *testing.T) {
 		if _, err := pack.Build(ctx, st, p, bad); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s for a repository line: %v", name, err)
 		}
+	}
+}
+
+// The flows of a repository's line, saved in the yard for the first time, are
+// still worked by who the line's import bound: its script at land and its people
+// at triage, though no import brought a flow of the names they are saved under.
+// Two imports that bind a role to two groups say nothing of it.
+func TestSavedRepositoryLineKeepsItsBindings(t *testing.T) {
+	t.Parallel()
+	st, o, _ := repoYard(t)
+	apply(t, st, ownPlan(t, st, o), nil)
+	for _, g := range []store.Group{
+		{Name: "opus", Runner: "herdr", Limit: 9, Config: map[string]any{"kind": "claude"}},
+		{Name: "triage", Runner: "manual", Limit: 5, Members: []string{"ann"}},
+	} {
+		if err := st.PutGroup(ctx, g, "me"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.AddRoute(ctx, store.Route{Role: "builders", Group: "opus"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.CreateBead(ctx, store.NewBead{Title: "to land", Depot: "web", Stage: "new"}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Stage = "land"
+	goesTo := func() string {
+		t.Helper()
+		seats, err := store.ReadSeating(ctx, st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		routes, err := st.Routes(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		groups := map[string]store.Group{}
+		gs, err := st.Groups(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, g := range gs {
+			groups[g.Name] = g
+		}
+		if r, _ := seats.Route(routes, *b, "me", groups); r != nil {
+			return r.Group
+		}
+		return ""
+	}
+	if got := goesTo(); got != "web-assembly" {
+		t.Fatalf("before the save a bead in land goes to %q, want web-assembly", got)
+	}
+	storetest.SaveFlowAsRead(t, st, "web", "me")
+	flows, err := st.DepotFlows(ctx, "web")
+	if err != nil || len(flows) != 2 || flows[0].Flow.Name != "web.default" || flows[0].Flow.Roles["land"].Role != "assembly" || flows[1].Flow.Name != "web.issue" {
+		t.Fatalf("the depot follows %+v, %v, want web.default with its roles and web.issue", flows, err)
+	}
+	if got := goesTo(); got != "web-assembly" {
+		t.Errorf("after the save a bead in land goes to %q, want the group the line's import bound", got)
+	}
+	if _, err := st.RecordPack(ctx, store.PackImport{Pack: "other", Depot: "web", Source: "test", Groups: map[string]string{"assembly": "triage"}}, false, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if got := goesTo(); got != "" {
+		t.Errorf("with two imports that bind the role a bead in land goes to %q, want nobody", got)
 	}
 }
 

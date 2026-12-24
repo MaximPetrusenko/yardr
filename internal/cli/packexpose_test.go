@@ -160,7 +160,7 @@ func TestPackApplyAsksTheOperatorWhomToExposeTo(t *testing.T) {
 // Without a terminal, with --yes and with --json nothing is asked and
 // nobody is exposed: the import goes through, records no answer, and names
 // the command that exposes. Run by anyone but the operator in a terminal
-// it asks nothing either, and says whose it is.
+// it asks nothing either, and is refused before it writes anything.
 func TestPackApplyExposesNobodyUnasked(t *testing.T) {
 	dir := exposePack(t)
 	args := append([]string{"apply", dir, "--depot", "web", "--yes"}, starterFlags...)
@@ -207,14 +207,18 @@ func TestPackApplyExposesNobodyUnasked(t *testing.T) {
 	}
 	a.json = false
 
-	// Anyone but the operator: the rest of the import is done, and the
-	// record is refused.
+	// Anyone but the operator: asked about no peer, and refused with nothing
+	// written.
 	a.actor = "sam"
 	*asked = nil
+	head, _ := a.st.Head(context.Background())
 	out, err = run(t, a.packCmd(), append([]string{"apply", dir, "--depot", "web"}, starterFlags...)...)
 	if err == nil || !strings.Contains(err.Error(), "only the operator (me) may record the import of starter; this is sam") ||
-		slices.ContainsFunc(*asked, func(s string) bool { return strings.HasPrefix(s, "Expose ") }) || exposedTo(t, a, "north") != "" ||
-		!strings.Contains(out, "crew member boss was not exposed to north: only the operator (me) may expose someone of the yard to a peer, and this is sam.") {
+		!strings.Contains(err.Error(), "nothing was changed") ||
+		slices.ContainsFunc(*asked, func(s string) bool { return strings.HasPrefix(s, "Expose ") }) || exposedTo(t, a, "north") != "" {
 		t.Fatalf("as sam: %v, asked %q\n%s", err, *asked, out)
+	}
+	if evs, _ := a.st.EventsSince(context.Background(), head, 0); len(evs) != 0 {
+		t.Fatalf("a refused import logged %+v", evs)
 	}
 }

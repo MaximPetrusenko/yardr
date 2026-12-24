@@ -1,13 +1,14 @@
 package store
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -62,14 +63,20 @@ func (y *askYard) gitDepotWith(t *testing.T, name string, files map[string]strin
 	return dir
 }
 
-// copyFlow stores the flow name from its text, as the operator.
-func (y *askYard) copyFlow(t *testing.T, name, text string) {
+// flowOf is the flow name as the store has it once it is set from its text.
+func flowOf(t *testing.T, name, text string) *Flow {
 	t.Helper()
 	f, err := ReadFlow(name, text)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.PutFlow(y.ctx, *f, "mckean"); err != nil {
+	return f
+}
+
+// copyFlow stores the flow name from its text, as the operator.
+func (y *askYard) copyFlow(t *testing.T, name, text string) {
+	t.Helper()
+	if _, err := y.PutFlow(y.ctx, *flowOf(t, name, text), "mckean"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -142,6 +149,9 @@ func (y *askYard) copyState(t *testing.T) string {
 			t.Fatal(err)
 		}
 		fmt.Fprintf(&b, "%s %d\n", kind, len(evs))
+		for _, e := range evs {
+			fmt.Fprintf(&b, "  %v %v %.8v\n", e.Data["flow"], e.Data["type"], e.Data["prev_digest"])
+		}
 	}
 	for _, e := range y.stageEvents(t) {
 		fmt.Fprintf(&b, "stage %v %v %.8v <- %.8v\n", e.Data["flow"], e.Data["stage"], e.Data["digest"], e.Data["prev_digest"])
@@ -168,13 +178,39 @@ func (y *askYard) stageOnTheLine(t *testing.T, depot, flow, stage string) *LineS
 	return nil
 }
 
+// readFlow is what the Line says of the flow that governs typ in depot, to be
+// given back in a save: the flow with its roles, and the digest it is held to.
+// Where the depot does not read, or no flow governs, that is no flow and none.
+func (y *askYard) readFlow(depot, typ string) (*Flow, string) {
+	line, err := y.Line(y.ctx, depot)
+	flows, flowsErr := y.DepotFlows(y.ctx, depot)
+	if err != nil || flowsErr != nil {
+		return nil, stageNone
+	}
+	for _, t := range []string{typ, ""} {
+		for i, f := range line.Flows {
+			if f.Type == t {
+				return flows[i].Flow, f.Digest
+			}
+		}
+	}
+	return nil, stageNone
+}
+
+// saveAsRead saves the flow that governs typ in depot as it is read, so that a
+// first save is a copy of the repository's flows and nothing else.
+func (y *askYard) saveAsRead(ctx context.Context, depot, typ, actor string) (*LineFlow, error) {
+	flow, read := y.readFlow(depot, typ)
+	return y.PutDepotFlow(ctx, depot, typ, flow, read, nil, actor, true)
+}
+
 // copiedAndUnused copies the flows of depot and points the depot back at its
 // repository, so that nothing follows the copy: the leftover that a later copy
 // replaces. The stage files of files (by stage) are then put over it as plain
 // files, as an edit or a file of an earlier copy would stand.
 func (y *askYard) copiedAndUnused(t *testing.T, depot string, files map[string]string) {
 	t.Helper()
-	if _, err := y.CopyRepoFlows(y.ctx, depot, "mckean", true); err != nil {
+	if _, err := y.saveAsRead(y.ctx, depot, "", "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	if err := y.SetFlowPointer(y.ctx, depot, "", "", "mckean"); err != nil {
@@ -191,13 +227,13 @@ func (y *askYard) copiedAndUnused(t *testing.T, depot string, files map[string]s
 	}
 }
 
-// refuses holds the copy of depot, asked as actor, to a refusal that says
+// copyRefused holds the copy of depot, asked as actor, to a refusal that says
 // want and to no change at all.
 func (y *askYard) copyRefused(t *testing.T, depot, actor, want string) {
 	t.Helper()
 	before := y.copyState(t)
-	if res, err := y.CopyRepoFlows(y.ctx, depot, actor, true); err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("CopyRepoFlows(%s) as %s = %+v, %v, want it refused with %q", depot, actor, res, err, want)
+	if res, err := y.saveAsRead(y.ctx, depot, "", actor); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("a first save of %s as %s = %+v, %v, want it refused with %q", depot, actor, res, err, want)
 	}
 	if after := y.copyState(t); after != before {
 		t.Errorf("a refused copy changed the yard:\nbefore:\n%s\nafter:\n%s", before, after)
@@ -210,10 +246,10 @@ func (y *askYard) copyRefused(t *testing.T, depot, actor, want string) {
 // strand the wagon and the release. Each flow is the repository's, as the
 // store has it, its stage files are plain files at rw-r--r--, and one with
 // nothing in it or named after no stage is no copy.
-func TestCopyRepoFlowsOfAGitDepotWithOpenBeads(t *testing.T) {
+func TestFirstSaveOfAGitDepotWithOpenBeads(t *testing.T) {
 	t.Parallel()
 	y := listYard(t)
-	dir := y.gitDepotWith(t, "web", map[string]string{
+	y.gitDepotWith(t, "web", map[string]string{
 		"default.flow": copyDefault, "type/release.flow": copyRelease, "type/wagon.flow": copyWagon,
 		"default/new.md": "Build it.\n", "default/review.md": "Review it.\n", "default/done.md": " \n",
 		"type/release/ship.md": "Ship it.\n", "type/wagon/ride.md": "Ride it.\n", "type/wagon/stray.md": "No stage of the flow.\n",
@@ -227,18 +263,12 @@ func TestCopyRepoFlowsOfAGitDepotWithOpenBeads(t *testing.T) {
 		open = append(open, b.ID)
 	}
 
-	res, err := y.CopyRepoFlows(y.ctx, "web", "mckean", true)
+	res, err := y.saveAsRead(y.ctx, "web", "", "mckean")
 	if err != nil {
 		t.Fatal(err)
 	}
-	sha := gitRun(t, dir, "rev-parse", "HEAD")
-	want := &CopiedFlows{Depot: "web", Source: "repo@" + sha[:7], Flows: []CopiedFlow{
-		{From: ".yardr/flows/default.flow", Flow: "web.default", StageFiles: 2, Back: "yardr depot source web flow depot"},
-		{Type: "release", From: ".yardr/flows/type/release.flow", Flow: "web.release", StageFiles: 1, Back: "yardr depot source web flow --type release depot"},
-		{Type: "wagon", From: ".yardr/flows/type/wagon.flow", Flow: "web.wagon", StageFiles: 1, Back: "yardr depot source web flow --type wagon depot"},
-	}}
-	if !reflect.DeepEqual(res, want) {
-		t.Errorf("CopyRepoFlows = %+v, want %+v", res, want)
+	if _, read := y.readFlow("web", ""); res.Name != "web.default" || res.Type != "" || res.Source != "store" || res.Digest != read || res.DiffersFromRepo || res.Shadow == nil || res.Shadow.File != ".yardr/flows/default.flow" {
+		t.Errorf("the save answers %+v, want the depot's flow as the Line has it now", res)
 	}
 
 	for name, text := range map[string]string{"web.default": copyDefault, "web.release": copyRelease, "web.wagon": copyWagon} {
@@ -312,8 +342,6 @@ func TestCopyRepoFlowsOfAGitDepotWithOpenBeads(t *testing.T) {
 			t.Errorf("%s events name %v", kind, flows)
 		}
 	}
-	// Nothing is left to copy: every flow that governs the depot is the store's.
-	y.copyRefused(t, "web", "mckean", "every flow that governs depot web is in the store already (default (flow web.default), type/release (flow web.release), type/wagon (flow web.wagon))")
 }
 
 // A repository flow a pointer leads to is copied as its type's, under a name
@@ -328,26 +356,21 @@ func TestCopyRepoFlowsOfAGitDepotWithOpenBeads(t *testing.T) {
 // repository (the depot's own among them) the pointer back at that flow, and
 // none where a store flow of that name stands in front of the file, since a
 // pointer to the name would lead there.
-func TestCopyRepoFlowsOfNamedRepositoryFlows(t *testing.T) {
+func TestFirstSaveOfNamedRepositoryFlows(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		name, depot, pin string
 		files            map[string]string
 		stored           map[string]string
 		pointers         [][3]string // depot, type, flow
-		want             []CopiedFlow
-		kept             []string
+		typ              string      // the place that is saved
 		governing        []string
 		home             map[string]string // "<flow>/<stage>" -> text
 		shadows          map[string]string // flow -> the way back the Line says, of each that stands in front of a file
 	}{{
 		name: "a pointer to a flow named like its copy", depot: "yardr", pin: "yardr.train",
-		files:    map[string]string{"default.flow": copyDefault, "yardr.train.flow": copyTrain, "default/new.md": "Build it.\n", "yardr.train/go.md": "Go.\n"},
-		pointers: [][3]string{{"yardr", "train", "yardr.train"}},
-		want: []CopiedFlow{
-			{From: ".yardr/flows/default.flow", Flow: "yardr.default", StageFiles: 1, Back: "yardr depot source yardr flow depot"},
-			{Type: "train", From: ".yardr/flows/yardr.train.flow", Flow: "yardr.train.local", StageFiles: 1, Back: "yardr depot flow yardr --type train yardr.train"},
-		},
+		files:     map[string]string{"default.flow": copyDefault, "yardr.train.flow": copyTrain, "default/new.md": "Build it.\n", "yardr.train/go.md": "Go.\n"},
+		pointers:  [][3]string{{"yardr", "train", "yardr.train"}},
 		governing: []string{"=yardr.default", "train=yardr.train.local"},
 		home:      map[string]string{"yardr.default/new": "Build it.\n", "yardr.train.local/go": "Go.\n"},
 		shadows: map[string]string{
@@ -355,26 +378,26 @@ func TestCopyRepoFlowsOfNamedRepositoryFlows(t *testing.T) {
 			"yardr.train.local": "yardr depot flow yardr --type train yardr.train",
 		},
 	}, {
-		name: "a pointer to a flow of its own name", depot: "crates", pin: "box",
+		name: "a pointer to a flow of its own name", depot: "crates", typ: "box", pin: "box",
 		files:     map[string]string{"box.flow": copyRelease, "box/ship.md": "Ship it.\n"},
 		pointers:  [][3]string{{"crates", "box", "box"}},
-		want:      []CopiedFlow{{Type: "box", From: ".yardr/flows/box.flow", Flow: "crates.box", StageFiles: 1, Back: "yardr depot flow crates --type box box"}},
 		governing: []string{"box=crates.box"},
 		home:      map[string]string{"crates.box/ship": "Ship it.\n"},
+		shadows:   map[string]string{"crates.box": "yardr depot flow crates --type box box"},
 	}, {
-		name: "a depot whose own flow is the store's", depot: "mailroom", pin: "outbox.post",
+		name: "a depot whose own flow is the store's", depot: "mailroom", typ: "post", pin: "outbox.post",
 		files:     map[string]string{"default.flow": copyDefault, "outbox.post.flow": copyWagon, "outbox.post/ride.md": "Post it.\n", "default/new.md": "Not copied.\n"},
 		stored:    map[string]string{"starter.default": copyTrain},
 		pointers:  [][3]string{{"mailroom", "", "starter.default"}, {"mailroom", "post", "outbox.post"}},
-		want:      []CopiedFlow{{Type: "post", From: ".yardr/flows/outbox.post.flow", Flow: "mailroom.post", StageFiles: 1, Back: "yardr depot flow mailroom --type post outbox.post"}},
-		kept:      []string{"default"},
 		governing: []string{"=starter.default", "post=mailroom.post"},
 		home:      map[string]string{"mailroom.post/ride": "Post it.\n"},
-		shadows:   map[string]string{"starter.default": "yardr depot source mailroom flow depot"},
+		shadows: map[string]string{
+			"starter.default": "yardr depot source mailroom flow depot",
+			"mailroom.post":   "yardr depot flow mailroom --type post outbox.post",
+		},
 	}, {
 		name: "a depot whose repository has a flow named like the copy", depot: "web", pin: "web.default",
 		files:     map[string]string{"default.flow": copyDefault, "web.default.flow": copyRelease, "default/new.md": "Build it.\n"},
-		want:      []CopiedFlow{{From: ".yardr/flows/default.flow", Flow: "web.default.local", StageFiles: 1, Back: "yardr depot source web flow depot"}},
 		governing: []string{"=web.default.local"},
 		home:      map[string]string{"web.default.local/new": "Build it.\n"},
 		shadows:   map[string]string{"web.default.local": "yardr depot source web flow depot"},
@@ -383,8 +406,6 @@ func TestCopyRepoFlowsOfNamedRepositoryFlows(t *testing.T) {
 		files:     map[string]string{"default.flow": copyDefault, "default/new.md": "Build it.\n"},
 		stored:    map[string]string{"default.local": copyTrain},
 		pointers:  [][3]string{{"web", "train", "default.local"}},
-		want:      []CopiedFlow{{From: ".yardr/flows/default.flow", Flow: "web.default", StageFiles: 1, Back: "yardr depot source web flow depot"}},
-		kept:      []string{"type/train"},
 		governing: []string{"=web.default", "train=default.local"},
 		home:      map[string]string{"web.default/new": "Build it.\n"},
 		shadows: map[string]string{
@@ -398,8 +419,6 @@ func TestCopyRepoFlowsOfNamedRepositoryFlows(t *testing.T) {
 		files:     map[string]string{"default.flow": copyDefault, "yardr.train.flow": copyRelease, "box.flow": copyRelease, "default/new.md": "Build it.\n"},
 		stored:    map[string]string{"yardr.train": copyTrain},
 		pointers:  [][3]string{{"yardr", "train", "yardr.train"}},
-		want:      []CopiedFlow{{From: ".yardr/flows/default.flow", Flow: "yardr.default", StageFiles: 1, Back: "yardr depot source yardr flow depot"}},
-		kept:      []string{"type/train"},
 		governing: []string{"=yardr.default", "train=yardr.train"},
 		home:      map[string]string{"yardr.default/new": "Build it.\n"},
 		shadows: map[string]string{
@@ -413,8 +432,6 @@ func TestCopyRepoFlowsOfNamedRepositoryFlows(t *testing.T) {
 		files:     map[string]string{"default.flow": copyDefault, "box.flow": copyRelease, "default/new.md": "Build it.\n"},
 		stored:    map[string]string{"default": copyTrain},
 		pointers:  [][3]string{{"web", "train", "default"}},
-		want:      []CopiedFlow{{From: ".yardr/flows/default.flow", Flow: "web.default", StageFiles: 1, Back: "yardr depot source web flow depot"}},
-		kept:      []string{"type/train"},
 		governing: []string{"=web.default", "train=default"},
 		home:      map[string]string{"web.default/new": "Build it.\n"},
 		shadows: map[string]string{
@@ -428,8 +445,6 @@ func TestCopyRepoFlowsOfNamedRepositoryFlows(t *testing.T) {
 		files:     map[string]string{"default.flow": copyDefault, "yardr.train.flow": copyRelease, "box.flow": copyRelease, "default/new.md": "Build it.\n"},
 		stored:    map[string]string{"yardr.train": copyRelease, "yardr.train.local": copyTrain},
 		pointers:  [][3]string{{"yardr", "train", "yardr.train.local"}},
-		want:      []CopiedFlow{{From: ".yardr/flows/default.flow", Flow: "yardr.default", StageFiles: 1, Back: "yardr depot source yardr flow depot"}},
-		kept:      []string{"type/train"},
 		governing: []string{"=yardr.default", "train=yardr.train.local"},
 		home:      map[string]string{"yardr.default/new": "Build it.\n"},
 		shadows: map[string]string{
@@ -449,12 +464,12 @@ func TestCopyRepoFlowsOfNamedRepositoryFlows(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			res, err := y.CopyRepoFlows(y.ctx, c.depot, "mckean", true)
+			res, err := y.saveAsRead(y.ctx, c.depot, c.typ, "mckean")
 			if err != nil {
 				t.Fatal(err)
 			}
-			if want := (&CopiedFlows{Depot: c.depot, Source: "repo (directory)", Flows: c.want, Kept: c.kept}); !reflect.DeepEqual(res, want) {
-				t.Errorf("CopyRepoFlows = %+v, want %+v", res, want)
+			if !slices.Contains(c.governing, c.typ+"="+res.Name) {
+				t.Errorf("the save answers the flow %s, want the one of %q in %v", res.Name, c.typ, c.governing)
 			}
 			flows, err := y.DepotFlows(y.ctx, c.depot)
 			if err != nil {
@@ -489,11 +504,6 @@ func TestCopyRepoFlowsOfNamedRepositoryFlows(t *testing.T) {
 			if !maps.Equal(back, c.shadows) {
 				t.Errorf("the Line says the flows go back by %v, want %v", back, c.shadows)
 			}
-			for _, cf := range res.Flows {
-				if got, ok := back[cf.Flow]; ok && got != cf.Back {
-					t.Errorf("the Line says %s goes back by %q, the copy answered %q", cf.Flow, got, cf.Back)
-				}
-			}
 			// The repository's flow keeps its name, and so for whoever pins it.
 			b, err := y.CreateBead(y.ctx, NewBead{Title: "pinned", Depot: c.depot, Metadata: map[string]any{"flow": c.pin}}, "mckean")
 			if err != nil {
@@ -502,7 +512,6 @@ func TestCopyRepoFlowsOfNamedRepositoryFlows(t *testing.T) {
 			if next, err := y.NextStages(y.ctx, b.ID); err != nil || next.Flow == nil || next.Flow.Name != c.pin || next.Source.InStore() || next.Source.Kind != "pin" {
 				t.Errorf("a bead pinned to %s is governed by %+v from %+v, %v, want the repository's flow", c.pin, next.Flow, next.Source, err)
 			}
-			y.copyRefused(t, c.depot, "mckean", "is in the store already")
 		})
 	}
 }
@@ -517,24 +526,18 @@ func TestCopyRepoFlowsOfNamedRepositoryFlows(t *testing.T) {
 // the Line's prior text is read from. A copy that is followed, by a depot's
 // pointer or an open bead's pin, or that a pack manages, is no leftover: the
 // whole copy is refused, naming who, and nothing is written.
-func TestCopyRepoFlowsAfterSwitchingBackReplacesTheEarlierCopy(t *testing.T) {
+func TestFirstSaveAfterSwitchingBackReplacesTheEarlierCopy(t *testing.T) {
 	t.Parallel()
 	t.Run("keeps a stage file that differs only by case", func(t *testing.T) {
-		checkCopyRepoFlowsKeepsTheStageFileItWroteOverOneThatDiffersByCase(t)
+		checkFirstSaveKeepsTheStageFileItWroteOverOneThatDiffersByCase(t)
 	})
 	y := listYard(t)
 	dir := y.dirDepotWith(t, "web", map[string]string{
 		"default.flow": copyDefault, "type/wagon.flow": copyWagon,
 		"default/new.md": "Build it.\n", "default/review.md": "Review it.\n", "type/wagon/ride.md": "Ride it.\n",
 	})
-	first, err := y.CopyRepoFlows(y.ctx, "web", "mckean", true)
-	if err != nil {
+	if _, err := y.saveAsRead(y.ctx, "web", "", "mckean"); err != nil {
 		t.Fatal(err)
-	}
-	for _, f := range first.Flows {
-		if f.Replaced {
-			t.Errorf("the first copy of %s replaced something", f.Flow)
-		}
 	}
 	// Back, the depot's before the type's, as the copy says.
 	back := func() {
@@ -576,12 +579,12 @@ func TestCopyRepoFlowsAfterSwitchingBackReplacesTheEarlierCopy(t *testing.T) {
 
 	// Made through a device: what it writes is marked with it, the events of the
 	// stage files it replaces and removes among them.
-	res, err := y.CopyRepoFlows(WithVia(y.ctx, "mckean", "phone via edge"), "web", "mckean", true)
+	replaced, err := json.Marshal(flowOf(t, "web.default", copyDefault))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Flows) != 2 || !res.Flows[0].Replaced || !res.Flows[1].Replaced || res.Flows[0].StageFiles != 2 || res.Flows[1].StageFiles != 1 {
-		t.Errorf("the second copy = %+v, want two flows, replaced, of 2 stage files and 1", res.Flows)
+	if _, err := y.saveAsRead(WithVia(y.ctx, "mckean", "phone via edge"), "web", "", "mckean"); err != nil {
+		t.Fatal(err)
 	}
 	if f, err := y.GetFlow(y.ctx, "web.default"); err != nil || !slices.Contains(f.Stages, "qa") {
 		t.Errorf("web.default is %+v, %v, want the repository's flow as it is now", f, err)
@@ -595,12 +598,12 @@ func TestCopyRepoFlowsAfterSwitchingBackReplacesTheEarlierCopy(t *testing.T) {
 		t.Errorf("notes.txt, no stage file, holds %q, %v: the copy left it alone", raw, err)
 	}
 
-	// Every text the copy wrote over or removed is kept: the edit above, the
+	// Every text the copy wrote over or removed is kept, and the flow with them: the edit above, the
 	// stage the repository has no file for now and the two files the copy took
 	// away, with the text the edit replaced, and no other (the files that held
 	// what the repository says were left, and kept nothing).
 	y.historyIs(t, edited)
-	y.historyHolds(t, "Build it.\n", edited, "Review it.\n", "Old.\n", "Old qa.\n")
+	y.historyHolds(t, "Build it.\n", edited, "Review it.\n", "Old.\n", "Old qa.\n", string(replaced))
 	// Each is recorded as the flow_set of its stage, in the order of the names:
 	// the digest that stands now, none for the files taken away, and the one
 	// replaced.
@@ -638,7 +641,7 @@ func TestCopyRepoFlowsAfterSwitchingBackReplacesTheEarlierCopy(t *testing.T) {
 	if err := y.SetFlowPointer(y.ctx, "other", "", "web.wagon", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	y.copyRefused(t, "web", "mckean", "flow web.wagon stands in the store and is in use by depot other: a copy would write over a flow they follow, so nothing is copied")
+	y.copyRefused(t, "web", "mckean", "the save needs the name web.wagon for a flow of the store, and it is in use by depot other, so nothing is saved")
 	if err := y.SetFlowPointer(y.ctx, "other", "", "", "mckean"); err != nil {
 		t.Fatal(err)
 	}
@@ -646,20 +649,20 @@ func TestCopyRepoFlowsAfterSwitchingBackReplacesTheEarlierCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	y.copyRefused(t, "web", "mckean", "flow web.default stands in the store and is in use by bead "+pinned.ID)
+	y.copyRefused(t, "web", "mckean", "the name web.default for a flow of the store, and it is in use by bead "+pinned.ID)
 	// A closed bead follows nothing.
 	if _, err := y.CloseBead(y.ctx, pinned.ID, "done", Expect{}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if res, err = y.CopyRepoFlows(y.ctx, "web", "mckean", true); err != nil || !res.Flows[0].Replaced {
-		t.Fatalf("the copy over a copy a closed bead pinned = %+v, %v", res, err)
+	if _, err := y.saveAsRead(y.ctx, "web", "", "mckean"); err != nil {
+		t.Fatalf("the copy over a copy a closed bead pinned: %v", err)
 	}
 	back()
 	// A pack's flow is the pack's, not a leftover.
 	if _, err := y.RecordPack(y.ctx, PackImport{Pack: "starter", Depot: "web", Objects: []PackObject{{Kind: "flow", Name: "web.default"}}}, true, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	y.copyRefused(t, "web", "mckean", "flow web.default stands in the store and is line starter's, imported into depot web")
+	y.copyRefused(t, "web", "mckean", "the name web.default for a flow of the store, and it is line starter's, imported into depot web")
 }
 
 // foldsCase says whether the file system of dir takes Probe and probe for one
@@ -692,13 +695,18 @@ func foldsCase(t *testing.T, dir string) bool {
 // earlier one is removed with the rest of its copy. The test probes the
 // directory it runs in and holds the branch that file system takes, so that
 // neither is skipped.
-func checkCopyRepoFlowsKeepsTheStageFileItWroteOverOneThatDiffersByCase(t *testing.T) {
+func checkFirstSaveKeepsTheStageFileItWroteOverOneThatDiffersByCase(t *testing.T) {
 	t.Parallel()
 	y := listYard(t)
 	folds := foldsCase(t, y.home)
 	const before, after = "Review it.\n", "Review it again.\n"
+	earlier := strings.ReplaceAll(copyDefault, "review", "Review")
+	flow, err := json.Marshal(flowOf(t, "web.default", earlier))
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := y.dirDepotWith(t, "web", map[string]string{
-		"default.flow":      strings.ReplaceAll(copyDefault, "review", "Review"),
+		"default.flow":      earlier,
 		"default/Review.md": before,
 	})
 	y.copiedAndUnused(t, "web", nil)
@@ -708,12 +716,8 @@ func checkCopyRepoFlowsKeepsTheStageFileItWroteOverOneThatDiffersByCase(t *testi
 	}
 	writeFlowFiles(t, dir, map[string]string{"default.flow": copyDefault, "default/review.md": after})
 
-	res, err := y.CopyRepoFlows(y.ctx, "web", "mckean", true)
-	if err != nil {
+	if _, err := y.saveAsRead(y.ctx, "web", "", "mckean"); err != nil {
 		t.Fatal(err)
-	}
-	if len(res.Flows) != 1 || !res.Flows[0].Replaced || res.Flows[0].StageFiles != 1 {
-		t.Errorf("the second copy = %+v, want one flow, replaced, of 1 stage file", res.Flows)
 	}
 
 	var names []string
@@ -740,8 +744,8 @@ func checkCopyRepoFlowsKeepsTheStageFileItWroteOverOneThatDiffersByCase(t *testi
 	}
 
 	// What the copy kept and recorded is what it replaced or removed of the
-	// earlier copy, and never the text it wrote.
-	y.historyHolds(t, before)
+	// earlier copy, its flow with it, and never the text it wrote.
+	y.historyHolds(t, before, string(flow))
 	want := "Review none <- " + sha8(before)
 	if folds {
 		want = "review " + sha8(after) + " <- " + sha8(before)
@@ -758,7 +762,7 @@ func checkCopyRepoFlowsKeepsTheStageFileItWroteOverOneThatDiffersByCase(t *testi
 // file where the copy would write or remove, a file it would remove whose text
 // the yard cannot keep for its name, and a text it cannot keep of a file it
 // would write over or remove.
-func TestCopyRepoFlowsRefusals(t *testing.T) {
+func TestFirstSaveRefusals(t *testing.T) {
 	t.Parallel()
 	flows := map[string]string{"default.flow": copyDefault, "default/new.md": "Build it.\n"}
 	with := func(more map[string]string) map[string]string {
@@ -780,16 +784,9 @@ func TestCopyRepoFlowsRefusals(t *testing.T) {
 		want  string
 	}{
 		{name: "a depot that is none", depot: "ghost", want: "depot ghost: not found"},
-		{name: "no flow in the repository", depot: "web", want: "depot web has no flow in its repository (.yardr/flows in "},
+		{name: "nothing to go back to", depot: "web", want: "no flow of the yard stands in front of a file of depot web's repository, so there is nothing to go back to"},
 		{name: "a governing type file that does not parse", depot: "web", files: with(map[string]string{"type/wagon.flow": "wait => ride\n"}),
 			want: ".yardr/flows/type/wagon.flow: "},
-		{name: "a type file the depot's pointer stands in front of", depot: "web", files: map[string]string{"type/wagon.flow": copyWagon},
-			setup: func(t *testing.T, y *askYard) {
-				y.copyFlow(t, "starter.default", copyTrain)
-				if err := y.SetFlowPointer(y.ctx, "web", "", "starter.default", "mckean"); err != nil {
-					t.Fatal(err)
-				}
-			}, want: "every flow that governs depot web is in the store already (default (flow starter.default))"},
 		{name: "two files to one name", depot: "web", files: with(map[string]string{"type/default.flow": copyWagon}),
 			want: "the flows of default and type/default of depot web would both be copied to the store flow web.default"},
 		{name: "a link where the flow's directory goes", depot: "web", files: flows, setup: func(t *testing.T, y *askYard) {
@@ -878,10 +875,7 @@ func TestCopyRepoFlowsRefusals(t *testing.T) {
 		if err := y.write(func(w *wtx) error { return w.Bucket(bFlows).Delete([]byte("web.default")) }); err != nil {
 			t.Fatal(err)
 		}
-		want := "flow name web.default is in use by bead " + pinned.ID
-		if _, err := y.AddAsk(y.ctx, y.bead, copyAsk("web"), "yardmaster"); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("a card that would make the broken pin resolve = %v, want it refused with %q", err, want)
-		}
+		want := "the name web.default for a flow of the store, and it is in use by bead " + pinned.ID
 		y.copyRefused(t, "web", "mckean", want)
 	})
 }
@@ -891,7 +885,7 @@ func TestCopyRepoFlowsRefusals(t *testing.T) {
 // the repository dropped the stage a bead is in, and what the copy says of the
 // flow is what the repository says now. Nothing is written until the bead has
 // moved to a stage the flow has.
-func TestCopyRepoFlowsRefusesToStrandAnOpenBead(t *testing.T) {
+func TestFirstSaveRefusesToStrandAnOpenBead(t *testing.T) {
 	t.Parallel()
 	y := listYard(t)
 	dir := y.dirDepotWith(t, "web", map[string]string{"default.flow": copyDefault, "default/new.md": "Build it.\n"})
@@ -900,15 +894,12 @@ func TestCopyRepoFlowsRefusesToStrandAnOpenBead(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFlowFiles(t, dir, map[string]string{"default.flow": "backlog -> new\nnew -> done\ndone terminal\n"})
-	if _, err := y.AddAsk(y.ctx, y.bead, copyAsk("web"), "yardmaster"); err == nil || !strings.Contains(err.Error(), b.ID+" (review)") {
-		t.Errorf("a card for a copy that would strand an open bead = %v, want it refused with %s", err, b.ID)
-	}
-	y.copyRefused(t, "web", "mckean", "flow web.default lacks the stage of open beads in depot web: "+b.ID+" (review); advance them to a stage the flow has")
+	y.copyRefused(t, "web", "mckean", "the new flow web.default lacks the stage of open beads in depot web: "+b.ID+" (review); advance them to a stage it has")
 	if _, err := y.Advance(y.ctx, b.ID, "backlog", Expect{}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if res, err := y.CopyRepoFlows(y.ctx, "web", "mckean", true); err != nil || len(res.Flows) != 1 {
-		t.Errorf("the copy once the bead has moved = %+v, %v", res, err)
+	if _, err := y.saveAsRead(y.ctx, "web", "", "mckean"); err != nil {
+		t.Errorf("the copy once the bead has moved: %v", err)
 	}
 }
 
@@ -917,26 +908,24 @@ func TestCopyRepoFlowsRefusesToStrandAnOpenBead(t *testing.T) {
 // its card is, so a call that does not say its person saw that is refused
 // before the depot is looked at, and what a device's call writes is marked
 // with the device.
-func TestCopyRepoFlowsIsTheOperatorsAlone(t *testing.T) {
+func TestFirstSaveIsTheOperatorsAlone(t *testing.T) {
 	t.Parallel()
 	y := listYard(t)
 	y.dirDepotWith(t, "web", map[string]string{"default.flow": copyDefault, "default/new.md": "Build it.\n"})
-	// The copy is refused by the write of its first flow, which asks what a
-	// flow set does.
 	for _, actor := range []string{"yardmaster", "ada"} {
-		y.copyRefused(t, "web", actor, "only the operator (mckean) may change a flow's stages (propose it on a card: R: flow set web.default, or R: flow copy-repo <depot>); this is "+actor)
+		y.copyRefused(t, "web", actor, "only the operator (mckean) may save the flow of depot web (propose a flow of the store on a card: R: flow set <name>); this is ")
 	}
 	before := y.copyState(t)
 	for _, c := range []struct{ depot, actor string }{{"web", "mckean"}, {"web", "ada"}, {"no-such-depot", "mckean"}} {
-		if res, err := y.CopyRepoFlows(y.ctx, c.depot, c.actor, false); err == nil ||
-			!strings.Contains(err.Error(), `copying a depot's repository flows is weighty (code): a client sends "weighed": true once its person has passed its gate`) {
-			t.Errorf("CopyRepoFlows(%s) as %s without weighed = %+v, %v, want it refused as weighty (code)", c.depot, c.actor, res, err)
+		if res, err := y.PutDepotFlow(y.ctx, c.depot, "", nil, stageNone, nil, c.actor, false); err == nil ||
+			!strings.Contains(err.Error(), `saving a depot's flow is weighty (code): a client sends "weighed": true once its person has passed its gate`) {
+			t.Errorf("PutDepotFlow(%s) as %s without weighed = %+v, %v, want it refused as weighty (code)", c.depot, c.actor, res, err)
 		}
 	}
 	if after := y.copyState(t); after != before {
 		t.Errorf("a copy without weighed changed the yard:\nbefore:\n%s\nafter:\n%s", before, after)
 	}
-	if _, err := y.CopyRepoFlows(WithVia(y.ctx, "mckean", "phone via edge"), "web", "mckean", true); err != nil {
+	if _, err := y.saveAsRead(WithVia(y.ctx, "mckean", "phone via edge"), "web", "", "mckean"); err != nil {
 		t.Fatalf("the operator's own copy: %v", err)
 	}
 	for _, kind := range []string{"flow_set", "flow_pointer_set"} {
@@ -949,12 +938,10 @@ func TestCopyRepoFlowsIsTheOperatorsAlone(t *testing.T) {
 
 // A batch may run a write twice, and the files its first run wrote stay on
 // disk when its transaction is rolled back: the retry finds them, leaves what
-// it would write, answers what the first run would have (a copy of a flow
-// that replaced nothing does not turn into one that did), and ends in the
-// state a write that ran once would: the texts it kept and the flow_set events
-// of the stage files it replaced or removed, which the retry no longer sees on
-// disk, are the first run's.
-func TestCopyRepoFlowsRunTwiceEndsTheSame(t *testing.T) {
+// it would write, and ends in the state a write that ran once would: the texts it
+// kept and the flow_set events of the stage files it replaced or removed, which
+// the retry no longer sees on disk, are the first run's.
+func TestFirstSaveRunTwiceEndsTheSame(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{
 		"default.flow": copyDefault, "type/wagon.flow": copyWagon,
@@ -967,7 +954,7 @@ func TestCopyRepoFlowsRunTwiceEndsTheSame(t *testing.T) {
 		y := listYard(t)
 		y.dirDepotWith(t, "web", files)
 		if replacing {
-			if _, err := y.CopyRepoFlows(y.ctx, "web", "mckean", true); err != nil {
+			if _, err := y.saveAsRead(y.ctx, "web", "", "mckean"); err != nil {
 				t.Fatal(err)
 			}
 			for _, typ := range []string{"", "wagon"} {
@@ -1002,8 +989,7 @@ func TestCopyRepoFlowsRunTwiceEndsTheSame(t *testing.T) {
 		t.Run(fmt.Sprintf("replacing=%v", replacing), func(t *testing.T) {
 			t.Parallel()
 			once := yard(t, replacing)
-			wantRes, err := once.CopyRepoFlows(once.ctx, "web", "mckean", true)
-			if err != nil {
+			if _, err := once.saveAsRead(once.ctx, "web", "", "mckean"); err != nil {
 				t.Fatal(err)
 			}
 
@@ -1012,13 +998,12 @@ func TestCopyRepoFlowsRunTwiceEndsTheSame(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			flow, read := y.readFlow("web", "")
 			boom := errors.New("another write of the batch failed")
 			runs := 0
-			var got *CopiedFlows
 			err = y.write(func(w *wtx) error {
 				runs++
-				var err error
-				if got, err = w.copyRepoFlows(y.ctx, repo, "mckean"); err != nil {
+				if err := w.putDepotFlow(y.ctx, repo, flowSave{flow: flow}, read, "mckean"); err != nil {
 					return err
 				}
 				if runs == 1 {
@@ -1028,12 +1013,6 @@ func TestCopyRepoFlowsRunTwiceEndsTheSame(t *testing.T) {
 			})
 			if err != nil || runs != 2 {
 				t.Fatalf("the write ran %d times and ended %v, want 2 runs and nil", runs, err)
-			}
-			if !reflect.DeepEqual(got, wantRes) {
-				t.Errorf("the retry answered %+v, want what a single run answers, %+v", got, wantRes)
-			}
-			if got.Flows[0].Replaced != replacing {
-				t.Errorf("Replaced is %v, want %v", got.Flows[0].Replaced, replacing)
 			}
 			if a, b := y.copyState(t), once.copyState(t); a != b {
 				t.Errorf("the retried copy left\n%s\nwhere a copy that ran once leaves\n%s", a, b)
@@ -1053,6 +1032,45 @@ func TestCopyRepoFlowsRunTwiceEndsTheSame(t *testing.T) {
 		})
 	}
 
+	// A save over a flow the store has holds each text to what was read, which
+	// the first run has already written over when the second one looks.
+	t.Run("a save where the flow stands", func(t *testing.T) {
+		t.Parallel()
+		var left [2]string
+		for i := range left {
+			y := yard(t, false)
+			if _, err := y.saveAsRead(y.ctx, "web", "", "mckean"); err != nil {
+				t.Fatal(err)
+			}
+			repo, err := y.RepoFlows(y.ctx, "web")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, read := y.readFlow("web", "")
+			save := flowSave{flow: flowOf(t, "", "backlog -> new\nnew -> review | done\nreview -> done\ndone terminal\n"),
+				files: []StageSave{{Stage: "new", Text: "Build it my way.\n", Read: stageDigest([]byte("Build it.\n"))}}}
+			runs := 0
+			if err := y.write(func(w *wtx) error {
+				runs++
+				if err := w.putDepotFlow(y.ctx, repo, save, read, "mckean"); err != nil {
+					return err
+				} else if runs <= i {
+					return errors.New("another write of the batch failed")
+				}
+				return nil
+			}); err != nil || runs != i+1 {
+				t.Fatalf("the write ran %d times and ended %v, want %d and nil", runs, err, i+1)
+			}
+			if got, want := y.stageWrites(t), []string{"new " + sha8("Build it my way.\n") + " <- " + sha8("Build it.\n")}; !slices.Equal(got, want) {
+				t.Errorf("after %d runs the writes recorded are %q, want %q", runs, got, want)
+			}
+			left[i] = y.copyState(t)
+		}
+		if left[0] != left[1] {
+			t.Errorf("the retried save left\n%s\nwhere one that ran once leaves\n%s", left[1], left[0])
+		}
+	})
+
 	// A first run that stops part way has written the files before the one it
 	// stopped at, in the same flow or in the one before. Its retry goes through
 	// and records those too, and what they replaced is in the note the first run
@@ -1060,7 +1078,7 @@ func TestCopyRepoFlowsRunTwiceEndsTheSame(t *testing.T) {
 	t.Run("the first run stops at a text it cannot keep", func(t *testing.T) {
 		t.Parallel()
 		once := yard(t, true)
-		if _, err := once.CopyRepoFlows(once.ctx, "web", "mckean", true); err != nil {
+		if _, err := once.saveAsRead(once.ctx, "web", "", "mckean"); err != nil {
 			t.Fatal(err)
 		}
 		y := yard(t, true)
@@ -1072,6 +1090,7 @@ func TestCopyRepoFlowsRunTwiceEndsTheSame(t *testing.T) {
 		// stands: the copy has written over the stage file of new by then, and
 		// stops before the second flow's.
 		writeHistory(t, StageHistoryDir(y.home), sha256Hex("Old.\n"), "Else.\n")
+		flow, read := y.readFlow("web", "")
 		runs := 0
 		var first error
 		err = y.write(func(w *wtx) error {
@@ -1081,7 +1100,7 @@ func TestCopyRepoFlowsRunTwiceEndsTheSame(t *testing.T) {
 					return err
 				}
 			}
-			_, err := w.copyRepoFlows(y.ctx, repo, "mckean")
+			err := w.putDepotFlow(y.ctx, repo, flowSave{flow: flow}, read, "mckean")
 			if runs == 1 {
 				first = err
 			}
@@ -1098,471 +1117,4 @@ func TestCopyRepoFlowsRunTwiceEndsTheSame(t *testing.T) {
 			t.Errorf("the retried copy recorded the writes\n%q\nwant\n%q", got, replacingWrites)
 		}
 	})
-}
-
-// copyAsk is the ask of flow copy-repo with the words after the command's own.
-func copyAsk(words ...string) Ask {
-	return Ask{Question: "Copy the flows?", To: "mckean", Context: []string{"the stages are to be edited in the yard"},
-		Run: &AskRun{Argv: append([]string{"flow", "copy-repo"}, words...)}}
-}
-
-// A copy ask can replace one repository place while copying both governing
-// flows, with the proposed flow and retained stage files written atomically.
-func TestRunAskFlowCopyRepoReplacesOnePlace(t *testing.T) {
-	t.Parallel()
-	y := listYard(t)
-	y.dirDepotWith(t, "web", map[string]string{
-		"default.flow": copyDefault,
-		// A flow file with roles, which the proposed text has no words for.
-		"type/issue.flow": `{"stages":["open","work","review","done"],"transitions":{"open":["work"],"work":["review"],"review":["done"]},"terminal":["done"],
-			"roles":{"work":{"role":"builders","max":2,"pace":"off","for":[{"when":"label=eyes","role":"designers"}]},"review":{"role":"reviewers"}}}`,
-		"default/new.md":       "Build it.\n",
-		"type/issue/work.md":   "Work it.\n",
-		"type/issue/review.md": "Review it.\n",
-		"type/issue/done.md":   "Done it.\n",
-	})
-	proposed := "open -> work\nwork -> done\ndone terminal\n"
-	ask := copyAsk("web", "type/issue")
-	ask.Run.Flow = proposed
-	seq := y.ask(t, ask, "yardmaster")
-	run := y.asked(t, seq).Ask.Run
-	strongHas(t, run.Does,
-		"the flow of type/issue is not copied as the repository has it: it is changed as below",
-		"Stages removed: review.",
-		"Stage review role: role reviewers now; on approval none.",
-		"Setting the old text again does not bring back what these lines change: the flow text has no words for it.",
-		"The proposed flow, whole:",
-		"open -> work",
-		"Stage files left behind for removed stages: review.")
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(done.Result, "with type/issue changed") {
-		t.Errorf("approval result = %q, want changed place", done.Result)
-	}
-	got, err := y.GetFlow(y.ctx, "web.issue")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"open", "work", "done"}; !slices.Equal(got.Stages, want) {
-		t.Errorf("proposed flow stages = %v, want %v", got.Stages, want)
-	}
-	if want := (map[string]StageRole{"work": {Role: "builders", Max: 2, Pace: PaceOff, For: []ForEntry{{When: "label=eyes", Role: "designers"}}}}); !reflect.DeepEqual(got.Roles, want) {
-		t.Errorf("proposed flow roles = %+v, want %+v", got.Roles, want)
-	}
-	if sf, _ := y.homeFile(t, "web.issue", "work"); sf != "Work it.\n" {
-		t.Errorf("kept stage file = %q", sf)
-	}
-	if sf, _ := y.homeFile(t, "web.issue", "review"); sf != "" {
-		t.Errorf("dropped stage file remains with %q", sf)
-	}
-	ptrs, err := y.FlowPointers(y.ctx)
-	if err != nil || !slices.Equal(ptrs, []FlowPointer{{Depot: "web", Flow: "web.default"}, {Depot: "web", Type: "issue", Flow: "web.issue"}}) {
-		t.Errorf("pointers = %+v, %v", ptrs, err)
-	}
-	t.Run("a proposal as JSON names each record that differs from the repository's", func(t *testing.T) {
-		y := listYard(t)
-		moves := `{"stages":["open","work","done"],"transitions":{"open":["work"],"work":["done"]},"terminal":["done"],`
-		y.dirDepotWith(t, "web", map[string]string{"default.flow": moves + `"roles":{"work":{"role":"builders"}}}`})
-		ask := copyAsk("web", "default")
-		ask.Run.Flow = moves + `"roles":{"open":{"role":"triagers"},"work":{"role":"designers"}}}`
-		strongHas(t, y.asked(t, y.ask(t, ask, "yardmaster")).Ask.Run.Does,
-			"Stage open role: none now; on approval role triagers.",
-			"Stage work role: role builders now; on approval role designers.",
-			"Setting the old text again does not bring back what these lines change")
-	})
-	t.Run("proposal repairs repository drift", func(t *testing.T) {
-		y := listYard(t)
-		dir := y.dirDepotWith(t, "web", map[string]string{"default.flow": copyDefault, "default/review.md": "Review it.\n"})
-		b, err := y.CreateBead(y.ctx, NewBead{Title: "in review", Depot: "web", Stage: "review"}, "mckean")
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeFlowFiles(t, dir, map[string]string{"default.flow": "backlog -> new\nnew -> done\ndone terminal\n"})
-		ask := copyAsk("web", "default")
-		ask.Run.Flow = copyDefault
-		seq := y.ask(t, ask, "yardmaster")
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
-			t.Fatalf("proposal repairing %s's stage was refused: %v", b.ID, err)
-		}
-		got, err := y.GetFlow(y.ctx, "web.default")
-		if err != nil || !slices.Contains(got.Stages, "review") {
-			t.Errorf("replacement flow = %+v, %v; want the repaired review stage", got, err)
-		}
-	})
-	t.Run("default replacement leaves typed beads to their flow", func(t *testing.T) {
-		y := listYard(t)
-		y.dirDepotWith(t, "web", map[string]string{
-			"default.flow":    copyDefault,
-			"type/issue.flow": "open -> review\nreview -> done\ndone terminal\n",
-		})
-		if _, err := y.CreateBead(y.ctx, NewBead{Title: "issue in review", Depot: "web", Type: "issue", Stage: "review"}, "mckean"); err != nil {
-			t.Fatal(err)
-		}
-		ask := copyAsk("web", "default")
-		ask.Run.Flow = copyRelease
-		seq := y.ask(t, ask, "yardmaster")
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
-			t.Fatalf("default replacement was confused by a typed bead: %v", err)
-		}
-	})
-	t.Run("removed open stage is refused", func(t *testing.T) {
-		y := listYard(t)
-		y.dirDepotWith(t, "web", map[string]string{"default.flow": copyDefault})
-		b, err := y.CreateBead(y.ctx, NewBead{Title: "in review", Depot: "web", Stage: "review"}, "mckean")
-		if err != nil {
-			t.Fatal(err)
-		}
-		ask := copyAsk("web", "default")
-		ask.Run.Flow = copyRelease
-		before := y.copyState(t)
-		if _, err := y.AddAsk(y.ctx, y.bead, ask, "yardmaster"); err == nil || !strings.Contains(err.Error(), "the new flow web.default lacks the stage of open beads "+b.ID+" (review)") {
-			t.Fatalf("proposal stranded %s: %v", b.ID, err)
-		}
-		if after := y.copyState(t); after != before {
-			t.Errorf("refused proposal changed the yard:\n%s\n%s", before, after)
-		}
-	})
-	t.Run("retained stage without repository file removes the old copy file", func(t *testing.T) {
-		y := listYard(t)
-		flow := "open -> review\nreview -> done\ndone terminal\n"
-		y.dirDepotWith(t, "web", map[string]string{"type/issue.flow": flow})
-		old, err := ReadFlow("web.issue", flow)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := y.PutFlow(y.ctx, *old, "mckean"); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := y.PutStageFile(y.ctx, "web.issue", "review", "Old copy.\n", "", "mckean", true); err != nil {
-			t.Fatal(err)
-		}
-		ask := copyAsk("web", "type/issue")
-		ask.Run.Flow = flow
-		seq := y.ask(t, ask, "yardmaster")
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
-			t.Fatal(err)
-		}
-		if got, _ := y.homeFile(t, "web.issue", "review"); got != "" {
-			t.Errorf("old stage file remains after copying no repository file: %q", got)
-		}
-	})
-}
-
-// A flow copy-repo card is weighty code: it says which file becomes which
-// store flow, with how many stage files, for whose beads, what stays as it is,
-// that the repository's files stop governing, and the commands that point
-// each pointer back, the depot's first. Approving makes the copy as the
-// terminal would, as the operator who approved it.
-func TestRunAskFlowCopyRepoCardsTheCopy(t *testing.T) {
-	t.Parallel()
-	y := listYard(t)
-	dir := y.gitDepotWith(t, "web", map[string]string{
-		"default.flow": copyDefault, "type/wagon.flow": copyWagon,
-		"default/new.md": "Build it.\n", "default/review.md": "Review it.\n", "type/wagon/ride.md": "Ride it.\n",
-	})
-	sha := gitRun(t, dir, "rev-parse", "HEAD")
-	seq := y.ask(t, copyAsk("web"), "yardmaster")
-	r := y.asked(t, seq)
-	run := r.Ask.Run
-	if len(r.Ask.Weight) != 1 || r.Ask.Weight[0].Class != WeightCode || !StrongWeight(r.Ask.Weight) {
-		t.Fatalf("weight = %+v, want one code line, which is strong", r.Ask.Weight)
-	}
-	if want := []string{"flow", "copy-repo", "web"}; !slices.Equal(run.Argv, want) {
-		t.Errorf("the command is stored as %q, want %q", run.Argv, want)
-	}
-	if run.Description != "Copy a depot's repository flows into the yard store" {
-		t.Errorf("the card describes it as %q", run.Description)
-	}
-	strongHas(t, run.Does,
-		"copies the flows that govern depot web from its repository, repo@"+sha[:7]+", into the yard store with their stage files, and points the depot at the copies, all at once.",
-		".yardr/flows/default.flow becomes the store flow web.default, for the depot's beads, with 2 stage files under "+filepath.Join(y.home, "flows", "web.default")+".",
-		".yardr/flows/type/wagon.flow becomes the store flow web.wagon, for its beads of type wagon, with 1 stage file under "+filepath.Join(y.home, "flows", "web.wagon")+".",
-		"While the copies stand, the repository's files above no longer govern those flows: a change that lands in .yardr/flows is not read for them",
-		"A flow pointed back at the repository leaves its copy in the store, unused, and a later copy replaces it.")
-	strongLacks(t, run.Does, "replaced whole", "Already in the store")
-	if want := "yardr depot source web flow depot; yardr depot source web flow --type wagon depot"; run.Back != want || run.BackBy != "only the operator" {
-		t.Errorf("taken back by %q (%s), want %q", run.Back, run.BackBy, want)
-	}
-	for _, key := range []string{"repo web", "copy web"} {
-		if run.Seen[key] == "" {
-			t.Errorf("the card saw nothing under %q: %v", key, run.Seen)
-		}
-	}
-
-	before := y.copyState(t)
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "weighty") {
-		t.Fatalf("unweighed approval = %v, want a weighty refusal", err)
-	}
-	if after := y.copyState(t); after != before {
-		t.Errorf("a refused approval changed the yard:\n%s\n%s", before, after)
-	}
-	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := "depot web: copied 2 flows from repo@" + sha[:7] + " into the store: web.default, web.wagon"; done.Result != want {
-		t.Errorf("approval printed %q, want %q", done.Result, want)
-	}
-	ptrs, err := y.FlowPointers(y.ctx)
-	if err != nil || !slices.Equal(ptrs, []FlowPointer{{Depot: "web", Flow: "web.default"}, {Depot: "web", Type: "wagon", Flow: "web.wagon"}}) {
-		t.Errorf("the pointers are %+v, %v", ptrs, err)
-	}
-	if got, _ := y.homeFile(t, "web.wagon", "ride"); got != "Ride it.\n" {
-		t.Errorf("the stage file of ride in web.wagon holds %q", got)
-	}
-	evs, err := y.EventsOfKind(y.ctx, "flow_pointer_set", 10)
-	if err != nil || len(evs) != 2 || evs[0].Actor != "mckean" || evs[1].Data["type"] != "wagon" {
-		t.Errorf("the approval left the events %+v, %v, want two flow_pointer_set by mckean", evs, err)
-	}
-
-	// The next card finds nothing to copy, and the one for a copy that
-	// replaces an unused leftover says so, and says it removes files.
-	if _, err := y.AddAsk(y.ctx, y.bead, copyAsk("web"), "yardmaster"); err == nil || !strings.Contains(err.Error(), "is in the store already") {
-		t.Errorf("a second card = %v, want it refused: every flow is the store's", err)
-	}
-	for _, typ := range []string{"", "wagon"} {
-		if err := y.SetFlowPointer(y.ctx, "web", typ, "", "mckean"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	againSeq := y.ask(t, copyAsk("web"), "yardmaster")
-	again := y.asked(t, againSeq).Ask.Run
-	strongHas(t, again.Does,
-		".yardr/flows/default.flow becomes the store flow web.default",
-		"A store flow of that name stands in no use, the leftover of an earlier copy: it is replaced whole, and so are its stage files, any of which the repository has no file for being removed.",
-		".yardr/flows/type/wagon.flow becomes the store flow web.wagon",
-		"A store flow of that name stands in no use")
-
-	// Approved over an edit of the leftover that is in no repository, that card
-	// keeps the text it writes over, as the copy of the terminal does, and the
-	// Line's prior text of the stage is that edit.
-	const edited = "Build it my way.\n"
-	if _, err := y.PutStageFile(y.ctx, "web.default", "new", edited, "", "mckean", true); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, againSeq, "mckean", true, nil, 0); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := y.homeFile(t, "web.default", "new"); got != "Build it.\n" {
-		t.Errorf("the approval left the stage file of new holding %q, want the repository's text", got)
-	}
-	y.historyHolds(t, "Build it.\n", edited)
-	if sf := y.stageOnTheLine(t, "web", "web.default", "new"); sf == nil || sf.PriorText != edited {
-		t.Errorf("the Line carries the stage file of new as %+v, want the edit as its prior text", sf)
-	}
-}
-
-// A card for a depot of named pointers says what each pointer led to, keeps
-// the flows that are the store's out of its copy, and takes each back as the
-// pointer was, not by clearing it.
-func TestRunAskFlowCopyRepoCardsNamedPointersAndWhatStays(t *testing.T) {
-	t.Parallel()
-	y := listYard(t)
-	y.dirDepotWith(t, "mailroom", map[string]string{"outbox.post.flow": copyWagon, "outbox.post/ride.md": "Post it.\n"})
-	y.copyFlow(t, "starter.default", copyTrain)
-	for _, p := range [][3]string{{"mailroom", "", "starter.default"}, {"mailroom", "post", "outbox.post"}} {
-		if err := y.SetFlowPointer(y.ctx, p[0], p[1], p[2], "mckean"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	run := y.asked(t, y.ask(t, copyAsk("mailroom"), "yardmaster")).Ask.Run
-	strongHas(t, run.Does,
-		"from its repository, repo (directory), into the yard store",
-		".yardr/flows/outbox.post.flow becomes the store flow mailroom.post, for its beads of type post, with 1 stage file",
-		"The pointer that leads its beads of type post to the repository's flow outbox.post is replaced by one to the copy.",
-		"Already in the store, and left as they are: default (flow starter.default).")
-	if want := "yardr depot flow mailroom --type post outbox.post"; run.Back != want {
-		t.Errorf("taken back by %q, want %q", run.Back, want)
-	}
-}
-
-// The approval is held to the repository and the yard the card saw: a commit
-// that landed, a depot pointer set, a leftover copy that appeared and a
-// directory depot's file that changed each make it stale, naming which, and
-// nothing is copied; a flow a copy would write over that is followed since is
-// refused in the card's own words.
-func TestRunAskFlowCopyRepoIsStaleWhereTheYardMoved(t *testing.T) {
-	t.Parallel()
-	y := listYard(t)
-	files := map[string]string{"default.flow": copyDefault, "default/new.md": "Build it.\n"}
-	dir := y.gitDepotWith(t, "web", files)
-	oldSHA := gitRun(t, dir, "rev-parse", "HEAD")
-	// Whatever the approval was refused for, no flow of the depot was copied.
-	nothingCopied := func() {
-		t.Helper()
-		if _, err := y.GetFlow(y.ctx, "web.default"); !errors.Is(err, ErrNotFound) {
-			t.Errorf("web.default is %v after a refused approval, want none", err)
-		}
-		if got, err := y.FlowPointers(y.ctx); err != nil || slices.ContainsFunc(got, func(p FlowPointer) bool { return p.Depot == "web" && p.Flow == "web.default" }) {
-			t.Errorf("a refused approval left the pointers %+v, %v", got, err)
-		}
-	}
-
-	// A commit landed.
-	seq := y.ask(t, copyAsk("web"), "yardmaster")
-	writeFlowFiles(t, dir, map[string]string{"default/new.md": "Build it, then say so.\n"})
-	gitRun(t, dir, "add", "-A")
-	gitRun(t, dir, "commit", "-q", "-m", "changed")
-	newSHA := gitRun(t, dir, "rev-parse", "HEAD")
-	y.refusedStale(t, seq, "ask "+fmt.Sprint(seq)+" was written from the repository of depot web at repo@"+oldSHA[:7]+", and it is at repo@"+newSHA[:7]+" now: a commit landed since, so what it copies is another. ")
-	nothingCopied()
-
-	// A pointer of the depot was set.
-	seq = y.ask(t, copyAsk("web"), "yardmaster")
-	y.copyFlow(t, "starter.wagon", copyWagon)
-	if err := y.SetFlowPointer(y.ctx, "web", "wagon", "starter.wagon", "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	y.refusedStale(t, seq, "was written when the flows that point depot web, or the store flows the copy would write over, were another: they were changed since (flow_pointer_set, ")
-	nothingCopied()
-	if err := y.SetFlowPointer(y.ctx, "web", "wagon", "", "mckean"); err != nil {
-		t.Fatal(err)
-	}
-
-	// A leftover copy appeared where the card said none stood.
-	seq = y.ask(t, copyAsk("web"), "yardmaster")
-	if err := os.MkdirAll(filepath.Join(y.home, "flows", "web.default"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	y.refusedStale(t, seq, "were another: they were changed since")
-	if err := os.Remove(filepath.Join(y.home, "flows", "web.default")); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(filepath.Join(y.home, "flows")); err != nil {
-		t.Fatal(err)
-	}
-	nothingCopied()
-
-	// A directory depot's own files changed.
-	other := y.dirDepotWith(t, "plain", files)
-	seq = y.ask(t, copyAsk("plain"), "yardmaster")
-	writeFlowFiles(t, other, map[string]string{"default/new.md": "Build it, then say so.\n"})
-	y.refusedStale(t, seq, "was written from the flow files of depot plain's directory as they were: they were changed since, so what it copies is another. ")
-
-	// A copy that stands since the ask, and is followed: the card's own
-	// refusal at approval, not a staleness.
-	if _, err := y.CopyRepoFlows(y.ctx, "plain", "mckean", true); err != nil {
-		t.Fatal(err)
-	}
-	if err := y.SetFlowPointer(y.ctx, "plain", "", "", "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	seq = y.ask(t, copyAsk("plain"), "yardmaster")
-	y.dirDepotWith(t, "third", nil)
-	if err := y.SetFlowPointer(y.ctx, "third", "", "plain.default", "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "flow plain.default stands in the store and is in use by depot third") {
-		t.Errorf("approval over a copy somebody follows now = %v, want it refused, naming depot third", err)
-	}
-	if got, err := y.FlowPointers(y.ctx); err != nil || slices.ContainsFunc(got, func(p FlowPointer) bool { return p.Depot == "plain" }) {
-		t.Errorf("the refused approval left the pointers %+v, %v", got, err)
-	}
-}
-
-// What a card is refused at the ask: the words it takes, a depot that is
-// none or has nothing to copy, and the copies that are followed.
-func TestRunAskFlowCopyRepoRefusals(t *testing.T) {
-	t.Parallel()
-	y := listYard(t)
-	y.dirDepotWith(t, "web", map[string]string{"default.flow": copyDefault, "default/new.md": "Build it.\n"})
-	y.dirDepotWith(t, "empty", nil)
-	for _, c := range []struct {
-		words []string
-		want  string
-	}{
-		{nil, "--run takes yardr flow copy-repo <depot>: one depot, not 0 words"},
-		{[]string{"web", "empty"}, "neither default nor type/<type>"},
-		{[]string{"web", "--force"}, "--force"},
-		{[]string{"ghost"}, "depot ghost: not found"},
-		{[]string{"empty"}, "depot empty has no flow in its repository"},
-	} {
-		if _, err := y.AddAsk(y.ctx, y.bead, copyAsk(c.words...), "yardmaster"); err == nil || !strings.Contains(err.Error(), c.want) {
-			t.Errorf("AddAsk(%q) = %v, want it refused with %q", c.words, err, c.want)
-		}
-	}
-	noPlace := copyAsk("web")
-	noPlace.Run.Flow = copyDefault
-	if _, err := y.AddAsk(y.ctx, y.bead, noPlace, "yardmaster"); err == nil || !strings.Contains(err.Error(), "carries a flow without a place") {
-		t.Errorf("flow without a place = %v, want it refused", err)
-	}
-	noFlow := copyAsk("web", "default")
-	if _, err := y.AddAsk(y.ctx, y.bead, noFlow, "yardmaster"); err == nil || !strings.Contains(err.Error(), "carries no flow") {
-		t.Errorf("place without a carried flow = %v, want it refused", err)
-	}
-	noPlaceInRepo := copyAsk("web", "type/issue")
-	noPlaceInRepo.Run.Flow = copyDefault
-	if _, err := y.AddAsk(y.ctx, y.bead, noPlaceInRepo, "yardmaster"); err == nil || !strings.Contains(err.Error(), "place type/issue is not governed by depot web; it has default") {
-		t.Errorf("place with no repository flow = %v, want it refused naming the available place", err)
-	}
-	y.dirDepotWith(t, "mixed", map[string]string{"default.flow": copyDefault, "outbox.issue.flow": copyRelease})
-	y.copyFlow(t, "mixed.default", copyDefault)
-	if err := y.SetFlowPointer(y.ctx, "mixed", "", "mixed.default", "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	if err := y.SetFlowPointer(y.ctx, "mixed", "issue", "outbox.issue", "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	alreadyKept := copyAsk("mixed", "default")
-	alreadyKept.Run.Flow = copyRelease
-	if _, err := y.AddAsk(y.ctx, y.bead, alreadyKept, "yardmaster"); err == nil || !strings.Contains(err.Error(), "default of depot mixed governs from the store already (flow mixed.default): change it with flow set mixed.default") {
-		t.Errorf("place already in the store = %v, want it refused naming flow set", err)
-	}
-	// A copy somebody follows is refused where it is asked.
-	if _, err := y.CopyRepoFlows(y.ctx, "web", "mckean", true); err != nil {
-		t.Fatal(err)
-	}
-	if err := y.SetFlowPointer(y.ctx, "web", "", "", "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	y.dirDepotWith(t, "other", nil)
-	if err := y.SetFlowPointer(y.ctx, "other", "", "web.default", "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := y.AddAsk(y.ctx, y.bead, copyAsk("web"), "yardmaster"); err == nil || !strings.Contains(err.Error(), "flow web.default stands in the store and is in use by depot other") {
-		t.Errorf("a card over a copy depot other follows = %v, want it refused", err)
-	}
-}
-
-// A batch may run an approval twice, with what its first run wrote on disk: a
-// card that said a copy was new is still the card at the retry, and the
-// approval commits.
-func TestRunAskFlowCopyRepoApprovalRunTwiceEndsTheSame(t *testing.T) {
-	t.Parallel()
-	y := listYard(t)
-	y.dirDepotWith(t, "web", map[string]string{"default.flow": copyDefault, "default/new.md": "Build it.\n"})
-	seq := y.ask(t, copyAsk("web"), "yardmaster")
-	repo, err := y.RepoFlows(y.ctx, "web")
-	if err != nil {
-		t.Fatal(err)
-	}
-	boom := errors.New("another write of the batch failed")
-	runs := 0
-	var done *AskApproved
-	err = y.write(func(w *wtx) error {
-		runs++
-		w.repos = map[string]*RepoFlows{"web": repo}
-		var err error
-		if done, err = w.approveAsk(y.ctx, y.bead, seq, "mckean", true, nil); err != nil {
-			return err
-		}
-		if runs == 1 {
-			return boom
-		}
-		return nil
-	})
-	if err != nil || runs != 2 {
-		t.Fatalf("the approval ran %d times and ended %v, want 2 runs and nil", runs, err)
-	}
-	if want := "depot web: copied 1 flow from repo (directory) into the store: web.default"; done == nil || done.Result != want {
-		t.Errorf("the retried approval printed %+v, want %q", done, want)
-	}
-	if got, _ := y.homeFile(t, "web.default", "new"); got != "Build it.\n" {
-		t.Errorf("the stage file holds %q", got)
-	}
-	if evs, err := y.EventsOfKind(y.ctx, "flow_pointer_set", 10); err != nil || len(evs) != 1 {
-		t.Errorf("the retried approval left the events %+v, %v, want one", evs, err)
-	}
 }

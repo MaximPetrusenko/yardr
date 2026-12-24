@@ -12,10 +12,12 @@
 # (cmd='YARDR_PUSH=origin /path/to/merge-local'):
 #
 #   YARDR_PUSH          a remote to fetch the depot's base from before landing
-#                       and push it to after. Off when empty and for every
-#                       landing on a train's branch.
-#   YARDR_NOTIFY        crew member mailed when that push fails (default: the
-#                       yard's yardmaster setting, else yardmaster)
+#                       and to push the tested commit to before the local base
+#                       moves. Off when empty and for every landing on a
+#                       train's branch.
+#   YARDR_NOTIFY        crew member mailed when that push fails and the remote
+#                       has not moved (default: the yard's yardmaster setting,
+#                       else yardmaster)
 #   YARDR_LAND          how a bead lands: rebase (default) lands the branch's
 #                       commits as they are, squash lands the bead as one
 #                       commit written from it (below). A train is always
@@ -38,16 +40,21 @@
 # as it is, and the log says so.
 #
 # It brings the depot's base up to YARDR_PUSH, fast-forward only (a
-# base that diverged from the remote's branch fails the landing, never
-# merged or forced here), rebases the branch onto the base if the base
-# moved, lowers the file size table of a test command that carries one to the
-# branch's files (lowerrows, below: an amend of the branch's head, and a hold
-# when a row stands below its file or the rewrite outlasts its deadline), keeps
-# the machine's disk (yardr disk keep), runs the depot's test
-# command on exactly what will land, fast-forwards the base to the commit
-# it tested, installs the landed build
+# base that diverged from the remote's branch holds the bead: joining the two
+# is a person's, never merged or forced here), rebases the branch onto the
+# base if the base moved, lowers the file size table of a test command that
+# carries one to the branch's files (lowerrows, below: an amend of the
+# branch's head, and a hold when a row stands below its file or the rewrite
+# outlasts its deadline), keeps the machine's disk (yardr disk keep), runs the
+# depot's test command on exactly what will land, pushes the commit it tested
+# to YARDR_PUSH, fast-forwards the base to it, installs the landed build
 # where the yard's upgrade_from setting names the depot, and advances the
-# bead to merged. A design bead (YARDR_TYPE=design) whose branch changes a
+# bead to merged. The push goes first because the remote takes one that is not
+# forced only as a fast-forward: a commit that reached it during the landing
+# refuses the push, with nothing landed, and the script starts over from the
+# top (startover, below), twice at most, and then holds the bead. A push that
+# fails for anything else (offline, refused) lands the commit here all the
+# same. A design bead (YARDR_TYPE=design) whose branch changes a
 # path outside docs/design/ is held before the tests run instead, naming
 # every such path. A conflict goes to
 # the mergers (the conflict outcome where the flow names one, else the merge
@@ -129,6 +136,16 @@ TRAINBR=
 NOTIFY=${YARDR_NOTIFY:-}
 LAND=${YARDR_LAND:-rebase}
 TAIL=200
+# How often this session has started the landing over (startover, below),
+# read once and dropped, so that neither the test command (this script's own
+# tests among them) nor anything else it starts inherits the count.
+RESTARTS=${MERGE_LOCAL_RESTARTS:-0}
+unset MERGE_LOCAL_RESTARTS
+# Names this run's own entries in the branch's reflog (ref_action_tip). A
+# landing started over keeps its pid, so the count is part of the name: a step
+# that rewrites nothing this time would otherwise take the entry of the run
+# before for its own.
+THIS_RUN=$$.$RESTARTS
 # How many FAIL lines a red note keeps from the full log, ahead of the tail:
 # a failure early in a long run would otherwise sit unseen above it.
 FAILS=40
@@ -299,6 +316,23 @@ conflict() {
   fi
   back "$1"
 }
+# startover runs the script again from the top, in this session, where a base
+# moved under a landing that has landed nothing yet: the fetch brings the base
+# up, the branch is rebased onto it and tested again, and the bead stays where
+# it is, with no round spent. Twice at most: the third time a person looks,
+# since a base that never keeps still would hold the queue on one bead. bye
+# ignores TERM and INT, which a new shell could neither trap nor reset, so
+# they are given back first.
+startover() {
+  [ "$RESTARTS" -lt 2 ] ||
+    hold "$1, the third time a base moved under this landing, so nothing landed. Unhold to try again."
+  bye
+  took
+  echo "== $BEAD: $1, so nothing landed: starting over"
+  trap - TERM INT
+  export MERGE_LOCAL_RESTARTS=$((RESTARTS + 1))
+  exec /bin/sh "$0"
+}
 
 # A value that is neither mode is a typo in the group's cmd: landing by the
 # other mode would go unseen until the history shows it.
@@ -322,8 +356,8 @@ fi
 # the base as it is, as does a remote with no branch of the base's name,
 # and a base holding commits the remote lacks is simply not pushed yet:
 # the push below carries them. But a base that diverged from the remote's
-# branch fails the landing: joining the two is a person's, never merged or
-# forced here.
+# branch holds the bead: joining the two is a person's, never merged or
+# forced here, and nothing a builder could do.
 # FETCH_UPTODATE holds the base's commit sha only where the fetch found the
 # base already at the remote's tip: the one case where an empty branch
 # certifies nothing new, so its suite may be skipped below. A base the fetch
@@ -361,7 +395,7 @@ elif [ -n "$PUSH" ]; then
     elif git -C "$REPO" merge-base --is-ancestor "$target" "$BASE"; then
       echo "== $BASE holds commits $PUSH lacks; the push below carries them"
     else
-      back "base $BASE has diverged from $PUSH/$BASE: each holds commits the other lacks, so nothing was rebased or landed, and the landing cannot join them (never merged or forced here). Join them by hand, then approve the bead again."
+      hold "base $BASE has diverged from $PUSH/$BASE: each holds commits the other lacks, so nothing landed, and the landing cannot join them (never merged or forced here). Join them, then unhold."
     fi
   fi
 fi
@@ -425,7 +459,7 @@ check_tip
 # Rebase onto the base when it moved since the branch was made.
 if ! git -C "$REPO" merge-base --is-ancestor "$BASE" "$BR"; then
   t0=$(date +%s)
-  rebase_action="yardr assembly rebase $BEAD $$"
+  rebase_action="yardr assembly rebase $BEAD $THIS_RUN"
   GIT_REFLOG_ACTION=$rebase_action git -C "$WT" rebase "$BASE" && ok=1 || ok=
   step "$t0" rebase
   if [ -z "$ok" ]; then
@@ -649,7 +683,7 @@ elif [ "$(git -C "$REPO" rev-list --count "refs/heads/$BASE..refs/heads/$BR")" !
   check_tip
   lower_before=$(git -C "$REPO" rev-parse "refs/heads/$BR") || hold "cannot read $BR before lowering its file size table"
   check_tip "$lower_before"
-  lower_action="yardr assembly lower $BEAD $$"
+  lower_action="yardr assembly lower $BEAD $THIS_RUN"
   saved_action=${GIT_REFLOG_ACTION-}
   had_action=${GIT_REFLOG_ACTION+x}
   GIT_REFLOG_ACTION=$lower_action
@@ -1497,20 +1531,57 @@ now=$(git -C "$REPO" rev-parse "refs/heads/$BR")
 [ "$now" = "$tested" ] ||
   back "$BR moved while the tests ran: tested $at, now $(git -C "$REPO" rev-parse --short "$now"). Nothing landed; the tests must run on what is there now."
 
-# Land the tested commit, by its sha, fast-forward only. Where the base is
-# checked out, only when that checkout is clean (a dirty one is someone's
-# work in progress: hold rather than touch it); otherwise move the ref
-# without touching any tree. The base as it was is where the landing note's
-# net lines are counted from.
+# Land the tested commit, by its sha, fast-forward only: at YARDR_PUSH first,
+# then on the local base. Never forced. The remote takes such a push only as a
+# fast-forward, so the push is itself the check that nothing reached the base
+# there since the fetch, with no gap between the check and the act. Where the
+# base is checked out, only when that checkout is clean (a dirty one is
+# someone's work in progress: hold rather than touch it); otherwise move the
+# ref without touching any tree. The base as it was is where the landing
+# note's net lines are counted from.
 before=$(git -C "$REPO" rev-parse "refs/heads/$BASE")
 co=$(git -C "$REPO" worktree list --porcelain |
   awk -v b="refs/heads/$BASE" '/^worktree /{w=substr($0,10)} $0=="branch "b{print w}')
 if [ -n "$co" ]; then
   [ -z "$(git -C "$co" status --porcelain)" ] ||
     hold "$BASE is checked out in $co with uncommitted changes; not landing. Commit or clean it, then unhold."
-  git -C "$co" merge --ff-only "$tested" || back "fast-forward of $BASE in $co to $tested failed"
+fi
+# A push that fails because the remote's base moved has landed nothing, and
+# the landing starts over on the new one. Any other failure (offline, a push
+# the remote refuses, a fetch that fails too) lands here all the same, and the
+# next landing's push carries the commit. A local base that moved meanwhile
+# starts over before the push: the push would succeed and the fast-forward
+# below would not, which leaves the two diverged.
+pushed=
+push_failed=
+if [ -z "$TRAINBR" ] && [ -n "$PUSH" ]; then
+  git -C "$REPO" merge-base --is-ancestor "$before" "$tested" ||
+    startover "$BASE moved while the landing ran"
+  t0=$(date +%s)
+  git -C "$REPO" push "$PUSH" "$tested:refs/heads/$BASE" 2>&1 && pushed=1
+  step "$t0" push
+  if [ -n "$pushed" ]; then
+    echo "== pushed $BASE to $PUSH"
+  elif GIT_TERMINAL_PROMPT=0 git -C "$REPO" fetch --prune --quiet "$PUSH" 2>&1 &&
+    target=$(git -C "$REPO" rev-parse --verify -q "refs/remotes/$PUSH/$BASE") &&
+    ! git -C "$REPO" merge-base --is-ancestor "$target" "$tested"; then
+    startover "$PUSH/$BASE moved while the landing ran"
+  else
+    push_failed="; pushing $BASE to $PUSH failed (not forced)"
+  fi
+fi
+# unmoved ends a landing whose base would not fast-forward: back to whoever
+# fixes the branch, or a hold once the commit is pushed, since no builder can
+# mend a base that has fallen behind the remote.
+unmoved() {
+  [ -z "$pushed" ] ||
+    hold "$1, with $at already on $PUSH/$BASE. Bring $BASE up to it, then unhold."
+  back "$1"
+}
+if [ -n "$co" ]; then
+  git -C "$co" merge --ff-only "$tested" || unmoved "fast-forward of $BASE in $co to $tested failed"
 else
-  git -C "$REPO" fetch . "$tested:$BASE" || back "fast-forward of $BASE to $tested failed (not a fast-forward?)"
+  git -C "$REPO" fetch . "$tested:$BASE" || unmoved "fast-forward of $BASE to $tested failed (not a fast-forward?)"
 fi
 sha=$(git -C "$REPO" rev-parse --short "$BASE")
 echo "== landed $BEAD on $BASE at $sha"
@@ -1522,9 +1593,6 @@ echo "== landed $BEAD on $BASE at $sha"
 # count) to neither.
 grow=$(git -C "$REPO" diff --numstat "$before..$tested" | awk '$1 != "-" { net = $1 - $2; if ($0 ~ /_test\.go"?$/) test += net; else code += net } END { printf "%+d code, %+d test", code, test }')
 
-# Publish, before advancing: advancing ends this session and the daemon stops
-# the script with it. Never forced. A failed push (offline, the remote moved)
-# leaves the bead merged locally; the next landing's push carries it.
 msg="merged $sha ($grow)"
 if [ -z "$TEST" ]; then
   msg="$msg, untested: no test command on the depot"
@@ -1537,21 +1605,14 @@ elif [ -z "$LANDING" ]; then
 else
   msg="$msg, tested with $WHAT"
 fi
-push_failed=
-if [ -z "$TRAINBR" ] && [ -n "$PUSH" ]; then
-  t0=$(date +%s)
-  git -C "$REPO" push "$PUSH" "$BASE" 2>&1 && ok=1 || ok=
-  step "$t0" push
-  if [ -n "$ok" ]; then
-    echo "== pushed $BASE to $PUSH"
-  else
-    push_failed="; pushing $BASE to $PUSH failed (not forced)"
-    # Asked only now: a yard names its yardmaster as it likes, and most
-    # landings mail nobody.
-    [ -n "$NOTIFY" ] || NOTIFY=$("$Y" settings get yardmaster 2>/dev/null) || NOTIFY=yardmaster
-    "$Y" mail "$NOTIFY" "assembly: merged $BEAD at $sha but pushing $BASE to $PUSH failed. Not forced; check whether $PUSH/$BASE moved." ||
-      echo "== could not mail $NOTIFY"
-  fi
+# Before advancing: advancing ends this session and the daemon stops the
+# script with it.
+if [ -n "$push_failed" ]; then
+  # Asked only now: a yard names its yardmaster as it likes, and most
+  # landings mail nobody.
+  [ -n "$NOTIFY" ] || NOTIFY=$("$Y" settings get yardmaster 2>/dev/null) || NOTIFY=yardmaster
+  "$Y" mail "$NOTIFY" "assembly: merged $BEAD at $sha but pushing $BASE to $PUSH failed. Not forced; check whether $PUSH/$BASE moved." ||
+    echo "== could not mail $NOTIFY"
 fi
 # Install the landed build, after the push and before the advance: when the
 # yard's upgrade_from setting names this bead's depot, run the installed

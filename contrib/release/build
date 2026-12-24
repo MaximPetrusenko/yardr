@@ -111,6 +111,14 @@ if [ -n "$minisign_key" ]; then
     echo "contrib/release/build: YARDR_RELEASE_MINISIGN_KEY names no file this can read; it is the path of the minisign secret key, or unset for checksums that are not signed" >&2
     exit 2
   fi
+  # minisign 2 makes an SLH-DSA key unless it is asked for an Ed25519 one, and
+  # signs with it in a format, and a file name, that no install verifies. An
+  # Ed25519 key's bytes begin with Ed, which is RW and one of Q to T in base64.
+  # A pipe is read only once, by minisign, so its key shows in the signature.
+  if [ -f "$minisign_key" ] && ! grep -q '^RW[QRST]' "$minisign_key"; then
+    echo "contrib/release/build: YARDR_RELEASE_MINISIGN_KEY names a file that holds no Ed25519 minisign key, the only kind whose signature yardr's installs verify; minisign 2 makes one with minisign -G -E" >&2
+    exit 2
+  fi
   if ! command -v minisign >/dev/null 2>&1; then
     echo "contrib/release/build: YARDR_RELEASE_MINISIGN_KEY is set and there is no minisign on PATH (https://jedisct1.github.io/minisign/); unset it for checksums that are not signed" >&2
     exit 2
@@ -330,12 +338,14 @@ signature=""
 if [ -n "$minisign_key" ]; then
   # minisign asks for the key's password on the terminal, or reads it from
   # standard input when that is none; a key made without one (-W) is not
-  # asked about.
-  if ! (cd "$out" && minisign -S -s "$minisign_key" -m checksums.txt); then
+  # asked about. The signature is looked at too: yardr upgrade takes only the
+  # prehashed kind (ED), and an older minisign can write the legacy one.
+  if ! (cd "$out" && minisign -S -s "$minisign_key" -m checksums.txt &&
+    sed -n 2p checksums.txt.minisig | grep -q '^RU[QRST]'); then
     # Checksums that were meant to be signed are not left looking like a
     # finished release, nor the installer they name.
-    rm -f "$out/checksums.txt" "$out/checksums.txt.minisig" "$out/install.sh"
-    echo "contrib/release/build: minisign did not sign checksums.txt with $minisign_key" >&2
+    rm -f "$out/checksums.txt" "$out/checksums.txt.minisig"* "$out/install.sh"
+    echo "contrib/release/build: minisign did not sign checksums.txt with $minisign_key, or not with the prehashed Ed25519 signature yardr's installs verify" >&2
     exit 1
   fi
   signature=checksums.txt.minisig
