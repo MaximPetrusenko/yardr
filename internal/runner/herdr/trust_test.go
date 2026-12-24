@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -240,6 +241,29 @@ Antigravity CLI requires permission to read, edit, and execute files here.
 `
 }
 
+// copilotTrustDialog is Copilot CLI 1.0.129's folder-trust dialog as a pty
+// read it at 120 columns (23 Dec 2026), narrowed, the cursor on the answer
+// `on`. It stands in a box, and opens with its cursor on the accepting answer.
+func copilotTrustDialog(on string) string {
+	copilot, _ := agents.Lookup("copilot")
+	mark := func(answer string) string {
+		if answer == on {
+			return fmt.Sprintf("│ ❯ %-55s │", answer)
+		}
+		return fmt.Sprintf("│   %-55s │", answer)
+	}
+	return `╭───────────────────────────────────────────────────────────╮
+│ Confirm folder trust                                      │
+│                                                           │
+│ Do you trust the files in this folder?                    │
+│                                                           │
+` + mark(copilot.Trust.Answers[0]) + "\n" + mark("2. Yes, and remember this folder for future sessions") + "\n" + mark("3. No (Esc)") + `
+│                                                           │
+│ ↑/↓ to navigate · enter to select · esc to cancel         │
+╰───────────────────────────────────────────────────────────╯
+`
+}
+
 // apiKeyDialog is Claude Code 2.1.288's use-this-API-key dialog as herdr's
 // `pane read --source visible` prints it, the cursor on the answer `on`
 // ("Yes" or "No (recommended)"). Read live under a pty, 20 Oct 2026, with
@@ -411,6 +435,7 @@ func TestStartAgentAcceptsFolderTrust(t *testing.T) {
 	codex, _ := agents.Lookup("codex")
 	muse, _ := agents.Lookup("muse")
 	agy, _ := agents.Lookup("agy")
+	copilot, _ := agents.Lookup("copilot")
 	for _, c := range []struct {
 		name     string
 		entry    store.Trust
@@ -430,6 +455,8 @@ func TestStartAgentAcceptsFolderTrust(t *testing.T) {
 		{"codex, cursor off the answer", *codex.Trust, codexTrustDialog, "2. Quit", codex.Trust.Answers[0], "2. Quit", true},
 		{"muse, cursor on the answer", *muse.Trust, museTrustDialog, "2  Quit", muse.Trust.Answers[0], muse.Trust.Answers[0], false},
 		{"agy, cursor on the answer", *agy.Trust, agyTrustDialog, "No, exit", agy.Trust.Answers[0], agy.Trust.Answers[0], false},
+		{"copilot, cursor on the answer", *copilot.Trust, copilotTrustDialog, "3. No (Esc)", copilot.Trust.Answers[0], copilot.Trust.Answers[0], false},
+		{"copilot, cursor off the answer", *copilot.Trust, copilotTrustDialog, "3. No (Esc)", copilot.Trust.Answers[0], "3. No (Esc)", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -661,6 +688,7 @@ func TestStartAgentLeavesOtherQuestions(t *testing.T) {
 	codex, _ := agents.Lookup("codex")
 	muse, _ := agents.Lookup("muse")
 	agy, _ := agents.Lookup("agy")
+	copilot, _ := agents.Lookup("copilot")
 	stuck := strings.ReplaceAll(trustDialog("No, exit"), "❯ No, exit", "> No, exit")
 	cases := []struct {
 		name, screen string
@@ -686,6 +714,8 @@ func TestStartAgentLeavesOtherQuestions(t *testing.T) {
 		{"muse's question without its answer", "Do you trust this workspace?\n", muse.Trust, ""},
 		{"agy's answer without its question", "> Yes, I trust this folder\n", agy.Trust, ""},
 		{"agy's question without its answer", "Do you trust the contents of this project?\n", agy.Trust, ""},
+		{"copilot's answer without its question", "│ ❯ 1. Yes │\n", copilot.Trust, ""},
+		{"copilot's question without its answer", "│ Do you trust the files in this folder? │\n│ ❯ 2. Yes, and remember this folder for future sessions │\n", copilot.Trust, ""},
 		{"cursor never reaches the answer", stuck, claude.Trust, "down"},
 	}
 	for _, c := range cases {

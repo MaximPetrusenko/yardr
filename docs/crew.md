@@ -771,7 +771,7 @@ decisions in footplate, the web view and `yardr bead list --asked-by yard`
 1. **How to log in**: one option per way of each harness installed on
    the yard's machine whose file has a login a program leads (`yardr
    harness list`), today Claude Code's subscription and its Console and
-   Codex's ChatGPT device-code sign-in, and
+   the device-code sign-ins of Codex (ChatGPT) and Copilot (GitHub), and
    one more per harness whose file names an API key it runs with
    (`login_env`), today Claude Code's API key and Codex's `CODEX_API_KEY`.
    Nothing runs until it is
@@ -792,7 +792,7 @@ decisions in footplate, the web view and `yardr bead list --asked-by yard`
 3. **Check that it answers?**: the one real call that proves the login,
    which costs a model call on the person's account; or skip it.
 
-A device-code sign-in (Codex's ChatGPT one) gives the person no code to
+A device-code sign-in (Codex's or Copilot's) gives the person no code to
 bring back: its login prints a code to type on the sign-in page. Its step 2
 is a code card in place of the secret ask, **Sign in to Codex and type the
 code this card shows**, with the page to sign in on and one option,

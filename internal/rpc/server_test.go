@@ -90,8 +90,12 @@ func checkProvidersKindsSayInstallLoginAndKeyStatus(t *testing.T) {
 	if codexRow.Installed || !codexRow.Fetch || !slices.Equal(codexRow.Ways, []string{"ChatGPT", "API key"}) || codexRow.SignedIn != "" {
 		t.Errorf("codex row = %+v", codexRow)
 	}
-	if byKind["copilot"].Fetch {
-		t.Errorf("copilot row has a fetch: %+v", byKind["copilot"])
+	copilotRow := byKind["copilot"]
+	if copilotRow.Installed || !copilotRow.Fetch || !slices.Equal(copilotRow.Ways, []string{"GitHub"}) {
+		t.Errorf("copilot row = %+v", copilotRow)
+	}
+	if byKind["kimi"].Fetch {
+		t.Errorf("kimi row has a fetch: %+v", byKind["kimi"])
 	}
 
 	must(st.LogDispatch(ctx, "", "session_harness_error", "yard", map[string]any{"kind": "codex", "reason": store.ReasonNotLoggedIn}))

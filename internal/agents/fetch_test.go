@@ -15,8 +15,9 @@ import (
 func TestFetchOfHarnessFiles(t *testing.T) {
 	macAndLinux := []string{"darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64"}
 	systems := map[string][]string{
-		"claude": macAndLinux,
-		"codex":  macAndLinux,
+		"claude":  macAndLinux,
+		"codex":   macAndLinux,
+		"copilot": macAndLinux,
 	}
 	for _, h := range Harnesses {
 		want := systems[h.Kind]
@@ -45,26 +46,33 @@ func TestFetchOfHarnessFiles(t *testing.T) {
 		}
 	}
 	// Claude Code is put in place by its own install command, of the very
-	// version that was fetched; codex is the one member of its archive.
-	claude, codex := byName["claude"].Fetch, byName["codex"].Fetch
+	// version that was fetched; codex and copilot are the one member of
+	// their archives.
+	claude, codex, copilot := byName["claude"].Fetch, byName["codex"].Fetch, byName["copilot"].Fetch
 	if got := strings.Join(claude.Run, " "); got != "install "+claude.Version {
 		t.Errorf("claude is run with %q", got)
 	}
 	if codex.Run != nil {
 		t.Errorf("codex is run with %q", codex.Run)
 	}
+	if copilot.Run != nil {
+		t.Errorf("copilot is run with %q", copilot.Run)
+	}
 	// Each system has its own file, by the names the makers give the systems.
-	for system, name := range map[string]struct{ claude, codex string }{
-		"darwin/arm64": {"darwin-arm64", "codex-aarch64-apple-darwin"},
-		"darwin/amd64": {"darwin-x64", "codex-x86_64-apple-darwin"},
-		"linux/arm64":  {"linux-arm64", "codex-aarch64-unknown-linux-musl"},
-		"linux/amd64":  {"linux-x64", "codex-x86_64-unknown-linux-musl"},
+	for system, name := range map[string]struct{ claude, codex, copilot string }{
+		"darwin/arm64": {"darwin-arm64", "codex-aarch64-apple-darwin", "copilot-darwin-arm64"},
+		"darwin/amd64": {"darwin-x64", "codex-x86_64-apple-darwin", "copilot-darwin-x64"},
+		"linux/arm64":  {"linux-arm64", "codex-aarch64-unknown-linux-musl", "copilot-linux-arm64"},
+		"linux/amd64":  {"linux-x64", "codex-x86_64-unknown-linux-musl", "copilot-linux-x64"},
 	} {
 		if f := claude.Targets[system]; !strings.HasSuffix(f.URL, "/"+name.claude+"/claude") || f.Member != "" {
 			t.Errorf("claude on %s: %+v", system, f)
 		}
 		if f := codex.Targets[system]; f.Member != name.codex || !strings.HasSuffix(f.URL, "/"+name.codex+".tar.gz") {
 			t.Errorf("codex on %s: %+v", system, f)
+		}
+		if f := copilot.Targets[system]; f.Member != "copilot" || !strings.HasSuffix(f.URL, "/v"+copilot.Version+"/"+name.copilot+".tar.gz") {
+			t.Errorf("copilot on %s: %+v", system, f)
 		}
 	}
 }

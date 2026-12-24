@@ -449,7 +449,8 @@ that is missing, `yardr doctor --json` says how a program can fetch it with
 nothing but the machine: one file its maker publishes, of one version, with the
 checksum it had when yardr's data was verified. It says so on macOS and on
 Linux, on arm64 and amd64, wherever yardr pins a file for that system and
-architecture: herdr, Claude Code and Codex have one for each of the four.
+architecture: herdr, Claude Code, Codex and Copilot CLI have one for each of the
+four.
 Doctor fetches nothing itself. This is data for a program that does, and for one fetch of yardr's own: [the onboarding](#the-onboarding-installs-herdr)
 installs herdr from it, on a yes.
 
@@ -481,7 +482,7 @@ has:
 | `sha256`, `size` | what the file must have. They are yardr's, written down when the way was verified, and not read from the maker's site at the time of the fetch: a checksum served beside a download shows that it is whole, not who made it |
 | `member` | present when the file is a gzipped tar: the name of its one member that is the program. Absent when the file is the program |
 | `run` | present when the program is put in place by its maker's own install command: the arguments to run the fetched file with. Absent when the file itself is the program to keep |
-| `path` | where the program is afterwards, under the home of the user doctor ran as: where its maker's own installer puts it (`~/.local/bin` for all three) |
+| `path` | where the program is afterwards, under the home of the user doctor ran as: where its maker's own installer puts it (`~/.local/bin` for all four) |
 | `verified` | `from`, the maker's own page the way was read from, and `on`, the day |
 
 What a program that fetches does with it, in this order:
@@ -506,13 +507,15 @@ What a program that fetches does with it, in this order:
 
 No package manager, no shell and no `curl | sh` is in it. The version is
 pinned, and each of these programs has its own way to a newer one: `herdr
-update`, Claude Code's own updates in the background, `codex update`.
+update`, Claude Code's own updates in the background, `codex update`,
+`copilot update`.
 
 | program | what is fetched | verified from, and on |
 |---|---|---|
 | herdr 0.9.4 | the release's binary for the system, a Mac or a Linux box, moved to `~/.local/bin/herdr` | on 2026-11-05: <https://herdr.dev/docs/install/>, "Download manually"; the checksums are those of <https://herdr.dev/latest.json>, and each of the four files (Mac and Linux, arm64 and amd64) was downloaded that day and found to be of the size and sum pinned. The Linux files are static executables. herdr publishes no signature and its binaries are signed ad hoc, by no Developer ID: the checksum here is all that says the file is the one that was verified |
 | Claude Code 2.1.296 | the release's binary for the system, a Mac or a Linux box, run with `install 2.1.296`, which puts the launcher at `~/.local/bin/claude` | on 2026-12-23: <https://code.claude.com/docs/en/setup>, "Binary integrity and code signing", and Anthropic's own installer (<https://claude.ai/install.sh>), which does the same two things; the checksums are those of the version's `manifest.json`, which Anthropic signs, and each of the four files was downloaded that day and found to be of the size and sum pinned. The Mac binaries are signed by Developer ID Application: Anthropic PBC (Q6L2SF6YDW); the Linux ones carry no signature of their own, and need glibc: they do not run on a musl system such as Alpine. `install` needs the network and downloads the version once more itself: the checksum here is of the installer that is run, and what ends at `path` is Anthropic's own download of that version |
 | Codex 0.162.1 | the archive the README names for the system, a Mac or a Linux box, whose one member is moved to `~/.local/bin/codex` | on 2026-12-23: <https://github.com/openai/codex/blob/main/README.md>; the checksums are the digests GitHub gives for the assets of the release (<https://github.com/openai/codex/releases/tag/rust-v0.162.1>), and each of the four archives was downloaded that day and found to be of the size and sum pinned. The Mac binaries are signed by Developer ID Application: OpenAI OpCo, LLC (2DC432GLL2). It is the README's binary alone, without what OpenAI's installer puts beside it |
+| Copilot CLI 1.0.129 | the release's archive for the system, a Mac or a Linux box, whose one member is moved to `~/.local/bin/copilot` | on 2026-12-23: <https://github.com/github/copilot-cli/blob/main/README.md>, and GitHub's own installer (<https://gh.io/copilot-install>), which takes the same archive; the checksums are those of the release's `SHA256SUMS.txt` (<https://github.com/github/copilot-cli/releases/tag/v1.0.129>), and each of the four archives was downloaded that day and found to be of the size and sum pinned. The Mac binaries are signed by Developer ID Application: GitHub (VEKTX9H2N7); the Linux ones need glibc: they do not run on a musl system such as Alpine |
 
 git has no `fetch`: on a Mac it is always `xcode-select --install`, Apple's
 own dialog. agy, muse, opencode, grok, kimi, kiro, pi and every kind with no harness
@@ -671,7 +674,7 @@ way the machine's own login does.
 | line on stdout | what the program does | answer on stdin |
 |---|---|---|
 | `{"need":"choose","text":"How do you log in to Claude Code?","options":["Claude subscription","Anthropic Console (API usage billing)"]}` | shows the options; the one chosen becomes a flag of the login command, which is started only then | `{"choose":"Claude subscription"}` |
-| `{"need":"open_url","url":"https://…","code":"ABCD-1234"}` | offers the page to sign in on. The address is always `https`. Claude Code opens a page for the same sign-in itself where it can, and a login made on that one ends the run with nothing more to do. Codex device auth prints a one-time code on a paired device; `code` is present when the recipe names it, and no `input` need follows | none |
+| `{"need":"open_url","url":"https://…","code":"ABCD-1234"}` | offers the page to sign in on. The address is always `https`. Claude Code opens a page for the same sign-in itself where it can, and a login made on that one ends the run with nothing more to do. The device sign-in of Codex and of Copilot prints a one-time code to type on that page, and Copilot too opens the page itself where it can; `code` is present when the recipe names it, and no `input` need follows | none |
 | `{"need":"input","text":"Paste code here if prompted >","secret":true,"login":"claude-a1b2c3d4"}` | asks for what the page of `open_url` gave (a code), for as long as the login has not ended by itself. The input also waits in the yard under `login`, where a secret ask naming it (`yardr bead ask --secret-login`, with `--as <user>` for a login that is a person's own) answers it as stdin does, for a person with no stdin to the leader. The wait is the login of the user the `--group` carries (its `login_for`), the operator's without one, and an ask for another user's login is refused when it is given. The run still says a prompt the command printed just before it ended, ahead of the end. That one may come with no `login`, since nothing is left to take its input | `{"input":"<the code>"}` |
 | `{"need":"confirm","text":"Check that Claude Code answers? That makes one real call to it, which costs a model call on your account with it."}` | asks. It comes once the login command has ended well | `{"confirm":true}` or `{"confirm":false}` |
 | `{"done":true,"kind":"claude","proved":true,"try":{"state":"ok","output":"ok"}}` | the end | |
@@ -726,7 +729,7 @@ runs the login command again and sets `verified` to the version and the
 day; what Claude Code prints once a login is made was not run, since no
 builder logs in, and the recipe goes by the command's exit status there.
 
-Claude Code and Codex have recipes. For every other kind `yardr harness login
+Claude Code, Codex and Copilot have recipes. For every other kind `yardr harness login
 <kind> --json` ends with an `error` that says so, the item of doctor's JSON
 has no `harness_login`, and the person logs in once in a terminal, on the
 harness's own screen — with the group's env set, where `--group` names

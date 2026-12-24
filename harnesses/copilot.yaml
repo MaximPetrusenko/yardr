@@ -3,6 +3,98 @@
 version: 1
 label: Copilot
 provider: GitHub
+install: npm install -g @github/copilot (https://github.com/github/copilot-cli)
+
+# On a Mac or a Linux box without a terminal (docs/doctor.md, "A program
+# fetched"). These are the archives GitHub's own installer
+# (https://gh.io/copilot-install) downloads from the release, checks against
+# its SHA256SUMS.txt and unpacks into ~/.local/bin for a user who is not
+# root; each holds one file, copilot. On 2026-12-23 all four were downloaded
+# from the addresses below and had the sums of SHA256SUMS.txt and the sizes
+# and digests GitHub gives for the assets of v1.0.129. The Linux ones are the
+# glibc builds; the linuxmusl ones are not pinned. Both darwin
+# binaries are signed by Developer ID Application: GitHub (VEKTX9H2N7). The
+# arm64 one was run (`--version`) on macOS 26.5.1 in an empty home, and the
+# linux/arm64 one in a clean Debian 13 container, as an ordinary user with an
+# empty home. The two amd64 ones were not run.
+fetch:
+  verified:
+    from: https://github.com/github/copilot-cli/blob/main/README.md
+    on: 2026-12-23
+  version: 1.0.129
+  path: ~/.local/bin/copilot
+  targets:
+    darwin/arm64:
+      url: https://github.com/github/copilot-cli/releases/download/v1.0.129/copilot-darwin-arm64.tar.gz
+      sha256: 27bfe735803d9b3aabfe1d56a56467e25b651314219c57f7c4657742d6cf1397
+      size: 172653518
+      member: copilot
+    darwin/amd64:
+      url: https://github.com/github/copilot-cli/releases/download/v1.0.129/copilot-darwin-x64.tar.gz
+      sha256: 43244295147a8cd36826374d5869d2b81bbf54feab27632fc54ac0dc0c6dc4db
+      size: 181439134
+      member: copilot
+    linux/arm64:
+      url: https://github.com/github/copilot-cli/releases/download/v1.0.129/copilot-linux-arm64.tar.gz
+      sha256: cf54443fc1a324fa72eb1a5a94f22f622252b54bf43af7c9d8e892f155ea6701
+      size: 182604262
+      member: copilot
+    linux/amd64:
+      url: https://github.com/github/copilot-cli/releases/download/v1.0.129/copilot-linux-x64.tar.gz
+      sha256: b505a3226876543e5f24a20fe00916b80ece8d349a78e7ab6d37dcb368bddf87
+      size: 188981323
+      member: copilot
+
+# Copilot asks whether a folder is trusted when it is started in one it has
+# not been told to remember, and --allow-all does not answer it: yardr does
+# (internal/runner/herdr/trust.go). Read under a pty at 120 columns on
+# 2026-12-23, Copilot CLI 1.0.129 on macOS 26.5.1, started with --allow-all
+# and without, in a plain folder and in a new git repository, with no login.
+# The rows stand in a box:
+#
+#   │ Confirm folder trust                                   │
+#   │ Do you trust the files in this folder?                 │
+#   │ ❯ 1. Yes                                               │
+#   │   2. Yes, and remember this folder for future sessions │
+#   │   3. No (Esc)                                          │
+#
+# "1. Yes" holds for the session and is written nowhere, so the next start in
+# the folder asks again and is answered again. The second answer adds the
+# folder to trustedFolders in ~/.copilot/config.json, where every bead's
+# worktree would leave a line: yardr does not pick it.
+trust:
+  dialog: "Do you trust the files in this folder?"
+  answers: ["1. Yes"]
+  cursor: "❯"
+
+# Copilot's login command, run on 2026-12-23 with Copilot CLI 1.0.129 in an
+# empty home, on pipes with no terminal. Without --device-code a desktop gets
+# a browser flow that ends on the machine's own loopback address. With it
+# stdout was, on macOS 26.5.1 and in a Debian 13 container alike:
+#   To authenticate, visit https://github.com/login/device and enter code XXXX-XXXX
+#   Waiting for authorization...
+# The page and its code are on one line, so both patterns read that line. The
+# code shown here is a placeholder; the recorded one-time code is not kept.
+# It has no colours, with FORCE_COLOR and CLICOLOR_FORCE set either. Copilot
+# also opens the page and copies the code itself; where it cannot, stderr says
+# so:
+#   Failed to copy to clipboard. Please visit https://github.com/login/device and enter the code XXXX-XXXX manually.
+#   Failed to open browser. Please visit https://github.com/login/device and enter the code XXXX-XXXX manually.
+# It waits for the person on that page and reads nothing, so the recipe has no
+# input. Each run was stopped there: nobody signed in, and what it prints
+# after that was not seen. Its --help says the token goes to the system's
+# credential store, and that with none and no terminal to ask on it is not
+# saved and the command exits with status 1.
+login_recipe:
+  verified:
+    from: copilot login --device-code, Copilot CLI 1.0.129
+    on: 2026-12-23
+  argv: [login]
+  methods:
+    - label: GitHub
+      args: [--device-code]
+  open_url: '^To authenticate, visit (https://github\.com/login/device) and enter code [A-Z0-9]+-[A-Z0-9]+$'
+  code: '^To authenticate, visit https://github\.com/login/device and enter code ([A-Z0-9]+-[A-Z0-9]+)$'
 
 # Copilot CLI draws its input two ways (read live, Copilot CLI 1.0.117 in
 # herdr 0.9.5, 30 Nov 2026), by whether the pane's terminal answers its query
@@ -57,9 +149,12 @@ flags:
   version_contains: "GitHub Copilot CLI"
   one_shot: [-p]
 
+# auto lets Copilot pick the model, and is the only choice on its Free plan,
+# so it is the one a yardmaster can run on whatever plan the person has.
 offers:
   - model: auto
     label: Auto
+    recommended: yardmaster
   - model: fusion
     label: Fusion
     recommended: builders

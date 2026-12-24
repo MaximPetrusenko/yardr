@@ -210,8 +210,8 @@ func TestLoadOrderAndAliases(t *testing.T) {
 // continue' (yardr-k9ew). No other kind names one.
 func TestTrust(t *testing.T) {
 	for _, h := range Harnesses {
-		if (h.Trust != nil) != (h.Kind == "claude" || h.Kind == "kimi" || h.Kind == "codex" || h.Kind == "muse" || h.Kind == "agy") {
-			t.Errorf("%s: trust %+v; only claude's, kimi's, codex's, muse's and agy's files name one", h.Kind, h.Trust)
+		if (h.Trust != nil) != (h.Kind == "claude" || h.Kind == "kimi" || h.Kind == "codex" || h.Kind == "muse" || h.Kind == "agy" || h.Kind == "copilot") {
+			t.Errorf("%s: trust %+v; only claude's, kimi's, codex's, muse's, agy's and copilot's files name one", h.Kind, h.Trust)
 		}
 	}
 	claude, _ := Lookup("claude")
@@ -233,6 +233,10 @@ func TestTrust(t *testing.T) {
 	agy, _ := Lookup("agy")
 	if agy.Trust == nil || agy.Trust.Dialog != "Do you trust the contents of this project?" || !slices.Equal(agy.Trust.Answers, []string{"Yes, I trust this folder"}) || agy.Trust.Cursor != ">" {
 		t.Errorf("agy: trust %+v", agy.Trust)
+	}
+	copilot, _ := Lookup("copilot")
+	if copilot.Trust == nil || copilot.Trust.Dialog != "Do you trust the files in this folder?" || !slices.Equal(copilot.Trust.Answers, []string{"1. Yes"}) || copilot.Trust.Cursor != "❯" {
+		t.Errorf("copilot: trust %+v", copilot.Trust)
 	}
 }
 
@@ -593,6 +597,10 @@ func TestOffers(t *testing.T) {
 			{Model: "muse-spark-1.3-contributor", Label: "Spark 1.3 Contributor", Recommended: "yardmaster"},
 			{Model: "muse-wonder-1.0", Label: "Wonder 1.0"},
 		},
+		"copilot": {
+			{Model: "auto", Label: "Auto", Recommended: "yardmaster"},
+			{Model: "fusion", Label: "Fusion", Recommended: "builders"},
+		},
 		"kiro": {
 			{Model: "claude-opus-5.5", Label: "Opus 5.5", Recommended: "yardmaster"},
 			{Model: "auto", Label: "Auto"},
@@ -607,18 +615,18 @@ func TestOffers(t *testing.T) {
 	for _, h := range Harnesses {
 		marked := 0
 		for _, o := range h.Offers {
-			if o.Recommended != "" {
+			if o.Recommended == "yardmaster" {
 				marked++
 			}
 		}
 		want := 0
 		if len(h.Offers) > 0 {
 			want = 1
-		} else if h.Kind == "claude" || h.Kind == "codex" || h.Kind == "kimi" || h.Kind == "muse" || h.Kind == "kiro" {
+		} else if h.Kind == "claude" || h.Kind == "codex" || h.Kind == "kimi" || h.Kind == "muse" || h.Kind == "kiro" || h.Kind == "copilot" {
 			t.Errorf("%s names no model to pick from", h.Kind)
 		}
 		if marked != want {
-			t.Errorf("%s: %d recommended of %d offers, want %d", h.Kind, marked, len(h.Offers), want)
+			t.Errorf("%s: %d recommended for the yardmaster of %d offers, want %d", h.Kind, marked, len(h.Offers), want)
 		}
 	}
 	if h, _ := Lookup("cursor"); h.Offers != nil {
@@ -659,11 +667,11 @@ func TestHints(t *testing.T) {
 // login` printed on pipes, with no credentials: 2.1.288 puts the address
 // behind the words and 2.1.357 on a line of its own. The address is the one
 // group of a whole line and nothing but https, and the line it waits on is
-// read before it has ended. Only claude and codex have a recipe.
+// read before it has ended. Only claude, codex and copilot have a recipe.
 func TestLoginRecipe(t *testing.T) {
 	for _, h := range Harnesses {
-		if (h.LoginRecipe != nil) != (h.Kind == "claude" || h.Kind == "codex") {
-			t.Errorf("%s: login recipe %+v; only claude and codex have one", h.Kind, h.LoginRecipe)
+		if (h.LoginRecipe != nil) != (h.Kind == "claude" || h.Kind == "codex" || h.Kind == "copilot") {
+			t.Errorf("%s: login recipe %+v; only claude, codex and copilot have one", h.Kind, h.LoginRecipe)
 		}
 	}
 	claude, _ := Lookup("claude")
@@ -724,6 +732,27 @@ func TestLoginRecipe(t *testing.T) {
 	}
 	if r.Input != "" {
 		t.Errorf("codex recipe names input: %q", r.Input)
+	}
+
+	// Copilot CLI 1.0.129 puts the page and its code on one line, and says
+	// both again on stderr where it cannot open the page itself.
+	copilot, _ := Lookup("copilot")
+	r = copilot.LoginRecipe
+	if strings.Join(r.Argv, " ") != "login" || len(r.Methods) != 1 || r.Methods[0].Label != "GitHub" ||
+		strings.Join(r.Methods[0].Args, " ") != "--device-code" || r.Input != "" {
+		t.Fatalf("copilot recipe: %+v", r)
+	}
+	const copilotPage = "https://github.com/login/device"
+	for line, want := range map[string][2]string{
+		"To authenticate, visit " + copilotPage + " and enter code TEST-1234":                             {copilotPage, "TEST-1234"},
+		"To authenticate, visit https://github.com.example.net/login/device and enter code TEST-1234":     {},
+		"To authenticate, visit " + copilotPage + " and enter code":                                       {},
+		"Waiting for authorization...":                                                                    {},
+		"Failed to open browser. Please visit " + copilotPage + " and enter the code TEST-1234 manually.": {},
+	} {
+		if got := [2]string{r.Page(line), r.CodeValue(line)}; got != want {
+			t.Errorf("copilot's page and code of %q: %q, want %q", line, got, want)
+		}
 	}
 }
 
@@ -945,8 +974,9 @@ func TestLoadRefuses(t *testing.T) {
 		"effort, an alias that is no flag":    {"claude.yaml", "version: 1\nlabel: x\nflags: {effort: {args: [--effort, '{level}'], levels: [low], aliases: [effort]}}\n", `flags.effort.aliases: "effort" is no flag`},
 		"effort, a field not known":           {"claude.yaml", "version: 1\nlabel: x\nflags: {effort: {args: [--effort, '{level}'], levels: [low], default: low}}\n", "field default not found"},
 		"version text, no version flag":       {"claude.yaml", "version: 1\nlabel: x\nflags: {version_contains: Claude Code}\n", "flags.version_contains: without flags.version"},
-		"two recommended":                     {"claude.yaml", "version: 1\nlabel: x\noffers: [{model: a, label: A, recommended: yardmaster}, {model: b, label: B, recommended: yardmaster}]\n", "offers: 2 recommended, want exactly one"},
-		"none recommended":                    {"claude.yaml", "version: 1\nlabel: x\noffers: [{model: a, label: A}, {model: b, label: B}]\n", "offers: 0 recommended, want exactly one"},
+		"two recommended":                     {"claude.yaml", "version: 1\nlabel: x\noffers: [{model: a, label: A, recommended: yardmaster}, {model: b, label: B, recommended: yardmaster}]\n", "offers: two recommended for yardmaster, want one"},
+		"none recommended":                    {"claude.yaml", "version: 1\nlabel: x\noffers: [{model: a, label: A}, {model: b, label: B}]\n", "offers: none recommended for yardmaster, want one"},
+		"none recommended for the yardmaster": {"claude.yaml", "version: 1\nlabel: x\noffers: [{model: a, label: A}, {model: b, label: B, recommended: builders}]\n", "offers: none recommended for yardmaster, want one"},
 		"an offer without a model":            {"claude.yaml", "version: 1\nlabel: x\noffers: [{label: A, recommended: yardmaster}, {model: b, label: B}]\n", "offers: one without a model id"},
 		"an offer without a label":            {"claude.yaml", "version: 1\nlabel: x\noffers: [{model: a, recommended: yardmaster}, {model: b, label: B}]\n", "offers: one without a label"},
 		"too few offers":                      {"claude.yaml", "version: 1\nlabel: x\noffers: [{model: a, label: A, recommended: yardmaster}]\n", "offers: 1 entries, want 2 to 4"},
@@ -1307,6 +1337,23 @@ func TestTrustShowsLines(t *testing.T) {
 		if answer, selected := claude.Trust.ShowsAnswer(c.line); answer != c.answer || selected != c.selected {
 			t.Errorf("ShowsAnswer(%q) = %q, %v; want %q, %v", c.line, answer, selected, c.answer, c.selected)
 		}
+	}
+
+	// Copilot draws its dialog in a box, whose edges begin and end each row.
+	copilot, _ := Lookup("copilot")
+	if !copilot.Trust.ShowsDialog("│ Do you trust the files in this folder?      │") {
+		t.Error("the question in a box is not seen")
+	}
+	for line, want := range map[string]bool{
+		"│ ❯ 1. Yes                                    │": true,
+		"│   1. Yes                                    │": false,
+	} {
+		if answer, selected := copilot.Trust.ShowsAnswer(line); answer != "1. Yes" || selected != want {
+			t.Errorf("ShowsAnswer(%q) = %q, %v; want 1. Yes, %v", line, answer, selected, want)
+		}
+	}
+	if answer, _ := copilot.Trust.ShowsAnswer("│ ❯ 2. Yes, and remember this folder for future sessions │"); answer != "" {
+		t.Errorf("the answer that is remembered is taken for %q", answer)
 	}
 }
 

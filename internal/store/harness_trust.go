@@ -105,18 +105,17 @@ func trustAnswers(answer, answers any) ([]string, error) {
 
 // ShowsDialog reports whether line, one line of a pane, shows t's dialog
 // mark: the start of its question, matched at either edge, since what
-// follows it wraps wherever the pane wraps.
+// follows it wraps wherever the pane wraps. A box's edges are taken off.
 func (t Trust) ShowsDialog(line string) bool {
-	l := strings.TrimSpace(line)
+	l := strings.TrimSpace(strings.Trim(strings.TrimSpace(line), "│"))
 	return strings.HasPrefix(l, t.Dialog) || strings.HasSuffix(l, t.Dialog)
 }
 
 // ShowsAnswer reports whether line is one of t's accepting answers: the
-// dialog's cursor taken off, the rest exact. selected says the cursor is
-// on it. With no cursor nothing is ever selected: such an entry is
-// answered with Enter alone.
+// box's edges and the cursor taken off, the rest exact. selected says the
+// cursor is on it: never so for an entry with none, which Enter answers.
 func (t Trust) ShowsAnswer(line string) (answer string, selected bool) {
-	l := strings.TrimSpace(line)
+	l := strings.TrimSpace(strings.Trim(strings.TrimSpace(line), "│"))
 	answer = strings.TrimSpace(strings.TrimPrefix(l, t.Cursor))
 	if !slices.Contains(t.Answers, answer) {
 		return "", false

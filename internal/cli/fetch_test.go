@@ -71,13 +71,14 @@ func TestDoctorFetchOnMac(t *testing.T) {
 		t.Errorf("git: %+v", git)
 	}
 	none := m["a harness"]
-	if none.Fetch != nil || none.Get == "" || len(none.AnyOf) != 2 {
+	if none.Fetch != nil || none.Get == "" || len(none.AnyOf) != 3 {
 		t.Fatalf("a harness: %+v", none)
 	}
-	for i, kind := range []string{"claude", "codex"} {
+	for i, kind := range []string{"claude", "codex", "copilot"} {
 		n := none.AnyOf[i]
-		if f := n.Fetch; n.Harness != kind || n.Program != kind || n.Found || n.Get != agents.InstallHint(kind) || f == nil ||
-			f.Path != "/Users/pat/.local/bin/"+kind || f.SHA256 != agents.Harnesses[i].Fetch.Targets["darwin/arm64"].SHA256 {
+		h, _ := agents.Lookup(kind)
+		if f := n.Fetch; n.Harness != kind || n.Program != kind || n.Found || !n.HarnessLogin || n.Get != agents.InstallHint(kind) || f == nil ||
+			f.Path != "/Users/pat/.local/bin/"+kind || f.SHA256 != h.Fetch.Targets["darwin/arm64"].SHA256 {
 			t.Errorf("any_of %d: %+v, fetch %+v", i, n, f)
 		}
 	}
@@ -101,7 +102,7 @@ func TestDoctorFetchOnMac(t *testing.T) {
 		c.Get != agents.InstallHint("claude") || c.Fetch == nil || c.Fetch.Path != "/Users/pat/.local/bin/claude" {
 		t.Errorf("a claude that is another program: %+v", c)
 	}
-	if none := m["a harness"]; len(none.AnyOf) != 2 || none.AnyOf[0].Harness != "claude" || none.AnyOf[0].Fetch == nil || none.AnyOf[0].Found {
+	if none := m["a harness"]; len(none.AnyOf) != 3 || none.AnyOf[0].Harness != "claude" || none.AnyOf[0].Fetch == nil || none.AnyOf[0].Found {
 		t.Errorf("a harness: %+v", none)
 	}
 }
@@ -109,8 +110,8 @@ func TestDoctorFetchOnMac(t *testing.T) {
 // On Linux doctor --json says for a missing program how a program that fetches
 // gets it, as on a Mac: where yardr pins a file for the system and the
 // architecture. herdr has one static executable for each architecture, and the
-// line that says no harness is installed lists claude and codex, each with its
-// file for the architecture; git has no way anywhere. A machine that no file is
+// line that says no harness is installed lists claude, codex and copilot, each
+// with its file for the architecture; git has no way anywhere. A machine that no file is
 // pinned for gets none.
 func TestDoctorFetchOnLinux(t *testing.T) {
 	fakeTools(t, nil)
@@ -141,12 +142,13 @@ func TestDoctorFetchOnLinux(t *testing.T) {
 			t.Errorf("git on linux/%s: %+v", tc.arch, git)
 		}
 		none := m["a harness"]
-		if none.Found || none.Get == "" || none.Command != "" || none.Fetch != nil || len(none.AnyOf) != 2 {
+		if none.Found || none.Get == "" || none.Command != "" || none.Fetch != nil || len(none.AnyOf) != 3 {
 			t.Fatalf("a harness on linux/%s: %+v", tc.arch, none)
 		}
-		for i, kind := range []string{"claude", "codex"} {
-			n, pinned := none.AnyOf[i], agents.Harnesses[i].Fetch.Targets["linux/"+tc.arch]
-			if f := n.Fetch; n.Harness != kind || n.Program != kind || n.Found || n.Get != agents.InstallHint(kind) || f == nil ||
+		for i, kind := range []string{"claude", "codex", "copilot"} {
+			h, _ := agents.Lookup(kind)
+			n, pinned := none.AnyOf[i], h.Fetch.Targets["linux/"+tc.arch]
+			if f := n.Fetch; n.Harness != kind || n.Program != kind || n.Found || !n.HarnessLogin || n.Get != agents.InstallHint(kind) || f == nil ||
 				f.Path != "/home/pat/.local/bin/"+kind || f.FetchFile != pinned {
 				t.Errorf("any_of %d on linux/%s: %+v, fetch %+v", i, tc.arch, n, f)
 			}
@@ -161,7 +163,7 @@ func TestDoctorFetchOnLinux(t *testing.T) {
 		c.Fetch == nil || c.Fetch.Path != "/home/pat/.local/bin/claude" {
 		t.Errorf("a claude that is another program: %+v", c)
 	}
-	if none := m["a harness"]; none.Found || none.Get == "" || none.Fetch != nil || len(none.AnyOf) != 2 {
+	if none := m["a harness"]; none.Found || none.Get == "" || none.Fetch != nil || len(none.AnyOf) != 3 {
 		t.Errorf("a harness: %+v", none)
 	}
 

@@ -84,6 +84,18 @@ printf '   \033[94mE4OI-N0Y4B\033[0m\n'
 exit 0
 `
 
+// copilotLoginStandIn prints the recorded output shape of `copilot login
+// --device-code` on pipes, with a dummy code in place of the one-time code.
+// Copilot CLI 1.0.129 printed no colours (harnesses/copilot.yaml,
+// login_recipe). No sign-in was finished to see what follows.
+const copilotLoginStandIn = `[ "$*" = "login --device-code" ] || { echo "unknown: $*" >&2; exit 2; }
+echo 'Failed to copy to clipboard. Please visit https://github.com/login/device and enter the code TEST-1234 manually.' >&2
+echo 'Failed to open browser. Please visit https://github.com/login/device and enter the code TEST-1234 manually.' >&2
+echo 'To authenticate, visit https://github.com/login/device and enter code TEST-1234'
+echo 'Waiting for authorization...'
+exit 0
+`
+
 // ledLogin is a run of yardr harness login claude --json against the
 // stand-in, led as a program leads it: by the JSON lines it prints and the
 // JSON lines it is answered with, and by nothing else.
@@ -339,6 +351,26 @@ func TestHarnessLoginLedByJSON(t *testing.T) {
 		t.Fatalf("done: %v", done)
 	}
 	if code := codex.ends(); code != 0 {
+		t.Errorf("exit %d, want 0", code)
+	}
+
+	// Copilot's page and code are one line, and are said together too.
+	copilot := leadStandInAs(t, &app{}, copilotLoginStandIn, "harness", "login", "copilot", "--json")
+	choose = copilot.need("choose")
+	if opts, _ := json.Marshal(choose["options"]); string(opts) != `["GitHub"]` ||
+		choose["text"] != "How do you log in to Copilot?" {
+		t.Fatalf("choose: %v", choose)
+	}
+	copilot.answer(`{"choose":"GitHub"}`)
+	if open := copilot.need("open_url"); open["url"] != "https://github.com/login/device" || open["code"] != "TEST-1234" {
+		t.Fatalf("open_url: %v", open)
+	}
+	copilot.need("confirm")
+	copilot.answer(`{"confirm":false}`)
+	if done := copilot.next(); done["done"] != true || done["kind"] != "copilot" || done["proved"] != false {
+		t.Fatalf("done: %v", done)
+	}
+	if code := copilot.ends(); code != 0 {
 		t.Errorf("exit %d, want 0", code)
 	}
 

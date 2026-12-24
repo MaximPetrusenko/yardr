@@ -211,11 +211,11 @@ type Permission struct {
 
 // Offer is one model a harness file suggests: the id the kind's --model
 // flag takes, the label a person reads, and what it is recommended for.
-// Recommended is "yardmaster" on the one frontier model a yardmaster should
-// run on, and empty on the others. A list in a file goes stale, but a wrong
-// id fails loudly at the first session; the file's comment says where each
-// id came from and on what date. A suggestion, not a check: init takes any
-// id, whether the file names it or not.
+// Recommended is "yardmaster" on the one model a yardmaster should run on,
+// may be "builders" on one other, and is empty on the rest. A list in a file
+// goes stale, but a wrong id fails loudly at the first session; the file's
+// comment says where each id came from and on what date. A suggestion, not a
+// check: init takes any id, whether the file names it or not.
 type Offer struct {
 	Model       string `yaml:"model" json:"model"`
 	Label       string `yaml:"label" json:"label"`
@@ -824,7 +824,7 @@ func (h *Harness) Check() error {
 		if len(h.Offers) < 2 || len(h.Offers) > 4 {
 			return fmt.Errorf("offers: %d entries, want 2 to 4", len(h.Offers))
 		}
-		marked := 0
+		marked := map[string]bool{}
 		for _, o := range h.Offers {
 			if o.Model == "" {
 				return fmt.Errorf("offers: one without a model id")
@@ -832,12 +832,13 @@ func (h *Harness) Check() error {
 			if o.Label == "" {
 				return fmt.Errorf("offers: one without a label")
 			}
-			if o.Recommended != "" {
-				marked++
+			if o.Recommended != "" && marked[o.Recommended] {
+				return fmt.Errorf("offers: two recommended for %s, want one", o.Recommended)
 			}
+			marked[o.Recommended] = true
 		}
-		if marked != 1 {
-			return fmt.Errorf("offers: %d recommended, want exactly one", marked)
+		if !marked["yardmaster"] {
+			return fmt.Errorf("offers: none recommended for yardmaster, want one")
 		}
 	}
 	for i := range h.Errors {
