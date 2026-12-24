@@ -233,7 +233,8 @@ func TestDepotSourceRoleRefusals(t *testing.T) {
 }
 
 // The depot's flow switches to the repository's and back to the pack's, whole:
-// the stage files come with it, and the output says so.
+// the stage files come with it, and the output says so. A type left behind gets
+// a note with a command that works.
 func TestDepotSourceFlow(t *testing.T) {
 	t.Parallel()
 	a, home, sha := packedYard(t)
@@ -246,7 +247,7 @@ func TestDepotSourceFlow(t *testing.T) {
 		"stage new depot (.yardr/flows/default/new.md@"+sha+")",
 		"stage review depot (.yardr/flows/default/review.md@"+sha+")",
 		"the flow switched whole: its stage files are the ones above now",
-		"note: type/train still comes from line starter: yardr depot source web flow --type train depot",
+		"note: type/train still comes from line starter: yardr depot flow web --type train --clear",
 	)
 	if got := sourcesLine(t, a, "flow default"); !strings.HasPrefix(got, "flow default depot ") {
 		t.Errorf("depot sources after: %s", got)
@@ -254,13 +255,24 @@ func TestDepotSourceFlow(t *testing.T) {
 	if out, err = run(t, a.depotSourceCmd(), "web", "flow", "depot"); err != nil || !strings.Contains(out, "unchanged") {
 		t.Errorf("a second time: %v\n%s", err, out)
 	}
+	// The note's command. The repository has no flow for trains, so they follow
+	// the depot's.
+	out, err = run(t, a.depotCmd(), "flow", "web", "--type", "train", "--clear")
+	if want := "depot web type train points at no flow now; it follows default (repo@" + sha + ")\n"; err != nil || out != want {
+		t.Errorf("clearing the trains' pointer: %v\n%q\nwant %q", err, out, want)
+	}
 
-	if out, err = run(t, a.depotSourceCmd(), "web", "flow", "pack"); err != nil {
+	// Bugs are pointed at a flow of the store, and no import has one for them.
+	if err := a.st.SetFlowPointer(context.Background(), "web", "bug", "code", "me"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err = run(t, a.depotSourceCmd(), "web", "flow", "line"); err != nil {
 		t.Fatal(err)
 	}
 	got := sourceLines(t, out)
-	if len(got) != 9 || !strings.HasPrefix(got[0], "flow default line starter (store starter.default) shadows .yardr/flows/default.flow") ||
-		got[2] != "stage new line starter ("+filepath.Join(home, "flows", "starter.default", "new.md")+") shadows .yardr/flows/default/new.md; "+differsWords || !strings.HasPrefix(got[8], "the flow switched whole") {
+	if len(got) != 10 || !strings.HasPrefix(got[0], "flow default line starter (store starter.default) shadows .yardr/flows/default.flow") ||
+		got[2] != "stage new line starter ("+filepath.Join(home, "flows", "starter.default", "new.md")+") shadows .yardr/flows/default/new.md; "+differsWords || !strings.HasPrefix(got[8], "the flow switched whole") ||
+		got[9] != "note: type/bug still comes from store: yardr depot flow web --type bug --clear" {
 		t.Errorf("to the pack's:\n%s", out)
 	}
 	if got := sourcesLine(t, a, "flow default"); !strings.HasPrefix(got, "flow default line starter ") {
@@ -308,6 +320,37 @@ func TestDepotSourceFlowOfAType(t *testing.T) {
 		"stage decision:ask depot (.yardr/flows/type/decision/ask.md@"+sha+")",
 		"the flow switched whole: its stage files are the ones above now",
 	)
+
+	// Clearing the pointer of a type with a file of its own names that flow, not
+	// the depot's.
+	if err := a.st.SetFlowPointer(ctx, "web", "decision", "code", "me"); err != nil {
+		t.Fatal(err)
+	}
+	out, err = run(t, a.depotCmd(), "flow", "web", "--type", "decision", "--clear")
+	if want := "depot web type decision points at no flow now; it follows type/decision (repo@" + sha + ", type decision)\n"; err != nil || out != want {
+		t.Errorf("clearing the decisions' pointer: %v\n%q\nwant %q", err, out, want)
+	}
+
+	// Where an import has a flow for the type, the note on the way to the line
+	// keeps the type's switch.
+	other, err := store.ParseFlow("ask -> answered\nanswered terminal\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.Name = "other"
+	if _, err := a.st.PutFlow(ctx, *other, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.st.SetFlowPointer(ctx, "web", "decision", "other", "me"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err = run(t, a.depotSourceCmd(), "web", "flow", "line"); err != nil ||
+		!strings.Contains(out, "note: type/decision still comes from store: yardr depot source web flow --type decision pack") {
+		t.Errorf("the line's flow, a type left behind: %v\n%s", err, out)
+	}
+	if out, err = run(t, a.depotSourceCmd(), "web", "flow", "--type", "decision", "pack"); err != nil {
+		t.Errorf("the note's command: %v\n%s", err, out)
+	}
 }
 
 // A flow is refused, changing nothing, when the chosen source does not

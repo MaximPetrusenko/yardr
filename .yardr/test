@@ -1787,7 +1787,7 @@ internal/cli/beads.go 1026 the bead show, list and history commands and their pr
 internal/cli/crew.go 1754 the crew, inbox, mail and memory commands
 internal/cli/doctor.go 1163 the doctor examinations and its report
 internal/cli/init.go 1507 yard init, onboarding and settings
-internal/cli/ops.go 1604 the server, daemon, depot, group, route and session commands
+internal/cli/ops.go 1591 the server, daemon, depot, group, route and session commands
 internal/cli/pack.go 1285 pack loading, import planning and its question rounds
 internal/cli/peers.go 1564 the peer identity, intake and ping commands
 internal/cli/routereport.go 1353 the route report and its rendering

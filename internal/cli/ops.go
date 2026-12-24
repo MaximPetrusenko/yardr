@@ -358,7 +358,7 @@ adds a depot or changes an existing depot's path, base or test command.`,
 				} else {
 					fmt.Fprintf(w, "  base:  %s\n", r.Base)
 				}
-				fmt.Fprintf(w, "  flow:  %s\n", depotFlow(c.Context(), st, r.Name))
+				fmt.Fprintf(w, "  flow:  %s\n", depotFlow(c.Context(), st, r.Name, ""))
 				if r.Test != "" {
 					fmt.Fprintf(w, "  test:  %s\n", r.Test)
 				}
@@ -379,7 +379,7 @@ adds a depot or changes an existing depot's path, base or test command.`,
 			return a.out(c.OutOrStdout(), rs, func(w io.Writer) {
 				rows := [][]string{}
 				for _, r := range rs {
-					rows = append(rows, []string{r.Name, r.Kind, r.Path, or(r.Base, "-"), depotFlow(c.Context(), st, r.Name)})
+					rows = append(rows, []string{r.Name, r.Kind, r.Path, or(r.Base, "-"), depotFlow(c.Context(), st, r.Name, "")})
 				}
 				table(w, "NAME\tKIND\tPATH\tBASE\tFLOW", rows)
 			})
@@ -423,7 +423,7 @@ them under the flow they follow now, or pin them to it (yardr bead update
 			}
 			who := store.FlowPointer{Depot: args[0], Type: flowType}.String()
 			if clear {
-				fmt.Fprintf(c.OutOrStdout(), "%s points at no flow now; it follows %s\n", who, depotFlow(c.Context(), st, args[0]))
+				fmt.Fprintf(c.OutOrStdout(), "%s points at no flow now; it follows %s\n", who, depotFlow(c.Context(), st, args[0], flowType))
 				return nil
 			}
 			fmt.Fprintf(c.OutOrStdout(), "%s → flow %s\n", who, name)
@@ -471,19 +471,6 @@ names is refused too: clear the setting first (yardr settings set upgrade_from "
 	}
 	cmd.AddCommand(add, list, show, flow, rm, a.depotInitCmd(), a.depotSourcesCmd(), a.depotSourceCmd())
 	return cmd
-}
-
-// depotFlow names the flow governing depot's beads (pins and types aside) and
-// where it comes from, for listings.
-func depotFlow(ctx context.Context, st store.API, depot string) string {
-	rfs, err := st.DepotFlows(ctx, depot)
-	if err != nil {
-		return "error: " + err.Error()
-	}
-	if len(rfs) == 0 || rfs[0].Type != "" {
-		return "-"
-	}
-	return rfs[0].Flow.Name + " (" + rfs[0].Source.String() + ")"
 }
 
 func (a *app) groupCmd() *cobra.Command {

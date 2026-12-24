@@ -770,13 +770,13 @@ decisions in footplate, the web view and `yardr bead list --asked-by yard`
 
 1. **How to log in**: one option per way of each harness installed on
    the yard's machine whose file has a login a program leads (`yardr
-   harness list`), today Claude Code's subscription and its Console and
-   the device-code sign-ins of Codex (ChatGPT) and Copilot (GitHub), and
-   one more per harness whose file names an API key it runs with
-   (`login_env`), today Claude Code's API key and Codex's `CODEX_API_KEY`.
-   Nothing runs until it is
-   answered. Picking a harness other than the one the crew member runs
-   makes it, and the yard's `default_kind`, run that one.
+   harness list`), today Claude Code's subscription and its Console,
+   Antigravity's Google sign-in, and the device-code sign-ins of Codex
+   (ChatGPT) and Copilot (GitHub), and one more per harness whose file
+   names an API key it runs with (`login_env`), today Claude Code's API
+   key and Codex's `CODEX_API_KEY`. Nothing runs until it is answered.
+   Picking a harness other than the one the crew member runs makes it,
+   and the yard's `default_kind`, run that one.
 2. **What the sign-in page gave you**: the daemon runs `yardr harness
    login <kind> --json` ([doctor.md](doctor.md)), and the page to sign in
    on is the link in this ask. It is a secret ask naming the login's wait

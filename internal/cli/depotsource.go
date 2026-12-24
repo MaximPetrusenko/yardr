@@ -286,6 +286,22 @@ func packNames(packs []store.PackImport) string {
 	return strings.Join(names, ", ")
 }
 
+// depotFlow names the flow governing depot's beads of type typ, "" for the
+// depot's own, pins aside, and where it comes from. A type with no flow of its
+// own follows the depot's.
+func depotFlow(ctx context.Context, st store.API, depot, typ string) string {
+	rfs, err := st.DepotFlows(ctx, depot)
+	if err != nil {
+		return "error: " + err.Error()
+	}
+	for _, t := range []string{typ, ""} {
+		if i := slices.IndexFunc(rfs, func(f store.DepotFlow) bool { return f.Type == t }); i >= 0 {
+			return rfs[i].Flow.Name + " (" + rfs[i].Source.String() + ")"
+		}
+	}
+	return "-"
+}
+
 // flowLines are the line of the flow governing typ's beads ("" for the
 // depot's own) and of its stages. A type without a flow of its own has none.
 func flowLines(lines []depotSource, typ string) []depotSource {
@@ -317,6 +333,28 @@ func repositoryFlow(repo *store.RepoFlows, typ string) *store.RepoFlow {
 	return nil
 }
 
+// importFlows are the flows a switch to the line can point the depot, or its
+// beads of type typ, at: those the imports pointed it at, and for the depot's
+// own also the flow of an import that set no pointer for the depot.
+func importFlows(packs []store.PackImport, typ string) []string {
+	var flows []string
+	for _, p := range packs {
+		found := false
+		for _, o := range p.Objects {
+			if o.Kind == "pointer" && o.Type == typ && o.Flow != "" {
+				found = true
+				if !slices.Contains(flows, o.Flow) {
+					flows = append(flows, o.Flow)
+				}
+			}
+		}
+		if n := pack.FlowName(p.Pack, p.Flow); !found && typ == "" && p.Flow != "" && !slices.Contains(flows, n) {
+			flows = append(flows, n)
+		}
+	}
+	return flows
+}
+
 // switchFlow gives the depot's flow, or the flow of its beads of type typ,
 // to the depot's repository (clearing the pointer) or to the flow a pack
 // imported into the depot left in the store (setting it). The store refuses
@@ -340,9 +378,11 @@ func switchFlow(ctx context.Context, st store.API, depotName, typ, to, home, act
 		return nil, err
 	}
 	name := ""
+	// What the chosen source was read from, for the notes on types left elsewhere.
+	var repo *store.RepoFlows
+	var packs []store.PackImport
 	if to == sourceDepot {
-		repo, err := st.RepoFlows(ctx, depotName)
-		if err != nil {
+		if repo, err = st.RepoFlows(ctx, depotName); err != nil {
 			return nil, err
 		}
 		path := store.RepoFlowDir + "/" + place + ".flow"
@@ -367,29 +407,13 @@ func switchFlow(ctx context.Context, st store.API, depotName, typ, to, home, act
 			return res, nil
 		}
 	} else {
-		packs, err := depotPacks(ctx, st, depotName)
-		if err != nil {
+		if packs, err = depotPacks(ctx, st, depotName); err != nil {
 			return nil, err
 		}
 		if len(packs) == 0 {
 			return nil, fmt.Errorf("no line is imported into depot %s (yardr line list): there is no line's flow for %s to switch to", depotName, whose)
 		}
-		// The flows the imports pointed the depot, or the type, at.
-		var flows []string
-		for _, p := range packs {
-			found := false
-			for _, o := range p.Objects {
-				if o.Kind == "pointer" && o.Type == typ && o.Flow != "" {
-					found = true
-					if !slices.Contains(flows, o.Flow) {
-						flows = append(flows, o.Flow)
-					}
-				}
-			}
-			if n := pack.FlowName(p.Pack, p.Flow); !found && typ == "" && p.Flow != "" && !slices.Contains(flows, n) {
-				flows = append(flows, n)
-			}
-		}
+		flows := importFlows(packs, typ)
 		switch len(flows) {
 		case 0:
 			return nil, fmt.Errorf("no line imported into depot %s (%s) has a flow for %s", depotName, packNames(packs), whose)
@@ -414,14 +438,21 @@ func switchFlow(ctx context.Context, st store.API, depotName, typ, to, home, act
 		return nil, err
 	}
 	res.Changed, res.Lines = true, flowLines(lines, typ)
-	// The depot's flow switched; a type with a pointer of its own did not.
+	// The depot's flow switched; a type with a pointer of its own did not. Its
+	// note names the switch of that type, or, where the chosen source has no
+	// flow for the type and the switch would refuse, the clearing of its
+	// pointer, which leaves its beads to the depot's flow.
 	for _, l := range lines {
 		if typ == "" && l.Kind == "flow" && l.Type != "" && l.Source != to {
 			from := l.Source
 			if from == sourcePack {
 				from = "line"
 			}
-			res.Notes = append(res.Notes, fmt.Sprintf("%s still comes from %s: yardr depot source %s flow --type %s %s", l.Name, strings.TrimSpace(from+" "+l.Pack), depotName, l.Type, to))
+			cmd := fmt.Sprintf("yardr depot source %s flow --type %s %s", depotName, l.Type, to)
+			if to == sourceDepot && repositoryFlow(repo, l.Type) == nil || to == sourcePack && len(importFlows(packs, l.Type)) == 0 {
+				cmd = fmt.Sprintf("yardr depot flow %s --type %s --clear", depotName, l.Type)
+			}
+			res.Notes = append(res.Notes, fmt.Sprintf("%s still comes from %s: %s", l.Name, strings.TrimSpace(from+" "+l.Pack), cmd))
 		}
 	}
 	return res, nil
