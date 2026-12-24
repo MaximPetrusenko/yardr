@@ -457,11 +457,12 @@ func TestDialogs(t *testing.T) {
 // of login methods and its browser sign-in, as 2.1.288 drew them with no
 // credentials. Muse's is the other (yardr-dx5f): its two login methods,
 // each with and without the hint that follows the selection, and its
-// footer, as 1.4.9 drew them. No other kind names one.
+// footer, as 1.4.9 drew them. agy's is the third: its menu and the page
+// behind it, as 1.6.3 drew them. No other kind names one.
 func TestLogin(t *testing.T) {
 	for _, h := range Harnesses {
-		if (len(h.Login) > 0) != (h.Kind == "claude" || h.Kind == "muse") {
-			t.Errorf("%s: login %+v; only claude's and muse's files name one", h.Kind, h.Login)
+		if (len(h.Login) > 0) != (h.Kind == "claude" || h.Kind == "muse" || h.Kind == "agy") {
+			t.Errorf("%s: login %+v; only claude's, muse's and agy's files name one", h.Kind, h.Login)
 		}
 	}
 	claude, _ := Lookup("claude")
@@ -507,6 +508,17 @@ func TestLogin(t *testing.T) {
 	} {
 		if got := museAt(line); got != want {
 			t.Errorf("%q is of the login screen: %v, want %v", line, got, want)
+		}
+	}
+	agy, _ := Lookup("agy")
+	for line, want := range map[string]bool{
+		"Select login method:": true,
+		"If you aren't automatically redirected, paste the authorization code below:": true,
+		"> 1. Continue with Google":                       false,
+		"Your browser should open automatically. If not:": false,
+	} {
+		if got := slices.ContainsFunc(agy.Login, func(l store.LoginLine) bool { return l.Matches(line) }); got != want {
+			t.Errorf("agy: %q is of the login screen: %v, want %v", line, got, want)
 		}
 	}
 }
@@ -606,6 +618,11 @@ func TestOffers(t *testing.T) {
 			{Model: "auto", Label: "Auto"},
 			{Model: "claude-sonnet-4.5", Label: "Sonnet 4.5"},
 		},
+		"agy": {
+			{Model: "gemini-helium-high", Label: "Gemini Helium", Recommended: "yardmaster"},
+			{Model: "gemini-4-hydrogen-high", Label: "Gemini Hydrogen"},
+			{Model: "gemini-4-neon-high", Label: "Gemini Neon (paid plans)"},
+		},
 	} {
 		h, _ := Lookup(kind)
 		if !slices.Equal(h.Offers, want) {
@@ -622,7 +639,7 @@ func TestOffers(t *testing.T) {
 		want := 0
 		if len(h.Offers) > 0 {
 			want = 1
-		} else if h.Kind == "claude" || h.Kind == "codex" || h.Kind == "kimi" || h.Kind == "muse" || h.Kind == "kiro" || h.Kind == "copilot" {
+		} else if h.Kind == "claude" || h.Kind == "codex" || h.Kind == "kimi" || h.Kind == "muse" || h.Kind == "kiro" || h.Kind == "agy" || h.Kind == "copilot" {
 			t.Errorf("%s names no model to pick from", h.Kind)
 		}
 		if marked != want {
@@ -667,11 +684,11 @@ func TestHints(t *testing.T) {
 // login` printed on pipes, with no credentials: 2.1.288 puts the address
 // behind the words and 2.1.357 on a line of its own. The address is the one
 // group of a whole line and nothing but https, and the line it waits on is
-// read before it has ended. Only claude, codex and copilot have a recipe.
+// read before it has ended. Only claude, codex, agy and copilot have a recipe.
 func TestLoginRecipe(t *testing.T) {
 	for _, h := range Harnesses {
-		if (h.LoginRecipe != nil) != (h.Kind == "claude" || h.Kind == "codex" || h.Kind == "copilot") {
-			t.Errorf("%s: login recipe %+v; only claude, codex and copilot have one", h.Kind, h.LoginRecipe)
+		if (h.LoginRecipe != nil) != (h.Kind == "claude" || h.Kind == "codex" || h.Kind == "agy" || h.Kind == "copilot") {
+			t.Errorf("%s: login recipe %+v; only claude, codex, agy and copilot have one", h.Kind, h.LoginRecipe)
 		}
 	}
 	claude, _ := Lookup("claude")
@@ -826,11 +843,11 @@ func TestLoginEntries(t *testing.T) {
 // name no cursor and are answered with Enter alone. The offer of its
 // fullscreen renderer is the last: it opens with its cursor on Yes, and the
 // answer is Not now, which is the second line, so the cursor is moved there.
-// No other kind names any.
+// opencode's one and agy's two are below; no other kind names any.
 func TestOnboarding(t *testing.T) {
 	for _, h := range Harnesses {
-		if (len(h.Onboarding) > 0) != (h.Kind == "claude" || h.Kind == "opencode") {
-			t.Errorf("%s: onboarding %+v; only claude's and opencode's files name any", h.Kind, h.Onboarding)
+		if (len(h.Onboarding) > 0) != (h.Kind == "claude" || h.Kind == "opencode" || h.Kind == "agy") {
+			t.Errorf("%s: onboarding %+v; only claude's, opencode's and agy's files name any", h.Kind, h.Onboarding)
 		}
 	}
 	claude, _ := Lookup("claude")
@@ -882,6 +899,24 @@ func TestOnboarding(t *testing.T) {
 	} {
 		if got, selected := notes.ShowsAnswer(line); got != want || selected {
 			t.Errorf("opencode: ShowsAnswer(%q) = %q, %v; want %q, not selected", line, got, selected, want)
+		}
+	}
+	// agy's second screen asks for a consent, which Enter ticks anywhere but
+	// on its two buttons: of the lines it draws, only the one with the cursor
+	// on Done is selected, and the consent's own is no answer at all.
+	agy, _ := Lookup("agy")
+	if len(agy.Onboarding) != 2 || agy.Onboarding[0].Cursor != "" || agy.Onboarding[1].Move != "tab" {
+		t.Fatalf("agy's onboarding: %+v, want the color scheme, then the consent, moved through with tab", agy.Onboarding)
+	}
+	for line, want := range map[string]struct{ answer, selected bool }{
+		"    [Previous]    >  Done":                                        {true, true},
+		"    [Previous]      [Done]":                                       {true, false},
+		"  >  Previous       [Done]":                                       {true, false},
+		"  > [ ] Yes, I agree to help improve Antigravity CLI by allowing": {false, false},
+		"  > [x] Yes, I agree to help improve Antigravity CLI by allowing": {false, false},
+	} {
+		if got, selected := agy.Onboarding[1].ShowsAnswer(line); (got != "") != want.answer || selected != want.selected {
+			t.Errorf("agy: ShowsAnswer(%q) = %q, %v; want %+v", line, got, selected, want)
 		}
 	}
 }

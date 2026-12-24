@@ -96,6 +96,25 @@ echo 'Waiting for authorization...'
 exit 0
 `
 
+// agyLoginStandIn is an agy that prints what `agy login --no-browser` of
+// 1.6.3 printed on pipes, with no login (harnesses/agy.yaml, login_recipe):
+// the page on a line of its own and the prompt it reads one line on. The code
+// good#g1 logs it in; any other line ends it as the real one ended on a line
+// that is no code. What the real one prints when a login is made was not run,
+// so this one prints nothing then.
+const agyLoginStandIn = `dir=${0%/*}
+echo "$*" >> "$dir/logins"
+echo 'Open this URL in a browser to sign in with Google:'
+echo
+echo '  https://accounts.google.com/o/oauth2/auth?access_type=offline&state=g1'
+echo
+echo 'Paste the authorization code (or full callback URL) and press Enter:'
+IFS= read -r code
+[ "$code" = "good#g1" ] && exit 0
+echo 'Error: token exchange failed: oauth2: "invalid_grant" "Malformed auth code."' >&2
+exit 1
+`
+
 // ledLogin is a run of yardr harness login claude --json against the
 // stand-in, led as a program leads it: by the JSON lines it prints and the
 // JSON lines it is answered with, and by nothing else.
@@ -273,10 +292,11 @@ func writeNotOnboarded(t *testing.T) string {
 	return path
 }
 
-// A program leads Claude Code and Codex logins by JSON alone: each is asked
-// for a method, then the login needs are relayed until it ends. Claude Code's
+// A program leads the logins of Claude Code, Codex and Antigravity by JSON
+// alone: the first two are asked for a method, then the login needs are relayed until it ends. Claude Code's
 // page gives a code to the login command, which yardr keeps nowhere. Codex's
-// paired page takes the code directly and the login needs no input. Each
+// paired page takes the code directly and the login needs no input.
+// Antigravity has one way to log in, so its first need is the page. Each
 // login asks whether to make the one real call after it ends. A Claude Code
 // login marks its first start done in the home by then, so the sessions that
 // start on it draw no first-start screen.
@@ -388,6 +408,35 @@ func TestHarnessLoginLedByJSON(t *testing.T) {
 	}
 	if code := failed.ends(); code != 1 {
 		t.Errorf("exit %d, want 1", code)
+	}
+
+	for _, c := range []struct {
+		code string
+		exit int
+	}{{"good#g1", 0}, {"not-a-code", 1}} {
+		agy := leadStandInAs(t, &app{}, agyLoginStandIn, "harness", "login", "agy", "--json")
+		if open := agy.need("open_url"); open["url"] != "https://accounts.google.com/o/oauth2/auth?access_type=offline&state=g1" {
+			t.Fatalf("open_url: %v", open)
+		}
+		if input := agy.need("input"); input["text"] != "Paste the authorization code (or full callback URL) and press Enter:" || input["secret"] != true {
+			t.Fatalf("input: %v", input)
+		}
+		agy.answer(`{"input":"` + c.code + `"}`)
+		if c.exit == 0 {
+			agy.need("confirm")
+			agy.answer(`{"confirm":false}`)
+			if done := agy.next(); done["done"] != true || done["kind"] != "agy" {
+				t.Fatalf("done: %v", done)
+			}
+		} else if message, _ := agy.next()["error"].(string); !strings.Contains(message, "token exchange failed") {
+			t.Errorf("a code that is none: %q", message)
+		}
+		if code := agy.ends(); code != c.exit {
+			t.Errorf("%s: exit %d, want %d", c.code, code, c.exit)
+		}
+		if got := agy.wrote("logins"); got != "login --no-browser\n" {
+			t.Errorf("the login command was started as %q", got)
+		}
 	}
 }
 

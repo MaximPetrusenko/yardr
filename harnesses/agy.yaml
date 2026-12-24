@@ -2,6 +2,53 @@
 version: 1
 label: Antigravity
 provider: Google
+install: curl -fsSL https://antigravity.google/cli/install.sh | bash (https://antigravity.google/docs/getting-started/)
+
+# On a Mac or a Linux box without a terminal (docs/doctor.md, "A program
+# fetched"). Google's own installer (https://antigravity.google/cli/install.sh,
+# read on 2026-12-23, not run) reads a manifest for the system,
+# manifests/<darwin|linux>_<arm64|amd64>.json, with the version, the address
+# of a tar.gz and its sha512, checks the archive against that sum, and puts its
+# one member, antigravity, at ~/.local/bin/agy. Then it runs `agy install`,
+# which sets up the shell: that step is left out here, since a fetch writes no
+# shell profile.
+#
+# On 2026-12-23 all four archives were downloaded from the addresses below.
+# Each had the manifest's sha512; the sizes and the sha256 are of those files,
+# since Google gives no sha256. Both Mac binaries are signed by Developer ID
+# Application: Google LLC (EQHXZ8M8AV). The Linux ones carry no signature and
+# need glibc: the installer refuses a musl system. `agy --version` answered
+# 1.6.3 in an empty home from each of the four: darwin/arm64 on macOS 26.5,
+# darwin/amd64 there under Rosetta, and the Linux ones in clean Debian 13
+# containers, amd64 under emulation. The installer says agy updates itself in
+# the background.
+fetch:
+  verified:
+    from: https://antigravity.google/cli/install.sh
+    on: 2026-12-23
+  version: 1.6.3
+  path: ~/.local/bin/agy
+  targets:
+    darwin/arm64:
+      url: https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.3-6436761342181376/darwin-arm/cli_mac_arm64.tar.gz
+      sha256: fd90cfb16d0d9b8a5c30941f87bbcab8abe88435bc020593df910b56254d785e
+      size: 113038671
+      member: antigravity
+    darwin/amd64:
+      url: https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.3-6436761342181376/darwin-x64/cli_mac_x64.tar.gz
+      sha256: 15081ec762ded9a3557a212fe5940aed6ebe2324d3f1b3a8c4a1adcb5de00f64
+      size: 121424069
+      member: antigravity
+    linux/arm64:
+      url: https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.3-6436761342181376/linux-arm/cli_linux_arm64.tar.gz
+      sha256: 5706f8bdf8214035790e93fd4c334a330c139fe1b1812ec56eb41c0d322e6fac
+      size: 121466545
+      member: antigravity
+    linux/amd64:
+      url: https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.3-6436761342181376/linux-x64/cli_linux_x64.tar.gz
+      sha256: 1896de6a1430d1d3d2441dacba76750fa1c525186acb7bdba4fd1a17d727417d
+      size: 132483178
+      member: antigravity
 
 # agy records the last conversation id for each exact directory path in
 # this JSON object. herdr reports no id, and the transcript names no
@@ -122,6 +169,98 @@ trust:
   answers: ["Yes, I trust this folder"]
   cursor: ">"
 
+# agy's login screen, drawn in place of its input when it has no login (read
+# under a pty, agy 1.6.3, 23 Dec 2026, in an empty home, on macOS and in a
+# Debian 13 container, with and without --dangerously-skip-permissions):
+#
+#   Welcome to the Antigravity CLI. You are currently not signed in.
+#
+#   Select login method:
+#   > 1. Continue with Google
+#     2. Use enterprise SSO
+#
+#     ↑/↓ Navigate · enter Select
+#
+# The first method opens a browser and draws the page's address, and under it
+# "If you aren't automatically redirected, paste the authorization code
+# below:". The menu's selected option carries the mark of the input, so
+# without these lines the screen reads as text in the input. yardr types
+# nothing there and tells of it as not logged in.
+login:
+  - pattern: '^Select login method:'
+  - pattern: '^If you aren.t automatically redirected'
+
+# agy's own login command, for a program that leads the login of a person with
+# no terminal (yardr harness login agy --json; docs/doctor.md, "A harness's
+# login led by a program"). Run on 23 Dec 2026 with agy 1.6.3, in an empty
+# home, on pipes with no terminal, on macOS and in a Debian 13 container, with
+# the same lines on both:
+#   $ agy login --no-browser
+#   Open this URL in a browser to sign in with Google:
+#
+#     https://accounts.google.com/o/oauth2/auth?access_type=offline&...
+#
+#   Paste the authorization code (or full callback URL) and press Enter:
+# It opens no browser and asks for no method. The page ends on
+# antigravity.google, which shows the code the command reads as one line on
+# stdin. A line that is no code ends it with `Error: token exchange failed:
+# oauth2: "invalid_grant" "Malformed auth code."` and status 1; stdin closed
+# before a line, with `Error: login cancelled: no authorization code was
+# entered` and status 1. What it prints when a login is made was not run: no
+# builder logs in.
+login_recipe:
+  verified:
+    from: agy login --no-browser, agy 1.6.3
+    on: 2026-12-23
+  argv: [login, --no-browser]
+  open_url: '^(https://accounts\.google\.com/\S+)$'
+  input: '^Paste the authorization code'
+
+# The screens agy draws on its first start in a fresh home, before its folder
+# question and its input (read under a pty, agy 1.6.3, 23 Dec 2026, in a Debian
+# 13 container, 100 and 61 columns wide). A home with no login stops at the
+# login screen above, so these were seen with a made-up GEMINI_API_KEY and
+# "modelProvider": "gemini" in agy's settings.json. What agy draws after a
+# sign-in with Google was not seen, since no builder signs in: it may be these
+# two, others or none, and a screen that is not named here is left for a person.
+#   Choose your color scheme:
+#
+#     > terminal
+#       light
+#       [six more]
+#
+#       [Next]
+#
+#     ↑/↓ Navigate · enter Confirm
+# It opens on "terminal", and Enter there goes on, so the entry names no cursor.
+# A wide pane draws a preview beside the choices, on their lines: the button's
+# line is the one that is the same at every width.
+#   Terms of Service & Data Use
+#   [agents carry security risks: monitor and verify what the agent does]
+#
+#     > [ ] Yes, I agree to help improve Antigravity CLI by allowing
+#         Google to collect and use my Interactions data, [...]
+#
+#       [Previous]      [Done]
+#
+#     ↑/↓ Navigate · enter Toggle
+# Enter on the box gives Google the person's consent, which only the person may
+# give: yardr never sends Enter there, and leaves the box as it is, unticked.
+# Down stops at Previous, and Tab goes from the box to Previous to Done, so the
+# entry moves with Tab. The two buttons share a line, whose three states are the
+# answers, and only this one is taken as selected:
+#       [Previous]    >  Done
+# After Done agy records both screens as seen (onboardingComplete in
+# cache/onboarding.json) and asks about the folder.
+onboarding:
+  - dialog: "Choose your color scheme:"
+    answers: ["[Next]"]
+    cursor: ""
+  - dialog: "Terms of Service & Data Use"
+    answers: ["Done", "[Previous]      [Done]", ">  Previous       [Done]"]
+    cursor: "[Previous]    >"
+    move: tab
+
 # agy's input is a bare line begun with >, between two rules. A message
 # it took stays above with the same mark. Before its own messages agy
 # draws ┃ (a notice, with "esc to dismiss") or └ (a tip); its answers
@@ -173,10 +312,11 @@ flags:
   effort:
     args: [--effort, "{level}"]
     levels: [low, medium, high, xhigh, max]
-  # No unattended: agy's modes (--mode accept-edits|auto|plan) are session
-  # behaviour, not a permission level, so none stands for it. The default
-  # auto mode already auto-approves edits and safe commands; everything
-  # without asking is the preset below.
+  # agy's default auto mode approves edits and the commands it takes for safe,
+  # and asks for the rest, and an agent that asks stops where nobody watches.
+  # Its other modes (--mode accept-edits|auto|plan) ask too, so what runs
+  # unattended is the flag that asks nothing, as Codex's does.
+  unattended: [--dangerously-skip-permissions]
   version: [--version]
   # `agy -p "<prompt>"` answers one prompt and exits: run 21 Nov 2026,
   # `agy -p "reply with exactly this word: ok"` printed `ok`, status 0.
@@ -186,6 +326,23 @@ flags:
       args: [--dangerously-skip-permissions]
       description: auto-approves all tool permission requests without prompting
       strong: true
+
+# The models to pick from, as `agy models` listed them on 23 Dec 2026 (agy
+# 1.6.3); the effort is part of the id, and high is the default of Helium and
+# Neon (https://antigravity.google/docs/models/). The free plan has Gemini
+# Helium and Gemini Hydrogen (https://antigravity.google/docs/plans/, read that
+# day), and Google puts Helium above Hydrogen: "stronger performance with lower
+# latency and cost" (blog.google, "Introducing Gemini Helium", 18 Dec 2026). So
+# Helium is the yardmaster's: a person with no paid plan can run it. Neon needs
+# a paid plan.
+offers:
+  - model: gemini-helium-high
+    label: Gemini Helium
+    recommended: yardmaster
+  - model: gemini-4-hydrogen-high
+    label: Gemini Hydrogen
+  - model: gemini-4-neon-high
+    label: Gemini Neon (paid plans)
 
 # agy lists its models one id-and-name tab row per line, after a status
 # line, as 1.5.14 prints them (read live, 21 Nov 2026).

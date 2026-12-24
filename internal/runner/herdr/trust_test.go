@@ -2,6 +2,7 @@ package herdr
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -374,21 +375,70 @@ func fullscreenOffer(on string) string {
 `
 }
 
-// trustHerdr is a fake herdr whose agent stops at the folder-trust dialog:
-// agent start says agent_not_ready, the pane shows screen, `down` toggles
-// it between no and yes as the real one wraps, redrawing after `redraw`
-// seconds, and Enter answers it. `after` is the agent's status once Enter
-// is sent. Every call is logged.
-func trustHerdr(t *testing.T, no, yes, screen, after string) (h *Herdr, calls func() string) {
-	t.Helper()
-	return slowTrustHerdr(t, no, yes, screen, after, "0")
+// agyColors and agyConsent are the two first-start screens of agy 1.6.3 as a
+// pty read them at 61 columns (23 Dec 2026, a fresh home, a made-up API key):
+// the color scheme, and the consent, box being the line of its box up to the
+// words and buttons the line of its two buttons.
+const agyColors = `Welcome to Antigravity CLI!
+
+Choose your color scheme:
+
+  > terminal
+    light
+    solarized light
+  (widen the terminal to see a preview)
+
+    [Next]
+
+  ↑/↓ Navigate · enter Confirm
+`
+
+func agyConsent(box, buttons string) string {
+	return `Terms of Service & Data Use
+
+AI coding agents are known to have certain security risks,
+
+  ` + box + ` Yes, I agree to help improve Antigravity CLI by
+      allowing Google to collect and use my Interactions
+
+      Links:
+      - Terms of Service: https://antigravity.google/terms
+
+  ` + buttons + `
+
+  ↑/↓ Navigate · enter Toggle
+`
 }
 
-func slowTrustHerdr(t *testing.T, no, yes, screen, after, redraw string) (h *Herdr, calls func() string) {
+// trustHerdr is a fake herdr whose agent stops at a dialog: each `down` or
+// `tab` moves through the given screens and Enter answers only the last.
+// `after` is the agent's status once Enter is sent. Every call is logged.
+func trustHerdr(t *testing.T, no, yes, screen, after string, middle ...string) (h *Herdr, calls func() string) {
+	t.Helper()
+	return slowTrustHerdr(t, no, yes, screen, after, "0", middle...)
+}
+
+func slowTrustHerdr(t *testing.T, no, yes, screen, after, redraw string, middle ...string) (h *Herdr, calls func() string) {
 	t.Helper()
 	dir := t.TempDir()
 	log := filepath.Join(dir, "calls")
-	for name, text := range map[string]string{"no": no, "yes": yes, "screen": screen} {
+	states := append([]string{no}, middle...)
+	states = append(states, yes)
+	current := -1
+	files := map[string]string{"screen": screen}
+	for i, text := range states {
+		files[fmt.Sprintf("state%d", i)] = text
+		if text == screen {
+			current = i
+		}
+	}
+	files["current"] = fmt.Sprint(current)
+	var transitions strings.Builder
+	for i := range states {
+		next := (i + 1) % len(states)
+		fmt.Fprintf(&transitions, "      %d) cp state%d next; printf '%d\\n' > current ;;\n", i, next, next)
+	}
+	for name, text := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -400,11 +450,13 @@ case "$1 $2" in
   "pane read") cat screen ;;
   "pane send-keys")
     case "$4" in
-      down) toggle() { sleep `+redraw+`
-          if cmp -s screen no; then cp yes next; elif cmp -s screen yes; then cp no next; else return; fi
+      down|tab) toggle() { sleep `+redraw+`
+          case "$(cat current)" in
+`+transitions.String()+`            *) return ;;
+          esac
           mv next screen; }
         if [ `+redraw+` = 0 ]; then toggle; else toggle >/dev/null 2>&1 & fi ;;
-      enter) if cmp -s screen yes; then : > screen; touch answered; else touch wrong; fi ;;
+      enter) if [ "$(cat current)" = "`+fmt.Sprint(len(states)-1)+`" ]; then : > screen; touch answered; else touch wrong; fi ;;
     esac ;; # as herdr: nothing printed
   "agent get")
     if [ -e answered ]; then echo '{"result":{"agent":{"agent_status":"`+after+`"}}}'
@@ -524,29 +576,39 @@ func TestStartAgentAcceptsAPIKey(t *testing.T) {
 // beside them are untouched. The offer of the fullscreen renderer stops a
 // start behind them, and its cursor opens on Yes: it is moved onto Not now
 // first, and Enter is never sent on Yes (trustHerdr fails the test if it is).
+// agy's consent screen opens on its box, which Enter would tick for the
+// person: the cursor goes to Done with tab first, by the same check.
 func TestStartAgentAcceptsOnboarding(t *testing.T) {
 	t.Parallel()
 	claude, _ := agents.Lookup("claude")
 	dark := claude.Onboarding[0].Answers[0]
 	yes, notNow := "1. Yes, try it", claude.Onboarding[2].Answers[0]
+	agy, _ := agents.Lookup("agy")
+	onBox := agyConsent("> [ ]", "  [Previous]      [Done]")
+	onPrevious := agyConsent("  [ ]", "  >  Previous       [Done]")
+	onDone := agyConsent("  [ ]", "  [Previous]    >  Done")
 	for _, c := range []struct {
 		name           string
+		kind           store.Harness
 		entry          int
 		no, yes, start string
-		moves          bool // the cursor starts off the answer, so down is sent
+		moves          int // the cursor starts off the answer, so it is moved
+		middle         []string
 	}{
-		{"theme, cursor on Dark mode", 0, themeDialog("Auto (match terminal)"), themeDialog(dark), themeDialog(dark), false},
-		{"theme, cursor off Dark mode", 0, themeDialog("Auto (match terminal)"), themeDialog(dark), themeDialog("Auto (match terminal)"), true},
-		{"theme, opened on Auto", 0, autoThemeDialog(dark), autoThemeDialog("Auto (match terminal)"), autoThemeDialog("Auto (match terminal)"), false},
-		{"security notes", 1, securityDialog(), securityDialog(), securityDialog(), false},
-		{"fullscreen offer, cursor on Yes", 2, fullscreenOffer(yes), fullscreenOffer(notNow), fullscreenOffer(yes), true},
-		{"fullscreen offer, cursor on Not now", 2, fullscreenOffer(yes), fullscreenOffer(notNow), fullscreenOffer(notNow), false},
+		{"theme, cursor on Dark mode", claude, 0, themeDialog("Auto (match terminal)"), themeDialog(dark), themeDialog(dark), 0, nil},
+		{"theme, cursor off Dark mode", claude, 0, themeDialog("Auto (match terminal)"), themeDialog(dark), themeDialog("Auto (match terminal)"), 1, nil},
+		{"theme, opened on Auto", claude, 0, autoThemeDialog(dark), autoThemeDialog("Auto (match terminal)"), autoThemeDialog("Auto (match terminal)"), 0, nil},
+		{"security notes", claude, 1, securityDialog(), securityDialog(), securityDialog(), 0, nil},
+		{"fullscreen offer, cursor on Yes", claude, 2, fullscreenOffer(yes), fullscreenOffer(notNow), fullscreenOffer(yes), 1, nil},
+		{"fullscreen offer, cursor on Not now", claude, 2, fullscreenOffer(yes), fullscreenOffer(notNow), fullscreenOffer(notNow), 0, nil},
+		{"agy's color scheme", agy, 0, agyColors, agyColors, agyColors, 0, nil},
+		{"agy's consent, cursor on the box", agy, 1, onBox, onDone, onBox, 2, []string{onPrevious}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			h, calls := trustHerdr(t, c.no, c.yes, c.start, "idle")
+			h, calls := trustHerdr(t, c.no, c.yes, c.start, "idle", c.middle...)
 			handle, err := h.startAgent(context.Background(), []string{"agent", "start", "b1"}, "b1", "read the brief",
-				map[string]any{"agent": "b1", "pane": "w1:p1"}, claude.Trust, claude.ApiKey, claude.Onboarding)
+				map[string]any{"agent": "b1", "pane": "w1:p1"}, c.kind.Trust, c.kind.ApiKey, c.kind.Onboarding)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -555,10 +617,13 @@ func TestStartAgentAcceptsOnboarding(t *testing.T) {
 				t.Fatalf("handle = %v\n%s", handle, calls())
 			}
 			got := calls()
-			down, enter, prompt := strings.Index(got, "pane send-keys w1:p1 down"), strings.Index(got, "pane send-keys w1:p1 enter"),
+			key := cmp.Or(c.kind.Onboarding[c.entry].Move, "down")
+			moveLine := "pane send-keys w1:p1 " + key + "\n"
+			moves, enter, prompt := strings.Count(got, moveLine), strings.Index(got, "pane send-keys w1:p1 enter"),
 				strings.Index(got, "agent prompt b1 read the brief")
-			if enter < 0 || prompt < enter || (down >= 0) != c.moves || (c.moves && enter < down) {
-				t.Fatalf("want enter%s, then the prompt:\n%s", map[bool]string{true: " after down", false: ", no down"}[c.moves], got)
+			lastMove := strings.LastIndex(got, moveLine)
+			if enter < 0 || prompt < enter || moves != c.moves || (c.moves > 0 && enter < lastMove) {
+				t.Fatalf("want enter after %d %s key presses, then the prompt:\n%s", c.moves, key, got)
 			}
 		})
 	}

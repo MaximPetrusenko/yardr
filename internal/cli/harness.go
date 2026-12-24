@@ -485,7 +485,11 @@ func printHarness(w io.Writer, h store.Harness, has bool) {
 			if o.Cursor == "" {
 				fmt.Fprintf(w, "  %q: Enter, once %s shows\n", o.Dialog, answers)
 			} else {
-				fmt.Fprintf(w, "  %q: the cursor %s is moved onto %s, then Enter\n", o.Dialog, o.Cursor, answers)
+				by := ""
+				if o.Move != "" {
+					by = " with " + o.Move
+				}
+				fmt.Fprintf(w, "  %q: the cursor %s is moved%s onto %s, then Enter\n", o.Dialog, o.Cursor, by, answers)
 			}
 		}
 	}

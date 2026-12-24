@@ -22,6 +22,12 @@ func machineOf(t *testing.T) map[string]need {
 	return out
 }
 
+// fetchOf is the fetch kind's harness file names.
+func fetchOf(kind string) *store.Fetch {
+	h, _ := agents.Lookup(kind)
+	return h.Fetch
+}
+
 // herdr's fetch is not in a harness file, so nothing checks it when yardr
 // starts: this does. It names a file for each system the onboarding installs
 // on, and each is a different one.
@@ -71,14 +77,13 @@ func TestDoctorFetchOnMac(t *testing.T) {
 		t.Errorf("git: %+v", git)
 	}
 	none := m["a harness"]
-	if none.Fetch != nil || none.Get == "" || len(none.AnyOf) != 3 {
+	if none.Fetch != nil || none.Get == "" || len(none.AnyOf) != 4 {
 		t.Fatalf("a harness: %+v", none)
 	}
-	for i, kind := range []string{"claude", "codex", "copilot"} {
+	for i, kind := range []string{"claude", "codex", "agy", "copilot"} {
 		n := none.AnyOf[i]
-		h, _ := agents.Lookup(kind)
-		if f := n.Fetch; n.Harness != kind || n.Program != kind || n.Found || !n.HarnessLogin || n.Get != agents.InstallHint(kind) || f == nil ||
-			f.Path != "/Users/pat/.local/bin/"+kind || f.SHA256 != h.Fetch.Targets["darwin/arm64"].SHA256 {
+		if f := n.Fetch; n.Harness != kind || !n.HarnessLogin || n.Program != kind || n.Found || n.Get != agents.InstallHint(kind) || f == nil ||
+			f.Path != "/Users/pat/.local/bin/"+kind || f.SHA256 != fetchOf(kind).Targets["darwin/arm64"].SHA256 {
 			t.Errorf("any_of %d: %+v, fetch %+v", i, n, f)
 		}
 	}
@@ -88,8 +93,14 @@ func TestDoctorFetchOnMac(t *testing.T) {
 
 	// The other kind of Mac gets its own file.
 	stub(t, &goarch, "amd64")
-	if f := machineOf(t)["herdr"].Fetch; f == nil || !strings.HasSuffix(f.URL, "/herdr-macos-x86_64") {
+	m = machineOf(t)
+	if f := m["herdr"].Fetch; f == nil || !strings.HasSuffix(f.URL, "/herdr-macos-x86_64") {
 		t.Errorf("herdr on an Intel Mac: %+v", f)
+	}
+	for i, n := range m["a harness"].AnyOf {
+		if f := n.Fetch; !n.HarnessLogin || f == nil || f.FetchFile != fetchOf(n.Harness).Targets["darwin/amd64"] {
+			t.Errorf("any_of %d on an Intel Mac: %+v, fetch %+v", i, n, f)
+		}
 	}
 
 	// A claude on PATH that is another program is as missing as none, and a
@@ -102,7 +113,7 @@ func TestDoctorFetchOnMac(t *testing.T) {
 		c.Get != agents.InstallHint("claude") || c.Fetch == nil || c.Fetch.Path != "/Users/pat/.local/bin/claude" {
 		t.Errorf("a claude that is another program: %+v", c)
 	}
-	if none := m["a harness"]; len(none.AnyOf) != 3 || none.AnyOf[0].Harness != "claude" || none.AnyOf[0].Fetch == nil || none.AnyOf[0].Found {
+	if none := m["a harness"]; len(none.AnyOf) != 4 || none.AnyOf[0].Harness != "claude" || none.AnyOf[0].Fetch == nil || none.AnyOf[0].Found {
 		t.Errorf("a harness: %+v", none)
 	}
 }
@@ -110,8 +121,8 @@ func TestDoctorFetchOnMac(t *testing.T) {
 // On Linux doctor --json says for a missing program how a program that fetches
 // gets it, as on a Mac: where yardr pins a file for the system and the
 // architecture. herdr has one static executable for each architecture, and the
-// line that says no harness is installed lists claude, codex and copilot, each
-// with its file for the architecture; git has no way anywhere. A machine that no file is
+// line that says no harness is installed lists claude, codex, agy and copilot,
+// each with its file for the architecture; git has no way anywhere. A machine that no file is
 // pinned for gets none.
 func TestDoctorFetchOnLinux(t *testing.T) {
 	fakeTools(t, nil)
@@ -142,13 +153,12 @@ func TestDoctorFetchOnLinux(t *testing.T) {
 			t.Errorf("git on linux/%s: %+v", tc.arch, git)
 		}
 		none := m["a harness"]
-		if none.Found || none.Get == "" || none.Command != "" || none.Fetch != nil || len(none.AnyOf) != 3 {
+		if none.Found || none.Get == "" || none.Command != "" || none.Fetch != nil || len(none.AnyOf) != 4 {
 			t.Fatalf("a harness on linux/%s: %+v", tc.arch, none)
 		}
-		for i, kind := range []string{"claude", "codex", "copilot"} {
-			h, _ := agents.Lookup(kind)
-			n, pinned := none.AnyOf[i], h.Fetch.Targets["linux/"+tc.arch]
-			if f := n.Fetch; n.Harness != kind || n.Program != kind || n.Found || !n.HarnessLogin || n.Get != agents.InstallHint(kind) || f == nil ||
+		for i, kind := range []string{"claude", "codex", "agy", "copilot"} {
+			n, pinned := none.AnyOf[i], fetchOf(kind).Targets["linux/"+tc.arch]
+			if f := n.Fetch; n.Harness != kind || !n.HarnessLogin || n.Program != kind || n.Found || n.Get != agents.InstallHint(kind) || f == nil ||
 				f.Path != "/home/pat/.local/bin/"+kind || f.FetchFile != pinned {
 				t.Errorf("any_of %d on linux/%s: %+v, fetch %+v", i, tc.arch, n, f)
 			}
@@ -163,7 +173,7 @@ func TestDoctorFetchOnLinux(t *testing.T) {
 		c.Fetch == nil || c.Fetch.Path != "/home/pat/.local/bin/claude" {
 		t.Errorf("a claude that is another program: %+v", c)
 	}
-	if none := m["a harness"]; none.Found || none.Get == "" || none.Fetch != nil || len(none.AnyOf) != 3 {
+	if none := m["a harness"]; none.Found || none.Get == "" || none.Fetch != nil || len(none.AnyOf) != 4 {
 		t.Errorf("a harness: %+v", none)
 	}
 

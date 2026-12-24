@@ -159,6 +159,7 @@ func TestUnattendedArgs(t *testing.T) {
 	for kind, want := range map[string][]string{
 		"claude": {"--permission-mode", "auto"},
 		"codex":  {"--dangerously-bypass-approvals-and-sandbox"},
+		"agy":    {"--dangerously-skip-permissions"},
 		"kimi":   {"--yolo"},
 		"kiro":   {"--trust-tools=*"},
 		"muse":   {"--yolo"},

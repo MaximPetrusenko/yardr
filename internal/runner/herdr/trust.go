@@ -2,6 +2,7 @@ package herdr
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -442,8 +443,11 @@ func (h *Herdr) acceptOnboarding(ctx context.Context, pane string, entries []sto
 // once the screen shows it on the answer: a dialog that changed shape is
 // left for a human, as any other question is. An entry with no cursor is
 // answered with Enter alone when found, without moving one: without a
-// cursor nothing can be seen selected.
+// cursor nothing can be seen selected. The cursor moves with down, or with
+// the key the entry names: on agy's consent screen down never reaches Done,
+// and Enter on its box would tick the consent.
 func (h *Herdr) acceptTrust(ctx context.Context, pane string, t store.Trust) bool {
+	move := cmp.Or(t.Move, "down")
 	screen, err := h.readPane(ctx, pane, 0)
 	for moves := 0; err == nil; moves++ {
 		found, selected := trustAnswer(screen, t)
@@ -453,11 +457,11 @@ func (h *Herdr) acceptTrust(ctx context.Context, pane string, t store.Trust) boo
 		if selected || t.Cursor == "" {
 			return h.sendKey(ctx, pane, "enter") == nil
 		}
-		if err := h.sendKey(ctx, pane, "down"); err != nil {
+		if err := h.sendKey(ctx, pane, move); err != nil {
 			return false
 		}
 		// Found live: the dialog takes a moment to redraw, and a second
-		// `down` sent meanwhile wraps the cursor back to "No, exit". So the
+		// key sent meanwhile wraps the cursor back to "No, exit". So the
 		// next key waits for the screen to change.
 		before := screen
 		for deadline := time.Now().Add(trustRedrawWait); screen == before && err == nil; {

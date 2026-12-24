@@ -892,8 +892,9 @@ lists it as commands, for scripts.
 
 The unattended flags keep an agent nobody watches from stopping at a
 permission prompt: claude `--permission-mode auto`, codex
-`--dangerously-bypass-approvals-and-sandbox`, kimi `--yolo`; any other kind
-gets none and may ask (`yardr group add --help` lists them too).
+`--dangerously-bypass-approvals-and-sandbox`, kimi `--yolo`, agy
+`--dangerously-skip-permissions`; `yardr group add --help` lists them all, and
+a kind it does not name gets none and may ask.
 
 #### Starting the yard
 

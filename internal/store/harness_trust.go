@@ -16,9 +16,9 @@ import (
 // shows exactly, and the cursor is seen on that answer
 // (internal/runner/herdr/trust.go). An entry with no cursor, an onboarding
 // screen with nothing to choose, is answered with Enter alone when its
-// mark and one answer show. There is one
-// answer per harness version that renamed it: Kimi 2.2.0 renamed 'Trust
-// this folder' to 'Trust and continue', so its file names both. Answers
+// mark and one answer show. Move is the key that moves the cursor, "" for
+// down: agy's consent screen needs tab. There is one answer per harness
+// version that renamed it, as Kimi 2.2.0 did, so its file names both. Answers
 // arrive as one string or a list, and the file's old `answer` still reads
 // as one. Env are entries that let a harness skip folder trust; the runner
 // sets their active values only when it is allowed to answer that dialog.
@@ -28,6 +28,7 @@ type Trust struct {
 	Dialog   string   `yaml:"dialog" json:"dialog"`
 	Answers  []string `yaml:"answers" json:"answers"`
 	Cursor   string   `yaml:"cursor" json:"cursor"`
+	Move     string   `yaml:"move" json:"move,omitempty"`
 	Env      []string `yaml:"env" json:"-"`
 	EnvNames []string `yaml:"-" json:"env,omitempty"`
 }
@@ -43,7 +44,7 @@ func (t *Trust) UnmarshalYAML(value *yaml.Node) error {
 	}
 	for k := range keys {
 		switch k {
-		case "dialog", "answer", "answers", "cursor", "env":
+		case "dialog", "answer", "answers", "cursor", "move", "env":
 		default:
 			return fmt.Errorf("field %s not found in type store.Trust", k)
 		}
@@ -53,6 +54,7 @@ func (t *Trust) UnmarshalYAML(value *yaml.Node) error {
 		Answer  any      `yaml:"answer"`
 		Answers any      `yaml:"answers"`
 		Cursor  string   `yaml:"cursor"`
+		Move    string   `yaml:"move"`
 		Env     []string `yaml:"env"`
 	}
 	if err := value.Decode(&raw); err != nil {
@@ -62,7 +64,7 @@ func (t *Trust) UnmarshalYAML(value *yaml.Node) error {
 	if err != nil {
 		return err
 	}
-	t.Dialog, t.Answers, t.Cursor, t.Env = raw.Dialog, answers, raw.Cursor, raw.Env
+	t.Dialog, t.Answers, t.Cursor, t.Move, t.Env = raw.Dialog, answers, raw.Cursor, raw.Move, raw.Env
 	return nil
 }
 
