@@ -173,7 +173,7 @@ func TestInputThatIsNoLog(t *testing.T) {
 	if out, _, code := report(t, "[]"); code != 0 || out != "no events\n" {
 		t.Errorf("an empty log: exit %d, %q", code, out)
 	}
-	for _, in := range []string{"{}", "seq kind"} {
+	for _, in := range []string{"", "{}", "seq kind"} {
 		if out, errs, code := report(t, in); code != 1 || out != "" || errs == "" {
 			t.Errorf("%q: exit %d, stdout %q, stderr %q", in, code, out, errs)
 		}

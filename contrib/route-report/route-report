@@ -22,7 +22,7 @@ command -v jq >/dev/null 2>&1 || {
   exit 2
 }
 
-jq -r '
+jq -rn '
 # The events that count a session as failed: the ones that keep a claim out of
 # the estimates the yard makes itself (etaFailedKinds in internal/store/eta.go).
 def failed: ["session_died", "session_failed", "session_blocked",
@@ -93,7 +93,8 @@ def row:
       + ($counted | new | tokens) end),
     "\($uncounted)", "\($pending)" ];
 
-if type != "array" then error("the input is no list of events: give it yardr events --json") else . end
+(try input catch error("the input is empty or no JSON: give it yardr events --json"))
+| if type != "array" then error("the input is no list of events: give it yardr events --json") else . end
 | if length == 0 then "no events" else
   "events since \(.[0].at)",
   ( map(select(.bead)) | group_by(.bead)

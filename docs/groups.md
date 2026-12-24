@@ -1053,9 +1053,9 @@ A wrong estimate goes to a weak group and comes back from review, as a
 wrong label does today; someone changes the label and the bead is routed
 again. What each group's work cost in each stage, in time, send-backs and
 tokens, is in the events as well: `contrib/route-report/route-report` in
-yardr's repository prints it from `yardr events --json`. Nothing changes a
-route from those numbers: a person reads them and edits the routes or the
-rubric.
+yardr's repository prints it from `yardr events --since 30d --json`.
+Nothing changes a route from those numbers: a person reads them and edits
+the routes or the rubric.
 
 ## What a group's beads cost: the estimate cells
 
