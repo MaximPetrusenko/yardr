@@ -1604,8 +1604,13 @@ var apiOperatorCalls = []apiCall{
 			{"flows[].shadows", "object?", "the repository file this store flow stands in front of, the source it was read at now, and the command that points the depot back at it; absent on a repository flow and on a store flow that shadows nothing"},
 			{"flows[].shadows.file", "string", "the file as the depot's repository names it: `.yardr/flows/default.flow` for the depot's own flow, `.yardr/flows/type/<type>.flow` for a type's, or the named flow file a type's copy was made from"},
 			{"flows[].shadows.source", "string", "where the repository is read now, as `source` says it of a repository flow: `repo@<commit>` for a git depot, `repo (directory)` for a dir depot; it moves with the base, and is kept nowhere"},
-			{"flows[].shadows.back", "string", "the command that points the depot's flow, or its type's, back at the repository: for a type whose flow stands in front of a named flow of the repository (the depot's own `default.flow` among them), the pointer back at that flow (`yardr depot flow <depot> --type <type> <flow>`, as `flow copy-repo` answers it for a copy); empty where a store flow of that name stands in front of the file, since a pointer to the name would lead to it, so that flow has to be removed or renamed first; and for any other flow the clearing of its pointer (`yardr depot source <depot> flow [--type <type>] depot`). It is read off the file the flow stands in front of and does not say what a pointer led to before a copy, which the yard keeps no record of"},
-			{"flows[].differs_from_repo", "bool?", "`true` where a flow in the store reads other than the files of the depot's repository it stands in front of, compared as both stand now: its stages and transitions, the file of one of its stages, a flow file there that does not parse, or, for the depot's own flow, a type's file there that no pointer of its own answers for. It does not say which side moved, since the yard records nothing of what a copy was made from. Absent where nothing differs, on a repository flow and on a store flow that stands in front of no file"},
+			{"flows[].shadows.back", "string", "the command that points the depot's flow, or its type's, back at the repository: for a type whose flow stands in front of a named flow of the repository (the depot's own `default.flow` among them), the pointer back at that flow (`yardr depot flow <depot> --type <type> <flow>`, the one its pointer led to before a first save copied it); empty where a store flow of that name stands in front of the file, since a pointer to the name would lead to it, so that flow has to be removed or renamed first; and for any other flow the clearing of its pointer (`yardr depot source <depot> flow [--type <type>] depot`). It is read off the file the flow stands in front of and does not say what a pointer led to before a copy, which the yard keeps no record of"},
+			{"flows[].differs_from_repo", "bool?", "`true` where a flow in the store reads other than the files of the depot's repository it stands in front of, compared as both stand now: its stages, transitions and roles, the file of one of its stages, a flow file there that does not parse, or, for the depot's own flow, a type's file there that no pointer of its own answers for. It does not say which side moved, since the yard records nothing of what a copy was made from. Absent where nothing differs, on a repository flow and on a store flow that stands in front of no file"},
+			{"flows[].digest", "string", "what a save of the flow is held to ([`PutDepotFlow`](#putdepotflow)'s `read`): one value over the flow, by its name, its text and its roles, over the depot's pointers with every other one that leads to the flow, and over the flow and stage files of the depot's repository, by what they hold. It changes when any of these does, and not with a commit that touches none of them. Hand it back as it is; its form is no promise"},
+			{"flows[].governs", "array?", "the other depots and types that follow this flow, which a change of it changes too; absent where there are none"},
+			{"flows[].governs[].depot", "string", "the depot"},
+			{"flows[].governs[].type", "string?", "the bead type; absent where the depot's own flow is meant"},
+			{"flows[].governs[].flow", "string", "the flow, by the name the pointer gives it"},
 			{"flows[].stages", "array", "the stages in the flow's order"},
 			{"flows[].stages[].stage", "string", "the stage"},
 			{"flows[].stages[].next", "array of string", "the stages a bead in it may move to, in the flow's order; empty where the flow allows none"},
@@ -1658,7 +1663,7 @@ var apiOperatorCalls = []apiCall{
 			{"flows[].stages[].stage_file.path", "string", "the file, as `flow show` names it"},
 			{"flows[].stages[].stage_file.text", "string", "the file whole"},
 			{"flows[].stages[].stage_file.digest", "string", "the SHA-256 of `text` in lower case hex, as `sha256sum` prints it: what a save of the file is held to (`--digest` of `yardr flow set-stage`)"},
-			{"flows[].stages[].stage_file.prior_digest", "string?", "the SHA-256 of the text the latest save of a store flow's stage file replaced (a `yardr flow copy-repo` that wrote over the file counts as one), which the yard keeps (`<home>/stage-history/<sha256>`); absent where that save created the file, where the kept text is gone, is not what its name says or is longer than 32 KiB, and on a flow of a depot's repository"},
+			{"flows[].stages[].stage_file.prior_digest", "string?", "the SHA-256 of the text the latest save of a store flow's stage file replaced (a [`PutDepotFlow`](#putdepotflow) that wrote over the file counts as one), which the yard keeps (`<home>/stage-history/<sha256>`); absent where that save created the file, where the kept text is gone, is not what its name says or is longer than 32 KiB, and on a flow of a depot's repository"},
 			{"flows[].stages[].stage_file.prior_text", "string?", "that text whole, as `yardr flow set-stage <flow> <stage> -f <home>/stage-history/<sha256>` puts it back; absent where `prior_digest` is"},
 			{"flows[].stages[].stage_file.warning", "string?", "where the file's `## Ask` section is broken, as `<path>: <why>`, which `yardr flow show` warns of too; a save is never refused for it; absent where it is not"},
 			{"flows[].stages[].differs_from_repo", "bool?", "`true` where the stage file of a store flow, or its lack of one, differs from the repository's file for the stage, byte for byte (a file with nothing in it is none); absent where it does not, and on a repository flow"},
@@ -1932,31 +1937,31 @@ var apiOperatorCalls = []apiCall{
 		after: "A save of the text that stands replaces nothing and keeps nothing. When the call ends without a reply (the server went away), a client cannot know whether the file was saved: say \"the yard did not answer; read the stage file again\", never \"saved\", and read [`Line`](#line) again, whose `stage_file` carries the digest to hold the next save to.",
 	},
 	{
-		method: "CopyRepoFlows",
-		says:   "Copies the flows of a depot's repository that govern its beads into the store, as `yardr flow copy-repo` does, so they can be changed in the yard. The depot's own flow (`default.flow`), the flow of each type that has a file (`type/<type>.flow`) and a named flow a pointer of the depot leads to become store flows, named `<depot>.default` and `<depot>.<type>` (with `.local` after a name the repository has a flow of). Their stage files are written under `<home>/flows/<flow>/`, and the depot and each of those types are pointed at the copies. It is all one write, so no bead is ever governed by half of the copy. A flow of the depot that governs from the store already stays as it is, and a depot with nothing to copy is refused, with what it has named. A store flow of a copy's name that no depot, type or open bead follows, and that no line manages, is what an earlier copy left when it was switched back, and the new copy replaces it with its stage files. One that is followed, or a line's, refuses the whole copy and names who follows it; nothing is written. The text of each stage file the copy writes over or removes is kept first, in `<home>/stage-history/<sha256>`, a read-only file named by the SHA-256 of the text, as `PutStageFile` keeps the text it replaces, and a text it cannot keep stops the copy with that file as it was. A markdown file among the old copy's files whose name no stage can have (one with a space in it, say), which the copy would remove and could not keep the text of, refuses the whole copy, naming the file; nothing is written. What lands in the repository's `.yardr/flows/` afterwards does not reach the flows copied. `back` is the command that points each pointer at the repository again, and leaves the copy in the store, unused. A copy is weighty code, as the card of the same name is ([weighty cards](#weighty-cards)): without `weighed` the call is refused before the repository is read or anything is written. The operator makes it. On the socket the store refuses anyone else, whatever `actor` says, so a crew member or a bead's agent proposes the card instead. On the listener it is there for a device of the operator and for no other caller. Each flow copied is recorded as a `flow_set` event and a `flow_pointer_set` event, and each stage file written over or removed as a `flow_set` event of its stage with the `digest` that stands now (`none` for a file removed) and the `prev_digest`, as a save is, each with `via` when a device made the copy. The listener takes the call as it takes `PutStageFile`: over https or from the yard's own machine, never from the router's peer, and down the link from the edge on a hosted yard or, on any other yard, only in a call that came sealed ([TLS is yours](#tls-is-yours-and-the-clients-rule)).",
+		method: "PutDepotFlow",
+		says:   "Saves the flow of a depot, or with `type` of its beads of that type, in the yard's store, in one write that is in force at once: the flow whole, the texts of the stages that changed, and the pointer that makes the depot follow it.\n\nWhat the call does goes by what it is given. With `flow` that flow stands from then on, whole: nothing is carried over from the one before, so a role left out is removed. With `files` alone the texts are saved and the flow stays as it is. With neither, the depot goes back: with no `type`, every place that has a file in the depot's repository follows that file again, and a type only the yard has a flow for keeps it; with a `type`, its beads follow the depot's own flow again, which is refused for a type that has a file in the repository. The flow given up stays in the store, unused.\n\nA place with no flow of its own gets one, named `<depot>.default` or `<depot>.<type>` (with `.local` after a name the repository has a flow of), and its pointer. The first save on a place that follows the repository takes every flow the repository governs the depot with into the store in the same write, with their stage files, since a pointer of the depot stands in front of all its files: what lands in `.yardr/flows/` afterwards is not read for them. A flow of such a name that nothing follows is replaced; one that a depot, a type or an open bead follows, or that a line manages, refuses the save, naming who follows it. A save on a flow the store has already changes it where it stands, for every depot and type that follows it (`governs` in the [`Line`](#line)).\n\nThe save is refused, with nothing written, where anything the person read moved since: the flow, a pointer, a flow or stage file of the repository, or the text of a stage it saves, and the refusal says which. So is a flow that lacks the stage of an open bead, naming the beads of every depot that follows it, and a role that is new in the save and that nobody works: it has no seat, no people group has its name, and no line imported into the depot binds it. A yard with no seats takes every role. A stage's `max` or `pace` that the save changes is the one in force: a number of the depot's own for that stage (`yardr line apply --max`, `--pace`) is removed, and another depot's stays.\n\nWhat a save replaces is kept, each in `<home>/stage-history/<sha256>`: the text of each stage file it writes over or removes, as [`PutStageFile`](#putstagefile) keeps it, and the flow of the store it writes over, as JSON with its roles, which `yardr flow set <flow> -f <file>` puts back. The save is recorded as a `flow_set` event for each flow it writes, whose `prev_digest` names the kept flow where it replaced one, a `flow_pointer_set` or `flow_pointer_cleared` for each pointer, and a `flow_set` event with `stage`, `digest` and `prev_digest` for each text, each with `via` when a device made it.\n\nIt is weighty code, as a stage file's save is ([weighty cards](#weighty-cards)): without `weighed` the call is refused before the repository is read. The operator makes it: on the socket the store refuses anyone else, whatever `actor` says, and on the listener it is there for a device of the operator and for no other caller. The listener takes it as it takes `PutStageFile`: over https or from the yard's own machine, never from the router's peer, and down the link from the edge on a hosted yard or, on any other yard, only in a call that came sealed ([TLS is yours](#tls-is-yours-and-the-clients-rule)).",
 		args: []field{
-			{"depot", "string", "the depot whose repository's flows are copied"},
-			{"actor", "string", "who copies: the operator's name; a device calls as its user, and the field may be left out"},
-			{"weighed", "bool", "`true` once the person has seen that a copy of flows is weighty and has passed the client's gate; left out, `false`, and the call is refused before anything is read or written"},
+			{"depot", "string", "the depot whose flow is saved"},
+			{"type", "string", "the bead type whose flow it is; left out, the depot's own"},
+			{"flow", "object", "the flow whole: `stages` in order, `transitions` (each stage's next stages), `terminal`, `outcomes` (each stage's, as `name`, `to`, `max`, `then`) and `roles` (each stage's `role`, `max`, `pace` and `for`), the JSON form `yardr flow set` reads; a `name` in it is not read. Left out, the flow stays, or with no `files` either the depot goes back"},
+			{"read", "string", "the `digest` the [`Line`](#line) gave for the flow that governs the place, the depot's own for a type that has none, and `none` where no flow governs; it is never left out"},
+			{"files", "array", "the stage texts saved with it, each `stage`, `text` (whole, UTF-8, with something in it) and `read`, what the save of that text is held to: the `digest` of the stage file as it was read, or `none` where the stage had none; left out, whatever stands is written over"},
+			{"actor", "string", "who saves: the operator's name; a device calls as its user, and the field may be left out"},
+			{"weighed", "bool", "`true` once the person has seen that a depot's flow is weighty and has passed the client's gate; left out, `false`, and the call is refused before anything is read or written"},
 		},
+		// Each read is the digest the Line gives as the request is made.
 		requests: []string{
-			`{"depot":"linegit","actor":"jo","weighed":true}`,
-			`{"depot":"kit","actor":"jo","weighed":true}`,
-			`{"depot":"kit","actor":"jo","weighed":true}`,
+			`{"depot":"linegit","flow":{"stages":["draft","review","ask","parked","done"],"transitions":{"draft":["review","ask"],"review":["done","draft"],"ask":["done"]},"terminal":["parked","done"]},"read":%q,"files":[{"stage":"draft","text":"Prepare the draft, and say what is open.\n","read":"` + apiStageDigest("Prepare the draft.\n") + `"}],"actor":"jo","weighed":true}`,
+			`{"depot":"kit","type":"hotfix","flow":{"stages":["fix","done"],"transitions":{"fix":["done"]},"terminal":["done"]},"read":%q,"files":[{"stage":"fix","text":"Fix it, and nothing beside it.\n","read":"none"}],"actor":"jo","weighed":true}`,
+			`{"depot":"kit","read":%q,"actor":"jo","weighed":true}`,
 		},
 		fields: []field{
-			{"depot", "string", "the depot whose flows were copied"},
-			{"source", "string", "where they were read: `repo@<short commit>` of the depot's base, or `repo (directory)` where its repository is a directory"},
-			{"flows", "array", "each flow copied, the depot's own first and then one for each type, by type"},
-			{"flows[].type", "string?", "the bead type the flow governs; absent on the depot's own flow"},
-			{"flows[].from", "string", "its file in the repository"},
-			{"flows[].flow", "string", "the store flow it was copied to"},
-			{"flows[].stage_files", "number", "how many stage files were written under `<home>/flows/<flow>/`: those with text in them, of a stage the flow has"},
-			{"flows[].replaced", "bool?", "`true` where an unused earlier copy under that name was replaced, its stage files with it; absent otherwise"},
-			{"flows[].back", "string", "the command that points this pointer at the repository again, in a line to show as it is"},
-			{"kept", "array of string?", "the places that governed the depot from the store already and were left as they are: `default`, or `type/<type>`; absent where there were none"},
+			{"name", "string", "the flow that governs the place now"},
+			{"type", "string", "the bead type it governs; `\"\"` for the depot's own, also where a type went back to it"},
+			{"source", "string", "where it stands, as the `Line` says it: `store` after a save, and the repository after going back"},
+			{"digest", "string", "what the next save is held to"},
+			{"stages", "array", "its stages, each as in [`Line`](#line)"},
 		},
-		after: "A depot's pointers are copied together, so run the `back` commands in the order of `flows`: the depot's pointer stands in front of the repository's files, so it is pointed back first. The flows, pointers and events are one write, all in place or none. When the call ends without a reply (the server went away), a client cannot know whether the copy was made: say \"the yard did not answer; read the depot's flows again\", never \"copied\", and read [`Line`](#line) of the depot again, which says which flow governs each stage.",
+		after: "The answer is the flow's entry in [`Line`](#line) as it stands after the save, with every field an entry has there, and `null` where the depot went back to a repository with no flow of its own. The flows, pointers and events are one write, all in place or none. When the call ends without a reply (the server went away), a client cannot know whether the flow was saved: say \"the yard did not answer; read the depot's flows again\", never \"saved\", and read [`Line`](#line) of the depot again.",
 	},
 	{
 		method: "DepotFile",
@@ -3488,40 +3493,38 @@ func apiTrainFixture(t *testing.T, st *store.Store) {
 	}
 }
 
-// apiCopyFixtures sets the yard for the CopyRepoFlows example whose request
-// is number i. The first copies a git depot's own flow (apiLineFixtures made
-// it). The second copies a directory depot's own flow and its release type's
-// together. The third copies that depot again once its own pointer has been
-// switched back, so that the unused copy that leaves is replaced, and the
-// release type, which still has its pointer, is kept.
-func apiCopyFixtures(t *testing.T, st *store.Store, i int) {
+// apiKitFixture is the directory depot kit of the PutDepotFlow examples: a
+// type's first flow is saved on it, which takes its own flow and its release
+// type's into the store too, and then it goes back to its files.
+func apiKitFixture(t *testing.T, st *store.Store) {
 	t.Helper()
-	ctx := context.Background()
-	must := func(err error) {
-		t.Helper()
-		if err != nil {
+	kit := filepath.Join(t.TempDir(), "kit")
+	for name, text := range map[string]string{
+		".yardr/flows/default.flow":         "plan -> build\nbuild -> done\ndone terminal\n",
+		".yardr/flows/default/plan.md":      "Plan the work.\n",
+		".yardr/flows/type/release.flow":    "plan -> ship\nship -> done\ndone terminal\n",
+		".yardr/flows/type/release/ship.md": "Ship the release.\n",
+	} {
+		if err := os.MkdirAll(filepath.Join(kit, filepath.Dir(name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(kit, name), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if i == 1 {
-		kit := filepath.Join(t.TempDir(), "kit")
-		for name, text := range map[string]string{
-			".yardr/flows/default.flow":          "plan -> build\nbuild -> done\ndone terminal\n",
-			".yardr/flows/default/plan.md":       "Plan the work.\n",
-			".yardr/flows/default/build.md":      "Build the work.\n",
-			".yardr/flows/default/stray-note.md": "Of no stage of the flow.\n",
-			".yardr/flows/type/release.flow":     "plan -> ship\nship -> done\ndone terminal\n",
-			".yardr/flows/type/release/ship.md":  "Ship the release.\n",
-			".yardr/flows/type/release/plan.md":  " \n",
-		} {
-			must(os.MkdirAll(filepath.Join(kit, filepath.Dir(name)), 0o755))
-			must(os.WriteFile(filepath.Join(kit, name), []byte(text), 0o644))
-		}
-		must(st.PutDepot(ctx, store.Depot{Name: "kit", Kind: store.DepotDir, Path: kit}, "jo"))
-		return
+	if err := st.PutDepot(context.Background(), store.Depot{Name: "kit", Kind: store.DepotDir, Path: kit}, "jo"); err != nil {
+		t.Fatal(err)
 	}
-	// What `yardr depot source kit flow depot` does.
-	must(st.SetFlowPointer(ctx, "kit", "", "", "jo"))
+}
+
+// apiFlowRead is the digest the Line of depot gives its own flow now.
+func apiFlowRead(t *testing.T, st *store.Store, depot string) string {
+	t.Helper()
+	line, err := st.Line(context.Background(), depot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return line.Flows[0].Digest
 }
 
 // apiDepotFileFixture is the git depot press of the DepotFile example, whose
@@ -3881,6 +3884,8 @@ func apiLineFixtures(t *testing.T, st *store.Store) {
 	_, err = st.PutFlow(ctx, *bugs, "jo")
 	must(err)
 	must(st.SetFlowPointer(ctx, "notes", "bug", "bugs", "jo"))
+	// The depot's chores follow the same flow, for the Line's governs.
+	must(st.SetFlowPointer(ctx, "notes", "chore", "bugs", "jo"))
 	_, err = st.RecordPack(ctx, store.PackImport{Pack: "bugs", Depot: "notes", Source: "embedded in yardr test",
 		Objects: []store.PackObject{{Kind: "flow", Name: "bugs"}}, Max: map[string]int{"triage": 2}, Pace: map[string]string{"triage": store.PaceOff}}, true, "jo")
 	must(err)
@@ -4158,8 +4163,8 @@ func runAPI(t *testing.T, network bool) *apiRun {
 			if c.method == "TakeBead" && i == 0 {
 				apiTakeFixture(t, st)
 			}
-			if c.method == "CopyRepoFlows" && i > 0 {
-				apiCopyFixtures(t, st, i)
+			if c.method == "PutDepotFlow" && i == 1 {
+				apiKitFixture(t, st)
 			}
 			if c.method == "DepotFile" && i == 0 {
 				apiDepotFileFixture(t, st)
@@ -4210,6 +4215,8 @@ func runAPI(t *testing.T, network bool) *apiRun {
 				// The commit the first request read the file at.
 				read, _ := at(run.replies["DepotFile"][0], "commit")
 				body = fmt.Sprintf(body, read[0])
+			} else if c.method == "PutDepotFlow" {
+				body = fmt.Sprintf(body, apiFlowRead(t, st, []string{"linegit", "kit", "kit"}[i]))
 			} else if c.method == "PutRoute" && i > 0 {
 				// The route the first request added.
 				ids, _ := at(run.replies["PutRoute"][0], "is.id")
@@ -4943,6 +4950,9 @@ var lineRouteID = regexp.MustCompile(`"id": "[a-z0-9]+"`)
 // exampleCommit stands on the page for every commit a fixture made.
 const exampleCommit = "0123456789abcdef0123456789abcdef01234567"
 
+// exampleFlowRead stands on the page for every digest a save of a flow is held to.
+const exampleFlowRead = "0123456789abcdef0123456789abcdef-123456789abcdef0123456789abcdef0-23456789abcdef0123456789abcdef01"
+
 var lineRepoSource = regexp.MustCompile(`"source": "repo@[0-9a-f]+"`)
 var apiReadAt = regexp.MustCompile(`"read_at":"[0-9a-f]+"`)
 var lineRepoCommit = regexp.MustCompile(`"commit": "[0-9a-f]{40}"`)
@@ -4955,13 +4965,17 @@ var lineHomeStagePath = regexp.MustCompile(`(/[^/" ]+)+/flows/([^/" ]+/[^/" ]+\.
 var (
 	// A Line reply names two paths of the test's own making: the dir
 	// depot's directory and the yard-written prompt under its home.
-	lineDirectory = regexp.MustCompile(`"directory": "[^"]*/notes"`)
+	lineDirectory = regexp.MustCompile(`"directory": "[^"]*/(notes|kit)"`)
+	// lineFlowRead is the digest a save of a flow is held to, which the page
+	// shows as one example wherever it stands.
+	lineFlowRead = regexp.MustCompile(`[0-9a-f]{32}-[0-9a-f]{32}-[0-9a-f]{32}`)
 )
 
 // scrubLinePaths stands the example paths for those two in one rendered
 // Line reply, as scrubRouteIDs stands its route ids.
 func scrubLinePaths(s string) string {
-	s = lineDirectory.ReplaceAllString(s, `"directory": "/home/jo/notes"`)
+	s = lineDirectory.ReplaceAllString(s, `"directory": "/home/jo/$1"`)
+	s = lineFlowRead.ReplaceAllString(s, exampleFlowRead)
 	s = lineHomeRolePath.ReplaceAllString(s, exampleHome+"/roles/$2")
 	s = lineHomeStagePath.ReplaceAllString(s, exampleHome+"/flows/$2")
 	s = lineRepoSource.ReplaceAllString(s, `"source": "repo@abcdef0"`)
@@ -5060,8 +5074,8 @@ func callsDoc(run *apiRun, calls []apiCall) []string {
 			if c.method == "PutStageFile" {
 				shown = lineHomeStagePath.ReplaceAllString(shown, exampleHome+"/flows/$2")
 			}
-			if c.method == "CopyRepoFlows" {
-				shown = lineRepoSource.ReplaceAllString(shown, `"source": "repo@abcdef0"`)
+			if c.method == "PutDepotFlow" {
+				body, shown = lineFlowRead.ReplaceAllString(body, exampleFlowRead), scrubLinePaths(scrubRouteIDs(exampleRouteIDs, shown))
 			}
 			if c.method == "DepotFile" {
 				body, shown = apiReadAt.ReplaceAllString(body, `"read_at":"`+exampleCommit+`"`), scrubLinePaths(shown)

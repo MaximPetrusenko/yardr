@@ -302,9 +302,8 @@ func TestFlowDiffersFromRepoOfWhatShadowsNothing(t *testing.T) {
 
 // ShadowedRepoFlow names the repository's file a store flow stands in front of:
 // default.flow for the depot's own flow, a type's file for a type's, and for a
-// type with none the named flow the copy was made from, whose name flow
-// copy-repo ends in .local where the repository has a flow of the copy's own
-// name.
+// type with none the named flow the copy was made from, whose name a first
+// save ends in .local where the repository has a flow of the copy's own name.
 func TestShadowedRepoFlow(t *testing.T) {
 	t.Parallel()
 	repo := &store.RepoFlows{Flows: []store.RepoFlow{
@@ -386,9 +385,7 @@ func newDriftYard(t *testing.T, git bool) *driftYard {
 	if err := api.PutDepot(context.Background(), depot, "me"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := api.CopyRepoFlows(context.Background(), "web", "me", true); err != nil {
-		t.Fatal(err)
-	}
+	storetest.SaveFlowAsRead(t, api, "web", "me")
 	return d
 }
 

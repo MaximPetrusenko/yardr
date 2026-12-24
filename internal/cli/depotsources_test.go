@@ -274,6 +274,24 @@ func TestDepotSourcesStoreFlowAndHomeRole(t *testing.T) {
 	}
 }
 
+// copyRepoFiles makes a directory for a dir depot whose .yardr/flows holds
+// files: the keys are paths there (default.flow, type/wagon.flow,
+// default/new.md).
+func copyRepoFiles(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, text := range files {
+		p := filepath.Join(dir, store.RepoFlowDir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
 // A flow copied from the repository reads as the repository's does, and its
 // lines say nothing of it. Once the yard's copy or the repository moves, the
 // flow's line and the line of each stage whose file differs say "differs from
@@ -293,9 +311,7 @@ func TestDepotSourcesSaysWhereACopyDiffersFromTheRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := &app{st: st, actor: "me", cfg: &config.Config{Home: home}}
-	if out, err := run(t, a.flowCmd(), "copy-repo", "web"); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
+	storetest.SaveFlowAsRead(t, st, "web", "me")
 	copied := func(stage string) string { return filepath.Join(home, "flows", "web.default", stage+".md") }
 	repo := func(stage string) string { return filepath.Join(dir, store.RepoFlowDir, "default", stage+".md") }
 	sources := func() string {
@@ -349,6 +365,23 @@ func TestDepotSourcesSaysWhereACopyDiffersFromTheRepository(t *testing.T) {
 	want("flow default", "stage new")
 	writeFile(t, copied("new"), "Build it.\n")
 	want()
+
+	// A role alone, which the flow's text has no words for.
+	flow, err := st.GetFlow(context.Background(), "web.default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	role := *flow
+	role.Roles = map[string]store.StageRole{"new": {Role: "builders"}}
+	for _, c := range []struct {
+		flow store.Flow
+		want []string
+	}{{role, []string{"flow default"}}, {*flow, nil}} {
+		if _, err := st.PutFlow(context.Background(), c.flow, "me"); err != nil {
+			t.Fatal(err)
+		}
+		want(c.want...)
+	}
 
 	// The repository moves, and moves back.
 	writeFile(t, repo("backlog"), "Wait over there.\n")
@@ -490,4 +523,93 @@ func TestDepotSourcesRules(t *testing.T) {
 	if l := rulesJSON(t, jout); l.Name != "api" || l.Source != sourceDepot || l.Path != ".yardr/depot.md" || l.Commit != "" {
 		t.Errorf("a dir depot, --json: %+v", l)
 	}
+}
+
+// A depot whose flows are in its own line (.yardr/line.yaml) is saved in the
+// yard as one with flow files is: its sources name the line's flows and stage
+// files as what the yard's stand in front of, and it follows the line again
+// once its pointers are switched back.
+func TestDepotSourcesOfASavedRepositoryLine(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	home := t.TempDir()
+	st := storetest.NewIn(t, home)
+	dir := t.TempDir()
+	files := map[string]string{
+		store.RepoLineFile: `name: own
+api: 19
+flows:
+  default:
+    stages:
+      new: {group: builders, file: flows/default/new.md, outcomes: {done: merged}}
+      merged: {end: true}
+  hot:
+    type: issue
+    stages:
+      triage: {group: builders, file: flows/hot/triage.md, outcomes: {done: closed}}
+      closed: {end: true}
+groups:
+  builders: {agent: roles/builder.md}
+`,
+		".yardr/flows/default/new.md": "Default repository stage.\n",
+		".yardr/flows/hot/triage.md":  "Typed repository stage.\n",
+		".yardr/roles/builder.md":     "Build the bead.\n",
+	}
+	for name, text := range files {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.PutDepot(ctx, store.Depot{Name: "web", Kind: store.DepotDir, Path: dir}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	a := &app{st: st, actor: "me", cfg: &config.Config{Home: home}}
+	storetest.SaveFlowAsRead(t, st, "web", "me")
+
+	sources, err := run(t, a.depotSourcesCmd(), "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := strings.Join(sourceLines(t, sources), "\n")
+	for _, want := range []string{
+		"flow default store (store web.default) shadows .yardr/line.yaml#default",
+		"flow type/issue store (store web.issue) shadows .yardr/line.yaml#hot",
+		"stage issue:triage home (" + filepath.Join(home, "flows", "web.issue", "triage.md") + ") shadows .yardr/flows/hot/triage.md",
+	} {
+		if !strings.Contains(listed, want) {
+			t.Errorf("depot sources lacks %q:\n%s", want, listed)
+		}
+	}
+
+	// The brief says beside the flow that the repository's files are not read,
+	// and says it no more once they are.
+	b, err := st.CreateBead(ctx, store.NewBead{Title: "Paint it", Depot: "web", Stage: "new"}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	briefed := func(want string) {
+		t.Helper()
+		if out, err := run(t, a.beadCmd(), "show", b.ID); err != nil || !strings.Contains(out, "\n  flow "+want+"\n") {
+			t.Errorf("bead show = %v, want the flow as %q:\n%s", err, want, out)
+		}
+	}
+	briefed("web.default (store; the repository's .yardr/flows is not read)")
+
+	if _, err := run(t, a.depotSourceCmd(), "web", "flow", "--type", "missing", "depot"); err == nil || !strings.Contains(err.Error(), store.RepoLineFile) {
+		t.Errorf("a missing type flow is not refused by the line: %v", err)
+	}
+	for _, args := range [][]string{{"web", "flow", "depot"}, {"web", "flow", "--type", "issue", "depot"}} {
+		if out, err := run(t, a.depotSourceCmd(), args...); err != nil {
+			t.Fatalf("switch to repository with %v: %v\n%s", args, err, out)
+		}
+	}
+	flows, err := st.DepotFlows(ctx, "web")
+	if err != nil || len(flows) != 2 || flows[0].Source.InStore() || flows[1].Source.InStore() || flows[1].Type != "issue" || flows[1].Flow.Name != "hot" {
+		t.Errorf("the depot does not follow its line again: %+v, %v", flows, err)
+	}
+	briefed("default (repo (directory))")
 }

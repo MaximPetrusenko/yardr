@@ -250,7 +250,7 @@ var Access = map[string]Class{
 	"DeleteRoute":    Admin,
 	"PutFlow":        Admin,
 	"PutStageFile":   Admin, // the store holds it to the operator; the operator's paired device makes it on the listener
-	"CopyRepoFlows":  Admin, // as PutStageFile
+	"PutDepotFlow":   Admin, // as PutStageFile
 	"PutPrompt":      Admin, // as PutStageFile
 	"ListFlows":      Read,
 	"GetFlow":        Read,

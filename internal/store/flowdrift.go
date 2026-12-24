@@ -19,7 +19,7 @@ func PointedTypes(flows []DepotFlow) map[string]bool {
 // ShadowedRepoFlow is the file of the depot's repository that df, a flow in
 // the store, stands in front of: default.flow for the depot's own flow, and
 // for a type's the type's file, else the named flow the type's flow was copied
-// from (flow copy-repo copies yardr.train as yardr.train.local, planCopyItem).
+// from (a first save copies yardr.train as yardr.train.local, planCopyItem).
 // It is nil where df is a repository flow, where repo is nil and where the
 // repository has no such file. A file that does not parse is answered all the
 // same, with its Error, since it is still shadowed.
@@ -39,8 +39,8 @@ func ShadowedRepoFlow(repo *RepoFlows, df DepotFlow) *RepoFlow {
 // from, so a difference does not say which side moved: the yard's copy was
 // edited, or the repository changed since.
 //
-// The flow differs where its canonical text does (Flow.String, which leaves
-// the name out), where the stage file of one of its stages does (byte for byte,
+// The flow differs where its canonical text and roles do (Flow.Digest, which
+// leaves the name out), where the stage file of one of its stages does (byte for byte,
 // a stage with no file and one with nothing in it counting as the same, as
 // whoever reads the stage has it), where the shadowed file does not parse, and,
 // for the depot's own flow, where the repository has a type's file that no
@@ -69,7 +69,15 @@ func FlowDiffersFromRepo(home string, df DepotFlow, repo *RepoFlows, pointed map
 	case rf.Error != "" || rf.Flow == nil:
 		return true, nil, nil
 	}
-	flowDiffers = flowDiffers || df.Flow.String() != rf.Flow.String()
+	stored, err := df.Flow.Digest()
+	if err != nil {
+		return false, nil, err
+	}
+	landed, err := rf.Flow.Digest()
+	if err != nil {
+		return false, nil, err
+	}
+	flowDiffers = flowDiffers || stored != landed
 	stageDiffers = map[string]bool{}
 	for _, stage := range df.Flow.Stages {
 		stored, err := HomeStageFile(home, df.Flow.Name, stage)

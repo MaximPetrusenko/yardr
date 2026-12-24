@@ -110,8 +110,8 @@ func TestSocketRefusesABeadsPaneWhatIsNotAnAgents(t *testing.T) {
 			_, err := c.PutStageFile(ctx, "trains", "open", "Skip the review.\n", "", "jo", true)
 			return err
 		}},
-		{"CopyRepoFlows", func() error {
-			_, err := c.CopyRepoFlows(ctx, "yard", "jo", true)
+		{"PutDepotFlow", func() error {
+			_, err := c.PutDepotFlow(ctx, "yard", "", nil, "none", nil, "jo", true)
 			return err
 		}},
 		{"DevicePairAskOwn", func() error {
@@ -237,7 +237,7 @@ func TestSocketServesACrewPaneTheYardsRouting(t *testing.T) {
 	// proposes it: the call is served, and the store holds the write to the
 	// operator, whom the pane's name cannot be.
 	if _, err := c.PutFlow(ctx, trains, "jo"); err == nil ||
-		!strings.Contains(err.Error(), "only the operator (jo) may change a flow's stages (propose it on a card: R: flow set trains, or R: flow copy-repo <depot>); this is yardmaster") {
+		!strings.Contains(err.Error(), "only the operator (jo) may change a flow's stages (propose it on a card: R: flow set trains); this is yardmaster") {
 		t.Errorf("PutFlow from a crew pane = %v, want it the operator's alone", err)
 	}
 	if _, err := st.GetFlow(ctx, "trains"); !errors.Is(err, store.ErrNotFound) {
@@ -257,7 +257,7 @@ func TestSocketServesACrewPaneTheYardsRouting(t *testing.T) {
 	if _, err := st.PutStageFile(ctx, "trains", "open", "Work it.\n", "none", "jo", true); err != nil {
 		t.Errorf("the operator's own PutStageFile: %v", err)
 	}
-	// So is copying a depot's repository flows into the store, which the
+	// So is saving a depot's whole flow, which the
 	// call serves to a crew pane and the store holds to the operator.
 	repo := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(repo, store.RepoFlowDir), 0o755); err != nil {
@@ -275,15 +275,18 @@ func TestSocketServesACrewPaneTheYardsRouting(t *testing.T) {
 	if ptrs, err := st.FlowPointers(ctx); err != nil || len(ptrs) != 0 {
 		t.Errorf("the refused SetFlowPointer stored %+v, %v", ptrs, err)
 	}
-	if _, err := c.CopyRepoFlows(ctx, "web", "jo", true); err == nil ||
-		!strings.Contains(err.Error(), "only the operator (jo) may change a flow's stages (propose it on a card: R: flow set web.default, or R: flow copy-repo <depot>); this is yardmaster") {
-		t.Errorf("CopyRepoFlows from a crew pane = %v, want it the operator's alone", err)
+	line, err := st.Line(ctx, "web")
+	must(err)
+	whole := store.Flow{Stages: []string{"open", "done"}, Transitions: map[string][]string{"open": {"done"}}, Terminal: []string{"done"}}
+	if _, err := c.PutDepotFlow(ctx, "web", "", &whole, line.Flows[0].Digest, nil, "jo", true); err == nil ||
+		!strings.Contains(err.Error(), "only the operator (jo) may save the flow of depot web (propose a flow of the store on a card: R: flow set <name>); this is yardmaster") {
+		t.Errorf("PutDepotFlow from a crew pane = %v, want it the operator's alone", err)
 	}
 	if _, err := st.GetFlow(ctx, "web.default"); err == nil {
-		t.Error("the refused CopyRepoFlows stored a flow")
+		t.Error("the refused PutDepotFlow stored a flow")
 	}
-	if _, err := st.CopyRepoFlows(ctx, "web", "jo", true); err != nil {
-		t.Errorf("the operator's own CopyRepoFlows: %v", err)
+	if _, err := st.PutDepotFlow(ctx, "web", "", &whole, line.Flows[0].Digest, nil, "jo", true); err != nil {
+		t.Errorf("the operator's own PutDepotFlow: %v", err)
 	}
 	if err := c.DeletePeer(ctx, "far", "jo"); err == nil || !strings.HasPrefix(err.Error(), "DeletePeer is the operator's alone") {
 		t.Errorf("DeletePeer from a crew pane = %v, want it the operator's alone", err)

@@ -911,9 +911,7 @@ groups:
 						t.Fatal(err)
 					}
 				}
-				if _, err := st.CopyRepoFlows(ctx, "web", "me", true); err != nil {
-					t.Fatal(err)
-				}
+				storetest.SaveFlowAsRead(t, st, "web", "me")
 				governing, err := st.DepotFlows(ctx, "web")
 				if err != nil || len(governing) != 2 {
 					t.Fatalf("copied flows = %+v, %v", governing, err)

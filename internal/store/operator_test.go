@@ -88,7 +88,7 @@ func TestOnlyTheOperatorMay(t *testing.T) {
 		return "change which flow " + of + " follows (the yardmaster files yardr depot flow ... as a general card, G: lines)"
 	}
 	writes := map[string]func(actor string) error{
-		"change a flow's stages (propose it on a card: R: flow set trains, or R: flow copy-repo <depot>)": func(a string) error {
+		"change a flow's stages (propose it on a card: R: flow set trains)": func(a string) error {
 			_, err := api.PutFlow(ctx, *flow, a)
 			return err
 		},

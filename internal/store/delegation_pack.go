@@ -574,7 +574,7 @@ func (w *wtx) packCallGrant(ctx context.Context, src, what string, to Grantee, a
 // a target. Any other write of a flow is the operator's (ActChangeFlow).
 func (w *wtx) packFlowWrite(ctx context.Context, f Flow, actor string) error {
 	if _, pack := DelegatedPackOf(ctx); !pack {
-		return w.may(ctx, actor, ActChangeFlow, Object{Kind: KindFlow, Name: f.Name, Ask: Askable, Does: "change a flow's stages (propose it on a card: R: flow set " + f.Name + ", or R: flow copy-repo <depot>)"})
+		return w.may(ctx, actor, ActChangeFlow, Object{Kind: KindFlow, Name: f.Name, Ask: Askable, Does: "change a flow's stages (propose it on a card: R: flow set " + f.Name + ")"})
 	}
 	rec, _ := w.packRecordFor(ctx, actor)
 	if rec == nil {
