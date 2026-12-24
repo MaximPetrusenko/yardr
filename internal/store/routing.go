@@ -2177,7 +2177,7 @@ func (s *Store) SetHandle(ctx context.Context, sessionID string, handle map[stri
 // RecordUsage records what a stopped session's agent used, in the one write
 // that finishes its count: usage goes on the session's handle, the count_due
 // that kept the session pending comes off it, and a session_usage event on
-// the session's bead says the same to the route report. Done in separate
+// the session's bead says the same in the event log. Done in separate
 // writes, a daemon that died between two would leave a count on a handle no
 // report heard of, or an event for a session that is read again and counted
 // twice. A session whose handle has a usage already is left as it is and

@@ -3278,6 +3278,7 @@ contrib/assembly/pr-ci         internal/cli
 contrib/assembly/              contrib/assembly .
 contrib/bench/                 contrib/bench .
 contrib/burn/                  contrib/burn .
+contrib/route-report/          contrib/route-report .
 contrib/testprune/             contrib/testprune .
 contrib/demo-line/scripts/merge-local internal/pack
 contrib/demo-line/             contrib/demo-line .

@@ -1047,57 +1047,15 @@ is what protects the week.
 What the events say of such a table is above: the `claimed` event names
 the route and each group passed over with the reason in words, a bead no
 condition holds for waits with one `quota_wait` event until it starts,
-and `yardr bead show` prints either as one line. And `yardr route
-report` reads the events back: for each group and estimate label, how
-many beads it built, how often review sent them back, how often review
-and the security review repaired them instead (REVIEW FIXED, SEC FIXED),
-how many sessions failed, how long a bead waited ready and unclaimed
-(WAIT), and the median build; and BY HARNESS, one row per harness kind
-with its sessions, hours, median and stages. `--by depot` splits each
-group row per depot, so two pools of one worker are compared within one
-depot. A wrong estimate goes to a weak group and comes back from review,
-as a wrong label does today; someone changes the label and the bead is
-routed again, and the report shows the pattern. Nothing changes a route
-from those numbers: a person reads them and edits the routes or the
+and `yardr bead show` prints either as one line.
+
+A wrong estimate goes to a weak group and comes back from review, as a
+wrong label does today; someone changes the label and the bead is routed
+again. What each group's work cost in each stage, in time, send-backs and
+tokens, is in the events as well: `contrib/route-report/route-report` in
+yardr's repository prints it from `yardr events --json`. Nothing changes a
+route from those numbers: a person reads them and edits the routes or the
 rubric.
-
-`--by model` splits each group row per model the group's sessions ran,
-and adds a CACHED/BEAD column, the median cache reads per bead, beside
-TOKENS/BEAD; `--by depot --by model` splits by both. A session's model is
-the `reported` one of its `session_model_mismatch` event, else the model
-its `claimed` event names, else `-`. The bead's `metadata.model` is not
-read, since an edit after the claim would rename what a session ran. A
-bead two models worked counts in both rows: FAILED, the median build and
-the tokens are each model's own sessions', and send-backs, AT LIMIT, the
-fix columns and the wait are the bead's and show in both. CACHED/BEAD
-follows TOKENS/BEAD's completeness rules: only beads all of whose sessions
-in the row were counted or partial are in the median, the cell shows `-`
-where no bead qualifies, and it takes `≥` where the row has a partial,
-missing or pending session.
-
-The fix columns count the commits the review notes name new: a note of
-the `review` or the `review-security` stage — by its session's agent, or
-by whoever moved the bead out of that stage — names a commit SHA no
-earlier note on the bead named. The notes are the record because they
-stay when sessions and events prune; the branches are gone at report
-time. A group's cell shows a stage's fixes when the group claimed the
-bead in a stage the bead reached before that one, so builders show both
-and a reviewer row reads 0.0 for its own stage. Under the first table,
-one line per difficulty names the best builder by sent back + repaired
-per bead; a group qualifies by claiming ten beads at least outside the
-stages where no builder work happens (review, review-security, design's
-critique, which is review work under another name, and shape, where
-shapers work), so reviewer and shaping groups never win, and a label
-with no winner says too few beads to compare. Under the best lines, one
-now line per estimate label names the yard default a bead with the label
-matches today and the depots whose own routes set it aside. `--by depot`
-and `--by model` split the rows only; best lines still compare each group
-across depots and models, counting each bead once.
-The now lines show current routing, so `--stage`, `--since` and
-`--originator` do not change them. Two edges are accepted: a re-review
-note after a merge rebase
-may count range-diff SHAs as fixes, and a note by whoever moved another's
-bead out of review counts when it names new SHAs.
 
 ## What a group's beads cost: the estimate cells
 
@@ -1118,9 +1076,8 @@ or the bead was released or held — still counts in the stay counts but
 adds no duration; a stay no group ever claimed records in no cell. A
 failed claim never pairs as a build: a session that failed, died, or got
 stuck (blocked on a prompt, stalled on its first, gave up on it, or
-stopped on a harness error — the sessions `yardr route report` counts
-under FAILED) leaves the claim live but out of the durations, and the
-reclaim's durations are the build's.
+stopped on a harness error) leaves the claim live but out of the
+durations, and the reclaim's durations are the build's.
 
 A move is a send-back when it goes into a stage the bead had already
 reached from one it reached later; it is counted at the stage left, in
@@ -1139,7 +1096,7 @@ cell from the ETA's primary group. Early on most stages are unclocked,
 and the ETAs fill in as stages end.
 
 A yard from before the cells seeds them by replaying its retained log
-once, pairing claims with exits the way the route report does. Open
+once, pairing each exit with the latest claim of its bead in that stage. Open
 stays start their clocks at the seed: a bead waiting then counts its
 stage age from the upgrade, while a running bead's clock is its live
 session's start. The waiting late marks take up to one p90 to re-arm.

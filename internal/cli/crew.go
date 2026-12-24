@@ -1283,8 +1283,7 @@ func parseDays(s string) (time.Duration, error) {
 }
 
 // parseSince is --since as the earliest time counted: a duration back from
-// now (7d, 40h, 30m, via parseDays) or an RFC3339 time. Events and the route
-// report share it so --since reads the same in both.
+// now (7d, 40h, 30m, via parseDays) or an RFC3339 time.
 func parseSince(s string) (time.Time, error) {
 	if d, err := parseDays(s); err == nil {
 		return time.Now().Add(-d), nil
