@@ -157,7 +157,7 @@ func TestCrewSessionIsCountedToItsMember(t *testing.T) {
 		user string
 		// started is the passes the session needs to start and have the id of
 		// its agent kept. A member starts one session a pass (one start in
-		// flight per member, crewstarts.go), the line session first, so a
+		// flight per member, starts.go), the line session first, so a
 		// conversation's is the line's two passes and one more.
 		started int
 		end     func(t *testing.T, s store.API, c *crewCountRunner, d *dispatch.Dispatcher, agent string)

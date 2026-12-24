@@ -430,14 +430,14 @@ func (d *Dispatcher) offerLogin(ctx context.Context, seat loginSeat, operator st
 	choices := d.loginChoices()
 	key := "login:" + seat.key()
 	if len(choices) == 0 {
-		if d.status[key] != "no recipe" {
-			d.status[key] = "no recipe"
+		if m := d.mem(key); m.status != "no recipe" {
+			m.status = "no recipe"
 			d.Log.Warn("a crew member is not logged in, and no harness installed here has a login the yard can lead",
 				"crew", seat.member, "kind", seat.kind)
 		}
 		return
 	}
-	delete(d.status, key)
+	d.forget(key)
 	h, _ := agents.Lookup(seat.kind)
 	who := seat.who()
 	shown := h.Label

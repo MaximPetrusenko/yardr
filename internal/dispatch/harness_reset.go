@@ -3,7 +3,6 @@ package dispatch
 import (
 	"context"
 	"fmt"
-	"maps"
 	"strings"
 	"time"
 
@@ -223,11 +222,7 @@ func (d *Dispatcher) harnessReset(ctx context.Context, r Runner, s *store.Sessio
 			return
 		}
 		// Told again as at the stop, with what the provider says now.
-		h := maps.Clone(s.Handle)
-		for _, key := range []string{HarnessErrorKey, harnessResetAt, harnessResetWindow, harnessResetModel} {
-			delete(h, key)
-		}
-		s.Handle = h
+		s.Handle = withoutHandle(s.Handle, HarnessErrorKey, harnessResetAt, harnessResetWindow, harnessResetModel)
 		d.harnessError(ctx, r, s, g, tail)
 		return
 	}
@@ -239,31 +234,31 @@ func (d *Dispatcher) harnessReset(ctx context.Context, r Runner, s *store.Sessio
 		d.Log.Warn("prompt a session whose usage limit has reset", "session", s.ID, "err", err)
 		return // try again next pass
 	}
-	tries++
-	next := d.now().Add(harnessLook)
-	h := maps.Clone(s.Handle)
-	for _, key := range []string{HarnessErrorKey, harnessResetAt, harnessResetWindow, harnessResetModel} {
-		delete(h, key)
+	h := withoutHandle(s.Handle, HarnessErrorKey, harnessResetAt, harnessResetWindow, harnessResetModel)
+	if d.promptedAtReset(ctx, beadSession{s}, h, prompt, window, map[string]any{"group": s.Group, "stage": s.Stage, "kind": kind, "line": line}) && stalled {
+		d.holdStalled(ctx, beadSession{s}, "the prompt after its usage limit reset", "")
 	}
+}
+
+// promptedAtReset keeps on s that yardr typed prompt into its pane at the
+// reset of its window, so that what it did is looked at harnessLook on, and
+// tells of it with data. h is the handle of s without the wait that is over.
+// It reports whether the handle was stored; nothing is told where it was not,
+// and the next pass is at the wake again.
+func (d *Dispatcher) promptedAtReset(ctx context.Context, s supervised, h map[string]any, prompt, window string, data map[string]any) bool {
+	tries, next := handleInt(h[harnessRetries])+1, d.now().Add(harnessLook)
 	h[harnessRetries], h[harnessRetryAt], h[harnessPrompted] = tries, next.UTC().Format(time.RFC3339Nano), prompt
-	if err := d.Store.SetHandle(ctx, s.ID, h); err != nil {
-		d.Log.Warn("mark session prompted at its usage limit's reset", "session", s.ID, "err", err)
-		return
-	}
-	s.Handle = h
-	if stalled {
-		d.holdStalled(ctx, s, "the prompt after its usage limit reset")
+	if !d.setHandle(ctx, s, h) {
+		return false
 	}
 	d.lookAt(next)
-	d.Log.Warn("session's usage limit has reset: prompted", "session", s.ID, "bead", s.Bead, "try", tries, "of", HarnessRetries)
-	data := map[string]any{"session": s.ID, "group": s.Group, "stage": s.Stage, "kind": kind, "reason": reason, "line": line,
-		"try": tries, "of": HarnessRetries, "prompted": prompt}
+	d.Log.Warn("session's usage limit has reset: prompted", s.logged("try", tries, "of", HarnessRetries)...)
+	data["reason"], data["prompted"], data["try"], data["of"] = ReasonRateLimited, prompt, tries, HarnessRetries
 	if window != "" {
 		data["window"] = window
 	}
-	if err := d.Store.LogDispatch(ctx, s.Bead, "session_harness_retry", actor, data); err != nil {
-		d.Log.Warn("session_harness_retry event", "session", s.ID, "err", err)
-	}
+	d.raise(ctx, s, "session_harness_retry", data)
+	return true
 }
 
 // harnessTaken looks at what the prompt yardr gave the idle session s at a
@@ -279,12 +274,8 @@ func (d *Dispatcher) harnessTaken(ctx context.Context, r Runner, s *store.Sessio
 	}
 	prompt, _ := s.Handle[harnessPrompted].(string)
 	if shown, known := promptShown(ctx, r, s.Handle, prompt); known && !shown {
-		data := map[string]any{"session": s.ID, "group": s.Group, "stage": s.Stage,
-			"hint": notTakenHint(kind) + "end the session with `yardr bead release " + s.Bead + "`"}
-		d.Log.Warn("session prompted at its usage limit's reset has not taken the prompt", "session", s.ID, "bead", s.Bead)
-		if err := d.Store.LogDispatch(ctx, s.Bead, "session_harness_error", actor, notTaken(data, kind, prompt, tail, s.Handle)); err != nil {
-			d.Log.Warn("session_harness_error event", "session", s.ID, "err", err)
-		}
+		d.tellNotTaken(ctx, beadSession{s}, kind, prompt, tail, "end the session with `yardr bead release "+s.Bead+"`",
+			map[string]any{"group": s.Group, "stage": s.Stage})
 		d.markHarnessError(ctx, s, ReasonRateLimited, nil)
 		return false
 	}
@@ -300,10 +291,7 @@ func (d *Dispatcher) harnessTaken(ctx context.Context, r Runner, s *store.Sessio
 		d.markHarnessError(ctx, s, reason, nil)
 		return false
 	}
-	h := maps.Clone(s.Handle)
-	delete(h, harnessPrompted)
-	delete(h, harnessRetryAt)
-	s.Handle = h // stored with the mark of the error that is raised now
+	s.Handle = withoutHandle(s.Handle, harnessPrompted, harnessRetryAt) // stored with the mark of the error that is raised now
 	return true
 }
 
@@ -321,13 +309,14 @@ func notTakenHint(kind string) string {
 		"lines are in tail. yardr types nothing more there and answers no question of a harness: answer it in its pane, or "
 }
 
-// notTaken completes data, a session_harness_error that names whose it is
-// and has its hint, for a prompt given at a reset that does not show in the
-// agent's pane.
-func notTaken(data map[string]any, kind, prompt, tail string, handle map[string]any) map[string]any {
+// tellNotTaken raises session_harness_error for the prompt yardr gave s at a
+// reset, which does not show in the pane that ends in tail. instead ends the
+// hint, and data is what the event says of s beside its name.
+func (d *Dispatcher) tellNotTaken(ctx context.Context, s supervised, kind, prompt, tail, instead string, data map[string]any) {
+	d.Log.Warn("session prompted at its usage limit's reset has not taken the prompt", s.logged()...)
+	data["hint"], data["tries"] = notTakenHint(kind)+instead, handleInt(s.handle()[harnessRetries])
 	data["kind"], data["reason"], data["prompted"], data["prompt_shown"], data["tail"] = kind, ReasonRateLimited, prompt, false, tail
-	data["tries"] = handleInt(handle[harnessRetries])
-	return data
+	d.raise(ctx, s, "session_harness_error", data)
 }
 
 // promptLead is how much of a prompt, counted without its white space, is
@@ -403,11 +392,7 @@ func (d *Dispatcher) crewReset(ctx context.Context, runner Runner, s *memberSess
 		}
 		// Told again as at the stop, with what the provider says now: the
 		// mark goes, and crewHarnessError reads the pane on this pass.
-		h := maps.Clone(s.st.Handle)
-		for _, key := range []string{HarnessErrorKey, harnessResetAt, harnessResetWindow} {
-			delete(h, key)
-		}
-		s.st.Handle = h
+		s.st.Handle = withoutHandle(s.st.Handle, HarnessErrorKey, harnessResetAt, harnessResetWindow)
 		d.crewHarnessLook(s)
 		return false, nil
 	}
@@ -423,22 +408,11 @@ func (d *Dispatcher) crewReset(ctx context.Context, runner Runner, s *memberSess
 	if !typed {
 		return false, nil
 	}
-	tries++
-	next := d.now().Add(harnessLook)
-	h := maps.Clone(s.st.Handle)
-	delete(h, harnessResetAt)
-	delete(h, harnessResetWindow)
-	h[harnessRetries], h[harnessRetryAt], h[harnessPrompted] = tries, next.UTC().Format(time.RFC3339Nano), prompt
-	d.setCrewHandle(ctx, s, h)
-	d.lookAt(next)
-	d.Log.Warn("crew session's usage limit has reset: prompted", "crew", s.member.Name, "session", s.label(), "try", tries, "of", HarnessRetries)
-	data := s.who(map[string]any{"kind": kind, "reason": reason, "line": line,
-		"try": tries, "of": HarnessRetries, "prompted": prompt})
-	if window != "" {
-		data["window"] = window
-	}
-	if err := d.Store.LogDispatch(ctx, s.member.Journal, "session_harness_retry", actor, data); err != nil {
-		d.Log.Warn("session_harness_retry event", "crew", s.member.Name, "session", s.label(), "err", err)
+	// The mark of the error stays, as it does through a crew agent's work:
+	// what the prompt did is crewPromptTaken's to say.
+	h := withoutHandle(s.st.Handle, harnessResetAt, harnessResetWindow)
+	if !d.promptedAtReset(ctx, s, h, prompt, window, map[string]any{"kind": kind, "line": line}) {
+		return true, nil
 	}
 	return true, d.Store.MarkNotifiedFor(ctx, s.member.Name, s.user, page.Last)
 }
@@ -463,14 +437,12 @@ func (d *Dispatcher) crewPromptTaken(ctx context.Context, runner Runner, s *memb
 		d.lookAt(due)
 		return
 	}
-	h := maps.Clone(s.st.Handle)
-	delete(h, harnessPrompted)
-	delete(h, harnessRetryAt)
+	h := withoutHandle(s.st.Handle, harnessPrompted, harnessRetryAt)
 	if status == "working" {
 		if looks {
 			delete(h, HarnessErrorKey) // what it stops on next is told
 		}
-		d.setCrewHandle(ctx, s, h)
+		d.setHandle(ctx, s, h)
 		return
 	}
 	kind := harnessKind(s.member.Config)
@@ -479,21 +451,17 @@ func (d *Dispatcher) crewPromptTaken(ctx context.Context, runner Runner, s *memb
 		if !looks {
 			return // told already
 		}
-		data := s.who(map[string]any{
-			"hint": notTakenHint(kind) + "start a fresh session with `" + s.restartCmd() + "`. Its nudges wait until the prompt shows or it works"})
-		d.Log.Warn("crew session prompted at its usage limit's reset has not taken the prompt", "crew", s.member.Name, "session", s.label())
-		if err := d.Store.LogDispatch(ctx, s.member.Journal, "session_harness_error", actor, notTaken(data, kind, prompt, tail, s.st.Handle)); err != nil {
-			d.Log.Warn("session_harness_error event", "crew", s.member.Name, "session", s.label(), "err", err)
-		}
+		d.tellNotTaken(ctx, s, kind, prompt, tail,
+			"start a fresh session with `"+s.restartCmd()+"`. Its nudges wait until the prompt shows or it works", map[string]any{})
 		h[harnessPrompted], h[HarnessErrorKey] = prompt, ReasonRateLimited
-		d.setCrewHandle(ctx, s, h)
+		d.setHandle(ctx, s, h)
 		return
 	}
 	if _, line, found := HarnessError(kind, tail); looks && found && standsAfter(tail, line, prompt) {
 		delete(h, HarnessErrorKey)
 		d.crewHarnessLook(s)
 	}
-	d.setCrewHandle(ctx, s, h)
+	d.setHandle(ctx, s, h)
 }
 
 // ResetWait is what a session's handle says of the wait for the window of a

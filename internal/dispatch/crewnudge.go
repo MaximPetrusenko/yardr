@@ -33,8 +33,8 @@ func (d *Dispatcher) crewNudgeDue(s *memberSession, page *store.InboxPage) bool 
 	if page.Last > s.st.Notified {
 		return true
 	}
-	at, ok := d.nudgeAt[s.key()]
-	if !ok {
+	at := d.mem(s.key()).nudgeAt
+	if at.IsZero() {
 		return true
 	}
 	if due := at.Add(renudgeAfter); d.now().Before(due) {
@@ -42,14 +42,6 @@ func (d *Dispatcher) crewNudgeDue(s *memberSession, page *store.InboxPage) bool 
 		return false
 	}
 	return true
-}
-
-// stampNudge records that a nudge was typed to the session of key at at.
-func (d *Dispatcher) stampNudge(key string, at time.Time) {
-	if d.nudgeAt == nil {
-		d.nudgeAt = map[string]time.Time{}
-	}
-	d.nudgeAt[key] = at
 }
 
 // crewInboxNudge types msg, the nudge about the inbox of s whose newest

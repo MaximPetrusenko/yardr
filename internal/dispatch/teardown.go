@@ -142,7 +142,7 @@ func (d *Dispatcher) holdKept(ctx context.Context, s store.Session) error {
 // bead's checkout, so route does not start the bead again until a later
 // teardown stops it, however long the backoff that end set was (a release
 // sets none at all). It reads the store and not what ended the session, so it
-// covers every place that ends one (the limits, reap, the start's own worker,
+// covers every place that ends one (the limits, reap, a start that failed,
 // a release, a hold), a failed Stop tried again by a daemon that replaced the
 // one that ended it, and a place added later. A session with no handle opened
 // nothing to stop. One that ended any other way (done, died) is not waited

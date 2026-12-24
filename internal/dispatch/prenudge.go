@@ -65,7 +65,7 @@ type observedInbox struct {
 // crewGatedNudge checks login/dialog safety, applies pre_nudge_gate, and
 // revalidates inside WithSendFence before typing text. stopPass: held or
 // fenced. A session held after a stalled send is typed nothing (see
-// holdCrewStalled).
+// holdStalled).
 func (d *Dispatcher) crewGatedNudge(ctx context.Context, runner Runner, s *memberSession, kind crewNudgeKind, page *store.InboxPage, text string) (typed, stopPass bool, err error) {
 	n, ok := runner.(Nudger)
 	if !ok {
@@ -101,9 +101,9 @@ func (d *Dispatcher) crewGatedNudge(ctx context.Context, runner Runner, s *membe
 // cmdPath, or an unreadable setting, which allows. fenced: the send is
 // rechecked inside WithSendFence (every mode but none).
 func (d *Dispatcher) checkPreNudgeGate(ctx context.Context, runner Runner, s *memberSession, page *store.InboxPage, mode gateMode, cmdPath string) (held, fenced bool, obs *observedInbox) {
-	key := s.key()
+	m := d.mem(s.key())
 	if mode == gateNone {
-		delete(d.gateHeld, key)
+		m.gateHeld = false
 		return false, false, nil
 	}
 	unread, lastSeq := 0, uint64(0)
@@ -131,16 +131,13 @@ func (d *Dispatcher) checkPreNudgeGate(ctx context.Context, runner Runner, s *me
 	resp, err := config.RunPreNudgeGate(ctx, cmdPath, req, timeout)
 	if err != nil {
 		d.Log.Warn("pre-nudge gate failed; failing open to allow", "crew", s.member.Name, "session", s.label(), "err", err)
-		delete(d.gateHeld, key)
+		m.gateHeld = false
 		return false, true, obs
 	}
 	if resp.Action == "hold" {
 		reason := cmp.Or(strings.TrimSpace(resp.Reason), "pre-nudge gate held")
-		if !d.gateHeld[key] {
-			if d.gateHeld == nil {
-				d.gateHeld = map[string]bool{}
-			}
-			d.gateHeld[key] = true
+		if !m.gateHeld {
+			m.gateHeld = true
 			data := s.who(map[string]any{"reason": reason, "gate": store.PreNudgeGateSetting})
 			if req.Pane != "" {
 				data["pane"] = req.Pane
@@ -153,7 +150,7 @@ func (d *Dispatcher) checkPreNudgeGate(ctx context.Context, runner Runner, s *me
 	if resp.Action != "allow" {
 		d.Log.Warn("pre-nudge gate returned unknown action; failing open to allow", "crew", s.member.Name, "session", s.label(), "action", resp.Action)
 	}
-	delete(d.gateHeld, key)
+	m.gateHeld = false
 	return false, true, obs
 }
 
