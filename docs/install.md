@@ -973,9 +973,9 @@ YARDR_RELEASE_MINISIGN_KEY=~/.minisign/yardr-release.key \
 ```
 
 minisign asks for the key's password on the terminal. A key that is named
-and is no readable file, or no `minisign` on PATH (`brew install minisign`,
-`apt install minisign`), is an error before anything is built; a key
-minisign cannot sign with fails the build, which then leaves no
+and is no readable file or no Ed25519 key, or no `minisign` on PATH
+(`brew install minisign`, `apt install minisign`), is an error before anything
+is built; a key minisign cannot sign with fails the build, which then leaves no
 `checksums.txt`. Without the variable the script says that the checksums are
 not signed, and removes a `checksums.txt.minisig` an earlier build left in
 the out-dir.
@@ -985,8 +985,13 @@ whoever cuts the releases, under a password; it is in no repository and not
 on the workflow's runner. `-p` and `-s` say where the two halves go:
 
 ```sh
-minisign -G -p ~/.minisign/yardr-release.pub -s ~/.minisign/yardr-release.key
+minisign -G -E -p ~/.minisign/yardr-release.pub -s ~/.minisign/yardr-release.key
 ```
+
+`-E` asks minisign 2 for an Ed25519 key, the kind every installed yardr
+verifies: without it minisign 2 makes an SLH-DSA key, which the script
+refuses. minisign 1 makes only Ed25519 keys and does not know the flag, so
+leave it out there. Either signs with a key the other made.
 
 The public half is one line, which `minisign -G` prints and the `.pub` file
 holds. yardr's is `RWSzUPGBbv7MDqH+nnbNmYdOm20UTkuk7eC5e6XuVtYRwZtaEZRlV/WB`

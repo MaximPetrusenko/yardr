@@ -636,9 +636,9 @@ func TestBuildSaysThatUnsignedDarwinBinariesAreNotSigned(t *testing.T) {
 	}
 }
 
-// minisignKey makes a key pair in a directory of the test's own, with no
-// password as no test has a terminal to be asked on, and returns the two
-// files. A machine without minisign skips the test.
+// minisignKey makes an Ed25519 key pair, as the release key is, in a directory
+// of the test's own, with no password as no test has a terminal to be asked
+// on, and returns the two files. A machine without minisign skips the test.
 func minisignKey(t *testing.T) (secret, public string) {
 	t.Helper()
 	if _, err := exec.LookPath("minisign"); err != nil {
@@ -646,8 +646,13 @@ func minisignKey(t *testing.T) (secret, public string) {
 	}
 	dir := t.TempDir()
 	secret, public = filepath.Join(dir, "release.key"), filepath.Join(dir, "release.pub")
-	if out, err := exec.Command("minisign", "-G", "-W", "-s", secret, "-p", public).CombinedOutput(); err != nil {
-		t.Fatalf("minisign -G: %v\n%s", err, out)
+	args := []string{"-G", "-W", "-s", secret, "-p", public}
+	// minisign 2 makes an SLH-DSA key without -E, and minisign 1, which makes
+	// no other kind than Ed25519, does not know the flag.
+	if exec.Command("minisign", append(args, "-E")...).Run() != nil {
+		if out, err := exec.Command("minisign", args...).CombinedOutput(); err != nil {
+			t.Fatalf("minisign -G: %v\n%s", err, out)
+		}
 	}
 	return secret, public
 }
@@ -764,12 +769,11 @@ func TestBuildRefusesAMinisignKeyItCannotSignWith(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	key := filepath.Join(t.TempDir(), "release.key")
-	if err := os.WriteFile(key, []byte("a key\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	// What a key's file holds, given where the file's path was meant.
 	const text = "untrusted comment: minisign encrypted secret key\nRWRTY0IyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	key := keyFile(t, text)
+	// The kind minisign 2 makes unless it is asked for Ed25519.
+	slhDSA := keyFile(t, "untrusted comment: minisign2 encrypted secret key\nU0xTY0IyAAAAAAAA\n")
 	for name, tc := range map[string]struct {
 		env  []string
 		want string
@@ -777,6 +781,7 @@ func TestBuildRefusesAMinisignKeyItCannotSignWith(t *testing.T) {
 		"no such file":   {[]string{"YARDR_RELEASE_MINISIGN_KEY=" + filepath.Join(t.TempDir(), "none.key")}, "no file this can read"},
 		"the key's text": {[]string{"YARDR_RELEASE_MINISIGN_KEY=" + text}, "no file this can read"},
 		"a directory":    {[]string{"YARDR_RELEASE_MINISIGN_KEY=" + t.TempDir()}, "no file this can read"},
+		"an SLH-DSA key": {[]string{"YARDR_RELEASE_MINISIGN_KEY=" + slhDSA}, "no Ed25519 minisign key"},
 		"no minisign":    {[]string{"YARDR_RELEASE_MINISIGN_KEY=" + key, "PATH=" + bare}, "no minisign on PATH"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -796,26 +801,41 @@ func TestBuildRefusesAMinisignKeyItCannotSignWith(t *testing.T) {
 	}
 }
 
-// A key minisign cannot sign with fails the build, and the checksums that
-// were to be signed are not left behind as if the release were whole.
-func TestBuildFailsWhenMinisignDoesNotSign(t *testing.T) {
-	t.Parallel()
-	if _, err := exec.LookPath("minisign"); err != nil {
-		t.Skip("no minisign on PATH")
-	}
+// keyFile is a file of the test's own that holds text.
+func keyFile(t *testing.T, text string) string {
+	t.Helper()
 	key := filepath.Join(t.TempDir(), "release.key")
-	if err := os.WriteFile(key, []byte("no minisign key\n"), 0o600); err != nil {
+	if err := os.WriteFile(key, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	dist := t.TempDir()
-	out, err := buildWith(t, append(goStandIn(t), "YARDR_RELEASE_MINISIGN_KEY="+key), "v9.8.7", dist)
-	if err == nil || !strings.Contains(out, "minisign did not sign checksums.txt") {
-		t.Fatalf("err %v; want an error saying that minisign did not sign:\n%s", err, out)
-	}
-	for _, name := range []string{"checksums.txt", "checksums.txt.minisig", "install.sh"} {
-		if _, err := os.Stat(filepath.Join(dist, name)); err == nil {
-			t.Errorf("the failed build left %s", name)
-		}
+	return key
+}
+
+// A minisign that does not sign, or signs in the legacy format, which yardr
+// upgrade refuses, fails the build, and the checksums that were to be signed
+// are not left behind as if the release were whole.
+func TestBuildFailsWhenMinisignDoesNotSign(t *testing.T) {
+	t.Parallel()
+	key := keyFile(t, "untrusted comment: no whole key\nRWRTY0Iy\n")
+	for name, minisign := range map[string]string{
+		"refuses the key":   "exit 2",
+		"the legacy format": `printf 'untrusted comment: signature\nRWSt4SceCdbv\n' >checksums.txt.minisig`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			env, bin, dist := goStandIn(t), t.TempDir(), t.TempDir()
+			scripttest.Write(t, filepath.Join(bin, "minisign"), "#!/bin/sh\n"+minisign+"\n")
+			env[0] = strings.Replace(env[0], "PATH=", "PATH="+bin+string(os.PathListSeparator), 1)
+			out, err := buildWith(t, append(env, "YARDR_RELEASE_MINISIGN_KEY="+key), "v9.8.7", dist)
+			if err == nil || !strings.Contains(out, "minisign did not sign checksums.txt") {
+				t.Fatalf("err %v; want an error saying that minisign did not sign:\n%s", err, out)
+			}
+			for _, name := range []string{"checksums.txt", "checksums.txt.minisig", "install.sh"} {
+				if _, err := os.Stat(filepath.Join(dist, name)); err == nil {
+					t.Errorf("the failed build left %s", name)
+				}
+			}
+		})
 	}
 }
 
