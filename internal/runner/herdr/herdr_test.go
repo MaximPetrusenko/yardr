@@ -176,6 +176,8 @@ esac`)}
 	}
 	gitT(t, repo, "rev-parse", "--verify", "yard/b1") // branch kept
 
+	// A repository that hides untracked files has them kept all the same.
+	gitT(t, repo, "config", "status.showUntrackedFiles", "no")
 	os.WriteFile(filepath.Join(dirty, "wip.txt"), []byte("unsaved"), 0o600)
 	err := h.Finish(ctx, map[string]any{"worktree": dirty, "repo": repo, "workspace": "w9"})
 	if err == nil || !strings.Contains(err.Error(), "wip.txt") {

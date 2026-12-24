@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -279,6 +280,38 @@ func TestScratch(t *testing.T) {
 		if len(files) != 0 {
 			t.Fatalf("%s: %v", sub, files)
 		}
+	}
+}
+
+// A ticket that lost its content, as a power cut leaves one, stops no scan:
+// it goes when nobody holds it, and stays, uncounted, while somebody does.
+func TestUnreadableTicket(t *testing.T) {
+	t.Parallel()
+	p := New(t.TempDir(), idle)
+	o := p.ask(Request{Class: "build", Weight: 1})
+	_, _, err := o.try(t.Context(), p, "")
+	check(t, err)
+	defer o.finish(p)
+	dead, held := filepath.Join(p.dir, "waiting", "dead"), filepath.Join(p.dir, "held", "torn")
+	check(t, os.WriteFile(dead, nil, 0600))
+	f, err := os.Create(held)
+	check(t, err)
+	defer f.Close()
+	check(t, syscall.Flock(int(f.Fd()), syscall.LOCK_EX))
+
+	s, err := p.Status(t.Context())
+	check(t, err)
+	if _, err := os.Stat(dead); err != nil || s.Held != 1 || s.Waiting != 0 {
+		t.Fatal("status counted or removed an unreadable ticket", s, err)
+	}
+	if l := list(t, p); len(l.Held) != 1 || l.Held[0].ID != o.ID || len(l.Waiting) != 0 {
+		t.Fatal(l)
+	}
+	if _, err := os.Stat(dead); !errors.Is(err, os.ErrNotExist) {
+		t.Error("the ticket nobody holds is still there", err)
+	}
+	if _, err := os.Stat(held); err != nil {
+		t.Error("the ticket somebody holds was removed", err)
 	}
 }
 

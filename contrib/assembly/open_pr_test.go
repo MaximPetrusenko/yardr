@@ -405,6 +405,7 @@ func TestOpenPRDoesNotPublish(t *testing.T) {
 			stage: "pr", held: true, note: "did not open a pull request for yard/r-3 on o/r: HTTP 403", pushed: true, opened: true},
 		{what: "a worktree with changes", commit: true, stage: "pr", held: true, note: "has uncommitted changes",
 			setup: func(y *yard, wt, origin string) {
+				y.git(y.repo, "config", "status.showUntrackedFiles", "no")
 				if err := os.WriteFile(filepath.Join(wt, "scratch.txt"), []byte("x\n"), 0o644); err != nil {
 					y.t.Fatal(err)
 				}

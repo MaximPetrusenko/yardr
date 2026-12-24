@@ -1862,6 +1862,23 @@ func TestMergeLocalDirtyCheckoutHolds(t *testing.T) {
 	}
 }
 
+// A file the builder never added is work the landing would leave out, so it
+// holds the bead even where the repository's config hides untracked files.
+func TestMergeLocalUntrackedWorkHolds(t *testing.T) {
+	y := newYard(t)
+	y.commit(y.wt, "b.txt", "bead\n")
+	y.git(y.repo, "config", "status.showUntrackedFiles", "no")
+	if err := os.WriteFile(filepath.Join(y.wt, "forgotten.txt"), []byte("work\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	y.assembly()
+
+	if b := y.bead(); !b.Hold || !strings.Contains(y.notes(), "has uncommitted changes") {
+		t.Fatalf("bead %s hold=%v, want held for its worktree:\n%s", b.Stage, b.Hold, y.notes())
+	}
+}
+
 // What lands is the commit the tests ran on, by its sha, never the branch by
 // name: a commit that reaches the branch while they run has not been tested,
 // so nothing lands and the bead goes back (the flow's failed outcome) to be

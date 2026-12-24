@@ -188,7 +188,7 @@ if [ ! -d "$WT" ]; then
   git -C "$REPO" worktree add "$WT" "$BR" || hold "cannot check out $BR at $WT"
 fi
 [ "$(git -C "$WT" symbolic-ref -q HEAD)" = "refs/heads/$BR" ] || hold "$WT is not on $BR"
-[ -z "$(git -C "$WT" status --porcelain)" ] || hold "worktree $WT has uncommitted changes"
+[ -z "$(git -C "$WT" status --porcelain --untracked-files=normal)" ] || hold "worktree $WT has uncommitted changes"
 [ -n "$(git -C "$REPO" rev-list -n 1 "$BASE..$BR")" ] ||
   hold "$BR has nothing $BASE lacks: no child's work to land"
 

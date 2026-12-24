@@ -613,7 +613,8 @@ outcome's limit allows and was sent to the stage the limit names:
 [flows.md](flows.md#a-limit-on-rounds)), `folded` (a siding folded its
 waiting beads into one carrier: [groups.md](groups.md#a-siding)),
 `fold_refused` (a ready siding cannot fold: its beads weigh more than the
-group's `fold_max`, or its stage has no next stage to fold to) and
+group's `fold_max`, or its stage has no next stage to fold to, or a terminal
+one) and
 `peer_link_asked` (another yard linked this one by its address and waits for
 your half: [peers.md](peers.md#by-address)).
 The list is yardr's, one for the yard and
