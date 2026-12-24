@@ -1200,7 +1200,7 @@ sessions end; only new claims follow the remaining routes.`,
 			})
 		},
 	}
-	cmd.AddCommand(add, list, rm, a.routeSetCmd(), a.routeExplainCmd())
+	cmd.AddCommand(add, list, rm, a.routeSetCmd(), a.routeExplainCmd(), a.routeReportCmd())
 	return cmd
 }
 

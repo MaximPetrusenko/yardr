@@ -168,8 +168,18 @@ func summarizeETACell(c *etaCell) ETACell {
 	return out
 }
 
-// medianOfSorted is the median of ds, already sorted, with at least one: the
-// middle one, or the mean of the two middle ones when there are evenly many.
+// MedianDuration is the middle of ds (sorted in place), the mean of the two
+// middle ones when there are evenly many, or zero with none. The route
+// report's median, moved here so the cells answer the same number.
+func MedianDuration(ds []time.Duration) time.Duration {
+	if len(ds) == 0 {
+		return 0
+	}
+	slices.Sort(ds)
+	return medianOfSorted(ds)
+}
+
+// medianOfSorted is the median of ds, already sorted, with at least one.
 func medianOfSorted(ds []time.Duration) time.Duration {
 	n := len(ds)
 	if n%2 == 1 {
@@ -218,6 +228,7 @@ type ETABuildPair struct {
 // bead and stage, provided that claim is still owned by the exit's group and
 // its session did not fail. Every claim up to an exit is consumed there: a
 // failed or superseded claim cannot leak into a later visit to the stage.
+// The route report and the ETA seed use the same rule.
 func PairETABuilds(claims []ETABuildClaim, exits []ETABuildExit, failed map[string]uint64) []ETABuildPair {
 	pairs := make([]ETABuildPair, len(exits))
 	paired := make([]bool, len(claims))
@@ -284,7 +295,8 @@ func AppendVisited(visited []string, stage string) []string {
 }
 
 // DifficultyLabel is the bead's estimate label for its cells: its
-// difficulty: label, else "-".
+// difficulty: label, else the "-" row, as the route report groups beads with
+// none of its prefixes.
 func DifficultyLabel(labels []string) string {
 	for _, l := range labels {
 		if strings.HasPrefix(l, "difficulty:") {
@@ -395,7 +407,7 @@ func migrateETAFailed(tx *bolt.Tx, from uint64) error {
 }
 
 // etaFailedKinds are the session events that exclude a claim from build
-// samples; contrib/route-report counts the same set under FAILED. Events that
+// samples: the same set the route report counts under FAILED. Events that
 // leave the session live are remembered in bETAFailed; an actual failed or
 // dead session clears StayClaimAt in EndSession.
 var etaFailedKinds = map[string]bool{
@@ -407,6 +419,10 @@ var etaFailedKinds = map[string]bool{
 	"session_harness_error":  true,
 	"session_harness_dialog": true,
 }
+
+// IsETAFailedKind reports whether a session event excludes a claim from build
+// samples. The route report uses the same set when counting failed sessions.
+func IsETAFailedKind(kind string) bool { return etaFailedKinds[kind] }
 
 // etaSeedExit is one stage exit to record after pairing claims.
 type etaSeedExit struct {
@@ -444,10 +460,12 @@ func etaSeedLabels(value any) ([]string, bool) {
 }
 
 // migrateETA seeds the ETA cells and the open stays' clocks from the
-// retained log, once, for yards from before them. Claims pair with exits as
-// PairETABuilds says, for every stage and not only closed beads. Open stays
-// start their clocks at the seed; their claim fields come from the live
-// session where one holds the bead.
+// retained log, once, for yards from before them. The pairing is the route
+// report's — each exit ends the latest claim of its bead in its stage that
+// no earlier exit ended, a failed claim never pairs — writing instead of
+// printing, for every stage and not only closed beads. Open stays start
+// their clocks at the seed; their claim fields come from the live session
+// where one holds the bead.
 func migrateETA(tx *bolt.Tx, from uint64) error {
 	if from >= 21 {
 		return nil
