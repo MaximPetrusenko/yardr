@@ -417,7 +417,9 @@ service status until the operator grants it.
 
 **Twice is once.** Reapplying an unchanged line to a yard that has not
 changed what the line keeps writes no object and records
-`pack_unchanged` rather than repeating copied files or routes. The import
+`pack_unchanged` rather than repeating copied files or routes. An unchanged
+apply by somebody other than whoever the record names records them as who
+applied it, and logs `pack_applied` instead. The import
 record remembers selected groups, crew members, flow and role choice. Source
 stage maps are described above; connector declarations are in
 [connectors.md](connectors.md).

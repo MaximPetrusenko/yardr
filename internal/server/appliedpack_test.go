@@ -96,10 +96,10 @@ func appliedYard(t *testing.T) (*store.Store, string, string) {
 	return st, home, bead
 }
 
-// applyDir applies the pack in dir as the operator does in a terminal: the
-// yard's record of it names the directory, its commit and whether it was
-// clean.
-func applyDir(t *testing.T, st *store.Store, home, dir string) {
+// applyDir applies the pack in dir as the operator actor does in a terminal:
+// the yard's record of it names the directory, its commit, whether it was
+// clean and, where the apply wrote the record, actor.
+func applyDir(t *testing.T, st *store.Store, home, dir, actor string) {
 	t.Helper()
 	ctx := context.Background()
 	p, err := pack.LoadDir(dir)
@@ -110,7 +110,7 @@ func applyDir(t *testing.T, st *store.Store, home, dir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pack.Apply(ctx, st, plan, pack.ApplyOptions{Answers: pack.Answers{}, Actor: "mckean"}); err != nil {
+	if _, err := pack.Apply(ctx, st, plan, pack.ApplyOptions{Answers: pack.Answers{}, Actor: actor}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -139,7 +139,7 @@ func TestSetupCardOfAnAppliedDirectoryIsCarriedOut(t *testing.T) {
 	ctx := context.Background()
 	st, home, bead := appliedYard(t)
 	dir := dirPackRepo(t)
-	applyDir(t, st, home, dir)
+	applyDir(t, st, home, dir, "mckean")
 	commit := dirGit(t, dir, "rev-parse", "HEAD")
 
 	to := store.Grantee{Crew: "yardmaster"}
@@ -210,40 +210,40 @@ func TestSetupCardOfAnAppliedDirectoryRefusals(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("not committed\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			applyDir(t, st, home, dir)
+			applyDir(t, st, home, dir, "mckean")
 		}, "with uncommitted changes, so no commit says what was applied"},
 		{"applied from no repository", func(t *testing.T, st *store.Store, home string) {
-			applyDir(t, st, home, dirPack(t))
+			applyDir(t, st, home, dirPack(t), "mckean")
 		}, "which was in no git repository then"},
 		{"the directory moved to another commit", func(t *testing.T, st *store.Store, home string) {
 			dir := dirPackRepo(t)
-			applyDir(t, st, home, dir)
+			applyDir(t, st, home, dir, "mckean")
 			dirGit(t, dir, "commit", "-q", "--allow-empty", "-m", "later")
 		}, "is at the commit"},
 		{"the directory has changes now", func(t *testing.T, st *store.Store, home string) {
 			dir := dirPackRepo(t)
-			applyDir(t, st, home, dir)
+			applyDir(t, st, home, dir, "mckean")
 			if err := os.WriteFile(filepath.Join(dir, "dirmail-mint"), []byte("#!/bin/sh\nexit 1\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}, "has uncommitted changes now"},
 		{"the repository is gone", func(t *testing.T, st *store.Store, home string) {
 			dir := dirPackRepo(t)
-			applyDir(t, st, home, dir)
+			applyDir(t, st, home, dir, "mckean")
 			if err := os.RemoveAll(filepath.Join(dir, ".git")); err != nil {
 				t.Fatal(err)
 			}
 		}, "is in no git repository now"},
 		{"the directory is gone", func(t *testing.T, st *store.Store, home string) {
 			dir := dirPackRepo(t)
-			applyDir(t, st, home, dir)
+			applyDir(t, st, home, dir, "mckean")
 			if err := os.RemoveAll(dir); err != nil {
 				t.Fatal(err)
 			}
 		}, "does not hold it now"},
 		{"the directory holds another pack", func(t *testing.T, st *store.Store, home string) {
 			dir := dirPackRepo(t)
-			applyDir(t, st, home, dir)
+			applyDir(t, st, home, dir, "mckean")
 			other := strings.Replace(dirPackYAML, "name: dirmail", "name: another", 1)
 			if err := os.WriteFile(filepath.Join(dir, "pack.yaml"), []byte(other), 0o644); err != nil {
 				t.Fatal(err)
@@ -315,7 +315,7 @@ func TestSetupOfAnAppliedDirectoryIsHeldToItsCommit(t *testing.T) {
 	t.Run("before the approval", func(t *testing.T) {
 		st, home, bead := appliedYard(t)
 		dir := dirPackRepo(t)
-		applyDir(t, st, home, dir)
+		applyDir(t, st, home, dir, "mckean")
 		seq, err := st.AddAsk(ctx, bead, setupRunOf(dirmailSetup), "yardmaster")
 		if err != nil {
 			t.Fatal(err)
@@ -334,14 +334,14 @@ func TestSetupOfAnAppliedDirectoryIsHeldToItsCommit(t *testing.T) {
 	t.Run("after the operator applies it again", func(t *testing.T) {
 		st, home, bead := appliedYard(t)
 		dir := dirPackRepo(t)
-		applyDir(t, st, home, dir)
+		applyDir(t, st, home, dir, "mckean")
 		first := onlyPackRecord(t, st)
 		dirGit(t, dir, "commit", "-q", "--allow-empty", "-m", "later")
 		commit := dirGit(t, dir, "rev-parse", "HEAD")
 		if _, err := st.AddAsk(ctx, bead, setupRunOf(dirmailSetup), "yardmaster"); err == nil || !strings.Contains(err.Error(), "is at the commit") {
 			t.Fatalf("the ask before the apply = %v", err)
 		}
-		applyDir(t, st, home, dir)
+		applyDir(t, st, home, dir, "mckean")
 		if rec := onlyPackRecord(t, st); rec.Commit != commit || rec.Source != dir || rec.Dirty || !rec.At.Equal(first.At) || rec.By != first.By {
 			t.Fatalf("the record after an apply that changed nothing = %+v, want the commit %s under the first apply's time and actor %+v", rec, commit, first)
 		}
@@ -364,7 +364,7 @@ func TestSetupOfAnAppliedDirectoryIsHeldToItsCommit(t *testing.T) {
 	t.Run("a card of the commit before the apply again", func(t *testing.T) {
 		st, home, bead := appliedYard(t)
 		dir := dirPackRepo(t)
-		applyDir(t, st, home, dir)
+		applyDir(t, st, home, dir, "mckean")
 		was := dirGit(t, dir, "rev-parse", "HEAD")[:12]
 		unapproved, err := st.AddAsk(ctx, bead, setupRunOf(dirmailSetup), "yardmaster")
 		if err != nil {
@@ -373,7 +373,7 @@ func TestSetupOfAnAppliedDirectoryIsHeldToItsCommit(t *testing.T) {
 		approved := askSetupApprove(t, st, bead, dirmailSetup)
 		dirGit(t, dir, "commit", "-q", "--allow-empty", "-m", "later")
 		now := dirGit(t, dir, "rev-parse", "HEAD")[:12]
-		applyDir(t, st, home, dir)
+		applyDir(t, st, home, dir, "mckean")
 
 		_, err = st.ApproveAsk(ctx, bead, unapproved, "mckean", true, nil, 0)
 		if err == nil || !strings.Contains(err.Error(), "whose connector differs") {
@@ -401,7 +401,7 @@ func TestSetupOfAnAppliedDirectoryIsHeldToItsCommit(t *testing.T) {
 	t.Run("before the carrying out", func(t *testing.T) {
 		st, home, bead := appliedYard(t)
 		dir := dirPackRepo(t)
-		applyDir(t, st, home, dir)
+		applyDir(t, st, home, dir, "mckean")
 		seq := askSetupApprove(t, st, bead, dirmailSetup)
 		before, err := st.GetSource(ctx, "dirmail")
 		if err != nil {
@@ -483,6 +483,33 @@ func TestSetupCardOfAnAppliedDirectoryHoldsTheRecordToTheOperator(t *testing.T) 
 		}
 		if _, err := st.AddAsk(ctx, bead, setupRunOf(dirmailSetup), "yardmaster"); err != nil {
 			t.Fatalf("the setup card after an apply card = %v", err)
+		}
+	})
+
+	// A record that names somebody who is an operator no longer is refused,
+	// and the refusal sends the asker to apply again: an operator's apply of
+	// the same directory, unchanged, then names them on the record.
+	t.Run("an operator's apply again takes the record over", func(t *testing.T) {
+		st, home, bead := appliedYard(t)
+		if _, err := st.AddUser(ctx, "ada", "mckean"); err != nil {
+			t.Fatal(err)
+		}
+		role := func(as string) {
+			t.Helper()
+			if _, err := st.SetUser(ctx, "ada", map[string]string{store.UserRole: as}, "mckean"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		role(store.RoleOperator)
+		dir := dirPackRepo(t)
+		applyDir(t, st, home, dir, "ada")
+		role(store.RoleMember)
+		if _, err := st.AddAsk(ctx, bead, setupRunOf(dirmailSetup), "yardmaster"); err == nil || !strings.Contains(err.Error(), "says ada applied it") {
+			t.Fatalf("the ask of a member's record = %v", err)
+		}
+		applyDir(t, st, home, dir, "mckean")
+		if _, err := st.AddAsk(ctx, bead, setupRunOf(dirmailSetup), "yardmaster"); err != nil {
+			t.Fatalf("the ask after the operator applied it again = %v", err)
 		}
 	})
 

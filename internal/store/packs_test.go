@@ -11,10 +11,11 @@ import (
 	"yardr.dev/yardr/internal/storetest"
 )
 
-// The record of an import is written when the import changed something or
-// says something new, under the time and actor of that import; an import
-// that changed nothing logs pack_unchanged, leaves its time and actor and
-// moves it to where the pack was read now. It goes with its depot.
+// The record of an import is written when the import changed something, says
+// something new or is another actor's, under the time and actor of that
+// import; one that changed nothing, by the record's actor, logs
+// pack_unchanged, leaves its time and actor and moves it to where the pack was
+// read now. It goes with its depot.
 func TestRecordPack(t *testing.T) {
 	t.Parallel()
 	st := storetest.New(t)
@@ -52,12 +53,12 @@ func TestRecordPack(t *testing.T) {
 		t.Fatalf("records = %+v, %v", recs, err)
 	}
 
-	// Nothing changed, and from another commit of the same content, another
-	// directory, or a directory holding changes its commit does not: the
-	// record keeps the time and actor of the last import that did something
-	// and moves to where the pack was read now, which a setup card of a pack
-	// in a directory is held to. Read from where it was already, it stays as
-	// it is.
+	// Nothing changed, by the actor the record names, from another commit of
+	// the same content, another directory, or a directory holding changes its
+	// commit does not: the record keeps the time and actor of the last import
+	// that did something and moves to where the pack was read now, which a
+	// setup card of a pack in a directory is held to. Read from where it was
+	// already, it stays as it is.
 	again := rec
 	for _, c := range []struct {
 		name  string
@@ -70,16 +71,33 @@ func TestRecordPack(t *testing.T) {
 		{"clean again", func(p *store.PackImport) { p.Dirty = false }},
 	} {
 		c.moves(&again)
-		if wrote, err := st.RecordPack(ctx, again, false, "bob"); err != nil || wrote {
+		if wrote, err := st.RecordPack(ctx, again, false, "ann"); err != nil || wrote {
 			t.Fatalf("%s: unchanged record: %v, %v", c.name, wrote, err)
 		}
-		if e := last(); e.Kind != "pack_unchanged" || e.Actor != "bob" || e.Data["commit"] != again.Commit || e.Data["source"] != again.Source {
+		if e := last(); e.Kind != "pack_unchanged" || e.Actor != "ann" || e.Data["commit"] != again.Commit || e.Data["source"] != again.Source {
 			t.Fatalf("%s: event = %+v", c.name, e)
 		}
 		want := recs[0]
 		want.Source, want.Commit, want.Dirty = again.Source, again.Commit, again.Dirty
 		if got, _ := st.Packs(ctx); !reflect.DeepEqual(got, []store.PackImport{want}) {
 			t.Fatalf("%s: the record = %+v, want %+v", c.name, got, want)
+		}
+	}
+
+	// Nothing changed, but by another actor: the record names who applied it
+	// last, so it is written under this call's time and actor, whether they
+	// read the pack from where it was read before or from another directory.
+	for _, c := range []struct{ by, source string }{{"cal", again.Source}, {"bob", "/bob/starter"}} {
+		was, _ := st.Packs(ctx)
+		again.Source = c.source
+		if wrote, err := st.RecordPack(ctx, again, false, c.by); err != nil || !wrote {
+			t.Fatalf("%s: another actor's record: %v, %v", c.by, wrote, err)
+		}
+		if e := last(); e.Kind != "pack_applied" || e.Actor != c.by || e.Data["source"] != c.source {
+			t.Fatalf("%s: event = %+v", c.by, e)
+		}
+		if got, _ := st.Packs(ctx); got[0].By != c.by || !got[0].At.After(was[0].At) || got[0].Source != c.source {
+			t.Fatalf("%s: records = %+v, after %+v", c.by, got, was)
 		}
 	}
 
@@ -105,7 +123,7 @@ func TestRecordPack(t *testing.T) {
 	if got, _ := st.Packs(ctx); got[0].Auth != "ci-red" {
 		t.Fatalf("records = %+v", got)
 	}
-	if wrote, err := st.RecordPack(ctx, again, false, "ann"); err != nil || wrote {
+	if wrote, err := st.RecordPack(ctx, again, false, "bob"); err != nil || wrote {
 		t.Fatalf("the same credential again: %v, %v", wrote, err)
 	}
 	if e := last(); e.Kind != "pack_unchanged" || e.Data["auth"] != "ci-red" {

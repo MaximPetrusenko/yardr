@@ -225,7 +225,7 @@ func TestOldPackRecordWithSumsIsUnchangedOnNoOpApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := PackImport{
-		Pack: "starter", Depot: "web", Source: "embedded", Flow: "default",
+		Pack: "starter", Depot: "web", Source: "embedded", Flow: "default", By: "me",
 		Objects: []PackObject{
 			{Kind: "file", Name: "/home/packs/starter/roles/builder.md", SHA256: strings.Repeat("a", 64)},
 			{Kind: "flow", Name: "starter.default", SHA256: strings.Repeat("b", 64)},

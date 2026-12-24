@@ -239,18 +239,18 @@ func answered(by map[string]map[string]bool) map[string]map[string]bool {
 // RecordPack ends an import of rec.Pack into rec.Depot, "" for a pack
 // imported into the yard itself, and into no depot. changed says whether
 // the import wrote anything. One that did, or whose record differs from the
-// stored one, is recorded under the time and actor of this call and logged
-// as pack_applied. One that changed nothing logs pack_unchanged, the only
-// trace such an import leaves, and moves the record to where the pack was
-// read now, keeping its time and actor: a setup card of a pack in a
-// directory is held to that commit. It reports whether pack_applied was
-// logged. From a session's or a crew member's pane the write is recorded as
-// that session's actor or that crew member, whatever actor says; from
-// anywhere else, as given (paneAuthor). It is the operator's to write, or a
-// delegated run's under its started record (packRecordWrite): a later apply
-// by name loads the pack from the source the record names, and plans from
-// its hashes and answers (Packs), so a record that a crew member's pane
-// could write would steer the operator's next run.
+// stored one (a record by another actor counts as one that differs), is
+// recorded under the time and actor of this call and logged as pack_applied.
+// Any other logs pack_unchanged, the only trace it leaves, and moves the
+// record to where the pack was read now, keeping its time and actor: a setup
+// card of a pack in a directory is held to that commit. It reports whether
+// pack_applied was logged. From a session's or a crew member's pane the write
+// is recorded as that session's actor or that crew member, whatever actor
+// says; from anywhere else, as given (paneAuthor). It is the operator's to
+// write, or a delegated run's under its started record (packRecordWrite): a
+// later apply by name loads the pack from the source the record names, and
+// plans from its hashes and answers (Packs), so a record that a crew member's
+// pane could write would steer the operator's next run.
 func (s *Store) RecordPack(ctx context.Context, rec PackImport, changed bool, actor string) (bool, error) {
 	if rec.Pack == "" {
 		return false, fmt.Errorf("import record: name is required")
@@ -298,7 +298,7 @@ func (s *Store) RecordPack(ctx context.Context, rec PackImport, changed bool, ac
 		if rec.ApprovedBead != "" {
 			data["approved"] = &approvedOn{Bead: rec.ApprovedBead, Ask: rec.ApprovedAsk}
 		}
-		if had && !changed && len(replaced) == 0 && old.same(rec) {
+		if had && !changed && len(replaced) == 0 && old.By == actor && old.same(rec) {
 			if old.Source != rec.Source || old.Commit != rec.Commit || old.Dirty != rec.Dirty {
 				old.Source, old.Commit, old.Dirty = rec.Source, rec.Commit, rec.Dirty
 				if err := put(w.Tx, bPacks, key, old); err != nil {

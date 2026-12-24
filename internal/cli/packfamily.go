@@ -148,7 +148,9 @@ in what is carried, never added a second time, and keeps what is not carried
 (a group's agent, model, arguments and members; a crew member's identity and
 directory). Applying the same one again changes nothing and logs one pack_unchanged event,
 and moves the yard's record of it to where and at which commit it was read
-(yardr ` + use + ` list shows both).
+(yardr ` + use + ` list shows both). Where somebody other than whoever the record
+names does that, the record takes their name and the time, and the event is
+pack_applied instead.
 
 New groups use the line's role, unless --depot-roles selects the depot's
 .yardr/roles/<name>.md. New crew members use the line's role; existing prompts

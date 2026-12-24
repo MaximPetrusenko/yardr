@@ -38,7 +38,7 @@ type Result struct {
 	// anything under the old name.
 	Folds []Fold `json:"folds"`
 	// Recorded says the yard's record of the import was written; false when
-	// nothing changed.
+	// nothing changed and the record already named whoever applied it.
 	Recorded bool `json:"recorded"`
 	// FrameMoved says the import moved its scope's frame choice to this
 	// pack (the plan's FrameUse), though it may have written no file: an
