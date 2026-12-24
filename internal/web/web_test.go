@@ -239,9 +239,9 @@ func (f *fixture) populate() {
 		fl, err := store.ParseFlow(text)
 		must(err)
 		fl.Name = name
-		_, err = f.st.PutFlow(ctx, *fl, "me")
+		_, err = f.st.PutFlow(ctx, *fl, f.depotActor(ctx))
 		must(err)
-		must(f.st.SetFlowPointer(ctx, "line", typ, name, "me"))
+		must(f.st.SetFlowPointer(ctx, "line", typ, name, f.depotActor(ctx)))
 	}
 	flow("code", "", "backlog -> new\nnew -> review | backlog\nreview -> merged | new\nmerged terminal\n")
 	flow("bugs", "bug", "triage -> fixed\nfixed terminal\n")

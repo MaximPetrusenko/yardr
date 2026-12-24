@@ -1086,6 +1086,9 @@ func TestSetupWritesFromAPaneAreThatPanesActor(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.Name = "f1"
+		if _, err := api.PutFlow(ctx, *f, "jo"); err != nil {
+			t.Fatal(err)
+		}
 		// The pane goes on record after the setup: over the socket
 		// every call carries this process as its caller.
 		me := os.Getpid()
@@ -1111,14 +1114,14 @@ func TestSetupWritesFromAPaneAreThatPanesActor(t *testing.T) {
 			t.Fatalf("re-putting a depot from the pane as the operator: %v", err)
 		}
 		as("depot_updated")
-		if _, err := api.PutFlow(pane, *f, "jo"); err != nil {
-			t.Fatalf("PutFlow from the pane as the operator: %v", err)
+		// A flow and a pointer to one are the operator's, so these are
+		// refused as the pane's actor's too.
+		if _, err := api.PutFlow(pane, *f, "jo"); err == nil || !strings.HasSuffix(err.Error(), "; this is yardmaster") {
+			t.Fatalf("PutFlow from the pane as the operator = %v, want the operator's refusal naming yardmaster", err)
 		}
-		as("flow_set")
-		if err := api.SetFlowPointer(pane, "shed", "", "f1", "jo"); err != nil {
-			t.Fatalf("SetFlowPointer from the pane as the operator: %v", err)
+		if err := api.SetFlowPointer(pane, "shed", "", "f1", "jo"); err == nil || !strings.HasSuffix(err.Error(), "; this is yardmaster") {
+			t.Fatalf("SetFlowPointer from the pane as the operator = %v, want the operator's refusal naming yardmaster", err)
 		}
-		as("flow_pointer_set")
 		if err := api.PutGroup(pane, store.Group{Name: "builders", Runner: "herdr"}, "jo"); err != nil {
 			t.Fatalf("PutGroup from the pane as the operator: %v", err)
 		}

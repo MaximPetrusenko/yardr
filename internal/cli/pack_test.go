@@ -1378,7 +1378,7 @@ func TestPackApplyDiffersAndReplaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	flow.Transitions["decide"] = append(flow.Transitions["decide"], "merged")
-	if _, err := a.st.PutFlow(ctx, *flow, "me"); err != nil {
+	if _, err := a.st.PutFlow(ctx, *flow, testOperator(t, a.st)); err != nil {
 		t.Fatal(err)
 	}
 

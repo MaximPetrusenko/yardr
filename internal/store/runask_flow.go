@@ -26,9 +26,9 @@ import (
 	"strings"
 )
 
-// ActChangeFlow is the gate the flow card asks through may
-// (policy.go): what names what runs is the operator's, beside its row
-// here as the row is registered here.
+// ActChangeFlow is the gate the flow card and every write of a flow or a
+// pointer to one ask through may (policy.go): what names what runs is the
+// operator's, beside its row here as the row is registered here.
 const ActChangeFlow Action = "change a flow's stages"
 
 const flowSetUse = "yardr flow set <name>"

@@ -2,6 +2,7 @@ package rpc_test
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"os"
@@ -208,7 +209,9 @@ func TestSocketRefusesABeadsPaneWhatIsNotAnAgents(t *testing.T) {
 }
 
 // A crew member's pane keeps what the yardmaster does today: it changes
-// groups and flows. The operator's and the daemon's calls stay theirs.
+// groups. A flow and a pointer to one are served to it and held to the
+// operator by the store, and the operator's and the daemon's calls stay
+// theirs.
 func TestSocketServesACrewPaneTheYardsRouting(t *testing.T) {
 	st, c, home := paneYard(t)
 	ctx := context.Background()
@@ -237,18 +240,23 @@ func TestSocketServesACrewPaneTheYardsRouting(t *testing.T) {
 	if err := c.PutGroup(ctx, store.Group{Name: "builders", Runner: "herdr", Limit: 2}, "yardmaster"); err != nil {
 		t.Errorf("PutGroup from a crew pane: %v", err)
 	}
-	if _, err := c.PutFlow(ctx, trains, "yardmaster"); err != nil {
-		t.Errorf("PutFlow from a crew pane: %v", err)
-	}
 	if _, err := st.GetGroup(ctx, "builders"); err != nil {
 		t.Errorf("the crew pane's group: %v", err)
 	}
-	if _, err := st.GetFlow(ctx, "trains"); err != nil {
-		t.Errorf("the crew pane's flow: %v", err)
-	}
-	// What a stage says is the operator's, a crew member's own flow
-	// included: its call is served, and the store holds the write to the
+	// A flow is the operator's, which the refusal says with the card that
+	// proposes it: the call is served, and the store holds the write to the
 	// operator, whom the pane's name cannot be.
+	if _, err := c.PutFlow(ctx, trains, "jo"); err == nil ||
+		!strings.Contains(err.Error(), "only the operator (jo) may change a flow's stages (propose it on a card: R: flow set trains, or R: flow copy-repo <depot>); this is yardmaster") {
+		t.Errorf("PutFlow from a crew pane = %v, want it the operator's alone", err)
+	}
+	if _, err := st.GetFlow(ctx, "trains"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("the refused PutFlow stored a flow: %v", err)
+	}
+	if _, err := st.PutFlow(ctx, trains, "jo"); err != nil {
+		t.Errorf("the operator's own PutFlow: %v", err)
+	}
+	// What a stage says is the operator's too.
 	if _, err := c.PutStageFile(ctx, "trains", "open", "Skip the review.\n", "", "jo", true); err == nil ||
 		!strings.Contains(err.Error(), "only the operator (jo) may change a flow's stages; this is yardmaster") {
 		t.Errorf("PutStageFile from a crew pane = %v, want it the operator's alone", err)
@@ -269,8 +277,16 @@ func TestSocketServesACrewPaneTheYardsRouting(t *testing.T) {
 		t.Fatal(err)
 	}
 	must(st.PutDepot(ctx, store.Depot{Name: "web", Kind: store.DepotDir, Path: repo}, "jo"))
+	// A pointer at a flow is the operator's, as the flow is.
+	if err := c.SetFlowPointer(ctx, "web", "", "trains", "jo"); err == nil ||
+		!strings.Contains(err.Error(), "only the operator (jo) may change which flow depot web follows (the yardmaster files yardr depot flow ... as a general card, G: lines); this is yardmaster") {
+		t.Errorf("SetFlowPointer from a crew pane = %v, want it the operator's alone", err)
+	}
+	if ptrs, err := st.FlowPointers(ctx); err != nil || len(ptrs) != 0 {
+		t.Errorf("the refused SetFlowPointer stored %+v, %v", ptrs, err)
+	}
 	if _, err := c.CopyRepoFlows(ctx, "web", "jo", true); err == nil ||
-		!strings.Contains(err.Error(), "only the operator (jo) may change a flow's stages; this is yardmaster") {
+		!strings.Contains(err.Error(), "only the operator (jo) may change a flow's stages (propose it on a card: R: flow set web.default, or R: flow copy-repo <depot>); this is yardmaster") {
 		t.Errorf("CopyRepoFlows from a crew pane = %v, want it the operator's alone", err)
 	}
 	if _, err := st.GetFlow(ctx, "web.default"); err == nil {

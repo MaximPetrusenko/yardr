@@ -566,7 +566,7 @@ func TestStageAnswerAtTheLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Name = "work"
-	if _, err := s.PutFlow(ctx, *f, "me"); err != nil {
+	if _, err := s.PutFlow(ctx, *f, "jo"); err != nil {
 		t.Fatal(err)
 	}
 	b, err := s.CreateBead(ctx, store.NewBead{Title: "x", Depot: "web", Stage: "new"}, "me")

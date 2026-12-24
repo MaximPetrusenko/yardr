@@ -42,6 +42,10 @@ Stages are ordered as the rules first name them; the first stage is where a
 bead in a stage the flow does not know rejoins it. A JSON flow lists them
 under "stages", or is refused when two source stages have no order.
 
+Only the operator sets a flow. A crew member proposes it on a card, which
+carries the file and says who follows the flow: yardr bead ask <id> -
+--run-flow <file>, with Q:, C: and R: flow set <name> lines on stdin.
+
 Replacing a flow is refused, naming the beads, while an open bead that
 follows it (through a depot's or type's pointer, or its own pin) sits in a
 stage the new version lacks. Advance them to a stage it has, or pin them to

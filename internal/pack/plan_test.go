@@ -140,15 +140,24 @@ func apply(t *testing.T, st store.API, p *pack.Plan, answers map[string]string) 
 	return applyAs(t, st, p, answers, "me")
 }
 
-// seedGroups writes a plan's groups, routes and crew members as the operator
-// me, with the answers a of the import below merged as the import merges
-// them, so an import run as a crew member leaves what names what runs, and
-// who works a stage, as it is and reaches the behaviour under test: the held
-// settings are the operator's to change, an import by a crew member is not.
+// seedGroups writes a plan's flows, pointers, groups, routes and crew members
+// as the operator me, with the answers a of the import below merged as the
+// import merges them, so an import run as a crew member leaves what names
+// what runs, who works a stage and which flow a depot follows as it is and
+// reaches the behaviour under test: the held settings are the operator's to
+// change, an import by a crew member is not.
 func seedGroups(t *testing.T, st store.API, p *pack.Plan, a pack.Answers) {
 	t.Helper()
 	for _, o := range p.Objects {
 		switch {
+		case o.Kind == "flow" && o.Flow != nil:
+			if _, err := st.PutFlow(ctx, *o.Flow, "me"); err != nil {
+				t.Fatal(err)
+			}
+		case o.Kind == "pointer" && o.Pointer != nil:
+			if err := st.SetFlowPointer(ctx, o.Pointer.Depot, o.Pointer.Type, o.Pointer.Flow, "me"); err != nil {
+				t.Fatal(err)
+			}
 		case o.Kind == "group" && o.Group != nil:
 			g := *o.Group
 			g.Config = map[string]any{}

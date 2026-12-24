@@ -396,13 +396,13 @@ adds a depot or changes an existing depot's path, base or test command.`,
   yardr depot flow yard --type decision --clear # decisions follow the depot's flow again
 
 The flow is a named flow in the store (yardr flow set) or one in the depot's
-repository (.yardr/flows/<name>.flow on the base branch). A pointer
-overrides the repository's default.flow and type/<type>.flow.
+repository (.yardr/flows/<name>.flow on the base branch). A pointer overrides
+the repository's default.flow and type/<type>.flow. Only the operator sets or
+clears one; the yardmaster files this command as a general card (G: lines).
 
-Setting or clearing a pointer is refused, naming the beads, while an open
-bead it would hand to another flow sits in a stage that flow lacks. Move
-them under the flow they follow now, or pin them to it (yardr bead update
-<id> --meta flow=<name>), then point the depot again.`,
+Setting or clearing is refused, naming the beads, while an open bead that it
+would hand to another flow sits in a stage that flow lacks: advance them, or
+pin them to the flow they follow (yardr bead update <id> --meta flow=<name>).`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(c *cobra.Command, args []string) error {
 			name := ""

@@ -921,8 +921,10 @@ func TestCopyRepoFlowsIsTheOperatorsAlone(t *testing.T) {
 	t.Parallel()
 	y := listYard(t)
 	y.dirDepotWith(t, "web", map[string]string{"default.flow": copyDefault, "default/new.md": "Build it.\n"})
+	// The copy is refused by the write of its first flow, which asks what a
+	// flow set does.
 	for _, actor := range []string{"yardmaster", "ada"} {
-		y.copyRefused(t, "web", actor, "only the operator (mckean) may change a flow's stages; this is "+actor)
+		y.copyRefused(t, "web", actor, "only the operator (mckean) may change a flow's stages (propose it on a card: R: flow set web.default, or R: flow copy-repo <depot>); this is "+actor)
 	}
 	before := y.copyState(t)
 	for _, c := range []struct{ depot, actor string }{{"web", "mckean"}, {"web", "ada"}, {"no-such-depot", "mckean"}} {

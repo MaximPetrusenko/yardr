@@ -219,9 +219,9 @@ func roundLoop(t *testing.T, f *fixture, max int, members ...string) (b *store.B
 	flow, err := store.ParseFlow(fmt.Sprintf("new -> review on done\nreview -> merged on done | new on changes max %d then decide | decide on question\ndecide -> new\nmerged terminal\n", max))
 	must(t, err)
 	flow.Name = "loop"
-	_, err = f.st.PutFlow(ctx, *flow, "me")
+	_, err = f.st.PutFlow(ctx, *flow, f.depotActor(ctx))
 	must(t, err)
-	must(t, f.st.SetFlowPointer(ctx, "loop", "", "loop", "me"))
+	must(t, f.st.SetFlowPointer(ctx, "loop", "", "loop", f.depotActor(ctx)))
 	must(t, f.st.PutGroup(ctx, store.Group{Name: "decisions", Runner: "manual", Members: members}, "me"))
 	routes, err := f.st.Routes(ctx)
 	must(t, err)

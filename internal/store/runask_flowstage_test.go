@@ -750,6 +750,10 @@ func TestFlowSetStaleNamesTheFlowsWriteNotAStageFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Name = "code"
+	// ada writes the flow, which only an operator does.
+	if _, err := y.SetUser(y.ctx, "ada", map[string]string{UserRole: RoleOperator}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := y.PutFlow(y.ctx, *f, "ada"); err != nil {
 		t.Fatal(err)
 	}

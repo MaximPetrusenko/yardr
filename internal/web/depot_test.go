@@ -52,9 +52,9 @@ func TestDepotJSON(t *testing.T) {
 	docs, err := store.ParseFlow("draft -> done\ndone terminal\n")
 	must(t, err)
 	docs.Name = "docs"
-	_, err = f.st.PutFlow(ctx, *docs, "me")
+	_, err = f.st.PutFlow(ctx, *docs, f.depotActor(ctx))
 	must(t, err)
-	must(t, f.st.SetFlowPointer(ctx, "line", "doc", "docs", "me"))
+	must(t, f.st.SetFlowPointer(ctx, "line", "doc", "docs", f.depotActor(ctx)))
 	nine, err := f.st.CreateBead(ctx, store.NewBead{Title: "nine", Type: "doc", Stage: "draft", Depot: "line"}, "me")
 	must(t, err)
 	_, err = f.st.AdvanceNote(ctx, nine.ID, "done", "done", store.Expect{}, "me")
@@ -207,17 +207,17 @@ func TestDepotStrips(t *testing.T) {
 	ops, err := store.ParseFlow("open -> closed\n")
 	must(t, err)
 	ops.Name = "ops"
-	_, err = f.st.PutFlow(ctx, *ops, "me")
+	_, err = f.st.PutFlow(ctx, *ops, f.depotActor(ctx))
 	must(t, err)
-	must(t, f.st.SetFlowPointer(ctx, "line", "op", "ops", "me"))
+	must(t, f.st.SetFlowPointer(ctx, "line", "op", "ops", f.depotActor(ctx)))
 	_, err = f.st.CreateBead(ctx, store.NewBead{Title: "outage", Type: "op", Stage: "closed", Depot: "line"}, "me")
 	must(t, err)
 	docs, err := store.ParseFlow("draft -> done\ndone terminal\n")
 	must(t, err)
 	docs.Name = "docs"
-	_, err = f.st.PutFlow(ctx, *docs, "me")
+	_, err = f.st.PutFlow(ctx, *docs, f.depotActor(ctx))
 	must(t, err)
-	must(t, f.st.SetFlowPointer(ctx, "line", "doc", "docs", "me"))
+	must(t, f.st.SetFlowPointer(ctx, "line", "doc", "docs", f.depotActor(ctx)))
 
 	var got web.DepotPage
 	f.getJSON("/depots/line", &got)
@@ -275,9 +275,9 @@ func TestDepotHTML(t *testing.T) {
 	docs, err := store.ParseFlow("draft -> done\ndone terminal\n")
 	must(t, err)
 	docs.Name = "docs"
-	_, err = f.st.PutFlow(ctx, *docs, "me")
+	_, err = f.st.PutFlow(ctx, *docs, f.depotActor(ctx))
 	must(t, err)
-	must(t, f.st.SetFlowPointer(ctx, "line", "doc", "docs", "me"))
+	must(t, f.st.SetFlowPointer(ctx, "line", "doc", "docs", f.depotActor(ctx)))
 
 	r := f.get("/depots/line")
 	if r.status != 200 || !strings.HasPrefix(r.header.Get("Content-Type"), "text/html") {

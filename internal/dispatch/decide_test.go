@@ -120,9 +120,9 @@ func TestDecideOffersItsMoves(t *testing.T) {
 				must(t, err)
 			}
 			must(t, s.PutDepot(ctx, store.Depot{Name: "web", Path: t.TempDir()}, "jo"))
-			_, err := s.PutFlow(ctx, *flow, "me")
+			_, err := s.PutFlow(ctx, *flow, "jo")
 			must(t, err)
-			must(t, s.SetFlowPointer(ctx, "web", "", flow.Name, "me"))
+			must(t, s.SetFlowPointer(ctx, "web", "", flow.Name, "jo"))
 			must(t, s.PutGroup(ctx, store.Group{Name: "decisions", Runner: "manual", Members: []string{"ada"}}, "jo"))
 			_, err = s.AddRoute(ctx, store.Route{Stage: "decide", Group: "decisions"}, "jo")
 			must(t, err)

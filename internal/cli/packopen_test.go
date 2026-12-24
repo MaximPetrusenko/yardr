@@ -71,12 +71,12 @@ func openApp(t *testing.T, sources ...string) *app {
 	return a
 }
 
-// seedPackHeld writes the pack's groups and crew members that name what
-// runs (its exec groups, any group with a held setting, and any crew
-// member with a role) and its routes to them as the operator me, so an import run as a crew
-// member below leaves those as they are and reaches the behaviour under
-// test: the held settings are the operator's to change, an import by a
-// crew member is not.
+// seedPackHeld writes the pack's flows and pointers, its groups and crew
+// members that name what runs (its exec groups, any group with a held
+// setting, and any crew member with a role) and its routes to them as the
+// operator me, so an import run as a crew member below leaves those as they
+// are and reaches the behaviour under test: the held settings are the
+// operator's to change, an import by a crew member is not.
 func seedPackHeld(t *testing.T, a *app, dir string) {
 	t.Helper()
 	ctx := context.Background()
@@ -100,6 +100,14 @@ func seedPackHeld(t *testing.T, a *app, dir string) {
 	held := map[string]bool{}
 	for _, o := range plan.Objects {
 		switch {
+		case o.Kind == "flow" && o.Flow != nil:
+			if _, err := a.st.PutFlow(ctx, *o.Flow, "me"); err != nil {
+				t.Fatal(err)
+			}
+		case o.Kind == "pointer" && o.Pointer != nil:
+			if err := a.st.SetFlowPointer(ctx, o.Pointer.Depot, o.Pointer.Type, o.Pointer.Flow, "me"); err != nil {
+				t.Fatal(err)
+			}
 		case o.Kind == "group" && o.Group != nil:
 			seeded := o.Group.Runner == "exec"
 			for _, key := range []string{"cmd", "dir", "env_file", "kind", "args", "prompt", "worktrees"} {

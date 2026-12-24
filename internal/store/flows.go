@@ -427,15 +427,15 @@ func (f *Flow) Edges(stage string) []string {
 	return out
 }
 
-// PutFlow saves (replacing) the named flow f.Name. Every depot and type that
-// points at the name, and every bead pinning it, follows the new version at
-// once, so the save is refused, naming the beads and what leads them to the
-// flow, while an open bead among them sits in a stage the new version lacks
-// (flowStrays). That is the check SetFlowPointer makes, for the same
-// reason: a configuration command does not move beads, nor leave one in a
-// stage nobody is routed to. From a session's or a crew member's pane the
-// write is recorded as that session's actor or that crew member, whatever
-// actor says; from anywhere else, as given (paneAuthor).
+// PutFlow saves (replacing) the named flow f.Name; it is the operator's
+// (ActChangeFlow). Every depot and type that points at the name, and every
+// bead pinning it, follows the new version at once, so the save is refused,
+// naming the beads and what leads them to the flow, while an open bead among
+// them sits in a stage the new version lacks (flowStrays). That is the check
+// SetFlowPointer makes, for the same reason: a configuration command does not
+// move beads, nor leave one in a stage nobody is routed to. From a session's
+// or a crew member's pane the write is recorded as that session's actor or
+// that crew member (paneAuthor).
 func (s *Store) PutFlow(ctx context.Context, f Flow, actor string) (*Flow, error) {
 	if !validFlowName.MatchString(f.Name) {
 		return nil, fmt.Errorf("flow name %q: use letters, digits, '.', '_' or '-'", f.Name)
@@ -610,16 +610,15 @@ func (p FlowPointer) String() string {
 }
 
 // SetFlowPointer points depot, or with typ its beads of that type, at the
-// named flow; an empty flow clears the pointer. The flow must exist, in the
-// store or in the depot's repository. The change is refused, naming the
-// beads, while an open bead it would hand to a new flow sits in a stage
-// that flow lacks (strayBeads): such a bead could only rejoin the flow at
-// its first stage, and its stage, routed under the old flow, may be nobody's
-// under the new. Refusing keeps a configuration command from moving beads;
-// the operator moves them under the flow they still follow, or pins them
-// to it, and points the depot again. From a session's or a crew member's
-// pane the write is recorded as that session's actor or that crew member,
-// whatever actor says; from anywhere else, as given (paneAuthor).
+// named flow; an empty flow clears the pointer. Both are the operator's
+// (ActChangeFlow). The flow must exist, in the store or in the depot's
+// repository. The change is refused, naming the beads, while an open bead it
+// would hand to a new flow sits in a stage that flow lacks (strayBeads): such
+// a bead could only rejoin the flow at its first stage, and its stage, routed
+// under the old flow, may be nobody's under the new. Refusing keeps a
+// configuration command from moving beads; the operator moves them under the
+// flow they still follow, or pins them to it, and points the depot again.
+// From a pane the write is recorded as its session's actor or crew member.
 func (s *Store) SetFlowPointer(ctx context.Context, depot, typ, flow, actor string) error {
 	// Read before the transaction: git must not run inside one. A checkout
 	// git cannot read matters only when a flow is looked for in it, so the

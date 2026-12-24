@@ -504,13 +504,13 @@ func (w *wtx) copyMarked(depot string) (replaced map[string]bool, retried bool) 
 
 // copyRepoFlows is CopyRepoFlows inside the write, as actor, whom the
 // caller's pane has been resolved to, and what the approval of a flow
-// copy-repo card runs: the plan held, the operator's gate asked of every flow
-// it writes, then the flows and every pointer written before a bead is
-// looked at, since the first pointer alone would hand a type's beads to the
-// depot's flow (strayBeads skips a type only once its own pointer stands),
-// then the stage files, which only a write that has passed all of that
-// reaches. A retry finds the first attempt's files identical and leaves them,
-// and records what they replaced from what its first attempt noted
+// copy-repo card runs: the plan held, then the flows and every pointer
+// written, the operator's gate asked of each as it is (packPutFlow), before a
+// bead is looked at, since the first pointer alone would hand a type's beads
+// to the depot's flow (strayBeads skips a type only once its own pointer
+// stands), then the stage files, which only a write that has passed all of
+// that reaches. A retry finds the first attempt's files identical and leaves
+// them, and records what they replaced from what its first attempt noted
 // (stageWriteState.copyPrev).
 func (w *wtx) copyRepoFlows(ctx context.Context, repo *RepoFlows, actor string) (*CopiedFlows, error) {
 	plan, err := w.planCopy(repo)
@@ -523,11 +523,6 @@ func (w *wtx) copyRepoFlows(ctx context.Context, repo *RepoFlows, actor string) 
 // copyRepoFlowsPlan makes a planned copy, including any flow proposal from
 // a flow copy-repo card, in one store transaction.
 func (w *wtx) copyRepoFlowsPlan(ctx context.Context, plan *copyPlan, actor string) (*CopiedFlows, error) {
-	for _, it := range plan.items {
-		if err := w.may(ctx, actor, ActChangeFlow, Object{Kind: KindFlow, Name: it.target}); err != nil {
-			return nil, err
-		}
-	}
 	depot := plan.repo.Depot
 	repo := plan.repo
 	for _, it := range plan.items {

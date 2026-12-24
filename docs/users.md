@@ -70,11 +70,11 @@ alone. Anyone who may write to the yard sets it, as a crew member's.
 operator approves through a door (footplate, the web view, a
 [device](#devices)): run asks, secrets, and reading the grants.
 An operator administers the yard at the shell: users, depots, sources and
-their grants, settings, peers, hooks. A member is a party of the yard and
-no more. There may be several operators, and every check of who may do
-what reads the role, so an approval waits on none of them in particular.
-`yardr user list` shows each user's role, and `yardr user show` says which
-user the setting names.
+their grants, settings, peers, hooks, stored flows and the flow each depot
+follows. A member is a party of the yard and no more. There may be several
+operators, and every check of who may do what reads the role, so an approval
+waits on none of them in particular. `yardr user list` shows each user's role,
+and `yardr user show` says which user the setting names.
 
 **An ask is answered only by whom it was put to.** A plain ask has one
 addressee (`--to`), and the store takes its answer only from them or an
@@ -527,6 +527,7 @@ operator has no terminal, each row names the door they have instead.
 | A user's role, adding or removing a user, inviting a teammate, a device, a link's trust | The cards as they stand (`user set … role=`, `user add`, `user invite`, `user uninvite`, `user login`, `peer add` and the other link cards), and the general card for `user rm` and `user device rm`, the strong ones under a fresh sign-in in the hosted web. The operator pairs their own first device through the hosted web |
 | Removing a source or a hook, moving a source's records or its links | The `source move` and `hook rm` cards, and the general card for `source rm` and `link move`. A source's `base`, `host` and `site` move on the `source set … base=`/`host=`/`site=` card (or, at setup, by `--source-base` and the host or site the operator types there) |
 | A hook add with a custom secret file, changing a hook's secret file | On a yard you run yourself, the general card, which shows the file's path. A hosted yard refuses `hook add --secret-file` on a card: file the `hook add` card without the flag, and the yard keeps the secret in a file of its own. Rotating the secret itself, where the file is the yard's own for the hook, is the hook's own secret card; a file that breaks the rule (open to others, or a link) is refused there, not repaired |
+| Writing a stored flow, or pointing a depot or a bead type at one (`flow set`, `flow copy-repo`, `depot flow`, `depot source <depot> flow`). `flow rm` is the yardmaster's too | A flow goes on the `flow set` card (`R: flow set <name>`) or the `flow copy-repo` card (`R: flow copy-repo <depot>`), and a pointer on the general card for `depot flow` ([flows.md](flows.md#named-flows-and-pointers)) |
 | A depot's path and kind, removing a depot, clearing a test command | The general card; a test command is cleared by `depot add` with the depot whole. A hosted yard's depots are made by its provisioner, or on the `depot add --clone` card |
 | The settings that say what the yard installs, signs with or allows: `auto_upgrade`, `default_pack`, `upgrade_from`, `upgrade_restore`, `codesign_identity`, `permissions_preset`, `pre_nudge_gate`, `backup_dir`, `herdr_session` | No card. The operator sets them on their own machine, the hosting service on a hosted yard |
 | The settings that say who the operator is and where the yard listens: `operator`, `hosted`, `edge`, `router_addr`, `web_addr` and the other `web_` settings, `hook_addr`, `bdp_addr`, `provider_terms` | No card: a wrong value locks the yard's people out or lets strangers in. The operator sets them on their own machine, the hosting service on a hosted yard |

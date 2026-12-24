@@ -35,6 +35,17 @@ yardr depot list                                # shows each depot's flow and it
 yardr flow show yardr                         # a depot: every flow governing it, per stage
 ```
 
+A stored flow, and a pointer to one, are the operator's to write: from a crew
+member's pane, or for a user who is no [operator](users.md#the-record),
+`flow set`, `depot flow` (a set or a `--clear`) and `depot source <depot> flow`
+are refused and change nothing. A crew member proposes a flow on a card, `R:
+flow set <name>` or, for a depot's repository flows, `R: flow copy-repo
+<depot>` ([chat.md](chat.md#questions-for-you)). A pointer has no card of its
+own, so the yardmaster files `yardr depot flow ...` as a general card (`G:`
+lines, one word of the command on each). `line apply` writes its flows and
+pointers when the operator runs it, when an approved card carries it and in a
+delegated run. `flow rm` is the operator's or the yardmaster's.
+
 Changing a named flow with `flow set` changes it for every depot and type
 pointing at it, and every bead pinning it, at once. The card of a `flow set`
 ask says so each time: it names every depot and type that points at the flow

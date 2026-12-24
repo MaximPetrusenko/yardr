@@ -444,6 +444,10 @@ the flow switched whole: its stage files are the ones above now
   for the depot or the type. A type's flow cannot be the depot's file while the
   depot itself is pointed at a flow, since that pointer stands in front of
   every flow file: switch the depot's flow first.
+- A flow switch writes the depot's or the type's pointer, which is the
+  operator's, as `yardr depot flow` is: from a crew member's pane, or for a
+  user who is no operator, it is refused, changing nothing
+  ([flows.md](flows.md#named-flows-and-pointers)).
 - A flow change is refused as `yardr depot flow` is, naming the beads, while
   an open bead sits in a stage the new flow lacks
   ([flows.md](flows.md#named-flows-and-pointers)).

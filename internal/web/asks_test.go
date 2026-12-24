@@ -840,9 +840,9 @@ func TestHomeNeedsAskBacklog(t *testing.T) {
 	fl, err := store.ParseFlow("backlog -> new\nnew -> merged\nmerged terminal\n")
 	must(t, err)
 	fl.Name = "code"
-	_, err = f.st.PutFlow(ctx, *fl, "me")
+	_, err = f.st.PutFlow(ctx, *fl, f.depotActor(ctx))
 	must(t, err)
-	must(t, f.st.SetFlowPointer(ctx, "home", "", "code", "me"))
+	must(t, f.st.SetFlowPointer(ctx, "home", "", "code", f.depotActor(ctx)))
 	b, err := f.st.CreateBead(ctx, store.NewBead{Title: "queued", Stage: "backlog", Depot: "home"}, "me")
 	must(t, err)
 	askOn(t, f, b.ID, pickAsk())

@@ -70,9 +70,33 @@ func TestOnlyTheOperatorMay(t *testing.T) {
 	// the test process itself holds the lock, so it goes through own,
 	// where the caller stands as named).
 	other := store.WithCaller(ctx, os.Getppid())
+	// A flow and a pointer to one are the operator's: the flow is stored
+	// first, so that a pointer at it gets as far as the gate, and the type's
+	// pointer the operator clears below stands.
+	flow, err := store.ParseFlow("new -> review\nreview terminal\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	flow.Name = "trains"
+	if _, err := api.PutFlow(ctx, *flow, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := api.SetFlowPointer(ctx, "yard", "decision", "trains", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	pointer := func(of string) string {
+		return "change which flow " + of + " follows (the yardmaster files yardr depot flow ... as a general card, G: lines)"
+	}
 	writes := map[string]func(actor string) error{
-		"add a user":    func(a string) error { _, err := api.AddUser(ctx, "grace", a); return err },
-		"remove a user": func(a string) error { return api.DeleteUser(ctx, "ada", a) },
+		"change a flow's stages (propose it on a card: R: flow set trains, or R: flow copy-repo <depot>)": func(a string) error {
+			_, err := api.PutFlow(ctx, *flow, a)
+			return err
+		},
+		pointer("depot yard"): func(a string) error { return api.SetFlowPointer(ctx, "yard", "", "trains", a) },
+		// Clearing one is held the same way.
+		pointer("depot yard type decision"): func(a string) error { return api.SetFlowPointer(ctx, "yard", "decision", "", a) },
+		"add a user":                        func(a string) error { _, err := api.AddUser(ctx, "grace", a); return err },
+		"remove a user":                     func(a string) error { return api.DeleteUser(ctx, "ada", a) },
 		"add a peer": func(a string) error {
 			_, err := api.AddPeer(ctx, store.Peer{Name: "south", Key: key}, a)
 			return err
@@ -148,7 +172,7 @@ func TestOnlyTheOperatorMay(t *testing.T) {
 		t.Fatal(err)
 	}
 	for does, write := range writes {
-		for _, actor := range []string{"yardmaster", "ada", "yard-10-new", ""} {
+		for _, actor := range []string{"yardmaster", "clerk", "ada", "yard-10-new", ""} {
 			want := "only the operator (jo) may " + does + "; this is " + map[bool]string{true: "nobody", false: actor}[actor == ""]
 			if err := write(actor); err == nil || err.Error() != want {
 				t.Errorf("%s as %q = %v, want %q", does, actor, err, want)
@@ -195,6 +219,11 @@ func TestOnlyTheOperatorMay(t *testing.T) {
 		if err := write("jo"); err != nil && strings.Contains(err.Error(), "only the operator") {
 			t.Errorf("%s as the operator = %v", does, err)
 		}
+	}
+	// The operator's pointer is set and the type's is cleared.
+	ptrs, err := api.FlowPointers(ctx)
+	if want := []store.FlowPointer{{Depot: "yard", Flow: "trains"}}; err != nil || !slices.Equal(ptrs, want) {
+		t.Errorf("pointers after the operator's writes = %+v, %v, want %+v", ptrs, err, want)
 	}
 }
 

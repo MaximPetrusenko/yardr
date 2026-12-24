@@ -45,7 +45,7 @@ func putFlow(t *testing.T, s store.API, depot, typ, text string) *store.Flow {
 		name += "." + typ
 	}
 	saved := putNamed(t, s, name, text)
-	if err := s.SetFlowPointer(context.Background(), depot, typ, name, "me"); err != nil {
+	if err := s.SetFlowPointer(context.Background(), depot, typ, name, testOperator(t, s)); err != nil {
 		t.Fatal(err)
 	}
 	return saved
@@ -58,11 +58,25 @@ func putNamed(t *testing.T, s store.API, name, text string) *store.Flow {
 		t.Fatal(err)
 	}
 	f.Name = name
-	saved, err := s.PutFlow(context.Background(), *f, "me")
+	saved, err := s.PutFlow(context.Background(), *f, testOperator(t, s))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return saved
+}
+
+// testOperator is the yard's operator setting, or "me" when none is
+// stored: a flow and a pointer to one are the operator's to write.
+func testOperator(t *testing.T, s store.API) string {
+	t.Helper()
+	settings, err := s.Settings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if op := settings[store.OperatorSetting]; op != "" {
+		return op
+	}
+	return "me"
 }
 
 func TestParseFlow(t *testing.T) {

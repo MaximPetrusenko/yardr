@@ -34,7 +34,12 @@ func yardEdit(t *testing.T, st store.API, name string, change func(f *store.Flow
 		t.Fatal(err)
 	}
 	change(f)
-	if _, err := st.PutFlow(ctx, *f, "me"); err != nil {
+	// A flow is the operator's to write, and a yard here may name one.
+	actor := "me"
+	if settings, err := st.Settings(ctx); err == nil && settings[store.OperatorSetting] != "" {
+		actor = settings[store.OperatorSetting]
+	}
+	if _, err := st.PutFlow(ctx, *f, actor); err != nil {
 		t.Fatal(err)
 	}
 }

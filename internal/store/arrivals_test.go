@@ -103,10 +103,10 @@ func (y *arrivalsTest) flowDepot(t testing.TB, depot, flow string, stages ...str
 		t.Fatal(err)
 	}
 	f.Name = flow
-	if _, err := y.PutFlow(ctx, *f, "me"); err != nil {
+	if _, err := y.PutFlow(ctx, *f, actor); err != nil {
 		t.Fatal(err)
 	}
-	if err := y.SetFlowPointer(ctx, depot, "", flow, "me"); err != nil {
+	if err := y.SetFlowPointer(ctx, depot, "", flow, actor); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -571,10 +571,10 @@ func (w *wtx) packCallGrant(ctx context.Context, src, what string, to Grantee, a
 
 // packFlowWrite holds a flow written under a delegated pack record
 // to the flow the record names, as its reading has it where it carries
-// a target. It does nothing on any other call.
+// a target. Any other write of a flow is the operator's (ActChangeFlow).
 func (w *wtx) packFlowWrite(ctx context.Context, f Flow, actor string) error {
 	if _, pack := DelegatedPackOf(ctx); !pack {
-		return nil
+		return w.may(ctx, actor, ActChangeFlow, Object{Kind: KindFlow, Name: f.Name, Ask: Askable, Does: "change a flow's stages (propose it on a card: R: flow set " + f.Name + ", or R: flow copy-repo <depot>)"})
 	}
 	rec, _ := w.packRecordFor(ctx, actor)
 	if rec == nil {
@@ -604,11 +604,11 @@ func (w *wtx) packFlowWrite(ctx context.Context, f Flow, actor string) error {
 }
 
 // packPointerWrite holds a flow pointer written under a delegated
-// pack record to the pointer the record names. Clearing a pointer
-// never rides a record: a delegated run never prunes.
+// pack record to the pointer the record names, which never clears one (a
+// delegated run never prunes). Any other write is the operator's.
 func (w *wtx) packPointerWrite(ctx context.Context, depot, typ, flow, actor string) error {
 	if _, pack := DelegatedPackOf(ctx); !pack {
-		return nil
+		return w.may(ctx, actor, ActChangeFlow, Object{Kind: KindDepot, Name: depot, Does: "change which flow " + FlowPointer{Depot: depot, Type: typ}.String() + " follows (the yardmaster files yardr depot flow ... as a general card, G: lines)"})
 	}
 	rec, _ := w.packRecordFor(ctx, actor)
 	if rec == nil {

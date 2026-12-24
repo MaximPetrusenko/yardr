@@ -444,10 +444,10 @@ func operatorOnly(ctx context.Context, tx *bolt.Tx, actor, does string, ask AskC
 
 // operatorOrYardmaster passes the operator's call (notOperator) or the
 // crew member's the yardmaster setting names, and refuses anyone else in
-// words naming both. It covers undoing what the yardmaster may already
-// add (crew, groups, flows, routes: anyone's, but for what gateRoutes holds)
-// and restarting crew: removing a crew member, a group, a flow or a
-// route, enabling a crew member, and asking one's session to restart.
+// words naming both. It covers removing a crew member, a group, a route or a
+// flow nobody follows, enabling a crew member and asking one's session to
+// restart: undoing what the yardmaster may add (crew, groups, routes: anyone's
+// but for what gateRoutes holds; a flow is the operator's, ActChangeFlow).
 // ask marks whether a run ask may propose it, as with operatorOnly.
 func operatorOrYardmaster(ctx context.Context, tx *bolt.Tx, actor, does string, ask AskClass) error {
 	operator, _, err := notOperator(ctx, tx, actor)

@@ -136,7 +136,7 @@ func TestFlowCopyRepo(t *testing.T) {
 	if err := st.SetFlowPointer(ctx, "web", "", "", "jo"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := copyRepo("web"); err == nil || !strings.Contains(err.Error(), "only the operator (jo) may change a flow's stages; this is me") {
+	if _, err := copyRepo("web"); err == nil || !strings.Contains(err.Error(), "only the operator (jo) may change a flow's stages (propose it on a card: R: flow set web.default, or R: flow copy-repo <depot>); this is me") {
 		t.Errorf("flow copy-repo as someone else = %v, want it the operator's alone", err)
 	}
 	if ptrs, err := st.FlowPointers(ctx); err != nil || len(ptrs) != 1 {

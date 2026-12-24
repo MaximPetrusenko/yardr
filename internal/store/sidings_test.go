@@ -77,13 +77,13 @@ func newSidingYard(t *testing.T, fold int, after string) *sidingYard {
 		f, err := ParseFlow(text)
 		must(err)
 		f.Name = name
-		_, err = s.PutFlow(ctx, *f, "me")
+		_, err = s.PutFlow(ctx, *f, "mckean")
 		must(err)
 	}
-	must(s.SetFlowPointer(ctx, "web", "", "siding.f", "me"))
-	must(s.SetFlowPointer(ctx, "api", "", "siding.f", "me"))
-	must(s.SetFlowPointer(ctx, "web", "bug", "sidingbug.f", "me"))
-	must(s.SetFlowPointer(ctx, "odd", "", "sidingnone.f", "me"))
+	must(s.SetFlowPointer(ctx, "web", "", "siding.f", "mckean"))
+	must(s.SetFlowPointer(ctx, "api", "", "siding.f", "mckean"))
+	must(s.SetFlowPointer(ctx, "web", "bug", "sidingbug.f", "mckean"))
+	must(s.SetFlowPointer(ctx, "odd", "", "sidingnone.f", "mckean"))
 	must(s.PutGroup(ctx, Group{Name: "siding", Runner: "manual", Members: []string{"mckean"},
 		Config: map[string]any{"fold": fold, "fold_after": after}}, "me"))
 	must(s.PutGroup(ctx, Group{Name: "script", Runner: "exec", Limit: 9, Config: map[string]any{"cmd": "true"}}, "mckean"))

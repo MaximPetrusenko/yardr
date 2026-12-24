@@ -234,10 +234,14 @@ func TestDepotSourceRoleRefusals(t *testing.T) {
 
 // The depot's flow switches to the repository's and back to the pack's, whole:
 // the stage files come with it, and the output says so. A type left behind gets
-// a note with a command that works.
+// a note with a command that works. Either way it writes the depot's flow
+// pointer, so it is the operator's.
 func TestDepotSourceFlow(t *testing.T) {
 	t.Parallel()
 	a, home, sha := packedYard(t)
+	ada := &app{st: a.st, actor: "ada", cfg: a.cfg}
+	const notAda = "only the operator (me) may change which flow depot web follows (the yardmaster files yardr depot flow ... as a general card, G: lines); this is ada"
+	refused(t, ada, []string{"web", "flow", "depot"}, notAda)
 	out, err := run(t, a.depotSourceCmd(), "web", "flow", "depot")
 	if err != nil {
 		t.Fatal(err)
@@ -261,6 +265,9 @@ func TestDepotSourceFlow(t *testing.T) {
 	if want := "depot web type train points at no flow now; it follows default (repo@" + sha + ")\n"; err != nil || out != want {
 		t.Errorf("clearing the trains' pointer: %v\n%q\nwant %q", err, out, want)
 	}
+
+	// Switching back sets the pointer, which is the operator's too.
+	refused(t, ada, []string{"web", "flow", "line"}, notAda)
 
 	// Bugs are pointed at a flow of the store, and no import has one for them.
 	if err := a.st.SetFlowPointer(context.Background(), "web", "bug", "code", "me"); err != nil {
