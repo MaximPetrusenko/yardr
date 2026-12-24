@@ -25,53 +25,60 @@ import (
 	"yardr.dev/yardr/internal/store"
 )
 
-// AdapterFor is the adapter for source: the one built from d, the
-// yard's declared source of that name, when it receives webhooks (a
-// hook key), else the builtin one of that name. When the yard declares
-// the same name, that declaration replaces the builtin even if it lacks
-// a hook key. d is nil when the yard declares no such source.
-// home is the yard's home, which a relative command program runs from;
-// it is only read from the adapter returned, so a check for whether a
-// source has an adapter passes "". ok is false for a source yardr has
-// nothing for.
+// AdapterFor is what receives name's deliveries: d, the yard's declared
+// source of that name, when it has a hook key, else the adapter yardr has in
+// Go. A declaration of the name stands in place of the one in Go even where
+// it lacks a hook key. d is nil when the yard declares no such source. home
+// is the yard's home, which a relative command program runs from; it is only
+// read from the adapter returned, so a check for whether a source has an
+// adapter passes "". ok is false for a source yardr has nothing for.
 func AdapterFor(name string, d *source.Declaration, home string) (Adapter, bool) {
-	if dec, ok := declared(name, d, home, ""); ok {
-		if dec.D.Hook != nil {
-			return dec, true
-		}
+	if d == nil || d.Name != name {
+		ad, ok := Adapters[name]
+		return ad, ok
+	}
+	if d.Hook == nil {
 		return nil, false
 	}
-	if ad, ok := Adapters[name]; ok {
-		return ad, true
-	}
-	return nil, false
+	return Declared{D: d, Home: home}, true
 }
 
-// declared is the adapter built from d, the yard's declared source of that
-// name. It is the one way every lookup finds a declared source: AdapterFor
-// and each of ReplierFor, OpenerFor, StaterFor and ForwarderFor add the
-// keys their interface takes, and a declared source without them lacks the
-// interface, as an adapter in Go may.
-func declared(name string, d *source.Declaration, home, mint string) (Declared, bool) {
+// capable is the one lookup of what a source can do beside receiving and
+// telling a person: d, the yard's declared source of that name, when its file
+// has the keys can asks for. d is nil when the yard declares no such source,
+// and nothing yardr has in Go can do any of it. home is the yard's home, which
+// a relative command program runs from; mint is the source's mint_command
+// setting, "" when the yard set none.
+func capable(name string, d *source.Declaration, home, mint string, can func(Declared) bool) (Declared, bool) {
 	if d == nil || d.Name != name {
 		return Declared{}, false
 	}
-	return Declared{D: d, Home: home, MintCommand: mint}, true
+	dec := Declared{D: d, Home: home, MintCommand: mint}
+	if !can(dec) {
+		return Declared{}, false
+	}
+	return dec, true
 }
 
-// declaredName reports whether d names the source, whether or not its
-// declaration carries the capability a lookup is asking for. A declared
-// source takes precedence over a compiled adapter of the same name.
-func declaredName(name string, d *source.Declaration) bool {
-	return d != nil && d.Name == name
+// capableOf lists the sources among decls that capable finds with can,
+// sorted.
+func capableOf(decls []*source.Declaration, can func(Declared) bool) []string {
+	var out []string
+	for _, d := range decls {
+		if d != nil && can(Declared{D: d}) {
+			out = append(out, d.Name)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // What a declared source answers in its threads with, and what each
-// interface takes of it: the commands of its thread key, the variable of
-// its credential, and its link. Each interface takes only what it runs: a
-// Stater the state keys, so a source with a status write and no comments
-// still sets statuses, while an Opener takes the open keys with the reply
-// keys, so one without reply keys opens nothing.
+// capability takes of it: the commands of its thread key, the variable of
+// its credential, and its link. Each takes only what it runs: a status is set
+// by the state keys, so a source with a status write and no comments still
+// sets statuses, while a thread is opened by the open keys with the reply
+// keys, so a source without reply keys opens nothing.
 func (d Declared) repliable() bool {
 	t := d.D.Thread
 	return d.D.Credential != nil && t != nil && len(t.Reply) > 0 && len(t.Posted) > 0 && len(t.Read) > 0
@@ -93,21 +100,14 @@ func (d Declared) stateable() bool {
 }
 
 func (d Declared) forwardable() bool {
-	return d.stateable() && d.D.Link != nil
+	return d.stateable() && d.linked()
 }
 
-// A declared source with the keys speaks in its threads: each method by
-// the thread command of the same name, the link by its data.
-var (
-	_ Replier   = Declared{}
-	_ Filer     = Declared{}
-	_ Opener    = Declared{}
-	_ Stater    = Declared{}
-	_ Forwarder = Declared{}
-	_ Linker    = Declared{}
-	_ Puller    = Declared{}
-	_ Repoer    = Declared{}
-)
+func (d Declared) linked() bool { return d.D.Link != nil }
+
+func (d Declared) pulls() bool { return d.linked() && d.D.Link.Pull != nil }
+
+func (d Declared) keepsRepos() bool { return d.linked() && d.D.Link.Repos != "" }
 
 // A delivery that came down the yard's link to its edge after the edge
 // kept it while the yard was away is checked against when the edge
@@ -148,7 +148,7 @@ var hookHashes = map[string]func() hash.Hash{
 // secret reaches no command. Normalize runs hook.normalize, which is
 // handed the verified body and no credential. Reply, Open and SetState run
 // the thread command of the same name, handed the credential the core was
-// called with; Issue and IssueThread read the link and run nothing.
+// called with; IssueThread reads the link and runs nothing.
 type Declared struct {
 	// D is the source's declaration; D.Hook is what receives.
 	D *source.Declaration
@@ -172,19 +172,15 @@ type Declared struct {
 	HookURL string
 }
 
-// Hold returns a, an adapter ReplierFor or one of its like built for the
-// declared source whose record is src, with its thread commands held while
-// that source's credential is held from the host its declaration sends to
-// (Source.CredentialHeld). Whoever has the record beside the adapter and runs
-// its commands says so with it. A builtin adapter runs none of a source's
-// commands and no record holds nothing: both come back as they were.
-func Hold[A any](a A, src *store.Source) A {
-	dec, ok := any(a).(Declared)
-	if !ok || src == nil || dec.D == nil {
-		return a
+// Hold is d with its thread commands held while the credential of src, the
+// record of the source d was built from, is held from the host the declaration
+// sends to (Source.CredentialHeld). Whoever has the record beside d and runs
+// its commands says so with it. No record holds nothing.
+func Hold(d Declared, src *store.Source) Declared {
+	if src != nil {
+		d.Held = src.CredentialHeld(d.D)
 	}
-	dec.Held = src.CredentialHeld(dec.D)
-	return any(dec).(A)
+	return d
 }
 
 func (d Declared) Verify(r *http.Request, body, secret []byte, now time.Time) (string, error) {

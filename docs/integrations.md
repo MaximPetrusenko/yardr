@@ -32,30 +32,31 @@ Two things, kept in two places:
   map. They live in the store and in files in the yard's home, and are set
   with the commands of [part 2](#how-one-becomes-part-of-a-yard).
 
-The adapter is a set of capabilities. Each is a Go interface, and a source
-has a capability exactly when its adapter implements the interface: the
-code asks with a type assertion (`hooks.ReplierFor`, `OpenerFor`,
-`StaterFor`, `ForwarderFor`, `LinkSources`) and refuses the command for a
+A source is a set of capabilities, and it has one exactly when its file has
+the keys the capability takes. The code asks one lookup in `internal/hooks`
+(`capable` in `declared.go`, by way of `ReplierFor`, `OpenerFor`, `StaterFor`,
+`ForwarderFor`, `LinkSources` and their like) and refuses the command for a
 source that lacks it, naming those that have it (`yardr cannot open threads
-in token (it can in github, linear)`). Only the first is required.
+in token (it can in github, linear)`). A source in Go can have two of them
+only, each by an interface: receiving, and telling a user.
 
-| capability | interface (file) | `token` | a declared source (Linear, GitHub) | `webhook` (a connector) |
+| capability | where in `internal/hooks` | `token` | a declared source (Linear, GitHub) | `webhook` (a connector) |
 |---|---|---|---|---|
-| receive | `Adapter` (`hooks.go`) | yes | yes, with a `hook` key in its file | yes, `X-Yardr-Secret` in a header |
+| receive | the interface `Adapter` (`hooks.go`) | yes | yes, with a `hook` key in its file | yes, `X-Yardr-Secret` in a header |
 | identify | none: read from the envelope by the store | never | as its envelope says | as its envelope says |
-| link | `Linker` (`issue.go`) | no | yes, with a `link` key in its file | no |
-| reply, read a thread | `Replier` (`reply.go`) | no | yes, with `thread.reply`, `thread.posted` and `thread.read` in its file | no |
-| open a thread | `Opener` (`open.go`) | no | yes, with `thread.open`, `thread.opened` and `thread.place` in its file, and the reply keys | no |
-| set a thread's status | `Stater` (`state.go`) | no | yes, with `thread.state` and `thread.states` in its file | no |
-| move with a bead's stage | `Forwarder` (`forward.go`) | no | yes, with the status keys and a `link` key in its file | no |
-| tell a user outside the yard | `Notifier` (`notify.go`) | no | yes, with a `notify` key in its file | no |
+| link | `issue.go` | no | yes, with a `link` key in its file | no |
+| reply, read a thread | `reply.go` | no | yes, with `thread.reply`, `thread.posted` and `thread.read` in its file | no |
+| open a thread | `open.go` | no | yes, with `thread.open`, `thread.opened` and `thread.place` in its file, and the reply keys | no |
+| set a thread's status | `state.go` | no | yes, with `thread.state` and `thread.states` in its file | no |
+| move with a bead's stage | `forward.go` | no | yes, with the status keys and a `link` key in its file | no |
+| tell a user outside the yard | the interface `Notifier` (`notify.go`) | no | yes, with a `notify` key in its file | no |
 | say what a harness kind's subscription still carries | none: a command the source's file names, run by `internal/limits` | no | yes, with a `limits` key in its file | no |
 | be read by a session or a crew member | none: a read call of the source's file, made by the server (`store.CallSource`) | no | yes, for whoever the operator granted it ([below](#a-call-by-a-session-or-a-crew-member)) | no, it has no read call |
 | be updated by a session or a crew member | none: an update call of the source's file, made the same way | no | yes, for whoever the operator granted that call by its name ([below](#an-update)) | yes, `send`, to the URL that is its credential |
 
-The interfaces build on each other: an `Opener` is a `Replier`, and a
-`Forwarder` is a `Stater`. `token` is the smallest integration there is:
-it receives and nothing else.
+They build on each other: a source threads are opened in is one that can be
+answered in, and one a stage moves issues in is one whose statuses can be set.
+`token` is the smallest integration there is: it receives and nothing else.
 
 One source has no adapter and no file: `peer`, the yards this one is linked
 with, heard about the beads this yard has away at them
@@ -256,33 +257,23 @@ inbox`.
 *What for.* A bead records the issue it belongs to, and one issue is one
 link however its URL was written.
 
-*The interface.*
-
-```go
-type Linker interface {
-    IssueHost() string
-    Issue(u *url.URL) (string, error)
-}
-```
-
-`IssueHost` is the primary host the source's issue URLs are on
-(`linear.app`, `github.com`); a declared source matches the hosts of its
-named bases too (`bases:`), so a PostHog issue links on `us.posthog.com`
-and `eu.posthog.com`. `Issue` turns a URL on one of them into the issue's
-one fixed form — on the host it arrived on — and refuses what is no issue
-of the source (a Linear project, a GitHub pull request). The call is made
-from the URL alone, without asking the service.
-A declared source says the three as data under `link`: the host, an
-expression that reads an issue from a URL's path, and two templates over
-its groups, the fixed form and the id a thread command takes for the issue
-([below](#commands-a-file-names)). `base:` is the API endpoint and is
-never matched as an issue host. A URL on a host a built-in source has
-issues on is the built-in's, unless the declared source has a hook in the
-yard and the built-in has none: then it is the declared's, and `link add
+*What the source says.* Data under `link`, and no command: the host its issue
+URLs are on (`linear.app`, `github.com`), an expression that reads an issue
+from a URL's path, and two templates over its groups, the fixed form and the
+id a thread command takes for the issue ([below](#commands-a-file-names)). The
+hosts of its named bases match too (`bases:`), so a PostHog issue links on
+`us.posthog.com` and `eu.posthog.com`. A URL on one of them is turned into the
+issue's one fixed form, on the host it arrived on, and what is no issue of the
+source (a Linear project) is refused. The link is made from the URL alone,
+without asking the service. `base:` is the API endpoint and is never matched
+as an issue host. Where two sources share a host, one that has a hook in the
+yard comes before one that has none, then the first by name, and `link add
 --source` says which either way. By a delivery's thread each is its own.
 
 *What the yard does with it.* `yardr link add` stores the fixed form, and a
-delivery's thread is matched to a link by it. A link is `tracks` (at most
+delivery's thread is matched to a link by it. The store fixes the URL of a link
+any other client of the socket makes in the same way, and keeps as given one
+the source reads no issue from. A link is `tracks` (at most
 one tracking bead per issue, at most one tracked issue per source on a
 bead) or `relates` ([links.md](links.md)).
 
@@ -294,28 +285,7 @@ rm`, `yardr bead create --tracks` and `--relates`, `yardr bead show`.
 *What for.* A crew member speaks in the service as itself: it answers a
 delivery, starts an issue, moves an issue's status.
 
-*The interfaces.*
-
-```go
-type Replier interface {
-    Credential(ctx context.Context) (string, error)
-    Reply(ctx context.Context, env Envelope, to, body, key, cred string) (Message, error)
-    Posted(ctx context.Context, env Envelope, key, cred string) (*Message, error)
-    Thread(ctx context.Context, env Envelope, cred string) ([]Message, error)
-}
-
-type Opener interface {
-    Replier
-    Place() string
-    Open(ctx context.Context, in, title, body, key, cred string) (Thread, error)
-    Opened(ctx context.Context, in, key, cred string, since time.Time) (*Thread, error)
-}
-
-type Stater interface {
-    Credential(ctx context.Context) (string, error)
-    SetState(ctx context.Context, thread, state, cred string) (Stated, error)
-}
-```
+*What the source does*, each a method of `Declared` in `internal/hooks`:
 
 - `Credential` reads the caller's credential for the source from the
   environment of the calling process, under the variables its file names:
@@ -352,7 +322,7 @@ type Stater interface {
   backwards: a thread at or past the status is reported as not moved. What
   a moved thread was in the command reports as `was`, which it may leave
   out, and the line then has no "(was …)". A source without a key lacks
-  that interface, as an adapter in Go may.
+  that capability.
 
 *What the yard does with it.* For these three the server does not speak and
 holds no credential (it does for a call of a declared source,
@@ -388,17 +358,7 @@ crew show` ([crew.md](crew.md#speaking-in-sources)).
 *What for.* A bead's stage moves the issue it tracks, with no agent taking
 part.
 
-*The interface.*
-
-```go
-type Forwarder interface {
-    Stater
-    IssueThread(fixed string) (string, error)
-    CredentialFrom(get func(name string) string) (string, error)
-    Places(state string) error
-    Forward(ctx context.Context, thread, state, cred string) (Forwarded, error)
-}
-```
+*What the source does*, beside setting a status:
 
 - `IssueThread` names the issue for `Forward` from its fixed URL, since a
   link made from a URL has no thread id.

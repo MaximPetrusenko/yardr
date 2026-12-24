@@ -284,8 +284,8 @@ func TestBeadCreateAndShowLinks(t *testing.T) {
 	}
 }
 
-// ghDeclared is a declared source on github.com beside the builtin:
-// a link to a GitHub issue can belong to either.
+// ghDeclared is a second declared source on github.com, beside the github
+// connector's: a link to a GitHub issue can belong to either.
 const ghDeclared = `name: gh-declared
 base: https://api.github.com
 link:

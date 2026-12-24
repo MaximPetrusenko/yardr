@@ -248,7 +248,7 @@ func MapKey(typ, stage string) string { return typ + ":" + stage }
 // checkMap refuses a hook whose map could never be acted on: one without
 // the crew member to act as, a line that names no bead type and stage, or a
 // word other than a state, label or named status. Whether the source has a
-// status for the word is its adapter's to say (hooks.Forwarder's Places).
+// status for the word is its declaration's to say (hooks.Declared.Places).
 func (h Hook) checkMap() error {
 	if len(h.Map) > 0 && h.As == "" {
 		return fmt.Errorf("hook %s: a map needs the crew member it acts as (--as): the issue is moved with that crew member's credential, under its identity", h.Name)

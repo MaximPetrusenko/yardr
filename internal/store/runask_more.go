@@ -16,8 +16,6 @@ import (
 	"strings"
 
 	bolt "go.etcd.io/bbolt"
-
-	"yardr.dev/yardr/internal/source"
 )
 
 // parseUserAdd reads the words of user add <name>.
@@ -96,13 +94,11 @@ func identitySays(id, key string) string {
 	}
 }
 
-// foldIdentityKey is the key as the source's deliveries carry it: a source
-// the yard declares whose identity folds lower keeps one spelling however
-// it was typed. The CLI folds the key before the store by the same rule
-// (hooks.KeyFolderFor, which the store does not read); folding here too
-// keeps what a run ask approves as a terminal would store it. A source the
-// yard declares not, or whose declaration this yardr does not read, keeps
-// the key as given.
+// foldIdentityKey is the key as the source's deliveries carry it, so one
+// spelling is kept however it was typed (Declaration.FoldKey). The CLI folds
+// the key before the store by the same rule; folding here too keeps what a run
+// ask approves as a terminal would store it. A source the yard declares not,
+// or whose declaration this yardr does not read, keeps the key as given.
 func foldIdentityKey(tx *bolt.Tx, name, key string) string {
 	if key == "" {
 		return ""
@@ -112,10 +108,10 @@ func foldIdentityKey(tx *bolt.Tx, name, key string) string {
 		return key
 	}
 	d, err := src.Declaration()
-	if err != nil || d.Identity == nil || d.Identity.Fold != source.FoldLower {
+	if err != nil {
 		return key
 	}
-	return strings.ToLower(key)
+	return d.FoldKey(key)
 }
 
 // parseSettingSet reads the words of settings set <key> <value>: the value

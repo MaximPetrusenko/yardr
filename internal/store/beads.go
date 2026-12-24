@@ -452,18 +452,18 @@ func (s *Store) newBead(ctx context.Context, nb NewBead, actor string) (func(*wt
 	if nb.Depot != "" {
 		depot = &nb.Depot
 	}
-	// The links are fixed in a copy: the slice is the caller's.
-	nb.Links = slices.Clone(nb.Links)
-	for i := range nb.Links {
-		if err := checkLink(&nb.Links[i]); err != nil {
-			return nil, err
-		}
-	}
 	reads, err := s.readsFor(ctx, depot, typ, nb.Metadata)
 	if err != nil {
 		return nil, err
 	}
+	// The links are fixed in a copy: the slice is the caller's.
+	nb.Links = slices.Clone(nb.Links)
 	return func(w *wtx) (*beadRow, error) {
+		for i := range nb.Links {
+			if err := checkLink(w.Tx, &nb.Links[i]); err != nil {
+				return nil, err
+			}
+		}
 		resolved, err := paneAuthor(w.Tx, callerOf(ctx), actor)
 		if err != nil {
 			return nil, err

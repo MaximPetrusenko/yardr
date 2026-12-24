@@ -4,7 +4,14 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"yardr.dev/yardr/internal/source"
 )
+
+// Issue is IssueWithHooks for a yard with no hook.
+func Issue(raw string, decls ...*source.Declaration) (name, fixed string, err error) {
+	return IssueWithHooks(raw, decls, nil)
+}
 
 // SetClock replaces the clock, so a test can refuse past a window or sign
 // within one without waiting for it.

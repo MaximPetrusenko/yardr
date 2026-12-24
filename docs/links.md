@@ -427,11 +427,10 @@ A GitHub pull request is linked as an issue is, as
 events move the bead ([below](#the-sources-events-move-the-bead)). A map
 sets no status on it.
 
-The link's source is told by the URL's host. When a builtin and a declared
-source share a host, `link add` takes `--source` to say which the link is
-of; without it a declared source that has a hook in the yard wins over a
-builtin one that has none, else the builtin wins. A delivery names its own
-source, so `--source` takes a URL only.
+The link's source is told by the URL's host. When two sources share a host,
+`link add` takes `--source` to say which the link is of; without it a source
+that has a hook in the yard wins over one that has none, else the first by
+name wins. A delivery names its own source, so `--source` takes a URL only.
 
 Refused: a URL on another host, and a URL of the source that is no issue (a
 Linear project, a GitHub discussion). A delivery from a `token` hook names

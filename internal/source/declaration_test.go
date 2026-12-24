@@ -1880,8 +1880,8 @@ func TestParseFold(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Identity == nil || d.Identity.Fold != FoldLower {
-		t.Fatalf("identity = %+v", d.Identity)
+	if d.Identity == nil || d.Identity.Fold != FoldLower || d.FoldKey("YardMaster") != "yardmaster" {
+		t.Fatalf("identity = %+v, folds to %q", d.Identity, d.FoldKey("YardMaster"))
 	}
 	raw, _ := json.Marshal(d.Link)
 	var back Link
@@ -1901,6 +1901,9 @@ func TestParseFold(t *testing.T) {
 	plain, err := Parse("lin.yaml", []byte(linearish))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if none := (*Declaration)(nil); plain.FoldKey("YardMaster") != "YardMaster" || none.FoldKey("YardMaster") != "YardMaster" {
+		t.Fatal("a key folds where no declaration says so")
 	}
 	if plain.Identity != nil || plain.Link.Fold != "" {
 		t.Fatalf("a file without fold = %+v, %+v", plain.Identity, plain.Link)

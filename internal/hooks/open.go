@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"time"
 
 	"yardr.dev/yardr/internal/source"
@@ -15,87 +14,28 @@ import (
 // CLI in the crew member's pane makes the call with the crew member's own
 // credential, and the server only keeps the record.
 
-// Opener is what a Replier whose source lets a thread be opened adds.
-type Opener interface {
-	Replier
-	// Place says what Open's `in` is in this source, for messages: "team"
-	// or "repository".
-	Place() string
-	// Assignee says which part of a person's identity in the source Open
-	// takes as assignee, source.AssigneeID or source.AssigneeKey; "" for
-	// a source whose Open assigns nobody.
-	Assignee() string
-	// Open starts a thread titled title, with body, in the place in (an
-	// acme team's key or name, or owner/repo for a repository), marked with key as
-	// Reply marks a comment, and assigned to assignee, that part of the
-	// person's identity ("" for nobody). It returns the thread as
-	// deliveries from it will name it, so the opener participates in it
-	// by that id.
-	Open(ctx context.Context, in, title, body, key, assignee, cred string) (Thread, error)
-	// Opened finds the thread an earlier Open with key left in the place
-	// in, or nil when there is none. since is when the attempt was put on
-	// record: nothing older can be it.
-	Opened(ctx context.Context, in, key, cred string, since time.Time) (*Thread, error)
+// OpenerFor is ReplierFor for a source threads can be opened in, by Open.
+func OpenerFor(source string, d *source.Declaration, home, mint string) (Declared, bool) {
+	return capable(source, d, home, mint, Declared.openable)
 }
 
-// OpenerFor is the source's Opener, if threads can be opened in it: the
-// one built from d, the yard's declared source of that name, when it
-// has the keys opening takes, else the builtin one of that name. No name
-// is both, so at most one applies. d is nil when the yard declares no
-// such source. home is the yard's home, which a relative command program
-// runs from; mint is the source's mint_command setting, "" when the yard
-// set none.
-func OpenerFor(source string, d *source.Declaration, home, mint string) (Opener, bool) {
-	if dec, ok := declared(source, d, home, mint); ok {
-		if dec.openable() {
-			return dec, true
-		}
-		return nil, false
-	}
-	if o, ok := Adapters[source].(Opener); ok {
-		return o, true
-	}
-	return nil, false
-}
-
-// Openable lists the sources a thread can be opened in, sorted: the builtin
-// ones, and the yard's declared sources among decls with the keys opening
-// takes.
+// Openable lists the sources among decls a thread can be opened in, sorted.
 func Openable(decls ...*source.Declaration) []string {
-	var out []string
-	for _, s := range Sources() {
-		if _, ok := OpenerFor(s, nil, "", ""); ok {
-			out = append(out, s)
-		}
-	}
-	for _, d := range decls {
-		if d == nil {
-			continue
-		}
-		if _, ok := OpenerFor(d.Name, d, "", ""); ok {
-			out = append(out, d.Name)
-		}
-	}
-	slices.Sort(out)
-	return slices.Compact(out)
+	return capableOf(decls, Declared.openable)
 }
 
 // Assignable lists the sources whose Open takes an assignee, of Openable's.
 func Assignable(decls ...*source.Declaration) []string {
-	byName := map[string]*source.Declaration{}
-	for _, d := range decls {
-		if d != nil {
-			byName[d.Name] = d
-		}
-	}
-	return slices.DeleteFunc(Openable(decls...), func(s string) bool {
-		o, ok := OpenerFor(s, byName[s], "", "")
-		return !ok || o.Assignee() == ""
-	})
+	return capableOf(decls, func(d Declared) bool { return d.openable() && d.Assignee() != "" })
 }
 
+// Place says what Open's `in` is in this source, for messages: "team" or
+// "repository".
 func (d Declared) Place() string { return d.D.Thread.Place }
 
+// Assignee says which part of a person's identity in the source Open takes
+// as assignee, source.AssigneeID or source.AssigneeKey; "" for a source whose
+// Open assigns nobody.
 func (d Declared) Assignee() string { return d.D.Thread.Assignee }
 
 // Open starts a thread titled title, with body, in the place in, by

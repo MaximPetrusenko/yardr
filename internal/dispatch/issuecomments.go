@@ -91,10 +91,10 @@ func (d *Dispatcher) issueComment(ctx context.Context, c store.IssueComment) {
 	// way yardr reply does, and its commands are handed the credential
 	// credential.env names; any other with a comment call is commented in by
 	// the call, which is an update and is sent the credential of one.
-	replier, replies := hooks.ReplierFor(c.Source, decl, d.Home, src.MintCommand)
+	_, replies := hooks.ReplierFor(c.Source, decl, "", "")
 	from := dec.UpdateCredentialFrom
 	if replies {
-		replier, from = hooks.Hold(replier, src), dec.CredentialFrom
+		from = dec.CredentialFrom
 	}
 	var cred string
 	if decl.Credential != nil {
@@ -106,7 +106,7 @@ func (d *Dispatcher) issueComment(ctx context.Context, c store.IssueComment) {
 	cctx, cancel := context.WithTimeout(ctx, issueTimeout)
 	var posted store.PostedComment
 	if replies {
-		posted, err = commentInThread(cctx, replier, c, issue, cred)
+		posted, err = commentInThread(cctx, dec, c, issue, cred)
 	} else {
 		posted, err = d.commentByCall(cctx, c, decl, src, issue, cred)
 	}
@@ -137,7 +137,7 @@ func (e refused) Unwrap() error { return e.error }
 // yardr reply does: the comment the key left is looked for first, and one is
 // posted only where there is none. The id a delivery gave the thread is the one
 // it is known by there; a link made from a URL alone is named by the URL.
-func commentInThread(ctx context.Context, r hooks.Replier, c store.IssueComment, issue, cred string) (store.PostedComment, error) {
+func commentInThread(ctx context.Context, r hooks.Declared, c store.IssueComment, issue, cred string) (store.PostedComment, error) {
 	thread := issue
 	if c.Thread != "" {
 		thread = c.Thread

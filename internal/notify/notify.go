@@ -319,10 +319,8 @@ type compiled struct {
 
 func (p compiled) names() []string { return p.n.NotifyEnv() }
 
-func (p compiled) pictured() bool {
-	_, ok := p.n.(hooks.Imager)
-	return ok
-}
+// pictured is false: no source yardr has in Go takes a picture.
+func (p compiled) pictured() bool { return false }
 
 func (p compiled) send(ctx context.Context, _ string, env map[string]string, m Message) (int, error) {
 	// The one guard of a compiled tell, so the adapters stay dumb: the
@@ -330,11 +328,6 @@ func (p compiled) send(ctx context.Context, _ string, env map[string]string, m M
 	if url, ok := env["ROUTINE_URL"]; ok {
 		if err := checkRoutineURL(url, p.operator); err != nil {
 			return 0, err
-		}
-	}
-	if m.Image != "" {
-		if im, ok := p.n.(hooks.Imager); ok {
-			return im.NotifyImage(ctx, env, m.Title, m.Text, m.Link, m.Image, m.Items)
 		}
 	}
 	return p.n.Notify(ctx, env, m.Title, m.Text, m.Link, m.Items)

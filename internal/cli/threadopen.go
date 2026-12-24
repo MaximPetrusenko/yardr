@@ -170,7 +170,7 @@ of the thread.`,
 // are a source that takes no assignee, with those that do, a name that is
 // no user, and a user who has no such part there, with the command that
 // sets it.
-func assigneeIn(ctx context.Context, st store.API, o hooks.Opener, source, who string) (string, error) {
+func assigneeIn(ctx context.Context, st store.API, o hooks.Declared, source, who string) (string, error) {
 	part := o.Assignee()
 	if part == "" {
 		can := "none of this yard's sources does"

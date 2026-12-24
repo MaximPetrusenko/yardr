@@ -221,7 +221,7 @@ func (y *issueYard) bead(t *testing.T, id string, issues ...string) {
 	t.Helper()
 	nb := store.NewBead{ID: id, Title: id, Depot: "yard", Stage: "backlog"}
 	for _, u := range issues {
-		source, fixed, err := hooks.Issue(u, y.declarations(t)...)
+		source, fixed, err := hooks.IssueWithHooks(u, y.declarations(t), nil)
 		must(t, err)
 		nb.Links = append(nb.Links, store.NewLink{Kind: store.LinkTracks, Source: source, URL: fixed})
 	}
