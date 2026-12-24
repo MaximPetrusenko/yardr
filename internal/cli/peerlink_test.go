@@ -44,9 +44,11 @@ func (y *cliYard) edge(t *testing.T, args ...string) string {
 	return out
 }
 
-// up keeps y's link to its edge for the test, as yardr server does, with the
-// peers' listener behind it.
-func (y *cliYard) up(t *testing.T) {
+// up keeps y's link to stand for the test, as yardr server does, with the
+// peers' listener behind it. It returns once stand holds the link, not once
+// the yard has its welcome: the edge records a link only after it has welcomed
+// it, and answers a peer "away" until then.
+func (y *cliYard) up(t *testing.T, stand *standin.Edge) {
 	t.Helper()
 	settings, err := y.st.Settings(context.Background())
 	if err != nil {
@@ -61,22 +63,19 @@ func (y *cliYard) up(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	linked, over := make(chan struct{}, 16), make(chan struct{})
-	l := &edgelink.Link{Edge: e, Key: key, Handler: y.srv.Config.Handler, Backoff: 10 * time.Millisecond, BackoffMax: 20 * time.Millisecond,
-		Told: func(s edgelink.State) {
-			if s.Up {
-				select {
-				case linked <- struct{}{}:
-				default:
-				}
-			}
-		}}
+	over := make(chan struct{})
+	l := &edgelink.Link{Edge: e, Key: key, Handler: y.srv.Config.Handler, Backoff: 10 * time.Millisecond, BackoffMax: 20 * time.Millisecond}
 	go func() { defer close(over); l.Run(ctx) }()
 	t.Cleanup(func() { stop(); <-over })
-	select {
-	case <-linked:
-	case <-time.After(testload.Scale(20 * time.Second)):
-		t.Fatal("the link to the edge never came up")
+	for deadline := time.After(testload.Scale(20 * time.Second)); ; {
+		select {
+		case held := <-stand.Links():
+			if held.Header.Get(yardkey.HeaderKey) == store.Public(key) {
+				return
+			}
+		case <-deadline:
+			t.Fatal("the link to the edge never came up")
+		}
 	}
 }
 
@@ -96,10 +95,10 @@ func TestPeerLink(t *testing.T) {
 	t.Parallel()
 	north, south := newCLIYard(t, "north"), newCLIYard(t, "south")
 	cliEnv(t, north, south)
-	_, edge := linkEdge(t, north, south)
+	stand, edge := linkEdge(t, north, south)
 	for _, y := range []*cliYard{north, south} {
 		y.edge(t, "findable", "on")
-		y.up(t)
+		y.up(t, stand)
 	}
 	ctx := context.Background()
 
@@ -177,10 +176,10 @@ func TestPeerLinkByACrewMember(t *testing.T) {
 	north, b := runYardCLI(t, "north", airyKey(t))
 	south := newCLIYard(t, "south")
 	cliEnv(t, south)
-	_, edge := linkEdge(t, north, south)
+	stand, edge := linkEdge(t, north, south)
 	for _, y := range []*cliYard{north, south} {
 		y.edge(t, "findable", "on")
-		y.up(t)
+		y.up(t, stand)
 	}
 	ctx := context.Background()
 	north.a.actor = "yardmaster"
@@ -226,8 +225,8 @@ func TestPeerLinkWithoutAnAddressAndWithAnotherKey(t *testing.T) {
 	t.Parallel()
 	north, south := newCLIYard(t, "north"), newCLIYard(t, "south")
 	cliEnv(t, north, south)
-	_, edge := linkEdge(t, north, south)
-	south.up(t)
+	stand, edge := linkEdge(t, north, south)
+	south.up(t, stand)
 	if _, err := north.peer(t, "link", edge+"/ada/south"); err == nil || !strings.Contains(err.Error(), "yardr edge findable on") {
 		t.Fatalf("linking a yard that is not findable = %v", err)
 	}
