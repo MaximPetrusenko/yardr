@@ -2,6 +2,8 @@
 
 Design yardr-bq4t, proposed 2026-12-23. A proposal as it was decided on, not a description of what the code does today; the decision is on the bead.
 
+Replaced on 2026-12-24 by [yardr-8vn5](2026-12-24-yardr-8vn5-line-in-the-yard.md): an edit is saved in the yard and works at once, and the commit is a second step.
+
 **In short.** Save in footplate on a flow or stage file of a depot's repository makes one commit on the depot's base and pushes it, as a landing pushes. There is no copy in the yard, so there is nothing to bring back. It takes one new call and two beads. `internal/store` grows by 0 lines and `internal/rpc` by 3. A third bead then removes the copy, about 1,130 lines of `internal/store`.
 
 ## 1. The question
