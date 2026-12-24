@@ -209,7 +209,7 @@ func TestMergeLocalTestsDeadlineNamesWhatRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	y.tests(hangEnv + "=" + started + " " + bin)
-	y.opts = "YARDR_TEST_TIMEOUT=1"
+	y.opts = "YARDR_TEST_TIMEOUT=10"
 
 	y.assembly()
 
@@ -217,12 +217,12 @@ func TestMergeLocalTestsDeadlineNamesWhatRuns(t *testing.T) {
 		t.Fatalf("bead %s hold=%v, want back in new", b.Stage, b.Hold)
 	}
 	notes := y.notes()
-	for _, want := range []string{"ran past their deadline of 1s", "running at the deadline (", "load"} {
+	for _, want := range []string{"ran past their deadline of 10s", "running at the deadline (", "load"} {
 		if !strings.Contains(notes, want) {
 			t.Fatalf("notes lack %q:\n%s", want, notes)
 		}
 	}
-	// The deadline is 1 s: a loaded machine can kill the command before the
+	// The deadline is 10 s: a loaded machine can kill the command before the
 	// binary starts, leaving nothing to name. Only a loaded machine excuses
 	// that (testload.Loaded).
 	if _, err := os.Stat(started); os.IsNotExist(err) && testload.Loaded() {
@@ -264,6 +264,10 @@ func TestMergeLocalTestsDeadlineNamesWhatRuns(t *testing.T) {
 // named file holds into the deadline marker: its ok/FAIL/---/panic lines and
 // its last 200 lines.
 // A named file that does not exist adds nothing and the kill goes on.
+// LIMIT is 10 in the cases that check a copy, and in
+// TestMergeLocalTestsDeadlineNamesWhatRuns: the watcher looks once, at the
+// deadline, so the command must have printed its line (or started the binary)
+// by then, and a loaded machine takes seconds to start it.
 func TestMergeLocalTestsDeadlineKeepsGoTestOutput(t *testing.T) {
 	t.Parallel() // as its subtests are: see TestMain
 
@@ -282,14 +286,15 @@ func TestMergeLocalTestsDeadlineKeepsGoTestOutput(t *testing.T) {
 		return b.String()
 	}
 
+	// SKIP, not FAIL: the gate reads a FAIL line in a failure message as a failed test.
 	t.Run("named file", func(t *testing.T) {
 		y := newYard(t)
 		y.commit(y.wt, "b.txt", "bead\n")
 		outFile := filepath.Join(y.home, "yardr-test.out")
 		ready := filepath.Join(y.home, "ready")
 		// Both the command and go test's file leave their last line open.
-		y.tests(`echo "test: go test output in ` + outFile + `" >&2; printf 'ok  m/a 0.1s\n--- FAIL: TestB' >` + outFile + `; printf still-running; : >` + ready + `; sleep 300`)
-		y.opts = "TMPDIR=" + shellQuote(y.home) + " YARDR_TEST_TIMEOUT=1"
+		y.tests(`echo "test: go test output in ` + outFile + `" >&2; printf 'ok  m/a 0.1s\n--- SKIP: TestB' >` + outFile + `; printf still-running; : >` + ready + `; sleep 300`)
+		y.opts = "TMPDIR=" + shellQuote(y.home) + " YARDR_TEST_TIMEOUT=10"
 
 		y.assembly()
 
@@ -307,7 +312,7 @@ func TestMergeLocalTestsDeadlineKeepsGoTestOutput(t *testing.T) {
 			t.Fatalf("notes lack %q:\n%s", head, notes)
 		}
 		after := notes[at+len(head):]
-		for _, want := range []string{"ok  m/a 0.1s", "--- FAIL: TestB"} {
+		for _, want := range []string{"ok  m/a 0.1s", "--- SKIP: TestB"} {
 			if !strings.Contains(after, want) {
 				t.Fatalf("notes after %q lack %q:\n%s", head, want, notes)
 			}
@@ -315,8 +320,8 @@ func TestMergeLocalTestsDeadlineKeepsGoTestOutput(t *testing.T) {
 		// What the script appends is joined to neither open line: each starts a
 		// line, after the note's indent.
 		for _, want := range []string{
-			`still-running\n +merge-local: the tests ran past their deadline of 1s and were killed\n`,
-			`--- FAIL: TestB\n +merge-local: load at the start: `,
+			`still-running\n +merge-local: the tests ran past their deadline of 10s and were killed\n`,
+			`--- SKIP: TestB\n +merge-local: load at the start: `,
 		} {
 			if !regexp.MustCompile(want).MatchString(notes) {
 				t.Errorf("notes do not match %q:\n%s", want, notes)
@@ -330,7 +335,7 @@ func TestMergeLocalTestsDeadlineKeepsGoTestOutput(t *testing.T) {
 		outFile := filepath.Join(y.home, "yardr-test.long")
 		ready := filepath.Join(y.home, "ready")
 		var body strings.Builder
-		body.WriteString("ok  m/a 0.1s\n--- FAIL: TestB\npanic: test timed out\n")
+		body.WriteString("ok  m/a 0.1s\n--- SKIP: TestB\npanic: test timed out\n")
 		for i := 1; i <= 210; i++ {
 			body.WriteString("filler line " + strconv.Itoa(i) + "\n")
 		}
@@ -339,7 +344,7 @@ func TestMergeLocalTestsDeadlineKeepsGoTestOutput(t *testing.T) {
 			t.Fatal(err)
 		}
 		y.tests(`echo "test: go test output in ` + outFile + `" >&2; : >` + ready + `; sleep 300`)
-		y.opts = "TMPDIR=" + shellQuote(y.home) + " YARDR_TEST_TIMEOUT=1"
+		y.opts = "TMPDIR=" + shellQuote(y.home) + " YARDR_TEST_TIMEOUT=10"
 
 		y.assembly()
 
@@ -357,7 +362,7 @@ func TestMergeLocalTestsDeadlineKeepsGoTestOutput(t *testing.T) {
 			t.Fatalf("attached log lacks %q:\n%s", head, attached)
 		}
 		after := attached[at+len(head):]
-		for _, want := range []string{"ok  m/a 0.1s", "--- FAIL: TestB", "panic: test timed out", "goroutine 7 [sleep]:"} {
+		for _, want := range []string{"ok  m/a 0.1s", "--- SKIP: TestB", "panic: test timed out", "goroutine 7 [sleep]:"} {
 			if !strings.Contains(after, want) {
 				t.Fatalf("attached log after %q lacks %q:\n%s", head, want, attached)
 			}
