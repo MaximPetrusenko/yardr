@@ -857,6 +857,9 @@ func TestPurgeKeepsAWorktreeGitDoesNotRead(t *testing.T) {
 	if err := os.WriteFile(mine, []byte("mine\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// A machine whose system config trusts every directory (safe.directory=*, as
+	// CI's has) would let git read another owner's repository.
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
 	rep, err := uninstallJSON(t, a(true), "--purge="+name, "--yes")
 	if err != nil || rep.Purge == nil || !rep.Purge.Deleted {
