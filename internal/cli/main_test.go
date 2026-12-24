@@ -192,6 +192,11 @@ func TestMain(m *testing.M) {
 	// login shell: a test of either replaces these.
 	askHerdrServer = herdrServer
 	herdrServer = func(context.Context, string) serverCheck { return serverCheck{State: herdrUp} }
+	// Nor is herdr's server started, which would be this machine's: a test
+	// of its start replaces this.
+	spawnHerdr = func(string, string) (<-chan error, error) {
+		return nil, errors.New("tests start no herdr server")
+	}
 	loginShell = func() string { return "" }
 	// Nor does it ask this machine's session bus for its password store: a
 	// test of that puts it back (realSecretService).

@@ -914,7 +914,15 @@ The daemon starts the yardmaster. There are four ways to a running daemon:
   login ([below](#login-services)). The other three do not come back after
   a reboot.
 
-The first two start `yardr daemon` detached, in the home, logging to
+Before the daemon, the first two see to herdr's server, which the
+yardmaster's pane is in, whether or not a daemon runs. One that does not
+answer is started as `yardr up` starts it, logging to
+`<home>/herdr-server.log`. Where it cannot be started, or herdr is too old,
+no daemon is started (every start of an agent would fail and count against
+it), and they say why and what to do. With no herdr at all they go on, and
+the wait says at once that it is missing.
+
+The first two then start `yardr daemon` detached, in the home, logging to
 `<home>/daemon.log`, unless a daemon holds `<home>/daemon.lock` already: a
 running daemon is left alone. `yardr daemon start` is that start alone,
 without the wait for the yardmaster ([below](#long-running-commands)), and
@@ -1014,7 +1022,8 @@ since nobody is there to answer in it: it prints what
 yardmaster's own line, and for a session that runs without an answer the note
 `<yardmaster>'s session runs, and it has not answered its first prompt`), and
 goes on to the command it was started for. `--json` carries the same under
-`start`: `daemon_started`, `daemon_log`, `running`, `yardmaster` (`agent`,
+`start`: `herdr_log` (only when this run started herdr's server: where it
+logs), `daemon_started`, `daemon_log`, `running`, `yardmaster` (`agent`,
 `workspace`, `workspace_id`, `tab`, `pane`), `pane`, `chat` (the command for
 the conversation with the yardmaster, once it is up), `problem`, `known`,
 `next`.

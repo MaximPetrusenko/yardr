@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -66,6 +67,27 @@ func stubFocus(t *testing.T) *[]string {
 	focusAgent = func(_ context.Context, agent string) error { got = append(got, agent); return nil }
 	t.Cleanup(func() { focusAgent = old })
 	return &got
+}
+
+// stubHerdrDown is herdr's server down until yardr starts it, and counts the
+// starts. A daemon started before the server fails the test.
+func stubHerdrDown(t *testing.T, daemons *int) *int {
+	t.Helper()
+	n, before := 0, *daemons
+	stub(t, &herdrServer, func(context.Context, string) serverCheck {
+		if n == 0 {
+			return serverCheck{State: herdrDown, Output: "server_not_running"}
+		}
+		return serverCheck{State: herdrUp}
+	})
+	stub(t, &spawnHerdr, func(string, string) (<-chan error, error) {
+		if *daemons != before {
+			t.Error("the daemon was started before herdr's server")
+		}
+		n++
+		return nil, nil
+	})
+	return &n
 }
 
 // answerNo answers a form page's confirm with no, as the n key does.
@@ -198,7 +220,8 @@ func TestOnboardingPreflight(t *testing.T) {
 }
 
 // yardr init starts nothing by default; --start starts the daemon, waits
-// and prints the yardmaster's place, as JSON too.
+// and prints the yardmaster's place, as JSON too. A herdr server that runs is
+// left as it is; one that does not is started first.
 func TestInitStart(t *testing.T) {
 	home := newHomeDir(t)
 	stubLookPath(t, "claude", "git", "herdr")
@@ -221,11 +244,15 @@ func TestInitStart(t *testing.T) {
 	if !strings.Contains(out, "yardmaster is running, in herdr") || !strings.Contains(out, "pane w2:p1") {
 		t.Fatalf("output:\n%s", out)
 	}
+	if strings.Contains(out, "herdr's server is started") {
+		t.Fatalf("a herdr server that runs was started:\n%s", out)
+	}
 	// No terminal: the progress is one line, on stderr.
 	if got := errs.String(); got != "waiting for yardmaster to start (up to 2m0s)\n" {
 		t.Fatalf("progress = %q", got)
 	}
 
+	herdrStarts := stubHerdrDown(t, started)
 	asJSON := testApp(t, st, home)
 	asJSON.actor = "me"
 	asJSON.json = true
@@ -244,16 +271,21 @@ func TestInitStart(t *testing.T) {
 		res.Start.Yardmaster.Workspace != "y yardmaster" || res.Start.Yardmaster.Pane != "w2:p1" {
 		t.Fatalf("start = %+v", res.Start)
 	}
+	if *herdrStarts != 1 || res.Start.HerdrLog != filepath.Join(home, "herdr-server.log") {
+		t.Fatalf("herdr's server started %d times: %+v", *herdrStarts, res.Start)
+	}
 }
 
-// A daemon running on the home is left alone: none is started beside it. The
-// yardmaster it never starts (this one only holds the lock) ends the wait on
-// the timeout, with what is known and how to go on, and exit 1.
+// A daemon running on the home is left alone: none is started beside it, and
+// herdr's server is started all the same. The yardmaster it never starts (this
+// one only holds the lock) ends the wait on the timeout, with what is known and
+// how to go on, and exit 1.
 func TestInitStartWithRunningDaemon(t *testing.T) {
 	home := newHomeDir(t)
 	stubLookPath(t, "claude", "git", "herdr")
 	st := storetest.New(t)
 	started := stubStart(t, st, yardmasterHandle())
+	herdrStarts := stubHerdrDown(t, started)
 	if err := os.MkdirAll(home, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -266,13 +298,14 @@ func TestInitStartWithRunningDaemon(t *testing.T) {
 	a := testApp(t, st, home)
 	a.actor = "me"
 	out, err := run(t, a.rootCmd(), "init", "--harness", "claude", "--start", "--wait", "30ms")
-	if *started != 0 {
-		t.Fatalf("%d daemons started beside the running one", *started)
+	if *started != 0 || *herdrStarts != 1 {
+		t.Fatalf("%d daemons started beside the running one, herdr's server %d times", *started, *herdrStarts)
 	}
 	if err == nil || err.Error() != "yardmaster is not up" {
 		t.Fatalf("err = %v", err)
 	}
-	for _, s := range []string{"The daemon was running already.", "yardmaster did not start within 30ms.",
+	for _, s := range []string{"herdr's server is started, in the background; it logs to " + filepath.Join(home, "herdr-server.log") + ".\n" +
+		"The daemon was running already.", "yardmaster did not start within 30ms.",
 		"no start has failed so far", hereAt(home, "yardr crew list"), hereAt(home, "yardr init --start")} {
 		if !strings.Contains(out, s) {
 			t.Errorf("output lacks %q:\n%s", s, out)
@@ -563,6 +596,35 @@ func TestWaitEndsOnAFailedStart(t *testing.T) {
 	if res = a.startYard(ctx, cfg, st, "yardmaster", time.Minute, io.Discard); res.Problem != "the daemon stopped right after it started." ||
 		!strings.Contains(strings.Join(res.Known, "\n"), "no daemon is running on this yard") {
 		t.Fatalf("%+v", res)
+	}
+
+	// herdr's server does not come up, or herdr is too old to start agents:
+	// the start ends at once with what to do, and starts no daemon, so that
+	// nothing is counted against the yardmaster.
+	spawnDaemon = func([]string, *config.Config) (<-chan error, error) {
+		t.Error("a daemon was started with no herdr server")
+		return nil, nil
+	}
+	stub(t, &spawnHerdr, func(string, string) (<-chan error, error) {
+		ended := make(chan error, 1)
+		ended <- errors.New("exit status 1")
+		return ended, nil
+	})
+	for _, c := range []struct {
+		check         serverCheck
+		problem, next string
+	}{
+		{serverCheck{State: herdrDown}, "herdr server ended right after it started",
+			"read " + herdrLog(cfg) + ", or run herdr in a terminal: it starts its server"},
+		{serverCheck{State: herdrOld, Output: "herdr 0.8.0 is older than 0.9.0"}, "herdr 0.8.0 is older than 0.9.0",
+			herdrUpdate + "; then: " + hereAt(home, "yardr up")},
+	} {
+		stub(t, &herdrServer, func(context.Context, string) serverCheck { return c.check })
+		// A short wait: a start that went on to it would fail the test soon.
+		res = a.startYard(ctx, cfg, st, "yardmaster", time.Second, io.Discard)
+		if res.Running || res.DaemonStarted || res.HerdrLog != "" || res.Problem != c.problem || !slices.Equal(res.Next, []string{c.next}) {
+			t.Errorf("herdr %s: %+v", c.check.State, res)
+		}
 	}
 }
 
