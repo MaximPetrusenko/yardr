@@ -38,6 +38,7 @@ Only the operator connects a yard, and a yard connects to one edge at a time.
 $ yardr edge connect https://my.yardr.dev --as airy
 The edge's key: ed25519:9bR…T1  (fetched over HTTPS from my.yardr.dev; compare it with https://yardr.dev/edge)
 This yard's key: ed25519:Hk3…q9
+This yard's name: airy
 Open https://my.yardr.dev/connect and enter the code  WQ4F-7K2M
 Waiting for you to approve this yard there. Ctrl+C stops, and writes nothing.
 … approved by you@example.net as mckean/airy
@@ -69,11 +70,12 @@ edge's own hosting.
 for itself at the edge — the yard's own name, or `--as <name>` to choose
 another, in lower case letters, digits and `-` — signed to the pinned key,
 and gets a code back. You sign in at `/connect` and enter the code, and the
-page shows the proposed name and the start of the yard's key before you
-approve it, and you may change the name there; what the edge answers back,
-your account's handle and the yard's name, is what is kept. You type and
-paste nothing on this machine: the yard's key is its credential, and every
-answer from the edge is checked against the pinned key.
+page shows the proposed name and the yard's key before you approve it, to
+check against what the command prints, and you may change the name there;
+what the edge answers back, your account's handle and the yard's name, is
+what is kept. You type and paste nothing on this machine: the yard's key is
+its credential, and every answer from the edge is checked against the pinned
+key.
 Connecting needs a verified account, not the invite: an account the invite
 list does not name may connect its own yard, up to the account cap below,
 and gets no hosted yard, which still needs the invite list. An account whose

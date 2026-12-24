@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/spf13/cobra"
 
 	"yardr.dev/yardr/internal/agents"
@@ -602,7 +603,7 @@ func (s *loginScreen) Write(p []byte) (int, error) {
 		// An address is read from a whole line only: a line still being
 		// printed may hold half of it.
 		s.readAccount()
-		line := string(s.line)
+		line := s.text()
 		if page := s.recipe.Page(line); page != "" && !slices.Contains(s.pages, page) {
 			s.pages = append(s.pages, page)
 		}
@@ -634,9 +635,15 @@ func (s *loginScreen) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// text is the line being printed, as a person reads it: a program may colour
+// its lines on a pipe too, and a recipe's patterns match what is seen. It is
+// the collected line that is stripped and not the bytes as they come, since a
+// write may cut an escape sequence in two.
+func (s *loginScreen) text() string { return ansi.Strip(string(s.line)) }
+
 func (s *loginScreen) readAccount() {
 	if len(s.line) > 0 {
-		if account := s.recipe.Account(string(s.line)); account != "" {
+		if account := s.recipe.Account(s.text()); account != "" {
 			s.account = account
 		}
 	}
@@ -645,7 +652,7 @@ func (s *loginScreen) readAccount() {
 // wait hands the line being printed, once, to the loop as the one the
 // command waits on.
 func (s *loginScreen) wait() {
-	if line := string(s.line); !s.waits && s.recipe.Waits(line) {
+	if line := s.text(); !s.waits && s.recipe.Waits(line) {
 		s.waits = true
 		text := s.secrets.redact(lastLines(line, 1))
 		select {

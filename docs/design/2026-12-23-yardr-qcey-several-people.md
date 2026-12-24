@@ -71,7 +71,7 @@ Paths without a directory are in `internal/store`. "Open, Q3" points at question
 | Several people could answer a stage's question | Each member of the group gets a card. The first answer moves the bead and takes the others' cards back | device | `stageaskscrew.go:126` | cards tried; taking back read | ask 9927; the rest is Q5 |
 | The stage's group names nobody | The card says it is for the operator, and any member may answer it | device | `stageasks.go:571`, `policy.go:1080` | tried | open, Q3 |
 | A question about who someone is in Slack, Linear and the like | Only the operator it names | device, web | `policy.go:927` | read | mem-kvgz |
-| The asker, or an operator, takes a question back | Allowed. Anyone else is refused | device | `stageaskscrew.go:59` | refusal tried | ask 9927 |
+| The asker, or an operator, takes a question back | Allowed, and anyone else is refused, for a plain question. A crew member asked first on a stage may also pass that ask up | device | `stageaskscrew.go:55` to `:71` | refusal tried; pass-up read | ask 9927 |
 
 This answers mckean's words on ask 9927, "asks could still be directed? or would there be a concept of shared asks?" Both exist. A question put with `--to` is directed. A stage's question is shared by its group's members. What does not exist is a plain question put to several people.
 
@@ -146,7 +146,7 @@ This answers mckean's words on ask 9927, "asks could still be directed? or would
 | What a removal leaves | Their beads, still billed to a name nobody holds; questions put to them, which no operator's list shows; their place in people groups; their login folder; a timer, until it is due; at the shell, their address (H3) | shell | `users.go:635`, `timers.go:458` | tried; the timer's end read | open, Q7 |
 | A new person gets an old name | They get the earlier person's beads, their conversation with the crew, their past answers and their place in groups | shell, then device | `users.go:635` | tried | open, Q7 |
 
-**Writes that need no row.** `Mail` and `MailPeer` reach other people and have rows above: to a person under Seeing, to the crew under The crew, to another yard under Linked yards. Every write not in a row touches only the caller's own things, and naming another person is refused (`internal/rpc/userself.go:75`): `AckUserInbox`, `AckUserMail`, `AckUserNotifications`, `RegisterChannelKey` and `DevicePairCloseSelf`. `React` takes only mail the caller sent or received, and `ReplyMail` only mail they received. `PutBlob` and `PutBlobPart` store a file that nobody sees until it is attached to something. `ActCard` is an operator's over the network and goes through the calls above. `DeferAsk`, `DeclineAsk` and the three `…Expected` forms follow the rule for answering.
+**Writes that need no row.** `Mail` and `MailPeer` reach other people and have rows above: to a person under Seeing, to the crew under The crew, to another yard under Linked yards. Every write not in a row touches only the caller's own things, and naming another person is refused (`internal/rpc/userself.go:75`): `AckUserInbox`, `AckUserMail`, `AckUserNotifications`, `RegisterChannelKey` and `DevicePairCloseSelf`. `React` takes only mail the caller sent or received, and `ReplyMail` only mail they received. `PutBlob` and `PutBlobPart` store a file that nobody sees until it is attached to something. `ActCard` is among every device's calls (`internal/rpc/api.go:92`) and runs an action offered on the caller's own card (`internal/cards/act.go:14` to `:24`), so it goes through the calls the table already covers. `DeferAsk`, `DeclineAsk` and the three `…Expected` forms follow the rule for answering.
 
 ### Texts that are now wrong
 
@@ -178,7 +178,7 @@ Limiting members to some depots needs a permission model, which this survey leav
 
 ### Q2. Who may file work for whom?
 
-Filing for someone, or following up on their bead, makes them the one who pays. Since yardr-f5sz it also opens the credentials they lent, so a member could reach those by asking the crew to file "for" the lender.
+Filing for someone, or following up on their bead, makes them the one who pays. Since yardr-f5sz it also opens the credentials they lent, so a member could reach those by asking the crew to file "for" the lender. Lent credentials also means the values in a person's `env_file`, their bound addresses (account addresses that a source marks `bound`) among them: no pane is given them, and a session comes to them by a call `--as` that person, for which the yard's server reads the file when the person's grant covers the session's group or crew member and the session serves that person, as a bead's session serves the one its bead is for (`bound.go`, `sourcecalls.go`, `sourcecalls_serves.go`); the file itself is no wall, since every agent runs as one user of the machine and could read it.
 
 1. **A person's crew session files only for that person (recommended).** This covers `--for` and follow-ups. The operator's session and the shell stay as they are, and the role tells the operator's session to file for whoever asked. One bead, about 25 core lines. A follow-up on another's bead is billed to whoever asked for it.
 2. **Leave it as it is.** Nothing to build. The crew can spend one person's subscription and credentials on another's word.
@@ -192,7 +192,7 @@ With option 1, work the crew files for a person could also count as theirs to re
 
 An empty group means "anyone", as `docs/lines.md:452` says. On a yard of one that is handy. After the first invite it lets the new person answer cards such as "merge this?", though the card says it is for the operator.
 
-1. **Keep the rule, and have the invite card say it (recommended).** One line: "eve can move beads out of: backlog, decisions". The operator can name members before approving. One bead, about 15 core lines.
+1. **Keep the rule, and have the invite card say it (recommended).** One line: "eve can move beads out of: backlog, decisions". The operator can name members before approving. One bead, about 15 core lines. It is recommended over option 2, which costs no core lines, because with it the operator learns this before approving the invite, and not after a member has answered.
 2. **Leave it as it is**, and correct `docs/flows.md`. No core lines. An operator finds out when a member has answered.
 3. **Empty means operators only, once the yard has a second person.** One bead, about 20 core lines. Stages that members or the crew move today would stop until someone names them.
 

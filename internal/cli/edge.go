@@ -161,12 +161,12 @@ nothing. To check the key, compare it with the one published at
 Then the yard enrols. It sends its public key and the name it proposes for
 itself at the edge, signed to the edge's key, and gets a code back. Open
 <url>/connect, sign in to your account there and enter the code. The page
-shows this yard's proposed name and the start of its key before you approve
-it, and you may change the name there; what the edge answers back is kept.
-You type and paste nothing on this machine: the yard's key is its credential,
-and every answer from the edge is checked against the pinned key. The
-proposal is the yard's own name, or --as <name> to choose another, in lower
-case letters, digits and '-'.
+shows this yard's proposed name and its key before you approve it, to check
+against what the command prints, and you may change the name there; what the
+edge answers back is kept. You type and paste nothing on this machine: the
+yard's key is its credential, and every answer from the edge is checked
+against the pinned key. The proposal is the yard's own name, or --as <name>
+to choose another, in lower case letters, digits and '-'.
 
 Connecting sets the edge setting, and sets hook_public_url to
 <url>/hooks/<account>/<yard>, where the edge takes this yard's webhooks, so
@@ -280,6 +280,10 @@ func (a *app) edgeConnect(c *cobra.Command, address, as string) error {
 		}
 	}
 	if en.Code != "" {
+		// What the page asks to be checked against, beside the key above. A
+		// yard the edge already knows gets no code and has nothing to check,
+		// and the edge may call it by another name.
+		a.progress(w, warn, "This yard's name: %s", name)
 		until := ""
 		if left := time.Until(en.Expires).Round(time.Minute); left > 0 {
 			until = "  (" + short(left) + ")"

@@ -888,19 +888,20 @@ nothing else. What is not the same:
 
 - **Only the calls of this page.** Any other method is answered as one the
   yard does not have (`no such method`), whoever calls: nothing that adds a
-  user or a device, and no move of a bead but `MoveBead`, is on the listener,
-  and of the settings
-  only the telemetry switch, which the operator's device reads and changes
-  with `TelemetryShow` and `TelemetrySet`.
-  `/ping`, `/wake` and every other path are not there. The [calls for the
-  operator alone](#for-the-operator-alone) are there besides, for a device
-  of an operator of the yard and for nobody else — but for the four that
-  are the socket's alone and are answered as no method at all: the three
-  that open, read and end a pairing (`DevicePairOpen`, `DevicePairState`
-  and `DevicePairClose`) and `Prime`; `GiveSecret` is there too for
-  a device of a user, for an ask with `secret.user` or `secret.as` that
-  names them: their own address or credential in a source, with
-  `secret.login` the code their own login's sign-in page shows.
+  user or a device, and no move of a bead but `MoveBead`, is on the listener.
+  A device reads the settings that [`Settings`](#settings) tells, and what
+  changes a setting is among the [calls for the operator
+  alone](#for-the-operator-alone).
+  `/ping`, `/wake` and every other path are not there. The calls for the
+  operator alone are there besides, for a device of an operator of the yard
+  and for nobody else — but for the five that are the socket's alone and are
+  answered as no method at all: the three that open, read and end a pairing
+  (`DevicePairOpen`, `DevicePairState` and `DevicePairClose`), `Prime`, and
+  `InterruptSession`, which presses a key in a running agent's pane;
+  `GiveSecret` is there too for a device of a user, for an ask with
+  `secret.user` or `secret.as` that names them: their own address or
+  credential in a source, with `secret.login` the code their own login's
+  sign-in page shows.
   `ApproveAsk` is the call on the listener that has the operator's
   commands run: the command of a run ask, which is one of a fixed list
   ([users.md](users.md#devices) has them, row by row), a connector's setup
@@ -7954,13 +7955,14 @@ no card ([weighty cards](#weighty-cards)). Where they are served, and to whom:
   calls by the token and not by a word of the caller's; it cannot know
   whether an agent on some machine sent the request, so whoever holds
   that token gives and approves as the operator.
-- **Four are the socket's alone.** `DevicePairOpen`, `DevicePairState`
+- **Five are the socket's alone.** `DevicePairOpen`, `DevicePairState`
   and `DevicePairClose` open, read and end a device pairing for a window
   on the yard's own machine. A device token never opens a pairing, so on
   the listener each is answered as a method the yard does not have, to a
   device of the operator too, and down the yard link from the edge alike.
   So is `Prime`: a role and a depot's rules are text the listener does not
-  carry to any device.
+  carry to any device. And so is `InterruptSession`, which presses a key in
+  a running agent's pane.
 - **A giving can be a user's own too.** A secret ask with `secret.user`
   asks for that user's own address in a source that tells people (for
   Pushover the user key), and one with `secret.as` for their own

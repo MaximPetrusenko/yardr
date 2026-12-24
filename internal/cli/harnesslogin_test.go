@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/agents"
+	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
 )
@@ -68,13 +70,17 @@ exit 1
 // loginPage is the address the stand-in prints.
 const loginPage = "https://claude.com/cai/oauth/authorize?code=true&state=s1"
 
+// codexLoginStandIn is `codex login --device-auth` as it prints on pipes,
+// with the colours codex-cli 0.162.1 and 0.177.3 give it: the address and the
+// code in bright blue, the time the code lasts in grey. Codex colours them
+// though no terminal reads them, and NO_COLOR does not turn that off.
 const codexLoginStandIn = `echo 'Welcome to Codex [v0.160.1]'
 echo 'Follow these steps to sign in with ChatGPT using device code authorization:'
 echo '1. Open this link in your browser and sign in to your account'
-echo '   https://auth.openai.com/codex/device'
+printf '   \033[94mhttps://auth.openai.com/codex/device\033[0m\n'
 echo
-echo '2. Enter this one-time code (expires in 15 minutes)'
-echo '   E4OI-N0Y4B'
+printf '2. Enter this one-time code \033[90m(expires in 15 minutes)\033[0m\n'
+printf '   \033[94mE4OI-N0Y4B\033[0m\n'
 exit 0
 `
 
@@ -350,6 +356,50 @@ func TestHarnessLoginLedByJSON(t *testing.T) {
 	}
 	if code := failed.ends(); code != 1 {
 		t.Errorf("exit %d, want 1", code)
+	}
+}
+
+// A coloured line is read without its colours. A prompt that two writes cut
+// anywhere, inside an escape sequence too, is handed on once and without the
+// sequence, since the line is stripped once collected and not as its bytes
+// come; a result line names its account, ended or not.
+func TestLoginScreenReadsColouredLines(t *testing.T) {
+	t.Parallel()
+	recipe := &source.LoginRecipe{
+		Verified: source.Verified{From: "a test", On: "2026-12-23"},
+		Argv:     []string{"login"},
+		OpenURL:  `^(https://\S+)$`,
+		Input:    `^Paste code here if prompted >$`,
+		Result:   `^Logged in as (\S+)$`,
+	}
+	if err := recipe.Check(); err != nil {
+		t.Fatal(err)
+	}
+	screen := func() (*loginScreen, chan string) {
+		prompts := make(chan string, 4)
+		return &loginScreen{recipe: recipe, say: func(any) {}, secrets: &loginSecrets{}, prompts: prompts}, prompts
+	}
+	prompt := "\x1b[94mPaste code here if prompted > \x1b[0m"
+	for cut := range len(prompt) + 1 {
+		s, prompts := screen()
+		fmt.Fprint(s, prompt[:cut])
+		fmt.Fprint(s, prompt[cut:])
+		if len(prompts) != 1 {
+			t.Errorf("cut at %d: %d prompts handed on, want one", cut, len(prompts))
+		} else if got := <-prompts; got != "Paste code here if prompted >" {
+			t.Errorf("cut at %d: the prompt handed on is %q", cut, got)
+		}
+	}
+	const result = "Logged in as \x1b[1mada@example.com\x1b[0m"
+	for _, printed := range []string{result + "\n", result} {
+		s, _ := screen()
+		fmt.Fprint(s, printed)
+		// As the run does once the command has ended: the last line may
+		// have ended without a newline.
+		s.readAccount()
+		if s.account != "ada@example.com" {
+			t.Errorf("%q names the account %q", printed, s.account)
+		}
 	}
 }
 

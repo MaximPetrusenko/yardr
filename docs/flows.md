@@ -1353,8 +1353,9 @@ where the ask would stand; the bead still moves by hand.
 An answer on a stage ask is its members' to give: a pick, words, Put aside or
 Decline from anyone else is refused whole, with the membership reason. A
 name the links trust as a member answers as them, and where the yard put
-the ask to the operator as fallback, the operator answers it. A pick or
-words that fire an outcome move the bead in the same write, through the
+the ask to the operator as fallback, the operator answers it. A group with
+no members means anyone, so any person of the yard may answer there. A pick
+or words that fire an outcome move the bead in the same write, through the
 flow's existing outcomes; the `advanced` event records the outcome, and
 the answer's words stay on the answer note, so the move carries no
 separate note. A pick of a stage on a `moves` card advances the bead there in

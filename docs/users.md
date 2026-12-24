@@ -1282,10 +1282,11 @@ check in yardr it is a line, not a wall ([Who is acting](#who-is-acting)).
 own mail, of notes and of kept hook deliveries
 ([api.md](api.md#over-the-network)), and nothing else the yard's socket
 serves: of the moves of a bead it makes those its user is offered
-([`MoveBead`](api.md#movebead)) and no others, and of the settings only the
-telemetry switch. A device of an operator (a user whose
-role is `operator`, any of them) has more calls, and no other device has
-them ([api.md](api.md#for-the-operator-alone)). It gives the credential a
+([`MoveBead`](api.md#movebead)) and no others. Any device reads the settings
+that [`Settings`](api.md#settings) tells, and none but an operator's changes
+one. A device of an operator (a user whose role is `operator`, any of them)
+has more calls, and no other device has them
+([api.md](api.md#for-the-operator-alone)). It gives the credential a
 [secret ask](chat.md#questions-for-you) asks for, typed where the operator
 sits and written by the yard into the source's file. It approves a
 [run ask](chat.md#questions-for-you), whichever operator it was put to,

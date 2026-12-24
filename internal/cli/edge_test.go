@@ -119,6 +119,7 @@ func TestEdgeConnect(t *testing.T) {
 	edgeLines(t, out,
 		"The edge's key: ed25519:"+edge.PublicKey()+"  (fetched over HTTPS from "+host+")",
 		"This yard's key: ed25519:"+yard,
+		"This yard's name: y",
 		"Open "+srv.URL+"/connect and enter the code  WQ4F-7K2M  (10 minutes)",
 		"… approved by chris@mckean.co as mckean/mckean",
 		"If the owner will sign in on the web, their address belongs in web_jwt_users",
@@ -127,6 +128,9 @@ func TestEdgeConnect(t *testing.T) {
 		"The server opens the link to the edge now: yardr edge status says when it is up.")
 	if errs != "" || strings.Contains(out, "was ") {
 		t.Errorf("a connect that replaced nothing says more than that:\n%s\nstderr: %s", out, errs)
+	}
+	if strings.Index(out, "This yard's name: y\n") > strings.Index(out, "Open "+srv.URL+"/connect") {
+		t.Errorf("the name to check comes after the page that asks for it:\n%s", out)
 	}
 
 	got := edgeSetting(t, st)
@@ -159,6 +163,7 @@ func edgeConnectAs(t *testing.T) {
 
 	out, _ := mustEdge(t, st, srv.Client(), "edge", "connect", srv.URL, "--as", "airy")
 	edgeLines(t, out,
+		"This yard's name: airy",
 		"… approved by chris@mckean.co as mckean/airy",
 		"Connected: webhooks reach this yard at "+srv.URL+"/hooks/mckean/airy/<hook>",
 		"hook_public_url set to "+srv.URL+"/hooks/mckean/airy")
@@ -533,8 +538,8 @@ func TestEdgeConnectWhenTheEdgeRefusesOrKnowsTheYard(t *testing.T) {
 
 	edge.Behave(func(b *standin.EdgeBehaviour) { b.Handle, b.Name = "mckean", "mckean" })
 	out, _ := mustEdge(t, st, srv.Client(), "edge", "connect", srv.URL)
-	if strings.Contains(out, "enter the code") {
-		t.Errorf("a yard the edge knows is asked for a code:\n%s", out)
+	if strings.Contains(out, "enter the code") || strings.Contains(out, "This yard's name:") {
+		t.Errorf("a yard the edge knows is asked for a code, or given a name to check:\n%s", out)
 	}
 	edgeLines(t, out, "… approved by chris@mckean.co as mckean/mckean")
 }
@@ -611,6 +616,7 @@ func TestEdgeConnectJSON(t *testing.T) {
 		t.Errorf("result = %+v, want %+v", result, want)
 	}
 	edgeLines(t, errs, "The edge's key: ed25519:"+edge.PublicKey()+"  (fetched over HTTPS from "+strings.TrimPrefix(srv.URL, "https://")+")",
+		"This yard's name: y",
 		"Open "+srv.URL+"/connect and enter the code  WQ4F-7K2M  (10 minutes)")
 }
 
