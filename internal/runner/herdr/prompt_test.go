@@ -216,10 +216,20 @@ func TestFirstPromptAsksForAGreetingByMail(t *testing.T) {
 	got := crewPrompt("yardr --home /y", r, "")
 	for _, want := range []string{"`yardr --home /y mail ada -`, the words on stdin", "`yardr --home /y chat`",
 		"ask what they want to hand over first, in plain words, and say what you need from them for the next setup step",
+		// The first card: nothing tells the yardmaster of a bead filed in a
+		// window, so it looks, and it asks about the work once.
+		"Then look for their first work (`yardr bead list`), and again at their next mail.",
+		"Once it is under way, whoever filed it, ask them by card (`yardr bead ask`) one question whose answer " +
+			"changes it, and pass it the answer; none just to ask.",
 		"`yardr --home /y prime --crew yardmaster` " + CrewPromptEnd} {
 		if !strings.Contains(got, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, got)
 		}
+	}
+	// Claude Code shows a paste of more than 800 characters as a placeholder,
+	// which a search of the pane for the prompt's words would miss.
+	if installed := crewPrompt("/home/ada/.local/bin/yardr", r, ""); len(installed) > 800 {
+		t.Errorf("the greeting's prompt is %d characters, over 800:\n%s", len(installed), installed)
 	}
 	plain := crewPrompt("yardr", store.CrewMember{Name: "yardmaster"}, "")
 	if plain != "You are the yardr crew member \"yardmaster\". Run `yardr prime --crew yardmaster` and follow it." {

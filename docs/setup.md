@@ -142,11 +142,16 @@ The steps, as the yardmaster takes them:
 4. **A first bead.** It offers a small one to try the line end to end
    (`yardr bead create - -b - --depot <depot> <<'BEAD'`, then the title, a
    blank line, the goal and what done means, and `BEAD` on a line of its
-   own), and advances it to `new` once it is shaped, as with any bead. The
-   setup is over when that bead is merged: `yardr doctor` then says so. On a
-   yard of dir depots only it is over when that bead reaches the end of its
-   flow instead, and a yard whose first work needs no depot is set up with
-   none ([above](#one-list-of-steps)).
+   own), and advances it to `new` once it is shaped, as with any bead. Once
+   that bead, or a first one the operator filed themselves, is under way, its
+   first session asks them one question about it as a card (`yardr bead ask`),
+   one whose answer changes the work, and passes the answer on; nothing tells
+   it of a bead filed in a window, so it looks for one (`yardr bead list`)
+   after greeting them and at their next mail. The setup is over when that
+   bead is merged: `yardr doctor` then says so. On a yard of dir depots only
+   it is over when that bead reaches the end of its flow instead, and a yard
+   whose first work needs no depot is set up with none
+   ([above](#one-list-of-steps)).
 
 ## The pages
 

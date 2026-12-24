@@ -148,6 +148,14 @@ func Greeted(r store.CrewMember) bool {
 // member's does: the start is what a pane is searched for to tell that
 // the prompt arrived (showsPrompt), the end what the agent's answer is
 // looked for after.
+//
+// The greeting also has the session ask its person one question about
+// their first piece of work, as a card, so that a new person meets one. No
+// event reaches its inbox for a bead filed in a window, so it is told to
+// look. The prompt stays within 800 characters for an installed yardr:
+// Claude Code shows a longer paste as a placeholder, and the pane is
+// searched for the prompt's words. That is why `bead list` and `bead ask`
+// name yardr without its path.
 func crewPrompt(yardr string, r store.CrewMember, user string) string {
 	who, run := fmt.Sprintf("%q", r.Name), "Run"
 	prime := fmt.Sprintf("`%s prime --crew %s`", yardr, r.Name)
@@ -159,7 +167,9 @@ func crewPrompt(yardr string, r store.CrewMember, user string) string {
 		run = fmt.Sprintf("%s set this yard up a moment ago and waits for your first message in `%s chat`, which shows "+
 			"them your mail and not your pane. Once you have read your prime, greet them with `%s mail %s -`, the words on stdin: ask "+
 			"what they want to hand over first, in plain words, and say what you need from them for the next setup step; "+
-			"go on with them by mail. First run", greets, yardr, yardr, greets)
+			"go on with them by mail. Then look for their first work (`yardr bead list`), and again at their next mail. Once it "+
+			"is under way, whoever filed it, ask them by card (`yardr bead ask`) one question whose answer changes it, and pass "+
+			"it the answer; none just to ask. First run", greets, yardr, yardr, greets)
 	}
 	return fmt.Sprintf(CrewPromptLead+" %s. %s %s "+CrewPromptEnd, who, run, prime)
 }
