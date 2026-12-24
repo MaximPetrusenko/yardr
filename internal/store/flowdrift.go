@@ -2,6 +2,26 @@ package store
 
 import "strings"
 
+// FlowPointer says which named flow governs a depot's beads, or, with Type,
+// the depot's beads of that type.
+type FlowPointer struct {
+	Depot string `json:"depot"`
+	Type  string `json:"type,omitempty"`
+	Flow  string `json:"flow"`
+	// From is the named flow of the depot's repository that Flow was copied
+	// from, where a pointer led there before the copy (copyRepoFlowsPlan). A
+	// copy is named after its depot and type whatever it was made from, so this
+	// is what finds that file again (ShadowedRepoFlow).
+	From string `json:"from,omitempty"`
+}
+
+func (p FlowPointer) String() string {
+	if p.Type != "" {
+		return "depot " + p.Depot + " type " + p.Type
+	}
+	return "depot " + p.Depot
+}
+
 // PointedTypes are the types whose governing flow a pointer in the store
 // answers for, "" being the depot's own: a pointer that leads to a flow of
 // the repository counts, since it stands in front of the type's file all the
@@ -17,15 +37,22 @@ func PointedTypes(flows []DepotFlow) map[string]bool {
 }
 
 // ShadowedRepoFlow is the file of the depot's repository that df, a flow in
-// the store, stands in front of: default.flow for the depot's own flow, and
-// for a type's the type's file, else the named flow the type's flow was copied
-// from (a first save copies yardr.train as yardr.train.local, planCopyItem).
-// It is nil where df is a repository flow, where repo is nil and where the
-// repository has no such file. A file that does not parse is answered all the
-// same, with its Error, since it is still shadowed.
+// the store, stands in front of: the named flow df was copied from
+// (FlowSource.From), where the repository still has it; else default.flow for
+// the depot's own flow, and for a type's the type's file, else the named flow
+// of df's own name less a .local (a first save copies yardr.train as
+// yardr.train.local, planCopyItem). It is nil where df is a repository flow,
+// where repo is nil and where the repository has no such file. A file that does
+// not parse is answered all the same, with its Error, since it is still
+// shadowed.
 func ShadowedRepoFlow(repo *RepoFlows, df DepotFlow) *RepoFlow {
 	if repo == nil || !df.Source.InStore() {
 		return nil
+	}
+	if df.Source.From != "" {
+		if rf := repo.find(df.Source.From, ""); rf != nil {
+			return rf
+		}
 	}
 	if rf := repo.find("default", df.Type); rf != nil || df.Type == "" {
 		return rf
@@ -33,11 +60,19 @@ func ShadowedRepoFlow(repo *RepoFlows, df DepotFlow) *RepoFlow {
 	return repo.find(strings.TrimSuffix(df.Flow.Name, ".local"), "")
 }
 
+// backByPointer says whether the yard's flow of typ's place goes back to rf,
+// the file it stands in front of, by a pointer to rf's name: a named flow does.
+// The depot's default.flow and a type's file govern their own place once its
+// pointer is cleared.
+func backByPointer(rf *RepoFlow, typ string) bool {
+	return rf.Type == "" && (typ != "" || rf.Name != "default")
+}
+
 // FlowDiffersFromRepo says whether the store flow df differs from the
 // repository files it shadows, by what both hold now, and for which of its
-// stages the stage file does. The yard keeps no record of what a copy was made
-// from, so a difference does not say which side moved: the yard's copy was
-// edited, or the repository changed since.
+// stages the stage file does. The yard keeps no record of what the files said
+// when a copy was made of them, so a difference does not say which side moved:
+// the yard's copy was edited, or the repository changed since.
 //
 // The flow differs where its canonical text and roles do (Flow.Digest, which
 // leaves the name out), where the stage file of one of its stages does (byte for byte,

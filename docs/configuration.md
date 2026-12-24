@@ -389,12 +389,13 @@ the depot could take instead.
 it in the yard's home, reads other than the repository's file it stands in
 front of, as both are now: a flow that went into the yard as the repository has
 it says nothing, and says so once either was edited, a role of a stage included,
-and no more once the two read alike. It does not say which side moved, since the yard keeps
-no record of what the flow was made from. A stage line says it where its own
-file differs, including a file the yard has and the repository has none of, and
-the reverse; the flow's line says it where any of its stages do, where the flow
-itself does, and where the repository has a type's file behind the depot's
-pointer that no pointer of the type answers for
+and no more once the two read alike. It does not say which side moved, since the
+yard keeps no record of what the repository's files said when the flow was
+copied from them. A stage line says it where its own file differs, including a
+file the yard has and the repository has none of, and the reverse; the flow's
+line says it where any of its stages do, where the flow itself does, and where
+the repository has a type's file behind the depot's pointer that no pointer of
+the type answers for
 ([flows.md](flows.md#saving-a-depots-flow-in-the-yard)).
 
 `--json` prints the lines as data: `kind`, `name`, `flow`, `type`,

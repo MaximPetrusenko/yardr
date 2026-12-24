@@ -383,6 +383,7 @@ func TestFirstSaveOfNamedRepositoryFlows(t *testing.T) {
 		pointers:  [][3]string{{"crates", "box", "box"}},
 		governing: []string{"box=crates.box"},
 		home:      map[string]string{"crates.box/ship": "Ship it.\n"},
+		shadows:   map[string]string{"crates.box": "yardr depot flow crates --type box box"},
 	}, {
 		name: "a depot whose own flow is the store's", depot: "mailroom", typ: "post", pin: "outbox.post",
 		files:     map[string]string{"default.flow": copyDefault, "outbox.post.flow": copyWagon, "outbox.post/ride.md": "Post it.\n", "default/new.md": "Not copied.\n"},
@@ -390,7 +391,10 @@ func TestFirstSaveOfNamedRepositoryFlows(t *testing.T) {
 		pointers:  [][3]string{{"mailroom", "", "starter.default"}, {"mailroom", "post", "outbox.post"}},
 		governing: []string{"=starter.default", "post=mailroom.post"},
 		home:      map[string]string{"mailroom.post/ride": "Post it.\n"},
-		shadows:   map[string]string{"starter.default": "yardr depot source mailroom flow depot"},
+		shadows: map[string]string{
+			"starter.default": "yardr depot source mailroom flow depot",
+			"mailroom.post":   "yardr depot flow mailroom --type post outbox.post",
+		},
 	}, {
 		name: "a depot whose repository has a flow named like the copy", depot: "web", pin: "web.default",
 		files:     map[string]string{"default.flow": copyDefault, "web.default.flow": copyRelease, "default/new.md": "Build it.\n"},

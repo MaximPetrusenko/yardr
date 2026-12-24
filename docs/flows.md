@@ -338,10 +338,11 @@ the whole depot, every place that has a file in the repository follows that file
 again (a pointer that led to a named repository flow leads there), and a type
 that only the yard has a flow for keeps it. For one type, its beads follow the
 depot's own flow again, wherever that stands; a type that has a file in the
-repository is refused, since that file would govern it. Open beads in a stage
-the flow they would follow lacks refuse it, by name. The flow given up stays in
-the store with its stage files, unused. In a terminal the pointers go back one
-at a time, the depot's before the types':
+repository is refused, since that file would govern it, and so is one whose flow
+was copied from a named flow there, which a go back for the whole depot points
+it at again. Open beads in a stage the flow they would follow lacks refuse it,
+by name. The flow given up stays in the store with its stage files, unused. In a
+terminal the pointers go back one at a time, the depot's before the types':
 
 ```
 yardr depot source yardr flow depot
@@ -360,17 +361,22 @@ do not count), each stage's file byte for byte (a stage with no file and one
 with nothing in it are the same), and a repository file that does not parse
 differs. For the depot's own flow, so does a `type/<type>.flow` in the repository
 that no pointer of that type answers for, since nothing reads it. It does not
-say which side moved. A type's flow is compared with the repository's
+say which side moved. A flow copied from a named flow that a pointer led to is
+compared with that flow, whatever the copy is called (`crates.box` against
+`box.flow`), since the yard records the named flow as it makes the copy.
+Without that record, or once the repository no longer has the flow, the depot's
+own flow is compared with `default.flow`, and a type's with the repository's
 `type/<type>.flow`, else with the flow file named like it with `.local` taken
-off (`yardr.train.local` against `yardr.train.flow`); one under another name,
-such as `box.flow` as `crates.box`, is compared with nothing. The same words
-stand beside a line's flow that stands in front of a file of the depot's
-repository and reads otherwise. The `Line` also names, as `shadows` on each such
-flow, whether or not anything differs, that file, the source the repository is
-read at now and the command that points the depot back at it: the pointer to the
-flow for a type's copy of a named flow (`yardr depot flow yardr --type train
-yardr.train`), the clearing of the pointer for any other. It is read off the
-file and does not say what stood there before a save.
+off (`yardr.train.local` against `yardr.train.flow`). So a copy made by an
+earlier release, which recorded nothing, is still compared with nothing where it
+is a type's and named unlike its file; `yardr depot flow <depot> --type <type>
+<flow>` points such a type back at the file. The same words stand beside a
+line's flow that stands in front of a file of the depot's repository and reads
+otherwise. The `Line` also names, as `shadows` on each such flow, whether or not
+anything differs, that file, the source the repository is read at now and the
+command that points the depot back at it: the pointer to the flow for a copy of
+a named flow, the depot's own `default.flow` apart (`yardr depot flow yardr
+--type train yardr.train`), the clearing of the pointer for any other.
 
 Only the operator saves a depot's flow, as only the operator writes a stage file:
 the store refuses a crew member or a user. The call says `weighed`, as the save

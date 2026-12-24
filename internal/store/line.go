@@ -353,11 +353,11 @@ func (s *Store) Line(ctx context.Context, depot string) (*Line, error) {
 		}
 		if shadowed := ShadowedRepoFlow(repo, rf); shadowed != nil {
 			back := copyBackCommand(depot, rf.Type)
-			// A type's flow in front of a named flow of the repository goes back by
-			// the pointer to it, as clearing its pointer would leave the type to a
-			// file the repository lacks, or by none where a store flow of that name
-			// stands in front of it: a pointer is looked up in the store first.
-			if rf.Type != "" && shadowed.Type == "" {
+			// A named flow of the repository is gone back to by the pointer to it,
+			// as clearing the pointer would not lead there, or by no command where a
+			// store flow of that name stands in front of it: a pointer is looked up
+			// in the store first.
+			if backByPointer(shadowed, rf.Type) {
 				back = pointerBackCommand(depot, rf.Type, shadowed.Name)
 				if slices.ContainsFunc(flowNames(shadowed.Name), func(n string) bool { _, err := s.GetFlow(ctx, n); return err == nil }) {
 					back = ""

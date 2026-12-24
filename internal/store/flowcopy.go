@@ -383,7 +383,13 @@ func (w *wtx) copyRepoFlowsPlan(ctx context.Context, plan *copyPlan, actor strin
 			if err := w.packDepotPointer(ctx, depot, it.df.Type, it.target, actor); err != nil {
 				return err
 			}
-			if err := w.setPointer(FlowPointer{Depot: depot, Type: it.df.Type, Flow: it.target}, actor); err != nil {
+			p := FlowPointer{Depot: depot, Type: it.df.Type, Flow: it.target}
+			// What is copied here is a flow of the repository (planCopy), so one
+			// a pointer answered for is a named flow the pointer led to.
+			if it.df.Source.Kind == "store" {
+				p.From = it.df.Flow.Name
+			}
+			if err := w.setPointer(p, actor); err != nil {
 				return err
 			}
 		}

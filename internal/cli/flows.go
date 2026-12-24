@@ -623,7 +623,7 @@ func depotFlowsFromRepo(ctx context.Context, st store.API, depot string, repo *s
 		)
 		for _, pt := range []string{t, ""} {
 			if p, ok := ptrByType[pt]; ok {
-				f, src, err = lookupNamed(p.Flow, store.FlowSource{Kind: "store", Type: pt})
+				f, src, err = lookupNamed(p.Flow, store.FlowSource{Kind: "store", Type: pt, From: p.From})
 				if err != nil {
 					if errors.Is(err, store.ErrNotFound) {
 						err = fmt.Errorf("%s points at %w", p, err)

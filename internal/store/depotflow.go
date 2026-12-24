@@ -175,7 +175,8 @@ func flowRead(tx *bolt.Tx, repo *RepoFlows, df *DepotFlow) (read string, governs
 			pointers = append(pointers, *p)
 		}
 		if follows(p) && !(own && p.Type == df.Type) {
-			governs = append(governs, *p)
+			// Who follows the flow, not how a pointer came about (From).
+			governs = append(governs, FlowPointer{Depot: p.Depot, Type: p.Type, Flow: p.Flow})
 		}
 		return nil
 	})
@@ -362,7 +363,7 @@ func (w *wtx) goBack(repo *RepoFlows, governing []DepotFlow, typ, actor string) 
 			if rf == nil {
 				continue
 			}
-			if df.Type != "" && rf.Type == "" {
+			if backByPointer(rf, df.Type) {
 				// A named flow is gone back to by a pointer, which a store flow
 				// of that name would take: the Line gives no way back there.
 				if slices.ContainsFunc(flowNames(rf.Name), func(n string) bool { return w.Bucket(bFlows).Get([]byte(n)) != nil }) {
@@ -380,9 +381,11 @@ func (w *wtx) goBack(repo *RepoFlows, governing []DepotFlow, typ, actor string) 
 		if df == nil || df.Type != typ {
 			return fmt.Errorf("%s has no flow of its own to give up", place)
 		}
-		rf := repo.find("", typ)
+		// What the yard's flow stands in front of comes first, since it is what
+		// a go back for the whole depot leads to.
+		rf := ShadowedRepoFlow(repo, *df)
 		if rf == nil {
-			rf = ShadowedRepoFlow(repo, *df)
+			rf = repo.find("", typ)
 		}
 		if rf != nil {
 			return fmt.Errorf("%s has a flow in the repository, %s, so it does not go back to the depot's own flow: go back for the whole depot, with no type, and it follows that file", place, rf.Path)

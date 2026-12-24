@@ -324,6 +324,7 @@ func TestShadowedRepoFlow(t *testing.T) {
 	}{
 		{"the depot's own flow", repo, of("", "yardr.default", inStore), ".yardr/flows/default.flow"},
 		{"a type with a file of its own", repo, of("wagon", "yardr.wagon", inStore), ".yardr/flows/type/wagon.flow"},
+		{"a missing recorded flow falls back to the type file", repo, of("wagon", "yardr.wagon", store.FlowSource{Kind: "store", From: "removed"}), ".yardr/flows/type/wagon.flow"},
 		{"a named flow copied beside its original", repo, of("train", "yardr.train.local", inStore), ".yardr/flows/yardr.train.flow"},
 		{"a named flow of the copy's own name", repo, of("train", "yardr.train", inStore), ".yardr/flows/yardr.train.flow"},
 		{"a type with no file of any name", repo, of("bug", "yardr.bug", inStore), ""},
