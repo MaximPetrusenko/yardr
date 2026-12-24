@@ -310,7 +310,7 @@ func TestHarnessLoginLedByJSON(t *testing.T) {
 		t.Fatalf("choose: %v", choose)
 	}
 	l.answer(`{"choose":"Anthropic Console (API usage billing)"}`)
-	if open := l.need("open_url"); open["url"] != loginPage {
+	if open := l.need("open_url"); open["url"] != loginPage || open["note"] != nil {
 		t.Fatalf("open_url: %v", open)
 	}
 	if input := l.need("input"); input["text"] != "Paste code here if prompted >" || input["secret"] != true {
@@ -361,6 +361,10 @@ func TestHarnessLoginLedByJSON(t *testing.T) {
 	if open["url"] != "https://auth.openai.com/codex/device" || open["code"] != "E4OI-N0Y4B" {
 		t.Fatalf("open_url: %v", open)
 	}
+	// Codex's method asks something of the person first, said with the page.
+	if note, _ := open["note"].(string); !strings.HasPrefix(note, "Turn on device code login in ChatGPT's security settings first.") {
+		t.Fatalf("open_url without its note: %v", open)
+	}
 	confirm = codex.need("confirm")
 	if text, _ := confirm["text"].(string); !strings.Contains(text, "Check that Codex answers?") {
 		t.Fatalf("confirm: %v", confirm)
@@ -382,7 +386,7 @@ func TestHarnessLoginLedByJSON(t *testing.T) {
 		t.Fatalf("choose: %v", choose)
 	}
 	copilot.answer(`{"choose":"GitHub"}`)
-	if open := copilot.need("open_url"); open["url"] != "https://github.com/login/device" || open["code"] != "TEST-1234" {
+	if open := copilot.need("open_url"); open["url"] != "https://github.com/login/device" || open["code"] != "TEST-1234" || open["note"] != nil {
 		t.Fatalf("open_url: %v", open)
 	}
 	copilot.need("confirm")

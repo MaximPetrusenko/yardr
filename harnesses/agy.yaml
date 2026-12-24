@@ -1,6 +1,7 @@
 # Antigravity. Every flag is from `agy --help` (1.5.14).
 version: 1
 label: Antigravity
+known_as: Gemini
 provider: Google
 install: curl -fsSL https://antigravity.google/cli/install.sh | bash (https://antigravity.google/docs/getting-started/)
 

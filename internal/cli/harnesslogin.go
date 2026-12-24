@@ -59,6 +59,9 @@ type loginNeed struct {
 	// Code is a one-time code shown by a device-code login for the person
 	// to enter on the page on a paired device.
 	Code string `json:"code,omitempty"`
+	// Note is what the person has to do before signing in on the page, as the
+	// method chosen says it.
+	Note string `json:"note,omitempty"`
 	// Secret says of an input that it is kept nowhere: yardr passes it to
 	// the command and writes it down in no place, and so must its asker.
 	Secret bool `json:"secret,omitempty"`
@@ -333,6 +336,8 @@ func (p loginProgram) lead(ctx context.Context, in io.Reader, out io.Writer, gro
 	}()
 
 	args := slices.Clone(p.args)
+	// note is what the method chosen asks of the person first.
+	note := ""
 	if len(r.Methods) > 0 {
 		var labels []string
 		for _, m := range r.Methods {
@@ -355,7 +360,7 @@ func (p loginProgram) lead(ctx context.Context, in io.Reader, out io.Writer, gro
 		if !ok {
 			return fmt.Errorf("%q is no login method of %s: %s", label, p.name, strings.Join(labels, ", "))
 		}
-		args = append(args, m.Args...)
+		args, note = append(args, m.Args...), m.Note
 	}
 
 	// In an empty directory of its own, as the one real call is: a login
@@ -383,7 +388,7 @@ func (p loginProgram) lead(ctx context.Context, in io.Reader, out io.Writer, gro
 	// reads them: the loop below says each as the input need, with the
 	// reference it waits under where the yard has one.
 	prompts := make(chan string, 4)
-	screen := &loginScreen{recipe: r, say: say, secrets: secrets, prompts: prompts, over: loginCtx.Done()}
+	screen := &loginScreen{recipe: r, note: note, say: say, secrets: secrets, prompts: prompts, over: loginCtx.Done()}
 	cmd.Stdout, cmd.Stderr = io.MultiWriter(screen, &printed), &errs
 	command := strings.Join(append([]string{p.program}, args...), " ")
 	if err := cmd.Start(); err != nil {
@@ -566,7 +571,9 @@ func (p loginProgram) lead(ctx context.Context, in io.Reader, out io.Writer, gro
 // need once the wait is registered. Only the command's stdout is written
 // here, by one goroutine, and Wait joins it before the result is read.
 type loginScreen struct {
-	recipe  *source.LoginRecipe
+	recipe *source.LoginRecipe
+	// note goes with each page said: what to do before signing in on it.
+	note    string
 	say     func(any)
 	secrets *loginSecrets
 	// prompts carries the lines the command waits on to the loop; over ends
@@ -624,7 +631,7 @@ func (s *loginScreen) Write(p []byte) (int, error) {
 				code = s.codes[0]
 			}
 			s.opened = append(s.opened, page)
-			s.say(loginNeed{Need: needOpenURL, URL: s.secrets.redact(page), Code: code})
+			s.say(loginNeed{Need: needOpenURL, URL: s.secrets.redact(page), Code: code, Note: s.note})
 		}
 		s.wait()
 		s.line, s.waits = s.line[:0], false

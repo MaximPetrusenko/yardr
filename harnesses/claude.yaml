@@ -1,6 +1,7 @@
 # Claude Code. Every flag is from `claude --help`.
 version: 1
 label: Claude Code
+known_as: Claude
 provider: Anthropic
 install: npm install -g @anthropic-ai/claude-code (https://claude.com/claude-code)
 

@@ -53,6 +53,9 @@ type LoginRecipe struct {
 type LoginMethod struct {
 	Label string   `yaml:"label" json:"label"`
 	Args  []string `yaml:"args" json:"args"`
+	// Note is what a person has to do before signing in this way, said with
+	// the page to sign in on; "" for nothing.
+	Note string `yaml:"note" json:"note,omitempty"`
 }
 
 // Check finds what r says that a login could not be led by, and compiles

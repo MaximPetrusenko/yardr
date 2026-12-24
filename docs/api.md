@@ -8658,6 +8658,36 @@ POST /call/Providers
         "models_earlier": ""
       },
       {
+        "kind": "agy",
+        "label": "Antigravity",
+        "provider": "Google",
+        "installed": false,
+        "fetch": true,
+        "ways": ["Antigravity"],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not in use",
+        "models_earlier": ""
+      },
+      {
+        "kind": "copilot",
+        "label": "Copilot",
+        "provider": "GitHub",
+        "installed": false,
+        "fetch": true,
+        "ways": ["GitHub"],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not in use",
+        "models_earlier": ""
+      },
+      {
         "kind": "grok",
         "label": "Grok",
         "provider": "xAI",
@@ -8709,36 +8739,6 @@ POST /call/Providers
         "installed": false,
         "fetch": false,
         "ways": [],
-        "signed_in": "",
-        "in_use": false,
-        "groups": [],
-        "crew": [],
-        "models": [],
-        "models_unknown": "not in use",
-        "models_earlier": ""
-      },
-      {
-        "kind": "agy",
-        "label": "Antigravity",
-        "provider": "Google",
-        "installed": false,
-        "fetch": true,
-        "ways": ["Antigravity"],
-        "signed_in": "",
-        "in_use": false,
-        "groups": [],
-        "crew": [],
-        "models": [],
-        "models_unknown": "not in use",
-        "models_earlier": ""
-      },
-      {
-        "kind": "copilot",
-        "label": "Copilot",
-        "provider": "GitHub",
-        "installed": false,
-        "fetch": true,
-        "ways": ["GitHub"],
         "signed_in": "",
         "in_use": false,
         "groups": [],
@@ -8862,6 +8862,36 @@ POST /call/Providers
         "models_earlier": ""
       },
       {
+        "kind": "agy",
+        "label": "Antigravity",
+        "provider": "Google",
+        "installed": false,
+        "fetch": true,
+        "ways": ["Antigravity"],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not asked",
+        "models_earlier": ""
+      },
+      {
+        "kind": "copilot",
+        "label": "Copilot",
+        "provider": "GitHub",
+        "installed": false,
+        "fetch": true,
+        "ways": ["GitHub"],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not asked",
+        "models_earlier": ""
+      },
+      {
         "kind": "grok",
         "label": "Grok",
         "provider": "xAI",
@@ -8913,36 +8943,6 @@ POST /call/Providers
         "installed": false,
         "fetch": false,
         "ways": [],
-        "signed_in": "",
-        "in_use": false,
-        "groups": [],
-        "crew": [],
-        "models": [],
-        "models_unknown": "not asked",
-        "models_earlier": ""
-      },
-      {
-        "kind": "agy",
-        "label": "Antigravity",
-        "provider": "Google",
-        "installed": false,
-        "fetch": true,
-        "ways": ["Antigravity"],
-        "signed_in": "",
-        "in_use": false,
-        "groups": [],
-        "crew": [],
-        "models": [],
-        "models_unknown": "not asked",
-        "models_earlier": ""
-      },
-      {
-        "kind": "copilot",
-        "label": "Copilot",
-        "provider": "GitHub",
-        "installed": false,
-        "fetch": true,
-        "ways": ["GitHub"],
         "signed_in": "",
         "in_use": false,
         "groups": [],
@@ -9086,6 +9086,18 @@ POST /call/ProviderStatus
         "unknown": "no source of this yard says the limits of codex (a source with a limits key whose kinds list it: yardr source --help)"
       },
       {
+        "kind": "agy",
+        "source": "",
+        "provider": "",
+        "unknown": "no source of this yard says the limits of agy (a source with a limits key whose kinds list it: yardr source --help)"
+      },
+      {
+        "kind": "copilot",
+        "source": "",
+        "provider": "",
+        "unknown": "no source of this yard says the limits of copilot (a source with a limits key whose kinds list it: yardr source --help)"
+      },
+      {
         "kind": "grok",
         "source": "",
         "provider": "",
@@ -9108,18 +9120,6 @@ POST /call/ProviderStatus
         "source": "",
         "provider": "",
         "unknown": "no source of this yard says the limits of pi (a source with a limits key whose kinds list it: yardr source --help)"
-      },
-      {
-        "kind": "agy",
-        "source": "",
-        "provider": "",
-        "unknown": "no source of this yard says the limits of agy (a source with a limits key whose kinds list it: yardr source --help)"
-      },
-      {
-        "kind": "copilot",
-        "source": "",
-        "provider": "",
-        "unknown": "no source of this yard says the limits of copilot (a source with a limits key whose kinds list it: yardr source --help)"
       },
       {
         "kind": "kiro",

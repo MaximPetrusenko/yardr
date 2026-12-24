@@ -1429,13 +1429,13 @@ before the general one:
 | `codex` | `other` | `^Quota exceeded` |
 | `codex` | `other` | `^(stream error: )?stream disconnected before completion` |
 | `codex` | `other` | `^(exceeded retry limit\|unexpected status \d)` |
+| `agy` | `rate_limited` | `^Individual quota reached` |
+| `copilot` | `not_logged_in` | `^No authentication information found\.$` |
 | `kimi` | `rate_limited` | `^Error: \[provider\.auth_error\] 403 You.ve reached` |
 | `kimi` | `rate_limited` | `^Error: \[provider\.rate_limit\]` |
 | `kimi` | `at_capacity` | `^Error: \[provider\.overloaded\]` |
 | `kimi` | `not_logged_in` | `^Error: \[(auth\.(login_required\|token_missing\|token_unauthorized)\|provider\.auth_error)\]` |
 | `pi` | `other` | `^Error: Retry failed after \d+ attempts` |
-| `agy` | `rate_limited` | `^Individual quota reached` |
-| `copilot` | `not_logged_in` | `^No authentication information found\.$` |
 | `muse` | `rate_limited` | `^Usage limit reached$` |
 | `muse` | `rate_limited` | `^This turn stopped because your usage limit was reached\.$` |
 | `muse` | `other` | `^model failed:` |
@@ -2401,6 +2401,8 @@ built into the binary and read once when yardr starts:
 |---|---|---|
 | `version` | the shape of the file, 1 today; a file of another shape is refused | the loader, `yardr doctor` |
 | `label` | the harness's name as people write it | the forms, `yardr harness show`, `yardr doctor --json` |
+| `known_as` | the name the people who use the harness know it by (`ChatGPT` for Codex). A kind with one is a first agent: `yardr doctor` lists it on a home with no yard, installed or not ([doctor.md](doctor.md#the-first-agents)). Claude Code, Codex, Antigravity and Copilot have one | `yardr harness show`, `yardr doctor` |
+| `needs_password_store` | the harness keeps its sign-in in the system's password store and saves none where there is none. Copilot's alone says so | `yardr harness show`; `yardr doctor` on a Linux box ([doctor.md](doctor.md#a-password-store)) |
 | `provider` | who makes the harness, as people write it. Claude Code, Codex, Kimi, Grok, Muse, Kiro and Antigravity name one each; a kind whose README names no maker names none | `yardr harness show`, `yardr doctor --json`, for a program that shows them |
 | `aliases` | other names the kind is asked for by; no file has one today | the loader |
 | `install` | where to get the harness; printed, never run | `yardr doctor`, the onboarding |
@@ -2418,7 +2420,7 @@ built into the binary and read once when yardr starts:
 | `errors` | the lines it stops on, each a `pattern` and a `reason` ([above](#a-harness-that-stopped-on-an-error)) | the daemon |
 | `dialogs` | the questions it draws in place of its input, each a `pattern` for a line of the question and the word for it, `dialog`, and an optional `esc` phrase that names how the herdr runner cancels it with Esc (only yardr's own harness files may set `esc`; an entry without it is told of and left for a person; [Claude Code](#claude-code), [Codex](#codex), [Kimi](#kimi), [Antigravity](#antigravity) and [opencode](#opencode) have them) | the herdr runner |
 | `login` | the lines of its login screen, drawn in place of its input when it has no login, which yardr types nothing into and tells of as not logged in: each a `pattern` for a line of the screen (Claude Code, Muse and Antigravity have one) | the herdr runner |
-| `login_recipe` | how a program leads its login for a person with no terminal ([doctor.md](doctor.md#a-harnesss-login-led-by-a-program)): the harness's own login command (`argv`), the ways to log in it has flags for (`methods`, each a `label` and its `args`), patterns for the line with the page to sign in on (`open_url`, whose one group is the address), the paired-device code (`code`, whose one group is the code), and the line it takes input on (`input`), with the command and version they were read from (`verified`). Claude Code, Codex, Antigravity and Copilot have one; a kind with none is logged in in a terminal | `yardr harness login <kind> --json`; `yardr doctor --json`, `yardr harness show --json`, for a program that leads it |
+| `login_recipe` | how a program leads its login for a person with no terminal ([doctor.md](doctor.md#a-harnesss-login-led-by-a-program)): the harness's own login command (`argv`), the ways to log in it has flags for (`methods`, each a `label`, its `args` and, where a person has something to do first, a `note`), patterns for the line with the page to sign in on (`open_url`, whose one group is the address), the paired-device code (`code`, whose one group is the code), and the line it takes input on (`input`), with the command and version they were read from (`verified`). Claude Code, Codex, Antigravity and Copilot have one; a kind with none is logged in in a terminal | `yardr harness login <kind> --json`; `yardr doctor --json`, `yardr harness show --json`, for a program that leads it |
 | `login_env` | the variables of an API key the harness runs with when they are set in its session's environment. A kind that names them gets an API key choice on the yard's first-login ask ([crew.md](crew.md#the-yard-leads-a-harnesss-login)), which writes the given key into the crew member's environment and leads no login program; a kind with none gets no such choice. Claude Code and Codex name one each | the daemon |
 | `api_key` | the dialog the harness draws on its first start with such a key set and no login, which yardr answers with the accepting answer, as it answers folder trust: `dialog`, `answers`, `cursor`, as `trust` has them, and no `env`. A kind with none is left for a person | the herdr runner, at start |
 | `onboarding` | the screens the harness draws on a start before its input is up (onboarding in a fresh home, and the offers it makes behind it), which yardr answers in turn as it answers folder trust: a list of `dialog`, `answers`, `cursor`, as `trust` has them, and no `env`, and `move`, the key that moves the cursor where it is not down; an entry with no cursor is answered with Enter alone. Each entry is answered once, under its own mark. Claude Code names three: its theme picker, its security notes and its [offer of the fullscreen renderer](#claude-code), answered "Not now"; [opencode](#opencode) names one, the notes of what is new, answered with Enter; [Antigravity](#antigravity) names two, its color scheme and its data-use screen, whose consent is left unticked; a kind with none is left for a person | the herdr runner, at start and on later passes |
@@ -2942,11 +2944,11 @@ Two things opencode draws over its screen are known by its file:
   |---|---|---|
   | `claude` | `❯` | `❯` |
   | `codex` | `›` | `›` |
+  | `agy` | `>` | `>` |
+  | `copilot` | `┃` or `❯` | `❯` |
   | `grok` | `❯` after `│`, the edge of the box its input is drawn in; the edges are no part of the text | `❯` |
   | `kimi` | `>` after `│`, the edge of the box its input is drawn in; the edges are no part of the text | `✨` |
   | `opencode` | `┃` | `┃` |
-  | `agy` | `>` | `>` |
-  | `copilot` | `┃` or `❯` | `❯` |
   | `kiro` | `›` | no mark: the prompt anywhere above the input |
   | `muse` | `❯` | `❯` |
   | any other, or none | `❯` or `›` | no mark known: the prompt anywhere above the input, and anywhere at all in a pane with neither mark, as before |

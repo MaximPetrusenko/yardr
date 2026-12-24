@@ -26,6 +26,13 @@ type Harness struct {
 	Version int    `yaml:"version" json:"version"`
 	// Label is the harness's name as people write it.
 	Label string `yaml:"label" json:"label"`
+	// KnownAs is the name the people who use the harness know it by
+	// ("ChatGPT" for Codex). A kind with one is a first agent: yardr doctor
+	// lists it on a home with no yard, installed or not. "" for the others.
+	KnownAs string `yaml:"known_as" json:"known_as,omitempty"`
+	// NeedsPasswordStore is a harness that keeps its sign-in in the system's
+	// password store and saves none where there is none (yardr doctor).
+	NeedsPasswordStore bool `yaml:"needs_password_store" json:"needs_password_store,omitempty"`
 	// Provider is who makes the harness, as people write it
 	// ("Anthropic"). "" when the file names none.
 	Provider string `yaml:"provider" json:"provider,omitempty"`

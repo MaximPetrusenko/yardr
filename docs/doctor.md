@@ -158,7 +158,8 @@ git, herdr, and a harness for each kind the yard runs on: its `default_kind`
 and every kind a herdr group or crew member names. `<who>` lists them
 (`the yard's default, crew member yardmaster, group web/builders`). On a home
 with no yard the harnesses are those that are installed, any of which a yard
-can be created on; they are then never a fault.
+can be created on; they are then never a fault. After them come the
+[first agents](#the-first-agents) that are not installed.
 
 In the `FAULT … not on PATH` line below, `<where>` for herdr is the command that
 runs herdr's own installer, `curl -fsSL https://herdr.dev/install.sh | sh`,
@@ -176,7 +177,9 @@ own after the FAULT, so it is easy to copy. yardr never runs it.
 | `FAULT <program> not on PATH: <what it is needed for>. Get it: <where>` | missing. For git and herdr the same words the onboarding uses before its first page, which prints herdr's command on a line of its own where it does not [install herdr](#the-onboarding-installs-herdr) first. For a harness, `<where>` is its install command where yardr knows one (claude, codex, agy, kiro, opencode), else a pointer to the agent's own documentation |
 | `    curl -fsSL https://herdr.dev/install.sh \| sh` | herdr is missing: the installer command from its FAULT, printed on its own line so it can be copied. `--json` has the same command alone as `command` |
 | ``FAULT <program> not on PATH: <what it is needed for>. Found at <path> by your login shell, which this shell's PATH does not have: add <dir> to PATH here, or for the daemon's service run `yardr daemon install` from a login shell`` | missing here and installed: your login shell finds it. A shell without a terminal (ssh with a command, a service) reads no profile, so it lacks what `~/.profile` adds, `~/.local/bin` for one. The daemon's service gets the PATH of the shell that installs it ([configuration.md](configuration.md#login-services)) |
-| `FAULT a harness not on PATH: …` | a home with no yard, and no agent herdr starts is installed: a program that [answers as another](#a-program-that-answers-as-another) does not count as one. When the login shell finds claude, codex, grok, kimi, kiro, opencode, pi, muse or agy, the line above is printed for each it finds instead |
+| `FAULT a harness not on PATH: …` | a home with no yard, and no agent herdr starts is installed: a program that [answers as another](#a-program-that-answers-as-another) does not count as one. When the login shell finds claude, codex, agy, copilot, grok, kimi, opencode, pi, kiro or muse, the line above is printed for each it finds instead |
+| `note <first agent> not on PATH: a harness a yard can be created on. Get it: <where>` | a [first agent](#the-first-agents) that is not installed, on a home with no yard: listed so that a setup can ask which of them a person has, and nothing is wrong with it. One your login shell finds has the `Found at` line above, as a `note` too while another agent is installed |
+| `note <harness> <why>` | under the harness's own line, on a home with no yard: why it cannot be used on this machine ([a password store](#a-password-store)) |
 | `ok <harness> <path>, the harness of <who>: answers its version flag (<its first line>)` | found, and it runs |
 | `FAULT <harness> <path>, the harness of <who>: on PATH, but its version flag fails: <error and its first line>` | found, and it does not run |
 | `FAULT <harness> <path>, the harness of <who>: on PATH, but it is not <label>: its version flag printed "<its first line>", which does not say "<text>". herdr starts the first <program> on PATH, which is this one, so a <label> installed behind it never runs: take this one off PATH, or put <label>'s directory before <its directory>. Get it: <where>` | found, and it runs and answers, and it is another program: any executable can be called claude. [Below](#a-program-that-answers-as-another). It is not found as far as the yard goes |
@@ -200,6 +203,35 @@ it was run in, which need not be the daemon's
 ([configuration.md](configuration.md#settings)). For a session the setting
 names that is not running, the fault names it and says `herdr session
 attach <name>` in place of `herdr`.
+
+#### The first agents
+
+A kind whose [file](groups.md#what-yardr-knows-of-a-kind) has a `known_as` is
+one of the first agents, the ones a setup asks a person about by the names
+they know: Claude (`claude`), ChatGPT (`codex`), Gemini (`agy`) and Copilot
+(`copilot`). On a home with no yard doctor has an item for every one of them,
+installed or not, with `known_as` on it, so a program that sets a yard up
+keeps no list of its own. One that is not installed comes after the harnesses
+found, `found: false` and `optional: true`, with `get`, `fetch`, `offers` and
+`harness_login` as any missing harness has them. In the report its line is a
+`note`, never a `FAULT`. The exception is a machine with no agent installed
+whose login shell finds one: that line is a `FAULT`, since it is what the
+person has to hear of. When doctor can read a yard, it lists the harnesses
+that yard runs on and does not add other first agents.
+
+#### A password store
+
+A harness whose file says `needs_password_store` keeps its sign-in in the
+system's password store and saves none where there is none; Copilot is the one.
+A Mac has its keychain. On a Linux box with no yard, doctor asks the session
+bus whether anything provides the Secret Service
+(`org.freedesktop.secrets`), with `busctl --user --no-legend list --acquired
+--activatable`, given as long as a version flag is. If nothing does, or it
+cannot be asked (no session bus, no `busctl`), the harness's item has
+`unavailable`, one sentence for a person (`Copilot keeps its sign-in in the
+computer's password store, and this computer has none.`), and no `fetch`;
+`a harness`'s `any_of` leaves it out, and the report prints the sentence on a
+line under the harness's own.
 
 #### A program that answers as another
 
@@ -432,7 +464,7 @@ For a home other than the default, every command doctor prints is `yardr
 | field | |
 |---|---|
 | `home`, `yard` | the home; whether a yard is set up in it |
-| `machine` | the programs: `program`, `for`, `found` (on PATH and, for a harness whose file says what its version flag must print, that harness: a program that answers it as another is not found, [above](#a-program-that-answers-as-another)), `path` (where it is found; where the program is that answered as another), `get` (when missing, and for the program that answered as another), `command` (for a missing program whose `get` starts with a command to paste into a terminal, as herdr's does: that command alone, so that it is copied whole; absent otherwise), `login_shell_path` (where the login shell finds one that is missing), `fetch` (for one that is missing and that yardr pins a file for on this system, a Mac or a Linux box: [below](#a-program-fetched)), `any_of` (on the item `a harness`: the harnesses that can be fetched on this machine, a Mac or a Linux box, each an item with its `fetch`), `harness` (the kind, for a harness), `label` (the harness's name as people write it, for a harness), `provider` (who makes it, for a harness; absent when the file names none), `harness_file` (the version of yardr's file for the kind; absent when it has none), `harness_login` (true for a kind whose login a program can lead: [below](#a-harnesss-login-led-by-a-program); absent for a kind that is logged in in a terminal), `offers` (the models the kind's file suggests: each a `model` id, a `label`, and what it is `recommended` for; absent when the file names none), `optional` (a harness nothing runs on yet), `version` with `state` (`answers`, `fails`, `hangs`, `not_harness`, `not_checked`) and `output` (the first line it printed; for `not_harness`, what it printed in place of the harness's name); for herdr, `server` with `state` (`running`, `not_running`, `unknown`) and `output` (what herdr said); under `--try`, for a harness, `try` with `state` (`ok`, `fails`, `hangs`, `not_tried`) and `output` (the answer's last line, what it printed, or why it was not tried) |
+| `machine` | the programs: `program`, `for`, `found` (on PATH and, for a harness whose file says what its version flag must print, that harness: a program that answers it as another is not found, [above](#a-program-that-answers-as-another)), `path` (where it is found; where the program is that answered as another), `get` (when missing, and for the program that answered as another), `command` (for a missing program whose `get` starts with a command to paste into a terminal, as herdr's does: that command alone, so that it is copied whole; absent otherwise), `login_shell_path` (where the login shell finds one that is missing), `fetch` (for one that is missing and that yardr pins a file for on this system, a Mac or a Linux box: [below](#a-program-fetched)), `any_of` (on the item `a harness`: the harnesses that can be fetched on this machine, a Mac or a Linux box, each an item with its `fetch`), `harness` (the kind, for a harness), `label` (the harness's name as people write it, for a harness), `provider` (who makes it, for a harness; absent when the file names none), `known_as` (a [first agent](#the-first-agents)'s name as its people know it; absent for every other kind), `unavailable` (why the harness cannot be used on this machine, one sentence for a person; [a password store](#a-password-store); absent otherwise), `harness_file` (the version of yardr's file for the kind; absent when it has none), `harness_login` (true for a kind whose login a program can lead: [below](#a-harnesss-login-led-by-a-program); absent for a kind that is logged in in a terminal), `offers` (the models the kind's file suggests: each a `model` id, a `label`, and what it is `recommended` for; absent when the file names none), `optional` (a harness nothing runs on yet), `version` with `state` (`answers`, `fails`, `hangs`, `not_harness`, `not_checked`) and `output` (the first line it printed; for `not_harness`, what it printed in place of the harness's name); for herdr, `server` with `state` (`running`, `not_running`, `unknown`) and `output` (what herdr said); under `--try`, for a harness, `try` with `state` (`ok`, `fails`, `hangs`, `not_tried`) and `output` (the answer's last line, what it printed, or why it was not tried) |
 | `tried` | whether `--try` was given |
 | `state` | `server` (`running`, `not_running`, `unreachable`), `server_error`, `daemon`, `daemon_lost_at` (the daemon's last pass where a `daemon_lost` event stands with no start after it; absent otherwise), `yardmaster` (`name`, `crew`, `enabled`, `running`, `state`, `agent`, `failures`, `reason`: why it is not running, the failed start's error or, with none, the block the daemon logged that no start has followed), `crew`, `failing`, `login` (the crew whose harness is not logged in, at its login screen or answering a nudge that it is not, each with `name`, `kind` and `line`; absent when there is none), `held`, `cycles` (each a list of ids in blocking order, the first repeated at the end; absent when there is none), `mail` (`user`, `unread`, `from`; only when who runs it is a user), `parties` (the `names` notes), `copied_on` (the `crew` notes on a copied `--on`), `config` (the `config` notes; absent when there is none), `stale_packs` (the `packs` notes; absent when there is none), `stray_memory` (the `crew` notes on a harness's own memory; absent when there is none); absent with no yard |
 | `steps` | each `key`, `title`, `done`, `detail`, `next` (the command) when not done, `depot` (the depot the command names) once the yard has one, and `optional` (true on a step the setup does not wait for) |
@@ -524,12 +556,14 @@ file have none either, because no way of theirs was verified: an item with no
 `fetch` is a program installed by hand, and its `get` says where. A `fetch` is
 given where a file is pinned for the system and architecture doctor runs on,
 and only there: on any other, no missing program has one, and `any_of` is
-absent.
+absent. Nor does a harness that [cannot be used here](#a-password-store) have
+one.
 
 On a home with no yard and no harness installed, the machine has one item
 for the harness, `a harness`. It carries `any_of`: an item for each harness
 that can be fetched on this machine (`harness`, `program`, `get`, `fetch`),
-any one of which answers it.
+any one of which answers it. The [first agents](#the-first-agents) have items
+of their own beside it.
 
 `yardr harness show <kind> --json` prints a kind's `fetch` as its file has
 it, on any system: `path` with `~` for the home, and under `targets` the
@@ -675,7 +709,7 @@ way the machine's own login does.
 | line on stdout | what the program does | answer on stdin |
 |---|---|---|
 | `{"need":"choose","text":"How do you log in to Claude Code?","options":["Claude subscription","Anthropic Console (API usage billing)"]}` | shows the options; the one chosen becomes a flag of the login command, which is started only then | `{"choose":"Claude subscription"}` |
-| `{"need":"open_url","url":"https://…","code":"ABCD-1234"}` | offers the page to sign in on. The address is always `https`. Claude Code opens a page for the same sign-in itself where it can, and a login made on that one ends the run with nothing more to do. The device sign-in of Codex and of Copilot prints a one-time code to type on that page, and Copilot too opens the page itself where it can; `code` is present when the recipe names it, and no `input` need follows | none |
+| `{"need":"open_url","url":"https://…","code":"ABCD-1234"}` | offers the page to sign in on. The address is always `https`. Claude Code opens a page for the same sign-in itself where it can, and a login made on that one ends the run with nothing more to do. The device sign-in of Codex and of Copilot prints a one-time code to type on that page, and Copilot too opens the page itself where it can; `code` is present when the recipe names it, and no `input` need follows. `note` is present when the method chosen says what a person has to do before signing in, as Codex's does (ChatGPT must have device code login turned on in its security settings); the program shows it with the page | none |
 | `{"need":"input","text":"Paste code here if prompted >","secret":true,"login":"claude-a1b2c3d4"}` | asks for what the page of `open_url` gave (a code), for as long as the login has not ended by itself. The input also waits in the yard under `login`, where a secret ask naming it (`yardr bead ask --secret-login`, with `--as <user>` for a login that is a person's own) answers it as stdin does, for a person with no stdin to the leader. The wait is the login of the user the `--group` carries (its `login_for`), the operator's without one, and an ask for another user's login is refused when it is given. The run still says a prompt the command printed just before it ended, ahead of the end. That one may come with no `login`, since nothing is left to take its input | `{"input":"<the code>"}` |
 | `{"need":"confirm","text":"Check that Claude Code answers? That makes one real call to it, which costs a model call on your account with it."}` | asks. It comes once the login command has ended well | `{"confirm":true}` or `{"confirm":false}` |
 | `{"done":true,"kind":"claude","proved":true,"try":{"state":"ok","output":"ok"}}` | the end | |

@@ -135,6 +135,12 @@ type need struct {
 	// and Provider absent for a kind whose file names none.
 	Label    string `json:"label,omitempty"`
 	Provider string `json:"provider,omitempty"`
+	// KnownAs is the name people know the harness by; absent for a kind that
+	// is no first agent.
+	KnownAs string `json:"known_as,omitempty"`
+	// Unavailable is why the harness cannot be used on this machine, one
+	// sentence for a person, on a home with no yard; absent when it can.
+	Unavailable string `json:"unavailable,omitempty"`
 	// HarnessFile is the version of the file yardr reads the harness's kind
 	// from (yardr harness show); 0 for a kind it has none for.
 	HarnessFile int `json:"harness_file,omitempty"`
@@ -165,6 +171,9 @@ type need struct {
 	// Try is what one real call to a harness came to, under doctor --try
 	// (see try).
 	Try *tryCheck `json:"try,omitempty"`
+	// listed is a first agent that is not installed and is in the report so
+	// that a setup can ask about it: nothing is wrong with it (firstAgents).
+	listed bool
 }
 
 // The states of a serverCheck.
@@ -270,6 +279,7 @@ func missingHarness(kind, what string) need {
 		n.HarnessLogin = h.LoginRecipe != nil
 		n.Label = h.Label
 		n.Provider = h.Provider
+		n.KnownAs = h.KnownAs
 		n.Offers = h.Offers
 		n.Fetch = downloadFor(h.Fetch)
 	}
@@ -333,7 +343,10 @@ const forNewYard = "a harness a yard can be created on"
 // version flag came to. A program that answers as another than the harness
 // it is named for is on PATH and no harness: it is reported and not found,
 // and with no other harness it does not satisfy a yard that is to be created.
-func machineNeeds(ctx context.Context, uses []harnessUse, try bool) []need {
+// On a home with no yard (noYard) the first agents that are not installed are
+// listed too (firstAgents), and one that cannot keep its sign-in on this
+// machine says so and has no fetch.
+func machineNeeds(ctx context.Context, uses []harnessUse, try, noYard bool) []need {
 	out := basicNeeds()
 	first := len(out)
 	for _, u := range uses {
@@ -347,6 +360,9 @@ func machineNeeds(ctx context.Context, uses []harnessUse, try bool) []need {
 				out = append(out, n)
 			}
 		}
+	}
+	if noYard {
+		out = append(out, firstAgents(out)...)
 	}
 	// What is found is asked before anything is said of what is missing,
 	// since a program found can turn out to be no harness. Side by side: a
@@ -409,7 +425,15 @@ func machineNeeds(ctx context.Context, uses []harnessUse, try bool) []need {
 			out[i].LoginPath = finds[out[i].Program]
 		}
 	}
+	unkept := passwordStoreMark(ctx, noYard)
 	if none {
+		// With no harness on PATH, one the login shell finds is what the person
+		// has to hear of, a first agent too.
+		for i := range out {
+			if out[i].LoginPath != "" {
+				out[i].listed = false
+			}
+		}
 		for _, k := range presetKinds() {
 			if p := finds[agents.Executable(k)]; p != "" && !slices.ContainsFunc(out, func(n need) bool { return n.Harness == k }) {
 				n := harnessNeed(k, forNewYard)
@@ -421,12 +445,16 @@ func machineNeeds(ctx context.Context, uses []harnessUse, try bool) []need {
 			n := need{Program: "a harness", For: "the agent yardr starts: a yard is created on one",
 				Get: "install one of the agents herdr starts (" + strings.Join(presetKinds(), ", ") + ", ...)"}
 			for _, k := range presetKinds() {
-				if h := missingHarness(k, forNewYard); h.Fetch != nil {
+				h := missingHarness(k, forNewYard)
+				if unkept(&h); h.Fetch != nil {
 					n.AnyOf = append(n.AnyOf, h)
 				}
 			}
 			out = append(out, n)
 		}
+	}
+	for i := range out {
+		unkept(&out[i])
 	}
 	return out
 }

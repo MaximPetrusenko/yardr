@@ -40,7 +40,7 @@ var byName = index(Harnesses)
 // order is the kinds offered first, in display order: the first is what a
 // yard is created on when nothing says otherwise. A kind with a file that
 // is not named here follows them, by name.
-var order = []string{"claude", "codex", "grok", "kimi", "opencode", "pi"}
+var order = []string{"claude", "codex", "agy", "copilot", "grok", "kimi", "opencode", "pi"}
 
 // index is each of hs by its kind and by its aliases.
 func index(hs []store.Harness) map[string]store.Harness {

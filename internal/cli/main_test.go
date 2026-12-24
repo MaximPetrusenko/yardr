@@ -43,6 +43,10 @@ var realTry func(context.Context, string, string, []string) tryCheck
 // realAnswers is answers as yardr has it, for a test whose listener is real.
 var realAnswers func(string) bool
 
+// realSecretService is secretService as yardr has it, for a test that gives it
+// a stand-in busctl to ask.
+var realSecretService func(context.Context) bool
+
 // realOfferInstall is offerInstall as yardr has it, for a test of the offer,
 // which downloads from a stand-in server.
 var realOfferInstall func(context.Context, io.Writer, need) (bool, error)
@@ -189,6 +193,10 @@ func TestMain(m *testing.M) {
 	askHerdrServer = herdrServer
 	herdrServer = func(context.Context, string) serverCheck { return serverCheck{State: herdrUp} }
 	loginShell = func() string { return "" }
+	// Nor does it ask this machine's session bus for its password store: a
+	// test of that puts it back (realSecretService).
+	realSecretService = secretService
+	secretService = func(context.Context) bool { return true }
 	// Nor does doctor find an aiquokka this machine happens to have on PATH:
 	// its offer of the source (aiquokkaOffer) is for a test that names the
 	// program (stubLookPath), not for whatever runs the suite.

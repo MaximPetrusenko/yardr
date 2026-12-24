@@ -1,6 +1,7 @@
 # Codex. Every flag is from `codex --help`.
 version: 1
 label: Codex
+known_as: ChatGPT
 provider: OpenAI
 install: npm install -g @openai/codex
 
@@ -80,6 +81,11 @@ login_recipe:
   methods:
     - label: ChatGPT
       args: [--device-auth]
+      # ChatGPT has to allow this sign-in first. OpenAI's page says where,
+      # and calls it "device code login" with no other name or menu path
+      # (https://learn.chatgpt.com/docs/auth, "Login on headless devices",
+      # read on 2026-12-24).
+      note: "Turn on device code login in ChatGPT's security settings first. In a ChatGPT workspace, its admin turns it on in the workspace permissions."
   open_url: '^(\s*https://auth\.openai\.com/codex/device\s*)$'
   code: '^([A-Z0-9]+-[A-Z0-9]+)$'
 

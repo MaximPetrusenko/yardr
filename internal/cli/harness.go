@@ -256,7 +256,13 @@ func printHarness(w io.Writer, h store.Harness, has bool) {
 	if len(h.Aliases) > 0 {
 		fmt.Fprintf(w, "  also asked for as: %s\n", strings.Join(h.Aliases, ", "))
 	}
+	if h.KnownAs != "" {
+		fmt.Fprintf(w, "  known as: %s (a first agent: yardr doctor lists it on a home with no yard, installed or not)\n", h.KnownAs)
+	}
 	fmt.Fprintf(w, "  get it: %s\n", agents.InstallHint(h.Kind))
+	if h.NeedsPasswordStore {
+		fmt.Fprintln(w, "  its sign-in is kept in the system's password store: on Linux, yardr doctor says where there is none")
+	}
 	if f := h.Fetch; f == nil {
 		fmt.Fprintln(w, "  on a Mac or a Linux box without a terminal: no way known, it is installed by hand")
 	} else {
@@ -453,6 +459,9 @@ func printHarness(w io.Writer, h store.Harness, has bool) {
 		fmt.Fprintf(w, "  the command: %s %s\n", agents.Executable(h.Kind), strings.Join(r.Argv, " "))
 		for _, m := range r.Methods {
 			fmt.Fprintf(w, "  method %q: %s\n", m.Label, strings.Join(m.Args, " "))
+			if m.Note != "" {
+				fmt.Fprintf(w, "    before it: %s\n", m.Note)
+			}
 		}
 		fmt.Fprintf(w, "  the page to sign in on: %s\n", r.OpenURL)
 		if r.Code != "" {

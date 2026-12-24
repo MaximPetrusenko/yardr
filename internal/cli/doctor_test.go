@@ -153,6 +153,35 @@ func TestDoctorEmptyHome(t *testing.T) {
 	if strings.Contains(out, "Tell us it landed") {
 		t.Errorf("no merged bead, yet doctor says to tell us it landed:\n%s", out)
 	}
+	// The first agents that are not installed are named too, so that a setup
+	// can ask which of them a person has. Nothing is wrong with one: its line
+	// is a note, and with a harness on PATH there is no fault and exit 0.
+	wantText(t, out, "note   codex       not on PATH: a harness a yard can be created on. Get it: npm install -g @openai/codex",
+		"note   agy         not on PATH: ", "note   copilot     not on PATH: ")
+	if strings.Contains(out, "FAULT") || strings.Contains(out, "note   claude") {
+		t.Errorf("a claude on PATH and three first agents that are not:\n%s", out)
+	}
+	named, err := doctorJSONOn(t, newApp())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first []string
+	for _, n := range named.Machine {
+		if n.KnownAs == "" {
+			continue
+		}
+		first = append(first, n.KnownAs)
+		if n.Harness == "claude" {
+			if !n.Found || n.Unavailable != "" {
+				t.Errorf("claude, on PATH: %+v", n)
+			}
+		} else if n.Found || !n.Optional || n.Get == "" || !n.HarnessLogin || len(n.Offers) == 0 || n.Version != nil || n.Unavailable != "" {
+			t.Errorf("%s, not installed: %+v", n.KnownAs, n)
+		}
+	}
+	if !slices.Equal(first, []string{"Claude", "ChatGPT", "Gemini", "Copilot"}) {
+		t.Errorf("the first agents: %q", first)
+	}
 	for _, f := range []string{"yard.db", "yard.sock", "server.pid", "daemon.lock"} {
 		if _, err := os.Stat(filepath.Join(home, f)); err == nil {
 			t.Errorf("doctor created %s", f)
@@ -170,6 +199,7 @@ func TestDoctorEmptyHome(t *testing.T) {
 	}
 	wantText(t, out, "FAULT  herdr ", "Get it: curl -fsSL https://herdr.dev/install.sh | sh (more: https://herdr.dev)",
 		"    curl -fsSL https://herdr.dev/install.sh | sh\n",
+		"note   claude      not on PATH: ", "note   copilot     not on PATH: ",
 		"FAULT  a harness ", "2 faults")
 	rep, err := doctorJSONOn(t, newApp())
 	if !errors.Is(err, errCheckFailed) || rep.Yard || rep.State != nil || len(rep.Faults) != 2 || len(rep.Steps) != 1 || rep.Steps[0].Key != stepLimits || rep.Next != nil {
@@ -1972,6 +2002,11 @@ func TestDoctorLoginShellFinds(t *testing.T) {
 	if strings.Contains(out, "Get it: npm") {
 		t.Errorf("what is installed is not to get:\n%s", out)
 	}
+	// A home with a yard reports the harnesses its yard runs on, and no first
+	// agent beside them.
+	if strings.Contains(out, "copilot") || strings.Contains(out, " agy ") {
+		t.Errorf("a yard lists a first agent it does not use:\n%s", out)
+	}
 	// The login shell ran once, with the one program that is missing.
 	if b, _ := os.ReadFile(called); string(b) != "-l -c command -v codex\n" {
 		t.Errorf("the login shell was run with:\n%s", b)
@@ -2026,10 +2061,20 @@ func TestDoctorLoginShellFindsHarnessForNewYard(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("exit %d:\n%s", code, out)
 	}
-	wantText(t, out, "FAULT  codex       not on PATH: a harness a yard can be created on. Found at "+local+"/codex by your login shell", "1 fault")
+	wantText(t, out, "FAULT  codex       not on PATH: a harness a yard can be created on. Found at "+local+"/codex by your login shell", "1 fault",
+		"note   claude      not on PATH: ")
 	if strings.Contains(out, "FAULT  a harness") {
 		t.Errorf("a harness is installed:\n%s", out)
 	}
+
+	// With a harness on PATH, a first agent the login shell finds is said
+	// where it is, and is no fault: it is only asked about.
+	answeredTools(t, "git", "herdr", "claude")
+	out, code = executeOut(testApp(t, nil, newHomeDir(t)), "doctor")
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	wantText(t, out, "note   codex       not on PATH: a harness a yard can be created on. Found at "+local+"/codex by your login shell")
 }
 
 // A store from before dep add refused cycles may hold one (yardr-9wq1):

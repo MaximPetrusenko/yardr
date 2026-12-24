@@ -63,8 +63,21 @@ func TestHarnessFiles(t *testing.T) {
 			t.Errorf("%s names a model environment %+v, want none", h.Kind, h.Flags.ModelEnv)
 		}
 	}
-	if want := []string{"claude", "codex", "grok", "kimi", "opencode", "pi", "agy", "copilot", "kiro", "muse"}; !slices.Equal(kinds, want) {
+	if want := []string{"claude", "codex", "agy", "copilot", "grok", "kimi", "opencode", "pi", "kiro", "muse"}; !slices.Equal(kinds, want) {
 		t.Errorf("kinds with a file: %v, want %v", kinds, want)
+	}
+	// The first agents, by the names their people know them by, which doctor
+	// asks about on a home with no yard: each can be fetched and has a login a
+	// program leads. Copilot alone keeps its sign-in in the password store and
+	// saves none without one.
+	wantKnownAs := map[string]string{"agy": "Gemini", "claude": "Claude", "codex": "ChatGPT", "copilot": "Copilot"}
+	for _, h := range Harnesses {
+		if h.KnownAs != wantKnownAs[h.Kind] || h.NeedsPasswordStore != (h.Kind == "copilot") {
+			t.Errorf("%s: known_as %q, needs_password_store %v", h.Kind, h.KnownAs, h.NeedsPasswordStore)
+		}
+		if h.KnownAs != "" && (h.Fetch == nil || h.LoginRecipe == nil) {
+			t.Errorf("%s is a first agent with no fetch or no login a program leads", h.Kind)
+		}
 	}
 	// How each kind takes an effort, as its file says it: Claude Code and Muse
 	// by a flag, Codex as the setting its -c sets. A kind with no entry takes

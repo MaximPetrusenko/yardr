@@ -212,8 +212,14 @@ func TestHarnessListAndShow(t *testing.T) {
 		"index: ~/.gemini/antigravity-cli/cache/last_conversations.json, exact directory key, id at .; pinned on a live pass of a crew session, never after the end, when the transcript's first created_at is at or after the session's start and its first prompt is that launch's, inside "+
 			`"<USER_REQUEST>\n"…"\n</USER_REQUEST>" in the content of the first line of type USER_INPUT`,
 		"rate_limited  ^Individual quota reached")
-	// Copilot draws its input two ways, so its file names two marks.
-	wantText(t, ask(0, "harness", "show", "copilot"), "input begins with:    ┃ or ❯", "a message it took:    ❯")
+	// Copilot draws its input two ways, so its file names two marks. It keeps
+	// its sign-in in the password store, and is one of the first agents.
+	wantText(t, ask(0, "harness", "show", "copilot"), "input begins with:    ┃ or ❯", "a message it took:    ❯",
+		"known as: Copilot (a first agent: ", "its sign-in is kept in the system's password store")
+	// Codex is known by the account it signs in with, and its method says what
+	// to do first.
+	wantText(t, ask(0, "harness", "show", "codex"), "known as: ChatGPT (a first agent: ",
+		`method "ChatGPT": --device-auth`+"\n    before it: Turn on device code login in ChatGPT's security settings first.")
 	wantText(t, ask(0, "harness", "show", "claude"), "claude  Claude Code, by Anthropic  (harnesses/claude.yaml, version 1)",
 		"message.content of the last line of type assistant that holds one", "the agent's own words: description of the input",
 		"Edit: Editing and the base name of file_path", "ToolSearch: passed over", "any other tool: Working")
@@ -251,6 +257,7 @@ func TestHarnessListAndShow(t *testing.T) {
 	// (yardr-x394).
 	said := map[string]string{
 		"kind": "(harnesses/", "version": ", version ", "label": "(harnesses/", "provider": ", by ",
+		"known_as": "known as: ", "needs_password_store": "kept in the system's password store",
 		"aliases": "also asked for as: ", "install": "get it: ", "fetch": "on a Mac or a Linux box without a terminal: version ",
 		"trust": "trust: yardr answers", "marks": "Marks its pane is read by", "flags": "Flags\n",
 		"offers": "Models it offers", "session": "Session file locator", "model": "The model its agent reports", "context": "The context its agent holds",

@@ -2,8 +2,14 @@
 # on 30 Nov 2026 with Copilot CLI 1.0.117.
 version: 1
 label: Copilot
+known_as: Copilot
 provider: GitHub
 install: npm install -g @github/copilot (https://github.com/github/copilot-cli)
+
+# It keeps its sign-in in the system's credential store, and with none and no
+# terminal to ask on it saves nothing (login_recipe). So on Linux a setup is
+# told when there is no such store (yardr doctor).
+needs_password_store: true
 
 # On a Mac or a Linux box without a terminal (docs/doctor.md, "A program
 # fetched"). These are the archives GitHub's own installer

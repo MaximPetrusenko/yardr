@@ -306,7 +306,7 @@ const forStoppedYard = "a harness on this machine; which ones the yard runs on i
 // then; as for yardr status, it is reported as the yard it most likely is.
 func stoppedYard(ctx context.Context, cfg *config.Config) *doctorReport {
 	rep := &doctorReport{Home: cfg.Home, Yard: true, Faults: []string{}, Steps: []setupStep{}, Skipped: storeChecks}
-	rep.Machine = machineNeeds(ctx, nil, false)
+	rep.Machine = machineNeeds(ctx, nil, false, false)
 	for i, n := range rep.Machine {
 		if n.Harness != "" && n.For == forNewYard {
 			rep.Machine[i].For = forStoppedYard
@@ -331,7 +331,7 @@ func (a *app) examine(ctx context.Context, cfg *config.Config, try, set bool, er
 		// A yard whose server cannot be reached: the machine's part still
 		// says something, and the fault is the server's.
 		rep.Yard = true
-		rep.Machine = machineNeeds(ctx, nil, try)
+		rep.Machine = machineNeeds(ctx, nil, try, false)
 		rep.State = &yardState{Server: serverUnreachable, ServerError: err.Error(), Daemon: config.DaemonRunning(cfg.DaemonLock()),
 			Failing: []failingCrew{}, Held: []string{}}
 		rep.Steps = []setupStep{}
@@ -339,7 +339,7 @@ func (a *app) examine(ctx context.Context, cfg *config.Config, try, set bool, er
 		return rep, nil
 	}
 	if !set {
-		rep.Machine = machineNeeds(ctx, nil, try)
+		rep.Machine = machineNeeds(ctx, nil, try, true)
 		rep.Steps = noSetup()
 		rep.Next = nextStep(rep.Steps)
 		rep.faults()
@@ -360,7 +360,7 @@ func (a *app) examine(ctx context.Context, cfg *config.Config, try, set bool, er
 	}
 	def := defaultKind(ctx, st)
 	uses := harnessUses(def, groups, crew)
-	rep.Machine = machineNeeds(ctx, uses, try)
+	rep.Machine = machineNeeds(ctx, uses, try, false)
 	if rep.State, err = readState(ctx, cfg, st, crew); err != nil {
 		return nil, err
 	}
@@ -739,12 +739,12 @@ func (n need) line() docLine {
 	}
 	if !n.Found && n.LoginPath != "" {
 		// Installed, and not where this shell looks: nothing is to get.
-		return docLine{tagFault, n.Program, fmt.Sprintf("not on PATH: %s. Found at %s by your login shell, which this shell's PATH does not have: "+
+		return docLine{n.missingTag(), n.Program, fmt.Sprintf("not on PATH: %s. Found at %s by your login shell, which this shell's PATH does not have: "+
 			"add %s to PATH here, or for the daemon's service run `yardr daemon install` from a login shell",
 			n.For, n.LoginPath, filepath.Dir(n.LoginPath))}
 	}
 	if !n.Found {
-		return docLine{tagFault, n.Program, fmt.Sprintf("not on PATH: %s. Get it: %s", n.For, n.Get)}
+		return docLine{n.missingTag(), n.Program, fmt.Sprintf("not on PATH: %s. Get it: %s", n.For, n.Get)}
 	}
 	if s := n.Server; s != nil {
 		return s.line(n)
@@ -776,10 +776,10 @@ func (n need) line() docLine {
 	}
 }
 
-// lines are a need as the report prints it: its line and, for a harness
-// under --try, what one real call to it came to.
+// lines are a need as the report prints it: its line, why it cannot be used
+// here and, for a harness under --try, what one real call to it came to.
 func (n need) lines() []docLine {
-	out := append([]docLine{n.line()}, n.commandLine()...)
+	out := append(append([]docLine{n.line()}, n.unavailableLine()...), n.commandLine()...)
 	t := n.Try
 	if t == nil {
 		return out

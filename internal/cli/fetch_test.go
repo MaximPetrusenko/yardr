@@ -3,8 +3,11 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/store"
@@ -63,8 +66,17 @@ func TestDoctorFetchOnMac(t *testing.T) {
 	stub(t, &goos, "darwin")
 	stub(t, &goarch, "arm64")
 	stub(t, &userHomeDir, func() (string, error) { return "/Users/pat", nil })
+	stub(t, &secretService, func(context.Context) bool {
+		t.Error("a Mac has its keychain: the session bus is not asked")
+		return false
+	})
 	m := machineOf(t)
 
+	// Copilot, which keeps its sign-in in the password store, is offered as
+	// the others are.
+	if c := m["copilot"]; c.KnownAs != "Copilot" || c.Unavailable != "" || c.Fetch == nil {
+		t.Errorf("copilot on a Mac: %+v", c)
+	}
 	herdr := m["herdr"]
 	if f := herdr.Fetch; herdr.Found || herdr.Get != "curl -fsSL https://herdr.dev/install.sh | sh (more: https://herdr.dev)" ||
 		herdr.Command != "curl -fsSL https://herdr.dev/install.sh | sh" || f == nil ||
@@ -187,6 +199,66 @@ func TestDoctorFetchOnLinux(t *testing.T) {
 	if none := m["a harness"]; none.Get == "" || none.AnyOf != nil {
 		t.Errorf("a harness on linux/riscv64: %+v", none)
 	}
+
+	// Copilot keeps its sign-in in the password store. Doctor asks the session
+	// bus with busctl whether anything provides it, running or started when
+	// asked for, and where nothing does, or it cannot be asked, says so on
+	// Copilot's item and offers no file of it, under "a harness" either.
+	stub(t, &goarch, "amd64")
+	stub(t, &secretService, realSecretService)
+	const sentence = "Copilot keeps its sign-in in the computer's password store, and this computer has none."
+	asked := filepath.Join(t.TempDir(), "asked")
+	for _, tc := range []struct {
+		name, busctl string
+		store        bool
+	}{
+		{"one that runs", "#!/bin/sh\necho \"$*\" >" + asked + "\necho 'org.freedesktop.secrets 812 gnome-keyring-d ada :1.5 user@1000.service - -'\n", true},
+		{"one started when asked for", "#!/bin/sh\necho 'org.freedesktop.DBus 1 n/a root - - - -'\necho 'org.freedesktop.secrets - - - (activatable) - - -'\n", true},
+		{"none", "#!/bin/sh\necho 'org.freedesktop.impl.portal.Secret - - - (activatable) - - -'\necho 'org.freedesktop.DBus 1 n/a root - - - -'\n", false},
+		{"no session bus", "#!/bin/sh\necho 'Failed to set bus address' >&2\nexit 1\n", false},
+		{"no busctl", "", false},
+		{"a busctl that hangs", toolHangs, false},
+	} {
+		tools := map[string]string{}
+		if tc.busctl != "" {
+			tools["busctl"] = tc.busctl
+		}
+		fakeTools(t, tools)
+		if tc.busctl == toolHangs {
+			stub(t, &versionTimeout, 100*time.Millisecond)
+		}
+		m := machineOf(t)
+		c, none := m["copilot"], m["a harness"]
+		var offered []string
+		for _, n := range none.AnyOf {
+			offered = append(offered, n.Harness)
+		}
+		if tc.store {
+			if c.Unavailable != "" || c.Fetch == nil || !slices.Equal(offered, []string{"claude", "codex", "agy", "copilot"}) {
+				t.Errorf("a store, %s: %+v, any_of %q", tc.name, c, offered)
+			}
+		} else if c.Unavailable != sentence || c.Fetch != nil || !slices.Equal(offered, []string{"claude", "codex", "agy"}) {
+			t.Errorf("no store, %s: %+v, any_of %q", tc.name, c, offered)
+		}
+		for _, p := range []string{"claude", "codex", "agy", "herdr"} {
+			if n := m[p]; n.Unavailable != "" || n.Fetch == nil {
+				t.Errorf("%s: %s needs no password store: %+v", tc.name, p, n)
+			}
+		}
+	}
+	if got := readFile(t, asked); got != "--user --no-legend list --acquired --activatable\n" {
+		t.Errorf("busctl was asked %q", got)
+	}
+
+	// An installed Copilot with no store says the same, on a line of its own,
+	// and it is no fault.
+	fakeTools(t, map[string]string{"git": toolAnswers, "herdr": toolAnswers, "copilot": "#!/bin/sh\necho 'GitHub Copilot CLI 1.0.129.'\n",
+		"busctl": "#!/bin/sh\nexit 1\n"})
+	out, code := executeOut(testApp(t, nil, newHomeDir(t)), "doctor")
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	wantText(t, out, "ok     copilot ", "note   copilot     "+sentence)
 }
 
 // What is installed needs no fetch and no command to get it, on a Mac as
@@ -197,6 +269,11 @@ func TestDoctorNoFetchOfWhatIsFound(t *testing.T) {
 	stub(t, &goos, "darwin")
 	stub(t, &goarch, "arm64")
 	for program, n := range machineOf(t) {
+		// A first agent that is not installed is listed all the same, to be
+		// asked about, and has its fetch.
+		if n.KnownAs != "" && !n.Found {
+			continue
+		}
 		if !n.Found || n.Fetch != nil || n.AnyOf != nil || n.Command != "" {
 			t.Errorf("%s: %+v", program, n)
 		}
