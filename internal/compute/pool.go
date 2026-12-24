@@ -260,20 +260,26 @@ func (p *Pool) live(sub string, reap bool) ([]Ticket, error) {
 			return nil, err
 		}
 		var t Ticket
-		err = json.NewDecoder(f).Decode(&t)
-		if err == nil && sub == "held" {
+		unread := json.NewDecoder(f).Decode(&t)
+		if unread == nil && sub == "held" {
 			stamp, _, _ := strings.Cut(e.Name(), "-")
-			t.Granted, err = strconv.ParseInt(stamp, 10, 64)
+			t.Granted, unread = strconv.ParseInt(stamp, 10, 64)
 		}
-		if err == nil {
-			err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-			switch {
-			case errors.Is(err, syscall.EWOULDBLOCK):
+		// The lock, not the content, says whether a ticket is alive. A power
+		// cut can empty a file, and one such ticket must not stop the queue.
+		// No publish is under way here: it renames a whole, locked ticket
+		// into place under grant.lock, which the scan holds.
+		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		switch {
+		case errors.Is(err, syscall.EWOULDBLOCK):
+			err = nil
+			if unread == nil {
 				live = append(live, t)
-				err = nil
-			case err == nil && reap:
-				err = p.end(path, t)
 			}
+		case err == nil && reap && unread != nil:
+			err = os.Remove(path)
+		case err == nil && reap:
+			err = p.end(path, t)
 		}
 		f.Close()
 		if err != nil {

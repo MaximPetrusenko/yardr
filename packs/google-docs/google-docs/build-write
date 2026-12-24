@@ -10,7 +10,8 @@ paras=$(jq -c '.params.paragraphs | fromjson? // null' <<<"$in")
 : "${GOOGLE_TOKEN:?GOOGLE_TOKEN is not set}"
 : "${YARDR_SOURCE_BASE:?YARDR_SOURCE_BASE is not set}"
 # Reject text Docs would strip, since that would shift later ranges.
-checked=$(jq -c -n --argjson paras "$paras" '
+# The paragraphs may exceed the argument size limit.
+checked=$(jq -c '. as $paras |
   def styles: ["NORMAL_TEXT", "TITLE", "HEADING_1", "HEADING_2"];
   def check($i; $p):
     if ($p | type) != "object" then "paragraph \($i + 1) is no text/style pair"
@@ -27,7 +28,7 @@ checked=$(jq -c -n --argjson paras "$paras" '
     | if $bad != null then {"refusal": $bad}
       elif ([$paras[].text] | join("\n")) == "" then {"refusal": "paragraphs holds no text to append"}
       else {"ok": true} end end
-')
+' <<<"$paras")
 refusal=$(jq -r '.refusal // empty' <<<"$checked")
 [ -z "$refusal" ] || { echo "$refusal" >&2; exit 1; }
 # Keep the token out of argv.
@@ -41,7 +42,7 @@ e=$(jq -r '.body.content[-1].endIndex | select(type == "number") // empty' <<<"$
 [[ "$e" =~ ^[0-9]+$ ]] && [ "$e" -ge 2 ] || { echo "document $docId answered no end index" >&2; exit 1; }
 revision=$(jq -r '.revisionId // empty' <<<"$doc")
 [ -n "$revision" ] || { echo "document $docId answered no revision id" >&2; exit 1; }
-jq -c -n --argjson paras "$paras" --argjson e "$e" --arg revision "$revision" '
+jq -c --argjson e "$e" --arg revision "$revision" '. as $paras |
   def utf16: length + ([explode[] | select(. > 65535)] | length);
   (reduce range(0; $paras | length) as $i ({start: ($e - 1), reqs: []};
     ($paras[$i]) as $p
@@ -52,4 +53,4 @@ jq -c -n --argjson paras "$paras" --argjson e "$e" --arg revision "$revision" '
     | .start += $len + 1)) as $r
   | {requests: ([{insertText: {endOfSegmentLocation: {}, text: ([$paras[].text] | join("\n"))}}] + $r.reqs),
      writeControl: {requiredRevisionId: $revision}}
-'
+' <<<"$paras"

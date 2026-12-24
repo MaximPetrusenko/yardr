@@ -14,7 +14,8 @@ trap 'rm -rf "$tmp"' EXIT
 # in tmp/out so a caller can distinguish a refusal from a temporary failure.
 # The token goes to curl as a config line on its stdin, written by the
 # shell itself: an argument can be read by every process on the machine
-# while curl runs.
+# while curl runs. The data goes on a descriptor, as Linux takes no
+# argument over 128 KiB, and so does whatever may grow past it below.
 request() {
   local m u
   m=$1
@@ -23,7 +24,8 @@ request() {
     code=$(printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" \
       | curl -sS -o "$tmp/out" -w '%{http_code}' -K - -X "$m" "$u" \
       -H 'Accept: application/vnd.github+json' \
-      -H 'X-GitHub-Api-Version: 2022-11-28' -H 'Content-Type: application/json' -d "$3") || {
+      -H 'X-GitHub-Api-Version: 2022-11-28' -H 'Content-Type: application/json' \
+      --data-binary @<(printf '%s' "$3")) || {
       echo "could not reach $u (curl exit $?)" >&2
       return 1
     }
@@ -61,7 +63,7 @@ pages() {
   while :; do
     cs=$(api GET "$u&per_page=100&page=$page") || return 1
     n=$(jq 'length' <<<"$cs") || return 1
-    all=$(jq -c --argjson a "$all" '$a + .' <<<"$cs") || return 1
+    all=$(printf '%s\n%s\n' "$all" "$cs" | jq -c -s 'add') || return 1
     [ "$n" -lt 100 ] && break
     page=$((page + 1))
   done
@@ -86,16 +88,13 @@ split() {
 case "$1" in
 reply) # GitHub takes no client-chosen id, so the key goes into the body
   # as a marker that renders as nothing. Its comments are not threaded,
-  # so the parent is left out: every reply is top-level.
+  # so the parent is left out: every reply is top-level. jq takes the body
+  # from the JSON: jq before 1.8.2 breaks characters in long text read with -R.
   thread=$(arg thread)
-  body=$(arg body)
-  key=$(arg key)
   split "$thread" || exit 1
-  [ -n "$key" ] && body="$body
-
-<!-- yardr-reply $key -->"
   api POST "$YARDR_SOURCE_BASE/repos/$repo/issues/$n/comments" \
-    "$(jq -n --arg b "$body" '{body: $b}')" |
+    "$(jq -c '{body: ((.body // "" | sub("\n+\\z"; ""))
+      + (if (.key // "") != "" then "\n\n<!-- yardr-reply \(.key) -->" else "" end))}' <<<"$in")" |
     jq -c '{id: (((.id // "") | tostring)), url: (.html_url // "")}' ;;
 
 posted) # {} for none: a retry asks before it posts, so nothing is posted twice
@@ -120,28 +119,16 @@ open) # GitHub takes no client-chosen id, so the key goes into the body
   # GitHub spells it, which may differ in case from what was typed. An
   # assignee is a login.
   into=$(arg in)
-  title=$(arg title)
-  body=$(arg body)
-  key=$(arg key)
   assignee=$(arg assignee)
   valid_repo "$into" || {
     echo "--in $into: want owner/repo" >&2
     exit 1
   }
-  if [ -n "$key" ]; then
-    marker="<!-- yardr-thread $key -->"
-    if [ -z "${body//[[:space:]]/}" ]; then
-      body=$marker
-    else
-      body=$(printf '%s' "$body" | sed -e 's/[[:space:]]*$//')
-      body="$body
-
-$marker"
-    fi
-  fi
   api POST "$YARDR_SOURCE_BASE/repos/$into/issues" \
-    "$(jq -n --arg t "$title" --arg b "$body" --arg a "$assignee" \
-      '{title: $t, body: $b} + (if $a != "" then {assignees: [$a]} else {} end)')" |
+    "$(jq -c --arg a "$assignee" '(.body // "" | sub("\\s+\\z"; "")) as $b
+      | {title: (.title // ""), body: ([$b, (if (.key // "") != "" then "<!-- yardr-thread \(.key) -->" else "" end)]
+          | map(select(. != "")) | join("\n\n"))}
+      + (if $a != "" then {assignees: [$a]} else {} end)' <<<"$in")" |
     jq -c --arg in "$into" --arg a "$assignee" '
       if (.number // 0) <= 0 then error("the answer names no issue") else . end
       | if $a != "" and ([.assignees[]?.login? | ascii_downcase] | index($a | ascii_downcase)) == null
