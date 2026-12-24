@@ -198,9 +198,7 @@ func (a *app) identityOf(kind, long, example string, of func(context.Context, st
 					if err != nil {
 						return err
 					}
-					if k, ok := hooks.KeyFolderFor(source, d); ok {
-						id.Key = k.FoldKey(id.Key)
-					}
+					id.Key = d.FoldKey(id.Key)
 				}
 				if err := st.SetIdentity(c.Context(), name, source, id, a.who()); err != nil {
 					return err

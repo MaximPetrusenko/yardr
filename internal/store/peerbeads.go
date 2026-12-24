@@ -1456,7 +1456,7 @@ func (w *wtx) arriveBead(p *Peer, m PeerMessage, a *arrival, way string) error {
 	var linked []string
 	for _, l := range b.Links[:min(len(b.Links), 32)] {
 		nl := NewLink{Kind: LinkRelates, Source: l.Source, URL: l.URL}
-		if checkLink(&nl) != nil || slices.Contains(linked, nl.URL) {
+		if checkLink(w.Tx, &nl) != nil || slices.Contains(linked, nl.URL) {
 			continue // a link this store would refuse is left out
 		}
 		if _, _, err := w.addLink(row, nl, actor, nil); err != nil {

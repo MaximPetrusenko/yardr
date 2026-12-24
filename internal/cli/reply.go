@@ -36,23 +36,23 @@ func replyEvent(ctx context.Context, st store.API, arg string) (uint64, store.Ev
 	return seq, evs[0], nil
 }
 
-// hookEvent is the hook event seq, as an envelope, and the Replier of its
-// source: a builtin one, or the yard's declared source of that name. Only
-// the event is asked of the server: the call to the source is made from
-// here, with this process's credential. home is the yard's home, which a
-// declared source's command programs run from.
-func hookEvent(ctx context.Context, st store.API, home, arg string) (uint64, hooks.Envelope, hooks.Replier, error) {
+// hookEvent is the hook event seq, as an envelope, and its source, one the
+// yard declares and that can be answered in (hooks.ReplierFor). Only the event
+// is asked of the server: the call to the source is made from here, with this
+// process's credential. home is the yard's home, which the source's command
+// programs run from.
+func hookEvent(ctx context.Context, st store.API, home, arg string) (uint64, hooks.Envelope, hooks.Declared, error) {
 	seq, env, err := hookEnvelope(ctx, st, arg)
 	if err != nil {
-		return 0, env, nil, err
+		return 0, env, hooks.Declared{}, err
 	}
 	d, src, err := declaredSource(ctx, st, env.Source)
 	if err != nil {
-		return 0, env, nil, err
+		return 0, env, hooks.Declared{}, err
 	}
 	r, ok := hooks.ReplierFor(env.Source, d, home, mintOf(src))
 	if !ok {
-		return 0, env, nil, fmt.Errorf("event %d came from %s, which yardr cannot answer in (it can in %s)%s",
+		return 0, env, r, fmt.Errorf("event %d came from %s, which yardr cannot answer in (it can in %s)%s",
 			seq, or(env.Source, "an unknown source"), hooks.NamesOrNone(hooks.Repliable(allDeclarations(ctx, st)...), ", "), packHint(ctx, st, env.Source))
 	}
 	return seq, env, hooks.Hold(r, src), nil
@@ -260,25 +260,17 @@ message id where the source gives it none.`,
 			if err != nil {
 				return err
 			}
-			var formatted hooks.FormattedReplier
 			if format != "" {
-				var ok bool
-				formatted, ok = r.(hooks.FormattedReplier)
-				if !ok {
-					return fmt.Errorf("source %s cannot carry explicit reply formats", env.Source)
-				}
-				if err := formatted.CheckReplyFormat(format); err != nil {
+				if err := r.CheckReplyFormat(format); err != nil {
 					return err
 				}
 			}
 			// With files the source must take them, said before any is
 			// put: a reply command that ignores unknown keys would send
 			// the words and drop the files.
-			var filer hooks.Filer
 			if len(replyFiles) > 0 {
-				filer, err = hookFiler(ctx, st, a.home(), seq, env.Source)
-				if err != nil {
-					return err
+				if _, ok := hooks.FilerFor(env.Source, r.D, "", ""); !ok {
+					return fmt.Errorf("event %d came from %s, which takes no files", seq, env.Source)
 				}
 			}
 			for _, path := range replyFiles {
@@ -327,10 +319,10 @@ message id where the source gives it none.`,
 					}
 				}
 				if !already {
-					if filer != nil {
-						m, err = postWithFiles(ctx, filer, a.home(), env, to, body, rp.Key, refs, cred, format)
-					} else if formatted != nil {
-						m, err = formatted.ReplyFormat(ctx, env, to, body, rp.Key, format, nil, cred)
+					if len(replyFiles) > 0 {
+						m, err = postWithFiles(ctx, r, a.home(), env, to, body, rp.Key, refs, cred, format)
+					} else if format != "" {
+						m, err = r.ReplyFormat(ctx, env, to, body, rp.Key, format, nil, cred)
 					} else {
 						m, err = r.Reply(ctx, env, to, body, rp.Key, cred)
 					}
@@ -396,28 +388,13 @@ func isNoSuchMethod(err error, method string) bool {
 		strings.HasSuffix(message, "); run `yardr server stop` ("+missing+")")
 }
 
-// hookFiler is the Filer of source, or why a reply there carries no files:
-// its file does not say its replies take them. seq names the delivery
-// being answered, for the refusal.
-func hookFiler(ctx context.Context, st store.API, home string, seq uint64, source string) (hooks.Filer, error) {
-	d, src, err := declaredSource(ctx, st, source)
-	if err != nil {
-		return nil, err
-	}
-	f, ok := hooks.FilerFor(source, d, home, mintOf(src))
-	if !ok {
-		return nil, fmt.Errorf("event %d came from %s, which takes no files", seq, source)
-	}
-	return hooks.Hold(f, src), nil
-}
-
 // postWithFiles posts the reply with refs as the files it carries. Each is at
 // a path a thread command reads, and called what the file was called: a
 // link to the blob in a directory of its own under home's tmp, removed
 // when the post is over, so that what the service shows a person is the
 // name, not the blob's hash. Where a link cannot be made the blob's own
 // path stands.
-func postWithFiles(ctx context.Context, filer hooks.Filer, home string, env hooks.Envelope, to, body, key string, refs []store.BlobRef, cred, format string) (hooks.Message, error) {
+func postWithFiles(ctx context.Context, dec hooks.Declared, home string, env hooks.Envelope, to, body, key string, refs []store.BlobRef, cred, format string) (hooks.Message, error) {
 	paths := make([]string, len(refs))
 	for i, r := range refs {
 		paths[i] = store.BlobPath(home, r.Hash)
@@ -438,13 +415,9 @@ func postWithFiles(ctx context.Context, filer hooks.Filer, home string, env hook
 		}
 	}
 	if format != "" {
-		formatted, ok := filer.(hooks.FormattedReplier)
-		if !ok {
-			return hooks.Message{}, fmt.Errorf("source %s cannot carry explicit reply formats", env.Source)
-		}
-		return formatted.ReplyFormat(ctx, env, to, body, key, format, paths, cred)
+		return dec.ReplyFormat(ctx, env, to, body, key, format, paths, cred)
 	}
-	return filer.ReplyFiles(ctx, env, to, body, key, paths, cred)
+	return dec.ReplyFiles(ctx, env, to, body, key, paths, cred)
 }
 
 // awayBead is the bead of this yard that arg names for an answer on the

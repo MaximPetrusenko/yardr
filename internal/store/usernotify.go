@@ -112,8 +112,7 @@ var notifyAdapters = func() []string { return nil }
 // NotifyAdapters sets the function that lists the sources yardr has in Go
 // that can tell a user outside the yard, so that a user's notify takes one
 // as it takes a declared source with a notify key. They are in
-// internal/hooks, which registers the function from its init, as it does
-// IssueForm.
+// internal/hooks, which registers the function from its init.
 func NotifyAdapters(f func() []string) { notifyAdapters = f }
 
 // notifySources are the sources a user can be told through, sorted: the

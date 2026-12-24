@@ -191,25 +191,25 @@ func TestDeclaredCapabilities(t *testing.T) {
 			d.Thread.Files, d.Thread.Reply = true, nil
 		}), []string{state, forward}, true},
 	} {
-		r, _ := hooks.ReplierFor("acme", tc.d, "", "")
-		fl, _ := hooks.FilerFor("acme", tc.d, "", "")
-		o, _ := hooks.OpenerFor("acme", tc.d, "", "")
-		s, _ := hooks.StaterFor("acme", tc.d, "", "")
-		f, _ := hooks.ForwarderFor("acme", tc.d, "", "")
+		_, r := hooks.ReplierFor("acme", tc.d, "", "")
+		_, fl := hooks.FilerFor("acme", tc.d, "", "")
+		_, o := hooks.OpenerFor("acme", tc.d, "", "")
+		_, s := hooks.StaterFor("acme", tc.d, "", "")
+		_, f := hooks.ForwarderFor("acme", tc.d, "", "")
 		var has []string
-		if r != nil {
+		if r {
 			has = append(has, reply)
 		}
-		if fl != nil {
+		if fl {
 			has = append(has, files)
 		}
-		if o != nil {
+		if o {
 			has = append(has, open)
 		}
-		if s != nil {
+		if s {
 			has = append(has, state)
 		}
-		if f != nil {
+		if f {
 			has = append(has, forward)
 		}
 		if strings.Join(has, ",") != strings.Join(tc.has, ",") {
@@ -758,15 +758,11 @@ func TestDeclaredForward(t *testing.T) {
 }
 
 // A link is made from the URL alone: the fixed form, or why it is no
-// issue. A URL on a host a builtin has issues on is the builtin's.
+// issue.
 func TestDeclaredLink(t *testing.T) {
 	d, err := source.Parse("q.yaml", []byte(acmeThread))
 	if err != nil {
 		t.Fatal(err)
-	}
-	ad := hooks.Declared{D: d}
-	if ad.IssueHost() != "acme.test" {
-		t.Fatalf("host = %q", ad.IssueHost())
 	}
 	got, err := hooks.IssueIn("acme", "https://acme.test/issue/ACME-1/slug", d)
 	if err != nil || got != "https://acme.test/issue/ACME-1" {
@@ -829,11 +825,10 @@ func TestDeclaredHeldRunsNoThreadCommand(t *testing.T) {
 	if held := hooks.Hold(ad, nil); held.Held != "" {
 		t.Fatalf("an adapter with no record is held: %q", held.Held)
 	}
-	var replier hooks.Replier = ad
-	if held, ok := hooks.Hold(replier, record("https://given.test")).(hooks.Declared); !ok || held.Held == "" {
-		t.Fatalf("a Replier built for a record that holds the credential is not held: %+v", held)
-	}
 	held := hooks.Hold(ad, record("https://given.test"))
+	if held.Held == "" {
+		t.Fatalf("a source whose record holds the credential is not held: %+v", held)
+	}
 	ctx := context.Background()
 	env := hooks.Envelope{Source: "acme", Type: "issue", Thread: hooks.Thread{ID: "issue-1"}}
 	for name, call := range map[string]func() error{

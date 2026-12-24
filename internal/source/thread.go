@@ -90,6 +90,15 @@ type Identity struct {
 	Fold string `json:"fold"`
 }
 
+// FoldKey is an identity key as the source's deliveries carry it: folded
+// where the declaration says so. No declaration folds nothing.
+func (d *Declaration) FoldKey(key string) string {
+	if d != nil && d.Identity != nil && d.Identity.Fold == FoldLower {
+		return strings.ToLower(key)
+	}
+	return key
+}
+
 // Link is the source's issues as a bead's link: the host its issue URLs are
 // on, a regular expression that reads an issue from a URL's path, and two
 // templates over the expression's groups ({1}, {2}): Fixed, the issue's one

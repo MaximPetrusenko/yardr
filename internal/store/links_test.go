@@ -27,7 +27,7 @@ func relates(url string) store.NewLink {
 }
 
 func sourceOf(url string) string {
-	if strings.Contains(url, "github.com") {
+	if strings.Contains(strings.ToLower(url), "github.com") {
 		return "github"
 	}
 	return "linear"
@@ -169,6 +169,96 @@ func TestLinkAddAndRemove(t *testing.T) {
 		refused(t, s, "bad link", err, h)
 		_, err = s.CreateBead(ctx, store.NewBead{Title: "x", Depot: "web", Links: []store.NewLink{nl}}, "jane")
 		refused(t, s, "create with a bad link", err, h)
+	}
+}
+
+// A client that is not the CLI fixes no URL before it calls. The store brings
+// each to the form the link's source declares, so one issue is one link
+// whoever names it, and is found by any spelling. What the source reads no
+// issue from, and a URL of a source the yard does not declare, stay as given.
+// A link made before its source was declared keeps its spelling, and is still
+// the issue's one link under it.
+func TestLinkURLInItsSourcesFixedForm(t *testing.T) {
+	t.Parallel()
+	s, ctx := trainDepot(t)
+	const (
+		typed      = "http://GITHUB.com/Acme/WebApp/issues/7?focus=1"
+		discussion = "https://github.com/acme/webapp/discussions/7"
+		early      = "https://github.com/Acme/WebApp/issues/9"
+		related    = "https://github.com/Acme/WebApp/issues/8"
+		relatedFix = "https://github.com/acme/webapp/issues/8"
+	)
+	if _, err := s.CreateBead(ctx, store.NewBead{ID: "web-3", Title: "three", Depot: "web"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	add := func(id string, nl store.NewLink, want string) {
+		t.Helper()
+		ch, err := s.AddLink(ctx, id, nl, "me")
+		if err != nil || ch.Link.URL != want {
+			t.Fatalf("AddLink %s = %+v, %v; want %s", nl.URL, ch, err, want)
+		}
+	}
+	add("web-1", relates(typed), typed)
+	if err := s.RemoveLink(ctx, "web-1", ghA, "me"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("another spelling of an unfixed URL: %v; want not found", err)
+	}
+	if err := s.RemoveLink(ctx, "web-1", typed, "me"); err != nil {
+		t.Fatal(err)
+	}
+	add("web-1", tracks(early), early)
+	add("web-1", relates(related), related)
+
+	if _, err := s.PutSource(ctx, "github.yaml", "name: github\nbase: https://api.github.com\n"+
+		"calls:\n  ping: { kind: read, request: { method: GET, path: /user } }\n"+
+		"link:\n  host: github.com\n  issue: '^/([^/]+)/([^/]+)/issues/([0-9]+)'\n"+
+		"  fixed: \"https://github.com/{1}/{2}/issues/{3}\"\n  thread: \"{1}/{2}#{3}\"\n  fold: lower\n", "me"); err != nil {
+		t.Fatal(err)
+	}
+	add("web-2", tracks(typed), ghA)
+	add("web-2", relates(discussion), discussion)
+	add("web-2", store.NewLink{Kind: store.LinkRelates, Source: "linear", URL: linA + "/A-Title"}, linA+"/A-Title")
+	h := head(t, s)
+	_, err := s.AddLink(ctx, "web-3", tracks(ghA+"#issuecomment-1"), "me")
+	refused(t, s, "a second tracker under another spelling", err, h, ghA+" is tracked by web-2")
+	_, err = s.CreateBead(ctx, store.NewBead{Title: "x", Depot: "web", Links: []store.NewLink{tracks(typed)}}, "me")
+	refused(t, s, "a bead made with that link", err, h, ghA+" is tracked by web-2")
+	_, err = s.AddLink(ctx, "web-3", tracks(early), "me")
+	refused(t, s, "a second tracker of the early link's issue", err, h, early+" is tracked by web-1")
+
+	for _, url := range []string{typed, ghA} {
+		if ls, err := s.IssueLinks(ctx, url); err != nil || len(ls) != 1 || ls[0].Bead != "web-2" {
+			t.Fatalf("IssueLinks(%s) = %+v, %v", url, ls, err)
+		}
+	}
+	if ch, err := s.MoveLink(ctx, typed, "web-3", "me"); err != nil || ch.From != "web-2" || ch.Link.URL != ghA {
+		t.Fatalf("MoveLink = %+v, %v", ch, err)
+	}
+	if err := s.RemoveLink(ctx, "web-3", typed, "me"); err != nil {
+		t.Fatal(err)
+	}
+	// The CLI names every issue by its fixed form, the early link's too.
+	if err := s.RemoveLink(ctx, "web-1", "https://github.com/acme/webapp/issues/9", "me"); err != nil {
+		t.Fatalf("a link from before the source was declared: %v", err)
+	}
+
+	// An early relates link hides no tracker that came after it under the
+	// fixed form: a link made by the early spelling is to the tracked issue.
+	// Both spellings' links are listed, and each can be removed.
+	add("web-e", relates(relatedFix), relatedFix)
+	add("web-2", tracks(related), relatedFix)
+	h = head(t, s)
+	_, err = s.AddLink(ctx, "web-3", tracks(related), "me")
+	refused(t, s, "a second tracker by an early relates link's spelling", err, h, relatedFix+" is tracked by web-2")
+	if ls, err := s.IssueLinks(ctx, related); err != nil || len(ls) != 3 || ls[0].Bead != "web-2" {
+		t.Fatalf("IssueLinks(%s) = %+v, %v", related, ls, err)
+	}
+	if ch, err := s.MoveLink(ctx, related, "web-3", "me"); err != nil || ch.From != "web-2" || ch.Link.URL != relatedFix {
+		t.Fatalf("MoveLink = %+v, %v", ch, err)
+	}
+	for _, id := range []string{"web-1", "web-2", "web-3"} {
+		if err := s.RemoveLink(ctx, id, related, "me"); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
