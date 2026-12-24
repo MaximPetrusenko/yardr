@@ -12,11 +12,10 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
-// This file keeps one session of a crew member: the line session ("") or a
-// conversation session (its user). Each For method is its line sibling in
-// crew.go for one session; the sibling calls it with "". A user with no
-// conversation (unserved, or no env_for_ key) is refused: its mail falls
-// back to the line slice.
+// This file keeps one session of a crew member: each For method takes the
+// user whose conversation session it is for, "" for the line session. A user
+// with no conversation (unserved, or no env_for_ key) is refused: its mail
+// falls back to the line slice.
 
 // checkCrewTiming holds a member's session-lifetime settings to their
 // shapes, as putCrew saves them: the most a session may live and the
@@ -93,9 +92,15 @@ func sessionData(user string, data map[string]any) map[string]any {
 	return data
 }
 
-// CrewStartingFor is CrewStarting for one session. The daemon's alone to
-// record a starting handle: pane checks trust it before the session starts.
-// A nil handle clears one when yardr down closes a start in progress.
+// CrewStartingFor records what is known of a session being started, before
+// its agent is: a runner can first record that a start is underway, then its
+// pane, before the agent takes its first prompt seconds before the start is
+// recorded (CrewStartedFor). A command it runs in them is the crew member's
+// by this handle, whatever actor it names (paneCrew). The recorded start takes
+// it off again; after a failed one it stays while its shell runs
+// (CrewStartFailedFor). The daemon's alone to record: pane checks trust it
+// before the session starts. A nil handle clears one when yardr down closes a
+// start in progress.
 //
 // A start's first record (no start underway, a failed one's pane with its
 // retry wait, or herdr's empty-session marker after an interrupted start or a
@@ -120,7 +125,8 @@ func (s *Store) CrewStartingFor(ctx context.Context, name, user string, handle m
 	})
 }
 
-// CrewStartedFor is CrewStarted for one session. The daemon's alone
+// CrewStartedFor records a fresh session. The failure streak stays: only a
+// session that lives (CrewSettledFor) ends it. The daemon's alone
 // (daemonOnly): only it starts crew sessions.
 func (s *Store) CrewStartedFor(ctx context.Context, name, user string, handle map[string]any) error {
 	if err := s.daemonOnly(ctx, "CrewStartedFor"); err != nil {
@@ -141,8 +147,9 @@ func (s *Store) CrewStartedFor(ctx context.Context, name, user string, handle ma
 	})
 }
 
-// CrewSettledFor is CrewSettled for one session. The daemon's alone
-// (daemonOnly): only it watches crew sessions live.
+// CrewSettledFor ends the failure streak: the session has lived
+// MinSessionLife, so its start worked. The daemon's alone (daemonOnly): only
+// it watches crew sessions live.
 func (s *Store) CrewSettledFor(ctx context.Context, name, user string) error {
 	if err := s.daemonOnly(ctx, "CrewSettledFor"); err != nil {
 		return err
@@ -153,8 +160,12 @@ func (s *Store) CrewSettledFor(ctx context.Context, name, user string) error {
 	})
 }
 
-// CrewStatusFor is CrewStatus for one session. The daemon's alone
-// (daemonOnly): only it sees what a crew session is doing.
+// CrewStatusFor records what the running session is doing, as the daemon saw
+// it on its pass. A change is an event, crew_status with the status and what
+// it was, so a view of the crew follows it from the stream; the same status
+// again writes nothing. The event is on no bead: a session's turns are not its
+// journal's history. The daemon's alone (daemonOnly): only it sees what a crew
+// session is doing.
 func (s *Store) CrewStatusFor(ctx context.Context, name, user, status string) error {
 	if err := s.daemonOnly(ctx, "CrewStatusFor"); err != nil {
 		return err
@@ -182,12 +193,13 @@ func (s *Store) CrewStatusFor(ctx context.Context, name, user, status string) er
 	})
 }
 
-// SetCrewHandleFor is SetCrewHandle for one session. The daemon's alone
-// (daemonOnly): the pane checks trust the handle. The daemon writes the
-// handle on many passes for many reasons, so the write tells of nothing but
-// the two facts a client reads off it (LoginScreen and LoginLed): one
-// crew_login for the write that changes either. A session that starts or
-// stops has its own event, and none is raised again for it.
+// SetCrewHandleFor replaces the running session's handle (e.g. once its
+// pending first prompt was delivered). The daemon's alone (daemonOnly): the
+// pane checks trust the handle. The daemon writes the handle on many passes
+// for many reasons, so the write tells of nothing but the two facts a client
+// reads off it (LoginScreen and LoginLed): one crew_login for the write that
+// changes either. A session that starts or stops has its own event, and none
+// is raised again for it.
 func (s *Store) SetCrewHandleFor(ctx context.Context, name, user string, handle map[string]any) error {
 	if err := s.daemonOnly(ctx, "SetCrewHandleFor"); err != nil {
 		return err
@@ -230,8 +242,8 @@ func (st CrewSession) uncountedIndex(agentSession string) int {
 	return slices.IndexFunc(st.Uncounted, func(due CrewUncounted) bool { return due.AgentSession == agentSession })
 }
 
-// CrewStoppedFor is CrewStopped for one session. The count of the tokens its
-// agent used is due from here (addUncounted).
+// CrewStoppedFor records that the session ended (stopped by yard, or died).
+// The count of the tokens its agent used is due from here (addUncounted).
 func (s *Store) CrewStoppedFor(ctx context.Context, name, user, reason string) error {
 	return s.changeCrewSession(name, user, func(w *wtx, r *CrewMember, st *CrewSession) error {
 		if st.State != "running" {
@@ -243,8 +255,10 @@ func (s *Store) CrewStoppedFor(ctx context.Context, name, user, reason string) e
 	})
 }
 
-// CrewGoneFor is CrewGone for one session. The daemon's alone
-// (daemonOnly): only it reaps crew sessions.
+// CrewGoneFor is CrewStoppedFor for a session that ended by itself in a
+// runtime that keeps what it ran in open: its handle goes to the end of Left,
+// in the same write, so no session's leavings are lost track of. The daemon's
+// alone (daemonOnly): only it reaps crew sessions.
 func (s *Store) CrewGoneFor(ctx context.Context, name, user, reason string) error {
 	if err := s.daemonOnly(ctx, "CrewGoneFor"); err != nil {
 		return err
@@ -318,8 +332,9 @@ func (s *Store) RecordCrewUsage(ctx context.Context, name, user, agentSession st
 	})
 }
 
-// CrewLeftFor is CrewLeft for one session. The daemon's alone
-// (daemonOnly): only it closes what a crew session left.
+// CrewLeftFor replaces Left, once the daemon has closed some of what it
+// lists. The daemon's alone (daemonOnly): only it closes what a crew session
+// left.
 func (s *Store) CrewLeftFor(ctx context.Context, name, user string, left []map[string]any) error {
 	if err := s.daemonOnly(ctx, "CrewLeftFor"); err != nil {
 		return err
@@ -330,7 +345,9 @@ func (s *Store) CrewLeftFor(ctx context.Context, name, user string, left []map[s
 	})
 }
 
-// CrewStartFailedFor is CrewStartFailed for one session. The daemon's
+// CrewStartFailedFor counts a failed start (one that did not happen, or a
+// session gone within MinSessionLife); after MaxStartFails in a row the
+// session is parked (state failed) until someone starts it again. The daemon's
 // alone (daemonOnly): only it starts crew sessions.
 func (s *Store) CrewStartFailedFor(ctx context.Context, name, user, reason string, backoff time.Duration) error {
 	if err := s.daemonOnly(ctx, "CrewStartFailedFor"); err != nil {
@@ -356,9 +373,10 @@ func (s *Store) CrewStartFailedFor(ctx context.Context, name, user, reason strin
 	})
 }
 
-// RequestRestartFor is RequestRestart for one session. A rev other than ""
-// must be the crew member's current revision. The daemon (a rotation), the
-// operator and the yardmaster may ask (daemonOr, ActRestartCrew).
+// RequestRestartFor asks the daemon for a fresh session once the current one
+// is idle (or the handoff grace has passed). A rev other than "" must be the
+// crew member's current revision. The daemon (a rotation), the operator and
+// the yardmaster may ask (daemonOr, ActRestartCrew).
 func (s *Store) RequestRestartFor(ctx context.Context, name, user, reason, rev, actor string) error {
 	return s.changeCrewSessionAt(name, user, rev, func(w *wtx, r *CrewMember, st *CrewSession) error {
 		resolved, err := paneAuthor(w.Tx, callerOf(ctx), actor)
@@ -374,7 +392,7 @@ func (s *Store) RequestRestartFor(ctx context.Context, name, user, reason, rev, 
 	})
 }
 
-// MarkRotationAskedFor is MarkRotationAsked for one session. The
+// MarkRotationAskedFor records that the session was asked to hand off. The
 // daemon's alone (daemonOnly): only it rotates crew sessions.
 func (s *Store) MarkRotationAskedFor(ctx context.Context, name, user string) error {
 	if err := s.daemonOnly(ctx, "MarkRotationAskedFor"); err != nil {
@@ -387,8 +405,9 @@ func (s *Store) MarkRotationAskedFor(ctx context.Context, name, user string) err
 	})
 }
 
-// MarkNotifiedFor is MarkNotified for one session. Only the daemon nudges
-// crew sessions. A mark that advances records what it typed as inbox_shown.
+// MarkNotifiedFor records that the session was nudged about events through
+// seq. Only the daemon nudges crew sessions. A mark that advances records what
+// it typed as inbox_shown.
 func (s *Store) MarkNotifiedFor(ctx context.Context, name, user string, seq uint64) error {
 	if err := s.daemonOnly(ctx, "MarkNotifiedFor"); err != nil {
 		return err
@@ -402,10 +421,10 @@ func (s *Store) MarkNotifiedFor(ctx context.Context, name, user string, seq uint
 	})
 }
 
-// MarkContextAskedFor is MarkContextAsked for one session. The daemon's
-// alone (daemonOnly): only it rotates crew sessions. The nudge is asked
-// once per session and never forced; the reading it was asked at stays
-// the session's last.
+// MarkContextAskedFor records that the session was asked to hand off for its
+// context use, pct percent of window. The daemon's alone (daemonOnly): only it
+// rotates crew sessions. The nudge is asked once per session and never forced;
+// the reading it was asked at stays the session's last.
 func (s *Store) MarkContextAskedFor(ctx context.Context, name, user string, pct, window int) error {
 	if err := s.daemonOnly(ctx, "MarkContextAskedFor"); err != nil {
 		return err
@@ -418,9 +437,10 @@ func (s *Store) MarkContextAskedFor(ctx context.Context, name, user string, pct,
 	})
 }
 
-// SetContextFor is SetContext for one session. The daemon's alone
-// (daemonOnly): only it reads a crew session's context use. A reading
-// that changes nothing writes nothing, as a repeated status does.
+// SetContextFor records the session's last context reading, pct percent of
+// window. The daemon's alone (daemonOnly): only it reads a crew session's
+// context use. A reading that changes nothing writes nothing, as a repeated
+// status does.
 func (s *Store) SetContextFor(ctx context.Context, name, user string, pct, window int) error {
 	if err := s.daemonOnly(ctx, "SetContextFor"); err != nil {
 		return err
@@ -445,9 +465,9 @@ func (s *Store) SetContextFor(ctx context.Context, name, user string, pct, windo
 	})
 }
 
-// AckInboxFor is AckInbox for one session's slice: acking the line's
-// slice leaves a conversation's unread, and acking a conversation's the
-// line's.
+// AckInboxFor marks one session's slice of the inbox read as far as the seq
+// through: acking the line's slice leaves a conversation's unread, and acking
+// a conversation's the line's.
 func (s *Store) AckInboxFor(ctx context.Context, name, user string, through uint64) error {
 	return s.changeCrewSession(name, user, func(w *wtx, r *CrewMember, st *CrewSession) error {
 		was := st.Cursor

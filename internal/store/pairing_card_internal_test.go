@@ -725,67 +725,59 @@ func TestPairCallWrongDigitsEndIt(t *testing.T) {
 	assertPairAlarm(t, y.join.Store, y.ctx, evs[1], "pairing with north ended (declined): nothing was saved on this yard. If the other yard shows a link from this pairing, its operator can remove this yard there (yardr peer rm <name>) and pair again.")
 }
 
-// The operator ends a held call, which tells the host no and takes the card
-// back; a stranger to the pairing may not, and no one ends what is gone. A
-// yard with no server still ends its calls locally: a no that cannot be
-// told is a no that failed.
-func TestPairCallClose(t *testing.T) {
+// The operator's decline ends the one call its card is for, whether or not the
+// host can be told: a stranger to the pairing may not decline it, an answer
+// after it is refused, and another call held stays. A yard with no server
+// still ends its calls locally: a no that cannot be told is a no that failed.
+func TestPairCallDecline(t *testing.T) {
 	// Sequential: the package's fake clock and Stretch (via newPairHost).
 	y := newCallYards(t)
 	var told []bool
 	y.join.SetPairCallSender(y.worded(t, &told))
 	tr, reg := y.register(t)
-	bead, seq, _ := y.card(t)
-	if err := y.join.PairCallClose(y.ctx, "", "ada"); err == nil || !strings.Contains(err.Error(), "only the operator") {
-		t.Fatalf("a close by a member who is not the operator = %v", err)
+	if err := y.join.DeclineAsk(y.ctx, reg.Bead, reg.Ask, "no", "ada"); err == nil || !strings.Contains(err.Error(), "only they or the operator") || len(told) != 0 {
+		t.Fatalf("a decline by a member who is not the operator = %v, the host told %v", err, told)
 	}
-	if err := y.join.PairCallClose(y.ctx, "", "jo"); err != nil {
+	if err := y.join.DeclineAsk(y.ctx, reg.Bead, reg.Ask, "no", "jo"); err != nil {
 		t.Fatal(err)
 	}
 	if len(told) != 1 || told[0] {
 		t.Fatalf("the host was told %v: want one no", told)
 	}
-	if out, _ := y.host.PairConfirmed(y.ctx, tr.Session(), true); out.State != Ended || out.Reason != PeerDeclined {
-		t.Fatalf("the host's pairing = %+v", out)
+	if err := y.join.AnswerAsk(y.ctx, reg.Bead, reg.Ask, 0, first(tr), "jo", false, nil, 0); err == nil || !strings.Contains(err.Error(), "was declined") {
+		t.Fatalf("an answer after the decline = %v", err)
 	}
-	if err := y.join.AnswerAsk(y.ctx, bead, seq, 0, first(tr), "jo", false, nil, 0); err == nil || !strings.Contains(err.Error(), "taken back by yard") {
-		t.Fatalf("an answer after the close = %v", err)
-	}
-	if err := y.join.PairCallClose(y.ctx, reg.ID, "jo"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("a close of what is gone = %v", err)
-	}
-	if evs := y.join.refusals(t); len(evs) != 1 || evs[0].Data["reason"] != Closed {
+	if evs := y.join.refusals(t); len(evs) != 1 || evs[0].Data["reason"] != Declined {
 		t.Fatalf("refusals = %+v", evs)
 	}
 
 	// With no server the call still ends locally, but a verified answer is
 	// refused rather than half carried: the card stays open. Past the
-	// cooldown the close put on the name.
+	// cooldown the decline put on the name.
 	y.join.SetPairCallSender(nil)
 	y.at = y.at.Add(pairCooldown + time.Minute)
-	tr, _ = y.register(t)
-	bead, seq, _ = y.card(t)
-	if err := y.join.AnswerAsk(y.ctx, bead, seq, 0, first(tr), "jo", false, nil, 0); err == nil || !strings.Contains(err.Error(), "carries a card's answer") {
+	tr, reg = y.register(t)
+	if err := y.join.AnswerAsk(y.ctx, reg.Bead, reg.Ask, 0, first(tr), "jo", false, nil, 0); err == nil || !strings.Contains(err.Error(), "carries a card's answer") {
 		t.Fatalf("verified digits with no server = %v", err)
 	}
 	if q, _ := y.join.UserAsks(y.ctx, "jo", "jo", "jo"); len(q.Open) != 1 {
 		t.Fatalf("the card does not wait: %+v", q.Open)
 	}
-	if err := y.join.PairCallClose(y.ctx, "", "jo"); err != nil {
+	if err := y.join.DeclineAsk(y.ctx, reg.Bead, reg.Ask, "no", "jo"); err != nil {
 		t.Fatal(err)
 	}
 	if len(told) != 1 {
 		t.Fatalf("the host was told %v", told)
 	}
-	if b, _ := y.join.GetBead(y.ctx, bead); b.Status != "closed" {
+	if b, _ := y.join.GetBead(y.ctx, reg.Bead); b.Status != "closed" {
 		t.Errorf("the carrier is %s", b.Status)
 	}
-	if evs := y.join.refusals(t); len(evs) != 2 || evs[1].Data["reason"] != Closed {
+	if evs := y.join.refusals(t); len(evs) != 2 || evs[1].Data["reason"] != Declined {
 		t.Fatalf("refusals = %+v", evs)
 	}
 
-	// With two calls held, no address names which. Past the cooldown the
-	// close put on the name.
+	// With two calls held, each card ends its own. Past the cooldown the
+	// decline put on the name.
 	y.join.SetPairCallSender(y.worded(t, &told))
 	if err := y.host.PairClose(y.ctx, "", "jo"); err != nil {
 		t.Fatal(err)
@@ -796,13 +788,17 @@ func TestPairCallClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, secondReg := y.register(t)
-	if err := y.join.PairCallClose(y.ctx, "", "jo"); err == nil || !strings.Contains(err.Error(), "more than one call") {
-		t.Fatalf("a close that names no call = %v", err)
+	if err := y.join.DeclineAsk(y.ctx, firstReg.Bead, firstReg.Ask, "no", "jo"); err != nil {
+		t.Fatal(err)
 	}
-	for _, id := range []string{firstReg.ID, secondReg.ID} {
-		if err := y.join.PairCallClose(y.ctx, id, "jo"); err != nil {
-			t.Fatal(err)
-		}
+	if bead, seq, _ := y.card(t); bead != secondReg.Bead || seq != secondReg.Ask {
+		t.Fatalf("the card left open is %d on %s, want the second call's: %d on %s", seq, bead, secondReg.Ask, secondReg.Bead)
+	}
+	if err := y.join.DeclineAsk(y.ctx, secondReg.Bead, secondReg.Ask, "no", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if evs := y.join.refusals(t); len(evs) != 4 {
+		t.Fatalf("refusals = %+v", evs)
 	}
 }
 
@@ -904,7 +900,7 @@ func TestPairCallIsAnsweredByThePerson(t *testing.T) {
 	if err != nil {
 		t.Skipf("this process cannot be described: %v", err)
 	}
-	if err := y.join.CrewStarted(y.ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := y.join.CrewStartedFor(y.ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	pane := WithCaller(y.ctx, me)
@@ -1194,8 +1190,8 @@ func TestPairCallRegisterRefusesWhatIsNoCall(t *testing.T) {
 }
 
 // The joiner's digits wait for the host's word: the answer is carried while
-// its operator still deliberates, and saves once they confirm. A close
-// meanwhile waits the answer out instead of ending under it.
+// its operator still deliberates, and saves once they confirm. A decline
+// meanwhile is refused instead of ending the call under it.
 func TestPairCallWaitsForTheHost(t *testing.T) {
 	// Sequential: the package's fake clock and Stretch (via newPairHost).
 	y := newCallYards(t)
@@ -1232,8 +1228,8 @@ func TestPairCallWaitsForTheHost(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the answer was not carried to the host")
 	}
-	if err := y.join.PairCallClose(y.ctx, "", "jo"); err == nil || !strings.Contains(err.Error(), "being carried") {
-		t.Fatalf("a close while an answer is carried = %v", err)
+	if err := y.join.DeclineAsk(y.ctx, bead, seq, "no", "jo"); err == nil || !strings.Contains(err.Error(), "is answered already") {
+		t.Fatalf("a decline while an answer is carried = %v", err)
 	}
 	if _, err := y.host.PairAnswer(y.ctx, "", true, "jo"); err != nil {
 		t.Fatal(err)
@@ -1706,7 +1702,7 @@ func TestPairingCardIsAnsweredByThePerson(t *testing.T) {
 	if err != nil {
 		t.Skipf("this process cannot be described: %v", err)
 	}
-	if err := h.CrewStarted(h.ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := h.CrewStartedFor(h.ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	pane := WithCaller(h.ctx, me)

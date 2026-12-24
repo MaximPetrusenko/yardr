@@ -839,7 +839,7 @@ func TestGoogleChatPackHearsASignedDelivery(t *testing.T) {
 	}
 	counts := func(when string, events, inbox int) {
 		t.Helper()
-		page, err := r.st.Inbox(ctx, "yardmaster", 0)
+		page, err := r.st.InboxFor(ctx, "yardmaster", "", 0)
 		must(err)
 		if got := len(r.hookEvents(t)); got != events || page.Total != inbox {
 			t.Fatalf("%s: %d hook events and %d in the yardmaster's inbox, want %d and %d", when, got, page.Total, events, inbox)

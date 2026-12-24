@@ -85,7 +85,7 @@ func TestConversationHasTheTrustedName(t *testing.T) {
 	if all[3].Delivery != store.MailQueued || all[2].Delivery != "" || all[2].Read {
 		t.Fatalf("the letters = %+v", all[2:4])
 	}
-	if err := y.api.AckInbox(y.ctx, "clerk", all[2].Seq); err != nil {
+	if err := y.api.AckInboxFor(y.ctx, "clerk", "", all[2].Seq); err != nil {
 		t.Fatal(err)
 	}
 	if got, _, _ := y.api.Conversation(y.ctx, "jo", "clerk", 0, 0, 0); !got[2].Read || got[4].Read {

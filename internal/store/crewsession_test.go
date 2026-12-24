@@ -280,7 +280,6 @@ func TestJournalRefusesAMembersNote(t *testing.T) {
 	}
 	writes := map[string]func(bead, text, actor string) error{
 		"AddNote":    func(bead, text, actor string) error { return s.AddNote(ctx, bead, text, actor) },
-		"AddNoted":   func(bead, text, actor string) error { _, err := s.AddNoted(ctx, bead, text, actor); return err },
 		"AddNotedAs": func(bead, text, actor string) error { _, err := s.AddNotedAs(ctx, bead, text, actor, ""); return err },
 	}
 	refused := func(who string) {
@@ -376,7 +375,7 @@ func TestInboxSlices(t *testing.T) {
 	if err := s.Mail(ctx, "yardmaster", "from jo", "jo"); err != nil {
 		t.Fatal(err)
 	}
-	line, err := s.Inbox(ctx, "yardmaster", 10)
+	line, err := s.InboxFor(ctx, "yardmaster", "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -395,7 +394,7 @@ func TestInboxSlices(t *testing.T) {
 		t.Errorf("InboxFor ada = %v, want no-conversation refusal", err)
 	}
 	// Acking the line's slice leaves the conversation's unread, and back.
-	if err := s.AckInbox(ctx, "yardmaster", line.Events[0].Seq); err != nil {
+	if err := s.AckInboxFor(ctx, "yardmaster", "", line.Events[0].Seq); err != nil {
 		t.Fatal(err)
 	}
 	if hal, err = s.InboxFor(ctx, "yardmaster", "hal", 10); err != nil || hal.Total != 1 {
@@ -407,7 +406,7 @@ func TestInboxSlices(t *testing.T) {
 	if hal, err = s.InboxFor(ctx, "yardmaster", "hal", 10); err != nil || hal.Total != 0 {
 		t.Fatalf("hal slice after its ack = %+v, %v; want empty", hal, err)
 	}
-	if line, err = s.Inbox(ctx, "yardmaster", 10); err != nil || line.Total != 0 {
+	if line, err = s.InboxFor(ctx, "yardmaster", "", 10); err != nil || line.Total != 0 {
 		t.Fatalf("line inbox = %+v, %v; want empty", line, err)
 	}
 }
@@ -467,9 +466,6 @@ func TestCrewInboxReceipts(t *testing.T) {
 		for _, tc := range steps {
 			t.Run(tc.name, func(t *testing.T) {
 				check(t, crew, tc.session, tc.through, func() error {
-					if tc.session == "" {
-						return s.AckInbox(ctx, crew, tc.through)
-					}
 					return s.AckInboxFor(ctx, crew, tc.session, tc.through)
 				}, tc.want...)
 			})
@@ -503,7 +499,7 @@ func TestCrewInboxReceipts(t *testing.T) {
 		{"stale", "", halMail, nil},
 	})
 	acks("watcher", []ack{{"hook without delivery", "", first, nil}})
-	page, err := s.Inbox(ctx, "yardmaster", 0)
+	page, err := s.InboxFor(ctx, "yardmaster", "", 0)
 	must(err)
 	r, err := s.GetCrew(ctx, "yardmaster")
 	must(err)
@@ -593,11 +589,11 @@ func TestCrewInboxReceiptsStayWithReader(t *testing.T) {
 		return seq
 	}
 	first := hook("first")
-	must(s.AckInbox(ctx, "watcher", mail))
-	must(s.AckInbox(ctx, "watcher", first))
+	must(s.AckInboxFor(ctx, "watcher", "", mail))
+	must(s.AckInboxFor(ctx, "watcher", "", first))
 	shown := hook("shown")
 	must(s.MarkNotifiedFor(ctx, "watcher", "", shown))
-	must(s.AckInbox(ctx, "watcher", shown))
+	must(s.AckInboxFor(ctx, "watcher", "", shown))
 
 	var receipts []store.Event
 	for _, e := range kindsAfter(t, s, before) {
@@ -614,7 +610,7 @@ func TestCrewInboxReceiptsStayWithReader(t *testing.T) {
 			t.Fatalf("receipt = %+v, want actor and reader watcher", e)
 		}
 	}
-	line, err := s.Inbox(ctx, "yardmaster", 10)
+	line, err := s.InboxFor(ctx, "yardmaster", "", 10)
 	must(err)
 	var got []string
 	for _, e := range line.Events {
@@ -632,7 +628,7 @@ func TestCrewInboxReceiptsStayWithReader(t *testing.T) {
 			t.Fatalf("yardmaster hal slice holds watcher's %s: %+v", e.Kind, hal.Events)
 		}
 	}
-	own, err := s.Inbox(ctx, "watcher", 10)
+	own, err := s.InboxFor(ctx, "watcher", "", 10)
 	must(err)
 	if own.Total != 0 {
 		t.Fatalf("watcher inbox after its acks = %+v, want empty", own.Events)
@@ -660,7 +656,7 @@ func TestCrewPrimeHidesOtherMembersReceipts(t *testing.T) {
 	}
 	must(s.AddSubscription(ctx, "watcher", store.Subscription{Source: "telegram", Scope: store.ScopeAll}, "jo"))
 	must(s.AddSubscription(ctx, "yardmaster", store.Subscription{Source: "telegram", Scope: store.ScopeAll}, "jo"))
-	must(s.CrewStarted(ctx, "yardmaster", nil))
+	must(s.CrewStartedFor(ctx, "yardmaster", "", nil))
 	at = at.Add(time.Second)
 	before := head(t, s)
 	hook := func(text string) uint64 {
@@ -672,17 +668,17 @@ func TestCrewPrimeHidesOtherMembersReceipts(t *testing.T) {
 	must(s.Mail(ctx, "watcher", "hi", "jo"))
 	mail := head(t, s)
 	first := hook("first")
-	must(s.AckInbox(ctx, "watcher", mail))
-	must(s.AckInbox(ctx, "watcher", first))
+	must(s.AckInboxFor(ctx, "watcher", "", mail))
+	must(s.AckInboxFor(ctx, "watcher", "", first))
 	shown := hook("shown")
 	must(s.MarkNotifiedFor(ctx, "watcher", "", shown))
-	must(s.AckInbox(ctx, "watcher", shown))
+	must(s.AckInboxFor(ctx, "watcher", "", shown))
 	must(s.Mail(ctx, "yardmaster", "hey", "jo"))
 	ownMail := head(t, s)
 	ownHook := hook("own")
-	must(s.AckInbox(ctx, "yardmaster", ownMail))
+	must(s.AckInboxFor(ctx, "yardmaster", "", ownMail))
 	must(s.MarkNotifiedFor(ctx, "yardmaster", "", ownHook))
-	must(s.AckInbox(ctx, "yardmaster", ownHook))
+	must(s.AckInboxFor(ctx, "yardmaster", "", ownHook))
 
 	var receipts []store.Event
 	for _, e := range kindsAfter(t, s, before) {
@@ -697,8 +693,8 @@ func TestCrewPrimeHidesOtherMembersReceipts(t *testing.T) {
 
 	// The session ends without a handoff: the next prime falls back to
 	// what happened since the first start.
-	must(s.CrewStarted(ctx, "yardmaster", nil))
-	p, err := s.CrewPrime(ctx, "yardmaster")
+	must(s.CrewStartedFor(ctx, "yardmaster", "", nil))
+	p, err := s.CrewPrimeFor(ctx, "yardmaster", "")
 	must(err)
 	if !p.NoHandoff {
 		t.Fatal("prime after a start with no handoff has no recovery summary")
@@ -740,14 +736,14 @@ func TestInboxSliceUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Before the conversation exists, hal's mail falls back to the line.
-	line, err := s.Inbox(ctx, "yardmaster", 10)
+	line, err := s.InboxFor(ctx, "yardmaster", "", 10)
 	if err != nil || line.Total != 1 {
 		t.Fatalf("line inbox before upgrade = %+v, %v; want hal's mail", line, err)
 	}
 	if err := s.Mail(ctx, "yardmaster", "late from hal", "hal"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AckInbox(ctx, "yardmaster", line.Events[0].Seq); err != nil {
+	if err := s.AckInboxFor(ctx, "yardmaster", "", line.Events[0].Seq); err != nil {
 		t.Fatal(err)
 	}
 	serveYardmaster(t, s, ctx, "", map[string]string{"hal": "/tmp/hal.env"})
@@ -763,7 +759,7 @@ func TestInboxSliceUpgrade(t *testing.T) {
 	if hal.Total != 1 || hal.Events[0].Data["text"] != "late from hal" {
 		t.Fatalf("hal slice after upgrade = %+v, want the late mail alone", hal.Events)
 	}
-	if line, err = s.Inbox(ctx, "yardmaster", 10); err != nil || line.Total != 0 {
+	if line, err = s.InboxFor(ctx, "yardmaster", "", 10); err != nil || line.Total != 0 {
 		t.Fatalf("line inbox after upgrade = %+v, %v; want empty", line, err)
 	}
 }
@@ -777,12 +773,12 @@ func TestConversationRowStartsAtLineCursor(t *testing.T) {
 	if err := s.Mail(ctx, "yardmaster", "from hal", "hal"); err != nil {
 		t.Fatal(err)
 	}
-	page, err := s.Inbox(ctx, "yardmaster", 10)
+	page, err := s.InboxFor(ctx, "yardmaster", "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The line acks past hal's mail positionally without seeing it.
-	if err := s.AckInbox(ctx, "yardmaster", page.Last); err != nil {
+	if err := s.AckInboxFor(ctx, "yardmaster", "", page.Last); err != nil {
 		t.Fatal(err)
 	}
 	r, err := s.GetCrew(ctx, "yardmaster")
@@ -878,7 +874,7 @@ func TestAskAnswerRoutedToAsker(t *testing.T) {
 	if hal.Total != 1 || store.AskSessionOf(hal.Events[0]) != "hal" {
 		t.Fatalf("hal slice = %+v, want its answer alone", hal.Events)
 	}
-	line, err := s.Inbox(ctx, "yardmaster", 10)
+	line, err := s.InboxFor(ctx, "yardmaster", "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1005,7 +1001,7 @@ func TestWriterAsksListsAsksOnJournalAndMemory(t *testing.T) {
 		}
 	}
 	// What the line is primed with, which reads the same list.
-	prime, err := s.CrewPrime(ctx, crew.Name)
+	prime, err := s.CrewPrimeFor(ctx, crew.Name, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1057,7 +1053,7 @@ func TestJournalHandoffPerSession(t *testing.T) {
 	if len(prime.Since) != 0 {
 		t.Errorf("hal prime since = %d entries, want none (handoff last)", len(prime.Since))
 	}
-	line, err := s.CrewPrime(ctx, "yardmaster")
+	line, err := s.CrewPrimeFor(ctx, "yardmaster", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1253,10 +1249,10 @@ func TestContextAskedAndReadings(t *testing.T) {
 	s := storetest.New(t)
 	ctx := context.Background()
 	yardmaster(t, s)
-	if err := s.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "yardmaster"}); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "yardmaster"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetContext(ctx, "yardmaster", 50, 200000); err != nil {
+	if err := s.SetContextFor(ctx, "yardmaster", "", 50, 200000); err != nil {
 		t.Fatal(err)
 	}
 	r, _ := s.GetCrew(ctx, "yardmaster")
@@ -1264,13 +1260,13 @@ func TestContextAskedAndReadings(t *testing.T) {
 		t.Fatalf("reading = %+v", r.CrewSession)
 	}
 	rev := r.Revision
-	if err := s.SetContext(ctx, "yardmaster", 50, 200000); err != nil {
+	if err := s.SetContextFor(ctx, "yardmaster", "", 50, 200000); err != nil {
 		t.Fatal(err)
 	}
 	if r, _ := s.GetCrew(ctx, "yardmaster"); r.Revision != rev {
 		t.Fatal("a repeated reading wrote")
 	}
-	if err := s.MarkContextAsked(ctx, "yardmaster", 60, 200000); err != nil {
+	if err := s.MarkContextAskedFor(ctx, "yardmaster", "", 60, 200000); err != nil {
 		t.Fatal(err)
 	}
 	r, _ = s.GetCrew(ctx, "yardmaster")
@@ -1293,7 +1289,7 @@ func TestContextAskedAndReadings(t *testing.T) {
 	if asked != 1 {
 		t.Fatalf("crew_context_asked events = %d, want 1", asked)
 	}
-	if err := s.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "yardmaster-2"}); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "yardmaster-2"}); err != nil {
 		t.Fatal(err)
 	}
 	if r, _ := s.GetCrew(ctx, "yardmaster"); r.ContextAskedAt != nil || r.ContextPct != 0 || r.ContextAt != nil {

@@ -893,43 +893,18 @@ func (s *Store) AddNote(ctx context.Context, id, text, actor string, files ...Bl
 	})
 }
 
-// AddNoted adds and returns a plain note, seq and all (yardr bead note).
-func (s *Store) AddNoted(ctx context.Context, id, text, actor string) (*Note, error) {
-	// A bead's handle never holds an "@" (validID).
-	if bead, peer, foreign := strings.Cut(id, "@"); foreign {
-		return nil, s.refuseForeignNote(bead, peer)
-	}
-	if err := noteWords(text, nil); err != nil {
-		return nil, err
-	}
-	var out *Note
-	err := s.writeVia(ctx, func(w *wtx) error {
-		row, err := w.loadBead(id)
-		if err != nil {
-			return err
-		}
-		author, err := paneAuthor(w.Tx, callerOf(ctx), actor)
-		if err != nil {
-			return err
-		}
-		out, err = w.addNoted(row, NoteNote, text, author)
-		return err
-	})
-	return out, err
-}
-
-// AddNotedAs is AddNoted as the session: a plain note that tells the
-// bead's live session unless the writer is that session itself. session
-// is "" outside one. The note names the session it is for (Notify, and
-// "session" on its noted event), and the daemon nudges that session's
-// agent about it once, when idle. Notes through any other write tell
-// nothing: a move's note ends the session in the same write, asks and
-// answers have their own flows, and the daemon notes past its sessions'
-// ends. files are the files the note carries, each as its hash as PutBlob
-// answered it with the name the sender gives it. A note needs words, with
-// files or without (noteWords). From a session's or a crew member's pane
-// the note is stored as that session's actor or that crew member,
-// whatever actor says; from anywhere else, as given (paneAuthor).
+// AddNotedAs adds and returns a plain note, seq and all (yardr bead note), and
+// tells the bead's live session unless the writer is that session itself.
+// session is "" outside one. The note names the session it is for (Notify, and
+// "session" on its noted event), and the daemon nudges that session's agent
+// about it once, when idle. Notes through any other write tell nothing: a
+// move's note ends the session in the same write, asks and answers have their
+// own flows, and the daemon notes past its sessions' ends. files are the files
+// the note carries, each as its hash as PutBlob answered it with the name the
+// sender gives it. A note needs words, with files or without (noteWords). From
+// a session's or a crew member's pane the note is stored as that session's
+// actor or that crew member, whatever actor says; from anywhere else, as given
+// (paneAuthor).
 func (s *Store) AddNotedAs(ctx context.Context, id, text, actor, session string, files ...BlobFile) (*Note, error) {
 	// A bead's handle never holds an "@" (validID).
 	if bead, peer, foreign := strings.Cut(id, "@"); foreign {

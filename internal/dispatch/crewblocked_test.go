@@ -637,7 +637,7 @@ func TestCrewBlockedMinuteIsForUnreadMailFromAPerson(t *testing.T) {
 		{"mail that was read", func(t *testing.T, s store.API) {
 			ctx := context.Background()
 			must(t, s.Mail(ctx, "yardmaster", "hello", "jo"))
-			must(t, s.AckInbox(ctx, "yardmaster", mailsTo(t, s, "yardmaster")[0].Seq))
+			must(t, s.AckInboxFor(ctx, "yardmaster", "", mailsTo(t, s, "yardmaster")[0].Seq))
 		}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

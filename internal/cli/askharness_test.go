@@ -263,7 +263,7 @@ func TestInitStartAsksTheHarnessInATerminalOnly(t *testing.T) {
 		t.Helper()
 		// Each start is the first: no session of the yardmaster from the last.
 		if _, err := a.st.GetCrew(context.Background(), "yardmaster"); err == nil {
-			if err := a.st.CrewStopped(context.Background(), "yardmaster", "test"); err != nil {
+			if err := a.st.CrewStoppedFor(context.Background(), "yardmaster", "", "test"); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -423,7 +423,7 @@ func TestInitStartMakesOneCallAfterAFailure(t *testing.T) {
 	a.login()
 	stubStart(t, a.st, yardmasterHandle())
 	stubPane(t, answeredPane)
-	if err := a.st.CrewStopped(ctx, "yardmaster", "test"); err != nil {
+	if err := a.st.CrewStoppedFor(ctx, "yardmaster", "", "test"); err != nil {
 		t.Fatal(err)
 	}
 	out, err = run(t, a.app().rootCmd(), "init", "--harness", "claude", "--start")
@@ -439,7 +439,7 @@ func TestInitStartMakesOneCallAfterAFailure(t *testing.T) {
 	setInteractive(t, true)
 	silent()
 	a.fails()
-	if err := a.st.CrewStopped(ctx, "yardmaster", "test"); err != nil {
+	if err := a.st.CrewStoppedFor(ctx, "yardmaster", "", "test"); err != nil {
 		t.Fatal(err)
 	}
 	out, err = run(t, a.app().rootCmd(), "init", "--harness", "claude", "--start", "--wait", "30ms", "--json")

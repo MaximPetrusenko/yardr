@@ -448,7 +448,7 @@ func TestNudgeForAnAgentAtADialogIsHeldAndSaidOnce(t *testing.T) {
 		t.Fatalf("nudge_held = %+v", ev.Data)
 	}
 	checkInboxShown(t, s)
-	page, err := s.Inbox(context.Background(), "yardmaster", 0)
+	page, err := s.InboxFor(context.Background(), "yardmaster", "", 0)
 	must(t, err)
 	f.atDialog = false
 	later(time.Minute)

@@ -107,7 +107,7 @@ func TestReplyOnABeadAtAPeer(t *testing.T) {
 	if taken, err := own.PeerReceive(ctx, "north", key, []store.PeerMessage{{ID: "e1", Kind: store.PeerBeadEvent, Re: out[0].ID, Body: event}}); err != nil || taken[0].Refused != "" {
 		t.Fatalf("north's bead event = %+v, %v", taken, err)
 	}
-	page, err := st.Inbox(ctx, "clerk", 0)
+	page, err := st.InboxFor(ctx, "clerk", "", 0)
 	if err != nil || len(page.Events) != 1 {
 		t.Fatalf("clerk's inbox = %+v, %v", page, err)
 	}

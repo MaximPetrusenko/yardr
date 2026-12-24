@@ -271,7 +271,7 @@ func TestIssueBodyEditDeliversOnlyNewMentions(t *testing.T) {
 	}
 	inbox := func(name string) int {
 		t.Helper()
-		page, err := r.st.Inbox(ctx, name, 0)
+		page, err := r.st.InboxFor(ctx, name, "", 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -559,7 +559,7 @@ func TestDelegateReachesInbox(t *testing.T) {
 				t.Fatalf("%s: %d", action, code)
 			}
 		}
-		page, err := r.st.Inbox(ctx, "yardmaster", 0)
+		page, err := r.st.InboxFor(ctx, "yardmaster", "", 0)
 		if err != nil {
 			t.Fatal(err)
 		}

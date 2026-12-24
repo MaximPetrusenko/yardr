@@ -719,7 +719,7 @@ func TestYardmasterPromptMigratesToTheLocalRole(t *testing.T) {
 		}}, "me"); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.CrewStarted(ctx, "yardmaster", map[string]any{"pane": "p1"}); err != nil {
+	if err := st.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"pane": "p1"}); err != nil {
 		t.Fatal(err)
 	}
 	plan = build(t, st, loadSmall(t), o)

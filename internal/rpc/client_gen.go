@@ -145,9 +145,6 @@ func (c *Client) AddNote(ctx context.Context, id, text, actor string, files ...s
 func (c *Client) CommentPage(ctx context.Context, id, text, at, actor string) (*store.PageAt, error) {
 	return callV[*store.PageAt](c, ctx, "CommentPage", id, text, at, actor)
 }
-func (c *Client) AddNoted(ctx context.Context, id, text, actor string) (*store.Note, error) {
-	return callV[*store.Note](c, ctx, "AddNoted", id, text, actor)
-}
 func (c *Client) AddNotedAs(ctx context.Context, id, text, actor, session string, files ...store.BlobFile) (*store.Note, error) {
 	return callV[*store.Note](c, ctx, "AddNotedAs", id, text, actor, session, files)
 }
@@ -572,48 +569,6 @@ func (c *Client) DeleteCrew(ctx context.Context, name, rev, actor string) error 
 func (c *Client) SetCrewEnabled(ctx context.Context, name string, enabled bool, rev, actor string) error {
 	return c.call(ctx, "SetCrewEnabled", nil, name, enabled, rev, actor)
 }
-func (c *Client) CrewStarting(ctx context.Context, name string, handle map[string]any) error {
-	return c.call(ctx, "CrewStarting", nil, name, handle)
-}
-func (c *Client) CrewStarted(ctx context.Context, name string, handle map[string]any) error {
-	return c.call(ctx, "CrewStarted", nil, name, handle)
-}
-func (c *Client) CrewSettled(ctx context.Context, name string) error {
-	return c.call(ctx, "CrewSettled", nil, name)
-}
-func (c *Client) CrewStopped(ctx context.Context, name, reason string) error {
-	return c.call(ctx, "CrewStopped", nil, name, reason)
-}
-func (c *Client) CrewGone(ctx context.Context, name, reason string) error {
-	return c.call(ctx, "CrewGone", nil, name, reason)
-}
-func (c *Client) CrewLeft(ctx context.Context, name string, left []map[string]any) error {
-	return c.call(ctx, "CrewLeft", nil, name, left)
-}
-func (c *Client) CrewStatus(ctx context.Context, name, status string) error {
-	return c.call(ctx, "CrewStatus", nil, name, status)
-}
-func (c *Client) SetCrewHandle(ctx context.Context, name string, handle map[string]any) error {
-	return c.call(ctx, "SetCrewHandle", nil, name, handle)
-}
-func (c *Client) CrewStartFailed(ctx context.Context, name, reason string, backoff time.Duration) error {
-	return c.call(ctx, "CrewStartFailed", nil, name, reason, backoff)
-}
-func (c *Client) RequestRestart(ctx context.Context, name, reason, rev, actor string) error {
-	return c.call(ctx, "RequestRestart", nil, name, reason, rev, actor)
-}
-func (c *Client) MarkRotationAsked(ctx context.Context, name string) error {
-	return c.call(ctx, "MarkRotationAsked", nil, name)
-}
-func (c *Client) MarkContextAsked(ctx context.Context, name string, pct, window int) error {
-	return c.call(ctx, "MarkContextAsked", nil, name, pct, window)
-}
-func (c *Client) SetContext(ctx context.Context, name string, pct, window int) error {
-	return c.call(ctx, "SetContext", nil, name, pct, window)
-}
-func (c *Client) MarkNotified(ctx context.Context, name string, seq uint64) error {
-	return c.call(ctx, "MarkNotified", nil, name, seq)
-}
 func (c *Client) CrewStartingFor(ctx context.Context, name, user string, handle map[string]any) error {
 	return c.call(ctx, "CrewStartingFor", nil, name, user, handle)
 }
@@ -677,12 +632,6 @@ func (c *Client) React(ctx context.Context, seq uint64, emoji, actor string) err
 }
 func (c *Client) PutBlob(ctx context.Context, data []byte) (*store.BlobRef, error) {
 	return callV[*store.BlobRef](c, ctx, "PutBlob", data)
-}
-func (c *Client) Inbox(ctx context.Context, name string, limit int) (*store.InboxPage, error) {
-	return callV[*store.InboxPage](c, ctx, "Inbox", name, limit)
-}
-func (c *Client) AckInbox(ctx context.Context, name string, through uint64) error {
-	return c.call(ctx, "AckInbox", nil, name, through)
 }
 func (c *Client) InboxFor(ctx context.Context, name, user string, limit int) (*store.InboxPage, error) {
 	return callV[*store.InboxPage](c, ctx, "InboxFor", name, user, limit)
@@ -777,9 +726,6 @@ func (c *Client) RemoveTimer(ctx context.Context, id, actor string) (*store.Time
 func (c *Client) FireTimers(ctx context.Context, at time.Time) (*store.TimerPass, error) {
 	return callV[*store.TimerPass](c, ctx, "FireTimers", at)
 }
-func (c *Client) CrewPrime(ctx context.Context, name string) (*store.Prime, error) {
-	return callV[*store.Prime](c, ctx, "CrewPrime", name)
-}
 func (c *Client) CrewPrimeFor(ctx context.Context, name, user string) (*store.Prime, error) {
 	return callV[*store.Prime](c, ctx, "CrewPrimeFor", name, user)
 }
@@ -816,9 +762,6 @@ func (c *Client) RemoveSubscriptions(ctx context.Context, name, source, scope st
 }
 func (c *Client) RemoveSubscriptionsKind(ctx context.Context, name, kind, source, scope string, where map[string]string, actor string) (int, error) {
 	return callV[int](c, ctx, "RemoveSubscriptionsKind", name, kind, source, scope, where, actor)
-}
-func (c *Client) RemoveSubscription(ctx context.Context, name string, sub store.Subscription, actor string) error {
-	return c.call(ctx, "RemoveSubscription", nil, name, sub, actor)
 }
 func (c *Client) RemoveSubscriptionKind(ctx context.Context, name, kind string, sub store.Subscription, actor string) error {
 	return c.call(ctx, "RemoveSubscriptionKind", nil, name, kind, sub, actor)
@@ -1091,9 +1034,6 @@ func (c *Client) PairClose(ctx context.Context, id, actor string) error {
 }
 func (c *Client) PairCallRegister(ctx context.Context, o store.PairCallOffer, actor string) (*store.PairCall, error) {
 	return callV[*store.PairCall](c, ctx, "PairCallRegister", o, actor)
-}
-func (c *Client) PairCallClose(ctx context.Context, id, actor string) error {
-	return c.call(ctx, "PairCallClose", nil, id, actor)
 }
 
 func (c *Client) ProposePreview(ctx context.Context, np store.NewPreview, actor string) (*store.Preview, error) {

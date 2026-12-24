@@ -166,7 +166,7 @@ func TestDeclaredDeliveryRecorded(t *testing.T) {
 	if len(in.Headers["Acme-Signature"]) != 1 || in.Body["note"] != "hello" {
 		t.Fatalf("stdin: %s", raw)
 	}
-	page, err := r.st.Inbox(ctx, "ann", 0)
+	page, err := r.st.InboxFor(ctx, "ann", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func TestDeclaredDeliveryRefused(t *testing.T) {
 	}
 	inbox := func() int {
 		t.Helper()
-		page, err := r.st.Inbox(ctx, "ann", 0)
+		page, err := r.st.InboxFor(ctx, "ann", "", 0)
 		if err != nil {
 			t.Fatal(err)
 		}

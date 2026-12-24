@@ -412,7 +412,7 @@ func TestApproveAsk(t *testing.T) {
 	if got, _ := lastAnswer(t, y).Data["answer"].(string); got != line {
 		t.Fatalf("the answer reads %q, want %q", got, line)
 	}
-	page, err := y.Inbox(y.ctx, "yardmaster", 0)
+	page, err := y.InboxFor(y.ctx, "yardmaster", "", 0)
 	if err != nil || page.Total != 1 || page.Events[0].Data["answer"] != line {
 		t.Fatalf("the asker's inbox = %+v, %v, want the one line %q", page, err, line)
 	}

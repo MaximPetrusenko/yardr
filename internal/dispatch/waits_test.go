@@ -64,7 +64,7 @@ func TestBeadThatWaitsLongInAManualGroupRaisesWaitedOnce(t *testing.T) {
 	if got, err := time.ParseDuration(e.Data["waited"].(string)); err != nil || got < time.Hour || got > 62*time.Minute {
 		t.Fatalf("waited says %v (%v), want a little over the hour", e.Data["waited"], err)
 	}
-	page, err := s.Inbox(ctx, "yardmaster", 0)
+	page, err := s.InboxFor(ctx, "yardmaster", "", 0)
 	must(t, err)
 	inbox := 0
 	for _, e := range page.Events {

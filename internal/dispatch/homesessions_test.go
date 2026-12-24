@@ -38,7 +38,7 @@ func TestHomeSessionsHoldTheLastPass(t *testing.T) {
 		_, err := s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "me")
 		return err
 	}())
-	must(t, s.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "yardmaster", "tab": "w1:t1"}))
+	must(t, s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "yardmaster", "tab": "w1:t1"}))
 	b, err := s.CreateBead(ctx, store.NewBead{Title: "feature"}, "me")
 	must(t, err)
 	must(t, d.Reconcile(ctx))
@@ -165,7 +165,7 @@ func TestHomeSessionsKeepCrewWhenStopFails(t *testing.T) {
 	_, err = s.PutCrew(ctx, *member, "me")
 	must(t, err)
 	must(t, s.SetCrewEnabled(ctx, "yardmaster", false, "", "me"))
-	must(t, s.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "yardmaster", "tab": "tab-1"}))
+	must(t, s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "yardmaster", "tab": "tab-1"}))
 	d.Runners = map[string]dispatch.Runner{"herdr": &failedCrewStop{crewRunner: f}}
 
 	must(t, d.Reconcile(ctx))

@@ -110,7 +110,7 @@ func TestUserSubscriptionNotifies(t *testing.T) {
 		}
 	}
 	// The crew member's inbox holds its own delivery and nothing of ada's.
-	if in, err := s.Inbox(ctx, "yardmaster", 0); err != nil || in.Total != 1 || in.Events[0].Seq != closed.Seq {
+	if in, err := s.InboxFor(ctx, "yardmaster", "", 0); err != nil || in.Total != 1 || in.Events[0].Seq != closed.Seq {
 		t.Fatalf("yardmaster's inbox = %+v, %v", in, err)
 	}
 	// A user with no subscription is told nothing.

@@ -285,8 +285,8 @@ func (s *Store) confirmHost(ctx context.Context, p *hostPairing, actor string) {
 // terminal does, so the host sees peer_declined.
 
 // PairAnswering is a call whose verified answer is being carried to the
-// host: held while the store sends yes and waits for the outcome, so a
-// close waits it out instead of ending under it.
+// host: held while the store sends yes and waits for the outcome, so the
+// sweep of lapsed calls does not end it under the wait.
 const PairAnswering = "answering"
 
 // pairCallPrefix starts the id of a call, so a card's answer knows its
@@ -439,42 +439,6 @@ func (s *Store) callOpened(ctx context.Context, jc *pairCall, url, actor string)
 	})
 }
 
-// PairCallClose ends the call id names: the host is told no, so its
-// operator is not left to wait, and nothing is saved. "" is the call the
-// yard holds, where it holds one. It is the operator's, as ending a hosted
-// pairing is; a call whose verified answer is being carried waits that
-// out instead.
-func (s *Store) PairCallClose(ctx context.Context, id, actor string) error {
-	if err := s.mayRead(ctx, actor, ActPair, Object{Kind: KindPeer}); err != nil {
-		return err
-	}
-	s.pair.mu.Lock()
-	jc := s.pair.calls[id]
-	if id == "" {
-		jc = nil
-		for _, c := range s.pair.calls {
-			if jc != nil {
-				s.pair.mu.Unlock()
-				return errors.New("more than one call is held: a call id names which")
-			}
-			jc = c
-		}
-	}
-	if jc == nil {
-		s.pair.mu.Unlock()
-		return fmt.Errorf("that call: %w (a call lives in the server's memory, and ends with it)", ErrNotFound)
-	}
-	if jc.State == PairAnswering {
-		s.pair.mu.Unlock()
-		return errors.New("an answer to this call's card is being carried to the other yard: the call ends with the pairing")
-	}
-	delete(s.pair.calls, jc.ID)
-	s.endJoinCallWrite(ctx, jc, Closed, actor)
-	s.pair.mu.Unlock()
-	s.finishJoinCall(ctx, jc, Closed)
-	return nil
-}
-
 // sweepCallsLocked drops the calls whose hour has run out, claimed for the
 // caller to record under the lock and tell outside it. A carried answer is
 // the answer's to end, not the sweep's.
@@ -507,8 +471,6 @@ func joinEndWords(jc *pairCall, reason string) string {
 		return fmt.Sprintf("%d wrong tries at the digits ended the pairing: nothing was saved on either yard. %s", MaxCheckTries, again)
 	case Declined:
 		return "declined: nothing was saved on either yard"
-	case Closed:
-		return "the pairing was ended: nothing was saved on either yard"
 	}
 	return fmt.Sprintf("the pairing ended (%s): nothing was saved on either yard", reason)
 }
@@ -875,8 +837,8 @@ func (c *cardAnswer) settleJoin(ctx context.Context, err error) error {
 
 // confirmJoin carries a verified answer to the host: yes, then the wait for
 // its word, then what the outcome saves. The call is already marked
-// PairAnswering under the lock, so a close or a fifth wrong try cannot take
-// it while the wait crosses the lock released.
+// PairAnswering under the lock, so neither the sweep nor another answer can
+// take it while the wait crosses the lock released.
 func (c *cardAnswer) confirmJoin(ctx context.Context, jc *pairCall) error {
 	s := c.s
 	wait, cancel := context.WithDeadline(context.WithoutCancel(ctx), jc.Expires)
@@ -886,8 +848,8 @@ func (c *cardAnswer) confirmJoin(ctx context.Context, jc *pairCall) error {
 
 	s.pair.mu.Lock()
 	if cur, ok := s.pair.calls[jc.ID]; !ok || cur.State != PairAnswering {
-		// Ended under the wait, which only a close does, and a close
-		// waits the answer out instead. The wait's answer is dropped.
+		// Ended under the wait, which nothing does to a call marked so. Were
+		// it to happen, the wait's answer is dropped and no peer is saved.
 		s.pair.mu.Unlock()
 		return errors.New("the pairing was ended while the answer was carried: nothing was saved on this yard")
 	}

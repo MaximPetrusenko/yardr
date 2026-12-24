@@ -86,7 +86,7 @@ func TestOperatorUserOfAnOlderYard(t *testing.T) {
 		if err := s.Mail(ctx, "yardmaster", "hello", "clerk"); err != nil {
 			t.Fatal(err)
 		}
-		if page, err := s.Inbox(ctx, "yardmaster", 0); err != nil || page.Total != 1 {
+		if page, err := s.InboxFor(ctx, "yardmaster", "", 0); err != nil || page.Total != 1 {
 			t.Fatalf("the crew member's inbox = %+v, %v", page, err)
 		}
 		// The setting is kept as it is, and a new name gives the operator

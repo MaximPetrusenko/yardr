@@ -152,7 +152,7 @@ type CrewMember struct {
 type CrewSession struct {
 	State string `json:"state"` // stopped running failed
 	// Status is what the running session is doing, as the daemon last saw
-	// it (CrewStatus): working, idle, blocked (it waits at a prompt
+	// it (CrewStatusFor): working, idle, blocked (it waits at a prompt
 	// only a person in its pane can answer) or unknown; "" when none runs
 	// or the daemon has not looked yet.
 	Status string         `json:"status,omitempty"`
@@ -166,7 +166,7 @@ type CrewSession struct {
 	LoginScreen bool `json:"login_screen,omitempty"`
 	LoginLed    bool `json:"login_led,omitempty"`
 	// Starting is the handle, as far as it is known, of a session the
-	// daemon is starting (CrewStarting): its agent can act before the
+	// daemon is starting (CrewStartingFor): its agent can act before the
 	// start is recorded, and its pane is the crew member's from then.
 	Starting           map[string]any `json:"starting,omitempty"`
 	StartedAt          *time.Time     `json:"started_at,omitempty"`
@@ -189,14 +189,14 @@ type CrewSession struct {
 	Notified       uint64     `json:"notified"` // slice nudged about events through this seq
 
 	// Left are the handles of sessions that were gone when the daemon
-	// looked (CrewGone), oldest first: what they ran in is still open
+	// looked (CrewGoneFor), oldest first: what they ran in is still open
 	// in the runtime, and the handle is how the daemon knows it as its own
-	// when it closes all but the latest (CrewLeft).
+	// when it closes all but the latest (CrewLeftFor).
 	Left []map[string]any `json:"left,omitempty"`
 
 	// Uncounted are the sessions that ended and whose agent's count of tokens
 	// is not recorded yet, oldest first. The write that ends a session adds
-	// one (CrewStopped, CrewGone), and RecordCrewUsage takes it off in the
+	// one (CrewStoppedFor, CrewGoneFor), and RecordCrewUsage takes it off in the
 	// write that logs the count. They are kept here and not on the handle,
 	// which that same write clears or moves to Left and the next session's
 	// replaces.
@@ -718,102 +718,9 @@ func (s *Store) SetCrewEnabled(ctx context.Context, name string, enabled bool, r
 	})
 }
 
-// CrewStarting records what is known of a session of the crew member being
-// started, before its agent is: a runner can first record that a start is
-// underway, then its pane, before the agent takes its first prompt seconds
-// before the start is recorded (CrewStarted). A command it runs in them is
-// the crew member's by this handle, whatever actor it names (paneCrew). The
-// recorded start takes it off again; after a failed one it stays while its
-// shell runs (CrewStartFailed).
-func (s *Store) CrewStarting(ctx context.Context, name string, handle map[string]any) error {
-	return s.CrewStartingFor(ctx, name, "", handle)
-}
-
-// CrewStarted records a fresh session. The failure streak stays: only a
-// session that lives (CrewSettled) ends it.
-func (s *Store) CrewStarted(ctx context.Context, name string, handle map[string]any) error {
-	return s.CrewStartedFor(ctx, name, "", handle)
-}
-
-// CrewSettled ends the failure streak: the session has lived
-// MinSessionLife, so its start worked.
-func (s *Store) CrewSettled(ctx context.Context, name string) error {
-	return s.CrewSettledFor(ctx, name, "")
-}
-
-// CrewStatuses are what CrewStatus takes: a runtime's word for
+// CrewStatuses are what CrewStatusFor takes: a runtime's word for
 // what a session is doing, "done" being a turn that ended, which is idle.
 var CrewStatuses = []string{"working", "idle", "blocked", "unknown"}
-
-// CrewStatus records what the crew member's running session is doing, as
-// the daemon saw it on its pass. A change is an event, crew_status
-// with the status and what it was, so a view of the crew follows it
-// from the stream; the same status again writes nothing. The event is on
-// no bead: a session's turns are not its journal's history.
-func (s *Store) CrewStatus(ctx context.Context, name, status string) error {
-	return s.CrewStatusFor(ctx, name, "", status)
-}
-
-// SetCrewHandle replaces the running session's handle (e.g. once its
-// pending first prompt was delivered).
-func (s *Store) SetCrewHandle(ctx context.Context, name string, handle map[string]any) error {
-	return s.SetCrewHandleFor(ctx, name, "", handle)
-}
-
-// CrewStopped records that the session ended (stopped by yard, or died).
-func (s *Store) CrewStopped(ctx context.Context, name, reason string) error {
-	return s.CrewStoppedFor(ctx, name, "", reason)
-}
-
-// CrewGone is CrewStopped for a session that ended by itself in a
-// runtime that keeps what it ran in open: its handle goes to the end of
-// Left, in the same write, so no session's leavings are lost track of.
-func (s *Store) CrewGone(ctx context.Context, name, reason string) error {
-	return s.CrewGoneFor(ctx, name, "", reason)
-}
-
-// CrewLeft replaces Left, once the daemon has closed some of what it
-// lists.
-func (s *Store) CrewLeft(ctx context.Context, name string, left []map[string]any) error {
-	return s.CrewLeftFor(ctx, name, "", left)
-}
-
-// CrewStartFailed counts a failed start (one that did not happen, or a
-// session gone within MinSessionLife); after MaxStartFails in a row the
-// crew member is parked (state failed) until someone starts it again.
-func (s *Store) CrewStartFailed(ctx context.Context, name, reason string, backoff time.Duration) error {
-	return s.CrewStartFailedFor(ctx, name, "", reason, backoff)
-}
-
-// RequestRestart asks the daemon for a fresh session once the current one
-// is idle (or the handoff grace has passed). A rev other than "" must be
-// the crew member's current revision. It asks for the line session, through
-// RequestRestartFor, whose gate covers both.
-func (s *Store) RequestRestart(ctx context.Context, name, reason, rev, actor string) error {
-	return s.RequestRestartFor(ctx, name, "", reason, rev, actor)
-}
-
-// MarkRotationAsked records that the crew member was asked to hand off.
-func (s *Store) MarkRotationAsked(ctx context.Context, name string) error {
-	return s.MarkRotationAskedFor(ctx, name, "")
-}
-
-// MarkContextAsked records that the crew member was asked to hand off for
-// its context use, pct percent of window.
-func (s *Store) MarkContextAsked(ctx context.Context, name string, pct, window int) error {
-	return s.MarkContextAskedFor(ctx, name, "", pct, window)
-}
-
-// SetContext records the crew member's last context reading, pct percent
-// of window.
-func (s *Store) SetContext(ctx context.Context, name string, pct, window int) error {
-	return s.SetContextFor(ctx, name, "", pct, window)
-}
-
-// MarkNotified records that the crew member was nudged about events through seq.
-func (s *Store) MarkNotified(ctx context.Context, name string, seq uint64) error {
-	return s.MarkNotifiedFor(ctx, name, "", seq)
-}
 
 // Journal writes an entry on the crew member's journal bead. A handoff also requests a fresh session. The entry
 // is tagged with the crew session that wrote it (paneCrewSession), so each session reads back its own handoff; a
@@ -1100,16 +1007,11 @@ type InboxPage struct {
 	Last   uint64  `json:"last"`   // seq of the newest unacknowledged event
 }
 
-// Inbox returns up to limit unacknowledged events for the crew member. It
-// reads only the crew member's own index entries and those of its --on kinds
-// after its cursor, never the rest of the log.
-func (s *Store) Inbox(ctx context.Context, name string, limit int) (*InboxPage, error) {
-	return s.InboxFor(ctx, name, "", limit)
-}
-
-// InboxFor is Inbox for one session's slice: the line session's ("") or
-// the conversation session's for user. A user with no conversation is
-// refused: its mail falls back to the line slice, which reads it.
+// InboxFor returns up to limit unacknowledged events of one session's slice:
+// the line session's ("") or the conversation session's for user. It reads
+// only the crew member's own index entries and those of its --on kinds after
+// the session's cursor, never the rest of the log. A user with no conversation
+// is refused: its mail falls back to the line slice, which reads it.
 func (s *Store) InboxFor(ctx context.Context, name, user string, limit int) (*InboxPage, error) {
 	page := &InboxPage{Events: []Event{}}
 	err := s.read(func(tx *bolt.Tx) error {
@@ -1239,20 +1141,10 @@ func inboxKeysBetween(tx *bolt.Tx, r *CrewMember, cursor, through uint64) []stri
 	return out
 }
 
-// AckInbox marks the inbox read through seq.
-func (s *Store) AckInbox(ctx context.Context, name string, through uint64) error {
-	return s.AckInboxFor(ctx, name, "", through)
-}
-
-// CrewPrime gathers what the next session needs, and only that.
-func (s *Store) CrewPrime(ctx context.Context, name string) (*Prime, error) {
-	return s.CrewPrimeFor(ctx, name, "")
-}
-
-// CrewPrimeFor is CrewPrime for one session: the line session ("") or the
-// conversation session for user. The handoff, the asks and the inbox are
-// the session's own; the journal entries since, the memories and the
-// timers are shared. A user with no conversation is refused.
+// CrewPrimeFor gathers what the next session needs, and only that: the line
+// session ("") or the conversation session for user. The handoff, the asks and
+// the inbox are the session's own; the journal entries since, the memories and
+// the timers are shared. A user with no conversation is refused.
 func (s *Store) CrewPrimeFor(ctx context.Context, name, user string) (*Prime, error) {
 	r, err := s.GetCrew(ctx, name)
 	if err != nil {

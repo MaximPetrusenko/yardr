@@ -40,7 +40,7 @@ func TestADialogInPlaceOfTheInputIsToldOfAtOnceAndOnce(t *testing.T) {
 	r, err := s.GetCrew(ctx, "yardmaster")
 	must(t, err)
 	r.Handle[store.HandleKind] = "opencode"
-	must(t, s.SetCrewHandle(ctx, "yardmaster", r.Handle))
+	must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", r.Handle))
 	menu := func(on bool) {
 		f.mu.Lock()
 		defer f.mu.Unlock()

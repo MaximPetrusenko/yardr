@@ -43,7 +43,7 @@ func TestCrewLoginIsToldOnChange(t *testing.T) {
 	ctx := context.Background()
 	yardmaster(t, s)
 	base := map[string]any{"agent": "ym", "pane": "p1"}
-	if err := s.CrewStarted(ctx, "yardmaster", base); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", base); err != nil {
 		t.Fatal(err)
 	}
 	at, err := s.Head(ctx)
@@ -52,7 +52,7 @@ func TestCrewLoginIsToldOnChange(t *testing.T) {
 	}
 	set := func(h map[string]any) {
 		t.Helper()
-		if err := s.SetCrewHandle(ctx, "yardmaster", h); err != nil {
+		if err := s.SetCrewHandleFor(ctx, "yardmaster", "", h); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -173,7 +173,7 @@ func TestCrewLoginFieldsAreDerived(t *testing.T) {
 	// A mark on the handle of a session that does not run is no login
 	// screen, and tells nothing.
 	marked := map[string]any{store.HarnessLoginKey: "Select login method:", store.HarnessLoginAskKey: map[string]any{"ask": 4, "step": "pick"}}
-	if err := s.SetCrewHandle(ctx, "yardmaster", marked); err != nil {
+	if err := s.SetCrewHandleFor(ctx, "yardmaster", "", marked); err != nil {
 		t.Fatal(err)
 	}
 	if raw := served(); says(raw, "login_screen") || says(raw, "login_led") {
@@ -185,7 +185,7 @@ func TestCrewLoginFieldsAreDerived(t *testing.T) {
 
 	// A session started with the marks on its handle sits there: the start
 	// is told as a start.
-	if err := s.CrewStarted(ctx, "yardmaster", marked); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", marked); err != nil {
 		t.Fatal(err)
 	}
 	if raw := served(); !says(raw, "login_screen") || !says(raw, "login_led") {
@@ -206,7 +206,7 @@ func TestCrewLoginFieldsAreDerived(t *testing.T) {
 	}
 
 	// The stop takes the screen with it, and says so as a stop.
-	if err := s.CrewStopped(ctx, "yardmaster", "restarted"); err != nil {
+	if err := s.CrewStoppedFor(ctx, "yardmaster", "", "restarted"); err != nil {
 		t.Fatal(err)
 	}
 	if raw := served(); says(raw, "login_screen") || says(raw, "login_led") {
@@ -224,7 +224,7 @@ func TestCrewLoginOfAConversation(t *testing.T) {
 	t.Parallel()
 	s, ctx := sessionYard(t)
 	serveYardmaster(t, s, ctx, "", map[string]string{"hal": "/tmp/hal.env"})
-	if err := s.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "ym"}); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "ym"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.CrewStartedFor(ctx, "yardmaster", "hal", map[string]any{"agent": "ym-hal"}); err != nil {

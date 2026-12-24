@@ -125,7 +125,7 @@ type Store struct {
 	// mentions holds each crew member's compiled @mention pattern, so matching
 	// an event under the write lock compiles a pattern once per crew member.
 	mentions mentionCache
-	// inboxReads counts the events Inbox decoded, so a test can tell it
+	// inboxReads counts the events InboxFor decoded, so a test can tell it
 	// read only the crew member's own.
 	inboxReads atomic.Int64
 	// sessionReads counts the sessions read through the live index, so a

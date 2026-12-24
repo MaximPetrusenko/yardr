@@ -56,7 +56,7 @@ func TestCrewJournalIsNotWork(t *testing.T) {
 		t.Fatalf("journal counted as work: ready %d dispatchable %d", len(ready), len(disp))
 	}
 	// Redefining keeps runtime state and the journal.
-	if err := s.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "yardmaster"}); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "yardmaster"}); err != nil {
 		t.Fatal(err)
 	}
 	r2, err := s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr", MaxAge: "6h"}, "me")
@@ -164,15 +164,15 @@ func TestCrewGoneKeepsItsHandle(t *testing.T) {
 		return strings.Join(due, " ")
 	}
 	for _, ws := range []string{"w1", "w2", "w3"} {
-		if err := s.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "yardmaster", "workspace": ws,
+		if err := s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "yardmaster", "workspace": ws,
 			"kind": "claude", "agent_session": "id-" + ws}); err != nil {
 			t.Fatal(err)
 		}
-		end := s.CrewGone
+		end := s.CrewGoneFor
 		if ws == "w2" {
-			end = s.CrewStopped
+			end = s.CrewStoppedFor
 		}
-		if err := end(ctx, "yardmaster", "the session is gone"); err != nil {
+		if err := end(ctx, "yardmaster", "", "the session is gone"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -184,7 +184,7 @@ func TestCrewGoneKeepsItsHandle(t *testing.T) {
 		t.Fatalf("uncounted = %q, want the three sessions, gone and stopped alike: %q", got, all)
 	}
 	// Not running: nothing to keep, and no second event.
-	if err := s.CrewGone(ctx, "yardmaster", "again"); err != nil || left() != "w1 w3" || owed() != all {
+	if err := s.CrewGoneFor(ctx, "yardmaster", "", "again"); err != nil || left() != "w1 w3" || owed() != all {
 		t.Fatalf("gone twice: left %q, uncounted %q, %v", left(), owed(), err)
 	}
 	evs, _ := s.Events(ctx, "yardmaster-journal", 100)
@@ -197,8 +197,8 @@ func TestCrewGoneKeepsItsHandle(t *testing.T) {
 	if stopped != 3 {
 		t.Fatalf("%d crew_stopped events, want 3", stopped)
 	}
-	if err := s.CrewLeft(ctx, "yardmaster", []map[string]any{{"workspace": "w3"}}); err != nil || left() != "w3" {
-		t.Fatalf("after CrewLeft: left %q, %v", left(), err)
+	if err := s.CrewLeftFor(ctx, "yardmaster", "", []map[string]any{{"workspace": "w3"}}); err != nil || left() != "w3" {
+		t.Fatalf("after CrewLeftFor: left %q, %v", left(), err)
 	}
 	// Redefining the crew member keeps them, and what waits to be counted.
 	if _, err := s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "me"); err != nil || left() != "w3" || owed() != all {
@@ -255,10 +255,10 @@ func TestJournalCapsAndHandoff(t *testing.T) {
 
 	// So are the same words from the next session, which has the same tag
 	// (the line's): its start took the pending restart away.
-	if err := s.CrewStarting(ctx, "yardmaster", map[string]any{"agent": "yardmaster"}); err != nil {
+	if err := s.CrewStartingFor(ctx, "yardmaster", "", map[string]any{"agent": "yardmaster"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CrewStarted(ctx, "yardmaster", nil); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if repeat, err := s.Journal(ctx, "yardmaster", store.NoteHandoff, second, "yardmaster"); err != nil || repeat {
@@ -347,7 +347,7 @@ func TestInboxFilteringAndAck(t *testing.T) {
 	if err := s.Mail(ctx, "nobody", "hi", "chris"); err == nil {
 		t.Fatal("mail to an unknown crew member accepted")
 	}
-	page, err := s.Inbox(ctx, "yardmaster", 10)
+	page, err := s.InboxFor(ctx, "yardmaster", "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -358,10 +358,10 @@ func TestInboxFilteringAndAck(t *testing.T) {
 	if strings.Join(kinds, ",") != "gave_up,mail" || page.Total != 2 {
 		t.Fatalf("inbox = %v (total %d)", kinds, page.Total)
 	}
-	if err := s.AckInbox(ctx, "yardmaster", page.Last); err != nil {
+	if err := s.AckInboxFor(ctx, "yardmaster", "", page.Last); err != nil {
 		t.Fatal(err)
 	}
-	if page, _ = s.Inbox(ctx, "yardmaster", 10); page.Total != 0 {
+	if page, _ = s.InboxFor(ctx, "yardmaster", "", 10); page.Total != 0 {
 		t.Fatalf("inbox after ack = %d", page.Total)
 	}
 }
@@ -371,14 +371,14 @@ func TestPrimeIsBounded(t *testing.T) {
 	s := storetest.New(t)
 	ctx := context.Background()
 	yardmaster(t, s)
-	_ = s.CrewStarted(ctx, "yardmaster", nil)
+	_ = s.CrewStartedFor(ctx, "yardmaster", "", nil)
 	_, _ = s.Journal(ctx, "yardmaster", store.NoteJournal, "old context", "yardmaster")
 	_, _ = s.Journal(ctx, "yardmaster", store.NoteHandoff, "HANDOFF-1", "yardmaster")
 	for i := 0; i < store.PrimeEntries+5; i++ {
 		_, _ = s.Journal(ctx, "yardmaster", store.NoteJournal, "entry", "yardmaster")
 	}
-	_ = s.CrewStarted(ctx, "yardmaster", nil) // the session after the handoff
-	p, err := s.CrewPrime(ctx, "yardmaster")
+	_ = s.CrewStartedFor(ctx, "yardmaster", "", nil) // the session after the handoff
+	p, err := s.CrewPrimeFor(ctx, "yardmaster", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -393,8 +393,8 @@ func TestPrimeIsBounded(t *testing.T) {
 	// what happened since the last handoff.
 	time.Sleep(5 * time.Millisecond)
 	_ = s.Mail(ctx, "yardmaster", "are you there?", "chris")
-	_ = s.CrewStarted(ctx, "yardmaster", nil)
-	p, _ = s.CrewPrime(ctx, "yardmaster")
+	_ = s.CrewStartedFor(ctx, "yardmaster", "", nil)
+	p, _ = s.CrewPrimeFor(ctx, "yardmaster", "")
 	if !p.NoHandoff || p.EventCounts["mail"] != 1 || len(p.Recent) == 0 || len(p.Recent) > store.PrimeFallback {
 		t.Fatalf("fallback: nohandoff %v counts %v recent %d", p.NoHandoff, p.EventCounts, len(p.Recent))
 	}
@@ -531,7 +531,7 @@ func TestPrimeMemoriesAreCapped(t *testing.T) {
 	}, store.Expect{}, "me"); err != nil {
 		t.Fatal(err)
 	}
-	p, err := s.CrewPrime(ctx, "yardmaster")
+	p, err := s.CrewPrimeFor(ctx, "yardmaster", "")
 	if err != nil {
 		t.Fatal(err)
 	}

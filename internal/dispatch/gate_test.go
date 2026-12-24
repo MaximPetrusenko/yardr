@@ -118,7 +118,7 @@ func TestGateDoesNotStopLiveCrew(t *testing.T) {
 		{
 			name: "restart requested",
 			change: func(ctx context.Context, s store.API) error {
-				return s.RequestRestart(ctx, "yardmaster", "requested by me", "", "me")
+				return s.RequestRestartFor(ctx, "yardmaster", "", "requested by me", "", "me")
 			},
 		},
 	} {

@@ -132,7 +132,7 @@ func downYardOwned(t *testing.T, status map[string]string, beads ...string) (hom
 	})
 	serverStops = new(int)
 	stub(t, &stopServer, func(*config.Config) error { *serverStops++; return nil })
-	if err := st.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "yardmaster", "tab": "w1:t1"}); err != nil {
+	if err := st.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "yardmaster", "tab": "w1:t1"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.PutDepot(ctx, store.Depot{Name: "repo"}, "Jo"); err != nil {
@@ -612,10 +612,10 @@ func TestDownWithHerdrsServerDown(t *testing.T) {
 func TestDownStopsAStartThatWasUnderway(t *testing.T) {
 	_, st, panes, _, a, _ := downYard(t, map[string]string{"starting": "idle"})
 	ctx := context.Background()
-	if err := st.CrewStopped(ctx, "yardmaster", "test"); err != nil {
+	if err := st.CrewStoppedFor(ctx, "yardmaster", "", "test"); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.CrewStarting(ctx, "yardmaster", map[string]any{"agent": "starting", "tab": "w9:t1"}); err != nil {
+	if err := st.CrewStartingFor(ctx, "yardmaster", "", map[string]any{"agent": "starting", "tab": "w9:t1"}); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := run(t, a(false).rootCmd(), "down", "--handoff-wait", "0"); err != nil || !slices.Equal(panes.stopped, []string{"starting"}) {
@@ -624,7 +624,7 @@ func TestDownStopsAStartThatWasUnderway(t *testing.T) {
 	if r, _ := st.GetCrew(ctx, "yardmaster"); r.Starting != nil {
 		t.Fatalf("the start is still underway to the store: %v", r.Starting)
 	}
-	if err := st.CrewStarting(ctx, "yardmaster", map[string]any{"agent": "long gone", "tab": "w9:t1"}); err != nil {
+	if err := st.CrewStartingFor(ctx, "yardmaster", "", map[string]any{"agent": "long gone", "tab": "w9:t1"}); err != nil {
 		t.Fatal(err)
 	}
 	// What a start left whose pane is gone is no agent.
@@ -686,7 +686,7 @@ func TestDownIsRefusedFromAnAgentsPane(t *testing.T) {
 					t.Fatal(err)
 				}
 			case store.CallerCrew:
-				if err := own.CrewStarted(ctx, "yardmaster", handle("yardmaster")); err != nil {
+				if err := own.CrewStartedFor(ctx, "yardmaster", "", handle("yardmaster")); err != nil {
 					t.Fatal(err)
 				}
 			}

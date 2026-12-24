@@ -178,7 +178,7 @@ func TestYardrDoneOnce(t *testing.T) {
 	}
 	wantHeard(t, s, direct.ID, "done", "closed:done")
 
-	page, err := s.Inbox(ctx, "done", 0)
+	page, err := s.InboxFor(ctx, "done", "", 0)
 	if err != nil || page.Total != 2 {
 		t.Fatalf("inbox = %+v, %v", page, err)
 	}
@@ -357,20 +357,20 @@ func TestCrewDoesNotHearOfItself(t *testing.T) {
 		subscribe(t, s, r, yardrSub(store.ScopeAll, "type="+store.TypeJournal))
 	}
 	subscribe(t, s, "yardmaster", yardrSub(store.ScopeAll, "bead=yardmaster-journal"))
-	if err := s.CrewStarted(ctx, "yardmaster", map[string]any{"pane": "p1"}); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"pane": "p1"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Journal(ctx, "yardmaster", store.NoteJournal, "starting on the queue", "yardmaster-session"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CrewStopped(ctx, "yardmaster", "test"); err != nil {
+	if err := s.CrewStoppedFor(ctx, "yardmaster", "", "test"); err != nil {
 		t.Fatal(err)
 	}
 	wantHeard(t, s, "yardmaster-journal", "yardmaster")
 	wantHeard(t, s, "yardmaster-journal", "other", "subscribed:all", "crew_started:all", "journal:all", "crew_stopped:all")
 	ownJournal := func() []string {
 		t.Helper()
-		page, err := s.Inbox(ctx, "yardmaster", 0)
+		page, err := s.InboxFor(ctx, "yardmaster", "", 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -425,7 +425,7 @@ func TestGroupSubscriptionDeliversToMemberCrew(t *testing.T) {
 	}
 	wantHeard(t, s, b.ID, "yardmaster", "closed:done via approvers")
 	wantHeard(t, s, b.ID, "outsider")
-	page, err := s.Inbox(ctx, "yardmaster", 0)
+	page, err := s.InboxFor(ctx, "yardmaster", "", 0)
 	if err != nil || page.Total != 1 {
 		t.Fatalf("yardmaster inbox = %+v, %v", page, err)
 	}
@@ -452,7 +452,7 @@ func TestOnMatchesKindSubscription(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range []string{"legacy", "subbed"} {
-		page, err := s.Inbox(ctx, r, 0)
+		page, err := s.InboxFor(ctx, r, "", 0)
 		if err != nil || page.Total != 1 || page.Events[0].Kind != "gave_up" {
 			t.Fatalf("%s inbox = %+v, %v", r, page, err)
 		}
@@ -469,7 +469,7 @@ func TestOnMatchesKindSubscription(t *testing.T) {
 	if err := s.SetSetting(ctx, store.ShellCardsSetting, "true", "me"); err != nil {
 		t.Fatal(err)
 	}
-	changed, err := s.Inbox(ctx, "switch-watch", 0)
+	changed, err := s.InboxFor(ctx, "switch-watch", "", 0)
 	if err != nil || changed.Total != 1 || changed.Events[0].Kind != "setting_changed" ||
 		changed.Events[0].Data["key"] != store.ShellCardsSetting || changed.Events[0].Data["value"] != "true" {
 		t.Fatalf("switch-watch inbox = %+v, %v", changed, err)
@@ -486,7 +486,7 @@ func TestOnMatchesKindSubscription(t *testing.T) {
 	if _, err := y.api.TakeBead(store.WithConnection(y.ctx, "laptop"), id, "ada"); err != nil {
 		t.Fatal(err)
 	}
-	page, err := y.api.Inbox(y.ctx, "take-watch", 0)
+	page, err := y.api.InboxFor(y.ctx, "take-watch", "", 0)
 	if err != nil || page.Total != 1 || page.Events[0].Kind != "taken" || page.Events[0].Actor != "ada" ||
 		page.Events[0].Data["group"] != "byhand" || page.Events[0].Data["session"] != session {
 		t.Fatalf("the taken subscription's inbox = %+v, %v", page, err)
@@ -955,14 +955,14 @@ func TestYardrBeadlessExclusions(t *testing.T) {
 	if err := s.MarkNotifiedFor(ctx, "watcher", "", wMail); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AckInbox(ctx, "watcher", wMail); err != nil {
+	if err := s.AckInboxFor(ctx, "watcher", "", wMail); err != nil {
 		t.Fatal(err)
 	}
 	// Acking a non-mail event in watcher's inbox logs inbox_read.
 	if err := s.LogDispatch(ctx, "", store.QuietFailed, "yard", map[string]any{"depot": "yard"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AckInbox(ctx, "watcher", head(t, s)); err != nil {
+	if err := s.AckInboxFor(ctx, "watcher", "", head(t, s)); err != nil {
 		t.Fatal(err)
 	}
 

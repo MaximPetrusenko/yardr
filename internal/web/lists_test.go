@@ -927,8 +927,8 @@ func TestCrewStatus(t *testing.T) {
 	ctx := context.Background()
 	_, err := f.st.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr", Enabled: true, Config: map[string]any{"kind": "codex", "model": "o3"}}, "me")
 	must(t, err)
-	must(t, f.st.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "yardmaster"}))
-	must(t, f.st.CrewStatus(ctx, "yardmaster", "idle"))
+	must(t, f.st.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "yardmaster"}))
+	must(t, f.st.CrewStatusFor(ctx, "yardmaster", "", "idle"))
 	var got web.Crew
 	f.getJSON("/crew", &got)
 	if len(got.Crew) != 1 || got.Crew[0].Status != "idle" || got.Crew[0].Kind != "codex" || got.Crew[0].Model != "o3" ||

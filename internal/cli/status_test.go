@@ -304,10 +304,10 @@ func TestStatusRunningYard(t *testing.T) {
 	home, st, own, a := statusYardOwned(t, "abcdef123456")
 	ctx := context.Background()
 	holdDaemon(t, home)
-	if err := st.CrewStarted(ctx, "yardmaster", yardmasterHandle()); err != nil {
+	if err := st.CrewStartedFor(ctx, "yardmaster", "", yardmasterHandle()); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.CrewStatus(ctx, "yardmaster", "idle"); err != nil {
+	if err := st.CrewStatusFor(ctx, "yardmaster", "", "idle"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.PutCrew(ctx, store.CrewMember{Name: "assembly", Enabled: true}, "me"); err != nil {
@@ -478,10 +478,10 @@ func TestStatusDaemonLost(t *testing.T) {
 	}
 	stub(t, &serverRunning, func(context.Context, *config.Config) bool { return true })
 	ctx := context.Background()
-	if err := st.CrewStarted(ctx, "yardmaster", yardmasterHandle()); err != nil {
+	if err := st.CrewStartedFor(ctx, "yardmaster", "", yardmasterHandle()); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.CrewStatus(ctx, "yardmaster", "idle"); err != nil {
+	if err := st.CrewStatusFor(ctx, "yardmaster", "", "idle"); err != nil {
 		t.Fatal(err)
 	}
 	stopped := time.Now().Add(-time.Hour)
@@ -772,7 +772,7 @@ func TestStatusUnreachableServer(t *testing.T) {
 func TestDoctorWebView(t *testing.T) {
 	home, st, a := statusYard(t, "abcdef123456")
 	holdDaemon(t, home)
-	if err := st.CrewStarted(context.Background(), "yardmaster", yardmasterHandle()); err != nil {
+	if err := st.CrewStartedFor(context.Background(), "yardmaster", "", yardmasterHandle()); err != nil {
 		t.Fatal(err)
 	}
 	stubServices(t, "darwin")

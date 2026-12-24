@@ -109,7 +109,7 @@ func TestOnboardingWithoutAYardmasterSaysWhatDoctorSays(t *testing.T) {
 	testYard(t, st, home, "USER="+os.Getenv("USER"))
 	stub(t, &spawnDaemon, func([]string, *config.Config) (<-chan error, error) {
 		for range store.MaxStartFails {
-			if err := st.CrewStartFailed(context.Background(), "yardmaster", "claude: not logged in", time.Minute); err != nil {
+			if err := st.CrewStartFailedFor(context.Background(), "yardmaster", "", "claude: not logged in", time.Minute); err != nil {
 				t.Error(err)
 			}
 		}
@@ -179,7 +179,7 @@ func TestHandOverAsSomeoneWhoIsNoUser(t *testing.T) {
 	mustAs(t, st, "Jo", "pack", "apply", "starter", "--depot", "web")
 	focused := stubFocus(t)
 	chats := stubChat(t)
-	if err := st.CrewStarted(context.Background(), "yardmaster", yardmasterHandle()); err != nil {
+	if err := st.CrewStartedFor(context.Background(), "yardmaster", "", yardmasterHandle()); err != nil {
 		t.Fatal(err)
 	}
 	stubPane(t, answeredPane)
@@ -201,7 +201,7 @@ func TestHandOverReportsAViewThatFails(t *testing.T) {
 	}
 	mustAs(t, st, "Jo", "pack", "apply", "starter", "--depot", "web")
 	mustAs(t, st, "Jo", "user", "add", "me")
-	if err := st.CrewStarted(context.Background(), "yardmaster", yardmasterHandle()); err != nil {
+	if err := st.CrewStartedFor(context.Background(), "yardmaster", "", yardmasterHandle()); err != nil {
 		t.Fatal(err)
 	}
 	stubPane(t, answeredPane)

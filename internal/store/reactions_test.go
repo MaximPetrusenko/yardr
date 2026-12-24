@@ -217,7 +217,7 @@ func TestReactionInbox(t *testing.T) {
 	if err := s.React(ctx, seq, "👍", "jo"); err != nil {
 		t.Fatal(err)
 	}
-	page, err := s.Inbox(ctx, "yardmaster", 0)
+	page, err := s.InboxFor(ctx, "yardmaster", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,20 +245,20 @@ func TestReactionInbox(t *testing.T) {
 	if err := s.React(ctx, seq, "🎉", "yardmaster"); err != nil {
 		t.Fatal(err)
 	}
-	if page, _ := s.Inbox(ctx, "yardmaster", 0); page.Total != 1 {
+	if page, _ := s.InboxFor(ctx, "yardmaster", "", 0); page.Total != 1 {
 		t.Fatalf("the yardmaster's own reaction is in its inbox: %+v", page.Events)
 	}
 	if box, _ := s.UserInbox(ctx, "jo", 0, "jo"); box.Unread != 1 {
 		t.Fatalf("jo's inbox = %+v", box)
 	}
 	// A clear tells no inbox either.
-	if err := s.AckInbox(ctx, "yardmaster", found.Seq); err != nil {
+	if err := s.AckInboxFor(ctx, "yardmaster", "", found.Seq); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.React(ctx, seq, "", "jo"); err != nil {
 		t.Fatal(err)
 	}
-	if page, _ := s.Inbox(ctx, "yardmaster", 0); page.Total != 0 {
+	if page, _ := s.InboxFor(ctx, "yardmaster", "", 0); page.Total != 0 {
 		t.Fatalf("the clear is in the inbox: %+v", page.Events)
 	}
 }

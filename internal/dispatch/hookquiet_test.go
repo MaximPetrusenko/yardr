@@ -98,7 +98,7 @@ func TestQuietHookLogsHookQuietOnce(t *testing.T) {
 		e.Data["hook"] != "linear" || e.Data["source"] != "token" || e.Data["gap"] != "1h0m0s" || e.Actor != "yard" || e.Bead != nil {
 		t.Fatalf("hook_quiet = %+v, %v; want hook, source, last and gap, by the yard, about no bead", e.Data, err)
 	}
-	page, err := s.Inbox(ctx, "yardmaster", 0)
+	page, err := s.InboxFor(ctx, "yardmaster", "", 0)
 	must(t, err)
 	inbox := 0
 	for _, e := range page.Events {

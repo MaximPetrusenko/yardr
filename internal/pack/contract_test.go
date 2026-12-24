@@ -275,12 +275,12 @@ func TestPackAPI1Stubs(t *testing.T) {
 func TestPackAPI1Hears(t *testing.T) {
 	t.Parallel()
 	st, _, _ := contractSetup(t)
-	page, err := st.Inbox(ctx, "keeper", 0)
+	page, err := st.InboxFor(ctx, "keeper", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if page.Total > 0 {
-		if err := st.AckInbox(ctx, "keeper", page.Last); err != nil {
+		if err := st.AckInboxFor(ctx, "keeper", "", page.Last); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -288,7 +288,7 @@ func TestPackAPI1Hears(t *testing.T) {
 	if _, err := st.CreateBead(ctx, store.NewBead{ID: "api1-decide", Title: "a bead for decide", Depot: depot, Stage: "decide"}, "me"); err != nil {
 		t.Fatal(err)
 	}
-	page, err = st.Inbox(ctx, "keeper", 0)
+	page, err = st.InboxFor(ctx, "keeper", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -559,7 +559,7 @@ func TestPackAPI1Script(t *testing.T) {
 	if second.Status != "closed" || second.CloseReason == nil || *second.CloseReason != "the fixture is done with it" {
 		t.Fatalf("api1-second: status %s reason %v", second.Status, second.CloseReason)
 	}
-	page, err := st.Inbox(ctx, "keeper", 50)
+	page, err := st.InboxFor(ctx, "keeper", "", 50)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -503,7 +503,7 @@ func TestDoctorSetUpYard(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unlock()
-	if err := st.CrewStarted(ctx, "yardmaster", yardmasterHandle()); err != nil {
+	if err := st.CrewStartedFor(ctx, "yardmaster", "", yardmasterHandle()); err != nil {
 		t.Fatal(err)
 	}
 	out, err := run(t, a().rootCmd(), "doctor")
@@ -538,7 +538,7 @@ func TestDoctorSetUpYard(t *testing.T) {
 	if _, err := st.SetHold(ctx, held.ID, true, store.Expect{}, "me"); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.CrewStopped(ctx, "yardmaster", "test"); err != nil {
+	if err := st.CrewStoppedFor(ctx, "yardmaster", "", "test"); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.SetCrewEnabled(ctx, "yardmaster", false, "", "me"); err != nil {
@@ -1063,7 +1063,7 @@ func TestDoctorFailingCrew(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"scribe", "yardmaster"} {
-		if err := st.CrewStartFailed(ctx, name, "no workspace", time.Minute); err != nil {
+		if err := st.CrewStartFailedFor(ctx, name, "", "no workspace", time.Minute); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1108,10 +1108,10 @@ func TestDoctorCrewNotLoggedIn(t *testing.T) {
 		h[dispatch.HarnessLoginKey] = line
 		return h
 	}
-	if err := st.CrewStarted(ctx, "yardmaster", marked("", "Select login method:")); err != nil {
+	if err := st.CrewStartedFor(ctx, "yardmaster", "", marked("", "Select login method:")); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.CrewStarted(ctx, "scribe", marked("kimi", "Error: [auth.login_required]")); err != nil {
+	if err := st.CrewStartedFor(ctx, "scribe", "", marked("kimi", "Error: [auth.login_required]")); err != nil {
 		t.Fatal(err)
 	}
 	out, err := run(t, a().rootCmd(), "doctor")
@@ -1166,7 +1166,7 @@ func TestDoctorDaemonLost(t *testing.T) {
 		return out
 	}
 	cmd("init", "--harness", "claude")
-	if err := st.CrewStarted(ctx, "yardmaster", yardmasterHandle()); err != nil {
+	if err := st.CrewStartedFor(ctx, "yardmaster", "", yardmasterHandle()); err != nil {
 		t.Fatal(err)
 	}
 	stopped := time.Now().Add(-time.Hour)
@@ -1209,13 +1209,13 @@ func TestDoctorYardmasterGivenUpAfterSessionsGoneAtOnce(t *testing.T) {
 	const reason = "the session ended 4s after its start (gone within 1m0s counts as a failed start)"
 	gone := func() {
 		t.Helper()
-		if err := st.CrewStarted(ctx, "yardmaster", yardmasterHandle()); err != nil {
+		if err := st.CrewStartedFor(ctx, "yardmaster", "", yardmasterHandle()); err != nil {
 			t.Fatal(err)
 		}
-		if err := st.CrewStopped(ctx, "yardmaster", "the session is gone"); err != nil {
+		if err := st.CrewStoppedFor(ctx, "yardmaster", "", "the session is gone"); err != nil {
 			t.Fatal(err)
 		}
-		if err := st.CrewStartFailed(ctx, "yardmaster", reason, 2*time.Minute); err != nil {
+		if err := st.CrewStartFailedFor(ctx, "yardmaster", "", reason, 2*time.Minute); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1280,10 +1280,10 @@ func TestDoctorYardmasterStartBlocked(t *testing.T) {
 	wantText(t, cmd("doctor"), "FAULT  yardmaster  yardmaster is not running: the daemon does not start it: "+reason)
 	wantText(t, cmd("crew", "start", "yardmaster"), "yardmaster: start\n  blocked: "+reason+"\n")
 
-	if err := st.CrewStarted(ctx, "yardmaster", yardmasterHandle()); err != nil {
+	if err := st.CrewStartedFor(ctx, "yardmaster", "", yardmasterHandle()); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.CrewStopped(ctx, "yardmaster", "the session is gone"); err != nil {
+	if err := st.CrewStoppedFor(ctx, "yardmaster", "", "the session is gone"); err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"crew", "list"}, {"doctor"}, {"crew", "start", "yardmaster"}} {
@@ -1295,14 +1295,14 @@ func TestDoctorYardmasterStartBlocked(t *testing.T) {
 
 	// A running session's wait in its pane is logged as a block too; it
 	// blocks no start once the session has ended.
-	if err := st.CrewStarted(ctx, "yardmaster", yardmasterHandle()); err != nil {
+	if err := st.CrewStartedFor(ctx, "yardmaster", "", yardmasterHandle()); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.LogDispatch(ctx, ym.Journal, "crew_blocked", "yard", map[string]any{
 		"crew": "yardmaster", "reason": "not ready at startup; answer it in its pane"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.CrewStopped(ctx, "yardmaster", "the session is gone"); err != nil {
+	if err := st.CrewStoppedFor(ctx, "yardmaster", "", "the session is gone"); err != nil {
 		t.Fatal(err)
 	}
 	if out := cmd("crew", "list"); strings.Contains(out, "blocked") {

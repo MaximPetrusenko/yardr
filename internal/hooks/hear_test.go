@@ -143,7 +143,7 @@ func TestHearFromOperatorKeepsOperatorDropsStranger(t *testing.T) {
 	if n := len(r.hookEvents(t)); n != 1 {
 		t.Fatalf("want 1 hook event, got %d", n)
 	}
-	page, err := r.st.Inbox(ctx, "ann", 0)
+	page, err := r.st.InboxFor(ctx, "ann", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestHearFromOperatorKeepsOperatorDropsStranger(t *testing.T) {
 	if n := len(r.hookEvents(t)); n != 1 {
 		t.Fatalf("dropped deliveries recorded: %d hook events", n)
 	}
-	page, err = r.st.Inbox(ctx, "ann", 0)
+	page, err = r.st.InboxFor(ctx, "ann", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -662,7 +662,7 @@ func TestHearByIdentityOffersMappingCard(t *testing.T) {
 			t.Fatalf("held event %d payload = %q, %v, want it to carry %q", i, payload, err, want)
 		}
 	}
-	page, err := r.st.Inbox(ctx, "ann", 0)
+	page, err := r.st.InboxFor(ctx, "ann", "", 0)
 	if err != nil || page.Total != 2 {
 		t.Fatalf("ann's inbox = %+v, %v, want the two held deliveries routed to her", page, err)
 	}

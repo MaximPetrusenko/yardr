@@ -77,7 +77,7 @@ func TestSessionScreen(t *testing.T) {
 	must(api.MarkRunning(ctx, paneLess.ID, map[string]any{"pid": 4242}))
 	_, err = api.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "me")
 	must(err)
-	must(api.CrewStarted(ctx, "yardmaster", map[string]any{"pane": "w1:p2"}))
+	must(api.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"pane": "w1:p2"}))
 	must(api.PutGroup(ctx, store.Group{Name: "gate", Runner: "exec", Limit: 4, Config: map[string]any{"cmd": "true"}}, "me"))
 	script := func(title string, pid int) string {
 		t.Helper()

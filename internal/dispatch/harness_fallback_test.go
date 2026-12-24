@@ -91,7 +91,7 @@ func TestCrewMemberOnAModelLimitRestartsOnItsFallbackAndBack(t *testing.T) {
 		// The stopped session wrote nothing — no handoff stands on its
 		// journal — and the restart carries out all the same, from its
 		// last handoff (none) and its unread inbox.
-		prime, err := s.CrewPrime(ctx, "yardmaster")
+		prime, err := s.CrewPrimeFor(ctx, "yardmaster", "")
 		must(t, err)
 		if prime.Handoff != nil {
 			t.Fatalf("prime handoff = %+v, want none written by the stopped session", prime.Handoff)
@@ -243,7 +243,7 @@ func TestCrewMemberOnAModelLimitRestartsOnItsFallbackAndBack(t *testing.T) {
 			t.Fatalf("start models = %v, want fallback started without a reset time", got)
 		}
 		*now = now.Add(time.Hour)
-		must(t, s.RequestRestart(ctx, "yardmaster", "operator return", "", "jo"))
+		must(t, s.RequestRestartFor(ctx, "yardmaster", "", "operator return", "", "jo"))
 		must(t, d.Reconcile(ctx))
 		must(t, d.Reconcile(ctx))
 		if got := f.startModels(); len(got) != 3 || got[2] != "kimi-code/k3" {
@@ -448,7 +448,7 @@ func TestCrewMemberStartingWhileItsModelsWindowIsUsedUpStartsOnItsFallback(t *te
 		now = now.Add(2 * time.Minute) // expire the primed open answer
 		p.say(kimiFable(0, now.Add(5*time.Hour), fable))
 		primeLimits(t, d, "kimi", "", nil)
-		must(t, s.RequestRestart(ctx, "yardmaster", "handoff", "", "jo"))
+		must(t, s.RequestRestartFor(ctx, "yardmaster", "", "handoff", "", "jo"))
 		f.show(kimiIdle)
 		must(t, d.Reconcile(ctx))
 		must(t, d.Reconcile(ctx))

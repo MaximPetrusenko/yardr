@@ -671,7 +671,7 @@ func TestBeadlessFailureNotifies(t *testing.T) {
 	if ps := pushesOf(t, st); len(ps) != 1 || ps[0].User != "jo" {
 		t.Fatalf("pushes = %+v", ps)
 	}
-	page, err := st.Inbox(ctx, "yardmaster", 10)
+	page, err := st.InboxFor(ctx, "yardmaster", "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}

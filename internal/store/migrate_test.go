@@ -164,7 +164,7 @@ func TestSchema2StoreMigratesTo3(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			page, err := s.Inbox(ctx, "yardmaster", 0)
+			page, err := s.InboxFor(ctx, "yardmaster", "", 0)
 			if err != nil || page.Total != 2 {
 				t.Fatalf("inbox after migration = %+v %v", page, err)
 			}
@@ -294,7 +294,7 @@ func TestSchema8StoreRenamesTheMayorSetting(t *testing.T) {
 				if _, old := all["mayor"]; old || all["yardmaster"] != tc.want || all["default_kind"] != "claude" {
 					t.Fatalf("%s: settings = %v, want yardmaster %q and no mayor", pass, all, tc.want)
 				}
-				if page, err := s.Inbox(ctx, tc.member, 0); err != nil || page.Total != 1 {
+				if page, err := s.InboxFor(ctx, tc.member, "", 0); err != nil || page.Total != 1 {
 					t.Fatalf("%s: %s's inbox = %+v %v", pass, tc.member, page, err)
 				}
 				if err := s.Close(ctx); err != nil {
@@ -938,7 +938,7 @@ func TestSchema10StoreRenamesResidents(t *testing.T) {
 			}
 		}
 		// The start given up before the upgrade is still in the inbox.
-		page, err := s.Inbox(ctx, "boss", 0)
+		page, err := s.InboxFor(ctx, "boss", "", 0)
 		must(err)
 		if len(page.Events) != 1 || page.Events[0].Kind != "resident_gave_up" || page.Events[0].Data["resident"] != "clerk" {
 			t.Fatalf("%s: boss's inbox = %+v", pass, page.Events)
@@ -1380,7 +1380,7 @@ func TestSchema11StoreRenamesRigs(t *testing.T) {
 		}
 		// What was logged before the upgrade is still in the inbox, as it
 		// was logged: under the word a depot had then.
-		page, err := s.Inbox(ctx, "boss", 0)
+		page, err := s.InboxFor(ctx, "boss", "", 0)
 		must(err)
 		if last := page.Events[len(page.Events)-1]; last.Kind != "bad_rig" || last.Data["rig"] != "web" {
 			t.Fatalf("%s: the last of boss's inbox = %+v", pass, last)
@@ -1855,7 +1855,7 @@ func TestStoresStampedAtEachOldVersionOpen(t *testing.T) {
 			if depots, err := s.Depots(ctx); err != nil || len(depots) != 1 {
 				t.Errorf("schema %d: depots = %+v, %v", v, depots, err)
 			}
-			if page, err := s.Inbox(ctx, "yardmaster", 0); err != nil || page.Total != 1 {
+			if page, err := s.InboxFor(ctx, "yardmaster", "", 0); err != nil || page.Total != 1 {
 				t.Errorf("schema %d: inbox = %+v, %v", v, page, err)
 			}
 			if err := s.Close(ctx); err != nil {

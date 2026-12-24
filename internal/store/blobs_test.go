@@ -350,7 +350,7 @@ func TestEventFiles(t *testing.T) {
 	check("conversation, plain", convo[0], nil)
 	check("conversation", convo[1], want)
 	check("conversation, no text", convo[2], want[:1])
-	page, err := api.Inbox(ctx, "clerk", 0)
+	page, err := api.InboxFor(ctx, "clerk", "", 0)
 	if err != nil || len(page.Events) != 1 {
 		t.Fatalf("crew inbox = %+v, %v", page, err)
 	}
@@ -629,10 +629,6 @@ func TestAddNotedAsFiles(t *testing.T) {
 		if _, err := api.AddNotedAs(ctx, b.ID, empty, "jo", ""); err == nil ||
 			!strings.Contains(err.Error(), "a shell may have emptied it") {
 			t.Errorf("a note of %q = %v", empty, err)
-		}
-		if _, err := api.AddNoted(ctx, b.ID, empty, "jo"); err == nil ||
-			!strings.Contains(err.Error(), "a shell may have emptied it") {
-			t.Errorf("AddNoted of %q = %v", empty, err)
 		}
 	}
 	unknown := strings.Repeat("0", 64)

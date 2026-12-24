@@ -411,7 +411,7 @@ func TestRouteRemoveIsTheOperatorsAndYardmasters(t *testing.T) {
 	if ps, err := peer.Describe(me); err == nil {
 		handle["shell_start"] = ps.Start
 	}
-	if err := api.CrewStarted(ctx, "yardmaster", handle); err != nil {
+	if err := api.CrewStartedFor(ctx, "yardmaster", "", handle); err != nil {
 		t.Fatal(err)
 	}
 	if err := own.DeleteRoute(store.WithCaller(ctx, me), paned, "jo"); err != nil {
@@ -484,38 +484,38 @@ func TestYardShapingIsTheOperatorsAndYardmasters(t *testing.T) {
 			}
 			return r.CrewSession.RestartRequested
 		}
-		if err := own.RequestRestart(other, "clerk", "x", "", "jo"); err != nil {
+		if err := own.RequestRestartFor(other, "clerk", "", "x", "", "jo"); err != nil {
 			t.Fatalf("restart as the operator: %v", err)
 		}
 		if got := requested(); got != "x" {
 			t.Fatalf("restart requested = %q, want x", got)
 		}
-		if err := own.RequestRestart(other, "clerk", "y", "", "yardmaster"); err != nil {
+		if err := own.RequestRestartFor(other, "clerk", "", "y", "", "yardmaster"); err != nil {
 			t.Fatalf("restart as yardmaster: %v", err)
 		}
-		if err := own.RequestRestart(other, "clerk", "y", "", "brakeman"); err == nil || err.Error() != refuse("yardmaster", does) {
+		if err := own.RequestRestartFor(other, "clerk", "", "y", "", "brakeman"); err == nil || err.Error() != refuse("yardmaster", does) {
 			t.Fatalf("restart as brakeman = %v, want %q", err, refuse("yardmaster", does))
 		}
-		alone(t, own.RequestRestart(other, "clerk", "y", "", "brakeman"), "restart as brakeman")
+		alone(t, own.RequestRestartFor(other, "clerk", "", "y", "", "brakeman"), "restart as brakeman")
 		if got := requested(); got != "y" {
 			t.Fatalf("restart requested = %q after the refusal, want y", got)
 		}
 		if err := api.SetSetting(ctx, store.YardmasterSetting, "clerk", "jo"); err != nil {
 			t.Fatal(err)
 		}
-		if err := own.RequestRestart(other, "clerk", "z", "", "clerk"); err != nil {
+		if err := own.RequestRestartFor(other, "clerk", "", "z", "", "clerk"); err != nil {
 			t.Fatalf("restart as the named clerk: %v", err)
 		}
-		if err := own.RequestRestart(other, "clerk", "z", "", "yardmaster"); err == nil || err.Error() != refuse("clerk", does) {
+		if err := own.RequestRestartFor(other, "clerk", "", "z", "", "yardmaster"); err == nil || err.Error() != refuse("clerk", does) {
 			t.Fatalf("restart as yardmaster while the setting names clerk = %v, want %q", err, refuse("clerk", does))
 		}
 		if err := api.SetSetting(ctx, store.YardmasterSetting, "ada", "jo"); err != nil {
 			t.Fatal(err)
 		}
-		if err := own.RequestRestart(other, "clerk", "z", "", "ada"); err == nil || err.Error() != refuse("ada", does) {
+		if err := own.RequestRestartFor(other, "clerk", "", "z", "", "ada"); err == nil || err.Error() != refuse("ada", does) {
 			t.Fatalf("restart as a user named by the setting = %v, want %q", err, refuse("ada", does))
 		}
-		if err := own.RequestRestart(ctx, "clerk", "rotation", "", "yard"); err != nil {
+		if err := own.RequestRestartFor(ctx, "clerk", "", "rotation", "", "yard"); err != nil {
 			t.Fatalf("the daemon's restart: %v", err)
 		}
 	})
@@ -930,7 +930,7 @@ func TestPutHookCreateAndSourceChangeAreTheOperators(t *testing.T) {
 	if ps, err := peer.Describe(me); err == nil {
 		handle["shell_start"] = ps.Start
 	}
-	if err := api.CrewStarted(ctx, "clerk", handle); err != nil {
+	if err := api.CrewStartedFor(ctx, "clerk", "", handle); err != nil {
 		t.Fatal(err)
 	}
 	h, err = api.GetHook(ctx, "h1")
@@ -1068,7 +1068,7 @@ func TestPutDepotPathTestBaseChangesAreTheOperators(t *testing.T) {
 	if ps, err := peer.Describe(me); err == nil {
 		handle["shell_start"] = ps.Start
 	}
-	if err := api.CrewStarted(ctx, "clerk", handle); err != nil {
+	if err := api.CrewStartedFor(ctx, "clerk", "", handle); err != nil {
 		t.Fatal(err)
 	}
 	for does, r := range changes {
@@ -1193,7 +1193,7 @@ func TestPutDepotKindChangeIsTheOperators(t *testing.T) {
 	if ps, err := peer.Describe(me); err == nil {
 		handle["shell_start"] = ps.Start
 	}
-	if err := api.CrewStarted(ctx, "clerk", handle); err != nil {
+	if err := api.CrewStartedFor(ctx, "clerk", "", handle); err != nil {
 		t.Fatal(err)
 	}
 	for name, r := range flips {
@@ -1426,7 +1426,7 @@ func TestGroupAndCrewDefineAreTheOperators(t *testing.T) {
 	if ps, err := peer.Describe(me); err == nil {
 		handle["shell_start"] = ps.Start
 	}
-	must(api.CrewStarted(ctx, "clerk", handle))
+	must(api.CrewStartedFor(ctx, "clerk", "", handle))
 	pane := store.WithCaller(ctx, me)
 	paneRefused := func(name, does string, write func() error) {
 		t.Helper()
@@ -1550,7 +1550,7 @@ func TestOperatorOnlyWithoutAnOperator(t *testing.T) {
 	if err != nil {
 		t.Skipf("this process cannot be described: %v", err)
 	}
-	if err := api.CrewStarted(ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := api.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := own.AddUser(store.WithCaller(ctx, me), "ada", "me"); err == nil || !strings.Contains(err.Error(), "this is the crew member yardmaster") {
@@ -1576,10 +1576,10 @@ func TestPaneCrewStaleRecordDoesNotHideLiveOne(t *testing.T) {
 	if err != nil {
 		t.Skipf("this process cannot be described: %v", err)
 	}
-	if err := api.CrewStarted(ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start + 1}); err != nil {
+	if err := api.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start + 1}); err != nil {
 		t.Fatal(err)
 	}
-	if err := api.CrewStarted(ctx, "warden", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := api.CrewStartedFor(ctx, "warden", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := own.AddUser(store.WithCaller(ctx, me), "ada", "me"); err == nil || !strings.Contains(err.Error(), "this is the crew member warden") {
@@ -1590,7 +1590,7 @@ func TestPaneCrewStaleRecordDoesNotHideLiveOne(t *testing.T) {
 	if _, err := api.PutCrew(ctx, store.CrewMember{Name: "clerk", Runner: "herdr"}, "me"); err != nil {
 		t.Fatal(err)
 	}
-	if err := api.CrewStarted(ctx, "clerk", map[string]any{"shell_pid": me}); err != nil {
+	if err := api.CrewStartedFor(ctx, "clerk", "", map[string]any{"shell_pid": me}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := own.AddUser(store.WithCaller(ctx, me), "ada", "me"); err == nil || !strings.Contains(err.Error(), "this is the crew member warden") {
@@ -1627,7 +1627,7 @@ func TestPaneAdminWriteIsThePanesActor(t *testing.T) {
 		if err != nil {
 			t.Skipf("this process cannot be described: %v", err)
 		}
-		if err := api.CrewStarted(ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+		if err := api.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 			t.Fatal(err)
 		}
 		pane := store.WithCaller(ctx, me)
@@ -1670,8 +1670,8 @@ func TestOperatorWritesFromPaneRecordPanesActor(t *testing.T) {
 			t.Fatal(err)
 		}
 		pane := store.WithCaller(ctx, os.Getpid())
-		if err := s.RequestRestart(pane, "clerk", "because", "", "spoofed"); err != nil {
-			t.Fatalf("RequestRestart from the operator's pane: %v", err)
+		if err := s.RequestRestartFor(pane, "clerk", "", "because", "", "spoofed"); err != nil {
+			t.Fatalf("RequestRestartFor from the operator's pane: %v", err)
 		}
 		clerk, err := s.GetCrew(ctx, "clerk")
 		if err != nil {
@@ -1747,7 +1747,7 @@ func TestSpeakingAsACrewMember(t *testing.T) {
 	if err != nil {
 		t.Skipf("this process cannot be described: %v", err)
 	}
-	if err := api.CrewStarted(ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := api.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	pane := store.WithCaller(ctx, me)
@@ -1854,7 +1854,7 @@ func TestCompletionsAndFollowsSpeakAsTheCrewMember(t *testing.T) {
 	// every call carries this process as its caller.
 	s, ctx = speakYard(t)
 	reply, opened = ready(t, s, ctx)
-	if err := s.CrewStarted(ctx, "clerk", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := s.CrewStartedFor(ctx, "clerk", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	pane := store.WithCaller(ctx, me)
@@ -1878,7 +1878,7 @@ func TestCompletionsAndFollowsSpeakAsTheCrewMember(t *testing.T) {
 	// passes, as the pre-calls do.
 	s, ctx = speakYard(t)
 	reply, opened = ready(t, s, ctx)
-	if err := s.CrewStarted(ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	pane = store.WithCaller(ctx, me)

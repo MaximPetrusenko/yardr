@@ -1037,7 +1037,7 @@ func TestCrewMemberAtItsUsageLimitIsPromptedWhenTheWindowHasReset(t *testing.T) 
 		t.Fatalf("in the wait: nudges %q, the provider run %d times; want the inbox's nudge and the ask of the stop", f.nudges, len(asks))
 	}
 
-	shown, err := s.Inbox(ctx, "yardmaster", 0)
+	shown, err := s.InboxFor(ctx, "yardmaster", "", 0)
 	must(t, err)
 	must(t, s.Mail(ctx, "yardmaster", "also review the timetable", "chris"))
 
@@ -1057,7 +1057,7 @@ func TestCrewMemberAtItsUsageLimitIsPromptedWhenTheWindowHasReset(t *testing.T) 
 	m, getErr := s.GetCrew(ctx, "yardmaster")
 	must(t, getErr)
 	m.Handle[store.HandleKind] = "codex"
-	must(t, s.SetCrewHandle(ctx, "yardmaster", m.Handle))
+	must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", m.Handle))
 	f.mu.Lock()
 	f.input, f.dialog, f.line = "1. Switch to gpt-6-luna", "rate_limit_switch", "Approaching rate limits"
 	f.mu.Unlock()
@@ -1096,10 +1096,10 @@ func TestCrewMemberAtItsUsageLimitIsPromptedWhenTheWindowHasReset(t *testing.T) 
 	// asks: mail left unread is nudged again after five minutes (yardr-rx51),
 	// and the prompt at the reset counts as the nudge that starts the five.
 	f.set(agent, "working")
-	mine, err := s.Inbox(ctx, "yardmaster", 0)
+	mine, err := s.InboxFor(ctx, "yardmaster", "", 0)
 	must(t, err)
 	checkInboxShown(t, s, shown.Last, mine.Last)
-	must(t, s.AckInbox(ctx, "yardmaster", mine.Last))
+	must(t, s.AckInboxFor(ctx, "yardmaster", "", mine.Last))
 	*now = now.Add(3 * time.Minute)
 	must(t, d.Reconcile(ctx))
 	f.show(kimiIdle)

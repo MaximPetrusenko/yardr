@@ -765,7 +765,7 @@ func TestSourceCallHostedGoogle(t *testing.T) {
 	}
 	// A crew member with a session running files the card on a bead of its
 	// own choosing: its calls are on none.
-	if err := s.CrewStarted(ctx, "yardmaster", map[string]any{"pane": "p1"}); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"pane": "p1"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.CallSource(ctx, store.SourceCall{Source: "google-drive", Call: "files", Actor: "yardmaster"}); err == nil ||

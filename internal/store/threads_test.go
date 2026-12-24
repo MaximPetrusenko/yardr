@@ -114,7 +114,7 @@ func TestFollowThread(t *testing.T) {
 	if got := deliveries(t, s, own, comment); got["noid-inv"] != "participant" {
 		t.Fatalf("after follow: %v", got)
 	}
-	page, err := s.Inbox(ctx, "noid-inv", 0)
+	page, err := s.InboxFor(ctx, "noid-inv", "", 0)
 	if err != nil || page.Total != 1 || store.Reason(page.Events[0], "noid-inv") != store.ReasonParticipant {
 		t.Fatalf("inbox: %+v %v", page, err)
 	}

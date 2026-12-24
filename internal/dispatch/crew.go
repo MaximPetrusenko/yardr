@@ -528,7 +528,7 @@ func (d *Dispatcher) crewSessionUsage(ctx context.Context, r UsageReader, name, 
 // crewSeen records what the runtime says the session is doing, so that
 // who looks at the crew (yardr chat) reads it from the store and its
 // event stream and asks no runtime. The store writes a change only. A
-// session that is gone is recorded by CrewStopped, not here.
+// session that is gone is recorded by CrewStoppedFor, not here.
 func (d *Dispatcher) crewSeen(ctx context.Context, s *memberSession, status string) {
 	switch status {
 	case "":

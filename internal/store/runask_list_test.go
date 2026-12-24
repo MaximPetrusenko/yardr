@@ -770,7 +770,7 @@ func TestRunAskGrant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := y.CrewStarted(y.ctx, "yardmaster", map[string]any{"pane": "%7"}); err != nil {
+	if err := y.CrewStartedFor(y.ctx, "yardmaster", "", map[string]any{"pane": "%7"}); err != nil {
 		t.Fatal(err)
 	}
 	if after, err := y.GetCrew(y.ctx, "yardmaster"); err != nil || after.State != "running" || after.Handle["pane"] != "%7" || after.Revision == before.Revision {

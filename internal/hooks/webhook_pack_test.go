@@ -364,7 +364,7 @@ func TestWebhookPackEndToEnd(t *testing.T) {
 	events := func() int { return len(r.hookEvents(t)) }
 	inbox := func() int {
 		t.Helper()
-		page, err := r.st.Inbox(ctx, "yardmaster", 0)
+		page, err := r.st.InboxFor(ctx, "yardmaster", "", 0)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -56,7 +56,7 @@ func crewPane(t *testing.T, s store.API, ctx context.Context, crew string) conte
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CrewStarted(ctx, crew, map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := s.CrewStartedFor(ctx, crew, "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	return store.WithCaller(ctx, me)

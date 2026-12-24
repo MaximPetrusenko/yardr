@@ -120,7 +120,7 @@ func TestRunAskIsNotApprovedFromACrewMembersPane(t *testing.T) {
 	if err != nil {
 		t.Skipf("this process cannot be described: %v", err)
 	}
-	if err := s.CrewStarted(ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	pane := store.WithCaller(ctx, me)
@@ -157,7 +157,7 @@ func TestRunAskSubscribeIsNotApprovedFromACrewMembersPane(t *testing.T) {
 	if err != nil {
 		t.Skipf("this process cannot be described: %v", err)
 	}
-	if err := s.CrewStarted(ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	pane := store.WithCaller(ctx, me)
@@ -196,7 +196,7 @@ func TestRunAskUserTellIsNotApprovedFromACrewMembersPane(t *testing.T) {
 	if err != nil {
 		t.Skipf("this process cannot be described: %v", err)
 	}
-	if err := s.CrewStarted(ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	pane := store.WithCaller(ctx, me)
@@ -238,7 +238,7 @@ func TestRunAskIsNotApprovedFromAStartingCrewMembersPane(t *testing.T) {
 	if err != nil {
 		t.Skipf("this process cannot be described: %v", err)
 	}
-	if err := s.CrewStarting(ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := s.CrewStartingFor(ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	if r, err := s.GetCrew(ctx, "yardmaster"); err != nil || r.Live() {
@@ -259,7 +259,7 @@ func TestRunAskIsNotApprovedFromAStartingCrewMembersPane(t *testing.T) {
 		t.Fatalf("the link = %+v, %v: a refused approval changed it", p, err)
 	}
 	// The start is recorded: the pane is the running session's.
-	if err := s.CrewStarted(ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	if r, err := s.GetCrew(ctx, "yardmaster"); err != nil || r.Starting != nil {
@@ -271,13 +271,13 @@ func TestRunAskIsNotApprovedFromAStartingCrewMembersPane(t *testing.T) {
 	// A start that failed after its agent ran, in a pane the daemon could
 	// not close: the shell still runs, and the pane is still the crew
 	// member's.
-	if err := s.CrewStopped(ctx, "yardmaster", "test"); err != nil {
+	if err := s.CrewStoppedFor(ctx, "yardmaster", "", "test"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CrewStarting(ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := s.CrewStartingFor(ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CrewStartFailed(ctx, "yardmaster", "herdr agent start: boom", 0); err != nil {
+	if err := s.CrewStartFailedFor(ctx, "yardmaster", "", "herdr agent start: boom", 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.ApproveAsk(pane, b.ID, seq, "jo", false, nil, 0); err == nil || !strings.Contains(err.Error(), want) {
@@ -285,10 +285,10 @@ func TestRunAskIsNotApprovedFromAStartingCrewMembersPane(t *testing.T) {
 	}
 	// A shell without a start time cannot be told from a later process
 	// with its pid: a failed start keeps no such pane.
-	if err := s.CrewStarting(ctx, "yardmaster", map[string]any{"shell_pid": me}); err != nil {
+	if err := s.CrewStartingFor(ctx, "yardmaster", "", map[string]any{"shell_pid": me}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CrewStartFailed(ctx, "yardmaster", "herdr agent start: boom", 0); err != nil {
+	if err := s.CrewStartFailedFor(ctx, "yardmaster", "", "herdr agent start: boom", 0); err != nil {
 		t.Fatal(err)
 	}
 	if r, err := s.GetCrew(ctx, "yardmaster"); err != nil || r.Starting != nil {
@@ -296,10 +296,10 @@ func TestRunAskIsNotApprovedFromAStartingCrewMembersPane(t *testing.T) {
 	}
 	// One whose pane was closed: a later process that has the shell's pid
 	// is nobody's pane.
-	if err := s.CrewStarting(ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start + 1}); err != nil {
+	if err := s.CrewStartingFor(ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start + 1}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CrewStartFailed(ctx, "yardmaster", "herdr agent start: boom", 0); err != nil {
+	if err := s.CrewStartFailedFor(ctx, "yardmaster", "", "herdr agent start: boom", 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.ApproveAsk(pane, b.ID, seq, "jo", true, nil, 0); err != nil {

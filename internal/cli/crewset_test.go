@@ -291,7 +291,7 @@ func (m *movingStore) PutCrew(ctx context.Context, def store.CrewMember, actor s
 	if def.Revision != "" && m.moved == 0 {
 		m.moved++
 		// What the daemon does to a running crew member: a write of its own.
-		if err := m.API.CrewStartFailed(ctx, def.Name, "boom", 0); err != nil {
+		if err := m.API.CrewStartFailedFor(ctx, def.Name, "", "boom", 0); err != nil {
 			return nil, err
 		}
 	}
@@ -437,10 +437,10 @@ func TestCrewSetContextHandoff(t *testing.T) {
 	}
 	refusedAs(t, st, "jo", `context_handoff "soon": want a percentage 0..100`,
 		"crew", "set", "yardmaster", "--context-handoff", "soon")
-	if err := st.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "yardmaster"}); err != nil {
+	if err := st.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "yardmaster"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SetContext(ctx, "yardmaster", 63, 200000); err != nil {
+	if err := st.SetContextFor(ctx, "yardmaster", "", 63, 200000); err != nil {
 		t.Fatal(err)
 	}
 	show := mustAs(t, st, "jo", "crew", "show", "yardmaster")

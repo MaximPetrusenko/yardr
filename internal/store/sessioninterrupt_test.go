@@ -55,7 +55,7 @@ func TestInterruptSession(t *testing.T) {
 	paneLess := start("Oil the gate", map[string]any{"pid": 4242})
 	_, err := api.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "me")
 	must(err)
-	must(api.CrewStarted(ctx, "yardmaster", map[string]any{"pane": "w1:p2"}))
+	must(api.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"pane": "w1:p2"}))
 
 	// A store no server owns has no runner to send with.
 	if _, err := api.InterruptSession(ctx, sess.ID); err == nil || !strings.Contains(err.Error(), "no server has registered an interrupter") {
@@ -129,7 +129,7 @@ func TestInterruptSessionCrewConversations(t *testing.T) {
 		_, err := api.PutCrew(ctx, store.CrewMember{Name: name, Runner: "herdr", Config: cfg}, "me")
 		must(err)
 	}
-	must(api.CrewStarted(ctx, "both", map[string]any{"agent": "both-line", "pane": "w1:p1"}))
+	must(api.CrewStartedFor(ctx, "both", "", map[string]any{"agent": "both-line", "pane": "w1:p1"}))
 	must(api.CrewStartedFor(ctx, "both", "ann", map[string]any{"agent": "both-ann", "pane": "w1:p2"}))
 	must(api.CrewStartedFor(ctx, "convonly", "ann", map[string]any{"agent": "convonly-ann", "pane": "w1:p3"}))
 	must(api.CrewStartedFor(ctx, "convonly", "bob", map[string]any{"agent": "convonly-bob", "pane": "w1:p4"}))
