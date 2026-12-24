@@ -518,7 +518,10 @@ kind=session_stalled`). `session_stalled` also says that a send of yardr's
 stalled (herdr did not see the agent start on what was typed) and that the
 session is held: it carries `what`, the `pane` and in `hint` the input bounds
 and the command that lifts the hold at once, `yardr session nudge <name> --clear`
-([crew.md](crew.md#text-in-the-input)).
+([crew.md](crew.md#text-in-the-input)). It also says that a first prompt is held
+at a screen of the harness that herdr reports idle: `text` is the screen's first
+line and `hint` what holds the prompt, and the operator is mailed too
+([groups.md](groups.md#antigravity)).
 
 `session_harness_dialog`: a session whose agent sits idle at its start at
 its harness's folder-trust dialog with answers this yardr does not know.

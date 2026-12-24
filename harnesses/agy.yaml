@@ -218,12 +218,13 @@ login_recipe:
   input: '^Paste the authorization code'
 
 # The screens agy draws on its first start in a fresh home, before its folder
-# question and its input (read under a pty, agy 1.6.3, 23 Dec 2026, in a Debian
-# 13 container, 100 and 61 columns wide). A home with no login stops at the
-# login screen above, so these were seen with a made-up GEMINI_API_KEY and
-# "modelProvider": "gemini" in agy's settings.json. What agy draws after a
-# sign-in with Google was not seen, since no builder signs in: it may be these
-# two, others or none, and a screen that is not named here is left for a person.
+# question and its input (read under a pty, agy 1.6.3, 23 Dec 2026, and again
+# with 1.6.4, 24 Dec, which draws the same, in a Debian 13 container, 100 and 61
+# columns wide). A home with no login stops at the login screen above, so these
+# were seen with a made-up GEMINI_API_KEY and "modelProvider": "gemini" in agy's
+# settings.json. A first run after a sign-in with Google stops on the data-use
+# screen too; what else agy draws then was not seen, since no builder signs in,
+# and a screen that is not named here is left for a person.
 #   Choose your color scheme:
 #
 #     > terminal
@@ -251,6 +252,8 @@ login_recipe:
 # entry moves with Tab. The two buttons share a line, whose three states are the
 # answers, and only this one is taken as selected:
 #       [Previous]    >  Done
+# A short pane (20, 12 and 8 rows were tried) scrolls the text between the title
+# and the buttons, which stay on screen.
 # After Done agy records both screens as seen (onboardingComplete in
 # cache/onboarding.json) and asks about the folder.
 onboarding:

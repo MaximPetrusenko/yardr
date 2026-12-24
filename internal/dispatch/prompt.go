@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -83,12 +84,12 @@ type ScreenWatcher interface {
 // use-this-API-key dialog one draws on its first start with a key in its
 // environment, and the onboarding screens one draws on its first start in
 // a fresh home (the herdr runner, from the kind's file). On a pass where
-// a first prompt is pending and the agent is not ready, the dispatcher
-// answers the dialog the config's kind names when that is what the
-// session's pane shows, and reports whether it did: the dialog may have
-// drawn only after the start looked. A config whose kind names none, or
-// that says trust=false of folder trust, answers nothing, as no pane at
-// another question does.
+// a first prompt is pending and the agent is not ready, or the prompt is
+// held, the dispatcher answers the dialog the config's kind names when
+// that is what the session's pane shows, and reports whether it did: the
+// dialog may have drawn only after the start looked. A config whose kind
+// names none, or that says trust=false of folder trust, answers nothing,
+// as no pane at another question does.
 type TrustAcceptor interface {
 	AcceptTrust(ctx context.Context, handle map[string]any, cfg map[string]any) bool
 	AcceptKey(ctx context.Context, handle map[string]any, cfg map[string]any) bool
@@ -162,6 +163,7 @@ type LoginReader interface {
 type hold struct {
 	dialog, line string
 	login        string
+	idle         bool // a first prompt's, at a screen herdr reads idle
 }
 
 func (h hold) tells() bool { return h.dialog != "" || h.login != "" }
@@ -246,7 +248,8 @@ func (d *Dispatcher) loginCheck(ctx context.Context, r Runner, key string, handl
 	return true, hold{login: line}, nil
 }
 
-// nudgeHeld logs a nudge_held event for a blocking dialog or login screen.
+// nudgeHeld logs a nudge_held event for a blocking dialog or login screen,
+// and tells of a first prompt held at one the agent reads idle at.
 func (d *Dispatcher) nudgeHeld(ctx context.Context, bead string, who, handle map[string]any, what string, why hold) {
 	var data map[string]any
 	if why.dialog != "" {
@@ -289,6 +292,17 @@ func (d *Dispatcher) nudgeHeld(ctx context.Context, bead string, who, handle map
 		d.Log.Warn("a dialog of the agent's harness holds back "+what, "bead", bead, "who", who, "dialog", why.dialog, "line", why.line)
 	}
 	_ = d.Store.LogDispatch(ctx, bead, "nudge_held", actor, data)
+	// Nothing else tells a person of a first prompt held at a screen herdr
+	// reads idle, and the member it holds may be who nudge_held would reach.
+	// A notice yardr dismisses waits on nobody.
+	if kind, _ := loginKind(handle); !why.idle || why.dialog == "" || agents.DialogEsc(kind, why.dialog) != "" {
+		return
+	}
+	data["what"] = what
+	_ = d.Store.LogDispatch(ctx, bead, "session_stalled", actor, data)
+	if operator := d.operatorName(ctx); operator != "" {
+		_ = d.Store.Mail(ctx, operator, fmt.Sprintf("%s waits at %q: %s", cmp.Or(who["crew"], any(bead)), why.line, data["hint"]), actor)
+	}
 }
 
 // loginKind is the harness kind of the agent of handle and the command that
@@ -399,8 +413,8 @@ type promptPass struct {
 // the agent is not ready, the runner answers the trust dialog when that is
 // what the pane shows (TrustAcceptor): the handle says TrustAccepted, and
 // the pass declares no human wait. An idle agent at a late dialog is
-// answered on the idle path too, while its screen is not up (yardr-vdjt:
-// Kimi sits idle at its dialog).
+// answered on the idle path too, while its screen is not up or its prompt
+// is held there (yardr-vdjt: Kimi sits idle at its dialog).
 //
 // Found live (yardr-9a82): the dialog may draw over the delivery itself,
 // after herdr took the prompt and before the agent started on it. Such a
@@ -640,7 +654,17 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 	// The prompt waits while the pane is at a dialog or login screen (see
 	// inputHeld). Text in the input does not hold it: yardr guards none.
 	if held, why := d.inputHeld(ctx, r, key, handle); held {
+		// A startup screen the runner answers is answered here too: agy's
+		// first screens begin lines with the input's mark, so HarnessScreen
+		// takes them for the harness's, and herdr reads them idle. What is
+		// drawn next settles before anything is typed.
+		if tryTrust() {
+			delete(d.promptIdle, key)
+			delete(d.dialogs, key) // told if it stays up
+			return pass
+		}
 		pass.lost = 0 // said once it is sent again
+		why.idle = true
 		pass.held = why
 		// At the login screen, told or not: inputHeld looks for it
 		// first, so the memory is this pass's.

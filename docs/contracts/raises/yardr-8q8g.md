@@ -1,0 +1,1 @@
+`internal/dispatch` +25: yardmaster, note 47256 on yardr-8q8g (answer to mail 420800, up to +25 granted): a first prompt held idle at a startup screen is answered, and one still held is told as session_stalled and mailed to the operator

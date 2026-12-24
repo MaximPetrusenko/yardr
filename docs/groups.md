@@ -2772,8 +2772,12 @@ question, which yardr answers: "Choose your color scheme", kept as it opens,
 and "Terms of Service & Data Use", which asks whether Google may collect and
 use the person's interactions. That consent is the person's to give, so yardr
 goes to "Done" and leaves its box unticked; it is changed in agy's own
-settings. They were seen with an API key: what agy draws after a sign-in with
-Google was not.
+settings. They were seen with an API key. After a sign-in with Google the
+data-use screen is drawn too; what else agy draws then was not seen. Where a
+screen stays, because agy takes other keys there than those seen, yardr sends no
+Enter at its box, types nothing into the pane and says so once: a
+`session_stalled` on the session's bead or journal and a mail to the operator,
+naming the screen. Answer it in the pane, and the first prompt follows.
 
 Its default auto mode approves edits and safe commands and asks for the rest,
 and its other modes ask too, so an agent nobody watches runs with
@@ -2903,7 +2907,10 @@ Two things opencode draws over its screen are known by its file:
   (`trust`), the API-key dialog (`api_key`) and the onboarding screens
   (`onboarding`). It answers each only when both its mark and its answer
   show and, where the file names a cursor for it, the cursor is seen on
-  the answer. It also cancels some dialogs with Esc: the `dialogs` row of
+  the answer. Nothing is typed or submitted into a pane that shows one of
+  these whole, whoever asks, since Enter there would answer it: a nudge
+  waits, and `yardr down` asks for no handoff there. It also cancels some
+  dialogs with Esc: the `dialogs` row of
   [what yardr knows of a kind](#what-yardr-knows-of-a-kind) says which. Anything
   else an agent asks is left to you. When the pane shows the folder-trust
   dialog with answers this yardr does not know — the harness renamed them

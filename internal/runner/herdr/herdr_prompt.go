@@ -483,6 +483,9 @@ func (h *Herdr) SubmitPrompt(ctx context.Context, handle map[string]any) error {
 	if pane == "" {
 		return fmt.Errorf("handle has no pane")
 	}
+	if h.atStartupScreen(ctx, pane, handle) {
+		return dispatch.ErrAgentBlocked
+	}
 	return h.sendKey(ctx, pane, "enter")
 }
 

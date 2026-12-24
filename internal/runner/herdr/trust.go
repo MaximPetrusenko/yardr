@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -158,6 +159,31 @@ func (h *Herdr) startupShown(ctx context.Context, pane, kind string) bool {
 	}
 	dialog, _, err := h.PeekStartupDialog(ctx, map[string]any{"pane": pane, harnessKind: kind})
 	return err == nil && dialog != ""
+}
+
+// atStartupScreen reports whether pane, of the session of handle, shows a
+// startup screen of its harness, whole: its question and one of its answers, so
+// that a transcript quoting a question is none. Typed text is taken there as the
+// screen's own keys, and Enter answers whatever is selected: on agy's consent
+// screen it ticks the data sharing box, which only a person may do. So nothing
+// is typed or submitted to such a pane, whoever asks.
+func (h *Herdr) atStartupScreen(ctx context.Context, pane string, handle map[string]any) bool {
+	kind, _ := handle[harnessKind].(string)
+	hn, _ := agents.Lookup(kind)
+	screens := slices.Clone(hn.Onboarding)
+	for _, t := range []*store.Trust{hn.Trust, hn.ApiKey} {
+		if t != nil {
+			screens = append(screens, *t)
+		}
+	}
+	if pane == "" || len(screens) == 0 {
+		return false
+	}
+	screen, err := h.readPane(ctx, pane, 0)
+	return err == nil && slices.ContainsFunc(screens, func(t store.Trust) bool {
+		found, _ := trustAnswer(screen, t)
+		return found
+	})
 }
 
 // answerStartup answers the startup dialog showing in pane, if it is one

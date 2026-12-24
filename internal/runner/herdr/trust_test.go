@@ -966,40 +966,47 @@ func TestStartAgentAnswersDialogShownAtStart(t *testing.T) {
 
 // startupShown sees every startup dialog of the kind by its mark, drawn or
 // drawing, and nothing else: another question and the bare input gate
-// nothing, nor does an unknown kind or one with no dialog to answer.
+// nothing, nor does an unknown kind or one with no dialog to answer. Typing
+// is refused (atStartupScreen) only at a screen shown whole, so that a
+// transcript quoting a dialog's question holds no note or nudge back.
 func TestStartupShown(t *testing.T) {
 	t.Parallel()
 	claude, _ := agents.Lookup("claude")
 	dark := claude.Onboarding[0].Answers[0]
 	for _, c := range []struct {
 		name, kind, screen string
-		want               bool
+		want, whole        bool // whole: nothing is typed there
 	}{
-		{"trust, drawn", "claude", trustDialog("No, exit"), true},
-		{"trust, drawing", "claude", " Quick safety check: Is this a project you\n ❯ \n", true},
-		{"api key", "claude", apiKeyDialog("No (recommended)"), true},
-		{"theme picker", "claude", themeDialog(dark), true},
-		{"security notes", "claude", securityDialog(), true},
+		{"trust, drawn", "claude", trustDialog("No, exit"), true, true},
+		{"trust, drawing", "claude", " Quick safety check: Is this a project you\n ❯ \n", true, false},
+		{"api key", "claude", apiKeyDialog("No (recommended)"), true, true},
+		{"theme picker", "claude", themeDialog(dark), true, true},
+		{"security notes", "claude", securityDialog(), true, true},
 		// Its selected answer carries the mark of the input, so only this
 		// keeps a first prompt from being typed into it, where Enter would
 		// take Yes.
-		{"fullscreen offer", "claude", fullscreenOffer("1. Yes, try it"), true},
+		{"fullscreen offer", "claude", fullscreenOffer("1. Yes, try it"), true, true},
 		// opencode's notes of what is new, over its home screen: the bar of its
 		// box shows beside them, so they read as its screen too. Its update
 		// dialog is no screen of its first start: it is told as a dialog.
-		{"opencode's notes of what is new", "opencode", opencodeWhatsNew, true},
-		{"opencode's home screen", "opencode", opencodeHome, false},
-		{"opencode's update dialog", "opencode", opencodeUpdate, false},
-		{"another question", "claude", " Do you want to allow this?\n ❯ Yes\n", false},
-		{"the bare input", "claude", " ❯ \n", false},
-		{"unknown kind", "nope", trustDialog("No, exit"), false},
-		{"a kind with no dialog", "pi", trustDialog("No, exit"), false},
+		{"opencode's notes of what is new", "opencode", opencodeWhatsNew, true, true},
+		{"opencode's home screen", "opencode", opencodeHome, false, false},
+		{"opencode's update dialog", "opencode", opencodeUpdate, false, false},
+		{"another question", "claude", " Do you want to allow this?\n ❯ Yes\n", false, false},
+		{"the bare input", "claude", " ❯ \n", false, false},
+		{"unknown kind", "nope", trustDialog("No, exit"), false, false},
+		{"a kind with no dialog", "pi", trustDialog("No, exit"), false, false},
+		// An agent's own words, above its input.
+		{"a transcript quoting a question", "claude", "⏺ Done.\n\n  Security notes:\n  - rotate the key\n\n❯ \n", true, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			h, _ := shownDialogHerdr(t, c.screen, c.screen, c.screen)
 			if got := h.startupShown(context.Background(), "w1:p1", c.kind); got != c.want {
 				t.Errorf("startupShown(%q) = %v, want %v", c.name, got, c.want)
+			}
+			if got := h.atStartupScreen(context.Background(), "w1:p1", map[string]any{harnessKind: c.kind}); got != c.whole {
+				t.Errorf("atStartupScreen(%q) = %v, want %v", c.name, got, c.whole)
 			}
 		})
 	}

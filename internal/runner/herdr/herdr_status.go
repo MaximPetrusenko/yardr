@@ -410,6 +410,9 @@ func (h *Herdr) Nudge(ctx context.Context, handle map[string]any, text string) e
 		return fmt.Errorf("handle has no agent")
 	}
 	pane := h.livePane(ctx, handle)
+	if h.atStartupScreen(ctx, pane, handle) {
+		return dispatch.ErrAgentBlocked
+	}
 	target := name
 	if pane != "" && dispatch.HasSendFence(ctx) {
 		// Bind gated or fenced submission to the approved live pane so a named
@@ -452,6 +455,9 @@ func (h *Herdr) NudgeDirect(ctx context.Context, handle map[string]any, text str
 		return fmt.Errorf("handle has no agent")
 	}
 	pane, _ := handle["pane"].(string)
+	if h.atStartupScreen(ctx, pane, handle) {
+		return dispatch.ErrAgentBlocked
+	}
 	_, err := h.run(ctx, "agent", "prompt", name, text)
 	var herr *herdrError
 	if errors.As(err, &herr) && herr.Code == "agent_blocked" {
