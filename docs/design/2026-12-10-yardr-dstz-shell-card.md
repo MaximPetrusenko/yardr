@@ -278,7 +278,7 @@ In the order they would land. Lines are estimates from reading, with an error of
 **2. Let a device of the operator turn the switch on and off.** *The smallest first version, with bead 1.*
 
 - *Goal:* `SetSwitch` of 3.6, and the switch told to a device of an operator.
-- *Look:* `internal/store/telemetry.go`, `settings.go`, `eventtold.go` (`deviceSettings`, `DeviceTold`), `internal/rpc/api.go` (`Calls`), `access.go`, `userself.go`, `userclear.go` (`stageWriteInTheClear`), `internal/rpc/api_test.go` (`apiCalls`), docs/api.md and its generated sections (`YARDR_UPDATE_GOLDEN=1`).
+- *Look:* `internal/store/telemetry.go`, `settings.go`, `eventtold.go` (`deviceSettings`, `DeviceTold`), `internal/rpc/api.go` (`Calls`), `access.go`, `userself.go`, `userclear.go` (the `linkSealed` rows of `transports`), `internal/rpc/api_test.go` (`apiCalls`), docs/api.md and its generated sections (`YARDR_UPDATE_GOLDEN=1`).
 - *Done when:* a device of an operator turns `shell_cards` on with `weighed` and off without it, and is refused on without it before anything is written. A member's device, a pane on the socket (whoever it names), a key outside the list, and the router's peer are refused. On a hosted yard it is served down the edge link, and on any other only when the call came sealed. The write says it came by the device, as `PutStageFile`'s does, and the `setting_changed` event carries its value to a device of an operator and to no other. The call is on `Calls` and in docs/api.md.
 - *Lines:* `internal/store` +30, `internal/rpc` +12, tests +230, docs +50. *Core:* `internal/store` +30 and `internal/rpc` +12, from the allowance. *Size:* medium, difficulty 3. *Depends on:* 1.
 

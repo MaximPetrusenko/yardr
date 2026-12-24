@@ -35,7 +35,7 @@ func TestStageWriteInTheClear(t *testing.T) {
 		fromProxyInPlain = "the proxy in front of the yard says this request came to it in plain HTTP"
 		fromElsewhere    = "this request reached the yard's listener in plain HTTP from another machine"
 		notSealed        = "does not cross the edge in a call that is not sealed: this request came down the link from the edge"
-		fixes            = "Make it from a sealed device (pairing the device with the QR makes it one), or "
+		fixes            = "Send it from a sealed device (pairing the device with the QR makes it one), or "
 		crossed          = "yardr user device rm"
 	)
 	for _, c := range []struct {
@@ -81,7 +81,7 @@ func TestStageWriteInTheClear(t *testing.T) {
 					r = r.WithContext(context.WithValue(r.Context(), e2eSessionKey{}, &e2eSession{}))
 				}
 				asked := 0
-				got := stageWriteInTheClear(r, call.name, func() bool { asked++; return c.hosted })
+				got := inTheClear(r, call.name, "", func() bool { asked++; return c.hosted }, false)
 				if asked != c.asked {
 					t.Errorf("hosted was asked %d times, want %d", asked, c.asked)
 				}
@@ -148,7 +148,7 @@ func TestRefusalsGiveTheFixAfterOrInLowerCase(t *testing.T) {
 			{"behind a proxy that says plain", "127.0.0.1:40000", "http"},
 		} {
 			t.Run(call.name+"/"+c.name, func(t *testing.T) {
-				got := inTheClear(clearRequest(c.remote, c.proto), call.name, "", false, false)
+				got := inTheClear(clearRequest(c.remote, c.proto), call.name, "", doesNotCross, false)
 				if want := ", or " + call.fix; !strings.Contains(got, want) {
 					t.Errorf("the refusal is %q, want it to say %q", got, want)
 				}
@@ -174,7 +174,7 @@ func TestRefusalsGiveTheFixAfterOrInLowerCase(t *testing.T) {
 		{"Limits", "read them on the yard's machine (`yardr limits`)."},
 	} {
 		t.Run(call.name+"/down the link behind a proxy that says plain", func(t *testing.T) {
-			got := inTheClear(clearRequest(linkRemoteAddr, "http"), call.name, "", false, false)
+			got := inTheClear(clearRequest(linkRemoteAddr, "http"), call.name, "", doesNotCross, false)
 			if want := ", or " + call.fix; !strings.Contains(got, want) {
 				t.Errorf("the refusal is %q, want it to say %q", got, want)
 			}
@@ -186,7 +186,7 @@ func TestRefusalsGiveTheFixAfterOrInLowerCase(t *testing.T) {
 		{"TelemetrySet", "Change it on the yard's machine (`yardr telemetry on` or `yardr telemetry off`)."},
 	} {
 		t.Run(call.name+"/down the link", func(t *testing.T) {
-			got := inTheClear(clearRequest(linkRemoteAddr, ""), call.name, "", false, false)
+			got := inTheClear(clearRequest(linkRemoteAddr, ""), call.name, "", doesNotCross, false)
 			if want := "from the edge. " + call.sentence; !strings.Contains(got, want) {
 				t.Errorf("the refusal is %q, want it to say %q", got, want)
 			}
@@ -196,8 +196,7 @@ func TestRefusalsGiveTheFixAfterOrInLowerCase(t *testing.T) {
 
 // Neither providers call, nor the sources' status, carries a secret or
 // approves anything, so each is refused in words that name it and say nothing
-// of a secret or an approval, which are the words of an operator call that has
-// no case of its own. A device of the operator is served each down the link
+// of a secret or an approval. A device of the operator is served each down the link
 // from the edge, as it is a session's screen, since pairing is the grant
 // there; the device of a member is told there is no such method, there as
 // anywhere.
@@ -210,7 +209,7 @@ func TestProvidersCallsAreServedDownTheLinkInTheirOwnWords(t *testing.T) {
 		{"ProviderStep", "a provider step", `"done":"group grok-workers: limit 0 `},
 	} {
 		t.Run(call.name, func(t *testing.T) {
-			if got := inTheClear(clearRequest(linkRemoteAddr, ""), call.name, "", false, false); got != "" {
+			if got := inTheClear(clearRequest(linkRemoteAddr, ""), call.name, "", doesNotCross, false); got != "" {
 				t.Errorf("down the link the call is refused %q", got)
 			}
 			for _, c := range []struct{ name, remote, proto string }{
@@ -218,7 +217,7 @@ func TestProvidersCallsAreServedDownTheLinkInTheirOwnWords(t *testing.T) {
 				{"behind a proxy that says plain", "127.0.0.1:40000", "http"},
 				{"down the link behind a proxy that says plain", linkRemoteAddr, "http"},
 			} {
-				got := inTheClear(clearRequest(c.remote, c.proto), call.name, "", false, false)
+				got := inTheClear(clearRequest(c.remote, c.proto), call.name, "", doesNotCross, false)
 				if !strings.HasPrefix(got, call.what+" is taken over https only") {
 					t.Errorf("%s the refusal is %q, want it to begin by naming %s", c.name, got, call.what)
 				}
@@ -256,10 +255,66 @@ func TestProvidersCallsAreServedDownTheLinkInTheirOwnWords(t *testing.T) {
 	}
 }
 
-// operatorInTheClear is inTheClear for every call of OperatorCalls it does not
-// judge itself: whether the yard is hosted, or has a router, moves no answer
-// of Line, ApproveAsk, SessionScreen or any other, down the link or off it,
-// and the two calls it does judge never ask for the router.
+// The table has a row for every call of OperatorCalls the listener serves and
+// for no other, a call without one is refused even from the yard's own machine,
+// and each is taken from the doors written down here and from no other. Every
+// served call is taken from the yard's own machine, and none behind a proxy
+// that says plain.
+func TestTransportsNameEveryServedCallAndItsDoors(t *testing.T) {
+	const router = "192.0.2.15"
+	sealed := func(proto string) *http.Request {
+		r := clearRequest(linkRemoteAddr, proto)
+		return r.WithContext(context.WithValue(r.Context(), e2eSessionKey{}, &e2eSession{}))
+	}
+	rows := 0
+	for doors, names := range map[string]string{
+		"":              "TelemetrySet",
+		"router":        "GiveSecret SourceGrants TelemetryShow",
+		"sealed":        "PutStageFile DepotFile PutDepotFlow PutPrompt PutGroupSettings PutRoute SetSwitch",
+		"sealed, plain": "ApproveAsk InviteTeammate",
+		"router, sealed, plain": "LoginCode SessionScreen SessionAction Line ReadyStages Teammates UninviteTeammate ProviderStep " +
+			"IdentityHeldPayloads HookPayload Providers ProviderStatus SourceStatus Limits Groups Routes",
+	} {
+		for _, name := range strings.Fields(names) {
+			rows++
+			if !isOperatorCall(name) || socketOnly[name] {
+				t.Errorf("%s is no call the listener serves the operator", name)
+			}
+			for _, c := range []struct {
+				from  string
+				r     *http.Request
+				taken bool
+			}{
+				{"the yard's own machine", clearRequest("127.0.0.1:40000", ""), true},
+				{"a proxy there that says plain", clearRequest("127.0.0.1:40000", "http"), false},
+				{"another machine that says https", clearRequest("203.0.113.9:40000", "https"), false},
+				{"the router over https", clearRequest(router+":40000", "https"), strings.Contains(doors, "router")},
+				{"the router in plain", clearRequest(router+":40000", "http"), false},
+				{"the link, sealed", sealed(""), strings.Contains(doors, "sealed")},
+				{"the link, sealed, said plain", sealed("http"), false},
+				{"the link, plain", clearRequest(linkRemoteAddr, ""), strings.Contains(doors, "plain")},
+				{"the link, plain, said plain", clearRequest(linkRemoteAddr, "http"), false},
+			} {
+				if got := inTheClear(c.r, name, router, doesNotCross, false); (got == "") != c.taken {
+					t.Errorf("%s from %s is answered %q, want it taken: %v", name, c.from, got, c.taken)
+				}
+			}
+		}
+	}
+	if served := len(OperatorCalls) - len(socketOnly); rows != served || len(transports) != served {
+		t.Errorf("%d calls are written down here and %d have a row, want the %d served", rows, len(transports), served)
+	}
+	for _, name := range []string{"Prime", "Head", "NoSuchCall"} {
+		if got := inTheClear(clearRequest("127.0.0.1:40000", "https"), name, router, func() bool { return true }, false); !strings.Contains(got, "no rule for how it may travel") {
+			t.Errorf("%s has no row and is answered %q, want it refused", name, got)
+		}
+	}
+}
+
+// operatorInTheClear is inTheClear for every call of OperatorCalls: whether the
+// yard is hosted, or has a router, moves no answer of Line, ApproveAsk,
+// SessionScreen or any other but the writes of linkSealed, down the link or off
+// it, and those are never taken from the router.
 func TestOperatorInTheClearChangesNoOtherCall(t *testing.T) {
 	ctx := context.Background()
 	st, u, _ := userYard(t)
@@ -283,7 +338,7 @@ func TestOperatorInTheClearChangesNoOtherCall(t *testing.T) {
 				continue
 			}
 			for i, request := range requests {
-				want := inTheClear(request(), name, setting.router, false, false)
+				want := inTheClear(request(), name, setting.router, doesNotCross, false)
 				if got := u.operatorInTheClear(request(), name); got != want {
 					t.Errorf("%s, request %d, router %q, hosted %q: operatorInTheClear says %q, inTheClear %q", name, i, setting.router, setting.hosted, got, want)
 				}
@@ -300,10 +355,9 @@ func TestOperatorInTheClearChangesNoOtherCall(t *testing.T) {
 	}
 }
 
-// A call of OperatorCalls with no case of its own in inTheClear falls to the
-// words for a giving, which tell of a secret or a typed account that was never
-// sent. So of the calls the listener judges, which are all but socketOnly, only
-// GiveSecret may be refused in them. ReadyStages and Line are taken from a
+// The words for a giving tell of a secret that was sent, so of the calls the
+// listener judges, which are all but socketOnly, only GiveSecret may be refused
+// in them. ReadyStages and Line are taken from a
 // device down the link, sealed or not, and from the router, and refused
 // elsewhere in words that name them.
 func TestOnlyAGivingIsRefusedInAGivingsWords(t *testing.T) {
@@ -319,10 +373,8 @@ func TestOnlyAGivingIsRefusedInAGivingsWords(t *testing.T) {
 			{"behind a proxy that says plain", "127.0.0.1:40000", "http"},
 		} {
 			got := u.operatorInTheClear(clearRequest(c.remote, c.proto), name)
-			for _, word := range []string{"a secret", "an account typed"} {
-				if strings.Contains(got, word) {
-					t.Errorf("%s %s is refused %q, want it not to say %q", name, c.name, got, word)
-				}
+			if strings.Contains(got, "a secret") {
+				t.Errorf("%s %s is refused %q, want it not to tell of a secret", name, c.name, got)
 			}
 		}
 	}
@@ -334,12 +386,12 @@ func TestOnlyAGivingIsRefusedInAGivingsWords(t *testing.T) {
 		sealed := clearRequest(linkRemoteAddr, "")
 		sealed = sealed.WithContext(context.WithValue(sealed.Context(), e2eSessionKey{}, &e2eSession{}))
 		for _, r := range []*http.Request{clearRequest(linkRemoteAddr, ""), sealed, clearRequest("192.0.2.15:40000", "https")} {
-			if got := inTheClear(r, call.name, "192.0.2.15", false, false); got != "" {
+			if got := inTheClear(r, call.name, "192.0.2.15", doesNotCross, false); got != "" {
 				t.Errorf("%s from %s is refused %q", call.name, r.RemoteAddr, got)
 			}
 		}
 		for _, r := range []*http.Request{clearRequest(linkRemoteAddr, "http"), clearRequest("203.0.113.9:40000", ""), clearRequest("127.0.0.1:40000", "http")} {
-			got := inTheClear(r, call.name, "192.0.2.15", false, false)
+			got := inTheClear(r, call.name, "192.0.2.15", doesNotCross, false)
 			if want := call.what + " is taken over https only"; !strings.HasPrefix(got, want) {
 				t.Errorf("%s from %s is refused %q, want it to begin %q", call.name, r.RemoteAddr, got, want)
 			}
@@ -428,6 +480,9 @@ func TestJudgedAsApprovalMissesNoApprovalTheCallTakes(t *testing.T) {
 		}
 	}
 }
+
+// doesNotCross is the yard's word for a call whose body earns it nothing.
+func doesNotCross() bool { return false }
 
 func clearRequest(remote, proto string) *http.Request {
 	r := httptest.NewRequest(http.MethodPost, "/user/call/Any", nil)

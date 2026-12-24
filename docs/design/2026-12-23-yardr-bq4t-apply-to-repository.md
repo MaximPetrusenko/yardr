@@ -123,7 +123,7 @@ None of them waits for yardr-4216. When a depot has moved to a line of its own, 
 **1. Save a depot's flow or stage file as one commit on its base** (depot yardr)
 
 - *Goal:* the call `DepotFile` of section 3.
-- *Where to look:* `internal/depotfile/git.go`; the comments "Bring the base up" and "Land the tested commit" in `contrib/assembly/merge-local`; `pushOf` in `internal/server/carry_depotpush.go`; `ProviderStep` in `internal/rpc/server.go`, for a call that is not the store's; `stageWriteInTheClear` in `internal/rpc/userclear.go`, whose rule for `PutStageFile` this call takes too.
+- *Where to look:* `internal/depotfile/git.go`; the comments "Bring the base up" and "Land the tested commit" in `contrib/assembly/merge-local`; `pushOf` in `internal/server/carry_depotpush.go`; `ProviderStep` in `internal/rpc/server.go`, for a call that is not the store's; the `linkSealed` rows of `transports` in `internal/rpc/userclear.go`, whose rule for `PutStageFile` this call takes too.
 - *The 3 lines in rpc:* one in `access.go`, one in `OperatorCalls`, and an import and a registration in `server.go`, less one line from the comment above `OperatorCalls`, which has to be reworded anyway. `userclear.go` changes in place.
 - *Done when:* tests over a scratch repository with a bare remote cover a save, a read, each refusal of steps 1 to 7, a depot that does not push, and a checkout that is not clean; each refusal leaves both the local base and the remote as they were; `docs/api.md` and `docs/flows.md` say it; the gate passes.
 
