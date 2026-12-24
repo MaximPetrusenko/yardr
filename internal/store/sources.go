@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -324,8 +325,7 @@ func (w *wtx) putSource(d *source.Declaration, text, actor string, by *approvedO
 	if err := put(w.Tx, bSources, d.Name, src); err != nil {
 		return nil, err
 	}
-	// After the put, so that it reads this declaration; a refusal undoes it.
-	if err := foldClash(w.Tx, "", d.Name); err != nil {
+	if err := oneSpeakerASender(w.Tx, d); err != nil {
 		return nil, err
 	}
 	calls := make([]string, len(d.Calls))
@@ -353,6 +353,45 @@ func (w *wtx) putSource(d *source.Declaration, text, actor string, by *approvedO
 		return nil, err
 	}
 	return &src, nil
+}
+
+// oneSpeakerASender refuses the source d, where it hears by identity, while
+// one sender in it would name two speakers: ids given while it did not hear
+// by identity may.
+func oneSpeakerASender(tx *bolt.Tx, d *source.Declaration) error {
+	if !d.HearsByIdentity() {
+		return nil
+	}
+	held := map[string]Identity{} // What each speaker holds in the source.
+	if err := cmp.Or(
+		each(tx, bUsers, "", func(_ []byte, u *User) error {
+			held["user "+u.Name] = u.Identities[d.Name]
+			return nil
+		}),
+		each(tx, bCrew, "", func(_ []byte, r *CrewMember) error {
+			held["crew member "+r.Name] = r.Identities[d.Name]
+			return nil
+		}),
+		each(tx, bPeers, "", func(_ []byte, p *Peer) error {
+			for _, i := range p.Identities {
+				if i.Source == d.Name {
+					held[i.Speaker(p.Name)] = Identity{ID: i.ID}
+				}
+			}
+			return nil
+		}),
+	); err != nil {
+		return err
+	}
+	names := slices.Sorted(maps.Keys(held))
+	for i, a := range names {
+		for _, b := range names[:i] {
+			if held[a].overlaps(held[b]) {
+				return fmt.Errorf("source %s hears by identity, but %s and %s would both name one sender in it: give one another identity, then add the source again", d.Name, b, a)
+			}
+		}
+	}
+	return nil
 }
 
 // limitsKindsFree refuses d when another source of the yard already says

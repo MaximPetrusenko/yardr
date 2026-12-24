@@ -1310,9 +1310,7 @@ and `peer_removed` lists what went. A yard added again under the name starts
 with none. Renaming the link keeps them and changes the speaker's name to match
 (`mayor@new-name`); a subscription that filters on the old address, a crew
 member's, a user's or a group's, is given the new one in the same write, so
-it keeps matching the sender. When `yardr line apply` or `yardr connector apply` folds a source's
-`<name>-declared` records into `<name>`, the identities move with them, unless one
-sender in `<name>` would then name two speakers: the fold is refused, naming both.
+it keeps matching the sender.
 
 ## Kinds
 
@@ -2626,8 +2624,7 @@ from    y-k3f9@laptop (peer)   for its stage build
 - **`link add`, `link rm` and `link move` refuse it**, by that name or by
   the number of a delivery of the source: the record is the yard's own, and
   nothing anyone can edit of a bead changes whose it is. No link is stored
-  under the source `peer`, and `link move --from-source`/`--to-source`
-  takes it as neither. The row is neither `tracks` nor `relates`: no stage
+  under the source `peer`. The row is neither `tracks` nor `relates`: no stage
   of this yard moves a bead of another.
 
 **A build without this** (a revert): the row and the source are gone.
@@ -3373,7 +3370,10 @@ on its own.
   sender logs those messages as sent, and names what of it the asker did
   not take, with the reason: those the sender gives up
   (`peer_message_failed`) as it does a post answered 403. So a laptop behind
-  a router links to a server with only the server reachable.
+  a router links to a server with only the server reachable. An answer hands
+  over at most 32 messages and 1 MiB of bodies (or one larger message on its
+  own), in order: it ends at the first message that does not fit, and that one
+  and all behind it wait for the next question.
 
 One of two linked yards must be reachable. A yard that can be called asks
 all the same and is handed nothing: whether the other side has its URL is

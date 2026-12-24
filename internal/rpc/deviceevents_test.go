@@ -89,7 +89,6 @@ var variableSites = map[string]struct {
 	"internal/store/crew.go":        {1, []string{"crew_enabled", "crew_disabled"}},
 	"internal/store/crewsession.go": {1, []string{"crew_start_failed", "crew_gave_up"}},
 	"internal/store/events.go":      {2, nil},
-	"internal/store/flows.go":       {1, []string{"flow_pointer_set", "flow_pointer_cleared"}},
 	"internal/store/graph.go":       {1, []string{"noted", "journal", "handoff"}},
 	"internal/store/peersend.go": {2, []string{"peer_bead_returned", "peer_bead_refused", "peer_bead_undelivered",
 		"peer_bead_fetched", "peer_bead_not_fetched"}},

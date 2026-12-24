@@ -656,26 +656,15 @@ func (s *Store) SetFlowPointer(ctx context.Context, depot, typ, flow, actor stri
 		if err := w.packDepotPointer(ctx, depot, typ, flow, actor); err != nil {
 			return err
 		}
-		k := []byte(join(depot, typ))
-		data := map[string]any{"depot": depot, "type": typ}
-		kind := "flow_pointer_set"
-		if flow == "" {
-			if w.Bucket(bFlowPtrs).Get(k) == nil {
-				return fmt.Errorf("%s points at no flow: %w", p, ErrNotFound)
-			}
-			if err := w.Bucket(bFlowPtrs).Delete(k); err != nil {
-				return err
-			}
-			kind = "flow_pointer_cleared"
-		} else {
-			// Checked again here: the flow may have been removed meanwhile.
-			if !inRepo && !slices.ContainsFunc(flowNames(flow), func(n string) bool { return w.Bucket(bFlows).Get([]byte(n)) != nil }) {
-				return fmt.Errorf("flow %s: %w", flow, ErrNotFound)
-			}
-			if err := put(w.Tx, bFlowPtrs, string(k), p); err != nil {
-				return err
-			}
-			data["flow"] = flow
+		if flow == "" && w.Bucket(bFlowPtrs).Get([]byte(join(depot, typ))) == nil {
+			return fmt.Errorf("%s points at no flow: %w", p, ErrNotFound)
+		}
+		// Checked again here: the flow may have been removed meanwhile.
+		if flow != "" && !inRepo && !slices.ContainsFunc(flowNames(flow), func(n string) bool { return w.Bucket(bFlows).Get([]byte(n)) != nil }) {
+			return fmt.Errorf("flow %s: %w", flow, ErrNotFound)
+		}
+		if err := w.setPointer(p, actor); err != nil {
+			return err
 		}
 		// With the change in place, every bead it affects resolves to the
 		// flow that would govern it; an error here rolls the change back.
@@ -687,7 +676,7 @@ func (s *Store) SetFlowPointer(ctx context.Context, depot, typ, flow, actor stri
 			return fmt.Errorf("%s: %s; advance them to a stage the flow has, or pin them to the flow they follow now (yardr bead update <id> --meta flow=<name>), then point the depot again",
 				p.change(), strings.Join(strays, ", "))
 		}
-		return w.event("", kind, actor, data)
+		return nil
 	})
 }
 

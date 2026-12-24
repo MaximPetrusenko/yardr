@@ -267,6 +267,7 @@ var allowSerial = map[string]string{
 	"TestPurgeDeletesTheHomeAndKeepsTheWork":                "purgeYard",
 	"TestPurgeIsTheOperators":                               "purgeYard",
 	"TestPurgeKeepsADepotUnderAnotherSpellingOfTheHome":     "purgeYard",
+	"TestPurgeKeepsWhatNoDepotNames":                        "purgeYard,stub:ask,stub:interactive",
 	"TestPurgeNeedsTheYardsName":                            "purgeYard",
 	"TestPurgeRefusesAHomeThatIsMoreThanAYard":              "downYard,stub:userHomeDir,stubServices",
 	"TestPurgeRemovesAHomeWithNothingKept":                  "downYard,stubServices",

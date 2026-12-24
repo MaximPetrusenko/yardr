@@ -826,8 +826,8 @@ func TestStopDuringReplaceDrainIsHonoured(t *testing.T) {
 // server is started against a store the first still holds.
 func TestClientOutwaitsTheDrain(t *testing.T) {
 	retry := rpc.NewClient("").Retry
-	if drain := drainGrace + drainSettle; retry <= drain {
-		t.Fatalf("client retry %v does not outlast the drain (%v + %v)", retry, drainGrace, drainSettle)
+	if drain := hookGrace + drainGrace + drainSettle; retry <= drain {
+		t.Fatalf("client retry %v does not outlast the drain (%v + %v + %v)", retry, hookGrace, drainGrace, drainSettle)
 	}
 	if retry < 2*drainSettle {
 		t.Fatalf("client retry %v leaves the new build no time to start and migrate", retry)

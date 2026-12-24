@@ -841,9 +841,8 @@ func TestPeerWriteTellsOnlyTheHoldsWhoseReadingMoved(t *testing.T) {
 }
 
 // An identity change tells a hold that read that crew member in that
-// source and no intake hold; moving the source's records tells it too,
-// under its new source. Cursor writes never tell, while a roster change
-// that removes reach from a still-trusted crew member does.
+// source and no intake hold. Cursor writes never tell, while a roster
+// change that removes reach from a still-trusted crew member does.
 func TestPeerIdentityCursorAndRosterWritesTell(t *testing.T) {
 	t.Parallel()
 	y := intakeYard(t)
@@ -865,24 +864,6 @@ func TestPeerIdentityCursorAndRosterWritesTell(t *testing.T) {
 	}
 	if !identityTold || intakeTold {
 		t.Fatalf("the identity write told identity %v and intake %v, want the identity hold alone", identityTold, intakeTold)
-	}
-	// Moving talk's records into chat moves the identity with them: a
-	// fresh hold that read mayor in talk is told by the fold.
-	movedHold := y.ask(t, listAsk("mckean", "peer", "identity", "airy", "mayor", "--source", "talk", "--id", "U10"), "yardmaster")
-	if _, err := y.PutSource(y.ctx, "chat.yaml", strings.Replace(talkFile, "name: talk", "name: chat", 1), "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := y.MoveSourceRecords(y.ctx, "talk", "chat", "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	var moved int
-	for _, e := range peerTells(t, y) {
-		if toldSeq(e) == movedHold && e.Data["seen"] == "peer airy mayor in talk" {
-			moved++
-		}
-	}
-	if moved != 1 {
-		t.Fatalf("the record move told the fresh identity hold %d times, want once naming peer airy mayor in talk", moved)
 	}
 	if _, err := y.SetPeerIntake(y.ctx, "airy", &PeerIntake{Depot: "web", Flow: "incoming", Limit: 3}, "mckean"); err != nil {
 		t.Fatal(err)
@@ -909,13 +890,13 @@ func TestPeerIdentityCursorAndRosterWritesTell(t *testing.T) {
 	if intakeRemoved != 1 {
 		t.Fatalf("removing the intake told its change hold %d times, want once", intakeRemoved)
 	}
-	removeIdentityHold := y.ask(t, runAsk("peer identity airy mayor --source chat --id U11"), "yardmaster")
-	if _, err := y.RemovePeerIdentity(y.ctx, "airy", "mayor", "chat", "mckean"); err != nil {
+	removeIdentityHold := y.ask(t, runAsk("peer identity airy mayor --source talk --id U11"), "yardmaster")
+	if _, err := y.RemovePeerIdentity(y.ctx, "airy", "mayor", "talk", "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	var identityRemoved int
 	for _, e := range peerTells(t, y) {
-		if toldSeq(e) == removeIdentityHold && e.Data["seen"] == "peer airy mayor in chat" {
+		if toldSeq(e) == removeIdentityHold && e.Data["seen"] == "peer airy mayor in talk" {
 			identityRemoved++
 		}
 	}
@@ -1400,43 +1381,6 @@ func TestPeerRenameTellsCrewGrantHold(t *testing.T) {
 	}
 	if !grant2Told || set2Told {
 		t.Fatalf("the peer removal told grant %v and set %v, want the grant alone", grant2Told, set2Told)
-	}
-}
-
-// Moving a source's records tells a grant hold of a member whose grants
-// the fold rewrote, from the config whole it read. An identity the fold
-// moves is no part of a crew set hold's reading, so that hold, which
-// names neither, is not told.
-func TestSourceMoveTellsCrewGrantHold(t *testing.T) {
-	t.Parallel()
-	y := listYard(t)
-	if err := y.SetIdentity(y.ctx, "yardmaster", "crm", Identity{ID: "u1"}, "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	y.crew(t, map[string]any{"kind": "claude", "args": []string{"--careful"}, "open_threads": "crm"})
-	grantHold := y.ask(t, listAsk("mckean", "source", "grant", "crm", "read", "--crew=yardmaster"), "yardmaster")
-	setHold := y.ask(t, listAsk("mckean", "crew", "set", "yardmaster", "preset=bypass"), "yardmaster")
-	mapping := y.ask(t, listAsk("mckean", "crew", "identity", "yardmaster", "--source", "crm", "--id", "u2"), "yardmaster")
-	if _, err := y.PutSource(y.ctx, "chat.yaml", strings.Replace(runCRM, "name: crm", "name: chat", 1), "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := y.MoveSourceRecords(y.ctx, "crm", "chat", "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	var grantTold, setTold, mappingTold bool
-	for _, e := range crewTells(t, y) {
-		grantTold = grantTold || toldSeq(e) == grantHold
-		setTold = setTold || toldSeq(e) == setHold
-		mappingTold = mappingTold || toldSeq(e) == mapping
-	}
-	if !grantTold || setTold || mappingTold {
-		t.Fatalf("the record move told grant %v, set %v and identity %v, want the grant hold alone", grantTold, setTold, mappingTold)
-	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, grantHold, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
-		t.Fatalf("approving the told grant hold = %v, want a refusal that ran nothing", err)
-	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, setHold, "mckean", true, nil, 0); err != nil {
-		t.Fatalf("approving the standing crew set hold: %v", err)
 	}
 }
 
@@ -2027,83 +1971,41 @@ func TestUserRoleAndOperatorsTellAsker(t *testing.T) {
 	}
 }
 
-// Moving a source's records moves a user's identity to its new source:
-// the moved mapping hold is told nothing and is refused on re-read, as a
-// crew member's is, and a tell hold stands, as it does where both
-// sources hold the same identity. An identity written in one source
-// tells no mapping hold of another, and one written in its own source
-// tells it, even where another source holds the same.
-func TestUserIdentityFoldTellsMovedAndUnchangedHolds(t *testing.T) {
+// An identity written in one source tells no mapping hold of another, and
+// one written in its own source tells it, even where another source holds
+// the same.
+func TestUserIdentityTellsHoldsOfItsOwnSource(t *testing.T) {
 	t.Parallel()
+	// Two holds filed where the user held no identity: approving the crm
+	// one gives them their first there, which tells the chat one nothing.
 	y := listYard(t)
 	if _, err := y.PutSource(y.ctx, "chat.yaml", strings.Replace(runCRM, "name: crm", "name: chat", 1), "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if err := y.SetIdentity(y.ctx, "ada", "crm", Identity{ID: "u1"}, "mckean"); err != nil {
+	if _, err := y.AddUser(y.ctx, "eve", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	mapping := y.ask(t, listAsk("mckean", "user", "identity", "ada", "--source", "crm", "--id", "u2"), "yardmaster")
-	tell := y.ask(t, listAsk("mckean", "user", "set", "ada", "tell=mail"), "yardmaster")
-	if _, err := y.MoveSourceRecords(y.ctx, "crm", "chat", "mckean"); err != nil {
+	early := y.ask(t, listAsk("mckean", "user", "identity", "eve", "--source", "chat", "--id", "u1"), "yardmaster")
+	crm := y.ask(t, listAsk("mckean", "user", "identity", "eve", "--source", "crm", "--id", "u9"), "yardmaster")
+	if _, err := y.ApproveAsk(y.ctx, y.bead, crm, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if got := userTells(t, y); len(got) != 0 {
-		t.Fatalf("the fold told %v, want none: the moved identity stands under chat", got)
-	}
-	y.refusedStale(t, mapping, "held another identity in crm")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, tell, "mckean", false, nil, 0); err != nil {
-		t.Fatalf("approving the standing tell hold after the fold: %v", err)
-	}
-	// The same identity under both sources: the fold keeps it under the
-	// new one, its fingerprint stays in the after-set, and no tell
-	// fires; the approval is still refused, since crm holds it no more.
-	y2 := listYard(t)
-	if _, err := y2.PutSource(y2.ctx, "chat.yaml", strings.Replace(runCRM, "name: crm", "name: chat", 1), "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	for _, source := range []string{"crm", "chat"} {
-		if err := y2.SetIdentity(y2.ctx, "ada", source, Identity{ID: "u1"}, "mckean"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	unchanged := y2.ask(t, listAsk("mckean", "user", "identity", "ada", "--source", "crm", "--id", "u2"), "yardmaster")
-	if _, err := y2.MoveSourceRecords(y2.ctx, "crm", "chat", "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	if got := userTells(t, y2); len(got) != 0 {
-		t.Fatalf("the unchanged fold told %v, want none", got)
-	}
-	y2.refusedStale(t, unchanged, "held another identity in crm")
-	// Two holds filed where the user held no identity: approving the crm
-	// one gives them their first there, which tells the chat one nothing.
-	y3 := listYard(t)
-	if _, err := y3.PutSource(y3.ctx, "chat.yaml", strings.Replace(runCRM, "name: crm", "name: chat", 1), "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := y3.AddUser(y3.ctx, "eve", "mckean"); err != nil {
-		t.Fatal(err)
-	}
-	early := y3.ask(t, listAsk("mckean", "user", "identity", "eve", "--source", "chat", "--id", "u1"), "yardmaster")
-	crm := y3.ask(t, listAsk("mckean", "user", "identity", "eve", "--source", "crm", "--id", "u9"), "yardmaster")
-	if _, err := y3.ApproveAsk(y3.ctx, y3.bead, crm, "mckean", true, nil, 0); err != nil {
-		t.Fatal(err)
-	}
-	if got := userTells(t, y3); len(got) != 0 {
 		t.Fatalf("the crm identity told %v, want none", got)
 	}
 	chat := func(id string) {
 		t.Helper()
-		if err := y3.SetIdentity(y3.ctx, "eve", "chat", Identity{ID: id}, "mckean"); err != nil {
+		if err := y.SetIdentity(y.ctx, "eve", "chat", Identity{ID: id}, "mckean"); err != nil {
 			t.Fatal(err)
 		}
 	}
 	chat("u9")
-	if got := userTells(t, y3); len(got) != 1 || toldSeq(got[0]) != early || got[0].Data["seen"] != "user eve" {
+	if got := userTells(t, y); len(got) != 1 || toldSeq(got[0]) != early || got[0].Data["seen"] != "user eve" {
 		t.Fatalf("the chat identity told %v, want ask %d", got, early)
 	}
-	removal := y3.ask(t, listAsk("mckean", "user", "identity", "eve", "--source", "chat", "--id", "u2"), "yardmaster")
+	removal := y.ask(t, listAsk("mckean", "user", "identity", "eve", "--source", "chat", "--id", "u2"), "yardmaster")
 	chat("")
-	if got := userTells(t, y3); len(got) != 2 || toldSeq(got[1]) != removal {
+	if got := userTells(t, y); len(got) != 2 || toldSeq(got[1]) != removal {
 		t.Fatalf("removing the chat identity, which crm holds too, told %v, want ask %d", got, removal)
 	}
 }

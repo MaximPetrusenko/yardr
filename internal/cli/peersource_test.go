@@ -147,7 +147,6 @@ func TestPeerSourceCommands(t *testing.T) {
 		}
 	}
 	refusedAs(t, st, "jo", refusal, "link", "add", other, seq)
-	refusedAs(t, st, "jo", "peer is no link source", "link", "move", "--from-source", "peer", "--to-source", "token")
 	if got := mustAs(t, st, "jo", "link", "list", other); got != "" {
 		t.Fatalf("the refusals linked %s:\n%s", other, got)
 	}

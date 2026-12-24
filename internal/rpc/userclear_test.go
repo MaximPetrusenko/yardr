@@ -22,7 +22,7 @@ import (
 	"yardr.dev/yardr/internal/store"
 )
 
-// A save of a stage file and a copy of a depot's flows are held to an
+// A save of a stage file and a save of a depot's flow are held to an
 // approval's rule for the operator's device token that goes with them: over
 // https or from the yard's own machine, from no request whose proxy says it
 // came in plain, and from the router's peer never. Down the link from the
@@ -65,7 +65,7 @@ func TestStageWriteInTheClear(t *testing.T) {
 		for _, call := range []struct{ name, here string }{
 			{"PutStageFile", "yardr flow set-stage"},
 			{"DepotFile", "read it on the yard's machine, or edit and commit the file in its repository there."},
-			{"CopyRepoFlows", "yardr flow copy-repo"},
+			{"PutDepotFlow", "yardr flow set"},
 			{"PutPrompt", "yardr group set <group> prompt=<file>"},
 			{"PutGroupSettings", "yardr group set <group> model=<model>"},
 			{"PutRoute", "yardr route set <id> --group <group>"},
@@ -270,7 +270,7 @@ func TestTransportsNameEveryServedCallAndItsDoors(t *testing.T) {
 	for doors, names := range map[string]string{
 		"":              "TelemetrySet",
 		"router":        "GiveSecret SourceGrants TelemetryShow",
-		"sealed":        "PutStageFile DepotFile CopyRepoFlows PutPrompt PutGroupSettings PutRoute SetSwitch",
+		"sealed":        "PutStageFile DepotFile PutDepotFlow PutPrompt PutGroupSettings PutRoute SetSwitch",
 		"sealed, plain": "ApproveAsk InviteTeammate",
 		"router, sealed, plain": "LoginCode SessionScreen SessionAction Line ReadyStages Teammates UninviteTeammate ProviderStep " +
 			"IdentityHeldPayloads HookPayload Providers ProviderStatus SourceStatus Limits Groups Routes",
@@ -334,7 +334,7 @@ func TestOperatorInTheClearChangesNoOtherCall(t *testing.T) {
 			t.Fatal(err)
 		}
 		for name := range OperatorCalls {
-			if name == "PutStageFile" || name == "DepotFile" || name == "CopyRepoFlows" || name == "PutPrompt" || name == "PutGroupSettings" || name == "PutRoute" || name == "SetSwitch" {
+			if name == "PutStageFile" || name == "DepotFile" || name == "PutDepotFlow" || name == "PutPrompt" || name == "PutGroupSettings" || name == "PutRoute" || name == "SetSwitch" {
 				continue
 			}
 			for i, request := range requests {
@@ -347,7 +347,7 @@ func TestOperatorInTheClearChangesNoOtherCall(t *testing.T) {
 		// The router is no door for the calls that write what agents are
 		// told: its peer is refused as from any other machine, though the
 		// grant list is taken from it.
-		for _, name := range []string{"PutStageFile", "DepotFile", "CopyRepoFlows", "PutPrompt", "PutGroupSettings", "PutRoute", "SetSwitch"} {
+		for _, name := range []string{"PutStageFile", "DepotFile", "PutDepotFlow", "PutPrompt", "PutGroupSettings", "PutRoute", "SetSwitch"} {
 			if got := u.operatorInTheClear(clearRequest("192.0.2.15:40000", "https"), name); !strings.Contains(got, "in plain HTTP from another machine") {
 				t.Errorf("%s from the router's peer, router %q: %q, want it refused as from another machine", name, setting.router, got)
 			}
@@ -696,6 +696,16 @@ func (y *writeYard) switched(t *testing.T) bool {
 	return settings[store.ShellCardsSetting] != ""
 }
 
+// asRead is the call depotFlow over the flow of web as it reads now.
+func asRead(t *testing.T, st *store.Store) string {
+	t.Helper()
+	line, err := st.Line(context.Background(), "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Replace(depotFlow, "READ", line.Flows[0].Digest, 1)
+}
+
 func (y *writeYard) copied(t *testing.T) bool {
 	t.Helper()
 	_, err := y.st.GetFlow(context.Background(), "web.default")
@@ -706,18 +716,19 @@ func (y *writeYard) copied(t *testing.T) bool {
 }
 
 const (
-	putStage   = `{"flow":"code","stage":"work","text":"Build it.\n","weighed":true}`
-	depotFile  = `{"depot":"site","path":".yardr/flows/default/build.md","text":"Build the site.\n","read_at":"","weighed":true}`
-	copyFlows  = `{"depot":"web","weighed":true}`
-	putPrompt  = `{"group":"builders","text":"Build well.\n","weighed":true}`
-	putGroup   = `{"group":"builders","set":{"model":"opus"},"expect":{"model":"sonnet"},"weighed":true}`
-	putRoute   = `{"op":"rm","id":"no-route","expect":{"group":"builders"},"weighed":true}`
-	setSwitch  = `{"key":"shell_cards","on":true,"weighed":true}`
-	weightyPut = "saving a stage file is weighty (code): a client sends \"weighed\": true once its person has passed its gate"
-	weightyCpy = "copying a depot's repository flows is weighty (code): a client sends \"weighed\": true once its person has passed its gate"
+	putStage  = `{"flow":"code","stage":"work","text":"Build it.\n","weighed":true}`
+	depotFile = `{"depot":"site","path":".yardr/flows/default/build.md","text":"Build the site.\n","read_at":"","weighed":true}`
+	// READ is what the Line says the flow reads as (writeYard.saveFlow).
+	depotFlow   = `{"depot":"web","flow":{"name":"","stages":["open","done"],"transitions":{"open":["done"]},"terminal":["done"]},"read":"READ","weighed":true}`
+	putPrompt   = `{"group":"builders","text":"Build well.\n","weighed":true}`
+	putGroup    = `{"group":"builders","set":{"model":"opus"},"expect":{"model":"sonnet"},"weighed":true}`
+	putRoute    = `{"op":"rm","id":"no-route","expect":{"group":"builders"},"weighed":true}`
+	setSwitch   = `{"key":"shell_cards","on":true,"weighed":true}`
+	weightyPut  = "saving a stage file is weighty (code): a client sends \"weighed\": true once its person has passed its gate"
+	weightyFlow = "saving a depot's flow is weighty (code): a client sends \"weighed\": true once its person has passed its gate"
 )
 
-// A device of the operator saves a stage file and copies a depot's flows, as
+// A device of the operator saves a stage file and a depot's flow, as
 // the card of each is approved: under every bound the call has. It says
 // weighed, which its client says once its person has passed its gate, and the
 // store holds the write to the operator; its actor is the device's user; it is
@@ -726,7 +737,7 @@ const (
 // it. A device of anyone else is told there is no such method, whatever the
 // call asks, and a pane on the socket still files the card instead
 // (TestSocketServesACrewPaneTheYardsRouting).
-func TestUserSavesAStageFileAndCopiesFlows(t *testing.T) {
+func TestUserSavesAStageFileAndAFlow(t *testing.T) {
 	const phone = "127.0.0.1:40000"
 	t.Run("from the yard's own machine", func(t *testing.T) {
 		y := newWriteYard(t)
@@ -736,9 +747,9 @@ func TestUserSavesAStageFileAndCopiesFlows(t *testing.T) {
 			{"PutStageFile", `{"flow":"code","stage":"work","text":"Build it.\n","weighed":false}`, weightyPut},
 			{"PutStageFile", `{"flow":"no-flow","stage":"work","text":"Build it.\n"}`, weightyPut},
 			{"DepotFile", `{"depot":"no-depot","path":"no-path","text":""}`, "saving a depot's flow or stage file is weighty (code): a client sends \"weighed\": true once its person has passed its gate"},
-			{"CopyRepoFlows", `{"depot":"web"}`, weightyCpy},
-			{"CopyRepoFlows", `{"depot":"web","weighed":false}`, weightyCpy},
-			{"CopyRepoFlows", `{"depot":"no-depot"}`, weightyCpy},
+			{"PutDepotFlow", `{"depot":"web"}`, weightyFlow},
+			{"PutDepotFlow", `{"depot":"web","weighed":false}`, weightyFlow},
+			{"PutDepotFlow", `{"depot":"no-depot"}`, weightyFlow},
 			{"PutPrompt", `{"group":"no-group","text":"Build.\n"}`, "saving a prompt is weighty (code): a client sends \"weighed\": true once its person has passed its gate"},
 			{"PutGroupSettings", `{"group":"no-group","set":{"model":"opus"}}`, "changing group no-group is weighty (code): a client sends \"weighed\": true once its person has passed its gate"},
 			{"PutRoute", `{"op":"rm","id":"no-route"}`, "changing a route is weighty (code): a client sends \"weighed\": true once its person has passed its gate"},
@@ -755,7 +766,7 @@ func TestUserSavesAStageFileAndCopiesFlows(t *testing.T) {
 		}
 		// A device of a member is told there is no such method, before its
 		// body is read, wherever it calls from.
-		for _, name := range []string{"PutStageFile", "DepotFile", "CopyRepoFlows", "PutPrompt", "PutGroupSettings", "PutRoute", "SetSwitch"} {
+		for _, name := range []string{"PutStageFile", "DepotFile", "PutDepotFlow", "PutPrompt", "PutGroupSettings", "PutRoute", "SetSwitch"} {
 			none, _ := json.Marshal(noSuchMethod(name))
 			for _, remote := range []string{phone, "203.0.113.9:40000", linkRemoteAddr} {
 				if got := strings.TrimSpace(y.post(remote, y.sam, name, unread{t}, "").Body.String()); got != string(none) {
@@ -765,8 +776,8 @@ func TestUserSavesAStageFileAndCopiesFlows(t *testing.T) {
 		}
 		// Whom the call is made as is the device's user: another name is
 		// refused without being said back, and none is the user.
-		for _, name := range []string{"PutStageFile", "DepotFile", "CopyRepoFlows", "PutPrompt", "PutGroupSettings", "PutRoute", "SetSwitch"} {
-			body := strings.Replace(map[string]string{"PutStageFile": putStage, "DepotFile": depotFile, "CopyRepoFlows": copyFlows, "PutPrompt": putPrompt, "PutGroupSettings": putGroup, "PutRoute": putRoute, "SetSwitch": setSwitch}[name], `"weighed"`, `"actor":"sam","weighed"`, 1)
+		for _, name := range []string{"PutStageFile", "DepotFile", "PutDepotFlow", "PutPrompt", "PutGroupSettings", "PutRoute", "SetSwitch"} {
+			body := strings.Replace(map[string]string{"PutStageFile": putStage, "DepotFile": depotFile, "PutDepotFlow": depotFlow, "PutPrompt": putPrompt, "PutGroupSettings": putGroup, "PutRoute": putRoute, "SetSwitch": setSwitch}[name], `"weighed"`, `"actor":"sam","weighed"`, 1)
 			if _, refused := answer(t, y.post(phone, y.jo, name, strings.NewReader(body), "")); refused != `this device calls as jo: "actor" is jo or left out` {
 				t.Errorf("%s as another actor is refused %q", name, refused)
 			}
@@ -795,10 +806,10 @@ func TestUserSavesAStageFileAndCopiesFlows(t *testing.T) {
 			t.Errorf("the save held to a digest that moved is refused %q", refused)
 		}
 		y.saveDepotFile(t, phone)
-		raw, refused = answer(t, y.post(phone, y.jo, "CopyRepoFlows", strings.NewReader(copyFlows), ""))
-		var copiedFlows store.CopiedFlows
-		if err := json.Unmarshal(raw, &copiedFlows); refused != "" || err != nil || len(copiedFlows.Flows) != 1 || copiedFlows.Flows[0].Flow != "web.default" || !y.copied(t) {
-			t.Fatalf("CopyRepoFlows from the yard's own machine is answered %s (%q, %v), want web.default copied", raw, refused, err)
+		raw, refused = answer(t, y.post(phone, y.jo, "PutDepotFlow", strings.NewReader(asRead(t, y.st)), ""))
+		var flow store.LineFlow
+		if err := json.Unmarshal(raw, &flow); refused != "" || err != nil || flow.Name != "web.default" || flow.Digest == "" || !y.copied(t) {
+			t.Fatalf("PutDepotFlow from the yard's own machine is answered %s (%q, %v), want web.default saved", raw, refused, err)
 		}
 		// A prompt is saved from the device as the card would save it.
 		old := filepath.Join(y.home, "roles", "builder.md")
@@ -922,7 +933,7 @@ func TestUserSavesAStageFileAndCopiesFlows(t *testing.T) {
 		if err := y.st.SetSetting(context.Background(), store.RouterAddrSetting, "192.0.2.15", "jo"); err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{"PutStageFile", "DepotFile", "CopyRepoFlows", "PutPrompt", "PutGroupSettings", "PutRoute", "SetSwitch"} {
+		for _, name := range []string{"PutStageFile", "DepotFile", "PutDepotFlow", "PutPrompt", "PutGroupSettings", "PutRoute", "SetSwitch"} {
 			for _, c := range []struct{ name, remote, proto, want string }{
 				{"another machine", "203.0.113.9:40000", "", from},
 				{"another machine that says https", "203.0.113.9:40000", "https", from},
@@ -943,7 +954,7 @@ func TestUserSavesAStageFileAndCopiesFlows(t *testing.T) {
 
 	t.Run("down the link on a yard that is not hosted", func(t *testing.T) {
 		y := newWriteYard(t)
-		for _, name := range []string{"PutStageFile", "DepotFile", "CopyRepoFlows", "PutPrompt", "PutGroupSettings", "PutRoute", "SetSwitch"} {
+		for _, name := range []string{"PutStageFile", "DepotFile", "PutDepotFlow", "PutPrompt", "PutGroupSettings", "PutRoute", "SetSwitch"} {
 			// Plain: the edge read the token with the call, so the call is
 			// refused before its body is read, naming the two fixes.
 			_, refused := answer(t, y.post(linkRemoteAddr, y.jo, name, unread{t}, ""))
@@ -972,8 +983,8 @@ func TestUserSavesAStageFileAndCopiesFlows(t *testing.T) {
 			t.Errorf("PutStageFile down the link of a hosted yard is refused %q, the stage file reads %q", refused, y.stageText(t))
 		}
 		y.saveDepotFile(t, linkRemoteAddr)
-		if _, refused := answer(t, y.post(linkRemoteAddr, y.jo, "CopyRepoFlows", strings.NewReader(copyFlows), "")); refused != "" || !y.copied(t) {
-			t.Errorf("CopyRepoFlows down the link of a hosted yard is refused %q", refused)
+		if _, refused := answer(t, y.post(linkRemoteAddr, y.jo, "PutDepotFlow", strings.NewReader(asRead(t, y.st)), "")); refused != "" || !y.copied(t) {
+			t.Errorf("PutDepotFlow down the link of a hosted yard is refused %q", refused)
 		}
 		if _, refused := answer(t, y.post(linkRemoteAddr, y.jo, "SetSwitch", strings.NewReader(setSwitch), "")); refused != "" || !y.switched(t) {
 			t.Errorf("SetSwitch down the link of a hosted yard is refused %q", refused)
@@ -993,21 +1004,22 @@ func TestUserSavesAStageFileAndCopiesFlows(t *testing.T) {
 	})
 }
 
-// A sealed device of the operator saves a stage file and copies a depot's
-// flows down the link of a yard that is not hosted, where a plain call is
+// A sealed device of the operator saves a stage file and a depot's
+// flow down the link of a yard that is not hosted, where a plain call is
 // refused: the envelope the edge carries is ciphertext, so the edge reads no
 // token, and the call is the one a yard that is not hosted takes. Each write is
 // marked with the device and the link.
-func TestUserSavesAStageFileAndCopiesFlowsSealed(t *testing.T) {
+func TestUserSavesAStageFileAndAFlowSealed(t *testing.T) {
 	y := newPairYard(t)
 	stageFlowFixtures(t, y.st)
 	d := newE2EDevice(t, y, "jo", "laptop")
 	plain := bindFor("", false)
 	since := headOf(t, y.st)
+	flow := asRead(t, y.st)
 	var path string
 	for _, c := range []struct{ method, body string }{
 		{"PutStageFile", putStage},
-		{"CopyRepoFlows", copyFlows},
+		{"PutDepotFlow", flow},
 		{"SetSwitch", setSwitch},
 	} {
 		outer, _, status, _, raw := d.call(t, http.MethodPost, "/user/call/"+c.method, nil, []byte(c.body), plain, plain)
@@ -1030,7 +1042,7 @@ func TestUserSavesAStageFileAndCopiesFlowsSealed(t *testing.T) {
 		t.Errorf("the stage file reads %q, %v", text, err)
 	}
 	if _, err := y.st.GetFlow(context.Background(), "web.default"); err != nil {
-		t.Errorf("web.default is not copied: %v", err)
+		t.Errorf("web.default is not saved: %v", err)
 	}
 	for _, kind := range []string{"flow_set", "flow_pointer_set", "setting_changed"} {
 		evs := eventsOfKindSince(t, y.st, kind, since)
@@ -1046,7 +1058,7 @@ func TestUserSavesAStageFileAndCopiesFlowsSealed(t *testing.T) {
 	// The sealed device is the operator's alone: a member's is told there is no
 	// such method, as any other device is, and writes nothing.
 	member := newE2EDevice(t, y, "sam", "tablet")
-	for _, c := range []struct{ method, body string }{{"PutStageFile", putStage}, {"CopyRepoFlows", copyFlows}, {"SetSwitch", setSwitch}} {
+	for _, c := range []struct{ method, body string }{{"PutStageFile", putStage}, {"PutDepotFlow", flow}, {"SetSwitch", setSwitch}} {
 		outer, _, status, _, raw := member.call(t, http.MethodPost, "/user/call/"+c.method, nil, []byte(c.body), plain, plain)
 		if _, refused := answerOf(t, raw); outer != http.StatusOK || status != http.StatusOK || refused != "no such method "+c.method {
 			t.Errorf("%s from a member's sealed device is answered outer %d, inner %d %s, want no such method", c.method, outer, status, raw)

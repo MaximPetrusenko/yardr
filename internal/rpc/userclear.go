@@ -93,7 +93,7 @@ var transports = map[string]transport{
 	// What these write becomes instructions the yard's agents see or run.
 	"PutStageFile":     {"saving a stage file", "save it on the yard's machine (`yardr flow set-stage`).", false, linkSealed},
 	"DepotFile":        {"reading or saving a file in a depot's repository", "read it on the yard's machine, or edit and commit the file in its repository there.", false, linkSealed},
-	"CopyRepoFlows":    {"copying a depot's repository flows", "copy them on the yard's machine (`yardr flow copy-repo`).", false, linkSealed},
+	"PutDepotFlow":     {"saving a depot's flow", "save it on the yard's machine (`yardr flow set`).", false, linkSealed},
 	"PutPrompt":        {"saving a prompt", "set it on the yard's machine (`yardr group set <group> prompt=<file>`).", false, linkSealed},
 	"PutGroupSettings": {"changing a group", "change it on the yard's machine (`yardr group set <group> model=<model>`).", false, linkSealed},
 	"PutRoute":         {"changing a route", "change it on the yard's machine (`yardr route set <id> --group <group>`).", false, linkSealed},

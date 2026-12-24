@@ -132,8 +132,7 @@ func (r *delegatedRun) wrote(o Object) {
 }
 
 // finish rewrites the record done, or failed with what the import wrote
-// before err: a failure after RecordPack, folding a declared source's
-// records in among them, keeps the import and still fails the record.
+// before err.
 func (r *delegatedRun) finish(ctx context.Context, err error) error {
 	if r == nil {
 		return nil
@@ -143,21 +142,6 @@ func (r *delegatedRun) finish(ctx context.Context, err error) error {
 		text = err.Error()
 	}
 	return r.st.FinishDelegatedPack(ctx, r.id, err == nil, r.written, text, r.actor)
-}
-
-// folds says whether the import folds source's -declared rows into it: always
-// on an ordinary apply, and on a delegated run only for a source the plan
-// creates or changes. The store lets a started record's fold through for such
-// a source alone, so one the plan lists unchanged would end the run failed at
-// its links fold, and what stands under its -declared name waits for the
-// operator's own apply.
-func (r *delegatedRun) folds(p *Plan, source string) bool {
-	if r == nil {
-		return true
-	}
-	return slices.ContainsFunc(p.Objects, func(o Object) bool {
-		return o.Kind == "source" && o.Name == source && o.Action != Unchanged
-	})
 }
 
 // delegatedObjects are the plan's objects as the record holds them: each

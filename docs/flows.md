@@ -38,10 +38,8 @@ yardr flow show yardr                         # a depot: every flow governing it
 A stored flow, and a pointer to one, are the operator's to write: from a crew
 member's pane, or for a user who is no [operator](users.md#the-record),
 `flow set`, `depot flow` (a set or a `--clear`) and `depot source <depot> flow`
-are refused and change nothing. A crew member proposes a flow on a card, `R:
-flow set <name>` or, for a depot's repository flows, `R: flow copy-repo
-<depot>` ([chat.md](chat.md#questions-for-you)). A pointer has no card of its
-own, so the yardmaster files `yardr depot flow ...` as a general card (`G:`
+are refused and change nothing. A crew member proposes a flow of the store on a card, `R: flow set <name>`
+([chat.md](chat.md#questions-for-you)). A pointer has no card of its own, so the yardmaster files `yardr depot flow ...` as a general card (`G:`
 lines, one word of the command on each). `line apply` writes its flows and
 pointers when the operator runs it, when an approved card carries it and in a
 delegated run. `flow rm` is the operator's or the yardmaster's.
@@ -60,8 +58,7 @@ role, `max`, `pace` and `for`. The flow text has no words for these, so
 text drops, or makes terminal, go with it, and a terminal names them as
 `warn: gone with their stages: ...` on stderr. A JSON flow that gives roles of
 its own is stored with those, and a change of roles alone is a change. The card
-of a `flow set` ask, and of a `flow copy-repo` ask that changes a flow, names
-each stage's record that changes. Setting the old text again does not bring
+of a `flow set` ask names each stage's record that changes. Setting the old text again does not bring
 back a record that went or changed.
 
 `depot flow`, setting or clearing a pointer, checks every open bead the
@@ -236,141 +233,149 @@ save or landing brings the base up.
 
 A save does not wait for a landing, and takes no lock against one:
 
-- **A landing it overtakes fails its last step**, the fast-forward of the base,
-  and its bead goes to the flow's `failed` outcome, to be landed again on the
-  base as it is now.
-- **A save and a landing that push within the same second or two can leave the
-  base diverged** from the remote's. Both then refuse and say so, until somebody
-  joins the two by hand.
+- **A landing it overtakes starts over** on the base as it is now, where the
+  depot's landings push ([line.md](line.md#4-approved-the-assembly-lands-it-on-main),
+  "merge-local"). One that pushes nowhere fails its last step, the fast-forward
+  of the base, and its bead goes to the flow's `failed` outcome, to be landed
+  again.
+- **A save and a landing that push at the same moment do not leave the base
+  diverged** from the remote's: each pushes before it moves the base, and the
+  remote takes only one of the two pushes. The other starts over on it.
 
 The save is logged as `flow_set`, with the `flow`, the `stage` for a stage file,
 the `depot` and the `commit`, and `via` for the device that made it.
 
-## Copying a repository's flows into the store
+## Saving a depot's flow in the yard
 
-A flow in a depot's repository is changed on a branch and landed, or [saved
-there](#saving-a-file-in-the-repository) by the operator's device, and `yardr
-flow set` and `yardr flow set-stage` change the store's flows only. To edit
-the flows of a depot, and what their stages say, in the yard, copy them there
-when you choose to, with one command:
+The operator's paired device edits a depot's line as a whole and saves it with
+one call, [`PutDepotFlow`](api.md#putdepotflow): the flow with its roles, the
+texts of the stages that changed, and the pointer that makes the depot follow
+it. It is one write, in force at once, and it is the same call whether the
+depot followed its repository until then or not. No branch, landing or card
+stands before it, so it is held to what the person read and keeps what it
+replaces.
 
-```sh
-yardr flow copy-repo yardr
+- **The flow is whole.** What the save gives stands from then on. Nothing is
+  carried over from the flow before, where `flow set` keeps the roles its text
+  has no words for: a role left out is removed. A save may give the stage texts
+  alone, and then the flow stays as it is.
+- **The first save.** A depot or a type with no flow of its own gets one, named
+  `<depot>.default` or `<depot>.<type>`, and its pointer. Where the repository
+  governs the place, every flow that governs the depot from the repository goes
+  into the store in the same write: `default.flow`, each `type/<type>.flow`,
+  and each named flow that a pointer of the depot or of a type leads to, with
+  their stage files. Together, since a pointer of the depot stands in front of
+  the repository's type files ([Which flow governs a
+  bead](#which-flow-governs-a-bead)): with its own flow alone in the store, a
+  depot would stop reading them. `.local` follows the name where the repository
+  has a flow of that name (depot yardr's `train` beads follow `yardr.train`, so
+  the yard's is `yardr.train.local`): the store is looked up first, so a flow
+  under the repository's own name would stand in front of it for every pointer
+  and pin that names it. A flow that does not govern, such as one only a bead's
+  pin names, is not taken, and a governing file that does not parse refuses the
+  save.
+- **Later saves** write the store's flow where it stands, for every depot and
+  type that follows it. The [`Line`](api.md#line) names them (`governs`).
+- **The stage files** are written to `<home>/flows/<flow>/<stage>.md`, as `flow
+  set-stage` writes them: whole, never through a symbolic link, and left alone
+  where the file already holds the text.
+- **After it.** The repository's files no longer govern those flows: a change
+  that lands in `.yardr/flows/` is not read for them. The brief of a bead says
+  so beside the flow (`flow yardr.default (store; the repository's .yardr/flows
+  is not read)`), and `yardr depot sources <depot>` shows where each flow and
+  stage comes from.
+
+**What refuses a save**, with nothing written, in the store or on disk:
+
+- **Something the person read moved since.** The `Line` gives each flow a
+  `digest` over the flow with its roles, the depot's pointers and every other
+  that leads to the flow, and the flow and stage files of the repository. The
+  save hands it back, and the refusal says which of them moved. A commit that
+  touches no flow or stage file moves none. Each stage text is held to its own
+  digest too, as `flow set-stage --digest` holds one.
+- **An open bead in a stage the flow lacks**, of any depot that follows it, by
+  name.
+- **A role that is new and that nobody works**: no seat has it, no people group
+  has its name, and no line imported into the depot binds it. A yard with no
+  seats takes every role, since its beads go by the routes.
+- **A name in use.** A store flow of the name a first save needs that a depot,
+  a type or an open bead's pin follows, or that a line manages. One that
+  nothing follows is what an earlier save left when the depot went back, and is
+  replaced, the stage files the new one has none for removed (a file that is no
+  markdown is left). A markdown file there whose name no stage can have, such as
+  one with a space in it, refuses the save, since its text could not be kept:
+  move it out of the flow's directory, or rename it.
+
+**A script goes on working its stage.** A line binds a role to the group that
+runs its script, by the import's record. A flow saved under the depot's own name
+was brought by no import, so it goes by the one import into the depot that binds
+the role; where two do, neither counts, and the role needs a seat.
+
+**A `max` or `pace` that is saved is the one in force.** The depot's own number
+for that stage (`yardr line apply --max`, `--pace`) stands in front of the
+flow's, so a save that changes the flow's takes it away. Another depot's own
+number stays.
+
+**What a save replaces is kept** in `<home>/stage-history/<sha256>`: the text of
+each stage file it writes over or removes, and the flow it writes over, as JSON
+with its roles, an unused one that a first save replaces included. The save is
+recorded as `flow_set` for each flow, whose `prev_digest` names the file its
+former flow is in, `flow_pointer_set` for each pointer, and a `flow_set` of the
+stage with its `digest` (`none` for a file removed) and `prev_digest` for each
+text. Each puts back what stood:
+
+```
+yardr flow set yardr.default -f <home>/stage-history/<sha256>
+yardr flow set-stage yardr.default review -f <home>/stage-history/<sha256>
 ```
 
+A kept flow that had roles comes back with them. One that had none takes the
+roles of the flow that stands for the stages both have, as any text `flow set`
+reads does.
+
+**Going back.** A save with no flow and no texts gives the yard's flow up. For
+the whole depot, every place that has a file in the repository follows that file
+again (a pointer that led to a named repository flow leads there), and a type
+that only the yard has a flow for keeps it. For one type, its beads follow the
+depot's own flow again, wherever that stands; a type that has a file in the
+repository is refused, since that file would govern it. Open beads in a stage
+the flow they would follow lacks refuse it, by name. The flow given up stays in
+the store with its stage files, unused. In a terminal the pointers go back one
+at a time, the depot's before the types':
+
 ```
-copied the flows of depot yardr into the store, from repo@3f2a1c9:
-  .yardr/flows/default.flow -> yardr.default (7 stage files)
-  .yardr/flows/yardr.train.flow -> yardr.train.local (4 stage files)
-to point back at the repository, in this order:
-  yardr depot source yardr flow depot
-  yardr depot flow yardr --type train yardr.train
+yardr depot source yardr flow depot
+yardr depot flow yardr --type train yardr.train
 ```
 
-The command copies **every flow that governs the depot from its repository**:
-`default.flow`, each `type/<type>.flow`, and each named flow that a pointer of
-the depot or of a type leads to (depot yardr's `train` beads follow
-`yardr.train`, a file of its repository). A flow that governs from the store
-already stays as it is, and the output names it (`left as they are, in the
-store already`). A file that does not govern, such as a named flow that only a
-bead's pin names, or a type's file that a pointer of the depot stands in
-front of, is not copied. A depot with nothing to copy is refused, naming what
-it has, and so is one whose governing file does not parse.
+**Whether they still agree.** The yard keeps no record of the repository's files
+as they were when a flow went into the store, so `yardr depot sources <depot>`
+and the [`Line`](api.md#line) compare each store flow and its stage files in the
+home with the repository's files it stands in front of, as both stand when
+asked, and say `differs from the repository` where they do not agree (`differs`
+in `--json`, `differs_from_repo` in the `Line`, on the flow and on each stage
+whose file differs). They say nothing again once the two read alike. The flow is
+compared as it reads back, its roles with it (comments, blank lines and spacing
+do not count), each stage's file byte for byte (a stage with no file and one
+with nothing in it are the same), and a repository file that does not parse
+differs. For the depot's own flow, so does a `type/<type>.flow` in the repository
+that no pointer of that type answers for, since nothing reads it. It does not
+say which side moved. A type's flow is compared with the repository's
+`type/<type>.flow`, else with the flow file named like it with `.local` taken
+off (`yardr.train.local` against `yardr.train.flow`); one under another name,
+such as `box.flow` as `crates.box`, is compared with nothing. The same words
+stand beside a line's flow that stands in front of a file of the depot's
+repository and reads otherwise. The `Line` also names, as `shadows` on each such
+flow, whether or not anything differs, that file, the source the repository is
+read at now and the command that points the depot back at it: the pointer to the
+flow for a type's copy of a named flow (`yardr depot flow yardr --type train
+yardr.train`), the clearing of the pointer for any other. It is read off the
+file and does not say what stood there before a save.
 
-- **The names.** A flow is copied as `<depot>.default` or `<depot>.<type>`,
-  and with `.local` after the name where the repository has a flow of that
-  name (`yardr.train` above): the store is looked up before the repository, so
-  a copy under the repository flow's own name would stand in front of it for
-  every pointer and pin that names it, and pointing back would lead to the copy.
-- **The stage files.** The repository's stage files of each flow, the ones with
-  something in them, are written to `<home>/flows/<flow>/<stage>.md` at
-  `rw-r--r--`, as `flow set-stage` writes them: whole, never through a symbolic
-  link, and left alone where the file already holds the text.
-- **All at once.** The flows are saved and the depot and each of those types
-  are pointed at the copies in one write, since a pointer of the depot stands
-  in front of the repository's type files (`Which flow governs a bead`): a depot
-  pointed at its copy of `default.flow` alone would stop reading the type
-  files it has not copied. Beads store no flow name unless a pin names one, so
-  they follow the copies and nothing moves; the copy is refused, naming the
-  beads, if one that is open sits in a stage its flow lacks, as pointing a
-  depot at a flow is.
-- **After it.** The repository's files no longer govern those flows while the
-  copies stand: a change that lands in `.yardr/flows/` is not read for them,
-  and the copies change in the yard only. `yardr depot sources <depot>` shows
-  where each flow and stage comes from.
-- **Whether they still agree.** The yard keeps no record of what a copy was
-  copied from, so `yardr depot sources <depot>` and the [`Line`](api.md#line)
-  compare each store flow and its stage files in the home with the repository's
-  files it stands in front of, as both stand when asked, and say `differs from
-  the repository` where they do not (`differs` in `--json`, `differs_from_repo`
-  in the `Line`, on the flow and on each stage whose file differs). A copy as it
-  was made says nothing; one whose stage file was saved since with `flow
-  set-stage`, or whose repository file changed since, says so, and says
-  nothing again when the two read alike. The flow is compared as its text reads
-  back (comments, blank lines and spacing do not count), each stage's file byte
-  for byte (a stage with no file and one with nothing in it are the same), and
-  a repository file that does not parse differs. For the depot's own flow, so
-  does a `type/<type>.flow` that landed in the repository after the copy and
-  that no pointer of that type answers for, since nothing reads it. It does not
-  say which side moved. A type's copy is compared with the repository's
-  `type/<type>.flow`, else with the flow file named like the copy with `.local`
-  taken off (`yardr.train.local` against `yardr.train.flow`); a copy under
-  another name, such as `box.flow` as `crates.box`, is compared with nothing.
-  The same words stand beside a line's flow that stands in front of a file of
-  the depot's repository and reads otherwise. The `Line` also names, as
-  `shadows` on each such flow, whether or not anything differs, that file, the
-  source the repository is read at now and the command that points the depot
-  back at it: the pointer to the flow for a type's copy of a named flow
-  (`yardr depot flow yardr --type train yardr.train`), the clearing of the
-  pointer for any other. It is read off the file and does not say what stood
-  there before a copy.
-- **Pointing back.** The commands the output prints point each pointer at the
-  repository again, the depot's before the types' (the depot's pointer stands in
-  front of their files), and leave the copy in the store and its stage files in
-  the home, unused. A pointer that led to a named repository flow is pointed at
-  that flow, not cleared.
-- **Copying again.** A store flow of a copy's name that nothing follows is an
-  earlier copy that was pointed back, and is replaced: the flow as the
-  repository has it now, its stage files written over, and the files of the old
-  copy that the new one has no file for removed (a file that is no markdown is
-  left). The output says `replacing an unused earlier copy`. The text of each
-  stage file it writes over or removes is kept first, in
-  `<home>/stage-history/<sha256>`, as [a save keeps
-  its own](#stage-files-what-a-stage-is-for): an edit made to the earlier copy
-  with `flow set-stage`, which is in no repository, can be put back with
-  `flow set-stage <flow> <stage> -f <file>`. A text the copy cannot keep stops
-  it, with that file as it was. A markdown file among the old copy's files whose
-  name no stage can have (one with a space in it, say), which the copy would
-  remove and could not keep the text of, refuses the whole copy, naming the
-  file, and nothing is written: move the file out of the flow's directory, or
-  rename it, and copy again. One that a pointer of any depot or type, or an
-  open bead's pin, follows, or that a line manages, is not replaced: the whole
-  copy is refused, naming who follows it, and nothing is written, in the store
-  or on disk.
-
-Only the operator copies, as only the operator writes a stage file (`flow
-set-stage`): the store refuses a crew member or a user, who propose it as a
-card instead, which the operator approves: `yardr bead ask <id> -`, with `R:
-flow copy-repo <depot>` on stdin. The operator's paired device makes the same
-copy with no card ([`CopyRepoFlows`](api.md#copyrepoflows)). It says `weighed`,
-as the save of a stage file does, and what it writes carries `via`.
-The card is weighty `code`, always. It shows
-each file and the store flow it becomes, with its stage files and, for a
-pointer, the flow it led to; which copy replaces an unused earlier one and
-removes its files; the flows that stay as they are; that the repository's files
-stop governing; and the commands that point each pointer back, which only the
-operator runs. The approval is held to the repository as the card read it (the
-base commit, or a dir depot's files), to the depot's pointers and to the
-targets as they stood: a commit that landed, a pointer set or a leftover copy
-that appeared since is refused as stale, and a store flow of a copy's name that
-a depot, a type or a pin follows since is refused in the card's own words, with
-nothing written. The copy is recorded as `flow_set` for each flow and
-`flow_pointer_set` for each pointer, and as a `flow_set` of the stage, with its
-`digest` (`none` for a file removed) and `prev_digest`, for each stage file it
-writes over or removes, as a save of the file is recorded, so that the
-[`Line`](api.md#line) carries the text the copy replaced as the stage file's
-`prior_text`. `--json` prints the store's answer (`depot`, `source`, `flows`,
-`kept`) alone.
+Only the operator saves a depot's flow, as only the operator writes a stage file:
+the store refuses a crew member or a user. The call says `weighed`, as the save
+of a stage file does, and what it writes carries `via`, the device's name.
+[users.md](users.md#devices) says what a stolen device can do with it.
 
 ## A base change that drops a stage
 
@@ -441,8 +446,10 @@ Journals and memories are never governed.
 and where it came from:
 
 ```
-  flow code (store)                       a store pointer for the depot
-  flow decide (store, type decision)      a store pointer for the type
+  flow code (store; the repository's .yardr/flows is not read)
+                                          a store pointer for the depot
+  flow decide (store, type decision; the repository's .yardr/flows is not read)
+                                          a store pointer for the type
   flow default (repo@9bf658a)             the repo's default.flow at that base commit
   flow type/bug (repo@9bf658a, type bug)
   flow hotfix (pin)                       the bead's own pin
@@ -814,10 +821,9 @@ or `stage-history` is a symbolic link or no directory. Nothing prunes the
 directory (`yardr store prune` sweeps `blobs/` alone), so a kept text stays
 until its file is removed. An import of a line that writes a stage file over
 a text that stands keeps it the same way ([A line is a starting
-point](lines.md#yardr-line-apply)), and so does a `flow copy-repo` that writes
-over a stage file or removes one of the earlier copy it replaces
-([Copying again](#copying-a-repositorys-flows-into-the-store)). Saving a kept
-file puts its text back:
+point](lines.md#yardr-line-apply)), and so does a [save of a depot's
+flow](#saving-a-depots-flow-in-the-yard), for each stage file it writes over or
+removes and for the flow it replaces. Saving a kept file puts its text back:
 
 ```
 yardr flow set-stage code review -f <home>/stage-history/<sha256>
@@ -838,8 +844,8 @@ A flow in a depot's repository has its stage files in the repository, so
 committed. The command writes no branch and no commit; the operator's device
 can save the file as one commit on the depot's base ([Saving a file in the
 repository](#saving-a-file-in-the-repository)). To edit a repository
-flow's stage files in the yard instead, copy the flow into the store first
-([Copying a repository's flows into the store](#copying-a-repositorys-flows-into-the-store)).
+flow's stage files in the yard instead, [save the depot's flow in the
+yard](#saving-a-depots-flow-in-the-yard).
 
 A crew member or a user proposes the same change as a card, which the
 operator approves: `yardr bead ask <id> - --run-flow <file>`, with the command
@@ -892,7 +898,7 @@ Where it shows:
   repository's stage file it shadows when a store flow governs, and `differs
   from the repository` where the yard's file reads other than that one
   ([configuration.md](configuration.md#where-a-depots-flows-stage-files-and-roles-come-from),
-  [Whether they still agree](#copying-a-repositorys-flows-into-the-store)).
+  [Whether they still agree](#saving-a-depots-flow-in-the-yard)).
 
 What goes in a stage file and what in a role prompt is in
 [groups.md](groups.md#role-file-or-stage-file). The lines yardr carries have a

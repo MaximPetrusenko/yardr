@@ -629,7 +629,7 @@ Nothing of your work is deleted. What is left, and where:
 | what | where | to remove it |
 |---|---|---|
 | the yard's home: the store with every bead, roles, flows, lines, connectors, frames and logs | `~/.yardr`, or the `--home` you gave | `yardr uninstall --purge` (below) |
-| each depot | your repository or directory, where it was | yardr never deletes one |
+| each depot, and any other repository or directory in `<home>/depots/` that is not empty | your repository or directory, where it was | yardr never deletes one |
 | the `.yardr` directory of a depot: its roles, flows and test command | in the repository | delete it yourself, in a commit |
 | the worktrees of the yard's beads | `<home>/worktrees/<depot>/<bead>`; the list says which has uncommitted changes | `git -C <repository> worktree remove <path>` |
 | the branches under `yard/` | in each repository | `git -C <repository> branch -D <branch>` |
@@ -674,6 +674,10 @@ kept:
 
 - a depot inside the home, as `yardr depot add --clone` puts one in
   `<home>/depots/`, stays whole, with every branch;
+- so does any other repository or directory in `<home>/depots/`, such as the
+  clone a depot left there when it was removed (`yardr depot rm`) or
+  registered again at another path. An empty directory there goes, and so
+  does a link, but not what it leads to;
 - a worktree with uncommitted changes stays, and so does one git cannot
   read, since nobody can say it has none. A worktree without changes is
   removed as `git worktree remove` does: its commits are on its branch, in
@@ -969,9 +973,9 @@ YARDR_RELEASE_MINISIGN_KEY=~/.minisign/yardr-release.key \
 ```
 
 minisign asks for the key's password on the terminal. A key that is named
-and is no readable file, or no `minisign` on PATH (`brew install minisign`,
-`apt install minisign`), is an error before anything is built; a key
-minisign cannot sign with fails the build, which then leaves no
+and is no readable file or no Ed25519 key, or no `minisign` on PATH
+(`brew install minisign`, `apt install minisign`), is an error before anything
+is built; a key minisign cannot sign with fails the build, which then leaves no
 `checksums.txt`. Without the variable the script says that the checksums are
 not signed, and removes a `checksums.txt.minisig` an earlier build left in
 the out-dir.
@@ -981,8 +985,13 @@ whoever cuts the releases, under a password; it is in no repository and not
 on the workflow's runner. `-p` and `-s` say where the two halves go:
 
 ```sh
-minisign -G -p ~/.minisign/yardr-release.pub -s ~/.minisign/yardr-release.key
+minisign -G -E -p ~/.minisign/yardr-release.pub -s ~/.minisign/yardr-release.key
 ```
+
+`-E` asks minisign 2 for an Ed25519 key, the kind every installed yardr
+verifies: without it minisign 2 makes an SLH-DSA key, which the script
+refuses. minisign 1 makes only Ed25519 keys and does not know the flag, so
+leave it out there. Either signs with a key the other made.
 
 The public half is one line, which `minisign -G` prints and the `.pub` file
 holds. yardr's is `RWSzUPGBbv7MDqH+nnbNmYdOm20UTkuk7eC5e6XuVtYRwZtaEZRlV/WB`

@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -908,15 +907,13 @@ func TestRunListIsTheCLIs(t *testing.T) {
 		"yardr depot add <name> --clone <url> [--kind git] [--base <branch>] | yardr depot add <name> --kind dir": {"depot add shed --clone file:///repos/shed.git", "depot add notes --kind dir"},
 		"yardr flow set <name>": {"flow set code"},
 		"yardr flow set-stage <flow> <stage> [--digest <sha256|none>]": {"flow set-stage code review"},
-		"yardr flow copy-repo <depot> [<place>]":                       {"flow copy-repo web", "flow copy-repo web type/issue"},
 		"yardr call <source> <call> [param=value ...] [--as <user>]":   {"call crm note text=a test note"},
-		"yardr hook rm <name>":                                         {"hook rm linear"},
-		"yardr source move <from> <to>":                                {"source move crm linear"},
-		"yardr user device pair <user> <device> [--url <address>]":     {"user device pair ada tablet --url https://mac.example.net"},
-		"yardr user set <user> role=operator|member":                   {"user set ada role=operator"},
-		"yardr harness install <kind>":                                 {"harness install codex"},
-		"yardr harness logout <kind>":                                  {"harness logout codex"},
-		"yardr provider off|on <kind>":                                 {"provider off codex"},
+		"yardr hook rm <name>": {"hook rm linear"},
+		"yardr user device pair <user> <device> [--url <address>]": {"user device pair ada tablet --url https://mac.example.net"},
+		"yardr user set <user> role=operator|member":               {"user set ada role=operator"},
+		"yardr harness install <kind>":                             {"harness install codex"},
+		"yardr harness logout <kind>":                              {"harness logout codex"},
+		"yardr provider off|on <kind>":                             {"provider off codex"},
 		"yardr seat set <role> [--originator <user>|any] <group>[@<condition>] [else <group>[@<condition>]]... [else wait]": {
 			"seat set makers spare@Weekly<target+10,5h<90 else makers else wait", "seat set makers --originator any spare",
 		},
@@ -1264,46 +1261,6 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				}
 				continue
 			}
-			if use == "yardr source move <from> <to>" {
-				ctx := context.Background()
-				// There is no command to type: a pack apply folds the records
-				// of the sources it brings, and the card is the way in for the
-				// fold alone. So the row is held to its card, its recorded
-				// approval, and the records the approval left.
-				if err := approved.st.SetIdentity(ctx, "yardmaster", "crm", store.Identity{ID: "U1"}, "jo"); err != nil {
-					t.Fatal(err)
-				}
-				seq, err := approved.st.AddAsk(ctx, ab.ID, store.Ask{Question: "Run it?", To: "jo", Context: []string{"why"},
-					Run: &store.AskRun{Argv: []string{command}}}, "yardmaster")
-				if err != nil {
-					t.Fatalf("%s: %v", use, err)
-				}
-				notes, err := approved.st.Notes(ctx, ab.ID)
-				if err != nil {
-					t.Fatal(err)
-				}
-				var description string
-				for _, asked := range store.ResolveAsks(notes, time.Now()) {
-					if asked.Note.Seq == seq && asked.Ask.Run != nil {
-						description = asked.Ask.Run.Description
-					}
-				}
-				if want := "Move the records a yard keeps under one source to another source"; description != want {
-					t.Errorf("%s card description %q, want %q", use, description, want)
-				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil, 0)
-				if want := "moved the records of crm to linear: 0 hooks, 1 identity, 0 grants, 0 subscriptions, 0 threads"; err != nil || done.Result != want {
-					t.Fatalf("%s approval = %+v, %v; want %q", use, done, err, want)
-				}
-				m, err := approved.st.GetCrew(ctx, "yardmaster")
-				if err != nil {
-					t.Fatal(err)
-				}
-				if _, left := m.Identities["crm"]; left || m.Identities["linear"].ID != "U1" {
-					t.Fatalf("%s: the member holds %+v", use, m.Identities)
-				}
-				continue
-			}
 			if use == "yardr depot add <name> --clone <url> [--kind git] [--base <branch>] | yardr depot add <name> --kind dir" {
 				ctx := context.Background()
 				// A depot add approval is carried out by the server after
@@ -1433,68 +1390,6 @@ func TestRunListIsTheCLIs(t *testing.T) {
 					if got, err := os.ReadFile(path); err != nil || string(got) != text {
 						t.Errorf("%s left %q, %v; want %q", who, got, err, text)
 					}
-				}
-				continue
-			}
-			if use == "yardr flow copy-repo <depot> [<place>]" {
-				ctx := context.Background()
-				// A flow copy-repo card and its terminal command are one store
-				// function, and each yard reads its depot from a directory of
-				// its own, so the row is held to the help its card shows, its
-				// approval, and the flows and pointers the approval left, which
-				// the terminal's command leaves of the same depot as it does.
-				files := map[string]string{
-					"default.flow":    "in -> review\nreview -> done\ndone terminal\n",
-					"default/in.md":   "Say what is wanted.\n",
-					"type/wagon.flow": "wait -> ride\nride -> done\ndone terminal\n",
-					"type/issue.flow": "open -> work\nwork -> done\ndone terminal\n",
-				}
-				for _, y := range []*cliYard{approved, typed} {
-					if err := y.st.PutDepot(ctx, store.Depot{Name: "web", Kind: store.DepotDir, Path: copyRepoFiles(t, files)}, "jo"); err != nil {
-						t.Fatal(err)
-					}
-				}
-				runAsk := &store.AskRun{Argv: []string{command}}
-				if strings.HasSuffix(command, "type/issue") {
-					runAsk.Flow = "in -> review\nreview -> done\ndone terminal\n"
-				}
-				seq, err := approved.st.AddAsk(ctx, ab.ID, store.Ask{Question: "Run it?", To: "jo", Context: []string{"why"},
-					Run: runAsk}, "yardmaster")
-				if err != nil {
-					t.Fatalf("%s: %v", use, err)
-				}
-				notes, err := approved.st.Notes(ctx, ab.ID)
-				if err != nil {
-					t.Fatal(err)
-				}
-				var description string
-				for _, asked := range store.ResolveAsks(notes, time.Now()) {
-					if asked.Note.Seq == seq && asked.Ask.Run != nil {
-						description = asked.Ask.Run.Description
-					}
-				}
-				twin, _, err := (&app{}).flowCmd().Find([]string{"copy-repo"})
-				if err != nil {
-					t.Fatal(err)
-				}
-				if description != twin.Short {
-					t.Errorf("%s card description %q, want the terminal command's %q", use, description, twin.Short)
-				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil, 0)
-				if err != nil || !strings.HasPrefix(done.Result, "depot web: copied ") {
-					t.Fatalf("%s approval = %+v, %v", use, done, err)
-				}
-				if _, err := run(t, typed.a.flowCmd(), "copy-repo", "web"); err != nil {
-					t.Fatalf("%s at a terminal: %v", use, err)
-				}
-				var left [2][]store.FlowPointer
-				for i, y := range []*cliYard{approved, typed} {
-					if left[i], err = y.st.FlowPointers(ctx); err != nil {
-						t.Fatal(err)
-					}
-				}
-				if !reflect.DeepEqual(left[0], left[1]) || len(left[0]) != 3 {
-					t.Errorf("%s: the approval left the pointers %+v and the terminal %+v", use, left[0], left[1])
 				}
 				continue
 			}

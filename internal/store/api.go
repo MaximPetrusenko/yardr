@@ -60,8 +60,6 @@ type API interface {
 	AddLink(ctx context.Context, id string, nl NewLink, actor string) (*LinkChange, error)
 	RemoveLink(ctx context.Context, id, issue, actor string) error
 	MoveLink(ctx context.Context, issue, to, actor string) (*LinkChange, error)
-	MoveLinkSource(ctx context.Context, from, to, actor string) (int, error)
-	MoveSourceRecords(ctx context.Context, from, to, actor string) (*SourceMove, error)
 	Links(ctx context.Context, id string) ([]Link, error)
 	IssueLinks(ctx context.Context, issue string) ([]Link, error)
 	AddNote(ctx context.Context, id, text, actor string, files ...BlobFile) error
@@ -182,7 +180,7 @@ type API interface {
 
 	PutFlow(ctx context.Context, f Flow, actor string) (*Flow, error)
 	PutStageFile(ctx context.Context, flow, stage, text, expectDigest, actor string, weighed bool) (*LineStageFile, error)
-	CopyRepoFlows(ctx context.Context, depot, actor string, weighed bool) (*CopiedFlows, error)
+	PutDepotFlow(ctx context.Context, depot, typ string, flow *Flow, read string, files []StageSave, actor string, weighed bool) (*LineFlow, error)
 	ListFlows(ctx context.Context) ([]Flow, error)
 	GetFlow(ctx context.Context, name string) (*Flow, error)
 	DeleteFlow(ctx context.Context, name, actor string) error

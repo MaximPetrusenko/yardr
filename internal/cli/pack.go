@@ -632,13 +632,10 @@ func (i *plannedImport) apply(w io.Writer, ctx context.Context, a *app, extra ma
 	}
 	if res != nil {
 		v := map[string]any{"plan": i.plan, "answers": i.answers, "open_threads": i.open, "calls": i.calls, "expose": i.expose, "maps_refused": i.refused, "sources_refused": i.sources, "result": res,
-			"folds": res.Folds, "sets": i.sets}
+			"sets": i.sets}
 		maps.Copy(v, extra)
 		if oerr := a.out(w, v, func(w io.Writer) {
 			printResult(w, i.plan, res, i.prune, i.answers, i.open, i.calls, i.expose, notDone(i.refused, i.sources), i.sets)
-			for _, f := range res.Folds {
-				printFold(w, f)
-			}
 			if after != nil {
 				after(w)
 			}
@@ -647,27 +644,6 @@ func (i *plannedImport) apply(w io.Writer, ctx context.Context, a *app, extra ma
 		}
 	}
 	return serr
-}
-
-// printFold says what the apply folded from a -declared name into the
-// source the pack brings.
-func printFold(w io.Writer, f pack.Fold) {
-	var parts []string
-	if f.Links > 0 {
-		parts = append(parts, plural(f.Links, "link"))
-	}
-	for _, c := range []struct {
-		n    int
-		word string
-	}{
-		{f.Hooks, "hook"}, {f.Identities, "identity"}, {f.Grants, "grant"},
-		{f.Subscriptions, "subscription"}, {f.Threads, "thread"},
-	} {
-		if c.n > 0 {
-			parts = append(parts, plural(c.n, c.word))
-		}
-	}
-	fmt.Fprintf(w, "folded %s into %s: %s\n", f.From, f.To, strings.Join(parts, ", "))
 }
 
 // notDone is why this run leaves out a stage map or a declared source,

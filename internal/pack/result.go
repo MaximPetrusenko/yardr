@@ -33,10 +33,6 @@ type Result struct {
 	Mapped []MapOp `json:"mapped"`
 	// Declared are the sources the import added or replaced.
 	Declared []string `json:"declared"`
-	// Folds are what the import folded from each declared source's
-	// -declared name into the source itself, one per source that had
-	// anything under the old name.
-	Folds []Fold `json:"folds"`
 	// Recorded says the yard's record of the import was written; false when
 	// nothing changed and the record already named whoever applied it.
 	Recorded bool `json:"recorded"`
@@ -68,15 +64,6 @@ type CallGrant struct {
 	store.Grantee
 	Source string   `json:"source"`
 	Calls  []string `json:"calls"`
-}
-
-// Fold is what one apply folded from a -declared name into the source
-// the pack brings: the links, and the records MoveSourceRecords moved.
-type Fold struct {
-	From  string `json:"from"`
-	To    string `json:"to"`
-	Links int    `json:"links"`
-	store.SourceMove
 }
 
 // Wrote reports whether the import changed anything in the yard.

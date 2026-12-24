@@ -152,7 +152,7 @@ func (a *app) printBeadFlow(w io.Writer, b *store.Bead, test string, next *store
 		if flowErr != nil {
 			fmt.Fprintf(w, "  flow error: %v\n", flowErr)
 		} else if next != nil && next.Flow != nil {
-			fmt.Fprintf(w, "  flow %s (%s)\n", next.Flow.Name, next.Source)
+			fmt.Fprintf(w, "  flow %s (%s)\n", next.Flow.Name, briefSource(next.Source))
 		}
 		if fam != nil {
 			printFamily(w, fam)

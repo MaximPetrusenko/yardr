@@ -229,8 +229,8 @@ var listenerOnly = map[string]bool{
 // verifies the gateway's JWT and maps it to a yard user.
 //
 // PutStageFile saves a store-flow stage file as `yardr flow set-stage` does,
-// and CopyRepoFlows copies depot flows into the store as `yardr flow copy-repo`
-// does. DepotFile reads a repository's line, flow or stage file, or saves it
+// and PutDepotFlow saves the whole flow of a depot, or of one of its types, in
+// the store. DepotFile reads a repository's line, flow or stage file, or saves it
 // as one commit on the base. All three are operator-only in the store; each
 // write is weighty and checked against ActChangeFlow. The listener takes them only over
 // https or from the yard's own machine, and down the edge link sealed or on a
@@ -298,7 +298,7 @@ var OperatorCalls = map[string][]string{
 	"TelemetrySet":         {"on", "actor"},
 	"SetSwitch":            {"key", "on", "actor", "weighed"},
 	"PutStageFile":         {"flow", "stage", "text", "expect_digest", "actor", "weighed"},
-	"CopyRepoFlows":        {"depot", "actor", "weighed"},
+	"PutDepotFlow":         {"depot", "type", "flow", "read", "files", "actor", "weighed"},
 	"DepotFile":            {"depot", "path", "text", "read_at", "actor", "weighed"},
 	"PutPrompt":            {"depot", "group", "crew", "text", "expect_digest", "actor", "weighed"},
 	"PutGroupSettings":     {"group", "set", "unset", "limit", "expect", "actor", "weighed"},

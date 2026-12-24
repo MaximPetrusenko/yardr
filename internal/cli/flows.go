@@ -194,8 +194,18 @@ flow in a depot's repository has them beside it: ` + store.RepoFlowDir + `/<name
 			return st.DeleteFlow(c.Context(), args[0], a.who())
 		},
 	}
-	cmd.AddCommand(set, a.flowSetStageCmd(), a.flowCopyCmd(), show, list, rm)
+	cmd.AddCommand(set, a.flowSetStageCmd(), show, list, rm)
 	return cmd
+}
+
+// briefSource is where a brief's flow comes from. One that a pointer to the
+// store governs says that the repository's files are not read: whoever works
+// the bead sees them in the checkout, and an edit there changes nothing.
+func briefSource(s *store.FlowSource) string {
+	if s.Kind == "store" && s.InStore() {
+		return s.String() + "; the repository's .yardr/flows is not read"
+	}
+	return s.String()
 }
 
 // showNamedFlow prints a named flow from the store and the depots and types

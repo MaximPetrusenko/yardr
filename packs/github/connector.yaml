@@ -8,9 +8,7 @@
 #
 #   yardr connector apply github
 #
-# The source is named github. While its Go adapter is still compiled in,
-# the declared one wins every lookup when the yard has it; the apply
-# folds what the yard recorded under github-declared into github.
+# The source is named github: yardr knows GitHub as this connector alone.
 name: github
 kind: connector
 setup: SETUP.md
