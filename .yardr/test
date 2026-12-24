@@ -3276,9 +3276,7 @@ contrib/assembly/open-pr       internal/cli
 contrib/assembly/post-review   internal/cli
 contrib/assembly/pr-ci         internal/cli
 contrib/assembly/              contrib/assembly .
-contrib/bench/                 contrib/bench .
 contrib/burn/                  contrib/burn .
-contrib/testprune/             contrib/testprune .
 contrib/demo-line/scripts/merge-local internal/pack
 contrib/demo-line/             contrib/demo-line .
 contrib/print/                 contrib/print .
