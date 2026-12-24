@@ -527,11 +527,12 @@ where the runner can read one, and `session_unblocked` follows once the agent is
 past it. It is a bead's: a blocked crew member is told to the operator instead
 ([crew.md](crew.md#a-crew-member-blocked-at-a-question)).
 
-`session_harness_dialog`: a session whose agent sits idle at its start at
+`session_harness_dialog`: a session whose agent waits at its start at
 its harness's folder-trust dialog with answers this yardr does not know.
-Its `kind` is the harness, `version` what the installed harness reports,
-`dialog` the dialog's lines and `tail` the end of the pane; the `hint`
-names the file to update (`harnesses/<kind>.yaml`)
+It is raised when the session is first found idle there, or, for a bead's
+session, blocked. Its `kind` is the harness, `version` what the installed
+harness reports, `dialog` the dialog's lines and `tail` the end of the
+pane; the `hint` names the file to update (`harnesses/<kind>.yaml`)
 ([groups.md](groups.md#herdr-setup)).
 
 `session_harness_error`: a session whose agent's harness stopped on an
