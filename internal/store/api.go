@@ -378,16 +378,11 @@ type API interface {
 	DropPushes(ctx context.Context, name string, seqs []uint64) error
 	PushTried(ctx context.Context, name string, seqs []uint64, res PushResult) error
 	WebhookTried(ctx context.Context, name string, res PushResult) error
-	IssueMoves(ctx context.Context) ([]IssueMove, error)
-	IssueMoveAllowed(ctx context.Context, id string) (string, error)
-	IssueMoveFailed(ctx context.Context, id, reason string, retryAt time.Time) error
-	IssueMoved(ctx context.Context, id string, ts ThreadState) error
-	IssueMoveSkipped(ctx context.Context, id string, skip IssueSkip) error
-	IssueComments(ctx context.Context) ([]IssueComment, error)
-	IssueCommentAllowed(ctx context.Context, id string) (IssueSkip, error)
-	IssueCommentFailed(ctx context.Context, id, reason string, retryAt time.Time) error
-	IssueCommented(ctx context.Context, id string, posted PostedComment) error
-	IssueCommentSkipped(ctx context.Context, id string, skip IssueSkip) error
+	IssueChanges(ctx context.Context) ([]IssueChange, error)
+	IssueChangeAllowed(ctx context.Context, id string) (IssueSkip, error)
+	IssueChangeFailed(ctx context.Context, id, reason string, retryAt time.Time) error
+	IssueChanged(ctx context.Context, id string, answer IssueAnswer) error
+	IssueChangeSkipped(ctx context.Context, id string, skip IssueSkip) error
 
 	AddPeer(ctx context.Context, p Peer, actor string) (*Peer, error)
 	Peers(ctx context.Context) ([]Peer, error)

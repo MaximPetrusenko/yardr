@@ -716,11 +716,11 @@ func (s *Store) FootRetry(ctx context.Context, id string) (kept bool, err error)
 		if _, err := get(w.Tx, bFoot, key, &f); err != nil {
 			return err
 		}
-		if f.Attempts+1 >= FootTries {
+		n := f.Attempts + 1
+		if n >= FootTries {
 			return w.Bucket(bFoot).Delete([]byte(key))
 		}
-		n := f.Attempts + 1
-		retry := now().Add(min(FootRetryBase<<min(n-1, 30), FootRetryMax))
+		retry := now().Add(Backoff(FootRetryBase, FootRetryMax, n))
 		f.Attempts, f.RetryAt, f.LastSent = n, &retry, nil
 		kept = true
 		return put(w.Tx, bFoot, key, f)

@@ -79,7 +79,7 @@ func putHook(t *testing.T, s store.API, h store.Hook) {
 // moves is the moves still to make, each as "bead hook url state@stage".
 func moves(t *testing.T, s store.API) []string {
 	t.Helper()
-	ms, err := s.IssueMoves(context.Background())
+	ms, err := s.IssueChanges(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestStageQueuesIssueMove(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantMoves(t, s, "yard-a linear "+linA+" started@new")
-	ms, _ := s.IssueMoves(ctx)
+	ms, _ := s.IssueChanges(ctx)
 	adv := lastEvent(t, s, "yard-a")
 	if m := ms[0]; adv.Kind != "advanced" || m.Seq != adv.Seq || m.ID != fmt.Sprintf("%d/linear", adv.Seq) || m.As != "yardmaster" ||
 		m.Type != "task" || m.Source != "linear" || m.Thread != "" || m.At.IsZero() || m.Attempts != 0 || m.RetryAt != nil {
@@ -233,7 +233,7 @@ func TestStageQueuesIssueMove(t *testing.T) {
 	wantMoves(t, s, "yard-a linear "+linA+" started@new", "yard-a linear "+linA+" review@review", "yard-a linear "+linA+" done@merged",
 		"yard-b linear "+linB+" review@review") // created in a mapped stage, with its link
 	created, _ := s.Events(ctx, "yard-b", 5)
-	ms, _ = s.IssueMoves(ctx)
+	ms, _ = s.IssueChanges(ctx)
 	if created[0].Kind != "created" || ms[3].Seq != created[0].Seq {
 		t.Fatalf("move %+v is not of the created event %+v", ms[3], created[0])
 	}
@@ -334,7 +334,7 @@ func TestIssueMoveEnds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ms, _ := s.IssueMoves(ctx)
+	ms, _ := s.IssueChanges(ctx)
 	if len(ms) != 3 {
 		t.Fatalf("moves %+v", ms)
 	}
@@ -344,11 +344,11 @@ func TestIssueMoveEnds(t *testing.T) {
 	head, _ := s.Head(ctx)
 	retry := time.Date(2026, 10, 5, 12, 0, 30, 0, time.UTC)
 	for i := 1; i <= 2; i++ {
-		if err := s.IssueMoveFailed(ctx, started.ID, "linear: connection refused", retry); err != nil {
+		if err := s.IssueChangeFailed(ctx, started.ID, "linear: connection refused", retry); err != nil {
 			t.Fatal(err)
 		}
 	}
-	ms, _ = s.IssueMoves(ctx)
+	ms, _ = s.IssueChanges(ctx)
 	if m := ms[0]; m.Attempts != 2 || m.Error != "linear: connection refused" || m.RetryAt == nil || !m.RetryAt.Equal(retry) {
 		t.Fatalf("after two failed tries: %+v", m)
 	}
@@ -357,11 +357,11 @@ func TestIssueMoveEnds(t *testing.T) {
 	}
 
 	// Moved: thread_state on the bead, by the hook.
-	ts := store.ThreadState{Thread: "uuid-1", Title: "Web view", Status: "In Progress", Was: "Todo", Instead: "started"}
-	if why, err := s.IssueMoveAllowed(ctx, started.ID); err != nil || why != "" {
-		t.Fatalf("allowed: %q, %v", why, err)
+	ts := store.IssueAnswer{Thread: "uuid-1", Title: "Web view", Status: "In Progress", Was: "Todo", Instead: "started"}
+	if why, err := s.IssueChangeAllowed(ctx, started.ID); err != nil || why.Reason != "" {
+		t.Fatalf("allowed: %+v, %v", why, err)
 	}
-	if err := s.IssueMoved(ctx, started.ID, ts); err != nil {
+	if err := s.IssueChanged(ctx, started.ID, ts); err != nil {
 		t.Fatal(err)
 	}
 	e := lastEvent(t, s, "yard-a")
@@ -376,28 +376,28 @@ func TestIssueMoveEnds(t *testing.T) {
 		}
 	}
 	// Never twice.
-	if err := s.IssueMoved(ctx, started.ID, ts); !errors.Is(err, store.ErrNotFound) {
+	if err := s.IssueChanged(ctx, started.ID, ts); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("moved twice: %v", err)
 	}
-	if err := s.IssueMoveSkipped(ctx, started.ID, store.IssueSkip{Reason: store.SkipPast}); !errors.Is(err, store.ErrNotFound) {
+	if err := s.IssueChangeSkipped(ctx, started.ID, store.IssueSkip{Reason: store.SkipPast}); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("skipped after moved: %v", err)
 	}
-	if err := s.IssueMoveFailed(ctx, started.ID, "x", retry); !errors.Is(err, store.ErrNotFound) {
+	if err := s.IssueChangeFailed(ctx, started.ID, "x", retry); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("failed after moved: %v", err)
 	}
 
 	// Skipped, with each reason; anything else is no reason.
-	if err := s.IssueMoveSkipped(ctx, review.ID, store.IssueSkip{Reason: "bored"}); err == nil || !strings.Contains(err.Error(), "no reason") {
+	if err := s.IssueChangeSkipped(ctx, review.ID, store.IssueSkip{Reason: "bored"}); err == nil || !strings.Contains(err.Error(), "no reason") {
 		t.Fatalf("bad reason: %v", err)
 	}
-	if err := s.IssueMoved(ctx, review.ID, store.ThreadState{}); err == nil {
+	if err := s.IssueChanged(ctx, review.ID, store.IssueAnswer{}); err == nil {
 		t.Fatal("moved with no status")
 	}
-	if err := s.IssueMoveFailed(ctx, review.ID, "linear: 502", retry); err != nil {
+	if err := s.IssueChangeFailed(ctx, review.ID, "linear: 502", retry); err != nil {
 		t.Fatal(err)
 	}
 	skip := store.IssueSkip{Reason: store.SkipFailed, Detail: "gave up after 2 tries: linear: 502"}
-	if err := s.IssueMoveSkipped(ctx, review.ID, skip); err != nil {
+	if err := s.IssueChangeSkipped(ctx, review.ID, skip); err != nil {
 		t.Fatal(err)
 	}
 	e = lastEvent(t, s, "yard-a")
@@ -407,7 +407,7 @@ func TestIssueMoveEnds(t *testing.T) {
 		t.Fatalf("event %+v", e)
 	}
 	skip = store.IssueSkip{Reason: store.SkipPast, Detail: "the issue is Done, which is at or past done", Status: "Done", Title: "Web view", Thread: "uuid-1"}
-	if err := s.IssueMoveSkipped(ctx, done.ID, skip); err != nil {
+	if err := s.IssueChangeSkipped(ctx, done.ID, skip); err != nil {
 		t.Fatal(err)
 	}
 	e = lastEvent(t, s, "yard-a")
@@ -416,7 +416,7 @@ func TestIssueMoveEnds(t *testing.T) {
 	}
 	wantMoves(t, s)
 	for _, id := range []string{"x", "12", "/linear", "12/"} {
-		if _, err := s.IssueMoveAllowed(ctx, id); err == nil || !strings.Contains(err.Error(), "want <event seq>/<hook>") {
+		if _, err := s.IssueChangeAllowed(ctx, id); err == nil || !strings.Contains(err.Error(), "want <event seq>/<hook>") {
 			t.Errorf("id %q: %v", id, err)
 		}
 	}
@@ -428,20 +428,20 @@ func TestIssueMoveNeedsTheGrant(t *testing.T) {
 	t.Parallel()
 	s, _, ctx := moveYard(t)
 	tracked(t, s, "yard-a", "task", "new", linA)
-	ms, _ := s.IssueMoves(ctx)
+	ms, _ := s.IssueChanges(ctx)
 	id := ms[0].ID
-	ts := store.ThreadState{Status: "In Progress"}
+	ts := store.IssueAnswer{Status: "In Progress"}
 	for _, c := range []struct{ sources, want string }{
 		{"", "yardr crew set yardmaster set_state=linear"},
 		{"github", "yardr crew set yardmaster set_state=github,linear"},
 	} {
 		moveYardmaster(t, s, c.sources)
 		head, _ := s.Head(ctx)
-		why, err := s.IssueMoveAllowed(ctx, id)
-		if err != nil || !strings.Contains(why, "crew member yardmaster may not set the status of threads in linear") || !strings.Contains(why, c.want) {
-			t.Fatalf("set_state %q: %q, %v", c.sources, why, err)
+		why, err := s.IssueChangeAllowed(ctx, id)
+		if err != nil || why.Reason != store.SkipNoGrant || !strings.Contains(why.Detail, "crew member yardmaster may not set the status of threads in linear") || !strings.Contains(why.Detail, c.want) {
+			t.Fatalf("set_state %q: %+v, %v", c.sources, why, err)
 		}
-		if err := s.IssueMoved(ctx, id, ts); err == nil || !strings.Contains(err.Error(), c.want) {
+		if err := s.IssueChanged(ctx, id, ts); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Fatalf("set_state %q: moved: %v", c.sources, err)
 		}
 		if now, _ := s.Head(ctx); now != head {
@@ -452,10 +452,10 @@ func TestIssueMoveNeedsTheGrant(t *testing.T) {
 	if err := s.DeleteCrew(ctx, "yardmaster", "", "me"); err != nil {
 		t.Fatal(err)
 	}
-	if why, err := s.IssueMoveAllowed(ctx, id); err != nil || why != "crew member yardmaster, which hook linear acts as, is gone" {
-		t.Fatalf("gone: %q, %v", why, err)
+	if why, err := s.IssueChangeAllowed(ctx, id); err != nil || why.Reason != store.SkipNoGrant || why.Detail != "crew member yardmaster, which hook linear acts as, is gone" {
+		t.Fatalf("gone: %+v, %v", why, err)
 	}
-	if err := s.IssueMoveSkipped(ctx, id, store.IssueSkip{Reason: store.SkipNoGrant, Detail: "x"}); err != nil {
+	if err := s.IssueChangeSkipped(ctx, id, store.IssueSkip{Reason: store.SkipNoGrant, Detail: "x"}); err != nil {
 		t.Fatal(err)
 	}
 	if e := lastEvent(t, s, "yard-a"); e.Kind != "thread_state_skipped" || e.Data["reason"] != "no_grant" {
@@ -486,8 +486,8 @@ func TestIssueMoveDoesNotEcho(t *testing.T) {
 	if _, err := s.Advance(ctx, "yard-a", "review", store.Expect{}, "me"); err != nil {
 		t.Fatal(err)
 	}
-	ms, _ := s.IssueMoves(ctx)
-	if err := s.IssueMoved(ctx, ms[0].ID, store.ThreadState{Status: "In Progress"}); err != nil {
+	ms, _ := s.IssueChanges(ctx)
+	if err := s.IssueChanged(ctx, ms[0].ID, store.IssueAnswer{Status: "In Progress"}); err != nil {
 		t.Fatal(err)
 	}
 	reached := func(e store.Event) string {
@@ -505,7 +505,7 @@ func TestIssueMoveDoesNotEcho(t *testing.T) {
 	}
 	// Nothing was done as the yardmaster when a move is skipped: it hears of
 	// it.
-	if err := s.IssueMoveSkipped(ctx, ms[1].ID, store.IssueSkip{Reason: store.SkipNoGrant, Detail: "x"}); err != nil {
+	if err := s.IssueChangeSkipped(ctx, ms[1].ID, store.IssueSkip{Reason: store.SkipNoGrant, Detail: "x"}); err != nil {
 		t.Fatal(err)
 	}
 	if e := lastEvent(t, s, "yard-a"); e.Kind != "thread_state_skipped" || reached(e) != "deputy,yardmaster" {
@@ -528,8 +528,8 @@ func TestIssueMoveDoesNotEcho(t *testing.T) {
 		Map: map[string]string{"task:new": "status:In progress"}})
 	tracked(t, s, "yard-b", "task", "new", ghA)
 	wantMoves(t, s, "yard-b gh "+ghA+" status:In progress@new")
-	ms, _ = s.IssueMoves(ctx)
-	if err := s.IssueMoved(ctx, ms[0].ID, store.ThreadState{Status: "In progress", Was: "Todo"}); err != nil {
+	ms, _ = s.IssueChanges(ctx)
+	if err := s.IssueChanged(ctx, ms[0].ID, store.IssueAnswer{Status: "In progress", Was: "Todo"}); err != nil {
 		t.Fatal(err)
 	}
 	if e := lastEvent(t, s, "yard-b"); e.Kind != "thread_state" || reached(e) != "deputy" {
@@ -566,7 +566,7 @@ func TestIssueMoveSurvivesRestart(t *testing.T) {
 	}
 	putHook(t, s, store.Hook{Name: "linear", Source: "linear", SecretFile: "/s", As: "yardmaster", Map: linearMap})
 	tracked(t, s, "yard-a", "task", "new", linA)
-	if err := s.IssueMoveFailed(ctx, moves0(t, s).ID, "linear: connection refused", time.Now().Add(time.Minute)); err != nil {
+	if err := s.IssueChangeFailed(ctx, moves0(t, s).ID, "linear: connection refused", time.Now().Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(ctx); err != nil {
@@ -578,9 +578,9 @@ func TestIssueMoveSurvivesRestart(t *testing.T) {
 	}
 }
 
-func moves0(t *testing.T, s store.API) store.IssueMove {
+func moves0(t *testing.T, s store.API) store.IssueChange {
 	t.Helper()
-	ms, err := s.IssueMoves(context.Background())
+	ms, err := s.IssueChanges(context.Background())
 	if err != nil || len(ms) != 1 {
 		t.Fatalf("moves %+v, %v", ms, err)
 	}

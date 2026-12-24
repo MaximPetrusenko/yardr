@@ -30,6 +30,11 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
+// schemaVersion 39 has one bucket for what waits to be changed on the issues
+// beads track (bIssueChanges, migrateIssueChanges), where moves and comments
+// had one each. A build before it never opens the store, where it would find
+// neither bucket and leave what waits unmade: checkSchema refuses a store newer
+// than the build knows before any migration or bucket write.
 // schemaVersion 38 stores published pages under type "kept-page" instead of
 // "page" (migrateKeptPage), freeing bead type "page" for depot flows.
 // schemaVersion 37 has a card pairing keep its last ended attempt per
@@ -233,7 +238,7 @@ import (
 // Bump this whenever a build starts writing something every write must
 // keep up (an index, a field a read relies on): the stamp is what stops an
 // older build from appending to the store without it.
-const schemaVersion = 38
+const schemaVersion = 39
 
 var kSchema = []byte("schema")
 
@@ -394,6 +399,7 @@ func openMigrations(home string, moved, depotsMoved bool) []migration {
 		{version: 36, run: atVersion(migrateSourceKeyedHost)},
 		{version: 37, run: atVersion(migratePairingAttempts)},
 		{version: 38, run: atVersion(migrateKeptPage)},
+		{version: 39, run: atVersion(migrateIssueChanges)},
 	}
 }
 

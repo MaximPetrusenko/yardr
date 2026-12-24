@@ -193,7 +193,7 @@ Groups, Sessions (claims and the work's state), Events (the log and its
 streams), Depots, Sources (declarations, keys, grants, calls), Users
 (users, devices, teams), Mail (mail, inboxes, notifications, the push
 queue), Crew, Peers (peers, pairing, beads across the link), Hooks
-(hooks, deliveries, issue moves), Threads (participation in outside
+(hooks, deliveries, issue changes), Threads (participation in outside
 threads), Subscriptions, Timers, Memories (remembered beads and crew
 journals), Previews, Packs, Blobs, Settings (settings and the telemetry
 switch), Permissions (`May`), Maintenance (snapshot, prune, backup,
@@ -229,7 +229,8 @@ Each cross-concept verb is owned by exactly one interface:
   noting a peer's bead); `MailPeer`; `SetPeerIntake`,
   `RemovePeerIntake` (a peer's depots); `SetPeerIdentity`,
   `RemovePeerIdentity` (who a peer acts as).
-- Hooks: the `IssueMove` methods (a hook's map moves the tracked issue).
+- Hooks: the `IssueChange` methods (what a hook moves and comments on the
+  tracked issue).
 - Threads: `FollowThread` through `StateSet` (a crew member's or user's
   participation in an outside thread).
 - Subscriptions: `SetIdentity`; the `Add/RemoveSubscription` methods

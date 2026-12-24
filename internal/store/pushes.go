@@ -330,7 +330,7 @@ func (s *Store) DropPushes(ctx context.Context, name string, seqs []uint64) erro
 // A message the source took (res.OK) ends them, and its time counts
 // towards PushesPerHour. No event says so: the inbox has what was told, and
 // the record when. PushRetry leaves them for another try at res.RetryAt,
-// as IssueMoveFailed does, also without an event. Any other reason ends
+// as IssueChangeFailed does, also without an event. Any other reason ends
 // them and logs push_failed, about no bead: the user, the source, the
 // reason, the status and the last error, the seqs it was for and the tries.
 // Never the address, a credential, or the title and text. One cause that

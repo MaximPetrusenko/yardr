@@ -8,6 +8,15 @@ import (
 	"yardr.dev/yardr/internal/store"
 )
 
+// retry is the rule of every queue the daemon sends from, for what failed
+// attempts times before and has failed again: how many tries that makes, when
+// the next is due, after a wait that doubles from Backoff up to BackoffMax, and
+// whether it is given up instead, limit tries having failed.
+func (d *Dispatcher) retry(attempts, limit int) (tries int, at time.Time, final bool) {
+	tries = attempts + 1
+	return tries, d.now().Add(store.Backoff(d.Backoff, d.BackoffMax, tries)), tries >= limit
+}
+
 // returnsPage bounds the events backingOff reads per bead: the returns it
 // counts are the latest, and a bead with more events than this since it
 // last entered its stage otherwise is retried as if it had this many.
@@ -46,8 +55,7 @@ func (d *Dispatcher) backingOff(ctx context.Context, b store.Bead) (bool, error)
 	if n == 0 {
 		return false, nil
 	}
-	wait := min(d.Backoff<<min(n-1, 30), d.BackoffMax)
-	until := last.Add(wait)
+	until := last.Add(store.Backoff(d.Backoff, d.BackoffMax, n))
 	if !d.now().Before(until) {
 		return false, nil
 	}

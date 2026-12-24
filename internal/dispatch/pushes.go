@@ -311,15 +311,14 @@ func (d *Dispatcher) pushFailed(ctx context.Context, u *store.User, ps []store.P
 	d.pushWait[u.Notify] = d.now().Add(d.Backoff)
 	var again, over []store.Push
 	for _, p := range ps {
-		if p.Attempts+1 >= PushTries {
+		if _, _, final := d.retry(p.Attempts, PushTries); final {
 			over = append(over, p)
 		} else {
 			again = append(again, p)
 		}
 	}
 	if len(again) > 0 {
-		n := tries(again) + 1
-		retry := d.now().Add(min(d.Backoff<<min(n-1, 30), d.BackoffMax))
+		n, retry, _ := d.retry(tries(again), PushTries)
 		if n == 1 {
 			d.Log.Warn("telling a user failed; trying again", "user", u.Name, "source", u.Notify, "items", len(again), "err", cause)
 		}
