@@ -3,8 +3,9 @@
 The line yardr ships: the way of working of the yard that builds yardr
 itself, in a git depot. Its roles and stage files are here and nowhere
 else in yardr: no code names one, and what a directory depot asks of a role
-is the [dir line](../dir)'s to say. Its `scripts/merge-local` is a copy of
-`contrib/assembly/merge-local`; a test fails when the two drift. It is the
+is the [dir line](../dir)'s to say. Its `scripts/merge-local` is
+`contrib/assembly/merge-local`, which the repository holds once, there
+(`packs/shared.json`), and yardr reads as this line's own. It is the
 default line of a yard that names none: `yardr depot init
 <depot>` sets a git depot up from it. It carries no yardmaster role: the
 yardmaster's prompt is the yard's own file, which `yardr init` seeds from

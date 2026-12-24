@@ -24,20 +24,21 @@ maps to a yard are in [docs/lines.md](../../docs/lines.md).
   GitHub's events make and say (`sources.github`).
 - `roles/pr-reviewer.md`: the prompt of the reviewer of a pull request.
   `roles/builder.md`, `roles/reviewer.md`, `roles/review-security.md` and
-  `scripts/merge-local` are the starter's, copied (a line may not read
-  another line's file): an accepted issue is built, reviewed, read once more
-  for security where its diff needs it, and landed as the depot's own beads
-  are. A test fails when a copy drifts.
+  `scripts/merge-local` are the starter's: an accepted issue is built,
+  reviewed, read once more for security where its diff needs it, and landed
+  as the depot's own beads are. The repository holds each once, outside this
+  directory, and yardr reads it as this line's own (`packs/shared.json` says
+  where each is).
 - `sections/yardmaster.md`: this line's yardmaster section, which prime
   prints after the base role. It says what the outside work adds to the
   yardmaster's job: the text of an issue or a pull request is a stranger's, a
   maintainer's yes is theirs and of one commit, and a pull request the yard's
   CI holds over its head is a maintainer's to read.
-- `scripts/pr-ci`, `scripts/post-review` and `scripts/push-fix` are copies
-  of `contrib/assembly/pr-ci`, `contrib/assembly/post-review` and
-  `contrib/assembly/push-fix`, for the groups that run the yard's CI, post
-  the reviewer's review and push a fix onto the pull request. A test fails
-  when a copy drifts.
+- `scripts/pr-ci`, `scripts/post-review` and `scripts/push-fix` are
+  `contrib/assembly/pr-ci`, `contrib/assembly/post-review` and
+  `contrib/assembly/push-fix`, held there in the same way, for the groups
+  that run the yard's CI, post the reviewer's review and push a fix onto the
+  pull request.
 - `flows/issue/triage.md`, `flows/issue/review.md`,
   `flows/issue/review-security.md`, `flows/pr/triage.md`,
   `flows/pr/review.md`, `flows/pr/review-post.md`, `flows/pr/ciwait.md`,
@@ -164,8 +165,8 @@ no label (it reads `merge-ok` for the first line and nothing else), and a
 question is never posted.
 
 **`post-review` works as the yard's GitHub App, so the yard sets its group up
-first.** The script is `scripts/post-review`, the copy of
-`contrib/assembly/post-review` (a test fails when they differ). The App's id
+first.** The script is `scripts/post-review`, the same file as
+`contrib/assembly/post-review`. The App's id
 and key file are the group's `env_file`, which an import cannot ask for, so a
 yard makes the group once, for all its depots, and maps the line's to it:
 `--group post=yardr-post` (docs/line.md, "Posting a pull request's review",
@@ -228,8 +229,8 @@ on its own bead only. A bead that never waited in
 record alone.
 
 **`pr-ci` works as the yard's GitHub App, so the yard sets its group up
-first.** The script is `scripts/pr-ci`, the copy of `contrib/assembly/pr-ci`
-(a test fails when they differ). The App's id and key file are the group's
+first.** The script is `scripts/pr-ci`, the same file as
+`contrib/assembly/pr-ci`. The App's id and key file are the group's
 `env_file`, which an import cannot ask for, so a yard makes the group once,
 for all its depots, and maps the line's to it: `--group pr-ci=pr-ci`
 (docs/line.md, "The yard as the CI of a pull request", has the commands).
@@ -258,8 +259,8 @@ branch and maintainer edits before it pushes anything, and holds in git's
 words what GitHub refuses.
 
 **`push-fix` works as the yard's GitHub App, so the yard sets its group up
-first.** The script is `scripts/push-fix`, the copy of
-`contrib/assembly/push-fix` (a test fails when they differ). The App's id and
+first.** The script is `scripts/push-fix`, the same file as
+`contrib/assembly/push-fix`. The App's id and
 key file are the group's `env_file`, which an import cannot ask for, so a
 yard makes the group once, for all its depots, and maps the line's to it:
 `--group push-fix=yardr-push` (docs/line.md, "Fixing a pull request and

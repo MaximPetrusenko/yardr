@@ -34,7 +34,7 @@ func directoryReaderFor(home string) store.PackReader {
 // plans and copies from the same tree. A depot's base can advance between
 // readings. Its name belongs in the label, its bytes in the digest.
 func readDirectoryPack(ctx context.Context, dir string, depot string, mappings store.Mappings, yard store.API, home string) (*store.PackReading, *pack.Pack, error) {
-	p, owner, err := pack.LoadYardDir(ctx, yard, dir, depot)
+	p, owner, err := LoadYardDir(ctx, yard, dir, depot)
 	if err != nil {
 		return nil, nil, err
 	}

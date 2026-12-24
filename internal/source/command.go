@@ -316,6 +316,13 @@ func (d *Declaration) CheckCommandFiles(declDir string) error {
 	return nil
 }
 
+// CheckCommandFilesFS is CheckCommandFiles of a declaration whose directory
+// is declDir in fsys, as CopyCommandFilesFS has it.
+func (d *Declaration) CheckCommandFilesFS(fsys fs.FS, declDir string) error {
+	_, err := d.copiesIn(fsys, declDir)
+	return err
+}
+
 // commandCopy is one command file read, before any is written: a copy
 // that fails reads nothing and writes nothing.
 type commandCopy struct {
@@ -350,15 +357,25 @@ func (d *Declaration) CopyCommandFiles(declDir, home string) error {
 // Whoever hashed the files writes those bytes, with WriteCopies, as
 // pack.Apply does.
 func (d *Declaration) CopyCommandFilesFS(fsys fs.FS, declDir, home string) error {
+	copies, err := d.copiesIn(fsys, declDir)
+	if err != nil {
+		return err
+	}
+	return writeCommandFiles(home, d.Name, copies)
+}
+
+// copiesIn reads the files the declaration's commands name from declDir in
+// fsys.
+func (d *Declaration) copiesIn(fsys fs.FS, declDir string) ([]commandCopy, error) {
 	var copies []commandCopy
 	for _, prog := range d.programs() {
 		data, err := fs.ReadFile(fsys, path.Join(declDir, prog))
 		if err != nil {
-			return fmt.Errorf("source %s: a command's program %s is a file beside the declaration's file: %v", d.Name, prog, err)
+			return nil, fmt.Errorf("source %s: a command's program %s is a file beside the declaration's file: %v", d.Name, prog, err)
 		}
 		copies = append(copies, commandCopy{prog, data})
 	}
-	return writeCommandFiles(home, d.Name, copies)
+	return copies, nil
 }
 
 // writeCommandFiles writes the copies under <home>/sources/<name>/, the

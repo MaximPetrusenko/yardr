@@ -16,16 +16,17 @@ checkout. The format and how a line maps to a yard are in
 
 - `line.yaml`: the flow, the groups that work it, and the crew.
 - `roles/`, `flows/default/` except `merged.md`, and `scripts/merge-local`
-  are the starter's, copied: a line names a group together with the role or
-  the script it runs, and these are the starter's groups. A test fails when a
-  copy drifts.
+  are the starter's: a line names a group together with the role or the
+  script it runs, and these are the starter's groups. The repository holds
+  each once, outside this directory, and yardr reads it as this line's own
+  (`packs/shared.json` says where each is).
 - `sections/yardmaster.md`: this line's yardmaster section, which prime
   prints after the base role. It says what the deploy adds to the
   yardmaster's job: a landed bead is not live, a failed deploy goes to
   `decide`, and the rollback and the token are the operator's.
 - `flows/default/merged.md`: the deploy stage, worked by the deploy group.
-- `scripts/deploy-void` is a copy of `contrib/deploy/deploy-void`; a test
-  fails when the two drift.
+- `scripts/deploy-void` is `contrib/deploy/deploy-void`, held there in the
+  same way.
 - `SETUP.md`: the setup notes the import prints (`setup:` in `line.yaml`),
   the checklist for the person whose website it is: the platform, the
   token, the first deploy, the way back.

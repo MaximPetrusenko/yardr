@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"yardr.dev/yardr/internal/source"
+	"yardr.dev/yardr/packs"
 )
 
 // addFile is what yardr source add reads of its argument: the text of the
@@ -17,7 +18,8 @@ type addFile struct {
 	// path is the file given. Empty for a source yardr carries.
 	path string
 	// known is the directory of a source yardr carries, which no directory of
-	// the machine holds; nil for a file.
+	// the machine holds, or that of one of yardr's packs in a checkout, with
+	// the files it shares (packs.Checkout); nil for any other file.
 	known fs.FS
 	// shadows is set when the file given has the name of a source yardr
 	// carries, so that the add can say which of the two it added.
@@ -34,7 +36,7 @@ func readAddFile(arg string) (addFile, error) {
 	}
 	text, err := os.ReadFile(arg)
 	_, _, carried := source.Known(arg)
-	return addFile{text: text, path: arg, shadows: carried}, err
+	return addFile{text: text, path: arg, known: packs.Checkout(filepath.Dir(arg)), shadows: carried}, err
 }
 
 // notes are what the add says beside the source it saved: that the file
@@ -67,10 +69,10 @@ func knownFor(arg string) (text []byte, files fs.FS, ok bool) {
 }
 
 // check refuses d when a program of its commands is no file beside the
-// declaration. A source yardr carries has them all, as its tests hold.
+// declaration.
 func (f addFile) check(d *source.Declaration) error {
-	if f.known != nil || !d.HasCommandFiles() {
-		return nil
+	if f.known != nil {
+		return d.CheckCommandFilesFS(f.known, ".")
 	}
 	abs, err := filepath.Abs(f.path)
 	if err != nil {

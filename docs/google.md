@@ -504,10 +504,9 @@ card approves those bytes. `yardr source show google-mail` says
 which mint runs (`mint: google-mint, the declaration's own …`) and
 the copy's sha256.
 
-Each connector carries its own copy, the same bytes in all six: a connector
-is applied alone, and a command's program is a file inside its own
-connector, so no connector depends on another being applied. A test holds the
-six copies to one text.
+Each connector brings the same `google-mint`: a connector is applied alone,
+and a command's program is a file inside its own connector, so no connector
+depends on another being applied.
 
 It needs `gws` and `curl` on PATH (`GWS_BIN` names another gws, and one in
 `~/.local/bin` is found with no PATH to it).

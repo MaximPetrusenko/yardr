@@ -43,3 +43,7 @@ install.sh
 # What judges a bead (the flows, the roles, the test gate) and what lands it.
 .yardr/**
 contrib/assembly/**
+# The deploy script the website pack brings, held outside packs/, and the list
+# of the contrib scripts the packs bring.
+contrib/deploy/deploy-void
+contrib/contrib.go

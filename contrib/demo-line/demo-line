@@ -470,6 +470,15 @@ cmd_up() {
   fi
   yd depot add "$depot" "$repo" --base main --test ./test
 
+  # The assembly's script is one file, in contrib/assembly. The import reads the
+  # line from here, now and when it is applied again, so it is put here first,
+  # by a rename: another `up` may be reading it.
+  if ! cmp -s "$here/../assembly/merge-local" "$here/scripts/merge-local"; then
+    mkdir -p "$here/scripts"
+    cp "$here/../assembly/merge-local" "$here/scripts/.merge-local.$$"
+    mv -f "$here/scripts/.merge-local.$$" "$here/scripts/merge-local"
+  fi
+
   # The groups, and the routes the import writes where no yard default serves
   # the stage. What it prints is a plan that no one needs here: it is shown
   # only where the import fails.

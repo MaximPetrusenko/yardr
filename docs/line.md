@@ -2044,8 +2044,8 @@ the next section has it), and the apply writes the route for each:
 routes the stage by hand instead (`yardr route add --stage review-post --type pr
 --originator any --group yardr-post`). The script is refreshed by `yardr
 upgrade` from the checkout it builds, once installed
-([upgrade.md](upgrade.md#the-scripts)); the line carries a copy that a test
-holds equal. The reviewer's role is what stores the review,
+([upgrade.md](upgrade.md#the-scripts)); the line carries the
+same file. The reviewer's role is what stores the review,
 and the line's flow is what sends the bead to `review-post`, so a yard that
 upgrades the script applies the line again too: a yard that has not keeps its
 old flow and role, and its reviewer's `done` goes straight to `ciwait` with
@@ -2224,7 +2224,7 @@ stage by hand instead (`yardr route add --stage ciwait --type pr --originator
 any --group pr-ci`), a default that a later apply with the mapping leaves to
 work the stage. The script is refreshed by `yardr upgrade` from the checkout
 it builds, once installed ([upgrade.md](upgrade.md#the-scripts)); the line
-carries a copy that a test holds equal. The script tests only a head the
+carries the same file. The script tests only a head the
 reviewer recorded as `reviewed_head`, and the line's reviewer role is what
 records it, so a yard that upgrades the script applies the line again too. A
 pull request that waits in `ciwait` before then is held until its head has been
@@ -2364,7 +2364,7 @@ routes the stage by hand instead (`yardr route add --stage push --type pr
 --originator any --group push-fix`), a default that a later apply with the
 mapping leaves to work the stage. The script is refreshed by `yardr upgrade`
 from the checkout it builds, once installed ([upgrade.md](upgrade.md#the-scripts));
-the line carries a copy that a test holds equal.
+the line carries the same file.
 
 ## Merging pull requests
 

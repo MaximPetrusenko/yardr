@@ -86,7 +86,7 @@ func loadReadyRecord(name string, rec store.PackImport, depots []store.Depot) (*
 		}
 		return pack.Load(sub, rec.Source)
 	}
-	return pack.LoadDir(rec.Source)
+	return LoadDir(rec.Source)
 }
 
 func appendReadyMaps(out []map[string]any, p *pack.Pack, line, source string, rec *store.PackImport, byGroup map[string]store.Group, typ, defaultKind string) []map[string]any {

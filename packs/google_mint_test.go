@@ -3,9 +3,8 @@ package packs_test
 // These test google-mint, the mint command each google pack's
 // declarations bring (credential.mint_command), against a fake gws on
 // PATH and a fake token endpoint. No test reaches Google. The script is
-// one copy per pack, since a pack is applied alone and a command's
-// program is a file inside its own pack; TestGoogleMintCopiesAgree holds
-// the copies to one text, and the tests run the google-mail one.
+// one file, which google-mail holds and the other packs show as their own
+// (shared.json), and the tests run it there.
 
 import (
 	"bytes"
@@ -900,11 +899,10 @@ func TestGoogleMintUnreachable(t *testing.T) {
 	}
 }
 
-// Each google pack carries its own google-mint, since a pack is applied
-// alone and a command's program is a file inside its pack; the six are
-// one script, so a fix to one is a fix to all. Every declaration of the
-// six packs mints with it (yardr-66qd).
-func TestGoogleMintCopiesAgree(t *testing.T) {
+// The google packs have one google-mint, which looks for gws in the places
+// their declarations' needs name. Every declaration of the six packs mints
+// with it (yardr-66qd).
+func TestGoogleMintAndTheDeclarationsAgree(t *testing.T) {
 	want, err := fs.ReadFile(packs.FS, "google-mail/google-mint")
 	if err != nil {
 		t.Fatal(err)
@@ -927,30 +925,6 @@ func TestGoogleMintCopiesAgree(t *testing.T) {
 	if len(gwsAny) == 0 {
 		t.Fatal("google-mail/google-mint has no for dir in loop")
 	}
-	wantInstall, err := fs.ReadFile(packs.FS, "google-mail/install-gws")
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantLogin, err := fs.ReadFile(packs.FS, "google-mail/google-login")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range []string{"google-drive", "google-drive-shared", "google-docs", "google-calendar", "google-sheets"} {
-		got, err := fs.ReadFile(packs.FS, p+"/google-mint")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(got, want) {
-			t.Errorf("%s/google-mint differs from google-mail's: the copies are one script", p)
-		}
-		gotInstall, err := fs.ReadFile(packs.FS, p+"/install-gws")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(gotInstall, wantInstall) {
-			t.Errorf("%s/install-gws differs from google-mail's: the copies are one script", p)
-		}
-	}
 	for _, name := range []string{"google-mail", "google-drive", "google-drive-shared", "google-docs", "google-calendar", "google-sheets"} {
 		raw, err := fs.ReadFile(packs.FS, name+"/connector.yaml")
 		if err != nil {
@@ -965,10 +939,6 @@ func TestGoogleMintCopiesAgree(t *testing.T) {
 		wantAPI := 12 // needs.any
 		if name != "google-drive-shared" {
 			wantAPI = 15 // login_recipe
-			got, err := fs.ReadFile(packs.FS, name+"/google-login")
-			if err != nil || !bytes.Equal(got, wantLogin) {
-				t.Errorf("%s/google-login differs from google-mail's: %v", name, err)
-			}
 		}
 		if manifest.API != wantAPI {
 			t.Errorf("%s pack API = %d, want %d", name, manifest.API, wantAPI)

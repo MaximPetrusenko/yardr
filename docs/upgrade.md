@@ -134,8 +134,8 @@ configured.
 
 ## The assembly step
 
-`contrib/assembly/merge-local` — and the identical copies the lines
-carry — calls it after the push and before the advance: when
+`contrib/assembly/merge-local` — the script the lines carry
+too — calls it after the push and before the advance: when
 `upgrade_from` names the landed bead's depot, it runs the installed
 yardr's `upgrade` and folds the one-line summary into the landing note,
 with the scripts the install refreshed by name, and the seconds into

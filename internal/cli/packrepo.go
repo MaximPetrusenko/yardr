@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"yardr.dev/yardr/internal/pack"
+	"yardr.dev/yardr/internal/server"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -58,6 +59,9 @@ func loadRepoRecord(ctx context.Context, st store.API, rec store.PackImport) (*p
 	return p, err
 }
 
+// loadDir reads the pack in a directory as the server does.
+func loadDir(dir string) (*pack.Pack, error) { return server.LoadDir(dir) }
+
 // openPackDir asks an existing yard before reading a local directory.
 // Even a missing or broken working copy can have a valid line on the base.
 func (a *app) openPackDir(w io.Writer, ctx context.Context, arg string, f *packFlags) (*pack.Pack, error) {
@@ -77,7 +81,7 @@ func (a *app) openPackDir(w io.Writer, ctx context.Context, arg string, f *packF
 			return nil, err
 		}
 		if st != nil {
-			p, owner, err := pack.LoadYardDir(ctx, st, arg, f.opts.Depot)
+			p, owner, err := server.LoadYardDir(ctx, st, arg, f.opts.Depot)
 			if owner != nil {
 				f.opts.Depot = owner.Name
 			}

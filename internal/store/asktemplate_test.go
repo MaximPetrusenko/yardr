@@ -1,12 +1,14 @@
 package store_test
 
 import (
+	"io/fs"
 	"os"
 	"strings"
 	"testing"
 
 	"yardr.dev/yardr/internal/pack"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/packs"
 )
 
 // A stage file may end in an ## Ask section: the stage's ask template. A
@@ -453,7 +455,11 @@ func TestDepotTrainInPRTemplate(t *testing.T) {
 		{"dir", "train", "flows/train/decide.md", "Where should this train go next?"},
 		{"website", "default", "flows/default/decide.md", "Where should this bead go next?"},
 	} {
-		p, err := pack.LoadDir("../../packs/" + c.pack)
+		fsys, err := fs.Sub(packs.FS, c.pack)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := pack.Load(fsys, c.pack)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -467,8 +473,8 @@ func TestDepotTrainInPRTemplate(t *testing.T) {
 		if flow == nil {
 			t.Fatalf("pack %s has no flow %s", c.pack, c.flow)
 		}
-		path := "../../packs/" + c.pack + "/" + c.decide
-		text, err := os.ReadFile(path)
+		path := c.pack + "/" + c.decide
+		text, err := fs.ReadFile(packs.FS, path)
 		if err != nil {
 			t.Fatal(err)
 		}
