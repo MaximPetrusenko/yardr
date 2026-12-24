@@ -97,23 +97,12 @@ func (d *Dispatcher) crewContext(ctx context.Context, runner Runner, s *memberSe
 	return true, d.Store.MarkContextAskedFor(ctx, def.Name, s.user, pct, window)
 }
 
-// contextFailKey and contextAtKey are d.status keys for one session, beside
-// its own status: the last context-read error already logged, and when the
-// last working read was attempted. The separator keeps them from being a
-// session key. They travel with the session's crew memory, since the keep
-// runs on a clone.
-func contextFailKey(key string) string { return key + "\x00context" }
-func contextAtKey(key string) string   { return key + "\x00context-at" }
-
 // forgetContextNote drops the session's context-read memory. A stopped
 // session's key is reused by the next one, which must read at once and say
 // a new failure.
 func (d *Dispatcher) forgetContextNote(key string) {
-	if d.status == nil {
-		return
-	}
-	delete(d.status, contextFailKey(key))
-	delete(d.status, contextAtKey(key))
+	m := d.mem(key)
+	m.contextErr, m.contextAt = "", time.Time{}
 }
 
 // contextDue reports whether a working session's context is read on this
@@ -121,23 +110,8 @@ func (d *Dispatcher) forgetContextNote(key string) {
 // contextWhileWorking from the last attempt, failed or not, so a reader
 // that stays down is not asked on every wake.
 func (d *Dispatcher) contextDue(s *memberSession) bool {
-	raw, ok := d.status[contextAtKey(s.key())]
-	if !ok || raw == "" {
-		return true
-	}
-	at, err := time.Parse(time.RFC3339Nano, raw)
-	if err != nil {
-		return true
-	}
-	return !d.now().Before(at.Add(contextWhileWorking))
-}
-
-// stampContextRead marks that a working session's context was just asked for.
-func (d *Dispatcher) stampContextRead(s *memberSession) {
-	if d.status == nil {
-		d.status = map[string]string{}
-	}
-	d.status[contextAtKey(s.key())] = d.now().UTC().Format(time.RFC3339Nano)
+	at := d.mem(s.key()).contextAt
+	return at.IsZero() || !d.now().Before(at.Add(contextWhileWorking))
 }
 
 // noteContextErr says a context read failed, once per session until the
@@ -145,19 +119,15 @@ func (d *Dispatcher) stampContextRead(s *memberSession) {
 // with a nil error). The keep itself does not fail: the pass still clears the
 // working state, and the next due read tries again.
 func (d *Dispatcher) noteContextErr(s *memberSession, err error) {
-	key := contextFailKey(s.key())
+	m := d.mem(s.key())
 	if err == nil {
-		delete(d.status, key)
+		m.contextErr = ""
 		return
 	}
-	msg := err.Error()
-	if d.status[key] == msg {
+	if m.contextErr == err.Error() {
 		return
 	}
-	if d.status == nil {
-		d.status = map[string]string{}
-	}
-	d.status[key] = msg
+	m.contextErr = err.Error()
 	d.Log.Warn("crew context", "crew", s.member.Name, "session", s.label(), "err", err)
 }
 
@@ -167,7 +137,7 @@ func (d *Dispatcher) noteContextErr(s *memberSession, err error) {
 func (d *Dispatcher) crewWorkingPass(ctx context.Context, runner Runner, s *memberSession, status string) {
 	if d.contextDue(s) {
 		_, err := d.crewContext(ctx, runner, s, false)
-		d.stampContextRead(s)
+		d.mem(s.key()).contextAt = d.now()
 		if err != nil {
 			d.noteContextErr(s, err)
 		}
@@ -193,10 +163,10 @@ func (d *Dispatcher) recordContextOnRestart(ctx context.Context, runner Runner, 
 // and the harness marks of the idle spell. It runs whether or not this pass
 // read context, so a read that keeps failing cannot leave those marks in place.
 func (d *Dispatcher) crewWorkingOver(ctx context.Context, s *memberSession, status string) {
-	key := s.key()
-	delete(d.gateHeld, key)
+	m := d.mem(s.key())
+	m.gateHeld = false
 	if status == "working" {
-		delete(d.dialogs, key)
+		m.dialog, m.looked = "", false
 		d.markCrewLogin(ctx, s, "")
 		// The error mark of a crew session stays through its agent working,
 		// which a stopped harness does for a moment when it is typed to, to

@@ -2,7 +2,6 @@ package dispatch
 
 import (
 	"context"
-	"maps"
 	"strings"
 
 	"yardr.dev/yardr/internal/agents"
@@ -65,17 +64,17 @@ func HarnessDialog(kind, tail string) (dialog string, ok bool) {
 	return strings.TrimSpace(strings.Join(lines[mark:], "\n")), true
 }
 
-// harnessDialog raises session_harness_dialog for the idle session s when
+// harnessDialog raises session_harness_dialog for the idle session s, of the
+// harness kind and with data beside what is said of the dialog, when
 // tail, the end of its pane, shows its harness's folder-trust dialog with
 // none of the answers its file names, once per idle spell: the harness
 // renamed its answers and yardr types nothing. Only a session with its
-// first prompt still pending is told of. s.Handle is updated with the mark
-// it stores.
-func (d *Dispatcher) harnessDialog(ctx context.Context, r Runner, s *store.Session, g store.Group, tail string) {
-	if s.Handle[HarnessDialogKey] != nil || s.Handle[store.PendingPrompt] == nil {
+// first prompt still pending is told of. Its handle keeps the mark.
+func (d *Dispatcher) harnessDialog(ctx context.Context, r Runner, s supervised, kind, tail string, data map[string]any) {
+	h := s.handle()
+	if h[HarnessDialogKey] != nil || h[store.PendingPrompt] == nil {
 		return
 	}
-	kind := harnessKind(g.Config)
 	dialog, ok := HarnessDialog(kind, tail)
 	if !ok {
 		return
@@ -84,20 +83,16 @@ func (d *Dispatcher) harnessDialog(ctx context.Context, r Runner, s *store.Sessi
 	if v, ok := r.(Versioner); ok {
 		version = v.HarnessVersion(ctx, kind)
 	}
-	d.Log.Warn("session's harness drew a dialog yardr does not know", "session", s.ID, "bead", s.Bead,
-		"group", s.Group, "kind", kind, "version", version)
-	data := map[string]any{"session": s.ID, "group": s.Group, "stage": s.Stage, "kind": kind,
-		"dialog": dialog, "tail": tail, "hint": dialogHint(kind)}
+	d.Log.Warn("session's harness drew a dialog yardr does not know", s.logged("kind", kind, "version", version)...)
+	data["kind"], data["dialog"], data["tail"], data["hint"] = kind, dialog, tail, dialogHint(kind)
 	if version != "" {
 		data["version"] = version
 	}
-	if look := s.Handle[PromptLook]; look != nil {
+	if look := h[PromptLook]; look != nil {
 		data[PromptLook] = look
 	}
-	if err := d.Store.LogDispatch(ctx, s.Bead, "session_harness_dialog", actor, data); err != nil {
-		d.Log.Warn("session_harness_dialog event", "session", s.ID, "err", err)
-	}
-	d.markHarnessDialog(ctx, s, kind)
+	d.raise(ctx, s, "session_harness_dialog", data)
+	d.setHandle(ctx, s, withHandle(h, HarnessDialogKey, kind))
 }
 
 // dialogHint is the hint of a session_harness_dialog for kind: what the
@@ -114,64 +109,6 @@ func dialogHint(kind string) string {
 		"the session carries on once its prompt arrives"
 }
 
-// markHarnessDialog keeps kind on s's handle: the session_harness_dialog
-// raised in the session's current idle spell.
-func (d *Dispatcher) markHarnessDialog(ctx context.Context, s *store.Session, kind string) {
-	h := maps.Clone(s.Handle)
-	if h == nil {
-		h = map[string]any{}
-	}
-	h[HarnessDialogKey] = kind
-	if err := d.Store.SetHandle(ctx, s.ID, h); err != nil {
-		d.Log.Warn("mark session's harness dialog", "session", s.ID, "err", err)
-		return
-	}
-	s.Handle = h
-}
-
-// crewHarnessDialog raises session_harness_dialog on the crew member's
-// journal for the idle crew session s when the end of its pane shows its
-// harness's folder-trust dialog with none of the answers its file names,
-// once per idle spell: the harness renamed its answers and yardr types
-// nothing. Only a session with its first prompt still pending is told of.
-// The handle is updated with the mark it stores.
-func (d *Dispatcher) crewHarnessDialog(ctx context.Context, r Runner, s *memberSession) {
-	if s.st.Handle[HarnessDialogKey] != nil || s.st.Handle[store.PendingPrompt] == nil {
-		return
-	}
-	tail, ok := tailPane(ctx, r, s.st.Handle)
-	if !ok {
-		return // no pane, or a pane that cannot be read says nothing either way
-	}
-	kind := harnessKind(s.member.Config)
-	dialog, ok := HarnessDialog(kind, tail)
-	if !ok {
-		return
-	}
-	version := ""
-	if v, ok := r.(Versioner); ok {
-		version = v.HarnessVersion(ctx, kind)
-	}
-	d.Log.Warn("crew session's harness drew a dialog yardr does not know", "crew", s.member.Name,
-		"session", s.label(), "kind", kind, "version", version)
-	data := s.who(map[string]any{"kind": kind, "dialog": dialog, "tail": tail, "hint": dialogHint(kind)})
-	if version != "" {
-		data["version"] = version
-	}
-	if look := s.st.Handle[PromptLook]; look != nil {
-		data[PromptLook] = look
-	}
-	if err := d.Store.LogDispatch(ctx, s.member.Journal, "session_harness_dialog", actor, data); err != nil {
-		d.Log.Warn("session_harness_dialog event", "crew", s.member.Name, "session", s.label(), "err", err)
-	}
-	h := maps.Clone(s.st.Handle)
-	if h == nil {
-		h = map[string]any{}
-	}
-	h[HarnessDialogKey] = kind
-	d.setCrewHandle(ctx, s, h)
-}
-
 // crewHarnessDialogOver ends the spell a session_harness_dialog was raised
 // in: the session's agent is doing something again, so its next dialog is
 // told again.
@@ -179,7 +116,5 @@ func (d *Dispatcher) crewHarnessDialogOver(ctx context.Context, s *memberSession
 	if s.st.Handle[HarnessDialogKey] == nil {
 		return
 	}
-	h := maps.Clone(s.st.Handle)
-	delete(h, HarnessDialogKey)
-	d.setCrewHandle(ctx, s, h)
+	d.setHandle(ctx, s, withoutHandle(s.st.Handle, HarnessDialogKey))
 }

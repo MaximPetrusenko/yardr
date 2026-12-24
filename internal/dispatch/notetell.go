@@ -37,8 +37,7 @@ import (
 // promptGaveUp). A stalled telling leaves its note due under the hold.
 func (d *Dispatcher) tellNotes(ctx context.Context, r Runner, s *store.Session) error {
 	if d.stallHeld(s.ID, s.Handle) {
-		d.liftHeldNudge(ctx, r, s.ID, s.Handle, s.Bead,
-			map[string]any{"session": s.ID}, func() (bool, error) { return d.Store.ClearNudgeHold(ctx, s.ID) })
+		d.liftHeldNudge(ctx, r, beadSession{s}, s.ID)
 	}
 	notes, err := d.Store.Notes(ctx, s.Bead)
 	if err != nil {
@@ -57,7 +56,7 @@ func (d *Dispatcher) tellNotes(ctx context.Context, r Runner, s *store.Session) 
 	if _, ok := r.(Nudger); !ok {
 		return d.Store.MarkNoteTold(ctx, s.Bead, untold.Seq, s.ID, "")
 	}
-	if st := d.status[s.ID]; st != "idle" && st != "done" {
+	if st := d.mem(s.ID).status; st != "idle" && st != "done" {
 		return nil
 	}
 	direct := !d.paneHasPrompt(ctx, r, s.Handle)
@@ -131,9 +130,7 @@ func noteAuthor(author string) string {
 // prompt: typed where the pane shows its harness's prompt (held at a dialog
 // or login screen), or submitted directly through herdr otherwise. A
 // session held after a stalled send is told nothing, and a send that stalls
-// holds it and is not told. d.status carries the session's runner status,
-// so a held nudge is marked under "noteheld:"+id and dropped with the
-// session (see forget).
+// holds it and is not told.
 func (d *Dispatcher) nudgeSession(ctx context.Context, r Runner, s *store.Session, text string) (told bool, delivery string, err error) {
 	n, ok := r.(Nudger)
 	if !ok {
@@ -166,7 +163,7 @@ func (d *Dispatcher) nudgeSession(ctx context.Context, r Runner, s *store.Sessio
 		}
 		return false, "", err
 	}
-	delete(d.status, "noteheld:"+key)
+	d.mem(key).noteHeld = false
 	if stalled {
 		if sub, ok := r.(PromptSubmitter); ok {
 			typed, lookErr := sub.PromptTyped(ctx, s.Handle, text)
@@ -174,7 +171,7 @@ func (d *Dispatcher) nudgeSession(ctx context.Context, r Runner, s *store.Sessio
 				return true, DeliveryTyped, nil
 			}
 		}
-		d.holdStalled(ctx, s, "a nudge", text)
+		d.holdStalled(ctx, beadSession{s}, "a nudge", text)
 		if _, why := d.dialogAt(ctx, r, key, s.Handle); why.tells() {
 			d.nudgeHeld(ctx, s.Bead, who, s.Handle, "the nudge yardr typed", why)
 		}
@@ -211,10 +208,10 @@ func (d *Dispatcher) nudgeDirect(ctx context.Context, r Runner, s *store.Session
 				return true, DeliveryAgentPrompt, nil
 			}
 		}
-		d.holdStalled(ctx, s, "a nudge", text)
+		d.holdStalled(ctx, beadSession{s}, "a nudge", text)
 		return false, "", nil
 	}
-	delete(d.status, "noteheld:"+s.ID)
+	d.mem(s.ID).noteHeld = false
 	return true, DeliveryAgentPrompt, nil
 }
 
@@ -222,14 +219,19 @@ func (d *Dispatcher) nudgeDirect(ctx context.Context, r Runner, s *store.Session
 // long as nothing is typed: at a dialog a nudge's Enter would answer, so
 // it is typed once the dialog is gone.
 func (d *Dispatcher) holdSessionNudge(ctx context.Context, s *store.Session, key string) {
-	if held := "noteheld:" + key; d.status[held] != nudgeAtDialog {
-		d.status[held] = nudgeAtDialog
-		data := map[string]any{"session": s.ID, "reason": "the agent is at a dialog, so a nudge is not typed there: " +
-			"its Enter would answer the dialog. It is typed once the dialog is gone. Answer it in its pane"}
-		if pane, _ := s.Handle["pane"].(string); pane != "" {
-			data["pane"] = pane
-		}
-		d.Log.Warn("a dialog in the agent's pane holds back a nudge", "session", s.ID)
-		_ = d.Store.LogDispatch(ctx, s.Bead, "nudge_held", actor, data)
+	if m := d.mem(key); !m.noteHeld {
+		m.noteHeld = true
+		d.tellNudgeAtDialog(ctx, beadSession{s})
 	}
+}
+
+// tellNudgeAtDialog says that a nudge for s is held back by a dialog.
+func (d *Dispatcher) tellNudgeAtDialog(ctx context.Context, s supervised) {
+	data := map[string]any{"reason": "the agent is at a dialog, so a nudge is not typed there: " +
+		"its Enter would answer the dialog. It is typed once the dialog is gone. Answer it in its pane"}
+	if pane, _ := s.handle()["pane"].(string); pane != "" {
+		data["pane"] = pane
+	}
+	d.Log.Warn("a dialog in the agent's pane holds back a nudge", s.logged()...)
+	d.raise(ctx, s, "nudge_held", data)
 }

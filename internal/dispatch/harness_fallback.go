@@ -48,7 +48,7 @@ import (
 //   - The state is two handle keys (harnessFallbackModel,
 //     harnessFallbackReturnAt, harness.go): set on the stopped session
 //     with the error's mark, carried by the start that replaces it
-//     (crewFallbackJob, crewstarts.go) and written onto the new
+//     (crewFallbackJob, starts.go) and written onto the new
 //     session's handle with CrewStartedFor itself. The member's config
 //     is never swapped, so the model it returns to is always the
 //     config's.

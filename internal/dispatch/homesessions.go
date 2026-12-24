@@ -134,10 +134,16 @@ func (d *Dispatcher) noteHome(s HomeSession) {
 	}
 }
 
-// noteHomeStarted records a session the pass started: in the pass's
-// snapshot, and in the last one at once, so that a pass which never ends
-// (its store gone halfway through) still leaves it behind.
-func (d *Dispatcher) noteHomeStarted(s HomeSession) {
+// noteHomeStarted records a herdr session whose start ended with err: in the
+// pass's snapshot, and in the last one at once, so that a pass which never
+// ends (its store gone halfway through) still leaves it behind. A start can
+// open its pane and then fail, or open it and succeed: either way what it
+// opened is open from here, so it is recorded before any store write is
+// tried, and after a failure where the handle holds the tab it opened.
+func (d *Dispatcher) noteHomeStarted(s HomeSession, err error) {
+	if s.Runner != "herdr" || err != nil && !hasHomeTab(s.Handle) {
+		return
+	}
 	d.homeMu.Lock()
 	defer d.homeMu.Unlock()
 	if d.home == nil {
@@ -151,8 +157,8 @@ func (d *Dispatcher) noteHomeStarted(s HomeSession) {
 
 // dropHome forgets a session the pass stopped or found gone: its pane is
 // closed, or its handle is kept where the runtime closes leftovers. A
-// crew worker's clone drops through the pass's own record (see crewClone
-// in crew.go): the snapshot and its lock are the pass's, not the clone's.
+// crew worker's clone drops through the pass's own record (see workerClone
+// in memory.go): the snapshot and its lock are the pass's, not the clone's.
 func (d *Dispatcher) dropHome(key string) {
 	if d.host != nil {
 		d.host.dropHome(key)

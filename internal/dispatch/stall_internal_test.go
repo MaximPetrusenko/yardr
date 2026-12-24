@@ -189,9 +189,8 @@ func TestLiftHeldNudgeInputTable(t *testing.T) {
 		d := &Dispatcher{Store: s, stalls: stallsUntaken{m: map[string]*stallUntaken{}}}
 		return d, s, sess, handle
 	}
-	pass := func(d *Dispatcher, s store.API, sess *store.Session, r Runner) {
-		d.liftHeldNudge(context.Background(), r, sess.ID, sess.Handle, sess.Bead,
-			map[string]any{"session": sess.ID}, func() (bool, error) { return s.ClearNudgeHold(context.Background(), sess.ID) })
+	pass := func(d *Dispatcher, _ store.API, sess *store.Session, r Runner) {
+		d.liftHeldNudge(context.Background(), r, beadSession{sess}, sess.ID)
 	}
 	check := func(t *testing.T, s store.API, sess *store.Session, wantHeld bool, wantWhy string) {
 		t.Helper()
@@ -313,4 +312,44 @@ func TestLiftHeldNudgeInputTable(t *testing.T) {
 		pass(d, s, sess, r)
 		check(t, s, sess, false, "text unchanged 10m")
 	})
+}
+
+// A later step of the pass that finds a session aged may write its handle
+// again from the copy the pass holds, so the mark has to be on that copy too:
+// without it the write would drop the mark and session_aged be raised twice.
+func TestAgedMarkOutlivesALaterHandleWrite(t *testing.T) {
+	ctx := context.Background()
+	s := storetest.New(t)
+	g := store.Group{Name: "g", Runner: "fake", Limit: 1, Config: map[string]any{"max_age": "1h"}}
+	if err := s.PutGroup(ctx, g, "yard"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.CreateBead(ctx, store.NewBead{ID: "journal", Title: "journal", Stage: "backlog", Type: "task"}, "yard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := s.Claim(ctx, b.ID, "g", b.Stage, "yard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkRunning(ctx, sess.ID, map[string]any{"pane": "p1"}); err != nil {
+		t.Fatal(err)
+	}
+	if sess, err = s.GetSession(ctx, sess.ID); err != nil {
+		t.Fatal(err)
+	}
+	d := &Dispatcher{Store: s}
+	d.defaults()
+	SetClock(d, func() time.Time { return sess.StartedAt.Add(90 * time.Minute) })
+	if !d.limits(ctx, emptyInputRunner{}, sess, g) {
+		t.Fatal("the session was ended before its cap")
+	}
+	d.holdStalled(ctx, beadSession{sess}, "a nudge", "")
+	got, err := s.GetSession(ctx, sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Handle[store.NudgeStalled] == nil || got.Handle[AgedAt] == nil {
+		t.Fatalf("handle = %v, want both the hold and the aged mark", got.Handle)
+	}
 }

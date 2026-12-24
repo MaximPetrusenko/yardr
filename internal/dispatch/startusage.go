@@ -34,7 +34,7 @@ const (
 
 // startFailureReason is reason with the usage excerpt of the pane handle
 // names put after it, where that pane's end holds one: what a session
-// that died at its start ends with (runStart, and reap's start
+// that died at its start ends with (startBead, and reap's start
 // interrupted), so the help its harness printed is named in the failure
 // itself. The pane is read now, before the session ends: teardown closes
 // it after. Anything that keeps the excerpt from being read or found

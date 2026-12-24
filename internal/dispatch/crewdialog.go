@@ -112,13 +112,11 @@ func dialogMarkOf(h map[string]any) *dialogMark {
 func (d *Dispatcher) markDialog(ctx context.Context, s *memberSession, m *dialogMark) bool {
 	if m == nil {
 		if s.st.Handle[blockedDialogAskKey] != nil {
-			h := maps.Clone(s.st.Handle)
-			delete(h, blockedDialogAskKey)
-			d.setCrewHandle(ctx, s, h)
+			d.setHandle(ctx, s, withoutHandle(s.st.Handle, blockedDialogAskKey))
 		}
 		return s.st.Handle[blockedDialogAskKey] == nil
 	}
-	d.setCrewHandle(ctx, s, withHandle(s.st.Handle, blockedDialogAskKey,
+	d.setHandle(ctx, s, withHandle(s.st.Handle, blockedDialogAskKey,
 		map[string]any{"journal": m.journal, "ask": m.ask, "keys": m.keys, "spell": m.spell}))
 	return dialogMarkOf(s.st.Handle) != nil
 }

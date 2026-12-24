@@ -2,7 +2,6 @@ package dispatch
 
 import (
 	"context"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -85,12 +84,7 @@ func (d *Dispatcher) agentSession(ctx context.Context, r Runner, s *store.Sessio
 	if id == "" {
 		return // none yet, or unreachable: asked again next pass
 	}
-	h := withHandle(s.Handle, AgentSession, id)
-	if err := d.Store.SetHandle(ctx, s.ID, h); err != nil {
-		d.Log.Warn("record agent session", "session", s.ID, "err", err)
-		return
-	}
-	s.Handle = h
+	d.setHandle(ctx, beadSession{s}, withHandle(s.Handle, AgentSession, id))
 }
 
 // indexedHandle identifies kinds whose mutable index is usable only while live.
@@ -118,24 +112,16 @@ func (d *Dispatcher) model(ctx context.Context, r Runner, s *store.Session, g st
 	if b, err := d.Store.GetBead(ctx, s.Bead); err == nil {
 		asked = modelFor(g, *b)
 	}
-	h := maps.Clone(s.Handle)
-	h[ModelReported] = reported
+	h := withHandle(s.Handle, ModelReported, reported)
 	if asked != "" {
 		h[ModelAsked] = asked
 	}
-	if err := d.Store.SetHandle(ctx, s.ID, h); err != nil {
-		d.Log.Warn("record session model", "session", s.ID, "err", err)
+	if !d.setHandle(ctx, beadSession{s}, h) || asked == "" || SameModel(asked, reported) {
 		return // the event waits for the mark that keeps it to one
 	}
-	s.Handle = h
-	if asked == "" || SameModel(asked, reported) {
-		return
-	}
 	d.Log.Warn("session runs another model than asked", "session", s.ID, "bead", s.Bead, "asked", asked, "reported", reported)
-	if err := d.Store.LogDispatch(ctx, s.Bead, "session_model_mismatch", actor, map[string]any{
-		"session": s.ID, "group": s.Group, "stage": s.Stage, "asked": asked, "reported": reported}); err != nil {
-		d.Log.Warn("session_model_mismatch event", "session", s.ID, "err", err)
-	}
+	d.raise(ctx, beadSession{s}, "session_model_mismatch", map[string]any{
+		"group": s.Group, "stage": s.Stage, "asked": asked, "reported": reported})
 }
 
 // DefaultContextWindow is the fallback for a model with no known window.

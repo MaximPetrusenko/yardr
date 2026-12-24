@@ -303,18 +303,13 @@ type Dispatcher struct {
 
 	// lookDue is when the dispatcher next has work due, as of the last pass;
 	// nil when nothing needs a pass before the regular interval.
-	// promptIdle is session (or "crew:<name>") -> when its agent was
-	// first seen idle with a prompt that has not been delivered yet.
+	// memory is what is remembered of each session (memory.go), by its id
+	// or its memberSession.key.
 	// timing is how long the steps of the pass in progress took, nil
 	// outside a pass (see passtime.go).
-	lookDue    *time.Time
-	promptIdle map[string]time.Time
-	timing     *passTiming
-	// dialogs maps sessions to their last dialog (or "" after a clear read); the other maps hold login, nudge and gate state.
-	dialogs  map[string]string
-	logins   map[string]string
-	nudgeAt  map[string]time.Time
-	gateHeld map[string]bool
+	lookDue *time.Time
+	memory  map[string]*sessionMemory
+	timing  *passTiming
 
 	// limitsAsked is provider -> what it last said of its limits, kept for
 	// limitsMemory. See harness_limits.go.
@@ -341,39 +336,17 @@ type Dispatcher struct {
 	limitsNotify   func()
 	limitsIdleHook func()
 
-	// startMu guards the start workers' shared state alone (starts.go):
-	// the owned set a worker records its session in for reap, and the
-	// workers themselves. startInFlight is the pass's own record of the
-	// one session each group has in flight, which no worker touches;
-	// startDone carries their completions to the drain at the head of
-	// the next pass, and the rest is Run's ownership of the workers, as
-	// limitsRunOwned and limitsNotify are the refresher's.
-	startMu       sync.Mutex
-	startOwned    map[string]bool
-	startWorkers  map[string]*startWorker
-	startInFlight map[string]string // group -> session with a start in flight
-	startDone     chan startCompletion
-	startCtx      context.Context
-	startRunOwned bool
-	startNotify   func()
-	// The crew's workers (crewstarts.go) share startMu and Run's
-	// ownership above, and keep the same three things: crewWorkers, one
-	// per member, under startMu; crewInFlight, the pass's own record of
-	// the session (its memberSession.key) each member has in flight,
-	// which no worker touches; and crewDone, their completions for the
-	// drain at the head of the next pass.
-	crewWorkers  map[string]*crewWorker
-	crewInFlight map[string]string // crew member -> key of the session with a start in flight
-	crewDone     chan crewCompletion
-	// host is the pass's dispatcher, on a crew worker's clone (see
-	// crewClone in crew.go): the state a worker shares with the pass (the
-	// limits cache, the home snapshot) is reached through it, under those
-	// states' own locks, never through the clone's copies. crewQueued is
-	// the same clone's record of the starts its keep asked for, which the
-	// pass hands in member order after the join; nil on the pass itself,
-	// where a start is handed at once.
-	host       *Dispatcher
-	crewQueued *[]crewJob
+	// beadStarts and crewStarts are the starts that run beside the pass
+	// (starts.go): the beads', keyed by group, and the crew's, by member.
+	beadStarts, crewStarts starts
+	// host is the pass's dispatcher, on a worker's clone (see workerClone
+	// in memory.go): the state a worker shares with the pass (the limits
+	// cache, the home snapshot, the stalls) is reached through it, under those
+	// states' own locks, never through the clone's copies. crewStart is
+	// the start the clone's keep asked for, which the pass hands over in
+	// member order after the join.
+	host      *Dispatcher
+	crewStart *crewJob
 
 	// clock is the time a test has set (SetClock), nil for the wall clock.
 	// A test sets it while Run's goroutines read it, so it is read and
@@ -383,24 +356,9 @@ type Dispatcher struct {
 	reported             map[string]map[string]string // bead -> kind -> last unroutable reason, to log once per kind
 	stays                map[string]stay              // bead -> its stay in a manual group's stage (waits.go)
 	// quietChecked is when the hooks were last judged quiet (hookquiet.go).
-	quietChecked    time.Time
-	status          map[string]string  // session -> last runner status
-	unknown         map[string]string  // session -> last liveness error logged
-	down            map[string]*outage // group -> its runtime's current outage
-	idleSince       map[string]time.Time
-	idleTold        map[string]bool // session -> session_idle raised this idle spell
-	idleNudged      map[string]bool // session -> idle nudge sent this idle spell
-	idleOutcomeTold map[string]bool // session -> outcome line sent this idle spell
-	// still is session -> the end of its working pane as last seen, and
-	// when it was first seen as it is: what stillIdle judges by.
-	still map[string]stillPane
-	// fresh is session -> when its agent got its first prompt, for the
-	// sessions seen idle on every pass since (see stall).
-	fresh map[string]time.Time
-	// crewWorkHistory caches whether the current crew session has ever been
-	// seen working. A missing entry is reconstructed from crew_status events
-	// before startup trust can be answered, so daemon restarts keep the guard.
-	crewWorkHistory map[string]bool
+	quietChecked time.Time
+	unknown      map[string]string  // session -> last liveness error logged
+	down         map[string]*outage // group -> its runtime's current outage
 	// paused is group -> model -> the live session that stalled with it, or
 	// waits with it for a usage limit's window, as of this pass: route starts
 	// no further session with that model (see holdBack).
@@ -482,27 +440,9 @@ func (d *Dispatcher) defaults() {
 	if d.retryAfter == nil {
 		d.retryAfter = map[string]time.Time{}
 		d.reported = map[string]map[string]string{}
-		d.status = map[string]string{}
 		d.unknown = map[string]string{}
 		d.down = map[string]*outage{}
-		d.idleSince = map[string]time.Time{}
-		d.idleTold = map[string]bool{}
-		d.idleNudged = map[string]bool{}
-		d.idleOutcomeTold = map[string]bool{}
-		d.still = map[string]stillPane{}
-		d.fresh = map[string]time.Time{}
-		d.promptIdle = map[string]time.Time{}
-		d.dialogs = map[string]string{}
-		d.logins = map[string]string{}
-		d.gateHeld = map[string]bool{}
 	}
-	if d.crewWorkHistory == nil {
-		d.crewWorkHistory = map[string]bool{}
-	}
-	d.startMu.Lock()
-	d.initStartsLocked()
-	d.initCrewStartsLocked()
-	d.startMu.Unlock()
 }
 
 // PromptUnconfirmed is a handle key next to store.PendingPrompt: the runner sent
@@ -684,13 +624,13 @@ func (d *Dispatcher) Run(ctx context.Context) error {
 	// The limits refresher (limits_refresh.go) runs beside the loop for Run's life.
 	d.startLimitsRefresher(ctx, poke)
 	defer d.stopLimitsRefresher()
-	// The start workers (starts.go, crewstarts.go): route hands each claim
-	// to its group's worker, and the crew each session it keeps to its
-	// member's, and they run beside this loop for Run's life and wake it as
-	// each start lands. The crew's share what this sets (the context their
-	// starts derive from, the poke), so it is one start for both.
-	d.startStartWorkers(ctx, poke)
-	defer d.stopStartWorkers()
+	// The starts (starts.go) run beside this loop for Run's life and wake
+	// it as each lands. One still in flight as Run ends loses nothing: the
+	// next daemon's reap judges its session as any unowned start.
+	for _, p := range []*starts{&d.beadStarts, &d.crewStarts} {
+		p.run, p.notify = ctx, poke
+		defer func() { p.run, p.notify = nil, nil }()
+	}
 	// What a post that failed is tried again by is looked at more often
 	// than the yard is reconciled. It makes no request while nothing is
 	// due.
@@ -794,11 +734,11 @@ func (d *Dispatcher) streamRetry() time.Duration {
 // replace execs a new build of the daemon if one is installed. It is only
 // called between passes, and never once ctx has ended: a daemon told to
 // stop while a pass ran stops, rather than come back up as the new build.
-// It waits out a start in flight on its worker: exec'ing mid-start would
+// It waits out a start in flight: exec'ing mid-start would
 // abandon a session this daemon claimed, whose handle the new build
 // could only judge as an interrupted start, or (for a crew member) an
 // agent the new build would find under the member's name and take for a
-// second session. The completion wakes the loop, and the replacement is
+// second session. The start wakes the loop as it lands, and the replacement is
 // taken by the check after that pass.
 // It returns true only when a test's fake exec "succeeded". A failed exec
 // is logged and the old build carries on.
@@ -806,7 +746,7 @@ func (d *Dispatcher) replace(ctx context.Context) bool {
 	if d.Binary == nil || ctx.Err() != nil {
 		return false
 	}
-	if len(d.startInFlight) > 0 || len(d.crewInFlight) > 0 {
+	if len(d.beadStarts.inFlight) > 0 || len(d.crewStarts.inFlight) > 0 {
 		return false
 	}
 	to, ok := d.Binary.Replacement()
@@ -875,9 +815,9 @@ func (d *Dispatcher) Reconcile(ctx context.Context) error {
 	// are drained beside them (a failed start counted, a started session's
 	// old memory cleared), before the crew reads the store.
 	pass.step("drain_starts")
-	d.drainStartCompletions(ctx)
+	d.beadStarts.drain(ctx)
 	pass.step("drain_crew_starts")
-	d.drainCrewCompletions(ctx)
+	d.crewStarts.drain(ctx)
 	pass.step("retry_stalls")
 	d.retryStalls(ctx)
 	pass.step("begin_home")
@@ -972,14 +912,13 @@ func (d *Dispatcher) Reconcile(ctx context.Context) error {
 	if err := d.route(ctx, byName, active, paused); err != nil {
 		return err
 	}
-	// A pass run alone settles the starts it just handed over (starts.go,
-	// and the crew's in crewstarts.go), so the steps below see their
-	// sessions as a pass that started them inline did; under Run their
-	// completions wake the loop instead.
+	// A pass run alone settles the starts it just handed over (starts.go),
+	// so the steps below see their sessions as a pass that started them
+	// inline did; under Run each start that lands wakes the loop instead.
 	pass.step("settle_starts")
-	d.settleStarts(ctx)
+	d.beadStarts.settle(ctx)
 	pass.step("settle_crew_starts")
-	d.settleCrewStarts(ctx)
+	d.crewStarts.settle(ctx)
 	// After the work is started: a copy of a large store takes a while.
 	pass.step("backups")
 	d.backups(ctx)
@@ -1057,21 +996,6 @@ func (d *Dispatcher) now() time.Time {
 		return (*c)()
 	}
 	return time.Now()
-}
-
-// forget drops what the dispatcher remembers about an ended session.
-func (d *Dispatcher) forget(id string) {
-	delete(d.status, id)
-	delete(d.status, "noteheld:"+id)
-	delete(d.unknown, id)
-	delete(d.idleSince, id)
-	delete(d.idleTold, id)
-	delete(d.idleNudged, id)
-	delete(d.idleOutcomeTold, id)
-	delete(d.still, id)
-	delete(d.fresh, id)
-	delete(d.promptIdle, id)
-	delete(d.dialogs, id)
 }
 
 func (d *Dispatcher) route(ctx context.Context, groups map[string]store.Group, active map[string]int, paused bool) error {
@@ -1310,17 +1234,12 @@ func (d *Dispatcher) route(ctx context.Context, groups map[string]store.Group, a
 			calls = may.Calls
 		}
 
-		// Hand the finished job to the group's worker and move to the
-		// next bead: the worker runs Start beside the pass (starts.go),
-		// writes the outcome to the store, and posts the completion the
-		// next pass drains. Nothing is queued behind it: waitReason has
-		// already held this group's later beads for the busy worker,
-		// and holds them until that completion is drained.
-		d.handStart(ctx, startJob{
-			job: Job{Bead: b, Group: g, Depot: depot, Session: *sess, Train: fam.Train, Base: fam.Base,
-				Children: fam.Children, Next: next, Outcomes: outcomes, StageFile: stage.file, StoreFlow: stage.storeFlow, FlowMap: stage.flowMap, Calls: calls, Pull: pull},
-			runner: runner,
-		})
+		// Start it beside the pass (starts.go) and move to the next bead.
+		// Nothing is queued behind it: waitReason holds this group's later
+		// beads until a pass has applied what the start came to.
+		job := Job{Bead: b, Group: g, Depot: depot, Session: *sess, Train: fam.Train, Base: fam.Base,
+			Children: fam.Children, Next: next, Outcomes: outcomes, StageFile: stage.file, StoreFlow: stage.storeFlow, FlowMap: stage.flowMap, Calls: calls, Pull: pull}
+		d.beadStarts.hand(ctx, g.Name, sess.ID, func(ctx context.Context) func(context.Context) { return d.startBead(ctx, job, runner) })
 	}
 	return nil
 }

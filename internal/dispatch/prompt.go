@@ -205,30 +205,30 @@ func (d *Dispatcher) dialogAt(ctx context.Context, r Runner, key string, handle 
 	if dialog == "" && dialogErr != nil {
 		return true, hold{}
 	}
+	m := d.mem(key)
 	switch {
 	case dialog == "":
-		d.dialogs[key] = "" // looked, and none: yardStatus tells it from no look
+		m.dialog, m.looked = "", true // none: yardStatus tells it from no look
 		return false, hold{}
-	case d.dialogs[key] == dialog:
+	case m.dialog == dialog:
 		return true, hold{}
 	}
-	d.dialogs[key] = dialog
+	m.dialog, m.looked = dialog, true
 	return true, hold{dialog: dialog, line: line}
 }
 
 // yardStatus checks login and the dialog before carrying a blocked prompt across restart.
 func (d *Dispatcher) yardStatus(ctx context.Context, r Runner, key string, handle map[string]any, recorded, status string) string {
-	dialog, looked := d.dialogs[key]
-	if !looked && recorded == "blocked" && handle[store.PendingPrompt] != nil && d.logins[key] == "" {
+	m := d.mem(key)
+	if !m.looked && recorded == "blocked" && handle[store.PendingPrompt] != nil && m.login == "" {
 		at, _, err := d.loginCheck(ctx, r, key, handle)
 		if err == nil && !at {
 			d.dialogAt(ctx, r, key, handle)
 		}
-		dialog, looked = d.dialogs[key]
 	}
 	kind, _ := loginKind(handle)
-	held := handle[promptLost] != true && dialog != "" && agents.DialogEsc(kind, dialog) == "" ||
-		!looked && recorded == "blocked" && d.logins[key] == "" && handle[promptLost] != true
+	held := handle[promptLost] != true && m.dialog != "" && agents.DialogEsc(kind, m.dialog) == "" ||
+		!m.looked && recorded == "blocked" && m.login == "" && handle[promptLost] != true
 	if held && handle[store.PendingPrompt] != nil && (status == "idle" || status == "done") {
 		return "blocked"
 	}
@@ -236,7 +236,7 @@ func (d *Dispatcher) yardStatus(ctx context.Context, r Runner, key string, handl
 }
 
 // loginAt reports whether handle sits at its harness's login screen, telling
-// once per appearance and keeping the latest line under d.logins[key].
+// once per appearance and remembering the latest line.
 func (d *Dispatcher) loginAt(ctx context.Context, r Runner, key string, handle map[string]any) (at bool, why hold) {
 	at, why, _ = d.loginCheck(ctx, r, key, handle)
 	return at, why
@@ -250,17 +250,15 @@ func (d *Dispatcher) loginCheck(ctx context.Context, r Runner, key string, handl
 	done := askTimer(ctx, askPane)
 	line, err := lr.InputLogin(ctx, handle)
 	done()
-	switch {
-	case err != nil:
+	if err != nil {
 		return false, hold{}, err
-	case line == "":
-		delete(d.logins, key)
-		return false, hold{}, nil
-	case d.logins[key] != "":
-		d.logins[key] = line
-		return true, hold{}, nil
 	}
-	d.logins[key] = line
+	m := d.mem(key)
+	told := m.login != ""
+	m.login = line
+	if line == "" || told {
+		return line != "", hold{}, nil
+	}
 	return true, hold{login: line}, nil
 }
 
@@ -449,11 +447,12 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 	if d.stallHeld(key, handle) {
 		return pass // a stalled send holds the session: nothing is typed or pressed
 	}
+	m := d.mem(key)
 	// Login can look idle, blocked, or like a harness still starting. Read
 	// it before trusting the runtime status or the input marker.
 	if at, why := d.loginAt(ctx, r, key, handle); at {
 		pass.held = why
-		if line := d.logins[key]; line != "" {
+		if line := m.login; line != "" {
 			if cur, _ := handle[HarnessLoginKey].(string); cur != line {
 				pass.handle = withHandle(handle, HarnessLoginKey, line)
 			}
@@ -474,9 +473,7 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 	// and as the runner's own was that it could not confirm.
 	sent := pass.sends > 0 || handle[PromptUnconfirmed] == true
 	if shown || ((sent || typed) && status == "working") || (sent && !known) {
-		delete(d.promptIdle, key)
-		delete(d.dialogs, key)
-		delete(d.logins, key)
+		m.promptIdle, m.dialog, m.looked, m.login = time.Time{}, "", false, ""
 		pass.arrived, pass.shown, pass.handle = true, shown, withoutPending(handle)
 		return pass
 	}
@@ -531,7 +528,7 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 		// judged lost while the agent may yet turn to it. Check dialogs here
 		// too, and keep their memory until a later read sees them gone. A
 		// login screen's line stays told for a crew member's wait.
-		delete(d.promptIdle, key)
+		m.promptIdle = time.Time{}
 		if status != "working" {
 			if !tryTrust() {
 				_, pass.held = d.dialogAt(ctx, r, key, handle)
@@ -547,14 +544,14 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 		if known && !up {
 			// Idle counts from the screen, which a harness may still be
 			// drawing when it first shows.
-			delete(d.promptIdle, key)
+			m.promptIdle = time.Time{}
 			d.lookAt(now.Add(d.PromptWait))
 			// A login screen is no harness still starting: the prompt
 			// waits on the login, told once as nudge_held and kept on the
 			// handle while it waits.
 			if at, why := d.loginAt(ctx, r, key, handle); at {
 				pass.held = why
-				if line := d.logins[key]; line != "" {
+				if line := m.login; line != "" {
 					if cur, _ := handle[HarnessLoginKey].(string); cur != line {
 						pass.handle = withHandle(handle, HarnessLoginKey, line)
 					}
@@ -613,7 +610,7 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 		if err != nil {
 			return pass // try again next pass
 		}
-		delete(d.promptIdle, key)
+		m.promptIdle = time.Time{}
 		pass.submits++
 		pass.typed = pass.submits
 		pass.handle = withHandle(withHandle(handle, promptSubmits, pass.submits), promptSubmitAt, now.UTC().Format(time.RFC3339Nano))
@@ -624,9 +621,7 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 		// Not lost, as far as anything tells: herdr saw the agent start on
 		// it, and it is not in the input. That the pane does not show it
 		// says only that it is not on the screen (see the comment above).
-		delete(d.promptIdle, key)
-		delete(d.dialogs, key)
-		delete(d.logins, key)
+		m.promptIdle, m.dialog, m.looked, m.login = time.Time{}, "", false, ""
 		pass.arrived, pass.left, pass.handle = true, true, withoutPending(handle)
 		return pass
 	}
@@ -651,7 +646,7 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 	n, ok := r.(Nudger)
 	if !ok {
 		// Nothing can deliver it: not kept for ever.
-		delete(d.promptIdle, key)
+		m.promptIdle = time.Time{}
 		pass.arrived, pass.handle = true, withoutPending(handle)
 		return pass
 	}
@@ -663,15 +658,15 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 		// takes them for the harness's, and herdr reads them idle. What is
 		// drawn next settles before anything is typed.
 		if tryTrust() {
-			delete(d.promptIdle, key)
-			delete(d.dialogs, key) // told if it stays up
+			m.promptIdle = time.Time{}
+			m.dialog, m.looked = "", false // told if it stays up
 			return pass
 		}
 		pass.lost = 0 // said once it is sent again
 		pass.held = why
 		// At the login screen, told or not: inputHeld looks for it
 		// first, so the memory is this pass's.
-		if line := d.logins[key]; line != "" {
+		if line := m.login; line != "" {
 			if cur, _ := handle[HarnessLoginKey].(string); cur != line {
 				pass.handle = withHandle(handle, HarnessLoginKey, line)
 			}
@@ -683,7 +678,7 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 		pass.lost = 0 // said once it is sent again
 		return pass   // try again next pass
 	}
-	delete(d.promptIdle, key)
+	m.promptIdle = time.Time{}
 	pass.sends++
 	if !known {
 		pass.arrived, pass.handle = true, withoutPending(handle)
@@ -733,12 +728,11 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 // counted from the first pass that asks; until then Run is told when to
 // look again.
 func (d *Dispatcher) settled(key string, now time.Time) bool {
-	since, ok := d.promptIdle[key]
-	if !ok {
-		since = now
-		d.promptIdle[key] = now
+	m := d.mem(key)
+	if m.promptIdle.IsZero() {
+		m.promptIdle = now
 	}
-	if due := since.Add(d.PromptSettle); now.Before(due) {
+	if due := m.promptIdle.Add(d.PromptSettle); now.Before(due) {
 		d.lookAt(due)
 		return false
 	}
@@ -747,7 +741,7 @@ func (d *Dispatcher) settled(key string, now time.Time) bool {
 
 // promptEvents logs what pass found out about the first prompt p of who (a
 // bead's session or a crew member, as the event's data names it, key in the
-// daemon's maps) on bead, so
+// daemon's memory) on bead, so
 // `yardr events` tells a prompt that arrived from one that was sent and
 // lost, and from one that was typed in the agent's input and had to be
 // submitted. session_prompted is the arrival, not the sending.

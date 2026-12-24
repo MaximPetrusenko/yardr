@@ -260,7 +260,6 @@ func TestReapEndsASessionByItsExit(t *testing.T) {
 			bead, err := s.CreateBead(ctx, store.NewBead{Title: "stage it", Stage: c.stage, Depot: "web"}, "me")
 			must(t, err)
 			must(t, d.Reconcile(ctx))
-			dispatch.WaitStartsIdle(d)
 			running, err := s.ListSessions(ctx, store.SessionFilter{Running: true})
 			must(t, err)
 			if len(running) != 1 {

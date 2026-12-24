@@ -159,7 +159,6 @@ func TestExecFailureNamesDifferingPackScript(t *testing.T) {
 
 			// First pass claims and starts the exec session.
 			must(t, d.Reconcile(ctx))
-			dispatch.WaitStartsIdle(d)
 			running, err := s.ListSessions(ctx, store.SessionFilter{Running: true})
 			must(t, err)
 			if len(running) != 1 {

@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -101,7 +102,7 @@ type Worker interface {
 // the sessions it inherited, which the idle limit still covers.
 func (d *Dispatcher) prompted(r Runner, id string) {
 	if _, ok := r.(Statuser); ok {
-		d.fresh[id] = d.now()
+		d.mem(id).fresh = d.now()
 	}
 }
 
@@ -110,15 +111,16 @@ func (d *Dispatcher) prompted(r Runner, id string) {
 // every pass that finds s idle, and judges a session once. s.Handle is
 // updated with the mark it stores.
 func (d *Dispatcher) stall(ctx context.Context, r Runner, s *store.Session, g store.Group) {
-	since, ok := d.fresh[s.ID]
+	m := d.mem(s.ID)
+	since := m.fresh
 	// A prompt still on the handle has not arrived yet, and one yardr is
 	// about to give again (harness.go) has not been answered yet.
-	if !ok || s.Handle[store.PendingPrompt] != nil || s.Handle[harnessRetryAt] != nil {
+	if since.IsZero() || s.Handle[store.PendingPrompt] != nil || s.Handle[harnessRetryAt] != nil {
 		return
 	}
 	lim, on := limit(g.Config, "stall", DefaultStallLimit, true)
 	if !on {
-		delete(d.fresh, s.ID)
+		m.fresh = time.Time{}
 		return
 	}
 	idleFor := d.now().Sub(since)
@@ -130,7 +132,7 @@ func (d *Dispatcher) stall(ctx context.Context, r Runner, s *store.Session, g st
 		d.Log.Warn("cannot tell whether an idle session did anything; asking again", "session", s.ID, "err", err)
 		return
 	}
-	delete(d.fresh, s.ID)
+	m.fresh = time.Time{}
 	if worked {
 		return
 	}
@@ -150,19 +152,8 @@ func (d *Dispatcher) stall(ctx context.Context, r Runner, s *store.Session, g st
 	if look := s.Handle[PromptLook]; look != nil {
 		data[PromptLook] = look
 	}
-	if err := d.Store.LogDispatch(ctx, s.Bead, "session_stalled", actor, data); err != nil {
-		d.Log.Warn("session_stalled event", "session", s.ID, "err", err)
-	}
-	h := maps.Clone(s.Handle)
-	if h == nil {
-		h = map[string]any{}
-	}
-	h[StalledAt], h[StalledModel] = d.now().UTC().Format(time.RFC3339), model
-	if err := d.Store.SetHandle(ctx, s.ID, h); err != nil {
-		d.Log.Warn("mark session stalled", "session", s.ID, "err", err)
-		return
-	}
-	s.Handle = h
+	d.raise(ctx, beadSession{s}, "session_stalled", data)
+	d.setHandle(ctx, beadSession{s}, withHandle(withHandle(s.Handle, StalledAt, d.now().UTC().Format(time.RFC3339)), StalledModel, model))
 }
 
 // worked reports whether s has left anything behind: an event on its bead
@@ -229,58 +220,37 @@ func (d *Dispatcher) holdBack(ctx context.Context, s store.Session, g store.Grou
 	}
 	// A stalled agent someone got going again (it is working, or asks its
 	// human something) no longer says anything about its model.
-	if st := d.status[s.ID]; st != "idle" && st != "done" {
+	if st := d.mem(s.ID).status; st != "idle" && st != "done" {
 		return
 	}
 	model, _ := s.Handle[StalledModel].(string)
 	hold(model)
 }
 
-// holdStalled puts a stalled-send hold on the bead session and tells it.
-func (d *Dispatcher) holdStalled(ctx context.Context, s *store.Session, what string, text ...string) {
+// holdStalled puts a stalled-send hold on the session and tells it. text is
+// what was typed, where it is a nudge the lift may still submit.
+func (d *Dispatcher) holdStalled(ctx context.Context, s supervised, what, text string) {
 	at := d.now().UTC().Format(time.RFC3339)
-	h := withHandle(s.Handle, store.NudgeStalled, at)
-	err := d.Store.SetHandle(ctx, s.ID, h)
-	s.Handle = h
-	id, pane := s.ID, h["pane"]
-	heldText := ""
-	if len(text) > 0 {
-		heldText = text[0]
-	}
+	h := withHandle(s.handle(), store.NudgeStalled, at)
+	err := s.put(ctx, d.Store, h)
+	s.keep(h)
 	hold := func(ctx context.Context) error {
-		cur, err := d.Store.GetSession(ctx, id)
-		if err != nil || cur.Handle["pane"] != pane {
+		cur, err := s.stored(ctx, d.Store)
+		if err != nil || cur["pane"] != h["pane"] {
 			return gone(err) // one started again since is not the one that stalled
 		}
-		return d.Store.SetHandle(ctx, id, withHandle(cur.Handle, store.NudgeStalled, at))
+		return s.put(ctx, d.Store, withHandle(cur, store.NudgeStalled, at))
 	}
-	who := map[string]any{"session": s.ID}
-	d.stalledOnce(ctx, s.ID, err, hold, heldText, func(ctx context.Context) error { return d.tellStall(ctx, s.Bead, who, h, what) })
+	d.stalledOnce(ctx, s.key(), err, hold, text, func(ctx context.Context) error {
+		return d.tellStall(ctx, s.journal(), s.who(map[string]any{}), h, what)
+	})
 }
 
-// holdCrewStalled is holdStalled for a crew member's session.
-func (d *Dispatcher) holdCrewStalled(ctx context.Context, s *memberSession, what string, text ...string) {
-	at := d.now().UTC().Format(time.RFC3339)
-	h := withHandle(s.st.Handle, store.NudgeStalled, at)
-	err := d.Store.SetCrewHandleFor(ctx, s.member.Name, s.user, h)
-	s.st.Handle = h
-	name, user, pane := s.member.Name, s.user, h["pane"]
-	heldText := ""
-	if len(text) > 0 {
-		heldText = text[0]
-	}
-	hold := func(ctx context.Context) error {
-		r, err := d.Store.GetCrew(ctx, name)
-		if err != nil || r.Session(user).Handle["pane"] != pane {
-			return gone(err)
-		}
-		return d.Store.SetCrewHandleFor(ctx, name, user, withHandle(r.Session(user).Handle, store.NudgeStalled, at))
-	}
-	who, journal := s.who(map[string]any{}), s.member.Journal
-	d.stalledOnce(ctx, s.key(), err, hold, heldText, func(ctx context.Context) error { return d.tellStall(ctx, journal, who, h, what) })
-}
-func (d *Dispatcher) liftHeldNudge(ctx context.Context, r Runner, key string, handle map[string]any, journal string, who map[string]any, clear func() (bool, error)) {
-	now := d.now().UTC()
+// liftHeldNudge ends the hold a stalled send left on s once its input is
+// known to be free again, by the first bound that says so. name is what
+// store.ClearNudgeHold knows the session by.
+func (d *Dispatcher) liftHeldNudge(ctx context.Context, r Runner, s supervised, name string) {
+	now, key, handle := d.now().UTC(), s.key(), s.handle()
 	set := d.stallSet()
 	set.mu.Lock()
 	if set.m == nil {
@@ -288,92 +258,65 @@ func (d *Dispatcher) liftHeldNudge(ctx context.Context, r Runner, key string, ha
 	}
 	u := set.m[key]
 	if u == nil {
-		u = &stallUntaken{heldAt: now, bodySeenAt: now, unreadableSeenAt: now}
+		u = &stallUntaken{}
 		set.m[key] = u
 	}
-	if u.heldAt.IsZero() {
-		u.heldAt = now
-	}
-	if u.bodySeenAt.IsZero() {
-		u.bodySeenAt = now
-	}
-	if u.unreadableSeenAt.IsZero() {
-		u.unreadableSeenAt = now
-	}
+	u.heldAt, u.bodySeenAt, u.unreadableSeenAt = cmp.Or(u.heldAt, now), cmp.Or(u.bodySeenAt, now), cmp.Or(u.unreadableSeenAt, now)
 	set.mu.Unlock()
 
+	lift := func(why string) {
+		if lifted, err := d.Store.ClearNudgeHold(ctx, name); err != nil || !lifted {
+			return
+		}
+		set.mu.Lock()
+		if set.m[key] == u {
+			delete(set.m, key)
+		}
+		set.mu.Unlock()
+		d.raise(ctx, s, "session_unstalled", map[string]any{"why": why})
+	}
 	if dr, ok := r.(DialogReader); ok {
-		dialog, _, err := dr.InputDialog(ctx, handle)
-		if err == nil && dialog != "" {
-			d.liftHeldNudgeNow(ctx, set, key, u, clear, journal, who, "dialog shown")
+		if dialog, _, err := dr.InputDialog(ctx, handle); err == nil && dialog != "" {
+			lift("dialog shown")
 			return
 		}
 	}
 	if lr, ok := r.(LoginReader); ok {
-		line, err := lr.InputLogin(ctx, handle)
-		if err == nil && line != "" {
-			d.liftHeldNudgeNow(ctx, set, key, u, clear, journal, who, "dialog shown")
+		if line, err := lr.InputLogin(ctx, handle); err == nil && line != "" {
+			lift("dialog shown")
 			return
 		}
 	}
 	if empty, ok := r.(InputEmptier); ok {
-		isEmpty, err := empty.InputEmpty(ctx, handle)
-		if err == nil && isEmpty {
-			d.liftHeldNudgeNow(ctx, set, key, u, clear, journal, who, "input empty")
+		if isEmpty, err := empty.InputEmpty(ctx, handle); err == nil && isEmpty {
+			lift("input empty")
 			return
 		}
 	}
-	if u.text != "" {
-		if sub, ok := r.(PromptSubmitter); ok {
-			typed, err := sub.PromptTyped(ctx, handle, u.text)
-			if err == nil && typed && now.Sub(u.heldAt) >= stallOwnSubmitWait {
-				if err := sub.SubmitPrompt(ctx, handle); err == nil {
-					d.liftHeldNudgeNow(ctx, set, key, u, clear, journal, who, "own text submitted")
-					return
-				}
-			}
+	if sub, ok := r.(PromptSubmitter); ok && u.text != "" {
+		typed, err := sub.PromptTyped(ctx, handle, u.text)
+		if err == nil && typed && now.Sub(u.heldAt) >= stallOwnSubmitWait && sub.SubmitPrompt(ctx, handle) == nil {
+			lift("own text submitted")
+			return
 		}
 	}
-
-	reader, ok := r.(InputBodyReader)
-	if !ok {
-		if now.Sub(u.unreadableSeenAt) >= stallUnreadableWait {
-			d.liftHeldNudgeNow(ctx, set, key, u, clear, journal, who, "input unreadable 5m")
-		}
-		return
-	}
-	hash, clean, err := reader.InputBody(ctx, handle)
-	if err != nil || !clean {
-		if now.Sub(u.unreadableSeenAt) >= stallUnreadableWait {
-			d.liftHeldNudgeNow(ctx, set, key, u, clear, journal, who, "input unreadable 5m")
-		}
-		return
+	hash, readable := "", false
+	if reader, ok := r.(InputBodyReader); ok {
+		text, clean, err := reader.InputBody(ctx, handle)
+		hash, readable = text, clean && err == nil
 	}
 	set.mu.Lock()
-	if u.bodyHash == "" {
+	changed := readable && (u.bodyHash == "" || u.bodyHash != hash)
+	if changed {
 		u.bodyHash, u.bodySeenAt = hash, now
-	} else if u.bodyHash != hash {
-		u.bodyHash, u.bodySeenAt = hash, now
-	} else if now.Sub(u.bodySeenAt) >= stallUnchangedWait {
-		set.mu.Unlock()
-		d.liftHeldNudgeNow(ctx, set, key, u, clear, journal, who, "text unchanged 10m")
-		return
 	}
 	set.mu.Unlock()
-}
-
-func (d *Dispatcher) liftHeldNudgeNow(ctx context.Context, set *stallsUntaken, key string, u *stallUntaken, clear func() (bool, error), journal string, who map[string]any, why string) {
-	lifted, err := clear()
-	if err != nil || !lifted {
-		return
+	switch {
+	case !readable && now.Sub(u.unreadableSeenAt) >= stallUnreadableWait:
+		lift("input unreadable 5m")
+	case readable && !changed && now.Sub(u.bodySeenAt) >= stallUnchangedWait:
+		lift("text unchanged 10m")
 	}
-	set.mu.Lock()
-	if set.m[key] == u {
-		delete(set.m, key)
-	}
-	set.mu.Unlock()
-	who["why"] = why
-	d.Store.LogDispatch(ctx, journal, "session_unstalled", "yard", who)
 }
 
 func gone(err error) error {
