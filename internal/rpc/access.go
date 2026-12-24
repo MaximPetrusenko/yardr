@@ -306,7 +306,6 @@ var Access = map[string]Class{
 	"EventsSince":    Read,
 	"Head":           Read,
 	"LogDispatch":    Admin,
-	"Snapshot":       Read,
 	"Prune":          DaemonOrOperator,
 	"Backup":         DaemonOrOperator,
 	"Settings":       Read,

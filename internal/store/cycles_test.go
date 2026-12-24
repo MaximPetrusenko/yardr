@@ -44,11 +44,11 @@ func cycleRefused(t *testing.T, s store.API, from, to, kind, cycle string) {
 	t.Helper()
 	ctx := context.Background()
 	edges := func() int {
-		snap, err := s.Snapshot(ctx)
+		deps, err := s.AllDeps(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return len(snap.Deps)
+		return len(deps)
 	}
 	before, _ := s.EventsSince(ctx, 0, 0)
 	n := edges()

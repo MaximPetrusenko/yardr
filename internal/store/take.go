@@ -262,7 +262,7 @@ func (w *wtx) take(ctx context.Context, id, actor string, co takeCheckout) (*Tak
 			row.Metadata = map[string]any{}
 		}
 		row.Metadata[MetaTakeBase] = co.base
-		if _, err := w.saveBead(&old, row, actor); err != nil {
+		if _, err := w.saveBead(&old, row); err != nil {
 			return nil, err
 		}
 	}

@@ -1,7 +1,7 @@
 # The web view
 
 `yardr web serve` shows the yard in a browser. It is a client of the yardr
-server, as `yardr bdp serve` is. Without `--as`, `YARDR_WEB_AS` or the
+server. Without `--as`, `YARDR_WEB_AS` or the
 `web_as` setting it reads only: no page takes a write, and every route
 refuses any method but GET and HEAD. With one of them it acts as that
 user too, for a browser that has opened the view's token URL: the talk
@@ -57,8 +57,7 @@ rest with the same sentence. It moves nothing that runs: a view keeps its
 address until it is stopped and started again, and a login service keeps
 the one in its file until `yardr web install` is run again. `yardr settings
 set web_addr` says so, and `yardr web status` prints the address of each
-view that runs. `yardr bdp serve` has `bdp_addr` the same way
-([configuration.md](configuration.md#settings)).
+view that runs.
 
 The user the view acts as resolves the same way: `--as` when it is
 given, else `YARDR_WEB_AS` when set in the command's environment, else

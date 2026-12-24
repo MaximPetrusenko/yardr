@@ -1023,7 +1023,7 @@ func TestReleaseWorkflowAttestsOnlyItsLinuxBuildApartFromTheSBOM(t *testing.T) {
 		}
 	}
 	for name := range jobs {
-		if (name == "conformance" || strings.HasPrefix(name, "test")) && !slices.Contains(needs, name) {
+		if strings.HasPrefix(name, "test") && !slices.Contains(needs, name) {
 			t.Errorf("build job does not wait for the %s job (needs %q), so a draft no longer means it passed", name, needs)
 		}
 	}

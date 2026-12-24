@@ -255,8 +255,7 @@ func PeerRowRefusal(issue string) error {
 // one for a bead that came from a peer, one for a bead that is or was at
 // one, both for a bead sent on. They are read off the bead's records of the
 // pair (BeadPeer) each time and never stored, so they name the peer as it
-// is called today, Links has none of them and neither has BDP, which
-// exports stored links.
+// is called today, and Links has none of them.
 func (b *Bead) PeerLinks() []Link {
 	var out []Link
 	for p := b.Peer; p != nil; p = p.Onward {

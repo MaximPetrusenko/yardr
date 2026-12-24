@@ -289,7 +289,7 @@ func (w *wtx) noteBead(p *Peer, m PeerMessage, way string, tk *taking) (string, 
 	if _, err := w.peerNotes(row, p.Name, []PeerNote{{Author: n.From, At: at, Text: n.Text}}, nil); err != nil {
 		return "", err
 	}
-	if err := w.mintBead(row, actor); err != nil {
+	if err := w.mintBead(row); err != nil {
 		return "", err
 	}
 	data := map[string]any{"peer": p.Name, "id": m.ID, "re": m.Re, "from": n.From, "to": rec.Theirs, "way": way}

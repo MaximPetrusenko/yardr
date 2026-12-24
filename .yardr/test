@@ -22,7 +22,7 @@
 # With YARDR_LANDING=1, as the assembly sets it for what lands on main, a
 # landing that changes code runs the plain selection plus always the
 # black-box suites (docs/testing.md R5), vet for linux too, and, when the
-# plain selection holds store, dispatch, bdp or web, those suites again
+# plain selection holds store, dispatch or web, those suites again
 # over the socket, beside the first run of the tests. That first run is the
 # one under -race. The whole suite still
 # runs when there is no comparable base, when nothing changed, and when
@@ -96,16 +96,6 @@
 # wait is armed and takes the larger of the two. That reading is no variable,
 # so it splits no cache, and a leg that meets a load it did not start in, the
 # re-run alone and a plain run all size their waits to the load they meet.
-#
-# conformance/bdp's test runs conformance/bdp/probe-core-test.sh, which builds
-# yardr and seeds a yard eight times over and needs node, so it runs only where
-# the run sets YARDR_CONFORMANCE, which it does when a path under conformance/
-# changed (the reads table's row for conformance/ selects the package). Every
-# other run of the package skips, plain go test ./... among them (CI's plain
-# jobs have no node), and so does a whole suite chosen for another reason
-# (go.mod, a file no row knows, no base, the quiet run), since none of those
-# changed anything there. Where a change does set it and a tool is missing, the
-# test fails and says how to get the tool, as the shellchecked step does.
 #
 # After each step a line says how many seconds it took (test: go vet ./...
 # took 14 s), so a landing's log shows where a run's time went. The run ends
@@ -2544,7 +2534,7 @@ formatted() {
   fi
 }
 # The shellchecked step fails the run when shellcheck finds anything in the
-# depot's shell: this script, the installer and every contrib and conformance
+# depot's shell: this script, the installer and every contrib
 # script with a shell shebang, found by that line, so a new script is covered
 # without touching the step. It is the file set and the command of CI's scan
 # job (.github/workflows/ci.yml), which fails on a finding after the landing,
@@ -2564,7 +2554,7 @@ shellchecked() {
     exit 1
   fi
   st=0
-  grep -rlE '^#!(/bin/|/usr/bin/env )(sh|bash)' .yardr/test install.sh contrib conformance | xargs shellcheck || st=$?
+  grep -rlE '^#!(/bin/|/usr/bin/env )(sh|bash)' .yardr/test install.sh contrib | xargs shellcheck || st=$?
   took "$t0" "shellcheck"
   if [ "$st" != 0 ]; then
     echo "test: shellcheck reported findings, which CI's scan job fails on as well"
@@ -2618,15 +2608,15 @@ addblackbox() {
 # whole is a landing's run, after a line that says why it is that ($1),
 # and the end of the run. Without $2 it is the whole suite; with $2
 # "selection" it is the plain selection plus the black-box suites.
-# The store, dispatch, bdp and web suites run again over the socket
+# The store, dispatch and web suites run again over the socket
 # beside the first run only when the plain selection holds one of them
 # (yardr-022s): over-the-socket behaviour cannot differ from what the
-# base passed except through a package none of the four imports, which
+# base passed except through a package none of the three imports, which
 # is the same reach the plain run already accepts everywhere else.
 # Without a comparable base there is no selection, so they run whole,
 # as they always have; otherwise one line says whether the leg runs
 # and why. The gate is judged on the plain selection, before the suites
-# are added: none of them is one of the four, so adding them first
+# are added: none of them is one of the three, so adding them first
 # would not change it, and judging it first keeps the line honest.
 whole() {
   gatephase "preparing the landing test run"
@@ -2644,9 +2634,9 @@ whole() {
     [ -n "$tmp" ] || pick
     holds=""
     if [ -s "$tmp/stray" ]; then
-      holds="store dispatch bdp web"
+      holds="store dispatch web"
     else
-      for s in store dispatch bdp web; do
+      for s in store dispatch web; do
         if grep -q "/internal/$s\$" "$tmp/run"; then
           holds="$holds${holds:+ }$s"
         fi
@@ -2655,7 +2645,7 @@ whole() {
     if [ -n "$holds" ]; then
       echo "test: the plain selection holds $holds: running the socket suites beside the first run"
     else
-      echo "test: the plain selection holds neither store, dispatch, bdp nor web: skipping the socket suites"
+      echo "test: the plain selection holds neither store, dispatch nor web: skipping the socket suites"
       leg=skip
     fi
   else
@@ -2713,7 +2703,7 @@ racedrun() {
     beside_counts=$(mktemp)
     {
       second=0
-      again env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/bdp/ ./internal/web/ || second=$?
+      again env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/ || second=$?
       printf '%s %s\n' "$pkgs_ok" "$pkgs_failed" >"$beside_counts"
       exit "$second"
     } >"$beside" 2>&1 &
@@ -3127,13 +3117,6 @@ if [ -n "$deadline" ] && [ "$deadline" != 0 ] && [ -z "$YARDR_TEST_PLAN" ]; then
       ;;
   esac
 fi
-# The mark that lets conformance/bdp's test run its script (the header says
-# when) is the run's to give and never the caller's: one the run was started
-# with would run the script in every whole suite. So it starts empty, ahead of
-# the base, and a run that cannot compare has none. It is exported so that the
-# worker inherits the run's value when it re-enters above this point.
-YARDR_CONFORMANCE=
-export YARDR_CONFORMANCE
 # What the branch changed: against the base, from where the branch left it.
 # For a wagon of a train that is the tip of its train's branch, so a wagon is
 # tested for what it changed, not for the train's earlier wagons again.
@@ -3218,10 +3201,6 @@ since="since $base ($said), from $fromshort"
 # the - form of a mail, a reply and the other texts an agent gives yardr
 # (TestDocsShowNoQuotedText): docs/ names it, the embedded packs reach it as
 # importers of packs, and packs/template/, which the embed skips, names it.
-# conformance/ is read by conformance/bdp's test, which runs the scripts there
-# when the run sets YARDR_CONFORMANCE (below). Nothing imports that package, so
-# its row alone selects it, for any path under conformance/, the README too,
-# because a row cannot tell a path the scripts read from one they do not.
 # This script's own row names internal/dispatch beside the root package: the
 # quiet run reads two of the lines this script prints (quietNotJudged and
 # quietOverBudget there), and that package's TestQuietReadsTheGatesR1Lines reads
@@ -3311,7 +3290,6 @@ CLAUDE.md                      -
 .github/workflows/release.yml  contrib/release
 .github/workflows/ci.yml       .
 .gitignore                     -
-conformance/                   conformance/bdp
 '
 # No renames, here and in the two diffs below: a move is the deletion of the
 # old path and the addition of the new, and both are judged. git's rename
@@ -3330,14 +3308,6 @@ changed=$(git diff --no-renames --name-only "$from")
 # which grep -c . skips, and then exits 1, which `|| true` keeps from ending
 # the run under set -e: nothing changed counts 0.
 compared=" (base $fromshort, $(printf '%s\n' "$changed" | grep -c . || true) files changed)"
-# A change under conformance/ has its test run whatever else the run tests. A
-# whole suite that go.mod or a stray file chose holds the package too, and
-# without the mark it would skip the package and pass the change unjudged. A
-# deleted path counts, as it does in the table's rows. The lines are counted
-# and not stopped at the first, as inlist says.
-if [ "$(printf '%s\n' "$changed" | grep -c '^conformance/')" != 0 ]; then
-  YARDR_CONFORMANCE=1
-fi
 # What is tested: the packages that changed, and
 # every package that imports one of them, however far up, since a change
 # breaks its importers as easily as itself. go list knows both, with the

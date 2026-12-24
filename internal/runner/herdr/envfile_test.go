@@ -755,7 +755,7 @@ func TestHerdrSessionsGetNoServerSettings(t *testing.T) {
 		t.Setenv(n, "the-daemons")
 	}
 	envFile := filepath.Join(t.TempDir(), "group.env")
-	if err := os.WriteFile(envFile, []byte("LINEAR_API_KEY="+envSecret+"\nYARDR_HOOK_ADDR=127.0.0.1:1\nYARDR_WEB_ADDR=127.0.0.1:2\nYARDR_BDP_ADDR=127.0.0.1:3\nYARDR_EVENT_RETENTION=1d\n"), 0o600); err != nil {
+	if err := os.WriteFile(envFile, []byte("LINEAR_API_KEY="+envSecret+"\nYARDR_HOOK_ADDR=127.0.0.1:1\nYARDR_WEB_ADDR=127.0.0.1:2\nYARDR_EVENT_RETENTION=1d\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	check := func(calls, paneCall string) {

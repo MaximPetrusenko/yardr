@@ -16,7 +16,6 @@ import (
 	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
 
-	"yardr.dev/yardr/internal/bdp"
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/runner/herdr"
@@ -43,7 +42,7 @@ const (
 // it runs now, what this run did to it, and what it could not do, with the
 // one thing to do about that.
 type yardPart struct {
-	Part    string `json:"part"` // herdr server daemon web bdp otel
+	Part    string `json:"part"` // herdr server daemon web otel
 	Running bool   `json:"running"`
 	// Started and Stopped are what this run did; neither for a part it
 	// found as it should be, or could not change.
@@ -189,9 +188,9 @@ func (a *app) upCmd() *cobra.Command {
                   start does. It starts the crew, the yardmaster first, and dispatches the
                   beads that wait: those yardr down stopped are worked again.
   web view        when the yard has one: its web_addr setting names its
-  BDP server      address, and likewise bdp_addr, or its login service is
-                  installed, on the address its file names. Started through that service
-                  where one's installed, else as yardr web start and yardr bdp start do. The
+                  address, or its login service is installed, on the
+                  address its file names. Started through that service
+                  where one's installed, else as yardr web start does. The
                   telemetry export is not started.
 
 A part that runs already is left alone, so yardr up is safe to repeat. Each
@@ -221,8 +220,7 @@ launchd agent each on macOS, a systemd user unit on Linux.
                   restarted: the service starts it from the next login on.
   daemon          as yardr daemon install does: the daemon that runs is
                   stopped, and the service's runs in its place.
-  web view        with web_addr set, and the BDP server with bdp_addr, as
-                  yardr web install and yardr bdp install do; one whose
+  web view        with web_addr set, as yardr web install does; one whose
                   service is installed already is found and started.
 
 Each has a line under "At login": installed, installed already, or left as
@@ -403,13 +401,7 @@ func (a *app) up(ctx context.Context, cfg *config.Config, login bool) (*upReport
 				p.URL = webURL(run[0].Addr)
 			}
 		} else if addr != "" {
-			err := error(nil)
-			switch k.Name {
-			case svcWeb:
-				err = store.CheckWebAddr("--addr", addr, false)
-			case svcBDP:
-				err = bdp.CheckAddr("--addr", addr, false)
-			}
+			err := store.CheckWebAddr("--addr", addr, false)
 			var pid int
 			args, started := []string{"--" + k.Addr, addr}, false
 			switch {
@@ -646,7 +638,7 @@ func (a *app) downCmd() *cobra.Command {
                   and no crew member started while the rest is stopped
   agents          every agent this yard started, and no other pane in
                   herdr: the crew members and the beads' sessions
-  web view, BDP server, telemetry export
+  web view, telemetry export
                   each that runs: without the yard's server it answers
                   with an error only
   server          as yardr server stop does
@@ -692,16 +684,15 @@ thing to do about it; the exit status is then 1.
 
 --login ends what yardr up --login began: once the yard is stopped, its
 login services are removed, so that it stays stopped after the next login.
-Those are the daemon's, the web view's with web_addr set and the BDP
-server's with bdp_addr (one installed by yardr web install on a yard
-without the setting is left, and said), and yardr's service for herdr's
-server. That last one is the user's, not the yard's: while another yard of
-yours starts its daemon at login it is left, and down says which yard; a
-service for herdr's server that yardr did not write is never touched. herdr's
-server itself runs on. Each has a line under "At login", and is in "login"
-with --json: part, result (removed, absent, left), file and error. Nothing
-is removed while nothing was stopped (a question not agreed to, a daemon
-that could not be stopped).`,
+Those are the daemon's, the web view's with web_addr set (one installed by
+yardr web install on a yard without the setting is left, and said), and
+yardr's service for herdr's server. That last one is the user's, not the
+yard's: while another yard of yours starts its daemon at login it is left,
+and down says which yard; a service for herdr's server that yardr did not
+write is never touched. herdr's server itself runs on. Each has a line under
+"At login", and is in "login" with --json: part, result (removed, absent,
+left), file and error. Nothing is removed while nothing was stopped (a
+question not agreed to, a daemon that could not be stopped).`,
 		Example: `  yardr down
   yardr down --yes                       # a script: no question
   yardr down --json | jq '.agents'       # what it would stop; stops nothing

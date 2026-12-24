@@ -75,7 +75,6 @@ type linkRow struct {
 	CreatedAt time.Time `json:"created_at"`
 	CreatedBy string    `json:"created_by"`
 	Revision  string    `json:"revision"`
-	LastActor string    `json:"last_actor"`
 }
 
 // LinkChange is what AddLink or MoveLink did.
@@ -326,10 +325,9 @@ func (w *wtx) addLink(row *beadRow, nl NewLink, actor string, extra map[string]a
 			return nil, "", err
 		}
 	}
-	// Ids are never reused, and a link of the other kind is another link:
-	// what serves a link (BDP) takes its kind to be fixed.
+	// Ids are never reused, and a link of the other kind is another link.
 	l := &linkRow{ID: newEdgeID(), Bead: row.UUID, Kind: nl.Kind, Source: nl.Source, URL: nl.URL, Thread: nl.Thread,
-		CreatedAt: now(), CreatedBy: actor, Revision: newRevision(), LastActor: actor}
+		CreatedAt: now(), CreatedBy: actor, Revision: newRevision()}
 	if err := put(w.Tx, bLinks, l.ID, l); err != nil {
 		return nil, "", err
 	}
@@ -339,7 +337,7 @@ func (w *wtx) addLink(row *beadRow, nl NewLink, actor string, extra map[string]a
 	if err := w.Bucket(bLinkIssue).Put([]byte(join(l.URL, l.ID)), []byte{}); err != nil {
 		return nil, "", err
 	}
-	if err := w.mintBead(row, actor); err != nil {
+	if err := w.mintBead(row); err != nil {
 		return nil, "", err
 	}
 	data := map[string]any{}
@@ -428,7 +426,7 @@ func (s *Store) RemoveLink(ctx context.Context, ref, issue, actor string) error 
 		if err := w.dropLink(l); err != nil {
 			return err
 		}
-		if err := w.mintBead(row, actor); err != nil {
+		if err := w.mintBead(row); err != nil {
 			return err
 		}
 		return w.event(row.UUID, "unlinked", actor, linkData(l, nil))

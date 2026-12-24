@@ -237,14 +237,14 @@ Each cross-concept verb is owned by exactly one interface:
 - Timers: `FireTimers` (due timers fire, reading bead state).
 - Memories: `Remember` (a memory is kept as a bead); `Journal`,
   `RecallJournal` (a crew member's journal).
-- Maintenance: `Snapshot`, `Prune`, `Backup` (the whole store).
+- Maintenance: `Prune`, `Backup` (the whole store).
 - Permissions: `May` (every record's gate).
 - Unassigned: `LoginWait`, `LoginWaitReady` (an in-memory rendezvous
   between a leader and waiters; no record, so no interface).
 
 ## Layers
 
-44 packages under `internal/`, each in one layer (43 before `webfinger`; 42 before `compute`; 41 before `presenter`; 40 at 0df71115a before
+43 packages under `internal/`, each in one layer (44 before `bdp` went; 43 before `webfinger`; 42 before `compute`; 41 before `presenter`; 40 at 0df71115a before
 `jwtkeys`; 39 at eb0423ab7 before `cards`; 38 at f75abf88; `shared` and
 `udiff` folded into `store` since, `pprof` moved out of `server`, `mcp`,
 `previewtest` and `blobpart` added, `flowdraw` removed, `runner/herdr` split
@@ -252,9 +252,9 @@ out of `runner`):
 
 - leaves, importing no internal package (9): `compute`, `jwtkeys`, `pairing`, `peer`, `pprof`, `previewtest`, `rpc/clientgen`, `scripttest`, `version`.
 - store (1): `store`. Measured: 220 non-test Go files, a 310-method `store.API`, 2 internal imports — the peer and source exceptions under the rules. Shared types the leaf splits move stay in store itself: there is no separate types package.
-- services (29): `agents`, `bdp`, `blobpart`, `cards`, `chat`, `config`, `depotfile`, `diskkeep`, `edgelink`, `eta`, `hooks`, `limits`, `mcp`, `notify`, `otel`, `pack`, `presenter`, `preview`, `rpc`, `rpc/gen`, `source`, `standin`, `storetest`, `telemetry`, `testload`, `web`, `webfinger`, `yardkey`, `yards`. (`storetest` and `testload` are test-only helpers; `rpc/gen` is a generator.)
+- services (28): `agents`, `blobpart`, `cards`, `chat`, `config`, `depotfile`, `diskkeep`, `edgelink`, `eta`, `hooks`, `limits`, `mcp`, `notify`, `otel`, `pack`, `presenter`, `preview`, `rpc`, `rpc/gen`, `source`, `standin`, `storetest`, `telemetry`, `testload`, `web`, `webfinger`, `yardkey`, `yards`. (`storetest` and `testload` are test-only helpers; `rpc/gen` is a generator.)
 - `dispatch`, `runner`, `runner/herdr`, `server` (4): the control loop and the process owners.
-- cli (1): `cli`. Measured: imports 31 of the 44 internal packages.
+- cli (1): `cli`. Measured: imports 30 of the 43 internal packages.
 - main: the root package, the binary; the only importer of `cli`.
 
 ## Import rules
@@ -374,7 +374,7 @@ is where a session runs and which one a call came from.
 | harness kinds | `agy`, `claude`, `codex`, `copilot`, `grok`, `kimi`, `kiro`, `muse`, `opencode`, `pi` |
 | providers | `github`, `google`, `linear`, `pushover`, `telegram` |
 | herdr's command words | `tab`, `workspace` |
-| yardr's commands outside the core | `bdp`, `footplate`, `mcp`, `otel`, `pprof` |
+| yardr's commands outside the core | `footplate`, `mcp`, `otel`, `pprof` |
 | the hosted edge | `edgelink`, `supervisor` |
 | the import planner's objects | `delegatedpack`, `shadows` |
 | a source's identity forms | `bot`, `profile`, `slug`, `team` |

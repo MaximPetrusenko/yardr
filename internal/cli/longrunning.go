@@ -27,20 +27,19 @@ import (
 	"yardr.dev/yardr/internal/web"
 )
 
-// Four commands of yardr run until they are stopped: the daemon, the web
-// view, the BDP server and the telemetry export. Each runs in a terminal
-// under its own name (yardr daemon, yardr web serve, yardr bdp serve, yardr
-// otel export), and each has the same verbs beside that, from the one
-// implementation in this file: start (detached, in the background), stop,
-// status, and install and uninstall (a login service, service.go). What
-// differs between them is a row of longRunnings and nothing else.
+// Three commands of yardr run until they are stopped: the daemon, the web
+// view and the telemetry export. Each runs in a terminal under its own name
+// (yardr daemon, yardr web serve, yardr otel export), and each has the same
+// verbs beside that, from the one implementation in this file: start
+// (detached, in the background), stop, status, and install and uninstall (a
+// login service, service.go). What differs between them is a row of
+// longRunnings and nothing else.
 
 // The long-running commands, by the word each is under. It is the kind of
 // its login service too.
 const (
 	svcDaemon = "daemon"
 	svcWeb    = "web"
-	svcBDP    = "bdp"
 	svcOTel   = "otel"
 )
 
@@ -100,8 +99,6 @@ var longRunnings = []*longRunning{
 		Without: "The sessions it started carry on in herdr;\nnothing is dispatched until a daemon runs: %[1]s init --start, or %[1]s daemon in a pane of its own."},
 	{Name: svcWeb, What: "web view", Run: []string{"serve"}, Flags: []string{"addr", "host", "as", "pages-addr", "pages-host", "local-read"}, Addr: "addr", Setting: store.WebAddrSetting, EnvAddr: func(c *config.Config) string { return c.WebAddr },
 		Log: (*config.Config).WebLog, Records: (*config.Config).WebViews, Env: server.ServerEnv, Check: webLoopback, FromSetting: (*app).pagesFlagsFromSetting},
-	{Name: svcBDP, What: "BDP server", Run: []string{"serve"}, Flags: []string{"addr", "scope", "host"}, Addr: "addr", Setting: store.BDPAddrSetting, EnvAddr: func(c *config.Config) string { return c.BDPAddr },
-		Log: (*config.Config).BDPLog, Records: (*config.Config).BDPServers, Env: server.ServerEnv, Check: bdpLoopback},
 	// --state and --once are left to a terminal: a background export
 	// continues from the home's own file, and runs on.
 	{Name: svcOTel, What: "telemetry export", Run: []string{"export"},

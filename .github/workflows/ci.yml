@@ -35,7 +35,7 @@ jobs:
   # three. release.yml has the same three; keep the two in step.
   #
   # The depot's test command as the assembly runs it on what lands: go
-  # vet, go test -race over every package, and the store/dispatch/bdp
+  # vet, go test -race over every package, and the store/dispatch/web
   # suites again through the unix-socket client. It is the whole suite
   # here because the checkout has no base to compare with. Running the
   # script itself keeps CI and the landing from drifting apart. It takes 10
@@ -96,47 +96,6 @@ jobs:
       - name: go test (rpc)
         run: YARDR_TEST_RPC=1 go test ./...
 
-  conformance:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      # The BDP commit conformance/bdp/README.md records as last verified:
-      # f4913eb, the Core era. Moving it is a deliberate change, made
-      # together with the README, once probe-core.sh passes at the new commit.
-      BDP_REF: f4913ebb8f85bfa9ade74e638edc63958596b7a5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: gastownhall/bdp
-          ref: ${{ env.BDP_REF }}
-          path: bdp
-      - name: README records the pin
-        run: |
-          grep -qF "$BDP_REF" conformance/bdp/README.md || {
-            echo "conformance/bdp/README.md does not record BDP_REF ($BDP_REF); move them together"
-            exit 1
-          }
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: bdp/package.json
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: bdp/.nvmrc
-          cache: pnpm
-          cache-dependency-path: bdp/pnpm-lock.yaml
-      - name: build bdp
-        working-directory: bdp
-        run: pnpm install --frozen-lockfile && pnpm build
-      - name: BDP probe failure paths
-        run: conformance/bdp/probe-core-test.sh
-      - name: BDP Core conformance
-        run: BDP_REPO=$GITHUB_WORKSPACE/bdp conformance/bdp/probe-core.sh
-
   # The scans, apart from the test jobs so release.yml's copy of those jobs
   # stays in step with them: known vulnerabilities in what the module builds
   # with, what staticcheck finds in its Go, and the depot's shell.
@@ -159,7 +118,7 @@ jobs:
       # reason, on the line above (internal/cli/sourcecmd.go has one).
       - name: staticcheck
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
-      # The test gate, the installer and every contrib and conformance script
+      # The test gate, the installer and every contrib script
       # with a shell shebang, found by that line: a new script is covered
       # without touching this step. shellcheck reads the dialect from the
       # shebang, so install.sh is held to POSIX sh. shellcheck ships on the
@@ -167,7 +126,7 @@ jobs:
       - name: shellcheck
         run: |
           command -v shellcheck >/dev/null || { sudo apt-get update && sudo apt-get install -y shellcheck; }
-          grep -rlE '^#!(/bin/|/usr/bin/env )(sh|bash)' .yardr/test install.sh contrib conformance | xargs shellcheck
+          grep -rlE '^#!(/bin/|/usr/bin/env )(sh|bash)' .yardr/test install.sh contrib | xargs shellcheck
 
   # No job here runs on a macOS runner: GitHub is sometimes short of them, and
   # a job it cannot place is cancelled and turns the run red. The yard's Mac

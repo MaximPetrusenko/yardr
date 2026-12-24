@@ -591,9 +591,8 @@ func TestLinkTracksOfAPullRequestAreNoAgentsPastTriage(t *testing.T) {
 }
 
 // A bead is created with its links, and a link made from the URL takes the
-// thread id from one made from a delivery. The snapshot the BDP server
-// reads carries every link with its own revision.
-func TestLinkCreatedWithTheBeadAndSnapshot(t *testing.T) {
+// thread id from one made from a delivery.
+func TestLinkCreatedWithTheBead(t *testing.T) {
 	t.Parallel()
 	s, ctx := trainDepot(t)
 	b, err := s.CreateBead(ctx, store.NewBead{ID: "web-3", Title: "three", Type: store.TypeTrain, Depot: "web", Links: []store.NewLink{
@@ -610,19 +609,5 @@ func TestLinkCreatedWithTheBeadAndSnapshot(t *testing.T) {
 	ch, err := s.AddLink(ctx, "web-1", relates(linA), "me")
 	if err != nil || ch.Link.Thread != "issue-1" {
 		t.Fatalf("thread of a link made from the URL: %+v, %v", ch, err)
-	}
-	snap, err := s.Snapshot(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(snap.Links) != 4 {
-		t.Fatalf("snapshot links = %+v", snap.Links)
-	}
-	ids := map[string]bool{}
-	for _, l := range snap.Links {
-		if l.ID == "" || l.Revision == "" || ids[l.ID] || (l.Bead != "web-3" && l.Bead != "web-1") || l.CreatedBy == nil {
-			t.Fatalf("snapshot link = %+v", l)
-		}
-		ids[l.ID] = true
 	}
 }

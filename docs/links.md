@@ -453,7 +453,7 @@ at      web-0wzb@north (peer)   since 10-12 13:40
 It is read from the yard's record of the pair and is no link: its kind is
 `at`, `was at` or `from`, never `tracks` or `relates`, nothing stores it,
 and `link add`, `link rm` and `link move` refuse `<bead>@<peer>`. `yardr
-link list --issue <bead>@<peer>` finds this yard's bead. BDP has none of it.
+link list --issue <bead>@<peer>` finds this yard's bead.
 
 ## Where links show
 
@@ -465,4 +465,3 @@ link list --issue <bead>@<peer>` finds this yard's bead. BDP has none of it.
   `unlinked` with `replaced_by` and the `linked` with `replaced`; a move logs
   them on both beads, with `moved_to` and `moved_from`. Both events re-mint
   the bead's revision, as an edge does.
-- BDP: every link is a Link to the issue's URL ([bdp.md](bdp.md#links-to-outside-issues)).

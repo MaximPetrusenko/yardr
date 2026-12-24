@@ -108,7 +108,7 @@ func TestErasedPageTombstoneAndClosedPageRetention(t *testing.T) {
 			return err
 		}
 		row.Session = &sess.ID
-		return w.mintBead(row, "jo")
+		return w.mintBead(row)
 	}); err != nil {
 		t.Fatal(err)
 	}

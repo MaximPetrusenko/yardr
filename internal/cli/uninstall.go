@@ -141,9 +141,9 @@ func (a *app) uninstallCmd() *cobra.Command {
 
   stop it         as yardr down does, with its warning, its question and its
                   --yes: the daemon, every agent this yard started, the web
-                  view, the BDP server, the telemetry export, the server
+                  view, the telemetry export, the server
   login services  every one yardr wrote for this yard: the daemon's, the web
-                  view's, the BDP server's and the telemetry export's, as
+                  view's and the telemetry export's, as
                   yardr <kind> uninstall removes each. yardr's service for
                   herdr's server goes only when no other yard of yours starts
                   at login (it is left, and that yard named); one that is

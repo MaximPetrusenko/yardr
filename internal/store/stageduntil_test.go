@@ -72,21 +72,14 @@ func TestUntilBlocksStoresAndLists(t *testing.T) {
 	if len(all) != 2 {
 		t.Fatalf("AllDeps = %+v, want the pair", all)
 	}
-	snap, err := s.Snapshot(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(snap.Deps) != 2 {
-		t.Fatalf("snapshot deps = %+v, want the pair", snap.Deps)
-	}
 	n := 0
-	for _, d := range snap.Deps {
+	for _, d := range all {
 		if d.Until == "review" {
 			n++
 		}
 	}
 	if n != 1 {
-		t.Fatalf("snapshot deps = %+v, want until review on one edge", snap.Deps)
+		t.Fatalf("AllDeps = %+v, want until review on one edge", all)
 	}
 }
 

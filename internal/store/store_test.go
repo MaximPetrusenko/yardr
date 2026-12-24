@@ -624,7 +624,7 @@ func TestSingleOwnerAndConcurrentWrites(t *testing.T) {
 	}
 }
 
-func TestRevisionsFollowBDPRules(t *testing.T) {
+func TestRevisionsAreMintedByRealChanges(t *testing.T) {
 	t.Parallel()
 	s := storetest.New(t)
 	ctx := context.Background()
@@ -700,42 +700,6 @@ func TestExplicitIDs(t *testing.T) {
 	}
 }
 
-// Every record in a snapshot carries the actor of its latest version
-// (once broken by a SurrealDB LIMIT-in-subquery bug; kept as a guard).
-func TestLastActorOnEveryRow(t *testing.T) {
-	t.Parallel()
-	s := storetest.New(t)
-	ctx := context.Background()
-	var first string
-	for i := 0; i < 4; i++ {
-		b, _ := s.CreateBead(ctx, store.NewBead{Title: "x"}, fmt.Sprintf("actor-%d", i))
-		if i == 0 {
-			first = b.ID
-		} else {
-			if err := s.AddDep(ctx, first, b.ID, "blocks", "", "", "linker"); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	snap, err := s.Snapshot(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, b := range snap.Beads {
-		if b.LastActor == nil || *b.LastActor == "" {
-			t.Fatalf("bead %s has no last actor", b.ID)
-		}
-	}
-	if len(snap.Deps) != 3 {
-		t.Fatalf("deps = %d", len(snap.Deps))
-	}
-	for _, d := range snap.Deps {
-		if d.LastActor == nil || *d.LastActor != "linker" {
-			t.Fatalf("dep %s last actor = %v", d.ID, d.LastActor)
-		}
-	}
-}
-
 func TestNotesAndEdgesMintTheBeadsTheyChange(t *testing.T) {
 	t.Parallel()
 	s := storetest.New(t)
@@ -757,10 +721,9 @@ func TestNotesAndEdgesMintTheBeadsTheyChange(t *testing.T) {
 	if a3.Revision == a2.Revision || b3.Revision == b.Revision {
 		t.Fatal("an edge did not mint both beads")
 	}
-	snap, _ := s.Snapshot(ctx)
-	for _, sb := range snap.Beads {
-		if want := map[string]int{a.ID: 1, b.ID: 0}[sb.ID]; sb.Notes != want {
-			t.Fatalf("%s notes = %d, want %d", sb.ID, sb.Notes, want)
+	for id, want := range map[string]int{a.ID: 1, b.ID: 0} {
+		if notes, err := s.Notes(ctx, id); err != nil || len(notes) != want {
+			t.Fatalf("%s notes = %d, %v; want %d", id, len(notes), err, want)
 		}
 	}
 }

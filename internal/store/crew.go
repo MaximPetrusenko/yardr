@@ -472,7 +472,7 @@ func (w *wtx) putCrew(ctx context.Context, def CrewMember, actor string, by *app
 			jr := &beadRow{Bead: Bead{Title: "Journal of " + def.Name, Type: TypeJournal,
 				Stage: "journal", Status: "open", Labels: []string{"crew:" + def.Name},
 				CreatedAt: now(), CreatedBy: &actor, Originator: operator}}
-			if err := w.insertBead(jr, "", r.Journal, actor); err != nil {
+			if err := w.insertBead(jr, "", r.Journal); err != nil {
 				return nil, err
 			}
 			if err := w.event(r.Journal, "created", actor, createdData(&jr.Bead)); err != nil {

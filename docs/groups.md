@@ -2354,8 +2354,8 @@ env_file=~/.yardr/groups/<group>.env`. A leading `~/` means the daemon
 user's home. The rules are the crew's ([crew.md](crew.md#outbound-credentials)):
 `KEY=VALUE` lines, `#` comments, no expansion, mode `0600` or stricter.
 Yardr trims surrounding white space from each value and removes one pair of
-matching single or double quotes. The store never holds the values (BDP
-serves it, backups copy it, every builder reads it). Each entry joins the
+matching single or double quotes. The store never holds the values
+(backups copy it, every builder reads it). Each entry joins the
 agent's tab environment next to `YARDR_ACTOR` and the rest. Yardr ignores a
 key it sets itself.
 

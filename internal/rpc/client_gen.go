@@ -518,9 +518,6 @@ func (c *Client) Head(ctx context.Context) (uint64, error) {
 func (c *Client) LogDispatch(ctx context.Context, bead, kind, actor string, data map[string]any) error {
 	return c.call(ctx, "LogDispatch", nil, bead, kind, actor, data)
 }
-func (c *Client) Snapshot(ctx context.Context) (*store.Snapshot, error) {
-	return callV[*store.Snapshot](c, ctx, "Snapshot")
-}
 func (c *Client) Prune(ctx context.Context, keep store.Retention, actor string) (*store.PruneResult, error) {
 	return callV[*store.PruneResult](c, ctx, "Prune", keep, actor)
 }

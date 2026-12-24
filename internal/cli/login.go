@@ -291,7 +291,7 @@ const (
 // loginUnit is one login service in the answer of up --login and of down
 // --login.
 type loginUnit struct {
-	Part    string `json:"part"` // herdr daemon web bdp
+	Part    string `json:"part"` // herdr daemon web
 	Manager string `json:"manager,omitempty"`
 	Name    string `json:"name,omitempty"`
 	File    string `json:"file,omitempty"`
