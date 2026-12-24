@@ -182,7 +182,7 @@ func SettingsFrom(path string) (map[string]string, error) {
 	defer db.Close()
 
 	settings := map[string]string{}
-	err = db.View(func(tx *bolt.Tx) error {
+	return settings, db.View(func(tx *bolt.Tx) error {
 		if tx.Bucket(bSettings) == nil {
 			return nil
 		}
@@ -191,10 +191,6 @@ func SettingsFrom(path string) (map[string]string, error) {
 			return nil
 		})
 	})
-	if err != nil {
-		return nil, err
-	}
-	return settings, nil
 }
 
 // A dated copy is yard-<UTC date and time>.db. The name is what marks a

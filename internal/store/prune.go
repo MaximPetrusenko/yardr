@@ -594,22 +594,17 @@ type CompactResult struct {
 
 // Compact rewrites the store file at path without its free pages: bbolt
 // reuses the space Prune frees but never gives it back to the filesystem.
-// It needs the file to itself, so it fails with ErrLocked while a server
-// holds it; the copy replaces the file only once it is complete.
+// It fails with ErrLocked while a server or a reader holds the file; the copy
+// replaces it once it is complete, under the lock, as openAlone counts on.
 func Compact(path string) (*CompactResult, error) {
-	st, err := os.Stat(path)
+	src, err := openAlone(path, os.O_CREATE, false)
 	if err != nil {
 		return nil, err
 	}
-	src, err := bolt.Open(path, 0o600, &bolt.Options{Timeout: time.Second, ReadOnly: true})
-	if errors.Is(err, berrors.ErrTimeout) {
-		return nil, fmt.Errorf("%s: %w", path, ErrLocked)
-	} else if err != nil {
-		return nil, err
-	}
 	defer src.Close()
-	if err := checkSchema(src); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+	st, err := os.Stat(path) // under the lock: of the file that is copied
+	if err != nil {
+		return nil, err
 	}
 	tmp := path + ".compact"
 	_ = os.Remove(tmp) // left by a compaction that did not finish
@@ -617,17 +612,12 @@ func Compact(path string) (*CompactResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := bolt.Compact(dst, src, 64<<20); err != nil {
-		dst.Close()
-		os.Remove(tmp)
-		return nil, err
+	err = errors.Join(bolt.Compact(dst, src, 64<<20), dst.Close())
+	if err == nil {
+		err = os.Rename(tmp, path)
 	}
-	if err := dst.Close(); err != nil {
-		os.Remove(tmp)
-		return nil, err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
+	if err != nil {
+		os.Remove(tmp) // only here: after the rename it may be the next compaction's
 		return nil, err
 	}
 	after, err := os.Stat(path)
@@ -635,4 +625,39 @@ func Compact(path string) (*CompactResult, error) {
 		return nil, err
 	}
 	return &CompactResult{Before: st.Size(), After: after.Size()}, nil
+}
+
+// openAlone opens the store file at path under its exclusive lock, and fails
+// with ErrLocked if another process keeps it. bbolt opens the file before it
+// waits for the lock, so after a Compact that ended meanwhile the path names
+// another file, and it is opened again: writes to the first would be lost.
+// Without os.O_CREATE a missing or an empty file is an error, no new store.
+func openAlone(path string, without int, noSync bool) (*bolt.DB, error) {
+	var opened os.FileInfo
+	opts := &bolt.Options{Timeout: time.Second, NoSync: noSync, NoGrowSync: noSync}
+	opts.OpenFile = func(name string, flag int, perm os.FileMode) (*os.File, error) {
+		file, err := os.OpenFile(name, flag&^without, perm)
+		if opened, _ = file.Stat(); without != 0 && opened != nil && opened.Size() == 0 {
+			return nil, errors.Join(fmt.Errorf("%s is empty: it holds no store", name), file.Close())
+		}
+		return file, err
+	}
+	for range 3 {
+		db, err := bolt.Open(path, 0o600, opts)
+		if errors.Is(err, berrors.ErrTimeout) {
+			break
+		} else if err != nil {
+			return nil, err
+		}
+		if named, _ := os.Stat(path); !os.SameFile(opened, named) { // nil if there is none
+			db.Close()
+			continue
+		}
+		if err := checkSchema(db); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		return db, nil
+	}
+	return nil, fmt.Errorf("%s: %w", path, ErrLocked)
 }
