@@ -1368,6 +1368,21 @@ func TestGroupAndCrewDefineAreTheOperators(t *testing.T) {
 		err := crewWith(func(r *store.CrewMember) { r.Config["model"] = "sonnet" })(api, "clerk")
 		return err
 	}())
+	// A model that reads as a flag is no one's to write, a member's own or
+	// the operator's.
+	noModel := `"--x" is no model name`
+	if err := crewWith(func(r *store.CrewMember) { r.Config["model"] = "--x" })(api, "clerk"); err == nil || !strings.Contains(err.Error(), noModel) {
+		t.Errorf("clerk's own model=--x = %v, want %s", err, noModel)
+	}
+	if err := setGroup("builders", store.GroupEdit{Set: map[string]any{"model": "--x"}})(api, "jo"); err == nil || !strings.Contains(err.Error(), noModel) {
+		t.Errorf("the operator's group set model=--x = %v, want %s", err, noModel)
+	}
+	if r, err := api.GetCrew(ctx, "clerk"); err != nil || r.Config["model"] != "sonnet" {
+		t.Errorf("after the refusal clerk = %+v, %v; want model sonnet still", r, err)
+	}
+	if g, err := api.GetGroup(ctx, "builders"); err != nil || g.Config["model"] != "sonnet" {
+		t.Errorf("after the refusal builders = %+v, %v; want model sonnet still", g, err)
+	}
 	if g, _ := api.GetGroup(ctx, "tick"); g != nil {
 		if err := api.PutGroup(ctx, *g, "clerk"); err != nil {
 			t.Fatalf("re-put group tick unchanged as clerk: %v", err)

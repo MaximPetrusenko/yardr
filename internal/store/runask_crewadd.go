@@ -175,7 +175,7 @@ func (w *wtx) crewAddProposal(run AskRun) (crewAddSpec, error) {
 	if err := checkHarnessKind(w.catalogue(), "crew member "+name, kind); err != nil {
 		return crewAddSpec{}, err
 	}
-	if err := checkCardModel("crew member "+name, model); err != nil {
+	if err := checkModelName("crew member "+name, "model", model); err != nil {
 		return crewAddSpec{}, err
 	}
 	spec := crewAddSpec{name: name, kind: kind, model: model, role: run.Role}
@@ -237,16 +237,6 @@ func checkHarnessKind(cat Catalogue, subject, kind string) error {
 		return nil
 	}
 	return fmt.Errorf("%s: kind %q is no harness kind the yard knows (it knows: %s): name one as kind=<kind>", subject, kind, strings.Join(cat.harnessKinds(), ", "))
-}
-
-// checkCardModel refuses a model that a card cannot carry. The model goes to the
-// agent as the value of its model flag: a word that reads as a flag of its
-// own is a free arg by another name.
-func checkCardModel(subject, model string) error {
-	if strings.HasPrefix(model, "-") {
-		return fmt.Errorf("%s: %q is no model name: free args are not proposed on this card", subject, model)
-	}
-	return nil
 }
 
 // knownDir is dir, absolute and with its symlinks resolved, when it is a

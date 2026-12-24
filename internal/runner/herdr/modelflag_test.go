@@ -8,11 +8,12 @@ import (
 )
 
 // A model is refused when the kind's file names neither a flag nor a
-// model environment for it. A kind with a flag, one with an environment,
-// one with no file, and no model at all pass through. No kind in the
-// catalogue names neither today, so the refused rows are the write-time
-// table's (TestModelProblemsFlaglessKindWithoutEnv in internal/store);
-// these rows hold the env kind to passing where it refused before.
+// model environment for it, and when it starts with a dash, of whatever
+// kind. A kind with a flag, one with an environment, one with no file,
+// and no model at all pass through. No kind in the catalogue names
+// neither today, so those refused rows are the write-time table's
+// (TestModelProblemsFlaglessKindWithoutEnv in internal/store); these rows
+// hold the env kind to passing where it refused before.
 func TestModelFlagRefused(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -29,6 +30,14 @@ func TestModelFlagRefused(t *testing.T) {
 		{"the group's, by environment", "group g", "the group's kind", map[string]any{"kind": "opencode", "model": "x"}, "", "", ""},
 		{"the bead's, by environment", "group g", "the group's kind", map[string]any{"kind": "opencode"}, "opus", "yardr-1", ""},
 		{"a crew member's, by environment", "crew member r", "the crew member's kind", map[string]any{"kind": "opencode", "model": "x"}, "", "", ""},
+		// A dash makes it a flag: the bead's override over a good config, and
+		// a config stored before the writes refused one.
+		{"a dash, the bead's", "group g", "the group's kind", map[string]any{"kind": "claude", "model": "opus"}, "--x", "yardr-1",
+			"group g: bead yardr-1 carries model=--x, which is no model name: a word that starts with a dash reads as a flag. Take model off the bead"},
+		{"a dash, a crew member's", "crew member r", "the crew member's kind", map[string]any{"kind": "claude", "model": "--x"}, "", "",
+			"crew member r: model=--x is no model name: a word that starts with a dash reads as a flag. Change or unset it in its config"},
+		{"a dash, before the kind is looked up", "group g", "the group's kind", map[string]any{"kind": "gemini", "model": "--x"}, "", "",
+			"group g: model=--x is no model name: a word that starts with a dash reads as a flag. Change or unset it in its config"},
 	} {
 		err := modelFlagRefused(c.subject, c.whose, c.cfg, c.override, c.bead)
 		switch {

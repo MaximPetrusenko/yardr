@@ -2,25 +2,36 @@ package herdr
 
 import (
 	"fmt"
+	"strings"
 
 	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/runner"
 )
 
-// modelFlagRefused is the start backstop for a kind whose harness file
-// names neither a model flag nor a model environment: a start with a
-// model set is refused here, before anything is made, instead of
-// appending a --model the program does not take and timing out at the
-// pane (issue 41). subject owns the session ("group g", "crew member r")
-// and whose names its kind ("the group's kind"); cfg is its config,
-// override the bead's metadata.model for a bead session and "" for a
-// crew member's, bead the bead's id. A kind with no file keeps the
-// runner's --model default, as agentArgs does: only a file that names
-// neither refuses. The remedy is the write-time refusal's (modelProblems
-// in internal/store): the bead's own model, a grandfathered config and a
-// whole write can still reach past that one.
+// modelFlagRefused is the start backstop for a model no agent is started
+// with, refused here, before anything is made. One that starts with a dash
+// is refused whatever the kind, since it reads as a flag. Any model is
+// refused for a kind whose harness file names neither a model flag nor a
+// model environment, instead of appending a --model the program does not
+// take and timing out at the pane (issue 41). subject owns the session
+// ("group g", "crew member r") and whose names its kind ("the group's
+// kind"); cfg is its config, override the bead's metadata.model for a bead
+// session and "" for a crew member's, bead the bead's id. A kind with no
+// file keeps the runner's --model default, as agentArgs does: only a file
+// that names neither refuses. The remedies are the write-time refusals'
+// (checkModelName and modelProblems in internal/store): the bead's own
+// model, a grandfathered config and a whole write can still reach past
+// those.
 func modelFlagRefused(subject, whose string, cfg map[string]any, override, bead string) error {
+	if model := runner.ModelFor(cfg, override); strings.HasPrefix(model, "-") {
+		if override != "" {
+			return dispatch.Blocked(fmt.Errorf("%s: bead %s carries model=%s, which is no model name: a word that starts with a dash reads as a flag. Take model off the bead",
+				subject, bead, model))
+		}
+		return dispatch.Blocked(fmt.Errorf("%s: model=%s is no model name: a word that starts with a dash reads as a flag. Change or unset it in its config",
+			subject, model))
+	}
 	kind := agents.Kind(cfg)
 	h, ok := agents.Lookup(kind)
 	if !ok || h.Flags.Model != "" || h.Flags.ModelEnv != nil {

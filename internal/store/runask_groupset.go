@@ -151,9 +151,6 @@ func (w *wtx) groupSetProposal(run AskRun) (groupSetSpec, error) {
 		spec.set["effort"] = level
 	}
 	if model, ok := sets["model"]; ok {
-		if err := checkCardModel(subject, model); err != nil {
-			return groupSetSpec{}, err
-		}
 		spec.set["model"] = model
 	}
 	if label, ok := sets["preset"]; ok {

@@ -218,8 +218,8 @@ func (h *Herdr) StartCrew(ctx context.Context, r store.CrewMember, user string) 
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		return nil, fmt.Errorf("crew member directory %q does not exist", dir)
 	}
-	// Before anything is made: a model the kind takes no flag for starts
-	// nothing until it is unset (modelFlagRefused).
+	// Before anything is made: a model no agent is started with, or one the
+	// kind takes no flag for, starts nothing (modelFlagRefused).
 	if err := modelFlagRefused("crew member "+r.Name, "the crew member's kind", r.Config, "", ""); err != nil {
 		return nil, err
 	}

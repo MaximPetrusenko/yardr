@@ -518,6 +518,11 @@ func TestDelegatedRefusals(t *testing.T) {
 		"group kimi auto preset": {func() error {
 			return setGroup(map[string]any{"kind": "kimi", "args": []any{"--auto"}})
 		}, "preset auto skips the agent's permission prompts"},
+		// The leg carries a model, and one that reads as a flag is a free arg
+		// by another name.
+		"group model that is a flag":          {func() error { return setGroup(map[string]any{"model": "--dangerously-skip-permissions"}) }, `group builders: model "--dangerously-skip-permissions" is no model name`},
+		"crew model that is a flag":           {func() error { return setCrew("clerk", map[string]any{"model": "--x"}) }, `crew member clerk: model "--x" is no model name`},
+		"crew fallback_model that is a flag":  {func() error { return setCrew("clerk", map[string]any{"fallback_model": "--x"}) }, `crew member clerk: fallback_model "--x" is no model name`},
 		"the yardmaster's own":                {func() error { return setCrew("yardmaster", map[string]any{"kind": "codex"}) }, "change kind on crew member yardmaster"},
 		"the yardmaster's own model":          {func() error { return setCrew("yardmaster", map[string]any{"model": "opus"}) }, "change model on crew member yardmaster"},
 		"the yardmaster's own fallback_model": {func() error { return setCrew("yardmaster", map[string]any{"fallback_model": "opus"}) }, "change fallback_model on crew member yardmaster"},
@@ -637,6 +642,13 @@ func TestDelegatedRefusals(t *testing.T) {
 		if err := c.run(); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err = %v, want %q", name, err, c.want)
 		}
+	}
+	// No refused model was written.
+	if g, err := y.api.GetGroup(y.ctx, "builders"); err != nil || g.Config["model"] != "sonnet" {
+		t.Errorf("after the refusals builders = %+v, %v; want model sonnet still", g, err)
+	}
+	if r, err := y.api.GetCrew(y.ctx, "clerk"); err != nil || r.Config["model"] != nil || r.Config["fallback_model"] != nil {
+		t.Errorf("after the refusals clerk = %+v, %v; want no model", r, err)
 	}
 	if _, err := y.api.SetGroup(y.ctx, "builders", store.GroupEdit{Set: map[string]any{"args": []any{"--yolo"}}}, "jo"); err != nil {
 		t.Fatalf("seed free args as the operator: %v", err)

@@ -370,6 +370,7 @@ func TestRunAskGroupAddRefusesLeftOutKeys(t *testing.T) {
 		{"tries key", []string{"group", "add", "post", "--runner", "herdr", "--set", "tries=3"}, "a peer group's"},
 		{"another setting", []string{"group", "add", "post", "--runner", "herdr", "--set", "max_age=2h"}, "yardr group set <name> max_age=<value>"},
 		{"model", []string{"group", "add", "post", "--runner", "herdr", "--set", "model=opus"}, "no setting of this card"},
+		{"model that is a flag", []string{"group", "add", "post", "--runner", "herdr", "--set", "model=--dangerously-skip-permissions"}, "model is no setting of this card"},
 		// Bounds, not what the yard runs: both stay the operator's, typed in a
 		// terminal, though exit rides the card beside them.
 		{"timeout", []string{"group", "add", "post", "--runner", "exec", "--set", "cmd=/srv/bin/post", "--set", "timeout=2h"}, "timeout is no setting of this card"},

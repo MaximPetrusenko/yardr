@@ -352,6 +352,7 @@ func TestStoreKeepsAConfigKeyItWouldRefuse(t *testing.T) {
 	storetest.OldConfig(t, path, "groups", "agents", "idel", "5m")
 	storetest.OldConfig(t, path, "groups", "agents", "cleanup", "no")
 	storetest.OldConfig(t, path, "crew", "clerk", "max-age", "6h")
+	storetest.OldConfig(t, path, "crew", "clerk", "fallback_model", "--x")
 	storetest.OldConfig(t, path, "settings", "", "hook_adr", "4")
 	s := storetest.Open(t, path)
 
@@ -388,9 +389,15 @@ func TestStoreKeepsAConfigKeyItWouldRefuse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A stored model that reads as a flag is told to whoever asks what is
+	// wrong (yardr doctor), and holds no other write back.
+	if ps := store.ConfigProblems(agents.Catalogue(), store.CrewConfig, r.Name, r.Runner, r.Config); len(ps) != 2 ||
+		!strings.Contains(ps[0].Error(), `fallback_model "--x" is no model name`) {
+		t.Fatalf("ConfigProblems = %v", ps)
+	}
 	r.Config["model"] = "sonnet"
-	if r, err = s.PutCrew(ctx, *r, "me"); err != nil || r.Config["max-age"] != "6h" {
-		t.Fatalf("a crew member changed beside its old key: %+v, %v", r, err)
+	if r, err = s.PutCrew(ctx, *r, "me"); err != nil || r.Config["max-age"] != "6h" || r.Config["fallback_model"] != "--x" {
+		t.Fatalf("a crew member changed beside its old keys: %+v, %v", r, err)
 	}
 	r.Config["max-age"] = "8h"
 	if _, err := s.PutCrew(ctx, *r, "me"); err == nil || !strings.Contains(err.Error(), `unknown config key "max-age"`) {

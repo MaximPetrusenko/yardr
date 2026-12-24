@@ -52,6 +52,16 @@ func (e *ModelEnv) check() error {
 	return nil
 }
 
+// checkModelName refuses a model that starts with a dash: no model's name
+// does, and as the value of the agent's model flag such a word reads as a
+// flag of its own, a free arg by another name. key is where it was written.
+func checkModelName(subject, key, model string) error {
+	if strings.HasPrefix(model, "-") {
+		return fmt.Errorf("%s: %s %q is no model name: a word that starts with a dash reads as a flag", subject, key, model)
+	}
+	return nil
+}
+
 // modelProblems holds the model of a herdr group's config cfg to its kind:
 // the kind's file names a model flag or a model environment for it to go
 // to. A write that leaves model and kind as old holds them is not judged,

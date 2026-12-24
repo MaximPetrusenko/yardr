@@ -207,8 +207,8 @@ func (h *Herdr) Start(ctx context.Context, job dispatch.Job) (map[string]any, er
 	if job.Depot == nil {
 		return nil, fmt.Errorf("herdr runner needs the bead to have a depot")
 	}
-	// Before anything is made: a model the kind takes no flag for starts
-	// nothing until it is unset (modelFlagRefused).
+	// Before anything is made: a model no agent is started with, or one the
+	// kind takes no flag for, starts nothing (modelFlagRefused).
 	override, _ := job.Bead.Metadata["model"].(string)
 	if err := modelFlagRefused("group "+job.Group.Name, "the group's kind", job.Group.Config, override, job.Bead.ID); err != nil {
 		return nil, err

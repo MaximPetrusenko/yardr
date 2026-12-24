@@ -217,6 +217,11 @@ func configProblems(cat Catalogue, of ConfigOf, name, runner string, cfg, old ma
 			typed = append(typed, fmt.Errorf("%s: %s runner needs config.%s as %s, got the JSON %s%s",
 				subject, runner, key, k.Type, jsonKind(v), hint))
 		}
+		if model, ok := v.(string); ok && (key == "model" || key == "fallback_model") {
+			if err := checkModelName(subject, key, model); err != nil {
+				typed = append(typed, err)
+			}
+		}
 	}
 	if runner == "herdr" && of == GroupConfig {
 		typed = append(typed, effortProblems(cat, subject, cfg, old)...)

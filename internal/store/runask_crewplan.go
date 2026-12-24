@@ -167,9 +167,6 @@ func (w *wtx) crewSetPlan(run AskRun) (RunPlan, crewSetSpec, error) {
 		spec.set["kind"], kind = k, k
 	}
 	if model, ok := sets["model"]; ok {
-		if err := checkCardModel(subject, model); err != nil {
-			return RunPlan{}, spec, err
-		}
 		spec.set["model"] = model
 	}
 	if dir, ok := sets["dir"]; ok {
