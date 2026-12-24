@@ -41,9 +41,9 @@ func callsFlag(c pack.Calls) string {
 // the source it names, a terminal is asked for the rest (mayAsk), and
 // without either nothing is granted and a note names the flag. The safe
 // answer is no, so a missing flag is no error. Anyone but the operator
-// answers nothing, by flag or by form, and the import does the rest: the
-// store refuses the grant itself (store.GrantSource), and said here it does
-// not stop the import halfway.
+// answers nothing, by flag or by form: the store refuses the grant itself
+// (store.GrantSource), and pack.Apply refuses their import before it writes
+// anything.
 func (a *app) packCalls(ctx context.Context, st store.API, p *pack.Plan, flags []string, mayAsk bool) (*callAnswers, error) {
 	out := &callAnswers{Answers: map[string]map[string]bool{}, Notes: []string{}, noun: p.Noun()}
 	named := map[int][]string{} // by the request's place in the plan

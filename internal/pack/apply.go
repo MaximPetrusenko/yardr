@@ -108,8 +108,9 @@ func (p *Plan) Missing(a Answers) []Question {
 // It checks everything it can before the first write: that the plan is not
 // refused, that every question has an answer and the answers are usable,
 // that the pack's files are still the ones the plan was made from, that no
-// installed file edited by hand is overwritten unasked, and that no group
-// would be given a runner the store refuses. What it installs is the bytes
+// installed file edited by hand is overwritten unasked, that no group
+// would be given a runner the store refuses, and that the actor may record
+// the import (mayRecord). What it installs is the bytes
 // that check compared with the plan's hashes, never the pack read again: a
 // pack served over HTTP answers each read afresh. Past that the store
 // has no transaction spanning its calls, so a write that fails stops the
@@ -137,6 +138,15 @@ func Apply(ctx context.Context, st store.API, p *Plan, o ApplyOptions) (res *Res
 			err = ferr
 		}
 	}()
+	// Before the first write: the record is the last one and the operator's
+	// alone, so an actor who may not write it would leave the yard changed
+	// and unrecorded. A delegated run was asked at its record's start
+	// (beginDelegated), and its record is not asked of the actor again.
+	if run == nil {
+		if err := p.mayRecord(ctx, st, o.Actor); err != nil {
+			return nil, err
+		}
+	}
 	// Before any object: a yardmaster the plan moves to its local role is
 	// seeded from the pack role it reads now, exact bytes, before an
 	// installed file of this import could overwrite that role.
@@ -243,22 +253,8 @@ func Apply(ctx context.Context, st store.API, p *Plan, o ApplyOptions) (res *Res
 	rec := p.ImportRecord(o)
 	rec.Objects = slices.DeleteFunc(rec.Objects, func(po store.PackObject) bool { return pruned[po.Key()] })
 	if res.Recorded, err = st.RecordPack(ctx, rec, res.Wrote(), o.Actor); err != nil {
-		if strings.Contains(err.Error(), "may record the import of ") {
-			// Only the operator records an import, so for anyone else
-			// applying again fails the same way: the road is a run card
-			// the operator approves, which the server carries out as the
-			// operator. Matched as text, since over the socket the
-			// refusal arrives as words alone.
-			noun := p.Noun()
-			cmd := "line"
-			if p.Kind == KindSource {
-				cmd = "connector"
-			}
-			run, ask := cmd+" apply "+p.Pack, "Apply "+noun+" "+p.Pack+"?"
-			if p.Depot != "" {
-				run, ask = run+" --depot "+p.Depot, "Apply "+noun+" "+p.Pack+" to depot "+p.Depot+"?"
-			}
-			return res, fmt.Errorf("recording the import: %w (the import itself is done; only the operator records it, so applying again records nothing. Propose it as a run card for the operator to approve: yardr bead ask --new - with Q: %s, C: %s and R: %s on stdin, with the mappings that answer its plan)", err, ask, "the operator must approve the "+noun+"'s import", run)
+		if recordRefused(err) {
+			return res, fmt.Errorf("recording the import: %w (the import itself is done; only the operator records it, so applying again records nothing. %s)", err, p.runCard())
 		}
 		return res, fmt.Errorf("recording the import: %w (the import itself is done; applying again records it)", err)
 	}
@@ -276,6 +272,44 @@ func Apply(ctx context.Context, st store.API, p *Plan, o ApplyOptions) (res *Res
 		}
 	}
 	return res, nil
+}
+
+// mayRecord asks the store, writing nothing, whether actor may record this
+// import, with the action and object RecordPack asks with, so that the
+// refusal reads the same. RecordPack still asks too, for a rule that moved
+// between the two.
+func (p *Plan) mayRecord(ctx context.Context, st store.API, actor string) error {
+	err := st.May(ctx, actor, store.ActApplyPack, store.Object{Kind: store.KindPack, Name: p.Pack, Does: "record the import of " + p.Pack})
+	switch {
+	case err == nil:
+		return nil
+	case recordRefused(err):
+		return fmt.Errorf("%w (nothing was changed; only the operator records an import, so applying again changes nothing. %s)", err, p.runCard())
+	}
+	return fmt.Errorf("nothing was changed: asking whether the import may be recorded: %w", err)
+}
+
+// recordRefused reports whether err is the store's refusal to let an actor
+// record an import. It is matched as text, since over the socket a refusal
+// arrives as words alone.
+func recordRefused(err error) bool {
+	return strings.Contains(err.Error(), "may record the import of ")
+}
+
+// runCard is what a refused import is told to do instead: only the operator
+// records one, so the road is a run card the operator approves, which the
+// server carries out as the operator.
+func (p *Plan) runCard() string {
+	noun := p.Noun()
+	cmd := "line"
+	if p.Kind == KindSource {
+		cmd = "connector"
+	}
+	run, ask := cmd+" apply "+p.Pack, "Apply "+noun+" "+p.Pack+"?"
+	if p.Depot != "" {
+		run, ask = run+" --depot "+p.Depot, "Apply "+noun+" "+p.Pack+" to depot "+p.Depot+"?"
+	}
+	return fmt.Sprintf("Propose it as a run card for the operator to approve: yardr bead ask --new - with Q: %s, C: %s and R: %s on stdin, with the mappings that answer its plan", ask, "the operator must approve the "+noun+"'s import", run)
 }
 
 // seedYardmaster seeds the yard's own yardmaster role for each crew member

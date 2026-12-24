@@ -488,7 +488,7 @@ func (a *app) planImport(w, warn io.Writer, ctx context.Context, cmd, arg string
 		return nil, err
 	}
 	// A hook that acts as a crew member speaks as it: the store refuses
-	// it (store.PutHook); said here, the rest of the import is done.
+	// it (store.PutHook); said here, the plan names it.
 	refused := map[string]string{}
 	for _, o := range plan.Objects {
 		if o.Kind != "map" || o.Map == nil || (o.Action != pack.Create && o.Action != pack.Change) {
@@ -502,8 +502,8 @@ func (a *app) planImport(w, warn io.Writer, ctx context.Context, cmd, arg string
 		}
 	}
 	// A source is where a credential of the yard is sent: the line yardr
-	// source add draws. The store holds it for good; said here, the rest
-	// of the import is done.
+	// source add draws. The store holds it for good; said here, the plan
+	// names it.
 	sources := map[string]string{}
 	for _, o := range plan.Objects {
 		if o.Kind != "source" || o.Source == nil || (o.Action != pack.Create && o.Action != pack.Change) {
@@ -725,7 +725,7 @@ type openAnswers struct {
 // flag. The safe answer exists here, and it is no, so a missing flag is no
 // error as it is for the import's other questions. Anyone but the operator
 // answers nothing, by flag or by form: the grant is the store's to refuse
-// (store.AllowOpening), and said here, the import does the rest.
+// (store.AllowOpening), and pack.Apply refuses them before any write.
 func (a *app) openThreads(ctx context.Context, st store.API, p *pack.Plan, flags []string, mayAsk bool) (*openAnswers, error) {
 	out := &openAnswers{Answers: map[string]map[string]bool{}, Notes: []string{}}
 	named := map[string][]string{}

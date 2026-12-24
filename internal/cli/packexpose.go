@@ -31,8 +31,8 @@ type exposeAnswers struct {
 // nobody is exposed and a note names the command. No flag answers here:
 // yardr peer allow <peer> --expose is the one that would, and the pack's
 // asking adds nothing to it. Anyone but the operator answers nothing: the
-// grant is the store's to refuse (store.AllowPeer), and said here, the
-// import does the rest.
+// grant is the store's to refuse (store.AllowPeer), and pack.Apply refuses
+// their import before it writes anything.
 func (a *app) packExpose(ctx context.Context, st store.API, p *pack.Plan, mayAsk bool) (*exposeAnswers, error) {
 	out := &exposeAnswers{Answers: map[string]map[string]bool{}, Notes: []string{}, noun: p.Noun()}
 	var operator string

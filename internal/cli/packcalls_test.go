@@ -392,9 +392,9 @@ func TestPackApplyCallsFlag(t *testing.T) {
 	})
 }
 
-// Only the operator answers: run by anyone else the import does the rest,
-// grants nothing and records nothing, by flag or in a terminal — and then
-// fails at the record, before the fold it would fail folding.
+// Only the operator answers: run by anyone else the import is refused before
+// it writes anything, by flag or in a terminal, and grants and records
+// nothing.
 func TestPackApplyOnlyTheOperatorGrantsCalls(t *testing.T) {
 	dir, _ := deskPack(t)
 	a := deskYard(t, dir)
@@ -403,7 +403,7 @@ func TestPackApplyOnlyTheOperatorGrantsCalls(t *testing.T) {
 	const refused = "only the operator (me) may record the import of desk; this is boss"
 	for _, flag := range []string{"builders=crm:read", "builders=crm:none"} {
 		out, err := run(t, a.packCmd(), append(args, "--calls", flag)...)
-		if err == nil || !strings.Contains(err.Error(), refused) || !strings.Contains(err.Error(), "applying again records nothing") || strings.Contains(out, "may now call") {
+		if err == nil || !strings.Contains(err.Error(), refused) || !strings.Contains(err.Error(), "nothing was changed") || strings.Contains(out, "may now call") {
 			t.Fatalf("--calls %s: %v\n%s", flag, err, out)
 		}
 		if mayCall(t, a) != "" || callRecord(t, a) != nil {
