@@ -884,35 +884,20 @@ func (c *Client) PushTried(ctx context.Context, name string, seqs []uint64, res 
 func (c *Client) WebhookTried(ctx context.Context, name string, res store.PushResult) error {
 	return c.call(ctx, "WebhookTried", nil, name, res)
 }
-func (c *Client) IssueMoves(ctx context.Context) ([]store.IssueMove, error) {
-	return callV[[]store.IssueMove](c, ctx, "IssueMoves")
+func (c *Client) IssueChanges(ctx context.Context) ([]store.IssueChange, error) {
+	return callV[[]store.IssueChange](c, ctx, "IssueChanges")
 }
-func (c *Client) IssueMoveAllowed(ctx context.Context, id string) (string, error) {
-	return callV[string](c, ctx, "IssueMoveAllowed", id)
+func (c *Client) IssueChangeAllowed(ctx context.Context, id string) (store.IssueSkip, error) {
+	return callV[store.IssueSkip](c, ctx, "IssueChangeAllowed", id)
 }
-func (c *Client) IssueMoveFailed(ctx context.Context, id, reason string, retryAt time.Time) error {
-	return c.call(ctx, "IssueMoveFailed", nil, id, reason, retryAt)
+func (c *Client) IssueChangeFailed(ctx context.Context, id, reason string, retryAt time.Time) error {
+	return c.call(ctx, "IssueChangeFailed", nil, id, reason, retryAt)
 }
-func (c *Client) IssueMoved(ctx context.Context, id string, ts store.ThreadState) error {
-	return c.call(ctx, "IssueMoved", nil, id, ts)
+func (c *Client) IssueChanged(ctx context.Context, id string, answer store.IssueAnswer) error {
+	return c.call(ctx, "IssueChanged", nil, id, answer)
 }
-func (c *Client) IssueMoveSkipped(ctx context.Context, id string, skip store.IssueSkip) error {
-	return c.call(ctx, "IssueMoveSkipped", nil, id, skip)
-}
-func (c *Client) IssueComments(ctx context.Context) ([]store.IssueComment, error) {
-	return callV[[]store.IssueComment](c, ctx, "IssueComments")
-}
-func (c *Client) IssueCommentAllowed(ctx context.Context, id string) (store.IssueSkip, error) {
-	return callV[store.IssueSkip](c, ctx, "IssueCommentAllowed", id)
-}
-func (c *Client) IssueCommentFailed(ctx context.Context, id, reason string, retryAt time.Time) error {
-	return c.call(ctx, "IssueCommentFailed", nil, id, reason, retryAt)
-}
-func (c *Client) IssueCommented(ctx context.Context, id string, posted store.PostedComment) error {
-	return c.call(ctx, "IssueCommented", nil, id, posted)
-}
-func (c *Client) IssueCommentSkipped(ctx context.Context, id string, skip store.IssueSkip) error {
-	return c.call(ctx, "IssueCommentSkipped", nil, id, skip)
+func (c *Client) IssueChangeSkipped(ctx context.Context, id string, skip store.IssueSkip) error {
+	return c.call(ctx, "IssueChangeSkipped", nil, id, skip)
 }
 
 func (c *Client) AddPeer(ctx context.Context, p store.Peer, actor string) (*store.Peer, error) {

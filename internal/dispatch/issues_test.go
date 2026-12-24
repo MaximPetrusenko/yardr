@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -274,11 +275,15 @@ func (y *issueYard) skipped(t *testing.T, id string) store.Event {
 	return store.Event{}
 }
 
-func (y *issueYard) pending(t *testing.T) []store.IssueMove {
+// pending are the moves still to make.
+func (y *issueYard) pending(t *testing.T) []store.IssueChange { return y.waiting(t, false) }
+
+// waiting are the comments still to post, or the moves still to make.
+func (y *issueYard) waiting(t *testing.T, comments bool) []store.IssueChange {
 	t.Helper()
-	ms, err := y.api.IssueMoves(context.Background())
+	cs, err := y.api.IssueChanges(context.Background())
 	must(t, err)
-	return ms
+	return slices.DeleteFunc(cs, func(c store.IssueChange) bool { return (c.Body != "") != comments })
 }
 
 func want[T any](t *testing.T, what string, got, want T) {

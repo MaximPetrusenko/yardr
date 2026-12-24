@@ -316,11 +316,11 @@ func TestHookAddMap(t *testing.T) {
 	if _, err := st.CreateBead(ctx, nb, "jo"); err != nil {
 		t.Fatal(err)
 	}
-	ms, err := st.IssueMoves(ctx)
+	ms, err := st.IssueChanges(ctx)
 	if err != nil || len(ms) != 1 {
 		t.Fatalf("moves %+v, %v", ms, err)
 	}
-	if err := st.IssueMoveFailed(ctx, ms[0].ID, "acme: 503", time.Now().Add(time.Minute)); err != nil {
+	if err := st.IssueChangeFailed(ctx, ms[0].ID, "acme: 503", time.Now().Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	out, err = run(t, a.hookCmd(), "show", "acme")
@@ -924,7 +924,7 @@ func TestHookShowListsCommentsToSay(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cs, err := st.IssueComments(ctx)
+	cs, err := st.IssueChanges(ctx)
 	if err != nil || len(cs) != 1 {
 		t.Fatalf("comments %+v, %v", cs, err)
 	}
@@ -933,7 +933,7 @@ func TestHookShowListsCommentsToSay(t *testing.T) {
 	if err != nil || !strings.Contains(out, want) {
 		t.Fatalf("show: %q, %v; want %q", out, err, want)
 	}
-	if err := st.IssueCommentFailed(ctx, cs[0].ID, "github: 503", time.Now().Add(time.Minute)); err != nil {
+	if err := st.IssueChangeFailed(ctx, cs[0].ID, "github: 503", time.Now().Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	out, err = run(t, a.hookCmd(), "show", "gh")

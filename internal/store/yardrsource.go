@@ -487,7 +487,7 @@ func aboutItself(r *CrewMember, bead, kind string) bool {
 }
 
 // doneAs reports whether e is an issue's status set as the crew member by a
-// hook (IssueMoved). Like what it does in a source itself, it never reaches
+// hook (IssueChanged). Like what it does in a source itself, it never reaches
 // its own inbox.
 func doneAs(r *CrewMember, e *Event) bool {
 	as, _ := e.Data["crew"].(string)

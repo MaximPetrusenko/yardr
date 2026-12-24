@@ -13,7 +13,7 @@ import (
 )
 
 // Moving an issue forward is what a hook with a map does when a bead enters
-// a stage (see store.IssueMove): the same change as SetState, made only when
+// a stage (see store.IssueChange): the same change as SetState, made only when
 // it takes the issue further than it is. SetState puts an issue in exactly
 // the status asked, so started on an issue in review moves it back; a
 // stage's map must never do that, to a bead sent back or to an issue a

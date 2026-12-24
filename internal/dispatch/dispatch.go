@@ -163,7 +163,7 @@ type Dispatcher struct {
 	// no depot (see makes.go); nil reads the depot's origin remote.
 	DepotRepo func(ctx context.Context, q DepotRepoQuery) (string, error)
 
-	// IssueTries is how often a tracked issue's move is tried before it is
+	// IssueTries is how often a change to a tracked issue is tried before it is
 	// given up (default 24: with the default Backoff and BackoffMax, most of
 	// a day). See issues.go.
 	IssueTries int
@@ -239,7 +239,7 @@ type Dispatcher struct {
 	madeTo     map[string]uint64
 	madeCursor uint64 // last event included in madeTo
 	// issueWait is source -> when it is asked again after a call that
-	// failed, so its other moves do not each wait out a timeout.
+	// failed, so its other changes do not each wait out a timeout.
 	issueWait map[string]time.Time
 	// pushWait is the same for the sources that tell users outside the
 	// yard, and pushDue when the next push is due between passes. See
