@@ -30,28 +30,28 @@ func askYards(t *testing.T, clock *peerClock, airyCalled bool) (mac, airy *peerY
 	return mac, airy
 }
 
-// question asks airy's mckean a question on a new bead of mac's, and carries it
-// over: it stands in mckean's queue at airy when it returns.
-func (y *peerYard) question(t *testing.T, airy *peerYard, options ...string) (bead string, seq uint64) {
+// question asks the other yard's mckean a question on a new bead of y's, and
+// carries it over: it stands in mckean's queue there when it returns.
+func (y *peerYard) question(t *testing.T, other *peerYard, options ...string) (bead string, seq uint64) {
 	t.Helper()
 	ctx := context.Background()
 	b, err := y.api.CreateBead(ctx, store.NewBead{Title: "Move the links"}, "yardmaster")
 	must(t, err)
-	ask := store.Ask{Question: "Move them now?", To: "mckean@airy", Context: []string{"The links file declares the new source."}}
+	ask := store.Ask{Question: "Move them now?", To: "mckean@" + other.name, Context: []string{"The links file declares the new source."}}
 	for _, o := range options {
 		ask.Options = append(ask.Options, store.AskOption{Label: o, Consequence: "then " + o})
 	}
 	seq, err = y.api.AddAsk(ctx, b.ID, ask, "yardmaster")
 	must(t, err)
-	// Posted by mac, or asked for by airy, whichever the link is.
+	// Posted by y, or asked for by the other, whichever the link is.
 	y.pass(t)
-	airy.pass(t)
-	for _, o := range airy.queue(t).Open {
-		if o.Bead == b.ID+"@mac" && o.Ask == seq && o.Asker == "yardmaster@mac" {
+	other.pass(t)
+	for _, o := range other.queue(t).Open {
+		if o.Bead == b.ID+"@"+y.name && o.Ask == seq && o.Asker == "yardmaster@"+y.name {
 			return b.ID, seq
 		}
 	}
-	t.Fatalf("the ask on %s does not stand in mckean's queue at airy: %+v", b.ID, airy.queue(t))
+	t.Fatalf("the ask on %s does not stand in mckean's queue at %s: %+v", b.ID, other.name, other.queue(t))
 	return "", 0
 }
 
