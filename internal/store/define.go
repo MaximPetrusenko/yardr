@@ -21,11 +21,12 @@ import (
 )
 
 // checkGroupDefine holds a group's cmd, dir, env_file, kind, args, prompt,
-// worktrees, effort, model and exit settings, and a change of its runner to or
-// from exec, to the operator. Under a delegated pack apply every write of a group,
-// SetGroup's as well as PutGroup's, is first held to the record's values
-// (packGroupWrite): the record lets the deed through below, so its values
-// are checked here, where all of putGroup's callers pass.
+// worktrees, effort, model and exit settings, a change of its runner to or from
+// exec, and of a group that exists its members, outside, queue and peer and a
+// change of its runner to or from manual, to the operator. Under a
+// delegated pack apply every write of a group is first held to the record's values
+// (packGroupWrite): the record lets the deed through below, so its values are
+// checked here, where all of putGroup's callers pass.
 func checkGroupDefine(ctx context.Context, w *wtx, old, want Group, actor string) error {
 	if _, pack := DelegatedPackOf(ctx); pack {
 		if err := w.packGroupWrite(ctx, &want, actor); err != nil {
@@ -33,20 +34,25 @@ func checkGroupDefine(ctx context.Context, w *wtx, old, want Group, actor string
 		}
 	}
 	before, after := asStored(old.Config), asStored(want.Config)
-	for _, key := range []string{"cmd", "dir", "env_file", "kind", "args", "prompt", "worktrees", "effort", "model", GroupExit} {
+	for _, key := range []string{"cmd", "dir", "env_file", "kind", "args", "prompt", "worktrees", "effort", "model", GroupExit, "outside", "queue", GroupPeer} {
 		was, had := before[key]
 		is, has := after[key]
-		if had == has && reflect.DeepEqual(was, is) {
+		// A new group works nothing until a route says so (gateRoutes); one taken from a peer goes to no other yard.
+		if had == has && reflect.DeepEqual(was, is) || old.Name == "" && slices.Contains([]string{"outside", "queue", GroupPeer}, key) || key == GroupPeer && !has {
 			continue
 		}
 		if err := w.may(ctx, actor, ActChangeGroup, Object{Kind: KindGroup, Name: want.Name, Does: fmt.Sprintf("change %s on group %s", key, want.Name), Ask: Alone, Delegate: groupDelegates[key]}); err != nil {
 			return err
 		}
 	}
-	if want.Runner != old.Runner && (want.Runner == "exec" || old.Runner == "exec") {
-		if err := w.may(ctx, actor, ActChangeGroup, Object{Kind: KindGroup, Name: want.Name, Does: fmt.Sprintf("change runner on group %s", want.Name), Ask: Alone}); err != nil {
-			return err
-		}
+	moved, runners := "", []string{old.Runner, want.Runner}
+	if want.Runner != old.Runner && (slices.Contains(runners, "exec") || old.Name != "" && slices.Contains(runners, "manual")) {
+		moved = "runner"
+	} else if old.Name != "" && !slices.Equal(old.Members, want.Members) {
+		moved = "members"
+	}
+	if moved != "" {
+		return w.may(ctx, actor, ActChangeGroup, Object{Kind: KindGroup, Name: want.Name, Does: fmt.Sprintf("change %s on group %s", moved, want.Name), Ask: Alone})
 	}
 	return nil
 }

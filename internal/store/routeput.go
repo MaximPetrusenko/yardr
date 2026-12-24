@@ -27,7 +27,7 @@ type RouteChange struct {
 	Is  Route `json:"is"`
 }
 
-// SetRoute changes a route's chain, name or note and keeps its id and
+// SetRoute changes a route's chain (gateRoutes), name or note and keeps its id and
 // bead match. It logs route_set only when the route changes.
 func (s *Store) SetRoute(ctx context.Context, id string, e RouteEdit, actor string) (*RouteChange, error) {
 	var ch *RouteChange
@@ -106,7 +106,7 @@ func (w *wtx) setRoute(ctx context.Context, id string, e RouteEdit, actor string
 			return nil, err
 		}
 	}
-	if err := put(w.Tx, bRoutes, id, *r); err != nil {
+	if err := w.gateRoutes(ctx, actor, false, func() error { return put(w.Tx, bRoutes, id, *r) }); err != nil {
 		return nil, err
 	}
 	return ch, w.event("", "route_set", actor, map[string]any{"was": routeEvent(ch.Was), "is": routeEvent(*r)})
@@ -132,7 +132,7 @@ func (w *wtx) deleteRoute(ctx context.Context, id, actor string) error {
 	if ok, err := get(w.Tx, bRoutes, id, &r); err != nil || !ok {
 		return err
 	}
-	if err := w.Bucket(bRoutes).Delete([]byte(id)); err != nil {
+	if err := w.gateRoutes(ctx, actor, true, func() error { return w.Bucket(bRoutes).Delete([]byte(id)) }); err != nil {
 		return err
 	}
 	return w.event("", "route_removed", actor, routeEvent(r))

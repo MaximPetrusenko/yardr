@@ -279,6 +279,7 @@ func TestApplySubscribingTheInvokerItselfPassesUnrecorded(t *testing.T) {
 	o.Crew = map[string]string{"yardmaster": "boss"}
 	plan := build(t, st, load(t, starter), o)
 	seedGroups(t, st, plan, answered(t, plan, answers))
+	plan = build(t, st, load(t, starter), o)
 	res, err := pack.Apply(ctx, st, plan, pack.ApplyOptions{Answers: answered(t, plan, answers), Actor: "boss"})
 	if err == nil || !strings.Contains(err.Error(), "only the operator (me) may record the import of starter; this is boss") ||
 		!strings.Contains(err.Error(), "applying again records nothing") ||
@@ -321,6 +322,7 @@ func TestApplyFailsLoudSubscribingAnotherCrew(t *testing.T) {
 	o.Crew = map[string]string{"yardmaster": "boss"}
 	plan := build(t, st, load(t, starter), o)
 	seedGroups(t, st, plan, answered(t, plan, answers))
+	plan = build(t, st, load(t, starter), o)
 	res, err := pack.Apply(ctx, st, plan, pack.ApplyOptions{Answers: answered(t, plan, answers), Actor: "clerk"})
 	if res != nil || err == nil || !strings.Contains(err.Error(), "subscription boss ") ||
 		!strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "the import stopped here") {

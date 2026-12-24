@@ -940,6 +940,8 @@ func packDelegated(ctx context.Context, tx *bolt.Tx, actor string, act Action, o
 		return false
 	}
 	switch act {
+	case ActLoosenStage:
+		return obj.Delegate // held to the record before it was written
 	case ActChangeGroup, ActGrantCrew:
 		return has("group", obj.Name) || has("crew", obj.Name)
 	case ActChangeCrew:

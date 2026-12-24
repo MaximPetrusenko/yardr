@@ -38,9 +38,9 @@ func (w *wtx) door(ctx context.Context, sent []string, actor string, err error) 
 	refused := w.generalRefusal(ctx, words, actor)
 	if command == "route add" || command == "route rm" {
 		if refused != nil {
-			return fmt.Errorf("%v: the yardmaster runs %s itself; %v", err, line, refused)
+			return fmt.Errorf("%v: the yardmaster runs %s itself where the yard lets it; %v", err, line, refused)
 		}
-		return fmt.Errorf("%v: the yardmaster runs %s itself, and one a person is to see first goes as a general card (G:)", err, line)
+		return fmt.Errorf("%v: the yardmaster runs %s itself where the yard lets it, and files it as a general card (G:) where it is refused or a person is to see it first", err, line)
 	}
 	if refused != nil {
 		if ask, ok := IsOperatorOnly(refused); ok && ask == Askable {

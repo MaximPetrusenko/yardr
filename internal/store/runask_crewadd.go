@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -315,13 +316,14 @@ func crewRoleHidden(r rune) bool {
 // answers by its Strong mark, the one rule the delegated leg and the cards of
 // the strong few read too (design yardr-m90n 3.5), so that no card can say
 // otherwise of a preset: codex's approve for me is automatic review inside a
-// sandbox, which the mark leaves out. A label the catalogue does not name falls
-// back to the flags themselves (presetSkipsPermissions), which fail closed.
+// sandbox, which the mark leaves out. Flags of no preset skip where they hold
+// all of a strong one, or by themselves (presetSkipsPermissions).
 func presetSkips(cat Catalogue, kind string, p Permission) bool {
 	if known, ok := cat.preset(kind, p.Label); ok {
 		return known.Strong
 	}
-	return presetSkipsPermissions(p)
+	lacks := func(a string) bool { return !slices.Contains(p.Args, a) }
+	return presetSkipsPermissions(p) || slices.ContainsFunc(cat.presets(kind), func(s Permission) bool { return s.Strong && !slices.ContainsFunc(s.Args, lacks) })
 }
 
 // presetSkipsPermissions says whether a permission preset runs without
@@ -337,10 +339,10 @@ func presetSkipsPermissions(p Permission) bool {
 	}
 	for _, a := range p.Args {
 		switch a {
-		case "--dangerously-skip-permissions", "--dangerously-bypass-approvals-and-sandbox", "--yolo", "--always-approve", "--trust-all-tools", "--disable-approval", "--auto":
+		case "--dangerously-skip-permissions", "--dangerously-bypass-approvals-and-sandbox", "--yolo", "--always-approve", "--trust-all-tools", "--disable-approval", "--auto", "--allow-all", "--allow-all-tools":
 			return true
 		}
-		if strings.HasPrefix(a, "--trust-tools") {
+		if strings.HasPrefix(a, "--trust-tools") || strings.Contains(a, "bypassPermissions") {
 			return true
 		}
 	}

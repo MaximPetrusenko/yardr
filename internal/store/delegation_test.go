@@ -169,10 +169,13 @@ func TestDelegatedRuns(t *testing.T) {
 			func(y *delegationYard, ctx context.Context) error {
 				return y.api.PutGroup(ctx, store.Group{Name: "reviewers", Runner: "herdr", Limit: 1, Config: map[string]any{"kind": "codex", "model": "opus", "worktrees": y.dir}}, "yardmaster")
 			}, "group_set"},
-		{"group runner change taking-back a manual group", "yardr group add reviewers --runner herdr --set kind=claude", "group reviewers",
+		{"group runner change taking-back a peer group", "yardr group add reviewers --runner herdr --set kind=claude", "group reviewers",
 			func(y *delegationYard, ctx context.Context) error {
 				if _, err := y.api.GetGroup(y.ctx, "reviewers"); errors.Is(err, store.ErrNotFound) {
-					if err := y.api.PutGroup(y.ctx, store.Group{Name: "reviewers", Runner: "manual", Limit: 7, Members: []string{"jo", "ada"}}, "jo"); err != nil {
+					if _, err := y.api.AllowPeer(y.ctx, "north", store.PeerAllow{Send: []string{store.PeerBead}}, "jo"); err != nil {
+						return err
+					}
+					if err := y.api.PutGroup(y.ctx, store.Group{Name: "reviewers", Runner: store.PeerRunner, Limit: 7, Config: map[string]any{"peer": "north"}}, "jo"); err != nil {
 						return err
 					}
 				} else if err != nil {
@@ -238,8 +241,8 @@ func TestDelegatedRuns(t *testing.T) {
 			if rec.Back == "" || len(rec.Changes) == 0 {
 				t.Errorf("record holds no before-values or no taking-back: %+v", rec)
 			}
-			if c.name == "group runner change taking-back a manual group" && !strings.Contains(rec.Back, "--members jo,ada") {
-				t.Errorf("manual group's members missing from taking-back command: %q", rec.Back)
+			if c.name == "group runner change taking-back a peer group" && !strings.Contains(rec.Back, "--set 'peer=north'") {
+				t.Errorf("the peer is missing from the taking-back command: %q", rec.Back)
 			}
 			// A hook is taken back by its hook rm card, which only the
 			// operator approves, not by a terminal's command: the way back a

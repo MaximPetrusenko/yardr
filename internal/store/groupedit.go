@@ -34,9 +34,9 @@ type GroupChange struct {
 }
 
 // PutGroup adds or replaces a group, and logs group_set. The cmd, dir,
-// env_file, kind, args, prompt and worktrees settings, and a runner change
-// to or from exec, are the operator's alone (checkGroupDefine); the rest is
-// anyone's. From a pane the write is recorded as the pane's actor (paneAuthor).
+// env_file, kind, args, prompt and worktrees settings, and who works a group
+// that exists, are the operator's alone (checkGroupDefine, gateRoutes); the
+// rest is anyone's. From a pane the write is recorded as the pane's actor (paneAuthor).
 func (s *Store) PutGroup(ctx context.Context, g Group, actor string) error {
 	return s.write(func(w *wtx) error {
 		// Batch reruns this closure, so it writes a copy.
@@ -114,7 +114,7 @@ func putGroup(ctx context.Context, w *wtx, g *Group, actor string, limitExplicit
 			return err
 		}
 	}
-	if err := put(w.Tx, bGroups, g.Name, *g); err != nil {
+	if err := w.gateRoutes(ctx, actor, true, func() error { return put(w.Tx, bGroups, g.Name, *g) }); err != nil {
 		return err
 	}
 	data := map[string]any{"name": g.Name, "runner": g.Runner, "limit": g.Limit}
@@ -183,7 +183,7 @@ func (s *Store) GetGroup(ctx context.Context, name string) (*Group, error) {
 // beads it released. It logs one group_removed, which names the routes that
 // went with the group, as depot_removed does; a group that was not there
 // logs nothing. Removing a group is the operator's or the yardmaster's to
-// do (operatorOrYardmaster).
+// do (operatorOrYardmaster), as far as gateRoutes lets its routes go.
 func (s *Store) DeleteGroup(ctx context.Context, name, actor string) (int, error) {
 	released := 0
 	err := s.write(func(w *wtx) error {
@@ -197,8 +197,7 @@ func (s *Store) DeleteGroup(ctx context.Context, name, actor string) (int, error
 		}
 		// Batch reruns this closure when another call in the batch fails, so
 		// the count starts over with each attempt.
-		_, released, err = w.deleteGroup(name, actor)
-		return err
+		return w.gateRoutes(ctx, actor, false, func() (err error) { _, released, err = w.deleteGroup(name, actor); return err })
 	})
 	return released, err
 }

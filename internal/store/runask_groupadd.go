@@ -434,7 +434,7 @@ func (w *wtx) groupAddCard(run AskRun, _ bool) (AskRun, error) {
 		}
 		if args := str("args"); args != "" {
 			does = append(does, fmt.Sprintf("It starts them with %s.", strconv.Quote(args)))
-			if presetSkipsPermissions(Permission{Args: []string{args}}) {
+			if presetSkips(w.catalogue(), str("kind"), Permission{Args: argWords(args)}) {
 				does = append(does, "It skips permissions: it runs without asking for permission.")
 			}
 		}

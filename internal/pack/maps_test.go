@@ -647,6 +647,7 @@ func TestStageMapRefusedLeavesTheRestOfTheImport(t *testing.T) {
 		a[q.ID] = map[string]string{"kind": "claude", "dir": t.TempDir()}[q.Field]
 	}
 	seedGroups(t, st, plan, a)
+	plan = build(t, st, p, o)
 	res, err := pack.Apply(ctx, st, plan, pack.ApplyOptions{Answers: a, MapRefused: map[string]string{"linear": "not the operator"}, Actor: "boss"})
 	if err == nil || !strings.Contains(err.Error(), "only the operator (me) may record the import of starter; this is boss") ||
 		!strings.Contains(err.Error(), "applying again records nothing") {

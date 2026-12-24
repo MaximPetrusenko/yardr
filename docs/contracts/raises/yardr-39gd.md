@@ -1,0 +1,1 @@
+`internal/store` +130: yardmaster, note 47193 on yardr-39gd (24 Dec 2026, up to +130 from the week's allowance, ask 34815): the gate that holds to the operator a route change that goes round a stop of people, or brings a script, another yard or agents that run without asking to a stage; 123 of it is this change's, and 7 is the room yardr-63ce was shaped for

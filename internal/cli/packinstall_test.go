@@ -313,7 +313,8 @@ groups:
 // on PATH, a note on the card's bead says `installed <tool> for line <line>:
 // <tool>: ok ...`, `yardr pack needs` says `ok`, `general_cards=false` refuses
 // the same card, and one-word `pack install <pack>` still belongs to the
-// pack install row.
+// pack install row. A `route rm` the yardmaster is refused goes by such a card
+// too, and its approval removes the route.
 func TestPackInstallToolGeneralCard(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -503,6 +504,42 @@ groups:
 	}
 	if !strings.Contains(needsAfter, "standintool: ok 2.3.4") {
 		t.Fatalf("pack needs after = %s, want ok 2.3.4", needsAfter)
+	}
+
+	// A change of who works a stage that the yard refuses the yardmaster goes
+	// the same way: the card carries the command, and its approval makes the
+	// change as the operator.
+	if err := st.PutGroup(ctx, store.Group{Name: "people", Runner: "manual", Members: []string{"mckean"}}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	route, err := st.AddRoute(ctx, store.Route{Stage: "triage", Group: "people"}, "mckean")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runYardr("yardmaster", "route", "rm", route.ID); err == nil || !strings.Contains(out, "from the people of people to nobody; this is yardmaster: file it as a general card (G:)") {
+		t.Fatalf("route rm as the yardmaster = %v\n%s, want it refused to them", err, out)
+	}
+	if out, err := runYardr("yardmaster", "bead", "ask", bead.ID, "Remove the triage route?", "--to", "mckean", "--context", "test",
+		"--run-word", "route", "--run-word", "rm", "--run-word", route.ID); err != nil {
+		t.Fatalf("file route rm as a general card: %v\n%s", err, out)
+	}
+	if notes, err = st.Notes(ctx, bead.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ApproveAsk(ctx, bead.ID, notes[len(notes)-1].Seq, "mckean", true, nil, 0); err != nil {
+		t.Fatalf("approve route rm: %v", err)
+	}
+	stands := func() bool {
+		routes, err := st.Routes(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(routes, func(r store.Route) bool { return r.ID == route.ID })
+	}
+	for until := time.Now().Add(testload.Scale(15 * time.Second)); stands(); time.Sleep(25 * time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatalf("the approved card left route %s standing:\n%s", route.ID, srvLog.String())
+		}
 	}
 
 	// With general_cards set to false, the same card is refused with the

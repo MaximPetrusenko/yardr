@@ -108,8 +108,9 @@ yardr group add reviewers --runner herdr --set kind=codex --set preset=read-only
 The group keeps the flags and not the label.
 
 The `cmd`, `dir`, `env_file`, `kind`, `args`, `prompt`, `worktrees`, `effort`
-and `exit` settings, and a change of runner to or from `exec` by `group add`
-whole, are the operator's alone, but for what the yardmaster runs for them on
+and `exit` settings, a change of runner to or from `exec` by `group add`
+whole, and who works a group of people that exists ([below](#runners)), are
+the operator's alone, but for what the yardmaster runs for them on
 their mail (below): the store refuses each from anyone else, a crew
 member's pane included, and no `group set` run ask proposes one but `cmd`,
 `prompt`, `effort` and a permission preset that never asks, below. A new group is the
@@ -152,8 +153,9 @@ yardr group set reviewers model=opus preset=accept-edits --for ada --mail 1042
 ```
 
 The yard records the run for the operator and mails it to them. Free `args`,
-`env_file`, a `prompt`, a `cmd` and a change of runner to or from `exec` are
-never part of it. Every other setting is changed as above.
+`env_file`, a `prompt`, a `cmd`, `outside`, `queue`, the members and `peer` of a
+group that exists and a change of its runner to or from `exec` or `manual` are never part
+of it. Every other setting is changed as above.
 
 A group's `cmd`, its `prompt`, its `model` and the permission preset of its kind that
 never asks (`yardr harness show <kind>` lists the presets; free `args` are
@@ -550,9 +552,41 @@ changes nothing writes nothing and logs nothing; one that changes
 something logs `route_set` with the route as it was and as it is. A set
 never ties another route: which beads a route takes is not changed
 here. A bead claimed through the route keeps its group until its
-session ends; the next claim takes the new chain. Anyone may set a route,
-as anyone may add one, and the write is recorded as the pane-resolved
-actor.
+session ends; the next claim takes the new chain. The write is recorded as
+the pane-resolved actor.
+
+Anyone may add or set a route, and the operator or the yardmaster may remove
+one, with no card, as long as it loosens no stage. It is the operator's
+where, for some bead of some depot:
+
+- **a stage of people stops being one**: its beads would go to agents, a
+  script, another yard or nobody. The same holds where they would go to
+  people who are not all members of the group they had, to a group with no
+  members (which lets anyone move them on), or to one set `outside` or
+  `queue` where theirs was not;
+- **a script or another yard comes to work a stage** of the depot that no
+  route sent to that group before;
+- **agents that run without asking come to work a stage** of the depot where
+  none did, as a further group too. Those are the groups whose `args` hold a
+  preset of their kind that never asks, or a flag such as `--allow-all` or
+  `--permission-mode bypassPermissions`.
+
+The yard compares who takes each bead before the change and after it. So
+removing a depot's own route is held as well where a yard default to a script
+then takes its beads, and so are removing the group it names, adding a route
+for a label that ranks before the people's, and adding the group that a
+`{depot}` default waits for. Conditions, names, notes, a first route to people
+and a move among agents that ask are held by nothing. The refusal says who
+works the stage and who would:
+
+```
+only the operator (ada) may send stage triage of depot web from the people of decisions to the agents of builders; this is yardmaster: file it as a general card (G:)
+```
+
+The yardmaster files the command so, and the operator approves it
+([users.md](users.md#which-door-a-command-takes)). A line that anyone but the
+operator applies stops at such a route in the same words. Adding and removing
+a seat's row is not held.
 
 The stage, type, depot, labels, bead priority and originator are the
 route's identity: changing them is removing one route and adding another
@@ -1671,6 +1705,12 @@ applies to every stage the group works. Its beads stay on the board and
 out of each member's Waiting. Being in the queue lights no turn lamp.
 Members can still move the beads, and an open ask still reaches its
 recipient.
+
+A new group may be made with any `outside`, `queue`, members and `peer` by
+anyone. On a group that exists, a change of the four (a `peer` taken away
+aside), and of its runner from or to `manual`, is the operator's, since they decide who is told of a bead, who may
+move it on and which yard works it: the yardmaster files the command as a
+general card.
 
 An exec script acts as its group, whatever actor it names: a command
 from its session that says `YARDR_ACTOR=…` or `--actor …` is served as

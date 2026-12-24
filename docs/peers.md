@@ -2317,12 +2317,13 @@ yardr: bead web-4y35: only members of group arrivals may move it out of stage ar
   bead is, by anyone, and an unhold moves nothing: the bead is still in its
   stage, and still a member's to move on.
 
-The member check is a line a mistake does not cross, and no wall. Three
-things are anyone's who can run a command in this yard: adding a route that
-leads the first stage to another group (`yardr route add`), changing a
-group's members (`yardr group set <group> --members …`), and acting under a
-member's name from a shell that is no crew member's pane. Only the intake
-itself, and what the link carries, are the operator's alone.
+The member check is a line a mistake does not cross, and no wall. Acting
+under a member's name from a shell that is no crew member's pane is anyone's
+who can run a command in this yard. The rest is the operator's alone: a route
+that leads the first stage from its people to agents, a script, another yard
+or people who are no members ([groups.md](groups.md#changing-a-route)), a change of a
+group's members (`yardr group set <group> --members …`), the intake itself,
+and what the link carries.
 
 **A yard that refused a bead and no longer trusts the other yard that far**
 routes the intake's first stage to a group of people: that binds every

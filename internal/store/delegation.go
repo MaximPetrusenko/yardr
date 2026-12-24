@@ -793,9 +793,6 @@ func (w *wtx) delegatedGroup(d *DelegatedCall, old, g Group, had bool) error {
 		back = "yardr group rm " + shellQuote(g.Name)
 	case old.Runner != g.Runner:
 		words := []string{"yardr group add", shellQuote(g.Name), "--runner", shellQuote(old.Runner), "--limit", fmt.Sprint(old.Limit)}
-		if len(old.Members) > 0 {
-			words = append(words, "--members", shellQuote(strings.Join(old.Members, ",")))
-		}
 		for _, k := range slices.Sorted(maps.Keys(asStored(old.Config))) {
 			words = append(words, "--set", shellQuote(k+"="+valueWords(asStored(old.Config)[k])))
 		}

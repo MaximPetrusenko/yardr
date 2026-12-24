@@ -711,10 +711,10 @@ func routeEvent(r Route) map[string]any {
 // same scope already standing is refused, the standing route named
 // (checkRouteTie): the two would be ordered by id, which nobody chose. A
 // route with no depot is a yard default, one with a depot that depot's
-// own; the two scopes never tie.
-// From a session's or a crew member's pane the write is recorded as that
-// session's actor or that crew member, whatever actor says; from anywhere
-// else, as given (paneAuthor). One a device makes (PutRoute) says so (via).
+// own; the two scopes never tie. Anyone adds one, but the operator alone one
+// that loosens who works a stage (gateRoutes). From a pane the write is the
+// pane's, whatever actor says; from anywhere else, as given (paneAuthor).
+// One a device makes (PutRoute) says so (via).
 func (s *Store) AddRoute(ctx context.Context, r Route, actor string) (*Route, error) {
 	labels := dedupeOrdered(r.Labels())
 	r.Label, r.AndLabels = nil, nil
@@ -767,7 +767,7 @@ func (s *Store) AddRoute(ctx context.Context, r Route, actor string) (*Route, er
 			return err
 		}
 		r.ID = newEdgeID()
-		if err := put(w.Tx, bRoutes, r.ID, r); err != nil {
+		if err := w.gateRoutes(ctx, actor, true, func() error { return put(w.Tx, bRoutes, r.ID, r) }); err != nil {
 			return err
 		}
 		return w.event("", "route_added", actor, routeEvent(r))

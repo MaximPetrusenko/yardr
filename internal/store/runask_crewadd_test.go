@@ -74,7 +74,11 @@ func TestRunAskCrewAddApproves(t *testing.T) {
 	}
 	// The mark answers for a preset the catalogue names; a label it does not
 	// name keeps the flags check, which fails closed.
+	// Flags of no preset hold a strong one beside others, whatever its flags.
 	cat := testCatalogue()
+	unheard := Harness{Kind: "unheard"}
+	unheard.Flags.Permissions = []Permission{{Label: "all", Args: []string{"--every", "--word"}, Strong: true}}
+	cat.Harnesses = append(cat.Harnesses, unheard)
 	for _, c := range []struct {
 		kind string
 		p    Permission
@@ -85,6 +89,15 @@ func TestRunAskCrewAddApproves(t *testing.T) {
 		{"codex", Permission{Label: "not in the table", Args: []string{"--yolo"}}, true},
 		{"codex", Permission{Label: "not in the table", Args: []string{"--approve-for-me"}}, false},
 		{"codex", Permission{Label: "not in the table", Note: "never asks"}, true},
+		{"copilot", Permission{Args: []string{"--allow-all"}}, true},
+		{"copilot", Permission{Args: []string{"--allow-all-tools"}}, true},
+		{"claude", Permission{Args: []string{"--permission-mode", "bypassPermissions"}}, true},
+		{"claude", Permission{Args: argWords("--model opus --permission-mode=bypassPermissions")}, true},
+		{"claude", Permission{Args: []string{"--permission-mode", "auto"}}, false},
+		{"claude", Permission{Args: argWords("--permission-mode auto --model opus")}, false},
+		{"kiro", Permission{Args: []string{"--model", "auto", "--trust-tools=*"}}, true},
+		{"unheard", Permission{Args: argWords([]any{"--word", "--every"})}, true},
+		{"unheard", Permission{Args: argWords([]any{"--word"})}, false},
 	} {
 		if got := presetSkips(cat, c.kind, c.p); got != c.want {
 			t.Errorf("presetSkips(%s, %+v) = %v, want %v", c.kind, c.p, got, c.want)

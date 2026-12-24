@@ -140,11 +140,11 @@ func apply(t *testing.T, st store.API, p *pack.Plan, answers map[string]string) 
 	return applyAs(t, st, p, answers, "me")
 }
 
-// seedGroups writes a plan's groups and crew members as the operator me,
-// with the answers a of the import below merged as the import merges
-// them, so an import run as a crew member leaves what names what runs as
-// it is and reaches the behaviour under test: the held settings are the
-// operator's to change, an import by a crew member is not.
+// seedGroups writes a plan's groups, routes and crew members as the operator
+// me, with the answers a of the import below merged as the import merges
+// them, so an import run as a crew member leaves what names what runs, and
+// who works a stage, as it is and reaches the behaviour under test: the held
+// settings are the operator's to change, an import by a crew member is not.
 func seedGroups(t *testing.T, st store.API, p *pack.Plan, a pack.Answers) {
 	t.Helper()
 	for _, o := range p.Objects {
@@ -172,7 +172,21 @@ func seedGroups(t *testing.T, st store.API, p *pack.Plan, a pack.Answers) {
 			if v, ok := a["group."+agent.Name+".args"]; ok && slices.Contains(agent.Asks, "group."+agent.Name+".args") && strings.TrimSpace(v) != "" {
 				g.Config["args"] = strings.Fields(v)
 			}
+			if v, ok := a["group."+o.Name+".members"]; ok && slices.Contains(o.Asks, "group."+o.Name+".members") {
+				g.Members = strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' })
+			}
 			if err := st.PutGroup(ctx, g, "me"); err != nil {
+				t.Fatal(err)
+			}
+		case o.Kind == "route" && o.Route != nil && o.Route.Group != "":
+			r := store.Route{Stage: o.Route.Stage, Depot: &o.Route.Depot, Group: o.Route.Group}
+			if o.Route.Type != "" {
+				r.Type = &o.Route.Type
+			}
+			if o.Route.Originator != "" {
+				r.Originator = &o.Route.Originator
+			}
+			if _, err := st.AddRoute(ctx, r, "me"); err != nil {
 				t.Fatal(err)
 			}
 		case o.Kind == "crew" && o.CrewMember != nil:

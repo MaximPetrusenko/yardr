@@ -1147,9 +1147,9 @@ func TestRunAskListRefusals(t *testing.T) {
 		{"crew set yardmaster --unset prompt", "prompt is no grant of a crew member, and defines what the yard runs: " + "file yardr crew set yardmaster --unset prompt " + general},
 		{"group set builders runner=herdr", "file yardr group set builders runner=herdr " + general},
 		// Group add is a row of the list (runask_groupadd_test.go): a name in
-		// use is refused before anything else, and a group that sends beads
-		// to a linked yard, like a route to it, is anyone's to add (PutGroup
-		// and AddRoute check no one): the asker's own to run, so no card.
+		// use is refused before anything else, and a new group that sends
+		// beads to a linked yard is anyone's to add (a route to it is what
+		// gateRoutes holds): the asker's own to run, so no card.
 		{"group add builders --runner exec --set cmd=make", "this adds, it never replaces"},
 		{"group add exchange --runner peer --set peer=airy", "a peer group hands its beads to another yard"},
 		{"route rm r-1", "the yardmaster runs yardr route rm r-1 itself"},

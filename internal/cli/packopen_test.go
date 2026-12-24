@@ -73,7 +73,7 @@ func openApp(t *testing.T, sources ...string) *app {
 
 // seedPackHeld writes the pack's groups and crew members that name what
 // runs (its exec groups, any group with a held setting, and any crew
-// member with a role) as the operator me, so an import run as a crew
+// member with a role) and its routes to them as the operator me, so an import run as a crew
 // member below leaves those as they are and reaches the behaviour under
 // test: the held settings are the operator's to change, an import by a
 // crew member is not.
@@ -97,6 +97,7 @@ func seedPackHeld(t *testing.T, a *app, dir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	held := map[string]bool{}
 	for _, o := range plan.Objects {
 		switch {
 		case o.Kind == "group" && o.Group != nil:
@@ -128,6 +129,18 @@ func seedPackHeld(t *testing.T, a *app, dir string) {
 				g.Config["args"] = strings.Fields(v)
 			}
 			if err := a.st.PutGroup(ctx, g, "me"); err != nil {
+				t.Fatal(err)
+			}
+			held[g.Name] = true
+		case o.Kind == "route" && o.Route != nil && held[o.Route.Group]:
+			r := store.Route{Stage: o.Route.Stage, Depot: &o.Route.Depot, Group: o.Route.Group}
+			if o.Route.Type != "" {
+				r.Type = &o.Route.Type
+			}
+			if o.Route.Originator != "" {
+				r.Originator = &o.Route.Originator
+			}
+			if _, err := a.st.AddRoute(ctx, r, "me"); err != nil {
 				t.Fatal(err)
 			}
 		case o.Kind == "crew" && o.CrewMember != nil && o.CrewMember.Prompt != "":

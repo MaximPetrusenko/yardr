@@ -753,6 +753,7 @@ func TestDeclaredSourceRefusedLeavesTheRestOfTheImport(t *testing.T) {
 		a[q.ID] = map[string]string{"kind": "claude", "dir": t.TempDir()}[q.Field]
 	}
 	seedGroups(t, st, plan, a)
+	plan = build(t, st, p, o)
 	res, err := pack.Apply(ctx, st, plan, pack.ApplyOptions{Answers: a, SourceRefused: map[string]string{"pushover": "not the operator"}, Actor: "yardmaster"})
 	if err == nil || !strings.Contains(err.Error(), "may record the import of small") ||
 		!strings.Contains(err.Error(), "applying again records nothing") || !strings.Contains(err.Error(), "yardr bead ask --new - with Q: Apply line small to depot web?, C: the operator must approve the line's import and R: line apply small --depot web on stdin") {
