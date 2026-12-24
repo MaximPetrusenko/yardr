@@ -120,7 +120,7 @@ Outcomes:
   where a person reads your note. If the notes show the bead has already come
   back from review twice, do not send it back a third time: note why and
   `yardr bead hold <id>` so the yardmaster looks at it.
-- `question`, it needs a decision only Christopher can make: the ask has the
+- `question`, it needs a decision only {{operator}} can make: the ask has the
   question and the options (one `--move` each), and the bead goes to
   `decide`. A question with no options to pick from, one that wants their
   words, stays the note alone. Nothing is posted.
@@ -168,4 +168,4 @@ the note has the range-diff summary and the test result, and the outcome is
 resolution, touches nothing on the list above. When the branch touches any of
 it, the outcome is `done`, and the bead goes on to `review-security` for a full
 security review. Not sound, and not fixed forward: `changes` with a concrete
-finding, or `question` if it needs Christopher's choice.
+finding, or `question` if it needs {{operator}}'s choice.

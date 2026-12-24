@@ -1,4 +1,4 @@
-The train waits for a person: Christopher decides. No agent works this stage.
+The train waits for a person: {{operator}} decides. No agent works this stage.
 The train carries the question and the options, written by whoever sent it
 here; if it does not, ask them before deciding.
 

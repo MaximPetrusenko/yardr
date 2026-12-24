@@ -29,7 +29,7 @@ Outcomes:
   identity and notarized, and every Go binary matches the tag revision.
   The bead goes to `publish`.
 - `failed`: the signature is missing or bad; the note carries what minisign
-  said. The bead goes back to `sign`, where mckean is asked again.
+  said. The bead goes back to `sign`, where {{operator}} is asked again.
 - `question`: the release itself is wrong (the archives do not match the
   checksums, `install.sh` is not the tag's own, a linux archive's
   attestation does not verify, a darwin binary is not signed and

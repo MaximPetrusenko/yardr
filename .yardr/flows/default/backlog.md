@@ -14,6 +14,6 @@ The stage has no outcomes; whoever picks the bead moves it:
   company (`yardr bead advance <id> --to siding`);
 - to `new`, when the bead is already specified well enough to build:
   `yardr bead advance <id> --to new`;
-- to `decide`, when what the bead should be is Christopher's to decide: the
+- to `decide`, when what the bead should be is {{operator}}'s to decide: the
   question and the options go into the bead first
   (`yardr bead advance <id> --to decide`).

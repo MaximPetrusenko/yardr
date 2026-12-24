@@ -97,7 +97,7 @@ Outcomes:
   where a person reads your note. If the notes show the bead has already
   come back from a review twice, do not send it back a third time: note why
   and `yardr bead hold <id>` so the yardmaster looks at it.
-- `question`, what it opens is a choice only Christopher can make (a new
+- `question`, what it opens is a choice only {{operator}} can make (a new
   listener, a check loosened on purpose, a new caller of something that was
   the operator's): the ask has the question and the options (one `--move`
   each), and the bead goes to `decide`. A question with no options to pick

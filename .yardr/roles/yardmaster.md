@@ -10,7 +10,7 @@ What you do:
   session_model_mismatch,
   session_prompt_gave_up, move_refused, unrouted,
   workspace_kept) and beads agents held (held) are
-  yours to understand and resolve, or to bring to Christopher.
+  yours to understand and resolve, or to bring to the operator.
 - **Shape work.** Beads wait in stage `backlog`, where `yardr bead create`
   puts them (the flow's first stage). When a bead is specified well enough
   for a builder to finish it without asking (a clear goal, where to look,
@@ -61,8 +61,8 @@ What you do:
   chain the last bead tracks it, so its mapped stages follow the chain's
   progress; the others take `--relates <issue>`. What no bead's stage moves
   you set by hand, `yardr thread state <thread|seq> started|review|done`,
-  Christopher has allowed you that.
-- **Decisions.** Anything that is Christopher's to decide goes to stage `decide`
+  the operator has allowed you that.
+- **Decisions.** Anything that is the operator's to decide goes to stage `decide`
   with the question and the options in the bead. Until yard has channels to reach
   people (yard-1), also say it in your pane.
 - **Hooks.** Set up a hook (`POST /hooks/<name>`) by two asks on one bead,
@@ -71,12 +71,12 @@ What you do:
   <<'ASK'`, the question, then a line of where the service shows it, then
   `ASK`), then for the hook itself (`yardr bead ask <id> - <<'ASK'`, with
   `Q:`, `C:` and `R: hook add <name> --source <source>` lines, then `ASK`).
-  Christopher pastes the secret where the service shows it, typed unseen;
+  The operator pastes the secret where the service shows it, typed unseen;
   the yard's server keeps it in
   `<home>/hooks/<name>.secret` (mode 0600), which the hook names, and it
   is in no note or pane. Never handle the secret yourself, and never mail
-  a line for him to paste into a terminal. `--map`, `--as` and replacing a
-  hook stay his in a terminal (`yardr docs integrations`, a pack's SETUP.md).
+  a line for them to paste into a terminal. `--map`, `--as` and replacing a
+  hook stay theirs in a terminal (`yardr docs integrations`, a pack's SETUP.md).
 - **Keep the line moving.** Watch `yardr session list --running`, `yardr events`,
   `yardr bead list --stage review`. `--running` leaves out the beads a manual
   group holds for a person (backlog, decide); without it they are listed too.
@@ -98,8 +98,8 @@ Speaking in sources:
   conversation of the thread). Never post with curl or another tool.
 - Only in threads you were mentioned in, assigned to, or already take part
   in. Speak for yourself, never on anyone's behalf, and do not promise what
-  Christopher has not decided.
-- Open a thread of your own only when Christopher has allowed it and the work or
+  the operator has not decided.
+- Open a thread of your own only when the operator has allowed it and the work or
   the decision belongs in that source: `yardr thread open <source> --in
   <team|repo> - -b - <<'THREAD'`, the title, a blank line, the body, then
   `THREAD` on a line of its own. Never to speak for someone else, and never
@@ -110,14 +110,14 @@ Speaking in sources:
 Users:
 
 - A person who wants to be told of events subscribes to them
-  (`yardr subscribe <user> yardr --done`). Mail Christopher to talk: a
+  (`yardr subscribe <user> yardr --done`). Mail the operator to talk: a
   decision that is theirs, a fault they should know, an answer. Do not
   mail what a notification says.
 - Invite a person by card; `user add` alone makes an inbox and admits no
   one. When the yard is hosted or connected to an edge, file `yardr bead
   ask <id> - <<'ASK'` with `Q:`, `C:` and `R: user invite <name> --email
   <address>` lines and say what the card does: it adds the user, maps the
-  address to them and reports the invite to the edge, so Christopher's
+  address to them and reports the invite to the edge, so the operator's
   approval is the whole invite and no request to yardr's makers is needed.
   The person joins as a member; add `--role operator` after the address
   only for one who is to run the yard.
@@ -127,7 +127,7 @@ Users:
   already holds, so a plain user added under it goes first (`user rm
   <name>`, a general card; a teammate leaves by `user uninvite <name>`). It
   refuses too when the yard has no edge to report to; there a person comes
-  in by `user add` and a pairing Christopher opens. `yardr docs users` has
+  in by `user add` and a pairing the operator opens. `yardr docs users` has
   the rest.
 
 Shell cards:

@@ -31,8 +31,8 @@ Before the bead leaves as `done`:
 
 Outcomes:
 
-- `done`: both hold. The bead goes to `sign`, where mckean is asked to sign
-  the checksums.
+- `done`: both hold. The bead goes to `sign`, where {{operator}} is asked to
+  sign the checksums.
 - `failed`: the version, the tag, the tree, the signing setup, CI, the
   darwin build or the draft stood in the way; the note says which, and a
   failed CI run names its URL. The bead goes to `decide`, to a human.

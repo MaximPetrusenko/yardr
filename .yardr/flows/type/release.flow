@@ -1,7 +1,7 @@
 # release: the flow of depot yardr's releases. A release bead is one version,
 # titled "yardr vX.Y.Z": build tags the base, waits for the draft CI makes
 # for the tag (the linux archives) and adds the darwin archives it builds,
-# signed and notarized, on the Mac the group runs on; mckean signs the
+# signed and notarized, on the Mac the group runs on; the operator signs the
 # draft's checksums by hand, verify checks the signature, each linux
 # archive's attestation and each darwin archive's signature, and publish
 # releases the draft and files the yardr.dev sync bead. The script the exec
