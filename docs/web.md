@@ -763,7 +763,9 @@ a `note` for a view that is open to the network.
   log in on the new build; a view started by hand stays on its build until
   it is stopped and started again. When that is another build than the
   yardr that was asked, a line under the views says so (`this yardr is
-  build <build>: ...`).
+  build <build>: ...`). Restart it then: a page of an older view answers an
+  error (`no such method ...`) where it makes a call the new server no
+  longer has.
 - The views are read from the home, not from the server, so status lists
   them while the server is stopped too, and starts none.
 - While it serves, a view keeps a record in `<home>/webviews/` (its

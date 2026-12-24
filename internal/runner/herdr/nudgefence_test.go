@@ -76,7 +76,7 @@ esac`)
 	if _, err := s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr", Dir: t.TempDir(), Config: map[string]any{"kind": "claude"}}, "me"); err != nil {
 		t.Fatal(err)
 	}
-	for _, err := range []error{s.CrewStarted(ctx, "yardmaster", handle), s.Mail(ctx, "yardmaster", "hello after move", "chris")} {
+	for _, err := range []error{s.CrewStartedFor(ctx, "yardmaster", "", handle), s.Mail(ctx, "yardmaster", "hello after move", "chris")} {
 		if err != nil {
 			t.Fatal(err)
 		}

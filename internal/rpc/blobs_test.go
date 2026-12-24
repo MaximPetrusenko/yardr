@@ -73,8 +73,6 @@ func TestBlobsOverTheSocket(t *testing.T) {
 		// refusal tells what a shell does to a note in double quotes.
 		{"AddNote", `{"bead":"yd-shed","text":"","actor":"jo"}`,
 			`{"error":{"code":"error","message":"a note needs words: this one is empty, and a shell may have emptied it`},
-		{"AddNoted", `["yd-shed","","jo"]`,
-			`{"error":{"code":"error","message":"a note needs words: this one is empty, and a shell may have emptied it`},
 		{"AddNote", `{"bead":"yd-shed","text":"straight","actor":"jo"}`, `{}`},
 		{"AddNote", `["yd-shed","by array","jo"]`, `{}`},
 		{"Bead", `{"bead":"yd-shed"}`, `"text":"hung","at":`},

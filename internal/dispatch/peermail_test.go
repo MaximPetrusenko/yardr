@@ -28,7 +28,7 @@ func (y *peerYard) yardmaster(t *testing.T, peer string) *crewRunner {
 
 func (y *peerYard) mails(t *testing.T) []store.Event {
 	t.Helper()
-	page, err := y.api.Inbox(context.Background(), "yardmaster", 0)
+	page, err := y.api.InboxFor(context.Background(), "yardmaster", "", 0)
 	must(t, err)
 	var out []store.Event
 	for _, e := range page.Events {
@@ -219,7 +219,7 @@ func TestNudgeMailFromATrustedName(t *testing.T) {
 	_, err = a.api.MailPeer(ctx, "yardmaster", "b", "hello", "yardmaster")
 	must(t, err)
 	carry()
-	must(t, b.api.AckInbox(ctx, "yardmaster", b.mails(t)[0].Seq))
+	must(t, b.api.AckInboxFor(ctx, "yardmaster", "", b.mails(t)[0].Seq))
 	_, err = b.api.AllowPeer(ctx, "a", store.PeerAllow{Trust: map[string]string{"ada": "bo"}}, "jo")
 	must(t, err)
 

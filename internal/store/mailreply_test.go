@@ -480,7 +480,7 @@ func mailReplyToCrewHonoursOwnLoginOnly(t *testing.T, api store.API, ctx context
 	}
 	// The refusals sent nothing: open holds the two taken replies, and
 	// shut nothing.
-	got, err := api.Inbox(ctx, "open", 10)
+	got, err := api.InboxFor(ctx, "open", "", 10)
 	if err != nil || got.Total != 2 {
 		t.Fatalf("open's inbox = %+v, %v, want the two taken replies", got, err)
 	}
@@ -489,7 +489,7 @@ func mailReplyToCrewHonoursOwnLoginOnly(t *testing.T, api store.API, ctx context
 			t.Fatalf("open's inbox holds %+v, want jo's replies alone", got.Events)
 		}
 	}
-	if shut, err := api.Inbox(ctx, "shut", 10); err != nil || shut.Total != 0 {
+	if shut, err := api.InboxFor(ctx, "shut", "", 10); err != nil || shut.Total != 0 {
 		t.Fatalf("shut's inbox = %+v, %v, want nothing", shut, err)
 	}
 }

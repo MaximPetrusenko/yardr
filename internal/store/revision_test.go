@@ -180,7 +180,7 @@ func TestCrewRevision(t *testing.T) {
 		t.Fatal("a new crew member has no revision")
 	}
 	read := r.Revision
-	if err := s.MarkNotified(ctx, "yardmaster", 7); err != nil {
+	if err := s.MarkNotifiedFor(ctx, "yardmaster", "", 7); err != nil {
 		t.Fatal(err)
 	}
 	now, _ := s.GetCrew(ctx, "yardmaster")
@@ -194,7 +194,7 @@ func TestCrewRevision(t *testing.T) {
 			return err
 		},
 		"enable":  func() error { return s.SetCrewEnabled(ctx, "yardmaster", false, read, "me") },
-		"restart": func() error { return s.RequestRestart(ctx, "yardmaster", "why", read, "me") },
+		"restart": func() error { return s.RequestRestartFor(ctx, "yardmaster", "", "why", read, "me") },
 		"delete":  func() error { return s.DeleteCrew(ctx, "yardmaster", read, "me") },
 		// Expecting a revision of a crew member that does not exist yet.
 		"put new": func() error {

@@ -14,7 +14,7 @@ import (
 // first.
 func inboxKinds(t *testing.T, s store.API, name string) string {
 	t.Helper()
-	page, err := s.Inbox(context.Background(), name, 0)
+	page, err := s.InboxFor(context.Background(), name, "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,11 +164,11 @@ func TestAKindThatJoinsTheClassReachesTheCrewMadeBefore(t *testing.T) {
 		if got := inboxKinds(t, s, name); got != want {
 			t.Errorf("%s hears %q, want %q", name, got, want)
 		}
-		page, err := s.Inbox(ctx, name, 0)
+		page, err := s.InboxFor(ctx, name, "", 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := s.AckInbox(ctx, name, page.Last); err != nil {
+		if err := s.AckInboxFor(ctx, name, "", page.Last); err != nil {
 			t.Fatal(err)
 		}
 	}

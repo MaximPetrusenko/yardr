@@ -155,7 +155,6 @@ var Access = map[string]Class{
 	"IssueLinks":           Read,
 	"AddNote":              Agent,
 	"CommentPage":          Agent,
-	"AddNoted":             Agent,
 	"AddNotedAs":           Agent,
 	"AckNote":              Agent,
 	"MarkNoteTold":         Admin,
@@ -328,21 +327,7 @@ var Access = map[string]Class{
 	"GetCrew":              Read,
 	"DeleteCrew":           Admin,
 	"SetCrewEnabled":       Admin,
-	"CrewStarting":         DaemonOrOperator, // a handle the daemon's alone (store), a clear the operator's (yardr down)
-	"CrewStarted":          Daemon,
-	"CrewSettled":          Daemon,
-	"CrewStopped":          Admin,
-	"CrewGone":             Daemon,
-	"CrewLeft":             Daemon,
-	"CrewStatus":           Daemon,
-	"SetCrewHandle":        Daemon,
-	"CrewStartFailed":      Daemon,
-	"RequestRestart":       Admin,
-	"MarkRotationAsked":    Daemon,
-	"MarkContextAsked":     Daemon,
-	"SetContext":           Daemon,
-	"MarkNotified":         Daemon,
-	"CrewStartingFor":      DaemonOrOperator, // as CrewStarting
+	"CrewStartingFor":      DaemonOrOperator, // a handle the daemon's alone (store), a clear the operator's (yardr down)
 	"CrewStartedFor":       Daemon,
 	"CrewSettledFor":       Daemon,
 	"CrewStoppedFor":       Admin,
@@ -358,7 +343,6 @@ var Access = map[string]Class{
 	"MarkNotifiedFor":      Daemon,
 	"RecordCrewUsage":      Daemon,
 	"Journal":              Admin,
-	"CrewPrime":            Read,
 	"CrewPrimeFor":         Read,
 	"Remember":             Admin,
 	"Recall":               Read,
@@ -373,8 +357,6 @@ var Access = map[string]Class{
 	"React":            Agent,
 	"PutBlob":          Agent,
 	"PutBlobPart":      Agent,
-	"Inbox":            Read,
-	"AckInbox":         Admin,
 	"InboxFor":         Read,
 	"AckInboxFor":      Admin,
 	"AddUser":          Operator,
@@ -437,7 +419,6 @@ var Access = map[string]Class{
 	"AddSubscriptionKind":     Admin,
 	"RemoveSubscriptions":     Admin,
 	"RemoveSubscriptionsKind": Admin,
-	"RemoveSubscription":      Admin,
 	"RemoveSubscriptionKind":  Admin,
 	"Unwatch":                 Admin,
 	"FollowThread":            Admin,
@@ -534,7 +515,6 @@ var Access = map[string]Class{
 	"PairName":           Operator,
 	"PairClose":          Operator,
 	"PairCallRegister":   Admin, // but a call's card is the operator's, and the yardmaster's on a user's fresh word (store.ActPairCard)
-	"PairCallClose":      Operator,
 
 	// Packs.
 	"RecordPack": Admin,

@@ -338,7 +338,7 @@ func testFlapIsHeldThenAGenuineRemakeMakesAgain(t *testing.T) {
 	}
 	told := func() int {
 		t.Helper()
-		page, err := r.api.Inbox(ctx, "yardmaster", 0)
+		page, err := r.api.InboxFor(ctx, "yardmaster", "", 0)
 		must(t, err)
 		n := 0
 		for _, e := range page.Events {

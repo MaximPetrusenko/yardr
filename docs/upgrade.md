@@ -392,11 +392,12 @@ keeps its view as a login service, since the upgrade restarts that
 service before the gate. Where the view was started by hand the line
 names the restart instead (`view on <build>, started by hand: yardr web
 stop && yardr web start`), and fails nothing: the upgrade leaves a
-hand-started view alone. A view that 404s `/health` but answers `/` is
-on a build from before the route: it is skipped with an `old:` line
-naming the restart (`yardr web stop`, then `yardr web start`), not
-failed. A view that answers nothing fails with a line naming its URL. A
-yard with no web view skips the part.
+hand-started view alone. Until that restart some of its pages may answer
+an error, where they make a call the new server no longer has. A view
+that 404s `/health` but answers `/` is on a build from before the route:
+it is skipped with an `old:` line naming the restart (`yardr web stop`,
+then `yardr web start`), not failed. A view that answers nothing fails
+with a line naming its URL. A yard with no web view skips the part.
 
 ## JSON
 

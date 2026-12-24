@@ -516,7 +516,7 @@ func TestRunningCrewIsNotRestarted(t *testing.T) {
 	if _, err := st.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr", Config: map[string]any{"kind": "claude"}, On: []string{"held"}}, "me"); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.CrewStarted(ctx, "yardmaster", map[string]any{"pane": "p1"}); err != nil {
+	if err := st.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"pane": "p1"}); err != nil {
 		t.Fatal(err)
 	}
 	plan := build(t, st, load(t, starter), o)

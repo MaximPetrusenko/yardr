@@ -372,7 +372,7 @@ func TestPeerSourceBetweenTwoYards(t *testing.T) {
 	must(t, err)
 	cross(t, a, b)
 
-	page, err := a.api.Inbox(ctx, "clerk", 0)
+	page, err := a.api.InboxFor(ctx, "clerk", "", 0)
 	must(t, err)
 	var lines []string
 	for _, e := range page.Events {
@@ -391,7 +391,7 @@ func TestPeerSourceBetweenTwoYards(t *testing.T) {
 	}
 	// The yard that works the bead hears nothing through the source: the
 	// events go one way.
-	if page, err := b.api.Inbox(ctx, "clerk", 0); err != nil || len(page.Events) != 0 {
+	if page, err := b.api.InboxFor(ctx, "clerk", "", 0); err != nil || len(page.Events) != 0 {
 		t.Fatalf("clerk on b heard %+v, %v", page.Events, err)
 	}
 	if got := a.get(t, mine.ID); got.Stage != "build" || got.Hold || len(a.events(t, "hook_rule")) != 0 {

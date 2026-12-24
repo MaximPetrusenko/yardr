@@ -318,7 +318,7 @@ func TestUserServesTheCallsAndNoOther(t *testing.T) {
 	// its own session, whose visible screen keeps the ANSI styling.
 	// SessionAction, what its agent did last in its own words, is served by
 	// the same rule, and refused in the screen's words.
-	if err := st.CrewStarted(context.Background(), "yardmaster", map[string]any{"pane": "p1"}); err != nil {
+	if err := st.CrewStartedFor(context.Background(), "yardmaster", "", map[string]any{"pane": "p1"}); err != nil {
 		t.Fatal(err)
 	}
 	st.SetScreenReader(userScreenReader("\x1b[1mYardr yardmaster\x1b[0m\n❯ "))

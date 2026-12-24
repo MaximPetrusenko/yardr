@@ -176,7 +176,7 @@ func TestReplyToCrewMail(t *testing.T) {
 	if err != nil || out != "mail sent to clerk\n" {
 		t.Fatalf("reply = %q, %v", out, err)
 	}
-	page, err := st.Inbox(ctx, "clerk", 10)
+	page, err := st.InboxFor(ctx, "clerk", "", 10)
 	if err != nil || len(page.Events) != 1 || page.Events[0].Data["text"] != "Painted." || page.Events[0].Actor != "yardmaster" {
 		t.Fatalf("clerk's inbox = %+v, %v", page, err)
 	}

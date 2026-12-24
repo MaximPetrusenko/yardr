@@ -266,7 +266,7 @@ func TestUninstallStopsTheYardAndRemovesItsServices(t *testing.T) {
 			if system == "linux" {
 				herdrFile = filepath.Join(rig.dir, "yardr-herdr.service")
 			}
-			if err := st.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "yardmaster", "tab": "w1:t1"}); err != nil {
+			if err := st.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "yardmaster", "tab": "w1:t1"}); err != nil {
 				t.Fatal(err)
 			}
 

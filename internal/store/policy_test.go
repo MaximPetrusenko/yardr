@@ -267,7 +267,7 @@ func TestMaySourceCheckTellIsTheUsersAndTheOperators(t *testing.T) {
 	if err != nil {
 		t.Skipf("this process cannot be described: %v", err)
 	}
-	if err := api.CrewStarted(ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := api.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	pane := store.WithCaller(ctx, me)

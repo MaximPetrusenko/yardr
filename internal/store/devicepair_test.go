@@ -52,7 +52,7 @@ func TestDevicePairOpenIsTheOperators(t *testing.T) {
 	if err != nil {
 		t.Skipf("this process cannot be described: %v", err)
 	}
-	if err := api.CrewStarted(ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := api.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	const want = "a device is added by the operator, outside an agent's pane: whoever adds one decides who may speak as ada; this is the crew member yardmaster"

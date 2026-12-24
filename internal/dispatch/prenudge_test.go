@@ -48,7 +48,7 @@ func TestPreNudgeGateContractAndFailOpen(t *testing.T) {
 		r, err := s.GetCrew(ctx, "yardmaster")
 		must(t, err)
 		r.Handle["pane"], r.Handle[store.HandleKind] = "p-9", "claude"
-		must(t, s.SetCrewHandle(ctx, "yardmaster", r.Handle))
+		must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", r.Handle))
 
 		dir := t.TempDir()
 		reqPath, respPath := filepath.Join(dir, "req.json"), filepath.Join(dir, "resp.json")
@@ -134,7 +134,7 @@ func TestPreNudgeGateSendFenceRevalidation(t *testing.T) {
 			r, err := s.GetCrew(ctx, "yardmaster")
 			must(t, err)
 			r.Handle["pane"] = "p-other"
-			must(t, s.SetCrewHandle(ctx, "yardmaster", r.Handle))
+			must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", r.Handle))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -268,7 +268,7 @@ func TestPackObjectKey(t *testing.T) {
 	}
 }
 
-// RemoveSubscription drops the one subscription named, not the filtered
+// RemoveSubscriptionKind drops the one subscription named, not the filtered
 // ones of the same source and scope that RemoveSubscriptions without
 // filters takes with it.
 func TestRemoveSubscriptionIsExact(t *testing.T) {
@@ -285,14 +285,14 @@ func TestRemoveSubscriptionIsExact(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := st.RemoveSubscription(ctx, "yardmaster", plain, "yardmaster"); err != nil {
+	if err := st.RemoveSubscriptionKind(ctx, "yardmaster", "crew", plain, "yardmaster"); err != nil {
 		t.Fatal(err)
 	}
 	r, _ := st.GetCrew(ctx, "yardmaster")
 	if len(r.Subscriptions) != 1 || r.Subscriptions[0].String() != filtered.String() {
 		t.Fatalf("subscriptions = %v, want the filtered one alone", r.Subscriptions)
 	}
-	if err := st.RemoveSubscription(ctx, "yardmaster", plain, "yardmaster"); !errors.Is(err, store.ErrNotFound) {
+	if err := st.RemoveSubscriptionKind(ctx, "yardmaster", "crew", plain, "yardmaster"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("removing it again: %v", err)
 	}
 }

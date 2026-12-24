@@ -164,7 +164,7 @@ func TestDaemonOrOperatorPruneAndRestart(t *testing.T) {
 	if res, err := s.Prune(daemon, store.Retention{}, "yard"); err != nil || res == nil {
 		t.Fatalf("the daemon's prune = %+v, %v", res, err)
 	}
-	if err := s.RequestRestart(daemon, "yardmaster", "rotation", "", "yard"); err != nil {
+	if err := s.RequestRestartFor(daemon, "yardmaster", "", "rotation", "", "yard"); err != nil {
 		t.Fatalf("the daemon's restart = %v", err)
 	}
 	if err := s.RequestRestartFor(daemon, "clerk", "", "rotation", "", "yard"); err != nil {
@@ -207,7 +207,7 @@ func TestDaemonOrOperatorPruneAndRestart(t *testing.T) {
 	} else {
 		alone(err, "prune from a terminal as clerk")
 	}
-	if err := s.RequestRestart(other, "yardmaster", "x", "", "clerk"); err == nil ||
+	if err := s.RequestRestartFor(other, "yardmaster", "", "x", "", "clerk"); err == nil ||
 		err.Error() != "only the operator (jo) or the yardmaster (yardmaster) may restart a crew member" {
 		t.Errorf("restart from a terminal as clerk = %v", err)
 	} else {
@@ -217,7 +217,7 @@ func TestDaemonOrOperatorPruneAndRestart(t *testing.T) {
 		t.Errorf("the terminal refusals logged %d events", now-head)
 	}
 	// The operator from a terminal passes, before any pane is on record.
-	if err := s.RequestRestart(other, "clerk", "x", "", "jo"); err != nil {
+	if err := s.RequestRestartFor(other, "clerk", "", "x", "", "jo"); err != nil {
 		t.Errorf("restart as the operator = %v", err)
 	}
 	if _, err := s.Prune(other, store.Retention{}, "jo"); err != nil {
@@ -226,7 +226,7 @@ func TestDaemonOrOperatorPruneAndRestart(t *testing.T) {
 	// From the crew member's pane naming "yard": the daemon leg fails
 	// (not the holder) and the pane resolves to the member.
 	handle := map[string]any{"shell_pid": panePID, "shell_start": paneDesc.Start}
-	if err := s.CrewStarted(ctx, "clerk", handle); err != nil {
+	if err := s.CrewStartedFor(ctx, "clerk", "", handle); err != nil {
 		t.Fatal(err)
 	}
 	pane := store.WithCaller(ctx, panePID)

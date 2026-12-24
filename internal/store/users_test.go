@@ -216,7 +216,7 @@ func TestConversationPages(t *testing.T) {
 	}
 	// A page says who read what as the whole does, and is the same from
 	// the other side.
-	if err := s.AckInbox(ctx, "yardmaster", seq(5)); err != nil {
+	if err := s.AckInboxFor(ctx, "yardmaster", "", seq(5)); err != nil {
 		t.Fatal(err)
 	}
 	page, more, _ := s.Conversation(ctx, "yardmaster", "jo", 0, 3, 0)
@@ -267,7 +267,7 @@ func TestUserInbox(t *testing.T) {
 		t.Fatalf("ada's inbox = %s", letters(ada.Mail))
 	}
 	for _, r := range []string{"yardmaster", "clerk"} {
-		if page, _ := s.Inbox(ctx, r, 0); page.Total != 0 {
+		if page, _ := s.InboxFor(ctx, r, "", 0); page.Total != 0 {
 			t.Fatalf("%s's inbox has mail to a user: %+v", r, page.Events)
 		}
 	}
@@ -373,7 +373,7 @@ func TestConversation(t *testing.T) {
 
 	// The yardmaster acknowledges its inbox through the first mail: that one is
 	// read. jo acknowledges all of theirs.
-	if err := s.AckInbox(ctx, "yardmaster", conv[0].Seq); err != nil {
+	if err := s.AckInboxFor(ctx, "yardmaster", "", conv[0].Seq); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.AckUserInbox(ctx, "jo", conv[3].Seq, "jo"); err != nil {
@@ -383,7 +383,7 @@ func TestConversation(t *testing.T) {
 	if got := letters(conv); got != "jo>yardmaster freeze read | yardmaster>jo noted read | jo>yardmaster lifted unread | yardmaster>jo ok read" {
 		t.Fatalf("read state = %s", got)
 	}
-	if err := s.AckInbox(ctx, "yardmaster", conv[2].Seq); err != nil {
+	if err := s.AckInboxFor(ctx, "yardmaster", "", conv[2].Seq); err != nil {
 		t.Fatal(err)
 	}
 	if conv, _, _ = s.Conversation(ctx, "jo", "yardmaster", 0, 0, 0); !conv[2].Read {
@@ -466,7 +466,7 @@ func TestUserNameReused(t *testing.T) {
 	if err := s.Mail(ctx, "ada", "to the crew member", "yardmaster"); err != nil {
 		t.Fatal(err)
 	}
-	if page, _ := s.Inbox(ctx, "ada", 0); page.Total != 1 || page.Events[0].Data["text"] != "to the crew member" {
+	if page, _ := s.InboxFor(ctx, "ada", "", 0); page.Total != 1 || page.Events[0].Data["text"] != "to the crew member" {
 		t.Fatalf("crew member ada's inbox = %+v", page.Events)
 	}
 }
@@ -503,7 +503,7 @@ func TestMailReadIsAnEvent(t *testing.T) {
 
 	// Nothing to read: no event.
 	at := head()
-	if err := s.AckInbox(ctx, "yardmaster", at); err != nil {
+	if err := s.AckInboxFor(ctx, "yardmaster", "", at); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.AckUserInbox(ctx, "ada", at, "ada"); err != nil {
@@ -517,7 +517,7 @@ func TestMailReadIsAnEvent(t *testing.T) {
 		t.Fatal(err)
 	}
 	mail := head()
-	if err := s.AckInbox(ctx, "yardmaster", mail); err != nil {
+	if err := s.AckInboxFor(ctx, "yardmaster", "", mail); err != nil {
 		t.Fatal(err)
 	}
 	evs := kindsAfter(t, s, mail)
@@ -527,7 +527,7 @@ func TestMailReadIsAnEvent(t *testing.T) {
 	}
 	// The same again reads nothing new.
 	at = head()
-	if err := s.AckInbox(ctx, "yardmaster", mail); err != nil {
+	if err := s.AckInboxFor(ctx, "yardmaster", "", mail); err != nil {
 		t.Fatal(err)
 	}
 	if evs := kindsAfter(t, s, at); len(evs) != 0 {
@@ -579,10 +579,10 @@ func TestCrewStatus(t *testing.T) {
 	s := storetest.New(t)
 	ctx := context.Background()
 	party(t, s, "yardmaster")
-	if err := s.CrewStatus(ctx, "yardmaster", "napping"); err == nil {
+	if err := s.CrewStatusFor(ctx, "yardmaster", "", "napping"); err == nil {
 		t.Fatal("a status nobody knows was taken")
 	}
-	if err := s.CrewStatus(ctx, "nobody", "idle"); !errors.Is(err, store.ErrNotFound) {
+	if err := s.CrewStatusFor(ctx, "nobody", "", "idle"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("status of no crew member = %v", err)
 	}
 	status := func() string {
@@ -593,15 +593,15 @@ func TestCrewStatus(t *testing.T) {
 		return r.Status
 	}
 	// Not running: nothing is doing anything.
-	if err := s.CrewStatus(ctx, "yardmaster", "idle"); err != nil || status() != "" {
+	if err := s.CrewStatusFor(ctx, "yardmaster", "", "idle"); err != nil || status() != "" {
 		t.Fatalf("status of a stopped crew member = %q, %v", status(), err)
 	}
-	if err := s.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "a"}); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "a"}); err != nil {
 		t.Fatal(err)
 	}
 	at, _ := s.Head(ctx)
 	for _, st := range []string{"working", "working", "blocked", "idle"} {
-		if err := s.CrewStatus(ctx, "yardmaster", st); err != nil || status() != st {
+		if err := s.CrewStatusFor(ctx, "yardmaster", "", st); err != nil || status() != st {
 			t.Fatalf("status %s = %q, %v", st, status(), err)
 		}
 	}
@@ -615,7 +615,7 @@ func TestCrewStatus(t *testing.T) {
 	if strings.Join(got, " ") != ">working working>blocked blocked>idle" {
 		t.Fatalf("status events = %v", got)
 	}
-	if err := s.CrewStopped(ctx, "yardmaster", "gone"); err != nil || status() != "" {
+	if err := s.CrewStoppedFor(ctx, "yardmaster", "", "gone"); err != nil || status() != "" {
 		t.Fatalf("status after the stop = %q, %v", status(), err)
 	}
 }

@@ -66,7 +66,7 @@ func blockedYardmaster(t *testing.T, panes ...string) *blocked {
 			*to = append(*to, agent)
 			if b.logsIn {
 				pane = answeredPane
-				if err := b.st.SetCrewHandle(context.Background(), "yardmaster", yardmasterHandle()); err != nil {
+				if err := b.st.SetCrewHandleFor(context.Background(), "yardmaster", "", yardmasterHandle()); err != nil {
 					t.Error(err)
 				}
 			}
@@ -331,7 +331,7 @@ func TestSetupTalkToTheYardmasterOffersItsPane(t *testing.T) {
 	t.Setenv("HERDR_ENV", "")
 	stub(t, &pollEvery, 0)
 	stub(t, &yardmasterWait, 30*time.Millisecond)
-	if err := st.CrewStarted(context.Background(), "yardmaster", yardmasterHandle()); err != nil {
+	if err := st.CrewStartedFor(context.Background(), "yardmaster", "", yardmasterHandle()); err != nil {
 		t.Fatal(err)
 	}
 	pane, visits := loginPane, 0

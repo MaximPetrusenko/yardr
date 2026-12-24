@@ -434,7 +434,7 @@ func TestHostedCallAllowance(t *testing.T) {
 	if _, err := y.s.GrantSource(y.ctx, "google-docs", "write", store.Grantee{Crew: "yardmaster"}, "", "jo"); err != nil {
 		t.Fatal(err)
 	}
-	if err := y.s.CrewStarted(y.ctx, "yardmaster", map[string]any{"pane": "p1"}); err != nil {
+	if err := y.s.CrewStartedFor(y.ctx, "yardmaster", "", map[string]any{"pane": "p1"}); err != nil {
 		t.Fatal(err)
 	}
 	crewWrite := map[string]string{"docId": "d3", "paragraphs": "Crew-review-notes"}

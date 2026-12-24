@@ -222,7 +222,7 @@ Each cross-concept verb is owned by exactly one interface:
   `AckUserNotifications`; `Pushes`, `DropPushes`, `PushTried` (the
   outbound queue).
 - Crew: the `*For` methods (a crew member serving a user);
-  `RecordCrewUsage`, `CrewPrime`, `CrewPrimeFor`.
+  `RecordCrewUsage`, `CrewPrimeFor`.
 - Peers: `PeerBeadSend`, `SettlePeerBeads`, `PeerFetches`,
   `PeerFetched`, `PeerFetchFailed`, `PeerBases`, `PeerPulled` (beads
   across the link); `PeerRead`, `PeerReadKept`, `PeerNote` (reading and

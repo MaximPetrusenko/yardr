@@ -56,7 +56,7 @@ func TestInboxReadsOnlyTheCrewEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := own.InboxReads()
-	page, err := s.Inbox(ctx, "yardmaster", 3)
+	page, err := s.InboxFor(ctx, "yardmaster", "", 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestInboxIndexBuiltForOldStore(t *testing.T) {
 	}
 	s.Close(ctx)
 	s = storetest.Open(t, path)
-	page, err := s.Inbox(ctx, "yardmaster", 0)
+	page, err := s.InboxFor(ctx, "yardmaster", "", 0)
 	if err != nil || page.Total != 1 || page.Events[0].Data["text"] != "kept across the upgrade" {
 		t.Fatalf("inbox after reopen = %+v %v", page, err)
 	}
@@ -289,7 +289,7 @@ func TestPruneKeepsWhatACrewHasNotRead(t *testing.T) {
 	if _, err := s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "me"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "a1"}); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "a1"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := own.BulkEvents(100, "noise", nil); err != nil {
@@ -302,7 +302,7 @@ func TestPruneKeepsWhatACrewHasNotRead(t *testing.T) {
 	if err := own.BulkEvents(100, "noise", nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AckInbox(ctx, "yardmaster", mail-1); err != nil {
+	if err := s.AckInboxFor(ctx, "yardmaster", "", mail-1); err != nil {
 		t.Fatal(err)
 	}
 	if err := own.Backdate(1, head(t, s), time.Now().Add(-100*24*time.Hour)); err != nil {
@@ -315,12 +315,12 @@ func TestPruneKeepsWhatACrewHasNotRead(t *testing.T) {
 	if res.Events != int(mail-1) || !strings.Contains(res.HeldBy, "crew member yardmaster") {
 		t.Fatalf("pruned %+v, want %d events held by the yardmaster", res, mail-1)
 	}
-	page, err := s.Inbox(ctx, "yardmaster", 0)
+	page, err := s.InboxFor(ctx, "yardmaster", "", 0)
 	if err != nil || page.Total != 1 || page.Events[0].Data["text"] != "read me" {
 		t.Fatalf("inbox = %+v %v", page, err)
 	}
 	// Once read, it may go.
-	if err := s.AckInbox(ctx, "yardmaster", page.Last); err != nil {
+	if err := s.AckInboxFor(ctx, "yardmaster", "", page.Last); err != nil {
 		t.Fatal(err)
 	}
 	if res, err := s.Prune(ctx, keep90, "me"); err != nil || res.Events != 101 {
@@ -382,7 +382,7 @@ func TestPruneIgnoresAStoppedCrewInbox(t *testing.T) {
 	if res.Events != int(h-1) || res.HeldBy != "" || res.Expired["yardmaster"] != 3 {
 		t.Fatalf("pruned %+v, want %d events, nothing held, 3 expired for the yardmaster", res, h-1)
 	}
-	if page, err := s.Inbox(ctx, "yardmaster", 0); err != nil || page.Total != 0 {
+	if page, err := s.InboxFor(ctx, "yardmaster", "", 0); err != nil || page.Total != 0 {
 		t.Fatalf("inbox after prune = %+v %v, want empty", page, err)
 	}
 	evs := journalEvents(t, s, "yardmaster", "inbox_expired")
@@ -407,7 +407,7 @@ func TestPruneDropsUnreadPastTheInboxRetention(t *testing.T) {
 	if _, err := s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "me"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "a1"}); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "a1"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Mail(ctx, "yardmaster", "forgotten", "me"); err != nil {
@@ -435,7 +435,7 @@ func TestPruneDropsUnreadPastTheInboxRetention(t *testing.T) {
 	if err != nil || res.Events >= int(old) || !strings.Contains(res.HeldBy, "crew member yardmaster") {
 		t.Fatalf("unbounded prune = %+v %v, want only what came before the mail pruned, held by the yardmaster", res, err)
 	}
-	if page, err := s.Inbox(ctx, "yardmaster", 0); err != nil || page.Total != 2 {
+	if page, err := s.InboxFor(ctx, "yardmaster", "", 0); err != nil || page.Total != 2 {
 		t.Fatalf("inbox after the unbounded prune = %+v %v, want both mails", page, err)
 	}
 	keep := store.Retention{Events: 90 * 24 * time.Hour, Inbox: 180 * 24 * time.Hour}
@@ -449,7 +449,7 @@ func TestPruneDropsUnreadPastTheInboxRetention(t *testing.T) {
 	if evs, err := s.EventsSince(ctx, 0, 1); err != nil || len(evs) != 1 || evs[0].Seq != pending {
 		t.Fatalf("oldest event left = %+v %v, want the pending mail %d", evs, err, pending)
 	}
-	page, err := s.Inbox(ctx, "yardmaster", 0)
+	page, err := s.InboxFor(ctx, "yardmaster", "", 0)
 	if err != nil || page.Total != 1 || page.Events[0].Data["text"] != "still pending" {
 		t.Fatalf("inbox = %+v %v", page, err)
 	}

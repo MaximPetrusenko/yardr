@@ -84,7 +84,7 @@ func (y *timerYard) refused(actor string, nt NewTimer, want string) {
 // fired are the texts of the timer events in name's inbox.
 func (y *timerYard) fired(name string) []string {
 	y.t.Helper()
-	page, err := y.Inbox(context.Background(), name, 0)
+	page, err := y.InboxFor(context.Background(), name, "", 0)
 	if err != nil {
 		y.t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestTimerToAUserIsMail(t *testing.T) {
 		t.Fatalf("conversation = %+v, %v", conv, err)
 	}
 	for _, r := range []string{"yardmaster", "clerk"} {
-		if page, _ := y.Inbox(ctx, r, 0); page.Total != 0 {
+		if page, _ := y.InboxFor(ctx, r, "", 0); page.Total != 0 {
 			t.Fatalf("%s was told of a timer for jo: %+v", r, page.Events)
 		}
 	}
@@ -610,7 +610,7 @@ func TestTimersInPrime(t *testing.T) {
 	y.add("yardmaster", NewTimer{Reason: "own", Due: y.in(time.Hour)})
 	y.add("yardmaster", NewTimer{To: "jo", Reason: "for jo", Due: y.in(2 * time.Hour)})
 	y.add("clerk", NewTimer{Reason: "clerk's", Due: y.in(time.Hour)})
-	p, err := y.CrewPrime(context.Background(), "yardmaster")
+	p, err := y.CrewPrimeFor(context.Background(), "yardmaster", "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -585,7 +585,7 @@ func TestSetupTalkToTheYardmaster(t *testing.T) {
 		t.Fatalf("focused %v, chats %v, next %s\n%s", *focused, *chats, todo(t, st), out)
 	}
 
-	if err := st.CrewStarted(context.Background(), "yardmaster", yardmasterHandle()); err != nil {
+	if err := st.CrewStartedFor(context.Background(), "yardmaster", "", yardmasterHandle()); err != nil {
 		t.Fatal(err)
 	}
 	// A live pane at a login prompt has not answered the onboarding prompt:

@@ -64,7 +64,6 @@ type API interface {
 	IssueLinks(ctx context.Context, issue string) ([]Link, error)
 	AddNote(ctx context.Context, id, text, actor string, files ...BlobFile) error
 	CommentPage(ctx context.Context, id, text, at, actor string) (*PageAt, error)
-	AddNoted(ctx context.Context, id, text, actor string) (*Note, error)
 	AddNotedAs(ctx context.Context, id, text, actor, session string, files ...BlobFile) (*Note, error)
 	AckNote(ctx context.Context, id string, seq uint64, session, actor string) (*Note, error)
 	MarkNoteTold(ctx context.Context, id string, seq uint64, session, delivery string) error
@@ -241,20 +240,6 @@ type API interface {
 	GetCrew(ctx context.Context, name string) (*CrewMember, error)
 	DeleteCrew(ctx context.Context, name, rev, actor string) error
 	SetCrewEnabled(ctx context.Context, name string, enabled bool, rev, actor string) error
-	CrewStarting(ctx context.Context, name string, handle map[string]any) error
-	CrewStarted(ctx context.Context, name string, handle map[string]any) error
-	CrewSettled(ctx context.Context, name string) error
-	CrewStopped(ctx context.Context, name, reason string) error
-	CrewGone(ctx context.Context, name, reason string) error
-	CrewLeft(ctx context.Context, name string, left []map[string]any) error
-	CrewStatus(ctx context.Context, name, status string) error
-	SetCrewHandle(ctx context.Context, name string, handle map[string]any) error
-	CrewStartFailed(ctx context.Context, name, reason string, backoff time.Duration) error
-	RequestRestart(ctx context.Context, name, reason, rev, actor string) error
-	MarkRotationAsked(ctx context.Context, name string) error
-	MarkContextAsked(ctx context.Context, name string, pct, window int) error
-	SetContext(ctx context.Context, name string, pct, window int) error
-	MarkNotified(ctx context.Context, name string, seq uint64) error
 	CrewStartingFor(ctx context.Context, name, user string, handle map[string]any) error
 	CrewStartedFor(ctx context.Context, name, user string, handle map[string]any) error
 	CrewSettledFor(ctx context.Context, name, user string) error
@@ -280,8 +265,6 @@ type API interface {
 	ReplyMail(ctx context.Context, mail uint64, message, actor string, files ...BlobFile) (*RepliedMail, error)
 	React(ctx context.Context, seq uint64, emoji, actor string) error
 	PutBlob(ctx context.Context, data []byte) (*BlobRef, error)
-	Inbox(ctx context.Context, name string, limit int) (*InboxPage, error)
-	AckInbox(ctx context.Context, name string, through uint64) error
 	InboxFor(ctx context.Context, name, user string, limit int) (*InboxPage, error)
 	AckInboxFor(ctx context.Context, name, user string, through uint64) error
 	AddUser(ctx context.Context, name, actor string) (*User, error)
@@ -319,7 +302,6 @@ type API interface {
 	Timers(ctx context.Context, name string) ([]Timer, error)
 	RemoveTimer(ctx context.Context, id, actor string) (*Timer, error)
 	FireTimers(ctx context.Context, at time.Time) (*TimerPass, error)
-	CrewPrime(ctx context.Context, name string) (*Prime, error)
 	CrewPrimeFor(ctx context.Context, name, user string) (*Prime, error)
 	// Prime is what crew's session reads at prime from files and settings:
 	// its role, the operator, the memory titles and each depot's rules
@@ -335,7 +317,6 @@ type API interface {
 	AddSubscriptionKind(ctx context.Context, name, kind string, sub Subscription, actor string) error
 	RemoveSubscriptions(ctx context.Context, name, source, scope string, where map[string]string, actor string) (int, error)
 	RemoveSubscriptionsKind(ctx context.Context, name, kind, source, scope string, where map[string]string, actor string) (int, error)
-	RemoveSubscription(ctx context.Context, name string, sub Subscription, actor string) error
 	RemoveSubscriptionKind(ctx context.Context, name, kind string, sub Subscription, actor string) error
 	Unwatch(ctx context.Context, name, bead, actor string) (int, error)
 	FollowThread(ctx context.Context, name, source, thread, actor string) error
@@ -428,7 +409,6 @@ type API interface {
 	PairName(ctx context.Context, id, name, actor string) (*Pairing, error)
 	PairClose(ctx context.Context, id, actor string) error
 	PairCallRegister(ctx context.Context, o PairCallOffer, actor string) (*PairCall, error)
-	PairCallClose(ctx context.Context, id, actor string) error
 
 	ProposePreview(ctx context.Context, np NewPreview, actor string) (*Preview, error)
 	Previews(ctx context.Context) ([]Preview, error)

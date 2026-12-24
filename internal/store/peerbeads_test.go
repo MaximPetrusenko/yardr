@@ -1159,7 +1159,7 @@ func TestPeerBeadMoveFromACrewPane(t *testing.T) {
 	if err != nil {
 		t.Skipf("this process cannot be described: %v", err)
 	}
-	if err := y.api.CrewStarted(y.ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": st.Start}); err != nil {
+	if err := y.api.CrewStartedFor(y.ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": st.Start}); err != nil {
 		t.Fatal(err)
 	}
 	pane := store.WithCaller(y.ctx, me)
@@ -1173,17 +1173,17 @@ func TestPeerBeadMoveFromACrewPane(t *testing.T) {
 		t.Fatalf("an advance from the yardmaster's pane as jo = %v", err)
 	}
 	// The shell is gone, and its pid someone else's: jo is jo again.
-	if err := y.api.CrewStarted(y.ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": st.Start + 1}); err != nil {
+	if err := y.api.CrewStartedFor(y.ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": st.Start + 1}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := y.own.Advance(pane, one.ID, "build", store.Expect{}, "jo"); err != nil {
 		t.Fatalf("a member's move from a pid a crew member's shell once had: %v", err)
 	}
 	// The pane of a crew member the group names, the yardmaster's tab closed.
-	if err := y.api.CrewStarted(y.ctx, "yardmaster", map[string]any{}); err != nil {
+	if err := y.api.CrewStartedFor(y.ctx, "yardmaster", "", map[string]any{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := y.api.CrewStarted(y.ctx, "warden", map[string]any{"shell_pid": me, "shell_start": st.Start}); err != nil {
+	if err := y.api.CrewStartedFor(y.ctx, "warden", "", map[string]any{"shell_pid": me, "shell_start": st.Start}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := y.own.Advance(pane, two.ID, "build", store.Expect{}, "stranger"); err != nil {
@@ -1227,7 +1227,7 @@ func TestMembersByThePane(t *testing.T) {
 	pane := store.WithCaller(y.ctx, me)
 
 	// The pane of a crew member that is no member.
-	if err := y.api.CrewStarted(y.ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": st.Start}); err != nil {
+	if err := y.api.CrewStartedFor(y.ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": st.Start}); err != nil {
 		t.Fatal(err)
 	}
 	// The move is recorded as the pane's actor before the member check
@@ -1236,7 +1236,7 @@ func TestMembersByThePane(t *testing.T) {
 		!strings.Contains(err.Error(), `only members of group decisions may move it out of stage decide: jo (you are "yardmaster")`) {
 		t.Fatalf("a move from the yardmaster's pane as jo = %v", err)
 	}
-	if err := y.api.CrewStarted(y.ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": st.Start + 1}); err != nil {
+	if err := y.api.CrewStartedFor(y.ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": st.Start + 1}); err != nil {
 		t.Fatal(err)
 	}
 	// The pane of the agent that works another bead.

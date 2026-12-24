@@ -186,7 +186,7 @@ func daemonUp(t *testing.T) *daemonTrial {
 	// The sessions, on the local store: over the socket their writes are
 	// the daemon's alone.
 	panes := &paneRunner{status: map[string]string{"yardmaster": "idle", "conversation": "idle", "busy": "idle"}, fail: map[string]bool{}}
-	if err := local.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "yardmaster", "tab": "w1:t1"}); err != nil {
+	if err := local.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "yardmaster", "tab": "w1:t1"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := local.PutDepot(ctx, store.Depot{Name: "repo"}, "Jo"); err != nil {

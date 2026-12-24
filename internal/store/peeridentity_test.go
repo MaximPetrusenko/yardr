@@ -375,7 +375,7 @@ func TestPeerRenameCarriesSpeakerFilters(t *testing.T) {
 	}
 	inbox := func(t *testing.T) int {
 		t.Helper()
-		page, err := y.api.Inbox(y.ctx, "clerk", 0)
+		page, err := y.api.InboxFor(y.ctx, "clerk", "", 0)
 		if err != nil {
 			t.Fatal(err)
 		}

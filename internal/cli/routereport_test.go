@@ -1799,8 +1799,7 @@ func TestRouteReportReviewFixed(t *testing.T) {
 	}
 	noted := func(id, text, author string) {
 		t.Helper()
-		_, err := st.AddNoted(ctx, id, text, author)
-		must(err)
+		must(st.AddNote(ctx, id, text, author))
 	}
 	agent := herdr.AgentName
 
