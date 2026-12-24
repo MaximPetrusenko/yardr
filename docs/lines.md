@@ -445,6 +445,11 @@ and creates only missing objects. These may include a group, flow, agent or
 people choice. It makes no change without confirmation; in a script use
 `--yes`.
 
+An ordinary apply asks the store whether its caller may record the import
+before its first write. If the store refuses, apply names the run card the
+operator can approve. A delegated run applies for the operator under its
+delegated record ([users.md](users.md#lines-run-for-the-operator)).
+
 | question | flag |
 |---|---|
 | take a yard group for a new script or people group | `--group <line>=<yard>` |
@@ -489,8 +494,7 @@ arguments and permissions no matter what `--bind` says.
 whether each requested thread source or call may be granted; no is the
 default. An explicit no is remembered, while an unanswered request can be
 asked on a later import. Without a terminal, with `--json` or with `--yes`,
-no permission is granted unless its flag says yes. A non-operator import
-grants neither permission.
+no permission is granted unless its flag says yes.
 
 `--open-threads <line-name>=<source>[,<source>]` grants the named sources;
 `=none` answers no for all requests from that crew member. It applies only

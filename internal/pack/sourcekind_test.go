@@ -466,8 +466,9 @@ func TestSourcePackAppliesIntoAYardWithNoDepot(t *testing.T) {
 }
 
 // Adding is the operator's, as for a declared source of a pack for a
-// depot: run by anyone else, the import adds no source, copies no file,
-// and is left unrecorded, with the run card named.
+// depot, and so is recording an import: run by anyone else it is refused
+// before anything is written, no source added and no file copied, with the
+// run card named.
 func TestSourcePackApplyByACrewMemberAddsNoSource(t *testing.T) {
 	st := storetest.New(t)
 	if err := st.SetSetting(ctx, store.OperatorSetting, "me", "me"); err != nil {
@@ -476,15 +477,12 @@ func TestSourcePackApplyByACrewMemberAddsNoSource(t *testing.T) {
 	home := t.TempDir()
 	plan := build(t, st, load(t, writePack(t, sourcePackFiles())), pack.Options{Home: home})
 	res, err := pack.Apply(ctx, st, plan, pack.ApplyOptions{SourceRefused: map[string]string{"acme": "adding is the operator's"}, Actor: "ann"})
-	if err == nil || !strings.Contains(err.Error(), "only the operator (me) may record the import of acme-pack; this is ann") ||
-		!strings.Contains(err.Error(), "applying again records nothing") || !strings.Contains(err.Error(), "yardr bead ask --new - with Q: Apply connector acme-pack?, C: the operator must approve the connector's import and R: connector apply acme-pack on stdin") {
-		t.Fatalf("apply as ann = %+v, %v; want nothing added and the record refused with the run card", res, err)
+	if res != nil || err == nil || !strings.Contains(err.Error(), "only the operator (me) may record the import of acme-pack; this is ann") ||
+		!strings.Contains(err.Error(), "nothing was changed") || !strings.Contains(err.Error(), "yardr bead ask --new - with Q: Apply connector acme-pack?, C: the operator must approve the connector's import and R: connector apply acme-pack on stdin") {
+		t.Fatalf("apply as ann = %+v, %v; want it refused with the run card", res, err)
 	}
-	if res == nil || res.Recorded {
-		t.Fatalf("result = %+v, want it unrecorded", res)
-	}
-	if _, err := st.GetSource(ctx, "acme"); !errors.Is(err, store.ErrNotFound) || len(res.Declared) != 0 {
-		t.Fatalf("a refused source was added: %v, %+v", err, res)
+	if _, err := st.GetSource(ctx, "acme"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("a refused source was added: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(home, "sources", "acme")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("a refused source's files were copied: %v", err)
@@ -648,9 +646,9 @@ func TestSourcePackApplyLeavesDeclaredRecords(t *testing.T) {
 	}
 }
 
-// An import by a non-operator ends at the record: only the operator records.
-// The import itself stays applied, and the first record stands.
-func TestSourcePackApplyByNonOperatorEndsAtTheRecord(t *testing.T) {
+// An import by a non-operator is refused before it writes anything: only the
+// operator records. The first record stands.
+func TestSourcePackApplyByNonOperatorIsRefused(t *testing.T) {
 	st := storetest.New(t)
 	if _, err := st.PutCrew(ctx, store.CrewMember{Name: "yardmaster"}, "me"); err != nil {
 		t.Fatal(err)
@@ -660,10 +658,10 @@ func TestSourcePackApplyByNonOperatorEndsAtTheRecord(t *testing.T) {
 	if _, err := pack.Apply(ctx, st, build(t, st, p, o), pack.ApplyOptions{Actor: "me"}); err != nil {
 		t.Fatalf("the import as me: %v", err)
 	}
-	_, err := pack.Apply(ctx, st, build(t, st, p, o), pack.ApplyOptions{Actor: "yardmaster"})
-	if err == nil || !strings.Contains(err.Error(), "may record the import of acme-pack") ||
-		!strings.Contains(err.Error(), "applying again records nothing") {
-		t.Fatalf("err = %v, want the record refused", err)
+	res, err := pack.Apply(ctx, st, build(t, st, p, o), pack.ApplyOptions{Actor: "yardmaster"})
+	if res != nil || err == nil || !strings.Contains(err.Error(), "may record the import of acme-pack") ||
+		!strings.Contains(err.Error(), "nothing was changed") {
+		t.Fatalf("apply as yardmaster = %+v, %v; want it refused", res, err)
 	}
 	if recs, _ := st.Packs(ctx); len(recs) != 1 || recs[0].By != "me" {
 		t.Fatalf("records = %+v, want the first import's alone", recs)

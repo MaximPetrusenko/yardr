@@ -269,16 +269,48 @@ func (w *watcherRun) under(t *testing.T, sh testShell, high bool, hi int) {
 
 // watcherMidExecCommand reports whether a ps command line has the shape of
 // a process caught between fork and exec, while argv is unavailable: empty,
-// or the bare process name in parens ("(bash)" for the fake sleep's sh).
-// Nothing else makes that shape for a live process, so callers re-read ps
-// while it lasts instead of failing or skipping the pid.
+// or the bare process name, in parens on macOS ("(bash)" for the fake
+// sleep's sh) and in square brackets on Linux ("[sleep]"). The one other
+// live process of that shape is a Linux kernel thread, and the pid asked
+// about is always one the fake sleep recorded, so callers re-read ps while
+// the shape lasts instead of failing or skipping the pid.
 func watcherMidExecCommand(command string) bool {
 	if command == "" {
 		return true
 	}
 	argv := strings.Fields(command)
-	return len(argv) == 1 && len(argv[0]) > 2 &&
-		strings.HasPrefix(argv[0], "(") && strings.HasSuffix(argv[0], ")")
+	if len(argv) != 1 || len(argv[0]) <= 2 {
+		return false
+	}
+	name := argv[0]
+	return strings.HasPrefix(name, "(") && strings.HasSuffix(name, ")") ||
+		strings.HasPrefix(name, "[") && strings.HasSuffix(name, "]")
+}
+
+// The shapes ps gives a process with no argv to print, on macOS and on Linux,
+// and what comes close to them: a shape the helper misses fails a run that is
+// only slow, and one it takes too freely waits on a process that is not the
+// sleep.
+func TestWatcherMidExecCommand(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		command string
+		want    bool
+	}{
+		{"", true},
+		{"(bash)", true},
+		{"[sleep]", true},
+		{"()", false},
+		{"[]", false},
+		{"(sleep]", false},
+		{"sleep 1789", false},
+		{"/bin/sleep 1789", false},
+		{"[sleep] 1789", false},
+	} {
+		if got := watcherMidExecCommand(tc.command); got != tc.want {
+			t.Errorf("watcherMidExecCommand(%q) = %v, want %v", tc.command, got, tc.want)
+		}
+	}
 }
 
 // watcherSleepers is this run's recorded timeout sleep, as pid and ppid.
@@ -307,12 +339,12 @@ func watcherSleepers(t *testing.T, record, limit string) [][2]int {
 		}
 		// ps can land between the fake sleep's record and its exec of
 		// /bin/sleep, when argv is unavailable and the command prints as
-		// the bare process name in parens or nothing. Skipping that pid
-		// here strands a live sleep past cleanup, so the lookup is
-		// re-read briefly while the command has that shape; anything else
-		// that is not the sleep is skipped at once, as before. The second
-		// is written for an idle box and sized to the machine
-		// (testload.Scale).
+		// the bare process name, in parens on macOS and square brackets
+		// on Linux, or nothing. Skipping that pid here strands a live
+		// sleep past cleanup, so the lookup is re-read briefly while the
+		// command has that shape; anything else that is not the sleep is
+		// skipped at once, as before. The second is written for an idle
+		// box and sized to the machine (testload.Scale).
 		var fields []string
 		retry := time.Now().Add(testload.Scale(time.Second))
 		for {
@@ -426,10 +458,11 @@ func awaitWatcherSleep(t *testing.T, cmd *exec.Cmd, tmp, record, limit string) (
 	// lives as long as the test command, 60 s or gated on a release file,
 	// so it is alive however long ps takes under load. But ps can land
 	// between the fake sleep's record and its exec of /bin/sleep, when argv
-	// is unavailable and the command prints as the bare process name in
-	// parens or nothing: that shape re-polls at the same cadence until the
-	// command resolves to the sleep or the deadline fires. Anything else
-	// that is not the sleep fails at once.
+	// is unavailable and the command prints as the bare process name, in
+	// parens on macOS and square brackets on Linux, or nothing: that shape
+	// re-polls at the same cadence until the command resolves to the sleep
+	// or the deadline fires. Anything else that is not the sleep fails at
+	// once.
 	for {
 		out, err := exec.Command("ps", "-p", strconv.Itoa(pid), "-o", "ppid=", "-o", "stat=", "-o", "command=").CombinedOutput()
 		if err != nil && strings.TrimSpace(string(out)) != "" {

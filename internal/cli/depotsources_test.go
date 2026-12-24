@@ -402,6 +402,45 @@ func TestDepotSourcesSaysWhereACopyDiffersFromTheRepository(t *testing.T) {
 		"stage review home ("+copied("review")+") "+differsWords,
 		same[4])
 	want("flow default", "stage backlog", "stage review")
+	checkDepotSourcesOfACopiedNamedFlow(t)
+}
+
+// A type a pointer led to a named flow of the repository is copied under the
+// type's name, and depot sources still names the flow's file and its stage
+// files as what the copy stands in front of.
+func checkDepotSourcesOfACopiedNamedFlow(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	home := t.TempDir()
+	st := storetest.NewIn(t, home)
+	dir := copyRepoFiles(t, map[string]string{
+		"default.flow": "backlog -> new\nnew -> done\ndone terminal\n",
+		"box.flow":     "plan -> ship\nship -> done\ndone terminal\n",
+		"box/ship.md":  "Ship it.\n",
+		"box/done.md":  "Gone.\n",
+	})
+	if err := st.PutDepot(ctx, store.Depot{Name: "web", Kind: store.DepotDir, Path: dir}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetFlowPointer(ctx, "web", "box", "box", "me"); err != nil {
+		t.Fatal(err)
+	}
+	a := &app{st: st, actor: "me", cfg: &config.Config{Home: home}}
+	storetest.SaveFlowAsRead(t, st, "web", "me")
+
+	out, err := run(t, a.depotSourcesCmd(), "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := strings.Join(sourceLines(t, out), "\n")
+	for _, want := range []string{
+		"flow type/box store (store web.box) shadows .yardr/flows/box.flow, .yardr/flows/box/done.md",
+		"stage box:ship home (" + filepath.Join(home, "flows", "web.box", "ship.md") + ") shadows .yardr/flows/box/ship.md",
+	} {
+		if !strings.Contains(listed, want) {
+			t.Errorf("depot sources lacks %q:\n%s", want, listed)
+		}
+	}
 }
 
 func TestDepotSourcesIncludesAllPotentialRouteGroups(t *testing.T) {

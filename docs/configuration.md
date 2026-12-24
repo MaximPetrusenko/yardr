@@ -389,12 +389,13 @@ the depot could take instead.
 it in the yard's home, reads other than the repository's file it stands in
 front of, as both are now: a flow that went into the yard as the repository has
 it says nothing, and says so once either was edited, a role of a stage included,
-and no more once the two read alike. It does not say which side moved, since the yard keeps
-no record of what the flow was made from. A stage line says it where its own
-file differs, including a file the yard has and the repository has none of, and
-the reverse; the flow's line says it where any of its stages do, where the flow
-itself does, and where the repository has a type's file behind the depot's
-pointer that no pointer of the type answers for
+and no more once the two read alike. It does not say which side moved, since the
+yard keeps no record of what the repository's files said when the flow was
+copied from them. A stage line says it where its own file differs, including a
+file the yard has and the repository has none of, and the reverse; the flow's
+line says it where any of its stages do, where the flow itself does, and where
+the repository has a type's file behind the depot's pointer that no pointer of
+the type answers for
 ([flows.md](flows.md#saving-a-depots-flow-in-the-yard)).
 
 `--json` prints the lines as data: `kind`, `name`, `flow`, `type`,
@@ -914,7 +915,15 @@ The daemon starts the yardmaster. There are four ways to a running daemon:
   login ([below](#login-services)). The other three do not come back after
   a reboot.
 
-The first two start `yardr daemon` detached, in the home, logging to
+Before the daemon, the first two see to herdr's server, which the
+yardmaster's pane is in, whether or not a daemon runs. One that does not
+answer is started as `yardr up` starts it, logging to
+`<home>/herdr-server.log`. Where it cannot be started, or herdr is too old,
+no daemon is started (every start of an agent would fail and count against
+it), and they say why and what to do. With no herdr at all they go on, and
+the wait says at once that it is missing.
+
+The first two then start `yardr daemon` detached, in the home, logging to
 `<home>/daemon.log`, unless a daemon holds `<home>/daemon.lock` already: a
 running daemon is left alone. `yardr daemon start` is that start alone,
 without the wait for the yardmaster ([below](#long-running-commands)), and
@@ -1014,7 +1023,8 @@ since nobody is there to answer in it: it prints what
 yardmaster's own line, and for a session that runs without an answer the note
 `<yardmaster>'s session runs, and it has not answered its first prompt`), and
 goes on to the command it was started for. `--json` carries the same under
-`start`: `daemon_started`, `daemon_log`, `running`, `yardmaster` (`agent`,
+`start`: `herdr_log` (only when this run started herdr's server: where it
+logs), `daemon_started`, `daemon_log`, `running`, `yardmaster` (`agent`,
 `workspace`, `workspace_id`, `tab`, `pane`), `pane`, `chat` (the command for
 the conversation with the yardmaster, once it is up), `problem`, `known`,
 `next`.

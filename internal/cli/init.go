@@ -1089,14 +1089,14 @@ prompt is roles/<name>.md reads them as before (docs/configuration.md,
 "Role prompts"), and init leaves every file there but a seeded
 yardmaster's as it is.
 
-Init does not start the daemon unless told to: --start starts one in the
-background (none is started when one runs on the home already), logging to
-<home>/daemon.log, and waits up to --wait for the yardmaster: its session
-running and its first output in its pane, after its first prompt. It then
-prints where the yardmaster is in herdr (agent, workspace, tab, pane) and how
-to get there, or, when the yardmaster did not come up, what is known (the last
-lines of its pane among it) and how to go on, and exits 1. It is what the
-onboarding form does on "Start the yard now?".
+Init does not start the daemon unless told to: --start starts herdr's server
+where it does not run, as yardr up does, and a daemon in the background unless
+one runs (logging to <home>/daemon.log), then waits up to --wait for the
+yardmaster: its session running and its first output after its first prompt.
+It prints where the yardmaster is in herdr (agent, workspace, tab, pane) and
+how to get there, or, when it did not come up, what is known (its pane's last
+lines among it) and how to go on, and exits 1. It is what the onboarding form
+does on "Start the yard now?".
 
 In a terminal, --start first asks whether to check that the yardmaster's
 harness answers, as the onboarding does: one real call to it outside a pane,
@@ -1115,7 +1115,7 @@ where the setup goes on as a conversation. Leaving it stops nothing. Without a
 terminal, with --json, in an agent's session and with --no-chat it opens
 nothing, and what it prints names yardr chat. Run it again on a running yard
 to be told where the yardmaster is. yardr daemon in a terminal pane of its own
-does the same in the foreground, to watch it.
+runs the daemon in the foreground, to watch it, and starts no herdr server.
 
 Run yardr in a terminal on a home with no yard to get the same as a form. A
 home counts as set up once init has stored default_kind, or once its store has
@@ -1210,7 +1210,7 @@ Unattended flags per harness:
 	cmd.Flags().StringVar(&o.Yardmaster, "yardmaster", "yardmaster", "the yardmaster crew member's name (a set-up yard keeps its yardmaster setting)")
 	cmd.Flags().StringVar(&o.Dir, "dir", "", "where the yardmaster works (default: the home's parent)")
 	cmd.Flags().StringVar(&o.Model, "model", "", "the yardmaster's model (default: the harness's own)")
-	cmd.Flags().BoolVar(&o.Start, "start", false, "start the daemon in the background, unless one runs, and wait for the yardmaster's session")
+	cmd.Flags().BoolVar(&o.Start, "start", false, "start herdr's server and the daemon, each unless it runs, and wait for the yardmaster's session")
 	cmd.Flags().DurationVar(&o.Wait, "wait", yardmasterWait, "with --start: how long to wait for the yardmaster")
 	cmd.Flags().BoolVar(&a.noChat, "no-chat", false, "with --start in a terminal: do not open yardr chat on the yardmaster once it is up")
 	cmd.Flags().StringVar(&o.Operator, "operator", "", "your name, as the role prompts use it (default: your login name, else operator; a set-up yard keeps its operator setting)")

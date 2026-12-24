@@ -546,24 +546,15 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 			// drawing when it first shows.
 			m.promptIdle = time.Time{}
 			d.lookAt(now.Add(d.PromptWait))
-			// A login screen is no harness still starting: the prompt
-			// waits on the login, told once as nudge_held and kept on the
-			// handle while it waits.
-			if at, why := d.loginAt(ctx, r, key, handle); at {
-				pass.held = why
-				if line := m.login; line != "" {
-					if cur, _ := handle[HarnessLoginKey].(string); cur != line {
-						pass.handle = withHandle(handle, HarnessLoginKey, line)
-					}
-				}
+			// Kimi sits idle at its trust dialog and draws no input mark
+			// there, so a dialog is judged here as a blocked agent's is:
+			// one yardr answers is answered, and one left to a person
+			// holds the prompt. That harness is not still starting.
+			if tryTrust() {
 				return pass
 			}
-			// A late trust dialog with the agent idle is answered as a
-			// blocked agent's is, by the same rule: Kimi sits idle at its
-			// dialog, so without this the pass waits for the screen
-			// instead, every pass, until a human answers or the idle
-			// limit fires (yardr-vdjt).
-			if tryTrust() {
+			if at, why := d.dialogAt(ctx, r, key, handle); at {
+				pass.held = why
 				return pass
 			}
 			if handle[promptNoScreen] != true {
