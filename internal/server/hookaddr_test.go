@@ -85,14 +85,22 @@ const freeAddrTries = 3
 // fresh address.
 func startOnFreeAddr(t *testing.T, c *config.Config, set func(addr string)) string {
 	t.Helper()
+	addr, _, _ := startStoppableOnFreeAddr(t, &runner{c: c}, set)
+	return addr
+}
+
+// startStoppableOnFreeAddr is startOnFreeAddr for the server r, also
+// returning what startStoppable does: the server's result and what stops it.
+func startStoppableOnFreeAddr(t *testing.T, r *runner, set func(addr string)) (string, <-chan error, context.CancelFunc) {
+	t.Helper()
 	var last hooks.Listener
 	var known bool
 	for range freeAddrTries {
 		addr := freeAddr(t)
 		set(addr)
-		done, stop := startStoppable(t, &runner{c: c})
-		if last, known = hooks.ReadListener(c); known && last.Listening() {
-			return addr
+		done, stop := startStoppable(t, r)
+		if last, known = hooks.ReadListener(r.c); known && last.Listening() {
+			return addr, done, stop
 		}
 		// The store and the socket are the next server's: wait for this one to
 		// have let go of them.
@@ -104,7 +112,7 @@ func startOnFreeAddr(t *testing.T, c *config.Config, set func(addr string)) stri
 		}
 	}
 	t.Fatalf("no hook receiver listened in %d tries; the last server said %+v (known %v)", freeAddrTries, last, known)
-	return ""
+	return "", nil, nil
 }
 
 // The server takes webhooks on the yard's hook_addr setting when the
