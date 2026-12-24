@@ -506,7 +506,7 @@ cache included. Grok reads the window from `contextWindowTokens` in
 appears. Set a Grok member's `--context-handoff` below its 80% compaction
 threshold. Codex's window is read from the same call's `model_context_window`;
 without it, no reading is recorded. Antigravity uses the declared capacity
-for the model that answered, such as 1,048,576 tokens for Gemini 4 Neon; a
+for the model that answered, such as 524,288 tokens for Gemini 4 Neon; a
 response that names an unknown model, and a `CHECKPOINT`, clear the reading
 until a fresh response gives usage for a known model. The window is declared
 by the harness where known (1,007,997 tokens for Muse). When the transcript

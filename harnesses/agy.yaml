@@ -59,11 +59,18 @@ context:
     gemini-4-hydrogen-medium: 1048576
     gemini-4-hydrogen-high: 1048576
     gemini-4-hydrogen-xhigh: 1048576
-    # Gemini 4 Neon uses a 1,048,576-token model window.
-    gemini-4-neon-low: 1048576
-    gemini-4-neon-medium: 1048576
-    gemini-4-neon-high: 1048576
-    gemini-4-neon-xhigh: 1048576
+    # Antigravity's models page (https://antigravity.google/docs/models/):
+    # up to 512K for both Neon and Helium. Neon sessions compacted at
+    # 503,483 to 512,066 input and cache-read tokens in transcripts of Nov
+    # and Dec 2026.
+    gemini-4-neon-low: 524288
+    gemini-4-neon-medium: 524288
+    gemini-4-neon-high: 524288
+    gemini-4-neon-xhigh: 524288
+    gemini-helium-low: 524288
+    gemini-helium-medium: 524288
+    gemini-helium-high: 524288
+    gemini-helium-xhigh: 524288
     # Google Cloud's Gemini 3.8 Flash developer's guide: 1,048,576.
     gemini-3.8-flash-low: 1048576
     gemini-3.8-flash-medium: 1048576

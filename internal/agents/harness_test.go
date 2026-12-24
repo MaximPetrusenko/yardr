@@ -1469,15 +1469,16 @@ func TestContextSource(t *testing.T) {
 			if h.Context == nil || h.Context.Type != "PLANNER_RESPONSE" || h.Context.Usage != "." ||
 				!slices.Equal(h.Context.Tokens, []string{"input_tokens", "cache_read_tokens"}) ||
 				h.Context.ResetType != "CHECKPOINT" || h.Context.ModelField != "model" || h.Context.Window != 0 ||
-				len(windows) != 24 || windows["gemini-4-hydrogen-high"] != 1048576 ||
+				len(windows) != 28 || windows["gemini-4-hydrogen-high"] != 1048576 ||
 				windows["gemini-3.8-flash-low"] != 1048576 || windows["claude-opus-5-5-high"] != 1000000 ||
 				windows["claude-sonnet-5-5-medium"] != 1000000 || windows["gpt-oss-120b-medium"] != 131072 {
 				t.Fatalf("agy's context source = %+v", h.Context)
 			}
-			for _, effort := range []string{"low", "medium", "high", "xhigh"} {
-				model := "gemini-4-neon-" + effort
-				if got := windows[model]; got != 1048576 {
-					t.Errorf("%s window = %d, want 1048576", model, got)
+			for _, family := range []string{"gemini-4-neon-", "gemini-helium-"} {
+				for _, effort := range []string{"low", "medium", "high", "xhigh"} {
+					if got := windows[family+effort]; got != 524288 {
+						t.Errorf("%s window = %d, want 524288", family+effort, got)
+					}
 				}
 			}
 			for _, id := range []string{"gemini-pro-orchestrator", "gemini-pro-orchestrator-neon", "gemini-pro-orchestrator-argon"} {
