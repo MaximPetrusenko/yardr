@@ -343,7 +343,7 @@ func (w *wtx) upCard(argv []string, asking bool) (AskRun, error) {
 	return AskRun{
 		Argv: argv,
 		Does: []string{
-			"starts what the yard needs and is not running: herdr's server, the yard's server and the daemon, with the web view and the BDP server where their addresses are set.",
+			"starts what the yard needs and is not running: herdr's server, the yard's server and the daemon, with the web view where its address is set.",
 			"what runs already is left alone.",
 		},
 		Back:   runCommandLine([]string{"down"}),

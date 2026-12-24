@@ -545,15 +545,15 @@ func TestDownDeclineStopsInspectionServer(t *testing.T) {
 func TestDownFailsWhenOptionalServiceCannotStop(t *testing.T) {
 	home, _, _, _, a, _ := downYard(t, map[string]string{"yardmaster": "idle"})
 	cfg := config.At(home)
-	clear, err := kindOf(svcBDP).announce(cfg, map[string]any{"addr": "127.0.0.1:8765"})
+	clear, err := kindOf(svcWeb).announce(cfg, map[string]any{"addr": "127.0.0.1:8791"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(clear)
 	stub(t, &signalStop, func(int) error { return errors.New("permission denied") })
 	out, err := run(t, a(false).rootCmd(), "down", "--yes", "--handoff-wait", "0")
-	if !errors.Is(err, errCheckFailed) || !strings.Contains(out, "BDP server") || !strings.Contains(out, "NOT stop the BDP server") || !strings.Contains(out, "is not down: see NOT above.") {
-		t.Fatalf("down with a running BDP server: %v\n%s", err, out)
+	if !errors.Is(err, errCheckFailed) || !strings.Contains(out, "web view") || !strings.Contains(out, "NOT stop the web view") || !strings.Contains(out, "is not down: see NOT above.") {
+		t.Fatalf("down with a running web view: %v\n%s", err, out)
 	}
 }
 
@@ -1017,7 +1017,7 @@ func TestUpStartsWhatDoesNotRun(t *testing.T) {
 		"herdr's server  started\nserver          started (pid 4711)\ndaemon          started (pid ",
 		"The yard in "+home+" is up.",
 		"Stop it all: "+hereAt(home, "yardr down")+"\n")
-	if strings.Contains(out, "web view") || strings.Contains(out, "BDP") {
+	if strings.Contains(out, "web view") {
 		t.Errorf("up speaks of a part the yard has no address for:\n%s", out)
 	}
 	if strings.Contains(out, herdrInstall) {
@@ -1043,7 +1043,7 @@ func TestUpStartsWhatDoesNotRun(t *testing.T) {
 			t.Errorf("part %+v", p)
 		}
 	}
-	if !rep.Up || !slices.Equal(parts, []string{"herdr", "server", "daemon", "web", "bdp"}) {
+	if !rep.Up || !slices.Equal(parts, []string{"herdr", "server", "daemon", "web"}) {
 		t.Fatalf("up --json: %+v", rep)
 	}
 }
@@ -1303,53 +1303,66 @@ func TestUpDownStartsTheServiceWebView(t *testing.T) {
 			t.Errorf("%s: the manager was not told to start the web view:\n%s", system, calls)
 		}
 		wantText(t, out, "web view        started", "http://"+addr+"/")
-		if strings.Contains(out, "BDP") {
-			t.Errorf("%s: up speaks of the BDP server the yard has no address for:\n%s", system, out)
+	}
+}
+
+// retiredSettings is a yard that still stores a setting this yardr has no
+// part for.
+type retiredSettings struct{ store.API }
+
+func (r retiredSettings) Settings(ctx context.Context) (map[string]string, error) {
+	all, err := r.API.Settings(ctx)
+	if err == nil {
+		all["bdp_addr"] = "127.0.0.1:8765"
+	}
+	return all, err
+}
+
+// A yard that names the address of a part an earlier yardr had comes up as
+// any other: the setting starts nothing and is no error.
+func TestUpPassesOverARetiredSetting(t *testing.T) {
+	_, st, a, _, daemonStarts := upYard(t, true)
+	up := a(true)
+	up.st = retiredSettings{st}
+	out, err := run(t, up.rootCmd(), "up", "--json")
+	var rep upReport
+	if jerr := json.Unmarshal([]byte(out), &rep); err != nil || jerr != nil {
+		t.Fatalf("up --json: %v %v\n%s", err, jerr, out)
+	}
+	if !rep.Up || *daemonStarts != 1 {
+		t.Errorf("up = %+v, the daemon started %d times", rep, *daemonStarts)
+	}
+	for _, p := range rep.Parts {
+		if p.Part == "bdp" || p.Error != "" {
+			t.Errorf("part %+v", p)
 		}
 	}
 }
 
-// up does not start the BDP server on an address yardr bdp serve would
-// refuse: it says why and starts nothing, as it does for the web view,
-// instead of waiting out a server that ends at once. The setting names
-// the part's address, and YARDR_BDP_ADDR takes it off loopback, as a
-// stored value is where the yard was set up before settings set held
-// bdp_addr to loopback.
-func TestUpRefusesTheBDPServerOffLoopback(t *testing.T) {
-	home, st, a, _, _ := upYard(t, true)
-	if err := st.SetSetting(context.Background(), store.BDPAddrSetting, "127.0.0.1:8765", "Jo"); err != nil {
+// up does not start the web view on an address yardr web serve would
+// refuse: it says why and starts nothing, instead of waiting out a view that
+// ends at once. The setting names a loopback address, and YARDR_WEB_ADDR
+// takes the part off it, past the check settings set makes.
+func TestUpRefusesTheWebViewOffLoopback(t *testing.T) {
+	home, st, a, _, daemonStarts := upYard(t, true)
+	if err := st.SetSetting(context.Background(), store.WebAddrSetting, "127.0.0.1:8791", "Jo"); err != nil {
 		t.Fatal(err)
 	}
-	testYard(t, st, home, "YARDR_BDP_ADDR=0.0.0.0:8765")
-	var started []string
-	stub(t, &spawn, func(_ []string, cfg *config.Config, k *longRunning, args []string) (int, <-chan error, func() error, error) {
-		started = append(started, k.Name+" "+strings.Join(args, " "))
-		if k.Name == svcDaemon {
-			unlock, err := lockDaemon(cfg.DaemonLock(), 0)
-			if err != nil {
-				return 0, nil, nil, err
-			}
-			t.Cleanup(unlock)
-		}
-		return os.Getpid(), nil, func() error { return nil }, nil
-	})
-	stub(t, &answers, func(string) bool { return true })
+	testYard(t, st, home, "YARDR_WEB_ADDR=0.0.0.0:8791")
 	out, err := run(t, a(true).rootCmd(), "up", "--json")
 	var rep upReport
 	if jerr := json.Unmarshal([]byte(out), &rep); jerr != nil {
 		t.Fatalf("up --json: %v %v\n%s", err, jerr, out)
 	}
-	var part yardPart
-	for _, p := range rep.Parts {
-		if p.Part == svcBDP {
-			part = p
-		}
+	i := slices.IndexFunc(rep.Parts, func(p yardPart) bool { return p.Part == svcWeb })
+	if i < 0 {
+		t.Fatalf("up --json has no web view part:\n%s", out)
 	}
-	if part.Running || part.Started || !strings.Contains(part.Error, "--addr 0.0.0.0:8765 refused") || !strings.Contains(part.Error, "yardr bdp has no authentication") {
-		t.Errorf("the BDP part: %+v", part)
+	if p := rep.Parts[i]; p.Running || p.Started || !strings.Contains(p.Error, "--addr 0.0.0.0:8791 refused") {
+		t.Errorf("the web view's part: %+v", p)
 	}
-	if want := []string{"daemon "}; !slices.Equal(started, want) {
-		t.Errorf("up started %q, want %q", started, want)
+	if *daemonStarts != 1 {
+		t.Errorf("up started the daemon %d times, want 1", *daemonStarts)
 	}
 }
 

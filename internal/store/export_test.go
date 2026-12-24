@@ -590,7 +590,7 @@ func HoldWithoutHolderForTest(s *Store, t testing.TB, id string) {
 			return err
 		}
 		row.Hold, row.HeldBy = true, ""
-		return w.mintBead(row, "me")
+		return w.mintBead(row)
 	}); err != nil {
 		t.Fatal(err)
 	}

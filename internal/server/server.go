@@ -520,7 +520,7 @@ func (r *runner) handler(st *store.Store, offer func(string) bool, streams conte
 //     has a pairing open for a device: whoever has that pairing's code is
 //     answered with the device's token, once.
 //
-// BDP and the rest of the socket are not on it.
+// The rest of the socket is not on it.
 //
 // The same handlers, the one mux, serve what comes down the yard's link to
 // its edge (KeepEdge), with or without an address, less a pairing's three

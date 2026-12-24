@@ -44,7 +44,7 @@ func TestRoundsOfABeadFromBefore(t *testing.T) {
 				return err
 			}
 			row.Rounds = nil
-			return w.mintBead(row, "me")
+			return w.mintBead(row)
 		}); err != nil {
 			t.Fatal(err)
 		}

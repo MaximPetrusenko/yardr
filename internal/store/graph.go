@@ -19,9 +19,8 @@ const DepBlocks = "blocks"
 // DepDiscoveredFrom is the edge kind from a bead to each bead that was
 // found while working on it (`bead create --discovered-from`): the record of
 // where follow-up work came from. It has the direction of blocks and parent,
-// the earlier bead first, so BDP serves it as bd does: the found bead is the
-// link's source and "depends on" its origin. It is a record only: it never
-// blocks, and nothing routes, groups or lands by it.
+// the earlier bead first. It is a record only: it never blocks, and nothing
+// routes, groups or lands by it.
 const DepDiscoveredFrom = "discovered-from"
 
 // DepFolded records what a carrier took from each member; only FoldBeads
@@ -58,7 +57,6 @@ type depRow struct {
 	CreatedAt time.Time  `json:"created_at"`
 	CreatedBy string     `json:"created_by"`
 	Revision  string     `json:"revision"`
-	LastActor string     `json:"last_actor"`
 	At        string     `json:"at,omitempty"`
 	Until     string     `json:"until,omitempty"`
 	Moved     *FoldMoved `json:"moved,omitempty"`
@@ -484,7 +482,7 @@ func (w *wtx) putDep(fromRow, toRow *beadRow, d *depRow, actor string) error {
 	// Ids are never reused: a removed edge's id stays retired.
 	d.ID, d.From, d.To, d.CreatedAt, d.CreatedBy = newEdgeID(), from, to, now(), actor
 	kind := d.Kind
-	if err := w.mintDep(d, actor); err != nil {
+	if err := w.mintDep(d); err != nil {
 		return err
 	}
 	if err := w.Bucket(bDepFrom).Put([]byte(join(from, d.ID)), []byte{}); err != nil {
@@ -493,17 +491,17 @@ func (w *wtx) putDep(fromRow, toRow *beadRow, d *depRow, actor string) error {
 	if err := w.Bucket(bDepTo).Put([]byte(join(to, d.ID)), []byte{}); err != nil {
 		return err
 	}
-	if err := w.mintTouched(from, actor); err != nil {
+	if err := w.mintTouched(from); err != nil {
 		return err
 	}
-	if err := w.mintTouched(to, actor); err != nil {
+	if err := w.mintTouched(to); err != nil {
 		return err
 	}
 	return w.event(to, "dep_added", actor, map[string]any{"from": fromRow.ID, "kind": kind})
 }
 
-func (w *wtx) mintDep(d *depRow, actor string) error {
-	d.Revision, d.LastActor = newRevision(), actor
+func (w *wtx) mintDep(d *depRow) error {
+	d.Revision = newRevision()
 	return put(w.Tx, bDeps, d.ID, d)
 }
 
@@ -636,10 +634,10 @@ func (w *wtx) removeDep(fromRow, toRow *beadRow, kind, at, until, actor string) 
 	if !removed {
 		return false, nil
 	}
-	if err := w.mintTouched(from, actor); err != nil {
+	if err := w.mintTouched(from); err != nil {
 		return false, err
 	}
-	if err := w.mintTouched(to, actor); err != nil {
+	if err := w.mintTouched(to); err != nil {
 		return false, err
 	}
 	return true, w.event(to, "dep_removed", actor, map[string]any{"from": fromRow.ID, "kind": kind})
@@ -1171,9 +1169,7 @@ func (w *wtx) addNotedNotifySession(row *beadRow, kind, text, actor, notify stri
 	if err := put(w.Tx, bNotes, join(row.UUID, seqKey(seq)), n); err != nil {
 		return nil, err
 	}
-	// The bead's representation counts its notes (bd's comment_count).
-	row.Notes++
-	if err := w.mintBead(row, actor); err != nil {
+	if err := w.mintBead(row); err != nil {
 		return nil, err
 	}
 	evKind := "noted"

@@ -49,11 +49,6 @@ worked); user docs live in `docs/` and are not repeated here.
   that the server-yard suite and the yard-shape matrix
   (`contrib/isolated-yard/matrix_test.go`, run by the quiet run alone) both
   run the server-yard script against.
-- `conformance/bdp`: BDP's provider kit run at `yardr bdp serve`
-  (`probe-core.sh`), as CI's conformance job runs it at the commit its README pins.
-  `probe-core-test.sh` drives that script through the paths a healthy server never
-  shows. CI runs it, and so does the gate for a change under `conformance/`, through
-  the Go test beside it (`YARDR_CONFORMANCE`, which `.yardr/test` sets).
 - `.yardr/`: the yard's own rules for this depot: `depot.md`, the `test`
   gate, `flows/`, `roles/`, `security_paths` (the paths a reviewer may not
   call `done-safe` for).
@@ -68,8 +63,6 @@ it lists every exported name with its comment, faster than grepping.
   and the fetch data `yardr doctor` reports; not herdr's agent state. It also
   holds the kinds herdr starts and their programs (`kinds.go`) and builds the
   `store.Catalogue` the store is opened with (`agents.Catalogue`).
-- `bdp`: serves the yard over HTTP as the Bead Protocol's Core reads;
-  `docs/bdp.md`, Conformance, says what yardr claims.
 - `blobpart`: a file a device gives the yard in parts (`PutBlobPart`), each
   part one call that fits the 1 MiB bound on a device's call: the parts wait
   in one file per upload under `<home>/blobs/parts/` until the file is whole
@@ -387,8 +380,8 @@ it lists every exported name with its comment, faster than grepping.
   `// Code generated .* DO NOT EDIT.`. The per-file and package counters
   apply that same rule.
 - `gofmt`, `go vet`, `staticcheck` and `shellcheck` are clean on every
-  change: shellcheck over `.yardr/test`, `install.sh` and every `contrib` and
-  `conformance` script with a shell shebang, as CI's scan job has it, and the
+  change: shellcheck over `.yardr/test`, `install.sh` and every `contrib`
+  script with a shell shebang, as CI's scan job has it, and the
   gate fails where it is not installed rather than skip it. staticcheck is
   the version CI's scan job pins, over every package: the version moves in
   `.github/workflows/ci.yml` and `.yardr/test` together (a test holds them to

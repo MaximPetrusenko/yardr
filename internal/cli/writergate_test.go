@@ -18,7 +18,6 @@ import (
 // too, so the list says what is there; a line that must change is changed
 // here with it.
 var streamKept = []struct{ file, text, why string }{
-	{"bdp.go", `log := slog.New(slog.NewTextHandler(os.Stderr, nil))`, keptLog},
 	{"crew.go", `if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {`, keptTerminal},
 	{"devicepair.go", `if picture, err = drawQR(out.QR, term.IsTerminal(int(os.Stdout.Fd()))); err != nil {`, keptTerminal},
 	{"identity.go", `warn = os.Stderr`,

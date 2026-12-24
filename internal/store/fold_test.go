@@ -663,7 +663,7 @@ func TestFoldBeads(t *testing.T) {
 						return err
 					}
 					row.Originator = ""
-					return w.mintBead(row, "test")
+					return w.mintBead(row)
 				})
 				if err != nil {
 					t.Fatal(err)

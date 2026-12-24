@@ -99,7 +99,7 @@ func envFileT(t *testing.T, mode os.FileMode) string {
 }
 
 // serverSettingNames are the settings of the yard's server.
-var serverSettingNames = []string{"YARDR_HOOK_ADDR", "YARDR_WEB_ADDR", "YARDR_BDP_ADDR", "YARDR_EVENT_RETENTION", "YARDR_HOOK_PAYLOAD_RETENTION"}
+var serverSettingNames = []string{"YARDR_HOOK_ADDR", "YARDR_WEB_ADDR", "YARDR_EVENT_RETENTION", "YARDR_HOOK_PAYLOAD_RETENTION"}
 
 // waitFile is what an exec command wrote to path, waited for.
 func waitFile(t *testing.T, path string) string {

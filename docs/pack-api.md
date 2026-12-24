@@ -188,9 +188,8 @@ Not for an imported directory, whatever it happens to do today:
   by its layout, because they run where only `sh`, `git` and yardr are
   promised. They are yardr's own, and change with it. Read JSON with a JSON
   parser;
-- the socket and BDP as a script's way to the yard. The socket is for the
-  clients [api.md](api.md) describes, and it has no public call that moves a
-  bead. BDP only reads, and has no authentication.
+- the socket as a script's way to the yard. It is for the clients
+  [api.md](api.md) describes, and it has no public call that moves a bead.
 
 ## The files
 

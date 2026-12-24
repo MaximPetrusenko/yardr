@@ -606,8 +606,8 @@ Everything yardr keeps for itself lives in one directory, the yard's
 | `daemon.log` | what a daemon started in the background prints (the onboarding's "Start the yard now?", `yardr init --start`); one in a pane of its own prints there instead |
 | `web.log` | what a web view no terminal runs prints: one started with `yardr web start`, or the login service's ([web.md](web.md#keeping-it-running)) |
 | `webviews/` | a record per running web view, held by it while it serves, which `yardr status`, `yardr doctor`, `yardr web stop` and `yardr web open` read; the record of a view that acts holds its token, in a file of mode 0600 ([web.md](web.md#where-it-runs)) |
-| `bdp.log`, `otel.log` | the same for `yardr bdp serve` and `yardr otel export` when no terminal runs them ([below](#long-running-commands)) |
-| `bdpservers/`, `otelexports/` | a record per running BDP server and telemetry export, as `webviews/` holds the views', which their `stop` and `status` read |
+| `otel.log` | the same for `yardr otel export` when no terminal runs it ([below](#long-running-commands)) |
+| `otelexports/` | a record per running telemetry export, as `webviews/` holds the views', which its `stop` and `status` read |
 | `otel-export.json` | what `yardr otel export` has sent, where the next run continues ([otel.md](otel.md#what-it-remembers)) |
 | `telemetry.json`, `telemetry.json.lock` | the install id and the consent bookkeeping of yardr's opt-in telemetry, made by the first `yardr telemetry on`, mode 0600: when consent was given and withdrawn, the day batches count from, the day of the latest attempt to send, and the last day sent. The lock is held for a moment by whichever of the daemon and the `yardr telemetry` commands writes the file. Deleting `telemetry.json` forgets the id ([telemetry.md](telemetry.md#the-install-id)) |
 | `logs/sessions/yard-<session>.log` | what the command of an exec group's session printed, for a group that sets no `log` ([groups.md](groups.md#runners)); nothing prunes them |
@@ -667,9 +667,8 @@ carries `--home <dir>`; for the default home it carries neither the flag
 nor the variable.
 
 Two yards on one machine share nothing but what they are given in common:
-give each its own `hook_addr`, `web_addr`, `web_pages_addr` and `bdp_addr`
-([settings](#settings); [web.md](web.md#the-address)); the BDP address is
-needed where it serves BDP.
+give each its own `hook_addr`, `web_addr` and `web_pages_addr`
+([settings](#settings); [web.md](web.md#the-address)).
 Their herdr agents are told apart by the yard's `name`, and each can be given
 a herdr session of its own with `herdr_session`.
 
@@ -1084,7 +1083,7 @@ yardr wrote for the yard, then a list of what it left on the machine
 | herdr's server | one that answers is left as it is. Else up starts herdr's headless server, `herdr server`, detached, logging to `<home>/herdr-server.log`: the server of the herdr session the yard's `herdr_session` setting names, else of the shell's. It gets no `YARDR_*` variable, since one server serves every yard. A herdr older than 0.9.0 is neither left nor started: up says so and how to update it, and goes no further |
 | the server | started as any command starts it |
 | the daemon | through its login service where one is installed, else `yardr daemon start`, with the login shell's PATH (below). It starts the crew, the yardmaster first, and dispatches the beads that wait. It is not started while herdr's server does not answer: every start of an agent would fail and count against it |
-| the web view, the BDP server | when the yard has one: its `web_addr` or `bdp_addr` setting names its address, or its login service is installed, on the address the service's file names. Started through that service where one's installed, else as `yardr web start` and `yardr bdp start` do. The telemetry export, which has no setting, is never started |
+| the web view | when the yard has one: its `web_addr` setting names its address, or its login service is installed, on the address the service's file names. Started through that service where one's installed, else as `yardr web start` does. The telemetry export, which has no setting, is never started |
 
 herdr is looked for on PATH, then with your login shell, as `yardr doctor`
 looks for a program: a window starts yardr without what your profile adds to
@@ -1101,9 +1100,9 @@ run, 1 when one does not, 2 on a home with no yard.
 
 **`yardr down`** stops, in this order: the daemon, so that nothing is
 dispatched or started under it; every agent this yard started, a crew
-member or a bead's session, and no other pane in herdr; the web view, the
-BDP server and the telemetry export that run, which answer with an error
-only once the server is gone; the server. It never stops herdr's server:
+member or a bead's session, and no other pane in herdr; the web view and
+the telemetry export that run, which answer with an error only once the
+server is gone; the server. It never stops herdr's server:
 other yards and your own panes are in it.
 
 - A bead whose session is stopped keeps its worktree and its branch, is
@@ -1151,7 +1150,7 @@ With no agent at all `--json` stops the yard without `--yes`.
 `yardr up --json` prints `home`, `up` and `parts`; `yardr down --json`
 prints `home`, `down`, `confirm`, `agents`, `working`, `idle` and `parts`.
 With `--login` both print `login` too ([below](#yardr-up---login)).
-A part is `part` (`herdr`, `server`, `daemon`, `web`, `bdp`, `otel`),
+A part is `part` (`herdr`, `server`, `daemon`, `web`, `otel`),
 `running` as it is after the command, `started` or `stopped` when this run
 did it, `pid`, `url`, `detail`, and `error` with `do` for what could not be
 done. An agent is `kind` (`bead` or `crew`), `name` (the bead or the crew
@@ -1172,35 +1171,34 @@ notice.
 
 #### Long-running commands
 
-Four commands run until they are stopped: `yardr daemon`, `yardr web serve`,
-`yardr bdp serve` and `yardr otel export`. Each runs in a terminal under
-that name, and each has the same verbs beside it, under `yardr daemon`,
-`yardr web`, `yardr bdp` and `yardr otel`:
+Three commands run until they are stopped: `yardr daemon`, `yardr web serve`
+and `yardr otel export`. Each runs in a terminal under that name, and each
+has the same verbs beside it, under `yardr daemon`, `yardr web` and
+`yardr otel`:
 
 | verb | what it does |
 |---|---|
-| `start` | starts the command detached from the terminal, logging to `<home>/daemon.log`, `web.log`, `bdp.log` or `otel.log`, waits until it is up (it listens, or holds its file in the home) and prints its pid. It takes the flags of the command that a background one can use, and hands them on: `--interval` and `--max-attempts`; `--addr`, `--host`, `--as`, `--pages-addr`, `--pages-host` and `--local-read` (on loopback, for the web view); `--addr`, `--scope` and `--host` (on loopback, for the BDP server); `--endpoint`, `--traces-endpoint`, `--logs-endpoint`, `--header`, `--after` and `--include-text` |
+| `start` | starts the command detached from the terminal, logging to `<home>/daemon.log`, `web.log` or `otel.log`, waits until it is up (it listens, or holds its file in the home) and prints its pid. It takes the flags of the command that a background one can use, and hands them on: `--interval` and `--max-attempts`; `--addr`, `--host`, `--as`, `--pages-addr`, `--pages-host` and `--local-read` (on loopback, for the web view); `--endpoint`, `--traces-endpoint`, `--logs-endpoint`, `--header`, `--after` and `--include-text` |
 | `stop` | signals every one of the kind that runs on the yard, however it was started, and waits (`--wait`, default 30s) until it has ended |
 | `status` | says which run, with pid and address, and whether the login service is installed and loaded |
 | `install`, `uninstall` | the login service ([below](#login-services)), with the same flags as `start` |
 
-The web view and the BDP server listen on an address, and the command, its
-`start` and its `install` all take it in the same order: `--addr` when it is
-given, else `YARDR_WEB_ADDR` or `YARDR_BDP_ADDR` when set in that command's
-environment, else the yard's setting (`web_addr`, `bdp_addr`;
-[settings](#settings)), else the default (`127.0.0.1:8791`,
-`127.0.0.1:8765`). A yard that sets them needs no flag at any start.
+The web view listens on an address, and `yardr web serve`, `start` and
+`install` all take it in the same order: `--addr` when it is given, else
+`YARDR_WEB_ADDR` when set in that command's environment, else the yard's
+`web_addr` setting ([settings](#settings)), else the default
+(`127.0.0.1:8791`). A yard that sets it needs no flag at any start.
 
 A running one is found by a file it holds a lock on for as long as it runs:
 `<home>/daemon.lock` for the daemon, of which a yard has one, and a record
-of its own under `<home>/webviews/`, `bdpservers/` or `otelexports/` for the
+of its own under `<home>/webviews/` or `otelexports/` for the
 others, of which it may have several. A lock nobody holds is one that
 ended, whatever its pid has become since. `yardr daemon start` and
 `yardr otel start` refuse while one of the kind runs (a second export would
-send every event again); a web view or a BDP server is refused when
+send every event again); a web view is refused when
 something listens on its address already.
 
-A started web view or BDP server gets the server's environment (`PATH`,
+A started web view gets the server's environment (`PATH`,
 `HOME`, the home) and nothing else of the shell; a started export gets the
 `OTEL_EXPORTER_OTLP_*` variables too, and is refused when neither they nor
 a flag name a collector. A started daemon keeps its shell's environment, as
@@ -1211,8 +1209,8 @@ a flag name a collector. A started daemon keeps its shell's environment, as
 
 `yardr daemon install` makes the daemon a service of your login session, and
 `yardr web install` the web view ([web.md](web.md#keeping-it-running));
-`yardr bdp install` and `yardr otel install` do the same for the BDP server
-and the telemetry export, with `bdp` or `otel` in the names below:
+`yardr otel install` does the same for the telemetry export, with `otel` in
+the names below:
 
 | system | what is written | where |
 |---|---|---|
@@ -1227,22 +1225,21 @@ has services of its own and two yards never share one.
 The file holds:
 
 - the yardr that ran the install, by its path, with `daemon` (or `web serve
-  --addr <addr>`, `bdp serve --addr <addr>`, `otel export`) and the flags
+  --addr <addr>`, `otel export`) and the flags
   the install was given. The address is always written, whether it came
-  from `--addr`, `YARDR_WEB_ADDR` or `YARDR_BDP_ADDR`, from the yard's
-  `web_addr` or `bdp_addr`
+  from `--addr`, from `YARDR_WEB_ADDR`, from the yard's `web_addr`
   ([settings](#settings)) or from the default, so the file says where the
   service listens. It is read when the install runs and not again: a
   service that is installed keeps the address in its file when the setting
-  changes, until `yardr web install` (`yardr bdp install`) writes it again,
+  changes, until `yardr web install` writes it again,
   and `settings set` says so. A yardr that moves needs the install again;
 - its whole environment besides what the manager sets: `YARDR_HOME` (the
   home the install ran for, `--home` included), `HOME`,
   and the `PATH` of the shell the install ran in. herdr, git and every
   harness have to be on that `PATH`; the install names the ones that are
   not. Of the rest of that shell it takes the settings the server and the
-  daemon read (`YARDR_HOOK_ADDR`, `YARDR_WEB_ADDR`, `YARDR_WEB_AS`,
-  `YARDR_BDP_ADDR` and the three `YARDR_*_RETENTION`),
+  daemon read (`YARDR_HOOK_ADDR`, `YARDR_WEB_ADDR`, `YARDR_WEB_AS`
+  and the three `YARDR_*_RETENTION`),
   where herdr is when that is not the default (`HERDR_SOCKET_PATH`,
   `XDG_CONFIG_HOME`) and the proxy and CA variables
   ([below](#behind-an-egress-proxy)), and nothing else: no identity, and no
@@ -1298,7 +1295,7 @@ service. `yardr down --login` stops the yard and removes them.
 |---|---|---|
 | herdr's server | writes `dev.yardr.herdr.plist` or `yardr-herdr.service`, a service of the user and of no yard: `herdr server` by the path your login shell finds it at, with that shell's `PATH` (and `XDG_CONFIG_HOME` and the proxy and CA variables when set), your home as working directory, restarted on a failure only. With a server running, the file is written and the server left as it is: launchd loads the file at the next login, systemd is told `enable`. With none, the service is loaded and starts it. One of yardr's that is there is `found`, and nothing is written | removes the file and tells systemd `disable`; never unloads it, so the server and its panes run on. Left, and said, while another yard's daemon service is in the directory: that yard starts at login and needs it |
 | the daemon | `yardr daemon install`, unless its service is installed and loaded. A daemon that runs is stopped for the service's | `yardr daemon uninstall` |
-| the web view, the BDP server | `yardr web install`, `yardr bdp install` with the address of the yard's `web_addr`, `bdp_addr`: only for a yard that sets it, and unless the service is installed. One that runs detached is stopped for the service's | `yardr web uninstall`, `yardr bdp uninstall`, for a yard that sets the address. On a yard that does not, a service that is installed is one `yardr web install` wrote: left, and said |
+| the web view | `yardr web install` with the address of the yard's `web_addr`: only for a yard that sets it, and unless the service is installed. One that runs detached is stopped for the service's | `yardr web uninstall`, for a yard that sets the address. On a yard that does not, a service that is installed is one `yardr web install` wrote: left, and said |
 
 A service for herdr's server that yardr did not write is the person's: any
 `.plist` or `.service` in the user's service directory or the machine's
@@ -1313,7 +1310,7 @@ without what a profile adds. Without a login shell to ask (`SHELL` unset) it
 is the PATH of the shell it ran in.
 
 `login` in `--json` is a list, one for each service: `part` (`herdr`,
-`daemon`, `web`, `bdp`), `manager`, `name`, `file`, `result`, `loaded`,
+`daemon`, `web`), `manager`, `name`, `file`, `result`, `loaded`,
 `foreign`, `detail`, `warnings` (what `yardr daemon install` warns of) and
 `error` with `do`. `result` is `installed`, `found` or `left` after `up`,
 and `removed`, `absent` or `left` after `down`. A service that could not be
@@ -1635,7 +1632,6 @@ value; `--json` has where it is from.
 | `web_addr` | the address the web view listens on when `yardr web serve`, `yardr web start` or `yardr web install` is given no `--addr` and `YARDR_WEB_ADDR` is unset ([web.md](web.md#the-address)); default `127.0.0.1:8791`. The flag wins over the variable, which wins over this setting. It is held to what `--addr` takes without `--unsafe`: a loopback address with a port (`127.0.0.1`, `::1` or `localhost`), and any other is refused with the flag's sentence. Nothing that runs is moved: a view that runs keeps its address until it is stopped and started again, and a login service keeps the one in its file until `yardr web install` is run again ([login services](#login-services)); `settings set` says so, with the file's address when a service is installed. |
 | `web_pages_addr` | the address the web view's sandbox origin listens on when `yardr web serve`, `yardr web start` or `yardr web install` is given no `--pages-addr` and `YARDR_WEB_PAGES_ADDR` is unset ([web.md](web.md#the-address)); default `127.0.0.1:8789`, or a free port on the view's host when the view's own port is 0. The flag wins over the variable, which wins over this setting. It is held to what `--pages-addr` takes without `--unsafe`: a loopback address with a port, and any other is refused with the flag's sentence. Nothing that runs is moved: a view that runs keeps its address until it is stopped and started again, and a login service keeps the one in its file until `yardr web install` is run again ([login services](#login-services)). |
 | `web_pages_host` | the public name run links use for the web view's sandbox origin behind a proxy of yours, when `yardr web serve`, `yardr web start` or `yardr web install` is given no `--pages-host` and `YARDR_WEB_PAGES_HOST` is unset ([web.md](web.md#behind-a-proxy)); unset, run links use the host the view was reached by. The flag wins over the variable, which wins over this setting. A wildcard, an empty name and a name with a scheme or a port are refused, as `--pages-host` refuses them. |
-| `bdp_addr` | the same for the BDP server (`yardr bdp serve`, `start` and `install`); default `127.0.0.1:8765`. The flag wins over `YARDR_BDP_ADDR`, which wins over this setting. It is held to what `--addr` takes without `--unsafe`: a loopback address with a port (`127.0.0.1`, `::1` or `localhost`), and any other is refused with the flag's sentence ([bdp.md](bdp.md#loopback-only)). |
 | `web_as` | the user the web view acts as when `yardr web serve`, `yardr web start` or `yardr web install` is given no `--as` and `YARDR_WEB_AS` is unset ([web.md](web.md#acting-as-a-user)); unset, the view reads only. The flag wins over the variable, which wins over this setting. Whoever it is must be a user of the yard: with any other name the view refuses to start. Nothing that runs is moved: a view that runs keeps its user until it is stopped and started again. A login service keeps the `YARDR_WEB_AS` from its install environment, if set; otherwise its view reads the setting at every start, since `--as` is written into its file only when it is given. |
 | `web_jwt_issuer` | the issuer a gateway's token must carry (its `iss` claim), such as `https://team.cloudflareaccess.com`; setting it turns the web view's JWT mode on: every request but `/health` must then carry a token the gateway signed ([web.md](web.md#behind-an-auth-gateway)). An absolute `http` or `https` URL, and nothing else, is taken. Nothing that runs is moved: a view that runs keeps its mode until it is stopped and started again. |
 | `web_jwt_audience` | the audience a gateway's token must carry (its `aud` claim), such as an Access application's AUD tag; required in JWT mode, so a token minted for another application is refused. One word. Read when the view starts, with the rest of JWT mode. |
@@ -1733,7 +1729,7 @@ git remotes). Each part takes them from the environment it starts in:
 |---|---|
 | the store's server | the command that started it, the way it takes its `PATH` |
 | the daemon | the environment of the command that starts it, apart from the `YARDR_*` that name the starter; as a login service, the shell `yardr daemon install` ran in |
-| the web view, the BDP server, the telemetry export | the server's way when started with `start`; the shell of the `install` for a login service |
+| the web view, the telemetry export | the server's way when started with `start`; the shell of the `install` for a login service |
 | herdr's server, and through it every agent's pane | the shell that ran `yardr up`, apart from `YARDR_*`; `yardr up --login` writes them into its service. A service saved by hand holds only what you put in it, so add each variable there ([install.md](install.md#a-service-file-of-your-own)). The one `contrib/server-yard/server-yard` writes holds the `PATH` and the proxy and CA variables of the environment the script runs in, each as it has it (one set and empty too), and the script writes it again when it runs a second time with one changed |
 
 An `env_file` ([groups.md](groups.md)) can set any of them for the panes of

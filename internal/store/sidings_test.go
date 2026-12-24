@@ -495,7 +495,7 @@ func TestSidingFoldsOneOriginatorAtATime(t *testing.T) {
 			return err
 		}
 		row.Originator = ""
-		return w.mintBead(row, "test")
+		return w.mintBead(row)
 	}); err != nil {
 		t.Fatal(err)
 	}

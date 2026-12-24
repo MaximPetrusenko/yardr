@@ -222,7 +222,6 @@ type API interface {
 	EventsSince(ctx context.Context, after uint64, limit int) ([]Event, error)
 	Head(ctx context.Context) (uint64, error)
 	LogDispatch(ctx context.Context, bead, kind, actor string, data map[string]any) error
-	Snapshot(ctx context.Context) (*Snapshot, error)
 	Prune(ctx context.Context, keep Retention, actor string) (*PruneResult, error)
 	Backup(ctx context.Context, path string) (*BackupResult, error)
 

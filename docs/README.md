@@ -34,7 +34,6 @@ commands. These pages go deeper. Yardr's [Principles](../README.md#principles) e
 | [edge.md](edge.md) | the edge: webhooks for a yard with no open port (`yardr edge connect`, `status`, `findable`, `disconnect`: the trust on first use, the code, the `hook_public_url` set and restored, what a findable yard shows a stranger); what the edge reads and what it never holds; a hosted and a connected yard; the previews a yard reports and the host the edge answers with; the queue while the yard is away and its bounds, junk in it, a delivery twice, the Slack handshake; the Cloudflare rule |
 | [reports.md](reports.md) | reports: another yard's bug reports, read by a person here, and reporting upstream; the depot `reports`, the flow `report` and its two stage files, the readers, the per-yard link and intake, and the reporting flow `report-out` with its Send card |
 | [api.md](api.md) | the socket API for a program that is not yardr (a chat window of its own): the socket and who may open it, a call by name and its reply, errors, what a server does with a caller of another build, the event stream, and each call and event a chat client needs with its fields and an example; the same calls over the network for a user's device (`/user/` on the listener, the token, `/user/me`, the 401, the push registration voucher, TLS and the client's rule); what is stable and what is not for a client |
-| [bdp.md](bdp.md) | serving the yard over the Bead Protocol |
 | [watch.md](watch.md) | `yardr preview watch`: a bead's worktree files served live through the preview endpoint while the bead is built, the page reloading when one changes; who may start one, what is served and what is never, the reload and its event stream, when it ends, that it serves plain files, and the host the edge gives it |
 | [web.md](web.md) | `yardr web serve`: the yard in a browser, read-only; its pages and their JSON, the layout, the look's tokens, adding a page |
 | [upgrade.md](upgrade.md) | `yardr upgrade`: the install, the scripts refresh, the gate, the check and the rollback; `upgrade --check` asserts the yard runs this build, read-only, one line per check |
@@ -52,7 +51,6 @@ The norm pages of the core's contracts are in `docs/contracts/` in yardr's repos
 internal/store      the bbolt store: records, indexes, revisions, event log and push hub
 internal/dispatch   routing, claims, liveness, teardown (the only control loop)
 internal/runner     manual, exec, peer; the herdr runner is internal/runner/herdr
-internal/bdp        the server of BDP's Core reads (protocol rules, selector, paging)
 internal/web        the read-only web view (pages as HTML or JSON, embedded assets)
 internal/rpc        the store API over the server's unix socket; go generate ./internal/rpc writes the client's wrappers from store.API
 internal/server     the store-owning server process; started on first use
@@ -75,7 +73,6 @@ main.go             the yardr binary
 packs/starter       the starter line: the default roles, flow and stage files, embedded in the binary
 packs/dir           the line for a depot that is a plain directory
 docs/               the documentation (this page is its index)
-conformance/bdp     runs BDP's provider kit, at the commit its README pins, against yardr bdp serve
 contrib/assembly    merge-local, a reference assembly script for an exec group
 contrib/deploy      deploy-dokku, a reference deploy script: pushes a depot's base to a Dokku host after a landing, or a bead's branch to a preview app of its own before one
 contrib/peer        return-branch, the script that pushes the branch of a bead worked for a linked yard

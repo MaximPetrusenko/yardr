@@ -80,7 +80,7 @@ type tally struct {
 }
 
 // Receiver serves POST /hooks/<name> and nothing else. It is meant for its
-// own listener, apart from the store socket and BDP.
+// own listener, apart from the store socket.
 type Receiver struct {
 	st   Store
 	home string
