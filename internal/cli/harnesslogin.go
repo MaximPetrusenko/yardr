@@ -563,12 +563,9 @@ func (p loginProgram) lead(ctx context.Context, in io.Reader, out io.Writer, gro
 // loginScreen reads what a login command prints, as it comes, for the lines
 // its recipe names: an address is said as a need, and the line the command
 // waits on is handed to the loop on prompts, which says it as the input
-// need once the wait is registered. The command's stdout and stderr share
-// this screen, and Wait joins their writers before the result is read.
+// need once the wait is registered. Only the command's stdout is written
+// here, by one goroutine, and Wait joins it before the result is read.
 type loginScreen struct {
-	// os/exec copies stdout and stderr concurrently, and both streams use
-	// this parser.
-	mu      sync.Mutex
 	recipe  *source.LoginRecipe
 	say     func(any)
 	secrets *loginSecrets
@@ -595,8 +592,6 @@ type loginScreen struct {
 const loginLineMax = 16 << 10
 
 func (s *loginScreen) Write(p []byte) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	for _, b := range p {
 		if b != '\n' {
 			if len(s.line) < loginLineMax {
