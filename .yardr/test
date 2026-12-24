@@ -2010,12 +2010,11 @@ $dir
 # row whose file is gone: the yardtest fixtures run this script on a tree
 # that holds no store writes at all, where a gone row can only warn. The
 # peer writes are decided here too (yd-87dr): each tells beside its own
-# put; source folds and user removals tell at their enclosing writes,
-# each named in its row. The crew writes are decided here too (yd-gvbd):
-# each tells beside its own put; the source fold and a peer's rename and
-# removal tell at their enclosing writes, each named in its row. The user
-# writes are decided here too (yd-gjsd): each tells beside its own put;
-# the source fold tells at its enclosing write, each named in its row.
+# put; user removals tell at their enclosing writes, each named in its
+# row. The crew writes are decided here too (yd-gvbd): each tells beside
+# its own put; a peer's rename and removal tell at their enclosing writes,
+# each named in its row. The user writes are decided here too (yd-gjsd):
+# each tells beside its own put.
 tellsites='
 internal/store/groupedit.go putGroup bGroups 1 hook putGroup tells beside its group_set
 internal/store/groupedit.go deleteGroup bGroups 1 hook deleteGroup tells with nothing after it
@@ -2023,13 +2022,11 @@ internal/store/grouprename.go apply bGroups 1 hook the rename deletes the old na
 internal/store/grouprename.go apply bGroups 2 hook the rename puts the new name and tells it from nothing
 internal/store/grouprename.go apply bGroups 3 hook the rename puts each other group and tells it
 internal/store/peersend.go renamePeerGroups bGroups 1 top told at renamePeer in peerrename.go where the peer is renamed
-internal/store/movesource.go moveSubscriptions bGroups 1 skip writes subscriptions alone and no group fingerprint reads subscriptions
 internal/store/peersource.go renamePeerFilters bGroups 1 skip writes subscriptions alone and no group fingerprint reads subscriptions
 internal/store/subscriptions_write.go writeGroupSubs bGroups 1 skip writes subscriptions alone and no group fingerprint reads subscriptions
 internal/store/unfold.go addWatch bGroups 1 skip writes subscriptions alone and no group fingerprint reads subscriptions
 internal/store/unfold.go dropWatch bGroups 1 skip writes subscriptions alone and no group fingerprint reads subscriptions
 internal/store/yardrsource.go editWatches bGroups 1 skip writes subscriptions alone and no group fingerprint reads subscriptions
-internal/store/movesource.go movePeerIdentities bPeers 1 top told at moveSourceRecords in movesource.go where the fold tells every link it moved
 internal/store/peerroster.go unexpose bPeers 1 hook unexpose tells beside its write for a crew removal and at unexposeAndUntrust after a user removal
 internal/store/pairing.go pairPeer bPeers 1 hook pairPeer tells from nothing beside its peer_paired
 internal/store/peeradd.go addPeer bPeers 1 hook addPeer tells from nothing beside its peer_added
@@ -2053,8 +2050,6 @@ internal/store/crew.go DeleteCrew bCrew 1 top told at changeCrewAt in crew.go wh
 internal/store/crew.go changeCrewAt bCrew 1 hook changeCrewAt tells beside its save
 internal/store/crewsession.go changeCrewSessionAt bCrew 1 skip writes a session runtime alone and no crew fingerprint reads it
 internal/store/grouprename.go apply bCrew 1 hook the rename tells beside its crew put
-internal/store/movesource.go moveCrewIdentitiesAndGrants bCrew 1 top told at moveSourceRecords in movesource.go where the fold tells every member it moved
-internal/store/movesource.go moveSubscriptions bCrew 1 skip writes subscriptions alone and no crew fingerprint reads subscriptions
 internal/store/peerbeads.go changePeerSettings bCrew 1 top told at renamePeer in peerrename.go and deletePeer in peerremove.go where the peer is renamed or removed
 internal/store/peersource.go renamePeerFilters bCrew 1 skip writes subscriptions alone and no crew fingerprint reads subscriptions
 internal/store/subscriptions.go setCrewIdentity bCrew 1 hook setCrewIdentity tells beside its identity_set
@@ -2065,8 +2060,6 @@ internal/store/unfold.go dropWatch bCrew 1 skip writes subscriptions alone and n
 internal/store/userlogin.go dropLogin bCrew 1 hook dropLogin tells beside its save
 internal/store/yardrsource.go editWatches bCrew 1 skip writes subscriptions alone and no crew fingerprint reads subscriptions
 internal/store/grouprename.go apply bUsers 1 hook the rename tells beside its user put
-internal/store/movesource.go moveUserIdentities bUsers 1 top told at moveSourceRecords in movesource.go where the fold tells every user it moved
-internal/store/movesource.go moveSubscriptions bUsers 1 skip writes subscriptions alone and no user fingerprint reads subscriptions
 internal/store/notifications.go AckUserNotifications bUsers 1 skip writes the notification cursor alone and no user fingerprint reads cursors
 internal/store/notifications.go migrateUserCursors bUsers 1 skip writes cursors alone and no user fingerprint reads cursors
 internal/store/peersource.go renamePeerFilters bUsers 1 skip writes subscriptions alone and no user fingerprint reads subscriptions

@@ -824,8 +824,8 @@ as the default. `yardr page show --kind board` prints the frame that applies.
 
 `yardr line check --json` prints the plan. When an answer flag is present, it
 wraps the plan with `answers`, `open_threads` and `calls`. `yardr line apply
---json` also reports `expose`, `maps_refused`, `sources_refused`, `result`,
-`folds` and `sets` alongside the plan and answers.
+--json` also reports `expose`, `maps_refused`, `sources_refused`, `result`
+and `sets` alongside the plan and answers.
 
 The plan is ordered: files, groups, flows, pointers, routes, crew members,
 subscriptions, maps and declared sources. Objects that prune records come
@@ -890,7 +890,6 @@ The apply JSON includes:
 | `result.mapped` | hook, source, acting crew member and map fields written |
 | `result.declared` | declared sources added or replaced |
 | `result.pruned`, `result.left` | records removed by pruning or left in place |
-| `folds` | links and records moved from a source's earlier declared name |
 | `sets` | source environment, notification and base choices |
 
 `digest` is the line digest as hex; `yardr line check` prints the same with

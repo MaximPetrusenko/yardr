@@ -385,11 +385,6 @@ func TestPeerLinkRowOfABeadThatIsAway(t *testing.T) {
 	refused("link rm", y.api.RemoveLink(y.ctx, b.ID, "web-0wzb@north", "jo"))
 	_, err = y.api.MoveLink(y.ctx, "web-0wzb@north", other.ID, "jo")
 	refused("link move", err)
-	for _, pair := range [][2]string{{store.SourcePeer, "tracker"}, {"tracker", store.SourcePeer}} {
-		if _, err := y.api.MoveLinkSource(y.ctx, pair[0], pair[1], "jo"); err == nil || !strings.Contains(err.Error(), "are no links anyone made") {
-			t.Errorf("link move --from-source %s --to-source %s = %v", pair[0], pair[1], err)
-		}
-	}
 	if ls := links(b.ID); len(ls) != 2 || ls[0].Kind != store.LinkAt || ls[1].Source != "tracker" || len(links(other.ID)) != 0 {
 		t.Fatalf("the refusals changed the links: %+v", ls)
 	}

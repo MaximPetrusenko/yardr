@@ -911,7 +911,6 @@ func TestRunListIsTheCLIs(t *testing.T) {
 		"yardr flow copy-repo <depot> [<place>]":                       {"flow copy-repo web", "flow copy-repo web type/issue"},
 		"yardr call <source> <call> [param=value ...] [--as <user>]":   {"call crm note text=a test note"},
 		"yardr hook rm <name>":                                         {"hook rm linear"},
-		"yardr source move <from> <to>":                                {"source move crm linear"},
 		"yardr user device pair <user> <device> [--url <address>]":     {"user device pair ada tablet --url https://mac.example.net"},
 		"yardr user set <user> role=operator|member":                   {"user set ada role=operator"},
 		"yardr harness install <kind>":                                 {"harness install codex"},
@@ -1261,46 +1260,6 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				}
 				if !approved.own.DevicePairOpened(ctx) {
 					t.Fatalf("%s: the approval opened no pairing", use)
-				}
-				continue
-			}
-			if use == "yardr source move <from> <to>" {
-				ctx := context.Background()
-				// There is no command to type: a pack apply folds the records
-				// of the sources it brings, and the card is the way in for the
-				// fold alone. So the row is held to its card, its recorded
-				// approval, and the records the approval left.
-				if err := approved.st.SetIdentity(ctx, "yardmaster", "crm", store.Identity{ID: "U1"}, "jo"); err != nil {
-					t.Fatal(err)
-				}
-				seq, err := approved.st.AddAsk(ctx, ab.ID, store.Ask{Question: "Run it?", To: "jo", Context: []string{"why"},
-					Run: &store.AskRun{Argv: []string{command}}}, "yardmaster")
-				if err != nil {
-					t.Fatalf("%s: %v", use, err)
-				}
-				notes, err := approved.st.Notes(ctx, ab.ID)
-				if err != nil {
-					t.Fatal(err)
-				}
-				var description string
-				for _, asked := range store.ResolveAsks(notes, time.Now()) {
-					if asked.Note.Seq == seq && asked.Ask.Run != nil {
-						description = asked.Ask.Run.Description
-					}
-				}
-				if want := "Move the records a yard keeps under one source to another source"; description != want {
-					t.Errorf("%s card description %q, want %q", use, description, want)
-				}
-				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil, 0)
-				if want := "moved the records of crm to linear: 0 hooks, 1 identity, 0 grants, 0 subscriptions, 0 threads"; err != nil || done.Result != want {
-					t.Fatalf("%s approval = %+v, %v; want %q", use, done, err, want)
-				}
-				m, err := approved.st.GetCrew(ctx, "yardmaster")
-				if err != nil {
-					t.Fatal(err)
-				}
-				if _, left := m.Identities["crm"]; left || m.Identities["linear"].ID != "U1" {
-					t.Fatalf("%s: the member holds %+v", use, m.Identities)
 				}
 				continue
 			}

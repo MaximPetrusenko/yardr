@@ -718,8 +718,8 @@ func embeddedSourceReading(ctx context.Context, name, build, home string, yard s
 		Sources: []store.AskSource{{Name: name, Text: string(text)}}}, nil
 }
 
-// linearDeclared is a link source on linear.app a yard declared itself, under
-// the name the linear connector's apply folds into its own.
+// linearDeclared is a link source on linear.app a yard declared itself, beside
+// the linear connector's own.
 const linearDeclared = `name: linear-declared
 base: https://api.linear.app
 link:
@@ -731,19 +731,13 @@ calls:
   ping: { kind: read, request: { method: GET, path: /me } }
 `
 
-// A delegated connector apply run from the yardmaster's own pane folds what
-// the yard recorded under <source>-declared into the connector's source and
-// ends done. Every call of a pane meets the socket's class before the store
-// reads it (rpc.Access), which the calls of TestDelegatedPackApplyFromTheCLI
-// never do: storetest's socket takes the test process for the daemon, which no
-// class refuses. A started record for the connector lets the pane fold no
-// pair but that source's own, and the same pane with no record is refused both
-// moves, the command's link move among them: each in the store's words, and
-// what was recorded stays where it is. A second run of the connector, its
-// source unchanged, opens no fold: it ends done and leaves what stands under
-// <source>-declared to the operator's own apply, which folds it as any apply
-// of an unchanged source does.
-func TestDelegatedConnectorApplyFoldsFromTheYardmastersPane(t *testing.T) {
+// A delegated connector apply run from the yardmaster's own pane ends done.
+// Every call of a pane meets the socket's class before the store reads it
+// (rpc.Access), which the calls of TestDelegatedPackApplyFromTheCLI never do:
+// storetest's socket takes the test process for the daemon, which no class
+// refuses. What the yard recorded of the same service under a source of its
+// own stays where it is.
+func TestDelegatedConnectorApplyFromTheYardmastersPane(t *testing.T) {
 	t.Parallel()
 	rpcAPI, own := storetest.NewRPCOwned(t)
 	st := userYardOn(t, rpcAPI)
@@ -763,10 +757,8 @@ func TestDelegatedConnectorApplyFoldsFromTheYardmastersPane(t *testing.T) {
 	}
 	mail := strconv.FormatUint(head, 10)
 
-	// What the yard recorded of linear under the name it declared it by: a
-	// link to an issue and the yardmaster's identity there. Written through
-	// the store itself, which the pane below leaves as it is, so that it can
-	// be put again after the run to be refused a move with no record.
+	// What the yard recorded of the service under a source of its own: a link
+	// to an issue and the yardmaster's identity there.
 	mustAs(t, st, "jo", "depot", "add", "docs", t.TempDir(), "--kind", "dir")
 	bead, err := own.CreateBead(ctx, store.NewBead{Title: "track the issue", Depot: "docs"}, "jo")
 	if err != nil {
@@ -775,18 +767,13 @@ func TestDelegatedConnectorApplyFoldsFromTheYardmastersPane(t *testing.T) {
 	if _, err := own.PutSource(ctx, "linear-declared.yaml", linearDeclared, "jo"); err != nil {
 		t.Fatal(err)
 	}
-	const issue, other = "https://linear.app/acme/issue/YRD-1", "https://linear.app/acme/issue/YRD-2"
-	recorded := func(link store.NewLink) {
-		t.Helper()
-		link.Source = "linear-declared"
-		if _, err := own.AddLink(ctx, bead.ID, link, "jo"); err != nil {
-			t.Fatal(err)
-		}
-		if err := own.SetIdentity(ctx, "yardmaster", "linear-declared", store.Identity{ID: "u-one"}, "jo"); err != nil {
-			t.Fatal(err)
-		}
+	const issue = "https://linear.app/acme/issue/YRD-1"
+	if _, err := own.AddLink(ctx, bead.ID, store.NewLink{Kind: store.LinkTracks, Source: "linear-declared", URL: issue}, "jo"); err != nil {
+		t.Fatal(err)
 	}
-	recorded(store.NewLink{Kind: store.LinkTracks, URL: issue})
+	if err := own.SetIdentity(ctx, "yardmaster", "linear-declared", store.Identity{ID: "u-one"}, "jo"); err != nil {
+		t.Fatal(err)
+	}
 
 	// From here this process is the yardmaster's pane: the store reads the
 	// actor of each call from it, whatever --actor says, so the operator's
@@ -805,139 +792,18 @@ func TestDelegatedConnectorApplyFoldsFromTheYardmastersPane(t *testing.T) {
 	if kind, err := own.CallerOf(store.WithCaller(ctx, me)); err != nil || kind != store.CallerCrew {
 		t.Fatalf("this process is %v, %v: want a crew member's pane", kind, err)
 	}
-	operatorOnly := func(does string) string {
-		return "only the operator (jo) may " + does + "; this is yardmaster"
-	}
-
-	// A started record for linear binds the fold, not the class: the socket
-	// serves the pane both calls, and the store lets through the one pair the
-	// record's source names, as the run below shows, so no other is folded
-	// under it.
-	reading, err := embeddedSourceReading(ctx, "linear", version.Describe(), home, own)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var objects []store.DelegatedPackObject
-	for _, o := range reading.Plan.Objects {
-		objects = append(objects, store.DelegatedPackObject{Kind: o.Kind, Name: o.Name, Action: o.Action})
-	}
-	dctx := store.WithDelegation(ctx, store.DelegatedCall{For: "jo", Mail: head, Command: "yardr connector apply linear"})
-	started, err := st.StartDelegatedPack(dctx, store.DelegatedPackStart{Pack: "linear", Source: reading.Label, Digest: reading.Digest, Objects: objects}, "yardmaster")
-	if err != nil {
-		t.Fatal(err)
-	}
-	rctx := store.WithDelegatedPack(dctx, started)
-	for _, pair := range [][2]string{{"other-declared", "other"}, {"linear", "linear-declared"}, {"linear-declared", "other"}} {
-		if _, err := st.MoveLinkSource(rctx, pair[0], pair[1], "yardmaster"); err == nil || !strings.Contains(err.Error(), operatorOnly("move links from one source to another")) {
-			t.Errorf("MoveLinkSource of %s into %s under a record for linear: %v; want the store's operator-only refusal", pair[0], pair[1], err)
-		}
-		if _, err := st.MoveSourceRecords(rctx, pair[0], pair[1], "yardmaster"); err == nil || !strings.Contains(err.Error(), operatorOnly("move a source's records")) {
-			t.Errorf("MoveSourceRecords of %s into %s under a record for linear: %v; want the store's operator-only refusal", pair[0], pair[1], err)
-		}
-	}
-	if err := st.FinishDelegatedPack(dctx, started, false, nil, "left for the run below", "yardmaster"); err != nil {
-		t.Fatal(err)
-	}
-
 	if out, err := as(t, st, "yardmaster", "connector", "apply", "linear", "--for", "jo", "--mail", mail); err != nil {
 		t.Fatalf("connector apply from the yardmaster's pane: %v\n%s", err, out)
 	}
-	if rec, err := own.Delegation(ctx, started+1, "jo"); err != nil || rec.State != "done" {
-		t.Fatalf("record %d = %+v, %v; want it done", started+1, rec, err)
+	recs, err := own.Delegations(ctx, "jo", 0)
+	if err != nil || len(recs) != 1 || recs[0].State != "done" {
+		t.Fatalf("records = %+v, %v; want one, done", recs, err)
 	}
-	links, err := own.Links(ctx, bead.ID)
-	if err != nil || len(links) != 1 || links[0].Source != "linear" || links[0].URL != issue {
-		t.Fatalf("links after the apply = %+v, %v; want the issue's link folded into linear", links, err)
+	if links, err := own.Links(ctx, bead.ID); err != nil || len(links) != 1 || links[0].Source != "linear-declared" || links[0].URL != issue {
+		t.Errorf("links after the apply = %+v, %v; want the issue's link as it was", links, err)
 	}
-	identities := func() map[string]store.Identity {
-		t.Helper()
-		member, err := own.GetCrew(ctx, "yardmaster")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return member.Identities
-	}
-	if got := identities(); len(got) != 1 || got["linear"].ID != "u-one" {
-		t.Errorf("identities after the apply = %+v; want u-one under linear alone", got)
-	}
-
-	// With no delegated record the same pane is refused both moves, as the
-	// operator's, and nothing moves.
-	recorded(store.NewLink{Kind: store.LinkRelates, URL: other})
-	for _, c := range []struct {
-		name string
-		move func() error
-		want string
-	}{
-		{"link move", func() error {
-			_, err := as(t, st, "yardmaster", "link", "move", "--from-source", "linear-declared", "--to-source", "linear")
-			return err
-		}, operatorOnly("move links from one source to another")},
-		{"MoveLinkSource", func() error {
-			_, err := st.MoveLinkSource(ctx, "linear-declared", "linear", "yardmaster")
-			return err
-		}, operatorOnly("move links from one source to another")},
-		{"MoveSourceRecords", func() error {
-			_, err := st.MoveSourceRecords(ctx, "linear-declared", "linear", "yardmaster")
-			return err
-		}, operatorOnly("move a source's records")},
-	} {
-		if err := c.move(); err == nil || !strings.Contains(err.Error(), c.want) {
-			t.Errorf("%s from the yardmaster's pane, with no delegated record: %v; want %q", c.name, err, c.want)
-		}
-	}
-	if links, err := own.Links(ctx, bead.ID); err != nil || len(links) != 2 || links[0].Source == links[1].Source {
-		t.Errorf("links after the refused moves = %+v, %v; want the folded one and the one recorded again, each in its source", links, err)
-	}
-	if got := identities(); len(got) != 2 || got["linear"].ID != "u-one" || got["linear-declared"].ID != "u-one" {
-		t.Errorf("identities after the refused moves = %+v; want u-one under both names", got)
-	}
-
-	// The operator asks again, on a mail of its own (sent to the store itself,
-	// since a call through the socket is the pane's). Every object of the plan
-	// is unchanged, and the store opens the fold for a source its record
-	// creates or changes alone, so the run folds none and ends done, where a
-	// fold it attempted would end it failed at the links. What stands under
-	// linear-declared stays for the operator's apply.
-	if err := own.Mail(ctx, "yardmaster", "apply linear again for me", "jo"); err != nil {
-		t.Fatal(err)
-	}
-	again, err := own.Head(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out, err := as(t, st, "yardmaster", "connector", "apply", "linear", "--for", "jo", "--mail", strconv.FormatUint(again, 10)); err != nil {
-		t.Fatalf("second connector apply from the yardmaster's pane: %v\n%s", err, out)
-	}
-	if rec, err := own.Delegation(ctx, started+2, "jo"); err != nil || rec.State != "done" || rec.Mail != again {
-		t.Fatalf("record %d = %+v, %v; want it done, on mail %d", started+2, rec, err, again)
-	}
-	if links, err := own.Links(ctx, bead.ID); err != nil || len(links) != 2 || links[0].Source == links[1].Source {
-		t.Errorf("links after the second run = %+v, %v; want each left in its source", links, err)
-	}
-	if got := identities(); len(got) != 2 || got["linear"].ID != "u-one" || got["linear-declared"].ID != "u-one" {
-		t.Errorf("identities after the second run = %+v; want u-one under both names", got)
-	}
-
-	// The operator's own apply of the same connector folds them: its source
-	// is unchanged too, and an ordinary apply folds every source it declares.
-	plan, err := embeddedSourcePlan(ctx, "linear", home, own)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := pack.Apply(ctx, own, plan, pack.ApplyOptions{Actor: "jo"})
-	if err != nil {
-		t.Fatalf("the operator's apply of linear: %v", err)
-	}
-	want := []pack.Fold{{From: "linear-declared", To: "linear", Links: 1, SourceMove: store.SourceMove{Identities: 1}}}
-	if !reflect.DeepEqual(res.Folds, want) {
-		t.Errorf("folds of the operator's apply = %+v; want %+v", res.Folds, want)
-	}
-	if links, err := own.Links(ctx, bead.ID); err != nil || len(links) != 2 || links[0].Source != "linear" || links[1].Source != "linear" {
-		t.Errorf("links after the operator's apply = %+v, %v; want both in linear", links, err)
-	}
-	if got := identities(); len(got) != 1 || got["linear"].ID != "u-one" {
-		t.Errorf("identities after the operator's apply = %+v; want u-one under linear alone", got)
+	if member, err := own.GetCrew(ctx, "yardmaster"); err != nil || len(member.Identities) != 1 || member.Identities["linear-declared"].ID != "u-one" {
+		t.Errorf("the yardmaster after the apply = %+v, %v; want u-one as it was", member, err)
 	}
 }
 

@@ -66,14 +66,6 @@ const askRunList = `  peer add <name> <invite>
       commands-free add runs at approval, one naming commands is carried
       out by the server after it; a card takes no absolute program, so
       name a file beside the declaration that runs it
-  source move <from> <to>
-      what the yard keeps under the source <from> is folded into the source
-      <to>, which the yard declares: its hooks, identities, crew grants of
-      threads, subscriptions and followed threads, each counted on the card
-      (trust for hooks, as-user for users' identities, where there are
-      any); what both hold is kept once; there is no such command at a
-      terminal (a pack apply folds the records of its own sources): the
-      card is the way in, and the links of <from> move with link move
   source check <source> --user <user>
       one real test message to the user through the source, sent when
       the user or the operator approves; a check without --user needs

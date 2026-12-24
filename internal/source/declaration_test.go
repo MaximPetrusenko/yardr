@@ -2126,25 +2126,6 @@ func TestDeclarationLinkHosts(t *testing.T) {
 	if hosts := missing.LinkHosts(); hosts != nil {
 		t.Errorf("no declaration matches %q, want nothing", hosts)
 	}
-	// SharedLinkHost is the first host of to that any host of from
-	// matches, in to's spelling; "" when the sets share none. One host
-	// each is the move's check as it was.
-	for _, tc := range []struct {
-		from, to []string
-		shared   string
-		ok       bool
-	}{
-		{[]string{"linear.app"}, []string{"linear.app"}, "linear.app", true},
-		{[]string{"linear.app"}, []string{"Linear.App"}, "Linear.App", true},
-		{[]string{"linear.app"}, []string{"github.com"}, "", false},
-		{[]string{"us.posthog.com", "eu.posthog.com"}, []string{"eu.posthog.com"}, "eu.posthog.com", true},
-		{[]string{"eu.posthog.com"}, []string{"us.posthog.com", "eu.posthog.com"}, "eu.posthog.com", true},
-		{[]string{"us.posthog.com", "eu.posthog.com"}, []string{"github.com"}, "", false},
-	} {
-		if shared, ok := SharedLinkHost(tc.from, tc.to); shared != tc.shared || ok != tc.ok {
-			t.Errorf("SharedLinkHost(%q, %q) = %q, %v; want %q, %v", tc.from, tc.to, shared, ok, tc.shared, tc.ok)
-		}
-	}
 }
 
 // What is refused of the thread and link keys is what would fail at every

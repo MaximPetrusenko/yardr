@@ -103,10 +103,7 @@ func (p *Plan) Missing(a Answers) []Question {
 }
 
 // Apply does to the yard what the plan says, in the plan's order, then
-// removes the dropped objects when told to prune, then records the import,
-// then folds each declared source's -declared links and records into the
-// source itself (a delegated run folds a source the plan creates or changes,
-// and leaves an unchanged one's to the operator's apply).
+// removes the dropped objects when told to prune, then records the import.
 //
 // It checks everything it can before the first write: that the plan is not
 // refused, that every question has an answer and the answers are usable,
@@ -121,11 +118,8 @@ func (p *Plan) Missing(a Answers) []Question {
 // applying again finishes the import rather than repeating it. A failed
 // removal of a dropped object does not undo the import either: the rest is
 // pruned, the record is written with that object still in it, and the error names it.
-// The fold runs after the record, so a source whose links or records are
-// not folded in leaves the import applied and recorded, and the error
-// names the source.
 func Apply(ctx context.Context, st store.API, p *Plan, o ApplyOptions) (res *Result, err error) {
-	res = &Result{Pack: p.Pack, Depot: p.Depot, Pruned: []string{}, Left: []string{}, PruneErrors: []string{}, Restart: []string{}, Granted: []Grant{}, Calls: []CallGrant{}, Exposed: []Exposed{}, Mapped: []MapOp{}, Declared: []string{}, Folds: []Fold{}}
+	res = &Result{Pack: p.Pack, Depot: p.Depot, Pruned: []string{}, Left: []string{}, PruneErrors: []string{}, Restart: []string{}, Granted: []Grant{}, Calls: []CallGrant{}, Exposed: []Exposed{}, Mapped: []MapOp{}, Declared: []string{}}
 	ck, err := check(p, o)
 	if err != nil {
 		return nil, err
@@ -271,31 +265,6 @@ func Apply(ctx context.Context, st store.API, p *Plan, o ApplyOptions) (res *Res
 	res.FrameMoved = p.FrameUse != "" && res.Recorded
 	if len(res.PruneErrors) > 0 {
 		return res, fmt.Errorf("the import is applied and recorded, but not everything dropped could be removed: %s", strings.Join(res.PruneErrors, "; "))
-	}
-	// Last of all: a source pack names its source, and what the yard
-	// recorded under the same name with -declared is folded in, once.
-	// A refused source is skipped: it was not added.
-	for _, d := range p.Declared {
-		if o.SourceRefused[d.Source] != "" {
-			continue
-		}
-		// A delegated run folds only a source its record opens, and leaves the
-		// -declared rows of an unchanged one to the operator's own apply.
-		if !run.folds(p, d.Source) {
-			continue
-		}
-		from := d.Source + "-declared"
-		links, err := st.MoveLinkSource(ctx, from, d.Source, o.Actor)
-		if err != nil {
-			return nil, fmt.Errorf("source %s is declared, but its links were not folded in: %w", d.Source, err)
-		}
-		moved, err := st.MoveSourceRecords(ctx, from, d.Source, o.Actor)
-		if err != nil {
-			return nil, fmt.Errorf("source %s is declared, but its records were not folded in: %w", d.Source, err)
-		}
-		if links > 0 || moved.Moved() {
-			res.Folds = append(res.Folds, Fold{From: from, To: d.Source, Links: links, SourceMove: *moved})
-		}
 	}
 	// Check the line's needs after the import is recorded, running any check
 	// commands now that the operator has applied the line.

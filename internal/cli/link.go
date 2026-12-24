@@ -4,13 +4,11 @@ import (
 	"context"
 	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/spf13/cobra"
 
 	"io"
 	"yardr.dev/yardr/internal/hooks"
-	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -221,46 +219,19 @@ yard's bead.`,
 	}
 	list.Flags().StringVar(&ofIssue, "issue", "", "list the beads linked to this issue, its tracking bead first")
 
-	var to, fromSource, toSource string
+	var to string
 	move := &cobra.Command{
-		Use:   "move <issue> --to <bead> | --from-source <source> --to-source <source>",
-		Short: "Make another bead the issue's tracker, or move the yard's links from one source to another",
+		Use:   "move <issue> --to <bead>",
+		Short: "Make another bead the issue's tracker",
 		Long: `Moves the tracks link of an issue to <bead> in one write, so the issue is
 never without a tracking bead nor with two: for work that grew into a train,
 which then tracks the issue in place of the bead that started it. The bead
-that tracked it keeps a relates link.
-
-With --from-source and --to-source and no issue, it moves the yard's links
-from one source to the other in one write instead: for a yard whose source
-moved, a builtin one to a declared one on the same host. The two must share
-the host, and a bead that would then track two issues of the new source
-refuses the whole move. Undo it by moving back.`,
-		Args: cobra.MaximumNArgs(1),
+that tracked it keeps a relates link.`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			st, err := a.store(c.Context())
 			if err != nil {
 				return err
-			}
-			if fromSource != "" || toSource != "" {
-				if len(args) != 0 || to != "" {
-					return fmt.Errorf("--from-source and --to-source take no <issue> and no --to: they move the yard's links from one source to the other")
-				}
-				if fromSource == "" || toSource == "" {
-					return fmt.Errorf("give both --from-source and --to-source")
-				}
-				if err := checkLinkSources(c.Context(), st, fromSource, toSource); err != nil {
-					return err
-				}
-				n, err := st.MoveLinkSource(c.Context(), fromSource, toSource, a.who())
-				if err != nil {
-					return err
-				}
-				return a.out(c.OutOrStdout(), map[string]any{"from_source": fromSource, "to_source": toSource, "moved": n}, func(w io.Writer) {
-					fmt.Fprintf(w, "moved %d links from %s to %s\n", n, fromSource, toSource)
-				})
-			}
-			if len(args) != 1 {
-				return fmt.Errorf("give an <issue> --to <bead>, or --from-source <source> --to-source <source>")
 			}
 			if to == "" {
 				return fmt.Errorf("--to is required")
@@ -280,43 +251,7 @@ refuses the whole move. Undo it by moving back.`,
 		},
 	}
 	move.Flags().StringVar(&to, "to", "", "the bead that tracks the issue from now on")
-	move.Flags().StringVar(&fromSource, "from-source", "", "move the yard's links of this source")
-	move.Flags().StringVar(&toSource, "to-source", "", "to this source (on the same host)")
 
 	cmd.AddCommand(add, rm, list, move)
 	return cmd
-}
-
-// checkLinkSources refuses a move of links between sources that are no
-// link sources, or share no host of the sets their links match: the URLs
-// stay as they are, so the new source must read them as the old one did.
-func checkLinkSources(ctx context.Context, st store.API, from, to string) error {
-	decls := allDeclarations(ctx, st)
-	var fromHosts, toHosts []string
-	for _, name := range []string{from, to} {
-		var hosts []string
-		if b, ok := hooks.Adapters[name].(hooks.Linker); ok {
-			hosts = []string{b.IssueHost()}
-		} else {
-			found := false
-			for _, d := range decls {
-				if d != nil && d.Name == name && d.Link != nil {
-					hosts, found = d.LinkHosts(), true
-					break
-				}
-			}
-			if !found {
-				return fmt.Errorf("%s is no link source (links go to %s)%s", name, hooks.NamesOrNone(hooks.LinkSources(decls...), ", "), packHint(ctx, st, name))
-			}
-		}
-		if name == from {
-			fromHosts = hosts
-		} else {
-			toHosts = hosts
-		}
-	}
-	if _, ok := source.SharedLinkHost(fromHosts, toHosts); !ok {
-		return fmt.Errorf("%s is on %s and %s on %s: a move keeps the URLs, so both sources must share the host", from, strings.Join(fromHosts, ", "), to, strings.Join(toHosts, ", "))
-	}
-	return nil
 }

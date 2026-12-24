@@ -204,7 +204,7 @@ Each cross-concept verb is owned by exactly one interface:
 - Beads: `Advance`, `AdvanceNote`, `Done` (a bead's stage moves,
   validated against flows); `Release` (frees the bead's session);
   `Ready`, `Dispatchable`, `Waiting`, `SidingBeads`, `FoldSidings`
-  (routing reads over beads); `MoveLink`, `MoveLinkSource` (a bead's
+  (routing reads over beads); `MoveLink` (a bead's
   tracked issue); `GiveSecret` (a secret ask keys its source);
   `UserAsks` (asks awaiting a user); `Estimate`, `EstimateMany`,
   `Arrivals` (a bead's ETA); `Family` (a bead's train and base).
@@ -213,8 +213,7 @@ Each cross-concept verb is owned by exactly one interface:
   `Flows` (the travelling board).
 - Sessions: `Claim` (a bead, group and stage become a session).
 - Sources: `SourceCalls`, `SessionCalls` (what a session may call);
-  `KeyUser`, `KeyUserCredential` (a user's credentials for a source);
-  `MoveSourceRecords` (a source's rename).
+  `KeyUser`, `KeyUserCredential` (a user's credentials for a source).
 - Users: `CheckFor` (`--for` names a user); `SetUser` (notify names a
   source); `Teammates`, `UninviteTeammate`, `InviteTeammate` (the mapping
   joined to users);

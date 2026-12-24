@@ -908,9 +908,9 @@ func packable(r rule) rule {
 // record is the run's audit; holding each write to its objects keeps a
 // started record from opening the yard past the pack it records. A
 // started record carries its writes for delegatedPackTTL alone, and
-// grants, thread openings, peer exposure and the declared-source fold
-// pass only where the record's mapped grants name them, each bound to
-// its crew member, group, source or peer — never on the record alone.
+// grants, thread openings and peer exposure pass only where the record's
+// mapped grants name them, each bound to its crew member, group, source or
+// peer — never on the record alone.
 func packDelegated(ctx context.Context, tx *bolt.Tx, actor string, act Action, obj Object) bool {
 	id, ok := DelegatedPackOf(ctx)
 	if !ok {
@@ -987,10 +987,6 @@ func packDelegated(ctx context.Context, tx *bolt.Tx, actor string, act Action, o
 			}
 		}
 		return false
-	case ActMoveLinks, ActMoveSource:
-		// The declared-source fold alone: <source>-declared into a
-		// source the plan names.
-		return obj.To != "" && obj.Name == obj.To+"-declared" && has("source", obj.To)
 	}
 	return false
 }

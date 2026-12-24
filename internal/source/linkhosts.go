@@ -27,16 +27,3 @@ func (d *Declaration) LinkHosts() []string {
 	}
 	return hosts
 }
-
-// SharedLinkHost is the first host of to that any host of from matches,
-// in to's spelling; ok is false when the sets share none. The move of a
-// yard's links from one source to another keeps the URLs, so it needs
-// one.
-func SharedLinkHost(from, to []string) (shared string, ok bool) {
-	for _, h := range to {
-		if slices.ContainsFunc(from, func(f string) bool { return strings.EqualFold(f, h) }) {
-			return h, true
-		}
-	}
-	return "", false
-}

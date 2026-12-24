@@ -361,7 +361,7 @@ func crewBefore(ok bool, r *CrewMember) *CrewMember {
 
 // crewClones is every crew member as it stands, cloned by name: the
 // before a write that rewrites members it does not name one by one (a
-// source fold, a peer rename) tells from.
+// peer's rename or removal) tells from.
 func (w *wtx) crewClones() (map[string]*CrewMember, error) {
 	out := map[string]*CrewMember{}
 	err := each(w.Tx, bCrew, "", func(_ []byte, r *CrewMember) error {

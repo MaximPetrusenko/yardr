@@ -45,7 +45,6 @@ const (
 	ActChangeDepotBase    Action = "change a depot's base"
 	ActChangeDepotKind    Action = "change a depot's kind"
 	ActRemoveDepot        Action = "remove a depot"
-	ActMoveLinks          Action = "move links from one source to another"
 	ActAddHook            Action = "add a hook"
 	ActReplaceHook        Action = "replace a hook"
 	ActChangeHookSource   Action = "change a hook's source or secret file"
@@ -64,7 +63,6 @@ const (
 	ActChangePeerAddress  Action = "change where a peer is called"
 	ActRenamePeer         Action = "rename a peer"
 	ActRoutePeerBeads     Action = "say where a peer's beads go"
-	ActMoveSource         Action = "move a source's records"
 	ActApplyPack          Action = "apply a line, connector or frame"
 	ActSetUpPackSources   Action = "set up a connector's sources"
 	ActBringUp            Action = "bring the yard up"
@@ -278,10 +276,10 @@ func init() {
 	for _, act := range []Action{
 		ActChangeOriginator, ActGrantCrew, ActEndDevicePairing,
 		ActAddDepot, ActChangeDepotPath, ActChangeDepotKind, ActRemoveDepot,
-		ActMoveLinks, ActReplaceHook, ActChangeHookSource, ActChangeHookUnknown, ActRemoveHook,
+		ActReplaceHook, ActChangeHookSource, ActChangeHookUnknown, ActRemoveHook,
 		ActPair, ActMapPeerIdentity, ActUnmapPeerIdentity, ActAddPeer, ActRemovePeer, ActExposeToPeer,
 		ActTrustPeerName, ActSendAsksToPeer, ActAllowPeerMessages, ActRaisePeerMail, ActChangePeerAddress,
-		ActRenamePeer, ActRoutePeerBeads, ActMoveSource, ActSetUpPackSources, ActChangeFlow,
+		ActRenamePeer, ActRoutePeerBeads, ActSetUpPackSources, ActChangeFlow,
 		ActBringUp,
 		ActAddUser, ActRemoveUser, ActChangeRole, ActMapIdentity, ActChangeSetting, ActPruneStore,
 		ActGiveHarnessKey, ActGiveCrewCredential, ActGiveHookSecret, ActAllowThreads, ActRemoveTimer,
