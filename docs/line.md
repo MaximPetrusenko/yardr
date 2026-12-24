@@ -659,7 +659,9 @@ for the test command themselves, so a wrap in the command shares theirs
    checkout is in: keep the base checked out nowhere and a dirty checkout
    never blocks the queue. Where the push went through and the fast-forward
    then fails, the bead is held too, since the remote has the commit already
-   and no builder can mend that;
+   and no builder can mend that. The next run, after that or after a landing
+   killed between the two, brings the base up to the commit, tests it again
+   and closes the bead where the tests pass; nothing lands twice;
 6. installs the landed build if the yard's `upgrade_from` setting names the
    bead's depot: it runs the installed yardr's `upgrade` and folds its
    one-line summary into the landing note, with the scripts the install
