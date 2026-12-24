@@ -356,14 +356,18 @@ home with the repository's files it stands in front of, as both stand when
 asked, and say `differs from the repository` where they do not agree (`differs`
 in `--json`, `differs_from_repo` in the `Line`, on the flow and on each stage
 whose file differs). They say nothing again once the two read alike. The flow is
-compared as it reads back, its roles with it (comments, blank lines and spacing
-do not count), each stage's file byte for byte (a stage with no file and one
-with nothing in it are the same), and a repository file that does not parse
-differs. For the depot's own flow, so does a `type/<type>.flow` in the repository
-that no pointer of that type answers for, since nothing reads it. It does not
-say which side moved. A flow copied from a named flow that a pointer led to is
-compared with that flow, whatever the copy is called (`crates.box` against
-`box.flow`), since the yard records the named flow as it makes the copy.
+compared as it reads back, its roles with it: comments, blank lines, spacing and
+the order of terminal stages do not count, and the order of stages counts only
+as far as a flow file can give it. A file written from the yard's flow agrees
+with it, whether it keeps the yard's own order or the one the `Line` lists, with
+the stages as a bead travels them and `done` named on a stage's only way out.
+Each stage's file is compared byte for byte (a stage with no file and one with
+nothing in it are the same), and a repository file that does not parse differs.
+For the depot's own flow, so does a `type/<type>.flow` in the repository that no
+pointer of that type answers for, since nothing reads it. It does not say which
+side moved. A flow copied from a named flow that a pointer led to is compared
+with that flow, whatever the copy is called (`crates.box` against `box.flow`),
+since the yard records the named flow as it makes the copy.
 Without that record, or once the repository no longer has the flow, the depot's
 own flow is compared with `default.flow`, and a type's with the repository's
 `type/<type>.flow`, else with the flow file named like it with `.local` taken
