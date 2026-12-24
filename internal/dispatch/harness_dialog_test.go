@@ -165,6 +165,67 @@ func TestHarnessDialogOnlyForAnUnknownDialogAtAStart(t *testing.T) {
 	}
 }
 
+// startupRunner is a dialogRunner that knows a startup dialog by sight and
+// says whether the harness's screen is up, as herdr's does.
+type startupRunner struct {
+	*dialogRunner
+	up bool
+}
+
+func (startupRunner) PeekStartupDialog(context.Context, map[string]any) (string, string, error) {
+	return "trust", "Trust this folder?", nil
+}
+
+func (s startupRunner) HarnessScreen(context.Context, map[string]any) (bool, bool) { return s.up, true }
+
+// A bead's session whose first prompt is held at a dialog is recorded
+// blocked, not idle, so its renamed answers are told of as it turns blocked,
+// once, whether or not the dialog draws the input's mark, and a daemon that
+// replaced itself does not tell them again.
+func TestHarnessDialogIsReportedForABlockedSession(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		tail string
+		up   bool // the dialog draws the input's mark, so the screen counts as up
+		told int
+	}{
+		"renamed answers, no input mark":       {tail: kimiDialogUnknown, told: 1},
+		"renamed answers under the input mark": {tail: kimiDialogUnknown, up: true, told: 1},
+		"an answer the file names":             {tail: kimiDialogKnown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, r, d, b := harnessSetup(t, "kimi", nil)
+			d.Runners["fake"] = startupRunner{&dialogRunner{agentRunner: r, version: "kimi-code 2.9.9"}, tc.up}
+			d.PromptSettle = -1
+			ctx := context.Background()
+			setPending(t, s, b, "read the brief", "no screen, not typed")
+			r.show("idle", tc.tail)
+			for range 3 {
+				must(t, d.Reconcile(ctx))
+			}
+			d2 := &dispatch.Dispatcher{Store: s, Runners: d.Runners, Backoff: time.Hour, PromptSettle: -1}
+			must(t, d2.Reconcile(ctx))
+			must(t, d2.Reconcile(ctx))
+
+			for kind, want := range map[string]int{"session_blocked": 1, "session_unblocked": 0, "session_harness_dialog": tc.told} {
+				if n := len(eventKinds(t, s, b.ID, kind)); n != want {
+					t.Errorf("%s events = %d, want %d", kind, n, want)
+				}
+			}
+			if t.Failed() || tc.told == 0 {
+				return
+			}
+			got, _ := s.GetBead(ctx, b.ID)
+			data := eventKinds(t, s, b.ID, "session_harness_dialog")[0].Data
+			wantDialog := strings.TrimPrefix(tc.tail, " ────────────────────────────────────────────\n")
+			if data["kind"] != "kimi" || data["version"] != "kimi-code 2.9.9" || data["session"] != *got.Session ||
+				data["dialog"] != wantDialog || data["tail"] != tc.tail {
+				t.Fatalf("session_harness_dialog data = %v", data)
+			}
+		})
+	}
+}
+
 // A crew session that sits idle at its start at its harness's folder-trust
 // dialog with answers yardr does not know is told of the way a bead's
 // session is (yardr-5v7m): on its journal, once per idle spell. The crew

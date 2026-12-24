@@ -227,6 +227,12 @@ func (d *Dispatcher) reap(ctx context.Context, groups map[string]store.Group) (m
 								data["tail"] = out.tail
 							}
 							_ = d.Store.LogDispatch(ctx, s.Bead, "session_blocked", actor, data)
+							// A trust dialog with answers yardr does not know is
+							// told of too, as limits reads only idle panes for it.
+							// The transition tells it once: limits takes the
+							// dialog's mark off a blocked session on this pass.
+							d.harnessDialog(ctx, r, beadSession{&s}, harnessKind(groups[s.Group].Config), out.tail,
+								map[string]any{"group": s.Group, "stage": s.Stage})
 						} else if prev == "blocked" {
 							_ = d.Store.LogDispatch(ctx, s.Bead, "session_unblocked", actor, map[string]any{"session": s.ID})
 						}
