@@ -245,8 +245,9 @@ func (h *Herdr) Finish(ctx context.Context, handle map[string]any) error {
 	// midway (onlyDeleted). The move-aside below deletes the git dir,
 	// briefs with it.
 	// The status is read raw: trimming would eat the leading space of the
-	// first line, which is the unmodified index column of a ` D` line.
-	if raw, err := gitOutRaw(ctx, path, "status", "--porcelain"); err != nil {
+	// first line, which is the unmodified index column of a ` D` line. It
+	// asks for untracked files by name, since a git config may hide them.
+	if raw, err := gitOutRaw(ctx, path, "status", "--porcelain", "--untracked-files=normal"); err != nil {
 		return fmt.Errorf("inspect %s: %w", path, err)
 	} else if out := strings.TrimSpace(raw); out != "" && !onlyDeleted(raw) {
 		return fmt.Errorf("uncommitted changes in %s:\n%s", path, out)
@@ -393,7 +394,7 @@ func (h *Herdr) Worked(ctx context.Context, handle map[string]any) (bool, error)
 			return true, nil
 		}
 	}
-	out, err := gitOut(ctx, path, "status", "--porcelain")
+	out, err := gitOut(ctx, path, "status", "--porcelain", "--untracked-files=normal")
 	return out != "", err
 }
 

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -40,6 +41,10 @@ type SidingPass struct {
 	// their eligible beads weigh more than the group allows, or their
 	// stage has nowhere to fold to.
 	Refused []RefusedSiding `json:"refused"`
+	// Failed names each ready siding whose fold failed and each bead whose
+	// flow does not read, with the error. They are in the pass, not its
+	// error, so that the rest of it is not lost.
+	Failed []string `json:"failed,omitempty"`
 	// Next is when the earliest not-ready siding is due, nil with none:
 	// when to call FoldSidings again at the latest. A ready siding keeps
 	// none: it folds or tells on this pass, or waits for a bead to arrive or
@@ -57,7 +62,7 @@ type RefusedSiding struct {
 	Members []string `json:"members"`
 	// Reason is why the siding cannot fold: "ceiling" (its beads weigh
 	// more than the group's fold_max) or "next" (its stage has no next
-	// stage to fold to).
+	// stage to fold to, or a terminal one, where no carrier can start).
 	Reason string `json:"reason"`
 }
 
@@ -201,7 +206,8 @@ func (s *Store) FoldSidings(ctx context.Context, at time.Time, beads []Bead, rou
 			if errors.Is(err, errNeedRepo) {
 				continue // its repository cannot be read
 			} else if err != nil {
-				return err
+				pass.Failed = append(pass.Failed, fmt.Sprintf("bead %s: %v", row.ID, err))
+				continue
 			}
 			if f == nil {
 				continue // no flow governs it: no next stage to fold to
@@ -265,7 +271,7 @@ func (s *Store) FoldSidings(ctx context.Context, at time.Time, beads []Bead, rou
 		}
 		fold, refused, err := s.foldOrRefuseSiding(ctx, at, key, eligible, repos, seats)
 		if err != nil {
-			return pass, err
+			pass.Failed = append(pass.Failed, fmt.Sprintf("stage %s of flow %s in depot %q: %v", key.stage, key.flow, key.depot, err))
 		}
 		if fold != nil {
 			pass.Folded = append(pass.Folded, *fold)
@@ -367,10 +373,8 @@ func (s *Store) foldOrRefuseSiding(ctx context.Context, at time.Time, key siding
 				repo = repos[*row.Depot]
 			}
 			f, src, err := look.memo.resolve(w.Tx, row.Depot, row.Type, PinnedFlow(&row.Bead), repo)
-			if errors.Is(err, errNeedRepo) {
-				continue // its repository cannot be read
-			} else if err != nil {
-				return err
+			if err != nil {
+				continue // its repository or its flow cannot be read: the pass left it out
 			}
 			if f == nil || f.Name != key.flow || flowPath(src) != key.path {
 				continue // another siding, or none
@@ -420,9 +424,10 @@ func (s *Store) foldOrRefuseSiding(ctx context.Context, at time.Time, key siding
 		}
 		points := sidingPoints(eligible)
 		next := f.Transitions[key.stage]
-		if len(next) == 0 {
+		if len(next) == 0 || len(eligible) > 1 && f.IsTerminal(next[0]) {
 			// Nowhere to fold to: the flow, not the siding, is wrong,
-			// and the yardmaster learns it once per member set.
+			// and the yardmaster learns it once per member set. A bead
+			// alone needs no carrier, so it may move to a terminal stage.
 			return w.refuseSiding(key, kept, eligible, si.Max, "next", points, last, &told)
 		}
 		if points > si.Max {
