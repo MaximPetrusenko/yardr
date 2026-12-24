@@ -294,6 +294,84 @@ func TestCrewBlockedTellSurvivesDispatcherReplacement(t *testing.T) {
 	if tells := journalTells(t, s, journal); len(tells) != 1 {
 		t.Errorf("human_notified after the replacement's pass = %d, want 1", len(tells))
 	}
+	t.Run("startup screen", testCrewBlockedAtAStartupScreenAcrossRestart)
+}
+
+// A first prompt held at a startup screen reads idle to the runtime, and only
+// the daemon's memory says it is held. A dispatcher that replaces the one that
+// recorded the block keeps it until it has looked at the pane itself, so no new
+// block opens to be told again. It does not keep it once it has found the
+// login screen there, which is said as not logged in, nor where the prompt is
+// given up, at which no look follows.
+func testCrewBlockedAtAStartupScreenAcrossRestart(t *testing.T) {
+	t.Parallel()
+	draw := func(f *crewRunner, dialog, login string) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.dialog, f.login = dialog, login
+	}
+	for _, tc := range []struct {
+		name string
+		// since is what happened while no daemon looked.
+		since func(t *testing.T, s store.API, f *crewRunner)
+		want  []any // the statuses recorded after it, oldest first
+		mails int
+	}{
+		{"still at the screen", func(*testing.T, store.API, *crewRunner) {}, nil, 1},
+		// The agent drops the prompt twice: a look that found no dialog is
+		// enough to follow the runtime, before the prompt has arrived.
+		{"answered meanwhile", func(_ *testing.T, _ store.API, f *crewRunner) { draw(f, "", ""); f.drop = 2 }, []any{"idle"}, 0},
+		{"at its login screen", func(_ *testing.T, _ store.API, f *crewRunner) { draw(f, "", "Not logged in") }, []any{"idle"}, 0},
+		{"its prompt given up", func(t *testing.T, s store.API, _ *crewRunner) {
+			r, err := s.GetCrew(context.Background(), "yardmaster")
+			must(t, err)
+			h := maps.Clone(r.Handle)
+			h["prompt_lost"] = true
+			must(t, s.SetCrewHandleFor(context.Background(), "yardmaster", "", h))
+		}, []any{"idle"}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			s, f, d := crewSetup(t, store.CrewMember{})
+			_, err := s.AddUser(ctx, "jo", "me")
+			must(t, err)
+			must(t, s.SetSetting(ctx, store.OperatorSetting, "jo", "me"))
+			n := &notifyRunner{crewRunner: f}
+			d.Runners["fake"] = n
+			recorded := func() (statuses []any) {
+				evs, err := s.EventsOfKind(ctx, "crew_status", 100)
+				must(t, err)
+				for _, e := range evs {
+					statuses = append(statuses, e.Data["status"])
+				}
+				return statuses
+			}
+			f.sent, f.dialog, f.line = true, "onboarding", "Terms of Service & Data Use"
+			for range 4 { // start it, find the screen, record the block
+				must(t, d.Reconcile(ctx))
+			}
+			before := recorded()
+			if len(before) == 0 || before[len(before)-1] != "blocked" || len(mailsTo(t, s, "jo")) != 0 {
+				t.Fatalf("held at the screen: recorded %v, %d mails; want it blocked but not told yet", before, len(mailsTo(t, s, "jo")))
+			}
+
+			tc.since(t, s, f)
+			replacement := &dispatch.Dispatcher{Store: s, Runners: map[string]dispatch.Runner{"fake": n},
+				PromptSettle: -1, PromptWait: -1}
+			t.Cleanup(func() { dispatch.WaitLimitsIdle(replacement) })
+			dispatch.SetClock(replacement, func() time.Time { return time.Now().Add(7 * time.Minute) })
+			for range 3 {
+				must(t, replacement.Reconcile(ctx))
+			}
+			if after := recorded()[len(before):]; !slices.Equal(after, tc.want) {
+				t.Errorf("recorded after the replacement %v, want %v", after, tc.want)
+			}
+			if mails := mailsTo(t, s, "jo"); len(mails) != tc.mails {
+				t.Errorf("mail to jo after the replacement's passes = %d, want %d", len(mails), tc.mails)
+			}
+		})
+	}
 }
 
 // A conversation session is judged as its own session: the tell names

@@ -296,9 +296,10 @@ func (d *Dispatcher) reap(ctx context.Context, groups map[string]store.Group) (m
 							prev = "blocked"
 						}
 					}
-					d.status[s.ID] = out.status
-					if out.status != prev {
-						if out.status == "blocked" {
+					status := d.yardStatus(ctx, r, s.ID, s.Handle, prev, out.status)
+					d.status[s.ID] = status
+					if status != prev {
+						if status == "blocked" {
 							d.Log.Warn("session blocked; needs a human", "session", s.ID, "bead", s.Bead)
 							data := map[string]any{"session": s.ID, "handle": s.Handle}
 							// What the agent asks is in its pane: with
@@ -381,7 +382,7 @@ func (d *Dispatcher) judgeSession(ctx context.Context, s store.Session, r Runner
 		out.pass, out.hasPass, out.trusted = pass, true, pass.trusted
 	}
 	out.mem = clone.reapMemoryFor(s.ID)
-	if status == "blocked" && !out.trusted && (!seen || prev != "blocked") {
+	if clone.yardStatus(ctx, r, s.ID, s.Handle, prev, status) == "blocked" && !out.trusted && (!seen || prev != "blocked") {
 		out.tail, out.tailRead = d.paneTail(ctx, r, s)
 	}
 	return out

@@ -1794,7 +1794,7 @@ internal/cli/routereport.go 1353 the route report and its rendering
 internal/cli/sourcecmd.go 2049 the source command and its builtin checks
 internal/cli/subscriptions.go 1148 the identity, subscribe and thread commands
 internal/cli/updown.go 1275 yard up and down with their handoffs
-internal/dispatch/dispatch.go 1433 the daemon routing pass and its runners
+internal/dispatch/dispatch.go 1430 the daemon routing pass and its runners
 internal/dispatch/harnesslogin.go 1021 harness login leading and onboarding marks
 internal/pack/pack.go 1562 pack reading, checking and its shapes
 internal/store/asks.go 1419 ask and answer parsing and storage
@@ -3276,10 +3276,8 @@ contrib/assembly/open-pr       internal/cli
 contrib/assembly/post-review   internal/cli
 contrib/assembly/pr-ci         internal/cli
 contrib/assembly/              contrib/assembly .
-contrib/bench/                 contrib/bench .
 contrib/burn/                  contrib/burn .
 contrib/route-report/          contrib/route-report .
-contrib/testprune/             contrib/testprune .
 contrib/demo-line/scripts/merge-local internal/pack
 contrib/demo-line/             contrib/demo-line .
 contrib/print/                 contrib/print .

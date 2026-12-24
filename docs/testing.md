@@ -853,14 +853,9 @@ ceiling, so no warning names it at any size.
 
 ## Pruning tests
 
-`contrib/testprune` finds which of one package's tests can go without
-losing what the suite checks: a test whose covered statements all lie in
-other tests of the package is a candidate, ranked by cost, and the
-report names the greedy removal set, the near-duplicate pairs and the
-coverage with and without the candidates (its README says how each is
-measured). A candidate is not proven redundant: its assertions may check
-something the others only run. Removals land as follow-up beads, one
-package each, and each keeps the guard: the package's statement coverage
-after the removal is not lower than before (`go test -cover`, same
-flags), and the reviewer reads each removed test's assertions against
-the tests that stay. The black-box suites (R5) stay whole.
+A change that removes tests because others cover the same code takes one
+package at a time and keeps the guard: the package's statement coverage after
+the removal is not lower than before (`go test -cover`, same flags), and the
+reviewer reads each removed test's assertions against the tests that stay,
+since a test can check something the others only run. The black-box suites (R5)
+stay whole.

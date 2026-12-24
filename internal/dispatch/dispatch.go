@@ -310,10 +310,7 @@ type Dispatcher struct {
 	lookDue    *time.Time
 	promptIdle map[string]time.Time
 	timing     *passTiming
-	// dialogs is session (or "crew:<name>") -> the dialog of its harness told
-	// of and not seen gone (dialogAt); logins -> login screen line (loginAt);
-	// nudgeAt -> when a crew session was last typed a nudge (crewNudgeDue);
-	// gateHeld -> crew sessions currently held by pre_nudge_gate.
+	// dialogs maps sessions to their last dialog (or "" after a clear read); the other maps hold login, nudge and gate state.
 	dialogs  map[string]string
 	logins   map[string]string
 	nudgeAt  map[string]time.Time

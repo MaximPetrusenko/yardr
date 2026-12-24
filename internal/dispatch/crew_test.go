@@ -816,6 +816,43 @@ func TestBeadTrustDialogDrawnLateIsAnswered(t *testing.T) {
 	}
 }
 
+// A bead's session whose first prompt is held at a startup screen reads idle
+// to the runtime, and is reported blocked as one the runtime reads blocked is:
+// once, kept by a daemon that starts again and has not looked at the pane yet,
+// and unblocked once the screen is gone and the prompt typed.
+func testBeadHeldAtAStartupScreenIsBlocked(t *testing.T) {
+	t.Parallel()
+	s, r, d, b := nudgeSetup(t)
+	ctx := context.Background()
+	told := func() (kinds []string) {
+		evs, err := s.Events(ctx, b.ID, 100)
+		must(t, err)
+		for _, e := range evs {
+			if e.Kind == "session_blocked" || e.Kind == "session_unblocked" {
+				kinds = append(kinds, e.Kind)
+			}
+		}
+		return kinds
+	}
+	r.status, r.dialog = "idle", "onboarding"
+	must(t, d.Reconcile(ctx))
+	must(t, d.Reconcile(ctx))
+	// A daemon that waits out PromptSettle before it reads the dialog.
+	replacement := &dispatch.Dispatcher{Store: s, Runners: d.Runners, PromptSettle: time.Hour, PromptWait: -1}
+	must(t, replacement.Reconcile(ctx))
+	must(t, replacement.Reconcile(ctx))
+	if got := told(); !slices.Equal(got, []string{"session_blocked"}) || len(r.nudges) != 0 {
+		t.Fatalf("held at the screen: %v, typed %v; want one session_blocked and nothing typed", got, r.nudges)
+	}
+
+	r.dialog = ""
+	must(t, d.Reconcile(ctx))
+	if got := told(); !slices.Equal(got, []string{"session_blocked", "session_unblocked"}) ||
+		!slices.Equal(r.nudges, []string{"read your brief"}) {
+		t.Fatalf("screen gone: %v, typed %v; want it unblocked and prompted", got, r.nudges)
+	}
+}
+
 // Found live (yardr-vdjt): Kimi sits idle at its folder-trust dialog, so a
 // dialog that drew late was never answered: the idle path waited for the
 // harness screen instead. A known dialog is answered on the idle path too

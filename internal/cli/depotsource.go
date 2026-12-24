@@ -438,21 +438,25 @@ func switchFlow(ctx context.Context, st store.API, depotName, typ, to, home, act
 		return nil, err
 	}
 	res.Changed, res.Lines = true, flowLines(lines, typ)
+	// A note says line, the word the command's help teaches, for the source
+	// --json calls pack.
+	word := func(source string) string {
+		if source == sourcePack {
+			return "line"
+		}
+		return source
+	}
 	// The depot's flow switched; a type with a pointer of its own did not. Its
 	// note names the switch of that type, or, where the chosen source has no
 	// flow for the type and the switch would refuse, the clearing of its
 	// pointer, which leaves its beads to the depot's flow.
 	for _, l := range lines {
 		if typ == "" && l.Kind == "flow" && l.Type != "" && l.Source != to {
-			from := l.Source
-			if from == sourcePack {
-				from = "line"
-			}
-			cmd := fmt.Sprintf("yardr depot source %s flow --type %s %s", depotName, l.Type, to)
+			cmd := fmt.Sprintf("yardr depot source %s flow --type %s %s", depotName, l.Type, word(to))
 			if to == sourceDepot && repositoryFlow(repo, l.Type) == nil || to == sourcePack && len(importFlows(packs, l.Type)) == 0 {
 				cmd = fmt.Sprintf("yardr depot flow %s --type %s --clear", depotName, l.Type)
 			}
-			res.Notes = append(res.Notes, fmt.Sprintf("%s still comes from %s: %s", l.Name, strings.TrimSpace(from+" "+l.Pack), cmd))
+			res.Notes = append(res.Notes, fmt.Sprintf("%s still comes from %s: %s", l.Name, strings.TrimSpace(word(l.Source)+" "+l.Pack), cmd))
 		}
 	}
 	return res, nil

@@ -1024,7 +1024,7 @@ you type in:
 - one line of what yardr knows. For a `blocked` crew member: `<name> waits at a
   prompt in its pane: <harness> may wait at a login, a question or a system
   dialog`. For one whose session runs and whose first prompt the daemon has
-  not been able to deliver, whatever state it is listed with: `<harness> was
+  not been able to deliver, and that is not listed `blocked`: `<harness> was
   started in the pane but is not ready for its first prompt: it may wait at
   a login, a question or a system dialog`, the sentence `yardr init --start`
   prints for a yardmaster in that place. A harness at its login screen is

@@ -725,6 +725,7 @@ func TestBlockedSessionAcrossRestart(t *testing.T) {
 			}
 		})
 	}
+	t.Run("startup screen", testBeadHeldAtAStartupScreenIsBlocked)
 }
 
 // finishRunner is a statusRunner that leaves a "worktree" behind.

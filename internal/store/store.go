@@ -54,7 +54,6 @@ import (
 	"time"
 
 	bolt "go.etcd.io/bbolt"
-	berrors "go.etcd.io/bbolt/errors"
 )
 
 var (
@@ -322,32 +321,16 @@ func Open(path string, cat Catalogue) (*Store, error) {
 	}
 	cat = cat.indexed()
 	noSync := os.Getenv(NoSyncEnv) == "1"
-	db, err := bolt.Open(path, 0o600, &bolt.Options{Timeout: time.Second, NoSync: noSync, NoGrowSync: noSync})
-	if errors.Is(err, berrors.ErrTimeout) {
-		return nil, fmt.Errorf("%s: %w", path, ErrLocked)
-	} else if err != nil {
+	db, err := openAlone(path, 0, noSync)
+	if err != nil {
 		return nil, err
 	}
-	if err := checkSchema(db); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	// The directory goes first: until the store is stamped the paths it
-	// records are read through the link the move leaves.
-	home, moved, depotsMoved := filepath.Dir(path), false, false
-	if err := db.View(func(tx *bolt.Tx) error {
-		if stampedSchema(tx) < 11 {
-			moved = moveDir(home, oldCrewDir, CrewDir)
-		}
-		if stampedSchema(tx) < 12 {
-			depotsMoved = moveDir(home, oldDepotsDir, DepotsDir)
-		}
-		return nil
-	}); err != nil {
-		db.Close()
-		return nil, err
-	}
+	home := filepath.Dir(path)
 	err = db.Update(func(tx *bolt.Tx) error {
+		// The directory goes first: until the store is stamped the paths it
+		// records are read through the link the move leaves.
+		moved := stampedSchema(tx) < 11 && moveDir(home, oldCrewDir, CrewDir)
+		depotsMoved := stampedSchema(tx) < 12 && moveDir(home, oldDepotsDir, DepotsDir)
 		for _, m := range openMigrations(home, moved, depotsMoved) {
 			if err := m.run(tx); err != nil {
 				return err

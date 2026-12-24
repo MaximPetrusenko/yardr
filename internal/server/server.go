@@ -69,14 +69,16 @@ func (r *runner) pageServer(st *store.Store) preview.PageServer {
 	return r.pages(st, r.c.Home, r.log)
 }
 
-// The drain, when the server stops or replaces itself: drainGrace bounds
-// the wait for connections to go idle, then drainSettle bounds the wait for
-// handlers still running after that, so the store is not closed under a
+// The drain, when the server stops or replaces itself: hookGrace bounds the
+// wait for the webhook deliveries the yard's listener has in hand, then
+// drainGrace the wait for connections to go idle, then drainSettle the wait
+// for handlers still running after that, so the store is not closed under a
 // call that has it in hand. A client's retry (rpc.ReplaceRetry) must outlast
-// the two together and the new build's start, or a call made during a
+// the three together and the new build's start, or a call made during a
 // replace fails and Connect starts a second server that cannot take the
 // store.
 const (
+	hookGrace   = 2 * time.Second
 	drainGrace  = 5 * time.Second
 	drainSettle = 10 * time.Second
 )
@@ -88,9 +90,9 @@ type runner struct {
 	bin   *version.Binary // nil: never replace
 	rev   string          // the revision this process runs
 	check time.Duration   // how often the binary is checked without a client asking
-	// grace and settle are the drain's bounds (default drainGrace and
-	// drainSettle); tests shorten them.
-	grace, settle time.Duration
+	// hookGrace, grace and settle are the drain's bounds (default hookGrace,
+	// drainGrace and drainSettle); tests set them.
+	hookGrace, grace, settle time.Duration
 	// homeCheck is how often the server looks whether its home and socket
 	// are still its own (default config.HomeCheck); tests shorten it.
 	homeCheck time.Duration
@@ -103,6 +105,9 @@ type runner struct {
 func (r *runner) run(ctx context.Context) error {
 	if len(r.c.Socket()) > config.MaxSocket {
 		return fmt.Errorf("socket path %s is too long for a unix socket; give --home (or YARDR_HOME) a shorter directory", r.c.Socket())
+	}
+	if r.hookGrace == 0 {
+		r.hookGrace = hookGrace
 	}
 	if r.grace == 0 {
 		r.grace = drainGrace
@@ -328,7 +333,7 @@ func (r *runner) serve(ctx context.Context) (string, bool, error) {
 	// Streams (events, wake) never finish on their own; end them when
 	// shutdown starts so it only waits for calls in flight.
 	srv.RegisterOnShutdown(stopStreams)
-	stopHooks := serveHooks(ctx, c, st, log, lim)
+	stopHooks := serveHooks(ctx, c, st, log, lim, r.hookGrace)
 	// The preview supervisor: part of this server, holding its registry
 	// in the store, starting approved previews and carrying their
 	// traffic on its yard-side endpoint, served over a preview link
@@ -439,15 +444,23 @@ wait:
 // shutdown, so the deferred store close does not pull the store from under
 // them.
 func (r *runner) settleHandlers(inflight *sync.WaitGroup) {
-	settled := make(chan struct{})
+	if !waitWithin(inflight, r.settle) {
+		r.log.Warn("closing the store with calls still running", "waited", r.settle)
+	}
+}
+
+// waitWithin waits for wg, at most bound; false when the bound ran out.
+func waitWithin(wg *sync.WaitGroup, bound time.Duration) bool {
+	done := make(chan struct{})
 	go func() {
-		inflight.Wait()
-		close(settled)
+		wg.Wait()
+		close(done)
 	}()
 	select {
-	case <-settled:
-	case <-time.After(r.settle):
-		r.log.Warn("closing the store with calls still running", "waited", r.settle)
+	case <-done:
+		return true
+	case <-time.After(bound):
+		return false
 	}
 }
 
@@ -517,10 +530,11 @@ func (r *runner) handler(st *store.Store, offer func(string) bool, streams conte
 // peer's request the edge learns which yards spoke, when and how much, and a
 // pull's query. A message's text stays sealed.
 //
-// The function returned stops the listener and the link and has the
+// The function returned stops the listener, waiting at most grace for the
+// webhook deliveries in hand (deliveries), then the link, and has the
 // receivers log the refusals they had still counted (hooks.Receiver.Run,
 // rpc.UserServer.Run); it is called while the store is open.
-func serveHooks(ctx context.Context, c *config.Config, st *store.Store, log *slog.Logger, lim *limits.Reader) (stop func()) {
+func serveHooks(ctx context.Context, c *config.Config, st *store.Store, log *slog.Logger, lim *limits.Reader, grace time.Duration) (stop func()) {
 	l := hooks.Listener{Addr: c.HookAddr, From: hooks.FromVariable}
 	if l.Addr == "" {
 		all, err := st.Settings(ctx)
@@ -565,7 +579,8 @@ func serveHooks(ctx context.Context, c *config.Config, st *store.Store, log *slo
 		rc.Run(running)
 		wg.Wait()
 	}()
-	mux.Handle("/hooks/", rc.Handler())
+	hooking := &deliveries{grace: grace}
+	mux.Handle("/hooks/", hooking.count(rc.Handler()))
 	mux.Handle("/peers/", yards.NewReceiver(st, c.PeerKey(), log).Handler())
 	device := users.Handler()
 	mux.Handle(rpc.UserPath, device)
@@ -575,7 +590,7 @@ func serveHooks(ctx context.Context, c *config.Config, st *store.Store, log *slo
 	stopEdge := KeepEdge(ctx, c, st, "", withoutPairing(mux), log, nil)
 	stopListener := func() {}
 	if l.Addr != "" {
-		stopListener = listenHooks(ctx, st, &l, mux, log)
+		stopListener = listenHooks(ctx, st, &l, mux, hooking, log)
 	}
 	return func() {
 		stopListener()
@@ -585,8 +600,10 @@ func serveHooks(ctx context.Context, c *config.Config, st *store.Store, log *slo
 	}
 }
 
-// listenHooks serves mux on l's address, or records in l why it cannot.
-func listenHooks(ctx context.Context, st *store.Store, l *hooks.Listener, mux http.Handler, log *slog.Logger) (stop func()) {
+// listenHooks serves mux on l's address, or records in l why it cannot. Its
+// stop waits for the deliveries hooking has in hand, and cuts every other
+// connection at once.
+func listenHooks(ctx context.Context, st *store.Store, l *hooks.Listener, mux http.Handler, hooking *deliveries, log *slog.Logger) (stop func()) {
 	ln, err := net.Listen("tcp", l.Addr)
 	if err != nil {
 		l.Error = err.Error()
@@ -597,15 +614,23 @@ func listenHooks(ctx context.Context, st *store.Store, l *hooks.Listener, mux ht
 		}
 		return func() {}
 	}
-	srv := &http.Server{Handler: mux,
+	srv := &http.Server{Handler: mux, ConnContext: hooking.connContext, ConnState: hooking.connState,
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second}
 	go func() {
-		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		// The stop closes ln before the server, so either ends Serve.
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
 			log.Error("hook receiver stopped", "err", err)
 		}
 	}()
 	log.Info("hook receiver ready", "addr", ln.Addr().String(), "from", l.From)
-	return func() { srv.Close() }
+	return func() {
+		// Not Shutdown, which would wait for the devices' event streams too:
+		// they never end by themselves.
+		if !hooking.settle(ln) {
+			log.Warn("closing the hook receiver with deliveries still in hand", "waited", hooking.grace)
+		}
+		srv.Close()
+	}
 }
 
 // ErrNoAnswer is Connect's error for a server whose process runs and answers

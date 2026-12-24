@@ -39,7 +39,7 @@ func OpenHatchCopy(path string) (*HatchStore, error) {
 	}
 	defer db.Close()
 	h := &HatchStore{users: map[string]User{}, sources: map[string]Source{}}
-	err = db.View(func(tx *bolt.Tx) error {
+	return h, db.View(func(tx *bolt.Tx) error {
 		if tx.Bucket(bUsers) != nil {
 			if err := each(tx, bUsers, "", func(_ []byte, u *User) error {
 				h.users[u.Name] = *u
@@ -63,10 +63,6 @@ func OpenHatchCopy(path string) (*HatchStore, error) {
 		}
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	return h, nil
 }
 
 // Users are the copy's users.
