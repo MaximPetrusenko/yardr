@@ -253,8 +253,9 @@ func (d *Dispatcher) keepSession(ctx context.Context, runner Runner, starter Cre
 			return nil // runtime unreachable: unknown, leave it be
 		}
 		idle := status == "idle" || status == "done"
-		d.crewSeen(ctx, s, status)
-		d.crewBlocked(ctx, runner, s, status)
+		reported := d.yardStatus(ctx, runner, s.key(), s.st.Handle, s.st.Status, status)
+		d.crewSeen(ctx, s, reported)
+		d.crewBlocked(ctx, runner, s, reported)
 		if d.stallHeld(s.key(), s.st.Handle) {
 			d.liftHeldNudge(ctx, runner, s.key(), s.st.Handle, s.member.Journal,
 				s.who(map[string]any{}), func() (bool, error) { return d.Store.ClearNudgeHold(ctx, s.member.Name) })

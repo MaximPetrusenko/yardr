@@ -2775,9 +2775,11 @@ goes to "Done" and leaves its box unticked; it is changed in agy's own
 settings. They were seen with an API key. After a sign-in with Google the
 data-use screen is drawn too; what else agy draws then was not seen. Where a
 screen stays, because agy takes other keys there than those seen, yardr sends no
-Enter at its box, types nothing into the pane and says so once: a
-`session_stalled` on the session's bead or journal and a mail to the operator,
-naming the screen. Answer it in the pane, and the first prompt follows.
+Enter at its box and types nothing into the pane. The session is then `blocked`,
+as at any question only a person can answer: a crew member's block is told to the
+operator ([crew.md](crew.md#a-crew-member-blocked-at-a-question)), and a bead's
+session gets a `session_blocked`; `nudge_held` names the screen. Answer it in the
+pane, and the first prompt follows.
 
 Its default auto mode approves edits and safe commands and asks for the rest,
 and its other modes ask too, so an agent nobody watches runs with

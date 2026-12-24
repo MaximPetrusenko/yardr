@@ -1,7 +1,6 @@
 package dispatch
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -163,7 +162,6 @@ type LoginReader interface {
 type hold struct {
 	dialog, line string
 	login        string
-	idle         bool // a first prompt's, at a screen herdr reads idle
 }
 
 func (h hold) tells() bool { return h.dialog != "" || h.login != "" }
@@ -184,8 +182,7 @@ func (d *Dispatcher) inputHeld(ctx context.Context, r Runner, key string, handle
 	return false, hold{}
 }
 
-// dialogAt reports whether handle is at a harness dialog (DialogReader) or a
-// startup menu (StartupDialogPeeker), telling once per appearance.
+// dialogAt remembers a dialog so a person is told once while it stays up.
 func (d *Dispatcher) dialogAt(ctx context.Context, r Runner, key string, handle map[string]any) (at bool, why hold) {
 	var dialog, line string
 	var dialogErr error
@@ -210,13 +207,32 @@ func (d *Dispatcher) dialogAt(ctx context.Context, r Runner, key string, handle 
 	}
 	switch {
 	case dialog == "":
-		delete(d.dialogs, key)
+		d.dialogs[key] = "" // looked, and none: yardStatus tells it from no look
 		return false, hold{}
 	case d.dialogs[key] == dialog:
 		return true, hold{}
 	}
 	d.dialogs[key] = dialog
 	return true, hold{dialog: dialog, line: line}
+}
+
+// yardStatus checks login and the dialog before carrying a blocked prompt across restart.
+func (d *Dispatcher) yardStatus(ctx context.Context, r Runner, key string, handle map[string]any, recorded, status string) string {
+	dialog, looked := d.dialogs[key]
+	if !looked && recorded == "blocked" && handle[store.PendingPrompt] != nil && d.logins[key] == "" {
+		at, _, err := d.loginCheck(ctx, r, key, handle)
+		if err == nil && !at {
+			d.dialogAt(ctx, r, key, handle)
+		}
+		dialog, looked = d.dialogs[key]
+	}
+	kind, _ := loginKind(handle)
+	held := handle[promptLost] != true && dialog != "" && agents.DialogEsc(kind, dialog) == "" ||
+		!looked && recorded == "blocked" && d.logins[key] == "" && handle[promptLost] != true
+	if held && handle[store.PendingPrompt] != nil && (status == "idle" || status == "done") {
+		return "blocked"
+	}
+	return status
 }
 
 // loginAt reports whether handle sits at its harness's login screen, telling
@@ -248,8 +264,7 @@ func (d *Dispatcher) loginCheck(ctx context.Context, r Runner, key string, handl
 	return true, hold{login: line}, nil
 }
 
-// nudgeHeld logs a nudge_held event for a blocking dialog or login screen,
-// and tells of a first prompt held at one the agent reads idle at.
+// nudgeHeld logs a nudge_held event for a blocking dialog or login screen.
 func (d *Dispatcher) nudgeHeld(ctx context.Context, bead string, who, handle map[string]any, what string, why hold) {
 	var data map[string]any
 	if why.dialog != "" {
@@ -292,17 +307,6 @@ func (d *Dispatcher) nudgeHeld(ctx context.Context, bead string, who, handle map
 		d.Log.Warn("a dialog of the agent's harness holds back "+what, "bead", bead, "who", who, "dialog", why.dialog, "line", why.line)
 	}
 	_ = d.Store.LogDispatch(ctx, bead, "nudge_held", actor, data)
-	// Nothing else tells a person of a first prompt held at a screen herdr
-	// reads idle, and the member it holds may be who nudge_held would reach.
-	// A notice yardr dismisses waits on nobody.
-	if kind, _ := loginKind(handle); !why.idle || why.dialog == "" || agents.DialogEsc(kind, why.dialog) != "" {
-		return
-	}
-	data["what"] = what
-	_ = d.Store.LogDispatch(ctx, bead, "session_stalled", actor, data)
-	if operator := d.operatorName(ctx); operator != "" {
-		_ = d.Store.Mail(ctx, operator, fmt.Sprintf("%s waits at %q: %s", cmp.Or(who["crew"], any(bead)), why.line, data["hint"]), actor)
-	}
 }
 
 // loginKind is the harness kind of the agent of handle and the command that
@@ -664,7 +668,6 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 			return pass
 		}
 		pass.lost = 0 // said once it is sent again
-		why.idle = true
 		pass.held = why
 		// At the login screen, told or not: inputHeld looks for it
 		// first, so the memory is this pass's.

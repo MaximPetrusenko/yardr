@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"yardr.dev/yardr/internal/chat"
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
@@ -317,6 +318,16 @@ esac`)
 			if escapes() != 1 || prompts() != 1 || prompt == "" || !strings.Contains(calls(), prompt) {
 				t.Fatalf("with the notice gone and agent idle: %d escapes, %d prompts; want the one Esc and the prompt typed\n%s", escapes(), prompts(), calls())
 			}
+			// A notice yardr dismisses waits on nobody: the member is recorded
+			// blocked only where the runtime says it is.
+			statuses, err := st.EventsOfKind(ctx, "crew_status", 20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			blocked := slices.ContainsFunc(statuses, func(e store.Event) bool { return e.Data["status"] == "blocked" })
+			if blocked != tc.blockedAtNotice {
+				t.Fatalf("recorded blocked = %v; want it only where the runtime says blocked: %v", blocked, statuses)
+			}
 		})
 	}
 }
@@ -413,8 +424,9 @@ actions taken by the agent.`
 // agy takes there: Enter on the colour scheme, on Done and on the folder
 // question, and Tab from the box to Previous to Done and round. With still, Tab
 // moves nothing, as a key agy no longer takes would. typed is what was typed
-// into the pane, a line a key or prompt, each with the screen it was typed at.
-func agyFirstRunHerdr(t *testing.T, screens map[string]string, still bool) (h *Herdr, typed func() string) {
+// into the pane, a line a key or prompt, each with the screen it was typed at,
+// and draw puts a screen there, as a person's answer at the pane does.
+func agyFirstRunHerdr(t *testing.T, screens map[string]string, still bool) (h *Herdr, typed func() string, draw func(string)) {
 	t.Helper()
 	dir := t.TempDir()
 	log := filepath.Join(dir, "typed")
@@ -446,17 +458,26 @@ case "$1 $2" in
   "agent prompt") echo "$at prompt" >> typed; echo "> $4" >> taken; answer working ;;
   *) echo '{"result":{"type":"ok"}}' ;;
 esac`)
-	return h, func() string {
+	typed = func() string {
 		b, _ := os.ReadFile(log)
 		return string(b)
+	}
+	return h, typed, func(screen string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "at"), []byte(screen+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
 // agy's data-use screen draws its cursor with the input's mark, and herdr reads
 // agy idle there, so the pass that would type the first prompt has to answer it
 // (yardr-8q8g): Tab to Done and Enter there alone, which leaves the box as agy
-// drew it, unticked. Where Tab moves nothing no Enter is sent, nothing is typed,
-// by that pass or by a nudge, and the operator is told once.
+// drew it, unticked. Where Tab moves nothing no Enter is sent and nothing is
+// typed, by that pass or by a nudge, and the member is recorded blocked, not
+// idle (yardr-b5mv): past the limit the operator is told once, by mail and by
+// a card. Once a person has answered the screen at the pane, the prompt is
+// typed, the status follows the runtime again and the card is taken back.
 func TestAgyFirstPromptWaitsOutTheDataUseScreen(t *testing.T) {
 	for _, c := range []struct {
 		width int
@@ -468,7 +489,7 @@ func TestAgyFirstPromptWaitsOutTheDataUseScreen(t *testing.T) {
 			old := trustRedrawWait
 			trustRedrawWait = 100 * time.Millisecond // a still screen is waited out on each pass
 			t.Cleanup(func() { trustRedrawWait = old })
-			h, typed := agyFirstRunHerdr(t, agyFirstRun164(c.width), c.still)
+			h, typed, draw := agyFirstRunHerdr(t, agyFirstRun164(c.width), c.still)
 			h.YardHome, h.YardBin = t.TempDir(), "/bin/yardr"
 			h.AgentHomes = map[string]string{"agy": t.TempDir()}
 			st := storetest.New(t)
@@ -476,51 +497,81 @@ func TestAgyFirstPromptWaitsOutTheDataUseScreen(t *testing.T) {
 			if err := st.SetSetting(ctx, store.OperatorSetting, "me", "me"); err != nil {
 				t.Fatal(err)
 			}
-			def := store.CrewMember{Name: "yardmaster", Runner: "herdr", Dir: t.TempDir(), On: []string{store.KindAttention},
+			def := store.CrewMember{Name: "yardmaster", Runner: "herdr", Dir: t.TempDir(),
 				Config: map[string]any{"kind": "agy", "model": "gemini-helium-high"}}
 			if _, err := st.PutCrew(ctx, def, "me"); err != nil {
 				t.Fatal(err)
 			}
-			// Hears what needs someone, as a yardmaster does of the others.
-			if _, err := st.PutCrew(ctx, store.CrewMember{Name: "deputy", Runner: "herdr", Dir: t.TempDir(), On: def.On,
-				Config: def.Config}, "me"); err != nil {
-				t.Fatal(err)
-			}
-			if err := st.SetCrewEnabled(ctx, "deputy", false, "", "me"); err != nil {
-				t.Fatal(err)
-			}
-			d := &dispatch.Dispatcher{Store: st, Runners: map[string]dispatch.Runner{"herdr": h}, PromptSettle: -1, PromptWait: -1}
+			aged := &agedStore{API: st}
+			d := &dispatch.Dispatcher{Store: aged, Runners: map[string]dispatch.Runner{"herdr": h}, PromptSettle: -1, PromptWait: -1}
 			var r *store.CrewMember
-			for range 6 {
-				if err := d.Reconcile(ctx); err != nil {
+			pass := func(n int) {
+				t.Helper()
+				for range n {
+					if err := d.Reconcile(ctx); err != nil {
+						t.Fatal(err)
+					}
+					var err error
+					if r, err = st.GetCrew(ctx, def.Name); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			journal := func(kind string) (found []store.Event) {
+				t.Helper()
+				evs, err := st.Events(ctx, r.Journal, 200)
+				if err != nil {
 					t.Fatal(err)
 				}
-				var err error
-				if r, err = st.GetCrew(ctx, def.Name); err != nil {
+				for _, e := range evs {
+					if e.Kind == kind {
+						found = append(found, e)
+					}
+				}
+				return found
+			}
+			mail := func() []store.Event {
+				t.Helper()
+				evs, err := st.EventsOfKind(ctx, "mail", 10)
+				if err != nil {
 					t.Fatal(err)
 				}
+				return evs
 			}
-			events := map[string][]store.Event{}
-			journal, err := st.Events(ctx, r.Journal, 200)
-			if err != nil {
-				t.Fatal(err)
+			recorded := func() (statuses []any) {
+				t.Helper()
+				evs, err := st.EventsOfKind(ctx, "crew_status", 100)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, e := range evs {
+					statuses = append(statuses, e.Data["status"])
+				}
+				return statuses
 			}
-			for _, e := range journal {
-				events[e.Kind] = append(events[e.Kind], e)
+			cards := func() (open int) {
+				t.Helper()
+				notes, err := st.Notes(ctx, r.Journal)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, a := range store.ResolveAsks(notes, time.Now()) {
+					if a.State == store.AskOpen && strings.HasSuffix(a.Ask.Question, store.BlockedDialogQuestion) {
+						open++
+					}
+				}
+				return open
 			}
-			mail, err := st.EventsOfKind(ctx, "mail", 10)
-			if err != nil {
-				t.Fatal(err)
-			}
+			pass(6)
 			got := typed()
 
 			if !c.still {
 				want := "colors enter\nbox tab\nprevious tab\ndone enter\ntrust enter\ninput prompt\n"
-				if got != want || r.Handle[store.PendingPrompt] != nil || len(events["session_prompted"]) != 1 {
-					t.Fatalf("typed %q, want %q; prompted %d times, handle %v", got, want, len(events["session_prompted"]), r.Handle)
+				if got != want || r.Handle[store.PendingPrompt] != nil || len(journal("session_prompted")) != 1 {
+					t.Fatalf("typed %q, want %q; prompted %d times, handle %v", got, want, len(journal("session_prompted")), r.Handle)
 				}
-				if len(events["nudge_held"])+len(events["session_stalled"])+len(mail) != 0 {
-					t.Fatalf("a screen yardr answered was told: %v %v %v", events["nudge_held"], events["session_stalled"], mail)
+				if len(journal("nudge_held"))+len(mail()) != 0 || slices.Contains(recorded(), "blocked") {
+					t.Fatalf("a screen yardr answered was told or recorded blocked: %v %v %v", journal("nudge_held"), mail(), recorded())
 				}
 				return
 			}
@@ -528,20 +579,14 @@ func TestAgyFirstPromptWaitsOutTheDataUseScreen(t *testing.T) {
 			if !ok || rest == "" || strings.ReplaceAll(rest, "box tab\n", "") != "" || r.Handle[store.PendingPrompt] == nil {
 				t.Fatalf("typed %q, want the colour scheme's Enter and then Tab alone; handle %v", got, r.Handle)
 			}
-			held, stalled := events["nudge_held"], events["session_stalled"]
-			if len(held) != 1 || len(stalled) != 1 || stalled[0].Data["what"] != "the first prompt" ||
-				stalled[0].Data["text"] != "Terms of Service & Data Use" {
-				t.Fatalf("want one nudge_held and one session_stalled for the screen, got %v and %v", held, stalled)
+			if held := journal("nudge_held"); len(held) != 1 || held[0].Data["text"] != "Terms of Service & Data Use" {
+				t.Fatalf("want one nudge_held for the screen, got %v", held)
 			}
-			if text, _ := mailText(mail, "me"); !strings.HasPrefix(text, `yardmaster waits at "Terms of Service & Data Use": `) || len(mail) != 1 {
-				t.Fatalf("mail to the operator = %q of %d", text, len(mail))
+			if r.Status != "blocked" || chat.StateOf(*r) != chat.Blocked {
+				t.Fatalf("held at the screen, status %q and state %q; want blocked (recorded %v)", r.Status, chat.StateOf(*r), recorded())
 			}
-			page, err := st.Inbox(ctx, "deputy", 50)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !slices.ContainsFunc(page.Events, func(e store.Event) bool { return e.Kind == "session_stalled" }) {
-				t.Errorf("session_stalled is not in the inbox of who hears what needs someone: %v", page.Events)
+			if len(mail())+cards() != 0 {
+				t.Fatalf("told before the block stood past its limit: %v, %d cards", mail(), cards())
 			}
 			// What yardr down, a note and a stalled send type goes here too.
 			for name, err := range map[string]error{
@@ -556,8 +601,46 @@ func TestAgyFirstPromptWaitsOutTheDataUseScreen(t *testing.T) {
 			if after := typed(); after != got {
 				t.Errorf("typed into the screen: %q", strings.TrimPrefix(after, got))
 			}
+
+			aged.age = 6 * time.Minute // the block is past its limit
+			pass(2)
+			text, _ := mailText(mail(), "me")
+			if len(mail()) != 1 || cards() != 1 || !strings.HasPrefix(text, "yardmaster's line session has been blocked for ") {
+				t.Fatalf("past the limit: mail %q of %d, %d cards; want one of each", text, len(mail()), cards())
+			}
+			if stalled := journal("session_stalled"); len(stalled) != 0 {
+				t.Errorf("session_stalled for a block that is told already: %v", stalled)
+			}
+
+			draw("input")
+			pass(3)
+			after := strings.ReplaceAll(strings.TrimPrefix(typed(), got), "box tab\n", "")
+			if after != "input prompt\n" || r.Handle[store.PendingPrompt] != nil || r.Status != "idle" || chat.StateOf(*r) != chat.Idle {
+				t.Fatalf("screen gone: typed %q after it, status %q, state %q, handle %v; want the prompt typed and idle again",
+					after, r.Status, chat.StateOf(*r), r.Handle)
+			}
+			if len(mail()) != 1 || cards() != 0 {
+				t.Errorf("screen gone: %d mails and %d open cards; want the card taken back and nothing told again", len(mail()), cards())
+			}
 		})
 	}
+}
+
+// agedStore reads every crew_status as age old, so that a block stands past
+// its limit with no wait: this package cannot set the daemon's clock.
+type agedStore struct {
+	store.API
+	age time.Duration
+}
+
+func (s *agedStore) EventsOfKind(ctx context.Context, kind string, limit int) ([]store.Event, error) {
+	evs, err := s.API.EventsOfKind(ctx, kind, limit)
+	if kind == "crew_status" {
+		for i := range evs {
+			evs[i].At = evs[i].At.Add(-s.age)
+		}
+	}
+	return evs, err
 }
 
 // mailText is the text of the first of mail sent to to.

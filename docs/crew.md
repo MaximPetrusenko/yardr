@@ -699,10 +699,15 @@ its login screen, with `nudge_held` on the bead.
 ## A crew member blocked at a question
 
 A harness can stop at a question only a person at its pane can answer: a
-permission, or a hook's "Do you want to proceed?". The crew member is then
-`blocked` ([chat.md](chat.md)) and reads no mail. The daemon tells the
-operator once for each block, when the session has stood blocked for five
-minutes, or for one minute when mail from a person waits unread in its
+permission, or a hook's "Do you want to proceed?". A startup screen that holds
+the first prompt counts too, where yardr leaves it to you and finds the
+harness's input mark on it, as on agy's data-use screen when agy takes other
+keys there than yardr knows. herdr may read the agent idle at such a screen,
+so the daemon records the member `blocked` itself, and follows herdr again
+once the screen is gone. A notice yardr dismisses does not count. The crew
+member is then `blocked` ([chat.md](chat.md)) and reads no mail. The daemon
+tells the operator once for each block, when the session has stood blocked for
+five minutes, or for one minute when mail from a person waits unread in its
 inbox, since that person waits on the very session the question keeps from
 reading it:
 
