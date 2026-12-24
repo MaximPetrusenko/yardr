@@ -29,7 +29,8 @@ const (
 	countUntil   = dispatch.CountUntil
 )
 
-// The reasons a session's count is missing, as the record keeps them.
+// The reasons a session's count is missing, as the record keeps them and the
+// route report prints them.
 const (
 	missingNoID      = "no session id"
 	missingNoFile    = "no file"

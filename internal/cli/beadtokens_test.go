@@ -264,39 +264,3 @@ func TestBeadShowTokens(t *testing.T) {
 		}
 	}
 }
-
-func TestShortTokens(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		n    int
-		want string
-	}{
-		{0, "0"},
-		{827, "827"},
-		{999, "999"},
-		{1000, "1k"},
-		{1040, "1k"},
-		{1500, "1.5k"},
-		{640000, "640k"},
-		{999949, "999.9k"},
-		{999950, "1M"},
-		{1000000, "1M"},
-		{1060000, "1.1M"},
-		{3100000, "3.1M"},
-		{70640000, "70.6M"},
-		{181000000, "181M"},
-	} {
-		if got := shortTokens(tc.n); got != tc.want {
-			t.Errorf("shortTokens(%d) = %q, want %q", tc.n, got, tc.want)
-		}
-	}
-	if got := lowerBound(shortTokens(880), true, 1, 0); got != "≥880" {
-		t.Errorf("lower bound total = %q, want ≥880", got)
-	}
-	if got := lowerBound(shortTokens(300), false, 0, 1); got != "≥300" {
-		t.Errorf("pending total = %q, want ≥300", got)
-	}
-	if got := lowerBound(shortTokens(200), false, 0, 0); got != "200" {
-		t.Errorf("complete total = %q, want 200", got)
-	}
-}

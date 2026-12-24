@@ -3250,7 +3250,6 @@ contrib/assembly/post-review   internal/cli
 contrib/assembly/pr-ci         internal/cli
 contrib/assembly/              contrib/assembly .
 contrib/burn/                  contrib/burn .
-contrib/route-report/          contrib/route-report .
 contrib/demo-line/             contrib/demo-line .
 contrib/print/                 contrib/print .
 contrib/shot/shot              internal/pack

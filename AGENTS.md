@@ -36,7 +36,7 @@ worked); user docs live in `docs/` and are not repeated here.
   by `internal/agents`.
 - `contrib/`: operator and developer tools, each with its own README
   (assembly, burn, byhand, demo-line, deploy, github-mint,
-  isolated-yard, linux-test, peer, print, release, route-report, server-yard,
+  isolated-yard, linux-test, peer, print, release, server-yard,
   shot, github-standin, linear-standin). `contrib/contrib.go` embeds the
   scripts of assembly and deploy that the packs bring too. google-mint is no longer
   here: each google connector under `packs/` that acts as a Google account

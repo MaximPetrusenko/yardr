@@ -2,7 +2,6 @@ package cli
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 
 	"yardr.dev/yardr/internal/store"
@@ -40,8 +39,8 @@ type beadTokens struct {
 // the order they started. Only agent sessions take part: one with no
 // harness kind (manual, exec, peer, or from before the kind was
 // recorded) never has a count due, so it is neither counted nor
-// pending. It is nil when no agent session ran, and then bead show
-// prints no line.
+// pending, as in the route report. It is nil when no agent session
+// ran, and then bead show prints no line.
 func summarizeBeadTokens(sessions []store.Session) *beadTokens {
 	ordered := slices.Clone(sessions)
 	slices.SortStableFunc(ordered, func(a, b store.Session) int {
@@ -107,82 +106,4 @@ func (e beadSessionTokens) entry() string {
 	default:
 		return head + shortTokens(e.Tokens)
 	}
-}
-
-// sessionUsage is the usage record of a session's handle read: what the
-// session used, whether the reading falls short of it, or why no count is
-// there.
-type sessionUsage struct {
-	usage   store.Usage
-	partial bool
-	missing string
-}
-
-// usageNumber is v as a token count. Counts are ints in the store and
-// float64 over the socket's JSON; anything else reads as 0.
-func usageNumber(v any) int {
-	switch n := v.(type) {
-	case int:
-		return n
-	case int64:
-		return int(n)
-	case float64:
-		return int(n)
-	}
-	return 0
-}
-
-// usageOf reads the usage record of a session's handle, ok when it carries
-// one.
-func usageOf(data map[string]any) (sessionUsage, bool) {
-	rec, ok := data["usage"].(map[string]any)
-	if !ok {
-		return sessionUsage{}, false
-	}
-	u := sessionUsage{}
-	u.missing, _ = rec["missing"].(string)
-	u.usage = store.Usage{
-		Input:      usageNumber(rec["input"]),
-		FreshInput: usageNumber(rec["fresh_input"]),
-		Output:     usageNumber(rec["output"]),
-		CacheRead:  usageNumber(rec["cache_read"]),
-		CacheWrite: usageNumber(rec["cache_write"]),
-	}
-	u.partial, _ = rec["partial"].(bool)
-	return u, true
-}
-
-// newTokens is the headline number: fresh input, cache writes and output,
-// leaving out cache reads, which would drown the difference between beads.
-func newTokens(u store.Usage) int {
-	return u.FreshInput + u.CacheWrite + u.Output
-}
-
-// shortTokens is tokens as a person reads them: 827, 640k, 70.6M. One
-// decimal at most, without a trailing zero; what would round to 1000k
-// reads as 1M.
-func shortTokens(n int) string {
-	switch {
-	case n < 1000:
-		return strconv.Itoa(n)
-	case n < 999950:
-		return trimDecimal(float64(n)/1000) + "k"
-	default:
-		return trimDecimal(float64(n)/1000000) + "M"
-	}
-}
-
-// trimDecimal is f with one decimal, without a trailing ".0".
-func trimDecimal(f float64) string {
-	return strings.TrimSuffix(strconv.FormatFloat(f, 'f', 1, 64), ".0")
-}
-
-// lowerBound marks a printed total that falls short of its
-// sessions: one read partial, one came back missing, or one has no result
-// yet.
-func lowerBound(tokens string, partial bool, uncounted, pending int) string {
-	if partial || uncounted > 0 || pending > 0 {
-		return "≥" + tokens
-	}
-	return tokens
 }
