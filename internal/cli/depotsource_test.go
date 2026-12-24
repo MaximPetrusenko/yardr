@@ -352,10 +352,10 @@ func TestDepotSourceFlowOfAType(t *testing.T) {
 		t.Fatal(err)
 	}
 	if out, err = run(t, a.depotSourceCmd(), "web", "flow", "line"); err != nil ||
-		!strings.Contains(out, "note: type/decision still comes from store: yardr depot source web flow --type decision pack") {
+		!strings.Contains(out, "note: type/decision still comes from store: yardr depot source web flow --type decision line") {
 		t.Errorf("the line's flow, a type left behind: %v\n%s", err, out)
 	}
-	if out, err = run(t, a.depotSourceCmd(), "web", "flow", "--type", "decision", "pack"); err != nil {
+	if out, err = run(t, a.depotSourceCmd(), "web", "flow", "--type", "decision", "line"); err != nil {
 		t.Errorf("the note's command: %v\n%s", err, out)
 	}
 }
