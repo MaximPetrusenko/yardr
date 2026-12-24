@@ -679,7 +679,8 @@ func TestAnswerDecline(t *testing.T) {
 
 // A plain ask is its addressee's or an operator's to answer: another
 // member, a crew member and nobody are refused naming the addressee, and a
-// refusal writes nothing. The operator's newer pick supersedes the
+// refusal writes nothing. The asker is also told how to take it back, while
+// there is something to take back. The operator's newer pick supersedes the
 // addressee's.
 func TestAnswerIsTheAddresseesAndTheOperators(t *testing.T) {
 	t.Parallel()
@@ -694,8 +695,13 @@ func TestAnswerIsTheAddresseesAndTheOperators(t *testing.T) {
 		{"ada", Answer{Ask: seq, Words: "no", Decline: true}},
 		{"clerk", Answer{Ask: seq, Option: 1}},
 		{"", Answer{Ask: seq, Option: 1}},
+		{"yardmaster", Answer{Ask: seq, Option: 1}},
+		{"yardmaster", Answer{Ask: seq, Words: "no", Decline: true}},
 	} {
 		want := fmt.Sprintf("ask %d is for mckean: only they or the operator (jo) may answer it; this is %s", seq, or(c.who, "nobody"))
+		if c.who == "yardmaster" {
+			want += takeBackHint(bead, seq)
+		}
 		if err := y.AddAnswer(y.ctx, bead, c.ans, c.who); err == nil || err.Error() != want {
 			t.Errorf("%+v by %q = %v, want %q", c.ans, c.who, err, want)
 		}
@@ -714,19 +720,32 @@ func TestAnswerIsTheAddresseesAndTheOperators(t *testing.T) {
 		r.Answers[0].Note.Author != "mckean" || r.Current.Note.Author != "jo" || r.Current.Answer.Option != 2 {
 		t.Fatalf("after the addressee and the operator answered: %+v", r)
 	}
+	want := fmt.Sprintf("ask %d is for mckean: only they or the operator (jo) may answer it; this is yardmaster", seq)
+	if err := y.AddAnswer(y.ctx, bead, Answer{Ask: seq, Option: 1}, "yardmaster"); err == nil || err.Error() != want {
+		t.Errorf("the asker of an answered ask = %v, want %q: nothing is left to take back", err, want)
+	}
+}
+
+// takeBackHint is what the refusal of an answer by the ask's asker ends with.
+func takeBackHint(bead string, seq uint64) string {
+	return fmt.Sprintf("; you asked it, so take it back with yardr bead ask --take-back %s %d - with why on stdin", bead, seq)
 }
 
 // refusesStrangers checks that another user and a crew member can neither put
 // the ask seq aside nor decline it, with or without words: it is mckean's, and
-// each is refused naming the addressee. The ask stays open and nothing is
+// each is refused naming the addressee, and the asker also how to take it
+// back. The ask stays open and nothing is
 // written, so an approval card (run, secret, setup, depot-push) is held to the
 // rule a plain ask is.
 func (y *askYard) refusesStrangers(t *testing.T, seq uint64) {
 	t.Helper()
-	before := len(answerNotes(t, y))
+	before, asker := len(answerNotes(t, y)), y.asked(t, seq).Note.Author
 	for _, who := range []string{"ada", "yardmaster"} {
 		for _, ans := range []Answer{{Ask: seq, Later: true}, {Ask: seq, Decline: true}, {Ask: seq, Decline: true, Words: "not mine"}} {
 			want := fmt.Sprintf("ask %d is for mckean: only they or the operator (mckean) may answer it; this is %s", seq, who)
+			if who == asker {
+				want += takeBackHint(y.bead, seq)
+			}
 			if err := y.AddAnswer(y.ctx, y.bead, ans, who); err == nil || err.Error() != want {
 				t.Errorf("%+v by %s = %v, want %q", ans, who, err, want)
 			}

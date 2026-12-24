@@ -1,0 +1,1 @@
+`internal/store` +30: yardmaster, ask 34815 (24 Dec 2026, from the week's allowance, written on yardr-bxpf): general cards indexed by the end of their hour and taken back on closed beads too, and the take-back command on the refusal of an asker who answers their own ask

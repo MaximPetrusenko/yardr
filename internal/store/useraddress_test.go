@@ -284,6 +284,9 @@ func TestGiveSecretRefusesAnotherUsersAddress(t *testing.T) {
 	for _, who := range []string{"bob", "yardmaster"} {
 		for _, ans := range []Answer{{Ask: own, Later: true}, {Ask: own, Decline: true}} {
 			want := "ask " + itoa(own) + " is for ada: only they or the operator (mckean) may answer it; this is " + who
+			if who == "yardmaster" {
+				want += takeBackHint(y.bead, own)
+			}
 			if err := y.AddAnswer(y.ctx, y.bead, ans, who); err == nil || err.Error() != want {
 				t.Errorf("%+v by %s = %v, want %q", ans, who, err, want)
 			}

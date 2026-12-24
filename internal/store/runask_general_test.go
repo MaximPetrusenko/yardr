@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	bolt "go.etcd.io/bbolt"
 )
 
 // generalYard is a list yard with general cards on, set true by the
@@ -432,7 +434,9 @@ func TestGeneralApprovalCarriesOnce(t *testing.T) {
 
 // Before its deadline a general approval is held to the fresh card;
 // past it nothing runs and the ask stays open until ExpireGeneralCards
-// takes it back, leaving cards still within their hour open.
+// takes it back, on a closed bead as on an open one, leaving cards still
+// within their hour open. The pass reads the due rows of its index alone,
+// and drops those of cards a person ended or whose bead is gone.
 func TestGeneralExpiry(t *testing.T) {
 	// Sequential: the package's fake clock.
 	y := generalYard(t)
@@ -448,14 +452,36 @@ func TestGeneralExpiry(t *testing.T) {
 		t.Fatalf("put aside: %v", err)
 	}
 	plain := y.ask(t, Ask{Question: "Still waiting?", To: "mckean", Context: []string{"c"}}, "yardmaster")
+	// Cards a person ends before their hour is over.
+	declined := y.ask(t, generalAsk("bead", "create", "Declined"), "yardmaster")
+	if err := y.DeclineAsk(y.ctx, y.bead, declined, "not now", "mckean"); err != nil {
+		t.Fatalf("decline: %v", err)
+	}
+	recalled := y.ask(t, generalAsk("bead", "create", "Recalled"), "yardmaster")
+	if err := y.TakeBackAsk(y.ctx, y.bead, recalled, "not wanted", "yardmaster"); err != nil {
+		t.Fatalf("take back: %v", err)
+	}
+	// A bead that closes before its cards run out.
+	other, err := y.CreateBead(y.ctx, NewBead{Title: "done work"}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shut := *y
+	shut.bead = other.ID
+	gone := shut.ask(t, generalAsk("bead", "create", "Gone"), "yardmaster")
 	deadline, err := time.Parse(time.RFC3339, y.asked(t, seq2).Ask.Run.Seen["general expires"])
 	if err != nil {
 		t.Fatalf("parse expiry: %v", err)
 	}
-	// Ask a third card two minutes later, then move to a minute after the
-	// first two ran out and a minute before this one does.
+	// Ask two more cards two minutes later and close the second bead, then
+	// move to a minute after the first ones ran out and a minute before
+	// these do.
 	y.now = y.now.Add(2 * time.Minute)
 	still := y.ask(t, generalAsk("bead", "create", "Still"), "yardmaster")
+	fresh := shut.ask(t, generalAsk("bead", "create", "Fresh"), "yardmaster")
+	if _, err := y.CloseBead(y.ctx, shut.bead, "done", Expect{}, "yardmaster"); err != nil {
+		t.Fatalf("close: %v", err)
+	}
 	y.now = deadline.Add(time.Minute)
 	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", true, nil, 0); err == nil ||
 		!strings.Contains(err.Error(), "has expired") || !strings.Contains(err.Error(), nothingRan) {
@@ -465,17 +491,29 @@ func TestGeneralExpiry(t *testing.T) {
 		t.Errorf("an expired approval answered the ask: %v", got)
 	}
 	n, err := y.ExpireGeneralCards(y.ctx)
-	if err != nil || n != 2 {
-		t.Fatalf("ExpireGeneralCards = %d, %v, want 2, nil", n, err)
+	if err != nil || n != 3 {
+		t.Fatalf("ExpireGeneralCards = %d, %v, want 3, nil", n, err)
 	}
 	if got := y.asked(t, still).State; got != AskOpen {
 		t.Errorf("card a minute before its deadline has state %v, want open", got)
 	}
+	if got := shut.asked(t, fresh).State; got != AskOpen {
+		t.Errorf("card within its hour on a closed bead has state %v, want open", got)
+	}
+	if done, err := y.ApproveAsk(y.ctx, shut.bead, fresh, "mckean", true, nil, 0); err != nil || done.Result != CarryPending {
+		t.Errorf("approving it = %+v, %v, want CarryPending", done, err)
+	}
 	wantWhy := fmt.Sprintf("It ran out at %s, an hour after it was asked: nothing ran. Ask again if it is still wanted.", deadline.Local().Format("15:04:05"))
-	for _, expired := range []uint64{seq2, aside} {
-		got := y.asked(t, expired)
+	ran := map[uint64]*askYard{seq2: y, aside: y, gone: &shut}
+	for expired, on := range ran {
+		got := on.asked(t, expired)
 		if got.State != AskTakenBack || got.Current == nil || got.Current.Note.Author != "yard" || got.Current.Answer.Words != wantWhy {
 			t.Errorf("expired ask %d = state %v current %+v, want taken back by yard with %q", expired, got.State, got.Current, wantWhy)
+		}
+	}
+	for _, ended := range []uint64{declined, recalled} {
+		if got := y.asked(t, ended); len(got.Answers) != 1 {
+			t.Errorf("ask %d, ended by a person, has answers %+v, want theirs alone", ended, got.Answers)
 		}
 	}
 	open, err := y.UserOpenAsks(y.ctx, "mckean", "mckean")
@@ -496,31 +534,51 @@ func TestGeneralExpiry(t *testing.T) {
 		!strings.Contains(err.Error(), "asked no more") {
 		t.Errorf("approving a taken-back general card = %v, want asked no more", err)
 	}
-	events, err := y.Events(y.ctx, y.bead, 100)
-	if err != nil {
-		t.Fatalf("Events: %v", err)
+	for _, expired := range []uint64{seq2, gone} {
+		on := ran[expired]
+		events, err := y.Events(y.ctx, on.bead, 100)
+		if err != nil {
+			t.Fatalf("Events: %v", err)
+		}
+		takeBack := on.asked(t, expired).Current.Note.Seq
+		answeredEvents := 0
+		for _, e := range events {
+			if e.Kind != "noted" {
+				continue
+			}
+			noteSeq, _ := e.Data["note"].(float64)
+			if uint64(noteSeq) != takeBack {
+				continue
+			}
+			answeredEvents++
+			deliveries, _ := e.Data["deliveries"].(map[string]any)
+			if deliveries["yardmaster"] != ReasonAnswered {
+				t.Errorf("take-back event deliveries = %v, want yardmaster=%q", deliveries, ReasonAnswered)
+			}
+			if line, _ := e.Data["answer"].(string); !strings.Contains(line, wantWhy) {
+				t.Errorf("take-back event answer = %q, want %q", line, wantWhy)
+			}
+		}
+		if answeredEvents != 1 {
+			t.Errorf("got %d take-back events for ask %d, want 1", answeredEvents, expired)
+		}
 	}
-	seq2Note := y.asked(t, seq2).Current.Note.Seq
-	answeredEvents := 0
-	for _, e := range events {
-		if e.Kind != "noted" {
-			continue
+	// indexed is the asks that still have a row, in ask order.
+	indexed := func() (asks []uint64) {
+		t.Helper()
+		if err := y.read(func(tx *bolt.Tx) error {
+			return each(tx, bAskExpiries, "", func(_ []byte, r *askDefaultRow) error {
+				asks = append(asks, r.Ask)
+				return nil
+			})
+		}); err != nil {
+			t.Fatal(err)
 		}
-		noteSeq, _ := e.Data["note"].(float64)
-		if uint64(noteSeq) != seq2Note {
-			continue
-		}
-		answeredEvents++
-		deliveries, _ := e.Data["deliveries"].(map[string]any)
-		if deliveries["yardmaster"] != ReasonAnswered {
-			t.Errorf("take-back event deliveries = %v, want yardmaster=%q", deliveries, ReasonAnswered)
-		}
-		if line, _ := e.Data["answer"].(string); !strings.Contains(line, wantWhy) {
-			t.Errorf("take-back event answer = %q, want %q", line, wantWhy)
-		}
+		slices.Sort(asks)
+		return asks
 	}
-	if answeredEvents != 1 {
-		t.Errorf("got %d take-back events for ask %d, want 1", answeredEvents, seq2)
+	if got := indexed(); !slices.Equal(got, []uint64{still, fresh}) {
+		t.Errorf("rows left = %v, want the cards not yet due, %d and %d", got, still, fresh)
 	}
 	head, err := y.Head(y.ctx)
 	if err != nil {
@@ -531,6 +589,41 @@ func TestGeneralExpiry(t *testing.T) {
 	}
 	if head2, err := y.Head(y.ctx); err != nil || head2 != head {
 		t.Errorf("second ExpireGeneralCards advanced head from %d to %d (err %v), want no write", head, head2, err)
+	}
+	// A due row of a bead that is gone is dropped and nothing else happens.
+	past := askDefaultRow{Bead: "00000000-0000-4000-8000-000000000000", Ask: 1, By: deadline}
+	if err := y.write(func(w *wtx) error {
+		return put(w.Tx, bAskExpiries, askDefaultKey(past.By, past.Bead, past.Ask), past)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := y.ExpireGeneralCards(y.ctx); err != nil || n != 0 {
+		t.Errorf("ExpireGeneralCards over a gone bead = %d, %v, want 0, nil", n, err)
+	}
+	if got := indexed(); !slices.Equal(got, []uint64{still, fresh}) {
+		t.Errorf("rows left = %v, want the gone bead's dropped", got)
+	}
+	// With no row due the pass reads no bead's notes: unreadable ones pass.
+	if err := y.write(func(w *wtx) error {
+		row, err := w.loadBead(y.bead)
+		if err != nil {
+			return err
+		}
+		return w.Bucket(bNotes).Put([]byte(join(row.UUID, seqKey(1<<40))), []byte("{"))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := y.ExpireGeneralCards(y.ctx); err != nil || n != 0 {
+		t.Errorf("ExpireGeneralCards with no row due = %d, %v, want 0, nil", n, err)
+	}
+	// Once those are due, the row that cannot be read stays for the next
+	// pass and holds up no other.
+	y.now = deadline.Add(3 * time.Minute)
+	if _, err := y.ExpireGeneralCards(y.ctx); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("ask %d on bead", still)) {
+		t.Errorf("ExpireGeneralCards over unreadable notes = %v, want the failure of ask %d", err, still)
+	}
+	if got := indexed(); !slices.Equal(got, []uint64{still}) {
+		t.Errorf("rows left = %v, want the failed card's alone, %d", got, still)
 	}
 }
 

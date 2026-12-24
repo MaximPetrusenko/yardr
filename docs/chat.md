@@ -273,11 +273,13 @@ machine (`yardr settings set general_cards false`), and on again the same way
 page. It never rides a card itself. The card shows the command whole and unchecked, one
 word a line with its length, says the yard has not checked it and that no
 way back is shown, and is good for one hour. It always weighs `code`, so
-it is strong. Approving runs the words as typed, as the operator, once,
-and what the command prints is told to the asker. A `line install --tool`
-command is launched detached and answers `started` at once so other cards
-do not wait for it; it may run up to 15 minutes, and its result is a note
-on the card's bead.
+it is strong. Once the hour is over the yard takes an unanswered card back,
+on an open bead or a closed one, and tells the asker; a shell card, below,
+is taken back the same way. Approving runs the words as typed, as the
+operator, once, and what the command prints is told to the asker. A
+`line install --tool` command is launched detached and answers `started` at
+once so other cards do not wait for it; it may run up to 15 minutes, and its
+result is a note on the card's bead.
 
 A **shell card** carries one `/bin/sh` line to run in an absolute
 directory on the yard's machine (such as the expanded path of
@@ -357,7 +359,8 @@ Whoever asked takes an open question back when it is asked no more:
 `yardr bead ask --take-back <id> <ask> -`, with the reason on stdin. The
 operator may too, and nobody else. The ask leaves the open decisions and
 reads `taken back by <who>: <reason>` from then on, which is no answer of
-the person asked; a pick afterwards is refused with those words.
+the person asked; a pick afterwards is refused with those words. An asker who
+tries to answer their own open question is refused, and told that command.
 If a pick replaces the current pick, the line names both picks. A crew
 asker's line is in `yardr inbox`; a user asker's line is in their notifications.
 

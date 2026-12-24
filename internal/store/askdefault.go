@@ -87,7 +87,8 @@ func (d AskDefault) drawn() DefaultAsked {
 // ask another yard sends is no ask if it does.
 func (d AskDefault) named() bool { return d.Default != nil || d.By != nil }
 
-// askDefaultRow is one row of the index: an ask whose default is due at By.
+// askDefaultRow is one row of an index of asks by time: an ask whose default is
+// due at By, or, in bAskExpiries, a general card whose hour ends at By.
 type askDefaultRow struct {
 	Bead string    `json:"bead"` // the bead's uuid
 	Ask  uint64    `json:"ask"`
@@ -182,8 +183,16 @@ func askDefaultShape(ask *Ask) error {
 // told to nobody: the person finds it where they look, and the yard takes the
 // default itself. It is held to the yard's rule for defaults here instead, in
 // the write that stores it so that a refusal stores nothing, and indexed by its
-// time, so that the pass finds it (takeDefaults).
+// time, so that the pass finds it (takeDefaults). A general card is indexed by
+// the end of its hour (ExpireGeneralCards).
 func (w *wtx) tellAsk(ask Ask, row *beadRow, seq uint64) error {
+	if ask.Run != nil {
+		if by, err := time.Parse(time.RFC3339, ask.Run.Seen["general expires"]); err == nil {
+			if err := put(w.Tx, bAskExpiries, askDefaultKey(by, row.UUID, seq), askDefaultRow{Bead: row.UUID, Ask: seq, By: by}); err != nil {
+				return err
+			}
+		}
+	}
 	if !ask.defaulted() {
 		if err := w.queueAskPush(ask.To, row.UUID, seq, ""); err != nil {
 			return err
@@ -251,6 +260,11 @@ func (w *wtx) answerGate(ctx context.Context, row *beadRow, notes []Note, ans An
 			return nil
 		}
 		if err := w.may(ctx, actor, ActAnswerAsk, Object{Kind: KindAsk, Name: row.ID, Seq: ans.Ask, To: to}); err != nil {
+			// The asker may not answer their own ask but may take it back, so
+			// the refusal says how, while there is something left to take back.
+			if r, e := findAsk(row.ID, notes, ans.Ask, now()); e == nil && r.Note.Author == actor && stands(*r) {
+				return fmt.Errorf("%w; you asked it, so take it back with yardr bead ask --take-back %s %d - with why on stdin", err, row.ID, ans.Ask)
+			}
 			return err
 		}
 		if row.Status != "closed" || ans.Option == 0 {
@@ -416,14 +430,14 @@ type askDefaultDue struct {
 	askDefaultRow
 }
 
-// askDefaultsDue reads the index rows due at at, in order, and when the first
-// that is not due is: the pass reads only what it will answer.
-func askDefaultsDue(tx *bolt.Tx, at time.Time) (due []askDefaultDue, next *time.Time, err error) {
-	c := tx.Bucket(bAskDefaults).Cursor()
+// askRowsDue reads the rows of the index in bucket that are due at at, in order,
+// and when the first that is not due is: the pass reads only what it will act on.
+func askRowsDue(tx *bolt.Tx, bucket []byte, at time.Time) (due []askDefaultDue, next *time.Time, err error) {
+	c := tx.Bucket(bucket).Cursor()
 	for k, raw := c.First(); k != nil; k, raw = c.Next() {
 		d := askDefaultDue{key: string(k)}
 		if err := json.Unmarshal(raw, &d.askDefaultRow); err != nil {
-			return nil, nil, fmt.Errorf("%s/%q: %w", bAskDefaults, k, err)
+			return nil, nil, fmt.Errorf("%s/%q: %w", bucket, k, err)
 		}
 		if d.By.After(at) {
 			return due, &d.By, nil
@@ -449,7 +463,7 @@ func (s *Store) takeDefaults(ctx context.Context, at time.Time) (taken, dropped 
 	)
 	err = s.read(func(tx *bolt.Tx) (err error) {
 		on, _ = askDefaultLimits(tx)
-		due, next, err = askDefaultsDue(tx, at)
+		due, next, err = askRowsDue(tx, bAskDefaults, at)
 		return err
 	})
 	if err != nil {

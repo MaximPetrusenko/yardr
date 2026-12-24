@@ -28,6 +28,10 @@ const generalDescription = "a yardr command no card fits, shown whole and unchec
 // generalTTL is how long a general card is good for.
 const generalTTL = time.Hour
 
+var bAskExpiries = []byte("ask_expiries") // <deadline RFC3339> NUL <bead uuid> NUL <ask seq> -> askDefaultRow
+
+func init() { allBuckets = append(allBuckets, bAskExpiries) }
+
 // generalRow is the general card's row, out of the list (runList): the
 // general card stays out of RunCommands, and a build without it refuses
 // the stored argv through its own unknownRun and alone paths, since
@@ -383,32 +387,16 @@ func (w *wtx) generalStale(seq uint64, was, _ AskRun) error {
 }
 
 // ExpireGeneralCards takes back open and put-aside general run cards whose
-// deadline has passed and reports how many. It reads open beads once
-// (openBeads) and writes only for cards that are due.
+// deadline has passed, on open beads and closed ones, and reports how many. It
+// reads the rows of bAskExpiries that are due and writes only for them: a row
+// is deleted with its card's take-back, or alone when its card is answered,
+// declined or taken back already, or its bead is gone. A row that fails stays
+// for the next pass and holds up no other.
 func (s *Store) ExpireGeneralCards(ctx context.Context) (int, error) {
-	type dueCard struct {
-		bead string
-		seq  uint64
-	}
-	var due []dueCard
-	at := now()
-	if err := s.read(func(tx *bolt.Tx) error {
-		rows, err := s.openBeads(tx)
-		if err != nil {
-			return err
-		}
-		for _, row := range rows {
-			notes, err := beadNotes(tx, row.UUID)
-			if err != nil {
-				return err
-			}
-			for _, r := range ResolveAsks(notes, at) {
-				if _, ok := expiredGeneralCard(r, at); ok {
-					due = append(due, dueCard{row.ID, r.Note.Seq})
-				}
-			}
-		}
-		return nil
+	var due []askDefaultDue
+	if err := s.read(func(tx *bolt.Tx) (err error) {
+		due, _, err = askRowsDue(tx, bAskExpiries, now())
+		return err
 	}); err != nil {
 		return 0, err
 	}
@@ -417,44 +405,44 @@ func (s *Store) ExpireGeneralCards(ctx context.Context) (int, error) {
 		ttl = "an hour"
 	}
 	n := 0
+	var failed error
 	for _, d := range due {
-		unlock := s.lockAsk(d.bead, d.seq)
+		unlock := s.lockAsk(d.Bead, d.Ask)
 		took := false
 		err := s.write(func(w *wtx) error {
 			took = false
-			row, err := w.loadBead(d.bead)
-			if err != nil || row.Status == "closed" {
-				return err
-			}
-			notes, err := beadNotes(w.Tx, row.UUID)
+			var row beadRow
+			ok, err := get(w.Tx, bBeads, d.Bead, &row)
 			if err != nil {
 				return err
 			}
-			at := now()
-			for _, r := range ResolveAsks(notes, at) {
-				if expiry, ok := expiredGeneralCard(r, at); r.Note.Seq == d.seq && ok {
-					err = w.yardTakesBack(row, d.seq, fmt.Sprintf("It ran out at %s, %s after it was asked: nothing ran. Ask again if it is still wanted.", expiry.Local().Format("15:04:05"), ttl))
-					took = err == nil
+			if ok {
+				notes, err := beadNotes(w.Tx, row.UUID)
+				if err != nil {
 					return err
 				}
+				for _, r := range ResolveAsks(notes, now()) {
+					if r.Note.Seq != d.Ask || r.AskErr != nil || !stands(r) {
+						continue
+					}
+					if err := w.yardTakesBack(&row, d.Ask, fmt.Sprintf("It ran out at %s, %s after it was asked: nothing ran. Ask again if it is still wanted.", d.By.Local().Format("15:04:05"), ttl)); err != nil {
+						return err
+					}
+					took = true
+				}
 			}
-			return nil
+			return w.Bucket(bAskExpiries).Delete([]byte(d.key))
 		})
 		unlock()
 		if err != nil {
-			return n, err
+			if failed == nil {
+				failed = fmt.Errorf("ask %d on bead %s: %w", d.Ask, d.Bead, err)
+			}
+			continue
 		}
 		if took {
 			n++
 		}
 	}
-	return n, nil
-}
-
-func expiredGeneralCard(r ResolvedAsk, at time.Time) (time.Time, bool) {
-	if r.AskErr != nil || r.Ask.Run == nil || (r.State != AskOpen && r.State != AskAside) {
-		return time.Time{}, false
-	}
-	expiry, err := time.Parse(time.RFC3339, r.Ask.Run.Seen["general expires"])
-	return expiry, err == nil && !at.Before(expiry)
+	return n, failed
 }
