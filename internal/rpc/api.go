@@ -233,8 +233,8 @@ var listenerOnly = map[string]bool{
 // does. DepotFile reads a repository's line, flow or stage file, or saves it
 // as one commit on the base. All three are operator-only in the store; each
 // write is weighty and checked against ActChangeFlow. The listener takes them only over
-// https or from the yard's own machine, and down the edge link under
-// stageWriteInTheClear. Writes say which device made them (`via`).
+// https or from the yard's own machine, and down the edge link sealed or on a
+// hosted yard (linkSealed). Writes say which device made them (`via`).
 // PutPrompt saves a group's or a crew member's prompt, as an approved group
 // set or crew set prompt card does, under the same rules (ActChangeGroup,
 // ActChangeCrew in the store). PutGroupSettings changes a group's model,
