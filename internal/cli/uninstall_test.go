@@ -748,6 +748,185 @@ func TestPurgeKeepsWhatNoDepotNames(t *testing.T) {
 	}
 }
 
+// A worktree or a clone can lie in a worktree, at a path the outer one ignores,
+// as a harness puts its own there: the outer one has no change to show for it,
+// and git worktree remove would take the inner one along. --purge keeps the
+// outer one whole where the inner one stays, also where no git lists the inner
+// one at its place, and removes both where neither has anything to keep.
+func TestPurgeKeepsAWorktreeInAWorktree(t *testing.T) {
+	change := func(t *testing.T, _, inner string) {
+		if err := os.WriteFile(filepath.Join(inner, "new.txt"), []byte("mine\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		name string
+		// far has the repository outside the home, with no depot that names it.
+		// moved moves the outer worktree, and git then lists the inner one where
+		// it was.
+		far, moved bool
+		inner      func(t *testing.T, repo, inner string)
+		why        string
+	}{
+		{"uncommitted changes", false, false, change, "a worktree: uncommitted changes"},
+		{"no depot names the repository", true, false, change, "a worktree: uncommitted changes"},
+		{"moved with the outer one", false, true, change, "a worktree: uncommitted changes"},
+		{"a clone", false, false, func(t *testing.T, repo, inner string) {
+			gitIn(t, repo, "worktree", "remove", inner)
+			gitIn(t, repo, "clone", "-q", repo, inner)
+			change(t, repo, inner)
+		}, "a repository no depot names"},
+		{"commits on no branch", false, false, func(t *testing.T, _, inner string) {
+			gitIn(t, inner, "checkout", "-q", "--detach")
+			gitIn(t, inner, "commit", "-q", "--allow-empty", "-m", "on no branch")
+		}, "a worktree: commits on no branch"},
+		{"locked", false, false, func(t *testing.T, repo, inner string) {
+			gitIn(t, repo, "worktree", "lock", inner)
+		}, "a worktree: git worktree remove failed"},
+		{"nothing to keep", false, false, func(*testing.T, string, string) {}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			home, name, depot, _, a, _, _ := purgeYard(t)
+			repo, worktrees := depot.Path, filepath.Join(resolve(home), "worktrees", "cloned")
+			outer := filepath.Join(worktrees, "cloned-2")
+			if c.far {
+				if out, err := run(t, a(false).rootCmd(), "depot", "rm", "cloned"); err != nil {
+					t.Fatalf("depot rm: %v\n%s", err, out)
+				}
+				repo = filepath.Join(resolve(t.TempDir()), "far")
+				if err := os.Rename(depot.Path, repo); err != nil {
+					t.Fatal(err)
+				}
+				relinkWorktrees(t, repo, filepath.Join(worktrees, "cloned-1"), outer)
+			}
+			if err := os.WriteFile(filepath.Join(repo, ".git", "info", "exclude"), []byte(".claude/\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			nested := filepath.Join(".claude", "worktrees", "x")
+			inner := filepath.Join(outer, nested)
+			gitIn(t, repo, "worktree", "add", "-q", "-b", "inner", inner)
+			c.inner(t, repo, inner)
+			if c.moved {
+				was := outer
+				outer = filepath.Join(worktrees, "moved")
+				inner = filepath.Join(outer, nested)
+				gitIn(t, repo, "worktree", "move", was, outer)
+			}
+			_, err := os.Stat(filepath.Join(inner, "new.txt"))
+			changed := err == nil
+
+			rep, err := uninstallJSON(t, a(true), "--purge="+name, "--yes")
+			if err != nil || rep.Purge == nil || !rep.Purge.Deleted {
+				t.Fatalf("uninstall --purge --json: %v %+v", err, rep)
+			}
+			whys := map[string]string{}
+			for _, k := range rep.Purge.Kept {
+				whys[k.Path] = k.Why
+			}
+			listed := gitIn(t, repo, "worktree", "list")
+			if c.why == "" {
+				if whys[inner]+whys[outer] != "" || strings.Contains(listed, outer) {
+					t.Errorf("kept %+v, and the repository's worktrees are\n%s", rep.Purge.Kept, listed)
+				}
+				return
+			}
+			if !strings.HasPrefix(whys[inner], c.why) || whys[outer] != "a worktree: something that is kept lies in it" {
+				t.Errorf("kept %+v", rep.Purge.Kept)
+			}
+			for _, w := range []string{inner, outer} {
+				if _, err := os.Stat(filepath.Join(w, ".yardr")); err != nil {
+					t.Errorf("a worktree that is said to be kept: %v", err)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(inner, "new.txt")); changed && err != nil {
+				t.Errorf("the file in no commit: %v", err)
+			}
+		})
+	}
+}
+
+// Where git does not list a repository's worktrees, as for one of another
+// owner, that is not a repository without any: one can lie anywhere in the
+// home, and nobody can say that it has no changes. --purge keeps each that is
+// there and deletes the rest of the home.
+func TestPurgeKeepsAWorktreeGitDoesNotRead(t *testing.T) {
+	home, name, depot, _, a, _, _ := purgeYard(t)
+	loose := filepath.Join(resolve(home), "loose")
+	gitIn(t, depot.Path, "worktree", "add", "-q", "-b", "loose", loose)
+	mine := filepath.Join(loose, "new.txt")
+	if err := os.WriteFile(mine, []byte("mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A machine whose system config trusts every directory (safe.directory=*, as
+	// CI's has) would let git read another owner's repository.
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+	rep, err := uninstallJSON(t, a(true), "--purge="+name, "--yes")
+	if err != nil || rep.Purge == nil || !rep.Purge.Deleted {
+		t.Fatalf("uninstall --purge --json: %v %+v", err, rep)
+	}
+	const unread = "a worktree: git does not read it as a worktree"
+	worktrees := filepath.Join(resolve(home), "worktrees", "cloned")
+	want := []keptPath{{depot.Path, "depot cloned"}, {loose, unread},
+		{filepath.Join(worktrees, "cloned-1"), unread}, {filepath.Join(worktrees, "cloned-2"), unread}}
+	if !slices.Equal(rep.Purge.Kept, want) {
+		t.Errorf("kept %+v, want %+v", rep.Purge.Kept, want)
+	}
+	if _, err := os.Stat(mine); err != nil {
+		t.Errorf("the file in no commit: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "yard.db")); err == nil {
+		t.Error("the store is still there")
+	}
+}
+
+// A person may put a worktree beside yardr's own under <home>/worktrees. In the
+// home a clean one goes, and its directories are not taken for worktrees. Where
+// <home>/worktrees is a link that leads out of the home the yard's own go, and
+// the person's is not in the home.
+func TestPurgeTellsAPersonsWorktreeFromTheYards(t *testing.T) {
+	for _, linked := range []bool{false, true} {
+		t.Run(fmt.Sprintf("linked=%v", linked), func(t *testing.T) {
+			home, name, depot, _, a, _, _ := purgeYard(t)
+			root := filepath.Join(resolve(home), "worktrees")
+			own := filepath.Join(root, "own")
+			if linked {
+				link := root
+				root = filepath.Join(resolve(t.TempDir()), "elsewhere")
+				if err := os.Rename(link, root); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(root, link); err != nil {
+					t.Fatal(err)
+				}
+				relinkWorktrees(t, depot.Path, filepath.Join(root, "cloned", "cloned-1"), filepath.Join(root, "cloned", "cloned-2"))
+				own = filepath.Join(root, "a", "b", "own")
+			}
+			gitIn(t, depot.Path, "worktree", "add", "-q", "-b", "own", own)
+
+			rep, err := uninstallJSON(t, a(true), "--purge="+name, "--yes")
+			if err != nil || rep.Purge == nil || !rep.Purge.Deleted {
+				t.Fatalf("uninstall --purge --json: %v %+v", err, rep)
+			}
+			dirty := filepath.Join(root, "cloned", "cloned-1")
+			for _, k := range rep.Purge.Kept {
+				if k.Path != depot.Path && k.Path != dirty {
+					t.Errorf("kept %+v", k)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(dirty, "half-done.txt")); err != nil {
+				t.Errorf("the worktree with uncommitted work: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(root, "cloned", "cloned-2")); err == nil {
+				t.Error("the yard's worktree without changes is still there")
+			}
+			if _, err := os.Stat(own); (err == nil) != linked {
+				t.Errorf("the person's worktree: %v", err)
+			}
+		})
+	}
+}
+
 // A home with nothing of the person's in it is gone whole, and the answer
 // as data says so.
 func TestPurgeRemovesAHomeWithNothingKept(t *testing.T) {
