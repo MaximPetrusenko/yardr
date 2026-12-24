@@ -57,6 +57,12 @@ gmail_get() { # $1 path and query, $2 what the words name: one GET with the cred
   printf '%s' "$out"
 }
 
+wrap() { # $1 thread, or "" for none: the request body around the raw message on stdin, which may be longer than an argument can be
+  jq -c -Rs --arg id "$draft_id" --arg thread "$1" '
+    (if $id != "" then {id: $id} else {} end)
+    + {message: ({raw: .} + (if $thread != "" then {threadId: $thread} else {} end))}'
+}
+
 raw_given=""
 if given raw; then raw_given=1; fi
 composed=""
@@ -75,11 +81,7 @@ if [ -n "$raw_given" ]; then
   # The escape hatch: raw is the whole message already, base64url-encoded
   # by the caller, and goes to Gmail untouched, with no thread of its own.
   param_into raw raw
-  if [ -n "$draft_id" ]; then
-    jq -c -n --arg id "$draft_id" --arg raw "$raw" '{id: $id, message: {raw: $raw}}'
-  else
-    jq -c -n --arg raw "$raw" '{message: {raw: $raw}}'
-  fi
+  printf '%s' "$raw" | wrap ""
   exit 0
 fi
 missing=""
@@ -163,15 +165,4 @@ mime+=$'\n'"MIME-Version: 1.0"$'\n'"Content-Type: text/plain; charset=UTF-8"$'\n
 
 # base64url, Gmail's raw: standard base64 without padding or newlines, +/
 # as -_. The recipe is the pack's SETUP.md's.
-raw=$(printf '%s' "$mime" | base64 | tr -d '=\n' | tr '+/' '-_')
-if [ -n "$draft_id" ]; then
-  if [ -n "$thread" ]; then
-    jq -c -n --arg id "$draft_id" --arg raw "$raw" --arg thread "$thread" '{id: $id, message: {raw: $raw, threadId: $thread}}'
-  else
-    jq -c -n --arg id "$draft_id" --arg raw "$raw" '{id: $id, message: {raw: $raw}}'
-  fi
-elif [ -n "$thread" ]; then
-  jq -c -n --arg raw "$raw" --arg thread "$thread" '{message: {raw: $raw, threadId: $thread}}'
-else
-  jq -c -n --arg raw "$raw" '{message: {raw: $raw}}'
-fi
+printf '%s' "$mime" | base64 | tr -d '=\n' | tr '+/' '-_' | wrap "$thread"

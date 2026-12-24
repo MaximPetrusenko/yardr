@@ -17,12 +17,13 @@ esac
 # raw <query> <variables as JSON>: the whole GraphQL answer. The
 # credential goes to curl as a config line on its stdin, written by the
 # shell itself: an argument can be read by every process on the machine
-# while curl runs.
+# while curl runs. The body goes on a descriptor, as Linux takes no argument
+# over 128 KiB.
 raw() {
   printf 'header = "Authorization: %s"\n' "$auth" \
     | curl -sS --fail-with-body -K - "$YARDR_SOURCE_BASE/graphql" \
     -H 'Content-Type: application/json' \
-    -d "$(jq -n --arg q "$1" --argjson v "$2" '{query: $q, variables: $v}')"
+    --data-binary @<(jq --arg q "$1" '{query: $q, variables: .}' <<<"$2")
 }
 
 # gql <query> <variables as JSON>: the data of the answer, or exit 1 with
@@ -185,7 +186,8 @@ read)    # every page, which a declared call cannot follow
     page=$(gql 'query($id: String!, $c: String) { issue(id: $id) { comments(first: 100, after: $c) {
                   nodes { id body createdAt url user { id name } botActor { id name } parent { id } } pageInfo { hasNextPage endCursor } } } }' \
                "$(jq -c --argjson c "$cursor" '{id: .thread, c: $c}' <<<"$in")")
-    all=$(jq -c --argjson a "$all" '$a + .issue.comments.nodes' <<<"$page")
+    # On stdin for the same limit: a page alone may be over it.
+    all=$(printf '%s\n%s\n' "$all" "$page" | jq -c -s '.[0] + .[1].issue.comments.nodes')
     [ "$(jq -r .issue.comments.pageInfo.hasNextPage <<<"$page")" = true ] || break
     cursor=$(jq -c .issue.comments.pageInfo.endCursor <<<"$page")
   done
