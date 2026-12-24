@@ -56,9 +56,9 @@ func (r AskRun) approveLine(to string) string {
 	return fmt.Sprintf("  when you approve, the yard runs this as %s, and nothing else:", to)
 }
 
-// takenBackLines are the card's take-back line: none on a shell card, which has no way back.
+// takenBackLines are the card's take-back line: none on a card with no way back.
 func (r AskRun) takenBackLines() []string {
-	if r.Shell {
+	if r.Back == "" {
 		return nil
 	}
 	return []string{"  " + strings.ReplaceAll(NoteLetters(r.TakenBack()), "\n", "\n  ")}

@@ -379,10 +379,21 @@ func TestGeneralApprovalCarriesOnce(t *testing.T) {
 	y := generalYard(t)
 	words := []string{"bead", "create", "Held", "for", "review"}
 	seq := y.ask(t, generalAsk(words...), "yardmaster")
+	// A general card has no way back, so neither its open nor its approved
+	// lines offer one.
+	noWayBack := func(drawn string) {
+		t.Helper()
+		lines := strings.Join(y.asked(t, seq).Lines(testCatalogue()), "\n")
+		if !strings.Contains(lines, drawn) || strings.Contains(lines, "can take it back") {
+			t.Errorf("the card reads:\n%s\nwant %q and no take-back line", lines, drawn)
+		}
+	}
+	noWayBack("when you approve")
 	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
 	if err != nil || done.Result != CarryPending || !slices.Equal(done.Argv, words) {
 		t.Fatalf("ApproveAsk = %+v, %v, want CarryPending with the words", done, err)
 	}
+	noWayBack("approved, being carried out")
 	rec, err := y.CarryOf(y.ctx, y.bead, seq)
 	if err != nil || rec == nil || !rec.General || rec.State != CarryApproved || !slices.Equal(rec.Argv, words) || rec.Actor != "mckean" {
 		t.Errorf("the carrying record = %+v, %v, want a general approved one", rec, err)
