@@ -162,7 +162,11 @@ func TestTrustGoesWithItsEnds(t *testing.T) {
 	if ev := peerEvents(t, y.api, "user_removed"); len(ev) != 1 || fmt.Sprint(ev[0].Data["untrusted"]) != "[mckean@north]" {
 		t.Fatalf("user_removed = %+v", ev)
 	}
-	// A user of the name again is another, whom nobody speaks as.
+	// A user of the name again, were there one, is another, whom nobody
+	// speaks as.
+	if err := y.own.ForgetRemoval("ada", true, true); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := y.api.AddUser(y.ctx, "ada", "jo"); err != nil {
 		t.Fatal(err)
 	}

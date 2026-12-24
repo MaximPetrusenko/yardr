@@ -450,6 +450,30 @@ func (s *Store) BackdateSession(id string, at time.Time) error {
 	})
 }
 
+// ForgetRemoval takes from the yard what says that a user of the name was
+// removed: their former name's entry, the user_removed events of the name (out
+// of the kinds, by which they are found, as pruning leaves the log), or both.
+// A test of what a removal clears adds the name again after it.
+func (s *Store) ForgetRemoval(name string, entry, event bool) error {
+	return s.db.Update(func(tx *bolt.Tx) error {
+		if entry {
+			if err := tx.Bucket(bFormerUsers).Delete([]byte(name)); err != nil {
+				return err
+			}
+		}
+		for event {
+			e := lastEvent(tx, "user_removed", naming("user", name))
+			if e == nil {
+				break
+			}
+			if err := tx.Bucket(bEventsKd).Delete([]byte(join(e.Kind, seqKey(e.Seq)))); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // IndexEntries counts the inbox and kind index entries for seq.
 func (s *Store) IndexEntries(seq uint64) (n int) {
 	_ = s.db.View(func(tx *bolt.Tx) error {

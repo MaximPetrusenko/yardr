@@ -158,6 +158,9 @@ func TestDeleteUserRemovesAsGrantAndCredential(t *testing.T) {
 		t.Fatalf("grants after ada went = %+v", gs)
 	}
 
+	if err := s.ForgetRemoval("ada", true, true); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.AddUser(ctx, "ada", "jo"); err != nil {
 		t.Fatal(err)
 	}

@@ -17,6 +17,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"slices"
@@ -72,32 +73,17 @@ func (w *wtx) yardmasterName(crew []CrewMember) string {
 	return "yardmaster"
 }
 
-// loginYard is what planning a login and an invite card read of the yard,
+// loginYard is what planning a login, dropping one and an invite card read,
 // as the transaction holds it, each list sorted by its key.
 func (w *wtx) loginYard() (groups []Group, routes []Route, depots []Depot, users []User, crew []CrewMember, err error) {
-	steps := []func() error{
-		func() error {
-			return each(w.Tx, bGroups, "", func(_ []byte, g *Group) error { groups = append(groups, *g); return nil })
-		},
-		func() error {
-			return each(w.Tx, bRoutes, "", func(_ []byte, r *Route) error { routes = append(routes, *r); return nil })
-		},
-		func() error {
-			return each(w.Tx, bDepots, "", func(_ []byte, d *Depot) error { depots = append(depots, *d); return nil })
-		},
-		func() error {
-			return each(w.Tx, bUsers, "", func(_ []byte, u *User) error { users = append(users, *u); return nil })
-		},
-		func() error {
-			return each(w.Tx, bCrew, "", func(_ []byte, c *CrewMember) error { crew = append(crew, *c); return nil })
-		},
-	}
-	for _, s := range steps {
-		if err := s(); err != nil {
-			return nil, nil, nil, nil, nil, err
-		}
-	}
-	return groups, routes, depots, users, crew, nil
+	err = errors.Join(
+		each(w.Tx, bGroups, "", func(_ []byte, g *Group) error { groups = append(groups, *g); return nil }),
+		each(w.Tx, bRoutes, "", func(_ []byte, r *Route) error { routes = append(routes, *r); return nil }),
+		each(w.Tx, bDepots, "", func(_ []byte, d *Depot) error { depots = append(depots, *d); return nil }),
+		each(w.Tx, bUsers, "", func(_ []byte, u *User) error { users = append(users, *u); return nil }),
+		each(w.Tx, bCrew, "", func(_ []byte, c *CrewMember) error { crew = append(crew, *c); return nil }),
+	)
+	return groups, routes, depots, users, crew, err
 }
 
 // MappedEmails are the addresses the web_jwt_users mapping maps to user,

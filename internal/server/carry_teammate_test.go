@@ -352,6 +352,10 @@ func TestCarryUninviteReportsBeforeUserGoes(t *testing.T) {
 	if _, err := st.AddDevice(ctx, "eve", "phone", "mckean"); err != nil {
 		t.Fatal(err)
 	}
+	theirs, err := st.CreateBead(ctx, store.NewBead{Title: "eve's", For: "eve"}, "mckean")
+	if err != nil {
+		t.Fatal(err)
+	}
 	seq := askApprove(t, st, bead, inviteAsk("user uninvite eve"))
 	if did, err := c.carryNext(ctx); err != nil || !did {
 		t.Fatalf("carryNext = %v, %v", did, err)
@@ -371,8 +375,10 @@ func TestCarryUninviteReportsBeforeUserGoes(t *testing.T) {
 	if all, _ := st.Settings(ctx); all[store.WebJWTUsersSetting] != "" {
 		t.Fatalf("the mapping stands after the removal: %q", all[store.WebJWTUsersSetting])
 	}
-	if rec := carryState(t, st, bead, seq); rec.State != store.CarryDone {
-		t.Fatalf("the record = %+v", rec)
+	want := "the edge took the member remove for eve@example.net, and user eve and their mapping are removed\n" +
+		"Open beads stay eve's until an operator hands them on (yardr bead update <id> --originator <user>): " + theirs.ID + "."
+	if rec := carryState(t, st, bead, seq); rec.State != store.CarryDone || rec.Result != want {
+		t.Fatalf("the record = %+v, want it done with the result %q", rec, want)
 	}
 }
 
@@ -579,8 +585,10 @@ func TestCarryInviteOwedRetryKeepsOperatorsRemoval(t *testing.T) {
 	}
 }
 
-// A removal whose report is owed, retried after a user was added again
-// under the same name, removes only the user it was approved for.
+// A removal whose report is owed is made once at the yard. Her name is
+// refused to anyone new meanwhile, and the retry leaves alone the address
+// another user was mapped to since, says nothing of what she left, which was
+// read only while she stood, and reports the one address it was approved for.
 func TestCarryUninviteOwedRetryKeepsNewUser(t *testing.T) {
 	ctx := context.Background()
 	st, _, bead, edge, wrapped, c, _ := teammateCarrierYard(t)
@@ -592,10 +600,13 @@ func TestCarryUninviteOwedRetryKeepsNewUser(t *testing.T) {
 	if did, err := c.carryNext(ctx); !did || err == nil {
 		t.Fatalf("carryNext with the edge down = %v, %v, want it taken and still owed", did, err)
 	}
-	if _, err := st.AddUser(ctx, "eve", "mckean"); err != nil {
+	if _, err := st.AddUser(ctx, "eve", "mckean"); err == nil || !strings.Contains(err.Error(), "choose another, eve2 say") {
+		t.Fatalf("adding eve again while her removal is owed = %v, want it refused", err)
+	}
+	if _, err := st.AddUser(ctx, "eve2", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SetSetting(ctx, store.WebJWTUsersSetting, "eve@other.example=eve", "mckean"); err != nil {
+	if err := st.SetSetting(ctx, store.WebJWTUsersSetting, "eve@other.example=eve2", "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	for _, down := range []bool{true, false} {
@@ -603,17 +614,17 @@ func TestCarryUninviteOwedRetryKeepsNewUser(t *testing.T) {
 		if did, _ := c.carryNext(ctx); !did {
 			t.Fatal("the owed removal was not taken up")
 		}
-		if _, err := st.GetUser(ctx, "eve"); err != nil {
+		if _, err := st.GetUser(ctx, "eve2"); err != nil {
 			t.Fatalf("the retry removed the user added since: %v", err)
 		}
-		if all, _ := st.Settings(ctx); all[store.WebJWTUsersSetting] != "eve@other.example=eve" {
+		if all, _ := st.Settings(ctx); all[store.WebJWTUsersSetting] != "eve@other.example=eve2" {
 			t.Fatalf("the retry removed the mapping made since: %q", all[store.WebJWTUsersSetting])
 		}
 	}
 	if removes := edge.State().MemberRemoves; len(removes) != 1 || removes[0].Email != "eve@example.net" {
 		t.Fatalf("the edge took %+v, want the one approved address", removes)
 	}
-	if rec := carryState(t, st, bead, seq); rec.State != store.CarryDone {
-		t.Fatalf("the record = %+v", rec)
+	if rec := carryState(t, st, bead, seq); rec.State != store.CarryDone || strings.Contains(rec.Result, "\n") {
+		t.Fatalf("the record = %+v, want it done and nothing said of what she left", rec)
 	}
 }

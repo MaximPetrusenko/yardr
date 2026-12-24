@@ -16,7 +16,7 @@ yardr user add ada --login claude        # or adds them whole, on a login of the
 yardr user login ada                     # a login of their own for a user who stands already, or their sign-in again
 yardr user set ada role=operator         # an operator makes ada one too: ada approves and administers
 yardr user show ada
-yardr user rm ada                        # the mail stays in the log; what carries their own login goes, the login folder stays
+yardr user rm ada                        # the mail stays in the log; what carries their own login goes, the login folder stays; lists what is left to hand on
 yardr user key ada pushover && yardr user set ada notify=pushover   # told on a phone, through a source
 yardr user set ada tell=notifications    # of the notifications only: no mail and no asks on the phone
 yardr user identity ada --source linear --id 4d3a2b1c-…   # who ada is in Linear: whom thread open --assign ada assigns
@@ -148,8 +148,8 @@ The operator's device files the same cards on a bead of their own with
 [`InviteTeammate`](api.md#inviteteammate) and
 [`UninviteTeammate`](api.md#uninviteteammate), and approves them as any
 card. `InviteTeammate` with `preview` files nothing and answers the
-invite card's sentences, or its refusal (a crew member's name, a user
-invited already, a standing user's role or mark it would change, an
+invite card's sentences, or its refusal (a crew member's name, a removed
+user's, a user invited already, a standing user's role or mark it would change, an
 address the mapping maps already, no edge), so a form can show them as the operator
 types. A hosted yard's web has that form on its People page, which also
 lists every user with where they stand ([web.md](web.md#pages)); the form
@@ -207,6 +207,7 @@ removed since the card was written; a card written for a new name never
 takes over a user added under it since, at approval or when carried out.
 
 The card refuses, before anything is written, a crew member's name, a
+removed user's (it is not given again, below), a
 user the mapping already names under any address (invited already:
 uninvite them first), an address the mapping already maps to anyone (an
 address is never re-pointed), and a yard connected to no edge, which
@@ -216,7 +217,8 @@ is down the user and the mapping stand and the yard retries the report
 until it lands. An uninvite refuses anyone the mapping does not name:
 that is a plain user, removed with `yardr user rm` instead. A plain user
 once invited is a teammate like any other, and their uninvite removes
-them whole, devices included. An uninvite's
+them whole, devices included; undoing it is an invite under a new name,
+which the card gives. An uninvite's
 approval reports the removal to the edge first; once that lands, the
 user, their devices and the mapping entry go in one write. If the edge
 cannot be reached the user and the mapping still go (from then on the
@@ -341,9 +343,28 @@ uninvite for good, the operator takes the person's entry out of `web_jwt_users`
 then removes them, and the edge is not told.
 
 `user rm` leaves the login folder and the env file on disk, with the
-transcripts in them, and says where they are: no command erases them yet. A
-user added again under the name finds them and is refused until they are moved
-away, since a name is reusable and the first's login must not be the second's.
+transcripts in them, and says where they are: no command erases them yet.
+
+**A removed user's name is not given again.** What they did stays under it:
+their beads, their mail, their answers and their places in groups, which a
+second user of the name would be taken for the owner of. So `user add`, the
+invite card and `settings set operator` refuse it, and name one that is free:
+
+```
+$ yardr user add eve
+yardr: user eve: that name was eve's who was removed on 23 Dec 2026, and their beads, mail and answers stand under it: choose another, eve2 say
+```
+
+A person who comes back is added under a new name too. A user removed before
+the yard kept these names is known by the `user_removed` event, for as long
+as the event log holds it. A crew member may still take the name.
+
+`user rm` lists what is left to hand on, and so does the result of a `user
+uninvite` card: their open beads, the open questions put to them and the
+manual groups whose members name them (`left` in `--json`: `beads`, `asks` and
+`groups`). Nothing of it moves by itself. An operator hands a bead on with
+`yardr bead update <id> --originator <user>` and answers a question put to
+them, and `yardr group set <group> --members <users>` says who is in a group.
 
 **One name, one party.** Crew members and users share their names, because
 mail to a name reaches one inbox: `user add` refuses a crew member's name,

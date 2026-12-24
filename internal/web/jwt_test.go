@@ -419,8 +419,8 @@ func TestJWTModeServesAndRefuses(t *testing.T) {
 }
 
 // A user the yard removed is refused on a running view, with no restart,
-// and stays refused when another person is added under their name: the
-// address went from web_jwt_users with them. Their open stream ends too.
+// and stays refused were another person to stand under their name, which the
+// yard gives to no other: the address went from web_jwt_users with them. Their open stream ends too.
 // The view's own table never learns of any of it here, since every read of
 // its follower fails, so nothing rests on how soon it does. Whoever is still
 // a user is served.
@@ -481,9 +481,9 @@ func TestJWTRemovedUserRefused(t *testing.T) {
 	if r := jwtGet(t, f.ts, "/", header, jo); r.status != http.StatusForbidden || !strings.Contains(r.body, "no longer a user") {
 		t.Errorf("after the removal: status %d, want 403 naming the removed user: %s", r.status, r.body)
 	}
-	add("jo")
+	st.stand("jo")
 	if r := jwtGet(t, f.ts, "/", header, jo); r.status != http.StatusForbidden || !strings.Contains(r.body, store.WebJWTUsersSetting+" no longer maps") {
-		t.Errorf("the first jo's token once another jo is added: status %d, want 403 naming the stale mapping: %s", r.status, r.body)
+		t.Errorf("the first jo's token once another jo stands: status %d, want 403 naming the stale mapping: %s", r.status, r.body)
 	}
 	// A stream that comes to the removal only once the name is another's
 	// ends as well: its read of the user is held until then.
@@ -496,7 +496,7 @@ func TestJWTRemovedUserRefused(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the stream did not read its user after the removal")
 	}
-	add("sam")
+	st.stand("sam")
 	release()
 	ends(stream, "the name was another's")
 	lee := signRSA(t, keys.a, "a", jwtClaims("lee@example.net"))
@@ -525,7 +525,8 @@ type followerKey struct{}
 // replaces the setting's value with one SetSetting would refuse, since it
 // checks the shape and no write leaves a value that does not parse, failRead
 // fails the follower's next read of the settings, failReads each of them and
-// failAll everybody's. holdGetUser holds a read of a user.
+// failAll everybody's. holdGetUser holds a read of a user, and stand answers
+// that another user of a removed one's name stands, whom the store never adds.
 type usersStore struct {
 	store.API
 	raw         atomic.Pointer[string]
@@ -534,7 +535,10 @@ type usersStore struct {
 	failAll     atomic.Bool
 	clearOnHead atomic.Bool
 	held        atomic.Pointer[heldUser]
+	standing    sync.Map
 }
+
+func (u *usersStore) stand(name string) { u.standing.Store(name, true) }
 
 // heldUser is a read of the user name that says it was reached and waits.
 type heldUser struct {
@@ -556,6 +560,9 @@ func (u *usersStore) GetUser(ctx context.Context, name string) (*store.User, err
 	if h := u.held.Load(); h != nil && h.name == name && u.held.CompareAndSwap(h, nil) {
 		close(h.reached)
 		<-h.release
+	}
+	if _, ok := u.standing.Load(name); ok {
+		return &store.User{Name: name}, nil
 	}
 	return u.API.GetUser(ctx, name)
 }

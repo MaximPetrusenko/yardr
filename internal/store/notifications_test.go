@@ -591,11 +591,16 @@ func TestNotificationBound(t *testing.T) {
 	}
 }
 
-// A removed user's notifications go with them: a later user of the name
-// starts with none, and with none of the subscriptions.
+// A removed user's notifications go with them: a later user of the name, were
+// there one, starts with none, and with none of the subscriptions.
 func TestUserRemovedWithNotifications(t *testing.T) {
 	t.Parallel()
-	s, ctx, b := yardrDepot(t)
+	s, own := storetest.NewOwned(t)
+	ctx := context.Background()
+	b, err := s.CreateBead(ctx, store.NewBead{Title: "work"}, "jane")
+	if err != nil {
+		t.Fatal(err)
+	}
 	user(t, s, "ada", yardrSub(store.ScopeAll))
 	if err := s.AddNote(ctx, b.ID, "one", "jane"); err != nil {
 		t.Fatal(err)
@@ -604,6 +609,9 @@ func TestUserRemovedWithNotifications(t *testing.T) {
 		t.Fatalf("ada's notifications = %+v", page)
 	}
 	if err := s.DeleteUser(ctx, "ada", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := own.ForgetRemoval("ada", true, true); err != nil {
 		t.Fatal(err)
 	}
 	user(t, s, "ada")

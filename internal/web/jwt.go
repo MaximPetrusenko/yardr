@@ -342,9 +342,10 @@ func unmappedEmail(email string) string {
 // jwtUserStatus is whether id still acts as its user, read now, for each
 // request and each event of an open stream: the operator role they have, or
 // the refusal's code and sentence. A user who is gone is refused, and so is
-// an address that no longer maps to them, since a name is reusable: whoever
-// is added under it is not who the address signed in as, and the email table
-// may not have come to the change yet (followUsers).
+// an address that no longer maps to them: whoever stands under the name now
+// is not taken for who the address signed in as, though the yard gives a
+// removed user's name to no other (store.DeleteUser), and the email table may
+// not have come to the change yet (followUsers).
 //
 // The user is read first and the mapping last. A removal takes both in one
 // write, so a mapping that stands after the user was read says that no

@@ -218,8 +218,8 @@ func TestUserAddWithALogin(t *testing.T) {
 
 	// What cannot be made is refused before anything is: a harness that is
 	// not wired, a copy that collides with a group standing already, a
-	// login that stands from a user removed before (a name is reusable), a
-	// name that is no folder.
+	// login that stands from a user removed before, a name that is no
+	// folder.
 	if err := os.MkdirAll(filepath.Join(home, "logins", "eve"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -519,7 +519,8 @@ func TestUserAddWithALogin(t *testing.T) {
 			t.Errorf("%s after rm: %v", path, err)
 		}
 	}
-	// A name is reusable and the first's login must not be the second's.
+	// Nobody is added over her old login: the folder is refused first, before
+	// her name is.
 	if out, err := as(t, st, "jo", "user", "add", "ada", "--login", "claude"); err == nil || !strings.Contains(err.Error(), folder+" exists") {
 		t.Errorf("ada added again over her old login: %v\n%s", err, out)
 	}

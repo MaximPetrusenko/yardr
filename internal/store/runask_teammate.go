@@ -155,14 +155,8 @@ func mappedEmails(m map[string]string, user string) []string {
 // report to.
 func (w *wtx) userInviteCard(argv []string, asking bool) (AskRun, error) {
 	name, email, role, crewTalk := userInviteOf(argv)
-	if err := checkUserName(name); err != nil {
+	if err := checkNewName(w.Tx, name); err != nil {
 		return AskRun{}, err
-	}
-	if name == OriginatorAny {
-		return AskRun{}, fmt.Errorf("user %s: that is a route keyword, not a user, and mail to a name reaches one party: choose another", name)
-	}
-	if w.Bucket(bCrew).Get([]byte(name)) != nil {
-		return AskRun{}, fmt.Errorf("user %s: that is a crew member's name, and mail to a name reaches one party: choose another", name)
 	}
 	var stood *User
 	if w.Bucket(bUsers).Get([]byte(name)) != nil {
@@ -171,6 +165,8 @@ func (w *wtx) userInviteCard(argv []string, asking bool) (AskRun, error) {
 			return AskRun{}, err
 		}
 		stood = u
+	} else if err := refuseTaken(w.Tx, name); err != nil && asking {
+		return AskRun{}, err // At approval userInviteStale speaks first, then runUserInvite.
 	}
 	mapping, raw, err := w.webJWTUsers()
 	if err != nil {
@@ -417,6 +413,9 @@ func runUserInvite(ctx context.Context, w *wtx, argv []string, actor string, by 
 			return "", err
 		}
 	}
+	if err := refuseTaken(w.Tx, argv[2]); err != nil && w.Bucket(bUsers).Get([]byte(argv[2])) == nil {
+		return "", err
+	}
 	return CarryPending, nil
 }
 
@@ -450,14 +449,16 @@ func (w *wtx) userUninviteCard(argv []string, asking bool) (AskRun, error) {
 	if len(emails) == 0 {
 		return AskRun{}, fmt.Errorf("user %s is no teammate: no entry of %s maps an address to them, so there is no membership to report the removal of (a plain user is removed with yardr user rm %s)", name, WebJWTUsersSetting, name)
 	}
-	devices := keys(w.Tx, bDevices, name+"\x00")
+	devices, free := keys(w.Tx, bDevices, name+"\x00"), freeName(w.Tx, name)
 	does := []string{
 		fmt.Sprintf("reports the removal to the edge first (member remove for %s): from then on that sign-in is admitted to this yard no more.", strings.Join(emails, ", ")),
 		fmt.Sprintf("removes the user %s: their %s and %s go, and what waited to be told them; the mail stays in the log.", name, countNoun(len(u.Subscriptions), "subscription"), countNoun(len(devices), "device")),
 		fmt.Sprintf("removes %s from %s, so the address maps to nobody from then on.", strings.Join(emails, ", "), WebJWTUsersSetting),
 		"if the edge cannot be reached the user and the mapping still go, and the report is retried until it lands: meanwhile they act as nobody here.",
+		"their open beads, the open questions put to them and the groups that name them stay as they are: the result lists them, to be handed on by hand.",
+		fmt.Sprintf("the name %s is not given again: undoing this brings the person in as a new user, %s.", name, free),
 	}
-	back := []string{"user", "invite", name, "--email", emails[0]}
+	back := []string{"user", "invite", free, "--email", emails[0]}
 	if u.IsOperator() {
 		back = append(back, "--role", RoleOperator)
 	}
@@ -611,8 +612,8 @@ func (w *wtx) removeTeammate(ctx context.Context, name string, actor string) err
 }
 
 // dropMapping takes every address that maps to name out of web_jwt_users:
-// a name is reusable, and who signed in as its first holder must not act
-// as its second. It writes the setting only where an entry was there.
+// who signed in as its holder must not act as whoever has the name next,
+// a crew member say. It writes the setting only where an entry was there.
 func (w *wtx) dropMapping(ctx context.Context, name, actor string) error {
 	mapping, _, err := w.webJWTUsers()
 	if err != nil {
@@ -636,16 +637,11 @@ func (s *Store) RemoveTeammate(ctx context.Context, name, actor string) error {
 
 // TeammateEmails are the addresses the standing mapping maps to user,
 // for a carrier that holds no record of them.
-func (s *Store) TeammateEmails(ctx context.Context, user string) ([]string, error) {
-	var out []string
-	err := s.read(func(tx *bolt.Tx) error {
-		w := &wtx{Tx: tx, store: s}
-		mapping, _, err := w.webJWTUsers()
-		if err != nil {
-			return err
-		}
+func (s *Store) TeammateEmails(ctx context.Context, user string) (out []string, err error) {
+	err = s.read(func(tx *bolt.Tx) error {
+		mapping, _, err := (&wtx{Tx: tx, store: s}).webJWTUsers()
 		out = mappedEmails(mapping, user)
-		return nil
+		return err
 	})
 	return out, err
 }

@@ -391,11 +391,12 @@ func TestConversation(t *testing.T) {
 	}
 }
 
-// A user added under a name that had mail before reads from now on, and a
-// crew member that later takes a removed user's name gets none of their mail.
+// A user added under a name that had mail before reads from now on, though the
+// yard gives a removed user's name to no other: what a removal clears stands
+// by itself. A crew member may take the name, and gets none of their mail.
 func TestUserNameReused(t *testing.T) {
 	t.Parallel()
-	s := storetest.New(t)
+	s, own := storetest.NewOwned(t)
 	ctx := context.Background()
 	party(t, s, "yardmaster")
 	if _, err := s.AddUser(ctx, "jo", "jo"); err != nil {
@@ -410,9 +411,19 @@ func TestUserNameReused(t *testing.T) {
 	if err := s.DeleteUser(ctx, "ada", "jo"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.AddUser(ctx, "ada", "jo"); err != nil {
-		t.Fatal(err)
+	again := func() {
+		t.Helper()
+		if _, err := s.AddUser(ctx, "ada", "jo"); err == nil || !strings.Contains(err.Error(), "choose another, ada2 say") {
+			t.Fatalf("adding a removed ada again = %v, want it refused", err)
+		}
+		if err := own.ForgetRemoval("ada", true, true); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.AddUser(ctx, "ada", "jo"); err != nil {
+			t.Fatal(err)
+		}
 	}
+	again()
 	if box, _ := s.UserInbox(ctx, "ada", 0, "ada"); box.Unread != 0 {
 		t.Fatalf("the second ada has the first's unread mail: %+v", box)
 	}
@@ -443,9 +454,7 @@ func TestUserNameReused(t *testing.T) {
 		if changes != c.changes {
 			t.Errorf("removing an ada with %s logged %d setting_changed, want %d", c.what, changes, c.changes)
 		}
-		if _, err := s.AddUser(ctx, "ada", "jo"); err != nil {
-			t.Fatal(err)
-		}
+		again()
 		if all, err := s.Settings(ctx); err != nil || all[store.WebJWTUsersSetting] != others {
 			t.Fatalf("after an ada with %s was removed and another added, %s = %q, %v, want %q", c.what, store.WebJWTUsersSetting, all[store.WebJWTUsersSetting], err, others)
 		}

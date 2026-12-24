@@ -1,0 +1,1 @@
+`internal/store` +60: mckean, ask 46766 of yardr-qcey and mail 412601 (23 Dec 2026; yardmaster granted up to +60 on yardr-hfmj: a removed user's name is refused for a new one, and what they leave is listed)

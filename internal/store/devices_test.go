@@ -513,6 +513,9 @@ func TestUserRemovalTakesTheDevices(t *testing.T) {
 	if data != `{"devices":["laptop","phone"],"user":"ada"}` {
 		t.Fatalf("user_removed = %s", data)
 	}
+	if err := own.ForgetRemoval("ada", true, true); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := api.AddUser(ctx, "ada", "jo"); err != nil {
 		t.Fatal(err)
 	}

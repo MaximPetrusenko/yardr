@@ -238,7 +238,14 @@ route for their beads wherever it leads, and the user from each crew
 member's for= and env_for_<name>. A route left behind would send beads for
 the name to a group whose login belongs to no one. The login folder and the
 env file that names it stay on disk, with the transcripts in them: no
-command erases them yet, and the command says where they are.`,
+command erases them yet, and the command says where they are.
+
+What they did stays under their name: their beads, the questions put to them
+and the manual groups whose members name them. The command lists those that
+stand open, for someone to hand on by hand: a bead with yardr bead update <id>
+--originator <user>, an operator's; a group with yardr group set <group>
+--members <users>. For the same reason the name is not given to another user:
+a person who comes back is added under a new one.`,
 		RunE: func(c *cobra.Command, args []string) error {
 			st, err := a.store(c.Context())
 			if err != nil {
@@ -250,6 +257,11 @@ command erases them yet, and the command says where they are.`,
 			if err != nil {
 				return err
 			}
+			// Who may not read it may not remove them either, and the
+			// removal's refusal is the one to tell. One that is let through
+			// says what was not read, rather than keep a person in the yard
+			// for it.
+			left, unread := store.LeftBy(c.Context(), st, args[0], a.who())
 			if err := st.DeleteUser(c.Context(), args[0], a.who()); err != nil {
 				return err
 			}
@@ -257,10 +269,19 @@ command erases them yet, and the command says where they are.`,
 			if !login.Empty() {
 				out["login"] = login
 			}
+			if !left.Empty() {
+				out["left"] = left
+			}
+			if unread != nil {
+				out["left_error"] = unread.Error()
+			}
 			return a.out(c.OutOrStdout(), out, func(w io.Writer) {
 				fmt.Fprintf(w, "user %s removed\n", args[0])
-				for _, line := range login.Said(args[0]) {
+				for _, line := range append(login.Said(args[0]), left.Said(args[0])...) {
 					fmt.Fprintf(w, "  %s\n", line)
+				}
+				if unread != nil {
+					fmt.Fprintf(w, "  What is left under their name was not read: %v\n", unread)
 				}
 			})
 		},

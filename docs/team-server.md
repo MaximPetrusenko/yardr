@@ -362,8 +362,15 @@ It removes the user, their devices, the group that carried their login
 with its routes, every route for their beads, and them from the
 yardmaster's conversation, in the same write. It leaves the login
 folder and the env file on disk, with the transcripts in them, and says
-where they are: no command erases them yet. A user added again under
-the name is refused until they are moved away.
+where they are: no command erases them yet.
+
+Their beads, answers and places in groups stay under their name, so the name
+is not given to another user, and a person who comes back is added under a new
+one. The command lists the open beads, the open questions put to them and the
+groups that name them, for someone to hand on by hand: an operator moves a
+bead with `yardr bead update <id> --originator <user>`, and `yardr group set
+<group> --members <users>` changes a group
+([users.md](users.md#the-record)).
 
 ## What is stored, and where
 

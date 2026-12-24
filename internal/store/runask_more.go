@@ -38,17 +38,10 @@ func checkUserAdd(ctx context.Context, w *wtx, argv []string, actor string) erro
 // AddUser refuses, in its words.
 func (w *wtx) userAddCard(argv []string, asking bool) (AskRun, error) {
 	name := argv[2]
-	if err := checkUserName(name); err != nil {
+	if err := checkNewName(w.Tx, name); err != nil {
 		return AskRun{}, err
-	}
-	if name == OriginatorAny {
-		return AskRun{}, fmt.Errorf("user %s: that is a route keyword, not a user, and mail to a name reaches one party: choose another", name)
-	}
-	switch {
-	case w.Bucket(bUsers).Get([]byte(name)) != nil:
-		return AskRun{}, fmt.Errorf("%w: there is a user %s already", ErrConflict, name)
-	case w.Bucket(bCrew).Get([]byte(name)) != nil:
-		return AskRun{}, fmt.Errorf("user %s: that is a crew member's name, and mail to a name reaches one party: choose another", name)
+	} else if err := refuseTaken(w.Tx, name); err != nil {
+		return AskRun{}, err
 	}
 	return AskRun{
 		Argv:   argv,

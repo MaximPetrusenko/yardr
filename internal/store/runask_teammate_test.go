@@ -318,6 +318,9 @@ func testInviteCardKeepsAStandingUser(t *testing.T) {
 			if err := y.DeleteUser(y.ctx, "bob", "mckean"); err != nil {
 				return err
 			}
+			if err := y.ForgetRemoval("bob", true, true); err != nil {
+				return err
+			}
 			if _, err := y.AddUser(y.ctx, "bob", "mckean"); err != nil {
 				return err
 			}
@@ -328,6 +331,12 @@ func testInviteCardKeepsAStandingUser(t *testing.T) {
 			_, err := y.AddUser(y.ctx, "eve", "mckean")
 			return err
 		}, "was written when there was no user eve: one was added since"},
+		{"a new name's card, added and removed since", "user invite eve --email eve@example.net --crew-talk yes", func(y *askYard) error {
+			if _, err := y.AddUser(y.ctx, "eve", "mckean"); err != nil {
+				return err
+			}
+			return y.DeleteUser(y.ctx, "eve", "mckean")
+		}, "user eve: that name was eve's who was removed on "},
 	} {
 		y := standing(t)
 		seq := y.ask(t, teammateAsk(c.command), "yardmaster")
@@ -583,8 +592,16 @@ func TestUninviteCardAndRemovalWrite(t *testing.T) {
 	if !strings.Contains(strings.Join(got.Does, " "), "reports the removal to the edge first") {
 		t.Fatalf("the removal card:\n%s", strings.Join(got.Does, "\n"))
 	}
-	if got.Back != "yardr user invite eve --email eve@example.net" {
+	if got.Back != "yardr user invite eve2 --email eve@example.net" {
 		t.Fatalf("the removal's way back = %q", got.Back)
+	}
+	for _, want := range []string{
+		"their open beads, the open questions put to them and the groups that name them stay as they are: the result lists them, to be handed on by hand.",
+		"the name eve is not given again: undoing this brings the person in as a new user, eve2.",
+	} {
+		if !slices.Contains(got.Does, want) {
+			t.Errorf("the removal card lacks %q:\n%s", want, strings.Join(got.Does, "\n"))
+		}
 	}
 	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
 	if err != nil {
@@ -614,6 +631,10 @@ func TestUninviteCardAndRemovalWrite(t *testing.T) {
 	}
 	if err := y.RemoveTeammate(y.ctx, "eve", "mckean"); err != nil {
 		t.Fatalf("a taken-up removal writes again: %v", err)
+	}
+	// The card's way back is one the yard takes, now that eve is gone.
+	if _, err := y.AddAsk(y.ctx, y.bead, teammateAsk(strings.TrimPrefix(got.Back, "yardr ")), "yardmaster"); err != nil {
+		t.Fatalf("filing the way back %q = %v", got.Back, err)
 	}
 	// An entry left for a user who no longer stands, as user rm once left
 	// them, goes too.

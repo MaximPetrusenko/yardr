@@ -19,8 +19,8 @@ import (
 // that group, and the crew members that serve them a conversation. yardr
 // user add --login makes them, and removing the user takes them in the same
 // write: a route left behind would send beads for the name to a group whose
-// login belongs to no one, and a name is reusable, so the first's login must
-// not be the second's.
+// login belongs to no one, and a crew member may take the name, whose login
+// it must not be.
 
 // UserLogin is what carries a user's own login in the yard, by name and id.
 type UserLogin struct {
@@ -214,11 +214,12 @@ func PlanUserLogin(cat Catalogue, home, user, harness string, groups []Group, ro
 	p := &UserLoginPlan{User: user, Harness: harness,
 		Folder: filepath.Join(home, "logins", user), Env: filepath.Join(home, "groups", user+".env")}
 	// A removed user's folder stays on disk, with their login and their
-	// transcripts, and a name is reusable: the first's login must not be
-	// the second's. Moving it away is the operator's to say.
+	// transcripts, which must not become another's: one removed before the
+	// yard kept former names may be known by nothing else. Moving it away
+	// is the operator's to say.
 	for _, path := range []string{p.Folder, p.Env} {
 		if _, err := os.Lstat(path); err == nil {
-			return nil, fmt.Errorf("%s exists, and a login that is there already is not taken over for a user added now (a removed user's stays on disk): move it away, then add %s again", path, user)
+			return nil, fmt.Errorf("%s exists, and a login that is there already is not taken over for a user added now (a removed user's stays on disk, and their name is not given again): add them under another name, or move it away where it is no removed user's", path)
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return nil, err
 		}
@@ -445,32 +446,6 @@ func SignInBead(user, harness string) NewBead {
 		Metadata: map[string]any{SignInMeta: harness}}
 }
 
-// userLogin is LoginOf over what the transaction holds.
-func (w *wtx) userLogin(user string) (UserLogin, error) {
-	var groups []Group
-	if err := each(w.Tx, bGroups, "", func(_ []byte, g *Group) error {
-		groups = append(groups, *g)
-		return nil
-	}); err != nil {
-		return UserLogin{}, err
-	}
-	var routes []Route
-	if err := each(w.Tx, bRoutes, "", func(_ []byte, r *Route) error {
-		routes = append(routes, *r)
-		return nil
-	}); err != nil {
-		return UserLogin{}, err
-	}
-	var crew []CrewMember
-	if err := each(w.Tx, bCrew, "", func(_ []byte, c *CrewMember) error {
-		crew = append(crew, *c)
-		return nil
-	}); err != nil {
-		return UserLogin{}, err
-	}
-	return LoginOf(user, groups, routes, crew), nil
-}
-
 // dropLogin takes what carries user's own login out of the yard, in the
 // caller's write: the groups (through deleteGroup, so their live sessions are
 // released and the routes naming them go), the routes that take the user's
@@ -479,7 +454,8 @@ func (w *wtx) userLogin(user string) (UserLogin, error) {
 // env file are files, and stay: they hold the person's transcripts, and no
 // command erases them yet. It answers what it took.
 func (w *wtx) dropLogin(user, actor string) (UserLogin, error) {
-	l, err := w.userLogin(user)
+	groups, routes, _, _, crew, err := w.loginYard()
+	l := LoginOf(user, groups, routes, crew)
 	if err != nil || l.Empty() {
 		return l, err
 	}

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -156,6 +157,44 @@ func TestUserCommands(t *testing.T) {
 	if out := mustAs(t, st, "sam", "user", "rm", "jo"); out != "user jo removed\n" {
 		t.Fatalf("rm: %q", out)
 	}
+	// What stays under a removed user's name is listed, for someone to hand on.
+	for _, c := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"grace", nil, `user grace removed
+  Open beads stay grace's until an operator hands them on (yardr bead update <id> --originator <user>): yd-grace.
+  Open questions put to them wait for an operator's answer: ask 1 on yd-grace.
+  Groups still name them as a member (yardr group set <group> --members <users>): grace-desk.
+`},
+		{"lee", []string{"--json"}, `{"left":{"beads":["yd-lee"],"asks":["ask 2 on yd-lee"],"groups":["lee-desk"]},"removed":"lee"}`},
+	} {
+		if _, err := st.GetUser(ctx, c.name); err != nil {
+			mustAs(t, st, "sam", "user", "add", c.name)
+		}
+		b, err := st.CreateBead(ctx, store.NewBead{Title: "work", For: c.name, ID: "yd-" + c.name}, "sam")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.AddAsk(ctx, b.ID, store.Ask{Question: "Which?", To: c.name, Context: []string{"two ways"},
+			Options: []store.AskOption{{Label: "one", Consequence: "the first"}, {Label: "two", Consequence: "the second"}}}, "yardmaster"); err != nil {
+			t.Fatal(err)
+		}
+		mustAs(t, st, "sam", "group", "add", c.name+"-desk", "--runner", "manual", "--members", "sam,"+c.name)
+		got := mustAs(t, st, "sam", append([]string{"user", "rm", c.name}, c.args...)...)
+		if c.args != nil {
+			var compact bytes.Buffer
+			if err := json.Compact(&compact, []byte(got)); err != nil {
+				t.Fatal(err)
+			}
+			got = compact.String()
+		}
+		if got != c.want {
+			t.Errorf("user rm %s %v printed\n%s\nwant\n%s", c.name, c.args, got, c.want)
+		}
+	}
+	refusedAs(t, st, "sam", "choose another, grace2 say", "user", "add", "grace")
 	// Without the setting, the last operator stays one.
 	mustAs(t, st, "sam", "user", "set", "ada", "role=member")
 	mustAs(t, st, "sam", "settings", "set", "operator", "")

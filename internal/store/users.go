@@ -295,18 +295,20 @@ func (s *Store) daemonOnly(ctx context.Context, method string) error {
 	return nil
 }
 
-// addUser writes a new user who reads mail from now on: mail an earlier
-// user of the name left is not theirs, nor are its notifications.
+// addUser writes a new user who reads mail from now on: mail that stands
+// under the name is not theirs, nor are its notifications. A name a user has
+// or a removed one had is refused.
 func (w *wtx) addUser(name, actor string, by *approvedOn) (*User, error) {
 	u := &User{Name: name, CreatedAt: now(), CreatedBy: actor}
 	if k, _ := w.Bucket(bEvents).Cursor().Last(); k != nil {
 		u.Cursor = binary.BigEndian.Uint64(k)
 		u.NotificationCursor = u.Cursor
 	}
-	if err := dropNotifications(w.Tx, name); err != nil {
+	if err := refuseTaken(w.Tx, name); err != nil {
 		return nil, err
-	}
-	if err := put(w.Tx, bUsers, name, u); err != nil {
+	} else if err := dropNotifications(w.Tx, name); err != nil {
+		return nil, err
+	} else if err := put(w.Tx, bUsers, name, u); err != nil {
 		return nil, err
 	}
 	data := map[string]any{"user": name}
@@ -429,25 +431,15 @@ func checkUserName(name string) error {
 	return nil
 }
 
-// AddUser adds the user name. It refuses a name a crew member or a user has,
-// and the route keyword any, as a crew member's name is refused: an
-// originator is a person.
+// AddUser adds the user name, where it is free (checkNewName, addUser).
 // Who is a party of the yard is the operator's to say (operatorOnly): a
 // crew member's session adding one would make itself a second voice.
-func (s *Store) AddUser(ctx context.Context, name, actor string) (*User, error) {
-	if err := checkUserName(name); err != nil {
-		return nil, err
-	}
-	if name == OriginatorAny {
-		return nil, fmt.Errorf("user %s: that is a route keyword, not a user, and mail to a name reaches one party: choose another", name)
-	}
-	var out *User
-	err := s.write(func(w *wtx) error {
-		var err error
-		out, err = w.insertUser(ctx, name, actor, nil)
+func (s *Store) AddUser(ctx context.Context, name, actor string) (u *User, err error) {
+	err = s.write(func(w *wtx) (err error) {
+		u, err = w.insertUser(ctx, name, actor, nil)
 		return err
 	})
-	return out, err
+	return u, err
 }
 
 // insertUser is AddUser inside the transaction, so that an approved run
@@ -456,12 +448,8 @@ func (s *Store) AddUser(ctx context.Context, name, actor string) (*User, error) 
 func (w *wtx) insertUser(ctx context.Context, name, actor string, by *approvedOn) (*User, error) {
 	if err := w.may(ctx, actor, ActAddUser, Object{Kind: KindUser, Name: name, Ask: Askable}); err != nil {
 		return nil, err
-	}
-	switch {
-	case w.Bucket(bUsers).Get([]byte(name)) != nil:
-		return nil, fmt.Errorf("%w: there is a user %s already", ErrConflict, name)
-	case w.Bucket(bCrew).Get([]byte(name)) != nil:
-		return nil, fmt.Errorf("user %s: that is a crew member's name, and mail to a name reaches one party: choose another", name)
+	} else if err := checkNewName(w.Tx, name); err != nil {
+		return nil, err
 	}
 	return w.addUser(name, actor, by)
 }
@@ -499,13 +487,14 @@ func (s *Store) GetUser(ctx context.Context, name string) (*User, error) {
 // DeleteUser removes the user, with their subscriptions and notifications,
 // their devices and what was still to be told them outside the yard; the
 // mail to and from them stays in the log. It also removes every grant of
-// a call made as them and clears their credential from their env file, so
-// a user added again under the name finds neither waiting: a name is
-// reusable, and the first's access must not be the second's. For the same
-// reason it takes what carries their own login (UserLogin): the groups whose
-// login_for is the user, every route for their beads or to those groups, and
-// the user from each crew member's for= and env_for_<user>, and every address
-// web_jwt_users maps to them. The login folder and its env file stay on disk.
+// a call made as them and clears their credential from their env file. Their
+// name goes to no other user (refuseTaken), since their beads, answers and
+// places in groups stay under it (LeftBy). A crew member may take it, so it
+// leaves no access under it either, nor what carries their own login
+// (UserLogin): the groups whose login_for is the user, every route for their
+// beads or to those groups, and the user from each crew member's for= and
+// env_for_<user>, and every address web_jwt_users maps to them. The login
+// folder and its env file stay on disk.
 // The user the operator setting names is not removed: the setting names
 // someone else first. Nor is the last operator: the yard would then take
 // an admin change from anyone (notOperator); nor a teammate, on a yard with
@@ -711,6 +700,8 @@ func (w *wtx) deleteUser(ctx context.Context, name, actor string, uninvite bool)
 	// The removal tells beside its Delete, with nothing of the user
 	// left: a hold of the user is stale however it read them.
 	if err := w.Bucket(bUsers).Delete([]byte(name)); err != nil {
+		return err
+	} else if err := put(w.Tx, bFormerUsers, name, Event{At: now(), Actor: actor}); err != nil {
 		return err
 	} else if err := w.tellUserStale(name, u, nil, actor); err != nil {
 		return err

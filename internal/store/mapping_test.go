@@ -437,9 +437,16 @@ func TestClaimIdentitySomeoneNew(t *testing.T) {
 	y := mappingYard(t)
 	open := holdTalk(t, y, "U999", "someone new body")
 	someone := pickFor(t, y, open.Bead, MappingSomeoneNew)
+	if _, err := y.AddUser(y.ctx, "eve", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.DeleteUser(y.ctx, "eve", "mckean"); err != nil {
+		t.Fatal(err)
+	}
 	for words, want := range map[string]string{
 		"":           "carries no words",
 		"not a name": "use letters",
+		"eve":        "choose another, eve2 say",
 		"ada":        "there is a user ada already",
 	} {
 		if err := y.AnswerAsk(y.ctx, open.Bead, open.Ask, someone, words, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), want) {

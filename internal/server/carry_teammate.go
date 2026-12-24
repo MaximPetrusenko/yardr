@@ -146,13 +146,25 @@ func (c *carrier) carryUninvite(ctx context.Context, rec *store.Carry, run *stor
 			}
 		}
 	}
+	// What stays under their name is read while they stand, for the result to
+	// list. A carrying out taken up again after they went leaves it out: the
+	// yard answers no questions of a name that is no user's.
+	var left store.UserLeft
+	var unread error
+	if !rec.TeammateWritten {
+		left, unread = store.LeftBy(ctx, c.st, name, rec.Actor)
+	}
 	if err := c.st.CarryUninvite(ctx, rec.Bead, rec.Ask, c.boot, name, rec.Actor); err != nil {
 		return "", fmt.Sprintf("the removal of %s did not land at the yard: %v", name, err), nil
 	}
 	if owed {
 		return "", "", fmt.Errorf("carrying out ask %d on %s: the member remove for %s is still owed", rec.Ask, rec.Bead, strings.Join(emails, ", "))
 	}
-	return fmt.Sprintf("the edge took the member remove for %s, and user %s and their mapping are removed", strings.Join(emails, ", "), name), "", nil
+	said := append([]string{fmt.Sprintf("the edge took the member remove for %s, and user %s and their mapping are removed", strings.Join(emails, ", "), name)}, left.Said(name)...)
+	if unread != nil && !errors.Is(unread, store.ErrNotFound) {
+		said = append(said, fmt.Sprintf("What is left under their name was not read: %v", unread))
+	}
+	return strings.Join(said, "\n"), "", nil
 }
 
 // memberFailure reads a member report's error: a signed refusal waiting

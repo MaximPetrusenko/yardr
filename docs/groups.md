@@ -420,7 +420,7 @@ made. Each is a command that stands on its own:
 
 Only claude is wired; another harness name is refused. A folder or env file
 that exists is refused too, with its path: a removed user's login stays on
-disk, and a name is reusable. A yard with no operator route to a herdr
+disk, with their transcripts, and is nobody else's to take over. A yard with no operator route to a herdr
 group is refused as well: there is no stage to route the person's beads
 to. `yardr user rm ada` takes the groups, every route for ada's beads and
 `ada` from `for=` and `env_for_ada`, in the same write; the folder and the
