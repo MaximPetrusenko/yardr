@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -355,9 +354,9 @@ func TestPackOmitsTheEnvFileACrewMemberHolds(t *testing.T) {
 	}
 }
 
-// Adding a source is the operator's. Run by anyone else the import says so
-// in the plan and the result, adds none, does the rest, and ends at the
-// record.
+// Adding a source is the operator's, and so is recording an import: run by
+// anyone else the plan says the source is not added, and the import is
+// refused before it writes anything.
 func TestPackApplyByAnotherSessionAddsNoSource(t *testing.T) {
 	t.Parallel()
 	a := openApp(t)
@@ -367,38 +366,27 @@ func TestPackApplyByAnotherSessionAddsNoSource(t *testing.T) {
 	const refusal = "adding a source is the operator's (me), and this is web-builder-1"
 	const unrecorded = "only the operator (me) may record the import of notify; this is web-builder-1"
 
+	head, _ := a.st.Head(ctx)
 	out, err := run(t, a.packCmd(), "apply", dir, "--depot", "web", "--yes")
-	if err == nil || !strings.Contains(err.Error(), unrecorded) {
+	if err == nil || !strings.Contains(err.Error(), unrecorded) || !strings.Contains(err.Error(), "nothing was changed") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	for _, want := range []string{
-		"\ndeclared source pushover, from sources/pushover.yaml\n  its calls go to https://api.pushover.net/1: message (update)\n  not added: " + refusal + "\n",
-		"the source pushover was not added: " + refusal + ". The rest of the import does not depend on it\n",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("pack apply lacks %q:\n%s", want, out)
-		}
+	if want := "\ndeclared source pushover, from sources/pushover.yaml\n  its calls go to https://api.pushover.net/1: message (update)\n  not added: " + refusal + "\n"; !strings.Contains(out, want) {
+		t.Errorf("pack apply lacks %q:\n%s", want, out)
 	}
-	if strings.Contains(out, "next, for source pushover") {
-		t.Errorf("a source that was not added has nothing to set next:\n%s", out)
+	if strings.Contains(out, "applied line") || strings.Contains(out, "next, for source pushover") {
+		t.Errorf("a refused import reports something done:\n%s", out)
 	}
 	if _, err := a.st.GetSource(ctx, "pushover"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("the source was added: %v", err)
 	}
-	if recs, _ := a.st.Packs(ctx); len(recs) != 0 {
-		t.Fatalf("another session's import was recorded: %+v", recs)
+	if evs, _ := a.st.EventsSince(ctx, head, 0); len(evs) != 0 {
+		t.Fatalf("a refused import logged %+v", evs)
 	}
 
 	a.json = true
-	out, err = run(t, a.packCmd(), "apply", dir, "--depot", "web", "--yes")
-	var got struct {
-		Refused map[string]string `json:"sources_refused"`
-		Result  struct {
-			Declared []string `json:"declared"`
-		} `json:"result"`
-	}
-	if jerr := json.Unmarshal([]byte(out), &got); err == nil || !strings.Contains(err.Error(), unrecorded) || jerr != nil || got.Refused["pushover"] != refusal || len(got.Result.Declared) != 0 {
-		t.Fatalf("--json: %v, %v, %+v\n%s", err, jerr, got, out)
+	if out, err = run(t, a.packCmd(), "apply", dir, "--depot", "web", "--yes"); err == nil || !strings.Contains(err.Error(), unrecorded) || out != "" {
+		t.Fatalf("--json: %v\n%s", err, out)
 	}
 	a.json = false
 

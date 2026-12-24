@@ -93,8 +93,9 @@ group prompted from elsewhere.
 
 "differs from the repository" says that a flow or stage file in the store reads
 other than the repository's file it stands in front of, compared as both are
-now. The yard keeps no record of what a copy was made from, so it does not say
-whether the copy was edited or the repository changed since.
+now. The yard keeps no record of what the repository's files said when a copy
+was made, so it does not say whether the copy was edited or the repository
+changed since.
 
 This view changes nothing. yardr depot source switches one flow or role
 between the depot's and the line's; yardr depot flow points the depot at any flow,
@@ -359,12 +360,17 @@ func (b *sourcer) flows() error {
 		default:
 			fl.Source = sourceStore
 		}
-		// The repository flows this one stands in front of, by name: its
-		// own place, and under the depot's pointer every type's file too,
-		// since the store wins as a whole.
+		// The repository flows this one stands in front of, by name: the one
+		// the Line says (store.ShadowedRepoFlow), else its own place, and
+		// under the depot's pointer every type's file too, since the store wins
+		// as a whole.
 		var behind []string
 		if g.Source.Kind == "store" {
-			if found := repositoryFlow(repo, g.Type); found != nil {
+			found := store.ShadowedRepoFlow(repo, g)
+			if found == nil {
+				found = repositoryFlow(repo, g.Type)
+			}
+			if found != nil {
 				behind = append(behind, found.Called())
 			} else {
 				behind = append(behind, place)

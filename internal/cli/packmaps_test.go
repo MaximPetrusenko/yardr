@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"maps"
 	"os"
 	"path/filepath"
@@ -233,77 +232,47 @@ func TestPackApplyWithoutTheHookSaysWhatToAdd(t *testing.T) {
 	}
 }
 
-// A hook that acts as a crew member speaks as it, so only the operator or that
-// crew member's own session has the import set the map: anyone else gets the
-// refusal yardr hook add --as gives and the rest of the pack, and every
-// non-operator ends at the record.
+// A hook that acts as a crew member speaks as it, and only the operator
+// records an import: run by any other session the plan says the stage map is
+// not set, in the refusal yardr hook add --as gives, and the import is
+// refused before it writes anything. The crew member's own session, which may
+// set the map by hand, is refused the import the same.
 func TestPackApplyByAnotherSessionSetsNoStageMap(t *testing.T) {
 	t.Parallel()
 	a := mapApp(t, "linear")
 	ctx := context.Background()
-	// Boss already hears what the pack says: its subscriptions would fail
-	// another session's import loud, and the test is the stage map.
-	for _, sub := range []store.Subscription{
-		{Source: "linear", Scope: store.ScopeInvolved},
-		{Source: store.SourceYardr, Scope: store.ScopeAll, Where: map[string]string{"depot": "web", "stage": "decide"}},
-		{Source: store.SourceYardr, Scope: store.ScopeAll, Where: map[string]string{"depot": "web", "stage": "clear"}},
-		{Source: store.SourceYardr, Scope: store.ScopeAll, Where: map[string]string{"depot": "web", "state": store.StateDone}},
-	} {
-		if err := a.st.AddSubscription(ctx, "boss", sub, "boss"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	seedPackHeld(t, a, "../../packs/starter")
 	a.actor = "web-builder-1"
 	const refusal = "only boss's own session or the operator (me) may speak as boss; this is web-builder-1"
 	const unrecorded = "only the operator (me) may record the import of starter; this is web-builder-1"
 	args := append([]string{"apply", "../../packs/starter", "--depot", "web", "--yes"}, starterFlags...)
+	head, _ := a.st.Head(ctx)
 	out, err := run(t, a.packCmd(), args...)
-	if err == nil || !strings.Contains(err.Error(), unrecorded) {
+	if err == nil || !strings.Contains(err.Error(), unrecorded) || !strings.Contains(err.Error(), "nothing was changed") {
 		t.Fatalf("as another session: %v\n%s", err, out)
 	}
-	for _, want := range []string{
-		"\nstage map of source linear, as crew member boss\n  the line says " + starterMapLines + "\n  not set on hook linear: ",
-		"\napplied line starter to depot web: ",
-		"\nthe stage map of linear was not set on hook linear: line|connector apply: the stage map of linear --crew boss: " + refusal + ". The rest of the import does not depend on it\n",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("pack apply lacks %q:\n%s", want, out)
-		}
+	if want := "\nstage map of source linear, as crew member boss\n  the line says " + starterMapLines + "\n  not set on hook linear: line|connector apply: the stage map of linear --crew boss: " + refusal + "\n"; !strings.Contains(out, want) {
+		t.Errorf("pack apply lacks %q:\n%s", want, out)
 	}
 	if h := linearHook(t, a); h.As != "" || len(h.Map) != 0 {
 		t.Fatalf("hook = %+v", h)
 	}
-	if _, err := a.st.GetGroup(ctx, "web-builders"); err != nil {
-		t.Fatalf("the rest of the pack was not imported: %v", err)
-	}
-	if recs, _ := a.st.Packs(ctx); len(recs) != 0 {
-		t.Fatalf("another session's import was recorded: %+v", recs)
+	if evs, _ := a.st.EventsSince(ctx, head, 0); len(evs) != 0 {
+		t.Fatalf("a refused import logged %+v", evs)
 	}
 
-	// As data too, and still not set on a second run by the same session.
+	// As data too, nothing is said to be done.
 	a.json = true
-	var got struct {
-		Refused map[string]string `json:"maps_refused"`
-		Result  struct {
-			Mapped []any `json:"mapped"`
-		} `json:"result"`
-	}
-	out, err = run(t, a.packCmd(), args...)
-	if jerr := json.Unmarshal([]byte(out), &got); err == nil || !strings.Contains(err.Error(), unrecorded) || jerr != nil || !strings.Contains(got.Refused["linear"], refusal) || len(got.Result.Mapped) != 0 {
-		t.Fatalf("--json: %v, %v, %+v\n%s", err, jerr, got, out)
+	if out, err = run(t, a.packCmd(), args...); err == nil || !strings.Contains(err.Error(), unrecorded) || out != "" {
+		t.Fatalf("--json: %v\n%s", err, out)
 	}
 	a.json = false
 
-	// The crew member's own session may set the map, as it may run hook
-	// add --as itself — but only the operator records.
 	a.actor = "boss"
 	out, err = run(t, a.packCmd(), args...)
-	if err == nil || !strings.Contains(err.Error(), "only the operator (me) may record the import of starter; this is boss") ||
-		!strings.Contains(out, "\nhook linear now moves tracked linear issues as boss: ") {
+	if err == nil || !strings.Contains(err.Error(), "only the operator (me) may record the import of starter; this is boss") {
 		t.Fatalf("as boss: %v\n%s", err, out)
 	}
-	if h := linearHook(t, a); h.As != "boss" {
+	if h := linearHook(t, a); h.As != "" || len(h.Map) != 0 {
 		t.Fatalf("hook = %+v", h)
 	}
 }

@@ -736,11 +736,11 @@ func TestAChangedHearThreadLinkOrHookKeyIsShown(t *testing.T) {
 	}
 }
 
-// Adding a source is the operator's. Run by anyone else the source is
-// neither added nor recorded, and the rest of the pack is imported but
-// left unrecorded, with the run card named; the operator's next apply
-// adds it.
-func TestDeclaredSourceRefusedLeavesTheRestOfTheImport(t *testing.T) {
+// Adding a source is the operator's, and so is recording an import: run by
+// anyone else it is refused whole, the rest of the pack with it, with the run
+// card named. A source the import was told not to add is neither added nor
+// recorded, and the operator's next apply adds it.
+func TestDeclaredSourceImportByAnotherWritesNothing(t *testing.T) {
 	st, o := yard(t)
 	if err := st.SetSetting(ctx, store.OperatorSetting, "me", "me"); err != nil {
 		t.Fatal(err)
@@ -752,30 +752,29 @@ func TestDeclaredSourceRefusedLeavesTheRestOfTheImport(t *testing.T) {
 	for _, q := range plan.Questions {
 		a[q.ID] = map[string]string{"kind": "claude", "dir": t.TempDir()}[q.Field]
 	}
-	seedGroups(t, st, plan, a)
-	plan = build(t, st, p, o)
-	res, err := pack.Apply(ctx, st, plan, pack.ApplyOptions{Answers: a, SourceRefused: map[string]string{"pushover": "not the operator"}, Actor: "yardmaster"})
-	if err == nil || !strings.Contains(err.Error(), "may record the import of small") ||
-		!strings.Contains(err.Error(), "applying again records nothing") || !strings.Contains(err.Error(), "yardr bead ask --new - with Q: Apply line small to depot web?, C: the operator must approve the line's import and R: line apply small --depot web on stdin") {
-		t.Fatalf("apply as yardmaster = %+v, %v; want the rest imported and the record refused with the run card", res, err)
+	refusing := map[string]string{"pushover": "not the operator"}
+	before := head(t, st)
+	res, err := pack.Apply(ctx, st, plan, pack.ApplyOptions{Answers: a, SourceRefused: refusing, Actor: "yardmaster"})
+	if res != nil || err == nil || !strings.Contains(err.Error(), "may record the import of small") ||
+		!strings.Contains(err.Error(), "nothing was changed") || !strings.Contains(err.Error(), "yardr bead ask --new - with Q: Apply line small to depot web?, C: the operator must approve the line's import and R: line apply small --depot web on stdin") {
+		t.Fatalf("apply as yardmaster = %+v, %v; want it refused with the run card", res, err)
 	}
-	if res == nil || res.Recorded {
-		t.Fatalf("result = %+v, want it unrecorded", res)
+	if got := kinds(t, st, before); len(got) != 0 {
+		t.Fatalf("a refused import logged %v", got)
 	}
-	if _, err := st.GetSource(ctx, "pushover"); !errors.Is(err, store.ErrNotFound) || len(res.Declared) != 0 {
-		t.Fatalf("a refused source was added: %v, %+v", err, res)
-	}
-	if _, err := st.GetGroup(ctx, "web-builders"); err != nil {
-		t.Fatalf("the rest was not imported: %v, %+v", err, res)
-	}
-	if recs, _ := st.Packs(ctx); len(recs) != 0 {
-		t.Fatalf("a crew member's import was recorded: %+v", recs)
+	if _, err := st.GetGroup(ctx, "web-builders"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("a refused import wrote the rest of the pack: %v", err)
 	}
 
-	// Without the refusal the store holds the same line, and says whose it is.
-	plan = build(t, st, p, o)
-	if _, err := pack.Apply(ctx, st, plan, pack.ApplyOptions{Answers: a, Actor: "yardmaster"}); err == nil || !strings.Contains(err.Error(), "adding a source is the operator's (me)") {
-		t.Fatalf("err = %v, want the store's refusal", err)
+	res, err = pack.Apply(ctx, st, plan, pack.ApplyOptions{Answers: a, SourceRefused: refusing, Actor: "me"})
+	if err != nil || !res.Recorded || len(res.Declared) != 0 {
+		t.Fatalf("apply as me = %+v, %v; want the rest imported and recorded", res, err)
+	}
+	if _, err := st.GetSource(ctx, "pushover"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("a refused source was added: %v", err)
+	}
+	if _, err := st.GetGroup(ctx, "web-builders"); err != nil {
+		t.Fatalf("the rest was not imported: %v", err)
 	}
 
 	plan = build(t, st, p, o)

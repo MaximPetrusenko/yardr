@@ -1,6 +1,7 @@
 package pack_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -283,6 +284,34 @@ func TestReplaceOverwritesDifferingPackFilesAndRefusesTheRest(t *testing.T) {
 		if got := kinds(t, st, before); len(got) != 0 {
 			t.Errorf("--replace %q: refused apply logged %v", bad, got)
 		}
+	}
+
+	// An actor who may not record the import is refused before anything is
+	// written: the files --replace names keep their bytes, the stage file the
+	// plan would create stays missing, and the store logs nothing.
+	missing := find(t, first, "file", "flows/default/backlog.md").File.To
+	if err := os.Remove(missing); err != nil {
+		t.Fatal(err)
+	}
+	plan = build(t, st, load(t, dir), o)
+	before := head(t, st)
+	refused, err := pack.Apply(ctx, st, plan, pack.ApplyOptions{
+		Answers: answered(t, plan, nil), Actor: "boss", Replace: []string{"scripts/merge-local", "roles/builder.md"},
+	})
+	if refused != nil || err == nil || !strings.Contains(err.Error(), "only the operator (me) may record the import of starter; this is boss") ||
+		!strings.Contains(err.Error(), "nothing was changed") || !strings.Contains(err.Error(), "R: line apply starter --depot web on stdin") {
+		t.Errorf("replace apply as boss = %+v, %v; want it refused with nothing changed and the run card", refused, err)
+	}
+	for path, want := range map[string]string{scriptPath: "#!/bin/sh\necho old\n", rolePath: "custom role\n"} {
+		if got, _ := os.ReadFile(path); string(got) != want {
+			t.Errorf("a refused apply wrote %s: %q", path, got)
+		}
+	}
+	if _, err := os.Stat(missing); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a refused apply created %s: %v", missing, err)
+	}
+	if got := kinds(t, st, before); len(got) != 0 {
+		t.Errorf("a refused apply logged %v", got)
 	}
 
 	// Replace the script and role; the stage file stays as the yard has it.

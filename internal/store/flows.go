@@ -594,21 +594,6 @@ func flowUsers(tx *bolt.Tx, name string) ([]string, error) {
 	return out, err
 }
 
-// FlowPointer says which named flow governs a depot's beads, or, with Type,
-// the depot's beads of that type.
-type FlowPointer struct {
-	Depot string `json:"depot"`
-	Type  string `json:"type,omitempty"`
-	Flow  string `json:"flow"`
-}
-
-func (p FlowPointer) String() string {
-	if p.Type != "" {
-		return "depot " + p.Depot + " type " + p.Type
-	}
-	return "depot " + p.Depot
-}
-
 // SetFlowPointer points depot, or with typ its beads of that type, at the
 // named flow; an empty flow clears the pointer. Both are the operator's
 // (ActChangeFlow). The flow must exist, in the store or in the depot's
@@ -1029,6 +1014,7 @@ type FlowSource struct {
 	// depot's flows have none: they are read from its directory.
 	Commit string `json:"commit,omitempty"`
 	Path   string `json:"path,omitempty"` // the file in the repository
+	From   string `json:"from,omitempty"` // the pointer's From (FlowPointer)
 }
 
 // InStore reports whether the flow itself is in the store, rather than a
@@ -1112,7 +1098,7 @@ func resolveFlow(tx *bolt.Tx, depot *string, typ, pin string, repo *RepoFlows) (
 		if ok, err := get(tx, bFlowPtrs, join(*depot, t), p); err != nil {
 			return nil, nil, err
 		} else if ok {
-			f, src, err := byName(p.Flow, FlowSource{Kind: "store", Type: t})
+			f, src, err := byName(p.Flow, FlowSource{Kind: "store", Type: t, From: p.From})
 			if errors.Is(err, ErrNotFound) {
 				err = fmt.Errorf("%s points at %w", p, err)
 			}

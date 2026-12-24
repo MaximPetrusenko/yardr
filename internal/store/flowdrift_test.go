@@ -19,6 +19,17 @@ const (
 	driftTrain   = "load -> go\ngo -> done\ndone terminal\n"
 )
 
+// Flows given as JSON, in orders that no flow file of them can give.
+const (
+	// Read back, c stands before b.
+	driftOrdered = `{"stages":["a","b","c","d"],"transitions":{"a":["c"],"b":["c"],"c":["d"]},"terminal":["d"]}`
+	// Read back, review moves to decide before approved, since a limit names
+	// the stage it sends the bead to.
+	driftMoves = `{"stages":["new","review","approved","decide"],"transitions":{"new":["review"],"review":["new","approved","decide"],"decide":["new"]},"outcomes":{"review":[{"name":"done","to":"approved"},{"name":"changes","to":"new","max":3,"then":"decide"},{"name":"question","to":"decide"}]},"terminal":["approved"]}`
+	// Its terminal stages may be written in either order.
+	driftEnds = `{"stages":["new","merged","dropped"],"transitions":{"new":["merged","dropped"]},"terminal":["merged","dropped"]}`
+)
+
 // driftFiles are the files of a depot's repository whose flows the Line tests
 // copy into the store.
 var driftFiles = map[string]string{
@@ -153,6 +164,22 @@ func (d *driftFixture) repoFlow(path string) *store.RepoFlow {
 	return nil
 }
 
+// defaults makes flow the depot's own flow in the store, with file in the
+// repository's default.flow.
+func (d *driftFixture) defaults(flow, file string) {
+	d.t.Helper()
+	df := d.flows[""]
+	df.Flow = driftFlow(d.t, "yardr.default", flow)
+	d.flows[""] = df
+	d.repoFlow(".yardr/flows/default.flow").Flow = driftFlow(d.t, "default", file)
+}
+
+// written is defaults with the repository's file written from the store's flow.
+func (d *driftFixture) written(flow string) {
+	d.t.Helper()
+	d.defaults(flow, driftFlow(d.t, "yardr.default", flow).String())
+}
+
 // drift is what FlowDiffersFromRepo says of the store flow of type typ: whether
 // the flow differs, and the stages whose files do, sorted.
 type drift struct {
@@ -176,10 +203,11 @@ func (d *driftFixture) differs(typ string) drift {
 	return drift{flow, names}
 }
 
-// A store flow differs from the repository where its canonical text does, where
-// a stage's file does (byte for byte; none and a file with nothing in it are
-// one), where the file it stands in front of does not parse, and, for the
-// depot's own flow, where the repository has a type's file that no pointer
+// A store flow differs from the repository where its canonical text does (its
+// stages' order only as far as a file can give it, its terminal stages' not at
+// all), where a stage's file does (byte for byte; none and a file with nothing
+// in it are one), where the file it stands in front of does not parse, and, for
+// the depot's own flow, where the repository has a type's file that no pointer
 // answers for. Every case starts from the copy as it was made, which says
 // nothing, and the flows it does not name say nothing afterwards either.
 func TestFlowDiffersFromRepo(t *testing.T) {
@@ -244,6 +272,21 @@ func TestFlowDiffersFromRepo(t *testing.T) {
 		{"a named flow copied beside its original, its flow edited", func(d *driftFixture) {
 			d.repoFlow(".yardr/flows/yardr.train.flow").Flow = driftFlow(d.t, "yardr.train", "load -> go\ngo -> done | load\ndone terminal\n")
 		}, map[string]drift{"train": {true, nil}}},
+		{"a stage order no file can give, written to it", func(d *driftFixture) {
+			d.written(driftOrdered)
+		}, nil},
+		{"an order of moves no file can give, written to it", func(d *driftFixture) {
+			d.written(driftMoves)
+		}, nil},
+		{"terminal stages written in another order", func(d *driftFixture) {
+			d.defaults(driftEnds, "new -> merged | dropped\ndropped terminal\nmerged terminal\n")
+		}, nil},
+		{"a stage order no file can give, a move edited in the file", func(d *driftFixture) {
+			d.defaults(driftOrdered, "a -> c\nb -> c | a\nc -> d\nd terminal\n")
+		}, map[string]drift{"": {true, nil}}},
+		{"a role the repository's file has no words for", func(d *driftFixture) {
+			d.written(`{"roles":{"b":{"role":"builder"}},` + driftOrdered[1:])
+		}, map[string]drift{"": {true, nil}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -324,6 +367,7 @@ func TestShadowedRepoFlow(t *testing.T) {
 	}{
 		{"the depot's own flow", repo, of("", "yardr.default", inStore), ".yardr/flows/default.flow"},
 		{"a type with a file of its own", repo, of("wagon", "yardr.wagon", inStore), ".yardr/flows/type/wagon.flow"},
+		{"a missing recorded flow falls back to the type file", repo, of("wagon", "yardr.wagon", store.FlowSource{Kind: "store", From: "removed"}), ".yardr/flows/type/wagon.flow"},
 		{"a named flow copied beside its original", repo, of("train", "yardr.train.local", inStore), ".yardr/flows/yardr.train.flow"},
 		{"a named flow of the copy's own name", repo, of("train", "yardr.train", inStore), ".yardr/flows/yardr.train.flow"},
 		{"a type with no file of any name", repo, of("bug", "yardr.bug", inStore), ""},
@@ -445,6 +489,20 @@ func (d *driftYard) drift() []string {
 	return lineDrift(line)
 }
 
+// fileFromLine is the flow file a client writes from the Line it read: each
+// stage's moves and outcomes, in the order the Line lists the stages.
+func fileFromLine(f store.LineFlow) string {
+	w := store.Flow{Transitions: map[string][]string{}, Outcomes: map[string][]store.Outcome{}}
+	for _, s := range f.Stages {
+		w.Stages = append(w.Stages, s.Stage)
+		w.Transitions[s.Stage], w.Outcomes[s.Stage] = s.Next, s.Outcomes
+		if s.Terminal {
+			w.Terminal = append(w.Terminal, s.Stage)
+		}
+	}
+	return w.String()
+}
+
 // A copy of a repository's flows says nothing of it; once the yard's copy or
 // the repository's file moves, the Line says which flow and which stage, and
 // once the two read alike again it says nothing, since it is read as both
@@ -526,6 +584,27 @@ func TestLineSaysWhereAStoreFlowDiffersFromTheRepository(t *testing.T) {
 			}
 			if copied, followed := reads("web"), reads("plain"); copied != followed {
 				t.Errorf("the Line of a copy read the repository %d times, that of a depot following its files %d", copied, followed)
+			}
+
+			// A client that offers to commit the yard's flow writes the file from
+			// the Line, which lists the stages as a bead travels them (look and fix
+			// before review here) and names done on a stage's only way out. That
+			// file, once on the base, says what the yard's flow does.
+			edited := driftFlow(t, "web.default", "new -> review on done | look on question\nreview -> ship on done\nlook -> fix\nship -> merged\nfix -> merged\nmerged terminal\n")
+			if _, err := d.api.PutFlow(ctx, *edited, "me"); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := d.drift(), []string{"web.default"}; !slices.Equal(got, want) {
+				t.Errorf("after the flow is edited the Line says %v differ, want %v", got, want)
+			}
+			line, err := d.api.Line(ctx, "web")
+			if err != nil {
+				t.Fatal(err)
+			}
+			i := slices.IndexFunc(line.Flows, func(f store.LineFlow) bool { return f.Name == "web.default" })
+			d.write(map[string]string{".yardr/flows/default.flow": fileFromLine(line.Flows[i])})
+			if got := d.drift(); len(got) != 0 {
+				t.Errorf("with the file written from the Line the Line says %v differ", got)
 			}
 		})
 	}

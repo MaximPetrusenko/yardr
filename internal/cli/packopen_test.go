@@ -72,102 +72,6 @@ func openApp(t *testing.T, sources ...string) *app {
 	return a
 }
 
-// seedPackHeld writes the pack's flows and pointers, its groups and crew
-// members that name what runs (its exec groups, any group with a held
-// setting, and any crew member with a role) and its routes to them as the
-// operator me, so an import run as a crew member below leaves those as they
-// are and reaches the behaviour under test: the held settings are the
-// operator's to change, an import by a crew member is not.
-func seedPackHeld(t *testing.T, a *app, dir string) {
-	t.Helper()
-	ctx := context.Background()
-	p, err := loadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The plan the import below builds: starterFlags seats the pack's
-	// yardmaster as the yard's boss.
-	plan, err := pack.Build(ctx, a.st, p, pack.Options{Depot: "web", Home: a.cfg.Home, Crew: map[string]string{"yardmaster": "boss"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The answers the import below gives it: starterFlags' binds, as the
-	// import reads them. A seeded group carries what the import would
-	// write, so the import leaves it as it is.
-	answers, err := packAnswers(plan, []string{"builders=claude:opus", "reviewers=codex", "crew:yardmaster=claude"}, nil, nil, a.cfg.Home, true, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	held := map[string]bool{}
-	for _, o := range plan.Objects {
-		switch {
-		case o.Kind == "flow" && o.Flow != nil:
-			if _, err := a.st.PutFlow(ctx, *o.Flow, "me"); err != nil {
-				t.Fatal(err)
-			}
-		case o.Kind == "pointer" && o.Pointer != nil:
-			if err := a.st.SetFlowPointer(ctx, o.Pointer.Depot, o.Pointer.Type, o.Pointer.Flow, "me"); err != nil {
-				t.Fatal(err)
-			}
-		case o.Kind == "group" && o.Group != nil:
-			seeded := o.Group.Runner == "exec"
-			for _, key := range []string{"cmd", "dir", "env_file", "kind", "args", "prompt", "worktrees"} {
-				if _, ok := o.Group.Config[key]; ok {
-					seeded = true
-				}
-			}
-			if !seeded {
-				continue
-			}
-			g := *o.Group
-			g.Config = map[string]any{}
-			for k, v := range o.Group.Config {
-				g.Config[k] = v
-			}
-			agent := o.Name
-			if o.Binds != "" {
-				agent = o.Binds
-			}
-			if v, ok := answers["group."+agent+".kind"]; ok {
-				g.Config["kind"] = v
-			}
-			if v, ok := answers["group."+agent+".model"]; ok && v != "" {
-				g.Config["model"] = v
-			}
-			if v, ok := answers["group."+agent+".args"]; ok && v != "" {
-				g.Config["args"] = strings.Fields(v)
-			}
-			if err := a.st.PutGroup(ctx, g, "me"); err != nil {
-				t.Fatal(err)
-			}
-			held[g.Name] = true
-		case o.Kind == "route" && o.Route != nil && held[o.Route.Group]:
-			r := store.Route{Stage: o.Route.Stage, Depot: &o.Route.Depot, Group: o.Route.Group}
-			if o.Route.Type != "" {
-				r.Type = &o.Route.Type
-			}
-			if o.Route.Originator != "" {
-				r.Originator = &o.Route.Originator
-			}
-			if _, err := a.st.AddRoute(ctx, r, "me"); err != nil {
-				t.Fatal(err)
-			}
-		case o.Kind == "crew" && o.CrewMember != nil && o.CrewMember.Prompt != "":
-			r, err := a.st.GetCrew(ctx, o.CrewMember.CrewMember)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if r.Config == nil {
-				r.Config = map[string]any{}
-			}
-			r.Config["prompt"] = o.CrewMember.Prompt
-			if _, err := a.st.PutCrew(ctx, *r, "me"); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-}
-
 // linearPackDecl is the linear source as packs/linear declares it: a
 // yard with a linear hook has applied the pack.
 const linearPackDecl = `name: linear
@@ -570,56 +474,46 @@ func TestPackApplyOpenThreadsFlag(t *testing.T) {
 
 // Letting a crew member open threads is the operator's, by the check yardr
 // crew add makes. Run by anyone else, a crew member's own session say, the
-// import does everything else, grants nothing whatever the flag says,
-// records no answer, and names who may grant it, and ends at the record.
-// The operator's next apply is then asked.
+// import is refused before it writes anything: nothing is granted whatever the
+// flag says, and no answer is recorded. The operator's apply is then asked.
 func TestPackApplyOnlyTheOperatorGrants(t *testing.T) {
 	a := openApp(t, "linear")
 	ctx := context.Background()
 	dir := openPack(t, "linear")
-	seedPackHeld(t, a, dir)
 	a.actor = "boss"
 	args := append([]string{"apply", dir, "--depot", "web", "--yes"}, starterFlags...)
-	const says = "crew member boss was not let open threads in linear: only the operator (me) may grant that, and this is boss."
 	const refused = "only the operator (me) may record the import of starter; this is boss"
+	opens := func(title string) bool { return strings.Contains(title, "open threads") }
 
 	setInteractive(t, false)
+	head, _ := a.st.Head(ctx)
 	out, err := run(t, a.packCmd(), append(args, "--open-threads", "yardmaster=linear")...)
-	if err == nil || !strings.Contains(err.Error(), refused) || !strings.Contains(out, "applied line starter to depot web: ") || !strings.Contains(out, says) || strings.Contains(out, "may now open") {
+	if err == nil || !strings.Contains(err.Error(), refused) || !strings.Contains(err.Error(), "nothing was changed") || strings.Contains(out, "may now open") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if g, err := a.st.GetGroup(ctx, "web-builders"); err != nil || g.Config["kind"] != "claude" {
-		t.Fatalf("the rest of the import: %+v, %v", g, err)
-	}
-	if bossMayOpen(t, a) != "" {
-		t.Fatalf("boss may open %q", bossMayOpen(t, a))
-	}
-	if recs, _ := a.st.Packs(ctx); len(recs) != 0 {
-		t.Fatalf("a crew member's import was recorded: %+v", recs)
-	}
 	// Nor may it say no for the operator.
-	if out, err = run(t, a.packCmd(), append(args, "--open-threads", "yardmaster=none")...); err == nil || !strings.Contains(err.Error(), refused) || !strings.Contains(out, says) {
+	if out, err = run(t, a.packCmd(), append(args, "--open-threads", "yardmaster=none")...); err == nil || !strings.Contains(err.Error(), refused) {
 		t.Fatalf("none from a crew member: %v\n%s", err, out)
 	}
-	if recs, _ := a.st.Packs(ctx); len(recs) != 0 {
-		t.Fatalf("a crew member's no was recorded: %+v", recs)
-	}
-	// In a terminal it is not asked, and is told the same.
+	// In a terminal it is not asked whom to let, and is told the same.
 	setInteractive(t, true)
 	say := true
 	asked := answerForms(t, &say)
 	plain := append([]string{"apply", dir, "--depot", "web"}, starterFlags...)
-	head, _ := a.st.Head(ctx)
-	if out, err = run(t, a.packCmd(), plain...); err == nil || !strings.Contains(err.Error(), refused) || len(*asked) != 0 || !strings.Contains(out, says) || bossMayOpen(t, a) != "" {
+	if out, err = run(t, a.packCmd(), plain...); err == nil || !strings.Contains(err.Error(), refused) || slices.ContainsFunc(*asked, opens) {
 		t.Fatalf("in a terminal: %v, asked %q\n%s", err, *asked, out)
 	}
+	if bossMayOpen(t, a) != "" {
+		t.Fatalf("boss may open %q", bossMayOpen(t, a))
+	}
 	if evs, _ := a.st.EventsSince(ctx, head, 0); len(evs) != 0 {
-		t.Fatalf("an apply that granted and recorded nothing logged %+v", evs)
+		t.Fatalf("a refused import logged %+v", evs)
 	}
 
 	// The operator: asked, and granted.
 	a.actor = "me"
-	if out, err = run(t, a.packCmd(), plain...); err != nil || len(*asked) != 1 || bossMayOpen(t, a) != "linear" {
+	*asked = nil
+	if out, err = run(t, a.packCmd(), plain...); err != nil || !slices.ContainsFunc(*asked, opens) || bossMayOpen(t, a) != "linear" {
 		t.Fatalf("the operator: %v, asked %q, may open %q\n%s", err, *asked, bossMayOpen(t, a), out)
 	}
 }

@@ -261,8 +261,10 @@ yardr starts agents with herdr 0.9.0 or newer. An older one is
 no further: stop its server if one runs (`herdr server stop`), then
 `herdr update`.
 
-- `yardr up` starts it when it does not answer: herdr's headless server,
-  in the background ([Starting and stopping a yard](configuration.md#starting-and-stopping-a-yard)).
+- `yardr up` starts it when it does not answer, and so do
+  `yardr init --start` and the onboarding's "Start the yard now?": herdr's
+  headless server, in the background, logging to `<home>/herdr-server.log`
+  ([Starting and stopping a yard](configuration.md#starting-and-stopping-a-yard)).
   `yardr down` leaves it running.
 - On a machine you sit at, run `herdr` in a terminal: it launches the
   session, and its server stays when you detach (`ctrl+b q`). `herdr server

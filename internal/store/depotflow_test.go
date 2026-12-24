@@ -339,6 +339,78 @@ func TestDepotFlowGoesBackToTheRepository(t *testing.T) {
 	}
 	_, read = y.readFlow("web", "")
 	y.notSaved(t, "web", "", nil, read, nil, "nothing to go back to")
+	checkDepotFlowGoesBackToTheNamedFlow(t)
+}
+
+// A depot, or a type, that a pointer led to a named flow of its repository
+// follows that flow again once it goes back, whatever the copy of it is called.
+// Until then the Line names the flow's file and the way back to it, and says
+// where the two differ, and a go back for the type alone is refused, naming the
+// file: the depot's own flow is not where the type was.
+func checkDepotFlowGoesBackToTheNamedFlow(t *testing.T) {
+	t.Helper()
+	for _, c := range []struct {
+		name, typ, flow, copied, stage, back string
+		typeFile                             bool // the type has a file too, which the pointer stands in front of
+	}{
+		{name: "a type and the flow of its name", typ: "box", flow: "box", copied: "web.box", stage: "ship", back: "yardr depot flow web --type box box"},
+		{name: "a type and a flow of another name", typ: "box", flow: "crate", copied: "web.box", stage: "ride", back: "yardr depot flow web --type box crate"},
+		{name: "a type with a file of its own", typ: "box", flow: "crate", copied: "web.box", stage: "ride", back: "yardr depot flow web --type box crate", typeFile: true},
+		{name: "the depot's own flow", flow: "crate", copied: "web.default", stage: "ride", back: "yardr depot flow web crate"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			y := listYard(t)
+			files := map[string]string{"default.flow": copyDefault, "box.flow": copyRelease, "crate.flow": copyWagon, "box/ship.md": "Ship it.\n", "crate/ride.md": "Ride it.\n"}
+			if c.typeFile {
+				files["type/box.flow"] = copyTrain
+			}
+			dir := y.gitDepotWith(t, "web", files)
+			if err := y.SetFlowPointer(y.ctx, "web", c.typ, c.flow, "mckean"); err != nil {
+				t.Fatal(err)
+			}
+			before := y.places(t, "web")
+			if _, err := y.saveAsRead(y.ctx, "web", c.typ, "mckean"); err != nil {
+				t.Fatal(err)
+			}
+			// read checks the Line of the copy: its file, its way back and
+			// whether it and its stage differ from it.
+			read := func(differs bool) {
+				t.Helper()
+				line, err := y.Line(y.ctx, "web")
+				if err != nil {
+					t.Fatal(err)
+				}
+				i := slices.IndexFunc(line.Flows, func(f LineFlow) bool { return f.Name == c.copied })
+				if i < 0 {
+					t.Fatalf("the Line has no flow %s, and web follows %s", c.copied, y.places(t, "web"))
+				}
+				lf := line.Flows[i]
+				if want := ".yardr/flows/" + c.flow + ".flow"; lf.Shadow == nil || lf.Shadow.File != want || lf.Shadow.Back != c.back {
+					t.Errorf("the Line says %s shadows %+v, want %s with the way back %q", c.copied, lf.Shadow, want, c.back)
+				}
+				j := slices.IndexFunc(lf.Stages, func(s LineStage) bool { return s.Stage == c.stage })
+				if j < 0 || lf.DiffersFromRepo != differs || lf.Stages[j].DiffersFromRepo != differs {
+					t.Errorf("the Line says %s differs=%v in the stages %+v, want %v for the flow and for %s", c.copied, lf.DiffersFromRepo, lf.Stages, differs, c.stage)
+				}
+			}
+			read(false)
+			land(t, dir, map[string]string{RepoFlowDir + "/" + c.flow + "/" + c.stage + ".md": "Do it otherwise.\n"})
+			read(true)
+
+			if c.typ != "" {
+				_, digest := y.readFlow("web", c.typ)
+				y.notSaved(t, "web", c.typ, nil, digest, nil, "has a flow in the repository, .yardr/flows/"+c.flow+".flow")
+			}
+			_, digest := y.readFlow("web", "")
+			if _, err := y.saveFlow("web", "", nil, digest); err != nil {
+				t.Fatal(err)
+			}
+			if got := y.places(t, "web"); got != before {
+				t.Errorf("after going back web follows %s, want %s as before the save", got, before)
+			}
+		})
+	}
 }
 
 // A type's flow is given up for the depot's own, wherever that one stands: in

@@ -630,11 +630,10 @@ func TestStageMapNeedsTheCrewIdentity(t *testing.T) {
 	}
 }
 
-// A map the import was told not to set (the run is not the operator's) is
-// neither written nor recorded, and the rest of the pack is imported but
-// left unrecorded, with the run card named. The operator's next apply
-// sets it.
-func TestStageMapRefusedLeavesTheRestOfTheImport(t *testing.T) {
+// A crew member's import is refused whole, the stage map with it, with the
+// run card named. A map the import was told not to set is neither written nor
+// recorded, and the operator's next apply sets it.
+func TestStageMapImportByACrewMemberWritesNothing(t *testing.T) {
 	st, o := yard(t)
 	o.Crew = map[string]string{"yardmaster": "boss"}
 	member(t, st, "boss", true, nil)
@@ -646,24 +645,26 @@ func TestStageMapRefusedLeavesTheRestOfTheImport(t *testing.T) {
 	for _, q := range plan.Questions {
 		a[q.ID] = map[string]string{"kind": "claude", "dir": t.TempDir()}[q.Field]
 	}
-	seedGroups(t, st, plan, a)
-	plan = build(t, st, p, o)
-	res, err := pack.Apply(ctx, st, plan, pack.ApplyOptions{Answers: a, MapRefused: map[string]string{"linear": "not the operator"}, Actor: "boss"})
-	if err == nil || !strings.Contains(err.Error(), "only the operator (me) may record the import of starter; this is boss") ||
-		!strings.Contains(err.Error(), "applying again records nothing") {
-		t.Fatalf("apply as boss = %+v, %v; want the rest imported and the record refused with the run card", res, err)
+	refusing := map[string]string{"linear": "not the operator"}
+	before := head(t, st)
+	res, err := pack.Apply(ctx, st, plan, pack.ApplyOptions{Answers: a, MapRefused: refusing, Actor: "boss"})
+	if res != nil || err == nil || !strings.Contains(err.Error(), "only the operator (me) may record the import of starter; this is boss") ||
+		!strings.Contains(err.Error(), "nothing was changed") {
+		t.Fatalf("apply as boss = %+v, %v; want it refused with the run card", res, err)
 	}
-	if res == nil || res.Recorded {
-		t.Fatalf("result = %+v, want it unrecorded", res)
+	if got := kinds(t, st, before); len(got) != 0 {
+		t.Fatalf("a refused import logged %v", got)
 	}
-	if h := getHook(t, st, "linear"); h.As != "" || len(h.Map) != 0 || len(res.Mapped) != 0 {
-		t.Fatalf("a refused map was set: %+v, %+v", h, res)
+
+	res, err = pack.Apply(ctx, st, plan, pack.ApplyOptions{Answers: a, MapRefused: refusing, Actor: "me"})
+	if err != nil || !res.Recorded || len(res.Mapped) != 0 {
+		t.Fatalf("apply as me = %+v, %v; want the rest imported and recorded", res, err)
+	}
+	if h := getHook(t, st, "linear"); h.As != "" || len(h.Map) != 0 {
+		t.Fatalf("a refused map was set: %+v", h)
 	}
 	if _, err := st.GetGroup(ctx, "web-builders"); err != nil {
-		t.Fatalf("the rest was not imported: %v, %+v", err, res)
-	}
-	if recs, _ := st.Packs(ctx); len(recs) != 0 {
-		t.Fatalf("a crew member's import was recorded: %+v", recs)
+		t.Fatalf("the rest was not imported: %v", err)
 	}
 
 	plan = build(t, st, p, o)
