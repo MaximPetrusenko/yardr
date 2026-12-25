@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -256,8 +257,8 @@ func TestShellApproval(t *testing.T) {
 	if err != nil || rec == nil || !rec.General || !rec.Shell || rec.State != CarryApproved || !slices.Equal(rec.Argv, words) {
 		t.Fatalf("the carrying record = %+v, %v, want a shell approved one", rec, err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "approved already") {
-		t.Errorf("a second approval = %v, want approved already", err)
+	if again := y.approvedAgain(t, seq, "mckean"); !reflect.DeepEqual(again, done) {
+		t.Errorf("approving again answers %+v, the first approval %+v", again, done)
 	}
 	if claimed, err := y.ClaimCarry(y.ctx, "boot-old", y.now); err != nil || claimed == nil || !claimed.Shell {
 		t.Fatalf("ClaimCarry = %+v, %v", claimed, err)

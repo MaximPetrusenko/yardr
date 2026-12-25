@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -800,8 +801,8 @@ func TestHookRegisterFailureLeavesHookAndRetries(t *testing.T) {
 	if hits[1].body["secret_token"] != string(first) {
 		t.Error("the retry registered a second secret")
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "approved already") {
-		t.Fatalf("a third approval: err=%v", err)
+	if again := y.approvedAgain(t, ask, "mckean"); !reflect.DeepEqual(again, done) || len(hits) != 2 {
+		t.Fatalf("approving again answers %+v after %d calls, the approval %+v", again, len(hits), done)
 	}
 }
 

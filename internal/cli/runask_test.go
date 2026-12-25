@@ -344,8 +344,9 @@ func TestBeadAskRunAndApprove(t *testing.T) {
 	if p, err := y.st.GetPeer(context.Background(), "airy"); err != nil || p.MailsAnHour() != 300 {
 		t.Fatalf("the link after the approval = %+v, %v", p, err)
 	}
-	if _, err := y.as(t, "jo", "answer", b.ID, "1", "--approve"); err == nil || !strings.Contains(err.Error(), "was approved already") {
-		t.Fatalf("a second approval = %v", err)
+	// Approved again, it prints what the first approval did and runs nothing.
+	if again, err := y.as(t, "jo", "answer", b.ID, "1", "--approve"); err != nil || again != want {
+		t.Fatalf("approving again = %q, %v; want:\n%s", again, err, want)
 	}
 
 	// Routine approvals keep working without a terminal or a gate.

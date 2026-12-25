@@ -1272,6 +1272,101 @@ func TestAnswerForms(t *testing.T) {
 	}
 }
 
+// A client that retries sends an answer again: each form reads the second time
+// as it did the first, a weighty approval with no form for its weight, and
+// another pick is refused as before.
+func TestAnswerSentAgain(t *testing.T) {
+	y := newYard(t)
+	y.depot(t, "yardr")
+	s := svc(y, "")
+	on := func(title string, ask store.Ask) mcp.AnswerInput {
+		t.Helper()
+		bead := y.work(t, title, "yardr", "ada")
+		return mcp.AnswerInput{Work: bead, Question: y.ask(t, bead, ask)}
+	}
+	twice := func(in mcp.AnswerInput, weighed bool) {
+		t.Helper()
+		first, err := s.Answer(y.ctx, in, weighed)
+		if err != nil || first.Weighed != nil {
+			t.Fatalf("%+v = %+v, %v", in, first, err)
+		}
+		again, err := s.Answer(y.ctx, in, false)
+		if err != nil {
+			t.Fatalf("%+v sent again: %v", in, err)
+		}
+		if again.Weighed != nil || again.Text != first.Text || !reflect.DeepEqual(again.Structured, first.Structured) {
+			t.Fatalf("%+v sent again = %+v, the first %+v", in, again, first)
+		}
+	}
+
+	// Anything but the answer sent again reads as it does to any dealt-with
+	// question, whatever the store would have said of it.
+	dealt := func(state string, calls ...mcp.AnswerInput) {
+		t.Helper()
+		for _, in := range calls {
+			if _, err := s.Answer(y.ctx, in, false); err == nil || !strings.Contains(err.Error(), "was already dealt with ("+state+")") {
+				t.Errorf("%+v: err = %v, want it refused as dealt with", in, err)
+			}
+		}
+	}
+
+	pick := on("Move the links", choicesAsk("ada"))
+	pick.Pick, pick.Words = 1, "tonight"
+	twice(pick, false)
+	other, bare, late := pick, pick, pick
+	other.Pick, bare.Words = 2, ""
+	late.Pick, late.Decline = 0, true
+	mute := late
+	mute.Words = ""
+	dealt("answered", other, bare, late, mute)
+	several := on("Fix the findings", choicesSeveral("ada"))
+	several.Picks, several.Words = []int{3, 1}, "both"
+	twice(several, false)
+	one := on("Fix one finding", choicesSeveral("ada"))
+	one.Picks = []int{2}
+	twice(one, false)
+	words := on("Tone of the greeting", store.Ask{Question: "What tone?", To: "ada", Context: []string{"the greeting."}})
+	words.Words = "warm"
+	twice(words, false)
+	cold, unsaid := words, words
+	cold.Words, unsaid.Decline = "cold", true
+	dealt("answered", cold, unsaid)
+	declined := on("Pick a colour", choicesAsk("ada"))
+	declined.Decline, declined.Words = true, "not mine"
+	twice(declined, false)
+	otherwise := declined
+	otherwise.Words = "not today"
+	dealt("declined", otherwise)
+	aside := on("Pick a date", choicesAsk("ada"))
+	aside.PutAside = true
+	twice(aside, false)
+
+	approve := on("Add a person", store.Ask{Question: "Add grace as a person of the yard?", To: "ada",
+		Context: []string{"Grace will read her own inbox."}, Run: &store.AskRun{Argv: []string{"user", "add", "grace"}}})
+	approve.Approve = true
+	if res, err := s.Answer(y.ctx, approve, false); err != nil || res.Weighed == nil {
+		t.Fatalf("a weighty approval = %+v, %v, want the form first", res, err)
+	}
+	twice(approve, true)
+	said := approve
+	said.Words = "go on"
+	dealt("answered", said)
+
+	// The yard's default is nobody's answer: the same pick is no repeat of it.
+	if err := y.st.SetSetting(y.ctx, "ask_defaults", "on", "ada"); err != nil {
+		t.Fatal(err)
+	}
+	by := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+	defaulted := choicesAsk("ada")
+	defaulted.AskDefault = store.AskDefault{Default: []int{1}, By: &by}
+	taken := on("Move the other links", defaulted)
+	taken.Pick = 1
+	if _, err := y.owned.FireTimers(y.ctx, by.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	dealt("answered", taken)
+}
+
 const crmSource = `name: crm
 base: https://crm.example.com/v1
 credential: { env: CRM_TOKEN, header: "Authorization: Bearer {credential}" }

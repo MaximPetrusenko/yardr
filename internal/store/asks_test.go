@@ -498,9 +498,9 @@ func TestAnswerPick(t *testing.T) {
 		t.Fatalf("AnswerAsk's picks are stored as %+v", got)
 	}
 
-	// A pick made before its end stands; at the boundary, a newer pick of
-	// that option is refused with why, while an option without an end still
-	// works.
+	// A pick made before its end stands, and the same pick sent again at the
+	// boundary is a repeat of it; a newer pick of that option is refused with
+	// why, while an option without an end still works.
 	at := y.now
 	until := at.Add(time.Hour)
 	bound := linksAsk()
@@ -509,8 +509,9 @@ func TestAnswerPick(t *testing.T) {
 	y.now = until.Add(-time.Second)
 	y.answer(t, Answer{Ask: ended, Option: 1}, "mckean")
 	y.now = until
+	y.writesNothing(t, y.bead, func() error { return y.AddAnswer(y.ctx, y.bead, Answer{Ask: ended, Option: 1}, "mckean") })
 	want := fmt.Sprintf("ask %d: option 1 was good until %s and that time has passed, so the pick is not recorded", ended, until.Local().Format("Mon 2 Jan 15:04"))
-	if err := y.AddAnswer(y.ctx, y.bead, Answer{Ask: ended, Option: 1}, "mckean"); err == nil || err.Error() != want {
+	if err := y.AddAnswer(y.ctx, y.bead, Answer{Ask: ended, Option: 1, Words: "now"}, "mckean"); err == nil || err.Error() != want {
 		t.Fatalf("a pick of the ended option: err = %v, want %q", err, want)
 	}
 	found := false

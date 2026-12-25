@@ -527,6 +527,11 @@ type AnswerInput struct {
 // yardr-ts4d 3.3). A setup question, whose approval types its account
 // unseen beside the pick, is refused the same way and for the same
 // reason.
+//
+// A client that retries sends an answer again. One that may be the person's own
+// (mayRepeat) goes to the store even for a dealt-with question, with no form for
+// its weight: a repeat reads as the first did, and a refusal as any other answer
+// to a dealt-with question does.
 func (s *Service) Answer(ctx context.Context, in AnswerInput, weighed bool) (*Result, error) {
 	if err := s.requireUser(); err != nil {
 		return nil, err
@@ -552,8 +557,17 @@ func (s *Service) Answer(ctx context.Context, in AnswerInput, weighed bool) (*Re
 	if ask == nil {
 		return nil, s.missed(ctx)
 	}
-	if ask.State != "open" && ask.State != "put aside" {
-		return nil, fmt.Errorf("question %d was already dealt with (%s)", in.Question, ask.State)
+	open := ask.State == "open" || ask.State == "put aside"
+	dealt := fmt.Errorf("question %d was already dealt with (%s)", in.Question, ask.State)
+	if !open && !in.mayRepeat(*ask) {
+		return nil, dealt
+	}
+	// The yard refuses a call on a dealt-with question that was no repeat.
+	refused := func(err error) (*Result, error) {
+		if !open {
+			err = dealt
+		}
+		return nil, err
 	}
 	answered := func(text, state string) (*Result, error) {
 		return &Result{
@@ -575,7 +589,7 @@ func (s *Service) Answer(ctx context.Context, in AnswerInput, weighed bool) (*Re
 			return nil, fmt.Errorf("declining takes no pick and no approval: it ends the question, with your reason in words if you gave one")
 		}
 		if err := s.Yard.DeclineAsk(ctx, in.Work, in.Question, in.Words, s.User); err != nil {
-			return nil, err
+			return refused(err)
 		}
 		return answered(fmt.Sprintf("Declined: question %d on %q. The asker is told it is not yours to decide.", in.Question, view.Title), "declined")
 	}
@@ -597,12 +611,12 @@ func (s *Service) Answer(ctx context.Context, in AnswerInput, weighed bool) (*Re
 			// which no transcript here may hold: refused, never called.
 			return nil, fmt.Errorf("question %d pairs a device, and its approval answers the pairing's code once, which never passes through here, so nothing was run and question %d is still open. Approve it in footplate, in the yard's window in your browser, or in a terminal on the machine the yard runs on: yardr bead answer %s %d --approve", in.Question, in.Question, view.ID, in.Question)
 		}
-		if len(ask.Weight) > 0 && !weighed {
+		if len(ask.Weight) > 0 && !weighed && open {
 			return &Result{Weighed: &WeighedPrompt{Number: in.Question, Message: weighedMessage(*ask, view.Title)}}, nil
 		}
 		done, err := s.Yard.ApproveAsk(ctx, in.Work, in.Question, s.User, weighed, nil, in.Shown)
 		if err != nil {
-			return nil, err
+			return refused(err)
 		}
 		text := fmt.Sprintf("Approved: question %d on %q. The yard ran it: %s", in.Question, view.Title, done.Command)
 		if done.Result != "" {
@@ -618,11 +632,11 @@ func (s *Service) Answer(ctx context.Context, in AnswerInput, weighed bool) (*Re
 		if last := slices.Max(picks); last > len(ask.Options) {
 			return nil, fmt.Errorf("choice %d: question %d has %s", last, in.Question, countWords(len(ask.Options), "choice"))
 		}
-		if len(ask.Weight) > 0 && !weighed {
+		if len(ask.Weight) > 0 && !weighed && open {
 			return &Result{Weighed: &WeighedPrompt{Number: in.Question, Message: weighedMessage(*ask, view.Title)}}, nil
 		}
 		if err := s.Yard.AnswerAsk(ctx, in.Work, in.Question, in.Pick, in.Words, s.User, weighed, in.Picks, in.Shown); err != nil {
-			return nil, err
+			return refused(err)
 		}
 		return answered(fmt.Sprintf("Answered: you picked %s on question %d (%q).", pickedChoices(*ask, picks), in.Question, view.Title), "answered")
 	case in.Words != "":
@@ -630,7 +644,7 @@ func (s *Service) Answer(ctx context.Context, in AnswerInput, weighed bool) (*Re
 			return nil, fmt.Errorf("question %d has choices: pick one by number (words can go with the pick)", in.Question)
 		}
 		if err := s.Yard.AnswerAsk(ctx, in.Work, in.Question, 0, in.Words, s.User, false, nil, 0); err != nil {
-			return nil, err
+			return refused(err)
 		}
 		return answered(fmt.Sprintf("Answered: your words are on question %d (%q).", in.Question, view.Title), "answered")
 	}

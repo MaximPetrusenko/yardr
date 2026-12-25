@@ -11,11 +11,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 type callHit struct {
@@ -169,8 +171,8 @@ func TestSourceCallUploadCard(t *testing.T) {
 	if !strings.Contains(hits[0].body, script) {
 		t.Errorf("the upload sent none of the file's bytes")
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "approved already") {
-		t.Fatalf("a second approval: err=%v", err)
+	if again := y.approvedAgain(t, ask, "mckean"); !reflect.DeepEqual(again, done) || len(hits) != 1 {
+		t.Fatalf("approving again answers %+v after %d calls, the first approval %+v", again, len(hits), done)
 	}
 	db, err := os.ReadFile(filepath.Join(y.home, "y.db"))
 	if err != nil {
@@ -399,8 +401,8 @@ func TestSourceGrantOfUploadIsStrong(t *testing.T) {
 // external work starts and through the final write.
 func TestPhasedApprovalSerializesAcrossBeadSpellings(t *testing.T) {
 	t.Parallel()
-	waitForLockContention := func(s *Store, uuid string, seq uint64) {
-		key := askLockKey(uuid, seq)
+	waitForLockContention := func(s *Store, key string) {
+		deadline := time.Now().Add(10 * time.Second)
 		for {
 			s.askLocks.mu.Lock()
 			l := s.askLocks.locks[key]
@@ -412,18 +414,25 @@ func TestPhasedApprovalSerializesAcrossBeadSpellings(t *testing.T) {
 			if refs == 2 {
 				return
 			}
+			if time.Now().After(deadline) {
+				t.Fatalf("lock %q did not show contention before the deadline", key)
+			}
 			runtime.Gosched()
 		}
 	}
 
 	type raceCase struct {
-		name     string
+		name string
+		// lock is where the competing call waits: an answer through the card's
+		// lock first, the others on the ask's.
+		lock     string
 		compete  func(y *askYard, uuid string, seq uint64) error
 		checkErr func(t *testing.T, err error)
 	}
 	cases := []raceCase{
 		{
 			name: "defer_by_uuid",
+			lock: "ask",
 			compete: func(y *askYard, uuid string, seq uint64) error {
 				return y.DeferAskExpected(y.ctx, uuid, seq, 0, "mckean")
 			},
@@ -435,6 +444,7 @@ func TestPhasedApprovalSerializesAcrossBeadSpellings(t *testing.T) {
 		},
 		{
 			name: "decline_by_upper_uuid",
+			lock: "follow",
 			compete: func(y *askYard, uuid string, seq uint64) error {
 				return y.DeclineAsk(y.ctx, strings.ToUpper(uuid), seq, "not now", "mckean")
 			},
@@ -446,6 +456,7 @@ func TestPhasedApprovalSerializesAcrossBeadSpellings(t *testing.T) {
 		},
 		{
 			name: "take_back_by_uuid",
+			lock: "ask",
 			compete: func(y *askYard, uuid string, seq uint64) error {
 				return y.TakeBackAsk(y.ctx, uuid, seq, "withdrawn", "yardmaster")
 			},
@@ -517,7 +528,7 @@ calls:
 			go func() {
 				otherErr <- tc.compete(y, bead.UUID, seq)
 			}()
-			waitForLockContention(y.Store, bead.UUID, seq)
+			waitForLockContention(y.Store, fmt.Sprintf("%s\x00%s\x00%d", tc.lock, bead.UUID, seq))
 			select {
 			case err := <-otherErr:
 				close(release)

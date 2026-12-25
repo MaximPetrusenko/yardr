@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -443,10 +444,11 @@ func TestApproveAsk(t *testing.T) {
 		t.Fatalf("the bead after the approval = %+v, %v", v, err)
 	}
 
-	// A command runs once for one ask, and an approved ask takes no other
-	// answer.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "ask 1 was approved already, by mckean: a command runs once for one ask") {
-		t.Fatalf("a second approval = %v", err)
+	// A command runs once for one ask: the same person approving it again is
+	// answered with what the first approval recorded, and an approved ask takes
+	// no other answer.
+	if again := y.approvedAgain(t, seq, "mckean"); !reflect.DeepEqual(again, done) {
+		t.Fatalf("approving again answers %+v, the first approval %+v", again, done)
 	}
 	for _, ans := range []Answer{{Ask: seq, Later: true}, {Ask: seq, Decline: true, Words: "no"}} {
 		if err := y.AddAnswer(y.ctx, y.bead, ans, "mckean"); err == nil || !strings.Contains(err.Error(), "ask 1 was approved already, and the yard ran its command") {
@@ -1173,9 +1175,8 @@ func TestDepotTestApprove(t *testing.T) {
 		t.Fatalf("depot_updated events = %+v, %v", evs, err)
 	}
 	y.approved(t, evs[1], seq)
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "was approved already") {
-		t.Fatalf("approving again = %v", err)
+	if again := y.approvedAgain(t, seq, "mckean"); !reflect.DeepEqual(again, done) {
+		t.Fatalf("approving again answers %+v, the first approval %+v", again, done)
 	}
 
 	// A routine depot base card can be approved without a weight, and changes
@@ -1198,9 +1199,8 @@ func TestDepotTestApprove(t *testing.T) {
 		t.Fatalf("base depot_updated events = %+v, %v", baseEvents, err)
 	}
 	y2.approved(t, baseEvents[2], seq)
-	if _, err := y2.ApproveAsk(y2.ctx, y2.bead, seq, "mckean", false, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "was approved already") {
-		t.Fatalf("approving base again = %v", err)
+	if again := y2.approvedAgain(t, seq, "mckean"); !reflect.DeepEqual(again, done) {
+		t.Fatalf("approving base again answers %+v, the first approval %+v", again, done)
 	}
 }
 

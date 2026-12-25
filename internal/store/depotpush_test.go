@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -195,6 +196,10 @@ func TestDepotPushCardAndApprovalDefersToCarrier(t *testing.T) {
 	}
 	if pending, _ := y.PendingCarry(y.ctx, y.now); !pending {
 		t.Fatal("the approved card does not pend carrying out")
+	}
+	// Approved again, the card answers the same and records no second carry.
+	if again := y.approvedAgain(t, seq, "mckean"); !reflect.DeepEqual(again, done) {
+		t.Fatalf("approving again answers %+v, the first approval %+v", again, done)
 	}
 	// A cmd may already carry a sensitive value. The card says what changes
 	// without copying any of the cmd's words into its public sentences.

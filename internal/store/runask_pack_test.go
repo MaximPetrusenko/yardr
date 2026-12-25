@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -226,8 +227,8 @@ func TestPackApplyAskStoresServerBytes(t *testing.T) {
 	if _, err := y.GetSource(y.ctx, "wired"); err == nil {
 		t.Fatalf("a pack approval applied the pack in its write: carrying out is the server's after it")
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "was approved already") {
-		t.Fatalf("a second approval = %v", err)
+	if again := y.approvedAgain(t, seq, "mckean"); !reflect.DeepEqual(again, done) {
+		t.Fatalf("approving again answers %+v, the first approval %+v", again, done)
 	}
 }
 

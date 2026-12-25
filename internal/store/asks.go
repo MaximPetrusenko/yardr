@@ -659,10 +659,10 @@ func (s *Store) AskNew(ctx context.Context, nb NewBead, ask Ask, actor string) (
 // Later from anyone and a decline from whom it was put to; a stage ask takes
 // every answer from its members alone (below).
 //
-// A declined ask and an ask answered with words take no further answer; a
-// picked ask takes only a newer pick, which supersedes for display. Words
-// alone on an ask with options are refused: they go as a plain note and
-// leave the ask open.
+// A declined ask and one answered with words take no further answer; a picked
+// ask takes only a newer pick, which supersedes for display. The same answer
+// sent again writes nothing (askrepeat.go). Words alone on an ask with options
+// are refused: they go as a plain note and leave the ask open.
 //
 // An id of bead@peer names a question another yard asked (a foreign ask):
 // the answer is queued home for the peer instead of written as a note

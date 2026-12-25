@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -373,8 +374,8 @@ func TestGeneralCardWords(t *testing.T) {
 	}
 }
 
-// Approving a general card records it to be carried out, once: a
-// second approval is refused, and a stored form the yard did not
+// Approving a general card records it to be carried out, once: the same
+// approval again records no other, and a stored form the yard did not
 // write runs nothing.
 func TestGeneralApprovalCarriesOnce(t *testing.T) {
 	t.Parallel()
@@ -403,9 +404,8 @@ func TestGeneralApprovalCarriesOnce(t *testing.T) {
 	if !needsCarry(*y.asked(t, seq).Ask.Run) {
 		t.Error("needsCarry holds no general ask")
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "approved already") {
-		t.Errorf("a second approval = %v, want approved already", err)
+	if again := y.approvedAgain(t, seq, "mckean"); !reflect.DeepEqual(again, done) {
+		t.Errorf("approving again answers %+v, the first approval %+v", again, done)
 	}
 	// The stored form is held whole: another Argv under the same
 	// General runs nothing.

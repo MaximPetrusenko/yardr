@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -265,8 +266,8 @@ func TestSourceCheckApprovalSendsOnce(t *testing.T) {
 	if !strings.Contains(done.Result, "phone: told ada: 200 in ") || !strings.Contains(done.Result, "next: yardr user set ada notify=phone") {
 		t.Errorf("approval = %q", done.Result)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "approved already") {
-		t.Fatalf("a second approval: err=%v", err)
+	if again := y.approvedAgain(t, ask, "mckean"); !reflect.DeepEqual(again, done) {
+		t.Fatalf("approving again answers %+v, the first approval %+v", again, done)
 	}
 	if len(hits) != 1 {
 		t.Fatalf("a second approval sent again: %d messages", len(hits))

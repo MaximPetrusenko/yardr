@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -181,10 +182,14 @@ func TestUserApprovesARunAsk(t *testing.T) {
 	if last := noted[len(noted)-1]; last.Actor != "jo" || store.Via(last) != "phone" {
 		t.Errorf("the answer's event is %+v, want jo's via phone", last)
 	}
-	// What the store refuses is refused here in its words: a command runs
-	// once for one ask.
-	if w := y.approve(onTheMachine, y.jo, strings.NewReader(y.args())); !strings.Contains(w.Body.String(), "was approved already, by jo") {
-		t.Errorf("a second approval is answered %s", w.Body)
+	// The approval sent again, from another place, is answered as the first
+	// was and runs nothing: a command runs once for one ask.
+	again := y.approve(onTheMachine, y.jo, strings.NewReader(y.args()))
+	var repeated struct {
+		Result *store.AskApproved `json:"result"`
+	}
+	if err := json.Unmarshal(again.Body.Bytes(), &repeated); err != nil || !reflect.DeepEqual(repeated.Result, got.Result) {
+		t.Errorf("a second approval is answered %d %s (%v), want the first's result", again.Code, again.Body, err)
 	}
 	if set := eventsOfKind(t, y.st, "source_set"); len(set) != 1 {
 		t.Errorf("%d source_set events after the second approval", len(set))

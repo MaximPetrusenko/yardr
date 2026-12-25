@@ -265,6 +265,9 @@ func (s *Store) DeclineAskExpected(ctx context.Context, id string, ask uint64, t
 // carries follow-ons weighs the card, and shown is how many of their commands
 // the caller put in front of its person (shownFollows); every other answer
 // ignores both.
+//
+// The same answer by the same person sent again writes nothing and is no
+// error (askrepeat.go).
 func (s *Store) AnswerAsk(ctx context.Context, id string, ask uint64, option int, words, actor string, weighed bool, picks []int, shown int) error {
 	return s.answerPicked(ctx, id, ask, option, picks, words, actor, answerExpect{}, weighed, shown)
 }
@@ -279,6 +282,7 @@ func (s *Store) DeferAsk(ctx context.Context, id string, ask uint64, actor strin
 // DeclineAsk ends the ask with no option picked: the person will not
 // decide it. It is what yardr bead answer does with --decline, and reads
 // wherever the ask is shown as "<user> declined to decide this: <words>".
+// The same decline sent again writes nothing and is no error (askrepeat.go).
 func (s *Store) DeclineAsk(ctx context.Context, id string, ask uint64, words, actor string) error {
 	return s.AddAnswer(ctx, id, Answer{Ask: ask, Words: words, Decline: true}, actor)
 }

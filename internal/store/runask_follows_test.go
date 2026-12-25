@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -121,6 +122,14 @@ func TestFollowOnsRunAfterTheirLead(t *testing.T) {
 	}
 	if got := y.grants(t); len(got) != 1 {
 		t.Fatalf("the grants after the approval = %v", got)
+	}
+	// Approved again, the card says what the first approval ran and what still
+	// waits, and runs nothing.
+	const notKept = "the first approval did not run it, and the reason it gave then is not kept"
+	again := y.approvedAgain(t, lead, "mckean")
+	if a := again.Follows; again.Result != done.Result || a == nil || !reflect.DeepEqual(a.Ran, f.Ran) ||
+		!slices.Equal(a.Wait, f.Wait) || a.Refused != notKept {
+		t.Fatalf("approving again answers %+v with follow-ons %+v", again, again.Follows)
 	}
 	// The ones that wait are cards of their own now.
 	q, err = y.UserAsks(y.ctx, "mckean", "mckean")
@@ -361,6 +370,7 @@ func TestFollowOnsEndWithTheirLead(t *testing.T) {
 	if got := y.source(t).CallLimit(); got != 20 {
 		t.Fatalf("calls_per_hour is %d after the pick, want the picked option's 20", got)
 	}
+	y.writesNothing(t, y.bead, func() error { return y.AnswerAsk(y.ctx, y.bead, pick, 1, "", "mckean", false, nil, 0) })
 }
 
 // shown counts the follow-ons a client showed, so an asker who takes one back

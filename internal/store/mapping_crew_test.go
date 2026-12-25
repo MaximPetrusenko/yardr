@@ -154,6 +154,10 @@ func TestMappingCrewPickMapsThePeerIdentity(t *testing.T) {
 		t.Fatalf("hook speakers = %v, want what the card held as %v", got, want)
 	}
 	wantDelivered(t, y, card.Bead, hookSeqs(t, y))
+	// The pick sent again delivers nothing twice.
+	y.writesNothing(t, card.Bead, func() error {
+		return y.AnswerAsk(y.ctx, card.Bead, card.Ask, pick, "", "mckean", true, nil, 0)
+	})
 	events, err := y.Events(y.ctx, "", 1000)
 	if err != nil {
 		t.Fatal(err)

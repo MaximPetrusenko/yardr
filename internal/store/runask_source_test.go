@@ -673,8 +673,8 @@ calls:
 	if want := "source webhook saved: 1 call under the URL in WEBHOOK_URL"; addressDone.Result != want {
 		t.Fatalf("the URL credential approval recorded %q, want %q", addressDone.Result, want)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "was approved already") {
-		t.Fatalf("a second approval = %v", err)
+	if again := y.approvedAgain(t, seq, "mckean"); !reflect.DeepEqual(again, done) {
+		t.Fatalf("approving again answers %+v, the first approval %+v", again, done)
 	}
 
 	wired := sourceAddAsk(carriedOf(t, wiredDecl, wiredFiles))
@@ -690,8 +690,8 @@ calls:
 	if _, err := y.GetSource(y.ctx, "wired"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, wseq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "was approved already") {
-		t.Fatalf("a second approval of one naming commands = %v", err)
+	if again := y.approvedAgain(t, wseq, "mckean"); !reflect.DeepEqual(again, done) {
+		t.Fatalf("approving again one naming commands answers %+v, the first approval %+v", again, done)
 	}
 }
 
@@ -1287,8 +1287,8 @@ func TestSourceAddReplacementApprove(t *testing.T) {
 	if _, err := y.PutSource(y.ctx, "crm.yaml", crmRegions, "yardmaster"); err == nil || !strings.Contains(err.Error(), "adding a source is the operator's") {
 		t.Fatalf("a crew member's own replacement = %v", err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "was approved already") {
-		t.Fatalf("a second approval = %v", err)
+	if again := y.approvedAgain(t, seq, "mckean"); !reflect.DeepEqual(again, done) {
+		t.Fatalf("approving again answers %+v, the first approval %+v", again, done)
 	}
 }
 

@@ -478,6 +478,22 @@ func TestStageAnswerRepickAfterMove(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "already moved bead "+b.ID+" with the outcome done") {
 		t.Fatalf("re-pick after a moving pick: %v", err)
 	}
+	// The pick that moved it, sent again, is no second move and writes nothing.
+	head, err := s.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := len(stageAnswerNotes(t, s, b.ID))
+	if err := s.AddAnswer(ctx, b.ID, store.Answer{Ask: got[0].Note.Seq, Option: 1}, "ada"); err != nil {
+		t.Fatalf("the moving pick sent again: %v", err)
+	}
+	after, err := s.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(stageAnswerNotes(t, s, b.ID)); n != notes || after != head {
+		t.Fatalf("the moving pick sent again added %d notes and %d events", n-notes, after-head)
+	}
 	if cur, err := s.GetBead(ctx, b.ID); err != nil || cur.Stage != "approved" {
 		t.Fatalf("bead = %+v, %v", cur, err)
 	}

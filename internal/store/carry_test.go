@@ -51,6 +51,10 @@ func TestCarryRecordClaimAndComplete(t *testing.T) {
 	if !strings.Contains(lines, "approved, ran: yardr connector apply wired") || !strings.Contains(lines, "applied pack wired to the yard: 1 created") {
 		t.Fatalf("the completed card reads:\n%s", lines)
 	}
+	// The approval sent again shows how the carrying out ended.
+	if again := y.approvedAgain(t, seq, "mckean"); again.Result != "applied pack wired to the yard: 1 created" {
+		t.Fatalf("approving again answers %+v", again)
+	}
 	if q, err := y.UserAsks(y.ctx, "mckean", "mckean"); err != nil || len(q.Decided) != 1 || q.Decided[0].Ran == nil ||
 		q.Decided[0].Ran.Result != "applied pack wired to the yard: 1 created" {
 		t.Fatalf("the asker's decided row = %+v, %v", q, err)
@@ -87,6 +91,9 @@ func TestCarryResumeAndFail(t *testing.T) {
 	lines := strings.Join(y.asked(t, seq).Lines(testCatalogue()), "\n")
 	if !strings.Contains(lines, "approved, failed: yardr connector apply wired") || !strings.Contains(lines, "boom: nothing further was applied") {
 		t.Fatalf("the failed card reads:\n%s", lines)
+	}
+	if again := y.approvedAgain(t, seq, "mckean"); again.Result != "boom: nothing further was applied" {
+		t.Fatalf("approving again answers %+v, want the failure", again)
 	}
 	if n, err := y.ResumeCarry(y.ctx, "boot-three"); err != nil || n != 0 {
 		t.Fatalf("a failed apply taken up = %d, %v", n, err)

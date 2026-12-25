@@ -480,6 +480,35 @@ func (in AnswerInput) numbers() []int {
 	return picks
 }
 
+// mayRepeat reports whether in may be the person's answer to the dealt-with
+// question ask, sent again. The store decides that, and writes nothing for a
+// repeat, so in goes to it only in the shape ask takes, and a pick only where
+// ask holds that pick, since the store takes any other for a newer one. Nothing
+// goes where the yard's default answered, which was nobody's answer, or to
+// another yard's question, where the store takes no repeat. Of a secret or a
+// pairing only a decline goes: their own refusals say the question is open.
+func (in AnswerInput) mayRepeat(ask store.BeadAsk) bool {
+	switch {
+	case ask.State != "answered" && ask.State != "declined" || ask.ByDefault || in.PutAside || strings.Contains(in.Work, "@"):
+		return false
+	case in.Decline:
+		return !in.picked() && !in.Approve
+	case ask.Secret != nil || ask.Run != nil && store.IsDevicePairRun(ask.Run.Argv):
+		return false
+	case ask.Run != nil || ask.DepotPush != nil:
+		return in.Approve && !in.picked() && in.Words == ""
+	case in.Approve:
+		return false
+	case in.picked():
+		held := ask.Picks
+		if len(held) == 0 {
+			held = []int{ask.Option}
+		}
+		return slices.Equal(in.numbers(), held) && strings.TrimSpace(in.Words) == ask.Words
+	}
+	return in.Words != "" && len(ask.Options) == 0
+}
+
 // recommendedChoices are the numbers of the choices the asker recommends:
 // every one where the question takes several, else the one, an empty list for
 // no recommendation.

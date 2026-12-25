@@ -6,8 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-
-	bolt "go.etcd.io/bbolt"
+	"sync"
 )
 
 // MaxFollows caps follow-ons per lead or option so a card's commands
@@ -177,26 +176,7 @@ func (s *Store) shownFollows(ctx context.Context, id string, seq uint64, actor s
 	if strings.Contains(id, "@") {
 		return nil, nil
 	}
-	var asks []ResolvedAsk
-	err := s.read(func(tx *bolt.Tx) error {
-		row, err := loadBead(tx, id)
-		if err != nil {
-			return err
-		}
-		who, err := paneAuthor(tx, callerOf(ctx), actor)
-		if err != nil {
-			return err
-		}
-		if err := s.may(ctx, tx, who, ActSee, Object{Kind: KindBead, Name: row.ID}); err != nil {
-			return fmt.Errorf("bead %s: %w", id, ErrNotFound)
-		}
-		notes, err := beadNotes(tx, row.UUID)
-		if err != nil {
-			return err
-		}
-		asks = resolveAsksIn(tx, row.UUID, notes, now())
-		return nil
-	})
+	_, asks, err := s.asksFor(ctx, id, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -227,10 +207,18 @@ func (s *Store) shownFollows(ctx context.Context, id string, seq uint64, actor s
 	return follows, nil
 }
 
-// ApproveAsk holds a card's ordered commands to one approval.
+// ApproveAsk holds a card's ordered commands to one approval. The same
+// person approving it again, without a turn, is answered with what the first
+// approval recorded and runs nothing (askrepeat.go).
 func (s *Store) ApproveAsk(ctx context.Context, id string, seq uint64, actor string, weighed bool, values map[string]string, shown int) (*AskApproved, error) {
 	unlock := s.lockFollowCard(id, seq)
 	defer unlock()
+	// Ahead of shownFollows, which refuses a card whose follow-ons no longer wait.
+	if !strings.Contains(id, "@") && !expectedAskTurn(ctx).guards() {
+		if done := s.repeatedApproval(ctx, id, seq, actor, values); done != nil {
+			return done, nil
+		}
+	}
 	follows, err := s.shownFollows(ctx, id, seq, actor, weighed, shown)
 	if err != nil {
 		return nil, err
@@ -262,16 +250,32 @@ func (s *Store) runFollows(ctx context.Context, id string, follows []ResolvedAsk
 
 func (s *Store) answerShown(ctx context.Context, id string, ans Answer, actor string, expect answerExpect, weighed bool, shown int) error {
 	picks := pickNumbers(ans)
+	unlock := func() {}
 	var follows []ResolvedAsk
-	if len(picks) > 0 && !strings.Contains(id, "@") {
-		unlock := s.lockFollowCard(id, ans.Ask)
+	if !strings.Contains(id, "@") {
+		// Every answer holds the card, so that one sent again while the first
+		// is still being written waits for it, and is then a repeat.
+		unlock = sync.OnceFunc(s.lockFollowCard(id, ans.Ask))
 		defer unlock()
-		var err error
-		if follows, err = s.shownFollows(ctx, id, ans.Ask, actor, weighed, shown); err != nil {
-			return err
+		if !expect.guards() && s.answerRepeats(ctx, id, ans, actor) {
+			return nil
+		}
+		if len(picks) > 0 {
+			var err error
+			if follows, err = s.shownFollows(ctx, id, ans.Ask, actor, weighed, shown); err != nil {
+				return err
+			}
 		}
 	}
-	if err := s.addAnswer(ctx, id, ans, actor, expect, weighed); err != nil {
+	card := s.holdCard(ctx, id, ans.Ask)
+	err := s.recordAnswer(ctx, id, ans, actor, expect, weighed, card)
+	if card != nil {
+		// A pairing card's answer is carried to the other yard from here, for
+		// as long as its operator takes: a decline meanwhile is refused, not
+		// held behind it.
+		unlock()
+	}
+	if err := card.settle(ctx, err); err != nil {
 		return err
 	}
 	var run []ResolvedAsk
