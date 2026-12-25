@@ -116,6 +116,7 @@ var Access = map[string]Class{
 	"RewordBead":     Agent, // but its filer's own filing alone (store.RewordBead)
 	"GetBead":        Read,
 	"ListBeads":      Read,
+	"Search":         Read,
 	"OwnBeads":       Read,
 	"Ready":          Read,
 	"AllHoldingDeps": Read,

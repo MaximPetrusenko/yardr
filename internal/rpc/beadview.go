@@ -46,7 +46,7 @@ type userBeadView struct {
 // crew member's journal is a bead with thousands, and its whole answer is
 // megabytes that a phone would fetch again each time something happens on it.
 // A page's bead is told its older versions besides.
-const maxBeadNotes = 100
+const maxBeadNotes = store.MaxToldNotes
 
 func (u *UserServer) bead(ctx context.Context, id, viewer string) (*userBeadView, error) {
 	if err := u.checkBeadPage(ctx, id); err != nil {

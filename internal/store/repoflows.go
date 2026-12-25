@@ -517,6 +517,15 @@ func (s *Store) loadFilled(ctx context.Context, r Depot, ref string) (*RepoFlows
 	return repo, err
 }
 
+// last is r's flows as a read of its base last found them, nil where none has:
+// for a search, which may lag the base and may not run git. The callers of
+// RepoFlows, the dispatcher's pass among them, keep them fresh.
+func (c *repoCache) last(r Depot) *RepoFlows {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.m[join(r.Path, or(r.Base, "origin/main"))]
+}
+
 func (c *repoCache) load(ctx context.Context, r Depot, ref string) (*RepoFlows, error) {
 	if ref == "" && r.IsDir() {
 		return c.loadDir(r)

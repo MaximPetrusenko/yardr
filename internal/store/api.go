@@ -21,6 +21,7 @@ type API interface {
 	WithdrawBead(ctx context.Context, bead, reason, actor string) (*WithdrawnBead, error)
 	RewordBead(ctx context.Context, bead, title, body, actor string) (*RewordedBead, error)
 	GetBead(ctx context.Context, id string) (*Bead, error)
+	Search(ctx context.Context, words string, full, all bool, viewer string) (*SearchResult, error)
 	ListBeads(ctx context.Context, f BeadFilter) ([]Bead, error)
 	OwnBeads(ctx context.Context, user string, since time.Time, actor string) ([]OwnBead, error)
 	Ready(ctx context.Context) ([]Bead, error)

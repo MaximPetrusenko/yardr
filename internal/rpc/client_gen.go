@@ -27,6 +27,9 @@ func (c *Client) RewordBead(ctx context.Context, bead, title, body, actor string
 func (c *Client) GetBead(ctx context.Context, id string) (*store.Bead, error) {
 	return callV[*store.Bead](c, ctx, "GetBead", id)
 }
+func (c *Client) Search(ctx context.Context, words string, full, all bool, viewer string) (*store.SearchResult, error) {
+	return callV[*store.SearchResult](c, ctx, "Search", words, full, all, viewer)
+}
 func (c *Client) ListBeads(ctx context.Context, f store.BeadFilter) ([]store.Bead, error) {
 	return callV[[]store.Bead](c, ctx, "ListBeads", f)
 }

@@ -1285,6 +1285,34 @@ var apiCalls = []apiCall{
 		after: "The write's own answer rides beside, where it has one: `approved` (`ApproveAsk`'s), `keyed` (`GiveSecret`'s), `moved` ([`MoveBead`](#movebead)'s) and `preview`, the preview's row. A retry is safe: the request names the guard its card was read at, the ask's `turn`, the parked bead's `revision` or the preview's `revision`, and once the write is made the card stands at another, so the same request again is refused with `conflict` and writes nothing, a moved bead's included. When the call ends without a reply, read the card again to learn whether the write ran.",
 	},
 	{
+		method: "Search",
+		says:   "Finds the beads, depots, lines and crew members that every one of the words is found in, best first: one read for a client that asks at each pause in typing. A bead is found by its id, title, depot, stage and labels, a depot and a crew member by name, and a line by its name and its depot's. The case does not count, and a word of one letter does. At most 12 beads come back, and 5 of each other kind. No words find nothing.",
+		args: []field{
+			{"words", "string", "what was typed: words with white space between them"},
+			{"full", "bool", "look through the bodies and plain notes too, of the open beads and those closed in the last 30 days"},
+			{"all", "bool", "with `full`, of every bead, however long ago it was closed"},
+			{"viewer", "string", "who searches, `\"\"` for the yard itself; over the network this is filled in with the device's own user and naming anyone else is refused"},
+		},
+		requests: []string{`{"words":"notes","viewer":"jo"}`, `{"words":"signal","viewer":"jo"}`, `{"words":"read train","full":true,"viewer":"jo"}`},
+		fields: []field{
+			{"beads[].id", "string", "the bead's handle"},
+			{"beads[].title", "string", "its title"},
+			{"beads[].depot", "string", "its depot, `\"\"` for none"},
+			{"beads[].stage", "string", "its stage"},
+			{"beads[].type", "string", "its type"},
+			{"beads[].status", "string", "`open` or `closed`"},
+			{"beads[].in", "string?", "where a word stands that only the full read found: `text` for the body, `note` for a note; absent where the rest of the bead has every word"},
+			{"depots[].name", "string", "a depot"},
+			{"lines[].name", "string", "a flow that governs a depot"},
+			{"lines[].depot", "string", "that depot"},
+			{"crew[].name", "string", "a crew member"},
+			{"more", "number", "how many beads matched beyond those in `beads`"},
+			{"cut", "bool", "`true` where the full read ended, after 2 seconds, before it had read every bead: the beads changed last are read first"},
+		},
+		after: "The bead whose whole id the words are comes first, then the ones whose id ends in them (three characters or more), then the ones with the words at the start of the title, at the start of a word in it, inside a word, and in another field, and last the ones that only a full read finds. Several words count by the one found in the worst place. Among equals an open bead comes before a closed one, and then the one that changed last.\n\n" +
+			"Only what the viewer may read is looked through. A bead they may not see is not found and not counted, and a note is looked through as [`Bead`](#bead) tells it to a device of theirs, or not at all. Asks and answers are never looked through, and journals, memories and [pages](#pages) are not found. The lines are for an operator alone; anyone else finds none. The words are kept in no log and no event. A yard from before this call answers it as a method it does not have, and a client then hides its search.",
+	},
+	{
 		// After ActCard, so publishing its fixture page perturbs no earlier listing.
 		method:   "Pages",
 		says:     "Published pages the viewer holds a boundary leg to, newest publication first: pages whose originator is the viewer (empty originator reads as the yard's operator), any page for an operator, or pages shared with `page:shared` for any named user of the yard. An empty viewer gets no rows.",

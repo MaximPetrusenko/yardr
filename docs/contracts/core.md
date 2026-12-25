@@ -207,7 +207,8 @@ Each cross-concept verb is owned by exactly one interface:
   (routing reads over beads); `MoveLink` (a bead's
   tracked issue); `GiveSecret` (a secret ask keys its source);
   `UserAsks` (asks awaiting a user); `Estimate`, `EstimateMany`,
-  `Arrivals` (a bead's ETA); `Family` (a bead's train and base).
+  `Arrivals` (a bead's ETA); `Family` (a bead's train and base); `Search`
+  (beads by their words, with the depots, lines and crew of the same words).
 - Flows: `NextStages`, `FlowMap`, `Stranded` (a bead read through its
   flow); `SetFlowPointer`, `RepoFlows`, `DepotFlows` (a depot's flows);
   `Flows` (the travelling board).

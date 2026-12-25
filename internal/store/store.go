@@ -150,6 +150,8 @@ type Store struct {
 	// open is the open beads as the last read of them decoded them
 	// (openBeads).
 	open openSnap
+	// search is every bead as a search looks through it (search.go).
+	search searchList
 	// asksCache and waitsCache keep the last UserAsks and Waiting answer
 	// per viewer, each standing while the head it was computed at stands
 	// (headcache.go).
@@ -454,6 +456,9 @@ type wtx struct {
 	// queued are the peers, by key, whose outbox this write put a message
 	// in: the pull each holds open is answered after it (hub.pingPeers).
 	queued []string
+	// wrote are the beads this write wrote or removed, by UUID: the search
+	// list reads them again after it (searchList.mark).
+	wrote []string
 	// via is the device this write came through and whose it is; the zero
 	// value for a write that came through none (writeVia).
 	via     via
@@ -514,7 +519,7 @@ type wtx struct {
 func (s *Store) write(fn func(*wtx) error) error {
 	s.writing.Add(1)
 	defer s.writing.Add(-1)
-	var settle, queued []string
+	var settle, queued, wrote []string
 	var heldFiles []heldFileFetch
 	var stageWrote stageWriteState
 	err := s.db.Batch(func(tx *bolt.Tx) error {
@@ -523,13 +528,16 @@ func (s *Store) write(fn func(*wtx) error) error {
 		if err == nil && s.afterWriteAttempt != nil {
 			err = s.afterWriteAttempt()
 		}
-		settle, queued = w.settle, w.queued // of the run that is committed: a batch may run fn twice
+		settle, queued, wrote = w.settle, w.queued, w.wrote // of the run that is committed: a batch may run fn twice
 		heldFiles = w.heldFiles
 		return err
 	})
 	if err != nil {
 		return err
 	}
+	// After the commit and never before it: a search between the two would
+	// read the beads as they were, and take the marks off them.
+	s.search.mark(wrote)
 	select {
 	case s.nudge <- struct{}{}:
 	default: // a nudge is already pending; the pump reads everything new

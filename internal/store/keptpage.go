@@ -474,6 +474,7 @@ func (w *wtx) deleteBeadRecords(row *beadRow) (int, error) {
 			err = w.Bucket(d[0]).Delete(d[1])
 		}
 	}
+	w.wrote = append(w.wrote, row.UUID)
 	return len(noteKeys), err
 }
 

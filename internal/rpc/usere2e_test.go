@@ -177,6 +177,12 @@ func TestE2EWholeCallSealedEndToEnd(t *testing.T) {
 		t.Errorf("the outer head = %v", outerHeader)
 	}
 
+	// The link carries a call by its path, whatever call it names.
+	if outer, _, status, _, body := d.call(t, http.MethodPost, "/user/call/Search", nil, []byte(`{"words":"nothing here"}`), plain, plain); outer != http.StatusOK || status != http.StatusOK ||
+		strings.TrimSpace(string(body)) != `{"result":{"beads":[],"depots":[],"lines":[],"crew":[],"more":0,"cut":false}}` {
+		t.Errorf("Search outer %d, inner %d: %s", outer, status, body)
+	}
+
 	// Several records in, several back: a blob of 200 KiB.
 	blob := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte("the shed, painted; "), 12000)...)
 	args, _ := json.Marshal(map[string]string{"data": base64.StdEncoding.EncodeToString(blob)})

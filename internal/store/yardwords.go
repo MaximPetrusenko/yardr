@@ -22,6 +22,10 @@ const (
 	flowUnreadable = "this bead's flow does not read"
 )
 
+// MaxToldNotes is how many of a bead's notes a device is told, the newest
+// (rpc's Bead), and so how many of them a search of its user looks through.
+const MaxToldNotes = 100
+
 // HeldYardNote is the text a device that is no operator's is told for the
 // note of author with text, and whether it is held: the yard's own words
 // about a failed fetch or an unreadable flow read as what happened, that the
