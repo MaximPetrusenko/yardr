@@ -44,6 +44,12 @@ const (
 	// refusedDetail begins the state detail that keeps a refusal of the edge's
 	// (refusalOf), which is how a person is told why a preview has no address.
 	refusedDetail = "the edge refused the report"
+
+	// refusedLinkDetail begins it where the report said the page has a link.
+	// An edge that refuses a page mostly did so before the page had one, in
+	// the same words, so whoever waits for a link's host (awaitLinkHost) tells
+	// by this that the refusal is of the link's report and not an older one.
+	refusedLinkDetail = refusedDetail + " of the page with a link"
 )
 
 // answered is what the edge was last told of a preview, and what it answered:
@@ -255,7 +261,7 @@ func (s *Supervisor) reportPass(ctx context.Context) {
 			// The edge's word that it takes no such report: waiting does not
 			// cure it, so the report is told, and asked again only when the
 			// preview changes or the link comes up.
-			s.answered(ctx, sweeps, answered{report: w, refusal: refusalOf(refused)})
+			s.answered(ctx, sweeps, answered{report: w, refusal: refusalOf(w, refused)})
 		default:
 			s.owe(err)
 			return
@@ -299,13 +305,18 @@ func (s *Supervisor) owe(err error) {
 	}
 }
 
-// refusalOf is the state detail that keeps the edge's refusal: its words, which
-// name the page or the backend to change, and the status they came with.
-func refusalOf(r *edgelink.Refused) string {
-	if r.Reason == "" {
-		return fmt.Sprintf("%s (%d)", refusedDetail, r.Status)
+// refusalOf is the state detail that keeps the edge's refusal of report: its
+// words, which name the page or the backend to change, and the status they
+// came with.
+func refusalOf(report edgelink.PreviewReport, r *edgelink.Refused) string {
+	detail := refusedDetail
+	if report.Linked {
+		detail = refusedLinkDetail
 	}
-	return fmt.Sprintf("%s: %s (%d)", refusedDetail, r.Reason, r.Status)
+	if r.Reason == "" {
+		return fmt.Sprintf("%s (%d)", detail, r.Status)
+	}
+	return fmt.Sprintf("%s: %s (%d)", detail, r.Reason, r.Status)
 }
 
 func isRefusal(detail string) bool { return strings.HasPrefix(detail, refusedDetail) }

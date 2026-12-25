@@ -226,51 +226,84 @@ func TestMakePageLinkWaitsForItsHost(t *testing.T) {
 }
 
 // Where no host comes, no address is answered and no link stands, and the
-// error says why: no edge, the edge's refusal, or an edge that gives none.
+// error says why: no edge, an edge that gives none, or the edge's refusal,
+// which ends the wait. A refusal from before the link does not end it.
 func TestMakePageLinkTakesBackALinkWithNoAddress(t *testing.T) {
 	// Sequential: the wait is the package's.
 	wait := LinkHostWait
-	LinkHostWait = 300 * time.Millisecond
 	t.Cleanup(func() { LinkHostWait = wait })
 	y, edge, page := supervised(t)
 	ctx := context.Background()
-	value := func() string {
-		all, err := y.st.Settings(ctx)
-		must(t, err)
-		return all[store.EdgeSetting]
-	}()
-	for _, c := range []struct {
-		name string
-		set  func()
-		want string
-	}{
-		{"an edge that gives no address", func() { edge.Behave(func(b *standin.EdgeBehaviour) { b.NoLinkHost = true }) }, "the edge gave no address for the page's links in 300ms"},
-		{"a refusing edge", func() {
-			edge.Behave(func(b *standin.EdgeBehaviour) {
-				b.NoLinkHost, b.PreviewRefuse, b.PreviewReason = false, http.StatusForbidden, "no previews here"
-			})
-		}, "no previews here"},
-		{"no edge", func() { must(t, y.st.SetSetting(ctx, store.EdgeSetting, "", "ada")) }, "this yard is connected to no edge"},
-	} {
-		c.set()
-		l, address, err := MakePageLink(ctx, y.st, page, 0, 7, "ada")
-		if err == nil || !strings.Contains(err.Error(), c.want) || l != nil || address != "" {
-			t.Errorf("%s: MakePageLink = %+v, %q, %v, want %q", c.name, l, address, err, c.want)
-		}
+	noLinks := func(after string) {
+		t.Helper()
 		if links, err := y.st.PageLinks(ctx, ""); err != nil || len(links) != 0 {
-			t.Errorf("%s left %+v, %v", c.name, links, err)
+			t.Errorf("%s left %+v, %v", after, links, err)
 		}
 	}
-	// A command that is ended as it waits takes its link back too.
-	must(t, y.st.SetSetting(ctx, store.EdgeSetting, value, "ada"))
-	LinkHostWait = wait
+	all, err := y.st.Settings(ctx)
+	must(t, err)
+	behave := func(noHost bool, refuse int) {
+		edge.Behave(func(b *standin.EdgeBehaviour) {
+			b.NoLinkHost, b.PreviewRefuse, b.PreviewReason = noHost, refuse, "no previews here"
+		})
+	}
+	// refusedBefore waits for the refusal of the page without a link, which
+	// then stands on its row as the next link is made.
+	refusedBefore := func() {
+		t.Helper()
+		waitFor(t, "the refusal of the page without a link", func() bool {
+			p, err := y.st.GetPreview(ctx, store.WatchApp(page))
+			return err == nil && p.StateDetail == "the edge refused the report: no previews here (403)"
+		})
+	}
+
+	// A command that is ended as it waits takes its link back.
+	behave(true, 0)
 	ended, stop := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer stop()
 	if _, _, err := MakePageLink(ended, y.st, page, 0, 7, "ada"); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("MakePageLink under a context that ended = %v", err)
 	}
-	if links, err := y.st.PageLinks(ctx, ""); err != nil || len(links) != 0 {
-		t.Errorf("the ended command left %+v, %v", links, err)
+	noLinks("the ended command")
+
+	// Only an edge that gives no address is waited out. A refusal has an hour
+	// and a fuse far under it, so it is told only by ending the wait.
+	const never = time.Hour
+	for _, c := range []struct {
+		name string
+		wait time.Duration
+		set  func()
+		want string
+	}{
+		{"no edge", never, func() { must(t, y.st.SetSetting(ctx, store.EdgeSetting, "", "ada")) }, "this yard is connected to no edge"},
+		{"an edge that gives no address", 300 * time.Millisecond, func() {
+			must(t, y.st.SetSetting(ctx, store.EdgeSetting, all[store.EdgeSetting], "ada"))
+		}, "the edge gave no address for the page's links in 300ms"},
+		{"a refusing edge", never, func() {
+			behave(false, http.StatusForbidden)
+			// Told afresh: the edge took the last link's report, and where no
+			// pass ran since that link ended, the next link's is the same one.
+			y.sup.LinkUp()
+		}, "no previews here"},
+		{"an edge that refused the page before", never, refusedBefore, "no previews here"},
+	} {
+		c.set()
+		LinkHostWait = c.wait
+		fused, stop := context.WithTimeout(ctx, 30*time.Second)
+		l, address, err := MakePageLink(fused, y.st, page, 0, 7, "ada")
+		stop()
+		if err == nil || !strings.Contains(err.Error(), c.want) || l != nil || address != "" {
+			t.Errorf("%s: MakePageLink = %+v, %q, %v, want %q", c.name, l, address, err, c.want)
+		}
+		noLinks(c.name)
+	}
+
+	// The edge takes the page again, and the old refusal still stands.
+	refusedBefore()
+	behave(false, 0)
+	LinkHostWait = wait
+	if _, address, err := MakePageLink(ctx, y.st, page, 0, 7, "ada"); err != nil || address == "" {
+		t.Errorf("MakePageLink past an old refusal = %q, %v", address, err)
 	}
 }
 

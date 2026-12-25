@@ -56,6 +56,9 @@ func takeBackLink(ctx context.Context, st store.API, l *store.PageLink, actor st
 	return fmt.Errorf("the link still stands, with nobody holding its address; end it with yardr page unlink %s %s: %w", l.Page, l.ID, err)
 }
 
+// awaitLinkHost waits for the host of the page's links, until the edge refuses
+// the report that says the page has one or LinkHostWait is over. A refusal from
+// before the link is waited past, since the edge may take the new report.
 func awaitLinkHost(ctx context.Context, st store.API, page string) (string, error) {
 	wait, stop := context.WithTimeout(ctx, LinkHostWait)
 	defer stop()
@@ -66,8 +69,13 @@ func awaitLinkHost(ctx context.Context, st store.API, page string) (string, erro
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return "", err
 		}
-		if err == nil && p.Kind == store.PreviewKindPage && p.Bead == page && p.LinkHost != "" {
-			return p.LinkHost, nil
+		if err == nil && p.Kind == store.PreviewKindPage && p.Bead == page {
+			if p.LinkHost != "" {
+				return p.LinkHost, nil
+			}
+			if strings.HasPrefix(p.StateDetail, refusedLinkDetail) {
+				return "", fmt.Errorf("the link to page %s was taken back: %s", page, store.OneLine(p.StateDetail))
+			}
 		}
 		select {
 		case <-poll.C:
