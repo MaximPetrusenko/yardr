@@ -278,3 +278,58 @@ func TestMemberFollowOnsHeldFromNonOperator(t *testing.T) {
 		}
 	}
 }
+
+// A device is told a bead's newest notes and how many came before them,
+// counting only those it may read, and every ask; the store's own read
+// keeps every note.
+func TestBeadTellsADeviceTheNewestNotes(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	y := newSecretYard(t)
+	seq, err := y.st.AddAsk(ctx, "yd-crm", store.Ask{Question: "Hang the sign?", To: "jo", Context: []string{"the sign is painted"}, Options: []store.AskOption{{Label: "Yes", Consequence: "it hangs"}, {Label: "No", Consequence: "it waits"}}}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A page of jo's own puts a pointer note on the bead that sam's device
+	// may not read.
+	blob, err := y.st.PutBlob(ctx, []byte("<!doctype html><title>Mine</title>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := store.NewPage{Title: "Mine", For: "jo", FromBead: "yd-crm", Note: "v1", Files: []store.BlobFile{{Hash: blob.Hash, Name: "mine.html"}}}
+	if _, err := y.st.PublishPage(ctx, page, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	for i := range maxBeadNotes + 3 {
+		if err := y.st.AddNote(ctx, "yd-crm", fmt.Sprintf("note %d", i), "yardmaster"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	whole, err := y.st.Bead(ctx, "yd-crm", "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The page's pointer note and every note added after it.
+	if n := len(whole.Notes); n != maxBeadNotes+4 {
+		t.Fatalf("the store's read has %d notes, want all %d", n, maxBeadNotes+4)
+	}
+	for _, c := range []struct {
+		token   string
+		mayRead int
+	}{{y.jo, len(whole.Notes)}, {y.sam, len(whole.Notes) - 1}} {
+		var reply struct{ Result userBeadView }
+		if err := json.Unmarshal([]byte(call(t, y.h, c.token, "Bead", `{"bead":"yd-crm"}`)), &reply); err != nil {
+			t.Fatal(err)
+		}
+		got := reply.Result
+		if n := len(got.Notes); n != maxBeadNotes || n+got.OlderNotes != c.mayRead {
+			t.Fatalf("told %d notes and %d older, of %d the device may read", n, got.OlderNotes, c.mayRead)
+		}
+		if last, want := got.Notes[maxBeadNotes-1].Text, fmt.Sprintf("note %d", maxBeadNotes+2); last != want {
+			t.Errorf("the last note told is %q, want %q", last, want)
+		}
+		if !slices.ContainsFunc(got.Asks, func(a store.BeadAsk) bool { return a.Ask == seq }) {
+			t.Errorf("the ask %d is not told", seq)
+		}
+	}
+}

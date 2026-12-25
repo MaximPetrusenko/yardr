@@ -34,9 +34,17 @@ import (
 // words read as they are.
 type userBeadView struct {
 	*store.BeadView
-	ETA  *eta.ETA  `json:"eta,omitempty"`
-	Late *eta.Late `json:"late,omitempty"`
+	// OlderNotes is how many notes before the first of Notes were left out
+	// (maxBeadNotes).
+	OlderNotes int       `json:"older_notes,omitempty"`
+	ETA        *eta.ETA  `json:"eta,omitempty"`
+	Late       *eta.Late `json:"late,omitempty"`
 }
+
+// maxBeadNotes is how many of a bead's notes a device is told, the newest: a
+// crew member's journal is a bead with thousands, and its whole answer is
+// megabytes that a phone would fetch again each time something happens on it.
+const maxBeadNotes = 100
 
 func (u *UserServer) bead(ctx context.Context, id, viewer string) (*userBeadView, error) {
 	if err := u.checkBeadPage(ctx, id); err != nil {
@@ -49,7 +57,11 @@ func (u *UserServer) bead(ctx context.Context, id, viewer string) (*userBeadView
 	if v.Notes, err = u.filterBeadNotes(ctx, v.Notes); err != nil {
 		return nil, err
 	}
-	view := &userBeadView{BeadView: v}
+	// Counted after the page filter, so that older_notes counts no note this
+	// device may not read.
+	older := max(0, len(v.Notes)-maxBeadNotes)
+	v.Notes = v.Notes[older:]
+	view := &userBeadView{BeadView: v, OlderNotes: older}
 	// Bead's device response kept these fields before estimates moved out
 	// of the store. A failed estimate never hid the bead then, so it still
 	// leaves this view intact.

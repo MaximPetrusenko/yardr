@@ -737,7 +737,7 @@ var apiCalls = []apiCall{
 	},
 	{
 		method:   "Bead",
-		says:     "One bead whole: body, stage, status, labels, notes, its asks with their options, recommendation and state, its stage moves, who works it now, and for each about-bead its id, title and stage. On a `bead@peer` ref, a question another yard asked, the view is synthesized from what that yard carried: its title, stage, topic and labels, its body under one first line saying the bead lives in the other yard and at which stage, no notes, the asks whole with their state as this yard knows it, and the about-beads as carried.",
+		says:     "One bead whole: body, stage, status, labels, notes, its asks with their options, recommendation and state, its stage moves, who works it now, and for each about-bead its id, title and stage. A device is told only the newest 100 notes, with how many came before them in `older_notes`; it is told every ask, and the socket every note. On a `bead@peer` ref, a question another yard asked, the view is synthesized from what that yard carried: its title, stage, topic and labels, its body under one first line saying the bead lives in the other yard and at which stage, no notes, the asks whole with their state as this yard knows it, and the about-beads as carried.",
 		args:     []field{{"bead", "string", "the bead: a handle, or `bead@peer` for a question another yard asked"}, {"viewer", "string", "who reads it: what they may not see reads as missing; left out, the yard itself, which sees every bead"}},
 		requests: []string{`{"bead":"yd-links","viewer":"jo"}`, `{"bead":"yd-ledger@north"}`, `{"bead":"yd-crm"}`, `{"bead":"%s","viewer":"jo"}`, `{"bead":"%s","viewer":"jo"}`, `{"bead":"yd-winter","viewer":"jo"}`},
 		fields: []field{
@@ -767,6 +767,7 @@ var apiCalls = []apiCall{
 			{"now.activity.kind", "string", "the kind of the bead's newest event"},
 			{"now.activity.at", "time", "when the bead's newest event was written"},
 			{"page_from", "string?", "on a published page bead, the bead that published it; absent otherwise"},
+			{"older_notes", "number?", "how many notes before the first of `notes` were left out, a device being told the newest 100 alone; absent when none were, and on the socket, which tells every note"},
 			{"notes[].seq", "number", "the note's seq"},
 			{"notes[].kind", "string", "the note's kind: `note`, `journal` or `handoff`"},
 			{"notes[].author", "string", "who wrote it"},
@@ -4212,6 +4213,16 @@ func runAPI(t *testing.T, network bool) *apiRun {
 				// these calls, and a pairing is opened by one alone.
 				post(t, hc, "ApproveAsk", fmt.Sprintf(`{"bead":"yd-crm","ask":%d,"actor":"jo","weighed":true}`, apiCloseAsk))
 			}
+			if c.method == "Bead" && i == 2 && network {
+				// yd-crm, which this request reads, is made longer than a
+				// device is told, so that older_notes stands in an answer of
+				// the listener (deviceFields).
+				for range maxBeadNotes + 1 {
+					if err := st.AddNote(context.Background(), "yd-crm", "read the CRM", "jo"); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
 			if c.method == "Bead" && i == 4 {
 				run.pageID = apiPagesFixture(t, st)
 			}
@@ -4553,6 +4564,11 @@ func TestAPIContract(t *testing.T) {
 	})
 }
 
+// deviceFields names, for a call, the field of its reply that a device alone
+// is told: the socket answers the store's own value, which has none, so the
+// socket half of the contract does not look for it.
+var deviceFields = map[string]string{"Bead": "older_notes"}
+
 func checkContract(t *testing.T, run *apiRun, network bool) {
 	for _, c := range append(slices.Clone(apiCalls), apiOperatorCalls...) {
 		if network && socketOnly[c.method] || !network && listenerOnly[c.method] {
@@ -4563,7 +4579,11 @@ func checkContract(t *testing.T, run *apiRun, network bool) {
 			}
 			continue
 		}
-		checkFields(t, c.method, c.fields, run.replies[c.method])
+		fields := c.fields
+		if !network {
+			fields = slices.DeleteFunc(slices.Clone(fields), func(f field) bool { return f.path == deviceFields[c.method] })
+		}
+		checkFields(t, c.method, fields, run.replies[c.method])
 		if len(c.fields) == 0 {
 			for i, r := range run.replies[c.method] {
 				if r != nil {
