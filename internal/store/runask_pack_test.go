@@ -1140,14 +1140,20 @@ func TestPackApplyDepotCardAndStale(t *testing.T) {
 			{Kind: "file", Name: "roles/a.md", Action: "change", FileOldSHA: strings.Repeat("a", 64), FileNewSHA: strings.Repeat("b", 64), Text: "new role\n", Diff: diff},
 			{Kind: "group", Name: "builders", Action: "create", Changes: []AskChange{{Field: "runner", Old: "", New: "exec"}}, Env: []string{"YARDR_LAND=squash"}},
 			{Kind: "file", Name: "roles/old.md", Action: "dropped"},
+			{Kind: "flow", Name: "starter.post", Action: "create"},
 		},
 		// Now is in the real form, the followed flow and its source: a store
 		// flow of the plan's own name stays, a repository's is taken over.
+		// The plan creates starter.post, so it takes over too where a store
+		// pointer found that name in the depot's files: a git depot's Now
+		// names the commit, a dir depot's has none.
 		Governs: []AskGovern{
 			{Flow: "default", Now: "other (store)"},
 			{Type: "train", Flow: "starter.train", Now: "starter.train (store, type train)"},
 			{Type: "decision", Flow: "alt", Now: "alt (store, type decision, from repo@abc1234)"},
 			{Type: "bug", Flow: "bug", Now: "bug (repo@abc1234, type bug)"},
+			{Type: "post", Flow: "starter.post", Now: "starter.post (store, type post, from repo@abc1234)"},
+			{Type: "chore", Flow: "starter.post", Now: "starter.post (store, type chore)"},
 		},
 	}
 	mappings := Mappings{
@@ -1165,12 +1171,12 @@ func TestPackApplyDepotCardAndStale(t *testing.T) {
 	ask.Run.Argv = []string{"pack apply starter"}
 	seq := y.ask(t, ask, "yardmaster")
 	got := y.asked(t, seq)
-	if got.Ask.Run.Pack == nil || got.Ask.Run.Pack.Plan == nil || len(got.Ask.Run.Pack.Plan.Objects) != 3 {
+	if got.Ask.Run.Pack == nil || got.Ask.Run.Pack.Plan == nil || len(got.Ask.Run.Pack.Plan.Objects) != 4 {
 		t.Fatalf("the stored plan = %+v", got.Ask.Run.Pack)
 	}
 	joined := strings.Join(got.Ask.Run.Does, "\n")
 	for _, want := range []string{
-		"line starter (embedded in yardr test1), of kind git, into depot yardr: 1 to create, 1 to change, 0 unchanged, and 1 dropped",
+		"line starter (embedded in yardr test1), of kind git, into depot yardr: 2 to create, 1 to change, 0 unchanged, and 1 dropped",
 		"file roles/a.md: change, sha256 " + strings.Repeat("a", 64) + " -> sha256 " + strings.Repeat("b", 64),
 		"group builders: create (runner: none -> exec)",
 		// What the pack sets in the cmd of a group it creates is on the
@@ -1179,6 +1185,8 @@ func TestPackApplyDepotCardAndStale(t *testing.T) {
 		"file roles/old.md: dropped by the line, left where it stands.",
 		"depot yardr would follow flow default; it follows other (store) now.",
 		"depot yardr's beads of type bug would follow flow bug; they follow bug (repo@abc1234, type bug) now.",
+		"depot yardr's beads of type post would follow flow starter.post; they follow starter.post (store, type post, from repo@abc1234) now.",
+		"depot yardr's beads of type chore would follow flow starter.post; they follow starter.post (store, type chore) now.",
 		"the plan uses 7 mappings: --flow default; --crew yardmaster=mayor; --group builders=takers; --bind reviewers=claude:opus; --members decisions=mckean; --open-threads yardmaster=linear; --calls builders=crm:read.",
 	} {
 		if !strings.Contains(joined, want) {

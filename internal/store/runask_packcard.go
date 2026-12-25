@@ -11,6 +11,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"yardr.dev/yardr/internal/source"
@@ -122,11 +123,17 @@ func packObjectNotes(o AskPlanObject) []string {
 // packGovernsLines say which flow the depot's beads would move to. Now is
 // the flow they follow with its source in brackets (FlowSource.String), so
 // the store's flow of the same name is no move. A repository's flow of that
-// name gets a line: the store's would take over from it.
+// name gets a line: the store's would take over from it. So does a flow the
+// plan creates: a store pointer reads "(store" also where it finds its name
+// in the depot's files, and the name is looked up in the store first
+// (resolveFlow), so the new flow takes over with the pointer unchanged.
 func packGovernsLines(reading *PackReading) []string {
 	var out []string
 	for _, g := range reading.Plan.Governs {
-		if g.Now != "" && !strings.HasPrefix(g.Now, g.Flow+" (store") {
+		created := slices.ContainsFunc(reading.Plan.Objects, func(o AskPlanObject) bool {
+			return o.Kind == "flow" && o.Action == "create" && o.Name == g.Flow
+		})
+		if g.Now != "" && (created || !strings.HasPrefix(g.Now, g.Flow+" (store")) {
 			if g.Type != "" {
 				out = append(out, fmt.Sprintf("depot %s's beads of type %s would follow flow %s; they follow %s now.", reading.Depot, g.Type, g.Flow, g.Now))
 			} else {
