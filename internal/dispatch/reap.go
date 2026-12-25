@@ -65,6 +65,7 @@ func (d *Dispatcher) reap(ctx context.Context, groups map[string]store.Group) (m
 	if err != nil {
 		return nil, err
 	}
+	d.forgetEnded(sessions)
 	active := map[string]int{}
 	d.paused = map[string]map[string]string{}
 	d.running, d.stageCaps = 0, nil

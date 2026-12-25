@@ -190,7 +190,7 @@ func TestLiftHeldNudgeInputTable(t *testing.T) {
 		return d, s, sess, handle
 	}
 	pass := func(d *Dispatcher, _ store.API, sess *store.Session, r Runner) {
-		d.liftHeldNudge(context.Background(), r, beadSession{sess}, sess.ID)
+		d.liftHeldNudge(context.Background(), r, beadSession{sess})
 	}
 	check := func(t *testing.T, s store.API, sess *store.Session, wantHeld bool, wantWhy string) {
 		t.Helper()
@@ -351,5 +351,51 @@ func TestAgedMarkOutlivesALaterHandleWrite(t *testing.T) {
 	}
 	if got.Handle[store.NudgeStalled] == nil || got.Handle[AgedAt] == nil {
 		t.Fatalf("handle = %v, want both the hold and the aged mark", got.Handle)
+	}
+}
+
+// The lift is for the session whose pane was read: the hold of the member's
+// other session stands, whose input nobody looked at.
+func TestLiftHeldNudgeLeavesTheMembersOtherSession(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := storetest.New(t)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := s.AddUser(ctx, "hal", "me")
+	must(err)
+	_, err = s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "fake", Config: map[string]any{"env_for_hal": "/tmp/hal.env"}}, "")
+	must(err)
+	for user, pane := range map[string]string{"": "p1", "hal": "p2"} {
+		must(s.CrewStartingFor(ctx, "yardmaster", user, map[string]any{"pane": pane}))
+		must(s.CrewStartedFor(ctx, "yardmaster", user, map[string]any{"pane": pane, store.NudgeStalled: "held"}))
+	}
+	r, err := s.GetCrew(ctx, "yardmaster")
+	must(err)
+	d := &Dispatcher{Store: s}
+	hal := &memberSession{member: *r, user: "hal", st: r.Session("hal")}
+	d.liftHeldNudge(ctx, tableInputRunner{empty: true, bodyClean: true}, hal)
+	r, err = s.GetCrew(ctx, "yardmaster")
+	must(err)
+	if line, conv := r.Handle, r.Conversations["hal"].Handle; line[store.NudgeStalled] == nil || conv[store.NudgeStalled] != nil || conv["pane"] != "p2" {
+		t.Errorf("handles: line %v, hal %v; want the hold gone from hal's alone", line, conv)
+	}
+}
+
+// A bead's session that ended is forgotten, and a crew member's or a login's
+// memory, which the store does not list among the sessions, is not.
+func TestForgetEnded(t *testing.T) {
+	t.Parallel()
+	d := &Dispatcher{unknown: map[string]string{"s1": "gone"}}
+	for _, key := range []string{"s1", "s2", "crew:yardmaster", "login:crew:yardmaster"} {
+		d.mem(key).status = "idle"
+	}
+	d.forgetEnded([]store.Session{{ID: "s2"}})
+	if len(d.memory) != 3 || d.memory["s1"] != nil || d.unknown["s1"] != "" {
+		t.Errorf("remembered %v, unknown %v; want s1 alone forgotten", d.memory, d.unknown)
 	}
 }

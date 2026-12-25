@@ -37,7 +37,7 @@ import (
 // promptGaveUp). A stalled telling leaves its note due under the hold.
 func (d *Dispatcher) tellNotes(ctx context.Context, r Runner, s *store.Session) error {
 	if d.stallHeld(s.ID, s.Handle) {
-		d.liftHeldNudge(ctx, r, beadSession{s}, s.ID)
+		d.liftHeldNudge(ctx, r, beadSession{s})
 	}
 	notes, err := d.Store.Notes(ctx, s.Bead)
 	if err != nil {

@@ -255,7 +255,7 @@ func (d *Dispatcher) keepSession(ctx context.Context, runner Runner, starter Cre
 		d.crewSeen(ctx, s, reported)
 		d.crewBlocked(ctx, runner, s, reported)
 		if d.stallHeld(s.key(), s.st.Handle) {
-			d.liftHeldNudge(ctx, runner, s, s.member.Name)
+			d.liftHeldNudge(ctx, runner, s)
 		}
 		grace := durationOr(def.HandoffGrace, defaultHandoffGrace)
 		// A session that has lived MinSessionLife started for good, running

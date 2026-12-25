@@ -1,6 +1,11 @@
 package dispatch
 
-import "time"
+import (
+	"strings"
+	"time"
+
+	"yardr.dev/yardr/internal/store"
+)
 
 // sessionMemory is what the daemon remembers of one session from pass to
 // pass, a bead's or a crew member's. It is this process's own: a daemon that
@@ -75,6 +80,21 @@ func (d *Dispatcher) mem(key string) *sessionMemory {
 func (d *Dispatcher) forget(key string) {
 	delete(d.memory, key)
 	delete(d.unknown, key)
+}
+
+// forgetEnded drops what is remembered of beads' sessions that are not among
+// live, every one the store has running or starting. Most sessions end in the
+// store, by their agent's own `yardr bead done`, and no pass sees that end.
+func (d *Dispatcher) forgetEnded(live []store.Session) {
+	ids := make(map[string]bool, len(live))
+	for _, s := range live {
+		ids[s.ID] = true
+	}
+	for key := range d.memory {
+		if !ids[key] && !strings.HasPrefix(key, "crew:") && !strings.HasPrefix(key, "login:") {
+			d.forget(key)
+		}
+	}
 }
 
 // workerClone is the Dispatcher one worker beside the pass judges the session

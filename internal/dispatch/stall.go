@@ -247,9 +247,10 @@ func (d *Dispatcher) holdStalled(ctx context.Context, s supervised, what, text s
 }
 
 // liftHeldNudge ends the hold a stalled send left on s once its input is
-// known to be free again, by the first bound that says so. name is what
-// store.ClearNudgeHold knows the session by.
-func (d *Dispatcher) liftHeldNudge(ctx context.Context, r Runner, s supervised, name string) {
+// known to be free again, by the first bound that says so. It lifts the hold
+// of s alone, whose pane it read: another session of the same crew member may
+// still have a person's words in its input.
+func (d *Dispatcher) liftHeldNudge(ctx context.Context, r Runner, s supervised) {
 	now, key, handle := d.now().UTC(), s.key(), s.handle()
 	set := d.stallSet()
 	set.mu.Lock()
@@ -265,7 +266,11 @@ func (d *Dispatcher) liftHeldNudge(ctx context.Context, r Runner, s supervised, 
 	set.mu.Unlock()
 
 	lift := func(why string) {
-		if lifted, err := d.Store.ClearNudgeHold(ctx, name); err != nil || !lifted {
+		cur, err := s.stored(ctx, d.Store)
+		if err != nil || cur[store.NudgeStalled] == nil || cur["pane"] != handle["pane"] {
+			return
+		}
+		if s.put(ctx, d.Store, withoutHandle(cur, store.NudgeStalled)) != nil {
 			return
 		}
 		set.mu.Lock()
