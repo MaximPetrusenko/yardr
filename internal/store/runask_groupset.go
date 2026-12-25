@@ -2,9 +2,9 @@
 // group's command, a permission preset that never asks, its reasoning
 // effort or its model, changed on a card and set only on the operator's
 // approval (design yardr-m90n 3.5). What a later session of the group runs
-// is what the change sets, so the prompt, command, preset and effort are
-// never told after they run: the delegated leg refuses all four. A model
-// it carries (groupDelegates), told after it runs as any delegated change
+// is what the change sets, so the prompt, command and preset are never told
+// after they run: the delegated leg refuses all three. A model and an effort
+// it carries (groupDelegates), told after they run as any delegated change
 // is; the card is the door that asks first. The card shows each whole,
 // what stands now and what will, and is weighed code, but for an effort
 // alone, which brings no program. The words

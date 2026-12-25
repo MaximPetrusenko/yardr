@@ -70,8 +70,8 @@ func DelegationStepOf(v string) DelegationStep {
 // yardmasterDelegation is the switch's entry, added to KnownSettings
 // beside the others.
 var yardmasterDelegation = Setting{Key: DelegationSetting, Help: "how far the yardmaster may run an operator's commands for them without asking, one of off (none), " +
-	"mail (an operator's defining commands, on that operator's own mail to it, each recorded (yardr delegation show) and mailed to the operator in the write that runs it: group add and group set of kind, model, dir, worktrees and preset args, " +
-	"crew set of the same for a member other than the yardmaster, depot test and depot base, user set notify=, hook add in its safe shape, and peer pair --card (on the mail of any user of the yard, a fresh one each time)) " +
+	"mail (an operator's defining commands, on that operator's own mail to it, each recorded (yardr delegation show) and mailed to the operator in the write that runs it: group add and group set of kind, model, effort, dir, worktrees and preset args, " +
+	"crew set of kind, model, dir and preset args for a member other than the yardmaster, depot test and depot base, user set notify=, hook add in its safe shape, and peer pair --card (on the mail of any user of the yard, a fresh one each time)) " +
 	"or timed (what mail opens, and nothing yet beyond it); true and false still read as mail and off. Unset, it reads as hosted does: mail for a hosted yard, off for one you run yourself. " +
 	"Raising it weighs trust. An operator sets it with a run ask (yardr bead ask <bead> - with R: settings set yardmaster_delegation <step> on stdin), or on the hosted web's Config page, where raising it takes a fresh sign-in and lowering it none; the yardmaster never changes it",
 	Check: func(v string) error {
@@ -289,7 +289,7 @@ func delegable(r rule) rule {
 // groupDelegates are the group settings the delegated leg carries
 // (3.2); cmd, prompt and env_file and a runner change to or from exec
 // stay the operator's (checkGroupDefine marks them so).
-var groupDelegates = map[string]bool{"kind": true, "model": true, "dir": true, "worktrees": true, "args": true}
+var groupDelegates = map[string]bool{"kind": true, "model": true, "effort": true, "dir": true, "worktrees": true, "args": true}
 
 // crewDelegates are the crew settings it carries, the directory beside
 // them, for a member other than the yardmaster (crewDelegate).

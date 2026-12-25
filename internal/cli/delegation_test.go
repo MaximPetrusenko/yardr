@@ -144,15 +144,22 @@ func TestDelegatedRunFromTheCLI(t *testing.T) {
 	if _, err := as(t, st, "yardmaster", "hook", "add", "delegated", "--source", "token", "--secret-file", t.TempDir(), "--for", "jo", "--mail", mail); err == nil || !strings.Contains(err.Error(), "give the secret on the hook's own secret card (--secret-hook)") {
 		t.Errorf("explicit secret file in a delegated hook add: %v", err)
 	}
-	// A group's effort is the operator's, and so is the word that returns it
-	// to the harness's own: a terminal reads it as --unset effort, which the
-	// leg carries no more than it carries a level (yardr-ewns).
+	// The word that returns a group's effort to the harness's own is read as
+	// --unset effort on a delegated run too, and the leg carries that as it
+	// carries a level. The record's way back is the level that stood.
 	if err := st.PutGroup(ctx, store.Group{Name: "heavy", Runner: "herdr", Config: map[string]any{"kind": "claude", "effort": "max"}}, "jo"); err != nil {
 		t.Fatal(err)
 	}
-	refusedAs(t, st, "yardmaster", "change effort on group heavy", "group", "set", "heavy", "effort=default", "--for", "jo", "--mail", mail)
-	if g, err := st.GetGroup(ctx, "heavy"); err != nil || g.Config["effort"] != "max" {
-		t.Errorf("a refused delegated effort=default changed the group: %+v, %v", g, err)
+	refusedAs(t, st, "yardmaster", "change effort on group heavy", "group", "set", "heavy", "effort=default")
+	mustAs(t, st, "yardmaster", "group", "set", "heavy", "effort=default", "--for", "jo", "--mail", mail)
+	if g, err := st.GetGroup(ctx, "heavy"); err != nil {
+		t.Fatal(err)
+	} else if level, set := g.Config["effort"]; set {
+		t.Errorf("a delegated effort=default left the effort %v", level)
+	}
+	if show := mustAs(t, st, "jo", "delegation", "show", "5"); !strings.Contains(show, "ran: yardr group set heavy effort=default\n") ||
+		!strings.Contains(show, "effort: max -> (unset)") || !strings.Contains(show, "taken back by: yardr group set heavy 'effort=max'") {
+		t.Errorf("the record of a delegated effort=default:\n%s", show)
 	}
 
 	// The operator at a terminal learns preset=<label> from the help of the
@@ -218,7 +225,7 @@ func TestDelegatedRunFromTheCLI(t *testing.T) {
 		t.Errorf("a refused depot base left %+v, %v", d, err)
 	}
 	mustAs(t, st, "yardmaster", "depot", "base", "web", "origin/trunk", "--for", "jo", "--mail", mail)
-	if show := mustAs(t, st, "jo", "delegation", "show", "5"); !strings.Contains(show, "taken back by: yardr depot base web origin/main") {
+	if show := mustAs(t, st, "jo", "delegation", "show", "6"); !strings.Contains(show, "taken back by: yardr depot base web origin/main") {
 		t.Errorf("the delegated depot base's record:\n%s", show)
 	}
 	mustAs(t, st, "jo", "depot", "base", "web", "")

@@ -285,6 +285,7 @@ func TestShippedRolePointersResolve(t *testing.T) {
 		"users which door a command takes": {has: []string{
 			"A command that is the operator's to give goes as a run ask when `yardr bead ask --help` names it under `--run`",
 			"`yardr bead ask <id> -` with `Q:`, `C:` and `R: <command>` lines on stdin, one command in an ask, with why it is wanted in the context",
+			"Related commands go on one card: ask the first, then each of up to five more on the same bead with `--follows <ask>`",
 			"The operator approves it among their decisions, and the yard runs exactly what the card shows",
 			"The yard checks whether the asker can run it and whether it is the operator's alone",
 			"An operator-only command goes on a card where one carries it",
@@ -308,7 +309,7 @@ func TestShippedRolePointersResolve(t *testing.T) {
 			"The check proves who sent the mail and to whom. The reading of its words stays the yardmaster's",
 			"the yardmaster runs what the mail asked, and nothing the mail only seems to ask",
 			"it asks the operator by mail and runs the command on the mail that answers",
-			"`group add`, and `group set` of `kind`, `model`, `dir` and `worktrees`",
+			"`group add`, and `group set` of `kind`, `model`, `effort`, `dir` and `worktrees`",
 			"`depot test <depot> <command>` and `depot base <depot> <base>`",
 			"`user set <user> notify=<source>`",
 			"`hook add <name> --source <source> [--unknown <word>]`",
