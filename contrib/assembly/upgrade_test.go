@@ -107,19 +107,22 @@ exit 1
 // log line, and the install's own lines the log. The install also refreshes
 // the scripts the yard already has from the tree that landed, and the note
 // names them, so a fix landed in merge-local is live for the next landing
-// with no hand step; a script the yard lacks is not added. An installed
-// pack copy of a refreshed script is not refreshed with it, so the note
-// names the stale copy with the exact re-apply command until the pack is
-// re-applied.
+// with no hand step; a script the yard lacks is not added. A line's copy of
+// one that nobody edited is replaced too, named with the commits of both its
+// texts; an edited one a group runs is named with the exact re-apply command
+// until its pack is re-applied.
 func TestMergeLocalInstallsOnTheNamedDepot(t *testing.T) {
 	y := newYardServer(t)
 	y.tests("true")
-	y.commit(y.wt, "b.txt", "bead\n")
-	const old, landed = "#!/bin/sh\necho old\n", "#!/bin/sh\necho landed\n"
-	if err := os.MkdirAll(filepath.Join(y.wt, "contrib", "assembly"), 0o755); err != nil {
+	const older, old, landed = "#!/bin/sh\necho older\n", "#!/bin/sh\necho old\n", "#!/bin/sh\necho landed\n"
+	// The depot's history holds merge-local as a line's copy took it.
+	if err := os.MkdirAll(filepath.Join(y.repo, "contrib", "assembly"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	y.commit(y.wt, "contrib/assembly/merge-local", landed)
+	was := y.commit(y.repo, "contrib/assembly/merge-local", older)
+	y.git(y.wt, "merge", "-q", "--ff-only", "main")
+	y.commit(y.wt, "b.txt", "bead\n")
+	now := y.commit(y.wt, "contrib/assembly/merge-local", landed)
 	tip := y.commit(y.wt, "contrib/assembly/pr-train", landed)
 	scripts := filepath.Join(y.home, "scripts")
 	if err := os.MkdirAll(scripts, 0o755); err != nil {
@@ -131,18 +134,26 @@ func TestMergeLocalInstallsOnTheNamedDepot(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(scripts, "merge-local"), []byte(old), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// The installed contributors pack's copy of merge-local, stale from
-	// the last import, with the record the re-apply command is read from.
-	installed := filepath.Join(y.home, "packs", "contributors", "scripts")
-	if err := os.MkdirAll(installed, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(installed, "merge-local"), []byte(old), 0o755); err != nil {
-		t.Fatal(err)
+	// The installed contributors pack's copy of merge-local, behind and
+	// unedited, and the starter's, edited and run by a group, with the record
+	// the re-apply command is read from.
+	copies := map[string]string{}
+	for line, text := range map[string]string{"contributors": older, "starter": old} {
+		dir := filepath.Join(y.home, "packs", line, "scripts")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		copies[line] = filepath.Join(dir, "merge-local")
+		if err := os.WriteFile(copies[line], []byte(text), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	y.upgradeFrom("r")
 	st := rpc.NewClient((&config.Config{Home: y.home}).Socket())
-	if _, err := st.RecordPack(context.Background(), store.PackImport{Pack: "contributors", Depot: "r", Source: "embedded test"}, true, "test"); err != nil {
+	if err := st.PutGroup(context.Background(), store.Group{Name: "copy", Runner: "exec", Config: map[string]any{"cmd": copies["starter"]}}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.RecordPack(context.Background(), store.PackImport{Pack: "starter", Depot: "r", Source: "embedded test"}, true, "test"); err != nil {
 		t.Fatal(err)
 	}
 	bin := t.TempDir()
@@ -163,7 +174,11 @@ func TestMergeLocalInstallsOnTheNamedDepot(t *testing.T) {
 	if !regexp.MustCompile(`; install ok in \d+ s \(scripts refreshed: merge-local\)`).MatchString(y.notes()) {
 		t.Fatalf("no install summary naming the refreshed script in the landing note:\n%s", y.notes())
 	}
-	if !regexp.MustCompile(`\(stale pack copies: packs/contributors/scripts/merge-local is stale until replaced: yardr line apply contributors --depot r --replace scripts/merge-local\)`).MatchString(y.notes()) {
+	replaced := regexp.MustCompile(`\(line scripts replaced: packs/contributors/scripts/merge-local ([0-9a-f]+) to ([0-9a-f]+)\)`).FindStringSubmatch(y.notes())
+	if replaced == nil || !strings.HasPrefix(was, replaced[1]) || !strings.HasPrefix(now, replaced[2]) {
+		t.Fatalf("no replaced line copy with its commits %s and %s in the landing note:\n%s", was, now, y.notes())
+	}
+	if !regexp.MustCompile(`\(stale pack copies: packs/starter/scripts/merge-local is stale until replaced: yardr line apply starter --depot r --replace scripts/merge-local\)`).MatchString(y.notes()) {
 		t.Fatalf("no stale pack copy with its replace command in the landing note:\n%s", y.notes())
 	}
 	if !regexp.MustCompile(`(?m)^== r-1 took: the tests \d+ s, upgrade \d+ s$`).MatchString(y.log) {
@@ -175,13 +190,17 @@ func TestMergeLocalInstallsOnTheNamedDepot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"backup", "keep", "install    " + installed + " at ", "scripts    merge-local refreshed", "packscripts  packs/contributors/scripts/merge-local is stale", "health     ok in "} {
+	for _, want := range []string{"backup", "keep", "install    " + installed + " at ", "scripts    merge-local refreshed", "linescripts  packs/contributors/scripts/merge-local ", "packscripts  packs/starter/scripts/merge-local is stale", "health     ok in "} {
 		if !strings.Contains(y.log, want) {
 			t.Fatalf("the log lacks the install's %q line:\n%s", want, y.log)
 		}
 	}
-	for file, want := range map[string]string{"merge-local": landed, "merge-local.previous": old} {
-		if got, err := os.ReadFile(filepath.Join(scripts, file)); err != nil || string(got) != want {
+	for file, want := range map[string]string{
+		filepath.Join(scripts, "merge-local"): landed, filepath.Join(scripts, "merge-local.previous"): old,
+		copies["contributors"]: landed, copies["contributors"] + ".previous": older,
+		copies["starter"]: old,
+	} {
+		if got, err := os.ReadFile(file); err != nil || string(got) != want {
 			t.Fatalf("%s = %q, %v; want %q", file, got, err, want)
 		}
 	}

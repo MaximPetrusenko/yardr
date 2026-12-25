@@ -17,6 +17,7 @@ import (
 
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/rpc"
+	"yardr.dev/yardr/internal/scripttest"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
 	"yardr.dev/yardr/internal/version"
@@ -34,13 +35,22 @@ func scriptSource(t *testing.T, name string) string {
 	return ""
 }
 
-// scriptsCheckout is a depot checkout holding these scripts, by name, at the
-// paths the upgrade reads them from.
+// scriptsCheckout is a depot checkout whose HEAD holds these scripts, by name,
+// at the paths the upgrade reads them from.
 func scriptsCheckout(t *testing.T, bodies map[string]string) string {
 	t.Helper()
-	dir := t.TempDir()
+	dir := scripttest.SeedEmptyRepo(t)
+	commitScripts(t, dir, bodies)
+	return dir
+}
+
+// commitScripts writes these scripts, by name, into the checkout at the paths
+// the upgrade reads them from, commits them, and returns the commit as the
+// upgrade names it.
+func commitScripts(t *testing.T, checkout string, bodies map[string]string) string {
+	t.Helper()
 	for name, body := range bodies {
-		path := filepath.Join(dir, filepath.FromSlash(scriptSource(t, name)))
+		path := filepath.Join(checkout, filepath.FromSlash(scriptSource(t, name)))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -48,7 +58,20 @@ func scriptsCheckout(t *testing.T, bodies map[string]string) string {
 			t.Fatal(err)
 		}
 	}
-	return dir
+	return commitAll(t, checkout)
+}
+
+// commitAll commits everything in the checkout and returns the commit as the
+// upgrade names it.
+func commitAll(t *testing.T, checkout string) string {
+	t.Helper()
+	scripttest.Git(t, checkout, "add", "-A")
+	scripttest.Git(t, checkout, "commit", "-q", "--allow-empty", "-m", "scripts")
+	out, err := gitBytes(context.Background(), checkout, nil, "log", "-1", "--format=%h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out))
 }
 
 // scriptsHome is a yard's home whose scripts directory holds these, by name.
@@ -113,6 +136,7 @@ func wantFiles(t *testing.T, home string, want ...string) {
 }
 
 const (
+	scriptOlder = "#!/bin/sh\necho older\n"
 	scriptOld   = "#!/bin/sh\necho old\n"
 	scriptNew   = "#!/bin/sh\necho new\n"
 	scriptBroke = "#!/bin/sh\nif true; then\n  echo unfinished\n"
@@ -154,6 +178,15 @@ func TestUpgradeScriptsDifferingIsReplaced(t *testing.T) {
 	}
 	defer running.Close()
 	before := scriptStat(t, live)
+	// An edit nobody committed, in the file and in the index, reaches no yard.
+	source := filepath.Join(checkout, filepath.FromSlash(scriptSource(t, "merge-local")))
+	if err := os.WriteFile(source, []byte("#!/bin/sh\necho staged\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	scripttest.Git(t, checkout, "add", "-A")
+	if err := os.WriteFile(source, []byte("#!/bin/sh\necho dirty\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	var warn strings.Builder
 	s := upgradeScriptsInstall(context.Background(), checkout, []string{home}, nil, &warn)
@@ -178,6 +211,7 @@ func TestUpgradeScriptsDifferingIsReplaced(t *testing.T) {
 	if got := s.summary(); got != "merge-local refreshed" || warn.Len() != 0 {
 		t.Fatalf("summary %q, warned %q", got, warn.String())
 	}
+	t.Run("line copies", testUpgradeScriptsLineCopies)
 }
 
 // Only a script the yard already has is refreshed: one it lacks is not
@@ -215,23 +249,42 @@ func TestUpgradeScriptsGroupRunsIsAdded(t *testing.T) {
 		t.Fatal(err)
 	}
 	tildeHome := filepath.Join(user, ".yardr")
+	tilde := filepath.Join(tildeHome, "scripts", "take-branch")
 	for _, tc := range []struct {
-		cmd  any
-		want bool
+		runner      string
+		cmd         any
+		runs, maybe bool
 	}{
-		{"~/.yardr/scripts/take-branch", true},
-		{"  ~/.yardr/scripts/take-branch --depot yardr", true},
-		{"~/.yardr/scripts/./take-branch", true},
-		{"~/.yardr/scripts/take-branch.sh", false},
-		{"sh ~/.yardr/scripts/take-branch", false},
-		{"~/other/scripts/take-branch", false},
-		{"", false},
-		{[]string{"~/.yardr/scripts/take-branch"}, false},
+		{"exec", "~/.yardr/scripts/take-branch", true, false},
+		{"exec", "  ~/.yardr/scripts/take-branch --depot yardr", true, false},
+		{"exec", "~/.yardr/scripts/./take-branch", true, false},
+		{"exec", "YARDR_LAND=squash A='x y' ~/.yardr/scripts/take-branch", true, false},
+		{"exec", "YARDR_LAND=~/.yardr/scripts/take-branch /bin/true", false, false},
+		{"exec", "~/.yardr/scripts/take-branch.sh", false, false},
+		{"exec", "sh ~/.yardr/scripts/take-branch", false, false},
+		{"exec", "~/other/scripts/take-branch", false, false},
+		{"exec", `"$SCRIPT" --depot yardr`, false, true},
+		{"exec", "A=b $HOME/.yardr/scripts/take-branch", false, true},
+		{"exec", "`command -v take-branch`", false, true},
+		{"exec", "/bin/true $SCRIPT", false, false},
+		{"exec", "", false, false},
+		{"exec", []string{"~/.yardr/scripts/take-branch"}, false, false},
+		{"herdr", "~/.yardr/scripts/take-branch", false, false},
 	} {
-		groups := []store.Group{{Name: "g", Runner: "exec", Config: map[string]any{"cmd": tc.cmd}}}
-		if got := upgradeGroupsRun(groups, tildeHome, "take-branch"); got != tc.want {
-			t.Errorf("cmd %q runs take-branch = %v, want %v", tc.cmd, got, tc.want)
+		groups := []store.Group{{Name: "g", Runner: tc.runner, Config: map[string]any{"cmd": tc.cmd}}}
+		if runs, maybe := upgradeGroupsRun(groups, tilde); runs != tc.runs || maybe != tc.maybe {
+			t.Errorf("%s cmd %q runs take-branch = %v, %v, want %v, %v", tc.runner, tc.cmd, runs, maybe, tc.runs, tc.maybe)
 		}
+	}
+	// Another path to the same file is the same script.
+	linked := filepath.Join(t.TempDir(), "linked")
+	dir := scriptsHome(t, map[string]string{"take-branch": scriptNew})
+	if err := os.Symlink(dir, linked); err != nil {
+		t.Fatal(err)
+	}
+	groups := []store.Group{{Name: "g", Runner: "exec", Config: map[string]any{"cmd": filepath.Join(linked, "scripts", "take-branch")}}}
+	if runs, _ := upgradeGroupsRun(groups, filepath.Join(dir, "scripts", "take-branch")); !runs {
+		t.Error("a path through a link does not run the script")
 	}
 
 	checkout := scriptsCheckout(t, map[string]string{
@@ -243,18 +296,21 @@ func TestUpgradeScriptsGroupRunsIsAdded(t *testing.T) {
 	// home and not the test's, so the group names the home's own path.
 	home := t.TempDir()
 	other := scriptsHome(t, map[string]string{"pr-train": scriptOld})
-	groupsOf := func(h string) []store.Group {
+	// An executable named by a variable adds nothing: which script it is,
+	// nobody can say.
+	groupsOf := func(h string) ([]store.Group, bool) {
 		switch h {
 		case home:
 			return []store.Group{
 				{Name: "byhand", Runner: "manual", Config: map[string]any{"wait": "1d"}},
-				{Name: "take-branch", Runner: "exec", Config: map[string]any{"cmd": filepath.Join(home, "scripts", "take-branch")}},
+				{Name: "take-branch", Runner: "exec", Config: map[string]any{"cmd": "YARDR_DEPOT=r " + filepath.Join(home, "scripts", "take-branch")}},
 				{Name: "assembly", Runner: "exec", Config: map[string]any{"cmd": "/elsewhere/merge-local --squash"}},
-			}
+				{Name: "any", Runner: "exec", Config: map[string]any{"cmd": `"$SCRIPT"`}},
+			}, true
 		case other:
-			return []store.Group{{Name: "train", Runner: "exec", Config: map[string]any{"cmd": filepath.Join(other, "scripts", "..", "scripts", "take-branch") + " --x"}}}
+			return []store.Group{{Name: "train", Runner: "exec", Config: map[string]any{"cmd": filepath.Join(other, "scripts", "..", "scripts", "take-branch") + " --x"}}}, true
 		}
-		return nil
+		return nil, true
 	}
 
 	var warn strings.Builder
@@ -321,12 +377,23 @@ func TestUpgradeScriptsSyntaxErrorIsKept(t *testing.T) {
 	home := scriptsHome(t, map[string]string{"merge-local": scriptOld, "pr-merge": scriptOld})
 	live := filepath.Join(home, "scripts", "merge-local")
 	before := scriptStat(t, live)
+	// A line's copy of it, unedited: the checkout had these bytes.
+	commitScripts(t, checkout, map[string]string{"merge-local": scriptOld})
+	commitScripts(t, checkout, map[string]string{"merge-local": scriptBroke})
+	packsCopy(t, home, "starter", "merge-local", scriptOld)
+	lineCopy := filepath.Join(home, "packs", "starter", "scripts", "merge-local")
 
 	var warn strings.Builder
 	s := upgradeScriptsInstall(context.Background(), checkout, []string{home}, nil, &warn)
 
 	if got := scriptText(t, live); got != scriptOld || !os.SameFile(before, scriptStat(t, live)) {
 		t.Fatalf("merge-local = %q: the script that fails sh -n replaced the yard's", got)
+	}
+	if _, err := os.Stat(lineCopy + ".previous"); scriptText(t, lineCopy) != scriptOld || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the line's copy = %q, its .previous %v: the script that fails sh -n replaced it", scriptText(t, lineCopy), err)
+	}
+	if !strings.Contains(warn.String(), lineCopy+" was not refreshed") {
+		t.Fatalf("the warnings do not name the line's copy:\n%s", warn.String())
 	}
 	wantFiles(t, home, "merge-local", "pr-merge", "pr-merge.previous")
 	// The shell's own words differ by shell (bash says "syntax error", dash
@@ -361,9 +428,14 @@ func TestUpgradeScriptsUnreadableIsKept(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(home, "scripts", "merge-local"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(checkout, filepath.FromSlash(scriptSource(t, "pr-train"))), 0o755); err != nil {
+	held := filepath.Join(checkout, filepath.FromSlash(scriptSource(t, "pr-train")))
+	if err := os.MkdirAll(held, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(held, "file"), []byte("in it\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t, checkout)
 
 	var warn strings.Builder
 	s := upgradeScriptsInstall(context.Background(), checkout, []string{home}, nil, &warn)
@@ -382,6 +454,7 @@ func TestUpgradeScriptsUnreadableIsKept(t *testing.T) {
 	if got := s.summary(); got != "pr-merge refreshed" {
 		t.Fatalf("summary %q, want the one script that could be refreshed", got)
 	}
+	t.Run("checkout git failures", testUpgradeScriptsKeepsCopiesWhereGitFails)
 }
 
 // The new file is 0755 whatever the umask of the process that upgrades, as
@@ -404,18 +477,27 @@ func TestUpgradeScriptsModeIgnoresUmask(t *testing.T) {
 // mode, and the copy it came from is spent.
 func TestUpgradeScriptsRollbackPutsBack(t *testing.T) {
 	t.Parallel()
-	checkout := scriptsCheckout(t, map[string]string{"merge-local": scriptNew, "pr-train": scriptNew})
+	checkout := scriptsCheckout(t, map[string]string{"merge-local": scriptOld, "pr-train": scriptNew})
+	commitScripts(t, checkout, map[string]string{"merge-local": scriptNew})
 	home := scriptsHome(t, map[string]string{"merge-local": scriptOld, "pr-train": scriptOld, "pr-merge": scriptOld})
+	packsCopy(t, home, "starter", "merge-local", scriptOld)
+	lineCopy := filepath.Join(home, "packs", "starter", "scripts", "merge-local")
 	s := upgradeScriptsInstall(context.Background(), checkout, []string{home}, nil, io.Discard)
 	if got := s.summary(); got != "merge-local, pr-train refreshed" {
 		t.Fatalf("summary %q", got)
+	}
+	if got := scriptText(t, lineCopy); got != scriptNew {
+		t.Fatalf("the line's copy = %q, want the checkout's", got)
 	}
 
 	var warn strings.Builder
 	names := s.putBack(&warn)
 
-	if strings.Join(names, ",") != "merge-local,pr-train" || warn.Len() != 0 {
+	if strings.Join(names, ",") != "merge-local,pr-train,packs/starter/scripts/merge-local" || warn.Len() != 0 {
 		t.Fatalf("put back %v, warned %q", names, warn.String())
+	}
+	if _, err := os.Stat(lineCopy + ".previous"); scriptText(t, lineCopy) != scriptOld || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the line's copy = %q, its .previous %v: want the old bytes back and the copy spent", scriptText(t, lineCopy), err)
 	}
 	for _, name := range []string{"merge-local", "pr-train", "pr-merge"} {
 		path := filepath.Join(home, "scripts", name)
@@ -668,6 +750,7 @@ func TestUpgradeRunRefreshesScripts(t *testing.T) {
 		if err := os.WriteFile(source, []byte(scriptNew), 0o755); err != nil {
 			t.Fatal(err)
 		}
+		commitAll(t, depot.Path)
 
 		otherHome := newHomeDir(t)
 		if err := os.MkdirAll(otherHome, 0o700); err != nil {
@@ -677,7 +760,7 @@ func TestUpgradeRunRefreshesScripts(t *testing.T) {
 		testYard(t, otherAPI, otherHome)
 		if err := otherAPI.PutGroup(ctx, store.Group{
 			Name: "take-branch", Runner: "exec",
-			Config: map[string]any{"cmd": filepath.Join(otherHome, "scripts", "take-branch")},
+			Config: map[string]any{"cmd": "YARDR_DEPOT=yardr " + filepath.Join(otherHome, "scripts", "take-branch")},
 		}, "jo"); err != nil {
 			t.Fatal(err)
 		}
@@ -855,7 +938,11 @@ func packsCopy(t *testing.T, home, pack, name, body string) {
 // with no command.
 func TestUpgradeStalePackLine(t *testing.T) {
 	t.Parallel()
-	checkout := scriptsCheckout(t, map[string]string{"pr-ci": scriptNew, "merge-local": scriptNew})
+	fresh := map[string][]byte{"pr-ci": []byte(scriptNew), "merge-local": []byte(scriptNew)}
+	every := func(string, string) bool { return true }
+	line := func(homes, names []string, packsOf func(string) ([]store.PackImport, string, bool)) string {
+		return upgradeStalePackLine(fresh, homes, names, upgradeImportsOf(homes, packsOf), every)
+	}
 	home := scriptsHome(t, map[string]string{"pr-ci": scriptOld})
 	packsCopy(t, home, "contributors", "pr-ci", scriptOld)
 	packsCopy(t, home, "starter", "pr-ci", scriptNew)
@@ -878,13 +965,23 @@ func TestUpgradeStalePackLine(t *testing.T) {
 		{"unknown name is no entry", []string{"nosuch"}, ""},
 		{"no names is no entry", nil, ""},
 	} {
-		if got := upgradeStalePackLine(checkout, []string{home}, tc.names, packsOf); got != tc.want {
+		if got := line([]string{home}, tc.names, packsOf); got != tc.want {
 			t.Errorf("%s: line = %q, want %q", tc.name, got, tc.want)
 		}
 	}
 
+	// A copy no group of the yard runs is nobody's to take, so it is left out.
+	starterOnly := func(_, path string) bool { return strings.Contains(path, filepath.Join("packs", "starter")) }
+	ran := scriptsHome(t, map[string]string{"pr-ci": scriptOld})
+	packsCopy(t, ran, "contributors", "pr-ci", scriptOld)
+	packsCopy(t, ran, "starter", "pr-ci", scriptOld)
+	if got, want := upgradeStalePackLine(fresh, []string{ran}, []string{"pr-ci"}, upgradeImportsOf([]string{ran}, packsOf), starterOnly),
+		"packs/starter/scripts/pr-ci is stale; starter has no recorded import, so re-apply it by hand"; got != want {
+		t.Errorf("a copy no group runs: line = %q, want %q", got, want)
+	}
+
 	// Two stale copies join on one line, in the order of the names.
-	if got, want := upgradeStalePackLine(checkout, []string{home}, []string{"pr-ci", "merge-local"}, packsOf),
+	if got, want := line([]string{home}, []string{"pr-ci", "merge-local"}, packsOf),
 		"packs/contributors/scripts/pr-ci is stale until replaced: yardr line apply contributors --depot zebra --replace scripts/pr-ci; packs/contributors/scripts/merge-local is stale until replaced: yardr line apply contributors --depot zebra --replace scripts/merge-local"; got != want {
 		t.Errorf("two stale copies: line = %q, want %q", got, want)
 	}
@@ -892,7 +989,7 @@ func TestUpgradeStalePackLine(t *testing.T) {
 	// A pack imported into the yard itself re-applies with no --depot.
 	linear := scriptsHome(t, map[string]string{"pr-ci": scriptOld})
 	packsCopy(t, linear, "linear", "pr-ci", scriptOld)
-	if got, want := upgradeStalePackLine(checkout, []string{linear}, []string{"pr-ci"}, packsOf),
+	if got, want := line([]string{linear}, []string{"pr-ci"}, packsOf),
 		"packs/linear/scripts/pr-ci is stale until replaced: yardr connector apply linear --replace scripts/pr-ci"; got != want {
 		t.Errorf("yard-wide pack: line = %q, want %q", got, want)
 	}
@@ -900,20 +997,20 @@ func TestUpgradeStalePackLine(t *testing.T) {
 	// A stale copy with no recorded import is named with no command.
 	hand := scriptsHome(t, map[string]string{"pr-ci": scriptOld})
 	packsCopy(t, hand, "handmade", "pr-ci", scriptOld)
-	if got, want := upgradeStalePackLine(checkout, []string{hand}, []string{"pr-ci"}, packsOf),
+	if got, want := line([]string{hand}, []string{"pr-ci"}, packsOf),
 		"packs/handmade/scripts/pr-ci is stale; handmade has no recorded import, so re-apply it by hand"; got != want {
 		t.Errorf("unrecorded pack: line = %q, want %q", got, want)
 	}
 
 	// A yard with no packs directory has no stale copy.
 	bare := scriptsHome(t, map[string]string{"pr-ci": scriptOld})
-	if got := upgradeStalePackLine(checkout, []string{bare}, []string{"pr-ci"}, packsOf); got != "" {
+	if got := line([]string{bare}, []string{"pr-ci"}, packsOf); got != "" {
 		t.Errorf("bare yard: line = %q, want empty", got)
 	}
 
 	// A failed records read names the stale copy but does not claim that no
 	// import exists or invent a re-apply command.
-	if got, want := upgradeStalePackLine(checkout, []string{home}, []string{"pr-ci"}, func(string) ([]store.PackImport, string, bool) {
+	if got, want := line([]string{home}, []string{"pr-ci"}, func(string) ([]store.PackImport, string, bool) {
 		return nil, "yardr", false
 	}), "packs/contributors/scripts/pr-ci is stale; imports for yardr could not be read, so the re-apply command is unknown"; got != want {
 		t.Errorf("unreadable pack records: line = %q, want %q", got, want)
@@ -926,7 +1023,7 @@ func TestUpgradeStalePackLine(t *testing.T) {
 	if err := os.MkdirAll(badCopy, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := upgradeStalePackLine(checkout, []string{unreadable}, []string{"pr-ci"}, func(string) ([]store.PackImport, string, bool) {
+	if got, want := line([]string{unreadable}, []string{"pr-ci"}, func(string) ([]store.PackImport, string, bool) {
 		return nil, "yardr", true
 	}), "packs/broken/scripts/pr-ci could not be read, so its staleness is unknown"; got != want {
 		t.Errorf("unreadable pack copy: line = %q, want %q", got, want)
@@ -937,7 +1034,7 @@ func TestUpgradeStalePackLine(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(unlistable, "packs"), []byte("not a directory"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := upgradeStalePackLine(checkout, []string{unlistable}, []string{"pr-ci"}, func(string) ([]store.PackImport, string, bool) {
+	if got, want := line([]string{unlistable}, []string{"pr-ci"}, func(string) ([]store.PackImport, string, bool) {
 		return nil, "yardr", true
 	}), "installed copies of pr-ci in yardr could not be listed, so staleness is unknown"; got != want {
 		t.Errorf("unlistable pack copies: line = %q, want %q", got, want)
@@ -955,7 +1052,7 @@ func TestUpgradeStalePackLine(t *testing.T) {
 		return nil, "first-yard", true
 	}
 	want := "yard second-yard: packs/contributors/scripts/pr-ci is stale until replaced: yardr line apply contributors --depot r --replace scripts/pr-ci"
-	if got := upgradeStalePackLine(checkout, []string{first, second}, []string{"pr-ci"}, packsOfSeveral); got != want {
+	if got := line([]string{first, second}, []string{"pr-ci"}, packsOfSeveral); got != want {
 		t.Errorf("several yards: line = %q, want %q", got, want)
 	}
 	duplicateNames := func(home string) ([]store.PackImport, string, bool) {
@@ -965,14 +1062,14 @@ func TestUpgradeStalePackLine(t *testing.T) {
 		return nil, "yardr", true
 	}
 	want = "yard yardr (2): packs/contributors/scripts/pr-ci is stale until replaced: yardr line apply contributors --depot r --replace scripts/pr-ci"
-	if got := upgradeStalePackLine(checkout, []string{first, second}, []string{"pr-ci"}, duplicateNames); got != want {
+	if got := line([]string{first, second}, []string{"pr-ci"}, duplicateNames); got != want {
 		t.Errorf("duplicate yard names: line = %q, want %q", got, want)
 	}
 }
 
-// The upgrade prints the stale-pack line after the scripts line when a
-// refreshed script's installed pack copy differs, and no such line when
-// none does.
+// The upgrade replaces the line copies nobody edited and says so in a line
+// after the scripts line, then names in the next the edited copies a group
+// runs; where neither is so it prints neither.
 func testUpgradeRunPrintsStalePackCopies(t *testing.T) {
 	ctx := context.Background()
 	plain := newUpgradeScene(t)
@@ -980,21 +1077,197 @@ func testUpgradeRunPrintsStalePackCopies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("upgrade: %v\n%s", err, out)
 	}
-	if strings.Contains(out, "packscripts") {
-		t.Fatalf("the output names stale copies with none installed:\n%s", out)
+	if strings.Contains(out, "packscripts") || strings.Contains(out, "linescripts") {
+		t.Fatalf("the output names line copies with none installed:\n%s", out)
 	}
 
 	sc := newUpgradeScene(t)
-	packsCopy(t, sc.home, "contributors", "merge-local", scriptOld)
-	if _, err := sc.st.RecordPack(ctx, store.PackImport{Pack: "contributors", Depot: "yardr", Source: "embedded test"}, true, "jo"); err != nil {
+	depot, err := sc.st.GetDepot(ctx, "yardr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := commitScripts(t, depot.Path, map[string]string{"merge-local": scriptOlder})
+	now := commitScripts(t, depot.Path, map[string]string{"merge-local": scriptNew})
+	packsCopy(t, sc.home, "contributors", "merge-local", scriptOlder)
+	packsCopy(t, sc.home, "starter", "merge-local", scriptOld)
+	packsCopy(t, sc.home, "design", "merge-local", scriptOld)
+	if err := sc.st.PutGroup(ctx, store.Group{Name: "assembly", Runner: "exec", Config: map[string]any{
+		"cmd": "YARDR_LAND=squash " + filepath.Join(sc.home, "packs", "starter", "scripts", "merge-local"),
+	}}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sc.st.RecordPack(ctx, store.PackImport{Pack: "starter", Depot: "yardr", Source: "embedded test"}, true, "jo"); err != nil {
 		t.Fatal(err)
 	}
 	out, err = sc.upgrade(t)
 	if err != nil {
 		t.Fatalf("upgrade: %v\n%s", err, out)
 	}
-	want := "packscripts  packs/contributors/scripts/merge-local is stale until replaced: yardr line apply contributors --depot yardr --replace scripts/merge-local\n"
+	want := "scripts    merge-local refreshed\n" +
+		"linescripts  packs/contributors/scripts/merge-local " + was + " to " + now + "\n" +
+		"packscripts  packs/starter/scripts/merge-local is stale until replaced: yardr line apply starter --depot yardr --replace scripts/merge-local\n"
 	if !strings.Contains(out, want) {
 		t.Fatalf("the output lacks %q:\n%s", want, out)
+	}
+	copy := filepath.Join(sc.home, "packs", "contributors", "scripts", "merge-local")
+	if scriptText(t, copy) != scriptNew || scriptText(t, copy+".previous") != scriptOlder {
+		t.Fatalf("the unedited copy = %q, its .previous = %q", scriptText(t, copy), scriptText(t, copy+".previous"))
+	}
+
+	// A line copy can be the only file refreshed. That still means an edited
+	// copy another group runs needs its re-apply command in the upgrade output.
+	lineOnly := newUpgradeScene(t)
+	depot, err = lineOnly.st.GetDepot(ctx, "yardr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	was = commitScripts(t, depot.Path, map[string]string{"merge-local": scriptOlder})
+	now = commitScripts(t, depot.Path, map[string]string{"merge-local": scriptNew})
+	if err := os.WriteFile(lineOnly.scripts, []byte(scriptNew), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	packsCopy(t, lineOnly.home, "contributors", "merge-local", scriptOlder)
+	packsCopy(t, lineOnly.home, "starter", "merge-local", scriptOld)
+	if err := lineOnly.st.PutGroup(ctx, store.Group{Name: "assembly", Runner: "exec", Config: map[string]any{
+		"cmd": "YARDR_LAND=squash " + filepath.Join(lineOnly.home, "packs", "starter", "scripts", "merge-local"),
+	}}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lineOnly.st.RecordPack(ctx, store.PackImport{Pack: "starter", Depot: "yardr", Source: "embedded test"}, true, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	out, err = lineOnly.upgrade(t)
+	if err != nil {
+		t.Fatalf("upgrade with only a line copy refreshed: %v\n%s", err, out)
+	}
+	want = "scripts    current\n" +
+		"linescripts  packs/contributors/scripts/merge-local " + was + " to " + now + "\n" +
+		"packscripts  packs/starter/scripts/merge-local is stale until replaced: " +
+		"yardr line apply starter --depot yardr --replace scripts/merge-local\n"
+	if !strings.Contains(out, want) {
+		t.Fatalf("the upgrade missed an edited copy after refreshing only a line copy:\n%s", out)
+	}
+}
+
+// A line's copy that holds what the checkout had before is nobody's edit: it
+// is replaced, its old bytes kept, and said with the commits of both texts,
+// whether or not a group runs it. One with a byte changed is left, and named
+// where a group of its yard runs it or its yard's groups cannot be read.
+func testUpgradeScriptsLineCopies(t *testing.T) {
+	ctx := context.Background()
+	checkout := scriptsCheckout(t, map[string]string{"merge-local": scriptOlder})
+	older, err := gitBytes(ctx, checkout, nil, "log", "-1", "--format=%h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := commitScripts(t, checkout, map[string]string{"merge-local": scriptOld})
+	now := commitScripts(t, checkout, map[string]string{"merge-local": scriptNew})
+	// A later commit that leaves merge-local is not the one "to" names, and an
+	// edit nobody committed reaches no copy.
+	commitScripts(t, checkout, map[string]string{"pr-train": scriptNew})
+	source := filepath.Join(checkout, filepath.FromSlash(scriptSource(t, "merge-local")))
+	if err := os.WriteFile(source, []byte("#!/bin/sh\necho dirty\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	home, other := t.TempDir(), t.TempDir()
+	edited := strings.Replace(scriptOld, "old", "olD", 1)     // one byte
+	packsCopy(t, home, "contributors", "merge-local", edited) // no group runs it
+	packsCopy(t, home, "design", "merge-local", edited)       // a group runs it
+	packsCopy(t, home, "starter", "merge-local", scriptOld)   // unedited, no group
+	packsCopy(t, home, "website", "merge-local", scriptOlder) // unedited, older
+	packsCopy(t, other, "design", "merge-local", edited)      // groups unreadable
+	groupsOf := func(h string) ([]store.Group, bool) {
+		if h == other {
+			return nil, false
+		}
+		return []store.Group{{Name: "land", Runner: "exec", Config: map[string]any{
+			"cmd": "YARDR_LAND=squash " + filepath.Join(home, "packs", "design", "scripts", "merge-local"),
+		}}}, true
+	}
+
+	var warn strings.Builder
+	s := upgradeScriptsInstall(ctx, checkout, []string{home, other}, groupsOf, &warn)
+
+	for _, c := range []struct{ home, line, text, previous string }{
+		{home, "contributors", edited, ""},
+		{home, "design", edited, ""},
+		{home, "starter", scriptNew, scriptOld},
+		{home, "website", scriptNew, scriptOlder},
+		{other, "design", edited, ""},
+	} {
+		path := filepath.Join(c.home, "packs", c.line, "scripts", "merge-local")
+		previous, err := os.ReadFile(path + ".previous")
+		if got := scriptText(t, path); got != c.text || string(previous) != c.previous || (c.previous == "") != errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: %q, its .previous %q (%v); want %q and %q", path, got, previous, err, c.text, c.previous)
+		}
+	}
+	if got := s.summary(); got != "current" || warn.Len() != 0 {
+		t.Fatalf("summary %q, warned %q", got, warn.String())
+	}
+	imports := upgradeImportsOf([]string{home, other}, func(h string) ([]store.PackImport, string, bool) {
+		if h == other {
+			return []store.PackImport{{Pack: "design", Depot: "r"}}, "second", true
+		}
+		return []store.PackImport{{Pack: "design", Depot: "r"}, {Pack: "contributors", Depot: "r"}}, "first", true
+	})
+	if got, want := s.lineScripts([]string{home, other}, imports),
+		"yard first: packs/starter/scripts/merge-local "+was+" to "+now+
+			"; yard first: packs/website/scripts/merge-local "+strings.TrimSpace(string(older))+" to "+now; got != want {
+		t.Errorf("linescripts = %q, want %q", got, want)
+	}
+	if got, want := upgradeStalePackLine(s.fresh, []string{home, other}, []string{"merge-local"}, imports, s.named),
+		"yard first: packs/design/scripts/merge-local is stale until replaced: yardr line apply design --depot r --replace scripts/merge-local"+
+			"; yard second: packs/design/scripts/merge-local is stale until replaced: yardr line apply design --depot r --replace scripts/merge-local"; got != want {
+		t.Errorf("packscripts = %q, want %q", got, want)
+	}
+}
+
+// Where git cannot show that a copy is unedited it is left as it is: a
+// checkout with no repository gives nothing at all, and one whose history
+// cannot be read gives the yard's own scripts, which need none, and keeps the
+// lines' copies.
+func testUpgradeScriptsKeepsCopiesWhereGitFails(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// breakIt breaks the checkout; first is its first commit.
+		breakIt    func(t *testing.T, checkout, first string)
+		own, warns string
+	}{
+		{"no repository", func(t *testing.T, checkout, _ string) {
+			if err := os.RemoveAll(filepath.Join(checkout, ".git")); err != nil {
+				t.Fatal(err)
+			}
+		}, scriptOld, "could not be read at its HEAD"},
+		{"history unreadable", func(t *testing.T, checkout, first string) {
+			if err := os.Remove(filepath.Join(checkout, ".git", "objects", first[:2], first[2:])); err != nil {
+				t.Fatal(err)
+			}
+		}, scriptNew, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkout := scriptsCheckout(t, map[string]string{"merge-local": scriptOld})
+			first, err := gitBytes(context.Background(), checkout, nil, "rev-parse", "HEAD")
+			if err != nil {
+				t.Fatal(err)
+			}
+			commitScripts(t, checkout, map[string]string{"merge-local": scriptNew})
+			home := scriptsHome(t, map[string]string{"merge-local": scriptOld})
+			packsCopy(t, home, "starter", "merge-local", scriptOld)
+			tc.breakIt(t, checkout, strings.TrimSpace(string(first)))
+
+			var warn strings.Builder
+			upgradeScriptsInstall(context.Background(), checkout, []string{home}, nil, &warn)
+
+			if got := scriptText(t, filepath.Join(home, "scripts", "merge-local")); got != tc.own {
+				t.Errorf("the yard's script = %q, want %q", got, tc.own)
+			}
+			if got := scriptText(t, filepath.Join(home, "packs", "starter", "scripts", "merge-local")); got != scriptOld {
+				t.Errorf("the line's copy = %q, want it kept", got)
+			}
+			if tc.warns != "" && !strings.Contains(warn.String(), tc.warns) {
+				t.Errorf("the warnings lack %q:\n%s", tc.warns, warn.String())
+			}
+		})
 	}
 }

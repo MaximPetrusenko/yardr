@@ -3248,6 +3248,7 @@ contrib/assembly/merge-pr      internal/cli
 contrib/assembly/open-pr       internal/cli
 contrib/assembly/post-review   internal/cli
 contrib/assembly/pr-ci         internal/cli
+contrib/assembly/push-fix      internal/cli
 contrib/assembly/              contrib/assembly .
 contrib/burn/                  contrib/burn .
 contrib/demo-line/             contrib/demo-line .

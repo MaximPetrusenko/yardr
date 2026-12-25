@@ -315,11 +315,12 @@ func (a *app) upgradeRun(w, warn io.Writer, ctx context.Context, cfg *config.Con
 	// it: a new script may call what only the new binary knows. A release
 	// carries no checkout to refresh them from, so they stay as they are.
 	// A script a yard lacks is added only where one of its groups runs it,
-	// so each covered yard's groups are read from its own store; a yard
-	// whose groups cannot be read is taken to run none.
+	// and a line's edited copy is named only where one does, so each covered
+	// yard's groups are read from its own store; a yard whose groups cannot
+	// be read gets no script added, and every edited copy named.
 	scripts := &upgradeScripts{}
 	if release == nil {
-		groupsOf := func(home string) []store.Group {
+		groupsOf := func(home string) ([]store.Group, bool) {
 			var groups []store.Group
 			var err error
 			if home == cfg.Home {
@@ -331,21 +332,22 @@ func (a *app) upgradeRun(w, warn io.Writer, ctx context.Context, cfg *config.Con
 			}
 			if err != nil {
 				fmt.Fprintf(warn, "warn: the groups of the yard at %s could not be read, so no script is added there: %v\n", home, err)
-				return nil
+				return nil, false
 			}
-			return groups
+			return groups, true
 		}
 		scripts = upgradeScriptsInstall(ctx, depot.Path, yards, groupsOf, warn)
 	}
 	fmt.Fprintf(w, "%-9s  %s\n", "scripts", scripts.summary())
-	// An installed pack's copy of a refreshed script is not refreshed
-	// with it: an import owns those, and hand edits exist. The line names
-	// the stale copies until the pack is re-applied, with the command
-	// that does, so the yard that runs the installed copy is not left
-	// failing for a reason outside the code; merge-local reads it into
-	// the landing note. Only the run's refreshed scripts are compared. A
-	// release carries no checkout, so nothing is stale.
-	if depot != nil && len(scripts.names()) > 0 {
+	// A line's copy of a script is replaced with them where nobody edited it,
+	// and said on a line of its own, since it is code a group may run. An
+	// edited copy is left, as an import owns those and hand edits exist: the
+	// next line names the stale copies until the pack is re-applied, with the
+	// command that does, so the yard that runs the installed copy is not left
+	// failing for a reason outside the code. merge-local reads both into the
+	// landing note. Only the run's refreshed scripts are compared for the
+	// second. A release carries no checkout, so nothing is replaced or stale.
+	if len(scripts.replaced) > 0 {
 		packsOf := func(home string) ([]store.PackImport, string, bool) {
 			var recs []store.PackImport
 			var yardSettings map[string]string
@@ -366,7 +368,11 @@ func (a *app) upgradeRun(w, warn io.Writer, ctx context.Context, cfg *config.Con
 			}
 			return recs, yardName, true
 		}
-		if stale := upgradeStalePackLine(depot.Path, yards, scripts.names(), packsOf); stale != "" {
+		imports := upgradeImportsOf(yards, packsOf)
+		if lines := scripts.lineScripts(yards, imports); lines != "" {
+			fmt.Fprintf(w, "%-9s  %s\n", "linescripts", lines)
+		}
+		if stale := upgradeStalePackLine(scripts.fresh, yards, scripts.staleNames(), imports, scripts.named); stale != "" {
 			fmt.Fprintf(w, "%-9s  %s\n", "packscripts", stale)
 		}
 	}

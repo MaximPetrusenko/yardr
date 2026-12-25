@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"yardr.dev/yardr/internal/config"
+	"yardr.dev/yardr/internal/store"
 )
 
 // An up-to-date import of an embedded pack makes doctor print nothing about
@@ -122,6 +124,63 @@ func TestDoctorNamesStaleEmbeddedPackCopy(t *testing.T) {
 	if !strings.Contains(out, "lines or connectors: connector linear into the yard") {
 		t.Errorf("doctor lacks connector summary:\n%s", out)
 	}
+
+	// Two depots with the line share one copy of its script. Edited, and run
+	// by a group whose cmd starts with a variable, it is named once, under the
+	// first import; run by none, not at all; and run by a command whose script
+	// is a variable, which may be it, once again.
+	if err := os.WriteFile(script, []byte("#!/bin/sh\n# yard edit\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := a.st.PutDepot(ctx, store.Depot{Name: "api", Base: "main"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	a.json = false
+	if out, err := run(t, a.packCmd(), append([]string{"apply", "starter", "--depot", "api", "--yes"}, starterFlags...)...); err != nil {
+		t.Fatalf("apply into api: %v\n%s", err, out)
+	}
+	named := func(want int) {
+		t.Helper()
+		notes := strings.Join(doctorPackJSON(t, a).State.StalePacks, "\n")
+		a.json = false
+		if got := strings.Count(notes, "scripts/merge-local differs"); got != want {
+			t.Errorf("the script is named %d times, want %d:\n%s", got, want, notes)
+		}
+		if !strings.Contains(notes, "line starter in depot api: ") || !strings.Contains(notes, "line starter in depot web: ") {
+			t.Errorf("an import is missing from the notes:\n%s", notes)
+		}
+	}
+	named(1)
+	groups, err := a.st.Groups(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var runners []store.Group
+	for _, g := range groups {
+		if cmd, _ := g.Config["cmd"].(string); strings.Contains(cmd, script) {
+			if !strings.HasPrefix(cmd, "YARDR_LAND=") {
+				t.Fatalf("the group %s's cmd %q does not start with a variable", g.Name, cmd)
+			}
+			runners = append(runners, g)
+		}
+	}
+	if len(runners) == 0 {
+		t.Fatalf("no group runs %s: %+v", script, groups)
+	}
+	setCmd := func(g store.Group, cmd string) {
+		t.Helper()
+		g.Config["cmd"] = cmd
+		if err := a.st.PutGroup(ctx, g, "me"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, g := range runners {
+		setCmd(g, "/bin/true")
+	}
+	named(0)
+	setCmd(runners[0], `"$SCRIPT"`)
+	named(1)
 }
 
 // Only embedded sources are compared: a pack imported from a directory

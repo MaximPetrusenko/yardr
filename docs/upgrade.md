@@ -4,13 +4,13 @@
 does the hand step whole, by one of two roads. From the checkout of
 the depot the `upgrade_from` setting names it builds yardr and writes
 the build over the binary it runs from, refreshes the scripts the yard
-already runs from its home from the same checkout, checks every
-covered yard runs the new build, and otherwise puts the previous build
-back, the scripts with it. With no depot named, by `--from` or the
-setting, it takes the latest signed release instead
-([from a signed release](#from-a-signed-release)): the road for a
-yardr installed from a release archive, with no checkout and no Go
-beside it. The assembly calls it after the merge when the setting names
+already runs from its home from the same checkout, and the copies its
+lines brought that nobody edited, checks every covered yard runs the new
+build, and otherwise puts the previous build back, the scripts with it.
+With no depot named, by `--from` or the setting, it takes the latest
+signed release instead ([from a signed release](#from-a-signed-release)):
+the road for a yardr installed from a release archive, with no checkout
+and no Go beside it. The assembly calls it after the merge when the setting names
 the depot; by hand, the depot road is run after pulling instead of
 `go install .`, and the release road needs nothing pulled and no
 toolchain.
@@ -138,8 +138,9 @@ configured.
 too — calls it after the push and before the advance: when
 `upgrade_from` names the landed bead's depot, it runs the installed
 yardr's `upgrade` and folds the one-line summary into the landing note,
-with the scripts the install refreshed by name, and the seconds into
-the group's log line.
+with the scripts the install refreshed by name, the line copies it
+replaced with the commits of both texts and the stale ones it names, and
+the seconds into the group's log line.
 
 ```sh
 merged 6a07178 (+412 code, +98 test), tested with the base's copy of .yardr/test in 355 s; install ok in 24 s (scripts refreshed: merge-local)
@@ -216,10 +217,10 @@ codesign --force --sign "<the certificate's name>" --identifier dev.yardr.yardr 
 
 The groups of a yard run scripts from `<home>/scripts`: `merge-local` for
 the assembly, `integrate-train`, `pr-train` and `pr-merge` for trains,
-`merge-pr` and `pr-ci` for the pull requests of outside, `open-pr` for the
-public line, `post-review` for both, `deploy-dokku` and
-`deploy-void` for deploy stages, `return-branch` for a peer, `take-branch`
-for work done by hand. The
+`merge-pr` and `pr-ci` for the pull requests of outside, `push-fix` to
+push a fix to one, `open-pr` for the public line, `post-review` for both,
+`deploy-dokku` and `deploy-void` for deploy stages, `return-branch` for a
+peer, `take-branch` for work done by hand. The
 operator installs each once by hand (`install contrib/assembly/merge-local
 ~/.yardr/scripts/`, [line.md](line.md#setup)), and a copy is only as new
 as that step. A fix that lands in a script then reaches no landing until
@@ -227,22 +228,53 @@ someone installs it again. So after the install the depot road refreshes
 the copies from the same checkout, and a fix to a script is live for the
 next landing, as a fix to the binary is. (The release road has no
 checkout to refresh from, as [its section](#from-a-signed-release)
-says, and leaves the copies as they are.) It reads the twelve scripts from
+says, and leaves the copies as they are.) It reads the thirteen scripts from
 where the docs have the operator install them from, `contrib/assembly/`
 (`merge-local`, `integrate-train`, `pr-train`, `pr-merge`, `merge-pr`, `open-pr`,
-`post-review`, `pr-ci`),
+`post-review`, `pr-ci`, `push-fix`),
 `contrib/deploy/` (`deploy-dokku`, `deploy-void`),
 `contrib/peer/return-branch` and `contrib/byhand/take-branch`, and
-writes each under its own name.
+writes each under its own name. It reads each as the checkout's `HEAD`
+has it, never from the working tree, so nothing uncommitted reaches a
+yard; a checkout with no commit keeps every script as it is, with a
+warning.
 
 A script the yard does not have is added only where one of the yard's
-groups runs it: the first word of the group's `cmd`, with a leading `~/`
-read as the home directory, is `<home>/scripts/<name>`. Adding the group is
-the consent, and the next upgrade puts the script there (making the
-directory where there is none), as `<name> added` on the `scripts` line. A
-yard that never set the group up has no use for the script, so it is not
-added, and a script the checkout does not have leaves the yard's alone. A copy whose
-bytes equal the checkout's is not touched and gets no `.previous`.
+groups runs it: an `exec` group whose command's script, the word after
+any leading `NAME=value` assignments, with a leading `~/` read as the home
+directory, is `<home>/scripts/<name>`. A script named by a variable
+(`$SCRIPT`) adds nothing: which one it is, yardr cannot tell. Adding the
+group is the consent, and the next upgrade puts the script there (making
+the directory where there is none), as `<name> added` on the `scripts`
+line. A yard that never set the group up has no use for the script, so it
+is not added, and a script the checkout does not have leaves the yard's
+alone. A copy whose bytes equal the checkout's is not touched and gets no
+`.previous`.
+
+The copies a line brought, `<home>/packs/<line>/scripts/<name>`, are
+refreshed too where nobody edited them: a copy that differs from the
+checkout's is unedited when a commit of that script's file in the
+checkout's history had exactly its bytes. It is replaced as the yard's own
+script is, on every install from a checkout, whether or not the yard has
+the script in `<home>/scripts`. A copy whose bytes no commit had, or that
+git cannot check, is left as it is. A group may run what was replaced, so
+the upgrade names each such copy on its `linescripts` line, which the
+assembly puts into the landing note: with the commit that brought the old
+bytes and the last commit of the file, joined by `; `, and led by the yard
+where several are covered:
+
+```sh
+linescripts  packs/contributors/scripts/pr-ci 1a2b3c4 to 5d6e7f8
+```
+
+An edited copy stays behind until somebody takes the new one. Where a
+group of the yard runs it, the upgrade's `packscripts` line names it, when
+it refreshed the script it is a copy of, with the `apply --replace` command
+that does, and `yardr doctor` names it too ([doctor.md](doctor.md)), both
+once for the one copy whatever depots the line is in. One no group runs is
+nobody's to take, so it is not named. A group whose command's script is a
+variable may run any of them, so it keeps them all named, and so does a
+yard whose groups cannot be read.
 
 A copy that differs is replaced, never written in place. `sh` reads a
 script as it runs, so writing over one changes what a landing that is
@@ -251,8 +283,9 @@ running reads next. The upgrade writes the new file beside it as
 the old name. The landing that is running keeps the file it opened, and
 the next one starts on the new. The bytes replaced stay as
 `<name>.previous` in the same directory, one generation, overwritten each
-time. That is the way back for a copy someone edited by hand. The upgrade
-does not look for hand edits; whatever differs is replaced.
+time. That is the way back for a script someone edited by hand: the
+upgrade looks for no hand edits in `<home>/scripts`, and replaces whatever
+differs there.
 
 A new file that fails `sh -n` is not installed, and neither is one that
 cannot be written. The yard's copy stays as it was, and the upgrade prints
@@ -261,24 +294,25 @@ fails the upgrade. The binary is installed and verified whatever happens
 here, and the warning lands in the log the assembly keeps.
 
 Each covered yard's own `<home>/scripts` is refreshed, the same set the
-binary covers, with the scripts each has. The copies a line carries under
-`<home>/packs/*` and `<home>/flows/*` are not refreshed. A line import owns
-those, and no group of a yard set up by hand runs them: they are refreshed
-by `yardr line apply`, and `yardr doctor` names the imports whose copies
-are behind what the running binary would copy.
+binary covers, with the scripts each has, and so are its lines' unedited
+copies. What else a line copies, its roles, stage files and page frames
+under `<home>/packs/*` and `<home>/flows/*`, is not: a line import owns
+those, `yardr line apply` refreshes them, and `yardr doctor` names the
+imports whose copies are behind what the running binary would copy.
 
 The upgrade says it in one line between `install` and `health`:
 `scripts   merge-local, integrate-train refreshed`. The line reads
 `scripts   current` when every copy it found was the checkout's, and
 `scripts   kept as they were, see the warnings above` when every copy it
 tried to refresh was kept, with a warning for each. On a rollback each script this run
-replaced goes back from its `.previous`, once the previous binary is
-back, because a new script may call what only the new binary knows, and
-each script it added is removed, since it had none before. A run that
-both adds and refreshes says the added first
+replaced goes back from its `.previous`, a line's copy too, once the
+previous binary is back, because a new script may call what only the new
+binary knows, and each script it added is removed, since it had none
+before. A run that both adds and refreshes says the added first
 (`scripts   take-branch added, merge-local refreshed`). The
-output then adds `scripts   merge-local put back`, and a put-back copy
-has no `.previous` left.
+output then adds
+`scripts   merge-local, packs/contributors/scripts/pr-ci put back`, and a
+put-back copy has no `.previous` left.
 
 The installed yardr has to be one that does this. The upgrade that
 installs the first such build is still run by the old one and refreshes

@@ -1659,9 +1659,12 @@ if [ -n "$LANDING" ]; then
         # fix this landing carried to one of them is live from the next one.
         refreshed=$(printf '%s\n' "$upgrade_out" | sed -n 's/^scripts  *\(.*\) refreshed$/\1/p' | tail -n 1)
         [ -z "$refreshed" ] || upgrade_note="$upgrade_note (scripts refreshed: $refreshed)"
-        # An installed pack's copy of a refreshed script is not refreshed
-        # with it: an import owns those. The note names the stale copies
-        # until the pack is re-applied, with the command that does.
+        # The install replaces a line's copy nobody edited too, and only this
+        # note says that code a group runs has changed.
+        replaced=$(printf '%s\n' "$upgrade_out" | sed -n 's/^linescripts  *\(.*\)$/\1/p' | tail -n 1)
+        [ -z "$replaced" ] || upgrade_note="$upgrade_note (line scripts replaced: $replaced)"
+        # An edited copy is left: an import owns those. The note names the
+        # stale ones until the pack is re-applied, with the command that does.
         stale=$(printf '%s\n' "$upgrade_out" | sed -n 's/^packscripts  *\(.*\)$/\1/p' | tail -n 1)
         [ -z "$stale" ] || upgrade_note="$upgrade_note (stale pack copies: $stale)"
       else

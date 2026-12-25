@@ -20,11 +20,13 @@ func packImportSummary(rec store.PackImport) string {
 
 // stalePackNotes are the imports of embedded packs whose copied files
 // differ from or are missing against what the running binary carries.
-// Each differing script names its --replace command, missing files keep
-// the pack apply advice, and other differing files are counted with the
-// pack check --diff command. Embedded sources alone are compared: a
-// directory, URL or earlier record is not compared. Notes, never quieted
-// and never faults.
+// Each differing script that a group runs names its --replace command,
+// once for the one copy all imports of a pack share, under the first that
+// carries it; a script no group runs is nobody's to take, so it is not
+// named. Missing files keep the pack apply advice, and other differing
+// files are counted with the pack check --diff command. Embedded sources
+// alone are compared: a directory, URL or earlier record is not compared.
+// Notes, never quieted and never faults.
 func stalePackNotes(ctx context.Context, st store.API, cfg *config.Config) ([]string, error) {
 	recs, err := st.Packs(ctx)
 	if err != nil {
@@ -32,6 +34,9 @@ func stalePackNotes(ctx context.Context, st store.API, cfg *config.Config) ([]st
 	}
 	yardr := yardrAt(cfg.Home)
 	build := version.Describe()
+	// Groups that cannot be read hide no script.
+	groups, groupsErr := st.Groups(ctx)
+	said := map[string]bool{}
 	var notes []string
 	for _, rec := range recs {
 		if !fromEmbedded(rec.Source) || !packs.Carries(rec.Pack) {
@@ -58,10 +63,11 @@ func stalePackNotes(ctx context.Context, st store.API, cfg *config.Config) ([]st
 			}
 			switch o.Action {
 			case pack.Differs:
-				if o.File != nil && o.File.Mode == "0755" {
-					diffScripts = append(diffScripts, o.Name)
-				} else {
+				if o.File == nil || o.File.Mode != "0755" {
 					diffOther = append(diffOther, o.Name)
+				} else if !said[o.File.To] && upgradeScriptNamed(groups, groupsErr == nil, o.File.To) {
+					said[o.File.To] = true
+					diffScripts = append(diffScripts, o.Name)
 				}
 			case pack.Create:
 				missing = append(missing, o.Name)
