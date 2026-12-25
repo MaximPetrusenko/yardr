@@ -407,15 +407,12 @@ func TestNoteFromAPaneIsThatPanesActor(t *testing.T) {
 		if notes, _ := s.Notes(ctx, b.ID); notes[len(notes)-1].Author != actor {
 			t.Fatalf("Notes = %+v, want the session's actor", notes)
 		}
-		// Through the other writes the pane's note is that session's too.
+		// Through AddNote the pane's note is that session's too.
 		if err := s.AddNote(pane, b.ID, "the yard's own, supposedly", "op"); err != nil {
 			t.Fatal(err)
 		}
 		if notes, _ := s.Notes(ctx, b.ID); notes[len(notes)-1].Author != actor {
 			t.Fatalf("AddNote from the pane as op = %+v, want %q", notes[len(notes)-1], actor)
-		}
-		if got, err := s.AddNoted(pane, b.ID, "seq and all", "op"); err != nil || got.Author != actor {
-			t.Fatalf("AddNoted from the pane as op = %+v, %v, want %q", got, err, actor)
 		}
 		// A session claim the pane does not bear out is no refusal: the
 		// note lands as the pane's session's, and the claim still says
@@ -476,7 +473,7 @@ func TestNoteFromAPaneIsThatPanesActor(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := s.CrewStarted(ctx, "yardmaster", shell(nil)); err != nil {
+		if err := s.CrewStartedFor(ctx, "yardmaster", "", shell(nil)); err != nil {
 			t.Fatal(err)
 		}
 		n, err := s.AddNotedAs(store.WithCaller(ctx, me), b.ID, "do something else", "op", "")

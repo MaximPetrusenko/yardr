@@ -51,11 +51,11 @@ func TestSettingsAreTheOperatorsToChange(t *testing.T) {
 		}
 	}
 	t.Run("a crew member's pane", func(t *testing.T) {
-		if err := s.CrewStarted(ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+		if err := s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 			t.Fatal(err)
 		}
 		refused(t, pane, "yardmaster", "yardmaster")
-		if err := s.CrewStopped(ctx, "yardmaster", "the test is over"); err != nil {
+		if err := s.CrewStoppedFor(ctx, "yardmaster", "", "the test is over"); err != nil {
 			t.Fatal(err)
 		}
 	})

@@ -97,26 +97,27 @@ func (d *Dispatcher) limits(ctx context.Context, r Runner, s *store.Session, g s
 	// to the one session_aged leaves below.
 	d.agentSession(ctx, r, s)
 	d.model(ctx, r, s, g)
-	switch st := d.status[s.ID]; st {
+	m := d.mem(s.ID)
+	switch m.status {
 	case "idle", "done":
 		d.stall(ctx, r, s, g)
 	case "unknown":
 		// herdr cannot tell: neither idle nor going.
 	default:
-		delete(d.fresh, s.ID) // it got going
+		m.fresh = time.Time{} // it got going
 	}
 
 	if agent {
-		st := d.status[s.ID]
+		st := m.status
 		idleAt := d.now()
 		idleNow := st == "idle" || st == "done"
 		if st != "working" {
-			delete(d.still, s.ID)
+			m.still = stillPane{}
 		} else if d.stillIdle(ctx, r, s, g, idleAt) {
 			// Its pane has stood unchanged past the group's still
 			// limit: it counts as idle, whatever herdr says, and
 			// everything below holds for it.
-			if _, ok := d.idleSince[s.ID]; !ok {
+			if m.idle.since.IsZero() {
 				d.Log.Info("session's pane unchanged while working: counted as idle",
 					"session", s.ID, "bead", s.Bead)
 			}
@@ -136,10 +137,7 @@ func (d *Dispatcher) limits(ctx context.Context, r Runner, s *store.Session, g s
 			// yardmaster was told of with the time, and yardr prompts it then
 			// (harness_reset.go): not an idle spell, and nothing to stop
 			// before the window opens.
-			delete(d.idleSince, s.ID)
-			delete(d.idleTold, s.ID)
-			delete(d.idleNudged, s.ID)
-			delete(d.idleOutcomeTold, s.ID)
+			m.idle = idleSpell{}
 			if d.now().Before(due) {
 				d.lookAt(due)
 			} else {
@@ -151,25 +149,20 @@ func (d *Dispatcher) limits(ctx context.Context, r Runner, s *store.Session, g s
 			// told or prodded. When the snooze ends the key goes and the
 			// idle count starts fresh from the next pass. The age limit
 			// below is not moved by it.
-			delete(d.idleSince, s.ID)
-			delete(d.idleTold, s.ID)
-			delete(d.idleNudged, s.ID)
-			delete(d.idleOutcomeTold, s.ID)
+			m.idle = idleSpell{}
 			if d.now().Before(due) {
 				d.lookAt(due)
 			} else {
 				d.unsnooze(ctx, s)
 			}
 		} else if idleNow {
-			since, ok := d.idleSince[s.ID]
-			if !ok {
+			if m.idle.since.IsZero() {
 				// Counted from the first pass that saw it idle; a restarted
 				// daemon starts the count again.
-				since = idleAt
-				d.idleSince[s.ID] = idleAt
+				m.idle.since = idleAt
 			}
-			idleFor := idleAt.Sub(since)
-			tell := idleOn && idleFor >= idle && !d.idleTold[s.ID]
+			idleFor := idleAt.Sub(m.idle.since)
+			tell := idleOn && idleFor >= idle && !m.idle.told
 			// The pane says why an agent is idle, where a status cannot: it
 			// is read while the spell is young, for a harness that stopped
 			// on an error (harness.go), when a try for one is due, and once
@@ -188,10 +181,10 @@ func (d *Dispatcher) limits(ctx context.Context, r Runner, s *store.Session, g s
 				// limit on, and a grace does not end it meanwhile.
 				d.Log.Info("session idle with background work running: not told", "session", s.ID, "bead", s.Bead,
 					"idle", round(idleFor))
-				d.idleSince[s.ID] = idleAt
+				m.idle.since = idleAt
 				tell, idleFor = false, 0
 			}
-			if !d.idleTold[s.ID] && s.Handle[HarnessErrorKey] == nil {
+			if !m.idle.told && s.Handle[HarnessErrorKey] == nil {
 				// Before the idle limit counts: one prompt to hand on,
 				// while the session can still act on it itself.
 				d.idleNudge(ctx, r, s, g, tail, read)
@@ -204,7 +197,7 @@ func (d *Dispatcher) limits(ctx context.Context, r Runner, s *store.Session, g s
 				tell, idleFor = false, 0
 			}
 			if tell {
-				d.idleTold[s.ID] = true
+				m.idle.told = true
 				d.Log.Warn("session idle", "session", s.ID, "bead", s.Bead, "idle", round(idleFor))
 				extra := map[string]any{}
 				if read {
@@ -221,10 +214,7 @@ func (d *Dispatcher) limits(ctx context.Context, r Runner, s *store.Session, g s
 				return false
 			}
 		} else {
-			delete(d.idleSince, s.ID)
-			delete(d.idleTold, s.ID)
-			delete(d.idleNudged, s.ID)
-			delete(d.idleOutcomeTold, s.ID)
+			m.idle = idleSpell{}
 			if st == "working" {
 				d.snoozeOver(ctx, s)
 			}
@@ -286,14 +276,7 @@ func (d *Dispatcher) limits(ctx context.Context, r Runner, s *store.Session, g s
 				extra = map[string]any{"read": waiter.WaitRead(s.Bead)}
 			}
 			d.limitEvent(ctx, *s, "session_aged", "age", ranFor, age, stopAfter, !waits, extra)
-			h := maps.Clone(s.Handle)
-			if h == nil {
-				h = map[string]any{}
-			}
-			h[AgedAt] = now.UTC().Format(time.RFC3339)
-			if err := d.Store.SetHandle(ctx, s.ID, h); err != nil {
-				d.Log.Warn("mark session aged", "session", s.ID, "err", err)
-			}
+			d.setHandle(ctx, beadSession{s}, withHandle(s.Handle, AgedAt, now.UTC().Format(time.RFC3339)))
 		}
 		if stops && ranFor >= age+grace {
 			d.end(ctx, *s, "failed", fmt.Sprintf("ran for %s (limit %s, grace %s)",
@@ -323,16 +306,7 @@ func (d *Dispatcher) limits(ctx context.Context, r Runner, s *store.Session, g s
 // snooze; the count of consecutive snoozes stays, and only a pane that
 // changed breaks the run (snoozeOver).
 func (d *Dispatcher) unsnooze(ctx context.Context, s *store.Session) {
-	h := maps.Clone(s.Handle)
-	if h == nil {
-		h = map[string]any{}
-	}
-	delete(h, snoozeUntil)
-	if err := d.Store.SetHandle(ctx, s.ID, h); err != nil {
-		d.Log.Warn("end a session's snooze", "session", s.ID, "err", err)
-		return
-	}
-	s.Handle = h
+	d.setHandle(ctx, beadSession{s}, withoutHandle(s.Handle, snoozeUntil))
 }
 
 // snoozeOver breaks the run of consecutive snoozes of s, whose agent is
@@ -346,16 +320,7 @@ func (d *Dispatcher) snoozeOver(ctx context.Context, s *store.Session) {
 	if s.Handle[snoozeCount] == nil {
 		return
 	}
-	h := maps.Clone(s.Handle)
-	if h == nil {
-		h = map[string]any{}
-	}
-	delete(h, snoozeCount)
-	if err := d.Store.SetHandle(ctx, s.ID, h); err != nil {
-		d.Log.Warn("break a session's run of snoozes", "session", s.ID, "err", err)
-		return
-	}
-	s.Handle = h
+	d.setHandle(ctx, beadSession{s}, withoutHandle(s.Handle, snoozeCount))
 }
 
 // stillPane is the end of a working agent's pane as last seen, and when it
@@ -375,24 +340,22 @@ type stillPane struct {
 // only runners with a pane to read; what is remembered is this process's,
 // and a daemon that replaced itself counts again.
 func (d *Dispatcher) stillIdle(ctx context.Context, r Runner, s *store.Session, g store.Group, now time.Time) bool {
+	m := d.mem(s.ID)
 	lim, on := limit(g.Config, "still", DefaultStillLimit, true)
 	t, ok := r.(Tailer)
 	if !on || !ok {
-		delete(d.still, s.ID)
+		m.still = stillPane{}
 		return false
 	}
 	tail, err := t.Tail(ctx, s.Handle, stallTail)
 	if err != nil {
-		delete(d.still, s.ID)
+		m.still = stillPane{}
 		return false // a pane that cannot be read says nothing either way
 	}
-	if was, ok := d.still[s.ID]; ok && was.tail == tail {
-		return now.Sub(was.since) >= lim
+	if !m.still.since.IsZero() && m.still.tail == tail {
+		return now.Sub(m.still.since) >= lim
 	}
-	if d.still == nil {
-		d.still = map[string]stillPane{}
-	}
-	d.still[s.ID] = stillPane{tail: tail, since: now}
+	m.still = stillPane{tail: tail, since: now}
 	return false
 }
 
@@ -421,10 +384,8 @@ func (d *Dispatcher) stillIdle(ctx context.Context, r Runner, s *store.Session, 
 // tail and read are that tail: the end of the pane as read for the
 // spell's other looks on this pass, and whether one was read.
 func (d *Dispatcher) idleNudge(ctx context.Context, r Runner, s *store.Session, g store.Group, tail string, read bool) {
-	if d.idleNudged[s.ID] {
-		return
-	}
-	if _, fresh := d.fresh[s.ID]; fresh {
+	m := d.mem(s.ID)
+	if m.idle.nudged || !m.fresh.IsZero() {
 		return
 	}
 	if s.Handle[StalledAt] != nil {
@@ -489,13 +450,13 @@ func (d *Dispatcher) idleNudge(ctx context.Context, r Runner, s *store.Session, 
 		// For good, as a note's telling that fails: give up for this
 		// spell, so one bad handle does not log on every pass.
 		d.Log.Warn("idle nudge could not be sent", "session", s.ID, "bead", s.Bead, "err", err)
-		d.idleNudged[s.ID] = true
+		m.idle.nudged = true
 		return
 	}
 	if !told {
 		return // held, or herdr down: due on a later pass
 	}
-	d.idleNudged[s.ID] = true
+	m.idle.nudged = true
 	d.Log.Info("idle session nudged to hand on", "session", s.ID, "bead", s.Bead, "delivery", delivery)
 	data := map[string]any{"session": s.ID, "stage": s.Stage, "delivery": delivery}
 	if pane, _ := s.Handle["pane"].(string); pane != "" {
@@ -517,10 +478,8 @@ func (d *Dispatcher) idleNudge(ctx context.Context, r Runner, s *store.Session, 
 // else's, whose own last note carries no test line, or that cannot act gets
 // none, and session_idle goes as today.
 func (d *Dispatcher) outcomeIdle(ctx context.Context, r Runner, s *store.Session) bool {
-	if d.idleOutcomeTold[s.ID] {
-		return false
-	}
-	if _, fresh := d.fresh[s.ID]; fresh {
+	m := d.mem(s.ID)
+	if m.idle.outcomeTold || !m.fresh.IsZero() {
 		return false
 	}
 	if s.Handle[StalledAt] != nil {
@@ -563,14 +522,14 @@ func (d *Dispatcher) outcomeIdle(ctx context.Context, r Runner, s *store.Session
 	told, delivery, err := d.nudgeSession(ctx, r, s, text)
 	if err != nil {
 		d.Log.Warn("idle outcome line could not be sent", "session", s.ID, "bead", s.Bead, "err", err)
-		d.idleNudged[s.ID] = true
+		m.idle.nudged = true
 		return false
 	}
 	if !told {
 		return false
 	}
-	d.idleNudged[s.ID] = true
-	d.idleOutcomeTold[s.ID] = true
+	m.idle.nudged = true
+	m.idle.outcomeTold = true
 	d.Log.Info("idle session sent its outcomes before session_idle", "session", s.ID, "bead", s.Bead, "delivery", delivery)
 	data := map[string]any{"session": s.ID, "stage": s.Stage, "delivery": delivery}
 	if pane, _ := s.Handle["pane"].(string); pane != "" {

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -8,11 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -22,6 +25,7 @@ import (
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
+	"yardr.dev/yardr/packs"
 )
 
 func TestSourceParamLineDefault(t *testing.T) {
@@ -1622,6 +1626,35 @@ func TestSourceCommandFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(own); err != nil {
 		t.Fatalf("the operator's own program was removed: %v", err)
+	}
+}
+
+// A declaration in a pack's directory in a checkout is added, and proposed by
+// an ask, with the programs the pack shares with another, which do not stand
+// beside it there (packs/shared.json).
+func TestSourceAddFromAPackInACheckout(t *testing.T) {
+	t.Parallel()
+	home := shortDir(t, "yc")
+	a := testApp(t, storetest.New(t), home)
+	a.actor = "jo"
+	want, err := fs.ReadFile(packs.FS, "google-docs/google-mint")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"google-docs", "google-slides"} {
+		if out, err := run(t, a.sourceCmd(), "add", "../../packs/google-docs/"+name+".yaml"); err != nil {
+			t.Fatalf("add %s: %q %v", name, out, err)
+		}
+		copied := filepath.Join(home, "sources", name, "google-mint")
+		if got, err := os.ReadFile(copied); err != nil || !bytes.Equal(got, want) {
+			t.Errorf("%s is not the pack's google-mint: %v", copied, err)
+		}
+	}
+	carried, err := sourceAddCarried("source add ../../packs/google-docs/google-slides.yaml")
+	if err != nil || len(carried) != 1 || !slices.ContainsFunc(carried[0].Files, func(f store.AskFile) bool {
+		return f.Program == "google-mint" && f.Text == string(want)
+	}) {
+		t.Errorf("the ask carries %+v, %v", carried, err)
 	}
 }
 

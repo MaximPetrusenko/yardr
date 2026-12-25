@@ -107,8 +107,7 @@ told apart by the worktree it runs in
 `YARDR_SESSION` and no pane the store knows, and is not checked. `yardr
 review` sends the stage and revision the form showed instead: it refuses a
 decision on a bead that moved or changed since. Every move takes
-`--revision <rev>` for the same compare-and-swap, as BDP writes take
-`If-Match`.
+`--revision <rev>` for the same compare-and-swap.
 
 **Done waits for unread notes.** The daemon tells the session of a note
 written for it once, when its agent is idle, but a note it never got to
@@ -231,7 +230,7 @@ to `review`.
 
 The landing run (`go test -race` on the selection plus the
 black-box suites, vet for linux too, and, beside it since yardr-9xd9,
-the store, dispatch, bdp and web suites again over the socket when the
+the store, dispatch and web suites again over the socket when the
 plain selection holds one of them; the socket step's output is printed
 when the first has ended, and the run is red when either is) runs once
 per bead, in the assembly, on exactly the commit that lands (section 4):
@@ -339,9 +338,9 @@ neither the selection nor the black-box suites can see:
   packages that read the repository's own flows), and a changed file
   that is neither Go, embedded nor in the table still runs every
   package. What is left is a row that names too few packages;
-- store, dispatch, bdp or web behaviour over the unix socket that the
+- store, dispatch or web behaviour over the unix socket that the
   gate skips: the socket leg runs at a landing only when the plain
-  selection already holds one of the four, the same reach the plain
+  selection already holds one of the three, the same reach the plain
   run accepts everywhere else;
 - a test in a package the branch neither changed nor is imported by,
   and none of those suites, which fails for a reason no import shows
@@ -660,7 +659,9 @@ for the test command themselves, so a wrap in the command shares theirs
    checkout is in: keep the base checked out nowhere and a dirty checkout
    never blocks the queue. Where the push went through and the fast-forward
    then fails, the bead is held too, since the remote has the commit already
-   and no builder can mend that;
+   and no builder can mend that. The next run, after that or after a landing
+   killed between the two, brings the base up to the commit, tests it again
+   and closes the bead where the tests pass; nothing lands twice;
 6. installs the landed build if the yard's `upgrade_from` setting names the
    bead's depot: it runs the installed yardr's `upgrade` and folds its
    one-line summary into the landing note, with the scripts the install
@@ -2044,8 +2045,8 @@ the next section has it), and the apply writes the route for each:
 routes the stage by hand instead (`yardr route add --stage review-post --type pr
 --originator any --group yardr-post`). The script is refreshed by `yardr
 upgrade` from the checkout it builds, once installed
-([upgrade.md](upgrade.md#the-scripts)); the line carries a copy that a test
-holds equal. The reviewer's role is what stores the review,
+([upgrade.md](upgrade.md#the-scripts)); the line carries the
+same file. The reviewer's role is what stores the review,
 and the line's flow is what sends the bead to `review-post`, so a yard that
 upgrades the script applies the line again too: a yard that has not keeps its
 old flow and role, and its reviewer's `done` goes straight to `ciwait` with
@@ -2224,7 +2225,7 @@ stage by hand instead (`yardr route add --stage ciwait --type pr --originator
 any --group pr-ci`), a default that a later apply with the mapping leaves to
 work the stage. The script is refreshed by `yardr upgrade` from the checkout
 it builds, once installed ([upgrade.md](upgrade.md#the-scripts)); the line
-carries a copy that a test holds equal. The script tests only a head the
+carries the same file. The script tests only a head the
 reviewer recorded as `reviewed_head`, and the line's reviewer role is what
 records it, so a yard that upgrades the script applies the line again too. A
 pull request that waits in `ciwait` before then is held until its head has been
@@ -2364,7 +2365,7 @@ routes the stage by hand instead (`yardr route add --stage push --type pr
 --originator any --group push-fix`), a default that a later apply with the
 mapping leaves to work the stage. The script is refreshed by `yardr upgrade`
 from the checkout it builds, once installed ([upgrade.md](upgrade.md#the-scripts));
-the line carries a copy that a test holds equal.
+the line carries the same file.
 
 ## Merging pull requests
 

@@ -59,8 +59,8 @@ func blockersOf(t *testing.T, s store.API, ctx context.Context, id string) []str
 	return bs
 }
 
-// An --at approved edge stores and lists: Deps from both ends, AllDeps and
-// the snapshot carry it.
+// An --at approved edge stores and lists: Deps from both ends and AllDeps
+// carry it.
 func TestStagedBlocksStoresAndLists(t *testing.T) {
 	t.Parallel()
 	s, ctx := stagedYard(t)
@@ -83,13 +83,6 @@ func TestStagedBlocksStoresAndLists(t *testing.T) {
 	}
 	if len(all) != 1 || all[0].At != "approved" {
 		t.Fatalf("AllDeps = %+v, want the staged edge", all)
-	}
-	snap, err := s.Snapshot(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(snap.Deps) != 1 || snap.Deps[0].At != "approved" {
-		t.Fatalf("snapshot deps = %+v, want the staged edge", snap.Deps)
 	}
 }
 

@@ -1549,6 +1549,7 @@ func TestGoogleMailDraftBuild(t *testing.T) {
 		{name: "utf-8 body", params: map[string]string{"to": "someone@example.com", "subject": "hello", "body": "Caf\u00e9 \u2615"},
 			wantMIME: "To: someone@example.com\nSubject: hello\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: base64\n\nQ2Fmw6kg4piV\n"},
 		{name: "raw passthrough", params: map[string]string{"raw": "RnJvbTptZQ"}, wantRaw: "RnJvbTptZQ"},
+		{name: "raw of more than one argument holds", params: map[string]string{"raw": strings.Repeat("YWJj", 50000)}, wantRaw: strings.Repeat("YWJj", 50000)},
 		{name: "padded raw passthrough", params: map[string]string{"raw": "RnJvbTptZQ=="}, wantRaw: "RnJvbTptZQ=="},
 		{name: "edit headers", call: "draft_edit", params: map[string]string{"id": draftID, "to": "someone@example.com", "subject": "hello", "body": "The body."},
 			wantMIME: "To: someone@example.com\nSubject: hello\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: base64\n\nVGhlIGJvZHku\n",
@@ -2061,6 +2062,10 @@ func TestGoogleDocsWriteBuilds(t *testing.T) {
 			paras:  `[{"text":"Lunch 🍜 places","style":"HEADING_1"},{"text":"Friday it is.","style":"NORMAL_TEXT"}]`,
 			insert: `{"endOfSegmentLocation":{},"text":"Lunch 🍜 places\nFriday it is."}`,
 			styles: []string{style(12, 27, "HEADING_1"), style(28, 41, "NORMAL_TEXT")}},
+		{name: "more than one argument holds", doc: "full",
+			paras:  `[{"text":"` + strings.Repeat("字", 50000) + `","style":"NORMAL_TEXT"}]`,
+			insert: `{"endOfSegmentLocation":{},"text":"` + strings.Repeat("字", 50000) + `"}`,
+			styles: []string{style(12, 50012, "NORMAL_TEXT")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			standin, srv := writeStandin(t)
@@ -2351,6 +2356,7 @@ func TestGoogleDocsReplaceBuilds(t *testing.T) {
 		{name: "a match in a header counts", doc: "headed", find: "Lunch", with: "Dinner"},
 		{name: "a match in a footnote counts", doc: "noted", find: "Lunch", with: "Dinner"},
 		{name: "quotes survive", doc: "one", find: "Lunch", with: `Dinner "chez Ada"`},
+		{name: "more than one argument holds", doc: "one", find: "Lunch", with: strings.Repeat("字", 50000)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			standin, srv := replaceStandin(t)

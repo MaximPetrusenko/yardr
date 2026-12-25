@@ -706,11 +706,11 @@ func TestWaitingTheViewerAndTheGate(t *testing.T) {
 			t.Error("Waiting let a pane read as hal")
 		}
 	}
-	if err := s.CrewStarted(ctx, "yardmaster", paneShell(t, "yardmaster")); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", paneShell(t, "yardmaster")); err != nil {
 		t.Fatal(err)
 	}
 	checkPane(want)
-	if err := own.CrewStopped(ctx, "yardmaster", "finished"); err != nil {
+	if err := own.CrewStoppedFor(ctx, "yardmaster", "", "finished"); err != nil {
 		t.Fatal(err)
 	}
 	sess, err := s.Claim(ctx, "pk-building", "builders", "building", "yard")

@@ -217,7 +217,7 @@ func TestThreadStateAcme(t *testing.T) {
 	}
 	inbox := func() int {
 		t.Helper()
-		page, err := st.Inbox(ctx, "yardmaster", 0)
+		page, err := st.InboxFor(ctx, "yardmaster", "", 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -373,7 +373,7 @@ func TestThreadStateGitHub(t *testing.T) {
 		if _, _, err := own.RecordHook(ctx, "github", change.Map(), []byte("{}"), nil); err != nil {
 			t.Fatal(err)
 		}
-		if page, err := st.Inbox(ctx, "yardmaster", 0); err != nil || len(page.Events) != 1 {
+		if page, err := st.InboxFor(ctx, "yardmaster", "", 0); err != nil || len(page.Events) != 1 {
 			t.Fatalf("%v: the delivery of its own change reached its inbox: %+v, %v", c.args, page, err)
 		}
 	}

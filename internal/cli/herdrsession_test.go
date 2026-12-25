@@ -133,14 +133,14 @@ func TestStatusNamesTheHerdrSession(t *testing.T) {
 func TestSettingsSetHerdrSessionWhileCrewRuns(t *testing.T) {
 	_, st, a := statusYard(t, "abcdef123456")
 	ctx := context.Background()
-	if err := st.CrewStarted(ctx, "yardmaster", yardmasterHandle()); err != nil {
+	if err := st.CrewStartedFor(ctx, "yardmaster", "", yardmasterHandle()); err != nil {
 		t.Fatal(err)
 	}
 	out, err := run(t, a().rootCmd(), "settings", "set", "herdr_session", "gc", "--actor", "Jo")
 	if err == nil || !strings.Contains(err.Error(), "crew member yardmaster") {
 		t.Fatalf("settings set herdr_session = %v\n%s", err, out)
 	}
-	if err := st.CrewStopped(ctx, "yardmaster", "test"); err != nil {
+	if err := st.CrewStoppedFor(ctx, "yardmaster", "", "test"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := run(t, a().rootCmd(), "settings", "set", "herdr_session", "gc", "--actor", "Jo"); err != nil {

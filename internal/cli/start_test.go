@@ -37,7 +37,7 @@ func stubStart(t *testing.T, st store.API, handle map[string]any) *int {
 	spawnDaemon = func([]string, *config.Config) (<-chan error, error) {
 		n++
 		if handle != nil {
-			if err := st.CrewStarted(context.Background(), "yardmaster", handle); err != nil {
+			if err := st.CrewStartedFor(context.Background(), "yardmaster", "", handle); err != nil {
 				t.Errorf("yardmaster not started: %v", err)
 			}
 		}
@@ -517,7 +517,7 @@ func TestWaitEndsOnAFailedStart(t *testing.T) {
 		if unlock, err = lockDaemon(cfg.DaemonLock(), 0); err != nil {
 			return nil, err
 		}
-		return nil, st.CrewStartFailed(ctx, "yardmaster", `herdr workspace.create: exec: "herdr": executable file not found in $PATH`, time.Minute)
+		return nil, st.CrewStartFailedFor(ctx, "yardmaster", "", `herdr workspace.create: exec: "herdr": executable file not found in $PATH`, time.Minute)
 	}
 	t.Cleanup(func() { spawnDaemon = old })
 
@@ -546,7 +546,7 @@ func TestWaitEndsOnAFailedStart(t *testing.T) {
 	stubLookPath(t, "claude", "git", "herdr")
 	spawnDaemon = func([]string, *config.Config) (<-chan error, error) {
 		for i := 0; i < store.MaxStartFails; i++ {
-			if err := st.CrewStartFailed(ctx, "yardmaster", "herdr agent start: boom", time.Minute); err != nil {
+			if err := st.CrewStartFailedFor(ctx, "yardmaster", "", "herdr agent start: boom", time.Minute); err != nil {
 				return nil, err
 			}
 		}
@@ -571,7 +571,7 @@ func TestWaitEndsOnAFailedStart(t *testing.T) {
 
 	// A start that failed because herdr has no server says nothing of the
 	// harness, which was never started: doctor's herdr line is what helps.
-	if err := st.CrewStartFailed(ctx, "yardmaster", "server_not_running: no herdr server is running", time.Minute); err != nil {
+	if err := st.CrewStartFailedFor(ctx, "yardmaster", "", "server_not_running: no herdr server is running", time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	spawnDaemon = func([]string, *config.Config) (<-chan error, error) { return nil, nil }

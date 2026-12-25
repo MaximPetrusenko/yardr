@@ -208,12 +208,12 @@ func (a *app) rootCmd() *cobra.Command {
 	root.PersistentFlags().StringVar(&a.actor, "actor", "", "who is acting (default $YARDR_ACTOR, else $USER)")
 	root.AddCommand(a.serverCmd(), a.daemonCmd(), a.depotCmd(), a.beadCmd(), a.readyCmd(), a.telemetryCmd(),
 		a.depCmd(), a.linkCmd(), a.groupCmd(), a.routeCmd(), a.seatCmd(), a.flowCmd(), a.sessionCmd(), a.eventsCmd(), a.watchCmd(), a.primeCmd(),
-		a.bdpCmd(), a.webCmd(), a.crewCmd(), a.userCmd(), a.inboxCmd(), a.mailCmd(), a.timerCmd(), a.chatCmd(), a.rememberCmd(), a.recallCmd(), a.hookCmd(), a.sourceCmd(), a.callCmd(), a.limitsCmd(), a.harnessCmd(),
+		a.webCmd(), a.crewCmd(), a.userCmd(), a.inboxCmd(), a.mailCmd(), a.timerCmd(), a.chatCmd(), a.rememberCmd(), a.recallCmd(), a.hookCmd(), a.sourceCmd(), a.callCmd(), a.limitsCmd(), a.harnessCmd(),
 		a.peerCmd(), a.edgeCmd(), a.subscribeCmd(), a.unsubscribeCmd(), a.threadCmd(), a.replyCmd(), a.reactCmd(), a.reviewCmd(), a.storeCmd(), a.packCmd(),
 		a.packFamily("line", "Check, apply and read the lines of this yard", []string{"check", "apply", "show", "list", "needs", "install", "export"}, isLine),
 		a.packFamily("connector", "Check, apply and read the connectors of this yard", []string{"check", "apply", "show", "list", "install", "setup", "login"}, isConnector),
 		a.pageCmd(), a.docsCmd(), a.previewCmd(), a.mcpCmd(), a.mcpChannelCmd(),
-		a.initCmd(), a.settingsCmd(), a.doctorCmd(), a.statusCmd(), a.upgradeCmd(), a.upCmd(), a.downCmd(), a.uninstallCmd(), a.setupCmd(), a.otelCmd(), a.diskCmd(), a.computeCmd(), a.versionCmd(),
+		a.initCmd(), a.settingsCmd(), a.doctorCmd(), a.statusCmd(), a.reportCmd(), a.upgradeCmd(), a.upCmd(), a.downCmd(), a.uninstallCmd(), a.setupCmd(), a.otelCmd(), a.diskCmd(), a.computeCmd(), a.versionCmd(),
 		a.delegationCmd())
 	if depot, _, err := root.Find([]string{"depot"}); err == nil {
 		depot.AddCommand(a.depotFieldCmds()...)

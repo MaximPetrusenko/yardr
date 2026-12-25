@@ -226,7 +226,7 @@ func TestStartCrewKeepsThePaneAFailedStartLeft(t *testing.T) {
 	// back as a float64 that fmt writes as 2.003381e+06 (startingShell).
 	const leftShell = 2003381
 	left := map[string]any{"pane": "p0", "shell_pid": leftShell, "shell_start": 7, store.HandleHerdrSession: "gc"}
-	if err := st.API.CrewStarting(ctx, "yardmaster", left); err != nil {
+	if err := st.API.CrewStartingFor(ctx, "yardmaster", "", left); err != nil {
 		t.Fatal(err)
 	}
 	h.Bin = fakeHerdrBin(t, `printf '%s\n' "$*" >> `+st.calls+`
@@ -242,7 +242,7 @@ esac`)
 	if _, err := h.StartCrew(ctx, *r, ""); err == nil {
 		t.Fatal("a start whose pane told no shell succeeded")
 	}
-	if err := st.CrewStartFailed(ctx, "yardmaster", "no shell", 0); err != nil {
+	if err := st.CrewStartFailedFor(ctx, "yardmaster", "", "no shell", 0); err != nil {
 		t.Fatal(err)
 	}
 	r, err = st.GetCrew(ctx, "yardmaster")

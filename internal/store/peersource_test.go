@@ -28,7 +28,7 @@ func (y *peerYard) hears(t *testing.T, name, scope, where string) {
 // oldest first.
 func (y *peerYard) heard(t *testing.T, name string) []store.Event {
 	t.Helper()
-	page, err := y.api.Inbox(y.ctx, name, 0)
+	page, err := y.api.InboxFor(y.ctx, name, "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

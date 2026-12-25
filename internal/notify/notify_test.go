@@ -294,6 +294,28 @@ func testSendImage(t *testing.T) {
 	if len(srv.got) != told+1 || srv.got[told]["title"] != "t" || srv.got[told]["message"] != "x" {
 		t.Fatalf("a picture that outlives the send: the call got %v", srv.got[told:])
 	}
+	// A caller that cancels has given up on the send: the picture's failure
+	// ends it, and the words are not told on the way out. A daemon that is
+	// stopping could not record them, and would tell them again after the
+	// restart.
+	started := filepath.Join(dir, "image.started")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\n: >'"+started+"'\nexec sleep 60\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	told = len(srv.got)
+	stopped, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		for stopped.Err() == nil {
+			if _, err := os.Stat(started); err == nil {
+				cancel()
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}()
+	if _, err := Send(stopped, st, home, "ada", Message{Text: "x", Image: "/y/blobs/h"}); !errors.Is(err, context.Canceled) || len(srv.got) != told {
+		t.Fatalf("a send cancelled at its picture: %v; the call got %v", err, srv.got[told:])
+	}
 	// A picture that went says nothing of the kind, and a send that fails
 	// without it fails with the call's words.
 	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf '%s' '{\"status\":200}'\n"), 0o755); err != nil {
@@ -464,26 +486,6 @@ func (a *teller) Notify(_ context.Context, env map[string]string, title, text, l
 	return 202, nil
 }
 
-// imager is a teller whose source takes a picture with the message, or
-// fails to, as fail says. A picture it is asked to take runs onImage first.
-type imager struct {
-	teller
-	image   string
-	fail    error
-	onImage func()
-}
-
-func (a *imager) NotifyImage(ctx context.Context, env map[string]string, title, text, link, image string, items []hooks.Item) (int, error) {
-	a.image = image
-	if a.onImage != nil {
-		a.onImage()
-	}
-	if a.fail != nil {
-		return 0, a.fail
-	}
-	return a.teller.Notify(ctx, env, title, text, link, items)
-}
-
 // A source yardr has in Go tells a person through the same Send: who calls
 // it cannot tell which kind it was.
 func TestSendThroughAnAdapter(t *testing.T) {
@@ -502,8 +504,9 @@ func TestSendThroughAnAdapter(t *testing.T) {
 	if _, err := st.SetUser(ctx, "ada", map[string]string{store.UserNotify: "tell", store.UserEnvFile: env}, "ada"); err != nil {
 		t.Fatal(err)
 	}
-	sent, err := Send(ctx, st, "", "ada", Message{Title: "t", Text: "x", Link: "l"})
-	if err != nil || sent.Status != 202 || sent.Source != "tell" {
+	// It takes no picture: the words go without one, and nothing failed.
+	sent, err := Send(ctx, st, "", "ada", Message{Title: "t", Text: "x", Link: "l", Image: "/y/blobs/h"})
+	if err != nil || sent.Status != 202 || sent.Source != "tell" || sent.Unpictured != "" {
 		t.Fatalf("Send = %+v, %v", sent, err)
 	}
 	if fmt.Sprint(a.env) != fmt.Sprint(map[string]string{"TELL_ID": "ada-there", "TELL_KEY": "k-1"}) || a.title != "t" || a.text != "x" || a.link != "l" {
@@ -519,70 +522,6 @@ func TestSendThroughAnAdapter(t *testing.T) {
 	var not *NotSetUp
 	if _, err := Send(ctx, st, "", "ada", Message{Text: "x"}); !errors.As(err, &not) || !strings.Contains(err.Error(), "does not set TELL_KEY") {
 		t.Fatalf("an env file without one of the names: %v", err)
-	}
-	t.Run("image interface", testSendImageThroughAnAdapter)
-}
-
-// A source in Go that takes a picture with the message gets it; one that
-// takes none is told without, as before.
-func testSendImageThroughAnAdapter(t *testing.T) {
-	a := &teller{}
-	hooks.Adapters["tell"] = a
-	t.Cleanup(func() { delete(hooks.Adapters, "tell") })
-	b := &imager{}
-	hooks.Adapters["show"] = b
-	t.Cleanup(func() { delete(hooks.Adapters, "show") })
-	st := storetest.New(t)
-	ctx := context.Background()
-	if _, err := st.AddUser(ctx, "ada", "ada"); err != nil {
-		t.Fatal(err)
-	}
-	env := envFile(t, "TELL_ID=ada-there\nTELL_KEY=k-1\n", 0o600)
-	if _, err := st.SetUser(ctx, "ada", map[string]string{store.UserNotify: "tell", store.UserEnvFile: env}, "ada"); err != nil {
-		t.Fatal(err)
-	}
-	if sent, err := Send(ctx, st, "", "ada", Message{Title: "t", Text: "x", Image: "/y/blobs/h"}); err != nil || sent.Status != 202 {
-		t.Fatalf("Send = %+v, %v", sent, err)
-	}
-	if a.title != "t" || a.text != "x" {
-		t.Fatalf("the adapter without pictures got %+v", a)
-	}
-	if _, err := st.SetUser(ctx, "ada", map[string]string{store.UserNotify: "show"}, "ada"); err != nil {
-		t.Fatal(err)
-	}
-	if sent, err := Send(ctx, st, "", "ada", Message{Title: "t", Text: "x", Link: "l", Image: "/y/blobs/h"}); err != nil || sent.Status != 202 {
-		t.Fatalf("Send = %+v, %v", sent, err)
-	}
-	if b.title != "t" || b.text != "x" || b.link != "l" || b.image != "/y/blobs/h" {
-		t.Fatalf("the adapter with pictures got %+v, image %q", b.teller, b.image)
-	}
-	b.image = ""
-	if _, err := Send(ctx, st, "", "ada", Message{Title: "t", Text: "x"}); err != nil {
-		t.Fatal(err)
-	}
-	if b.image != "" || b.title != "t" {
-		t.Fatalf("a message without a picture: %+v, image %q", b.teller, b.image)
-	}
-
-	// A picture the source fails to take costs the words nothing: the
-	// plain call tells, and the Sent says why.
-	b.teller, b.fail = teller{}, errors.New("the photo is too tall")
-	sent, err := Send(ctx, st, "", "ada", Message{Title: "t", Text: "x", Link: "l", Image: "/y/blobs/h"})
-	if err != nil || sent.Status != 202 || !strings.Contains(sent.Unpictured, "the photo is too tall") {
-		t.Fatalf("Send = %+v, %v", sent, err)
-	}
-	if b.image != "/y/blobs/h" || b.title != "t" || b.text != "x" || b.link != "l" {
-		t.Fatalf("the adapter whose picture failed got %+v, image %q", b.teller, b.image)
-	}
-
-	// A caller that cancels has given up on the send: the picture's failure
-	// ends it, and the words are not told on the way out. A daemon that is
-	// stopping could not record them, and would tell them again after the
-	// restart.
-	cctx, cancel := context.WithCancel(ctx)
-	b.teller, b.onImage = teller{}, cancel
-	if _, err := Send(cctx, st, "", "ada", Message{Title: "t", Text: "x", Image: "/y/blobs/h"}); !errors.Is(err, context.Canceled) || b.text != "" {
-		t.Fatalf("a send cancelled at its picture: %v; the adapter got %+v", err, b.teller)
 	}
 }
 

@@ -2,6 +2,7 @@ package pack
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
+	"yardr.dev/yardr/packs"
 )
 
 // The digest cannot be had by moving a boundary: a file renamed, or bytes
@@ -67,7 +69,12 @@ func TestDigestNamesEveryFileRead(t *testing.T) {
 	}
 	for _, name := range []string{"starter", "dir", "website", "template"} {
 		t.Run(name, func(t *testing.T) {
-			p, err := LoadDir(filepath.Join("..", "..", "packs", name))
+			dir := filepath.Join("..", "..", "packs", name)
+			fsys := packs.Checkout(dir)
+			if fsys == nil {
+				fsys = os.DirFS(dir) // the template, which yardr does not embed
+			}
+			p, err := Load(fsys, dir)
 			if err != nil {
 				t.Fatal(err)
 			}

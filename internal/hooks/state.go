@@ -18,7 +18,8 @@ import (
 // credential, and the daemon for a hook that acts as a crew member (forward.go).
 
 // The states a thread can be asked into. The words are yardr's; each source
-// has its own statuses, and its Stater says which one a word means there.
+// has its own statuses, and its thread.state command says which one a word
+// means there.
 const (
 	StateStarted = "started"
 	StateReview  = "review"
@@ -61,60 +62,18 @@ type Stated struct {
 	Instead string `json:"instead,omitempty"`
 }
 
-// Stater is what a source whose threads' statuses can be set adds. It is
-// no Replier: a source with a status write and no comments sets statuses
-// but speaks nothing in threads.
-type Stater interface {
-	// Credential is the caller's credential for the source, read from the
-	// calling process's environment (a crew member's env_file or env_command sets it).
-	Credential(ctx context.Context) (string, error)
-	// SetState moves the thread (its id as deliveries name it) to the
-	// status state means in this source, or adds the label a label:<name>
-	// names. A thread already there is left as it is, and a word the source
-	// has no status for is refused.
-	SetState(ctx context.Context, thread, state, cred string) (Stated, error)
+// StaterFor is the declared source d of that name, if a thread's status can
+// be set in it (capable), by SetState. It need not be one that can be answered
+// in: a source with a status write and no comments sets statuses but speaks
+// nothing in threads.
+func StaterFor(source string, d *source.Declaration, home, mint string) (Declared, bool) {
+	return capable(source, d, home, mint, Declared.stateable)
 }
 
-// StaterFor is the source's Stater, if a thread's status can be set in
-// it: the one built from d, the yard's declared source of that name,
-// when it has the keys setting takes, else the builtin one of that
-// name. No name is both, so at most one applies. d is nil when the yard
-// declares no such source. home is the yard's home, which a relative
-// command program runs from; mint is the source's mint_command
-// setting, "" when the yard set none.
-func StaterFor(source string, d *source.Declaration, home, mint string) (Stater, bool) {
-	if dec, ok := declared(source, d, home, mint); ok {
-		if dec.stateable() {
-			return dec, true
-		}
-		return nil, false
-	}
-	if s, ok := Adapters[source].(Stater); ok {
-		return s, true
-	}
-	return nil, false
-}
-
-// Stateable lists the sources a thread's status can be set in, sorted: the
-// builtin ones, and the yard's declared sources among decls with the keys
-// setting takes.
+// Stateable lists the sources among decls a thread's status can be set in,
+// sorted.
 func Stateable(decls ...*source.Declaration) []string {
-	var out []string
-	for _, s := range Sources() {
-		if _, ok := StaterFor(s, nil, "", ""); ok {
-			out = append(out, s)
-		}
-	}
-	for _, d := range decls {
-		if d == nil {
-			continue
-		}
-		if _, ok := StaterFor(d.Name, d, "", ""); ok {
-			out = append(out, d.Name)
-		}
-	}
-	slices.Sort(out)
-	return slices.Compact(out)
+	return capableOf(decls, Declared.stateable)
 }
 
 // noLabel refuses a label in a source whose threads yardr sets none on.
@@ -122,6 +81,10 @@ func noLabel(source, word string) error {
 	return final(fmt.Errorf("%s: yardr sets no label there, so %q is no state: want %s", source, word, strings.Join(States(), ", ")))
 }
 
+// SetState moves the thread (its id as deliveries name it) to the status
+// state means in this source, or adds the label a label:<name> names. A thread
+// already there is left as it is, and a word the source has no status for is
+// refused.
 func (d Declared) SetState(ctx context.Context, thread, state, cred string) (Stated, error) {
 	return d.setState(ctx, thread, state, false, cred)
 }

@@ -108,7 +108,7 @@ func TestErasedPageTombstoneAndClosedPageRetention(t *testing.T) {
 			return err
 		}
 		row.Session = &sess.ID
-		return w.mintBead(row, "jo")
+		return w.mintBead(row)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -129,13 +129,13 @@ func TestErasedPageTombstoneAndClosedPageRetention(t *testing.T) {
 	if _, err := retained.PutCrew(ctx, CrewMember{Name: "yardmaster", Runner: "herdr"}, "jo"); err != nil {
 		t.Fatal(err)
 	}
-	if err := retained.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "first"}); err != nil {
+	if err := retained.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "first"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := retained.Mail(ctx, "yardmaster", "unread", "jo"); err != nil {
 		t.Fatal(err)
 	}
-	if err := retained.CrewStopped(ctx, "yardmaster", "restart"); err != nil {
+	if err := retained.CrewStoppedFor(ctx, "yardmaster", "", "restart"); err != nil {
 		t.Fatal(err)
 	}
 	retainedBlob, err := retained.PutBlob(ctx, []byte("<!DOCTYPE html><html><body>retained</body></html>"))
@@ -151,7 +151,7 @@ func TestErasedPageTombstoneAndClosedPageRetention(t *testing.T) {
 	}
 	retentionStart := cur
 	cur = retentionStart.Add(150 * time.Minute)
-	if err := retained.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "second"}); err != nil {
+	if err := retained.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "second"}); err != nil {
 		t.Fatal(err)
 	}
 	cur = retentionStart.Add(3 * time.Hour)
@@ -180,7 +180,7 @@ func TestErasedPageTombstoneAndClosedPageRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := retained.AckInbox(ctx, "yardmaster", head); err != nil {
+	if err := retained.AckInboxFor(ctx, "yardmaster", "", head); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := retained.Prune(ctx, keep, "jo"); err != nil {

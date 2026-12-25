@@ -302,9 +302,6 @@ func TestSocketServesACrewPaneTheYardsRouting(t *testing.T) {
 	if err := c.CrewStartingFor(ctx, "clerk", "", nil); err == nil || !strings.HasPrefix(err.Error(), "CrewStartingFor is the operator's alone") {
 		t.Errorf("CrewStartingFor from a crew pane = %v, want it the operator's alone", err)
 	}
-	if err := c.CrewStarting(ctx, "clerk", nil); err == nil || !strings.HasPrefix(err.Error(), "CrewStarting is the operator's alone") {
-		t.Errorf("CrewStarting from a crew pane = %v, want it the operator's alone", err)
-	}
 	if got, err := st.GetCrew(ctx, "clerk"); err != nil || got.Starting == nil {
 		t.Errorf("crew member after the refused clears = %+v, %v: want its start still in progress", got, err)
 	}

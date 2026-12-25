@@ -95,7 +95,7 @@ func TestProviderTurn(t *testing.T) {
 	if err != nil {
 		t.Skipf("this process cannot be described: %v", err)
 	}
-	if err := y.Store.CrewStarted(y.ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := y.Store.CrewStartedFor(y.ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	pane := WithCaller(y.ctx, me)

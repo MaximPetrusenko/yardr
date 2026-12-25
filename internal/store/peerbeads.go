@@ -1434,7 +1434,7 @@ func (w *wtx) arriveBead(p *Peer, m PeerMessage, a *arrival, way string) error {
 		Depot: &in.Depot, Labels: []string{"from-" + p.Name}, Metadata: map[string]any{"flow": in.Flow},
 		CreatedAt: now(), CreatedBy: &actor, Originator: operator}}
 	row.StayStart, row.Visited = row.CreatedAt, []string{a.stage}
-	if err := w.insertBead(row, in.Depot, "", actor); err != nil {
+	if err := w.insertBead(row, in.Depot, ""); err != nil {
 		return err
 	}
 	if err := w.event(row.UUID, "created", actor, createdData(&row.Bead)); err != nil {
@@ -1448,15 +1448,10 @@ func (w *wtx) arriveBead(p *Peer, m PeerMessage, a *arrival, way string) error {
 		// What is written here comes after every note there is.
 		last = w.Bucket(bNotes).Sequence()
 	}
-	if row.Notes > 0 {
-		if err := w.mintBead(row, actor); err != nil {
-			return err
-		}
-	}
 	var linked []string
 	for _, l := range b.Links[:min(len(b.Links), 32)] {
 		nl := NewLink{Kind: LinkRelates, Source: l.Source, URL: l.URL}
-		if checkLink(&nl) != nil || slices.Contains(linked, nl.URL) {
+		if checkLink(w.Tx, &nl) != nil || slices.Contains(linked, nl.URL) {
 			continue // a link this store would refuse is left out
 		}
 		if _, _, err := w.addLink(row, nl, actor, nil); err != nil {
@@ -1536,7 +1531,6 @@ func (w *wtx) peerNotes(row *beadRow, peer string, from []PeerNote, sent *peerSe
 		if err := put(w.Tx, bNotes, join(row.UUID, seqKey(seq)), Note{Bead: row.UUID, Kind: NoteNote, Author: author, Text: n.Text, At: at, Seq: seq}); err != nil {
 			return 0, err
 		}
-		row.Notes++
 		last = seq
 	}
 	return last, nil

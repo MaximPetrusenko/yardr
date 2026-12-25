@@ -703,9 +703,7 @@ func goFilesOf(src map[string]string) []repoGoFile {
 var coreNamesAllowed = []nameAllowance{
 	{"internal/dispatch/cleanup.go", "workspace", 1},
 	{"internal/dispatch/crew.go", "tab", 1},
-	{"internal/dispatch/crewstarts.go", "tab", 1},
-	{"internal/dispatch/homesessions.go", "tab", 5},
-	{"internal/dispatch/starts.go", "tab", 1},
+	{"internal/dispatch/homesessions.go", "tab", 6},
 	{"internal/rpc/client.go", "delegatedpack", 3},
 	{"internal/rpc/client_gen.go", "delegatedpack", 3},
 	{"internal/rpc/client_gen.go", "workspace", 1},
@@ -738,7 +736,6 @@ var coreNamesAllowed = []nameAllowance{
 	{"internal/store/runask_pack.go", "shadows", 1},
 	{"internal/store/runask_packcard.go", "shadows", 1},
 	{"internal/store/runask_userlogin.go", "claude", 3},
-	{"internal/store/settings.go", "bdp", 6},
 	{"internal/store/settings.go", "claude", 1},
 	{"internal/store/sourcecalls.go", "google", 2},
 	{"internal/store/sourcehosted.go", "google", 1},

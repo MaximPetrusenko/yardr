@@ -1506,8 +1506,7 @@ func TestMergeLocalLeavesTheBaseHeadWhenTheBranchHasNoCommit(t *testing.T) {
 
 // The two scripts that lower the table carry one block, copied: they are
 // installed one file each, so there is none to source. A change to it is made in
-// both, as to the copies of merge-local
-// (TestPackMergeLocalsAreTheReferenceAssembly in internal/pack).
+// both.
 func TestLowerRowsIsTheSameInMergeLocalAndIntegrateTrain(t *testing.T) {
 	const open, closing = "# --- lowerrows: ", "# --- end of lowerrows ---\n"
 	want, got := markedBlock(t, "merge-local", open, closing), markedBlock(t, "integrate-train", open, closing)
@@ -1860,6 +1859,23 @@ func TestMergeLocalDirtyCheckoutHolds(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(dirty); string(got) != "someone's work\n" {
 		t.Fatalf("the dirty tree was touched: %q", got)
+	}
+}
+
+// A file the builder never added is work the landing would leave out, so it
+// holds the bead even where the repository's config hides untracked files.
+func TestMergeLocalUntrackedWorkHolds(t *testing.T) {
+	y := newYard(t)
+	y.commit(y.wt, "b.txt", "bead\n")
+	y.git(y.repo, "config", "status.showUntrackedFiles", "no")
+	if err := os.WriteFile(filepath.Join(y.wt, "forgotten.txt"), []byte("work\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	y.assembly()
+
+	if b := y.bead(); !b.Hold || !strings.Contains(y.notes(), "has uncommitted changes") {
+		t.Fatalf("bead %s hold=%v, want held for its worktree:\n%s", b.Stage, b.Hold, y.notes())
 	}
 }
 

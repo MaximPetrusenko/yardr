@@ -75,7 +75,7 @@ func TestLongRunningTable(t *testing.T) {
 			}
 		}
 	}
-	if want := []string{svcDaemon, svcWeb, svcBDP, svcOTel}; !slices.Equal(names, want) {
+	if want := []string{svcDaemon, svcWeb, svcOTel}; !slices.Equal(names, want) {
 		t.Fatalf("kinds = %v, want %v", names, want)
 	}
 	// No two kinds log to one file or record themselves in one place.
@@ -287,11 +287,11 @@ func TestRecordStopRefusesAPidItCannotVerify(t *testing.T) {
 		t.Skip("without start times the pid is trusted, as before")
 	}
 	cfg := &config.Config{Home: newHomeDir(t)}
-	k := kindOf(svcBDP)
+	k := kindOf(svcWeb)
 	sleep := sleeper(t)
 	pid := sleep.Process.Pid
-	holdLockWith(t, filepath.Join(k.Records(cfg), "bdp-test.json"),
-		fmt.Sprintf("{\"pid\":%d,\"addr\":\"127.0.0.1:8765\"}\n", pid))
+	holdLockWith(t, filepath.Join(k.Records(cfg), "web-test.json"),
+		fmt.Sprintf("{\"pid\":%d,\"addr\":\"127.0.0.1:8791\"}\n", pid))
 	var signalled []int
 	stub(t, &signalStop, func(pid int) error {
 		signalled = append(signalled, pid)
@@ -313,8 +313,8 @@ func TestRecordStopRefusesAPidItCannotVerify(t *testing.T) {
 // nothing of ours either.
 func TestStopSkipsAPidGoneBeforeItsSignal(t *testing.T) {
 	cfg := &config.Config{Home: newHomeDir(t)}
-	k := kindOf(svcBDP)
-	clear, err := k.announce(cfg, map[string]any{"addr": "127.0.0.1:8765"})
+	k := kindOf(svcWeb)
+	clear, err := k.announce(cfg, map[string]any{"addr": "127.0.0.1:8791"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,23 +331,23 @@ func TestStopSkipsAPidGoneBeforeItsSignal(t *testing.T) {
 func TestStopWaits(t *testing.T) {
 	home := newHomeDir(t)
 	cfg := &config.Config{Home: home}
-	k := kindOf(svcBDP)
-	clear, err := k.announce(cfg, map[string]any{"addr": "127.0.0.1:8765"})
+	k := kindOf(svcWeb)
+	clear, err := k.announce(cfg, map[string]any{"addr": "127.0.0.1:8791"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer clear()
 	stub(t, &signalStop, func(int) error { return nil })
-	if _, err := k.stop(cfg, 0); err == nil || !strings.Contains(err.Error(), "was told to stop and still holds "+cfg.BDPServers()) {
+	if _, err := k.stop(cfg, 0); err == nil || !strings.Contains(err.Error(), "was told to stop and still holds "+cfg.WebViews()) {
 		t.Fatalf("err = %v", err)
 	}
 	stub(t, &signalStop, func(int) error { return errors.New("no such process") })
-	if _, err := k.stop(cfg, 0); err == nil || !strings.Contains(err.Error(), "stop the BDP server (pid ") {
+	if _, err := k.stop(cfg, 0); err == nil || !strings.Contains(err.Error(), "stop the web view (pid ") {
 		t.Fatalf("err = %v", err)
 	}
 	// A record nobody holds is no running one: nothing is signalled.
 	clear()
-	if err := os.WriteFile(filepath.Join(cfg.BDPServers(), "bdp-gone.json"), []byte(`{"pid":1,"addr":"127.0.0.1:8765"}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(cfg.WebViews(), "web-gone.json"), []byte(`{"pid":1,"addr":"127.0.0.1:8791"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if run, err := k.stop(cfg, 0); err != nil || len(run) != 0 {
@@ -355,10 +355,10 @@ func TestStopWaits(t *testing.T) {
 	}
 }
 
-// yardr bdp and yardr otel start and stop as the web view does: a start
-// hands the flags given on to the command it runs, a server is up when it
-// listens and an export when it holds its record, and a stop ends each.
-func TestBDPAndOTelStartStop(t *testing.T) {
+// yardr otel starts and stops as the web view does: a start hands the flags
+// given on to the command it runs, an export is up when it holds its record,
+// and a stop ends it.
+func TestOTelStartStop(t *testing.T) {
 	home := newHomeDir(t)
 	st := storetest.New(t)
 	testYard(t, st, home)
@@ -384,36 +384,22 @@ func TestBDPAndOTelStartStop(t *testing.T) {
 		pids = running(t, cfg, k, nil)
 		return os.Getpid(), nil, func() error { return nil }, nil
 	})
-	stub(t, &answers, func(addr string) bool { return len(started) > 0 && slices.Contains(started[len(started)-1], addr) })
-
-	out, err := run(t, a().rootCmd(), "bdp", "start", "--scope", "https://beads.example/team/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"bdp", "serve", "--addr", "127.0.0.1:8765", "--scope", "https://beads.example/team/"}; !slices.Equal(started[0], want) {
-		t.Fatalf("started %q", started[0])
-	}
-	wantText(t, out, "The BDP server: http://127.0.0.1:8765/", "logs to "+home+"/bdp.log", "To stop it: yardr --home "+home+" bdp stop")
-	out, err = run(t, a().rootCmd(), "bdp", "stop")
-	if err != nil || len(*pids) != 1 || !strings.Contains(out, "BDP server stopped (pid ") {
-		t.Fatalf("%v, signalled %v\n%s", err, *pids, out)
-	}
 
 	// An export with nowhere to send to is not started.
-	if _, err := run(t, a().rootCmd(), "otel", "start"); err == nil || !strings.Contains(err.Error(), "no collector") || len(started) != 1 {
+	if _, err := run(t, a().rootCmd(), "otel", "start"); err == nil || !strings.Contains(err.Error(), "no collector") || len(started) != 0 {
 		t.Fatalf("err = %v, started %q", err, started)
 	}
-	out, err = run(t, a().rootCmd(), "otel", "start", "--endpoint", "http://127.0.0.1:4318", "--header", "a=1", "--header", "b=2", "--include-text")
+	out, err := run(t, a().rootCmd(), "otel", "start", "--endpoint", "http://127.0.0.1:4318", "--header", "a=1", "--header", "b=2", "--include-text")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"otel", "export", "--endpoint", "http://127.0.0.1:4318", "--header", "a=1", "--header", "b=2", "--include-text=true"}; !slices.Equal(started[1], want) {
-		t.Fatalf("started %q", started[1])
+	if want := []string{"otel", "export", "--endpoint", "http://127.0.0.1:4318", "--header", "a=1", "--header", "b=2", "--include-text=true"}; !slices.Equal(started[0], want) {
+		t.Fatalf("started %q", started[0])
 	}
 	wantText(t, out, "The telemetry export runs in the background (pid ", home+"/otel.log")
 	// One export at a time: a second would send every event again.
 	if _, err := run(t, a().rootCmd(), "otel", "start", "--endpoint", "http://127.0.0.1:4318"); err == nil ||
-		!strings.Contains(err.Error(), "a telemetry export runs on the yard in "+home+" already") || len(started) != 2 {
+		!strings.Contains(err.Error(), "a telemetry export runs on the yard in "+home+" already") || len(started) != 1 {
 		t.Fatalf("err = %v, started %q", err, started)
 	}
 	out, err = run(t, a().rootCmd(), "otel", "stop")

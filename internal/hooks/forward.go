@@ -13,7 +13,7 @@ import (
 )
 
 // Moving an issue forward is what a hook with a map does when a bead enters
-// a stage (see store.IssueMove): the same change as SetState, made only when
+// a stage (see store.IssueChange): the same change as SetState, made only when
 // it takes the issue further than it is. SetState puts an issue in exactly
 // the status asked, so started on an issue in review moves it back; a
 // stage's map must never do that, to a bead sent back or to an issue a
@@ -37,68 +37,16 @@ type Forwarded struct {
 	Stood string `json:"stood"`
 }
 
-// Forwarder is what a Stater whose issues a bead's stage can move adds.
-type Forwarder interface {
-	Stater
-	// IssueThread is what Forward takes for the issue at fixed, its URL in
-	// the source's fixed form (Linker.Issue). A link made from a URL has no
-	// thread id, so the issue is named from the URL alone.
-	IssueThread(fixed string) (string, error)
-	// CredentialFrom is the source's credential as a crew member's env_file
-	// gives it, get being what the file sets a name to: the one Credential
-	// reads from the environment in the crew member's pane. When the file sets
-	// none of the names it fails with a *MissingCredential.
-	CredentialFrom(get func(name string) string) (string, error)
-	// Places reports whether the source has a status for state at all, so a
-	// map that names one it has not is refused when it is written.
-	Places(state string) error
-	// Forward moves the thread to the status state means in this source,
-	// unless it stands at or past it already, or adds the label a
-	// label:<name> names, unless the thread has it. It reads the issue and
-	// writes at most once.
-	Forward(ctx context.Context, thread, state, cred string) (Forwarded, error)
+// ForwarderFor is StaterFor for a source whose issues a bead's stage can
+// move, by Forward.
+func ForwarderFor(source string, d *source.Declaration, home, mint string) (Declared, bool) {
+	return capable(source, d, home, mint, Declared.forwardable)
 }
 
-// ForwarderFor is the source's Forwarder, if a bead's stage can move
-// its issues: the one built from d, the yard's declared source of that
-// name, when it has the keys moving takes, else the builtin one of that
-// name. No name is both, so at most one applies. d is nil when the yard
-// declares no such source. home is the yard's home, which a relative
-// command program runs from; mint is the source's mint_command
-// setting, "" when the yard set none.
-func ForwarderFor(source string, d *source.Declaration, home, mint string) (Forwarder, bool) {
-	if dec, ok := declared(source, d, home, mint); ok {
-		if dec.forwardable() {
-			return dec, true
-		}
-		return nil, false
-	}
-	if f, ok := Adapters[source].(Forwarder); ok {
-		return f, true
-	}
-	return nil, false
-}
-
-// Forwardable lists the sources a bead's stage can move issues in, sorted:
-// the builtin ones, and the yard's declared sources among decls with the
-// keys moving takes.
+// Forwardable lists the sources among decls a bead's stage can move issues
+// in, sorted.
 func Forwardable(decls ...*source.Declaration) []string {
-	var out []string
-	for _, s := range Sources() {
-		if _, ok := ForwarderFor(s, nil, "", ""); ok {
-			out = append(out, s)
-		}
-	}
-	for _, d := range decls {
-		if d == nil {
-			continue
-		}
-		if _, ok := ForwarderFor(d.Name, d, "", ""); ok {
-			out = append(out, d.Name)
-		}
-	}
-	slices.Sort(out)
-	return slices.Compact(out)
+	return capableOf(decls, Declared.forwardable)
 }
 
 type finalError struct{ err error }
@@ -137,8 +85,9 @@ func finalIfRefused(err error) error {
 
 // CredentialFrom is the source's credential as a crew member's env_file
 // gives it: the mint's inputs where it sets every name, else the variable
-// its credential.env names. The core hands the value to every thread
-// command; the commands look nothing up themselves.
+// its credential.env names. When the file sets none of the names it fails with
+// a *MissingCredential. The core hands the value to every thread command; the
+// commands look nothing up themselves.
 func (d Declared) CredentialFrom(get func(string) string) (string, error) {
 	return declaredCredential(d.D, source.Read, get)
 }

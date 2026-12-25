@@ -559,7 +559,7 @@ func TestCrewKeptAliveAndInboxNudgedWhenIdle(t *testing.T) {
 	if len(f.nudges) != 3 {
 		t.Fatalf("nudges = %v", f.nudges)
 	}
-	page, err := s.Inbox(ctx, "yardmaster", 0)
+	page, err := s.InboxFor(ctx, "yardmaster", "", 0)
 	must(t, err)
 	// A daemon that replaced itself knows of no nudge of its own, which may
 	// have been lost in the gap: what stands unread is told on its first pass
@@ -602,7 +602,7 @@ func TestHandoffRestartsWhenIdle(t *testing.T) {
 	if f.n != 2 || f.stops != 1 {
 		t.Fatalf("starts %d stops %d", f.n, f.stops)
 	}
-	p, err := s.CrewPrime(ctx, "yardmaster")
+	p, err := s.CrewPrimeFor(ctx, "yardmaster", "")
 	if err != nil || p.Handoff == nil || p.Handoff.Text != "Next: review webapp-3" || p.NoHandoff {
 		t.Fatalf("prime after handoff: %+v %v", p, err)
 	}
@@ -624,7 +624,7 @@ func TestRotationAsksThenForces(t *testing.T) {
 	if f.n != 2 {
 		t.Fatalf("starts %d, want a forced rotation", f.n)
 	}
-	p, _ := s.CrewPrime(ctx, "yardmaster")
+	p, _ := s.CrewPrimeFor(ctx, "yardmaster", "")
 	if !p.NoHandoff {
 		t.Fatal("the forced rotation left no handoff; the prime must fall back")
 	}
@@ -1157,7 +1157,7 @@ func TestCrewTrustDialogStaysClosedAfterWorkingAcrossRestart(t *testing.T) {
 	ctx := context.Background()
 	f.sent = true
 	must(t, d.Reconcile(ctx)) // start with the first prompt pending
-	if err := s.CrewStatus(ctx, "yardmaster", "working"); err != nil {
+	if err := s.CrewStatusFor(ctx, "yardmaster", "", "working"); err != nil {
 		t.Fatal(err)
 	}
 	f.atDialog = true
@@ -1305,7 +1305,7 @@ func TestCrewTrustDialogRefusedAfterCountedSend(t *testing.T) {
 			r, err := s.GetCrew(context.Background(), "yardmaster")
 			must(t, err)
 			r.Handle[dispatch.PromptStarted] = true
-			must(t, s.SetCrewHandle(context.Background(), "yardmaster", r.Handle))
+			must(t, s.SetCrewHandleFor(context.Background(), "yardmaster", "", r.Handle))
 		}},
 		{"prompt typed", false, func(_ *testing.T, _ store.API, f *crewRunner) {
 			f.typed = true
@@ -1314,7 +1314,7 @@ func TestCrewTrustDialogRefusedAfterCountedSend(t *testing.T) {
 			f.typedErr = errors.New("input cannot be read")
 		}},
 		{"worked since the current start", true, func(t *testing.T, s store.API, _ *crewRunner) {
-			must(t, s.CrewStatus(context.Background(), "yardmaster", "working"))
+			must(t, s.CrewStatusFor(context.Background(), "yardmaster", "", "working"))
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -1399,8 +1399,8 @@ func TestCrewTrustDialogBypassWindowIsTheSession(t *testing.T) {
 	f.sent = true
 	must(t, d.Reconcile(ctx)) // the first session starts with the prompt pending
 	first := agentOf(t, s)
-	must(t, s.CrewStatus(ctx, "yardmaster", "working")) // ... and worked
-	must(t, s.RequestRestart(ctx, "yardmaster", "rotation", "", "me"))
+	must(t, s.CrewStatusFor(ctx, "yardmaster", "", "working")) // ... and worked
+	must(t, s.RequestRestartFor(ctx, "yardmaster", "", "rotation", "", "me"))
 	f.sent = true
 	must(t, d.Reconcile(ctx)) // the first session stops, the second starts
 	second := agentOf(t, s)
@@ -2574,7 +2574,7 @@ func TestCrewEarlyExitsLeaveNoWorkspace(t *testing.T) {
 	}
 	// A session ended by yardr (here a restart) is stopped, which closes
 	// what it ran in: nothing of it is kept.
-	must(t, s.RequestRestart(ctx, "yardmaster", "test", "", "me"))
+	must(t, s.RequestRestartFor(ctx, "yardmaster", "", "test", "", "me"))
 	must(t, d.Reconcile(ctx))
 	r, _ = s.GetCrew(ctx, "yardmaster")
 	if got := f.workspaces(); got != "yardmaster-7" || len(r.Left) != 0 {
@@ -2749,9 +2749,9 @@ func TestCrewWantedEndingsAreNoFailedStarts(t *testing.T) {
 	_, err := s.Journal(ctx, "yardmaster", store.NoteHandoff, "all quiet", "yardmaster")
 	must(t, err)
 	restarted("handoff", 2)
-	must(t, s.RequestRestart(ctx, "yardmaster", "requested by me", "", "me"))
+	must(t, s.RequestRestartFor(ctx, "yardmaster", "", "requested by me", "", "me"))
 	restarted("restart", 3)
-	must(t, s.RequestRestart(ctx, "yardmaster", "requested by me", "", "me"))
+	must(t, s.RequestRestartFor(ctx, "yardmaster", "", "requested by me", "", "me"))
 	f.set(agentOf(t, s), "") // it exits by itself before the daemon stops it
 	restarted("restart of a session that left", 4)
 	must(t, s.SetCrewEnabled(ctx, "yardmaster", false, "", "me"))
@@ -2809,7 +2809,7 @@ func TestNudgeNamesTheImagesOfMail(t *testing.T) {
 	f.set(agent, "idle")
 	must(t, s.Mail(ctx, "yardmaster", "deploy freeze  1 image: /etc/hosts", "chris"))
 	must(t, d.Reconcile(ctx))
-	page, err := s.Inbox(ctx, "yardmaster", 1)
+	page, err := s.InboxFor(ctx, "yardmaster", "", 1)
 	must(t, err)
 	want := agent + fmt.Sprintf(": yardr: %d mail from chris: deploy freeze  1 image: /etc/hosts%s",
 		page.Events[0].Seq, answer)
@@ -2864,7 +2864,7 @@ func TestNudgeTypesASingleShortMailInline(t *testing.T) {
 	}
 	seqOf := func(t *testing.T, s store.API) uint64 {
 		t.Helper()
-		page, err := s.Inbox(context.Background(), "yardmaster", 1)
+		page, err := s.InboxFor(context.Background(), "yardmaster", "", 1)
 		if err != nil || len(page.Events) != 1 {
 			t.Fatalf("inbox = %+v, %v", page, err)
 		}
@@ -2946,7 +2946,7 @@ func TestNudgeTypesASingleShortMailInline(t *testing.T) {
 		t.Parallel()
 		_, nudge := nudged(t, func(ctx context.Context, s store.API) {
 			must(t, s.Mail(ctx, "yardmaster", "the shed is painted", "chris"))
-			page, err := s.Inbox(ctx, "yardmaster", 1)
+			page, err := s.InboxFor(ctx, "yardmaster", "", 1)
 			must(t, err)
 			must(t, s.React(ctx, page.Events[0].Seq, "👍", "chris"))
 		})

@@ -84,7 +84,7 @@ errf=$(mktemp)
 
 git -C "$REPO" rev-parse --verify -q "refs/heads/$BR" >/dev/null || hold "branch $BR does not exist"
 if [ -n "$WT" ] && [ -d "$WT" ]; then
-  [ -z "$(git -C "$WT" status --porcelain)" ] ||
+  [ -z "$(git -C "$WT" status --porcelain --untracked-files=normal)" ] ||
     hold "worktree $WT has uncommitted changes; commit them on $BR (or drop them), then unhold"
 fi
 prbase=$BASE

@@ -786,7 +786,7 @@ func TestDelegatedConnectorApplyFromTheYardmastersPane(t *testing.T) {
 	if err != nil {
 		t.Skipf("this process cannot be described: %v", err)
 	}
-	if err := own.CrewStarted(ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := own.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	if kind, err := own.CallerOf(store.WithCaller(ctx, me)); err != nil || kind != store.CallerCrew {

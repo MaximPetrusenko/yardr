@@ -412,8 +412,8 @@ func TestWebDelegationRecord(t *testing.T) {
 		}
 	})
 	t.Run("daemon lost", func(t *testing.T) {
-		must(t, y.st.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "yard-yardmaster"}))
-		must(t, y.st.CrewStatus(ctx, "yardmaster", "working"))
+		must(t, y.st.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "yard-yardmaster"}))
+		must(t, y.st.CrewStatusFor(ctx, "yardmaster", "", "working"))
 		stopped := time.Now().Add(-time.Hour)
 		if _, _, err := y.own.NoteDaemonLost(ctx, stopped); err != nil {
 			t.Fatal(err)

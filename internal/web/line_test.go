@@ -1351,7 +1351,7 @@ func TestCrew(t *testing.T) {
 			Config: map[string]any{"kind": "claude", "model": "opus"}}, "me")
 		must(t, err)
 	}
-	must(t, f.st.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "yardmaster"}))
+	must(t, f.st.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "yardmaster"}))
 	must(t, f.st.Mail(ctx, "yardmaster", "the tests are red", "builder"))
 	must(t, f.st.Mail(ctx, "yardmaster", "and still red", "builder"))
 	_, err := f.st.Journal(ctx, "yardmaster", store.NoteJournal, "dear diary", "yardmaster")
@@ -1409,9 +1409,9 @@ func TestCrew(t *testing.T) {
 	}
 
 	// Reading the inbox takes the count down.
-	page, err := f.st.Inbox(ctx, "yardmaster", 0)
+	page, err := f.st.InboxFor(ctx, "yardmaster", "", 0)
 	must(t, err)
-	must(t, f.st.AckInbox(ctx, "yardmaster", page.Last))
+	must(t, f.st.AckInboxFor(ctx, "yardmaster", "", page.Last))
 	if list := squash(listOf(t, f.get("/crew").body)); !strings.Contains(list, `<span class="wv-row__name">yardmaster</span>`) || strings.Contains(list, "2 unread") {
 		t.Error("the yardmaster read its inbox, and the list still counts 2 unread")
 	}

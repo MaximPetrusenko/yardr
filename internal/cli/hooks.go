@@ -609,24 +609,18 @@ func (a *app) showHook(w io.Writer, ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	all, err := st.IssueMoves(ctx)
+	all, err := st.IssueChanges(ctx)
 	if err != nil {
 		return err
 	}
-	moves := []store.IssueMove{}
-	for _, m := range all {
-		if m.Hook == name {
-			moves = append(moves, m)
-		}
-	}
-	allComments, err := st.IssueComments(ctx)
-	if err != nil {
-		return err
-	}
-	comments := []store.IssueComment{}
-	for _, c := range allComments {
-		if c.Hook == name {
+	moves, comments := []store.IssueChange{}, []store.IssueChange{}
+	for _, c := range all {
+		switch {
+		case c.Hook != name:
+		case c.Body != "":
 			comments = append(comments, c)
+		default:
+			moves = append(moves, c)
 		}
 	}
 	return a.out(w, map[string]any{"hook": h, "issue_moves": moves, "issue_comments": comments}, func(w io.Writer) {
@@ -653,15 +647,11 @@ func (a *app) showHook(w io.Writer, ctx context.Context, name string) error {
 		for _, l := range store.MakeLines(h.Makes) {
 			fmt.Fprintf(w, "  makes %s\n", l)
 		}
-		for _, m := range moves {
-			line := fmt.Sprintf("  to do: %s (%s in %s) -> %s %s", m.Bead, m.Type, m.Stage, m.URL, m.State)
-			if m.Attempts > 0 {
-				line += fmt.Sprintf("; tried %d times, next at %s: %s", m.Attempts, m.RetryAt.Local().Format("15:04:05"), m.Error)
+		for _, c := range slices.Concat(moves, comments) {
+			line := fmt.Sprintf("  to do: %s (%s in %s) -> %s %s", c.Bead, c.Type, c.Stage, c.URL, c.State)
+			if c.Body != "" {
+				line = fmt.Sprintf("  to say: %s (in %s) -> %s", c.Bead, c.Stage, c.URL)
 			}
-			fmt.Fprintln(w, line)
-		}
-		for _, c := range comments {
-			line := fmt.Sprintf("  to say: %s (in %s) -> %s", c.Bead, c.Stage, c.URL)
 			if c.Attempts > 0 {
 				line += fmt.Sprintf("; tried %d times, next at %s: %s", c.Attempts, c.RetryAt.Local().Format("15:04:05"), c.Error)
 			}

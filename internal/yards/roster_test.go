@@ -124,7 +124,7 @@ func TestYardsSayWhomTheyExpose(t *testing.T) {
 	if err != nil || len(box.Mail) != 1 || box.Mail[0].From != "scout@a" || box.Mail[0].Text != "for mckean" || box.Mail[0].Read {
 		t.Fatalf("mckean's inbox = %+v, %v", box, err)
 	}
-	if in, err := b.api.Inbox(ctx, "yardmaster", 0); err != nil || len(in.Events) != 1 || in.Events[0].Actor != "scout@a" {
+	if in, err := b.api.InboxFor(ctx, "yardmaster", "", 0); err != nil || len(in.Events) != 1 || in.Events[0].Actor != "scout@a" {
 		t.Fatalf("yardmaster's inbox = %+v, %v", in, err)
 	}
 	// The post said a's roster again, as its answer said b's.
@@ -145,7 +145,7 @@ func TestYardsSayWhomTheyExpose(t *testing.T) {
 	if len(refused) != 3 || refused[2].Data["reason"] != "not_exposed" || refused[2].Data["to"] != "clerk" || refused[2].Data["direction"] != "in" {
 		t.Fatalf("b's peer_message_refused = %+v", refused)
 	}
-	if in, err := b.api.Inbox(ctx, "clerk", 0); err != nil || len(in.Events) != 0 {
+	if in, err := b.api.InboxFor(ctx, "clerk", "", 0); err != nil || len(in.Events) != 0 {
 		t.Fatalf("clerk's inbox = %+v, %v", in, err)
 	}
 

@@ -433,7 +433,7 @@ func testPeerPairHostCard(t *testing.T) {
 	if _, err := north.st.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "jo"); err != nil {
 		t.Fatal(err)
 	}
-	// jo's own first: once CrewStarted registers this process as the
+	// jo's own first: once CrewStartedFor registers this process as the
 	// yardmaster's pane, every socket call reads as the yardmaster's.
 	if err := north.st.SetSetting(ctx, store.DelegationSetting, "true", "jo"); err != nil {
 		t.Fatal(err)
@@ -445,7 +445,7 @@ func testPeerPairHostCard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := north.own.CrewStarted(ctx, "yardmaster", map[string]any{"shell_pid": os.Getpid()}); err != nil {
+	if err := north.own.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"shell_pid": os.Getpid()}); err != nil {
 		t.Fatal(err)
 	}
 	north.a.actor = "yardmaster"
@@ -456,7 +456,7 @@ func testPeerPairHostCard(t *testing.T) {
 	}
 	// The line ends with the opening: the rest is the operator's own over
 	// the socket, which would read as the yardmaster's while the pane stands.
-	if err := north.own.CrewStopped(ctx, "yardmaster", "the opening is made"); err != nil {
+	if err := north.own.CrewStoppedFor(ctx, "yardmaster", "", "the opening is made"); err != nil {
 		t.Fatal(err)
 	}
 	north.a.actor = "jo"
@@ -771,7 +771,7 @@ func testPeerPairJoinCard(t *testing.T) {
 	if _, err := laptop.st.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "jo"); err != nil {
 		t.Fatal(err)
 	}
-	// jo's own first: once CrewStarted registers this process as the
+	// jo's own first: once CrewStartedFor registers this process as the
 	// yardmaster's pane, every socket call reads as the yardmaster's.
 	if err := laptop.st.SetSetting(ctx, store.DelegationSetting, "true", "jo"); err != nil {
 		t.Fatal(err)
@@ -783,7 +783,7 @@ func testPeerPairJoinCard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := laptop.own.CrewStarted(ctx, "yardmaster", map[string]any{"shell_pid": os.Getpid()}); err != nil {
+	if err := laptop.own.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"shell_pid": os.Getpid()}); err != nil {
 		t.Fatal(err)
 	}
 	laptop.a.actor = "yardmaster"
@@ -796,7 +796,7 @@ func testPeerPairJoinCard(t *testing.T) {
 	}
 	// The line ends with the call: the rest is the operator's own over
 	// the socket, which would read as the yardmaster's while the pane stands.
-	if err := laptop.own.CrewStopped(ctx, "yardmaster", "the call is made"); err != nil {
+	if err := laptop.own.CrewStoppedFor(ctx, "yardmaster", "", "the call is made"); err != nil {
 		t.Fatal(err)
 	}
 	laptop.a.actor = "jo"
@@ -838,7 +838,7 @@ func testPeerPairJoinCard(t *testing.T) {
 	}
 
 	// With --json the command prints the one document a script reads the
-	// call from, and returns, as without; the operator ends the call.
+	// call from, and returns, as without; the operator declines its card.
 	laptop.a.json = true
 	out = north.must(t, "pair", "--card", "--name", "laptop3")
 	m = pairCommand.FindStringSubmatch(out)
@@ -854,7 +854,7 @@ func testPeerPairJoinCard(t *testing.T) {
 		t.Fatalf("the document = %+v, %v", doc, err)
 	}
 	laptop.a.json = false
-	if err := laptop.st.PairCallClose(ctx, doc.Call, "jo"); err != nil {
+	if err := laptop.st.DeclineAsk(ctx, doc.Bead, doc.Ask, "not now", "jo"); err != nil {
 		t.Fatal(err)
 	}
 	if p, err := north.st.GetPairing(ctx, ""); err != nil || p.State != store.PairEnded || p.Reason != store.PeerDeclined {

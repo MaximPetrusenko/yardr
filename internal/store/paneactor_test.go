@@ -204,7 +204,7 @@ func TestMoveFromAPaneIsThatPanesActor(t *testing.T) {
 		if st, err := peer.Describe(os.Getpid()); err == nil {
 			h["shell_start"] = st.Start
 		}
-		if err := s.CrewStarted(ctx, "yardmaster", h); err != nil {
+		if err := s.CrewStartedFor(ctx, "yardmaster", "", h); err != nil {
 			t.Fatal(err)
 		}
 		b, err := s.CreateBead(ctx, store.NewBead{Title: "a", Depot: "yard", Stage: "new"}, "op")
@@ -629,7 +629,7 @@ func TestMailFromAPaneNamesItsBead(t *testing.T) {
 
 	t.Run("crew pane", func(t *testing.T) {
 		s, ctx, _, _, _ := setup(t, "herdr", false)
-		if err := s.CrewStarted(ctx, "yardmaster", paneShell(t, "yardmaster")); err != nil {
+		if err := s.CrewStartedFor(ctx, "yardmaster", "", paneShell(t, "yardmaster")); err != nil {
 			t.Fatal(err)
 		}
 		pane := store.WithCaller(ctx, os.Getpid())
@@ -830,7 +830,7 @@ func TestCrewWriteFromAPaneIsThatPanesActor(t *testing.T) {
 		if st, err := peer.Describe(os.Getpid()); err == nil {
 			h["shell_start"] = st.Start
 		}
-		if err := s.CrewStarted(ctx, "yardmaster", h); err != nil {
+		if err := s.CrewStartedFor(ctx, "yardmaster", "", h); err != nil {
 			t.Fatal(err)
 		}
 		pane := store.WithCaller(ctx, os.Getpid())
@@ -916,7 +916,7 @@ func TestPeerBoundWriteFromAPaneIsThatPanesActor(t *testing.T) {
 		if st, err := peer.Describe(os.Getpid()); err == nil {
 			h["shell_start"] = st.Start
 		}
-		if err := y.api.CrewStarted(y.ctx, "yardmaster", h); err != nil {
+		if err := y.api.CrewStartedFor(y.ctx, "yardmaster", "", h); err != nil {
 			t.Fatal(err)
 		}
 		pane := store.WithCaller(y.ctx, os.Getpid())
@@ -987,7 +987,7 @@ func TestPeerNoteAndReadFromACrewPaneUseTheCrewActor(t *testing.T) {
 		if st, err := peer.Describe(os.Getpid()); err == nil {
 			h["shell_start"] = st.Start
 		}
-		if err := y.api.CrewStarted(y.ctx, "yardmaster", h); err != nil {
+		if err := y.api.CrewStartedFor(y.ctx, "yardmaster", "", h); err != nil {
 			t.Fatal(err)
 		}
 		return y, b, store.WithCaller(y.ctx, os.Getpid())
@@ -1096,7 +1096,7 @@ func TestSetupWritesFromAPaneAreThatPanesActor(t *testing.T) {
 		if ps, err := peer.Describe(me); err == nil {
 			handle["shell_start"] = ps.Start
 		}
-		if err := api.CrewStarted(ctx, "yardmaster", handle); err != nil {
+		if err := api.CrewStartedFor(ctx, "yardmaster", "", handle); err != nil {
 			t.Fatal(err)
 		}
 		pane := store.WithCaller(ctx, me)

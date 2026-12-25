@@ -175,9 +175,6 @@ func TestDeclaredPullShapes(t *testing.T) {
 	if !ok {
 		t.Fatal("declared acme has no Puller")
 	}
-	if _, is := p.(Declared); !is {
-		t.Fatalf("PullerFor(acme) is %T, want Declared", p)
-	}
 	if _, ok := PullerFor("acme", one); ok {
 		t.Fatal("acme with another declaration has a Puller")
 	}
@@ -608,7 +605,7 @@ func TestIssueInItsSource(t *testing.T) {
 		}
 	}
 	if got := LinkSources(); len(got) != 0 {
-		t.Errorf("LinkSources() = %v, want none: no builtin links", got)
+		t.Errorf("LinkSources() = %v, want none", got)
 	}
 	if got := LinkSources(githubPackDecl(t)); len(got) != 1 || got[0] != "github" {
 		t.Errorf("LinkSources(github) = %v", got)

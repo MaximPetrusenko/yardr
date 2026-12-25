@@ -24,8 +24,6 @@ fi
 docId=$(jq -r '.params.docId // ""' <<<"$in")
 find=$(jq -j '(.params.find // "") + "x"' <<<"$in")
 find=${find%x}
-with=$(jq -j '(.params.with // "") + "x"' <<<"$in")
-with=${with%x}
 all=$(jq -r '.params.all // false' <<<"$in")
 [ -n "$docId" ] || { echo "replace was handed no docId" >&2; exit 1; }
 [ -n "$find" ] || { echo "find names no text to replace" >&2; exit 1; }
@@ -54,8 +52,9 @@ n=$(( (${#text} - ${#stripped}) / ${#find} ))
 if [ "$n" -gt 1 ] && [ "$all" != "true" ]; then
   echo "$n matches; pass all=true to replace them all" >&2; exit 1
 fi
-jq -c -n --arg find "$find" --arg with "$with" --arg revision "$revision" '
+# The replacement may exceed the argument size limit.
+jq -c --arg revision "$revision" '
   {requests: [{replaceAllText: {
-    containsText: {text: $find, matchCase: true}, replaceText: $with}}],
+    containsText: {text: .params.find, matchCase: true}, replaceText: (.params.with // "")}}],
    writeControl: {requiredRevisionId: $revision}}
-'
+' <<<"$in"

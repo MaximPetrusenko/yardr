@@ -722,7 +722,7 @@ func TestTalkRead(t *testing.T) {
 	if len(letters) != 3 || letters[0].From != "jo" || letters[2].From != "jo" {
 		t.Fatalf("conversation = %+v, want two mails from jo and one reply", letters)
 	}
-	if err := f.st.AckInbox(ctx, "yardmaster", letters[0].Seq); err != nil {
+	if err := f.st.AckInboxFor(ctx, "yardmaster", "", letters[0].Seq); err != nil {
 		t.Fatal(err)
 	}
 	if r := f.get("/talk"); strings.Count(r.body, `<span class="wv-read">read</span>`) != 1 {
@@ -745,19 +745,19 @@ func TestTalkStatus(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(f.st.CrewStarted(ctx, "yardmaster", map[string]any{"agent": "yard-yardmaster"}))
-	must(f.st.CrewStatus(ctx, "yardmaster", "working"))
-	must(f.st.CrewStarted(ctx, "scribe", map[string]any{"agent": "yard-scribe"}))
-	must(f.st.CrewStatus(ctx, "scribe", "idle"))
+	must(f.st.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "yard-yardmaster"}))
+	must(f.st.CrewStatusFor(ctx, "yardmaster", "", "working"))
+	must(f.st.CrewStartedFor(ctx, "scribe", "", map[string]any{"agent": "yard-scribe"}))
+	must(f.st.CrewStatusFor(ctx, "scribe", "", "idle"))
 	_, err := f.st.PutCrew(ctx, store.CrewMember{Name: "alder", Runner: "herdr", Enabled: true}, "jo")
 	must(err)
-	must(f.st.CrewStartFailed(ctx, "alder", "no workspace", time.Minute))
+	must(f.st.CrewStartFailedFor(ctx, "alder", "", "no workspace", time.Minute))
 	_, err = f.st.PutCrew(ctx, store.CrewMember{Name: "login", Runner: "herdr"}, "jo")
 	must(err)
-	must(f.st.CrewStarted(ctx, "login", map[string]any{
+	must(f.st.CrewStartedFor(ctx, "login", "", map[string]any{
 		"agent": "yard-login", dispatch.HarnessLoginKey: "Sign in to continue",
 	}))
-	must(f.st.CrewStatus(ctx, "login", "idle"))
+	must(f.st.CrewStatusFor(ctx, "login", "", "idle"))
 	for _, c := range []struct{ with, status string }{
 		{"yardmaster", "working"},
 		{"scribe", "idle"},

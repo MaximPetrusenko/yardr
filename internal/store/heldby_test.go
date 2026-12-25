@@ -133,7 +133,7 @@ func TestHoldRecordsWhoHeld(t *testing.T) {
 		if st, err := peer.Describe(os.Getpid()); err == nil {
 			h["shell_start"] = st.Start
 		}
-		if err := s.CrewStarted(ctx, "yardmaster", h); err != nil {
+		if err := s.CrewStartedFor(ctx, "yardmaster", "", h); err != nil {
 			t.Fatal(err)
 		}
 		b, err := s.CreateBead(ctx, store.NewBead{Title: "a", Stage: "new"}, "op")

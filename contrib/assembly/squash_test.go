@@ -104,9 +104,7 @@ func markedBlock(t *testing.T, script, open, close string) string {
 
 // pr-merge writes the squash commit's message with merge-local's block,
 // copied: the scripts are installed one file each, so there is none to
-// source. A change to one is made in both, as to the copies of merge-local
-// (TestPackMergeLocalsAreTheReferenceAssembly in internal/pack) and the credit
-// loop.
+// source. A change to one is made in both, as to the credit loop.
 func TestPRMergeSquashMessageIsMergeLocals(t *testing.T) {
 	want, got := squashBlock(t, "merge-local"), squashBlock(t, "pr-merge")
 	if got != want {

@@ -32,12 +32,10 @@ func hookedSources(ctx context.Context, st store.API) map[string]bool {
 // form, so the same issue is the same link however it was named. Only a
 // delivery gives the thread's id. No call is made to the source.
 //
-// source names the link's source when two claim the URL (a builtin and a
-// declared source on one host): the URL is fixed as an issue of that
-// source. Without it the yard's hooks decide: a declared source that has a
-// hook in the yard before a builtin one that has none, else a builtin
-// before a declared one. A delivery names its own source, so source takes a
-// URL only.
+// source names the link's source when two on one host claim the URL: the URL
+// is fixed as an issue of that source. Without it the yard's hooks decide: a
+// source that has a hook in the yard before one that has none, and then the
+// first by name. A delivery names its own source, so source takes a URL only.
 func issueLink(ctx context.Context, st store.API, kind, arg, source string) (store.NewLink, error) {
 	nl := store.NewLink{Kind: kind}
 	// A bead of another yard is no issue: its row is the yard's record.
@@ -97,10 +95,10 @@ most one issue per source, and an issue has at most one tracking bead.
 issue: an acme URL loses its title slug, whatever follows the issue is
 dropped. Linking makes no call to the source.
 
-The link's source is told by the URL's host. When a builtin and a declared
-source share a host, link add takes --source to say which the link is of;
-without it a declared source that has a hook in the yard wins over a
-builtin one that has none, else the builtin wins.
+The link's source is told by the URL's host. When two sources share a host,
+link add takes --source to say which the link is of; without it a source
+that has a hook in the yard wins over one that has none, else the first by
+name wins.
 
 A bead that is at a linked yard, was at one or came from one has a row for
 its counterpart there, which link list and bead show print first: at, was at
@@ -145,7 +143,7 @@ yard's bead.`,
 		},
 	}
 	add.Flags().BoolVar(&relates, "relates", false, "relate to the issue instead of tracking it: shown, never moves it")
-	add.Flags().StringVar(&addSource, "source", "", "the link's source, when a builtin and a declared source share the URL's host")
+	add.Flags().StringVar(&addSource, "source", "", "the link's source, when two sources share the URL's host")
 
 	rm := &cobra.Command{
 		Use:   "rm <bead> <issue>",

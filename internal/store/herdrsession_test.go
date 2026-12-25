@@ -60,11 +60,11 @@ func TestHerdrSessionIsNotChangedUnderWhatRuns(t *testing.T) {
 		}
 	}
 
-	if err := s.CrewStarting(ctx, "yardmaster", map[string]any{"pane": "w1:p1"}); err != nil {
+	if err := s.CrewStartingFor(ctx, "yardmaster", "", map[string]any{"pane": "w1:p1"}); err != nil {
 		t.Fatal(err)
 	}
 	refused("a crew member being started", "other", "crew member yardmaster")
-	if err := s.CrewStarted(ctx, "yardmaster", map[string]any{"pane": "w1:p1", "agent": "y-yardmaster"}); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"pane": "w1:p1", "agent": "y-yardmaster"}); err != nil {
 		t.Fatal(err)
 	}
 	refused("a running crew member", "other", "crew member yardmaster")
@@ -72,7 +72,7 @@ func TestHerdrSessionIsNotChangedUnderWhatRuns(t *testing.T) {
 	if err := api.SetSetting(ctx, store.HerdrSessionSetting, "gc", "jo"); err != nil {
 		t.Fatalf("the value it has: %v", err)
 	}
-	if err := s.CrewStopped(ctx, "yardmaster", "test"); err != nil {
+	if err := s.CrewStoppedFor(ctx, "yardmaster", "", "test"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -144,7 +144,7 @@ func TestHerdrSessionIsNamedUnderPanesRecordedInIt(t *testing.T) {
 	}
 	unset := func() {
 		t.Helper()
-		if err := s.CrewStopped(ctx, "yardmaster", "test"); err != nil {
+		if err := s.CrewStoppedFor(ctx, "yardmaster", "", "test"); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.SetSetting(ctx, store.HerdrSessionSetting, "", "jo"); err != nil {
@@ -160,20 +160,20 @@ func TestHerdrSessionIsNamedUnderPanesRecordedInIt(t *testing.T) {
 	}
 
 	// A pane of a build that recorded no session keeps the refusal.
-	if err := s.CrewStarted(ctx, "yardmaster", in("")); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", in("")); err != nil {
 		t.Fatal(err)
 	}
 	refused("a pane with no record of its session", "gc", "crew member yardmaster")
 	unset()
-	if err := s.CrewStarting(ctx, "yardmaster", in("")); err != nil {
+	if err := s.CrewStartingFor(ctx, "yardmaster", "", in("")); err != nil {
 		t.Fatal(err)
 	}
 	refused("a crew start with no record of its session", "gc", "crew member yardmaster")
-	if err := s.CrewStartFailed(ctx, "yardmaster", "test", 0); err != nil {
+	if err := s.CrewStartFailedFor(ctx, "yardmaster", "", "test", 0); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := s.CrewStarted(ctx, "yardmaster", in("gc")); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", in("gc")); err != nil {
 		t.Fatal(err)
 	}
 	refused("a pane recorded in gc", "other", "crew member yardmaster")
@@ -189,14 +189,14 @@ func TestHerdrSessionIsNamedUnderPanesRecordedInIt(t *testing.T) {
 	unset()
 
 	// The pane of a start counts beside the running one's.
-	if err := s.CrewStarted(ctx, "yardmaster", in("gc")); err != nil {
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", in("gc")); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CrewStarting(ctx, "yardmaster", in("")); err != nil {
+	if err := s.CrewStartingFor(ctx, "yardmaster", "", in("")); err != nil {
 		t.Fatal(err)
 	}
 	refused("a start with no record beside a pane in gc", "gc", "crew member yardmaster")
-	if err := s.CrewStarting(ctx, "yardmaster", in("gc")); err != nil {
+	if err := s.CrewStartingFor(ctx, "yardmaster", "", in("gc")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -263,7 +263,7 @@ func TestCallerInAnotherHerdrSessionIsInNoPaneOfTheYard(t *testing.T) {
 	if err != nil {
 		t.Skipf("the pane's shell cannot be described: %v", err)
 	}
-	if err := api.CrewStarted(ctx, "yardmaster", map[string]any{"pane": "w1:p1", "shell_pid": shell.Process.Pid, "shell_start": ps.Start}); err != nil {
+	if err := api.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"pane": "w1:p1", "shell_pid": shell.Process.Pid, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 

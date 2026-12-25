@@ -274,14 +274,14 @@ func TestHookDeliveryInInbox(t *testing.T) {
 	record(t, own, hooks.Envelope{Source: "linear", Type: "comment", Text: "unrelated"})
 	seq := record(t, own, hooks.Envelope{Source: "linear", Type: "comment",
 		Mentions: []string{"yardmaster"}, Text: "can you look?"})
-	page, err := s.Inbox(ctx, "yardmaster", 0)
+	page, err := s.InboxFor(ctx, "yardmaster", "", 0)
 	if err != nil || page.Total != 1 || page.Events[0].Seq != seq || page.Last != seq {
 		t.Fatalf("inbox: %+v %v", page, err)
 	}
 	if why := store.Reason(page.Events[0], "yardmaster"); why != store.ReasonMentioned {
 		t.Fatalf("reason %q", why)
 	}
-	if page, _ := s.Inbox(ctx, "other", 0); page.Total != 2 {
+	if page, _ := s.InboxFor(ctx, "other", "", 0); page.Total != 2 {
 		t.Fatalf("other's inbox: %+v", page)
 	}
 
@@ -290,7 +290,7 @@ func TestHookDeliveryInInbox(t *testing.T) {
 	if err := s.AddSubscription(ctx, "yardmaster", store.Subscription{Source: "linear", Scope: store.ScopeAll}, "yardmaster"); err != nil {
 		t.Fatal(err)
 	}
-	if page, _ := s.Inbox(ctx, "yardmaster", 0); page.Total != 1 {
+	if page, _ := s.InboxFor(ctx, "yardmaster", "", 0); page.Total != 1 {
 		t.Fatalf("subscription applied to history: %+v", page)
 	}
 }
@@ -701,7 +701,7 @@ func TestCrewSubscriptionIsTheMembersOrTheOperators(t *testing.T) {
 	// Another crew member's pane, naming the member: refused as the
 	// pane's crew member, and nothing is written.
 	s, _ := operatorYard(t)
-	if err := s.CrewStarted(pctx, "clerk", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := s.CrewStartedFor(pctx, "clerk", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	pane := store.WithCaller(pctx, me)
@@ -722,7 +722,7 @@ func TestCrewSubscriptionIsTheMembersOrTheOperators(t *testing.T) {
 	// The member's own pane, naming another: the change passes and is
 	// recorded as the member.
 	s, _ = operatorYard(t)
-	if err := s.CrewStarted(pctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := s.CrewStartedFor(pctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	pane = store.WithCaller(pctx, me)
@@ -812,7 +812,7 @@ func TestManualGroupSubscriptionIsAMembersOrTheOperators(t *testing.T) {
 	if err := s.PutGroup(pctx, store.Group{Name: "reviewers", Runner: "manual", Members: []string{"yardmaster", "ada"}}, "jo"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CrewStarted(pctx, "clerk", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := s.CrewStartedFor(pctx, "clerk", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	pane := store.WithCaller(pctx, me)
@@ -833,7 +833,7 @@ func TestManualGroupSubscriptionIsAMembersOrTheOperators(t *testing.T) {
 	if err := s.PutGroup(pctx, store.Group{Name: "reviewers", Runner: "manual", Members: []string{"yardmaster", "ada"}}, "jo"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CrewStarted(pctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := s.CrewStartedFor(pctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	pane = store.WithCaller(pctx, me)
@@ -883,7 +883,7 @@ func TestSpeakerFilterKey(t *testing.T) {
 	if err != nil || dup {
 		t.Fatalf("RecordHook = %d, %v, %v", seq, dup, err)
 	}
-	page, err := s.Inbox(ctx, "ann", 0)
+	page, err := s.InboxFor(ctx, "ann", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -896,7 +896,7 @@ func TestSpeakerFilterKey(t *testing.T) {
 	}, []byte("y"), nil); err != nil {
 		t.Fatal(err)
 	}
-	page, err = s.Inbox(ctx, "ann", 0)
+	page, err = s.InboxFor(ctx, "ann", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -609,13 +609,13 @@ func TestPrimeCrewListsOtherMembers(t *testing.T) {
 
 	// States follow the session: running, and blocked when it waits at a
 	// prompt only a person can answer.
-	if err := st.CrewStarted(ctx, "brakeman", map[string]any{"agent": "b"}); err != nil {
+	if err := st.CrewStartedFor(ctx, "brakeman", "", map[string]any{"agent": "b"}); err != nil {
 		t.Fatal(err)
 	}
 	if out := mustAs(t, st, "yardmaster", "prime", "--crew", "yardmaster"); !strings.Contains(out, "running") {
 		t.Errorf("a running crew member primes no running:\n%s", out)
 	}
-	if err := st.CrewStatus(ctx, "brakeman", "blocked"); err != nil {
+	if err := st.CrewStatusFor(ctx, "brakeman", "", "blocked"); err != nil {
 		t.Fatal(err)
 	}
 	if out := mustAs(t, st, "yardmaster", "prime", "--crew", "yardmaster"); !strings.Contains(out, "blocked") {

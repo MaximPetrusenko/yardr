@@ -29,7 +29,7 @@ yardr as built and released from this repository:
 
 - the `yardr` binary and what it runs: the server and its unix socket API, the
   listener that takes webhooks, peer messages and device calls, the web view,
-  the Bead Protocol server, and the yard's end of the link to the edge;
+  and the yard's end of the link to the edge;
 - the packs and harness files built into the binary, and the scripts and tools
   under `contrib/`;
 - the release archives, with their checksums and signatures;

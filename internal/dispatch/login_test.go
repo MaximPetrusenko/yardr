@@ -255,7 +255,7 @@ func TestLoginScreenWhileBlockedIsNoWaitForAHuman(t *testing.T) {
 	r, err := s.GetCrew(ctx, "yardmaster")
 	must(t, err)
 	r.Handle["kind"] = "codex"
-	must(t, s.SetCrewHandle(ctx, "yardmaster", r.Handle))
+	must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", r.Handle))
 	for range 3 {
 		must(t, d.Reconcile(ctx))
 	}
@@ -289,7 +289,7 @@ func TestLoginScreenMuseNamesItsOwnCommand(t *testing.T) {
 	r, err := s.GetCrew(ctx, "yardmaster")
 	must(t, err)
 	r.Handle["kind"] = "muse"
-	must(t, s.SetCrewHandle(ctx, "yardmaster", r.Handle))
+	must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", r.Handle))
 	for range 3 {
 		must(t, d.Reconcile(ctx))
 	}

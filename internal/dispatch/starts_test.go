@@ -337,9 +337,9 @@ func TestStandaloneReconcileStartsSuccessiveBeads(t *testing.T) {
 }
 
 // gatedEndStore holds EndSession's return, once the store holds the end,
-// until release is closed or the context ends. The worker's abort commit is
-// then visible, and has woken the loop, while its completion is not yet
-// posted: the gap between the two (runStart commits, its caller posts) that
+// until release is closed or the context ends. The start's abort commit is
+// then visible, and has woken the loop, while its follow-up has not landed
+// yet: the gap between the two (startBead commits, then returns it) that
 // a busy box leaves open for a pass, held open here until the test has seen
 // what a pass in it does.
 type gatedEndStore struct {
@@ -379,8 +379,8 @@ func (s *lateWakeStore) Wake(ctx context.Context) (<-chan struct{}, error) {
 // it is considered only by a later pass, under the recorded outage,
 // never by the worker on its own motion.
 //
-// The worker commits the abort inside runStart and posts its completion
-// after runStart returns, and the commit wakes the loop. A pass that runs
+// The start commits the abort inside startBead and its follow-up lands
+// after startBead returns, and the commit wakes the loop. A pass that runs
 // between the two sees the group's start still in flight and no outage
 // recorded, so the bead's one group_wait says the group is starting a
 // session; one that runs after the drain says the runtime is down. Which
@@ -581,7 +581,6 @@ func TestWorkerFailureClassesEndSessionsAsThePassDid(t *testing.T) {
 			if claimed.ID == "" {
 				t.Fatal("no session was claimed for the bead")
 			}
-			dispatch.WaitStartsIdle(d)
 			got, err := s.GetSession(ctx, claimed.ID)
 			must(t, err)
 			if got.State != tc.state {

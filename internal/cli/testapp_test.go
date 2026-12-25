@@ -34,7 +34,7 @@ func testEnv(t *testing.T, home string, env ...string) map[string]string {
 // disagree with what the packages below the CLI read from the process. A
 // test that sets one does it with t.Setenv, and runs alone.
 func testEnvOf(home string, env ...string) (map[string]string, error) {
-	m := map[string]string{"YARDR_WEB_ADDR": "", "YARDR_BDP_ADDR": ""}
+	m := map[string]string{"YARDR_WEB_ADDR": ""}
 	if home != "" {
 		m["YARDR_HOME"] = home
 	}
@@ -147,11 +147,11 @@ func TestTestEnvRefusesAProcessFact(t *testing.T) {
 		t.Error("an entry with no value was taken")
 	}
 	got, err := testEnvOf("/y", "USER=kim", "HERDR_ENV=", "GITHUB_TOKEN=t")
-	want := map[string]string{"YARDR_HOME": "/y", "YARDR_WEB_ADDR": "", "YARDR_BDP_ADDR": "", "USER": "kim", "HERDR_ENV": "", "GITHUB_TOKEN": "t"}
+	want := map[string]string{"YARDR_HOME": "/y", "YARDR_WEB_ADDR": "", "USER": "kim", "HERDR_ENV": "", "GITHUB_TOKEN": "t"}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("env = %v, %v; want %v", got, err, want)
 	}
-	if got, _ := testEnvOf(""); got["YARDR_HOME"] != "" || len(got) != 2 {
+	if got, _ := testEnvOf(""); got["YARDR_HOME"] != "" || len(got) != 1 {
 		t.Errorf("with no home the env names none: %v", got)
 	}
 }

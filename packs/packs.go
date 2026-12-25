@@ -8,9 +8,11 @@ package packs
 import (
 	"embed"
 	"io/fs"
+
+	"yardr.dev/yardr/contrib"
 )
 
-// FS holds each embedded pack as a directory of its name: starter/line.yaml
+// embedded holds each embedded pack as a directory of its name: starter/line.yaml
 // and the files it names. starter is written for a depot that is a git
 // repository, dir for one that is a plain directory. contributors is for a
 // git depot too, beside the flow the depot follows: what comes to its
@@ -36,9 +38,15 @@ import (
 // yardr has in Go.
 // pageframe is of no kind, for no depot's flow and no integration: the page
 // frame yardr brings, one HTML file and nothing beside it.
+// A file that shared.json lists is not in every pack that has it here: read a
+// pack through FS, which has all its files.
 //
 //go:embed starter dir contributors design ci-red linear github google-mail google-drive google-drive-shared google-docs google-calendar google-sheets google-chat cloudflare pushover telegram slack posthog webhook routine website pageframe
-var FS embed.FS
+var embedded embed.FS
+
+// FS is each embedded pack whole, as a directory of its name, the files it
+// shares with another among its own.
+var FS = tree{packs: embedded, contrib: contrib.FS}
 
 // Starter and Dir are the embedded packs by the kind of depot each is
 // written for: a git depot's beads are built on branches and landed on a

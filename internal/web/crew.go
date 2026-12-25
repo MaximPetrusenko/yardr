@@ -101,7 +101,7 @@ func (s *Server) crewRows(ctx context.Context) ([]CrewRow, error) {
 			row.Since, row.Up = nil, ""
 		}
 		// The count alone: the events are the crew member's to read.
-		inbox, err := s.st.Inbox(ctx, res.Name, 1)
+		inbox, err := s.st.InboxFor(ctx, res.Name, "", 1)
 		if err != nil {
 			return nil, err
 		}

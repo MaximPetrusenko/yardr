@@ -105,7 +105,7 @@ func commentYardWith(t *testing.T, config map[string]any, people ...string) (sto
 
 // asked takes a bead that tracks issues from new to decide as outcome says,
 // after the question its session wrote, and says what the bead was left with.
-func asked(t *testing.T, s store.API, id, outcome string, issues ...string) []store.IssueComment {
+func asked(t *testing.T, s store.API, id, outcome string, issues ...string) []store.IssueChange {
 	t.Helper()
 	ctx := context.Background()
 	tracked(t, s, id, "task", "new", issues...)
@@ -118,9 +118,9 @@ func asked(t *testing.T, s store.API, id, outcome string, issues ...string) []st
 	return commentsOf(t, s)
 }
 
-func commentsOf(t *testing.T, s store.API) []store.IssueComment {
+func commentsOf(t *testing.T, s store.API) []store.IssueChange {
 	t.Helper()
-	cs, err := s.IssueComments(context.Background())
+	cs, err := s.IssueChanges(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestAskPutQueuesAComment(t *testing.T) {
 
 	// A try that failed leaves the comment as it was but for the count: the
 	// same key goes to the source again, which finds what the first left.
-	if err := s.IssueCommentFailed(ctx, c.ID, "the source is down", c.At.Add(60e9)); err != nil {
+	if err := s.IssueChangeFailed(ctx, c.ID, "the source is down", c.At.Add(60e9)); err != nil {
 		t.Fatal(err)
 	}
 	again := commentsOf(t, s)
@@ -206,6 +206,29 @@ func TestAskPutQueuesAComment(t *testing.T) {
 	}
 	if want := commentBody("yard-1"); second[1].Body != want {
 		t.Fatalf("second body:\n%s\nwant:\n%s", second[1].Body, want)
+	}
+}
+
+// One event can both move the issue and ask the bead's person, through one hook:
+// the move and the comment are kept apart, and neither replaces the other.
+func TestAskPutQueuesAMoveAndAComment(t *testing.T) {
+	t.Parallel()
+	s, ctx := commentYard(t)
+	if _, err := s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr", Config: map[string]any{store.SetState: "linear"}}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PutHook(ctx, store.Hook{Name: "linear", Source: "linear", SecretFile: "/s", As: "yardmaster",
+		Map: map[string]string{"task:decide": "review"}}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	got := asked(t, s, "yard-1", "question", commentIssue)
+	if len(got) != 2 {
+		t.Fatalf("changes %+v, want a move and a comment", got)
+	}
+	move, comment := got[0], got[1]
+	if move.State != "review" || move.Body != "" || comment.State != "" || comment.Body != commentBody("yard-1") ||
+		move.Seq != comment.Seq || comment.ID != move.ID+"/comment" {
+		t.Fatalf("changes %+v, want the move and the comment of one event", got)
 	}
 }
 
@@ -330,15 +353,15 @@ func eventOf(t *testing.T, s store.API, bead, kind string) store.Event {
 func TestIssueCommentEnds(t *testing.T) {
 	t.Parallel()
 	s, ctx := commentYard(t)
-	allowed := func(c store.IssueComment) store.IssueSkip {
+	allowed := func(c store.IssueChange) store.IssueSkip {
 		t.Helper()
-		skip, err := s.IssueCommentAllowed(ctx, c.ID)
+		skip, err := s.IssueChangeAllowed(ctx, c.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return skip
 	}
-	one := func(id, outcome, issue string) store.IssueComment {
+	one := func(id, outcome, issue string) store.IssueChange {
 		t.Helper()
 		for _, c := range asked(t, s, id, outcome, issue) {
 			if c.Bead == id {
@@ -346,7 +369,7 @@ func TestIssueCommentEnds(t *testing.T) {
 			}
 		}
 		t.Fatalf("no comment for %s", id)
-		return store.IssueComment{}
+		return store.IssueChange{}
 	}
 
 	// No grant: nothing is sent in the member's name, and the refusal says
@@ -357,7 +380,7 @@ func TestIssueCommentEnds(t *testing.T) {
 		!strings.Contains(skip.Detail, "yardr source grant linear comment --crew yardmaster") {
 		t.Fatalf("without the grant: %+v", skip)
 	}
-	if err := s.IssueCommented(ctx, c1.ID, store.PostedComment{ID: "c-1"}); err == nil || !strings.Contains(err.Error(), "may not comment") {
+	if err := s.IssueChanged(ctx, c1.ID, store.IssueAnswer{Comment: "c-1"}); err == nil || !strings.Contains(err.Error(), "may not comment") {
 		t.Fatalf("a comment recorded without the grant: %v", err)
 	}
 	if _, err := s.GrantSource(ctx, "linear", "comment", store.Grantee{Crew: "yardmaster"}, "", "jo"); err != nil {
@@ -369,7 +392,7 @@ func TestIssueCommentEnds(t *testing.T) {
 
 	// It is posted: the comment's id stands on the bead as the first line of a
 	// note, and the event names it.
-	if err := s.IssueCommented(ctx, c1.ID, store.PostedComment{ID: "6a1d", URL: commentIssue + "#comment-6a1d"}); err != nil {
+	if err := s.IssueChanged(ctx, c1.ID, store.IssueAnswer{Comment: "6a1d", CommentURL: commentIssue + "#comment-6a1d"}); err != nil {
 		t.Fatal(err)
 	}
 	if e := eventOf(t, s, "yard-1", "thread_comment"); e.Actor != "hook:linear" || e.Data["comment"] != "6a1d" || e.Data["crew"] != "yardmaster" ||
@@ -398,7 +421,7 @@ func TestIssueCommentEnds(t *testing.T) {
 	if skip.Reason != store.SkipStale {
 		t.Fatalf("a bead that moved on: %+v", skip)
 	}
-	if err := s.IssueCommentSkipped(ctx, c2.ID, skip); err != nil {
+	if err := s.IssueChangeSkipped(ctx, c2.ID, skip); err != nil {
 		t.Fatal(err)
 	}
 	if e := eventOf(t, s, "yard-2", "thread_comment_skipped"); e.Actor != "hook:linear" || e.Data["reason"] != store.SkipStale || e.Data["detail"] != skip.Detail {
@@ -419,10 +442,10 @@ func TestIssueCommentEnds(t *testing.T) {
 	if err := s.DeleteCrew(ctx, "yardmaster", "", "jo"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.IssueCommentSkipped(ctx, c3.ID, store.IssueSkip{Reason: "tired"}); err == nil {
+	if err := s.IssueChangeSkipped(ctx, c3.ID, store.IssueSkip{Reason: "tired"}); err == nil {
 		t.Fatal("a reason that is none was taken")
 	}
-	if err := s.IssueCommentSkipped(ctx, c3.ID, store.IssueSkip{Reason: store.SkipFailed, Detail: "gave up"}); err != nil {
+	if err := s.IssueChangeSkipped(ctx, c3.ID, store.IssueSkip{Reason: store.SkipFailed, Detail: "gave up"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := commentsOf(t, s); len(got) != 0 {

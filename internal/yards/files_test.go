@@ -97,7 +97,7 @@ func (y *yard) post(t *testing.T, p store.Peer) {
 // files.
 func mailed(t *testing.T, north *yard) (store.Event, []store.BlobRef) {
 	t.Helper()
-	page, err := north.api.Inbox(context.Background(), "yardmaster", 0)
+	page, err := north.api.InboxFor(context.Background(), "yardmaster", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestMailWithAPageCrosses(t *testing.T) {
 
 	// The receiver reads the type itself, as for a file put there: page
 	// bytes claimed as an image land as a page.
-	if err := north.api.AckInbox(ctx, "yardmaster", e.Seq); err != nil {
+	if err := north.api.AckInboxFor(ctx, "yardmaster", "", e.Seq); err != nil {
 		t.Fatal(err)
 	}
 	other := append(bytes.Clone(shedPage), "\n<!-- again -->"...)
@@ -243,7 +243,7 @@ func TestMailWithAPageCrosses(t *testing.T) {
 	// A peer page declaring yardr:kind keeps its kind after takeFile, read from
 	// the received bytes rather than the sender's claim.
 	e2, _ := mailed(t, north)
-	if err := north.api.AckInbox(ctx, "yardmaster", e2.Seq); err != nil {
+	if err := north.api.AckInboxFor(ctx, "yardmaster", "", e2.Seq); err != nil {
 		t.Fatal(err)
 	}
 	deckPage := []byte(`<!DOCTYPE html><html><head><meta name="yardr:kind" content="deck"><title>slides</title></head><body><p>slide 1</p></body></html>`)
@@ -431,7 +431,7 @@ func TestWriterIsToldOfARefusedPage(t *testing.T) {
 	if len(files) != 1 || files[0].NotTaken != "the link does not take files" {
 		t.Fatalf("north's mail has %+v", files)
 	}
-	if err := north.api.AckInbox(ctx, "yardmaster", first.Seq); err != nil {
+	if err := north.api.AckInboxFor(ctx, "yardmaster", "", first.Seq); err != nil {
 		t.Fatal(err)
 	}
 
@@ -577,7 +577,7 @@ func TestFileRefusedForWhatItIs(t *testing.T) {
 		os.Remove(name)
 	}
 	// The mail that names the first of them is delivered all the same.
-	if err := north.api.AckInbox(ctx, "yardmaster", first.Seq); err != nil {
+	if err := north.api.AckInboxFor(ctx, "yardmaster", "", first.Seq); err != nil {
 		t.Fatal(err)
 	}
 	body, _ := json.Marshal(map[string]any{"to": "yardmaster", "from": "jo", "text": "look",
@@ -1086,7 +1086,7 @@ func TestMailWithABadNameArrivesNameless(t *testing.T) {
 	if err := south.caller().Push(ctx, toNorth, store.PeerMessage{ID: "m2", Kind: "mail", Body: mailBody}); err != nil {
 		t.Fatalf("mail with a control character = %v, want taken", err)
 	}
-	page, err := north.api.Inbox(ctx, "yardmaster", 0)
+	page, err := north.api.InboxFor(ctx, "yardmaster", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

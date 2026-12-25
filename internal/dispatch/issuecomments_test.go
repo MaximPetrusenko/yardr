@@ -257,12 +257,7 @@ func (y *issueYard) ask(t *testing.T, id string) {
 }
 
 // comments are the comments still to post.
-func (y *issueYard) comments(t *testing.T) []store.IssueComment {
-	t.Helper()
-	cs, err := y.api.IssueComments(context.Background())
-	must(t, err)
-	return cs
-}
+func (y *issueYard) comments(t *testing.T) []store.IssueChange { return y.waiting(t, true) }
 
 // eventsOf are the events of kind on the bead, oldest first.
 func (y *issueYard) eventsOf(t *testing.T, id, kind string) []store.Event {
@@ -436,6 +431,25 @@ func TestIssueCommentByCall(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A comment that fails has its source waited for, and does not hold back a move
+// due in the same pass, though the comment's event is the older of the two.
+func TestIssueMoveGoesBeforeAFailingComment(t *testing.T) {
+	t.Parallel()
+	y := newCommentYard(t)
+	y.bead(t, "yard-a", issueA)
+	y.to(t, "yard-a", "new")
+	y.bead(t, "yard-b", issueB)
+	y.lose.Store(true)
+	y.ask(t, "yard-a")
+	y.to(t, "yard-b", "new")
+	cs := y.comments(t)
+	if len(cs) != 1 || cs[0].Attempts != 1 {
+		t.Fatalf("comments %+v, want the one that failed once", cs)
+	}
+	want(t, "yard-b's issue", y.lin.Status("linear", "YRD-2"), "In Progress")
+	want(t, "moves left", len(y.pending(t)), 0)
 }
 
 // A comment that is not posted says so on the bead, with why, and nothing is

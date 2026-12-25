@@ -834,7 +834,7 @@ func TestCrewMemberAtItsUsageLimitIsReported(t *testing.T) {
 		t.Fatalf("handle = %v, want the reason kept on it", member().Handle)
 	}
 	// It reaches who hears the kind, as a session's does.
-	page, err := s.Inbox(ctx, "ears", 0)
+	page, err := s.InboxFor(ctx, "ears", "", 0)
 	must(t, err)
 	if len(page.Events) != 1 || page.Events[0].Kind != "session_harness_error" {
 		t.Fatalf("inbox of who hears session_harness_error = %v, want the event", page.Events)
@@ -873,9 +873,9 @@ func TestCrewMemberAtItsUsageLimitIsReported(t *testing.T) {
 	f.show(kimiLimit)
 	pass(2, "the usage limit again")
 	// So does an inbox that was handled.
-	mine, err := s.Inbox(ctx, "yardmaster", 0)
+	mine, err := s.InboxFor(ctx, "yardmaster", "", 0)
 	must(t, err)
-	must(t, s.AckInbox(ctx, "yardmaster", mine.Last))
+	must(t, s.AckInboxFor(ctx, "yardmaster", "", mine.Last))
 	pass(2, "the inbox handled")
 	if mark := member().Handle[dispatch.HarnessErrorKey]; mark != nil {
 		t.Fatalf("handle keeps %v with the inbox handled", mark)
@@ -922,9 +922,9 @@ func TestCrewMemberAtItsUsageLimitIsReported(t *testing.T) {
 	f.show(kimiLoggedOut)
 	must(t, s.Mail(ctx, "yardmaster", "any luck?", "chris"))
 	pass(4, "not logged in again")
-	mine, err = s.Inbox(ctx, "yardmaster", 0)
+	mine, err = s.InboxFor(ctx, "yardmaster", "", 0)
 	must(t, err)
-	must(t, s.AckInbox(ctx, "yardmaster", mine.Last))
+	must(t, s.AckInboxFor(ctx, "yardmaster", "", mine.Last))
 	pass(4, "the inbox handled")
 	if n := len(loginLed()); n != 2 {
 		t.Fatalf("login_led events = %d after the inbox of a session that stopped on its login was handled, want 2", n)
@@ -991,7 +991,7 @@ func TestCrewMemberAtAFailedTurnIsNotNudged(t *testing.T) {
 	now = now.Add(time.Hour)
 	pass("an hour on", 1, 0)
 	checkInboxShown(t, s)
-	page, err := s.Inbox(ctx, "yardmaster", 0)
+	page, err := s.InboxFor(ctx, "yardmaster", "", 0)
 	must(t, err)
 	f.show(piIdle)
 	pass("the pane clear", 1, 1)

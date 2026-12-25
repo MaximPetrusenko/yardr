@@ -45,19 +45,19 @@ func IsVar(key string, names ...string) bool {
 }
 
 // ServerSettings are the yardr variables the yard's long-lived processes
-// read where they start: the addresses the webhook receiver, web view,
-// the view's sandbox origin and BDP server take, the sandbox origin's
-// public name, and the user the web view acts as; how long the server
-// keeps events and webhook bodies; where the server serves its profiles
+// read where they start: the addresses the webhook receiver, the web
+// view and the view's sandbox origin take, the sandbox origin's public
+// name, and the user the web view acts as; how long the server keeps
+// events and webhook bodies; where the server serves its profiles
 // when measured (PPROF); and where the daemon serves its (DAEMON_PPROF,
 // internal/pprof). They are the yard's, set by whoever starts a server
 // or the daemon by hand, and never the work's (see WithoutServerSettings).
-var ServerSettings = []string{"HOOK_ADDR", "WEB_ADDR", "WEB_PAGES_ADDR", "WEB_PAGES_HOST", "WEB_AS", "BDP_ADDR", "EVENT_RETENTION", "HOOK_PAYLOAD_RETENTION", "PPROF", "DAEMON_PPROF"}
+var ServerSettings = []string{"HOOK_ADDR", "WEB_ADDR", "WEB_PAGES_ADDR", "WEB_PAGES_HOST", "WEB_AS", "EVENT_RETENTION", "HOOK_PAYLOAD_RETENTION", "PPROF", "DAEMON_PPROF"}
 
 // WithoutServerSettings is environ without the ServerSettings: the
 // environment of what a yard starts for work (a
 // session, a script). A server started from there, by a test or an agent's
-// trial, would otherwise listen on this yard's webhook, web or BDP address,
+// trial, would otherwise listen on this yard's webhook or web address,
 // and on macOS a listener on 127.0.0.1 takes the loopback deliveries of
 // one on all addresses.
 func WithoutServerSettings(environ []string) []string {
@@ -89,10 +89,9 @@ type Config struct {
 	// webhooks on (e.g. 127.0.0.1:8790) whatever the yard's hook_addr
 	// setting says; empty leaves it to the setting.
 	HookAddr string
-	// WebAddr is YARDR_WEB_ADDR, and BDPAddr is YARDR_BDP_ADDR; each
-	// overrides its service's setting when nonempty.
+	// WebAddr is YARDR_WEB_ADDR, which overrides the yard's web_addr
+	// setting when nonempty.
 	WebAddr string
-	BDPAddr string
 	// WebPagesAddr is YARDR_WEB_PAGES_ADDR, the address the web view's
 	// sandbox origin listens on whatever web_pages_addr says, and
 	// WebPagesHost is YARDR_WEB_PAGES_HOST, the public name run links
@@ -148,7 +147,7 @@ func LoadReadOnlyWith(get func(string) string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Config{Home: home, HookAddr: get("HOOK_ADDR"), WebAddr: get("WEB_ADDR"), BDPAddr: get("BDP_ADDR"),
+	c := &Config{Home: home, HookAddr: get("HOOK_ADDR"), WebAddr: get("WEB_ADDR"),
 		WebPagesAddr: get("WEB_PAGES_ADDR"), WebPagesHost: get("WEB_PAGES_HOST")}
 	if n := len(c.Socket()); n > MaxSocket {
 		return nil, fmt.Errorf("yardr home %s is too long: its socket %s would be %d bytes, and a unix socket path "+
@@ -366,18 +365,15 @@ func (c *Config) DaemonLog() string { return filepath.Join(c.Home, "daemon.log")
 // home by its directory (a runner, a pack's plan) and loads no Config.
 func At(dir string) *Config { return &Config{Home: dir} }
 
-// WebLog, BDPLog and OTelLog are where yardr web, yardr bdp and yardr otel
-// log when no terminal runs them (start, install), as DaemonLog is the
-// daemon's.
+// WebLog and OTelLog are where yardr web and yardr otel log when no
+// terminal runs them (start, install), as DaemonLog is the daemon's.
 func (c *Config) WebLog() string  { return filepath.Join(c.Home, "web.log") }
-func (c *Config) BDPLog() string  { return filepath.Join(c.Home, "bdp.log") }
 func (c *Config) OTelLog() string { return filepath.Join(c.Home, "otel.log") }
 
-// WebViews, BDPServers and OTelExports are the directories in which the
-// home's running web views, BDP servers and telemetry exports each hold a
-// record of their own while they run, as the daemon holds DaemonLock.
+// WebViews and OTelExports are the directories in which the home's
+// running web views and telemetry exports each hold a record of their own
+// while they run, as the daemon holds DaemonLock.
 func (c *Config) WebViews() string    { return filepath.Join(c.Home, "webviews") }
-func (c *Config) BDPServers() string  { return filepath.Join(c.Home, "bdpservers") }
 func (c *Config) OTelExports() string { return filepath.Join(c.Home, "otelexports") }
 
 // OTelState is where yardr otel export keeps what it has sent.

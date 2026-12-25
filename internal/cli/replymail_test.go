@@ -49,7 +49,7 @@ func replyMailYardOwned(t *testing.T) (*app, store.API, *store.Store) {
 // nothing else.
 func mailSeq(t *testing.T, st store.API) string {
 	t.Helper()
-	page, err := st.Inbox(context.Background(), "yardmaster", 10)
+	page, err := st.InboxFor(context.Background(), "yardmaster", "", 10)
 	if err != nil || len(page.Events) != 1 || page.Events[0].Kind != "mail" {
 		t.Fatalf("yardmaster's inbox = %+v, %v", page, err)
 	}
@@ -192,7 +192,7 @@ func TestReplyToPeerMail(t *testing.T) {
 	}
 	north.a.actor = "jo"
 	carry(t, north, south)
-	page, err := south.st.Inbox(ctx, "yardmaster", 10)
+	page, err := south.st.InboxFor(ctx, "yardmaster", "", 10)
 	if err != nil || len(page.Events) != 1 || page.Events[0].Kind != "mail" {
 		t.Fatalf("south's inbox = %+v, %v", page, err)
 	}
@@ -258,7 +258,7 @@ func TestReplyToPeerMailRefused(t *testing.T) {
 	}
 	north.a.actor = "jo"
 	carry(t, north, south)
-	page, err := south.st.Inbox(ctx, "yardmaster", 10)
+	page, err := south.st.InboxFor(ctx, "yardmaster", "", 10)
 	if err != nil || len(page.Events) != 1 {
 		t.Fatalf("south's inbox = %+v, %v", page, err)
 	}
@@ -345,7 +345,7 @@ func TestReplyAcksTheAnsweredMail(t *testing.T) {
 	if _, err := run(t, a.replyCmd(), mailSeq(t, st), "Friday."); err != nil {
 		t.Fatal(err)
 	}
-	if page, _ := st.Inbox(ctx, "yardmaster", 0); page.Total != 0 {
+	if page, _ := st.InboxFor(ctx, "yardmaster", "", 0); page.Total != 0 {
 		t.Fatalf("after answering the only unread mail, the inbox holds %d", page.Total)
 	}
 
@@ -355,7 +355,7 @@ func TestReplyAcksTheAnsweredMail(t *testing.T) {
 	if err := st.Mail(ctx, "yardmaster", "and the docs?", "jo"); err != nil {
 		t.Fatal(err)
 	}
-	page, err := st.Inbox(ctx, "yardmaster", 10)
+	page, err := st.InboxFor(ctx, "yardmaster", "", 10)
 	if err != nil || len(page.Events) != 2 {
 		t.Fatalf("inbox = %+v, %v", page, err)
 	}
@@ -363,19 +363,19 @@ func TestReplyAcksTheAnsweredMail(t *testing.T) {
 	if _, err := run(t, a.replyCmd(), newer, "Docs Friday."); err != nil {
 		t.Fatal(err)
 	}
-	if page, _ := st.Inbox(ctx, "yardmaster", 0); page.Total != 2 {
+	if page, _ := st.InboxFor(ctx, "yardmaster", "", 0); page.Total != 2 {
 		t.Fatalf("after answering with older mail unread, the inbox holds %d, want 2", page.Total)
 	}
 	if _, err := run(t, a.replyCmd(), older, "Deploy Friday."); err != nil {
 		t.Fatal(err)
 	}
-	if page, _ := st.Inbox(ctx, "yardmaster", 0); page.Total != 1 {
+	if page, _ := st.InboxFor(ctx, "yardmaster", "", 0); page.Total != 1 {
 		t.Fatalf("after answering the oldest, the inbox holds %d, want 1", page.Total)
 	}
 	if _, err := run(t, a.replyCmd(), newer, "Docs Friday."); err != nil {
 		t.Fatal(err)
 	}
-	if page, _ := st.Inbox(ctx, "yardmaster", 0); page.Total != 0 {
+	if page, _ := st.InboxFor(ctx, "yardmaster", "", 0); page.Total != 0 {
 		t.Fatalf("after answering the last, the inbox holds %d", page.Total)
 	}
 }

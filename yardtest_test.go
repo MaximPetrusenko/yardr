@@ -333,9 +333,7 @@ func goModTemplate(t *testing.T) (template, base, short string) {
 // of (YARDR_TEST_BEADS, which a case that checks the beads a flaky log line
 // carries would find there already), the quiet run's marks
 // (YARDR_R1_STRICT and YARDR_QUIET_RUN), which would otherwise change
-// strict-budget judging and enable quiet-run-only tests, the mark a change
-// under conformance/ gives the run (YARDR_CONFORMANCE, which a case that
-// checks the go the script runs would find there already), and the run's yard
+// strict-budget judging and enable quiet-run-only tests, and the run's yard
 // (YARDR_HOME, YARDR_BEAD, YARDR_DEPOT, YARDR_ACTOR and YARDR_SESSION): a
 // case that runs the script files a flake through a stub yardr or through
 // none, never through the real CLI into the run's yard. A CI runner's own
@@ -366,7 +364,7 @@ func scriptEnvFrom(environ []string) []string {
 		if k == "BASH_FUNC_kill%%" {
 			return true
 		}
-		return slices.Contains([]string{"YARDR_BASE", "YARDR_LANDING", "YARDR_TEST_PLAN", "YARDR_TEST_RPC", "GOOS", "GOFLAGS", "YARDR_COMPUTE_HELD", "YARDR_R1_STRICT", "YARDR_QUIET_RUN", "YARDR_CONFORMANCE", "YARDR_TEST_LOAD", "YARDR_TEST_BEADS", "YARDR_HOME", "YARDR_BEAD", "YARDR_DEPOT", "YARDR_ACTOR", "YARDR_SESSION", "GITHUB_ACTIONS", "YARDR_TEST_DEADLINE", "YARDR_TEST_DEADLINE_GRACE", "YARDR_TEST_DEADLINE_HIT"}, k)
+		return slices.Contains([]string{"YARDR_BASE", "YARDR_LANDING", "YARDR_TEST_PLAN", "YARDR_TEST_RPC", "GOOS", "GOFLAGS", "YARDR_COMPUTE_HELD", "YARDR_R1_STRICT", "YARDR_QUIET_RUN", "YARDR_TEST_LOAD", "YARDR_TEST_BEADS", "YARDR_HOME", "YARDR_BEAD", "YARDR_DEPOT", "YARDR_ACTOR", "YARDR_SESSION", "GITHUB_ACTIONS", "YARDR_TEST_DEADLINE", "YARDR_TEST_DEADLINE_GRACE", "YARDR_TEST_DEADLINE_HIT"}, k)
 	})
 	return append(env, "YARDR_COMPUTE_HELD=1", "YARDR_TEST_LOADAVG=1.5", "YARDR_TEST_CORES=10", "YARDR_TEST_FLOOR_GIB=0", "YARDR_HOME="+noYardHome)
 }
@@ -1094,7 +1092,7 @@ esac
 	plain := []string{"vet ./...", "build ./...", hostScanCall, staticCall, "test ./..."}
 	plainHeld := []string{"vet ./...", "build ./...", ceilingsCall, hostScanCall, staticCall, "test ./..."}
 	// A landing of go.mod is the whole suite, and the socket suites beside it.
-	const socket = "rpc test ./internal/store/ ./internal/dispatch/ ./internal/bdp/ ./internal/web/"
+	const socket = "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/"
 	landing := []string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race ./...", socket}
 	landingHeld := []string{"vet ./...", "linux vet ./...", ceilingsCall, hostScanCall, staticCall, "test -race ./...", socket}
 	line := func(short string) string {
@@ -1310,7 +1308,7 @@ func TestYardTestSelects(t *testing.T) {
 				write(pkg+"/p_test.go", "package p\n")
 			}
 		}
-		// One socket suite imports internal/rpc, as the four do in the
+		// One socket suite imports internal/rpc, as the three do in the
 		// repository: touching rpc selects store as an importer, while nothing
 		// imports internal/cli.
 		write("internal/store/p.go", "package p\n\nimport _ \"m.test/m/internal/rpc\"\n")
@@ -1549,13 +1547,6 @@ func TestYardTestSelects(t *testing.T) {
 			testedNoRace + " m.test/m m.test/m/contrib/assembly m.test/m/internal/dispatch"}},
 		{"a file its name begins", []string{".yardr/tests.md"}, []string{
 			pre + ".yardr/tests.md is read by no known package: testing everything"}},
-		// conformance/bdp's test runs the scripts under conformance/ and nothing
-		// imports it, so the row alone selects it, for any path there. A script
-		// no test read would pass the gate and fail CI's conformance job after the
-		// landing.
-		{"a script under conformance", []string{"conformance/bdp/probe-core.sh", "conformance/bdp/README.md"}, []string{
-			pre + "conformance/bdp/README.md and 1 more under conformance/ changed: read by the tests of conformance/bdp",
-			testedNoRace + " m.test/m/conformance/bdp"}},
 		{"an embedded file", []string{"emb/a.txt"}, []string{
 			testedNoRace + " m.test/m/emb m.test/m/top"}},
 		{"a go file", []string{"alone/p.go", "docs/web.md"}, []string{
@@ -1589,17 +1580,17 @@ func TestYardTestSelects(t *testing.T) {
 	// When nothing compiled changed, the rest is a plain run's. A code
 	// landing runs the selection plus the black-box suites and says
 	// so, with the socket gate's line (the leg runs only when the plain
-	// selection holds store, dispatch, bdp or web), the rows that fired, and
+	// selection holds store, dispatch or web), the rows that fired, and
 	// the testing line naming every package. What cannot be selected
 	// (go.mod, go.sum, a deletion, a file no row knows, nothing at all)
 	// is the whole suite, and its rest is the gate's line alone.
 	const landing = pre + "YARDR_LANDING is set, and "
 	const wholeSuffix = ": the whole suite"
 	const selectionSuffix = ": the selection plus the black-box suites (contrib/assembly, contrib/peer, contrib/deploy, contrib/server-yard, contrib/isolated-yard, contrib/release, contrib/demo-line, internal/pack)"
-	const skipSocket = pre + "the plain selection holds neither store, dispatch, bdp nor web: skipping the socket suites"
+	const skipSocket = pre + "the plain selection holds neither store, dispatch nor web: skipping the socket suites"
 	const runSocketStore = pre + "the plain selection holds store: running the socket suites beside the first run"
 	const runSocketWeb = pre + "the plain selection holds web: running the socket suites beside the first run"
-	const runSocketAll = pre + "the plain selection holds store dispatch bdp web: running the socket suites beside the first run"
+	const runSocketAll = pre + "the plain selection holds store dispatch web: running the socket suites beside the first run"
 	for _, c := range []struct {
 		name    string
 		changed []string
@@ -1616,12 +1607,6 @@ func TestYardTestSelects(t *testing.T) {
 				pre + "packs/starter/roles/builder.md changed: read by the tests of internal/pack internal/cli",
 				pre + ".github/a.yml changed: no test reads it",
 				tested + " m.test/m/contrib/assembly m.test/m/contrib/demo-line m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/cli m.test/m/internal/pack m.test/m/packs m.test/m/packtop"}},
-		// A script is not compiled code, so the package that runs it is tested
-		// without -race.
-		{"a landing of a conformance script", []string{"conformance/bdp/probe-core.sh"},
-			landing + "nothing compiled changed" + sincePH + unraced, []string{
-				pre + "conformance/bdp/probe-core.sh changed: read by the tests of conformance/bdp",
-				testedNoRace + " m.test/m/conformance/bdp"}},
 		// Nothing to test, so no claim about how: the first line says only what
 		// compiled.
 		{"a landing of what no test reads", []string{".github/a.yml"},
@@ -1657,7 +1642,7 @@ func TestYardTestSelects(t *testing.T) {
 			landing + "globemb/pages/b.md was deleted" + sincePH + wholeSuffix, []string{skipSocket}},
 		// The whole suite either way. What tells a page that is known from a file
 		// nobody reads is the socket line, which goes by the plain selection: the
-		// package and its importer hold none of the four suites, where a file the
+		// package and its importer hold none of the three suites, where a file the
 		// plain run cannot place selects everything.
 		{"a landing that deletes a page of a glob beside the package's Go file", []string{"-mdemb/a.md"},
 			landing + "mdemb/a.md was deleted" + sincePH + wholeSuffix, []string{skipSocket}},
@@ -1721,21 +1706,16 @@ func TestYardTestSelects(t *testing.T) {
 		calls   []string
 		steps   []string
 	}{
-		// A script under conformance/ marks the run for conformance/bdp's test. The
-		// fake go writes the mark down as a prefix of every call it gets, so the
-		// rows below that have none show their run was not marked.
-		{"a plain run of the docs and a conformance script runs without -race, marked for conformance/bdp's test", nil, []string{"docs/api.md", "docs/design/2026-10-12-a.md", "conformance/bdp/probe-core.sh"},
+		{"a plain run of the docs runs without -race", nil, []string{"docs/api.md", "docs/design/2026-10-12-a.md"},
 			pre + "what changed" + sincePH + plainWhy,
-			[]string{"conformance vet ./...", "conformance build ./...", "conformance " + hostScanCall, "conformance " + staticCall, "conformance test m.test/m m.test/m/conformance/bdp m.test/m/internal/rpc"},
-			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "go build ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test m.test/m m.test/m/conformance/bdp m.test/m/internal/rpc"}},
+			[]string{"vet ./...", "build ./...", hostScanCall, staticCall, "test m.test/m m.test/m/internal/rpc"},
+			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "go build ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test m.test/m m.test/m/internal/rpc"}},
 		{"a landing of one design document runs without -race", []string{"YARDR_LANDING=1"}, []string{"docs/design/2026-10-12-a.md"},
 			landing + "nothing compiled changed" + sincePH + unraced,
 			[]string{"vet ./...", "build ./...", hostScanCall, staticCall, "test m.test/m"},
 			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "go build ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test m.test/m"}},
-		// A landing races compiled code; a plain run does not. The mark is the run's
-		// to give: one the caller had is dropped, or the script would run in every
-		// whole suite.
-		{"a plain run of a go file runs without -race, and drops a conformance mark the caller had", []string{"YARDR_CONFORMANCE=1"}, []string{"alone/p.go"},
+		// A landing races compiled code; a plain run does not.
+		{"a plain run of a go file runs without -race", nil, []string{"alone/p.go"},
 			pre + "what changed" + sincePH + plainWhy,
 			[]string{"vet ./...", "build ./...", hostScanCall, staticCall, "test m.test/m/alone"},
 			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "go build ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test m.test/m/alone"}},
@@ -1743,12 +1723,6 @@ func TestYardTestSelects(t *testing.T) {
 			pre + "what changed" + sincePH + plainWhy,
 			[]string{"vet ./...", "build ./...", hostScanCall, staticCall, "test ./..."},
 			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "go build ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test ./..."}},
-		// A whole suite is marked when a path under conformance/ is among what
-		// changed, and was not for the file no row knows above.
-		{"a plain run of go.mod and a conformance script tests every package without -race, marked for conformance/bdp's test", nil, []string{"go.mod", "conformance/bdp/probe-core.sh"},
-			pre + "what changed" + sincePH + plainWhy,
-			[]string{"conformance vet ./...", "conformance build ./...", "conformance " + hostScanCall, "conformance " + staticCall, "conformance test ./..."},
-			[]string{"gofmt -l .", "shellcheck", "go vet ./...", "go build ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test ./..."}},
 		// Nothing changed: no package to test, and an empty list to count. The
 		// count's grep -c . exits 1 for it, which must not end the run under
 		// set -e before the test line says 0 files (yardr-js99).
@@ -1762,7 +1736,7 @@ func TestYardTestSelects(t *testing.T) {
 			fx := rowFixture(t)
 			realGo := needTool(t, "go")
 			fake, _ := fakeBins(t, map[string]string{
-				"go": "#!/bin/sh\nif [ \"$1\" = list ]; then HOME=$REAL_HOME exec \"$REAL_GO\" \"$@\"; fi\necho \"${YARDR_CONFORMANCE:+conformance }${GOOS:+$GOOS }$*\" >>\"$FAKE/calls\"\n",
+				"go": "#!/bin/sh\nif [ \"$1\" = list ]; then HOME=$REAL_HOME exec \"$REAL_GO\" \"$@\"; fi\necho \"${GOOS:+$GOOS }$*\" >>\"$FAKE/calls\"\n",
 			})
 			home := t.TempDir()
 			env := append([]string{"YARDR_TEST_PLAN=", "HOME=" + home, "REAL_HOME=" + os.Getenv("HOME"), "FAKE=" + fake, "REAL_GO=" + realGo, pathWith(fake)}, c.env...)
@@ -1815,22 +1789,22 @@ func TestYardTestSelects(t *testing.T) {
 			[]string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race " + selCLI},
 			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "env GOOS=linux go vet ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test -race " + selCLI}, nil},
 		{"a landing over internal/rpc starts the socket leg", "internal/rpc/p.go", "internal/rpc/p.go changed", selectionSuffix, runSocketStore,
-			[]string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race " + selRPC, "rpc test ./internal/store/ ./internal/dispatch/ ./internal/bdp/ ./internal/web/"},
+			[]string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race " + selRPC, "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/"},
 			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "env GOOS=linux go vet ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test -race " + selRPC,
-				"env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/bdp/ ./internal/web/"}, nil},
+				"env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/"}, nil},
 		// A loaded machine, on the row that starts the socket leg: the selection's
 		// race leg takes the cores the load leaves it (gatepar), and the suites
 		// beside it stay go's default. The root package has no seconds to spare
 		// (yardr-fvkm), so this row replaces one instead of adding one.
 		{"a landing over internal/web starts the socket leg, and on a loaded machine runs its race leg with -p=2", "internal/web/p.go", "internal/web/p.go changed", selectionSuffix, runSocketWeb,
-			[]string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race -p=2 " + selWEB, "rpc test ./internal/store/ ./internal/dispatch/ ./internal/bdp/ ./internal/web/"},
+			[]string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race -p=2 " + selWEB, "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/"},
 			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "env GOOS=linux go vet ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test -race -p=2 " + selWEB,
-				"env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/bdp/ ./internal/web/"},
+				"env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/"},
 			[]string{"YARDR_TEST_LOADAVG=40", "YARDR_TEST_CORES=10"}},
 		{"a landing over an unknown file starts the socket leg", "contrib/x.txt", "contrib/x.txt, which is read by no known package, changed", wholeSuffix, runSocketAll,
-			[]string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race ./...", "rpc test ./internal/store/ ./internal/dispatch/ ./internal/bdp/ ./internal/web/"},
+			[]string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race ./...", "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/"},
 			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "env GOOS=linux go vet ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test -race ./...",
-				"env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/bdp/ ./internal/web/"}, nil},
+				"env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/"}, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -2273,7 +2247,7 @@ func TestYardTestRunsAgainWhenTheBuildCacheLostAFile(t *testing.T) {
 	// staticcheck runs after the budgets and before the tests, in both.
 	// The host name scan runs after the budgets and before staticcheck, in
 	// both, and is no test step: FAKE_STEP=test never counts it.
-	landing := []string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race -p=3 ./...", "rpc test ./internal/store/ ./internal/dispatch/ ./internal/bdp/ ./internal/web/"}
+	landing := []string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race -p=3 ./...", "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/"}
 	plain := []string{"vet ./...", "build ./...", hostScanCall, staticCall, "test ./..."}
 	noBase := []string{"YARDR_LANDING=1", "YARDR_BASE=nowhere", "YARDR_TEST_LOADAVG=25.3", "YARDR_TEST_CORES=10"}
 	m := newModGate(t)
@@ -2352,11 +2326,11 @@ func TestYardTestRunsAgainWhenTheBuildCacheLostAFile(t *testing.T) {
 		{"landing: a race with a lost cache file", "test", "1", raceLost, false,
 			landing, 1, false, noBase, "test: FAILED: go test -race -p=3 ./...\nWARNING: DATA RACE"},
 		{"landing: a failing socket test", "rpc", "1", failing, false,
-			landing, 3, false, noBase, "test: FAILED: env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/bdp/ ./internal/web/\n" + failing},
+			landing, 3, false, noBase, "test: FAILED: env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/\n" + failing},
 		{"landing: the socket step once", "rpc", "1", cacheLost, true,
 			[]string{landing[0], landing[1], landing[2], landing[3], landing[4], landing[5], landing[5]}, 1, true, noBase, ""},
 		{"landing: the socket step twice", "rpc", "2", cacheLost, false,
-			[]string{landing[0], landing[1], landing[2], landing[3], landing[4], landing[5], landing[5]}, 3, true, noBase, "test: FAILED: env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/bdp/ ./internal/web/"},
+			[]string{landing[0], landing[1], landing[2], landing[3], landing[4], landing[5], landing[5]}, 3, true, noBase, "test: FAILED: env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -2603,12 +2577,12 @@ func TestYardTestRerunsFailedPackagesOnce(t *testing.T) {
 	staticStep, staticCall := ciStaticcheck(t)
 	plainSteps := []string{"gofmt -l .", "shellcheck", "go vet ./...", "go build ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test ./..."}
 	landingSteps := []string{"gofmt -l .", "shellcheck", "go vet ./...", "env GOOS=linux go vet ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test -race -p=3 ./...",
-		"env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/bdp/ ./internal/web/"}
-	landing := []string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race -p=3 ./...", "test -race -p=3 " + pkg, "rpc test ./internal/store/ ./internal/dispatch/ ./internal/bdp/ ./internal/web/"}
+		"env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/"}
+	landing := []string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race -p=3 ./...", "test -race -p=3 " + pkg, "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/"}
 	plain := []string{"vet ./...", "build ./...", hostScanCall, staticCall, "test ./...", "test " + pkg}
-	landingNoRetry := []string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race -p=3 ./...", "rpc test ./internal/store/ ./internal/dispatch/ ./internal/bdp/ ./internal/web/"}
+	landingNoRetry := []string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race -p=3 ./...", "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/"}
 	landingFlakeReal := []string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race -p=3 ./...", "test -race -p=3 " + pkg,
-		"rpc test ./internal/store/ ./internal/dispatch/ ./internal/bdp/ ./internal/web/", "rpc test " + pkg}
+		"rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/", "rpc test " + pkg}
 	// The load is pinned, so what the race leg is given is known: 25.3 on 10
 	// cores is a factor of 2.5 and a -p of 3, which the rerun of its failed
 	// packages keeps; the socket suites beside the leg stay go's default.
@@ -5059,7 +5033,7 @@ echo "${YARDR_TEST_RPC:+rpc }$*" >>"$FAKE/calls"
 	wantRun(t, out, code, 0, ": pass,")
 	wantTicket(t, b.fake, "--class landing --weight 2")
 	_, staticCall := ciStaticcheck(t)
-	wantGoCalls(t, b.fake, []string{"vet ./...", "vet ./...", hostScanCall, staticCall, "test -race ./...", "rpc test ./internal/store/ ./internal/dispatch/ ./internal/bdp/ ./internal/web/"})
+	wantGoCalls(t, b.fake, []string{"vet ./...", "vet ./...", hostScanCall, staticCall, "test -race ./...", "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/"})
 	wantEmpty(t, b.tmp)
 }
 
@@ -5228,7 +5202,7 @@ if [ "$1" = list ]; then
   echo list >>"$FAKE/lists"
   exec "$REAL_GO" "$@"
 fi
-echo "${YARDR_CONFORMANCE:+conformance }${GOOS:+$GOOS }$* held=$YARDR_COMPUTE_HELD" >>"$FAKE/calls"
+echo "${GOOS:+$GOOS }$* held=$YARDR_COMPUTE_HELD" >>"$FAKE/calls"
 `})
 	gitT(t, dir, "add", "-A")
 	cmd := exec.Command("sh", yardTest)
@@ -5249,12 +5223,10 @@ func TestYardTestWholePlainPathsQueue(t *testing.T) {
 	_, staticCall := ciStaticcheck(t)
 	for _, c := range []struct {
 		name, path string
-		marked     bool
 	}{
-		{"go.mod", "go.mod", false},
-		{"unknown file", "contrib/x.txt", false},
-		{"module and conformance", "go.mod", true},
-		{"over 70 percent", "", false},
+		{"go.mod", "go.mod"},
+		{"unknown file", "contrib/x.txt"},
+		{"over 70 percent", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -5271,16 +5243,10 @@ func TestYardTestWholePlainPathsQueue(t *testing.T) {
 			} else {
 				writeFile(t, dir, c.path, "changed\n")
 			}
-			if c.marked {
-				writeFile(t, dir, "conformance/bdp/probe-core.sh", "changed\n")
-			}
 			fake, _ := plainTicketRun(t, dir, base)
 			wantTicket(t, fake, "--weight 2")
 			want := []string{"vet ./...", "build ./...", hostScanCall, staticCall, test}
 			for i := range want {
-				if c.marked {
-					want[i] = "conformance " + want[i]
-				}
 				want[i] += " held=fixture"
 			}
 			wantGoCalls(t, fake, want)
@@ -6876,7 +6842,7 @@ func TestYardTestBudgets(t *testing.T) {
 	// The shellcheck step, over a directory of scripts, with the real
 	// shellcheck: what it is to catch is the tool's own findings, which a
 	// stand-in would only repeat from the case. A script is judged by its
-	// shebang wherever it sits under contrib or conformance, so one in a
+	// shebang wherever it sits under contrib, so one in a
 	// directory made after the step was written is covered; one with another
 	// shebang, or none, is not, and shellcheck would fail on either if it
 	// were given it (SC1071, SC2148). install.sh is judged as the POSIX sh
@@ -6898,12 +6864,6 @@ func TestYardTestBudgets(t *testing.T) {
 			".yardr/test": cleanSh, "install.sh": cleanSh, "contrib/new/deep/tool": "#!/usr/bin/env bash\nunused=1\n",
 		}, 1, []string{
 			"contrib/new/deep/tool line 2", "SC2034",
-			"test: shellcheck took ", "test: shellcheck reported findings, which CI's scan job fails on as well",
-		}, nil},
-		{"a finding in a script under conformance fails the shellcheck step", map[string]string{
-			".yardr/test": cleanSh, "install.sh": cleanSh, "conformance/suite/probe.sh": "#!/usr/bin/env bash\nunused=1\n",
-		}, 1, []string{
-			"conformance/suite/probe.sh line 2", "SC2034",
 			"test: shellcheck took ", "test: shellcheck reported findings, which CI's scan job fails on as well",
 		}, nil},
 		{"a finding in the gate script or the installer fails the shellcheck step", map[string]string{
@@ -7094,7 +7054,7 @@ func TestYardTestBudgets(t *testing.T) {
 				"ok  \tyardr.dev/yardr/internal/web\t1m40.0s\n"+
 				"ok  \tyardr.dev/yardr/contrib/isolated-yard\t2m30.0s\n"+
 				"ok  \tyardr.dev/yardr/internal/rpc\t60s\n"+
-				"ok  \tyardr.dev/yardr/internal/bdp\t(cached)\n"+
+				"ok  \tyardr.dev/yardr/internal/cards\t(cached)\n"+
 				"?   \tyardr.dev/yardr/internal/harnesses\t[no test files]\n"+
 				"FAIL\tyardr.dev/yardr/internal/broken\n"+
 				"--- FAIL: TestBroken (0.01s)\n"+
@@ -7227,17 +7187,17 @@ func TestYardTestBudgets(t *testing.T) {
 		})
 	}
 
-	t.Run("quiet run marks, the conformance mark and the race leg's wait factor do not reach the script", func(t *testing.T) {
+	t.Run("quiet run marks and the race leg's wait factor do not reach the script", func(t *testing.T) {
 		t.Parallel()
 		// The gate judges R1 only where YARDR_R1_STRICT is set, which the quiet
 		// run does for the tests it runs: a case's script that inherited it would
 		// re-run the over-budget packages of a landing. scriptEnv drops it, and
 		// the landing rows of TestYardTestBudgetRerunSharesTheRaceHold, which
 		// hold that a landing re-runs nothing, run on what it leaves.
-		inheritedEnv := append(os.Environ(), "YARDR_R1_STRICT=1", "YARDR_QUIET_RUN=1", "YARDR_CONFORMANCE=1", "YARDR_TEST_LOAD=3.0")
+		inheritedEnv := append(os.Environ(), "YARDR_R1_STRICT=1", "YARDR_QUIET_RUN=1", "YARDR_TEST_LOAD=3.0")
 		for _, kv := range scriptEnvFrom(inheritedEnv) {
 			k, _, _ := strings.Cut(kv, "=")
-			if k == "YARDR_R1_STRICT" || k == "YARDR_QUIET_RUN" || k == "YARDR_CONFORMANCE" || k == "YARDR_TEST_LOAD" {
+			if k == "YARDR_R1_STRICT" || k == "YARDR_QUIET_RUN" || k == "YARDR_TEST_LOAD" {
 				t.Fatalf("scriptEnv carries %q from the run", kv)
 			}
 		}
@@ -7372,24 +7332,24 @@ loadedmachine() {
 		)
 		// Loaded before the first re-run and after the last, quiet between.
 		loads := early + "\n\n\n" + late + "\n"
-		leg := "ok  \tyardr.dev/yardr/internal/bdp\t1m1.1s\n" +
+		leg := "ok  \tyardr.dev/yardr/internal/cards\t1m1.1s\n" +
 			"ok  \tyardr.dev/yardr/internal/dispatch\t1m1.2s\n" +
 			"ok  \tyardr.dev/yardr/internal/pack\t1m1.3s\n"
 		dir := t.TempDir()
 		writeFile(t, dir, "sampled.txt", leg)
 		fake, env := r1go(t)
 		writeFile(t, fake, "loads", loads)
-		env = append(env, "FAKE_OVER=yardr.dev/yardr/internal/bdp yardr.dev/yardr/internal/dispatch yardr.dev/yardr/internal/pack")
+		env = append(env, "FAKE_OVER=yardr.dev/yardr/internal/cards yardr.dev/yardr/internal/dispatch yardr.dev/yardr/internal/pack")
 		out, code := runProbe(t, samplingPath, dir, os.Environ(), env,
 			"packagebudget", "sampled.txt", "go", "test", "-race", "./...")
-		// bdp sat from early to quiet and pack from quiet to late, so both are
+		// cards sat from early to quiet and pack from quiet to late, so both are
 		// refused the verdict; dispatch sat in quiet and is convicted. A
 		// refusal beside a failure still fails the run.
 		if code != 1 {
 			t.Errorf("exit %d, output %q, want exit 1", code, out)
 		}
 		for _, want := range []string{
-			"test: R1: not judged: yardr.dev/yardr/internal/bdp took 61.1 s in the run, 66.6 s alone: over budget, loaded machine (" + early + ")",
+			"test: R1: not judged: yardr.dev/yardr/internal/cards took 61.1 s in the run, 66.6 s alone: over budget, loaded machine (" + early + ")",
 			"test: yardr.dev/yardr/internal/dispatch took 61.2 s with -race, 66.6 s alone, over the 60 s budget (docs/testing.md R1)",
 			"test: R1: not judged: yardr.dev/yardr/internal/pack took 61.3 s in the run, 66.6 s alone: over budget, loaded machine (" + late + ")",
 		} {
@@ -7399,7 +7359,7 @@ loadedmachine() {
 		}
 		// Each package re-run once.
 		wantCallsAnyOrder(t, fake, []string{
-			"test -race -count=1 yardr.dev/yardr/internal/bdp held=1",
+			"test -race -count=1 yardr.dev/yardr/internal/cards held=1",
 			"test -race -count=1 yardr.dev/yardr/internal/dispatch held=1",
 			"test -race -count=1 yardr.dev/yardr/internal/pack held=1",
 		})
@@ -7532,11 +7492,11 @@ loadedmachine() {
 		// longer one only lengthens this suite (yardr-5372).
 		const sleep = 200 * time.Millisecond
 		leg := "ok  \tyardr.dev/yardr/internal/store\t1m1.4s\n" +
-			"ok  \tyardr.dev/yardr/internal/bdp\t1m1.1s\n" +
+			"ok  \tyardr.dev/yardr/internal/cards\t1m1.1s\n" +
 			"ok  \tyardr.dev/yardr/internal/pack\t1m1.3s\n" +
 			"ok  \tyardr.dev/yardr/internal/dispatch\t1m1.2s\n"
 		verdicts := []string{
-			"test: R1: yardr.dev/yardr/internal/bdp took 61.1 s in the run, 12.3 s alone: under budget, loaded run",
+			"test: R1: yardr.dev/yardr/internal/cards took 61.1 s in the run, 12.3 s alone: under budget, loaded run",
 			"test: R1: not judged: yardr.dev/yardr/internal/dispatch took 61.2 s in the run, 66.6 s alone: over budget, loaded machine (load 72.4 on 10 cores)",
 			"test: R1: yardr.dev/yardr/internal/pack took 61.3 s in the run, 12.3 s alone: under budget, loaded run",
 			"test: R1: yardr.dev/yardr/internal/store took 61.4 s in the run, 12.3 s alone: under budget, loaded run",
@@ -7564,7 +7524,7 @@ loadedmachine() {
 			t.Errorf("exit %d, output %q, want exit 3", code, out)
 		}
 		// The verdicts print in sorted order, whatever order the leg ran in:
-		// bdp, dispatch, pack, store.
+		// cards, dispatch, pack, store.
 		last := -1
 		for _, want := range verdicts {
 			i := strings.Index(out, want+"\n")
@@ -7595,7 +7555,7 @@ loadedmachine() {
 		}
 		// Each package re-run once, with the leg's flags, inside its hold.
 		wantCallsAnyOrder(t, fake, []string{
-			"test -race -count=1 yardr.dev/yardr/internal/bdp held=1",
+			"test -race -count=1 yardr.dev/yardr/internal/cards held=1",
 			"test -race -count=1 yardr.dev/yardr/internal/dispatch held=1",
 			"test -race -count=1 yardr.dev/yardr/internal/pack held=1",
 			"test -race -count=1 yardr.dev/yardr/internal/store held=1",

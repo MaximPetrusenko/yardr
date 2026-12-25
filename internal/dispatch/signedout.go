@@ -22,7 +22,7 @@ import (
 // daemon.
 //
 // Crew sessions are kept side by side, each on a clone of the dispatcher
-// (crewClone), so the set has a lock of its own, and a clone reaches the
+// (workerClone), so the set has a lock of its own, and a clone reaches the
 // pass's set through host (signedOutSet).
 type signedOutKinds struct {
 	mu    sync.Mutex

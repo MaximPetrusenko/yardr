@@ -29,6 +29,9 @@ func (d *Dispatcher) sidings(ctx context.Context, groups map[string]store.Group,
 		return
 	}
 	d.sidingDue = pass.Next
+	for _, f := range pass.Failed {
+		d.Log.Warn("sidings", "err", f)
+	}
 	if len(pass.Folded) > 0 {
 		advanced := 0
 		for _, f := range pass.Folded {

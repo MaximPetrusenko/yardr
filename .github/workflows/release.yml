@@ -52,7 +52,7 @@ jobs:
             exit 1
           fi
       # The depot's test command as the assembly runs it on what lands: go
-      # vet, go test -race over every package, and the store/dispatch/bdp
+      # vet, go test -race over every package, and the store/dispatch/web
       # suites again through the unix-socket client. It is the whole suite
       # here because the checkout has no base to compare with. Running the
       # script itself keeps CI and the landing from drifting apart. It ends
@@ -88,48 +88,6 @@ jobs:
       - name: go test (rpc)
         run: YARDR_TEST_RPC=1 go test ./...
 
-  # The same steps as ci.yml's conformance job; keep the two in step.
-  conformance:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      # The BDP commit conformance/bdp/README.md records as last verified:
-      # f4913eb, the Core era. Moving it is a deliberate change, made
-      # together with the README, once probe-core.sh passes at the new commit.
-      BDP_REF: f4913ebb8f85bfa9ade74e638edc63958596b7a5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: gastownhall/bdp
-          ref: ${{ env.BDP_REF }}
-          path: bdp
-      - name: README records the pin
-        run: |
-          grep -qF "$BDP_REF" conformance/bdp/README.md || {
-            echo "conformance/bdp/README.md does not record BDP_REF ($BDP_REF); move them together"
-            exit 1
-          }
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: bdp/package.json
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: bdp/.nvmrc
-          cache: pnpm
-          cache-dependency-path: bdp/pnpm-lock.yaml
-      - name: build bdp
-        working-directory: bdp
-        run: pnpm install --frozen-lockfile && pnpm build
-      - name: BDP probe failure paths
-        run: conformance/bdp/probe-core-test.sh
-      - name: BDP Core conformance
-        run: BDP_REPO=$GITHUB_WORKSPACE/bdp conformance/bdp/probe-core.sh
-
   # The SBOM scanner is third-party code that only reads the source, so
   # it runs apart from the build: it shares neither the workspace whose
   # archives are attested (and uploaded from there) nor the build job's
@@ -153,7 +111,7 @@ jobs:
           upload-release-assets: "false"
 
   build:
-    needs: [test, test-plain, test-rpc, conformance]
+    needs: [test, test-plain, test-rpc]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

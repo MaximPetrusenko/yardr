@@ -38,9 +38,6 @@ func TestRemoteRepo(t *testing.T) {
 	if !ok {
 		t.Fatal("declared acme has no Repoer")
 	}
-	if _, is := r.(Declared); !is {
-		t.Fatalf("RepoerFor(acme) is %T, want Declared", r)
-	}
 	if _, ok := RepoerFor("one", one); ok {
 		t.Fatal("a source with no repos pattern has a Repoer")
 	}

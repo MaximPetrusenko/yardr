@@ -2586,8 +2586,8 @@ func apiStore(t *testing.T) (*store.Store, string) {
 	must(st.SetSetting(ctx, store.OperatorSetting, "jo", "jo"))
 	_, err = st.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr", Config: map[string]any{"kind": "claude", "model": "opus"}}, "jo")
 	must(err)
-	must(st.CrewStarted(ctx, "yardmaster", map[string]any{"pane": "p1"}))
-	must(st.CrewStatus(ctx, "yardmaster", "working"))
+	must(st.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"pane": "p1"}))
+	must(st.CrewStatusFor(ctx, "yardmaster", "", "working"))
 	// What SessionScreen answers with: the yardmaster's pane, styled.
 	st.SetScreenReader(apiScreenReader("\x1b[1mYardr yardmaster\x1b[0m\n❯ "))
 	st.SetInterrupter(apiInterrupter{})
@@ -2641,7 +2641,7 @@ func apiStore(t *testing.T) (*store.Store, string) {
 	// the notifications example, which is about the call, not the queue.
 	// The narrowing is here, after the mail, so the seqs above stay as
 	// the doc shows them.
-	must(st.RemoveSubscription(ctx, "jo", store.Subscription{Source: store.SourceYardr, Scope: store.ScopeAll}, "jo"))
+	must(st.RemoveSubscriptionKind(ctx, "jo", "user", store.Subscription{Source: store.SourceYardr, Scope: store.ScopeAll}, "jo"))
 	must(st.AddSubscription(ctx, "jo", store.Subscription{Source: store.SourceYardr, Scope: store.ScopeAll,
 		Where: map[string]string{"bead": "yd-shed"}}, "jo"))
 
@@ -3041,13 +3041,13 @@ func apiStore(t *testing.T) (*store.Store, string) {
 	_, err = st.PutCrew(ctx, store.CrewMember{Name: "signalman", Runner: "herdr", Config: map[string]any{"kind": "claude", "model": "sonnet"}}, "jo")
 	must(err)
 	handle := map[string]any{"pane": "p2"}
-	must(st.CrewStarted(ctx, "signalman", handle))
-	must(st.CrewStatus(ctx, "signalman", "idle"))
+	must(st.CrewStartedFor(ctx, "signalman", "", handle))
+	must(st.CrewStatusFor(ctx, "signalman", "", "idle"))
 	handle = map[string]any{"pane": "p2", store.HarnessLoginKey: "Select login method:"}
-	must(st.SetCrewHandle(ctx, "signalman", handle))
+	must(st.SetCrewHandleFor(ctx, "signalman", "", handle))
 	handle = map[string]any{"pane": "p2", store.HarnessLoginKey: "Select login method:",
 		store.HarnessLoginAskKey: map[string]any{"journal": "signalman-journal", "ask": 1, "step": "pick", "kind": "claude"}}
-	must(st.SetCrewHandle(ctx, "signalman", handle))
+	must(st.SetCrewHandleFor(ctx, "signalman", "", handle))
 	// Grants of the crm source: read to the builders, given at a terminal,
 	// and its put call to them, approved on a card, so SourceGrants has
 	// each kind of call to show with its own grant, and a record of each
@@ -4287,7 +4287,7 @@ func runAPI(t *testing.T, network bool) *apiRun {
 	if err := st.MarkNotifiedFor(fixtureCtx, "signalman", "", seq); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.AckInbox(fixtureCtx, "signalman", seq); err != nil {
+	if err := st.AckInboxFor(fixtureCtx, "signalman", "", seq); err != nil {
 		t.Fatal(err)
 	}
 	// The stream, from the beginning: everything above is in it, and it

@@ -427,17 +427,14 @@ func TestStoreChecksSettings(t *testing.T) {
 	// Sequential: process environment.
 	s, ctx := storetest.New(t), context.Background()
 	for want, kv := range map[string][2]string{
-		`no setting "hook_adr"; there is: ask_default_min, ask_defaults, auto_upgrade, backup_dir, backup_every, backup_keep, bdp_addr, blob_max_bytes, codesign_identity, default_kind, default_pack, disk_keep_gb, edge, files_max, general_cards, hearer, herdr_session, hold, hook_addr, hook_public_url, hosted, max_sessions, name, operator, operator_note, operator_style, peer_file_max_bytes, permissions_preset, pre_nudge_gate, preview_idle, provider_terms, quiet_landings, router_addr, shell_cards, telemetry, timer_limit, timer_min_every, upgrade_from, upgrade_restore, web_addr, web_as, web_jwt_audience, web_jwt_header, web_jwt_issuer, web_jwt_jwks, web_jwt_privileged_session_max_age, web_jwt_users, web_pages_addr, web_pages_host, yard_description, yardmaster`: {"hook_adr", "4"},
-		`default_kind "nope": herdr starts`:                                                                                 {"default_kind", "nope"},
-		`operator_style "loud": there is guide, show, work, report`:                                                         {"operator_style", "loud"},
-		`hook address "8790": want host:port`:                                                                               {"hook_addr", "8790"},
-		`router_addr "router": the router's address as an IP address`:                                                       {"router_addr", "router"},
-		`router_addr "172.18.0.2:8790": the router's address as an IP address`:                                              {"router_addr", "172.18.0.2:8790"},
-		`hosted "yes": true or false`:                                                                                       {"hosted", "yes"},
-		`hosted "1": true or false`:                                                                                         {"hosted", "1"},
-		`bdp_addr: --addr 8765: address 8765: missing port in address`:                                                      {"bdp_addr", "8765"},
-		`bdp_addr: --addr 0.0.0.0:8765 refused: 0.0.0.0 is not a loopback address, and yardr bdp has no authentication yet`: {"bdp_addr", "0.0.0.0:8765"},
-		`bdp_addr: --addr :8765 refused: an address with no host listens on every interface`:                                {"bdp_addr", ":8765"},
+		`no setting "hook_adr"; there is: ask_default_min, ask_defaults, auto_upgrade, backup_dir, backup_every, backup_keep, blob_max_bytes, codesign_identity, default_kind, default_pack, disk_keep_gb, edge, files_max, general_cards, hearer, herdr_session, hold, hook_addr, hook_public_url, hosted, max_sessions, name, operator, operator_note, operator_style, peer_file_max_bytes, permissions_preset, pre_nudge_gate, preview_idle, provider_terms, quiet_landings, router_addr, shell_cards, telemetry, timer_limit, timer_min_every, upgrade_from, upgrade_restore, web_addr, web_as, web_jwt_audience, web_jwt_header, web_jwt_issuer, web_jwt_jwks, web_jwt_privileged_session_max_age, web_jwt_users, web_pages_addr, web_pages_host, yard_description, yardmaster`: {"hook_adr", "4"},
+		`default_kind "nope": herdr starts`:                                    {"default_kind", "nope"},
+		`operator_style "loud": there is guide, show, work, report`:            {"operator_style", "loud"},
+		`hook address "8790": want host:port`:                                  {"hook_addr", "8790"},
+		`router_addr "router": the router's address as an IP address`:          {"router_addr", "router"},
+		`router_addr "172.18.0.2:8790": the router's address as an IP address`: {"router_addr", "172.18.0.2:8790"},
+		`hosted "yes": true or false`:                                          {"hosted", "yes"},
+		`hosted "1": true or false`:                                            {"hosted", "1"},
 		`web_addr: --addr 0.0.0.0:8791 refused: 0.0.0.0 is not a loopback address, and yardr web has no authentication yet`: {"web_addr", "0.0.0.0:8791"},
 		`web_addr: --addr :8791 refused: an address with no host listens on every interface`:                                {"web_addr", ":8791"},
 		`web_addr: --addr 8791: address 8791: missing port in address`:                                                      {"web_addr", "8791"},
@@ -571,7 +568,6 @@ func TestStoreChecksSettings(t *testing.T) {
 	}
 	for _, tc := range []struct{ key, env, setting, value string }{
 		{"web_addr", "YARDR_WEB_ADDR", "127.0.0.1:9100", "127.0.0.1:9200"},
-		{"bdp_addr", "YARDR_BDP_ADDR", "127.0.0.1:9200", "127.0.0.1:9300"},
 		{"web_as", "YARDR_WEB_AS", "jo", "ann"},
 	} {
 		t.Setenv(tc.env, "")

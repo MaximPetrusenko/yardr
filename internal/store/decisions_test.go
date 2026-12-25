@@ -885,7 +885,7 @@ func TestJournalAnswerRefusedAfterItsSeatLeft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := y.Store.CrewStarted(y.ctx, "yardmaster", map[string]any{"agent": "ym"}); err != nil {
+	if err := y.Store.CrewStartedFor(y.ctx, "yardmaster", "", map[string]any{"agent": "ym"}); err != nil {
 		t.Fatal(err)
 	}
 	card := y.askOn(t, r.Journal, linksAsk(), "yard")
@@ -919,7 +919,7 @@ func TestJournalAnswerRefusedAfterItsSeatLeft(t *testing.T) {
 	}
 	// The refused card stands open: seating the line session takes the
 	// same answer.
-	if err := y.Store.SetCrewHandle(y.ctx, "yardmaster", map[string]any{"agent": "ym", HarnessLoginKey: "Select login method:"}); err != nil {
+	if err := y.Store.SetCrewHandleFor(y.ctx, "yardmaster", "", map[string]any{"agent": "ym", HarnessLoginKey: "Select login method:"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := y.Store.AnswerAsk(y.ctx, r.Journal, card, 1, "", "mckean", false, nil, 0); err != nil {
@@ -927,7 +927,7 @@ func TestJournalAnswerRefusedAfterItsSeatLeft(t *testing.T) {
 	}
 	// A conversation seated while the line stands takes it too: the check
 	// is over the member's sessions.
-	if err := y.Store.SetCrewHandle(y.ctx, "yardmaster", map[string]any{"agent": "ym"}); err != nil {
+	if err := y.Store.SetCrewHandleFor(y.ctx, "yardmaster", "", map[string]any{"agent": "ym"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := y.Store.CrewStartedFor(y.ctx, "yardmaster", "hal", map[string]any{"agent": "ym-hal", HarnessLoginKey: "Select login method:"}); err != nil {

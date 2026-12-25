@@ -577,7 +577,7 @@ func TestTelemetryHostedSendsCountsOnly(t *testing.T) {
 	must(t, crewed.s.SetSetting(ctx, store.HostedSetting, "true", "me"))
 	_, err := crewed.s.PutCrew(ctx, store.CrewMember{Name: "ops", Runner: "fake", Config: map[string]any{"kind": "claude"}, Enabled: true}, "me")
 	must(t, err)
-	must(t, crewed.s.CrewStarted(ctx, "ops", map[string]any{"agent": "a1"}))
+	must(t, crewed.s.CrewStartedFor(ctx, "ops", "", map[string]any{"agent": "a1"}))
 	crewed.on(dayAt(day, 0, 10))
 	crewed.pass(dayAt(day, 0, 11))
 	batches = crewed.posthog.batches(t)

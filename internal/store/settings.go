@@ -76,10 +76,9 @@ const (
 	// nothing. It is changed with yardr telemetry on and off, which
 	// record consent beside it, never with yardr settings set.
 	TelemetrySetting = "telemetry"
-	// WebAddrSetting and BDPAddrSetting are the addresses the web view and
-	// the BDP server listen on when their --addr is not given.
+	// WebAddrSetting is the address the web view listens on when its --addr
+	// is not given.
 	WebAddrSetting = "web_addr"
-	BDPAddrSetting = "bdp_addr"
 	// WebPagesAddrSetting is the address the web view's sandbox origin
 	// listens on when its --pages-addr is not given; WebPagesHostSetting
 	// is the public name run links use for it behind a proxy of yours.
@@ -125,13 +124,12 @@ const (
 	AutoUpgradeSetting = "auto_upgrade"
 )
 
-// DefaultWebAddr and DefaultBDPAddr are where the web view and the BDP
-// server listen in a yard that sets neither. DefaultWebPagesAddr is
-// where the view's sandbox origin listens: its own loopback port, so a
-// scripted page runs on an origin of its own.
+// DefaultWebAddr is where the web view listens in a yard that sets no
+// address for it. DefaultWebPagesAddr is where the view's sandbox origin
+// listens: its own loopback port, so a scripted page runs on an origin of
+// its own.
 const (
 	DefaultWebAddr      = "127.0.0.1:8791"
-	DefaultBDPAddr      = "127.0.0.1:8765"
 	DefaultWebPagesAddr = "127.0.0.1:8789"
 )
 
@@ -349,15 +347,6 @@ var KnownSettings = append([]Setting{
 			}
 			return nil
 		}},
-	{Key: BDPAddrSetting, Help: "the address the BDP server listens on, on loopback, when YARDR_BDP_ADDR is not set and yardr bdp serve, start or install is given no --addr; " +
-		"an address off loopback is given to yardr bdp serve --unsafe with --addr instead; " +
-		"a server that runs keeps its address, and a login service the one in its file until it is installed again",
-		Default: DefaultBDPAddr, Env: "BDP_ADDR", Check: func(v string) error {
-			if err := CheckLoopbackAddr("yardr bdp", "--addr", v, false); err != nil {
-				return fmt.Errorf("%s: %w, and a setting has none: an address off loopback is given to yardr bdp serve --unsafe with --addr", BDPAddrSetting, err)
-			}
-			return nil
-		}},
 	{Key: TimerLimitSetting, Help: "how many live timers one crew member or user may have set (yardr timer)",
 		Default: strconv.Itoa(DefaultTimerLimit), Check: func(v string) error {
 			if n, err := strconv.Atoi(v); err != nil || n < 1 {
@@ -512,7 +501,7 @@ func settingAsk(key string) AskClass {
 		WebAsSetting, WebJWTIssuerSetting, WebJWTAudienceSetting,
 		WebJWTJWKSSetting, WebJWTHeaderSetting, WebJWTUsersSetting,
 		BackupDirSetting, HookAddrSetting, EdgeSetting, RouterAddrSetting, HostedSetting, ProviderTermsSetting, WebAddrSetting,
-		WebPagesAddrSetting, WebPagesHostSetting, BDPAddrSetting,
+		WebPagesAddrSetting, WebPagesHostSetting,
 		HerdrSessionSetting, AskDefaultsSetting, AskDefaultMinSetting, PreNudgeGateSetting:
 		return Alone
 	case YardmasterSetting, HearerSetting, StyleSetting, NoteSetting, DefaultKindSetting,
@@ -716,13 +705,6 @@ func checkHostPort(what, addr, example string) error {
 // address. It is here for the web_addr setting, which is held to what the
 // view's --addr is (web.CheckAddr).
 func CheckWebAddr(whose, addr string, unsafe bool) error {
-	return CheckLoopbackAddr("yardr web", whose, addr, unsafe)
-}
-
-// CheckLoopbackAddr is CheckWebAddr for any server of the yard that has no
-// authentication: who is the command whose server it is, as the refusal
-// names it ("yardr web", "yardr bdp").
-func CheckLoopbackAddr(who, whose, addr string, unsafe bool) error {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return fmt.Errorf("%s %s: %w", whose, addr, err)
@@ -732,11 +714,11 @@ func CheckLoopbackAddr(who, whose, addr string, unsafe bool) error {
 	}
 	switch ip := net.ParseIP(host); {
 	case host == "":
-		return LoopbackAddrRefused(who, whose, addr, "an address with no host listens on every interface")
+		return WebAddrRefused(whose, addr, "an address with no host listens on every interface")
 	case ip == nil && !strings.EqualFold(host, "localhost"):
-		return LoopbackAddrRefused(who, whose, addr, host+" is not a loopback address")
+		return WebAddrRefused(whose, addr, host+" is not a loopback address")
 	case ip != nil && !ip.IsLoopback():
-		return LoopbackAddrRefused(who, whose, addr, host+" is not a loopback address")
+		return WebAddrRefused(whose, addr, host+" is not a loopback address")
 	}
 	return nil
 }
@@ -744,14 +726,8 @@ func CheckLoopbackAddr(who, whose, addr string, unsafe bool) error {
 // WebAddrRefused is the refusal of addr as the web view's, for why, as
 // whose refused it (the flag that gave it: --addr, --pages-addr).
 func WebAddrRefused(whose, addr, why string) error {
-	return LoopbackAddrRefused("yardr web", whose, addr, why)
-}
-
-// LoopbackAddrRefused is the refusal of addr as who's, for why, as whose
-// refused it (the flag that gave it).
-func LoopbackAddrRefused(who, whose, addr, why string) error {
-	return fmt.Errorf("%s %s refused: %s, and %s has no authentication yet, so whoever reaches it reads the whole yard. "+
-		"It listens on loopback only (127.0.0.1, ::1 or localhost) unless --unsafe is given", whose, addr, why, who)
+	return fmt.Errorf("%s %s refused: %s, and yardr web has no authentication yet, so whoever reaches it reads the whole yard. "+
+		"It listens on loopback only (127.0.0.1, ::1 or localhost) unless --unsafe is given", whose, addr, why)
 }
 
 // CheckWebHost returns name as a request's Host header is compared with

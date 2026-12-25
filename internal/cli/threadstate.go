@@ -254,6 +254,6 @@ as none of what it does there does: that takes its identity in the source
 		},
 	}
 	cmd.Flags().StringVar(&member, "crew", "", "who is setting it (default $YARDR_CREW)")
-	cmd.Flags().StringVar(&source, "source", "", "the thread's source, with a thread id: "+strings.Join(hooks.Stateable(), ", "))
+	cmd.Flags().StringVar(&source, "source", "", "the thread's source, with a thread id")
 	return cmd
 }

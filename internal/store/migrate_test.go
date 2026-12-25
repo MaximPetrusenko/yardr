@@ -110,8 +110,8 @@ func TestSchema2StoreMigratesTo3(t *testing.T) {
 	if err := s.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := schemaOf(t, fixture); got != 38 {
-		t.Fatalf("a new store is stamped %d; want 38", got)
+	if got := schemaOf(t, fixture); got != 39 {
+		t.Fatalf("a new store is stamped %d; want 39", got)
 	}
 	want := indexKeys(t, fixture)
 	if len(want["inbox"]) != 2 || len(want["events_by_kind"]) == 0 {
@@ -164,15 +164,15 @@ func TestSchema2StoreMigratesTo3(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			page, err := s.Inbox(ctx, "yardmaster", 0)
+			page, err := s.InboxFor(ctx, "yardmaster", "", 0)
 			if err != nil || page.Total != 2 {
 				t.Fatalf("inbox after migration = %+v %v", page, err)
 			}
 			if err := s.Close(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if got := schemaOf(t, path); got != 38 {
-				t.Fatalf("schema after Open = %d; want 38", got)
+			if got := schemaOf(t, path); got != 39 {
+				t.Fatalf("schema after Open = %d; want 39", got)
 			}
 			got := indexKeys(t, path)
 			for _, name := range indexBuckets {
@@ -180,7 +180,7 @@ func TestSchema2StoreMigratesTo3(t *testing.T) {
 					t.Errorf("%s after migration = %v\nwant %v", name, got[name], want[name])
 				}
 			}
-			if got := schemaOf(t, fixture); got != 38 || !slices.Equal(indexKeys(t, fixture)["inbox"], want["inbox"]) {
+			if got := schemaOf(t, fixture); got != 39 || !slices.Equal(indexKeys(t, fixture)["inbox"], want["inbox"]) {
 				t.Fatal("the fixture changed; the migration ran on the copy")
 			}
 		})
@@ -294,15 +294,15 @@ func TestSchema8StoreRenamesTheMayorSetting(t *testing.T) {
 				if _, old := all["mayor"]; old || all["yardmaster"] != tc.want || all["default_kind"] != "claude" {
 					t.Fatalf("%s: settings = %v, want yardmaster %q and no mayor", pass, all, tc.want)
 				}
-				if page, err := s.Inbox(ctx, tc.member, 0); err != nil || page.Total != 1 {
+				if page, err := s.InboxFor(ctx, tc.member, "", 0); err != nil || page.Total != 1 {
 					t.Fatalf("%s: %s's inbox = %+v %v", pass, tc.member, page, err)
 				}
 				if err := s.Close(ctx); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if got := schemaOf(t, path); got != 38 {
-				t.Fatalf("schema after Open = %d; want 38", got)
+			if got := schemaOf(t, path); got != 39 {
+				t.Fatalf("schema after Open = %d; want 39", got)
 			}
 			after := bucketDump(t, path, append(kept, "events", "settings")...)
 			renamed, heard := 0, 0
@@ -525,8 +525,8 @@ func TestSchema9StoreRenamesEpicsAndParts(t *testing.T) {
 		}
 		must(s.Close(ctx))
 	}
-	if got := schemaOf(t, path); got != 38 {
-		t.Fatalf("schema after Open = %d; want 38", got)
+	if got := schemaOf(t, path); got != 39 {
+		t.Fatalf("schema after Open = %d; want 39", got)
 	}
 	after := bucketDump(t, path, "events", "named_flows")
 	for k, v := range after {
@@ -724,8 +724,8 @@ func TestSchema10StoreRenamesCars(t *testing.T) {
 		}
 		must(s.Close(ctx))
 	}
-	if got := schemaOf(t, path); got != 38 {
-		t.Fatalf("schema after Open = %d; want 38", got)
+	if got := schemaOf(t, path); got != 39 {
+		t.Fatalf("schema after Open = %d; want 39", got)
 	}
 	after := bucketDump(t, path, "events", "named_flows")
 	for k, v := range after {
@@ -938,15 +938,15 @@ func TestSchema10StoreRenamesResidents(t *testing.T) {
 			}
 		}
 		// The start given up before the upgrade is still in the inbox.
-		page, err := s.Inbox(ctx, "boss", 0)
+		page, err := s.InboxFor(ctx, "boss", "", 0)
 		must(err)
 		if len(page.Events) != 1 || page.Events[0].Kind != "resident_gave_up" || page.Events[0].Data["resident"] != "clerk" {
 			t.Fatalf("%s: boss's inbox = %+v", pass, page.Events)
 		}
 		must(s.Close(ctx))
 
-		if got := schemaOf(t, path); got != 38 {
-			t.Fatalf("%s: schema = %d; want 38", pass, got)
+		if got := schemaOf(t, path); got != 39 {
+			t.Fatalf("%s: schema = %d; want 39", pass, got)
 		}
 		if st, err := os.Lstat(filepath.Dir(oldEnv)); err != nil || st.Mode()&os.ModeSymlink == 0 {
 			t.Fatalf("%s: the old directory is no link: %v, %v", pass, st, err)
@@ -1124,8 +1124,8 @@ func TestSchema18StoreDropsTheChecks(t *testing.T) {
 		if err := s.Close(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if got := schemaOf(t, path); got != 38 {
-			t.Fatalf("%s: schema = %d; want 38", pass, got)
+		if got := schemaOf(t, path); got != 39 {
+			t.Fatalf("%s: schema = %d; want 39", pass, got)
 		}
 		now := bucketDump(t, path, append(kept, "events", "settings", "depots")...)
 		var added []string
@@ -1199,7 +1199,7 @@ func TestSchema18StoreDropsTheChecks(t *testing.T) {
 	if err := s.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if now := bucketDump(t, fresh, "events", "depots", "settings"); !maps.Equal(was, now) || schemaOf(t, fresh) != 38 {
+	if now := bucketDump(t, fresh, "events", "depots", "settings"); !maps.Equal(was, now) || schemaOf(t, fresh) != 39 {
 		t.Fatalf("a store with no check changed, or is not stamped 26 (%d):\n was %v\n now %v", schemaOf(t, fresh), was, now)
 	}
 }
@@ -1380,15 +1380,15 @@ func TestSchema11StoreRenamesRigs(t *testing.T) {
 		}
 		// What was logged before the upgrade is still in the inbox, as it
 		// was logged: under the word a depot had then.
-		page, err := s.Inbox(ctx, "boss", 0)
+		page, err := s.InboxFor(ctx, "boss", "", 0)
 		must(err)
 		if last := page.Events[len(page.Events)-1]; last.Kind != "bad_rig" || last.Data["rig"] != "web" {
 			t.Fatalf("%s: the last of boss's inbox = %+v", pass, last)
 		}
 		must(s.Close(ctx))
 
-		if got := schemaOf(t, path); got != 38 {
-			t.Fatalf("%s: schema = %d; want 38", pass, got)
+		if got := schemaOf(t, path); got != 39 {
+			t.Fatalf("%s: schema = %d; want 39", pass, got)
 		}
 		if st, err := os.Lstat(filepath.Dir(oldClone)); err != nil || st.Mode()&os.ModeSymlink == 0 {
 			t.Fatalf("%s: the old directory is no link: %v, %v", pass, st, err)
@@ -1824,8 +1824,8 @@ func TestStoresStampedAtEachOldVersionOpen(t *testing.T) {
 	if err := s.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := schemaOf(t, fixture); got != 38 {
-		t.Fatalf("a new store is stamped %d; want 38", got)
+	if got := schemaOf(t, fixture); got != 39 {
+		t.Fatalf("a new store is stamped %d; want 39", got)
 	}
 	for v := uint64(1); v < 23; v++ {
 		t.Run(fmt.Sprintf("schema %d", v), func(t *testing.T) {
@@ -1855,18 +1855,18 @@ func TestStoresStampedAtEachOldVersionOpen(t *testing.T) {
 			if depots, err := s.Depots(ctx); err != nil || len(depots) != 1 {
 				t.Errorf("schema %d: depots = %+v, %v", v, depots, err)
 			}
-			if page, err := s.Inbox(ctx, "yardmaster", 0); err != nil || page.Total != 1 {
+			if page, err := s.InboxFor(ctx, "yardmaster", "", 0); err != nil || page.Total != 1 {
 				t.Errorf("schema %d: inbox = %+v, %v", v, page, err)
 			}
 			if err := s.Close(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if got := schemaOf(t, path); got != 38 {
-				t.Errorf("schema after Open at %d = %d; want 38", v, got)
+			if got := schemaOf(t, path); got != 39 {
+				t.Errorf("schema after Open at %d = %d; want 39", v, got)
 			}
 		})
 	}
-	if got := schemaOf(t, fixture); got != 38 {
+	if got := schemaOf(t, fixture); got != 39 {
 		t.Fatal("the fixture changed; the migrations ran on the copies")
 	}
 }
@@ -1964,8 +1964,8 @@ func TestSchema22StoreGainsOriginators(t *testing.T) {
 			if err := s.Close(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if got := schemaOf(t, path); got != 38 {
-				t.Fatalf("%s: schema = %d; want 38", pass, got)
+			if got := schemaOf(t, path); got != 39 {
+				t.Fatalf("%s: schema = %d; want 39", pass, got)
 			}
 			if head != before {
 				t.Fatalf("%s logged %d events", pass, head-before)
@@ -1990,8 +1990,8 @@ func TestSchema22StoreGainsOriginators(t *testing.T) {
 		if err := s.Close(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if got := schemaOf(t, path); got != 38 {
-			t.Fatalf("schema = %d; want 38", got)
+		if got := schemaOf(t, path); got != 39 {
+			t.Fatalf("schema = %d; want 39", got)
 		}
 	})
 }
@@ -2067,8 +2067,8 @@ func TestSchema25PeerGainsIntakes(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if got := schemaOf(t, path); got != 38 {
-		t.Fatalf("schema = %d; want 38", got)
+	if got := schemaOf(t, path); got != 39 {
+		t.Fatalf("schema = %d; want 39", got)
 	}
 }
 
@@ -2153,8 +2153,8 @@ func TestSchema26StoreGainsHearer(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if got := schemaOf(t, path); got != 38 {
-				t.Fatalf("schema after Open = %d; want 38", got)
+			if got := schemaOf(t, path); got != 39 {
+				t.Fatalf("schema after Open = %d; want 39", got)
 			}
 		})
 	}
@@ -2218,8 +2218,8 @@ func TestSchema27CrewRotationMoves6hTo24h(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := schemaOf(t, path); got != 38 {
-		t.Fatalf("schema after Open = %d; want 38", got)
+	if got := schemaOf(t, path); got != 39 {
+		t.Fatalf("schema after Open = %d; want 39", got)
 	}
 }
 
@@ -2379,8 +2379,8 @@ func TestSchema28GrantsGainGiven(t *testing.T) {
 		}
 		must(s.Close(ctx))
 	}
-	if got := schemaOf(t, path); got != 38 {
-		t.Fatalf("schema after Open = %d; want 38", got)
+	if got := schemaOf(t, path); got != 39 {
+		t.Fatalf("schema after Open = %d; want 39", got)
 	}
 }
 
@@ -2457,8 +2457,8 @@ func TestReleasedStoreOpensAndMigrates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := schemaOf(t, path); got != 38 {
-		t.Errorf("schema after Open = %d; want 38", got)
+	if got := schemaOf(t, path); got != 39 {
+		t.Errorf("schema after Open = %d; want 39", got)
 	}
 	if got := schemaOf(t, "testdata/v0.9.0.db"); got != 19 {
 		t.Errorf("the fixture is stamped %d; the migrations ran on the copy", got)
@@ -2606,8 +2606,8 @@ func TestSchema30NotificationsRemadeTold(t *testing.T) {
 		}
 		must(s.Close(ctx))
 	}
-	if got := schemaOf(t, path); got != 38 {
-		t.Fatalf("schema after Open = %d; want 38", got)
+	if got := schemaOf(t, path); got != 39 {
+		t.Fatalf("schema after Open = %d; want 39", got)
 	}
 }
 
@@ -2799,8 +2799,8 @@ func TestSchema32NotificationsRemadeTakebackHeld(t *testing.T) {
 		}
 		must(s.Close(ctx))
 	}
-	if got := schemaOf(t, path); got != 38 {
-		t.Fatalf("schema after Open = %d; want 38", got)
+	if got := schemaOf(t, path); got != 39 {
+		t.Fatalf("schema after Open = %d; want 39", got)
 	}
 }
 
@@ -3000,7 +3000,7 @@ func TestSchema33NotificationsRemadeHeld(t *testing.T) {
 		}
 		must(s.Close(ctx))
 	}
-	if got := schemaOf(t, path); got != 38 {
-		t.Fatalf("schema after Open = %d; want 38", got)
+	if got := schemaOf(t, path); got != 39 {
+		t.Fatalf("schema after Open = %d; want 39", got)
 	}
 }

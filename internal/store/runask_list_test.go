@@ -770,7 +770,7 @@ func TestRunAskGrant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := y.CrewStarted(y.ctx, "yardmaster", map[string]any{"pane": "%7"}); err != nil {
+	if err := y.CrewStartedFor(y.ctx, "yardmaster", "", map[string]any{"pane": "%7"}); err != nil {
 		t.Fatal(err)
 	}
 	if after, err := y.GetCrew(y.ctx, "yardmaster"); err != nil || after.State != "running" || after.Handle["pane"] != "%7" || after.Revision == before.Revision {
@@ -1725,7 +1725,6 @@ func TestSettingRunAskClassesAreExplicit(t *testing.T) {
 		WebJWTJWKSSetting:        Alone,
 		WebJWTHeaderSetting:      Alone,
 		WebJWTUsersSetting:       Alone,
-		BDPAddrSetting:           Alone,
 		TimerLimitSetting:        Askable,
 		TimerMinEverySetting:     Askable,
 		AskDefaultsSetting:       Alone,
@@ -1931,7 +1930,6 @@ func TestRunAskSettingSetCard(t *testing.T) {
 		"settings set web_addr 127.0.0.1:9998",
 		"settings set web_pages_addr 127.0.0.1:9997",
 		"settings set web_pages_host example.com",
-		"settings set bdp_addr 127.0.0.1:9996",
 	} {
 		if _, err := y.AddAsk(y.ctx, y.bead, listAsk("mckean", c), "yardmaster"); err == nil || !strings.Contains(err.Error(), "it is the operator's, on the yard's machine, and no card carries it") {
 			t.Errorf("--run %q = %v, want the operator's, on the yard's machine", c, err)
@@ -2299,7 +2297,7 @@ func TestRunAskUp(t *testing.T) {
 		t.Fatalf("the ask holds %q, want %q", run.Argv, want)
 	}
 	if want := []string{
-		"starts what the yard needs and is not running: herdr's server, the yard's server and the daemon, with the web view and the BDP server where their addresses are set.",
+		"starts what the yard needs and is not running: herdr's server, the yard's server and the daemon, with the web view where its address is set.",
 		"what runs already is left alone.",
 	}; !slices.Equal(run.Does, want) {
 		t.Fatalf("the card says %q, want %q", run.Does, want)

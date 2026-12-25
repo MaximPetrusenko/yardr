@@ -356,7 +356,7 @@ func (r *ghDepot) threadUntouched(t *testing.T, id, stage string) {
 	ctx := context.Background()
 	waiting := func() {
 		t.Helper()
-		moves, err := r.api.IssueMoves(ctx)
+		moves, err := r.api.IssueChanges(ctx)
 		must(t, err)
 		for _, m := range moves {
 			if m.Bead == id && m.Stage == stage {

@@ -605,7 +605,6 @@ func TestNoGoCodeNamesGitHub(t *testing.T) {
 		"contrib/github-standin/github.go",
 		"contrib/github-standin/server.go",
 		"contrib/isolated-yard/sources/main.go",
-		"internal/bdp/server.go",
 		"internal/cli/crew.go",
 		"internal/cli/hooks.go",
 		"internal/cli/link.go",

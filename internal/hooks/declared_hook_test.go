@@ -166,7 +166,7 @@ func TestDeclaredDeliveryRecorded(t *testing.T) {
 	if len(in.Headers["Acme-Signature"]) != 1 || in.Body["note"] != "hello" {
 		t.Fatalf("stdin: %s", raw)
 	}
-	page, err := r.st.Inbox(ctx, "ann", 0)
+	page, err := r.st.InboxFor(ctx, "ann", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func TestDeclaredDeliveryRefused(t *testing.T) {
 	}
 	inbox := func() int {
 		t.Helper()
-		page, err := r.st.Inbox(ctx, "ann", 0)
+		page, err := r.st.InboxFor(ctx, "ann", "", 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -584,25 +584,17 @@ func TestGitHubPackLookups(t *testing.T) {
 	} else if _, ok := ad.(hooks.Declared); !ok {
 		t.Errorf("AdapterFor is %T, want Declared", ad)
 	}
-	if r, ok := hooks.ReplierFor("github", d, "", ""); !ok {
+	if _, ok := hooks.ReplierFor("github", d, "", ""); !ok {
 		t.Error("declared github has no replier")
-	} else if _, ok := r.(hooks.Declared); !ok {
-		t.Errorf("ReplierFor is %T, want Declared", r)
 	}
-	if o, ok := hooks.OpenerFor("github", d, "", ""); !ok {
+	if _, ok := hooks.OpenerFor("github", d, "", ""); !ok {
 		t.Error("declared github has no opener")
-	} else if _, ok := o.(hooks.Declared); !ok {
-		t.Errorf("OpenerFor is %T, want Declared", o)
 	}
-	if s, ok := hooks.StaterFor("github", d, "", ""); !ok {
+	if _, ok := hooks.StaterFor("github", d, "", ""); !ok {
 		t.Error("declared github has no stater")
-	} else if _, ok := s.(hooks.Declared); !ok {
-		t.Errorf("StaterFor is %T, want Declared", s)
 	}
-	if f, ok := hooks.ForwarderFor("github", d, "", ""); !ok {
+	if _, ok := hooks.ForwarderFor("github", d, "", ""); !ok {
 		t.Error("declared github has no forwarder")
-	} else if _, ok := f.(hooks.Declared); !ok {
-		t.Errorf("ForwarderFor is %T, want Declared", f)
 	}
 	if got, err := hooks.IssueIn("github", "https://github.com/acme/yardr/issues/23", d); err != nil || got != "https://github.com/acme/yardr/issues/23" {
 		t.Errorf("IssueIn = %q, %v", got, err)
@@ -671,25 +663,17 @@ func TestLinearPackLookups(t *testing.T) {
 	} else if _, ok := ad.(hooks.Declared); !ok {
 		t.Errorf("AdapterFor is %T, want Declared", ad)
 	}
-	if r, ok := hooks.ReplierFor("linear", d, "", ""); !ok {
+	if _, ok := hooks.ReplierFor("linear", d, "", ""); !ok {
 		t.Error("declared linear has no replier")
-	} else if _, ok := r.(hooks.Declared); !ok {
-		t.Errorf("ReplierFor is %T, want Declared", r)
 	}
-	if o, ok := hooks.OpenerFor("linear", d, "", ""); !ok {
+	if _, ok := hooks.OpenerFor("linear", d, "", ""); !ok {
 		t.Error("declared linear has no opener")
-	} else if _, ok := o.(hooks.Declared); !ok {
-		t.Errorf("OpenerFor is %T, want Declared", o)
 	}
-	if s, ok := hooks.StaterFor("linear", d, "", ""); !ok {
+	if _, ok := hooks.StaterFor("linear", d, "", ""); !ok {
 		t.Error("declared linear has no stater")
-	} else if _, ok := s.(hooks.Declared); !ok {
-		t.Errorf("StaterFor is %T, want Declared", s)
 	}
-	if f, ok := hooks.ForwarderFor("linear", d, "", ""); !ok {
+	if _, ok := hooks.ForwarderFor("linear", d, "", ""); !ok {
 		t.Error("declared linear has no forwarder")
-	} else if _, ok := f.(hooks.Declared); !ok {
-		t.Errorf("ForwarderFor is %T, want Declared", f)
 	}
 	if got, err := hooks.IssueIn("linear", "https://linear.app/acme/issue/YRD-1", d); err != nil || got != "https://linear.app/acme/issue/YRD-1" {
 		t.Errorf("IssueIn = %q, %v", got, err)

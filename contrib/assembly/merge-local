@@ -11,10 +11,10 @@
 # set in the group's cmd
 # (cmd='YARDR_PUSH=origin /path/to/merge-local'):
 #
-#   YARDR_PUSH          a remote to fetch the depot's base from before landing
-#                       and to push the tested commit to before the local base
-#                       moves. Off when empty and for every landing on a
-#                       train's branch.
+#   YARDR_PUSH          the name of a remote to fetch the depot's base from
+#                       before landing and to push the tested commit to
+#                       before the local base moves. Off when empty and for
+#                       every landing on a train's branch.
 #   YARDR_NOTIFY        crew member mailed when that push fails and the remote
 #                       has not moved (default: the yard's yardmaster setting,
 #                       else yardmaster)
@@ -347,7 +347,7 @@ if [ ! -d "$WT" ]; then
   git -C "$REPO" worktree add "$WT" "$BR" || hold "cannot check out $BR at $WT"
 fi
 [ "$(git -C "$WT" symbolic-ref -q HEAD)" = "refs/heads/$BR" ] || hold "$WT is not on $BR"
-[ -z "$(git -C "$WT" status --porcelain)" ] || hold "worktree $WT has uncommitted changes"
+[ -z "$(git -C "$WT" status --porcelain --untracked-files=normal)" ] || hold "worktree $WT has uncommitted changes"
 
 # Bring the base up to what it is pushed to before the branch is rebased
 # onto it, so the bead is tested against and lands on the remote's commits
@@ -387,10 +387,10 @@ elif [ -n "$PUSH" ]; then
         [ -z "$(git -C "$upco" status --porcelain)" ] ||
           hold "$BASE is checked out in $upco with uncommitted changes, so it cannot be brought up to $PUSH/$BASE; not landing. Commit or clean it, then unhold."
         git -C "$upco" merge --ff-only "$target" ||
-          back "$BASE could not be fast-forwarded to $PUSH/$BASE in $upco"
+          hold "$BASE could not be fast-forwarded to $PUSH/$BASE in $upco. Bring it up, then unhold."
       else
         git -C "$REPO" fetch --quiet . "$target:$BASE" ||
-          back "$BASE could not be fast-forwarded to $PUSH/$BASE (not a fast-forward?)"
+          hold "$BASE could not be fast-forwarded to $PUSH/$BASE (not a fast-forward?). Bring it up, then unhold."
       fi
     elif git -C "$REPO" merge-base --is-ancestor "$target" "$BASE"; then
       echo "== $BASE holds commits $PUSH lacks; the push below carries them"

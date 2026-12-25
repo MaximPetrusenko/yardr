@@ -51,7 +51,7 @@ func TestPassFiresTimers(t *testing.T) {
 	// The crew member's own is due: in its inbox, and it is nudged for it.
 	now = now.Add(10 * time.Minute)
 	must(t, d.Reconcile(ctx))
-	page, err := s.Inbox(ctx, "yardmaster", 0)
+	page, err := s.InboxFor(ctx, "yardmaster", "", 0)
 	if err != nil || page.Total != 1 || page.Events[0].Kind != "timer" {
 		t.Fatalf("yardmaster's inbox = %+v, %v", page, err)
 	}
@@ -59,7 +59,7 @@ func TestPassFiresTimers(t *testing.T) {
 		t.Fatalf("nudges = %v", f.nudges)
 	}
 	must(t, d.Reconcile(ctx))
-	if page, _ := s.Inbox(ctx, "yardmaster", 0); page.Total != 1 || len(f.nudges) != 1 {
+	if page, _ := s.InboxFor(ctx, "yardmaster", "", 0); page.Total != 1 || len(f.nudges) != 1 {
 		t.Fatalf("fired or nudged again: %d in the inbox, nudges %v", page.Total, f.nudges)
 	}
 }

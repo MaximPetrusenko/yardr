@@ -96,7 +96,7 @@ const crewAskBound = 8
 // row, and runner asks carry that session's handle. Events may share a
 // member's journal, where the session's user identifies them, and their
 // append order is unspecified. What the pass kept of each is merged back
-// in member order after the join (applyCrewMemory), timed asks are folded
+// in member order after the join (takeMemory), timed asks are folded
 // into the pass's slowest (passTiming.ask), and starts a keep asked for
 // are handed there too, first per member as the serial pass handed them.
 // crewUsage and its serial order stay before the workers, and
@@ -143,15 +143,13 @@ func (d *Dispatcher) crew(ctx context.Context, paused bool) error {
 		for _, c := range out.calls {
 			d.timing.ask(key, c.name, c.took)
 		}
-		d.applyCrewMemory(key, out.mem)
-		for _, start := range out.starts {
-			// One start in flight per crew member: the first session
-			// in member order that asked for one is handed it, as the
-			// serial pass handed it and left the rest to a later pass.
-			if _, in := d.crewInFlight[start.session.member.Name]; in {
-				continue
-			}
-			d.handCrewStart(ctx, start)
+		d.takeMemory(key, out.clone)
+		// One start in flight per crew member: the first session in
+		// member order that asked for one gets it, and the rest are
+		// left to a later pass.
+		name := job.session.member.Name
+		if _, in := d.crewStarts.inFlight[name]; out.clone.crewStart != nil && !in {
+			d.crewStarts.hand(ctx, name, key, func(ctx context.Context) func(context.Context) { return d.startCrew(ctx, *out.clone.crewStart) })
 		}
 		if out.err != nil {
 			d.Log.Error("crew", "crew", job.session.member.Name, "session", job.session.label(), "err", out.err)
@@ -176,8 +174,8 @@ func newMemberSession(member store.CrewMember, user string) memberSession {
 	return memberSession{member: member, user: user, st: member.Session(user)}
 }
 
-// key is the session in the daemon's per-session maps (d.status and the
-// rest): "crew:<name>" for the line session, "crew:<name>:<user>" for a
+// key is the session in the daemon's memory (Dispatcher.mem):
+// "crew:<name>" for the line session, "crew:<name>:<user>" for a
 // conversation.
 func (s memberSession) key() string {
 	if s.user == "" {
@@ -235,15 +233,15 @@ func (d *Dispatcher) operatorName(ctx context.Context) string {
 
 func (d *Dispatcher) keepSession(ctx context.Context, runner Runner, starter CrewRunner, s *memberSession, paused bool) error {
 	def := s.member
-	// A start in flight for this member, on its worker or finished and not
-	// yet drained (crewstarts.go).
-	startKey, starting := d.crewInFlight[def.Name]
+	// A start in flight for this member, running or landed and not yet
+	// applied (starts.go).
+	startKey, starting := d.crewStarts.inFlight[def.Name]
 	if starting && startKey == s.key() {
 		// This session is the one being started. The store may already say
-		// it runs (the worker wrote CrewStartedFor while this pass was under
-		// way), but what the session before it left in the pass's maps is
+		// it runs (the start wrote CrewStartedFor while this pass was under
+		// way), but what the session before it left in the pass's memory is
 		// cleared only by the drain, and a look before that would read it
-		// (a stale crewWorkHistory refuses the new session's trust dialog):
+		// (a stale work history refuses the new session's trust dialog):
 		// nothing of it is kept until the drain.
 		return nil
 	}
@@ -257,8 +255,7 @@ func (d *Dispatcher) keepSession(ctx context.Context, runner Runner, starter Cre
 		d.crewSeen(ctx, s, reported)
 		d.crewBlocked(ctx, runner, s, reported)
 		if d.stallHeld(s.key(), s.st.Handle) {
-			d.liftHeldNudge(ctx, runner, s.key(), s.st.Handle, s.member.Journal,
-				s.who(map[string]any{}), func() (bool, error) { return d.Store.ClearNudgeHold(ctx, s.member.Name) })
+			d.liftHeldNudge(ctx, runner, s, s.member.Name)
 		}
 		grace := durationOr(def.HandoffGrace, defaultHandoffGrace)
 		// A session that has lived MinSessionLife started for good, running
@@ -298,7 +295,7 @@ func (d *Dispatcher) keepSession(ctx context.Context, runner Runner, starter Cre
 					tail, _ = tailPane(ctx, runner, s.st.Handle)
 				}
 				if _, ok := runner.(CrewCloser); ok && len(s.st.Handle) > 0 {
-					d.setCrewHandle(ctx, s, withHandle(s.st.Handle, earlyExit, true))
+					d.setHandle(ctx, s, withHandle(s.st.Handle, earlyExit, true))
 				}
 			}
 			gone := d.Store.CrewStoppedFor
@@ -348,8 +345,8 @@ func (d *Dispatcher) keepSession(ctx context.Context, runner Runner, starter Cre
 		return nil
 	}
 	if starting {
-		// One start in flight per crew member, and no queue: while its
-		// worker starts one session (the line's or a conversation's) the
+		// One start in flight per crew member, and no queue: while one
+		// session (the line's or a conversation's) is being started the
 		// member starts no other, and a later pass asks again once the drain
 		// has applied that start. Before the check below, which would find
 		// the agent being started and call it a second session.
@@ -368,8 +365,8 @@ func (d *Dispatcher) keepSession(ctx context.Context, runner Runner, starter Cre
 			reason := fmt.Sprintf("agent %q in pane %s already is this crew member's %s; end it and the session starts",
 				other.Name, other.Pane, s.what())
 			key := s.key()
-			if d.status[key] != "blocked: "+reason {
-				d.status[key] = "blocked: " + reason
+			if m := d.mem(key); m.status != "blocked: "+reason {
+				m.status = "blocked: " + reason
 				d.Log.Warn("crew session not started", "crew", def.Name, "session", s.label(), "reason", reason)
 				_ = d.Store.LogDispatch(ctx, def.Journal, "crew_blocked", actor, s.who(map[string]any{
 					"reason": reason, "agent": other.Name, "pane": other.Pane}))
@@ -383,14 +380,10 @@ func (d *Dispatcher) keepSession(ctx context.Context, runner Runner, starter Cre
 		d.Log.Info("would start, paused by the upgrade gate", "crew", def.Name, "session", s.label())
 		return nil
 	}
-	// Hand the session to its member's worker and go on: the worker runs
-	// StartCrew beside the pass (crewstarts.go) and writes the start to the
-	// store, and the next pass drains its completion, where a failed start
-	// is counted (crewStartFailed) and a started one forgets what the session
-	// before it left and has what gone sessions left open closed (closeLeft).
-	// On a crew worker's clone the hand is recorded instead, and the pass
-	// hands it in member order after the join (queueCrewStart).
-	d.queueCrewStart(ctx, d.crewFallbackJob(ctx, s, runner, starter))
+	// Ask for the start and go on: the pass hands it over in member order
+	// after the join (see crew), and it runs beside the pass (startCrew).
+	job := d.crewFallbackJob(ctx, s, runner, starter)
+	d.crewStart = &job
 	return nil
 }
 
@@ -470,12 +463,7 @@ func (d *Dispatcher) crewAgentSession(ctx context.Context, r Runner, s *memberSe
 	if id == "" {
 		return // none yet, or unreachable: asked again next pass
 	}
-	h := withHandle(s.st.Handle, AgentSession, id)
-	if err := d.Store.SetCrewHandleFor(ctx, s.member.Name, s.user, h); err != nil {
-		d.Log.Warn("record agent session", "crew", s.member.Name, "session", s.label(), "err", err)
-		return
-	}
-	s.st.Handle = h
+	d.setHandle(ctx, s, withHandle(s.st.Handle, AgentSession, id))
 }
 
 // crewUsage ends the count of every crew session that ended and is due one with
@@ -528,7 +516,7 @@ func (d *Dispatcher) crewSessionUsage(ctx context.Context, r UsageReader, name, 
 // crewSeen records what the runtime says the session is doing, so that
 // who looks at the crew (yardr chat) reads it from the store and its
 // event stream and asks no runtime. The store writes a change only. A
-// session that is gone is recorded by CrewStopped, not here.
+// session that is gone is recorded by CrewStoppedFor, not here.
 func (d *Dispatcher) crewSeen(ctx context.Context, s *memberSession, status string) {
 	switch status {
 	case "":
@@ -540,7 +528,7 @@ func (d *Dispatcher) crewSeen(ctx context.Context, s *memberSession, status stri
 		status = "unknown"
 	}
 	if status == "working" {
-		d.crewWorkHistory[s.key()] = true
+		d.mem(s.key()).worked, d.mem(s.key()).workKnown = true, true
 	}
 	if status == s.st.Status {
 		return
@@ -556,9 +544,9 @@ func (d *Dispatcher) crewSeen(ctx context.Context, s *memberSession, status stri
 // The result is cached for this dispatcher; a new dispatcher reconstructs it
 // from the same store before answering a startup trust dialog.
 func (d *Dispatcher) crewWorked(ctx context.Context, s memberSession) (bool, error) {
-	key := s.key()
-	if worked, known := d.crewWorkHistory[key]; known {
-		return worked, nil
+	m := d.mem(s.key())
+	if m.workKnown {
+		return m.worked, nil
 	}
 	const allEvents = int(^uint(0) >> 1)
 	starts, err := d.Store.Events(ctx, s.member.Journal, allEvents)
@@ -574,7 +562,7 @@ func (d *Dispatcher) crewWorked(ctx context.Context, s memberSession) (bool, err
 	if start == 0 {
 		// Without the current start event there is no proof that the session
 		// has never worked. Keep the trust guard closed.
-		d.crewWorkHistory[key] = true
+		m.worked, m.workKnown = true, true
 		return true, nil
 	}
 	events, err := d.Store.EventsSince(ctx, start, 0)
@@ -583,11 +571,11 @@ func (d *Dispatcher) crewWorked(ctx context.Context, s memberSession) (bool, err
 	}
 	for _, event := range events {
 		if event.Kind == "crew_status" && event.Data["status"] == "working" && crewSessionEvent(event, s.member.Name, s.user) {
-			d.crewWorkHistory[key] = true
+			m.worked, m.workKnown = true, true
 			return true, nil
 		}
 	}
-	d.crewWorkHistory[key] = false
+	m.workKnown = true
 	return false, nil
 }
 
@@ -611,11 +599,10 @@ func (d *Dispatcher) crewStartFailed(ctx context.Context, runner Runner, s *memb
 	} else {
 		d.Log.Warn("crew start failed", "crew", s.member.Name, "session", s.label(), "err", err, "failures", s.st.Failures+1, "retry_in", backoff)
 	}
-	key := s.key()
-	if IsBlocked(err) && d.status[key] != "blocked: "+err.Error() {
+	if m := d.mem(s.key()); IsBlocked(err) && m.status != "blocked: "+err.Error() {
 		// Its configuration refuses it (an env file missing or open to
 		// others): a human has to act, so say so, once per reason.
-		d.status[key] = "blocked: " + err.Error()
+		m.status = "blocked: " + err.Error()
 		_ = d.Store.LogDispatch(ctx, s.member.Journal, "crew_blocked", actor, s.who(map[string]any{
 			"reason": err.Error()}))
 	}
@@ -679,7 +666,7 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 	if _, pending := s.st.Handle[store.PendingPrompt]; !pending {
 		// A login screen is crew state even without an inbox nudge.
 		if at, why := d.loginAt(ctx, runner, key, s.st.Handle); at {
-			if line := d.logins[key]; line != "" {
+			if line := d.mem(key).login; line != "" {
 				d.markCrewLogin(ctx, s, line)
 			}
 			d.nudgeHeld(ctx, def.Journal, s.who(map[string]any{}), s.st.Handle, "a nudge", why)
@@ -706,7 +693,7 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 		if pass.handle != nil {
 			if err := d.Store.SetCrewHandleFor(ctx, def.Name, s.user, pass.handle); err != nil {
 				if pass.stalled { // held all the same, and the hold written again
-					d.holdCrewStalled(ctx, s, "the first prompt")
+					d.holdStalled(ctx, s, "the first prompt", "")
 				}
 				return err
 			}
@@ -723,7 +710,7 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 				d.crewHarnessDialogOver(ctx, s)
 			}
 			// An agent working on its first prompt does not wait for a human.
-			delete(d.status, key)
+			d.mem(key).status = ""
 			return nil
 		}
 		if pass.trusted {
@@ -742,22 +729,26 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 			// Idle at its start at a dialog yardr does not know is told
 			// of, the way a bead's session is: a crew session has no idle
 			// limit, so without this nothing is ever told (yardr-5v7m).
-			d.crewHarnessDialog(ctx, runner, s)
+			if s.st.Handle[HarnessDialogKey] == nil {
+				if tail, ok := tailPane(ctx, runner, s.st.Handle); ok {
+					d.harnessDialog(ctx, runner, s, harnessKind(def.Config), tail, map[string]any{})
+				}
+			}
 			return nil
 		}
 		d.crewHarnessDialogOver(ctx, s)
 		// At its login screen it waits on no human answer but a login:
 		// that is said instead, from the login's own memory.
 		if at, why := d.loginAt(ctx, runner, key, s.st.Handle); at {
-			if line := d.logins[key]; line != "" {
+			if line := d.mem(key).login; line != "" {
 				d.markCrewLogin(ctx, s, line)
 			}
 			d.nudgeHeld(ctx, def.Journal, s.who(map[string]any{}), s.st.Handle, "the first prompt", why)
 			return nil
 		}
 		// Waiting on a human (e.g. a trust prompt): say so once.
-		if d.status[key] != "waiting" {
-			d.status[key] = "waiting"
+		if m := d.mem(key); m.status != "waiting" {
+			m.status = "waiting"
 			d.Log.Warn("crew session waiting for a human before it can start", "crew", def.Name, "session", s.label())
 			_ = d.Store.LogDispatch(ctx, def.Journal, "crew_blocked", actor, s.who(map[string]any{
 				"reason": "not ready at startup; answer it in its pane"}))
@@ -815,7 +806,7 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 		d.crewHarnessOver(ctx, s, true)
 	}
 	if err != nil || page.Total == 0 || s.st.RestartRequested != "" || !d.crewNudgeDue(s, page) || d.crewNudgeHeld(s) {
-		delete(d.gateHeld, key)
+		d.mem(key).gateHeld = false
 		return err
 	}
 	// Mail from another yard is named with its sender, <name>@<peer>, and
@@ -893,7 +884,7 @@ func (d *Dispatcher) crewNudgeInput(ctx context.Context, runner Runner, s *membe
 	}
 	key := s.key()
 	if held, why := d.inputHeld(ctx, runner, key, s.st.Handle); held {
-		if line := d.logins[key]; line != "" {
+		if line := d.mem(key).login; line != "" {
 			d.markCrewLogin(ctx, s, line)
 		}
 		d.nudgeHeld(ctx, s.member.Journal, s.who(map[string]any{}), s.st.Handle, "a nudge", why)
@@ -909,15 +900,9 @@ func (d *Dispatcher) typeCrewNudge(ctx context.Context, runner Runner, s *member
 		return false, err
 	}
 	if errors.Is(err, ErrAgentBlocked) {
-		if d.status[key] != nudgeAtDialog {
-			d.status[key] = nudgeAtDialog
-			data := s.who(map[string]any{"reason": "the agent is at a dialog, so a nudge is not typed there: " +
-				"its Enter would answer the dialog. It is typed once the dialog is gone. Answer it in its pane"})
-			if pane, _ := s.st.Handle["pane"].(string); pane != "" {
-				data["pane"] = pane
-			}
-			d.Log.Warn("a dialog in the agent's pane holds back a nudge", "crew", s.member.Name, "session", s.label())
-			_ = d.Store.LogDispatch(ctx, s.member.Journal, "nudge_held", actor, data)
+		if m := d.mem(key); m.status != nudgeAtDialog {
+			m.status = nudgeAtDialog
+			d.tellNudgeAtDialog(ctx, s)
 		}
 		return false, nil
 	}
@@ -925,34 +910,34 @@ func (d *Dispatcher) typeCrewNudge(ctx context.Context, runner Runner, s *member
 		return false, err
 	}
 	d.markCrewLogin(ctx, s, "")
-	if d.status[key] == nudgeAtDialog {
-		delete(d.status, key)
+	if m := d.mem(key); m.status == nudgeAtDialog {
+		m.status = ""
 	}
 	if stalled {
 		if sub, ok := runner.(PromptSubmitter); ok {
 			typed, lookErr := sub.PromptTyped(ctx, s.st.Handle, text)
 			if lookErr == nil && !typed {
 				if _, why := d.dialogAt(ctx, runner, key, s.st.Handle); why.tells() {
-					d.status[key] = nudgeAtDialog
+					d.mem(key).status = nudgeAtDialog
 					d.nudgeHeld(ctx, s.member.Journal, s.who(map[string]any{}), s.st.Handle, "the nudge yardr typed", why)
 					return false, nil
 				}
-				d.stampNudge(key, d.now())
+				d.mem(key).nudgeAt = d.now()
 				return true, nil
 			}
 		}
-		d.holdCrewStalled(ctx, s, "a nudge", text)
+		d.holdStalled(ctx, s, "a nudge", text)
 		if _, why := d.dialogAt(ctx, runner, key, s.st.Handle); why.tells() {
 			d.nudgeHeld(ctx, s.member.Journal, s.who(map[string]any{}), s.st.Handle, "the nudge yardr typed", why)
 		}
 		return false, nil
 	}
-	d.stampNudge(key, d.now())
+	d.mem(key).nudgeAt = d.now()
 	return true, nil
 }
 
-// nudgeAtDialog is a crew member's d.status while a nudge for it is held
-// back by a dialog its agent is at (see nudge).
+// nudgeAtDialog is a crew session's remembered status while a nudge for it
+// is held back by a dialog its agent is at (see nudge).
 const nudgeAtDialog = "nudge held: at a dialog"
 
 func (d *Dispatcher) stopCrew(ctx context.Context, runner Runner, s *memberSession, reason string) error {

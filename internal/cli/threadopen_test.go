@@ -254,7 +254,7 @@ func TestThreadOpen(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		page, err := st.Inbox(ctx, "yardmaster", 0)
+		page, err := st.InboxFor(ctx, "yardmaster", "", 0)
 		if err != nil || len(page.Events) != i+1 || page.Events[i].Seq != seq || store.Reason(page.Events[i], "yardmaster") != store.ReasonParticipant {
 			t.Fatalf("%s: inbox %+v, %v", c.source, page, err)
 		}

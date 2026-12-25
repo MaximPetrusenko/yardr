@@ -971,14 +971,14 @@ func TestServerEnv(t *testing.T) {
 		[]string{"ALL_PROXY=socks5://proxy.corp:1080", "CURL_CA_BUNDLE=/etc/corp/ca.pem"},
 		[]string{"YARDR_HOME=y1", "YARDR_ACTOR=yardmaster", "YARDR_CREW=yardmaster", "YARDR_BEAD=web-3",
 			"YARDR_SESSION=s1", "YARDR_STAGE=new", "YARDR_GROUP=g", "YARDR_BIN=/bin/yardr",
-			"YARDR_HOOK_ADDR=127.0.0.1:1", "YARDR_WEB_ADDR=127.0.0.1:2", "YARDR_WEB_AS=jo", "YARDR_BDP_ADDR=127.0.0.1:3",
+			"YARDR_HOOK_ADDR=127.0.0.1:1", "YARDR_WEB_ADDR=127.0.0.1:2", "YARDR_WEB_AS=jo",
 			"YARDR_EVENT_RETENTION=1d", "YARDR_TEST_RPC=1", "YARDR_BASE=main",
 			"YARDR_HOOK_PAYLOAD_RETENTION=2d", "YARDR_PPROF=/y1/pprof.sock", "YARDR_TEST_OWNER=4242 987654",
 			"YARDR_TEST_HOME_CHECK=1s", "SHELL=/bin/zsh", "TERM=xterm"})
 	got := ServerEnv(environ, "/y1")
 	want := slices.Concat([]string{"PATH=/bin", "HOME=/Users/jo"}, egressEnviron,
 		[]string{"YARDR_HOOK_ADDR=127.0.0.1:1", "YARDR_WEB_ADDR=127.0.0.1:2",
-			"YARDR_WEB_AS=jo", "YARDR_BDP_ADDR=127.0.0.1:3", "YARDR_EVENT_RETENTION=1d",
+			"YARDR_WEB_AS=jo", "YARDR_EVENT_RETENTION=1d",
 			"YARDR_HOOK_PAYLOAD_RETENTION=2d", "YARDR_PPROF=/y1/pprof.sock", "YARDR_TEST_OWNER=4242 987654",
 			"YARDR_TEST_HOME_CHECK=1s", "YARDR_HOME=/y1"})
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {

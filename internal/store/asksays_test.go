@@ -173,7 +173,7 @@ func TestAnnotateAskIsTheCrewsAndTheOperators(t *testing.T) {
 
 	c := reachYard(t)
 	bead, seq = c.asked(t, linksAsk())
-	if err := c.CrewStarted(c.ctx, "clerk", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := c.CrewStartedFor(c.ctx, "clerk", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.AnnotateAsk(pane, bead, seq, []string{"the copy is kept"}, "jo"); err != nil {

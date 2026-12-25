@@ -33,7 +33,7 @@ func yardmasterLine(t *testing.T, y *delegationYard) context.Context {
 	if err != nil {
 		t.Skipf("this process cannot be described: %v", err)
 	}
-	if err := y.own.CrewStarted(y.ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := y.own.CrewStartedFor(y.ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	return store.WithCaller(y.ctx, me)
@@ -255,7 +255,7 @@ func TestPairingCardIsOpenedFromTheLineSession(t *testing.T) {
 	}
 
 	line := newDelegationYard(t)
-	if err := line.own.CrewStarted(line.ctx, "yardmaster", handle); err != nil {
+	if err := line.own.CrewStartedFor(line.ctx, "yardmaster", "", handle); err != nil {
 		t.Fatal(err)
 	}
 	pane = store.WithCaller(line.ctx, me)
@@ -413,7 +413,7 @@ func TestPairCallIsRegisteredOnAFreshWord(t *testing.T) {
 
 	// The same word registers no second call, and opens no pairing either:
 	// a word is spent across both sides.
-	if err := y.own.PairCallClose(ctx, reg.ID, "jo"); err != nil {
+	if err := y.own.DeclineAsk(ctx, reg.Bead, reg.Ask, "no", "jo"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := api.PairCallRegister(callOf(line, "jo", y.mail), callOffer(t), "yardmaster"); err == nil || !strings.Contains(err.Error(), "opened a pairing already") {
@@ -435,7 +435,7 @@ func TestPairCallIsRegisteredOnAFreshWord(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the yardmaster's call on ada's mail: %v", err)
 	}
-	if err := y.own.PairCallClose(ctx, second.ID, "jo"); err != nil {
+	if err := y.own.DeclineAsk(ctx, second.Bead, second.Ask, "no", "jo"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -447,7 +447,7 @@ func TestPairCallIsRegisteredOnAFreshWord(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the operator's call: %v", err)
 	}
-	if err := y.own.PairCallClose(ctx, third.ID, "jo"); err != nil {
+	if err := y.own.DeclineAsk(ctx, third.Bead, third.Ask, "no", "jo"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -460,7 +460,7 @@ func TestPairCallIsRegisteredOnAFreshWord(t *testing.T) {
 	store.SetClockForTest(func() time.Time { return time.Now().Add(store.CardTTL - time.Minute) })
 	if reg, err := api.PairCallRegister(callOf(line, "jo", stale), callOffer(t), "yardmaster"); err != nil {
 		t.Fatalf("a mail a minute short of the hour = %v", err)
-	} else if err := y.own.PairCallClose(ctx, reg.ID, "jo"); err != nil {
+	} else if err := y.own.DeclineAsk(ctx, reg.Bead, reg.Ask, "no", "jo"); err != nil {
 		t.Fatal(err)
 	}
 }

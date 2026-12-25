@@ -83,12 +83,10 @@ type Bead struct {
 	Notify string `json:"notify,omitempty"`
 }
 
-// beadRow is what the beads bucket holds: the bead plus bookkeeping that is
-// part of its served representation.
+// beadRow is what the beads bucket holds: the bead plus the store's own
+// bookkeeping of it.
 type beadRow struct {
 	Bead
-	LastActor string `json:"last_actor,omitempty"`
-	Notes     int    `json:"notes,omitempty"`
 	// Failures counts the sessions that died or failed in the bead's
 	// current stage since it entered the stage or was last un-held (see
 	// FailureCount). On the bead, so it survives the log and the ended
@@ -163,7 +161,7 @@ type NewBead struct {
 var validID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 // validName is the shape of depot names, bead types and dep kinds. They end up
-// in paths (depot clones, flow files), BDP type URLs and route matches, so no
+// in paths (depot clones, flow files) and route matches, so no
 // slash or whitespace, and one case so "Bug" and "bug" are not two types.
 var validName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
@@ -213,7 +211,7 @@ func loadBead(tx *bolt.Tx, ref string) (*beadRow, error) {
 // fields a mint itself sets.
 func stateJSON(r *beadRow) []byte {
 	c := *r
-	c.Revision, c.UpdatedAt, c.LastActor = "", time.Time{}, ""
+	c.Revision, c.UpdatedAt = "", time.Time{}
 	b, _ := json.Marshal(c)
 	return b
 }
@@ -221,11 +219,11 @@ func stateJSON(r *beadRow) []byte {
 // saveBead writes row if it differs from old (nil when creating), minting
 // a fresh revision and retaining the new state. It reports whether it
 // wrote, so callers log events only for real changes.
-func (w *wtx) saveBead(old, row *beadRow, actor string) (bool, error) {
+func (w *wtx) saveBead(old, row *beadRow) (bool, error) {
 	if old != nil && bytes.Equal(stateJSON(old), stateJSON(row)) {
 		return false, nil
 	}
-	return true, w.mintBead(row, actor)
+	return true, w.mintBead(row)
 }
 
 // mintBead writes row under a fresh revision and keeps it in, or out of,
@@ -233,10 +231,9 @@ func (w *wtx) saveBead(old, row *beadRow, actor string) (bool, error) {
 // here, so the index is exact; what writes the beads bucket without it (the
 // migrations on open) changes no bead's status or key, but for the move to
 // UUIDs, which fills the index itself.
-func (w *wtx) mintBead(row *beadRow, actor string) error {
+func (w *wtx) mintBead(row *beadRow) error {
 	row.Revision = newRevision()
 	row.UpdatedAt = now()
-	row.LastActor = actor
 	row.Train, row.Peer = "", nil // derived on reading, never stored
 	if err := put(w.Tx, bBeads, row.UUID, row); err != nil {
 		return err
@@ -277,13 +274,13 @@ func fillOpenBeads(tx *bolt.Tx) error {
 }
 
 // mintTouched re-mints a bead whose representation changed through another
-// record (a note, an edge).
-func (w *wtx) mintTouched(id, actor string) error {
+// record (an edge).
+func (w *wtx) mintTouched(id string) error {
 	row, err := w.loadBead(id)
 	if err != nil {
 		return err
 	}
-	return w.mintBead(row, actor)
+	return w.mintBead(row)
 }
 
 // createdData is the data of b's created event: its title, where it
@@ -452,18 +449,18 @@ func (s *Store) newBead(ctx context.Context, nb NewBead, actor string) (func(*wt
 	if nb.Depot != "" {
 		depot = &nb.Depot
 	}
-	// The links are fixed in a copy: the slice is the caller's.
-	nb.Links = slices.Clone(nb.Links)
-	for i := range nb.Links {
-		if err := checkLink(&nb.Links[i]); err != nil {
-			return nil, err
-		}
-	}
 	reads, err := s.readsFor(ctx, depot, typ, nb.Metadata)
 	if err != nil {
 		return nil, err
 	}
+	// The links are fixed in a copy: the slice is the caller's.
+	nb.Links = slices.Clone(nb.Links)
 	return func(w *wtx) (*beadRow, error) {
+		for i := range nb.Links {
+			if err := checkLink(w.Tx, &nb.Links[i]); err != nil {
+				return nil, err
+			}
+		}
 		resolved, err := paneAuthor(w.Tx, callerOf(ctx), actor)
 		if err != nil {
 			return nil, err
@@ -533,7 +530,7 @@ func (w *wtx) createBead(ctx context.Context, nb NewBead, actor string, reads *b
 	}}
 	row.Depot = depot
 	row.StayStart, row.Visited = row.CreatedAt, []string{stage}
-	if err := w.insertBead(row, prefix, nb.ID, actor); err != nil {
+	if err := w.insertBead(row, prefix, nb.ID); err != nil {
 		return nil, err
 	}
 	if err := w.event(row.UUID, "created", actor, createdData(&row.Bead)); err != nil {
@@ -709,7 +706,7 @@ func (w *wtx) checkCreateMembers(ctx context.Context, f *Flow, b Bead, stage, ac
 // minted under prefix. It records the bead's first stage in Rounds, here
 // because every bead is made through this call, those a person files and
 // those that arrive from another yard alike. Then it mints the bead.
-func (w *wtx) insertBead(row *beadRow, prefix, handle, actor string) error {
+func (w *wtx) insertBead(row *beadRow, prefix, handle string) error {
 	last, _ := w.Bucket(bBeads).Cursor().Last()
 	u := after(string(last), uuidAt(row.CreatedAt))
 	if handle == "" {
@@ -726,7 +723,7 @@ func (w *wtx) insertBead(row *beadRow, prefix, handle, actor string) error {
 		return err
 	}
 	row.enter(nil, row.Stage, false)
-	return w.mintBead(row, actor)
+	return w.mintBead(row)
 }
 
 // GetBead returns the bead ref names: its UUID, its handle, or a unique
@@ -1566,7 +1563,7 @@ func (w *wtx) changeBead(id, actor string, fn func(*wtx, *beadRow) (string, map[
 	case !old.Hold:
 		row.HeldBy = actor
 	}
-	wrote, err := w.saveBead(old, row, actor)
+	wrote, err := w.saveBead(old, row)
 	if err != nil {
 		return nil, err
 	}
@@ -2059,7 +2056,7 @@ func (w *wtx) move(id, actor string, repo *RepoFlows, home *stageHome, may func(
 			return b, err
 		}
 		row.Failures = 0
-		if err := w.mintBead(row, actor); err != nil {
+		if err := w.mintBead(row); err != nil {
 			return b, err
 		}
 		if err := w.event(row.UUID, "advanced", actor, savedData); err != nil {
@@ -2248,8 +2245,8 @@ func (w *wtx) closeBead(cur *beadRow, reason, actor string, look *untilLooks) (*
 type Expect struct {
 	Session string `json:"session,omitempty"`
 	Stage   string `json:"stage,omitempty"`
-	// Revision is the bead's revision as the caller read it (Bead.Revision,
-	// the BDP ETag). Any real change since mints another.
+	// Revision is the bead's revision as the caller read it (Bead.Revision).
+	// Any real change since mints another.
 	Revision string `json:"revision,omitempty"`
 }
 

@@ -427,11 +427,10 @@ A GitHub pull request is linked as an issue is, as
 events move the bead ([below](#the-sources-events-move-the-bead)). A map
 sets no status on it.
 
-The link's source is told by the URL's host. When a builtin and a declared
-source share a host, `link add` takes `--source` to say which the link is
-of; without it a declared source that has a hook in the yard wins over a
-builtin one that has none, else the builtin wins. A delivery names its own
-source, so `--source` takes a URL only.
+The link's source is told by the URL's host. When two sources share a host,
+`link add` takes `--source` to say which the link is of; without it a source
+that has a hook in the yard wins over one that has none, else the first by
+name wins. A delivery names its own source, so `--source` takes a URL only.
 
 Refused: a URL on another host, and a URL of the source that is no issue (a
 Linear project, a GitHub discussion). A delivery from a `token` hook names
@@ -454,7 +453,7 @@ at      web-0wzb@north (peer)   since 10-12 13:40
 It is read from the yard's record of the pair and is no link: its kind is
 `at`, `was at` or `from`, never `tracks` or `relates`, nothing stores it,
 and `link add`, `link rm` and `link move` refuse `<bead>@<peer>`. `yardr
-link list --issue <bead>@<peer>` finds this yard's bead. BDP has none of it.
+link list --issue <bead>@<peer>` finds this yard's bead.
 
 ## Where links show
 
@@ -466,4 +465,3 @@ link list --issue <bead>@<peer>` finds this yard's bead. BDP has none of it.
   `unlinked` with `replaced_by` and the `linked` with `replaced`; a move logs
   them on both beads, with `moved_to` and `moved_from`. Both events re-mint
   the bead's revision, as an edge does.
-- BDP: every link is a Link to the issue's URL ([bdp.md](bdp.md#links-to-outside-issues)).

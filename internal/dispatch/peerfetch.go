@@ -57,12 +57,11 @@ func (d *Dispatcher) fetches(ctx context.Context) {
 			}
 			continue
 		}
-		tries := f.Attempts + 1
-		final := store.FinalFetch(err) || tries >= f.Tries
+		tries, retry, final := d.retry(f.Attempts, f.Tries)
+		final = final || store.FinalFetch(err)
 		if f.Attempts == 0 || final {
 			d.Log.Warn("branch of a bead not fetched from its peer's remote", "bead", f.Bead, "peer", f.Peer, "branch", f.Git.Branch, "remote", f.Remote, "tries", tries, "given_up", final, "err", err)
 		}
-		retry := d.now().Add(min(d.Backoff<<min(tries-1, 30), d.BackoffMax))
 		if err := d.Store.PeerFetchFailed(ctx, f.Bead, f.Message, err.Error(), retry, final); err != nil && !errors.Is(err, store.ErrNotFound) {
 			d.Log.Warn("peer fetch: recording the failure", "bead", f.Bead, "err", err)
 		}

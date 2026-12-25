@@ -418,7 +418,7 @@ func (s *Store) SharePage(ctx context.Context, id string, shared bool, actor str
 		} else if !shared {
 			row.Labels = slices.DeleteFunc(slices.Clone(row.Labels), func(l string) bool { return l == LabelPageShared })
 		}
-		if _, err := w.saveBead(&old, row, author); err != nil {
+		if _, err := w.saveBead(&old, row); err != nil {
 			return err
 		}
 		out = &row.Bead

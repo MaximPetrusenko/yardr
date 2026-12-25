@@ -55,19 +55,6 @@ func checkHookRm(ctx context.Context, w *wtx, argv []string, actor string) error
 	return w.may(ctx, actor, ActRemoveHook, Object{Kind: KindHook, Name: argv[2], Ask: Askable})
 }
 
-// hookIssueMoves is how many issue moves the hook still has to make: the
-// ones its removal drops (dropIssueMoves).
-func hookIssueMoves(tx *bolt.Tx, hook string) (int, error) {
-	n := 0
-	err := each(tx, bIssueMoves, "", func(_ []byte, m *IssueMove) error {
-		if m.Hook == hook {
-			n++
-		}
-		return nil
-	})
-	return n, err
-}
-
 // hookRmCard is the card of hook rm <name>: the hook goes, and with it
 // what it says, makes, maps and acts as; the deliveries it accepted stay,
 // the issue moves it still had to make are dropped and counted, and its
@@ -84,10 +71,11 @@ func (w *wtx) hookRmCard(argv []string, asking bool) (AskRun, error) {
 	} else if !had {
 		return AskRun{}, fmt.Errorf("hook %s: %w", name, ErrNotFound)
 	}
-	moves, err := hookIssueMoves(w.Tx, name)
+	drops, err := hookMoves(w.Tx, name)
 	if err != nil {
 		return AskRun{}, err
 	}
+	moves := len(drops)
 	sentences := []string{fmt.Sprintf("removes the hook %s: POST /hooks/%s takes no more deliveries from the source %s, and the yard hears nothing from the source through it. What it accepted before stays.", name, name, h.Source)}
 	if moves > 0 {
 		verb := "is"
@@ -216,12 +204,17 @@ func (w *wtx) deleteHook(ctx context.Context, name, actor string, by *approvedOn
 	data := map[string]any{"hook": name}
 	// What the hook had still to do is not done behind the back of
 	// whoever removed it.
-	dropped, err := dropIssueMoves(w.Tx, name)
+	drops, err := hookMoves(w.Tx, name)
 	if err != nil {
 		return err
 	}
-	if dropped > 0 {
-		data["issue_moves_dropped"] = dropped
+	for _, key := range drops {
+		if err := w.Bucket(bIssueChanges).Delete([]byte(key)); err != nil {
+			return err
+		}
+	}
+	if len(drops) > 0 {
+		data["issue_moves_dropped"] = len(drops)
 	}
 	if by != nil {
 		data["approved"] = by

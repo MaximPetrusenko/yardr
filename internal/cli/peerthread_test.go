@@ -150,7 +150,7 @@ func TestThreadShowOfABeadAtAPeer(t *testing.T) {
 		t.Fatalf("north's bead event = %+v, %v", got, err)
 	}
 	// The inbox line of the delivery names the command, with its own number.
-	page, err := st.Inbox(ctx, "clerk", 0)
+	page, err := st.InboxFor(ctx, "clerk", "", 0)
 	if err != nil || len(page.Events) != 1 {
 		t.Fatalf("clerk's inbox = %+v, %v", page, err)
 	}

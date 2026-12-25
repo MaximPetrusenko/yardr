@@ -97,6 +97,8 @@ func TestHerdrWorkedSeesCommitsAndEdits(t *testing.T) {
 	if handle["head"] != gitOutT(t, repo, "rev-parse", "main") || worked() {
 		t.Fatalf("a session that did nothing worked; handle = %v", handle)
 	}
+	// A repository that hides untracked files hides no work.
+	gitT(t, repo, "config", "status.showUntrackedFiles", "no")
 	if err := os.WriteFile(filepath.Join(wt, "f"), []byte("x\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

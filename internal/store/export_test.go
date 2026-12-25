@@ -26,7 +26,7 @@ func (s *Store) RepoReads() int64 { return s.repoReads.Load() }
 // MentionCompiles is how many @mention patterns the store has compiled.
 func (s *Store) MentionCompiles() int64 { return s.mentions.compiled.Load() }
 
-// InboxReads is how many events Inbox has decoded.
+// InboxReads is how many events InboxFor has decoded.
 func (s *Store) InboxReads() int64 { return s.inboxReads.Load() }
 
 // SessionReads is how many sessions were read through the live index.
@@ -590,7 +590,7 @@ func HoldWithoutHolderForTest(s *Store, t testing.TB, id string) {
 			return err
 		}
 		row.Hold, row.HeldBy = true, ""
-		return w.mintBead(row, "me")
+		return w.mintBead(row)
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -919,7 +919,7 @@ func (s *Store) settleSent(ctx context.Context, uuid string) error {
 			if _, err := w.peerNotes(row, name, rec.Notes, rec); err != nil {
 				return err
 			}
-			if err := w.mintBead(row, actor); err != nil {
+			if err := w.mintBead(row); err != nil {
 				return err
 			}
 		}

@@ -874,7 +874,7 @@ func refusedAtLock(t *testing.T, sc *upgradeScene) (reason, mail string, err err
 		t.Fatalf("install_failed events are %+v, want one at stage lock", told)
 	}
 	reason, _ = told[0].Data["reason"].(string)
-	page, ierr := sc.st.Inbox(ctx, "yardmaster", 10)
+	page, ierr := sc.st.InboxFor(ctx, "yardmaster", "", 10)
 	if ierr != nil {
 		t.Fatal(ierr)
 	}

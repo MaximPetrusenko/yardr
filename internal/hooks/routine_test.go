@@ -100,7 +100,4 @@ func TestRoutineNotify(t *testing.T) {
 	if _, ok := hooks.NotifierFor("routine"); !ok {
 		t.Fatal("routine is no Notifier")
 	}
-	if _, ok := any(hooks.Routine{}).(hooks.Imager); ok {
-		t.Fatal("routine takes a picture: it takes none")
-	}
 }

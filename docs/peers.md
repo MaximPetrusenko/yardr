@@ -2611,9 +2611,9 @@ from    y-k3f9@laptop (peer)   for its stage build
   ended>`) and `from`, as `bead show` says them. A bead that came from one
   yard and was sent on to another has both rows.
 - **It is read from the record** each time and never stored as a link, so it
-  names the peer as it is called today, and BDP, which exports stored
-  links, has none of it. Until the first event or the return has named the
-  other yard's handle, the row says `at north (its bead not said yet)`.
+  names the peer as it is called today. Until the first event or the return
+  has named the other yard's handle, the row says `at north (its bead not
+  said yet)`.
   A sending this yard did not make is no stay: the row stays that of the
   stay the bead last had there, and a bead never sent has none.
 - **`--json`** has it among `links` with `kind` (`at`, `was at`, `from`),

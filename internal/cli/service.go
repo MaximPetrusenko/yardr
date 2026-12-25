@@ -45,7 +45,7 @@ const (
 // unit is one login service of a yard: what the manager runs, with what,
 // and the file that says so.
 type unit struct {
-	Kind    string // the long-running command it runs: daemon, web, bdp, otel; or herdr, for its server (login.go)
+	Kind    string // the long-running command it runs: daemon, web, otel; or herdr, for its server (login.go)
 	Manager string // launchd, systemd
 	// Name is the launchd label, or the systemd unit's name.
 	Name string

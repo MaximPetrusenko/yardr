@@ -32,9 +32,12 @@ api() {
 }
 
 # call <method> <body as JSON>: a write method, which Slack takes a JSON
-# body for.
+# body for. It goes on a descriptor, as Linux takes no argument over 128 KiB,
+# opened on curl's own command, where bash holds it open until curl ends.
 call() {
-  api "$1" -H 'Content-Type: application/json' -d "$2"
+  printf 'header = "Authorization: Bearer %s"\n' "$SLACK_BOT_TOKEN" \
+    | curl -q -sS --fail-with-body -K - "$YARDR_SOURCE_BASE/$1" \
+      -H 'Content-Type: application/json' --data-binary @<(printf '%s' "$2")
 }
 
 # callform <method> <name=value>...: a read method, whose arguments Slack
@@ -75,8 +78,10 @@ reply) # chat.postMessage in the thread: the channel and the thread_ts
   [ -n "$channel" ] && [ -n "$ts" ] && [ "$channel" != "$thread" ] \
     || { echo "thread.reply was handed no channel and thread: $thread" >&2; exit 1; }
   [ -n "$parent" ] || parent=$ts
-  out=$(call chat.postMessage "$(jq -n -c --arg c "$channel" --arg t "$body" --arg p "$parent" \
-    '{channel: $c, text: $t, thread_ts: $p}')") || {
+  # jq takes the text from the JSON: jq before 1.8.2 breaks characters in long
+  # text read with -R.
+  out=$(call chat.postMessage "$(jq -c --arg c "$channel" --arg p "$parent" \
+    '{channel: $c, text: (.body | sub("\n+\\z"; "")), thread_ts: $p}' <<<"$in")") || {
     code=$?
     err=$(jq -r '.error // empty' <<<"$out" 2>/dev/null)
     echo "chat.postMessage to channel $channel failed${err:+: slack $err} (curl exit $code)" >&2
@@ -106,15 +111,16 @@ read) # conversations.replies for the thread's parent, every page: each
       exit 1
     }
     ok <<<"$page" || exit 1
-    all=$(jq -c --argjson a "$all" '$a + (.messages // [])' <<<"$page")
+    # Linux takes no argument over 128 KiB, so the pages are joined on stdin.
+    all=$(printf '%s\n%s\n' "$all" "$page" | jq -c -s '.[0] + (.[1].messages // [])')
     [ "$(jq -r '.has_more // false' <<<"$page")" = true ] || break
     cursor=$(jq -r '.response_metadata.next_cursor // ""' <<<"$page")
     [ -n "$cursor" ] || break
   done
-  jq -c '{messages: [$all[] | {id: (.ts // ""), parent: (.thread_ts // .ts // ""),
+  jq -c '{messages: [.[] | {id: (.ts // ""), parent: (.thread_ts // .ts // ""),
     author: {id: (.user // .bot_id // "")},
     at: ((.ts // "0" | split(".")[0] | tonumber) | gmtime | strftime("%Y-%m-%dT%H:%M:%SZ")),
-    body: (.text // "")}]}' --argjson all "$all" <<<null ;;
+    body: (.text // "")}]}' <<<"$all" ;;
 file) # The file a kept delivery names, by files.info and then the address
   # it gives for the file, into the directory the core made: in {ref, dir,
   # max_bytes}, out {path, bytes}. Both calls take the files:read scope: an

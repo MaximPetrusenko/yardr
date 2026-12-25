@@ -48,7 +48,7 @@ func startsYardmaster(t *testing.T, st store.API, name string, handle map[string
 	stub(t, &spawnDaemon, func([]string, *config.Config) (<-chan error, error) {
 		n++
 		if handle != nil {
-			if err := st.CrewStarted(context.Background(), name, handle); err != nil {
+			if err := st.CrewStartedFor(context.Background(), name, "", handle); err != nil {
 				t.Errorf("%s not started: %v", name, err)
 			}
 		}

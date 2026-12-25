@@ -139,7 +139,6 @@ func TestInstallMakesTheLogPrivate(t *testing.T) {
 		}{
 			{svcDaemon, nil},
 			{svcWeb, nil},
-			{svcBDP, nil},
 			{svcOTel, []string{"--endpoint", "http://127.0.0.1:4318"}},
 		} {
 			install := func() error {

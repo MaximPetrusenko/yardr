@@ -19,7 +19,7 @@ commands. These pages go deeper. Yardr's [Principles](../README.md#principles) e
 | [lines.md](lines.md) | lines: a depot's flows, groups, roles, crew members and page frames; `yardr line check`, `apply`, `needs`, `export` and `depot init`, how a line maps to the yard, the import record and pruning |
 | [connectors.md](connectors.md) | connectors: services the yard calls or hears, `kind: connector` (stored as `source`); declarations, presets, needs and `yardr connector check`, `apply`, `show`, `list` and `install` |
 | [pack-api.md](pack-api.md) | the line and connector API, the contract between a yard and an imported line, connector or frame alone: `api:` in the manifest and the rule for raising it, then every seam as stable or internal (the files, what an exec group's script gets, what a connector's command gets, the commands a script runs, what a line or connector hears, what it gives agents), and what is left out |
-| [groups.md](groups.md) | groups and runners (manual, exec, herdr, peer), what yardr knows of a harness kind (`yardr harness`), herdr setup, routing by estimate and quota (the `difficulty:`, `size:` and `kind:` labels and `eyes`) |
+| [groups.md](groups.md) | groups and runners (manual, exec, herdr, peer), what yardr knows of a harness kind (`yardr harness`), herdr setup, routing by estimate and quota (the `difficulty:`, `size:` and `kind:` labels and `eyes`); how the yard performs (`yardr report`) |
 | [review.md](review.md) | `yardr review`: working through beads waiting on humans |
 | [crew.md](crew.md) | always-on sessions (a yardmaster): inbox, hooks, journal, prime, memories, grounding; speaking in sources (replying, what a line from a chat weighs, whether to speak, opening a thread, a thread's status) |
 | [users.md](users.md) | users, the people of a yard: `yardr user`, the operator as one of them, the yardmaster running the operator's defining commands for them on their mail (`--for`, `--mail`: what opens a run, what it may run, how it is told and taken back), mailing a user (answering, what a mail is for), inviting a teammate by card, a user's `yardr inbox` in its two parts (mail and notifications, acknowledged apart), being told outside the yard (`yardr user set <name> notify=<source>`: what is sent, when, what leaves the machine, a source that fails), a user's devices (`yardr user device add`, `list`, `rm`: a token shown once, who may add and remove one; footplate on another machine; `yardr user device pair`: a device enrolled by a code or a QR code, what the QR code holds and the request a device makes with it, where a device calls, what it reads and writes, the mark `via <device>` on what it writes, what is refused), a conversation read back (`yardr mail --with`), read state |
@@ -34,7 +34,6 @@ commands. These pages go deeper. Yardr's [Principles](../README.md#principles) e
 | [edge.md](edge.md) | the edge: webhooks for a yard with no open port (`yardr edge connect`, `status`, `findable`, `disconnect`: the trust on first use, the code, the `hook_public_url` set and restored, what a findable yard shows a stranger); what the edge reads and what it never holds; a hosted and a connected yard; the previews a yard reports and the host the edge answers with; the queue while the yard is away and its bounds, junk in it, a delivery twice, the Slack handshake; the Cloudflare rule |
 | [reports.md](reports.md) | reports: another yard's bug reports, read by a person here, and reporting upstream; the depot `reports`, the flow `report` and its two stage files, the readers, the per-yard link and intake, and the reporting flow `report-out` with its Send card |
 | [api.md](api.md) | the socket API for a program that is not yardr (a chat window of its own): the socket and who may open it, a call by name and its reply, errors, what a server does with a caller of another build, the event stream, and each call and event a chat client needs with its fields and an example; the same calls over the network for a user's device (`/user/` on the listener, the token, `/user/me`, the 401, the push registration voucher, TLS and the client's rule); what is stable and what is not for a client |
-| [bdp.md](bdp.md) | serving the yard over the Bead Protocol |
 | [watch.md](watch.md) | `yardr preview watch`: a bead's worktree files served live through the preview endpoint while the bead is built, the page reloading when one changes; who may start one, what is served and what is never, the reload and its event stream, when it ends, that it serves plain files, and the host the edge gives it |
 | [web.md](web.md) | `yardr web serve`: the yard in a browser, read-only; its pages and their JSON, the layout, the look's tokens, adding a page |
 | [upgrade.md](upgrade.md) | `yardr upgrade`: the install, the scripts refresh, the gate, the check and the rollback; `upgrade --check` asserts the yard runs this build, read-only, one line per check |
@@ -52,7 +51,6 @@ The norm pages of the core's contracts are in `docs/contracts/` in yardr's repos
 internal/store      the bbolt store: records, indexes, revisions, event log and push hub
 internal/dispatch   routing, claims, liveness, teardown (the only control loop)
 internal/runner     manual, exec, peer; the herdr runner is internal/runner/herdr
-internal/bdp        the server of BDP's Core reads (protocol rules, selector, paging)
 internal/web        the read-only web view (pages as HTML or JSON, embedded assets)
 internal/rpc        the store API over the server's unix socket; go generate ./internal/rpc writes the client's wrappers from store.API
 internal/server     the store-owning server process; started on first use
@@ -75,7 +73,6 @@ main.go             the yardr binary
 packs/starter       the starter line: the default roles, flow and stage files, embedded in the binary
 packs/dir           the line for a depot that is a plain directory
 docs/               the documentation (this page is its index)
-conformance/bdp     runs BDP's provider kit, at the commit its README pins, against yardr bdp serve
 contrib/assembly    merge-local, a reference assembly script for an exec group
 contrib/deploy      deploy-dokku, a reference deploy script: pushes a depot's base to a Dokku host after a landing, or a bead's branch to a preview app of its own before one
 contrib/peer        return-branch, the script that pushes the branch of a bead worked for a linked yard

@@ -818,7 +818,7 @@ func TestDelegationRecordReads(t *testing.T) {
 	// own records, not by --actor. Last, and on the owning store, since over
 	// the socket this process would be that pane for every call after.
 	pane, shell := paneCtx(t, y.ctx)
-	if err := y.own.CrewStarted(y.ctx, "yardmaster", shell); err != nil {
+	if err := y.own.CrewStartedFor(y.ctx, "yardmaster", "", shell); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := y.own.Delegation(pane, 1, "jo"); !errors.Is(err, store.ErrNotFound) {

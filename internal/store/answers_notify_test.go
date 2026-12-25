@@ -64,7 +64,7 @@ func TestAnswerDeliversToAsker(t *testing.T) {
 			t.Errorf("the line has no %q:\n%s", want, line)
 		}
 	}
-	if page, err := y.Store.Inbox(y.ctx, "yardmaster", 0); err != nil || page.Total != 1 {
+	if page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0); err != nil || page.Total != 1 {
 		t.Fatalf("the yardmaster's inbox = %+v, %v", page, err)
 	}
 
@@ -186,7 +186,7 @@ func TestAnswerOrphanAskerDeliversToStageSubscribers(t *testing.T) {
 		t.Fatalf("the orphan answer reached the yardmaster as %q, want %q", got, ReasonAll)
 	}
 	line, _ := e.Data["answer"].(string)
-	page, err := y.Store.Inbox(y.ctx, "yardmaster", 0)
+	page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0)
 	if err != nil || page.Total != 1 {
 		t.Fatalf("the yardmaster's inbox = %+v, %v", page, err)
 	}
@@ -271,7 +271,7 @@ func TestAnswerOwnAskDeliversNothing(t *testing.T) {
 	if got := Reason(e, "yardmaster"); got != "" {
 		t.Fatalf("the asker answering its own ask heard %q", got)
 	}
-	if page, err := y.Store.Inbox(y.ctx, "yardmaster", 0); err != nil || page.Total != 0 {
+	if page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0); err != nil || page.Total != 0 {
 		t.Fatalf("the yardmaster's inbox = %+v, %v", page, err)
 	}
 }
@@ -576,7 +576,7 @@ func testRunApprovalOfTypedValueAndPathMarksItsAnswer(t *testing.T) {
 		{file, "approval of a source"},
 	} {
 		aged := oldAnswer(tc.secret, tc.what)
-		inbox, err := y.Store.Inbox(y.ctx, "yardmaster", 0)
+		inbox, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0)
 		if err != nil {
 			t.Fatal(err)
 		}

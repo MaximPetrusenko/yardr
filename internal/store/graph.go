@@ -19,9 +19,8 @@ const DepBlocks = "blocks"
 // DepDiscoveredFrom is the edge kind from a bead to each bead that was
 // found while working on it (`bead create --discovered-from`): the record of
 // where follow-up work came from. It has the direction of blocks and parent,
-// the earlier bead first, so BDP serves it as bd does: the found bead is the
-// link's source and "depends on" its origin. It is a record only: it never
-// blocks, and nothing routes, groups or lands by it.
+// the earlier bead first. It is a record only: it never blocks, and nothing
+// routes, groups or lands by it.
 const DepDiscoveredFrom = "discovered-from"
 
 // DepFolded records what a carrier took from each member; only FoldBeads
@@ -58,7 +57,6 @@ type depRow struct {
 	CreatedAt time.Time  `json:"created_at"`
 	CreatedBy string     `json:"created_by"`
 	Revision  string     `json:"revision"`
-	LastActor string     `json:"last_actor"`
 	At        string     `json:"at,omitempty"`
 	Until     string     `json:"until,omitempty"`
 	Moved     *FoldMoved `json:"moved,omitempty"`
@@ -484,7 +482,7 @@ func (w *wtx) putDep(fromRow, toRow *beadRow, d *depRow, actor string) error {
 	// Ids are never reused: a removed edge's id stays retired.
 	d.ID, d.From, d.To, d.CreatedAt, d.CreatedBy = newEdgeID(), from, to, now(), actor
 	kind := d.Kind
-	if err := w.mintDep(d, actor); err != nil {
+	if err := w.mintDep(d); err != nil {
 		return err
 	}
 	if err := w.Bucket(bDepFrom).Put([]byte(join(from, d.ID)), []byte{}); err != nil {
@@ -493,17 +491,17 @@ func (w *wtx) putDep(fromRow, toRow *beadRow, d *depRow, actor string) error {
 	if err := w.Bucket(bDepTo).Put([]byte(join(to, d.ID)), []byte{}); err != nil {
 		return err
 	}
-	if err := w.mintTouched(from, actor); err != nil {
+	if err := w.mintTouched(from); err != nil {
 		return err
 	}
-	if err := w.mintTouched(to, actor); err != nil {
+	if err := w.mintTouched(to); err != nil {
 		return err
 	}
 	return w.event(to, "dep_added", actor, map[string]any{"from": fromRow.ID, "kind": kind})
 }
 
-func (w *wtx) mintDep(d *depRow, actor string) error {
-	d.Revision, d.LastActor = newRevision(), actor
+func (w *wtx) mintDep(d *depRow) error {
+	d.Revision = newRevision()
 	return put(w.Tx, bDeps, d.ID, d)
 }
 
@@ -636,10 +634,10 @@ func (w *wtx) removeDep(fromRow, toRow *beadRow, kind, at, until, actor string) 
 	if !removed {
 		return false, nil
 	}
-	if err := w.mintTouched(from, actor); err != nil {
+	if err := w.mintTouched(from); err != nil {
 		return false, err
 	}
-	if err := w.mintTouched(to, actor); err != nil {
+	if err := w.mintTouched(to); err != nil {
 		return false, err
 	}
 	return true, w.event(to, "dep_removed", actor, map[string]any{"from": fromRow.ID, "kind": kind})
@@ -893,43 +891,18 @@ func (s *Store) AddNote(ctx context.Context, id, text, actor string, files ...Bl
 	})
 }
 
-// AddNoted adds and returns a plain note, seq and all (yardr bead note).
-func (s *Store) AddNoted(ctx context.Context, id, text, actor string) (*Note, error) {
-	// A bead's handle never holds an "@" (validID).
-	if bead, peer, foreign := strings.Cut(id, "@"); foreign {
-		return nil, s.refuseForeignNote(bead, peer)
-	}
-	if err := noteWords(text, nil); err != nil {
-		return nil, err
-	}
-	var out *Note
-	err := s.writeVia(ctx, func(w *wtx) error {
-		row, err := w.loadBead(id)
-		if err != nil {
-			return err
-		}
-		author, err := paneAuthor(w.Tx, callerOf(ctx), actor)
-		if err != nil {
-			return err
-		}
-		out, err = w.addNoted(row, NoteNote, text, author)
-		return err
-	})
-	return out, err
-}
-
-// AddNotedAs is AddNoted as the session: a plain note that tells the
-// bead's live session unless the writer is that session itself. session
-// is "" outside one. The note names the session it is for (Notify, and
-// "session" on its noted event), and the daemon nudges that session's
-// agent about it once, when idle. Notes through any other write tell
-// nothing: a move's note ends the session in the same write, asks and
-// answers have their own flows, and the daemon notes past its sessions'
-// ends. files are the files the note carries, each as its hash as PutBlob
-// answered it with the name the sender gives it. A note needs words, with
-// files or without (noteWords). From a session's or a crew member's pane
-// the note is stored as that session's actor or that crew member,
-// whatever actor says; from anywhere else, as given (paneAuthor).
+// AddNotedAs adds and returns a plain note, seq and all (yardr bead note), and
+// tells the bead's live session unless the writer is that session itself.
+// session is "" outside one. The note names the session it is for (Notify, and
+// "session" on its noted event), and the daemon nudges that session's agent
+// about it once, when idle. Notes through any other write tell nothing: a
+// move's note ends the session in the same write, asks and answers have their
+// own flows, and the daemon notes past its sessions' ends. files are the files
+// the note carries, each as its hash as PutBlob answered it with the name the
+// sender gives it. A note needs words, with files or without (noteWords). From
+// a session's or a crew member's pane the note is stored as that session's
+// actor or that crew member, whatever actor says; from anywhere else, as given
+// (paneAuthor).
 func (s *Store) AddNotedAs(ctx context.Context, id, text, actor, session string, files ...BlobFile) (*Note, error) {
 	// A bead's handle never holds an "@" (validID).
 	if bead, peer, foreign := strings.Cut(id, "@"); foreign {
@@ -1171,9 +1144,7 @@ func (w *wtx) addNotedNotifySession(row *beadRow, kind, text, actor, notify stri
 	if err := put(w.Tx, bNotes, join(row.UUID, seqKey(seq)), n); err != nil {
 		return nil, err
 	}
-	// The bead's representation counts its notes (bd's comment_count).
-	row.Notes++
-	if err := w.mintBead(row, actor); err != nil {
+	if err := w.mintBead(row); err != nil {
 		return nil, err
 	}
 	evKind := "noted"

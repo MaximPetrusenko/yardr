@@ -945,7 +945,7 @@ func TestUserGiveSecretIsNotTakenOverTheLink(t *testing.T) {
 	// The plain call's sentence names the two fixes, a sealed device and the
 	// yard's own machine, and says the edge saw what was sent with it.
 	const plainRefusal = "a secret does not cross the edge in a call that is not sealed: this request came down the link from the edge. " +
-		"Give it from a sealed device (pairing the device with the QR makes it one), or answer on the yard's machine (ssh -t <host> yardr bead answer <bead> <ask> --secret)." +
+		"Send it from a sealed device (pairing the device with the QR makes it one), or answer on the yard's machine (ssh -t <host> yardr bead answer <bead> <ask> --secret)." +
 		" The edge saw what was sent with it: if it was a real key, make a new one at the service."
 	for _, c := range refused {
 		t.Run(c.name, func(t *testing.T) {

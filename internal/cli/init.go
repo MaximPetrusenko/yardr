@@ -1304,16 +1304,15 @@ server stop; the next command starts it again), and YARDR_HOOK_ADDR in the
 environment the server starts in is used instead of it. yardr doctor says
 which address is in use.
 
-web_addr and bdp_addr are the addresses the web view and the BDP server
-listen on when yardr web or yardr bdp serve, start or install is given no
---addr and the command's YARDR_WEB_ADDR or YARDR_BDP_ADDR is unset:
-127.0.0.1:8791 and 127.0.0.1:8765 unless set, so a second yard on one
-machine sets its own. The flag wins over the environment, which wins over
-the setting. web_addr and bdp_addr take a loopback address, as --addr
-does without --unsafe: an address off loopback is given to yardr web
-serve or yardr bdp serve --unsafe with --addr. One that runs keeps its
-address until it is stopped and started again, and a login service the one
-in its file until it is installed again; settings set says so.
+web_addr is the address the web view listens on when yardr web serve,
+start or install is given no --addr and the command's YARDR_WEB_ADDR is
+unset: 127.0.0.1:8791 unless set, so a second yard on one machine sets its
+own. The flag wins over the environment, which wins over the setting. It
+takes a loopback address, as --addr does without --unsafe: an address off
+loopback is given to yardr web serve --unsafe with --addr. A view that
+runs keeps its address until it is stopped and started again, and a login
+service the one in its file until it is installed again; settings set says
+so.
 
 web_as is the user the web view acts as when yardr web serve, start or
 install is given no --as and the command's YARDR_WEB_AS is unset: its talk

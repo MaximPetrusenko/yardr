@@ -89,7 +89,7 @@ func TestWithoutColour(t *testing.T) {
 		v.typed("deploys are frozen")
 		v.key(tea.KeyEnter)
 		must(t, st.Mail(ctx, me, "noted", "chief"))
-		must(t, st.CrewStatus(ctx, "chief", "blocked"))
+		must(t, st.CrewStatusFor(ctx, "chief", "", "blocked"))
 		v.stream()
 		v.typed("until Friday")
 		v.key(tea.KeyEnter)
@@ -133,7 +133,7 @@ func TestKeysLine(t *testing.T) {
 func TestColoursTellApart(t *testing.T) {
 	// Sequential: profile sets lipgloss's process-wide colour profile and background.
 	blocked := yard(t)
-	must(t, blocked.CrewStatus(context.Background(), "chief", "blocked"))
+	must(t, blocked.CrewStatusFor(context.Background(), "chief", "", "blocked"))
 	rs, err := blocked.Crew(context.Background())
 	must(t, err)
 	chief, recorder := &rs[0], &rs[1]

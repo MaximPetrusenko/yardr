@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/url"
@@ -33,9 +34,9 @@ type Link struct {
 	Bead   string `json:"bead"` // stored as the UUID, returned as the handle
 	Kind   string `json:"kind"`
 	Source string `json:"source"`
-	// URL is the issue in its source's fixed form (hooks.Issue, which the
-	// store reaches through IssueForm): the store takes two links to be to
-	// the same issue exactly when their URLs are equal.
+	// URL is the issue in its source's fixed form (fixedIssue): the store
+	// takes two links to be to the same issue exactly when their URLs are
+	// equal.
 	URL string `json:"url"`
 	// Thread is the issue's thread id in the source, as its deliveries name
 	// it; empty until a link to the issue was made from a delivery.
@@ -55,7 +56,7 @@ type Link struct {
 }
 
 // NewLink is a link to make. URL is the issue's in any spelling: the store
-// brings it to the source's fixed form (IssueForm).
+// brings it to the source's fixed form (fixedIssue).
 type NewLink struct {
 	Kind   string
 	Source string
@@ -74,7 +75,6 @@ type linkRow struct {
 	CreatedAt time.Time `json:"created_at"`
 	CreatedBy string    `json:"created_by"`
 	Revision  string    `json:"revision"`
-	LastActor string    `json:"last_actor"`
 }
 
 // LinkChange is what AddLink or MoveLink did.
@@ -88,33 +88,65 @@ type LinkChange struct {
 	From string `json:"from,omitempty"`
 }
 
-// issueForm turns an issue's URL into its source's fixed form. Until
-// IssueForm sets it, every URL is its own fixed form.
-var issueForm = func(source, raw string) (string, error) { return raw, nil }
-
-// IssueForm sets the function that brings an issue's URL to the one
-// spelling its source stores and compares, so a caller that did not fix the
-// URL itself (any client of the socket but the CLI) cannot link one issue
-// under two. The sources are in internal/hooks, which imports this package
-// and so registers the function here, from its init: a process that serves
-// a store links internal/hooks. f is given the link's source, or "" where
-// only the URL is known and the source is told by its host; it returns raw
-// as it is for a source, or a host, that has no fixed form.
-func IssueForm(f func(source, raw string) (string, error)) { issueForm = f }
-
-// fixedIssue is the issue raw names in its fixed form, for finding the
-// links to it. What has no fixed form is looked up as given: it matches
-// nothing made since IssueForm, and a link from before it can still be
-// found and removed.
-func fixedIssue(raw string) string {
-	if fixed, err := issueForm("", raw); err == nil {
-		return fixed
+// fixedIssue is the issue raw names in the one spelling the yard's declared
+// source of that name stores and compares (Declaration.FixedIssue), so that a
+// caller that did not fix the URL itself (any client of the socket but the
+// CLI) cannot link one issue under two. What the source reads no fixed form
+// from is kept as it is: the thread of a CI run on no pull request is one, and
+// so is every URL of a source the yard does not declare.
+func fixedIssue(tx *bolt.Tx, name, raw string) string {
+	var src Source
+	if ok, err := get(tx, bSources, name, &src); err != nil || !ok {
+		return raw
 	}
-	return raw
+	d, err := src.Declaration()
+	if err != nil {
+		return raw
+	}
+	fixed, err := d.FixedIssue(raw)
+	if err != nil {
+		return raw
+	}
+	return fixed
 }
 
-// checkLink checks the link and brings its URL to the source's fixed form.
-func checkLink(nl *NewLink) error {
+// linkedAs is the one of the spellings of an issue that its links have: the
+// first a bead tracks, else the first any bead links to, else the first given.
+// A link made before its source was declared keeps the spelling it was given,
+// so an issue can be linked under two, and the one to use is the tracker's.
+func linkedAs(tx *bolt.Tx, urls ...string) (string, error) {
+	linked := ""
+	for _, u := range urls {
+		ls, err := issueLinks(tx, u)
+		if err != nil {
+			return "", err
+		}
+		if slices.ContainsFunc(ls, func(l linkRow) bool { return l.Kind == LinkTracks }) {
+			return u, nil
+		}
+		if linked == "" && len(ls) > 0 {
+			linked = u
+		}
+	}
+	return cmp.Or(linked, urls[0]), nil
+}
+
+// spellings are those a link to the issue raw names can have, for finding it
+// where only the URL is known: as given, and in the fixed form of each
+// declared source that reads it.
+func spellings(tx *bolt.Tx, raw string) []string {
+	urls := []string{raw}
+	for _, name := range keys(tx, bSources, "") {
+		if fixed := fixedIssue(tx, name, raw); !slices.Contains(urls, fixed) {
+			urls = append(urls, fixed)
+		}
+	}
+	return urls
+}
+
+// checkLink checks the link and brings its URL to the source's fixed form,
+// unless the issue is linked as given and not in that form (linkedAs).
+func checkLink(tx *bolt.Tx, nl *NewLink) error {
 	if nl.Source == SourcePeer || PeerIssue(nl.URL) {
 		return PeerRowRefusal(nl.URL)
 	}
@@ -124,11 +156,11 @@ func checkLink(nl *NewLink) error {
 	if err := checkName("link source", nl.Source); err != nil {
 		return err
 	}
-	fixed, err := issueForm(nl.Source, nl.URL)
+	issue, err := linkedAs(tx, fixedIssue(tx, nl.Source, nl.URL), nl.URL)
 	if err != nil {
 		return err
 	}
-	nl.URL = fixed
+	nl.URL = issue
 	return checkIssueURL(nl.URL)
 }
 
@@ -211,11 +243,11 @@ func (w *wtx) checkPRTracksAdded(ctx context.Context, b *beadRow, nl NewLink) er
 // link is recorded as that session's actor or that crew member, whatever
 // actor says; from anywhere else, as given (paneAuthor).
 func (s *Store) AddLink(ctx context.Context, ref string, nl NewLink, actor string) (*LinkChange, error) {
-	if err := checkLink(&nl); err != nil {
-		return nil, err
-	}
 	var out *LinkChange
 	err := s.write(func(w *wtx) error {
+		if err := checkLink(w.Tx, &nl); err != nil {
+			return err
+		}
 		resolved, err := paneAuthor(w.Tx, callerOf(ctx), actor)
 		if err != nil {
 			return err
@@ -293,10 +325,9 @@ func (w *wtx) addLink(row *beadRow, nl NewLink, actor string, extra map[string]a
 			return nil, "", err
 		}
 	}
-	// Ids are never reused, and a link of the other kind is another link:
-	// what serves a link (BDP) takes its kind to be fixed.
+	// Ids are never reused, and a link of the other kind is another link.
 	l := &linkRow{ID: newEdgeID(), Bead: row.UUID, Kind: nl.Kind, Source: nl.Source, URL: nl.URL, Thread: nl.Thread,
-		CreatedAt: now(), CreatedBy: actor, Revision: newRevision(), LastActor: actor}
+		CreatedAt: now(), CreatedBy: actor, Revision: newRevision()}
 	if err := put(w.Tx, bLinks, l.ID, l); err != nil {
 		return nil, "", err
 	}
@@ -306,7 +337,7 @@ func (w *wtx) addLink(row *beadRow, nl NewLink, actor string, extra map[string]a
 	if err := w.Bucket(bLinkIssue).Put([]byte(join(l.URL, l.ID)), []byte{}); err != nil {
 		return nil, "", err
 	}
-	if err := w.mintBead(row, actor); err != nil {
+	if err := w.mintBead(row); err != nil {
 		return nil, "", err
 	}
 	data := map[string]any{}
@@ -361,7 +392,6 @@ func (s *Store) RemoveLink(ctx context.Context, ref, issue, actor string) error 
 	if PeerIssue(issue) {
 		return PeerRowRefusal(issue)
 	}
-	issue = fixedIssue(issue)
 	return s.write(func(w *wtx) error {
 		resolved, err := paneAuthor(w.Tx, callerOf(ctx), actor)
 		if err != nil {
@@ -376,25 +406,30 @@ func (s *Store) RemoveLink(ctx context.Context, ref, issue, actor string) error 
 		if err != nil {
 			return err
 		}
-		for i := range own {
-			l := &own[i]
-			if l.URL != issue {
-				continue
-			}
-			if l.Kind == LinkTracks {
-				if err := w.checkPRTracks(ctx, row, "remove its tracks link to "+l.URL); err != nil {
-					return err
-				}
-			}
-			if err := w.dropLink(l); err != nil {
-				return err
-			}
-			if err := w.mintBead(row, actor); err != nil {
-				return err
-			}
-			return w.event(row.UUID, "unlinked", actor, linkData(l, nil))
+		// The link spelled as given goes first, for a bead that has the issue
+		// under two spellings.
+		at := slices.IndexFunc(own, func(l linkRow) bool { return l.URL == issue })
+		if at < 0 {
+			at = slices.IndexFunc(own, func(l linkRow) bool {
+				return fixedIssue(w.Tx, l.Source, l.URL) == fixedIssue(w.Tx, l.Source, issue)
+			})
 		}
-		return fmt.Errorf("%s has no link to %s: %w", row.ID, issue, ErrNotFound)
+		if at < 0 {
+			return fmt.Errorf("%s has no link to %s: %w", row.ID, issue, ErrNotFound)
+		}
+		l := &own[at]
+		if l.Kind == LinkTracks {
+			if err := w.checkPRTracks(ctx, row, "remove its tracks link to "+l.URL); err != nil {
+				return err
+			}
+		}
+		if err := w.dropLink(l); err != nil {
+			return err
+		}
+		if err := w.mintBead(row); err != nil {
+			return err
+		}
+		return w.event(row.UUID, "unlinked", actor, linkData(l, nil))
 	})
 }
 
@@ -410,7 +445,6 @@ func (s *Store) MoveLink(ctx context.Context, issue, toRef, actor string) (*Link
 	if PeerIssue(issue) {
 		return nil, PeerRowRefusal(issue)
 	}
-	issue = fixedIssue(issue)
 	var out *LinkChange
 	err := s.write(func(w *wtx) error {
 		resolved, err := paneAuthor(w.Tx, callerOf(ctx), actor)
@@ -419,6 +453,10 @@ func (s *Store) MoveLink(ctx context.Context, issue, toRef, actor string) (*Link
 		}
 		actor = resolved
 		to, err := w.loadBead(toRef)
+		if err != nil {
+			return err
+		}
+		issue, err := linkedAs(w.Tx, spellings(w.Tx, issue)...)
 		if err != nil {
 			return err
 		}
@@ -532,15 +570,19 @@ func (s *Store) IssueLinks(ctx context.Context, issue string) ([]Link, error) {
 		})
 		return out, err
 	}
-	issue = fixedIssue(issue)
 	out := []Link{}
 	err := s.read(func(tx *bolt.Tx) error {
-		ls, err := issueLinks(tx, issue)
 		h := handlesIn(tx)
-		for i := range ls {
-			out = append(out, ls[i].link(h.of(ls[i].Bead)))
+		for _, url := range spellings(tx, issue) {
+			ls, err := issueLinks(tx, url)
+			if err != nil {
+				return err
+			}
+			for i := range ls {
+				out = append(out, ls[i].link(h.of(ls[i].Bead)))
+			}
 		}
-		return err
+		return nil
 	})
 	sort.SliceStable(out, func(i, j int) bool {
 		if a, b := out[i].Kind == LinkTracks, out[j].Kind == LinkTracks; a != b {

@@ -246,7 +246,7 @@ func TestUserServesTheCallsAndNoOther(t *testing.T) {
 	edge.Header.Set("Authorization", "Bearer "+token)
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, edge)
-	for _, want := range []string{"not read over the link", "The edge saw the device's token", "yardr user device rm"} {
+	for _, want := range []string{"not taken over the link", "The edge saw the device's token", "yardr user device rm"} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("SourceGrants over the edge is answered %s, want it to say %q", w.Body, want)
 		}
@@ -264,7 +264,7 @@ func TestUserServesTheCallsAndNoOther(t *testing.T) {
 	edge.Header.Set("Authorization", "Bearer "+token)
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, edge)
-	if !strings.Contains(w.Body.String(), "not read over the link") {
+	if !strings.Contains(w.Body.String(), "not taken over the link") {
 		t.Errorf("SourceGrants over the edge of a hosted yard is answered %s, want it refused", w.Body)
 	}
 	local := httptest.NewRequest(http.MethodPost, "/user/call/SourceGrants", strings.NewReader(`{"source":""}`))
@@ -318,7 +318,7 @@ func TestUserServesTheCallsAndNoOther(t *testing.T) {
 	// its own session, whose visible screen keeps the ANSI styling.
 	// SessionAction, what its agent did last in its own words, is served by
 	// the same rule, and refused in the screen's words.
-	if err := st.CrewStarted(context.Background(), "yardmaster", map[string]any{"pane": "p1"}); err != nil {
+	if err := st.CrewStartedFor(context.Background(), "yardmaster", "", map[string]any{"pane": "p1"}); err != nil {
 		t.Fatal(err)
 	}
 	st.SetScreenReader(userScreenReader("\x1b[1mYardr yardmaster\x1b[0m\n❯ "))
@@ -502,18 +502,15 @@ func TestUserServesTheCallsAndNoOther(t *testing.T) {
 	// and the install id stays off the link with the grant list. The
 	// yard is hosted from above, and hosting widens nothing here, as it
 	// does for a secret.
-	for _, c := range []struct{ name, want string }{
-		{"TelemetryShow", "the telemetry switch is not read over the link"},
-		{"TelemetrySet", "the telemetry switch is not changed over the link"},
-	} {
-		edge = httptest.NewRequest(http.MethodPost, "/user/call/"+c.name, unread{t})
+	for _, name := range []string{"TelemetryShow", "TelemetrySet"} {
+		edge = httptest.NewRequest(http.MethodPost, "/user/call/"+name, unread{t})
 		edge.RemoteAddr = linkRemoteAddr
 		edge.Header.Set("Authorization", "Bearer "+token)
 		w = httptest.NewRecorder()
 		h.ServeHTTP(w, edge)
-		for _, want := range []string{c.want, "The edge saw the device's token", "yardr user device rm"} {
+		for _, want := range []string{"the telemetry switch is not taken over the link", "The edge saw the device's token", "yardr user device rm"} {
 			if !strings.Contains(w.Body.String(), want) {
-				t.Errorf("%s over the edge is answered %s, want it to say %q", c.name, w.Body, want)
+				t.Errorf("%s over the edge is answered %s, want it to say %q", name, w.Body, want)
 			}
 		}
 	}

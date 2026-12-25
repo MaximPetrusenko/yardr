@@ -774,9 +774,9 @@ type checkoutEnd struct {
 
 // failedEnds are the places that end a session as failed with its agent in the
 // checkout, each starting the bead's first session and returning it: the
-// pass's reap, which fails a start that no worker owns after five minutes (a
-// daemon died halfway through it) and a running session whose first prompt was
-// given up on, and the start's own worker, which fails a start that opened the
+// pass's reap, which fails a start this daemon is not making after five
+// minutes (a daemon died halfway through it) and a running session whose first
+// prompt was given up on, and startBead, which fails a start that opened the
 // agent and then went wrong. The fence stands in the route that every one of
 // them leaves the bead to, not at any of them.
 var failedEnds = []checkoutEnd{

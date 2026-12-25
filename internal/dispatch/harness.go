@@ -401,11 +401,10 @@ func (d *Dispatcher) harnessError(ctx context.Context, r Runner, s *store.Sessio
 		if _, waits := harnessWaits(s); waits {
 			d.markHarnessError(ctx, s, "", nil)
 		}
-		d.harnessDialog(ctx, r, s, g, tail)
+		d.harnessDialog(ctx, r, beadSession{s}, kind, tail, map[string]any{"group": s.Group, "stage": s.Stage})
 		return
 	}
-	data := map[string]any{"session": s.ID, "group": s.Group, "stage": s.Stage, "kind": kind,
-		"reason": reason, "line": line}
+	data := map[string]any{"group": s.Group, "stage": s.Stage, "kind": kind, "reason": reason, "line": line}
 	if reason == ReasonAtCapacity && d.harnessRetry(ctx, r, s, data) {
 		return
 	}
@@ -446,9 +445,7 @@ func (d *Dispatcher) harnessError(ctx context.Context, r Runner, s *store.Sessio
 		data["hint"] = fmt.Sprintf("yardr gave the agent its first prompt again %d times, %s apart; ", tries, harnessRetryWait) +
 			data["hint"].(string)
 	}
-	if err := d.Store.LogDispatch(ctx, s.Bead, "session_harness_error", actor, data); err != nil {
-		d.Log.Warn("session_harness_error event", "session", s.ID, "err", err)
-	}
+	d.raise(ctx, beadSession{s}, "session_harness_error", data)
 	d.noteSignedOut(kind, reason)
 	d.markHarnessError(ctx, s, reason, wake)
 }
@@ -495,13 +492,11 @@ func (d *Dispatcher) harnessRetry(ctx context.Context, r Runner, s *store.Sessio
 		tries++
 		h[harnessRetries] = tries
 	}
-	if err := d.Store.SetHandle(ctx, s.ID, h); err != nil {
-		d.Log.Warn("mark session's harness retry", "session", s.ID, "err", err)
+	if !d.setHandle(ctx, beadSession{s}, h) {
 		return !waits // a try that is not counted is not made again: raised
 	}
-	s.Handle = h
 	if stalled {
-		d.holdStalled(ctx, s, "the first prompt again")
+		d.holdStalled(ctx, beadSession{s}, "the first prompt again", "")
 	}
 	d.lookAt(next)
 	if !waits {
@@ -511,9 +506,7 @@ func (d *Dispatcher) harnessRetry(ctx context.Context, r Runner, s *store.Sessio
 		"try", tries, "of", HarnessRetries)
 	data = maps.Clone(data)
 	data["try"], data["of"] = tries, HarnessRetries
-	if err := d.Store.LogDispatch(ctx, s.Bead, "session_harness_retry", actor, data); err != nil {
-		d.Log.Warn("session_harness_retry event", "session", s.ID, "err", err)
-	}
+	d.raise(ctx, beadSession{s}, "session_harness_retry", data)
 	return true
 }
 
@@ -572,24 +565,12 @@ func (d *Dispatcher) harnessOver(ctx context.Context, r Runner, s *store.Session
 // prompt did, and a dialog told of; wake is the wait for a reset that
 // begins with the mark (see resetWake), nil for none.
 func (d *Dispatcher) markHarnessError(ctx context.Context, s *store.Session, reason string, wake map[string]any) {
-	h := maps.Clone(s.Handle)
-	if h == nil {
-		h = map[string]any{}
-	}
-	for _, key := range []string{HarnessDialogKey, harnessRetryAt, harnessResetAt, harnessResetWindow, harnessResetModel, harnessPrompted} {
-		delete(h, key)
-	}
+	h := withoutHandle(s.Handle, HarnessErrorKey, HarnessDialogKey, harnessRetryAt, harnessResetAt, harnessResetWindow, harnessResetModel, harnessPrompted)
 	maps.Copy(h, wake)
-	if reason == "" {
-		delete(h, HarnessErrorKey)
-	} else {
+	if reason != "" {
 		h[HarnessErrorKey] = reason
 	}
-	if err := d.Store.SetHandle(ctx, s.ID, h); err != nil {
-		d.Log.Warn("mark session's harness error", "session", s.ID, "err", err)
-		return
-	}
-	s.Handle = h
+	d.setHandle(ctx, beadSession{s}, h)
 }
 
 // A crew member's harness stops on the same errors, and it has no idle
@@ -622,7 +603,7 @@ func (d *Dispatcher) markHarnessError(ctx context.Context, s *store.Session, rea
 func (d *Dispatcher) crewHarnessError(ctx context.Context, runner Runner, s *memberSession) {
 	key := s.key()
 	stalled := d.stallHeld(key, s.st.Handle)
-	if since, ok := d.idleSince[key]; !ok || stalled {
+	if since := d.mem(key).idle.since; since.IsZero() || stalled {
 		d.crewHarnessLook(s)
 	} else if d.now().Sub(since) > harnessLook {
 		return
@@ -646,10 +627,10 @@ func (d *Dispatcher) crewHarnessError(ctx context.Context, runner Runner, s *mem
 	var wake map[string]any
 	if reason != "" {
 		d.Log.Warn("crew session's harness stopped on an error", "crew", s.member.Name, "session", s.label(), "kind", kind, "reason", reason, "line", line)
-		data := s.who(map[string]any{"kind": kind, "reason": reason, "line": line, "tail": tail,
+		data := map[string]any{"kind": kind, "reason": reason, "line": line, "tail": tail,
 			"hint": "the crew member's harness stopped on an error and sits idle with its inbox unread; the line is " +
 				"in line, its pane's last lines in tail. It is left as it is: get the agent going in its pane, or " +
-				"start a fresh session with `" + s.restartCmd() + "`"})
+				"start a fresh session with `" + s.restartCmd() + "`"}
 		if reason == ReasonRateLimited {
 			// A crew member's error reads the machine's login: no group
 			// judges it, so no group's env is joined.
@@ -666,9 +647,7 @@ func (d *Dispatcher) crewHarnessError(ctx context.Context, runner Runner, s *mem
 				data["hint"] = fmt.Sprintf("yardr has prompted the agent again %d times in this session; ", tries) + data["hint"].(string)
 			}
 		}
-		if err := d.Store.LogDispatch(ctx, s.member.Journal, "session_harness_error", actor, data); err != nil {
-			d.Log.Warn("session_harness_error event", "crew", s.member.Name, "session", s.label(), "err", err)
-		}
+		d.raise(ctx, s, "session_harness_error", data)
 		d.noteSignedOut(kind, reason)
 	}
 	d.markCrewHarnessError(ctx, s, reason, wake)
@@ -711,7 +690,7 @@ func (d *Dispatcher) crewRestartProvedLogin(ctx context.Context, s *memberSessio
 // under it; or the nudge due was held back for the error it stands on, and
 // the pane is looked at again to see it gone (crewNudgeHeld).
 func (d *Dispatcher) crewHarnessLook(s *memberSession) {
-	d.idleSince[s.key()] = d.now()
+	d.mem(s.key()).idle.since = d.now()
 }
 
 // crewNudgeHeld reports whether the inbox nudge due for s is held back:
@@ -736,7 +715,7 @@ func (d *Dispatcher) crewNudgeHeld(s *memberSession) bool {
 // told of is over as well, since an agent that handled its inbox is not
 // stopped: so is what yardr still watched of a prompt it gave at a reset.
 func (d *Dispatcher) crewHarnessOver(ctx context.Context, s *memberSession, handled bool) {
-	delete(d.idleSince, s.key())
+	d.mem(s.key()).idle = idleSpell{}
 	if !handled {
 		return
 	}
@@ -748,11 +727,7 @@ func (d *Dispatcher) crewHarnessOver(ctx context.Context, s *memberSession, hand
 	}
 	for _, key := range []string{HarnessErrorKey, harnessResetAt, harnessPrompted} {
 		if s.st.Handle[key] != nil {
-			h := maps.Clone(s.st.Handle)
-			for _, key := range []string{HarnessErrorKey, harnessRetryAt, harnessResetAt, harnessResetWindow, harnessPrompted} {
-				delete(h, key)
-			}
-			d.setCrewHandle(ctx, s, h)
+			d.setHandle(ctx, s, withoutHandle(s.st.Handle, HarnessErrorKey, harnessRetryAt, harnessResetAt, harnessResetWindow, harnessPrompted))
 			return
 		}
 	}
@@ -768,7 +743,7 @@ func (d *Dispatcher) markCrewLogin(ctx context.Context, s *memberSession, line s
 	if line == "" {
 		delete(h, HarnessLoginKey)
 	}
-	d.setCrewHandle(ctx, s, h)
+	d.setHandle(ctx, s, h)
 }
 
 // markCrewHarnessError keeps reason on the session's handle, or takes the
@@ -776,26 +751,10 @@ func (d *Dispatcher) markCrewLogin(ctx context.Context, s *memberSession, line s
 // begins with the mark (see resetWake), nil for none. What is kept of a
 // prompt given at a reset stays: crewPromptTaken ends that.
 func (d *Dispatcher) markCrewHarnessError(ctx context.Context, s *memberSession, reason string, wake map[string]any) {
-	h := maps.Clone(s.st.Handle)
-	if h == nil {
-		h = map[string]any{}
-	}
-	delete(h, harnessResetAt)
-	delete(h, harnessResetWindow)
+	h := withoutHandle(s.st.Handle, HarnessErrorKey, harnessResetAt, harnessResetWindow)
 	maps.Copy(h, wake)
-	if reason == "" {
-		delete(h, HarnessErrorKey)
-	} else {
+	if reason != "" {
 		h[HarnessErrorKey] = reason
 	}
-	d.setCrewHandle(ctx, s, h)
-}
-
-// setCrewHandle stores h as the session's handle.
-func (d *Dispatcher) setCrewHandle(ctx context.Context, s *memberSession, h map[string]any) {
-	if err := d.Store.SetCrewHandleFor(ctx, s.member.Name, s.user, h); err != nil {
-		d.Log.Warn("mark crew session's handle", "crew", s.member.Name, "session", s.label(), "err", err)
-		return
-	}
-	s.st.Handle = h
+	d.setHandle(ctx, s, h)
 }

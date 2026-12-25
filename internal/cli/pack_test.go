@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -20,6 +21,7 @@ import (
 	"yardr.dev/yardr/internal/pack"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
+	"yardr.dev/yardr/packs"
 )
 
 func packApp(t *testing.T) *app {
@@ -502,7 +504,7 @@ func TestPackCheckRefusedPlanFails(t *testing.T) {
 		t.Fatalf("the starter's check refuses a role it does not carry:\n%s", out)
 	}
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS("../../packs/starter")); err != nil {
+	if err := os.CopyFS(dir, packs.Checkout("../../packs/starter")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "roles", "yardmaster.md"), []byte("# Yardmaster\n"), 0o644); err != nil {
@@ -808,7 +810,7 @@ func TestPackApplyAsksInATerminal(t *testing.T) {
 	ctx := context.Background()
 	// The starter with one value of its assembly script left to the yard.
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS("../../packs/starter")); err != nil {
+	if err := os.CopyFS(dir, packs.Checkout("../../packs/starter")); err != nil {
 		t.Fatal(err)
 	}
 	manifest := filepath.Join(dir, "line.yaml")
@@ -1141,7 +1143,7 @@ func TestPackApplyPrune(t *testing.T) {
 	a := packApp(t)
 	requireNonInteractive(t)
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS("../../packs/starter")); err != nil {
+	if err := os.CopyFS(dir, packs.Checkout("../../packs/starter")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(filepath.Join(dir, "scripts", "merge-local"), 0o755); err != nil {
@@ -1421,7 +1423,7 @@ func TestPackApplyDiffersAndReplaces(t *testing.T) {
 	if err != nil || !strings.Contains(out, ": 0 created, 2 changed, ") || !strings.Contains(out, ", 1 differs\n") {
 		t.Fatalf("apply --replace: %v\n%s", err, out)
 	}
-	wantScript, _ := os.ReadFile("../../packs/starter/scripts/merge-local")
+	wantScript, _ := fs.ReadFile(packs.FS, "starter/scripts/merge-local")
 	if text, _ := os.ReadFile(script); string(text) != string(wantScript) {
 		t.Fatalf("after --replace script does not match pack")
 	}
@@ -1451,7 +1453,7 @@ func TestPackApplyDiffersAndReplaces(t *testing.T) {
 func TestPackCheckRefusesAnUnknownPlaceholder(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS("../../packs/starter")); err != nil {
+	if err := os.CopyFS(dir, packs.Checkout("../../packs/starter")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(filepath.Join(dir, "scripts", "merge-local"), 0o755); err != nil {

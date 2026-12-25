@@ -731,10 +731,10 @@ func TestQuietNotJudgedNamesTheRefusedPackages(t *testing.T) {
 	out := "ok  \tyardr.dev/yardr/internal/cli\t1.0s\n" +
 		"test: R1: not judged: yardr.dev/yardr/internal/store took 85.8 s in the run, 94.1 s alone: over budget, loaded machine (load 40.59 on 10 cores)\n" +
 		"test: R1: not failed: yardr.dev/yardr/internal/pack took 61.3 s in the run, 66.6 s alone: over budget, loaded machine (load 72.4 on 10 cores)\n" +
-		"test: R1: not judged: yardr.dev/yardr/internal/bdp took 61.1 s in the run, 66.6 s alone: over budget, loaded machine (load 26.4 on 10 cores)\n"
+		"test: R1: not judged: yardr.dev/yardr/internal/cards took 61.1 s in the run, 66.6 s alone: over budget, loaded machine (load 26.4 on 10 cores)\n"
 	want := []dispatch.NotJudgedPackage{
 		{Package: "yardr.dev/yardr/internal/store", Run: "85.8", Alone: "94.1", Load: "load 40.59 on 10 cores"},
-		{Package: "yardr.dev/yardr/internal/bdp", Run: "61.1", Alone: "66.6", Load: "load 26.4 on 10 cores"},
+		{Package: "yardr.dev/yardr/internal/cards", Run: "61.1", Alone: "66.6", Load: "load 26.4 on 10 cores"},
 	}
 	if got := dispatch.QuietNotJudged(out); !slices.Equal(got, want) {
 		t.Fatalf("QuietNotJudged = %+v, want %+v", got, want)

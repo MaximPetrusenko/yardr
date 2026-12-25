@@ -201,8 +201,8 @@ func (d *Dispatcher) passAnswerers(ctx context.Context) ([]limits.Answerer, erro
 // at the caller's age before limitNone is returned.
 func (d *Dispatcher) cachedLimits(ctx context.Context, kind, provider string, age time.Duration, env []string) limitRead {
 	if d.host != nil {
-		// A crew worker's clone reads the pass's cache (see crewClone in
-		// crew.go): the cache and its lock are the pass's, not the clone's.
+		// A crew worker's clone reads the pass's cache (see workerClone in
+		// memory.go): the cache and its lock are the pass's, not the clone's.
 		return d.host.cachedLimits(ctx, kind, provider, age, env)
 	}
 	as, err := d.passAnswerers(ctx)

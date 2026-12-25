@@ -31,7 +31,7 @@ func TestOperatorCardReadsFollowThePaneAuthor(t *testing.T) {
 	pid := os.Getpid()
 	p, err := peer.Describe(pid)
 	must(err)
-	must(st.CrewStarted(ctx, "yardmaster", map[string]any{"shell_pid": pid, "shell_start": p.Start}))
+	must(st.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"shell_pid": pid, "shell_start": p.Start}))
 
 	src := cards.Source{Store: st, Device: func(context.Context) bool { return true }}
 	if _, err := src.Cards(ctx, "jo", "open", []string{"ask"}, 0, "jo", "jo"); err != nil {

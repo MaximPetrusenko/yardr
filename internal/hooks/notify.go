@@ -41,21 +41,6 @@ type Notifier interface {
 	Notify(ctx context.Context, env map[string]string, title, text, link string, items []Item) (status int, err error)
 }
 
-// Imager is what a Notifier whose source takes a picture with the
-// message adds.
-type Imager interface {
-	Notifier
-	// NotifyImage tells the person env is of, with env the values of
-	// NotifyEnv as their file sets them: title, text and link, "" for
-	// one there is none of, with the picture at the local path image,
-	// read by the call, and items what the message is about. It returns
-	// the status the source answered with; an error is a call that was
-	// not answered, and names no value of env. A picture that fails, by
-	// an error or by a status that is no success, is told again without
-	// it: the words are not lost with it.
-	NotifyImage(ctx context.Context, env map[string]string, title, text, link, image string, items []Item) (status int, err error)
-}
-
 // NotifierFor is the source's Notifier, if it can tell a person.
 func NotifierFor(source string) (Notifier, bool) {
 	n, ok := Adapters[source].(Notifier)

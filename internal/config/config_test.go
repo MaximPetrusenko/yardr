@@ -173,7 +173,7 @@ func TestWithResolvesFromMaps(t *testing.T) {
 	homes := []string{filepath.Join(base, "h1"), filepath.Join(base, "h2")}
 	maps := []map[string]string{
 		{"YARDR_HOME": homes[0], "YARDR_ACTOR": "ada", "YARDR_WEB_ADDR": "127.0.0.1:9101"},
-		{"YARDR_HOME": homes[1], "USER": "kloni", "YARDR_BDP_ADDR": "127.0.0.1:9102"},
+		{"YARDR_HOME": homes[1], "USER": "kloni", "YARDR_WEB_ADDR": "127.0.0.1:9102"},
 	}
 	for i, m := range maps {
 		short := func(name string) string { return m[prefix+name] }
@@ -197,7 +197,7 @@ func TestWithResolvesFromMaps(t *testing.T) {
 	if c, err := LoadWith(func(name string) string { return maps[0][prefix+name] }); err != nil || c.WebAddr != "127.0.0.1:9101" {
 		t.Fatalf("address override from the map: %+v, %v", c, err)
 	}
-	if c, err := LoadWith(func(name string) string { return maps[1][prefix+name] }); err != nil || c.BDPAddr != "127.0.0.1:9102" {
+	if c, err := LoadWith(func(name string) string { return maps[1][prefix+name] }); err != nil || c.WebAddr != "127.0.0.1:9102" {
 		t.Fatalf("address override from the map: %+v, %v", c, err)
 	}
 }
@@ -298,15 +298,14 @@ func TestLoadServiceAddressOverrides(t *testing.T) {
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	t.Setenv("YARDR_HOME", filepath.Join(dir, "home"))
 	t.Setenv("YARDR_WEB_ADDR", "127.0.0.1:9001")
-	t.Setenv("YARDR_BDP_ADDR", "127.0.0.1:9002")
 	t.Setenv("YARDR_WEB_PAGES_ADDR", "127.0.0.1:9003")
 	t.Setenv("YARDR_WEB_PAGES_HOST", "pages.example.net")
 	c, err := LoadWith(Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.WebAddr != "127.0.0.1:9001" || c.BDPAddr != "127.0.0.1:9002" {
-		t.Fatalf("Load service address overrides = web %q, bdp %q", c.WebAddr, c.BDPAddr)
+	if c.WebAddr != "127.0.0.1:9001" {
+		t.Fatalf("Load service address override = %q", c.WebAddr)
 	}
 	if c.WebPagesAddr != "127.0.0.1:9003" || c.WebPagesHost != "pages.example.net" {
 		t.Fatalf("Load sandbox origin overrides = addr %q, host %q", c.WebPagesAddr, c.WebPagesHost)
@@ -449,7 +448,7 @@ func TestUseHome(t *testing.T) {
 // where the environment can only be added to, they are set to nothing,
 // which Getenv reads as unset.
 func TestWithoutServerSettings(t *testing.T) {
-	environ := []string{"PATH=/bin", "YARDR_HOOK_ADDR=127.0.0.1:1", "YARDR_WEB_ADDR=127.0.0.1:2", "YARDR_WEB_AS=jo", "YARDR_BDP_ADDR=127.0.0.1:3", "YARDR_BEAD=web-3",
+	environ := []string{"PATH=/bin", "YARDR_HOOK_ADDR=127.0.0.1:1", "YARDR_WEB_ADDR=127.0.0.1:2", "YARDR_WEB_AS=jo", "YARDR_BEAD=web-3",
 		"YARDR_EVENT_RETENTION=1d", "YARDR_HOOK_PAYLOAD_RETENTION=3d", "YARDR_WEB_PAGES_ADDR=127.0.0.1:4", "YARDR_WEB_PAGES_HOST=pages.example.net",
 		"YARDR_DAEMON_PPROF=/y1/daemon.sock",
 		"YARDR_INBOX_RETENTION=5d", "YARDR_HOOK_ADDRESS=x"}

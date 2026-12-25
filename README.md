@@ -110,15 +110,12 @@ Every command takes `--json`, and `yardr <command> --help` says the rest; the re
 | the work | `bead`, `dep`, `ready`, `session`, `flow`, `route`, `group`, `depot`, `line`, `connector` | beads and the edges between them, what is ready and what is being worked; the stages a bead goes through, who works each, where, and the depot lines and service connectors |
 | people and crew | `crew`, `user`, `mail`, `inbox`, `chat`, `react`, `timer`, `review`, `prime`, `remember`, `recall` | the always-on agents and the people of the yard: mail between them, what waits on you, what an agent reads when it starts, what the yard remembers |
 | outside | `hook`, `source`, `call`, `reply`, `thread`, `link`, `subscribe`, `unsubscribe`, `limits`, `peer`, `edge` | services outside the yard and other yards: what comes in, what goes out, the issues beads belong to, who is told what |
-| the yard | `init`, `setup`, `doctor`, `status`, `up`, `down`, `server`, `daemon`, `store`, `settings`, `events`, `watch`, `web`, `bdp`, `otel`, `harness`, `version` | creating a yard and setting it up, what it has and what runs, its processes, its store and settings, its events, and the views of it |
+| the yard | `init`, `setup`, `doctor`, `status`, `report`, `up`, `down`, `server`, `daemon`, `store`, `settings`, `events`, `watch`, `web`, `otel`, `harness`, `version` | creating a yard and setting it up, what it has and what runs, how it performs, its processes, its store and settings, its events, and the views of it |
 
 ## Acknowledgements
 
 - **Required.** yardr needs [herdr](https://herdr.dev): it starts every
   agent through it, and reads its agents' state and panes from it.
-- **Implemented, in part.** [BDP](https://github.com/gastownhall/bdp),
-  the Bead Protocol: `yardr bdp serve` serves its Core reads;
-  yardr claims no conformance to its profiles ([conformance](docs/bdp.md#conformance)).
 - **Inspiration.** [Beads](https://github.com/steveyegge/beads), where the
   bead comes from, and [Gas Town](https://github.com/steveyegge/gastown), by
   Steve Yegge, and [Gas City](https://github.com/gastownhall/gascity): the

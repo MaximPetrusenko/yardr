@@ -1966,7 +1966,7 @@ func (s *Store) Claim(ctx context.Context, beadID, group, stage, actor string, v
 		row.Group, row.Session = &group, &stored.ID
 		at := stored.StartedAt
 		row.StayClaimAt, row.StayClaimGroup, row.StayClaimSession = &at, group, stored.ID
-		if err := w.mintBead(row, actor); err != nil {
+		if err := w.mintBead(row); err != nil {
 			return err
 		}
 		sess = &stored
@@ -2108,7 +2108,7 @@ func (s *Store) EndSession(ctx context.Context, sessionID, state, reason string)
 		if err := w.Bucket(bETAFailed).Delete([]byte(sessionID)); err != nil {
 			return err
 		}
-		if _, err := w.saveBead(old, row, "yard"); err != nil {
+		if _, err := w.saveBead(old, row); err != nil {
 			return err
 		}
 		return w.event(sess.Bead, "session_"+state, "yard", map[string]any{"session": sessionID, "reason": reason})

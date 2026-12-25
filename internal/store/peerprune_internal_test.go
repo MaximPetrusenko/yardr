@@ -158,7 +158,7 @@ func TestPruneOfPeersAloneIsLogged(t *testing.T) {
 		t.Fatal(err)
 	}
 	y.at = y.at.Add(-9 * day)
-	if err := y.CrewStarted(ctx, "yardmaster", nil); err != nil {
+	if err := y.CrewStartedFor(ctx, "yardmaster", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	y.at = y.at.Add(9 * day)
@@ -268,7 +268,7 @@ func TestMailGivenUpReadsFailedAfterThePrune(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Running, it holds the log back to its start.
-	if err := y.CrewStarted(ctx, "yardmaster", nil); err != nil {
+	if err := y.CrewStartedFor(ctx, "yardmaster", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	y.at = y.at.Add(time.Minute)

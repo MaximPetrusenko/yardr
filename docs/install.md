@@ -619,7 +619,7 @@ It is no second way to stop a yard or to remove a service:
    ([configuration.md](configuration.md#starting-and-stopping-a-yard)).
 2. It removes every login service yardr wrote for this yard, as
    `yardr daemon uninstall` and its siblings do: the daemon's, the web
-   view's, the BDP server's and the telemetry export's. yardr's service for
+   view's and the telemetry export's. yardr's service for
    herdr's server is the user's, not the yard's: it goes with the last yard
    that starts at login, and while another yard of yours does, it is left
    and that yard named. A service for herdr's server that you saved
@@ -680,10 +680,12 @@ kept:
   clone a depot left there when it was removed (`yardr depot rm`) or
   registered again at another path. An empty directory there goes, and so
   does a link, but not what it leads to;
-- a worktree with uncommitted changes stays, and so does one git cannot
-  read, since nobody can say it has none. A worktree without changes is
-  removed as `git worktree remove` does: its commits are on its branch, in
-  the depot;
+- so does a clone elsewhere in the home;
+- a worktree with uncommitted changes, or with commits on no branch, stays,
+  and so does one git cannot read, since nobody can say it has none, and one
+  that holds something kept, such as another worktree. Any other worktree is
+  removed as `git worktree remove` does: its commits are on a branch
+  or a tag, in its repository;
 - the yardr program, when it lies in the home.
 
 The home stays for what was kept, and the list says where each is. A home

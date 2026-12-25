@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -455,6 +456,67 @@ func TestSidingsFoldApartByDepot(t *testing.T) {
 	}
 }
 
+// A siding that cannot fold stops none of those after it: one whose first
+// next stage is terminal, where no carrier can start, is refused, and one
+// whose fold fails for a reason the pass does not know is named as failed,
+// as is a bead whose flow does not read.
+func TestSidingsThatCannotFoldStopNoOther(t *testing.T) {
+	t.Parallel()
+	y := newSidingYard(t, 2, "8h")
+	ctx := context.Background()
+	for depot, text := range map[string]string{
+		"api": "backlog -> siding\nsiding -> merged | backlog\nmerged terminal\n",
+		// A wagon may wait in its flow's first stage alone, so no carrier
+		// of two can start in ready.
+		"odd": "siding -> ready\nready -> merged\nmerged terminal\n",
+	} {
+		f, err := ParseFlow(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Name = depot + ".f"
+		if _, err := y.PutFlow(ctx, *f, "mckean"); err != nil {
+			t.Fatal(err)
+		}
+		if err := y.SetFlowPointer(ctx, depot, "", f.Name, "mckean"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, title := range []string{"one", "two"} {
+		y.bead(title, "api", "siding")
+		y.bead(title, "web", "siding")
+		if _, err := y.CreateBead(ctx, NewBead{Title: title, Type: TypeWagon, Depot: "odd", Stage: "siding"}, "me"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo := t.TempDir()
+	file := filepath.Join(repo, RepoFlowDir, "default.flow")
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(sidingFlow), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.PutDepot(ctx, Depot{Name: "repo", Kind: DepotDir, Path: repo}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	lost := y.bead("one", "repo", "siding")
+	if err := os.WriteFile(file, []byte("siding -> \n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pass := y.pass()
+	if len(pass.Refused) != 1 || pass.Refused[0].Depot != "api" || pass.Refused[0].Reason != "next" {
+		t.Errorf("refused = %+v, want api's siding for its next stage", pass.Refused)
+	}
+	if len(pass.Failed) != 2 || !strings.HasPrefix(pass.Failed[0], "bead "+lost.ID+": ") ||
+		!strings.HasPrefix(pass.Failed[1], `stage siding of flow odd.f in depot "odd": `) {
+		t.Errorf("failed = %q, want %s and odd's siding named", pass.Failed, lost.ID)
+	}
+	if len(pass.Folded) != 1 || pass.Folded[0].Depot != "web" {
+		t.Errorf("folded = %+v, want web's siding", pass.Folded)
+	}
+}
+
 // A siding folds the beads of one person at a time, the oldest eligible
 // one's: the count covers everyone's, the other person's beads are named in
 // left and stay, and a later pass takes them once the siding is ready again. A
@@ -495,7 +557,7 @@ func TestSidingFoldsOneOriginatorAtATime(t *testing.T) {
 			return err
 		}
 		row.Originator = ""
-		return w.mintBead(row, "test")
+		return w.mintBead(row)
 	}); err != nil {
 		t.Fatal(err)
 	}

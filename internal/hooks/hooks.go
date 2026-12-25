@@ -4,9 +4,10 @@
 // Receiving is all the server does here: nothing is routed, answered or
 // linked. Each source has an Adapter that proves a delivery came from that
 // source and normalizes it: a builtin one in Adapters, or one built from
-// the yard's declared source of that name (declared.go). A source a crew
-// member can answer in also has a Replier (reply.go), which the crew
-// member's own CLI calls with its own credential.
+// the yard's declared source of that name (declared.go). What else a source
+// can do is said by its declaration alone (capable): one a crew member can
+// answer in (reply.go) is called by the crew member's own CLI with its own
+// credential.
 package hooks
 
 import (

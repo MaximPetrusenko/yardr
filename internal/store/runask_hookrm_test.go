@@ -24,7 +24,7 @@ func hookRmYard(t *testing.T) *askYard {
 		t.Fatal(err)
 	}
 	if err := y.write(func(w *wtx) error {
-		return put(w.Tx, bIssueMoves, "1/linear", &IssueMove{ID: "1/linear", Seq: 1, Hook: "linear", At: time.Now()})
+		return put(w.Tx, bIssueChanges, "1/linear", &IssueChange{ID: "1/linear", Seq: 1, Hook: "linear", At: time.Now()})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestRunAskHookRm(t *testing.T) {
 	if _, err := y.GetHook(y.ctx, "crm"); err != nil {
 		t.Fatalf("the other hook was removed with it: %v", err)
 	}
-	if moves, err := y.IssueMoves(y.ctx); err != nil || len(moves) != 0 {
+	if moves, err := y.IssueChanges(y.ctx); err != nil || len(moves) != 0 {
 		t.Fatalf("the hook's issue moves = %+v, %v", moves, err)
 	}
 	evs, err := y.EventsOfKind(y.ctx, "hook_removed", 2)

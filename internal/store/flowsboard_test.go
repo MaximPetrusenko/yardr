@@ -665,7 +665,7 @@ func TestFlowsLamps(t *testing.T) {
 	if st, err := peer.Describe(os.Getpid()); err == nil {
 		crewPane["shell_start"] = st.Start
 	}
-	must(y.CrewStarted(ctx, "yardmaster", crewPane))
+	must(y.CrewStartedFor(ctx, "yardmaster", "", crewPane))
 	pane := store.WithCaller(ctx, os.Getpid())
 	if _, err := y.Flows(pane); err == nil || err.Error() != "the flows board could not be read; why is an operator's to read" {
 		t.Fatalf("Flows from a crew pane naming the operator = %v", err)

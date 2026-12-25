@@ -102,58 +102,6 @@ exit 1
 	return writeScript(t, fake, "go", script)
 }
 
-// The contributors pack carries pr-ci for the group that works its wait for
-// the yard's CI, byte for byte the one in contrib/assembly that a yard installs
-// and `yardr upgrade` refreshes: a change to one is made in both.
-func TestPRCICopyInThePackIsIdentical(t *testing.T) {
-	want, err := os.ReadFile("pr-ci")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := os.ReadFile("../../packs/contributors/scripts/pr-ci")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != string(want) {
-		t.Error("packs/contributors/scripts/pr-ci differs from contrib/assembly/pr-ci: change both")
-	}
-}
-
-// The contributors pack carries post-review for the group that posts the
-// reviewer's stored review on a pull request from outside, byte for byte the
-// one in contrib/assembly that a yard installs and `yardr upgrade` refreshes: a
-// change to one is made in both.
-func TestPostReviewCopyInThePackIsIdentical(t *testing.T) {
-	want, err := os.ReadFile("post-review")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := os.ReadFile("../../packs/contributors/scripts/post-review")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != string(want) {
-		t.Error("packs/contributors/scripts/post-review differs from contrib/assembly/post-review: change both")
-	}
-}
-
-// The contributors pack carries push-fix for the group that pushes a fix onto
-// a pull request's branch, byte for byte the one in contrib/assembly that a
-// yard installs and `yardr upgrade` refreshes: a change to one is made in both.
-func TestPushFixCopyInThePackIsIdentical(t *testing.T) {
-	want, err := os.ReadFile("push-fix")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := os.ReadFile("../../packs/contributors/scripts/push-fix")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != string(want) {
-		t.Error("packs/contributors/scripts/push-fix differs from contrib/assembly/push-fix: change both")
-	}
-}
-
 // A landing on the depot upgrade_from names installs the landed build and
 // notes the outcome: the summary joins the landing note, the seconds the
 // log line, and the install's own lines the log. The install also refreshes

@@ -23,8 +23,8 @@ import (
 //
 // A removal of 20 GiB takes tens of seconds and, on a disk that is failing,
 // can take far longer, so it is not the pass's: at the due the pass starts
-// one goroutine that sweeps (diskkeep.Sweep), as route hands a start to a
-// worker (starts.go), and goes on. Nothing waits for it. A pass that finds it
+// one goroutine that sweeps (diskkeep.Sweep), as route starts a session beside
+// the pass (starts.go), and goes on. Nothing waits for it. A pass that finds it
 // running leaves it, its end wakes the loop for the pass that notes what is
 // due next, and a daemon that stops or replaces itself in the middle of a
 // removal leaves the record, which is dropped only once the directory is

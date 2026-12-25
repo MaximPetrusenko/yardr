@@ -201,30 +201,11 @@ func LimitsWanted(d *Dispatcher) []string {
 	return out
 }
 
-// WaitStartsIdle waits until no start worker owns a session: every
-// handed-over start has run and written its outcome to the store (its
-// completion may still wait for the next pass's drain). It is the effect
-// a test waits on instead of a start's wall time, as WaitLimitsIdle is
-// for the refresher. It gives up after WaitFuse, leaving the test's
-// own assertions to say what did not land.
-func WaitStartsIdle(d *Dispatcher) {
-	deadline := time.Now().Add(WaitFuse)
-	for {
-		d.startMu.Lock()
-		idle := len(d.startOwned) == 0
-		d.startMu.Unlock()
-		if idle || time.Now().After(deadline) {
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-}
-
 // StartsInFlight is the groups with a start in flight, as route last
 // left them, for a test that says a busy group claimed nothing more.
 func StartsInFlight(d *Dispatcher) []string {
-	out := make([]string, 0, len(d.startInFlight))
-	for group := range d.startInFlight {
+	out := make([]string, 0, len(d.beadStarts.inFlight))
+	for group := range d.beadStarts.inFlight {
 		out = append(out, group)
 	}
 	slices.Sort(out)
@@ -236,8 +217,8 @@ func StartsInFlight(d *Dispatcher) []string {
 // crew starts. Like StartsInFlight, it is read from the pass's own
 // goroutine or after it: a daemon's loop owns the record.
 func CrewStartsInFlight(d *Dispatcher) []string {
-	out := make([]string, 0, len(d.crewInFlight))
-	for member := range d.crewInFlight {
+	out := make([]string, 0, len(d.crewStarts.inFlight))
+	for member := range d.crewStarts.inFlight {
 		out = append(out, member)
 	}
 	slices.Sort(out)

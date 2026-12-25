@@ -102,7 +102,7 @@ func TestMergeLocalBringsUpABaseThatIsCheckedOutNowhere(t *testing.T) {
 // A base that diverged from the remote's branch holds the bead, with a note
 // saying so: joining the two is a person's, never merged or forced here, and
 // no builder could. Nothing is rebased or landed.
-func TestMergeLocalDivergedBaseFails(t *testing.T) {
+func TestMergeLocalDivergedBaseHolds(t *testing.T) {
 	y, remote := pushYard(t)
 	y.commit(y.wt, "b.txt", "bead\n")
 	y.commit(y.repo, "c.txt", "local\n")
@@ -326,12 +326,16 @@ func TestMergeLocalRefusedPushLandsHere(t *testing.T) {
 }
 
 // Once the commit is at the remote, a local base that will not move is a
-// person's to mend: the bead is held, not sent back to a builder.
+// person's to mend: the bead is held, not sent back to a builder, and so is the
+// next run while the base still will not move. Once it does, the run finds the
+// commit at the remote and finishes on it, as it does where the first was
+// killed between the two.
 func TestMergeLocalHoldsWhenTheBaseWillNotMoveAfterThePush(t *testing.T) {
 	y, remote := pushYard(t)
 	// A lock on the checkout's index, taken once the remote has the commit,
 	// fails the fast-forward that follows.
-	remoteHook(t, remote, "post-receive", "#!/bin/sh\n: >"+shellQuote(filepath.Join(y.repo, ".git", "index.lock"))+"\n")
+	lock := filepath.Join(y.repo, ".git", "index.lock")
+	remoteHook(t, remote, "post-receive", "#!/bin/sh\n: >"+shellQuote(lock)+"\n")
 	y.commit(y.wt, "b.txt", "bead\n")
 	main := y.git(y.repo, "rev-parse", "main")
 
@@ -343,11 +347,34 @@ func TestMergeLocalHoldsWhenTheBaseWillNotMoveAfterThePush(t *testing.T) {
 	if want := "already on origin/main"; !strings.Contains(y.notes(), want) {
 		t.Fatalf("note lacks %q:\n%s", want, y.notes())
 	}
-	if got, want := y.git(remote, "rev-parse", "main"), y.git(y.wt, "rev-parse", "HEAD"); got != want {
-		t.Fatalf("origin main %s, want the tested %s", got, want)
+	tested := y.git(y.wt, "rev-parse", "HEAD")
+	if got := y.git(remote, "rev-parse", "main"); got != tested {
+		t.Fatalf("origin main %s, want the tested %s", got, tested)
 	}
 	if got := y.git(y.repo, "rev-parse", "main"); got != main {
 		t.Fatalf("main moved to %s", got)
+	}
+
+	y.yardr("bead", "unhold", "r-1")
+	y.assembly()
+
+	if b := y.bead(); b.Stage != "approved" || !b.Hold {
+		t.Fatalf("bead %s hold=%v with the lock still there, want it held in approved:\n%s", b.Stage, b.Hold, y.notes())
+	}
+
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	y.yardr("bead", "unhold", "r-1")
+	y.assembly()
+
+	if b := y.bead(); b.Stage != "merged" || b.Status != "closed" {
+		t.Fatalf("bead %s/%s after the last run, want merged and closed:\n%s", b.Stage, b.Status, y.notes())
+	}
+	for _, dir := range []string{y.repo, remote} {
+		if got := y.git(dir, "rev-parse", "main"); got != tested {
+			t.Fatalf("main of %s is %s after the last run, want the one landed commit %s", dir, got, tested)
+		}
 	}
 }
 

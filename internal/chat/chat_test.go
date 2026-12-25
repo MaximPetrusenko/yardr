@@ -55,8 +55,8 @@ func yardOn(t *testing.T, st store.API) store.API {
 		if _, err := st.PutCrew(ctx, store.CrewMember{Name: name, Runner: "herdr", Config: map[string]any{"kind": "claude"}}, "jo"); err != nil {
 			t.Fatal(err)
 		}
-		must(t, st.CrewStarted(ctx, name, map[string]any{"agent": "yard-" + name}))
-		must(t, st.CrewStatus(ctx, name, "idle"))
+		must(t, st.CrewStartedFor(ctx, name, "", map[string]any{"agent": "yard-" + name}))
+		must(t, st.CrewStatusFor(ctx, name, "", "idle"))
 	}
 	return st
 }
@@ -499,7 +499,7 @@ func TestStanding(t *testing.T) {
 		{"unknown", "chief       running", "· sent"},
 		{"idle", "chief       idle", "· sent; chief is idle"},
 	} {
-		must(t, st.CrewStatus(ctx, "chief", c.status))
+		must(t, st.CrewStatusFor(ctx, "chief", "", c.status))
 		v.stream()
 		v.shows(c.list, c.line)
 	}
@@ -513,14 +513,14 @@ func TestStanding(t *testing.T) {
 	}
 
 	// The chief reads the first: "read" under it, the second still waits.
-	must(t, st.AckInbox(ctx, "chief", sent))
+	must(t, st.AckInboxFor(ctx, "chief", "", sent))
 	v.stream()
 	v.shows("· read", "· sent; chief is idle")
 	screen := v.screen()
 	if strings.Index(screen, "· read") > strings.Index(screen, "until Friday") {
 		t.Fatalf("read is not under the mail that was read:\n%s", screen)
 	}
-	must(t, st.AckInbox(ctx, "chief", head(t, st)))
+	must(t, st.AckInboxFor(ctx, "chief", "", head(t, st)))
 	v.stream()
 	v.hides("· sent")
 	if n := strings.Count(v.screen(), "· read"); n != 1 {
@@ -529,7 +529,7 @@ func TestStanding(t *testing.T) {
 
 	// Its session ends, and a third mail has nobody to read it.
 	must(t, st.SetCrewEnabled(ctx, "chief", false, "", "jo"))
-	must(t, st.CrewStopped(ctx, "chief", "disabled"))
+	must(t, st.CrewStoppedFor(ctx, "chief", "", "disabled"))
 	v.typed("anyone?")
 	v.key(tea.KeyEnter)
 	v.stream()
@@ -537,7 +537,7 @@ func TestStanding(t *testing.T) {
 
 	// Started again and failing: the list and the line say so.
 	must(t, st.SetCrewEnabled(ctx, "chief", true, "", "jo"))
-	must(t, st.CrewStartFailed(ctx, "chief", "claude: command not found", time.Minute))
+	must(t, st.CrewStartFailedFor(ctx, "chief", "", "claude: command not found", time.Minute))
 	v.stream()
 	v.shows("chief       failed to start", "· chief failed to start: yardr crew show chief")
 
@@ -815,7 +815,7 @@ func TestSend(t *testing.T) {
 		t.Fatalf("the line still holds %q after sending", v.m.input.Value())
 	}
 	v.shows("first line", "second line", "· sent; recorder is idle")
-	if in, _ := st.Inbox(ctx, "chief", 0); in.Total != 0 {
+	if in, _ := st.InboxFor(ctx, "chief", "", 0); in.Total != 0 {
 		t.Fatalf("the mail reached the chief too: %+v", in)
 	}
 }
@@ -1041,7 +1041,7 @@ func TestPaneKey(t *testing.T) {
 	failing.key(tea.KeyCtrlG)
 	failing.shows("herdr agent focus yard-chief: agent_not_found")
 
-	must(t, st.CrewStopped(ctx, "chief", "gone"))
+	must(t, st.CrewStoppedFor(ctx, "chief", "", "gone"))
 	in.stream()
 	in.key(tea.KeyCtrlG)
 	if len(in.focused) != 1 {
@@ -1060,12 +1060,12 @@ func TestOlderListKeepsNewerStatus(t *testing.T) {
 	before := head(t, st)
 	stale, err := st.Crew(ctx)
 	must(t, err)
-	must(t, st.CrewStatus(ctx, "chief", "working"))
+	must(t, st.CrewStatusFor(ctx, "chief", "", "working"))
 	v.stream()
 	v.send(crewMsg{head: before, crew: stale})
 	v.shows("chief       working")
 	// One read after it is taken as it is.
-	must(t, st.CrewStatus(ctx, "chief", "idle"))
+	must(t, st.CrewStatusFor(ctx, "chief", "", "idle"))
 	fresh, err := st.Crew(ctx)
 	must(t, err)
 	v.send(crewMsg{head: head(t, st), crew: fresh})
@@ -1143,7 +1143,7 @@ func TestWaitingNotice(t *testing.T) {
 	if p.reads != 0 {
 		t.Fatalf("the pane of an idle crew member was read %d times", p.reads)
 	}
-	must(t, st.CrewStatus(ctx, "chief", "blocked"))
+	must(t, st.CrewStatusFor(ctx, "chief", "", "blocked"))
 	v.stream()
 	v.shows(known, "  │  three", "  │  Do you trust the files in this folder?", "  │  ❯ 1. Yes, proceed", "  │    2. No, exit",
 		"  │  Enter to confirm", "ctrl+g names the command that opens its pane"+back)
@@ -1198,7 +1198,7 @@ func TestWaitingNotice(t *testing.T) {
 	in.shows(known, "ctrl+g opens its pane"+back)
 
 	// The crew member goes on: the notice is gone with the event that says so.
-	must(t, st.CrewStatus(ctx, "chief", "idle"))
+	must(t, st.CrewStatusFor(ctx, "chief", "", "idle"))
 	v.stream()
 	v.hides("may wait at", "Do you trust", back)
 	v.shows("· sent; chief is idle")
@@ -1213,7 +1213,7 @@ func TestWaitingNotice(t *testing.T) {
 func TestWaitingNoticeWithoutPane(t *testing.T) {
 	t.Parallel()
 	st := yard(t)
-	must(t, st.CrewStatus(context.Background(), "chief", "blocked"))
+	must(t, st.CrewStatusFor(context.Background(), "chief", "", "blocked"))
 	p := &panes{err: errors.New("herdr pane read: pane_not_found"), text: map[string]string{"yard-chief": trust}}
 	for name, opt := range map[string]func(*Options){"unreadable": p.option, "no reader": func(*Options) {}} {
 		v := open(t, st, "chief", 80, 24, opt)
@@ -1258,7 +1258,7 @@ func TestPaneLinesAreInert(t *testing.T) {
 	}
 
 	st := yard(t)
-	must(t, st.CrewStatus(context.Background(), "chief", "blocked"))
+	must(t, st.CrewStatusFor(context.Background(), "chief", "", "blocked"))
 	p := &panes{text: map[string]string{"yard-chief": hostile}}
 	for _, colour := range []termenv.Profile{termenv.Ascii, termenv.TrueColor} {
 		profile(t, colour, true)
@@ -1287,7 +1287,7 @@ func TestFirstPromptPending(t *testing.T) {
 	r, err := st.PutCrew(ctx, store.CrewMember{Name: "scribe", Runner: "herdr", Config: map[string]any{"kind": "claude"}}, "jo")
 	must(t, err)
 	handle := map[string]any{"agent": "yard-scribe", "pane": "p1"}
-	must(t, st.CrewStarted(ctx, "scribe", map[string]any{"agent": "yard-scribe", "pane": "p1", store.PendingPrompt: "You are scribe"}))
+	must(t, st.CrewStartedFor(ctx, "scribe", "", map[string]any{"agent": "yard-scribe", "pane": "p1", store.PendingPrompt: "You are scribe"}))
 	p := &panes{text: map[string]string{"yard-scribe": "Select login method:"}}
 	known := "! " + NotReady("claude")
 	if !strings.Contains(known, "claude was started in the pane but is not ready for its first prompt: it may wait at a login, a question or a system dialog") {
@@ -1296,7 +1296,7 @@ func TestFirstPromptPending(t *testing.T) {
 
 	for _, status := range []string{"", "idle", "unknown", "blocked"} {
 		if status != "" {
-			must(t, st.CrewStatus(ctx, "scribe", status))
+			must(t, st.CrewStatusFor(ctx, "scribe", "", status))
 		}
 		v := open(t, st, "scribe", 200, 30, p.option)
 		if status == "blocked" {
@@ -1307,10 +1307,10 @@ func TestFirstPromptPending(t *testing.T) {
 		v.shows("  │ Select login method:", "; answer there and come back")
 	}
 	// Working on a prompt, it waits for nobody.
-	must(t, st.CrewStatus(ctx, "scribe", "working"))
+	must(t, st.CrewStatusFor(ctx, "scribe", "", "working"))
 	open(t, st, "scribe", 200, 30, p.option).hides("may wait at", "Select login method:")
 
-	must(t, st.CrewStatus(ctx, "scribe", "idle"))
+	must(t, st.CrewStatusFor(ctx, "scribe", "", "idle"))
 	v := open(t, st, "scribe", 200, 30, p.option)
 	v.typed("are you there?")
 	v.key(tea.KeyEnter)
@@ -1319,7 +1319,7 @@ func TestFirstPromptPending(t *testing.T) {
 
 	// The daemon delivers the prompt: the handle no longer holds it, and
 	// the event of its arrival is what the view reads the crew for.
-	must(t, st.SetCrewHandle(ctx, "scribe", handle))
+	must(t, st.SetCrewHandleFor(ctx, "scribe", "", handle))
 	must(t, st.LogDispatch(ctx, r.Journal, "session_prompted", "yard", map[string]any{"crew": "scribe"}))
 	v.stream()
 	v.hides("may wait at", "Select login method:", "waits at a prompt")
@@ -1333,7 +1333,7 @@ func TestPaneIsReadAgain(t *testing.T) {
 	t.Parallel()
 	st := yard(t)
 	ctx := context.Background()
-	must(t, st.CrewStatus(ctx, "chief", "blocked"))
+	must(t, st.CrewStatusFor(ctx, "chief", "", "blocked"))
 	p := &panes{text: map[string]string{"yard-chief": "Do you trust this folder?", "yard-recorder": "Select login method:"}}
 	v := open(t, st, "chief", 80, 24, p.option, func(o *Options) { o.Refresh = time.Millisecond })
 	v.shows("  │ Do you trust this folder?")
@@ -1342,7 +1342,7 @@ func TestPaneIsReadAgain(t *testing.T) {
 	}
 	// Events come and go: the read is the timer's.
 	must(t, st.Mail(ctx, me, "landed", "recorder"))
-	must(t, st.CrewStatus(ctx, "recorder", "working"))
+	must(t, st.CrewStatusFor(ctx, "recorder", "", "working"))
 	v.stream()
 	if p.reads != 1 {
 		t.Fatalf("the pane was read %d times between two refreshes, want 1", p.reads)
@@ -1355,7 +1355,7 @@ func TestPaneIsReadAgain(t *testing.T) {
 	// Another blocked crew member selected: its pane, and the timer of the
 	// first reads nothing more.
 	old := v.m.watched.gen
-	must(t, st.CrewStatus(ctx, "recorder", "blocked"))
+	must(t, st.CrewStatusFor(ctx, "recorder", "", "blocked"))
 	v.stream()
 	v.key(tea.KeyTab)
 	v.shows("! recorder waits at a prompt", "  │ Select login method:")
@@ -1365,7 +1365,7 @@ func TestPaneIsReadAgain(t *testing.T) {
 		t.Fatal("the timer of a watch that is over read a pane")
 	}
 	// It goes on: nothing is read for it any more.
-	must(t, st.CrewStatus(ctx, "recorder", "idle"))
+	must(t, st.CrewStatusFor(ctx, "recorder", "", "idle"))
 	v.stream()
 	v.send(refreshMsg{gen: v.m.watched.gen})
 	if p.reads != reads {

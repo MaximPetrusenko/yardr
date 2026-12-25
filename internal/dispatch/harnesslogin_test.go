@@ -970,7 +970,7 @@ func TestLedLoginSwitchJoinsExistingKind(t *testing.T) {
 	scout, err = s.GetCrew(ctx, "scout")
 	must(t, err)
 	// Scout and the yardmaster restart in the same pass, each on a worker of
-	// its own (crewstarts.go), so which of them is the third start is not
+	// its own (starts.go), so which of them is the third start is not
 	// fixed: scout's is the third or the fourth, and never a second restart.
 	if agent := scout.Handle["agent"]; scout.Config["kind"] != "claude" || (agent != "scout-3" && agent != "scout-4") {
 		t.Errorf("scout after restart: config kind %v, handle %v", scout.Config["kind"], scout.Handle)

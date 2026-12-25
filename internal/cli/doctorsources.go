@@ -221,7 +221,7 @@ func missingProgramNotes(ctx context.Context, st store.API, srcs []store.Source,
 				continue
 			}
 		case filepath.IsAbs(rec.Source) && !pack.IsURL(rec.Source):
-			p, err = pack.LoadDir(rec.Source)
+			p, err = loadDir(rec.Source)
 			if err != nil {
 				continue
 			}

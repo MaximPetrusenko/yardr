@@ -28,83 +28,15 @@ type Message struct {
 	URL    string    `json:"url,omitempty"`
 }
 
-// Replier is what an Adapter whose source can be answered in adds.
-type Replier interface {
-	// Credential is the caller's credential for the source, read from the
-	// calling process's environment (a crew member's env_file or env_command sets it).
-	Credential(ctx context.Context) (string, error)
-	// Reply posts body in the thread of the delivery env, under the
-	// conversation of message to ("" for the delivery's own), marked with
-	// key (a UUID v4 the store chose for this reply: the comment's own id
-	// where the source takes one, a marker in the body elsewhere), and
-	// returns what it posted: at least the source's id of it and its URL.
-	Reply(ctx context.Context, env Envelope, to, body, key, cred string) (Message, error)
-	// Posted finds the comment an earlier Reply with key left in the
-	// thread of env, or nil when there is none: a retry asks before it
-	// posts, so an attempt whose answer was lost is not posted twice.
-	Posted(ctx context.Context, env Envelope, key, cred string) (*Message, error)
-	// Thread lists the messages of the delivery's thread, oldest first.
-	Thread(ctx context.Context, env Envelope, cred string) ([]Message, error)
+// ReplierFor is the declared source d of that name, if it can be answered in
+// (capable): Credential, Reply, Posted and Thread are then its to call.
+func ReplierFor(source string, d *source.Declaration, home, mint string) (Declared, bool) {
+	return capable(source, d, home, mint, Declared.repliable)
 }
 
-// ReplierFor is the source's Replier, if it can be answered in: the one
-// built from d, the yard's declared source of that name, when it has
-// the keys a reply takes, else the builtin one of that name. No name is
-// both, so at most one applies. d is nil when the yard declares no such
-// source. home is the yard's home, which a relative command program runs
-// from; mint is the source's mint_command setting, "" when the yard set
-// none.
-func ReplierFor(source string, d *source.Declaration, home, mint string) (Replier, bool) {
-	if dec, ok := declared(source, d, home, mint); ok {
-		if dec.repliable() {
-			return dec, true
-		}
-		return nil, false
-	}
-	if r, ok := Adapters[source].(Replier); ok {
-		return r, true
-	}
-	return nil, false
-}
-
-// Repliable lists the sources that can be answered in, sorted: the builtin
-// ones, and the yard's declared sources among decls with the keys a reply
-// takes.
+// Repliable lists the sources among decls that can be answered in, sorted.
 func Repliable(decls ...*source.Declaration) []string {
-	var out []string
-	for _, s := range Sources() {
-		if _, ok := ReplierFor(s, nil, "", ""); ok {
-			out = append(out, s)
-		}
-	}
-	for _, d := range decls {
-		if d == nil {
-			continue
-		}
-		if _, ok := ReplierFor(d.Name, d, "", ""); ok {
-			out = append(out, d.Name)
-		}
-	}
-	slices.Sort(out)
-	return slices.Compact(out)
-}
-
-// Filer is what a Replier whose source takes files on a reply adds.
-type Filer interface {
-	Replier
-	// ReplyFiles posts body with the local files paths in the thread of
-	// the delivery env, under the conversation of message to ("" for the
-	// delivery's own), marked with key, and returns what it posted: at
-	// least the source's id of it and its URL. The paths are files the
-	// caller keeps, read by the call.
-	ReplyFiles(ctx context.Context, env Envelope, to, body, key string, files []string, cred string) (Message, error)
-}
-
-// FormattedReplier carries an explicit mode only after checking the source's capability.
-type FormattedReplier interface {
-	Replier
-	CheckReplyFormat(format string) error
-	ReplyFormat(ctx context.Context, env Envelope, to, body, key, format string, files []string, cred string) (Message, error)
+	return capableOf(decls, Declared.repliable)
 }
 
 // CheckReplyFormat refuses modes not declared by the source's thread command.
@@ -129,46 +61,15 @@ func (d Declared) ReplyFormat(ctx context.Context, env Envelope, to, body, key, 
 	return d.reply(ctx, env, to, body, key, format, files, cred)
 }
 
-// FilerFor is the source's Filer, if a reply there takes files: the one
-// built from d, the yard's declared source of that name, when it has
-// the keys a reply takes and says its replies take files, else the
-// builtin one of that name. No name is both, so at most one applies. d
-// is nil when the yard declares no such source. home is the yard's
-// home, which a relative command program runs from; mint is the
-// source's mint_command setting, "" when the yard set none.
-func FilerFor(source string, d *source.Declaration, home, mint string) (Filer, bool) {
-	if dec, ok := declared(source, d, home, mint); ok {
-		if dec.fileable() {
-			return dec, true
-		}
-		return nil, false
-	}
-	if f, ok := Adapters[source].(Filer); ok {
-		return f, true
-	}
-	return nil, false
+// FilerFor is ReplierFor for a source whose replies take files, by
+// ReplyFiles or ReplyFormat.
+func FilerFor(source string, d *source.Declaration, home, mint string) (Declared, bool) {
+	return capable(source, d, home, mint, Declared.fileable)
 }
 
-// Fileable lists the sources a reply takes files in, sorted: the builtin
-// ones, and the yard's declared sources among decls with the keys a
-// reply takes that say their replies take files.
+// Fileable lists the sources among decls a reply takes files in, sorted.
 func Fileable(decls ...*source.Declaration) []string {
-	var out []string
-	for _, s := range Sources() {
-		if _, ok := FilerFor(s, nil, "", ""); ok {
-			out = append(out, s)
-		}
-	}
-	for _, d := range decls {
-		if d == nil {
-			continue
-		}
-		if _, ok := FilerFor(d.Name, d, "", ""); ok {
-			out = append(out, d.Name)
-		}
-	}
-	slices.Sort(out)
-	return slices.Compact(out)
+	return capableOf(decls, Declared.fileable)
 }
 
 // MissingCredential is what CredentialFrom fails with when nothing it was
@@ -186,29 +87,21 @@ type CredentialWay struct {
 	Names []string `json:"names"`
 }
 
-// credentialWays are the ways of each source, the one preferred first.
-// credentialWays are the ways a builtin source's credential reads: no
-// builtin is answered in, so none reads one. A declared source's ways
-// come from its declaration (CredentialWays).
-var credentialWays = map[string][]CredentialWay{}
-
 // CredentialWays are the ways source's credential is given, the one used
 // when several are set first. They are names only: what `yardr crew
 // show` and a pack's plan read of an env_file. d is the yard's declared
-// source of that name, used when the yard has it; a declared source has
-// the one way, the variable its credential.env names, and where it names
-// a mint, the minted way first.
+// source of that name; it has the one way, the variable its credential.env
+// names, and where it names a mint, the minted way first. No other source
+// is answered in, so none reads a credential.
 func CredentialWays(source string, d *source.Declaration) []CredentialWay {
-	if d != nil && d.Name == source && d.Credential != nil {
-		if d.Credential.Minted() {
-			return []CredentialWay{{Kind: "minted", Names: d.Credential.Mint}, {Kind: "API key", Names: []string{d.Credential.Env}}}
-		}
-		return []CredentialWay{{Kind: "API key", Names: []string{d.Credential.Env}}}
+	if d == nil || d.Name != source || d.Credential == nil {
+		return nil
 	}
-	if w, ok := credentialWays[source]; ok {
-		return w
+	key := CredentialWay{Kind: "API key", Names: []string{d.Credential.Env}}
+	if d.Credential.Minted() {
+		return []CredentialWay{{Kind: "minted", Names: d.Credential.Mint}, key}
 	}
-	return nil
+	return []CredentialWay{key}
 }
 
 // CredentialSet is the way of source that keys, the names an env_file

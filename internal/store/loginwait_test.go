@@ -172,7 +172,7 @@ func TestLoginWaitOnlyFromTheYardmastersPane(t *testing.T) {
 	if _, err := y.Store.PutCrew(y.ctx, CrewMember{Name: "scout", Runner: "herdr"}, "me"); err != nil {
 		t.Fatal(err)
 	}
-	if err := y.CrewStarted(y.ctx, "scout", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := y.CrewStartedFor(y.ctx, "scout", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	pane := WithCaller(y.ctx, me)
@@ -181,13 +181,13 @@ func TestLoginWaitOnlyFromTheYardmastersPane(t *testing.T) {
 	if _, err := y.LoginWait(refused, "claude-phish", ""); err == nil || !strings.Contains(err.Error(), "this is the crew member scout") {
 		t.Fatalf("LoginWait from scout's pane = %v", err)
 	}
-	if err := y.CrewStopped(y.ctx, "scout", "test"); err != nil {
+	if err := y.CrewStoppedFor(y.ctx, "scout", "", "test"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := y.Store.PutCrew(y.ctx, CrewMember{Name: "yardmaster", Runner: "herdr"}, "me"); err != nil {
 		t.Fatal(err)
 	}
-	if err := y.CrewStarted(y.ctx, "yardmaster", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
+	if err := y.CrewStartedFor(y.ctx, "yardmaster", "", map[string]any{"shell_pid": me, "shell_start": ps.Start}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(pane, 50*time.Millisecond)

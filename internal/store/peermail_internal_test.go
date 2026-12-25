@@ -189,7 +189,7 @@ func TestPeerMailLimitIsToldAndSet(t *testing.T) {
 		t.Fatalf("the yardmaster was told %q, want once %q", got, want)
 	}
 	// It is in the inbox the crew member reads.
-	if page, err := s.Inbox(ctx, "yardmaster", 0); err != nil || page.Total != PeerMailLimit+1 || page.Events[page.Total-1].Data["text"] != want {
+	if page, err := s.InboxFor(ctx, "yardmaster", "", 0); err != nil || page.Total != PeerMailLimit+1 || page.Events[page.Total-1].Data["text"] != want {
 		t.Fatalf("the yardmaster's inbox = %+v, %v", page, err)
 	}
 	// A user it was for is told too, once, and nobody the link does not

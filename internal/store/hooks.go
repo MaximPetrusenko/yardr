@@ -155,7 +155,7 @@ type Hook struct {
 	Blocked string `json:"blocked,omitempty"`
 	// Map says which status an issue of the source goes to when the bead
 	// tracking it enters a stage: "<bead type>:<stage>" -> started, review
-	// or done (see IssueMove). As is the crew member the change is made as:
+	// or done (see IssueChange). As is the crew member the change is made as:
 	// with its credential, under its identity in the source, and only where
 	// its definition allows it (SetState). As is also who the hook's says
 	// outcomes are reported as (Store.Done by the dispatcher), so the
@@ -248,7 +248,7 @@ func MapKey(typ, stage string) string { return typ + ":" + stage }
 // checkMap refuses a hook whose map could never be acted on: one without
 // the crew member to act as, a line that names no bead type and stage, or a
 // word other than a state, label or named status. Whether the source has a
-// status for the word is its adapter's to say (hooks.Forwarder's Places).
+// status for the word is its declaration's to say (hooks.Declared.Places).
 func (h Hook) checkMap() error {
 	if len(h.Map) > 0 && h.As == "" {
 		return fmt.Errorf("hook %s: a map needs the crew member it acts as (--as): the issue is moved with that crew member's credential, under its identity", h.Name)
@@ -845,7 +845,7 @@ func renamePeerHooks(tx *bolt.Tx, name, to string) ([]string, error) {
 }
 
 // DeleteHook removes the hook; deliveries it already accepted stay. The
-// issue moves it had still to make (IssueMoves) are dropped with it, and
+// issue moves it had still to make (IssueChanges) are dropped with it, and
 // the hook_removed event says how many. Removing a hook is the operator's
 // to do (operatorOnly).
 func (s *Store) DeleteHook(ctx context.Context, name, actor string) error {

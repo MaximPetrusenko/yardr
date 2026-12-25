@@ -203,7 +203,7 @@ func TestYardLeadsStandInLogin(t *testing.T) {
 			t.Errorf("note %d holds the code", n.Seq)
 		}
 	}
-	page, err := st.Inbox(ctx, "yardmaster", 100)
+	page, err := st.InboxFor(ctx, "yardmaster", "", 100)
 	if err != nil {
 		t.Fatal(err)
 	}

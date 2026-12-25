@@ -20,16 +20,22 @@ import (
 
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/pack"
+	"yardr.dev/yardr/internal/server"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
+	"yardr.dev/yardr/packs"
 )
 
 // servePack serves dir as the pack at /starter/: its manifest and the files it
 // names, as a web server holds a pack's directory.
 func servePack(t *testing.T, dir string) *httptest.Server {
 	t.Helper()
+	fsys := packs.Checkout(dir)
+	if fsys == nil {
+		fsys = os.DirFS(dir)
+	}
 	mux := http.NewServeMux()
-	mux.Handle("/starter/", http.StripPrefix("/starter/", http.FileServer(http.FS(os.DirFS(dir)))))
+	mux.Handle("/starter/", http.StripPrefix("/starter/", http.FileServer(http.FS(fsys))))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
@@ -85,7 +91,7 @@ func TestURLPackLoadsLikeItsDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := pack.LoadDir(starter)
+	want, err := server.LoadDir(starter)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +115,7 @@ func TestURLPackLoadsLikeItsDirectory(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		fromDir, err := os.ReadFile(filepath.Join(starter, filepath.FromSlash(rel)))
+		fromDir, err := fs.ReadFile(packs.Checkout(starter), rel)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -150,7 +156,7 @@ func TestURLPackLoadsLikeItsDirectory(t *testing.T) {
 // URL where the directory would be.
 func TestURLPackMissingFile(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS(starter)); err != nil {
+	if err := os.CopyFS(dir, packs.Checkout(starter)); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(filepath.Join(dir, "roles", "reviewer.md")); err != nil {
@@ -242,7 +248,7 @@ func TestURLFSErrors(t *testing.T) {
 	}))
 	defer away.Close()
 	mux := http.NewServeMux()
-	mux.Handle("/starter/", http.StripPrefix("/starter/", http.FileServer(http.FS(os.DirFS(starter)))))
+	mux.Handle("/starter/", http.StripPrefix("/starter/", http.FileServer(http.FS(packs.Checkout(starter)))))
 	mux.Handle("/moved/line.yaml", http.RedirectHandler("/starter/line.yaml", http.StatusMovedPermanently))
 	mux.HandleFunc("/away/pack.yaml", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, away.URL+"/starter/line.yaml", http.StatusFound)
@@ -358,7 +364,7 @@ func TestURLPackPlansFromTheBytesItReadFirst(t *testing.T) {
 func TestURLPackFetchesWithAuth(t *testing.T) {
 	const value = "Bearer test-token"
 	var with, without atomic.Int32
-	site := http.StripPrefix("/starter/", http.FileServer(http.FS(os.DirFS(starter))))
+	site := http.StripPrefix("/starter/", http.FileServer(http.FS(packs.Checkout(starter))))
 	mux := http.NewServeMux()
 	mux.Handle("/starter/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") == value {
@@ -387,7 +393,7 @@ func TestURLPackFetchesWithAuth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := pack.LoadDir(starter)
+	want, err := server.LoadDir(starter)
 	if err != nil {
 		t.Fatal(err)
 	}

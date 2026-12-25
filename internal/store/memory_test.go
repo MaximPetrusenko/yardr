@@ -278,7 +278,7 @@ func TestPrimeDueMemories(t *testing.T) {
 	m10 := rememberAt(10*day, "Fresh own", "crew:shaper")
 
 	at = base
-	p, err := s.CrewPrime(ctx, "shaper")
+	p, err := s.CrewPrimeFor(ctx, "shaper", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +304,7 @@ func TestPrimeDueMemories(t *testing.T) {
 	if _, err := s.UpdateBead(ctx, m90.ID, store.BeadPatch{Body: &rewritten}, store.Expect{}, "shaper"); err != nil {
 		t.Fatal(err)
 	}
-	p, err = s.CrewPrime(ctx, "shaper")
+	p, err = s.CrewPrimeFor(ctx, "shaper", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +320,7 @@ func TestPrimeDueMemories(t *testing.T) {
 	if _, err := s.UpdateBead(ctx, m90.ID, store.BeadPatch{Metadata: map[string]any{"kept_at": keptAt}}, store.Expect{}, "shaper"); err != nil {
 		t.Fatal(err)
 	}
-	p, err = s.CrewPrime(ctx, "shaper")
+	p, err = s.CrewPrimeFor(ctx, "shaper", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +344,7 @@ func TestPrimeDueMemories(t *testing.T) {
 	if _, err := s.UpdateBead(ctx, m80All.ID, store.BeadPatch{Metadata: map[string]any{"kept_at": keptAt}}, store.Expect{}, "shaper"); err != nil {
 		t.Fatal(err)
 	}
-	kp, err := s.CrewPrime(ctx, "keeper")
+	kp, err := s.CrewPrimeFor(ctx, "keeper", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,7 +363,7 @@ func TestPrimeDueMemories(t *testing.T) {
 
 	// m90 stays quiet at exactly MemoryDueAfter and comes due again 1s past it.
 	at = base.Add(store.MemoryDueAfter)
-	p, err = s.CrewPrime(ctx, "shaper")
+	p, err = s.CrewPrimeFor(ctx, "shaper", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +373,7 @@ func TestPrimeDueMemories(t *testing.T) {
 		}
 	}
 	at = base.Add(store.MemoryDueAfter + time.Second)
-	p, err = s.CrewPrime(ctx, "shaper")
+	p, err = s.CrewPrimeFor(ctx, "shaper", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -391,7 +391,7 @@ func TestPrimeDueMemories(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	p, err = s.CrewPrime(ctx, "shaper")
+	p, err = s.CrewPrimeFor(ctx, "shaper", "")
 	if err != nil {
 		t.Fatal(err)
 	}

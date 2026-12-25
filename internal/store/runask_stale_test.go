@@ -16,7 +16,7 @@ func TestSourceChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 	t.Parallel()
 	y := listYard(t)
 	seq := y.ask(t, listAsk("mckean", "source", "set", "crm", "calls_per_hour=200"), "yardmaster")
-	if page, err := y.Store.Inbox(y.ctx, "yardmaster", 0); err != nil || page.Total != 0 {
+	if page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0); err != nil || page.Total != 0 {
 		t.Fatalf("the asker's inbox after asking = %+v, %v, want empty", page, err)
 	}
 	// An unrelated source comes and changes without a tell.
@@ -26,14 +26,14 @@ func TestSourceChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 	if _, err := y.PutSource(y.ctx, "phone.yaml", phoneDecl+"# another\n", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if page, err := y.Store.Inbox(y.ctx, "yardmaster", 0); err != nil || page.Total != 0 {
+	if page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0); err != nil || page.Total != 0 {
 		t.Fatalf("the asker's inbox after an unrelated change = %+v, %v, want empty", page, err)
 	}
 	// Changing the named source tells once.
 	if _, err := y.PutSource(y.ctx, "crm.yaml", runCRM+"# another\n", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	page, err := y.Store.Inbox(y.ctx, "yardmaster", 0)
+	page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0)
 	if err != nil || page.Total != 1 {
 		t.Fatalf("the asker's inbox = %+v, %v, want one tell", page, err)
 	}
@@ -73,7 +73,7 @@ func TestSourceChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 	if _, err := y.PutSource(y.ctx, "crm.yaml", runCRM+"# a third\n", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if page, err := y.Store.Inbox(y.ctx, "yardmaster", 0); err != nil || page.Total != 1 {
+	if page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0); err != nil || page.Total != 1 {
 		t.Fatalf("the asker's inbox after a second change = %+v, %v, want the one tell", page, err)
 	}
 	// The ask is indeed stale: its approval is refused and records nothing.
@@ -88,7 +88,7 @@ func TestSourceChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 	if _, err := y.PutSource(y.ctx, "crm.yaml", runCRM+"# a fourth\n", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	page, err = y.Store.Inbox(y.ctx, "yardmaster", 0)
+	page, err = y.Store.InboxFor(y.ctx, "yardmaster", "", 0)
 	if err != nil || page.Total != 2 {
 		t.Fatalf("the asker's inbox = %+v, %v, want two tells", page, err)
 	}
@@ -137,7 +137,7 @@ func TestSourceChangeTellsUserAskerOfStaleRunAsk(t *testing.T) {
 			t.Errorf("the notification has no %q:\n%s", want, text)
 		}
 	}
-	if page, err := y.Store.Inbox(y.ctx, "yardmaster", 0); err != nil || page.Total != 0 {
+	if page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0); err != nil || page.Total != 0 {
 		t.Fatalf("the yardmaster's inbox = %+v, %v, want empty", page, err)
 	}
 }
@@ -172,7 +172,7 @@ func TestGroupChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 			t.Fatalf("the bead holds %d tells, want %d: %v", len(got), want, got)
 		}
 	}
-	if page, err := y.Store.Inbox(y.ctx, "yardmaster", 0); err != nil || page.Total != 0 {
+	if page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0); err != nil || page.Total != 0 {
 		t.Fatalf("the asker's inbox after asking = %+v, %v, want empty", page, err)
 	}
 	y.answer(t, Answer{Ask: aside, Later: true}, "mckean")
@@ -188,7 +188,7 @@ func TestGroupChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 	if _, err := y.SetGroup(y.ctx, "builders", GroupEdit{Set: map[string]any{"cmd": "make test"}}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	page, err := y.Store.Inbox(y.ctx, "yardmaster", 0)
+	page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +307,7 @@ func TestGroupChangeTellsUserAskerOfStaleRunAsk(t *testing.T) {
 			t.Errorf("the notification has no %q:\n%s", want, text)
 		}
 	}
-	if page, err := y.Store.Inbox(y.ctx, "yardmaster", 0); err != nil || page.Total != 0 {
+	if page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0); err != nil || page.Total != 0 {
 		t.Fatalf("the yardmaster's inbox = %+v, %v, want empty", page, err)
 	}
 }
@@ -597,7 +597,7 @@ func TestPeerChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 	y := peerRuleYard(t)
 	open := y.ask(t, listAsk("mckean", "peer", "allow", "airy", "--receive", "bead"), "yardmaster")
 	aside := y.ask(t, listAsk("mckean", "peer", "allow", "airy", "--send", "mail"), "yardmaster")
-	if page, err := y.Store.Inbox(y.ctx, "yardmaster", 0); err != nil || page.Total != 0 {
+	if page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0); err != nil || page.Total != 0 {
 		t.Fatalf("the asker's inbox after asking = %+v, %v, want empty", page, err)
 	}
 	y.answer(t, Answer{Ask: aside, Later: true}, "mckean")
@@ -612,7 +612,7 @@ func TestPeerChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 	if _, err := y.AllowPeer(y.ctx, "airy", PeerAllow{Send: []string{PeerBead}}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	page, err := y.Store.Inbox(y.ctx, "yardmaster", 0)
+	page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -719,7 +719,7 @@ func TestPeerChangeTellsUserAskerOfStaleRunAsk(t *testing.T) {
 			t.Errorf("the notification has no %q:\n%s", want, text)
 		}
 	}
-	if page, err := y.Store.Inbox(y.ctx, "yardmaster", 0); err != nil || page.Total != 0 {
+	if page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0); err != nil || page.Total != 0 {
 		t.Fatalf("the yardmaster's inbox = %+v, %v, want empty", page, err)
 	}
 }
@@ -1065,7 +1065,7 @@ func TestCrewChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 	y := listYard(t)
 	open := y.ask(t, listAsk("mckean", "crew", "set", "yardmaster", "preset=bypass"), "yardmaster")
 	aside := y.ask(t, listAsk("mckean", "crew", "set", "yardmaster", "preset=accept-edits"), "yardmaster")
-	if page, err := y.Store.Inbox(y.ctx, "yardmaster", 0); err != nil || page.Total != 0 {
+	if page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0); err != nil || page.Total != 0 {
 		t.Fatalf("the asker's inbox after asking = %+v, %v, want empty", page, err)
 	}
 	y.answer(t, Answer{Ask: aside, Later: true}, "mckean")
@@ -1081,7 +1081,7 @@ func TestCrewChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 	}
 	// Changing the named member tells the open ask and the aside one.
 	y.crew(t, map[string]any{"kind": "claude", "args": []string{"--safe"}})
-	page, err := y.Store.Inbox(y.ctx, "yardmaster", 0)
+	page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1179,7 +1179,7 @@ func TestCrewChangeTellsUserAskerOfStaleRunAsk(t *testing.T) {
 			t.Errorf("the notification has no %q:\n%s", want, text)
 		}
 	}
-	if page, err := y.Store.Inbox(y.ctx, "yardmaster", 0); err != nil || page.Total != 0 {
+	if page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0); err != nil || page.Total != 0 {
 		t.Fatalf("the yardmaster's inbox = %+v, %v, want empty", page, err)
 	}
 }
@@ -1302,7 +1302,7 @@ func TestCrewAbsentCreateAndDeleteTellAsker(t *testing.T) {
 	mapping := y.ask(t, listAsk("mckean", "crew", "identity", "newhire", "--source", "crm", "--id", "u1"), "yardmaster")
 	fresh := y.ask(t, listAsk("mckean", "source", "grant", "crm", "read", "--crew=newhire"), "yardmaster")
 	open := y.ask(t, listAsk("mckean", "crew", "set", "newhire", "preset=bypass"), "ada")
-	if err := y.CrewStarted(y.ctx, "yardmaster", map[string]any{"shell_pid": os.Getpid()}); err != nil {
+	if err := y.CrewStartedFor(y.ctx, "yardmaster", "", map[string]any{"shell_pid": os.Getpid()}); err != nil {
 		t.Fatal(err)
 	}
 	if err := y.DeleteCrew(WithCaller(y.ctx, os.Getpid()), "newhire", "", "mckean"); err != nil {
@@ -1395,7 +1395,7 @@ func TestSessionSubscriptionAndRenameWritesNeverTellCrewHold(t *testing.T) {
 	addAsk := listAsk("mckean", "crew", "add", "porter", "kind=claude", "preset=bypass")
 	addAsk.Run.Role = "You are the porter.\n"
 	addHold := y.ask(t, addAsk, "yardmaster")
-	if err := y.RequestRestart(y.ctx, "yardmaster", "a restart", "", "mckean"); err != nil {
+	if err := y.RequestRestartFor(y.ctx, "yardmaster", "", "a restart", "", "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	if err := y.SetCrewEnabled(y.ctx, "yardmaster", false, "", "mckean"); err != nil {
@@ -1514,7 +1514,7 @@ func TestUserChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 	y := listYard(t)
 	open := y.ask(t, listAsk("mckean", "user", "set", "ada", "tell=mail"), "yardmaster")
 	aside := y.ask(t, listAsk("mckean", "user", "set", "ada", "tell=asks"), "yardmaster")
-	if page, err := y.Store.Inbox(y.ctx, "yardmaster", 0); err != nil || page.Total != 0 {
+	if page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0); err != nil || page.Total != 0 {
 		t.Fatalf("the asker's inbox after asking = %+v, %v, want empty", page, err)
 	}
 	y.answer(t, Answer{Ask: aside, Later: true}, "mckean")
@@ -1532,7 +1532,7 @@ func TestUserChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 	if _, err := y.SetUser(y.ctx, "ada", map[string]string{UserTell: "notifications"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	page, err := y.Store.Inbox(y.ctx, "yardmaster", 0)
+	page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1639,7 +1639,7 @@ func TestUserChangeTellsUserAskerOfStaleRunAsk(t *testing.T) {
 			t.Errorf("the notification has no %q:\n%s", want, text)
 		}
 	}
-	if page, err := y.Store.Inbox(y.ctx, "yardmaster", 0); err != nil || page.Total != 0 {
+	if page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0); err != nil || page.Total != 0 {
 		t.Fatalf("the yardmaster's inbox = %+v, %v, want empty", page, err)
 	}
 }

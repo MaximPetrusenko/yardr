@@ -68,8 +68,8 @@ func TestSettingsGetPrintsTheValueInEffect(t *testing.T) {
 		t.Errorf("settings get --json = %+v, %v", all, err)
 	}
 	refusedAs(t, st, "jo", "operator_note is not set: not found", "settings", "get", "operator_note")
-	refusedAs(t, st, "jo", `no setting "hook_adr"; there is: ask_default_min, ask_defaults, auto_upgrade, backup_dir, backup_every, backup_keep, bdp_addr, blob_max_bytes, codesign_identity, default_kind, default_pack, disk_keep_gb, edge, files_max, general_cards, hearer, herdr_session, hold, hook_addr,`, "settings", "get", "hook_adr")
-	refusedAs(t, st, "jo", `no setting "hook_adr"; there is: ask_default_min, ask_defaults, auto_upgrade, backup_dir, backup_every, backup_keep, bdp_addr, blob_max_bytes, codesign_identity, default_kind, default_pack, disk_keep_gb, edge, files_max, general_cards, hearer, herdr_session, hold, hook_addr,`, "settings", "set", "hook_adr", "3")
+	refusedAs(t, st, "jo", `no setting "hook_adr"; there is: ask_default_min, ask_defaults, auto_upgrade, backup_dir, backup_every, backup_keep, blob_max_bytes, codesign_identity, default_kind, default_pack, disk_keep_gb, edge, files_max, general_cards, hearer, herdr_session, hold, hook_addr,`, "settings", "get", "hook_adr")
+	refusedAs(t, st, "jo", `no setting "hook_adr"; there is: ask_default_min, ask_defaults, auto_upgrade, backup_dir, backup_every, backup_keep, blob_max_bytes, codesign_identity, default_kind, default_pack, disk_keep_gb, edge, files_max, general_cards, hearer, herdr_session, hold, hook_addr,`, "settings", "set", "hook_adr", "3")
 }
 
 // A yard set up before the store refused them may hold a config key or a
@@ -97,6 +97,8 @@ func TestDoctorNotesWhatNothingReads(t *testing.T) {
 	storetest.OldConfig(t, path, "groups", "agents", "cleanup", "no")
 	storetest.OldConfig(t, path, "crew", "clerk", "max-age", "6h")
 	storetest.OldConfig(t, path, "settings", "", "hook_adr", "4")
+	// A setting of an earlier yardr, whose part is gone from this one.
+	storetest.OldConfig(t, path, "settings", "", "bdp_addr", "127.0.0.1:8765")
 	st := storetest.Open(t, path)
 
 	// The yard's environment first, so the runs below read it: the home
@@ -109,7 +111,8 @@ func TestDoctorNotesWhatNothingReads(t *testing.T) {
 		`group agents: herdr runner needs config.cleanup as true or false, got the JSON string "no". Change it: yardr group set agents <key>=<value>, or --unset <key>`,
 		`group agents: unknown config key "idel": nothing reads it. A group of the herdr runner takes: args, cleanup, compute, effort, env_file, grace, idle, keep, kind, label, login_for, max_age, model, nice, prompt, provider, stall, still, trust, worktrees. Change it: yardr group set agents <key>=<value>, or --unset <key>`,
 		`crew member clerk: unknown config key "max-age": nothing reads it. A crew member of the herdr runner takes: args, env_command, env_file, fallback_model, for, greet, kind, model, open_threads, peers, prompt, provider, set_state, trust. Change it: yardr crew set clerk <key>=<value>, or --unset <key>`,
-		`setting hook_adr is stored and nothing reads it (there is: ask_default_min, ask_defaults, auto_upgrade, backup_dir, backup_every, backup_keep, bdp_addr, blob_max_bytes, codesign_identity, default_kind, default_pack, disk_keep_gb, edge, files_max, general_cards, hearer, herdr_session, hold, hook_addr, hook_public_url, hosted, max_sessions, name, operator, operator_note, operator_style, peer_file_max_bytes, permissions_preset, pre_nudge_gate, preview_idle, provider_terms, quiet_landings, router_addr, shell_cards, telemetry, timer_limit, timer_min_every, upgrade_from, upgrade_restore, web_addr, web_as, web_jwt_audience, web_jwt_header, web_jwt_issuer, web_jwt_jwks, web_jwt_privileged_session_max_age, web_jwt_users, web_pages_addr, web_pages_host, yard_description, yardmaster, yardmaster_delegation). Remove it: yardr settings set hook_adr ""`,
+		`setting bdp_addr is stored and nothing reads it (there is: ask_default_min, ask_defaults, auto_upgrade, backup_dir, backup_every, backup_keep, blob_max_bytes, codesign_identity, default_kind, default_pack, disk_keep_gb, edge, files_max, general_cards, hearer, herdr_session, hold, hook_addr, hook_public_url, hosted, max_sessions, name, operator, operator_note, operator_style, peer_file_max_bytes, permissions_preset, pre_nudge_gate, preview_idle, provider_terms, quiet_landings, router_addr, shell_cards, telemetry, timer_limit, timer_min_every, upgrade_from, upgrade_restore, web_addr, web_as, web_jwt_audience, web_jwt_header, web_jwt_issuer, web_jwt_jwks, web_jwt_privileged_session_max_age, web_jwt_users, web_pages_addr, web_pages_host, yard_description, yardmaster, yardmaster_delegation). Remove it: yardr settings set bdp_addr ""`,
+		`setting hook_adr is stored and nothing reads it (there is: ask_default_min, ask_defaults, auto_upgrade, backup_dir, backup_every, backup_keep, blob_max_bytes, codesign_identity, default_kind, default_pack, disk_keep_gb, edge, files_max, general_cards, hearer, herdr_session, hold, hook_addr, hook_public_url, hosted, max_sessions, name, operator, operator_note, operator_style, peer_file_max_bytes, permissions_preset, pre_nudge_gate, preview_idle, provider_terms, quiet_landings, router_addr, shell_cards, telemetry, timer_limit, timer_min_every, upgrade_from, upgrade_restore, web_addr, web_as, web_jwt_audience, web_jwt_header, web_jwt_issuer, web_jwt_jwks, web_jwt_privileged_session_max_age, web_jwt_users, web_pages_addr, web_pages_host, yard_description, yardmaster, yardmaster_delegation). Remove it: yardr settings set hook_adr ""`,
 	}
 	for i := range want {
 		want[i] = strings.Replace(want[i], ": yardr ", ": "+y+" ", 1)
@@ -129,14 +132,18 @@ func TestDoctorNotesWhatNothingReads(t *testing.T) {
 	if strings.Contains(out, "FAULT  config") {
 		t.Fatalf("doctor makes a fault of a key nothing reads:\n%s", out)
 	}
-	// settings get lists the setting nothing reads, and says how it goes.
-	if out := mustAs(t, st, "jo", "settings", "get"); !strings.Contains(out, `nothing reads it. Remove it: yardr settings set hook_adr ""`) {
-		t.Fatalf("settings get does not list the setting nothing reads:\n%s", out)
+	// settings get lists the settings nothing reads, and says how each goes.
+	out = mustAs(t, st, "jo", "settings", "get")
+	for _, key := range []string{"hook_adr", "bdp_addr"} {
+		if !strings.Contains(out, `nothing reads it. Remove it: yardr settings set `+key+` ""`) {
+			t.Fatalf("settings get does not list %s, which nothing reads:\n%s", key, out)
+		}
 	}
 	// What the notes say removes them does.
 	mustAs(t, st, "jo", "group", "set", "agents", "--unset", "idel", "--unset", "cleanup")
 	mustAs(t, st, "jo", "crew", "set", "clerk", "--unset", "max-age")
 	mustAs(t, st, "jo", "settings", "set", "hook_adr", "")
+	mustAs(t, st, "jo", "settings", "set", "bdp_addr", "")
 	if rep, _ := doctorJSON(t, st); len(rep.State.Config) != 0 {
 		t.Fatalf("after the removals: %v", rep.State.Config)
 	}
