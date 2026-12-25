@@ -108,6 +108,10 @@ func askMovesTakeOverTheQuestion(t *testing.T) {
 		if diff := cardOf(c); !slices.Equal(diff, wantCard) {
 			t.Fatalf("%s's card offers\n%q\nwant\n%q", who, diff, wantCard)
 		}
+		// Every move here goes back, but an asker's label says what was picked.
+		if got := wordsOf(c); !slices.Equal(got, []bool{false, false, false}) {
+			t.Fatalf("%s's card's picks need words %v, want none", who, got)
+		}
 		if c.Recommend != 2 || c.Why != ship.Why || !slices.Equal(c.About, []string{other}) {
 			t.Fatalf("%s's card recommends %d (%q) about %q", who, c.Recommend, c.Why, c.About)
 		}

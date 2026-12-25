@@ -53,15 +53,15 @@ const YouDecide = "You decide"
 // unless the asker writes on the bead sooner.
 const LaterFor = 24 * time.Hour
 
-// AskOption is one option of an ask: its label and its consequence in a
-// line each.
+// AskOption is one option of an ask: its label and its consequence in a line each.
 type AskOption struct {
 	Label       string   `json:"label"`
 	Consequence string   `json:"consequence"`
 	File        *BlobRef `json:"file,omitempty"` // a picture or text to pick between (askfiles.go)
 	// Uses and Until limit how far a pick of the option goes (asklimits.go).
-	Uses  int       `json:"uses,omitempty"`
-	Until time.Time `json:"until,omitzero"`
+	Uses         int       `json:"uses,omitempty"`
+	Until        time.Time `json:"until,omitzero"`
+	NoteRequired bool      `json:"note_required,omitempty"` // the pick needs words; the yard's own (needWords)
 }
 
 // Ask is the JSON of a note of kind ask: one question as data.
@@ -331,9 +331,9 @@ func (s *Store) newAsk(ctx context.Context, ask Ask, actor string) (func(w *wtx,
 	}
 	ask.Context = context
 	for i, o := range ask.Options {
-		ask.Options[i].Label = strings.TrimSpace(o.Label)
-		ask.Options[i].Consequence = strings.TrimSpace(o.Consequence)
-		o = ask.Options[i]
+		// NoteRequired is the yard's own, as Stage is: no writer asks for words.
+		o.Label, o.Consequence, o.NoteRequired = strings.TrimSpace(o.Label), strings.TrimSpace(o.Consequence), false
+		ask.Options[i] = o
 		if o.Label == "" {
 			return nil, fmt.Errorf("option %d needs a label: <label>: <consequence>", i+1)
 		}

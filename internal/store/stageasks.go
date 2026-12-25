@@ -242,7 +242,7 @@ func (t *AskTemplate) stageAsk(to, stage string, entry uint64) Ask {
 		options := make([]AskOption, 0, len(t.Options))
 		move := make([]string, 0, len(t.Options))
 		for _, o := range t.Options {
-			options = append(options, AskOption{Label: o.Outcome, Consequence: o.Consequence})
+			options = append(options, AskOption{Label: o.Outcome, Consequence: o.Consequence, NoteRequired: o.noteRequired})
 			move = append(move, o.fires())
 		}
 		return Ask{Question: t.Question, To: to, Context: context, Options: options,
@@ -543,6 +543,7 @@ func (w *wtx) putStageAsks(row *beadRow, stage string, entry uint64, f *Flow, tm
 	} else if failed != "" {
 		retryFirst(tmpl, failed)
 	}
+	tmpl.needWords(f, stage, row, back, failed)
 	// What each option's stage is for, once the first option has its own words.
 	// A question's own options have no stage here: they say what its asker wrote.
 	for i, o := range tmpl.Options {

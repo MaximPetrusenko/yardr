@@ -404,13 +404,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 398,
+  "seq": 401,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 396
+    "through": 399
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -432,13 +432,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 397,
+  "seq": 400,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 396
+    "through": 399
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -4465,6 +4465,59 @@ POST /call/GetCard
 }
 ```
 
+```
+POST /call/GetCard
+{"id":"ask:yd-winter:81","actor":"jo","viewer":"jo"}
+
+{
+  "result": {
+    "id": "ask:yd-winter:81",
+    "kind": "stage_ask",
+    "state": "open",
+    "turn": 0,
+    "bead": "yd-winter",
+    "ask": 81,
+    "asker": "yard",
+    "title": "Publish it, or send it back? — yd-winter: Proof the winter notes",
+    "context": ["Bead: yd-winter — Proof the winter notes (branch yard/yd-winter)", "The proof is read."],
+    "options": [
+      {
+        "label": "done",
+        "consequence": "The bead finishes as published and closes."
+      },
+      {
+        "label": "changes",
+        "consequence": "The bead goes back to draft, with your words as the note.",
+        "note_required": true
+      }
+    ],
+    "actions": [
+      {
+        "action": "pick",
+        "options": [
+          {
+            "number": 1
+          },
+          {
+            "number": 2,
+            "note_required": true
+          }
+        ]
+      },
+      {
+        "action": "defer"
+      },
+      {
+        "action": "decline"
+      },
+      {
+        "action": "take_back"
+      }
+    ]
+  }
+}
+```
+
 | field of the result | type | |
 |---|---|---|
 | `id` | string | as in [`Cards`](#cards) |
@@ -4479,6 +4532,7 @@ POST /call/GetCard
 | `options` | array | the options, in order |
 | `actions[].action` | string | as in [`Cards`](#cards) |
 | `actions[].options[].number` | number, may be absent | on `pick`, the number the write names |
+| `actions[].options[].note_required` | bool, may be absent | on `pick`, `true` where that option's pick needs `words` beside it in [`ActCard`](#actcard), as `asks[].options[].note_required` of [`Bead`](#bead) says it |
 
 ### `MoveBead`
 
@@ -5803,7 +5857,7 @@ POST /call/Bead
     "labels": ["page:shared"],
     "notes": [
       {
-        "seq": 82,
+        "seq": 83,
         "kind": "note",
         "author": "yardmaster",
         "text": "first draft",
@@ -5830,7 +5884,7 @@ POST /call/Bead
         "ref": "yd-page-src"
       },
       {
-        "seq": 84,
+        "seq": 85,
         "kind": "note",
         "author": "jo",
         "text": "the total is last week's",
@@ -5855,6 +5909,57 @@ POST /call/Bead
       }
     },
     "page_from": "yd-page-src"
+  }
+}
+```
+
+```
+POST /call/Bead
+{"bead":"yd-winter","viewer":"jo"}
+
+{
+  "result": {
+    "id": "yd-winter",
+    "title": "Proof the winter notes",
+    "body": "",
+    "stage": "proof",
+    "status": "open",
+    "topic": "",
+    "labels": [],
+    "notes": [],
+    "asks": [
+      {
+        "ask": 81,
+        "to": "jo",
+        "asker": "yard",
+        "since": "2026-10-08T09:30:00Z",
+        "question": "Publish it, or send it back? — yd-winter: Proof the winter notes",
+        "context": ["Bead: yd-winter — Proof the winter notes (branch yard/yd-winter)", "The proof is read."],
+        "options": [
+          {
+            "label": "done",
+            "consequence": "The bead finishes as published and closes."
+          },
+          {
+            "label": "changes",
+            "consequence": "The bead goes back to draft, with your words as the note.",
+            "note_required": true
+          }
+        ],
+        "state": "open",
+        "turn": 0
+      }
+    ],
+    "rounds": {
+      "proof": 0
+    },
+    "visited": ["proof"],
+    "now": {
+      "activity": {
+        "kind": "noted",
+        "at": "2026-10-08T09:30:00Z"
+      }
+    }
   }
 }
 ```
@@ -5921,6 +6026,7 @@ POST /call/Bead
 | `asks[].options[].consequence` | string | what picking it does, in a line; an option with a limit ends in it, as `(good once)` |
 | `asks[].options[].uses` | number, may be absent | how many acts a pick of the option is good for (`yardr bead ask --uses`); absent on an option with no count. The yard records no use of it |
 | `asks[].options[].until` | time, may be absent | when a pick of the option stops being good (`yardr bead ask --until`): from then a pick of it is refused. Absent on an option with no end |
+| `asks[].options[].note_required` | bool, may be absent | `true` where a pick of the option on a stage's card needs words with it (`words` of [`AnswerAsk`](#answerask)): it moves the bead back to an earlier stage, answers the question that brought the bead there, or reports the outcome `question`. Ask the person for them before you send the pick. Absent on every other option, the options of a question its asker wrote included, and on a card put before the yard marked them |
 | `asks[].options[].file` | object, may be absent | the picture or text the option carries (`yardr bead ask --option-file`), as the yard holds it: `hash`, `type`, `bytes`, `name` and optional `page_kind`, `anchors` and `anchors_total`, as `notes[].files[]` has them. `GET /blobs/<hash>` answers the bytes, and `GET /blobs/<hash>/<name>` under its name. Draw it by `type`: `image/png` and `image/jpeg` a picture, `text/plain; charset=utf-8` a text to show, any other type, `text/html` included, a link to open. Read a text's first 64 KiB, as the web card does. A client that does not know the field draws the label and the line alone, which stay the option's own words; absent on an option with none, and on `you decide` |
 | `asks[].files` | array, may be absent | the ask's context files, a before and an after (`yardr bead ask --file`), each as `asks[].options[].file`; absent on an ask with none. Files stay in the yard that asks: a question another yard asked carries none |
 | `asks[].recommend` | number, may be absent | the recommended option's number; absent when nothing is recommended |
@@ -6073,9 +6179,18 @@ POST /call/Arrivals
         "remark": "held by yard",
         "tone": "red",
         "held_by": "yard"
+      },
+      {
+        "bead": "yd-winter",
+        "title": "Proof the winter notes",
+        "platform": "proof",
+        "line": "yard",
+        "expected": "—",
+        "remark": "waits for jo",
+        "tone": "amber"
       }
     ],
-    "platforms": ["new", "review"]
+    "platforms": ["new", "review", "proof"]
   }
 }
 ```
@@ -6112,7 +6227,7 @@ POST /call/Flows
 
 {
   "result": {
-    "travelling": 13,
+    "travelling": 14,
     "depots": [
       {
         "name": "drafts",
@@ -6192,7 +6307,7 @@ POST /call/Flows
       {
         "name": "yard",
         "kind": "git",
-        "travelling": 6,
+        "travelling": 7,
         "flows": [
           {
             "name": "default",
@@ -6293,6 +6408,15 @@ POST /call/Flows
             "working": false
           },
           {
+            "bead": "yd-winter",
+            "title": "Proof the winter notes",
+            "type": "task",
+            "expected": "—",
+            "remark": "waits for jo",
+            "tone": "amber",
+            "working": false
+          },
+          {
             "bead": "yd-fence",
             "title": "Paint the fence",
             "type": "task",
@@ -6378,7 +6502,7 @@ POST /call/Flows
 
 {
   "result": {
-    "travelling": 13,
+    "travelling": 14,
     "depots": [
       {
         "name": "drafts",
@@ -6458,7 +6582,7 @@ POST /call/Flows
       {
         "name": "yard",
         "kind": "git",
-        "travelling": 6,
+        "travelling": 7,
         "flows": [
           {
             "name": "default",
@@ -6556,6 +6680,15 @@ POST /call/Flows
             "expected": "—",
             "remark": "",
             "tone": "none",
+            "working": false
+          },
+          {
+            "bead": "yd-winter",
+            "title": "Proof the winter notes",
+            "type": "task",
+            "expected": "—",
+            "remark": "waits for jo",
+            "tone": "amber",
             "working": false
           },
           {
@@ -6726,7 +6859,7 @@ POST /call/TakeBead
   "result": {
     "by": "jo",
     "at": "2026-10-08T09:30:00Z",
-    "card": 86,
+    "card": 87,
     "branch": "yard/yd-footer",
     "base": "b8511cd6cf399a9f27b1a36f54e15464cf5f4bdb",
     "remote": "forge.example/acme/web"
@@ -6743,7 +6876,7 @@ POST /call/TakeBead
     "by": "jo",
     "via": "laptop",
     "at": "2026-10-08T09:30:00Z",
-    "card": 87,
+    "card": 88,
     "earlier": true,
     "repeat": true,
     "branch": "yard/yd-header",
@@ -7271,6 +7404,18 @@ POST /call/OwnBeads
       "close_reason": "done"
     },
     {
+      "id": "yd-winter",
+      "title": "Proof the winter notes",
+      "type": "task",
+      "stage": "proof",
+      "status": "open",
+      "depot": "yard",
+      "labels": [],
+      "created_by": "yardmaster",
+      "created_at": "2026-10-08T09:30:00Z",
+      "updated_at": "2026-10-08T09:30:00Z"
+    },
+    {
       "id": "yd-footer",
       "title": "Fix the footer link",
       "type": "task",
@@ -7410,6 +7555,18 @@ POST /call/OwnBeads
       "status": "open",
       "labels": [],
       "hold": true,
+      "created_by": "yardmaster",
+      "created_at": "2026-10-08T09:30:00Z",
+      "updated_at": "2026-10-08T09:30:00Z"
+    },
+    {
+      "id": "yd-winter",
+      "title": "Proof the winter notes",
+      "type": "task",
+      "stage": "proof",
+      "status": "open",
+      "depot": "yard",
+      "labels": [],
       "created_by": "yardmaster",
       "created_at": "2026-10-08T09:30:00Z",
       "updated_at": "2026-10-08T09:30:00Z"
@@ -7809,7 +7966,7 @@ POST /call/MailExchange
         ]
       },
       {
-        "seq": 289,
+        "seq": 292,
         "at": "2026-10-08T09:30:00Z",
         "from": "jo",
         "to": "yardmaster",
@@ -7861,7 +8018,7 @@ Makes one action a card of [`Cards`](#cards) offers, through the write of this p
 
 | argument | type | |
 |---|---|---|
-| `req` | object | the action: `id` and `action`; `turn` on an ask, with `held` on a mapping card's `pick` and `decline` (refused on any other card), and `revision` on a move or a preview, as the card was read; then what the write takes: `option` or `picks` (`pick`: `picks` for a card that is `several`, not beside `option`), `words` (`words`, and a `decline`'s and a `take_back`'s reason), `values` (`approve`, `give_secret`), `outcome`, `to` and `note` (`move`), `weighed` (`pick`, `words`, `approve`, `give_secret`), and `shown` (`pick`, `approve`: how many of the card's `follows` the client showed its person; a card with more is refused, and a pick that names it is taken where [`ApproveAsk`](#for-the-operator-alone) is taken). Over the network an `approve` is made by `ApproveAsk` alone: through `ActCard` it is refused, and a request in the clear is refused in that call's words. A field the action does not take is refused, a zero one too; a field no action has is refused without being named |
+| `req` | object | the action: `id` and `action`; `turn` on an ask, with `held` on a mapping card's `pick` and `decline` (refused on any other card), and `revision` on a move or a preview, as the card was read; then what the write takes: `option` or `picks` (`pick`: `picks` for a card that is `several`, not beside `option`), `words` (`words`, what goes with a `pick`, which an option that says `note_required` needs, and a `decline`'s and a `take_back`'s reason), `values` (`approve`, `give_secret`), `outcome`, `to` and `note` (`move`), `weighed` (`pick`, `words`, `approve`, `give_secret`), and `shown` (`pick`, `approve`: how many of the card's `follows` the client showed its person; a card with more is refused, and a pick that names it is taken where [`ApproveAsk`](#for-the-operator-alone) is taken). Over the network an `approve` is made by `ApproveAsk` alone: through `ActCard` it is refused, and a request in the clear is refused in that call's words. A field the action does not take is refused, a zero one too; a field no action has is refused without being named |
 | `actor` | string | who acts |
 
 ```
@@ -10296,7 +10453,7 @@ POST /call/UninviteTeammate
 {
   "result": {
     "bead": "yd-uninvite",
-    "ask": 112
+    "ask": 113
   }
 }
 ```
@@ -10339,7 +10496,7 @@ POST /call/InviteTeammate
 {
   "result": {
     "bead": "yd-invite",
-    "ask": 113
+    "ask": 114
   }
 }
 ```
@@ -11344,7 +11501,7 @@ Reads the messages a mapping card holds: the bodies of the deliveries of a sende
 
 ```
 POST /call/IdentityHeldPayloads
-{"bead":"yd-held","ask":114,"actor":"jo"}
+{"bead":"yd-held","ask":115,"actor":"jo"}
 
 {
   "result": ["{\"channel\":\"C1\",\"sender\":\"U222\",\"text\":\"Is the shed still free on Monday?\"}"]
@@ -11880,7 +12037,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 394
+    "head": 397
   }
 }
 ```
@@ -11928,7 +12085,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 394
+    "head": 397
   }
 }
 ```
@@ -11971,7 +12128,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 394
+    "head": 397
   }
 }
 ```

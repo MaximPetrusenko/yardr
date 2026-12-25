@@ -964,7 +964,8 @@ func TestActCardTakesTheBridgesRequests(t *testing.T) {
 // A card offers an answer or an approval to whom its write takes it from:
 // a run command to the one it was asked of, never to an operator reading
 // their queue; a stage card to the stage's members, not to an operator
-// outside them, and in a group with no members to anyone.
+// outside them, and in a group with no members to anyone. An option whose pick
+// needs words says so, and its pick takes them.
 func TestCardsOfferWhatTheirWritesTake(t *testing.T) {
 	ctx := context.Background()
 	y := newCardYard(t)
@@ -1009,11 +1010,22 @@ func TestCardsOfferWhatTheirWritesTake(t *testing.T) {
 		return fmt.Sprintf("ask:%s:%d", b.ID, notes[len(notes)-1].Seq)
 	}
 	id := stageCard([]string{"ada"})
-	if c, err := getCard(y.c, id, "ada"); err != nil || c.Kind != "stage_ask" || !slices.Equal(actions(c), []string{"pick", "defer", "decline"}) {
-		t.Errorf("the member's stage card = %+v, %v", c, err)
+	c, err := getCard(y.c, id, "ada")
+	if err != nil || c.Kind != "stage_ask" || !slices.Equal(actions(c), []string{"pick", "defer", "decline"}) {
+		t.Fatalf("the member's stage card = %+v, %v", c, err)
+	}
+	// changes goes back to new, so its pick needs words; done does not.
+	if o, p := c.Options, c.Actions[0].Options; o[0].NoteRequired || !o[1].NoteRequired || p[0].NoteRequired || !p[1].NoteRequired {
+		t.Errorf("the card's options %+v and its pick's %+v, want words needed for changes alone", o, p)
 	}
 	if c, err := getCard(y.c, id, "jo"); err != nil || slices.ContainsFunc(actions(c), func(a string) bool { return a != "take_back" }) {
 		t.Errorf("the operator outside the group is offered %v, %v; want take_back at most", actions(c), err)
+	}
+	if res, err := actCard(y.c, cards.CardAction{ID: id, Action: "pick", Turn: intp(0), Option: 2, Words: "name the shed"}, "ada"); err != nil || res.State != "answered" {
+		t.Fatalf("ada's pick with words = %+v, %v", res, err)
+	}
+	if c, err := getCard(y.c, id, "ada"); err != nil || c.Decision == nil || c.Decision.Option != 2 || c.Decision.Words != "name the shed" {
+		t.Errorf("the card after the pick with words = %+v, %v", c, err)
 	}
 	id = stageCard(nil)
 	if c, err := getCard(y.c, id, "ada"); err != nil || c.To != "jo" || !slices.Contains(actions(c), "pick") {

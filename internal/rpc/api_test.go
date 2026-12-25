@@ -698,7 +698,7 @@ var apiCalls = []apiCall{
 			{"actor", "string", "who reads: whose actions the card offers"},
 			{"viewer", "string", "who reads the card: a bead they may not see is `not-found`; a device's viewer is its user; left out, the yard itself"},
 		},
-		requests: []string{`{"id":"ask:yd-greet:%d","actor":"jo","viewer":"jo"}`},
+		requests: []string{`{"id":"ask:yd-greet:%d","actor":"jo","viewer":"jo"}`, `{"id":"ask:yd-winter:%d","actor":"jo","viewer":"jo"}`},
 		fields: []field{
 			{"id", "string", "as in [`Cards`](#cards)"},
 			{"kind", "string", "as in [`Cards`](#cards)"},
@@ -712,6 +712,7 @@ var apiCalls = []apiCall{
 			{"options", "array", "the options, in order"},
 			{"actions[].action", "string", "as in [`Cards`](#cards)"},
 			{"actions[].options[].number", "number?", "on `pick`, the number the write names"},
+			{"actions[].options[].note_required", "bool?", "on `pick`, `true` where that option's pick needs `words` beside it in [`ActCard`](#actcard), as `asks[].options[].note_required` of [`Bead`](#bead) says it"},
 		},
 	},
 	{
@@ -738,7 +739,7 @@ var apiCalls = []apiCall{
 		method:   "Bead",
 		says:     "One bead whole: body, stage, status, labels, notes, its asks with their options, recommendation and state, its stage moves, who works it now, and for each about-bead its id, title and stage. On a `bead@peer` ref, a question another yard asked, the view is synthesized from what that yard carried: its title, stage, topic and labels, its body under one first line saying the bead lives in the other yard and at which stage, no notes, the asks whole with their state as this yard knows it, and the about-beads as carried.",
 		args:     []field{{"bead", "string", "the bead: a handle, or `bead@peer` for a question another yard asked"}, {"viewer", "string", "who reads it: what they may not see reads as missing; left out, the yard itself, which sees every bead"}},
-		requests: []string{`{"bead":"yd-links","viewer":"jo"}`, `{"bead":"yd-ledger@north"}`, `{"bead":"yd-crm"}`, `{"bead":"%s","viewer":"jo"}`, `{"bead":"%s","viewer":"jo"}`},
+		requests: []string{`{"bead":"yd-links","viewer":"jo"}`, `{"bead":"yd-ledger@north"}`, `{"bead":"yd-crm"}`, `{"bead":"%s","viewer":"jo"}`, `{"bead":"%s","viewer":"jo"}`, `{"bead":"yd-winter","viewer":"jo"}`},
 		fields: []field{
 			{"id", "string", "the bead's handle, or `bead@peer` for a question another yard asked"},
 			{"title", "string", "the bead's title"},
@@ -800,6 +801,7 @@ var apiCalls = []apiCall{
 			{"asks[].options[].consequence", "string", "what picking it does, in a line; an option with a limit ends in it, as `(good once)`"},
 			{"asks[].options[].uses", "number?", "how many acts a pick of the option is good for (`yardr bead ask --uses`); absent on an option with no count. The yard records no use of it"},
 			{"asks[].options[].until", "time?", "when a pick of the option stops being good (`yardr bead ask --until`): from then a pick of it is refused. Absent on an option with no end"},
+			{"asks[].options[].note_required", "bool?", "`true` where a pick of the option on a stage's card needs words with it (`words` of [`AnswerAsk`](#answerask)): it moves the bead back to an earlier stage, answers the question that brought the bead there, or reports the outcome `question`. Ask the person for them before you send the pick. Absent on every other option, the options of a question its asker wrote included, and on a card put before the yard marked them"},
 			{"asks[].options[].file", "object?", "the picture or text the option carries (`yardr bead ask --option-file`), as the yard holds it: `hash`, `type`, `bytes`, `name` and optional `page_kind`, `anchors` and `anchors_total`, as `notes[].files[]` has them. `GET /blobs/<hash>` answers the bytes, and `GET /blobs/<hash>/<name>` under its name. Draw it by `type`: `image/png` and `image/jpeg` a picture, `text/plain; charset=utf-8` a text to show, any other type, `text/html` included, a link to open. Read a text's first 64 KiB, as the web card does. A client that does not know the field draws the label and the line alone, which stay the option's own words; absent on an option with none, and on `you decide`"},
 			{"asks[].files", "array?", "the ask's context files, a before and an after (`yardr bead ask --file`), each as `asks[].options[].file`; absent on an ask with none. Files stay in the yard that asks: a question another yard asked carries none"},
 			{"asks[].recommend", "number?", "the recommended option's number; absent when nothing is recommended"},
@@ -1269,7 +1271,7 @@ var apiCalls = []apiCall{
 		method: "ActCard",
 		says:   "Makes one action a card of [`Cards`](#cards) offers, through the write of this page it stands for: `pick` and `words` are [`AnswerAskExpected`](#answeraskexpected), `defer` [`DeferAskExpected`](#deferaskexpected), `decline` [`DeclineAskExpected`](#declineaskexpected), `take_back` [`TakeBackAsk`](#takebackask), `approve` `ApproveAsk`, `give_secret` `GiveSecret`, `move` [`MoveBead`](#movebead), and `approve_preview` and `refuse_preview` the preview's approval and refusal. The card is read again first: a `turn`, `held` or `revision` that is not the card's now is refused with the code `conflict` and writes nothing, and an action the card does not offer the caller is refused. The write keeps every rule of its own, and every write checks its guard again inside its store write, so two decisions from one read make one and the other is a `conflict`. On the socket the call is held to the class of the write it stands for, so a bead's agent takes its own ask back and makes no other; over the network it makes the writes of the calls above alone, as the device's user.",
 		args: []field{
-			{"req", "object", "the action: `id` and `action`; `turn` on an ask, with `held` on a mapping card's `pick` and `decline` (refused on any other card), and `revision` on a move or a preview, as the card was read; then what the write takes: `option` or `picks` (`pick`: `picks` for a card that is `several`, not beside `option`), `words` (`words`, and a `decline`'s and a `take_back`'s reason), `values` (`approve`, `give_secret`), `outcome`, `to` and `note` (`move`), `weighed` (`pick`, `words`, `approve`, `give_secret`), and `shown` (`pick`, `approve`: how many of the card's `follows` the client showed its person; a card with more is refused, and a pick that names it is taken where [`ApproveAsk`](#for-the-operator-alone) is taken). Over the network an `approve` is made by `ApproveAsk` alone: through `ActCard` it is refused, and a request in the clear is refused in that call's words. A field the action does not take is refused, a zero one too; a field no action has is refused without being named"},
+			{"req", "object", "the action: `id` and `action`; `turn` on an ask, with `held` on a mapping card's `pick` and `decline` (refused on any other card), and `revision` on a move or a preview, as the card was read; then what the write takes: `option` or `picks` (`pick`: `picks` for a card that is `several`, not beside `option`), `words` (`words`, what goes with a `pick`, which an option that says `note_required` needs, and a `decline`'s and a `take_back`'s reason), `values` (`approve`, `give_secret`), `outcome`, `to` and `note` (`move`), `weighed` (`pick`, `words`, `approve`, `give_secret`), and `shown` (`pick`, `approve`: how many of the card's `follows` the client showed its person; a card with more is refused, and a pick that names it is taken where [`ApproveAsk`](#for-the-operator-alone) is taken). Over the network an `approve` is made by `ApproveAsk` alone: through `ActCard` it is refused, and a request in the clear is refused in that call's words. A field the action does not take is refused, a zero one too; a field no action has is refused without being named"},
 			{"actor", "string", "who acts"},
 		},
 		requests: []string{`{"req":{"id":"ask:yd-greet:%d","action":"pick","turn":0,"option":1},"actor":"jo"}`},
@@ -3560,6 +3562,33 @@ func apiDepotFileFixture(t *testing.T, st *store.Store) {
 	must(st.PutGroup(ctx, store.Group{Name: "press-assembly", Runner: "exec", Limit: 1, Config: map[string]any{"cmd": "YARDR_PUSH=origin scripts/merge-local"}}, "jo"))
 }
 
+// apiWordsFixture is the card of the second GetCard and the last Bead
+// example: a bead in proofing's proof stage, whose card offers the stage's
+// moves, so that the way back to draft says its pick needs words and the
+// finish does not. It answers the card's ask, by seq.
+func apiWordsFixture(t *testing.T, st *store.Store) uint64 {
+	t.Helper()
+	ctx := context.Background()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := st.PutStageFile(ctx, "proofing", "proof", "Proof the draft.\n\n## Ask\nkind: moves\nquestion: Publish it, or send it back?\ncontext:\n- The proof is read.\n", "", "jo", true)
+	must(err)
+	_, err = st.CreateBead(ctx, store.NewBead{Title: "Proof the winter notes", ID: "yd-winter", Depot: "yard", Stage: "proof",
+		Metadata: map[string]any{"flow": "proofing"}}, "yardmaster")
+	must(err)
+	notes, err := st.Notes(ctx, "yd-winter")
+	must(err)
+	asks := store.ResolveAsks(notes, time.Now())
+	if len(asks) != 1 {
+		t.Fatalf("yd-winter asks = %d, want 1", len(asks))
+	}
+	return asks[0].Note.Seq
+}
+
 // apiTakeFixture is the piece of work jo takes in the TakeBead example: a git
 // depot whose stage work offers its moves on a card, worked by a manual group
 // of jo alone, with the bead in it and the group's session running. The
@@ -4116,7 +4145,7 @@ func runAPI(t *testing.T, network bool) *apiRun {
 		hc = overSocket(sock)
 	}
 	run := &apiRun{requests: map[string][]string{}, replies: map[string][]any{}, more: map[string][]any{}}
-	var letInAsk uint64
+	var letInAsk, wordsAsk uint64
 	run.letIn, letInAsk = apiMappingCard(t, st, "U111")
 	if q, err := st.UserAsks(context.Background(), "jo", "jo"); err != nil {
 		t.Fatal(err)
@@ -4160,6 +4189,9 @@ func runAPI(t *testing.T, network bool) *apiRun {
 			if c.method == "RewordBead" && i == 0 {
 				apiOwnWorkFixtures(t, st)
 			}
+			if c.method == "GetCard" && i == 1 {
+				wordsAsk = apiWordsFixture(t, st)
+			}
 			if c.method == "TakeBead" && i == 0 {
 				apiTakeFixture(t, st)
 			}
@@ -4199,6 +4231,8 @@ func runAPI(t *testing.T, network bool) *apiRun {
 				// The revision of the parked bead's Waiting row, read above.
 				revisions, _ := at(run.replies["Waiting"][0], "[].revision")
 				body = fmt.Sprintf(body, revisions[0])
+			} else if c.method == "GetCard" && i == 1 {
+				body = fmt.Sprintf(body, wordsAsk)
 			} else if seq, ok := apiGuarded[c.method]; ok {
 				body = fmt.Sprintf(body, seq)
 			} else if c.method == "DeliveryFiles" {

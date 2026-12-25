@@ -1031,6 +1031,13 @@ backlog: The bead goes back to be reshaped by the yardmaster.
   stage's moves do not list X no way back is added: the card offers the flow's
   moves. A stage whose card is a `choice`, a card that is a hand question's own
   and a bead moved to the stage by hand read as before.
+
+  An option whose pick needs words says so (`note_required: true`), on a
+  `moves` card and a `choice` card alike, so that a client can ask for them
+  before it sends the pick: a move back to an earlier stage, the answer to the
+  stage that asked, and the outcome `question`, whose words are the question.
+  "Try again", a move on, one that closes the bead and an option an asker wrote
+  need none. The yard still takes a marked pick that comes without words.
 - `input` asks for words: no options and no recommendation. `move:` names the
   outcome the words fire, default `done`; `move: none` records the words and
   moves nothing, for a stage with no outcomes.

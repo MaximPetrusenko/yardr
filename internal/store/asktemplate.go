@@ -116,6 +116,9 @@ type AskTemplateOption struct {
 	move string
 	// goes is the stage picking the option takes the bead to, as movesOf has it.
 	goes string
+	// noteRequired says the pick needs words, set on the card's options by
+	// needWords and stored on the ask (AskOption.NoteRequired).
+	noteRequired bool
 }
 
 // fires is the move picking the option fires: its outcome, else its own.

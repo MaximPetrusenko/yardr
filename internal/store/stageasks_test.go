@@ -168,6 +168,7 @@ func TestStageAskEntry(t *testing.T) {
 	seq, err := s.AddAsk(ctx, b.ID, store.Ask{
 		Question: "Plain?", To: "ada", Context: []string{"why"},
 		Stage: "review", Entry: 99, Fallback: true,
+		Options: []store.AskOption{{Label: "Go", Consequence: "it goes", NoteRequired: true}},
 	}, "me")
 	if err != nil {
 		t.Fatal(err)
@@ -176,7 +177,7 @@ func TestStageAskEntry(t *testing.T) {
 	for _, n := range notes {
 		if n.Seq == seq {
 			a, _ := store.ParseAsk(n)
-			if a.Stage != "" || len(a.Move) != 0 || a.Entry != 0 || a.Fallback {
+			if a.Stage != "" || len(a.Move) != 0 || a.Entry != 0 || a.Fallback || a.Options[0].NoteRequired {
 				t.Fatalf("caller-sent stage ask kept: %+v", a)
 			}
 		}
@@ -443,6 +444,7 @@ func TestStageAskQuestionEntry(t *testing.T) {
 		question  string   // %s is the bead's id
 		context   []string // after the header
 		moves     [][3]string
+		words     []bool // which picks need words
 		recommend int
 		why       string
 	}{
@@ -454,6 +456,7 @@ func TestStageAskQuestionEntry(t *testing.T) {
 				{"review", "->review", "Answer: the bead goes back to review, which goes on with your words as the answer."},
 				{"backlog", "->backlog", "The bead goes back to backlog, with your words as the note. It comes through review again."},
 				{"new", "->new", "The bead goes back to new, with your words as the note. It comes through review again."}},
+			[]bool{true, true, true},
 			1, "It answers the question review asked; the bead goes on from there."},
 		{"an entry by hand keeps the stage's own card", "",
 			"Where should this bead go next? — %s: the work",
@@ -461,6 +464,7 @@ func TestStageAskQuestionEntry(t *testing.T) {
 			[][3]string{
 				{"backlog", "->backlog", "The bead goes back to backlog, with your words as the note."},
 				{"new", "->new", "The bead goes back to new, with your words as the note."}},
+			[]bool{true, true},
 			0, ""},
 	} {
 		b, err := y.api.CreateBead(y.ctx, store.NewBead{Title: "the work", Depot: "web", Stage: "new"}, "me")
@@ -488,6 +492,9 @@ func TestStageAskQuestionEntry(t *testing.T) {
 		}
 		if diff := cardOf(card); !slices.Equal(diff, c.moves) {
 			t.Errorf("%s: offers\n%q\nwant\n%q", c.name, diff, c.moves)
+		}
+		if got := wordsOf(card); !slices.Equal(got, c.words) {
+			t.Errorf("%s: picks need words %v, want %v", c.name, got, c.words)
 		}
 		if card.Recommend != c.recommend || card.Why != c.why {
 			t.Errorf("%s: recommends %d (%q), want %d (%q)", c.name, card.Recommend, card.Why, c.recommend, c.why)
@@ -537,6 +544,7 @@ func TestStageAskQuestionNamesTheGroupAndWhatTheMovesSkip(t *testing.T) {
 		name  string
 		flow  string
 		moves [][3]string
+		words []bool // which picks need words
 	}{
 		{"decide before the stage that asked",
 			"backlog -> new | decide\nnew -> review on done | decide on question | backlog\n" +
@@ -546,7 +554,8 @@ func TestStageAskQuestionNamesTheGroupAndWhatTheMovesSkip(t *testing.T) {
 				{"review", "->review", "Answer: the bead goes back to review, which goes on with your words as the answer."},
 				{"backlog", "->backlog", "The bead goes back to backlog, with your words as the note. It comes through review again."},
 				{"new", "->new", "The bead goes back to new, with your words as the note. It comes through review again."},
-				{"merged", "->merged", "The bead finishes as merged and closes. It skips approved."}}},
+				{"merged", "->merged", "The bead finishes as merged and closes. It skips approved."}},
+			[]bool{true, true, true, false}}, // the answer goes on to review, and takes words all the same
 		{"decide between the stage that asked and the end",
 			"new -> review on done | decide on question\nreview -> decide on question | approved on done\n" +
 				"decide -> new | approved | merged\napproved -> merged\nmerged terminal\n",
@@ -554,7 +563,8 @@ func TestStageAskQuestionNamesTheGroupAndWhatTheMovesSkip(t *testing.T) {
 				{"review", "->review", "Answer: the bead goes back to review, which goes on with your words as the answer."},
 				{"new", "->new", "The bead goes back to new, with your words as the note. It comes through review again."},
 				{"approved", "->approved", "The bead moves to approved."},
-				{"merged", "->merged", "The bead finishes as merged and closes. It skips approved."}}},
+				{"merged", "->merged", "The bead finishes as merged and closes. It skips approved."}},
+			[]bool{true, true, false, false}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -586,6 +596,9 @@ func TestStageAskQuestionNamesTheGroupAndWhatTheMovesSkip(t *testing.T) {
 			}
 			if diff := cardOf(card); !slices.Equal(diff, c.moves) {
 				t.Errorf("offers\n%q\nwant\n%q", diff, c.moves)
+			}
+			if got := wordsOf(card); !slices.Equal(got, c.words) {
+				t.Errorf("picks need words %v, want %v", got, c.words)
 			}
 		})
 	}
@@ -636,53 +649,78 @@ func TestStageAskFailedEntry(t *testing.T) {
 		question string   // %s is the bead's id
 		context  []string // after the header
 		moves    [][3]string
+		words    []bool // which picks need words
 	}{
 		{"the way back is listed and the stages have summaries", flow("backlog | new | merged"), files, "failed",
 			failedQuestion, append([]string{failedAt}, append(note, stageLine)...),
 			[][3]string{
 				{"merged", "->merged", retry + ": " + summary},
 				{"backlog", "->backlog", "The bead goes back to backlog, with your words as the note."},
-				{"new", "->new", "The bead goes back to new, with your words as the note: A builder works the bead here."}}},
+				{"new", "->new", "The bead goes back to new, with your words as the note: A builder works the bead here."}},
+			[]bool{false, true, true}},
 		{"the stage files of a flow of the yard's own say the same", flow("backlog | new | merged"), files, "stored",
 			failedQuestion, append([]string{failedAt}, append(note, stageLine)...),
 			[][3]string{
 				{"merged", "->merged", retry + ": " + summary},
 				{"backlog", "->backlog", "The bead goes back to backlog, with your words as the note."},
-				{"new", "->new", "The bead goes back to new, with your words as the note: A builder works the bead here."}}},
+				{"new", "->new", "The bead goes back to new, with your words as the note: A builder works the bead here."}},
+			[]bool{false, true, true}},
 		{"the failure past the limit of its outcome is named as any other", limited, files, "limited",
 			failedQuestion, append([]string{failedAt}, append(note, stageLine)...),
 			[][3]string{
 				{"merged", "->merged", retry + ": " + summary},
 				{"backlog", "->backlog", "The bead goes back to backlog, with your words as the note."},
-				{"new", "->new", "The bead goes back to new, with your words as the note: A builder works the bead here."}}},
+				{"new", "->new", "The bead goes back to new, with your words as the note: A builder works the bead here."}},
+			[]bool{false, true, true}},
 		{"no stage has a summary", flow("backlog | new | merged"), map[string]string{"decide": stageMovesFile}, "failed",
 			failedQuestion, append([]string{failedAt}, append(note, stageLine)...),
 			[][3]string{
 				{"merged", "->merged", retry + "."},
 				{"backlog", "->backlog", "The bead goes back to backlog, with your words as the note."},
-				{"new", "->new", "The bead goes back to new, with your words as the note."}}},
+				{"new", "->new", "The bead goes back to new, with your words as the note."}},
+			[]bool{false, true, true}},
 		{"the way back is not listed", flow("backlog | new"), files, "failed",
 			failedQuestion, append([]string{failedAt}, append(note, stageLine)...),
 			[][3]string{
 				{"backlog", "->backlog", "The bead goes back to backlog, with your words as the note."},
-				{"new", "->new", "The bead goes back to new, with your words as the note: A builder works the bead here."}}},
+				{"new", "->new", "The bead goes back to new, with your words as the note: A builder works the bead here."}},
+			[]bool{true, true}},
 		{"a bead moved by hand has the stage's own card", flow("backlog | new | merged"), files, "hand",
 			"Where should this bead go next? — %s: the work", []string{stageLine},
 			[][3]string{
 				{"backlog", "->backlog", "The bead goes back to backlog, with your words as the note."},
 				{"new", "->new", "The bead goes back to new, with your words as the note: A builder works the bead here."},
-				{"merged", "->merged", "The bead moves to merged: " + summary}}},
+				{"merged", "->merged", "The bead moves to merged: " + summary}},
+			[]bool{true, true, false}},
 		{"a card that is a hand question's own says what its asker wrote", flow("backlog | new | merged"), files, "asked",
 			"Run it again, or reshape it? — %s: the work", []string{"The deploy timed out."},
 			[][3]string{
 				{"Run it again", "->merged", "the deploy runs again (the bead moves to merged)"},
-				{"Reshape it", "->backlog", "it is reshaped (the bead goes back to backlog, with your words as the note)"}}},
+				{"Reshape it", "->backlog", "it is reshaped (the bead goes back to backlog, with your words as the note)"}},
+			[]bool{false, false}},
 		{"a choice card keeps its own question and options", flow("new on again | backlog on reshape"),
 			map[string]string{"decide": choice, "merged": files["merged"]}, "failed",
 			"What now? — %s: the work", append(slices.Clone(note), "Your call."),
 			[][3]string{
 				{"again", "again", "The bead goes back to new."},
-				{"reshape", "reshape", "The bead goes back to backlog."}}},
+				{"reshape", "reshape", "The bead goes back to backlog."}},
+			[]bool{true, true}},
+		// decide comes after merged here, so the way back to it is earlier.
+		{"trying again needs no words though that stage is earlier",
+			"backlog -> new\nnew -> merged\nmerged -> live on done | decide on failed\ndecide -> backlog | new | merged\nlive terminal\n",
+			files, "failed", failedQuestion, append([]string{failedAt}, append(note, stageLine)...),
+			[][3]string{
+				{"merged", "->merged", retry + ": " + summary},
+				{"backlog", "->backlog", "The bead goes back to backlog, with your words as the note."},
+				{"new", "->new", "The bead goes back to new, with your words as the note: A builder works the bead here."}},
+			[]bool{false, true, true}},
+		{"a way back by an outcome is no trying again",
+			"backlog -> new\nnew -> merged\nmerged -> live on done | decide on failed\ndecide -> merged on again | backlog on reshape\nlive terminal\n",
+			files, "failed", failedQuestion, append([]string{failedAt}, append(note, stageLine)...),
+			[][3]string{
+				{"again", "again", "The bead goes back to merged, with your words as the note: " + summary},
+				{"reshape", "reshape", "The bead goes back to backlog, with your words as the note."}},
+			[]bool{true, true}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -755,6 +793,9 @@ func TestStageAskFailedEntry(t *testing.T) {
 			}
 			if diff := cardOf(card); !slices.Equal(diff, c.moves) {
 				t.Errorf("offers\n%q\nwant\n%q", diff, c.moves)
+			}
+			if got := wordsOf(card); !slices.Equal(got, c.words) {
+				t.Errorf("picks need words %v, want %v", got, c.words)
 			}
 			if card.Recommend != 0 || card.Why != "" {
 				t.Errorf("recommends %d (%q), want nothing", card.Recommend, card.Why)
@@ -1801,6 +1842,15 @@ func cardOf(a store.Ask) [][3]string {
 	return out
 }
 
+// wordsOf says for each option of a stage ask whether its pick needs words.
+func wordsOf(a store.Ask) []bool {
+	var out []bool
+	for _, o := range a.Options {
+		out = append(out, o.NoteRequired)
+	}
+	return out
+}
+
 // A moves template offers the stage's moves as the flow has them, never a
 // list the stage file keeps: critique names outcomes, so it offers them, with
 // the flow's own limit; decide has bare edges, so it offers the stages, and
@@ -1833,6 +1883,11 @@ func TestStageAskMoves(t *testing.T) {
 	if diff := cardOf(card); !slices.Equal(diff, want) {
 		t.Fatalf("critique offers\n%q\nwant\n%q", diff, want)
 	}
+	// The way back needs words, and so does the question, though it goes on:
+	// its words are the question.
+	if got, want := wordsOf(card), []bool{false, true, true}; !slices.Equal(got, want) {
+		t.Fatalf("critique's picks need words %v, want %v", got, want)
+	}
 
 	// Picking done is the outcome's move, and the bead's arrival in decide
 	// puts the card of its bare edges.
@@ -1858,6 +1913,9 @@ func TestStageAskMoves(t *testing.T) {
 	if diff := cardOf(card); !slices.Equal(diff, want) {
 		t.Fatalf("decide offers\n%q\nwant\n%q", diff, want)
 	}
+	if got, want := wordsOf(card), []bool{false, true, true}; !slices.Equal(got, want) {
+		t.Fatalf("decide's picks need words %v, want %v", got, want)
+	}
 
 	// A later arrival can use the limit's redirect. Its card names where the
 	// outcome goes now, not only the edge it used before the limit was spent.
@@ -1873,6 +1931,10 @@ func TestStageAskMoves(t *testing.T) {
 		if len(tasks) != round {
 			t.Fatalf("round %d has %d stage asks, want %d", round, len(tasks), round)
 		}
+		// Past its limit changes goes on to decide, so it is no way back.
+		if got, want := wordsOf(tasks[len(tasks)-1].Ask), []bool{false, round < 3, true}; !slices.Equal(got, want) {
+			t.Fatalf("round %d's picks need words %v, want %v", round, got, want)
+		}
 		if round == 3 {
 			consequence := tasks[len(tasks)-1].Ask.Options[1].Consequence
 			if consequence != "The bead moves to decide. The 2 rounds back to draft are used." {
@@ -1885,6 +1947,32 @@ func TestStageAskMoves(t *testing.T) {
 	}
 	if got := y.stage(t, limited.ID); got != "decide" {
 		t.Fatalf("after the exhausted changes outcome the bead is in %s, want decide", got)
+	}
+
+	// A choice card's options are the stage file's, which say nothing of where
+	// a pick goes: the flow does, round limit and all.
+	const choice = "A bead here waits.\n\n## Ask\nkind: choice\nquestion: What now?\ncontext:\n- Your call.\n" +
+		"options:\nchanges: Change it.\ndone: It is done.\nquestion: Ask a person.\n"
+	y = stageMovesYard(t, map[string]string{"critique": choice}, map[string][]string{"critique": {"ada"}})
+	chosen, err := y.api.CreateBead(y.ctx, store.NewBead{Title: "a chosen design", Depot: "web", Stage: "draft"}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for round := 1; round <= 3; round++ {
+		if _, err := y.api.Advance(y.ctx, chosen.ID, "critique", store.Expect{}, "me"); err != nil {
+			t.Fatal(err)
+		}
+		tasks := stageAsks(t, y.api, chosen.ID)
+		if len(tasks) != round {
+			t.Fatalf("round %d has %d choice asks, want %d", round, len(tasks), round)
+		}
+		last := tasks[len(tasks)-1]
+		if got, want := wordsOf(last.Ask), []bool{round < 3, false, true}; !slices.Equal(got, want) {
+			t.Fatalf("round %d's choice picks need words %v, want %v", round, got, want)
+		}
+		if err := y.api.AddAnswer(y.ctx, chosen.ID, store.Answer{Ask: last.Note.Seq, Option: 1}, "ada"); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

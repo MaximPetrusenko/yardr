@@ -500,7 +500,7 @@ func (r *reader) fresh() *reader {
 func cardOptions(c *Card) []CardOption {
 	out := make([]CardOption, 0, len(c.Options))
 	for i, o := range c.Options {
-		out = append(out, CardOption{Number: i + 1, Label: o.Label, Consequence: o.Consequence, Recommended: c.Recommend == i+1 || slices.Contains(c.Recommended, i+1), File: o.File})
+		out = append(out, CardOption{Number: i + 1, Label: o.Label, Consequence: o.Consequence, Recommended: c.Recommend == i+1 || slices.Contains(c.Recommended, i+1), File: o.File, NoteRequired: o.NoteRequired})
 	}
 	return out
 }

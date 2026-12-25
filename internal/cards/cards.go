@@ -137,13 +137,15 @@ type CardField struct {
 
 // CardOption is one option of a pick, numbered as the write names it. File is
 // the picture or text the option carries, as a ref, absent on an option with
-// none.
+// none. NoteRequired says the pick needs words, sent as the action's words
+// (store.AskOption.NoteRequired).
 type CardOption struct {
-	Number      int            `json:"number"`
-	Label       string         `json:"label"`
-	Consequence string         `json:"consequence"`
-	Recommended bool           `json:"recommended,omitempty"`
-	File        *store.BlobRef `json:"file,omitempty"`
+	Number       int            `json:"number"`
+	Label        string         `json:"label"`
+	Consequence  string         `json:"consequence"`
+	Recommended  bool           `json:"recommended,omitempty"`
+	File         *store.BlobRef `json:"file,omitempty"`
+	NoteRequired bool           `json:"note_required,omitempty"`
 }
 
 // CardActionSpec is one thing the caller may do with a card.
@@ -220,7 +222,7 @@ type CardAction struct {
 // what its write takes. A field of another action's is refused by ActCard,
 // a zero one too, so no field is sent that the write would silently drop.
 var takes = map[string][]string{
-	"pick":            {"turn", "held", "option", "picks", "weighed", "shown"},
+	"pick":            {"turn", "held", "option", "picks", "words", "weighed", "shown"},
 	"words":           {"turn", "words", "weighed"},
 	"defer":           {"turn"},
 	"decline":         {"turn", "held", "words"},

@@ -184,6 +184,30 @@ func absorb(tmpl *AskTemplate, q Ask) (*AskTemplate, bool) {
 	return &card, false
 }
 
+// needWords marks the options of t whose pick needs words, on the card of an
+// entry into stage: the outcome question, whose words are the question; a move
+// back to an earlier stage, as a move by hand needs a note (MovesFor); and the
+// return to back, the stage that asked, whose words are the answer. A move on
+// and one that closes the bead need none, nor does the way back to failed that
+// retryFirst words as trying again, nor an option an asker wrote, which has a
+// move and no goes: its label says what was picked. It runs once answerFirst or
+// retryFirst has set the first option.
+func (t *AskTemplate) needWords(f *Flow, stage string, row *beadRow, back, failed string) {
+	for i, o := range t.Options {
+		to := o.goes
+		if to == "" && o.move == "" {
+			// A choice ask's option names an outcome: where its report would
+			// send this bead now, round limit and all.
+			if out, err := f.Outcome(stage, o.Outcome); err == nil {
+				to = row.takes(out).Goes
+			}
+		}
+		at := slices.Index(f.Stages, to)
+		returns := at >= 0 && !f.IsTerminal(to) && (to == back || at < slices.Index(f.Stages, stage))
+		t.Options[i].noteRequired = o.move == "" && o.Outcome == questionOutcome || returns && o.move != moveTo+failed
+	}
+}
+
 // asClause is the yard's sentence for a move ("The bead moves to new.") as a
 // clause to follow an option's own words ("the bead moves to new").
 func asClause(sentence string) string {
