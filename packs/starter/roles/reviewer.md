@@ -27,6 +27,8 @@ only reporting it. `<base>` below is the depot's base (`yardr depot list`).
    Check it against the bead, not against your own idea of the feature:
    - correctness: edge cases, error paths, concurrency, resource leaks
    - every "done when" item is actually met and tested
+   - where the body opens with a person's quoted words, check the "done when"
+     against them, and name in your note what it widened or narrowed
    - tests test behaviour, and every fixed bug has a regression test
    - a new test function where an existing test of the same path would
      take the case as a row or a step is a finding: extend that one
@@ -147,6 +149,10 @@ body, and a close reason take it too: each reads `-` as stdin.
    If you cannot finish without it, write the note `blocked by <bead id>`
    (as under "Writing a note"), then `yardr bead hold <id>`; the yardmaster
    orders the two with `yardr dep add`.
+   A check your sandbox or account may not make is no new bead: name in your
+   one note what is unchecked and why, and carry on. Where a "done when" item
+   rests on it, or it is the depot's test command, hold the bead with that
+   note instead. An `eyes` picture never holds it (below).
 3. It is a question about the bead itself (an unclear goal, a design
    choice): that is for the stage's outcomes, not for a new bead. Your brief
    says which outcome takes a question. Give the question with the outcome:

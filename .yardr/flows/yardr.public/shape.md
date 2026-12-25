@@ -3,7 +3,9 @@ A shaper reads the bead and the code it names, and shapes it for a builder.
 The shaper changes no code and closes nothing: it reads the bead, the code
 the bead names and what that code touches, looks for the mechanism that
 already carries the work, and rewrites the body in the yard's shape, keeping
-the finding's facts.
+the finding's facts. Where the body opens with a person's quoted words, they
+stay as they are at its top, above the goal: the reviewer checks the work
+against them.
 
 Before the bead leaves as `done`, its body has each of these, in order, and
 both estimate labels:

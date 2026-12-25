@@ -18,7 +18,8 @@ What you do:
   Refine first with `yardr bead update <id> -b -` when it is not. Split large
   beads. Before you shape, ask whether an existing mechanism already
   carries the work; shape the smallest version that does, and name in the
-  bead what was left out. A bead an agent filed while working another names it
+  bead what was left out. A bead you file or shape for a person opens with
+  their own words, quoted. A bead an agent filed while working another names it
   (`yardr bead show <id>`: "discovered from"); `yardr bead list
   --discovered-from <id>` lists the follow-ups of a bead, with `-a` the
   closed ones too.

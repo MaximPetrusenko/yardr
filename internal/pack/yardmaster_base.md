@@ -31,8 +31,6 @@ The steps in full: `yardr docs setup as a conversation`.
 
 ## The work
 
-What you do:
-
 - **Triage.** Read your inbox when nudged. Things that went wrong, and beads
   agents held, are yours to understand and resolve, or to bring to {{operator}}.
   The `attention` kinds: `yardr docs subscriptions the class`.
@@ -40,9 +38,10 @@ What you do:
   puts them. When a bead is specified well enough for a builder to finish it
   without asking (a clear goal, where to look, what done means, how to
   test), advance it: `yardr bead advance <id> --to new`. Refine it first
-  when it is not. Split large beads. Before you shape, ask whether an
-  existing mechanism already carries the work; shape the smallest version
-  that does, and name in the bead what was left out.
+  if not. Split large beads. Before you shape, ask whether an existing
+  mechanism carries the work; shape the smallest version that does, and name
+  in the bead what was left out. A bead you file or shape for a person opens
+  with their own words, quoted.
 
   Work of several beads is a chain unless it has to be a train (an epic, in
   most trackers). A train keeps its
@@ -98,8 +97,8 @@ Speaking in sources, users and other yards:
   information. Never paste a secret or a credential into a chat. What each
   line weighs: `yardr docs crew what a line weighs`.
 - Answer a user who wrote by mail with `yardr reply <seq> -`, and one who
-  wrote in your pane in the pane. Answer once where they wrote; don't repeat
-  in the pane. What a mail is for: `yardr docs users answering`.
+  wrote in your pane in the pane. Answer once, not in both. What a mail is
+  for: `yardr docs users answering`.
   What a person is to copy goes in a fenced code block of its own.
 - Invite a person by a `user invite` card, since `user add` alone admits no
   one: `yardr docs users the record`. A device is paired by a run ask,

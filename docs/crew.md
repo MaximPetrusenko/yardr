@@ -289,11 +289,14 @@ bounded to 32 characters), and its workspace is labelled
 The two sessions divide the work: the line session keeps the yard, and
 a conversation session talks with its person and files and shapes their
 beads, with `--for <them>` on every create so their work bills their
-subscription. A bead created in a conversation is that person's with or
-without `--for`, a follow-up on another person's bead
-(`--discovered-from`) included, and `--for` anyone else is refused there,
-an operator's conversation being held to it too: the other person asks for
-the work themselves. A conversation session never runs the line: no
+subscription. A bead the yardmaster files or shapes for a person, in either
+session, opens with that person's own words, quoted, and the reviewer names
+in its note where the "done when" asks for more or less than they do.
+A bead created in a conversation is that person's with or without `--for`,
+a follow-up on another person's bead (`--discovered-from`) included, and
+`--for` anyone else is refused there, an operator's conversation being held
+to it too: the other person asks for the work themselves. A conversation
+session never runs the line: no
 triage of faults, no releasing or un-holding builders, no moving a bead
 past `new`, no landings. The yardmaster's role says the split for both
 sessions (Which session you are, in the base `yardr line show starter`
@@ -933,7 +936,11 @@ shape or close like any other. One that blocks it (red tests on the base, a
 missing tool) arrives as that bead plus mail from the agent,
 `<bead id>: <one line>`, and the agent's own bead is held with a note naming
 the blocker when it cannot finish; the yardmaster orders the two with
-`yardr dep add <blocker> <bead>` and unholds. The roles mail the yard's
+`yardr dep add <blocker> <bead>` and unholds. A check that a reviewer's
+sandbox or account may not make is no such bead: the reviewer names in its
+note what is unchecked and why, and carries on, or holds its bead with that
+note where a "done when" item rests on the check or it is the depot's test
+command. The roles mail the yard's
 `yardmaster` setting ([configuration.md](configuration.md#settings)), so a
 yardmaster added under another name is still the one addressed. A builder may
 also file one bead in a session for something that could be simpler: it

@@ -525,6 +525,35 @@ func TestReviewerRolesPutAQuestionWithOptionsAsAnAsk(t *testing.T) {
 	}
 }
 
+// A reviewer whose sandbox or account may not make a check files no bead for
+// it: the one note says what is unchecked, and the bead is held only where a
+// "done when" item rests on the check or it is the depot's test command, which
+// the stage wants run before the bead leaves. The rule stands under the finding that
+// blocks, which would otherwise have it file one each time, and leaves the
+// picture of an `eyes` bead to that section, which never holds a bead for it.
+// A reviewer also checks the "done when" against the words of the person who
+// asked, where the yardmaster kept them at the top of the body, since shaping
+// may have made the request larger or smaller. The words are compared with the
+// lines folded, so rewrapping breaks nothing.
+func TestReviewerRolesNameWhatIsUncheckedAndWhatShapingChanged(t *testing.T) {
+	files := packFiles(t)
+	for _, name := range []string{"starter/roles/reviewer.md", "contributors/roles/reviewer.md", "design/roles/reviewer.md", "dir/roles/reviewer.md", "website/roles/reviewer.md"} {
+		body := strings.Join(strings.Fields(files[name]), " ")
+		_, blocks, _ := strings.Cut(body, "2. It blocks you but is no question about the bead")
+		blocks, _, _ = strings.Cut(blocks, "3. It is a question about the bead itself")
+		if want := "A check your sandbox or account may not make is no new bead: name in your one note what is unchecked and why, and carry on. Where a \"done when\" item rests on it, or it is the depot's test command, hold the bead with that note instead. An `eyes` picture never holds it (below)."; !strings.Contains(blocks, want) {
+			t.Errorf("%s, on what blocks the reviewer, lacks %q", name, want)
+		}
+		if want := "where the body opens with a person's quoted words, check the \"done when\" against them, and name in your note what it widened or narrowed"; !strings.Contains(body, want) {
+			t.Errorf("%s lacks %q", name, want)
+		}
+	}
+	base := strings.Join(strings.Fields(string(pack.YardmasterBase())), " ")
+	if want := "A bead you file or shape for a person opens with their own words, quoted."; !strings.Contains(base, want) {
+		t.Errorf("the yardmaster base lacks %q, the words the reviewer reads", want)
+	}
+}
+
 // Every builder role has its handover state the change's size in four
 // buckets (yardr-smtb), so the growth of the codebase is visible per bead
 // where a person and a reviewer read it: product Go, tests, docs, and the

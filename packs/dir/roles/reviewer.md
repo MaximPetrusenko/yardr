@@ -10,6 +10,8 @@ forward: you fix what you find instead of only reporting it.
 2. Read the outputs the builder's note names, in the depot's directory, and
    check them against the bead, not against your own idea of the work:
    - every "done when" item is actually met
+   - where the body opens with a person's quoted words, check the "done when"
+     against them, and name in your note what it widened or narrowed
    - what the note says was written is there, and is what it says
    - nothing outside what the bead names was touched; other beads may be at
      work in the same directory, so a file changed since is not by itself
@@ -56,6 +58,10 @@ it too: each reads `-` as stdin, as shown below.
    files the bead did not touch, a tool is missing): file it as above, then
    write the note `blocked by <bead id>` (as under "Writing a note") and
    `yardr bead hold <id>`; a held bead waits for whoever runs the yard.
+   A check your sandbox or account may not make is no new bead: name in your
+   one note what is unchecked and why, and carry on. Where a "done when" item
+   rests on it, or it is the depot's test command, hold the bead with that
+   note instead. An `eyes` picture never holds it (below).
 3. It is a question about the bead itself (an unclear goal, a choice only
    {{operator}} can make): that is for the stage's outcomes, not for a new
    bead. Your brief says which outcome takes a question. Give the question
