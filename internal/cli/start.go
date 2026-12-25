@@ -204,8 +204,9 @@ const (
 
 // startYard starts herdr's server, unless it runs, and the daemon in the
 // background, unless one runs on the home already, and waits up to wait for
-// the yardmaster (waitYardmaster). It never fails: what went wrong is in the
-// result, in words for the person reading.
+// the yardmaster (waitYardmaster), trying again one the daemon gave up on
+// (retryGivenUp). It never fails: what went wrong is in the result, in words
+// for the person reading.
 func (a *app) startYard(ctx context.Context, cfg *config.Config, st store.API, yardmaster string, wait time.Duration, warn io.Writer) *startResult {
 	res := &startResult{}
 	// Without its server every start of the yardmaster fails and counts
@@ -221,6 +222,8 @@ func (a *app) startYard(ctx context.Context, cfg *config.Config, st store.API, y
 		if part.Started {
 			res.HerdrLog = herdrLog(cfg)
 		}
+		// Only now: with no server a start would fail, and count.
+		a.retryGivenUp(ctx, st, yardmaster, warn)
 	}
 	var exited <-chan error
 	if !config.DaemonRunning(cfg.DaemonLock()) {
@@ -283,16 +286,17 @@ const (
 // It asks only a person at a terminal, and only when the start is this run's
 // to make or leave: no daemon runs yet (one that does starts the yardmaster
 // whatever is answered here), and the yardmaster is enabled, has no session
-// and was not given up on. A kind with no one-shot form, and a harness that
-// is not on PATH (the start says so), are not asked about. The call costs a
-// model call, so it is made on a yes only.
+// and was not given up on (startYard tries that one again, with no question:
+// the person has asked for it to be started). A kind with no one-shot form,
+// and a harness that is not on PATH (the start says so), are not asked about.
+// The call costs a model call, so it is made on a yes only.
 func (a *app) askHarness(w io.Writer, ctx context.Context, cfg *config.Config, st store.API, yardmaster string) (goOn bool, err error) {
 	if a.json || !interactive() || a.agentSession() || config.DaemonRunning(cfg.DaemonLock()) {
 		return true, nil
 	}
 	r, err := st.GetCrew(ctx, yardmaster)
 	if err != nil || !r.Enabled || r.Live() || r.State == "failed" {
-		return true, nil // the wait says what is wrong with it
+		return true, nil // the start and its wait see to it
 	}
 	kind, _ := r.Config["kind"].(string)
 	kind = or(kind, defaultKind(ctx, st))
@@ -683,6 +687,8 @@ func placeOf(r store.CrewMember, yard string) *yardmasterPlace {
 func diagnose(ctx context.Context, cfg *config.Config, st store.API, r *store.CrewMember, yardmaster string, res *startResult) (known, next []string) {
 	yardr := yardrAt(cfg.Home)
 	gaveUp, started := false, res.DaemonStarted
+	// unseen is a program the last start did not find and this PATH has.
+	unseen := ""
 	// ask is the harness to ask for one real answer: of a session that sits
 	// silent, or of a start that failed with every program there. The pane
 	// and the reason say what happened; the call says whether the harness
@@ -725,17 +731,20 @@ func diagnose(ctx context.Context, cfg *config.Config, st store.API, r *store.Cr
 		}
 		if reason := lastStartFailure(ctx, st, *r); reason != "" {
 			known = append(known, "the last start failed with: "+reason)
-			// Not when herdr had no server for it: the harness was never
-			// started, and doctor's own line says what is wrong.
-			if len(absent(*r)) == 0 && !strings.Contains(reason, "server_not_running") && !strings.Contains(reason, "server_unavailable") {
+			unseen = foundHere(reason)
+			// Not when herdr had no server for it, or the daemon did not find
+			// a program it runs: the harness was never started, and doctor's
+			// own line says what is wrong.
+			if unseen == "" && len(absent(*r)) == 0 && !strings.Contains(reason, "server_not_running") && !strings.Contains(reason, "server_unavailable") {
 				ask = kind
 			}
 		} else if r.Enabled {
 			known = append(known, "no start has failed so far: the daemon may still be at it")
 		}
 	}
+	running := config.DaemonRunning(cfg.DaemonLock())
 	switch {
-	case !config.DaemonRunning(cfg.DaemonLock()):
+	case !running:
 		known = append(known, "no daemon is running on this yard")
 		next = append(next, fmt.Sprintf("start it in a terminal pane of its own, where you see what it does: %s daemon", yardr))
 	case started:
@@ -748,6 +757,9 @@ func diagnose(ctx context.Context, cfg *config.Config, st store.API, r *store.Cr
 	case r != nil && r.Live():
 	case r != nil && !r.Enabled:
 		next = append(next, fmt.Sprintf("let it run again: %s crew start %s", yardr, yardmaster))
+	// Not of a daemon this run started, which has this PATH.
+	case unseen != "" && running && !started:
+		next = append(next, olderPATH(cfg, yardr, unseen))
 	case gaveUp:
 		next = append(next, fmt.Sprintf("once that is fixed, have the daemon try again: %s crew start %s", yardr, yardmaster))
 	case r != nil && len(absent(*r)) > 0:

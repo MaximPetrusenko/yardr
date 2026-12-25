@@ -1005,9 +1005,10 @@ func upYard(t *testing.T, herdrRuns bool) (home string, st store.API, a func(jso
 
 // From nothing up starts herdr's server and the daemon, in that order with
 // the yard's server between, and says so; a second up finds all of it
-// running and starts nothing.
+// running and starts nothing. A crew member the daemon gave up on is named and
+// left as it is.
 func TestUpStartsWhatDoesNotRun(t *testing.T) {
-	home, _, a, herdrStarts, daemonStarts := upYard(t, false)
+	home, st, a, herdrStarts, daemonStarts := upYard(t, false)
 	stub(t, &serverRunning, func(context.Context, *config.Config) bool { return false })
 	out, err := run(t, a(false).rootCmd(), "up")
 	if err != nil || *herdrStarts != 1 || *daemonStarts != 1 {
@@ -1043,8 +1044,33 @@ func TestUpStartsWhatDoesNotRun(t *testing.T) {
 			t.Errorf("part %+v", p)
 		}
 	}
-	if !rep.Up || !slices.Equal(parts, []string{"herdr", "server", "daemon", "web"}) {
+	if !rep.Up || !slices.Equal(parts, []string{"herdr", "server", "daemon", "web"}) || rep.GivenUp != nil {
 		t.Fatalf("up --json: %+v", rep)
+	}
+
+	// up runs from login services too, where nobody asked for a yardmaster.
+	ctx := context.Background()
+	for range store.MaxStartFails {
+		if err := st.CrewStartFailedFor(ctx, "yardmaster", "", "herdr agent start: boom", time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err = run(t, a(false).rootCmd(), "up")
+	if r, _ := st.GetCrew(ctx, "yardmaster"); err != nil || r.State != "failed" || r.Failures != store.MaxStartFails {
+		t.Fatalf("up with a yardmaster given up on: %+v, %v\n%s", r, err, out)
+	}
+	wantText(t, out, "\n\nyardmaster was given up after 5 failed starts: "+hereAt(home, "yardr crew start yardmaster")+"\n\nThe yard in ")
+	out, err = run(t, a(true).rootCmd(), "up", "--json")
+	rep = upReport{}
+	if jerr := json.Unmarshal([]byte(out), &rep); err != nil || jerr != nil || !slices.Equal(rep.GivenUp, []string{"yardmaster"}) {
+		t.Fatalf("up --json: %v %v\n%s", err, jerr, out)
+	}
+	// A stopped one was not given up on: the person stopped it.
+	if err := st.SetCrewEnabled(ctx, "yardmaster", false, "", "Jo"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err = run(t, a(false).rootCmd(), "up"); err != nil || strings.Contains(out, "given up") {
+		t.Fatalf("up with a stopped yardmaster: %v\n%s", err, out)
 	}
 }
 

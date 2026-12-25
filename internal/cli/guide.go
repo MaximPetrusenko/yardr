@@ -43,7 +43,8 @@ func (a *app) setupCmd() *cobra.Command {
 a form. The steps are the ones yardr doctor lists, read from the store: the
 setup goes on where the yard stands, whoever did the earlier steps (this
 form, the yardmaster in its pane, a person on the command line), and can be run
-again at any time.
+again at any time. A yard with no depot and no work waiting on one reads as set
+up, and the forms still start at a depot there; leaving that page ends them.
 
 Every page ends in a command that exists, and shows its command line before
 it runs:
@@ -186,7 +187,11 @@ func (a *app) handOff(w, warn io.Writer, ctx context.Context, cfg *config.Config
 		talk = "Talk to the yardmaster: brings " + yardmaster + "'s pane to the front in herdr"
 	}
 	opts := []huh.Option[string]{huh.NewOption(talk, goYardmaster)}
-	if next := nextStep(steps); next != nil {
+	next, err := askedNext(ctx, st, steps)
+	if err != nil {
+		return err
+	}
+	if next != nil {
 		opts = append(opts, huh.NewOption("Keep going here: a short run of forms, next "+next.Title, goHere))
 	}
 	fmt.Fprintln(w)
@@ -241,9 +246,25 @@ func (g *guide) pages() map[string]page {
 	}
 }
 
+// askedNext is the step the forms go on with where a person asks for them: the
+// next one, and on a yard with none left and no depot, the depot. Such a yard
+// reads as set up, to yardr doctor too (setupState.steps), but a person who
+// asks for the forms still wants a place to work.
+func askedNext(ctx context.Context, st store.API, steps []setupStep) (*setupStep, error) {
+	if next := nextStep(steps); next != nil {
+		return next, nil
+	}
+	depots, err := st.Depots(ctx)
+	if err != nil || len(depots) > 0 {
+		return nil, err
+	}
+	step := setupState{}.depotStep()
+	return &step, nil
+}
+
 // guide takes the steps not done one page at a time, asking after each how
-// to go on, until none is left, a page is left undone, or the person stops
-// or goes to the yardmaster.
+// to go on, until none is left (askedNext), a page is left undone, or the
+// person stops or goes to the yardmaster.
 func (a *app) guide(w, warn io.Writer, ctx context.Context, cfg *config.Config, st store.API) error {
 	g := &guide{a: a, cfg: cfg, st: st, w: w, warn: warn}
 	yardr := yardrAt(cfg.Home)
@@ -252,7 +273,10 @@ func (a *app) guide(w, warn io.Writer, ctx context.Context, cfg *config.Config, 
 		if err != nil {
 			return err
 		}
-		next := nextStep(steps)
+		next, err := askedNext(ctx, st, steps)
+		if err != nil {
+			return err
+		}
 		if next == nil {
 			fmt.Fprintln(w, "\nThe setup is complete.")
 			if err := g.offerLanded(ctx); err != nil {
@@ -281,7 +305,10 @@ func (a *app) guide(w, warn io.Writer, ctx context.Context, cfg *config.Config, 
 		if steps, err = setupSteps(ctx, st); err != nil {
 			return err
 		}
-		after := nextStep(steps)
+		after, err := askedNext(ctx, st, steps)
+		if err != nil {
+			return err
+		}
 		switch {
 		case after == nil:
 			continue

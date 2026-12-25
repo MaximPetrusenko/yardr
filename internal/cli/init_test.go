@@ -1230,6 +1230,7 @@ func TestInitNamesTelemetrySwitch(t *testing.T) {
 }
 
 // The harness list marks what is installed and defaults to the first of it.
+// With none, the lines before it say where to get one.
 func TestHarnessOptions(t *testing.T) {
 	stubLookPath(t, "kimi", "cursor-agent")
 	opts, def := harnessOptions()
@@ -1244,10 +1245,16 @@ func TestHarnessOptions(t *testing.T) {
 		!strings.HasSuffix(labels["claude"], "not on PATH") {
 		t.Fatalf("labels = %v", labels)
 	}
+	if got := noHarnessLines(def); got != "" {
+		t.Errorf("with a harness installed: %q", got)
+	}
 	stubLookPath(t)
-	if _, def := harnessOptions(); def != "claude" {
+	_, def = harnessOptions()
+	if def != "claude" {
 		t.Fatalf("nothing installed: default %s", def)
 	}
+	wantText(t, noHarnessLines(def), "Claude Code:\n", "npm install -g @anthropic-ai/claude-code (https://claude.com/claude-code)\n",
+		"Codex:\n", "npm install -g @openai/codex\n", "opencode:\n", "https://opencode.ai\n", "yardr doctor lists the rest.\n")
 	fakeTools(t, map[string]string{"claude": toolAnswers})
 	if _, def := harnessOptions(); def == "claude" {
 		t.Errorf("a claude that is another program is the default: %s", def)

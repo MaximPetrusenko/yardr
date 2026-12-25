@@ -310,6 +310,23 @@ func (n need) getLines() string {
 	return "  Get it: " + n.Get + "\n"
 }
 
+// noHarnessLines is what the onboarding says before its list of harnesses on a
+// machine with none: where to get the three a person most likely has in mind,
+// and that yardr doctor has the rest. It is "" where one is installed. def is
+// where the list starts (harnessOptions): an installed harness, else a kind
+// that is not on PATH.
+func noHarnessLines(def string) string {
+	if onPath(def) {
+		return ""
+	}
+	out := "No harness is on PATH yet, and the yardmaster runs on one. Where to get one:\n\n"
+	for _, kind := range []string{"claude", "codex", "opencode"} {
+		n := missingHarness(kind, forNewYard)
+		out += n.Label + ":\n" + n.getLines()
+	}
+	return out + "\nyardr doctor lists the rest.\n\n"
+}
+
 // onPath reports whether a program named as kind's harness is on PATH. That
 // is all it says: whether the program is the harness is what probe asks.
 func onPath(kind string) bool {

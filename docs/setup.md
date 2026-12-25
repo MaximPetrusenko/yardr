@@ -51,7 +51,9 @@ in conversation with you, or you on the command line. Run it again at any time.
 With no depot the list reads done: a yard whose first work needs no depot is
 set up with none, and `yardr doctor` and `yardr setup` print that. The depot
 steps start when the work first needs one, a bead of work with no depot to do
-it in, and read as before once a depot exists.
+it in, and read as before once a depot exists. The forms you ask for start at a
+depot there all the same: the onboarding offers "Keep going here", and `yardr
+setup` opens the depot page. Leaving that page ends them.
 
 The yardmaster's first run reads the same list through `yardr doctor`. There
 is no second list to keep in step with it.

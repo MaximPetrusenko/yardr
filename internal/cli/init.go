@@ -932,7 +932,7 @@ func onboardForm(ctx context.Context, w io.Writer, home string, part *partYard, 
 	o := initOptions{Harness: def, Yardmaster: "yardmaster", Dir: filepath.Dir(home), Operator: operator, Style: defaultStyle, Start: true,
 		// The form's answers are given, whatever the store holds.
 		Given: map[string]bool{"harness": true, "operator": true, "yardmaster": true, "style": true, "about": true}}
-	fmt.Fprintf(w, "No yard in %s yet. This sets one up: a default agent harness, and a yardmaster on it.\n\n", home)
+	fmt.Fprintf(w, "No yard in %s yet. This sets one up: a default agent harness, and a yardmaster on it.\n\n%s", home, noHarnessLines(def))
 	if part != nil {
 		o.Yardmaster = or(part.yardmaster, o.Yardmaster)
 		if _, ok := styleOf(part.style); ok {

@@ -192,7 +192,8 @@ itself.
 time (30s, 1m, 2m, 4m), and gives up after five failed starts in a row: the
 crew member is `failed`, a `crew_gave_up` event is on its journal (in every
 default `--on`, so the yardmaster hears of another crew member's) and nothing
-starts it until `yardr crew start <name>`, which also clears the count.
+starts it until `yardr crew start <name>`, which also clears the count (`yardr
+init --start` does the same for the yardmaster).
 Each failed start is a `crew_start_failed` event with the reason. Where herdr
 fails the agent's start, the reason goes on to say what yardr could see:
 `(harness claude <version>; pane: <lines>)`, the harness that is installed and

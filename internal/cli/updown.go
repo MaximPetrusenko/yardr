@@ -88,18 +88,6 @@ func (p yardPart) line(w io.Writer, did string) {
 	fmt.Fprintf(w, "%-15s %s\n", p.name(), did)
 }
 
-// upReport is the answer of yardr up.
-type upReport struct {
-	Home string `json:"home"`
-	// Up is whether the three a yard works with run now: herdr's server,
-	// the yard's server and the daemon.
-	Up    bool       `json:"up"`
-	Parts []yardPart `json:"parts"`
-	// Login are the login services, with --login: what was installed,
-	// what was found, what was left.
-	Login []loginUnit `json:"login,omitempty"`
-}
-
 // spawnHerdr starts herdr's headless server, `herdr server`, detached from
 // this terminal as the yard's own server is, logging to log; tests replace
 // it. It is the server of the herdr session the yard names when it names
@@ -197,13 +185,16 @@ A part that runs already is left alone, so yardr up is safe to repeat. Each
 part has one line: running already, started, or NOT with what kept it and the
 one thing to do about it. The daemon is not started while herdr's server
 does not answer: every start of an agent would fail and count against it.
+A crew member the daemon gave up on stays given up, since up runs from login
+services too: it is named, with the command that starts it.
 
 herdr is looked for on PATH, then with your login shell, as yardr doctor
 looks: a window starts yardr without what your profile adds to PATH. What up starts
 as its own child gets that shell's PATH after its own, where there is a login shell to ask.
 
 --json prints the same as data: each part with running, started, pid, and
-error and do for what could not be started; up is whether herdr's server,
+error and do for what could not be started; given_up names the crew members
+given up on; up is whether herdr's server,
 the server and the daemon all run. The exit status is 0 when they do, 1
 when one does not, 2 on a home with no yard.
 
@@ -427,6 +418,9 @@ func (a *app) up(ctx context.Context, cfg *config.Config, login bool) (*upReport
 		}
 		rep.Parts = append(rep.Parts, p)
 	}
+	if srv.Running {
+		rep.GivenUp = givenUp(ctx, st)
+	}
 	rep.Up = herdrPart.Running && srv.Running && daemon.Running
 	return rep, nil
 }
@@ -501,32 +495,6 @@ func (a *app) upHerdr(ctx context.Context, cfg *config.Config, login bool) (p ya
 	}
 	p.Error, p.Do = fmt.Sprintf("herdr server was started and does not answer after %s", startWait), "read "+log
 	return p, l
-}
-
-func (r *upReport) print(w io.Writer) {
-	for _, p := range r.Parts {
-		switch {
-		case p.Error != "" || p.Started:
-			p.line(w, "started")
-		case p.Running:
-			p.line(w, "running already")
-		}
-		// A part the yard does not have (no address set) has no line.
-	}
-	printLogin(w, r.Login)
-	yardr := yardrAt(r.Home)
-	if !r.Up {
-		fmt.Fprintf(w, "\nThe yard in %s is not up: see NOT above.\n", r.Home)
-		return
-	}
-	fmt.Fprintf(w, "\nThe yard in %s is up. The daemon starts the crew and dispatches the beads that wait.\n", r.Home)
-	fmt.Fprintf(w, "What runs: %s status. Talk to the yardmaster: %s chat. Stop it all: %s down\n", yardr, yardr, yardr)
-	switch {
-	case loginFailed(r.Login):
-		fmt.Fprintln(w, "It does not all start at login: see NOT under \"At login\".")
-	case len(r.Login) > 0:
-		fmt.Fprintf(w, "It starts at every login from now on. To end that: %s down --login\n", yardr)
-	}
 }
 
 // The states of a yardAgent, as herdr names what an agent does, and gone

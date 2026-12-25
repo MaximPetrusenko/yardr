@@ -391,6 +391,17 @@ func TestSetupForms(t *testing.T) {
 	if out := setup(t, st); !slices.Equal(f.asked, []string{"landed", "link"}) || !strings.Contains(out, "The forms end here") || !strings.Contains(out, "  done   a first bead: ") {
 		t.Errorf("asked %v on a yard with every page done:\n%s", f.asked, out)
 	}
+
+	// Once the first bead has landed nothing is left, and the forms say so.
+	for _, stage := range []string{"review", "clear", "approved", "merged"} {
+		if _, err := st.Advance(ctx, beads[0].ID, stage, store.Expect{}, "Jo"); err != nil {
+			t.Fatalf("to %s: %v", stage, err)
+		}
+	}
+	f.asked = nil
+	if out := setup(t, st); !slices.Equal(f.asked, []string{"landed", "link"}) || !strings.Contains(out, "The setup is complete.") || strings.Contains(out, "\nSetup: ") {
+		t.Errorf("asked %v once the first bead landed:\n%s", f.asked, out)
+	}
 }
 
 // The setup goes on where the yard stands: stopped after every page and run
@@ -645,18 +656,18 @@ func TestSetupTalkToTheYardmaster(t *testing.T) {
 // Where no form can run (no terminal, --json, an agent's own pane) setup
 // prints the steps and the command for the next one, and asks nothing. With
 // no depot and no work it prints the short done list instead: the limits
-// note alone, no next step.
+// note alone, no next step. Forms open the depot page on such a yard: a person
+// who asks for them wants a place to work.
 func TestSetupWithoutForms(t *testing.T) {
 	f := &former{answers: map[string]any{"link": false}}
 	home, st, _ := setupYard(t, f)
-	// With forms, there is no depot page to offer: the only setup action is
-	// the completion message. The separate link offer still runs.
+	f.abort = func(fld huh.Field) bool { return fld.GetKey() == "path" }
 	withForms := setup(t, st)
-	wantText(t, withForms, "The setup is complete.")
-	if strings.Contains(withForms, "\nSetup: ") || !slices.Equal(f.asked, []string{"link"}) {
-		t.Fatalf("setup offered a page or asked something besides linking: %v\n%s", f.asked, withForms)
+	wantText(t, withForms, "\nSetup: a depot\n", "Cancelled at: a depot.")
+	if !slices.Equal(f.asked, []string{"path"}) {
+		t.Fatalf("setup asked %v, want the depot page alone:\n%s", f.asked, withForms)
 	}
-	f.asked = nil
+	f.abort, f.asked = nil, nil
 	setInteractive(t, false)
 	out := setup(t, st)
 	wantText(t, out, "  note   the subscriptions' limits, from aiquokka (optional): no source named aiquokka is declared")
@@ -773,36 +784,41 @@ func TestSetupListsHerdrLoginWhenComplete(t *testing.T) {
 	}
 }
 
-// The onboarding ends in the hand-off: with no depot and no work the setup
-// reads done, so no page is offered to keep going to, and the only answer
-// is the yardmaster. Run for yardr setup itself, the command asks no second
-// time.
+// The onboarding ends in the hand-off, which a new yard offers both ways on:
+// talk to the yardmaster, or keep going here, which opens the depot page though
+// the setup reads done there. Run for yardr setup itself, the command asks no
+// second time.
 func TestOnboardingKeepsGoing(t *testing.T) {
-	home := newHomeDir(t)
-	actAsOperator(t)
-	setInteractive(t, true)
-	stubLookPath(t, "claude", "git", "herdr")
-	st := storetest.New(t)
-	stubStart(t, st, yardmasterHandle())
-	stubPane(t, answeredPane)
-	chats := stubChat(t)
-	f := &former{t: t, goes: []string{goYardmaster}}
-	stubAsk(t, f.ask)
+	for _, pick := range []string{goYardmaster, goHere} {
+		t.Run(pick, func(t *testing.T) {
+			home := newHomeDir(t)
+			actAsOperator(t)
+			setInteractive(t, true)
+			stubLookPath(t, "claude", "git", "herdr")
+			st := storetest.New(t)
+			stubStart(t, st, yardmasterHandle())
+			stubPane(t, answeredPane)
+			chats := stubChat(t)
+			f := &former{t: t, goes: []string{pick}, abort: func(fld huh.Field) bool { return fld.GetKey() == "path" }}
+			stubAsk(t, f.ask)
 
-	out, err := run(t, testApp(t, st, home, "USER="+os.Getenv("USER")).rootCmd(), "setup")
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantText(t, out, "yard created", "yardmaster is running, in herdr",
-		"You left the chat; yardmaster keeps running. To come back: yardr --home "+home+" chat\n")
-	if !slices.Equal(*chats, []string{"yardmaster, expecting yardmaster"}) {
-		t.Errorf("chats %v:\n%s", *chats, out)
-	}
-	if strings.Contains(out, "\nSetup: ") {
-		t.Errorf("a setup page ran on a yard that reads done:\n%s", out)
-	}
-	if n := len(slices.DeleteFunc(slices.Clone(f.asked), func(k string) bool { return k != "go" })); n != 1 {
-		t.Errorf("asked how to go on %d times: %v", n, f.asked)
+			out, err := run(t, testApp(t, st, home, "USER="+os.Getenv("USER")).rootCmd(), "setup")
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantText(t, out, "yard created", "yardmaster is running, in herdr")
+			if n := len(slices.DeleteFunc(slices.Clone(f.asked), func(k string) bool { return k != "go" })); n != 1 {
+				t.Errorf("asked how to go on %d times: %v", n, f.asked)
+			}
+			if pick == goHere {
+				wantText(t, out, "\nSetup: a depot\n", "Cancelled at: a depot.")
+				return
+			}
+			wantText(t, out, "You left the chat; yardmaster keeps running. To come back: yardr --home "+home+" chat\n")
+			if !slices.Equal(*chats, []string{"yardmaster, expecting yardmaster"}) || strings.Contains(out, "\nSetup: ") {
+				t.Errorf("chats %v:\n%s", *chats, out)
+			}
+		})
 	}
 }
 

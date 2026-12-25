@@ -1030,6 +1030,12 @@ logs), `daemon_started`, `daemon_log`, `running`, `yardmaster` (`agent`,
 the conversation with the yardmaster, once it is up), `problem`, `known`,
 `next`.
 
+A yardmaster the daemon had given up on is tried again before the wait, as
+`yardr crew start` does; one that is disabled is not. Where the daemon, which
+was running already, did not find a program that this run finds, how to go on
+says so in place of waiting for its next try: `yardr down`, then `yardr up`
+(`yardr daemon install` for a login service).
+
 A yardmaster whose session runs and that has not answered its first prompt may
 have a harness that waits at something yardr does not answer: a login, a
 dialog, a question. Where a chat would open (a terminal, no `--json`, no
@@ -1108,7 +1114,10 @@ ask: from a card or a run, up's own PATH is the server's short one.
 
 A part that could not be started has `NOT`, what kept it, and the one thing
 to do. The exit status is 0 when herdr's server, the server and the daemon
-run, 1 when one does not, 2 on a home with no yard.
+run, 1 when one does not, 2 on a home with no yard. A crew member the daemon
+gave up on after five failed starts is left so, since up also runs from login
+services: it is named, with `yardr crew start <name>`, and in `--json` under
+`given_up`.
 
 **`yardr down`** stops, in this order: the daemon, so that nothing is
 dispatched or started under it; every agent this yard started, a crew

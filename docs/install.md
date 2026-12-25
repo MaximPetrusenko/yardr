@@ -241,7 +241,9 @@ script: only the pinned file, once it checks out. A herdr already at
 `~/.local/bin/herdr` is used as it is and never replaced (`herdr update` keeps
 it current); the onboarding then only puts the directory on PATH for the run.
 Without a terminal, nothing is offered and the command is printed, as
-`install.sh` prints it. A harness (claude, codex) is not offered this way.
+`install.sh` prints it. A harness (claude, codex) is not offered this way: with
+none on PATH, the onboarding says where to get claude, codex and opencode
+before it asks which one the yard runs on.
 
 Then run `yardr` for the onboarding ([the README](../README.md#quick-start)).
 It ends in [`yardr chat`](chat.md#from-the-onboarding), talking to the
@@ -250,6 +252,16 @@ yardmaster in the terminal you ran it in.
 From then on `yardr up` starts everything the yard needs that is not
 running, herdr's server included, and `yardr down` stops the yard and its
 agents: [Starting and stopping a yard](configuration.md#starting-and-stopping-a-yard).
+A crew member the daemon gave up on after five failed starts stays so until
+someone starts it: `yardr init --start` tries the yardmaster again, and `yardr
+up`, which also runs from login services, names it with the command,
+`yardr crew start <name>`.
+
+A daemon keeps the PATH it was started with. Where a start failed because the
+daemon did not find herdr, or another program it runs itself, that your terminal
+finds, `yardr init --start` says so, and what to do: `yardr down`, then `yardr
+up`, or `yardr daemon install` in that terminal where the daemon is a login
+service.
 
 ## herdr's server
 
