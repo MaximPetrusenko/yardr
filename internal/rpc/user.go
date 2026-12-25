@@ -349,8 +349,10 @@ const callHeld = "the yard could not do that; why is an operator's to read"
 // but for a failure of the yard's own file (store.OperationalError) to a
 // device that is no operator's, which is told that it failed and not on
 // which file. A refusal reads whole, as does every error to a device of an
-// operator. The full words of a held error are logged, for the operator.
-func (u *UserServer) shapeUserErr(ctx context.Context, name string, err error) error {
+// operator. The full words of a held error are logged, for the operator, and
+// a refused call on a card by its reason alone (logRefusedCard).
+func (u *UserServer) shapeUserErr(ctx context.Context, name string, body []byte, err error) error {
+	u.logRefusedCard(name, body, store.RefusedWhy(err))
 	var op *store.OperationalError
 	if !u.withholds(ctx) || !errors.As(err, &op) {
 		return err
@@ -886,6 +888,7 @@ func (u *UserServer) call(w http.ResponseWriter, r *http.Request) {
 	overLink := operators && name == "GiveSecret" && r.RemoteAddr == linkRemoteAddr
 	if operators && !overLink {
 		if why := u.operatorInTheClear(r, name); why != "" {
+			u.logRefusedUnread(name, "in the clear")
 			writeJSON(w, reply{Error: toWire(errors.New(why))})
 			return
 		}
@@ -913,6 +916,7 @@ func (u *UserServer) call(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if why := u.bodyInTheClear(r, c, name, body, own, overLink); why != "" {
+		u.logRefusedCard(name, body, "in the clear")
 		writeJSON(w, reply{Error: toWire(errors.New(why))})
 		return
 	}

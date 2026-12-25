@@ -464,7 +464,7 @@ func (w *wtx) prepareSourceCall(ctx context.Context, id string, seq uint64, acto
 		return nil, fmt.Errorf("ask %d: %w. %s", seq, err, nothingRan)
 	}
 	if !sameMap(card.Seen, was.Seen) || !slices.Equal(card.Does, was.Does) || card.Back != was.Back || card.BackBy != was.BackBy {
-		return nil, w.sourceCallStale(seq, was, card)
+		return nil, refuse(RefusedStale, w.sourceCallStale(seq, was, card))
 	}
 	_, d, err := sourceIn(w.Tx, srcName)
 	if err != nil {

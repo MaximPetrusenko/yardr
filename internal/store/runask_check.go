@@ -398,7 +398,7 @@ func (w *wtx) prepareSourceCheck(ctx context.Context, id string, seq uint64, act
 		return nil, fmt.Errorf("ask %d: %w. %s", seq, err, nothingRan)
 	}
 	if !sameMap(card.Seen, was.Seen) || !slices.Equal(card.Does, was.Does) || card.Back != was.Back || card.BackBy != was.BackBy {
-		return nil, w.sourceCheckStale(seq, was, card)
+		return nil, refuse(RefusedStale, w.sourceCheckStale(seq, was, card))
 	}
 	// Weighed again, as approveAsk weighs every other row.
 	weight, err := w.weighRun(c, card)
@@ -425,7 +425,7 @@ func (w *wtx) prepareSourceCheck(ctx context.Context, id string, seq uint64, act
 		if err != nil {
 			return nil, fmt.Errorf("ask %d: %w. %s", seq, err, nothingRan)
 		}
-		return nil, w.sourceCheckStale(seq, was, card)
+		return nil, refuse(RefusedStale, w.sourceCheckStale(seq, was, card))
 	}
 	return &sourceCheckJob{bead: row.ID, asker: r.Note.Author, ask: seq, argv: argv, does: was.Does,
 		src: src, d: d, user: user, address: address, notify: u.Notify}, nil

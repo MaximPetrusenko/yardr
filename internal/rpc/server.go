@@ -161,7 +161,7 @@ type api struct {
 	// to answer it as it is. The listener sets it, to hold the words of
 	// the yard's own file failing from a device that is no operator's;
 	// the socket answers every error whole.
-	shapeErr func(ctx context.Context, name string, err error) error
+	shapeErr func(ctx context.Context, name string, body []byte, err error) error
 	// meter counts the served device calls by method and device
 	// (callmeter.go); the socket's carry no caller and are not counted.
 	meter *callMeter
@@ -465,7 +465,7 @@ func (a *api) call(w http.ResponseWriter, r *http.Request, name string, body jso
 	result, more, err := invoke(ctx, m, body)
 	if err != nil {
 		if a.shapeErr != nil {
-			err = a.shapeErr(ctx, m.name, err)
+			err = a.shapeErr(ctx, m.name, body, err)
 		}
 		writeJSON(w, reply{Error: toWire(err)})
 		return
@@ -605,7 +605,7 @@ func (a *api) blob(w http.ResponseWriter, r *http.Request) {
 		return
 	} else if err != nil {
 		if a.shapeErr != nil {
-			err = a.shapeErr(r.Context(), "Blob", err)
+			err = a.shapeErr(r.Context(), "Blob", nil, err)
 		}
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

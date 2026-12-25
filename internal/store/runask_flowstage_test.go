@@ -839,6 +839,7 @@ func TestApproveAskOrdinarySerializesRollbackRetryWithConcurrentDefer(t *testing
 		if err == nil || !strings.Contains(err.Error(), "asked again as ask") {
 			t.Fatalf("ApproveAsk on stale plan = %v, want askedAgain refusal", err)
 		}
+		wantStale(t, err)
 		again := askedAgainSeq(t, err)
 		if got := y.asked(t, seq); got.State != AskTakenBack {
 			t.Fatalf("original ask state = %s, want taken back", got.State)

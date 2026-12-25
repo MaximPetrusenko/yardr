@@ -380,9 +380,11 @@ func TestDepotPushApprovalRefusesWhenTheYardChanged(t *testing.T) {
 	if _, err := y.SetGroup(y.ctx, "web-assembly", GroupEdit{Set: map[string]any{"log": "/tmp/other.log"}}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
+	_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
+	if err == nil || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving after the group changed = %v, want a stale refusal", err)
 	}
+	wantStale(t, err)
 	y2 := depotPushYard(t)
 	seq2 := y2.ask(t, depotPushAsk("web", false), "yardmaster")
 	if err := y2.write(func(w *wtx) error { return w.Bucket(bSettings).Delete([]byte(EdgeSetting)) }); err != nil {

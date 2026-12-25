@@ -130,6 +130,23 @@ func TestHookRegisterMakesSecretAndCalls(t *testing.T) {
 		t.Fatalf("the ask is %s after the refusal, want it open", got.State)
 	}
 
+	// An address the card was written from changed since: the approval is
+	// stale before its first phase too, and is taken once it is as it was.
+	if err := y.SetSetting(y.ctx, HookPublicURLSetting, "https://moved.example/hooks", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil, 0)
+	if err == nil || !strings.HasSuffix(err.Error(), nothingRan) {
+		t.Fatalf("approving the hook after its address changed = %v", err)
+	}
+	wantStale(t, err)
+	if len(hits) != 0 {
+		t.Fatalf("the stale approval made the register call %d times", len(hits))
+	}
+	if err := y.SetSetting(y.ctx, HookPublicURLSetting, "https://yard.example/hooks", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+
 	// The hook add is a trust card, and a paired device approves it as it
 	// approves any weighty card. The approval writes in two phases with the
 	// register call between them, and both carry the device: the answer's

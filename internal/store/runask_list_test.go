@@ -120,8 +120,9 @@ func (y *askYard) approved(t *testing.T, e Event, seq uint64) {
 }
 
 // refusedStale approves the ask seq and holds the refusal to want, with the
-// words every stale approval ends in, and the ask to be open still.
-func (y *askYard) refusedStale(t *testing.T, seq uint64, want string) {
+// words every stale approval ends in, and the ask to be open still. It answers
+// the refusal.
+func (y *askYard) refusedStale(t *testing.T, seq uint64, want string) error {
 	t.Helper()
 	_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
 	if err == nil || !strings.Contains(err.Error(), want) || !strings.HasSuffix(err.Error(), nothingRan) {
@@ -129,6 +130,16 @@ func (y *askYard) refusedStale(t *testing.T, seq uint64, want string) {
 	}
 	if r := y.asked(t, seq); r.State != AskOpen {
 		t.Fatalf("the ask is %s after a refused approval", r.State)
+	}
+	return err
+}
+
+// wantStale holds the refusal err to stale, the reason the yard's log gives
+// for it (RefusedWhy).
+func wantStale(t *testing.T, err error) {
+	t.Helper()
+	if why := RefusedWhy(err); why != RefusedStale {
+		t.Errorf("the reason of %v is %q, want %q", err, why, RefusedStale)
 	}
 }
 

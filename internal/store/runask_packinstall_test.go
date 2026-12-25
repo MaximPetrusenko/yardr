@@ -146,6 +146,7 @@ func TestPackInstallStale(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "its bytes changed since") {
 			t.Fatalf("ApproveAsk = %v, want a bytes-changed refusal", err)
 		}
+		wantStale(t, err)
 		if r := y.asked(t, seq); r.State != AskOpen {
 			t.Fatalf("the ask is %s after a refused approval", r.State)
 		}

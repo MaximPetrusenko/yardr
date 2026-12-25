@@ -65,12 +65,12 @@ func expectedAskTurn(ctx context.Context) answerExpect {
 func closedAskErr(seq uint64, r *ResolvedAsk, once string) error {
 	switch r.State {
 	case AskDeclined:
-		return fmt.Errorf("ask %d was declined: %s", seq, declinedLine(*r.Current))
+		return refuse(RefusedNotOpen, fmt.Errorf("ask %d was declined: %s", seq, declinedLine(*r.Current)))
 	case AskTakenBack:
-		return fmt.Errorf("ask %d is asked no more: %s", seq, takenBackLine(*r.Current))
+		return refuse(RefusedNotOpen, fmt.Errorf("ask %d is asked no more: %s", seq, takenBackLine(*r.Current)))
 	case AskAnswered:
 		if once != "" {
-			return fmt.Errorf("ask %d was approved already, by %s: %s", seq, r.Current.Note.Author, once)
+			return refuse(RefusedNotOpen, fmt.Errorf("ask %d was approved already, by %s: %s", seq, r.Current.Note.Author, once))
 		}
 	}
 	return nil

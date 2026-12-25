@@ -800,7 +800,7 @@ func (w *wtx) approveDepotPush(ctx context.Context, row *beadRow, r *ResolvedAsk
 		return nil, fmt.Errorf("ask %d: push to %s is on already for depot %s. %s", seq, st.src.Host, was.Depot, nothingRan)
 	}
 	if !sameMap(card.Seen, was.Seen) {
-		if err := w.depotPushStale(seq, was, card); err != nil {
+		if err := refuse(RefusedStale, w.depotPushStale(seq, was, card)); err != nil {
 			return nil, err
 		}
 	}

@@ -337,7 +337,7 @@ func TestWeightIsHeldAtApproval(t *testing.T) {
 
 	// Written without weight, weighty now.
 	seq := y.askUnweighed(t, listAsk("mckean", "source grant crm note --crew yardmaster"), "yardmaster")
-	y.refusedStale(t, seq, "ask "+itoa(seq)+" was written without its weight, and the yard weighs it weighty (outside) now")
+	wantStale(t, y.refusedStale(t, seq, "ask "+itoa(seq)+" was written without its weight, and the yard weighs it weighty (outside) now"))
 	if got := y.grants(t); len(got) != 0 {
 		t.Fatalf("a stale approval granted %v", got)
 	}
@@ -366,7 +366,7 @@ func TestWeightIsHeldAtApproval(t *testing.T) {
 	if _, err := y.SetSource(y.ctx, "crm", SourceUpdatesPerHour, "1", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, seq, "ask "+itoa(seq)+" was weighed weighty (outside) when it was written, and the yard weighs it routine now")
+	wantStale(t, y.refusedStale(t, seq, "ask "+itoa(seq)+" was weighed weighty (outside) when it was written, and the yard weighs it routine now"))
 	if got := y.source(t).CallLimit(); got != 2 {
 		t.Fatalf("a stale approval set calls_per_hour to %d", got)
 	}

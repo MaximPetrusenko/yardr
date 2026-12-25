@@ -390,7 +390,7 @@ func TestSourceCheckStale(t *testing.T) {
 	if err := os.WriteFile(file, []byte("PHONE_USER=ada-moved\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, ask, "was written while ada's PHONE_USER for phone was another: it was set since")
+	wantStale(t, y.refusedStale(t, ask, "was written while ada's PHONE_USER for phone was another: it was set since"))
 	if err := os.WriteFile(file, []byte("OTHER=nothing\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

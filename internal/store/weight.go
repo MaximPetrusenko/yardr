@@ -137,9 +137,9 @@ func weightStale(seq uint64, was, now []AskWeight) error {
 		return nil
 	}
 	if len(was) == 0 {
-		return fmt.Errorf("ask %d was written without its weight, and the yard weighs it %s now: a weighty card is approved only from a card that showed its weight. %s", seq, WeightWords(now), nothingRan)
+		return refuse(RefusedStale, fmt.Errorf("ask %d was written without its weight, and the yard weighs it %s now: a weighty card is approved only from a card that showed its weight. %s", seq, WeightWords(now), nothingRan))
 	}
-	return fmt.Errorf("ask %d was weighed %s when it was written, and the yard weighs it %s now: the card is from before that changed. %s", seq, WeightWords(was), WeightWords(now), nothingRan)
+	return refuse(RefusedStale, fmt.Errorf("ask %d was weighed %s when it was written, and the yard weighs it %s now: the card is from before that changed. %s", seq, WeightWords(was), WeightWords(now), nothingRan))
 }
 
 // weighedRefusal says why the approval of the ask seq is refused when the
@@ -157,7 +157,7 @@ func weighedRefusal(seq uint64, weight []AskWeight, weighed bool) error {
 	if len(weight) == 0 || weighed {
 		return nil
 	}
-	return fmt.Errorf("ask %d is %s: approve it where its weight is shown; %s", seq, WeightWords(weight), WeighedSays)
+	return refuse(RefusedUnweighed, fmt.Errorf("ask %d is %s: approve it where its weight is shown; %s", seq, WeightWords(weight), WeighedSays))
 }
 
 // WeighedSays is the tail of every refusal for a missing weighed, so that a

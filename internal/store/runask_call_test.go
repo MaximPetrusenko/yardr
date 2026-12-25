@@ -236,10 +236,11 @@ func TestSourceCallSecretCard(t *testing.T) {
 	if err := os.WriteFile(changedFile, []byte(changedSecret), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, changedAsk, "mckean", true, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "another secret in the file of value") {
+	_, err = y.ApproveAsk(y.ctx, y.bead, changedAsk, "mckean", true, nil, 0)
+	if err == nil || !strings.Contains(err.Error(), "another secret in the file of value") {
 		t.Fatalf("approving a changed secret file = %v", err)
 	}
+	wantStale(t, err)
 	if len(hits) != 1 {
 		t.Fatalf("the stale secret approval sent %d calls", len(hits)-1)
 	}
@@ -299,10 +300,11 @@ func TestSourceCallStaleAndRule(t *testing.T) {
 	if err := os.WriteFile(scriptFile, []byte("two\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "was written for another script file") {
+	_, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil, 0)
+	if err == nil || !strings.Contains(err.Error(), "was written for another script file") {
 		t.Fatalf("approving a changed file = %v", err)
 	}
+	wantStale(t, err)
 	if len(hits) != 0 {
 		t.Fatalf("the stale approval sent %d calls", len(hits))
 	}

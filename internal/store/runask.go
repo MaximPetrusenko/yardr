@@ -864,7 +864,7 @@ func (w *wtx) approveAsk(ctx context.Context, id string, seq uint64, actor strin
 		return nil, fmt.Errorf("ask %d: %w. %s", seq, err, nothingRan)
 	}
 	if was.General != nil || !sameMap(card.Seen, was.Seen) || !slices.Equal(card.Does, was.Does) || card.Back != was.Back || card.BackBy != was.BackBy || !samePlan(card.Plan, was.Plan) {
-		if err := c.stale(w, seq, was, card); err != nil {
+		if err := refuse(RefusedStale, c.stale(w, seq, was, card)); err != nil {
 			return nil, err
 		}
 		// The row held the approval to the card as it stands now: the

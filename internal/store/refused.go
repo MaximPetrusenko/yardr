@@ -11,19 +11,21 @@ import (
 // the bead (see Store.refused).
 const MoveRefused = "move_refused"
 
-// Why a move was refused, as move_refused says it. RefusedOther is a move
-// that failed for a reason the store does not name: the agent's command did
-// not take either way.
+// Why a move or an answer to a card was refused, as move_refused and the
+// listener's log say it. RefusedOther is one that failed for a reason the
+// store does not name: the command did not take either way.
 const (
-	RefusedStale      = "stale"       // the session no longer owns the bead, or the bead changed (Expect)
+	RefusedStale      = "stale"       // the session no longer owns the bead, or the bead or the card changed (Expect)
 	RefusedNotAllowed = "not_allowed" // the bead's flow has no such move or outcome
 	RefusedNotMember  = "not_member"  // the stage's group has members, and the agent is none
 	RefusedNotFound   = "not_found"   // no such bead: logged on the session's own
+	RefusedNotOpen    = "not_open"    // the ask is declined, taken back or answered
+	RefusedUnweighed  = "unweighed"   // a weighty card answered without saying its person saw the weight
 	RefusedOther      = "other"
 )
 
-// refusal is a move's error with the reason move_refused gives for it,
-// where the error is no sentinel's. It reads as the error it wraps.
+// refusal is an error with the reason it is logged by, where the error is no
+// sentinel's. It reads as the error it wraps.
 type refusal struct {
 	reason string
 	error
@@ -31,7 +33,7 @@ type refusal struct {
 
 func (r refusal) Unwrap() error { return r.error }
 
-// refuse gives err the reason a move_refused says; nil stays nil.
+// refuse gives err the reason it is logged by; nil stays nil.
 func refuse(reason string, err error) error {
 	if err == nil {
 		return nil
@@ -39,7 +41,8 @@ func refuse(reason string, err error) error {
 	return refusal{reason, err}
 }
 
-func refusedWhy(err error) string {
+// RefusedWhy is the reason of the refusal err, one of the words above.
+func RefusedWhy(err error) string {
 	var r refusal
 	switch {
 	case errors.As(err, &r):
@@ -69,7 +72,7 @@ func (s *Store) refused(ctx context.Context, id, command string, exp Expect, act
 	if cause == nil || callerOf(ctx) <= 0 && exp.Session == "" {
 		return cause
 	}
-	reason := refusedWhy(cause)
+	reason := RefusedWhy(cause)
 	// Best effort: the move's own error is what the caller is owed.
 	_ = s.write(func(w *wtx) error {
 		// The handle names the agent; the actor is only the fallback,

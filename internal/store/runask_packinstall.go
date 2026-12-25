@@ -381,7 +381,7 @@ func (w *wtx) preparePackInstall(ctx context.Context, id string, seq uint64, act
 		return nil, fmt.Errorf("ask %d: %w. %s", seq, err, nothingRan)
 	}
 	if !sameMap(card.Seen, was.Seen) || !slices.Equal(card.Does, was.Does) || card.Back != was.Back || card.BackBy != was.BackBy {
-		return nil, w.packInstallStale(seq, was, card)
+		return nil, refuse(RefusedStale, w.packInstallStale(seq, was, card))
 	}
 	weight, err := w.weighRun(c, card)
 	if err != nil {

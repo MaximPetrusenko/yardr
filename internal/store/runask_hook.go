@@ -772,10 +772,10 @@ func (w *wtx) prepareHookRegister(ctx context.Context, id string, seq uint64, ac
 		if err != nil {
 			return nil, fmt.Errorf("ask %d: %w. %s", seq, err, nothingRan)
 		}
-		return nil, w.hookAddStale(seq, was, card)
+		return nil, refuse(RefusedStale, w.hookAddStale(seq, was, card))
 	case had:
 		if was.Seen["source "+sourceName] != fingerprint || was.Seen["setting "+HookPublicURLSetting] != seen(publicURL) || !slices.Equal(was.Does, does) {
-			return nil, staleCard(seq, was, AskRun{Does: does})
+			return nil, refuse(RefusedStale, staleCard(seq, was, AskRun{Does: does}))
 		}
 	default:
 		card, err := w.hookAddCard(was, false)
@@ -783,7 +783,7 @@ func (w *wtx) prepareHookRegister(ctx context.Context, id string, seq uint64, ac
 			return nil, fmt.Errorf("ask %d: %w. %s", seq, err, nothingRan)
 		}
 		if !sameMap(card.Seen, was.Seen) || !slices.Equal(card.Does, was.Does) || card.Back != was.Back || card.BackBy != was.BackBy {
-			return nil, w.hookAddStale(seq, was, card)
+			return nil, refuse(RefusedStale, w.hookAddStale(seq, was, card))
 		}
 	}
 	var secret []byte

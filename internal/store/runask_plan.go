@@ -272,7 +272,7 @@ func (s *Store) askedAgain(ctx context.Context, id string, seq uint64, actor str
 	if err != nil {
 		return fmt.Errorf("%s, and the yard could not ask again: %w. %s", stale.why, err, nothingRan)
 	}
-	return fmt.Errorf("%s. Nothing ran: the yard took ask %d back and asked again as ask %d, with the card as the yard reads it now", stale.why, seq, fresh)
+	return refuse(RefusedStale, fmt.Errorf("%s. Nothing ran: the yard took ask %d back and asked again as ask %d, with the card as the yard reads it now", stale.why, seq, fresh))
 }
 
 // openRunAsk is the run ask seq on the bead id as its writer would send it
