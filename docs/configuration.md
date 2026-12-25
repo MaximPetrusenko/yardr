@@ -904,25 +904,31 @@ a kind it does not name gets none and may ask.
 
 #### Starting the yard
 
-The daemon starts the yardmaster. There are four ways to a running daemon:
+The daemon starts the yardmaster. There are six ways to a running daemon:
 
 - the form's last question, "Start the yard now?", yes by default;
 - `yardr init --start`, the same without a terminal, on a new yard or one
   that is set up (init again changes nothing its flags do not name). The
   form's "No" and plain `yardr init` start nothing and print this command;
+- `yardr up`, which starts everything the yard needs that is not running,
+  herdr's server and the daemon among it, and does not wait for the
+  yardmaster ([below](#starting-and-stopping-a-yard));
 - `yardr daemon` in a terminal pane of its own, where you watch what it
   does. It starts no herdr server;
+- `yardr daemon start`, which starts the same daemon in the background, and
+  no herdr server either;
 - `yardr daemon install`, which has the system start it now and at every
-  login ([below](#login-services)). The other three do not come back after
-  a reboot.
+  login ([below](#login-services)). It starts no herdr server either. Of the
+  others, only `yardr up --login` comes back after a reboot
+  ([below](#yardr-up---login)).
 
-Before the daemon, the first two see to herdr's server, which the
+Before the daemon, the first three see to herdr's server, which the
 yardmaster's pane is in, whether or not a daemon runs. One that does not
-answer is started as `yardr up` starts it, logging to
-`<home>/herdr-server.log`. Where it cannot be started, or herdr is too old,
-no daemon is started (every start of an agent would fail and count against
-it), and they say why and what to do. With no herdr at all they go on, and
-the wait says at once that it is missing.
+answer is started, logging to `<home>/herdr-server.log`. Where it cannot be
+started, or herdr is too old, no daemon is started (every start of an agent
+would fail and count against it), and they say why and what to do. With no
+herdr at all the first two go on, and the wait says at once that it is
+missing; `yardr up` starts no daemon then, and says how to install herdr.
 
 The first two then start `yardr daemon` detached, in the home, logging to
 `<home>/daemon.log`, unless a daemon holds `<home>/daemon.lock` already: a
