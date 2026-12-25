@@ -165,7 +165,9 @@ type BackupPlan struct {
 }
 
 // BackupPlanOf reads the plan from settings, for the yard whose home is
-// home: unset, the directory is <home>/backups.
+// home: unset, the directory is <home>/backups. A set one is cleaned, as a
+// copy's path is when joined to it, so that a ".." after a link cannot have
+// the copies written in one directory and listed in another.
 func BackupPlanOf(settings map[string]string, home string) BackupPlan {
 	p := BackupPlan{Keep: DefaultBackupKeep, Dir: settings[BackupDirSetting]}
 	// "0" is no span, and reads as the setting unset does: never.
@@ -175,7 +177,9 @@ func BackupPlanOf(settings map[string]string, home string) BackupPlan {
 	if n, err := strconv.Atoi(settings[BackupKeepSetting]); err == nil && n > 0 {
 		p.Keep = n
 	}
-	if p.Dir == "" && home != "" {
+	if p.Dir != "" {
+		p.Dir = filepath.Clean(p.Dir)
+	} else if home != "" {
 		p.Dir = filepath.Join(home, "backups")
 	}
 	return p

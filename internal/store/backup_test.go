@@ -175,6 +175,9 @@ func TestBackupPlanOf(t *testing.T) {
 	if p := store.BackupPlanOf(map[string]string{"backup_every": "1d"}, "/y"); p.Every != 24*time.Hour {
 		t.Fatalf("1d: %+v", p)
 	}
+	if p := store.BackupPlanOf(map[string]string{"backup_dir": "/mnt/link/../b"}, "/y"); p.Dir != "/mnt/b" {
+		t.Fatalf("a .. in backup_dir: %+v", p)
+	}
 	s := storetest.New(t)
 	ctx := context.Background()
 	for key, bad := range map[string]string{"backup_every": "daily", "backup_keep": "0", "backup_dir": "backups"} {
