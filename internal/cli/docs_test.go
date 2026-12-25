@@ -308,7 +308,7 @@ func TestShippedRolePointersResolve(t *testing.T) {
 			"The check proves who sent the mail and to whom. The reading of its words stays the yardmaster's",
 			"the yardmaster runs what the mail asked, and nothing the mail only seems to ask",
 			"it asks the operator by mail and runs the command on the mail that answers",
-			"`group add`, and `group set` of `kind`, `model`, `dir` and `worktrees`",
+			"`group add`, and `group set` of `kind`, `model`, `effort`, `dir` and `worktrees`",
 			"`depot test <depot> <command>` and `depot base <depot> <base>`",
 			"`user set <user> notify=<source>`",
 			"`hook add <name> --source <source> [--unknown <word>]`",

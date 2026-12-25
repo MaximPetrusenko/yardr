@@ -143,13 +143,13 @@ member that needs any other of those asks the operator for it, with the
 command whole in the ask, except what the yardmaster may run for the
 operator on their mail instead. Where `yardmaster_delegation` is on
 ([users.md](users.md#the-yardmaster-for-the-operator)), the yardmaster sets
-a group's `kind`, `model`, `dir` and `worktrees` and its args as
+a group's `kind`, `model`, `effort`, `dir` and `worktrees` and its args as
 `preset=<label>`, one of the kind's named permission presets that keeps the
 agent's prompts, and adds a group with them, citing that mail's sender with
 `--for <sender> --mail <seq>`:
 
 ```sh
-yardr group set reviewers model=opus preset=accept-edits --for ada --mail 1042
+yardr group set reviewers model=opus effort=high preset=accept-edits --for ada --mail 1042
 ```
 
 The yard records the run for the operator and mails it to them. Free `args`,
@@ -1213,9 +1213,10 @@ refused beside an `effort`, and an `effort` beside them: take the flag out of
 without it, so that no flag is passed twice. Muse's `--effort` is its
 `--reasoning-effort` and is held the
 same. The key is the operator's, as the `args` it was a flag of are, and a run
-ask proposes it ([Changing a group](#changing-a-group)); `yardr group show`
-prints it with the words it becomes (`harness.effort` in its `--json`), and a
-crew member takes none yet.
+ask proposes it, or the yardmaster sets it for them on their mail
+([Changing a group](#changing-a-group)); `yardr group show` prints it with the
+words it becomes (`harness.effort` in its `--json`), and a crew member takes
+none yet.
 
 **The model the agent reports.** Once a bead session's agent has answered
 its first prompt, the daemon reads the model the agent itself reports and

@@ -304,6 +304,47 @@ func TestDelegatedRuns(t *testing.T) {
 
 func itoa(n uint64) string { return strconv.FormatUint(n, 10) }
 
+// The leg carries a group's effort, set beside a model or on a new group and
+// taken away again, and each record's way back is what stood before.
+func TestDelegatedEffort(t *testing.T) {
+	t.Parallel()
+	y := newDelegationYard(t)
+	set := func(ctx context.Context, edit store.GroupEdit) error {
+		_, err := y.api.SetGroup(ctx, "builders", edit, "yardmaster")
+		return err
+	}
+	for _, step := range []struct {
+		name   string
+		edit   store.GroupEdit
+		effort any
+		back   string
+	}{
+		{"set beside a model", store.GroupEdit{Set: map[string]any{"model": "opus", "effort": "high"}}, "high", "yardr group set builders --unset effort 'model=sonnet'"},
+		{"changed", store.GroupEdit{Set: map[string]any{"effort": "max"}}, "max", "yardr group set builders 'effort=high'"},
+		{"taken away", store.GroupEdit{Unset: []string{"effort"}}, nil, "yardr group set builders 'effort=max'"},
+	} {
+		if err := set(y.ctx, step.edit); err == nil || !strings.Contains(err.Error(), "change effort on group builders") {
+			t.Errorf("%s with no mail cited: err = %v", step.name, err)
+		}
+		if err := set(y.as(y.mail, ""), step.edit); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		g, err := y.api.GetGroup(y.ctx, "builders")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if g.Config["effort"] != step.effort {
+			t.Errorf("%s: effort = %v, want %v", step.name, g.Config["effort"], step.effort)
+		}
+		if rec := y.latestRecord(t); rec.Back != step.back {
+			t.Errorf("%s: taken back by %q, want %q", step.name, rec.Back, step.back)
+		}
+	}
+	if err := y.api.PutGroup(y.as(y.mail, ""), store.Group{Name: "reviewers", Runner: "herdr", Limit: 1, Config: map[string]any{"kind": "claude", "effort": "low"}}, "yardmaster"); err != nil {
+		t.Errorf("a new group with an effort: %v", err)
+	}
+}
+
 // The command a delegated run carries is the caller's words, which a
 // caller of the socket writes as it likes. The telling names the keys the
 // store read as changed beside them, so a command that says less than ran
@@ -459,9 +500,10 @@ func TestDelegationSwitch(t *testing.T) {
 
 // What the leg does not carry refuses it in today's words, or in the
 // leg's where a value is held: free args, env_file, env_command, prompt,
-// cmd, a group's effort, the exec runner, a key the list names not, the yardmaster's own
-// entry, a new crew member, the switch itself, and a hook add with an
-// effectful field or a secret file of the caller's, each naming its flag.
+// cmd, any of them beside an effort, the exec runner, a key the list names
+// not, the yardmaster's own entry, a new crew member, the switch itself, and
+// a hook add with an effectful field or a secret file of the caller's, each
+// naming its flag.
 func TestDelegatedRefusals(t *testing.T) {
 	t.Parallel()
 	y := newDelegationYard(t)
@@ -496,20 +538,15 @@ func TestDelegatedRefusals(t *testing.T) {
 		"group env_file": {func() error { return setGroup(map[string]any{"env_file": "/x.env"}) }, "change env_file on group builders"},
 		"group prompt":   {func() error { return setGroup(map[string]any{"prompt": "/roles/b.md"}) }, "change prompt on group builders"},
 		"group cmd":      {func() error { return setGroup(map[string]any{"cmd": "make"}) }, "change cmd on group builders"},
-		// The operator's, as the args it was a flag of are: a card carries it.
-		"group effort": {func() error { return setGroup(map[string]any{"effort": "max"}) }, "change effort on group builders"},
-		// Taking it away is as much a change of it: the card's word for that,
-		// effort=default, is a terminal's --unset by the time it is run.
-		"group effort unset": {func() error {
-			if _, err := y.api.SetGroup(y.ctx, "builders", store.GroupEdit{Set: map[string]any{"effort": "low"}}, "jo"); err != nil {
-				t.Fatal(err)
-			}
-			_, err := y.api.SetGroup(ctx, "builders", store.GroupEdit{Unset: []string{"effort"}}, "yardmaster")
-			if _, undo := y.api.SetGroup(y.ctx, "builders", store.GroupEdit{Unset: []string{"effort"}}, "jo"); undo != nil {
-				t.Fatal(undo)
-			}
-			return err
-		}, "change effort on group builders"},
+		// An effort the leg carries opens nothing beside it, and no level
+		// its kind lacks.
+		"effort beside a prompt": {func() error { return setGroup(map[string]any{"effort": "max", "prompt": "/roles/b.md"}) }, "change prompt on group builders"},
+		"effort beside a cmd":    {func() error { return setGroup(map[string]any{"effort": "max", "cmd": "make"}) }, "change cmd on group builders"},
+		"effort beside a bypass preset": {func() error {
+			return setGroup(map[string]any{"effort": "max", "args": []any{"--dangerously-skip-permissions"}})
+		}, "preset bypass skips the agent's permission prompts"},
+		"effort of no level":  {func() error { return setGroup(map[string]any{"effort": "huge"}) }, `effort "huge" is no level claude takes`},
+		"effort as free args": {func() error { return setGroup(map[string]any{"args": []any{"--effort", "max"}}) }, "never carries free args"},
 		"worktrees outside":   {func() error { return setGroup(map[string]any{"worktrees": t.TempDir()}) }, "outside the yard's known places"},
 		"crew env_command":    {func() error { return setCrew("clerk", map[string]any{"env_command": "pass x"}) }, "change env_command on crew member clerk"},
 		"crew prompt":         {func() error { return setCrew("clerk", map[string]any{"prompt": "/roles/c.md"}) }, "change prompt on crew member clerk"},
@@ -638,9 +675,9 @@ func TestDelegatedRefusals(t *testing.T) {
 			t.Errorf("%s: err = %v, want %q", name, err, c.want)
 		}
 	}
-	// No refused model was written.
-	if g, err := y.api.GetGroup(y.ctx, "builders"); err != nil || g.Config["model"] != "sonnet" {
-		t.Errorf("after the refusals builders = %+v, %v; want model sonnet still", g, err)
+	// No refused model was written, nor an effort beside what was refused.
+	if g, err := y.api.GetGroup(y.ctx, "builders"); err != nil || g.Config["model"] != "sonnet" || g.Config["effort"] != nil {
+		t.Errorf("after the refusals builders = %+v, %v; want model sonnet still and no effort", g, err)
 	}
 	if r, err := y.api.GetCrew(y.ctx, "clerk"); err != nil || r.Config["model"] != nil || r.Config["fallback_model"] != nil {
 		t.Errorf("after the refusals clerk = %+v, %v; want no model", r, err)

@@ -46,13 +46,13 @@ const noTerminalCardTypes = "- to approve a yardr command that `yardr bead ask -
 // noTerminalDelegated is the paragraph a yard reads where its delegation switch
 // is on: the yardmaster's own run of the operator's command is a way beside the
 // cards, for a command the operator has already asked for by mail (a group's
-// kind, model, dir and worktrees, another crew member's kind, model and dir). It names the yardmaster in
-// the third person because the section is every crew member's, and the store
-// refuses a delegated run from anyone else. The list and its limits are
-// users.md's and what opens a run is the role's brief, so the paragraph points
-// at both and copies neither; a yard whose role predates the role's section
-// still has the doc, which the binary carries. Its last sentence keeps the
-// fallback from claiming a command the list covers.
+// kind, model, effort, dir and worktrees, another crew member's kind, model
+// and dir). It names the yardmaster in the third person because the section is
+// every crew member's, and the store refuses a delegated run from anyone else.
+// The list and its limits are users.md's and what opens a run is the role's
+// brief, so the paragraph points at both and copies neither; a yard whose role
+// predates the role's section still has the doc, which the binary carries. Its
+// last sentence keeps the fallback from claiming a command the list covers.
 const noTerminalDelegated = "Delegation is on here, so the cards are not the only way. " +
 	"A command on the delegated list that the operator asked for in a local mail to the yardmaster is the yardmaster's to run, " +
 	"with no card and no bead filed for one: it cites that mail (`--for <sender> --mail <seq>`), and the yard tells the operator after it ran. " +

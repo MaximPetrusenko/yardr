@@ -590,8 +590,8 @@ clearing a depot's test command, a test command on a depot the yard has not, the
 and every other command no card of the list fits, which the yardmaster may file as a
 general card, or a shell line as a shell card while `shell_cards` is on (above). Where the yard's `yardmaster_delegation` is on, the
 yardmaster runs some of the rest for you on your mail and tells you after: a
-group's `kind`, `model`, `dir` or `worktrees`, or another member's `kind`,
-`model` or `dir`, and a named permission preset that keeps the prompts for
+group's `kind`, `model`, `effort`, `dir` or `worktrees`, or another member's
+`kind`, `model` or `dir`, and a named permission preset that keeps the prompts for
 either, a depot's test command and base, a user's `notify`, a hook in the
 card's safe shape, and a line or connector that yardr embeds or the
 yardr-packs repository serves at a digest
