@@ -427,7 +427,7 @@ func askPlanFrom(read func(rel string) ([]byte, error), plan *pack.Plan, answers
 			out.Asks = append(out.Asks, fmt.Sprintf("expose %s to the peer %s", e.CrewMember, a))
 		}
 	}
-	out.Refused = plan.Refused
+	out.Refused, out.Warnings = plan.Refused, plan.Warnings
 	for _, o := range plan.Objects {
 		ao := store.AskPlanObject{Kind: o.Kind, Name: o.Name, Action: o.Action, Keeps: o.Keeps, Shadows: o.Shadows, Env: append(slices.Clone(o.Env), o.AnsweredEnv(answers)...)}
 		if o.Action == pack.Differs && o.Kind == "file" && o.File != nil && !o.File.StageFile() && slices.Contains(replace, o.Name) {

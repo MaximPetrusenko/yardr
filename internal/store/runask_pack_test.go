@@ -394,9 +394,16 @@ func TestPackApplyFirstInstallCardAndStale(t *testing.T) {
 	// Typed out of order, and with a forged depot beside argv.
 	ask.Run.Argv = []string{"pack apply starter --env assembly=HOST=box.example.com --bind reviewers=claude:opus --flow fresh --group builders=takers --depot web"}
 	ask.Run.Pack = &AskPack{Name: "starter", Depot: "forged"}
+	// A warning of the plan's is one more line of the card, after the first
+	// install's, and the only thing that sets it from the card without one.
+	quiet := y.asked(t, y.ask(t, ask, "yardmaster")).Ask.Run.Does
+	plan.Warnings = []string{"the base of web, origin/main, is not a local branch"}
 	seq := y.ask(t, ask, "yardmaster")
 	got := y.asked(t, seq)
 	run := got.Ask.Run
+	if len(run.Does) < 3 || run.Does[2] != plan.Warnings[0] || !slices.Equal(slices.Delete(slices.Clone(run.Does), 2, 3), quiet) {
+		t.Errorf("the whole card with a warning:\n%s\nwithout it:\n%s", strings.Join(run.Does, "\n"), strings.Join(quiet, "\n"))
+	}
 	wantArgv := "pack apply starter --depot web --flow fresh --group builders=takers --bind reviewers=claude:opus --env assembly=HOST=box.example.com"
 	if strings.Join(run.Argv, " ") != wantArgv {
 		t.Fatalf("the stored argv = %q, want %q", run.Argv, wantArgv)
@@ -1200,6 +1207,17 @@ func TestPackApplyDepotCardAndStale(t *testing.T) {
 	if _, err := y.ApproveAsk(y.ctx, y.bead, seq3, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "the object group builders") {
 		t.Fatalf("a moved env: ApproveAsk = %v", err)
 	}
+	// A warning that moves, as with a base changed since the ask, is named as
+	// the warnings: the objects stand as the card showed them.
+	plan.Warnings = []string{"the base of yardr, origin/main, is not a local branch"}
+	seq4 := y.ask(t, ask, "yardmaster")
+	if does := y.asked(t, seq4).Ask.Run.Does; len(does) < 2 || does[1] != plan.Warnings[0] {
+		t.Errorf("a re-apply's card lacks the warning after its first line:\n%s", strings.Join(does, "\n"))
+	}
+	plan.Warnings = nil
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq4, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "differs at its warnings") {
+		t.Fatalf("a moved warning: ApproveAsk = %v", err)
+	}
 	packApplyReplaceShowsWhole(t)
 	packApplyReplaceStale(t)
 }
@@ -1343,6 +1361,7 @@ func TestPackApplySummaryCard(t *testing.T) {
 	y.firstInstallDepot(t)
 	f := &fakePack{label: "embedded in yardr test1", kind: "git", depot: "web", digest: summaryDigest,
 		programs: []string{"scripts/merge-local"}, plan: largePlan(20, 7000)}
+	f.plan.Warnings = []string{"the base of web, origin/main, is not a local branch"}
 	y.setPack(f)
 	seq := y.ask(t, summaryAsk(), "yardmaster")
 	got := y.asked(t, seq)
@@ -1356,7 +1375,7 @@ func TestPackApplySummaryCard(t *testing.T) {
 	joined := strings.Join(run.Does, "\n")
 	for _, want := range []string{
 		"line starter (embedded in yardr test1), of kind git, into depot web: 23 to create, 1 to change, 1 unchanged, and 1 dropped and left where they stand, digest sha256:" + summaryDigest + ". It asks nothing. It runs 1 program of the line: scripts/merge-local.",
-		"this is a first install: depot web holds no import of line starter.",
+		"this is a first install: depot web holds no import of line starter.\nthe base of web, origin/main, is not a local branch\n",
 		"file roles/0.md: create, sha256 (none) -> sha256 " + strings.Repeat("b", 64) + ", 7001 bytes (1 insertions, 0 deletions).",
 		"groups to create: web-builders, web-assembly.",
 		"group web-assembly: cmd sets YARDR_LAND=squash before the script.",
@@ -1476,12 +1495,15 @@ func TestPackApplySummaryFold(t *testing.T) {
 	const changedDiff = "--- old\n+++ new\n@@ -1 +1 @@\n-old\n+new\n"
 	for _, c := range []struct {
 		files, folded, lines int
+		warnings             []string
 	}{
-		{room, 0, MaxRunSourceCardLines},
-		{room + 1, 2, MaxRunSourceCardLines},
-		{60, 31, MaxRunSourceCardLines},
+		{room, 0, MaxRunSourceCardLines, nil},
+		{room + 1, 2, MaxRunSourceCardLines, nil},
+		{60, 31, MaxRunSourceCardLines, nil},
+		{room, 2, MaxRunSourceCardLines, []string{"a warning"}},
 	} {
 		f.plan = largePlan(c.files, 7000)
+		f.plan.Warnings = c.warnings
 		for i := range c.files {
 			if i != 0 && (c.folded == 0 || i < c.files-c.folded) {
 				continue

@@ -176,38 +176,52 @@ func TestDepotInitPack(t *testing.T) {
 	}
 
 	// A clone's depot is on origin/main, which the line's merge-local cannot
-	// land on: that is said once, on stderr, with the local branch that can be
-	// the base, and the import is made all the same.
+	// land on: line check, line apply and depot init each say so once, among the
+	// plan's warnings and so before anything is written, with the local branch
+	// that can be the base, and the import is made all the same.
 	a.json = false
 	clone := filepath.Join(t.TempDir(), "web2")
 	gitIn(t, repo, "clone", "-q", repo, clone)
 	if out, err = run(t, a.depotCmd(), "add", "web2", clone); err != nil || !strings.Contains(out, "(git, base origin/main)") {
 		t.Fatalf("add a clone: %v\n%s", err, out)
 	}
-	initWith := func(args ...string) (stdout, stderr string) {
+	const says = "\nwarnings\n  the base of web2, origin/main, is not a local branch: the line's assembly lands on local branches only " +
+		"and would hold every approved bead (docs/line.md, section 4); to land on the local branch main instead: yardr depot base web2 main\n"
+	// The warning stands before what an import reports of itself, once, and
+	// nowhere else.
+	warnsOnce := func(what, out, errs string) {
+		t.Helper()
+		applied := strings.Index(out, "\napplied line ")
+		if strings.Count(out+errs, "is not a local branch") != 1 || !strings.Contains(out, says) || applied >= 0 && applied < strings.Index(out, says) {
+			t.Errorf("%s: want the warning once, in the plan:\n%s\nstderr:\n%s", what, out, errs)
+		}
+	}
+	withStderr := func(args ...string) (stdout, stderr string) {
 		t.Helper()
 		var errs bytes.Buffer
-		c := a.depotCmd()
+		c := a.packCmd()
+		if args[0] == "init" {
+			c = a.depotCmd()
+		}
 		c.SetErr(&errs)
-		out, err := run(t, c, append([]string{"init", "web2", "--yes"}, args...)...)
+		out, err := run(t, c, args...)
 		if err != nil {
-			t.Fatalf("init web2 %v: %v\n%s%s", args, err, out, errs.String())
+			t.Fatalf("%v: %v\n%s%s", args, err, out, errs.String())
 		}
 		return out, errs.String()
 	}
-	out, errs := initWith(append([]string{"--pack", "starter"}, starterFlags...)...)
-	const says = "\nThe base of web2, origin/main, is not a local branch: the line's assembly lands on local branches only,\n" +
-		"and would hold every approved bead (docs/line.md, section 4).\n" +
-		"To land on the local branch main instead: yardr depot base web2 main\n"
-	if errs != says || strings.Contains(out, "not a local branch") || !strings.Contains(out, "\napplied line starter to depot web2: ") {
-		t.Errorf("a clone's depot: stderr %q, want %q; stdout:\n%s", errs, says, out)
-	}
+	out, errs := withStderr("check", "starter", "--depot", "web2")
+	warnsOnce("line check", out, errs)
+	out, errs = withStderr(append([]string{"apply", "starter", "--depot", "web2", "--yes"}, starterFlags...)...)
+	warnsOnce("line apply", out, errs)
+	out, errs = withStderr("init", "web2", "--yes", "--line", "starter")
+	warnsOnce("depot init", out, errs)
 	// A line with no merge-local of its own has nothing to say of the base.
 	line := t.TempDir()
 	writeFile(t, filepath.Join(line, "line.yaml"), "name: byhand\nkind: git\n"+
 		"flows:\n  default:\n    stages:\n      backlog: { group: backlog, manual: [done] }\n      done: { end: true }\n"+
 		"groups:\n  backlog: { people: true }\n")
-	if out, errs = initWith("--line", line, "--members", "backlog="); strings.Contains(errs, "not a local branch") || !strings.Contains(out, "applied line byhand to depot web2") {
+	if out, errs = withStderr("init", "web2", "--yes", "--line", line, "--members", "backlog="); strings.Contains(out+errs, "not a local branch") || !strings.Contains(out, "applied line byhand to depot web2") {
 		t.Errorf("a line with no merge-local: stderr %q\n%s", errs, out)
 	}
 }

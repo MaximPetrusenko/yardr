@@ -211,6 +211,9 @@ type Plan struct {
 	// Refused is why this plan must not be applied as it is; empty when it
 	// may be.
 	Refused []string `json:"refused"`
+	// Warnings say, a sentence each, what the import would go through with and
+	// the yard then fail at. check, apply and the card of an apply show them.
+	Warnings []string `json:"warnings,omitempty"`
 	// LineNeeds are the checked needs of a line (pack.yaml's needs).
 	LineNeeds     []LineNeedStatus `json:"line_needs,omitempty"`
 	needs         []LineNeed
@@ -725,6 +728,7 @@ func Build(ctx context.Context, st store.API, p *Pack, o Options) (*Plan, error)
 		b.calls,
 		b.dropped,
 		b.lineNeeds,
+		b.warnings,
 	} {
 		if err := step(); err != nil {
 			return nil, err

@@ -228,9 +228,11 @@ it names an originator ([groups.md](groups.md#which-beads-a-route-takes)).
 
 The line's assembly lands on local branches only. When the depot's base is
 not one (a remote's branch such as `origin/main`, which a clone's depot has
-unless it is given another), `yardr depot init` says so before the import
-runs, with or without `--yes`: every approved bead would be held
-([line.md](line.md#4-approved-the-assembly-lands-it-on-main)). Where the
+unless it is given another), every approved bead would be held
+([line.md](line.md#4-approved-the-assembly-lands-it-on-main)). The import's
+plan says so under `warnings`, before anything is written: `yardr depot init`,
+`yardr line check` and `yardr line apply` print it, with or without `--yes`,
+and the card that runs a `line apply` carries the same sentence. Where the
 checkout has a local branch of the same name, it names the command that makes
 that the base, `yardr depot base <depot> <branch>`. It refuses nothing: a
 yard where people land approved beads by pull request wants the remote's

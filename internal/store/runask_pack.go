@@ -44,6 +44,8 @@ type AskPlan struct {
 	// NonText names a changed file whose old or new bytes are not
 	// text: a card carries text only, so the row refuses it.
 	NonText []string `json:"nontext,omitempty"`
+	// Warnings are the plan's, lines of the card that refuse nothing.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // AskPlanObject is one object of a depot plan.
@@ -947,6 +949,9 @@ func packPlanMoved(was, now *AskPlan) string {
 		if !slices.ContainsFunc(was.Objects, func(o AskPlanObject) bool { return o.Kind == n.Kind && o.Name == n.Name }) {
 			return fmt.Sprintf("the object %s %s", n.Kind, n.Name)
 		}
+	}
+	if !slices.Equal(was.Warnings, now.Warnings) {
+		return "its warnings"
 	}
 	return "its objects"
 }

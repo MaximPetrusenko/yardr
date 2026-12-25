@@ -29,6 +29,7 @@ func (w *wtx) packDepotDoes(name string, reading *PackReading, carried []AskSour
 	plan := reading.Plan
 	counts := packActionCounts(plan)
 	does := []string{packDepotLine(name, reading, counts) + ". It asks nothing."}
+	does = append(does, plan.Warnings...)
 	if flags := packMappingFlags(reading.Mappings); len(flags) > 0 {
 		does = append(does, "the plan uses "+countNoun(len(flags), "mapping")+": "+strings.Join(flags, "; ")+".")
 	}
@@ -191,6 +192,7 @@ func packSummaryDoes(name string, reading *PackReading, carried []AskSource, dec
 	if first {
 		head = append(head, fmt.Sprintf("this is a first install: depot %s holds no import of line %s.", reading.Depot, name))
 	}
+	head = append(head, reading.Plan.Warnings...)
 	if flags := packMappingFlags(reading.Mappings); len(flags) > 0 {
 		head = append(head, "the plan uses "+countNoun(len(flags), "mapping")+": "+strings.Join(flags, "; ")+".")
 	}

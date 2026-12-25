@@ -1955,3 +1955,48 @@ func TestSecondPackKeepsTheFirstPacksGroups(t *testing.T) {
 	}
 	kept(planD)
 }
+
+// A line with a script named merge-local lands on local branches only, so the
+// plan of an import into a git depot whose base is not one says so, with the
+// local branch of that name where the checkout has it.
+func TestPlanWarnsOfABaseTheAssemblyCannotLandOn(t *testing.T) {
+	t.Parallel()
+	st, o := yard(t)
+	repo := t.TempDir()
+	gitDo(t, repo, "init", "-q", "-b", "main")
+	gitDo(t, repo, "commit", "-q", "--allow-empty", "-m", "first")
+	gitDo(t, repo, "tag", "v1")
+	// What a clone has: the remote's branch, which is no local one.
+	gitDo(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+	byHand := t.TempDir()
+	if err := os.WriteFile(filepath.Join(byHand, "line.yaml"), []byte("name: byhand\nkind: git\n"+
+		"flows:\n  default:\n    stages:\n      backlog: { group: backlog, manual: [done] }\n      done: { end: true }\n"+
+		"groups:\n  backlog: { people: true }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const held = " is not a local branch: the line's assembly lands on local branches only and would hold every approved bead (docs/line.md, section 4)"
+	for _, c := range []struct {
+		line  string
+		depot store.Depot
+		want  string
+	}{
+		{starter, store.Depot{Name: "web", Path: repo, Base: "origin/main"}, "the base of web, origin/main," + held + "; to land on the local branch main instead: yardr depot base web main"},
+		{starter, store.Depot{Name: "web", Path: repo, Base: "refs/remotes/origin/main"}, "the base of web, refs/remotes/origin/main," + held + "; to land on the local branch main instead: yardr depot base web main"},
+		// A tag resolves as a base and is no branch, nor is one of its name.
+		{starter, store.Depot{Name: "web", Path: repo, Base: "v1"}, "the base of web, v1," + held},
+		{starter, store.Depot{Name: "web", Path: repo, Base: "main"}, ""},
+		{starter, store.Depot{Name: "web", Path: repo, Kind: store.DepotDir}, ""},
+		{byHand, store.Depot{Name: "web", Path: repo, Base: "origin/main"}, ""},
+	} {
+		if err := st.PutDepot(ctx, c.depot, "me"); err != nil {
+			t.Fatal(err)
+		}
+		var want []string
+		if c.want != "" {
+			want = []string{c.want}
+		}
+		if got := build(t, st, load(t, c.line), o).Warnings; !slices.Equal(got, want) {
+			t.Errorf("%s into a depot on %q (%s): warnings %q, want %q", c.line, c.depot.Base, c.depot.Kind, got, want)
+		}
+	}
+}

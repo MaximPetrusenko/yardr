@@ -572,6 +572,16 @@ func TestDelegatedPackApplyFromTheCLI(t *testing.T) {
 	if _, err := st.Delegation(ctx, id+1, "jo"); err == nil {
 		t.Error("an asking plan left a record")
 	}
+	// A plan that asks nothing is printed before the run starts, with what it
+	// warns of: here a base that no repository holds as a branch. The start is
+	// then refused, the server's double reading another plan.
+	mapped := append([]string{"pack", "apply", "starter", "--depot", "web", "--for", "jo", "--mail", mail}, starterFlags...)
+	if out, err := as(t, st, "yardmaster", mapped...); err == nil || strings.Count(out, "\nwarnings\n  the base of web, main, is not a local branch: ") != 1 {
+		t.Errorf("a delegated apply onto a base that is no local branch: %q, %v", out, err)
+	}
+	if _, err := st.Delegation(ctx, id+1, "jo"); err == nil {
+		t.Error("a refused start left a record")
+	}
 
 	// A pack of the packs repository is named by its URL and pinned. An
 	// apply with no pin, with a URL of another origin, with another digest

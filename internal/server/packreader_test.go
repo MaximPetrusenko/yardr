@@ -530,6 +530,32 @@ func TestReadEmbeddedDepotPack(t *testing.T) {
 	if err != nil || again.Depot != "web" || again.Plan == nil {
 		t.Fatalf("a pack held by two depots, named to one = %+v, %v", again, err)
 	}
+	// A depot on its remote's branch, as a clone's is, has the plan's warning on
+	// the reading, and one on a local branch reads as it did without the field,
+	// so a card that waits on it does not go stale.
+	repo := t.TempDir()
+	dirGit(t, repo, "init", "-q", "-b", "main")
+	dirGit(t, repo, "commit", "-q", "--allow-empty", "-m", "first")
+	dirGit(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+	for base, want := range map[string][]string{
+		"origin/main": {"the base of web, origin/main, is not a local branch: the line's assembly lands on local branches only and would hold every approved bead (docs/line.md, section 4); to land on the local branch main instead: yardr depot base web main"},
+		"main":        nil,
+	} {
+		if err := st.PutDepot(ctx, store.Depot{Name: "web", Path: repo, Base: base}, "mckean"); err != nil {
+			t.Fatal(err)
+		}
+		r, err := readEmbeddedPack(ctx, "starter", "web", store.Mappings{}, st, home)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(r.Plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(r.Plan.Warnings, want) || strings.Contains(string(raw), `"warnings"`) != (want != nil) {
+			t.Errorf("on base %s the plan warns %q, want %q", base, r.Plan.Warnings, want)
+		}
+	}
 	askPlanCarriesReplacedWhole(t)
 }
 

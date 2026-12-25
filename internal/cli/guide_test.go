@@ -550,9 +550,10 @@ func TestSetupCancelled(t *testing.T) {
 	}
 }
 
-// A base that is no local branch is named, once, before the import as one the
-// pack's assembly cannot land on. depot init says it on stderr, so the pages
-// and it are read on one stream here, as on a terminal.
+// A base that is no local branch is named, once, among the warnings of the
+// import's plan, so before anything is imported, as one the pack's assembly
+// cannot land on. The pages and whatever goes to stderr are read on one
+// stream, as on a terminal.
 func TestSetupBaseThatIsNoLocalBranch(t *testing.T) {
 	f := &former{answers: map[string]any{"name": "web"}, goes: []string{goHere}}
 	_, st, repo := setupYard(t, f)
@@ -570,7 +571,7 @@ func TestSetupBaseThatIsNoLocalBranch(t *testing.T) {
 		t.Fatalf("yardr setup: %v\n%s", err, both.String())
 	}
 	out := both.String()
-	wantText(t, out, "The base of web, v1, is not a local branch: the line's assembly lands on local branches only")
+	wantText(t, out, "\nwarnings\n  the base of web, v1, is not a local branch: the line's assembly lands on local branches only")
 	if n := strings.Count(out, "is not a local branch"); n != 1 {
 		t.Errorf("the base is warned of %d times, want once:\n%s", n, out)
 	}
@@ -581,8 +582,8 @@ func TestSetupBaseThatIsNoLocalBranch(t *testing.T) {
 	if got := gitIn(t, repo, "log", "--format=%s"); got != "first" {
 		t.Fatalf("committed: %s", got)
 	}
-	if i, plan := strings.Index(out, "is not a local branch"), strings.Index(out, "line starter ("); plan < i {
-		t.Errorf("the base is named after the import's plan:\n%s", out)
+	if i, applied := strings.Index(out, "is not a local branch"), strings.Index(out, "\napplied line starter "); applied < i {
+		t.Errorf("the base is not named before the import:\n%s", out)
 	}
 }
 

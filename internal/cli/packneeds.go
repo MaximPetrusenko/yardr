@@ -26,12 +26,11 @@ type packNeedsEdit struct {
 }
 
 // printPlanNeeds prints the checked needs of a line in a plan (without
-// running check commands).
+// running check commands), and after them what the plan warns of.
 func printPlanNeeds(w io.Writer, p *pack.Plan) {
-	if len(p.LineNeeds) == 0 {
-		return
+	if len(p.LineNeeds) > 0 {
+		fmt.Fprintln(w, "\nneeds")
 	}
-	fmt.Fprintln(w, "\nneeds")
 	for _, n := range p.LineNeeds {
 		fmt.Fprintf(w, "  %s\n", pack.FormatLineNeed(n, "yardr"))
 		if len(n.Check) > 0 {
@@ -40,6 +39,12 @@ func printPlanNeeds(w io.Writer, p *pack.Plan) {
 		if n.Kind == pack.LineNeedTool && n.Status == pack.NeedMissing {
 			fmt.Fprintf(w, "    install with: %s\n", pack.ToolInstallForm("yardr", p.Pack, n.Need))
 		}
+	}
+	if len(p.Warnings) > 0 {
+		fmt.Fprintln(w, "\nwarnings")
+	}
+	for _, s := range p.Warnings {
+		fmt.Fprintln(w, "  "+s)
 	}
 }
 
