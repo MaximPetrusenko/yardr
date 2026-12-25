@@ -88,7 +88,8 @@ func (d AskDefault) drawn() DefaultAsked {
 func (d AskDefault) named() bool { return d.Default != nil || d.By != nil }
 
 // askDefaultRow is one row of an index of asks by time: an ask whose default is
-// due at By, or, in bAskExpiries, a general card whose hour ends at By.
+// due at By, or, in bAskExpiries, a general card whose hour ends at By, or, in
+// bAskWaits, an ask whose day ends at By.
 type askDefaultRow struct {
 	Bead string    `json:"bead"` // the bead's uuid
 	Ask  uint64    `json:"ask"`
@@ -184,16 +185,24 @@ func askDefaultShape(ask *Ask) error {
 // default itself. It is held to the yard's rule for defaults here instead, in
 // the write that stores it so that a refusal stores nothing, and indexed by its
 // time, so that the pass finds it (takeDefaults). A general card is indexed by
-// the end of its hour (ExpireGeneralCards).
+// the end of its hour (ExpireGeneralCards), and any other ask with no default by
+// the end of its day (raiseAskWaits).
 func (w *wtx) tellAsk(ask Ask, row *beadRow, seq uint64) error {
+	general := false
 	if ask.Run != nil {
 		if by, err := time.Parse(time.RFC3339, ask.Run.Seen["general expires"]); err == nil {
+			general = true
 			if err := put(w.Tx, bAskExpiries, askDefaultKey(by, row.UUID, seq), askDefaultRow{Bead: row.UUID, Ask: seq, By: by}); err != nil {
 				return err
 			}
 		}
 	}
 	if !ask.defaulted() {
+		if !general {
+			if err := w.indexAskWait(row.UUID, seq); err != nil {
+				return err
+			}
+		}
 		if err := w.queueAskPush(ask.To, row.UUID, seq, ""); err != nil {
 			return err
 		}

@@ -22,7 +22,9 @@ shows that reason next to each event. A
 crew member never hears of its own actions, nor of what happens on its own
 journal bead (its session starting and stopping, its journal entries and
 handoffs, its subscriptions changing), whoever logged it; a plain note
-someone else leaves on its journal still reaches it.
+someone else leaves on its journal still reaches it. So does the
+[`ask_waited`](groups.md#a-card-that-waits-long) of a card there, for a member
+that subscribes to that kind.
 
 ```sh
 yardr subscribe yardmaster yardr --done                         # every bead that becomes done
@@ -149,6 +151,9 @@ told to a person or a crew member that follows the bead. A crew member whose own
 them with `bead=` or `type=` (`--where type=journal`, `--where
 bead=yardmaster-journal`). A crew member subscribed to `all` does not hear every
 other crew member's journal entries; a mention of it in one still reaches it.
+A filter that names `ask_waited` gets that event from a journal too. A card
+there waits for a person as any other does
+([groups.md](groups.md#a-card-that-waits-long)).
 
 Where keys:
 

@@ -111,8 +111,8 @@ type NewTimer struct {
 type TimerPass struct {
 	Fired   int `json:"fired"`
 	Dropped int `json:"dropped"`
-	// Next is when the earliest timer or ask's default left is due, nil with
-	// none: when to call FireTimers again at the latest.
+	// Next is when the earliest timer, ask's default or ask's day (askwaits.go)
+	// left is due, nil with none: when to call FireTimers again at the latest.
 	Next *time.Time `json:"next,omitempty"`
 }
 
@@ -464,8 +464,9 @@ type timerStep struct {
 // dropped timer leaves the setter's limit, and the log says so, when what
 // it waited for happens.
 //
-// The same pass answers the asks whose default is due (takeDefaults): they are
-// timers of the yard's own, kept on the ask and not set by anyone.
+// The same pass answers the asks whose default is due (takeDefaults) and tells
+// of those that have waited a day (raiseAskWaits): they are timers of the
+// yard's own, kept on the ask and not set by anyone.
 func (s *Store) FireTimers(ctx context.Context, at time.Time) (*TimerPass, error) {
 	all, err := s.Timers(ctx, "")
 	if err != nil {
@@ -532,12 +533,15 @@ func (s *Store) FireTimers(ctx context.Context, at time.Time) (*TimerPass, error
 		pass.Next = &all[0].Due
 	}
 	taken, dropped, next, err := s.takeDefaults(ctx, at)
-	if err != nil {
+	day, dayErr := s.raiseAskWaits(ctx, at)
+	if err = errors.Join(err, dayErr); err != nil {
 		return nil, err
 	}
 	pass.Fired, pass.Dropped = pass.Fired+taken, pass.Dropped+dropped
-	if next != nil && (pass.Next == nil || next.Before(*pass.Next)) {
-		pass.Next = next
+	for _, n := range []*time.Time{next, day} {
+		if n != nil && (pass.Next == nil || n.Before(*pass.Next)) {
+			pass.Next = n
+		}
 	}
 	return pass, nil
 }

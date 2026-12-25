@@ -2139,6 +2139,36 @@ also what says it was told. A bead that has waited longer than the yard
 keeps events ([configuration.md](configuration.md#retention-keeping-yarddb-bounded), 90 days) is
 counted from when it was made and may be told of once more.
 
+### A card that waits long
+
+`wait` covers the card a stage puts. A question an agent or a crew member asks
+on a bead elsewhere has no such clock and would wait unseen. So when nobody has
+answered an ask 24 hours after it was asked, the same span after which a
+put-aside card comes back, the yard raises one `ask_waited` event on its bead.
+Whoever hears of it can ask again, decide it or take it back. The event has
+`ask`, the ask's number; `to`, who must answer; `asker`; `state`, `open` or
+`put aside`; and `since`, when it was asked. The daemon's pass raises it, by the
+daemon's clock, once for each ask.
+
+`ask_waited` is not of the class `attention`, or every crew member that hears
+the class would hear of every card. Whoever follows cards subscribes:
+
+```sh
+yardr subscribe yardmaster yardr --where kind=ask_waited
+```
+
+That subscription hears of cards on crew journals too, such as the question of
+how to log a harness in. Other subscriptions leave journals out, as
+[the yardr source](subscriptions.md#the-yardr-source) says.
+
+Some asks raise nothing. An ask answered, declined or taken back within the day
+needs no reminder. The yard answers an ask with a default itself, so one filed
+with a default raises nothing, even where the yard drops the default later. It
+takes a general card back after an hour. A follow-on shows on its lead's card,
+so the lead's event covers it. The cards the yard puts for a stage, a pairing or
+a lost daemon raise nothing either, and neither does a question to or from
+another yard.
+
 ### A crew member asked first
 
 A stage's ask normally goes to every person of its manual group at once.

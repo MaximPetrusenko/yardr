@@ -96,6 +96,11 @@ func TestSubscribeMatrixShowsTheClassAsOneRow(t *testing.T) {
 	if !slices.Contains(knownKinds, "flap_held") {
 		t.Errorf("flap_held is not offered in the crew form: %v", knownKinds)
 	}
+	// ask_waited is not of the class, and is offered all the same: whoever
+	// follows cards picks it by name (yardr-eyad).
+	if !slices.Contains(knownKinds, store.AskWaited) {
+		t.Errorf("%s is not offered in the crew form: %v", store.AskWaited, knownKinds)
+	}
 	if !slices.Equal(m.ReachesNoOne, want) || !strings.Contains(text, "): "+strings.Join(want, ", ")+"\n") ||
 		!strings.Contains(text, "yardr all depot=web kind=attention ") {
 		t.Errorf("reaches no one = %v, want %v, in:\n%s", m.ReachesNoOne, want, text)

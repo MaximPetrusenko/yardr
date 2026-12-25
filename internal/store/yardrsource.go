@@ -129,7 +129,10 @@ func (w *wtx) deliver(e *Event) error {
 			if sub.Source != SourceYardr {
 				continue
 			}
-			named := sub.Where["bead"] != "" || sub.Where["type"] != ""
+			// An ask that has waited a day is a card for a person wherever it
+			// stands, a journal included, so a filter that names that kind,
+			// which no class holds, asks for it there too, as --on does.
+			named := sub.Where["bead"] != "" || sub.Where["type"] != "" || e.Kind == AskWaited && sub.Where["kind"] != ""
 			if private && !named && !mentioned {
 				continue
 			}
@@ -481,9 +484,10 @@ func (w *wtx) endWatchesOn(e *Event, row *beadRow, err error) error {
 // whoever the actor (the daemon logs starts and stops as "yard"): anything
 // on its own journal (its session starting and stopping, its journal
 // entries and handoffs, its subscriptions changing) but a plain note
-// someone left there.
+// someone left there, and an ask there that has waited a day (AskWaited),
+// which is a card a person has yet to answer.
 func aboutItself(r *CrewMember, bead, kind string) bool {
-	return bead == r.Journal && kind != "noted"
+	return bead == r.Journal && kind != "noted" && kind != AskWaited
 }
 
 // doneAs reports whether e is an issue's status set as the crew member by a

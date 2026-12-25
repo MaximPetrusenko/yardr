@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
@@ -44,6 +45,58 @@ func TestWaitedIsNotInTheAttentionClass(t *testing.T) {
 	}
 	if got := inboxKinds(t, s, "yardmaster"); got != "" {
 		t.Fatalf("a waited event reached attention inbox: %q", got)
+	}
+}
+
+// ask_waited is no more of the class than waited is, or every crew member that
+// hears it would hear of every card: a crew member subscribed to the kind has
+// it in its inbox, and one on attention alone does not. A card on a crew
+// journal is heard of as any other, the member's own too. A subscription that
+// names no kind leaves a journal's out, as it leaves the journal.
+func TestAskWaitedReachesWhoSubscribes(t *testing.T) {
+	t.Parallel()
+	if slices.Contains(store.AttentionKinds, store.AskWaited) {
+		t.Fatalf("%s is in AttentionKinds: %v", store.AskWaited, store.AttentionKinds)
+	}
+	s := storetest.New(t)
+	ctx := context.Background()
+	journals := map[string]string{}
+	for _, name := range []string{"yardmaster", "brakeman", "clerk"} {
+		r, err := s.PutCrew(ctx, store.CrewMember{Name: name, Runner: "herdr", On: []string{store.KindAttention}}, "me")
+		if err != nil {
+			t.Fatal(err)
+		}
+		journals[name] = r.Journal
+	}
+	for name, where := range map[string]map[string]string{"yardmaster": {"kind": store.AskWaited}, "clerk": nil} {
+		if err := s.AddSubscription(ctx, name, store.Subscription{Source: store.SourceYardr, Scope: store.ScopeAll, Where: where}, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.AddUser(ctx, "mckean", "me"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.CreateBead(ctx, store.NewBead{Title: "x"}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bead := range []string{b.ID, journals["yardmaster"], journals["brakeman"]} {
+		ask := store.Ask{Question: "Still wanted?", To: "mckean", Context: []string{"c"}}
+		if _, err := s.AddAsk(ctx, bead, ask, "brakeman"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.FireTimers(ctx, time.Now().Add(25*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := inboxKinds(t, s, "yardmaster"), "ask_waited,ask_waited,ask_waited"; got != want {
+		t.Errorf("subscribed to the kind, the inbox = %q, want %q", got, want)
+	}
+	if got := inboxKinds(t, s, "brakeman"); got != "" {
+		t.Errorf("on attention alone, the inbox = %q, want none", got)
+	}
+	if got := inboxKinds(t, s, "clerk"); strings.Count(got, store.AskWaited) != 1 {
+		t.Errorf("subscribed to everything, the inbox = %q, want one %s, the plain bead's", got, store.AskWaited)
 	}
 }
 

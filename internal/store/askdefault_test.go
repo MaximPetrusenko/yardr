@@ -451,6 +451,7 @@ func TestAskDefaultTakenAtItsTime(t *testing.T) {
 	if pass = y.fire(t); pass.Fired != 1 || pass.Dropped != 0 || pass.Next == nil || !pass.Next.Equal(later) {
 		t.Fatalf("at the time of the first: %+v next %v, want it taken and the timer next", pass, pass.Next)
 	}
+	plainAt := y.now
 	plain := y.ask(t, linksAsk(), "yardmaster")
 	if _, err := y.CloseBead(y.ctx, y.bead, "done", Expect{}, "yardmaster"); err != nil {
 		t.Fatal(err)
@@ -504,9 +505,10 @@ func TestAskDefaultTakenAtItsTime(t *testing.T) {
 	y.tick(3 * time.Hour)
 	pass = y.fire(t)
 	// The timer set for three hours fires in the same pass, which is how Fired
-	// counts a default too: it is the only one.
-	if pass.Fired != 1 || pass.Dropped != 0 || pass.Next != nil {
-		t.Fatalf("at the second time: %+v next %v, want only the timer fired", pass, pass.Next)
+	// counts a default too: it is the only one. What is left to wake for is the
+	// end of the plain ask's day (askwaits.go).
+	if pass.Fired != 1 || pass.Dropped != 0 || pass.Next == nil || !pass.Next.Equal(plainAt.Add(askWaitFor)) {
+		t.Fatalf("at the second time: %+v next %v, want only the timer fired, and the plain ask's day next", pass, pass.Next)
 	}
 	if r := y.one(t, late); r.State != AskAside || answeredByTheYard(r) {
 		t.Errorf("the ask of a closed bead is %v: %+v", r.State, r.Answers)
