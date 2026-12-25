@@ -1152,6 +1152,25 @@ limit, told once as `session_stalled` ([below](#models)); late means it
 takes long. A bead can be either, both, or neither. Late is computed
 wherever the bead is shown and tells no one: there is no event for it.
 
+## How the yard performs
+
+`yardr report` answers that for the last 30 days, on a yard worked by routes,
+by seats or by both:
+
+- how much work is finished each week, and how much was closed unfinished;
+- for each stage, how long a bead waits before someone takes it, how long it
+  is then worked and how many wait there now, how often one is sent back and
+  how many agent sessions fail;
+- for each group and model, and each crew member, the tokens used;
+- which beads have waited longest right now, and at which stage the median
+  wait is the longest.
+
+`--since 7d` looks back less far, and `--depot <name>` reads one depot. The
+finished work is counted from the beads, which stay. The rest comes from the
+event log, which is pruned after 90 days unless set otherwise, and the report
+says so where the log starts later than the time asked for.
+`yardr report --help` says how each number is counted.
+
 ## Models
 
 A herdr group's `model` goes to its agent as `--model`; a bead's
