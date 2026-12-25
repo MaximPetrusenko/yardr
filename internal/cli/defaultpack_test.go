@@ -535,6 +535,10 @@ func TestInitWithADefaultPackWithoutAYardmaster(t *testing.T) {
 	if !strings.Contains(out, "yardmaster none: the yard's default line, ledgers, has no crew member called yardmaster") {
 		t.Errorf("the summary does not say there is no yardmaster:\n%s", out)
 	}
+	// init --start starts nothing on such a yard, so yardr up is what is named.
+	if !strings.Contains(out, "Start the yard: "+hereAt(home, "yardr up")+". The steps from here to a first bead: "+hereAt(home, "yardr setup")+"\n") {
+		t.Errorf("the summary does not say how to start the yard:\n%s", out)
+	}
 	// Installs nothing of the pack's: the record of the yardr binary is the
 	// one file init writes.
 	if files := slices.Sorted(maps.Keys(snapshot(t, home))); !slices.Equal(files, []string{filepath.Join(home, "binary")}) {
@@ -547,7 +551,7 @@ func TestInitWithADefaultPackWithoutAYardmaster(t *testing.T) {
 	errs := captureStderr(t)
 	a.stderr = errs
 	out, err = run(t, a.rootCmd(), "init", "--start")
-	if err != nil || !strings.Contains(errs.String(), "--start: nothing is started, since the yard has no yardmaster to wait for") {
+	if err != nil || !strings.Contains(errs.String(), "--start: nothing is started, since the yard has no yardmaster to wait for; "+hereAt(home, "yardr up")+" starts the yard\n") {
 		t.Errorf("init --start without a yardmaster: %v\n%s%s", err, out, errs)
 	}
 	if rs, _ := st.Crew(ctx); len(rs) != 0 || config.DaemonRunning(filepath.Join(home, "daemon.lock")) {

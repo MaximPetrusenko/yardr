@@ -1776,32 +1776,32 @@ filesizes='
 internal/cli/beads.go 1026 the bead show, list and history commands and their printing
 internal/cli/crew.go 1754 the crew, inbox, mail and memory commands
 internal/cli/doctor.go 1163 the doctor examinations and its report
-internal/cli/init.go 1507 yard init, onboarding and settings
+internal/cli/init.go 1504 yard init, onboarding and settings
 internal/cli/ops.go 1591 the server, daemon, depot, group, route and session commands
 internal/cli/pack.go 1261 pack loading, import planning and its question rounds
 internal/cli/peers.go 1564 the peer identity, intake and ping commands
 internal/cli/routereport.go 1353 the route report and its rendering
 internal/cli/sourcecmd.go 2049 the source command and its builtin checks
-internal/cli/subscriptions.go 1148 the identity, subscribe and thread commands
-internal/cli/updown.go 1275 yard up and down with their handoffs
-internal/dispatch/dispatch.go 1430 the daemon routing pass and its runners
+internal/cli/subscriptions.go 1146 the identity, subscribe and thread commands
+internal/cli/updown.go 1266 yard up and down with their handoffs
+internal/dispatch/dispatch.go 1349 the daemon routing pass and its runners
 internal/dispatch/harnesslogin.go 1021 harness login leading and onboarding marks
 internal/pack/pack.go 1562 pack reading, checking and its shapes
 internal/store/asks.go 1419 ask and answer parsing and storage
-internal/store/beads.go 2525 bead CRUD, queries and dispatch reads
-internal/store/crew.go 1336 crew records and their events
+internal/store/beads.go 2522 bead CRUD, queries and dispatch reads
+internal/store/crew.go 1228 crew records and their events
 internal/store/flows.go 1309 flow parsing and storage
-internal/store/graph.go 1226 the dependency graph and its queries
+internal/store/graph.go 1197 the dependency graph and its queries
 internal/store/hooks.go 1078 webhook parsing and the say shapes
 internal/store/peerasks.go 1070 peer asks, their answers and ask copies
-internal/store/peerbeads.go 1724 peer bead intake and fetching
+internal/store/peerbeads.go 1718 peer bead intake and fetching
 internal/store/peers.go 1513 peer records and their allowances
 internal/store/peersend.go 1261 sending beads to peers and settling them
 internal/store/policy.go 1162 the permission gates and their rules
 internal/store/routing.go 2534 groups, routes and their config merges
 internal/store/runask_list.go 1186 ask cards, labels and preset reading
 internal/store/sourcecalls.go 1232 source grants and callables
-internal/store/subscriptions.go 1121 identities, subscriptions and where-clauses
+internal/store/subscriptions.go 1109 identities, subscriptions and where-clauses
 internal/store/users.go 1188 user records and operator words
 '
 # filesizebudget fails the run when a non-test Go file stands over its

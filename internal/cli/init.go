@@ -321,7 +321,7 @@ func (a *app) report(w, warn io.Writer, ctx context.Context, cfg *config.Config,
 	}
 	if o.Start && res.NoYardmaster {
 		// To stderr: --json's output stays the result alone.
-		fmt.Fprintf(warn, "--start: nothing is started, since the yard has no yardmaster to wait for; %s daemon starts the yard\n", yardrAt(res.Home))
+		fmt.Fprintf(warn, "--start: nothing is started, since the yard has no yardmaster to wait for; %s up starts the yard\n", yardrAt(res.Home))
 	} else if o.Start {
 		st, err := a.store(ctx)
 		if err != nil {
@@ -886,7 +886,7 @@ func (r *initResult) printYard(w io.Writer) {
 func (r *initResult) printNext(w io.Writer) {
 	yardr := yardrAt(r.Home)
 	if r.NoYardmaster {
-		fmt.Fprintf(w, "Start the daemon in a terminal pane of its own: %s daemon. The steps from here to a first bead: %s setup\n", yardr, yardr)
+		fmt.Fprintf(w, "Start the yard: %s up. The steps from here to a first bead: %s setup\n", yardr, yardr)
 		return
 	}
 	switch {
@@ -898,9 +898,7 @@ func (r *initResult) printNext(w io.Writer) {
 	case r.Daemon:
 		fmt.Fprintf(w, "The daemon is running; it starts %s shortly. Where %s is then: %s init --start\n", r.Yardmaster, r.Yardmaster, yardr)
 	default:
-		fmt.Fprintf(w, "Start the daemon in a terminal pane of its own, to watch it; %s starts when it does:\n\n  %s daemon\n\n"+
-			"Or in the background, waiting for %s and printing where it is:\n\n  %s init --start\n",
-			r.Yardmaster, yardr, r.Yardmaster, yardr)
+		fmt.Fprintf(w, "Start the yard, wait for %s and see where it is:\n\n  %s init --start\n", r.Yardmaster, yardr)
 	}
 	// The rest of the setup is a conversation, or a run of forms: the
 	// yardmaster's first run and yardr setup go by the same steps (setupSteps).
@@ -982,7 +980,7 @@ func onboardForm(ctx context.Context, w io.Writer, home string, part *partYard, 
 		return o, huh.ErrUserAborted
 	}
 	if err := ask(huh.NewConfirm().Title("Start the yard now?").
-		Description(fmt.Sprintf("Starts the daemon in the background and waits for %s. No leaves that to you: yardr daemon, in a pane of its own.", o.Yardmaster)).
+		Description(fmt.Sprintf("Starts the daemon in the background and waits for %s. No leaves that to you: yardr init --start.", o.Yardmaster)).
 		Value(&o.Start)); err != nil {
 		return o, err
 	}

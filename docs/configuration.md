@@ -906,10 +906,10 @@ The daemon starts the yardmaster. There are four ways to a running daemon:
 
 - the form's last question, "Start the yard now?", yes by default;
 - `yardr init --start`, the same without a terminal, on a new yard or one
-  that is set up (init again changes nothing its flags do not name);
+  that is set up (init again changes nothing its flags do not name). The
+  form's "No" and plain `yardr init` start nothing and print this command;
 - `yardr daemon` in a terminal pane of its own, where you watch what it
-  does. The form's "No" and plain `yardr init` leave it at that and print
-  the command;
+  does. It starts no herdr server;
 - `yardr daemon install`, which has the system start it now and at every
   login ([below](#login-services)). The other three do not come back after
   a reboot.

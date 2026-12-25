@@ -140,8 +140,8 @@ func TestOnboardingStartsTheYard(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", s, out)
 		}
 	}
-	if strings.Contains(out, "Start the daemon in a terminal pane") {
-		t.Errorf("still told to start the daemon:\n%s", out)
+	if strings.Contains(out, "Start the yard, wait for") {
+		t.Errorf("still told to start the yard:\n%s", out)
 	}
 	if len(*focused) != 0 || !slices.Equal(*chats, []string{"yardmaster, expecting yardmaster"}) {
 		t.Fatalf("focused %v, chats %v\n%s", *focused, *chats, out)
@@ -158,9 +158,10 @@ func TestOnboardingNoStart(t *testing.T) {
 	home := newHomeDir(t)
 	setInteractive(t, true)
 	stubLookPath(t, "claude", "git", "herdr")
-	asked := 0
+	asked, startPage := 0, ""
 	stubAsk(t, func(fields ...huh.Field) error {
 		if asked++; asked == 5 {
+			startPage = fields[0].View()
 			answerNo(fields...)
 		}
 		return nil
@@ -177,11 +178,14 @@ func TestOnboardingNoStart(t *testing.T) {
 	if asked != 6 || *started != 0 {
 		t.Fatalf("%d pages, %d daemons started\n%s", asked, *started, out)
 	}
+	if !strings.Contains(startPage, "No leaves that to you: yardr init --start.") {
+		t.Errorf("the page that asks:\n%s", startPage)
+	}
 	if r, _ := st.GetCrew(context.Background(), "yardmaster"); r == nil || r.Live() {
 		t.Fatalf("yardmaster = %+v", r)
 	}
-	if !strings.Contains(out, "Start the daemon in a terminal pane of its own") || !strings.Contains(out, hereAt(home, "yardr init --start")) ||
-		strings.Contains(out, "is running, in herdr") {
+	if !strings.Contains(out, "Start the yard, wait for yardmaster") || !strings.Contains(out, hereAt(home, "yardr init --start")) ||
+		strings.Contains(out, "yardr daemon") || strings.Contains(out, hereAt(home, "yardr daemon")) || strings.Contains(out, "is running, in herdr") {
 		t.Fatalf("output:\n%s", out)
 	}
 }
@@ -232,7 +236,7 @@ func TestInitStart(t *testing.T) {
 	a.actor = "me"
 
 	out, err := run(t, a.rootCmd(), "init", "--harness", "claude")
-	if err != nil || *started != 0 || !strings.Contains(out, hereAt(home, "yardr daemon")) {
+	if err != nil || *started != 0 || !strings.Contains(out, hereAt(home, "yardr init --start")) {
 		t.Fatalf("plain init: %d started, %v\n%s", *started, err, out)
 	}
 	errs := captureStderr(t)

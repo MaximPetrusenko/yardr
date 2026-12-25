@@ -221,7 +221,7 @@ func TestOnboardingStopsBeforeTheYardmaster(t *testing.T) {
 		if a.calls() != calls || *a.started != 0 || len(*a.chats) != 0 {
 			t.Fatalf("%d calls, %d daemons started, chats %v\n%s", a.calls(), *a.started, *a.chats, out)
 		}
-		for _, s := range []string{"The daemon is started", "Start the daemon in a terminal pane", "doctor` says of it:"} {
+		for _, s := range []string{"The daemon is started", "Start the yard, wait for", "doctor` says of it:"} {
 			if strings.Contains(out, s) {
 				t.Errorf("output has %q after a stop:\n%s", s, out)
 			}

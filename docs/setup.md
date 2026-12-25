@@ -478,7 +478,7 @@ yardr depot init webapp --yes --bind builders=claude:opus --bind reviewers=codex
   --members backlog= --members decisions=jo
 yardr depot show webapp                 # test: what the builders, the reviewers and the assembly run
 
-yardr daemon &                          # routes and supervises; starts the yardmaster (or: yardr init --start)
+yardr up                                # starts everything the yard needs; the daemon routes, supervises and starts the yardmaster (or: yardr init --start)
 yardr watch                             # live event stream
 yardr session list --running            # what agents and scripts work on now; without the flag, also what a person holds and what another yard works
 yardr bead list -a                      # closed beads too: the newest 200 (-n <N> for more, --all for every one); session list -a likewise

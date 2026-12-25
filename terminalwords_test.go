@@ -139,7 +139,7 @@ var terminalWords = []terminalRow{
 	{"internal/cli/crew.go", 2, "it says where the interactive form runs"},
 	{"internal/cli/doctor.go", 3, "doctor checks a yard that may not run, and is read in a terminal"},
 	{"internal/cli/harnesslogin.go", 7, "the reader typed the command: the card is named first, and a kind with no recipe logs in on its own screen"},
-	{"internal/cli/init.go", 7, "it runs before there is a yard to send a card"},
+	{"internal/cli/init.go", 5, "it runs before there is a yard to send a card"},
 	{"internal/cli/longrunning.go", 1, "it says how one of the yard's own programs was started"},
 	{"internal/cli/mcp.go", 1, "a secret never passes through MCP; it names footplate and the browser first"},
 	{"internal/cli/needs.go", 2, "it starts herdr, which the yard's agents run in, and no card runs without it"},
