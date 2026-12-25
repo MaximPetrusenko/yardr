@@ -623,7 +623,7 @@ A note was added to the bead: a plain note, a question (an ask), or an answer (a
 | `actor` | string | who wrote it: a name, `name@peer` for a question another yard asked, or `yard` when an answer to one did not land or when it dropped an ask's default |
 | `at` | time | when |
 | `data.note` | number, may be absent | the note's seq; absent on a question another yard asked and on the yard's drop of an ask's default |
-| `data.ask` | number, may be absent | the ask's seq on its bead, for a question another yard asked, and for the yard's drop of an ask's default the lowest ask of the bead whose default it dropped; absent otherwise |
+| `data.ask` | number, may be absent | the ask note's seq, for a question another yard asked, and for the yard's drop of an ask's default the lowest ask of the bead whose default it dropped; absent otherwise |
 | `data.witness` | string, may be absent | how a weighty approval was witnessed: `fresh sign-in` in the hosted web, `terminal` on the socket; absent otherwise, and on an approval through a device, which names the device in `data.via` instead |
 
 ### A bead was closed: `closed`
@@ -3438,7 +3438,7 @@ POST /call/UserAsks
 | `open[].bead` | string | the bead the question stands on: a handle, or `bead@peer` for a question another yard asked |
 | `open[].bead_title` | string | the bead's title |
 | `open[].topic` | string | the bead's topic: its first `topic:` label, `""` when it has none |
-| `open[].ask` | number | the ask's seq on its bead: what an answer names |
+| `open[].ask` | number | the ask note's seq, from one count over all the yard's notes: what an answer names; for a question another yard asked, that yard's seq |
 | `open[].question` | string | the question in one line, as a person would ask it |
 | `open[].asker` | string | who asked: a name, or `name@peer` for a question another yard asked |
 | `open[].since` | time | when the ask was written: how long it waits (as sent, for a question another yard asked) |
@@ -3474,7 +3474,7 @@ POST /call/UserAsks
 | `decided[].bead` | string | the bead the question stands on: a handle, or `bead@peer` for a question another yard asked |
 | `decided[].bead_title` | string | the bead's title |
 | `decided[].topic` | string | the bead's topic: its first `topic:` label, `""` when it has none |
-| `decided[].ask` | number | the ask's seq on its bead: what an answer names |
+| `decided[].ask` | number | the ask note's seq, from one count over all the yard's notes: what an answer names; for a question another yard asked, that yard's seq |
 | `decided[].question` | string | the question in one line, as a person would ask it |
 | `decided[].asker` | string | who asked: a name, or `name@peer` for a question another yard asked |
 | `decided[].since` | time | when the ask was written: how long it waits (as sent, for a question another yard asked) |
@@ -4041,7 +4041,7 @@ POST /call/UserOpenAsks
 | `open[].bead` | string | the bead the question stands on: a handle, or `bead@peer` for a question another yard asked |
 | `open[].bead_title` | string | the bead's title |
 | `open[].topic` | string | the bead's topic: its first `topic:` label, `""` when it has none |
-| `open[].ask` | number | the ask's seq on its bead: what an answer names |
+| `open[].ask` | number | the ask note's seq, from one count over all the yard's notes: what an answer names; for a question another yard asked, that yard's seq |
 | `open[].question` | string | the question in one line, as a person would ask it |
 | `open[].asker` | string | who asked: a name, or `name@peer` for a question another yard asked |
 | `open[].since` | time | when the ask was written: how long it waits (as sent, for a question another yard asked) |
@@ -10462,7 +10462,7 @@ POST /call/UninviteTeammate
 | field of the result | type | |
 |---|---|---|
 | `bead` | string | the new bead the ask stands on |
-| `ask` | number | the ask's seq on its bead |
+| `ask` | number | the ask note's seq |
 
 The bead and the ask are one write: the removal is filed on a new bead, or neither. When the call ends without a reply (the server went away), a client cannot know which: say "the yard did not answer; read the queue again", never "filed", and read `UserAsks` again.
 
@@ -10505,7 +10505,7 @@ POST /call/InviteTeammate
 | field of the result | type | |
 |---|---|---|
 | `bead` | string, may be absent | the new bead the ask stands on; absent from a preview |
-| `ask` | number, may be absent | the ask's seq on its bead; absent from a preview |
+| `ask` | number, may be absent | the ask note's seq; absent from a preview |
 | `does` | array, may be absent | a preview's: the card's sentences, as the card will show them; absent from a filing |
 
 A filing's bead and ask are one write, as `UninviteTeammate`'s are, and its reply has `bead` and `ask` alone. When the call ends without a reply, a client cannot know whether it filed: read `UserAsks` again before filing again.
