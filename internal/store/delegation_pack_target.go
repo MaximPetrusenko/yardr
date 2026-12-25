@@ -103,8 +103,9 @@ func openKeyStands(had bool, before, after map[string]any, k string) bool {
 // to what an embedded pack carries for it: with a target, its runner,
 // limit, members and config as the reading has them; without one, the
 // fields and changed values its changes name, a new one only kind,
-// model, preset args, prompt, cmd, dir and worktrees. Its prompt and
-// script name files of the pack. Anything else is refused as the
+// model, preset args, prompt, cmd, dir and worktrees. Its kind is one the
+// yard runs already (heldKind), and its prompt and script name files of the
+// pack. Anything else is refused as the
 // plain delegated leg refuses it.
 func (w *wtx) packGroupWrite(ctx context.Context, g *Group, actor string) error {
 	rec, _ := w.packRecordFor(ctx, actor)
@@ -192,6 +193,9 @@ func (w *wtx) packGroupWrite(ctx context.Context, g *Group, actor string) error 
 				return err
 			}
 		}
+	}
+	if err := w.heldKind("group "+g.Name, agentDef{old.Runner, old.Config}, agentDef{g.Runner, g.Config}); err != nil {
+		return err
 	}
 	if v, ok := asStored(g.Config)["prompt"].(string); ok && v != "" && !packFileArg(rec, v) {
 		return fmt.Errorf("group %s: its prompt %s is no file of this line: a delegated apply sets only this line's own roles", g.Name, v)
@@ -373,6 +377,9 @@ func (w *wtx) packCrewWrite(ctx context.Context, def *CrewMember, actor string) 
 				return err
 			}
 		}
+	}
+	if err := w.heldKind("crew member "+def.Name, agentDef{old.Runner, old.Config}, agentDef{def.Runner, def.Config}); err != nil {
+		return err
 	}
 	if v, ok := asStored(def.Config)["prompt"].(string); ok && v != "" && !packFileArg(rec, v) {
 		return fmt.Errorf("crew member %s: its prompt %s is no file of this line: a delegated apply sets only this line's own roles", def.Name, v)

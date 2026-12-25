@@ -1,13 +1,12 @@
 package cli
 
-// A delegated pack apply (design yardr-m90n 3.2 and 3.9): the yardmaster
-// applies a pack yardr embeds, or a pack of the packs repository pinned by
-// its digest, for an operator on their cited mail, past the card bounds of
-// internal/store/runask_pack.go, which bind cards and not this leg. The
-// command takes the depot and its mappings alone (and, for a pack of the
-// repository, the pin); a plan that still asks after them refuses whole,
-// and no answer path is built for it here. pack.Apply keeps the run's
-// delegated record around the import (internal/pack/apply_delegated.go).
+// A delegated pack apply (design yardr-m90n 3.2): the yardmaster applies a
+// pack yardr embeds for an operator on their cited mail, past the card bounds
+// of internal/store/runask_pack.go, which bind cards and not this leg. The
+// command takes the depot and its mappings alone; a plan that still asks
+// after them refuses whole, and no answer path is built for it here. pack.Apply
+// keeps the run's delegated record around the import
+// (internal/pack/apply_delegated.go).
 
 import (
 	"errors"
@@ -47,9 +46,8 @@ func (a *app) packApplyRun(c *cobra.Command, name string, f *importFlags) error 
 
 // delegatedPackFlags are the flags a delegated pack apply takes, and no
 // others: --depot and the mappings (--flow, --crew, --group, --bind,
-// --members, --open-threads, --calls, --env), which the road hands to the import,
-// and for a pack of the packs repository the pin (--sha256) beside them
-// (refuseFlags's allow). The road refuses every other flag, naming it.
+// --members, --open-threads, --calls, --env), which the road hands to the import.
+// The road refuses every other flag, naming it (refuseFlags).
 //
 // The list names what is taken and not what is refused, so that a flag pack
 // apply gains is refused until someone names it here, and is never accepted
@@ -81,13 +79,12 @@ var delegatedPackFlags = []string{"depot", "flow", "crew", "group", "bind", "mem
 var delegatedRunFlags = []string{"for", "mail", "home", "json", "actor"}
 
 // refuseFlags refuses a delegated pack apply that carries a flag the road
-// does not take (delegatedPackFlags, the run's own delegatedRunFlags, and
-// allow, the one flag more the road of a pack of the packs repository
-// takes), naming the first and the command the run takes.
-func refuseFlags(c *cobra.Command, name, use, allow string) error {
+// does not take (delegatedPackFlags and the run's own delegatedRunFlags),
+// naming the first and the command the run takes.
+func refuseFlags(c *cobra.Command, name string) error {
 	var refused string
 	c.Flags().VisitAll(func(f *pflag.Flag) {
-		if refused == "" && f.Changed && f.Name != allow && !slices.Contains(delegatedPackFlags, f.Name) && !slices.Contains(delegatedRunFlags, f.Name) {
+		if refused == "" && f.Changed && !slices.Contains(delegatedPackFlags, f.Name) && !slices.Contains(delegatedRunFlags, f.Name) {
 			refused = f.Name
 		}
 	})
@@ -101,24 +98,25 @@ func refuseFlags(c *cobra.Command, name, use, allow string) error {
 			mappings = append(mappings, "--"+flag)
 		}
 	}
-	return fmt.Errorf("%s: a delegated run takes yardr %s apply %s --depot <depot> with its mappings (%s) and no other flag, not --%s", name, typedFamily(c), use, strings.Join(mappings, ", "), refused)
+	return fmt.Errorf("%s: a delegated run takes yardr %s apply <name> --depot <depot> with its mappings (%s) and no other flag, not --%s", name, typedFamily(c), strings.Join(mappings, ", "), refused)
 }
 
-// delegatedPack is the pack a delegated apply takes: one yardr embeds,
-// by name alone, or one of the packs repository, by its URL and its pin.
-// Anything else — a directory, another URL, an imported pack — is for a
-// card, and is refused before a file of it is read.
-func (a *app) delegatedPack(c *cobra.Command, name string, f *importFlags) (*pack.Pack, error) {
+// delegatedPack is the pack a delegated apply takes: one yardr embeds, by
+// name alone. Anything else, a URL, a directory or an imported pack, is for a
+// card, and is refused before a request for it goes out or a file of it is
+// read: the store checks who wrote the mail a run cites and not what it asks
+// for, so a line from the web is only ever one an operator saw.
+func delegatedPack(c *cobra.Command, name string) (*pack.Pack, error) {
 	if pack.IsURL(name) {
-		return a.delegatedRepositoryPack(c, name, f)
+		return nil, fmt.Errorf("%s: a delegated run takes a line or connector yardr embeds, by its name alone: one by its URL goes on a card (R: %s apply %s --sha256 <digest>)", name, typedFamily(c), name)
 	}
 	if store.IsPackDir(name) {
-		return nil, fmt.Errorf("%s: a delegated run takes an embedded name or a yardr-packs URL with --sha256; a directory goes on an apply card, and a card applies one %s", name, store.PackCardFrom)
+		return nil, fmt.Errorf("%s: a delegated run takes an embedded name; a directory goes on an apply card, and a card applies one %s", name, store.PackCardFrom)
 	}
 	if !packs.Carries(name) {
-		return nil, fmt.Errorf("%s: yardr embeds none of that name (it embeds %s): one from the yardr-packs repository is named by its URL (%s<name>/) and pinned with --sha256, and a folder goes on an apply card, from inside a depot's main checkout", name, strings.Join(embeddedPacks(), ", "), pack.Repository)
+		return nil, fmt.Errorf("%s: yardr embeds none of that name (it embeds %s): one from the yardr-packs repository goes on a card by its URL (%s<name>/) and its --sha256, and a folder goes on an apply card, from inside a depot's main checkout", name, strings.Join(embeddedPacks(), ", "), pack.Repository)
 	}
-	if err := refuseFlags(c, name, "<name>", ""); err != nil {
+	if err := refuseFlags(c, name); err != nil {
 		return nil, err
 	}
 	sub, err := fs.Sub(packs.FS, name)
@@ -128,37 +126,16 @@ func (a *app) delegatedPack(c *cobra.Command, name string, f *importFlags) (*pac
 	return pack.Load(sub, packs.Embedded+" in yardr "+version.Describe())
 }
 
-// delegatedRepositoryPack reads the pack of the packs repository the URL
-// from names, held to the digest --sha256 pins before anything of it is
-// planned, asked or written. A URL that is not the repository's, and an
-// apply with no pin, refuse before a request goes out. The store fetches the
-// pack again itself and holds the run to what it read (store.PackFetcher):
-// this is the command's own copy, which it installs from.
-func (a *app) delegatedRepositoryPack(c *cobra.Command, from string, f *importFlags) (*pack.Pack, error) {
-	origin := or(a.packsOrigin, pack.Repository)
-	name, url, err := pack.RepositoryPack(origin, from)
-	if err != nil {
-		return nil, err
-	}
-	if !c.Flags().Changed("sha256") {
-		return nil, fmt.Errorf("%s: an entry of the yardr-packs repository is applied pinned: add --sha256 <digest>, as yardr %s check %s prints it", name, typedFamily(c), url)
-	}
-	if err := refuseFlags(c, name, "<url> --sha256 <digest>", "sha256"); err != nil {
-		return nil, err
-	}
-	return pack.LoadRepository(origin, url, string(f.sha256))
-}
-
-// delegatedPackApply applies the pack name, an embedded one or one of the
-// packs repository, for the operator the run's delegation names, with no
-// terminal to ask in: what the mappings do not answer, the plan still
-// asks, and that refuses the run whole before anything writes.
+// delegatedPackApply applies the embedded pack name for the operator the run's
+// delegation names, with no terminal to ask in: what the mappings do not
+// answer, the plan still asks, and that refuses the run whole before anything
+// writes.
 func (a *app) delegatedPackApply(c *cobra.Command, name string, f *importFlags) error {
 	ctx := c.Context()
 	if name == "" {
 		return errors.New("a delegated run names its line: a depot's own goes on an apply card, by its folder (--run line apply <the depot's checkout>/.yardr)")
 	}
-	p, err := a.delegatedPack(c, name, f)
+	p, err := delegatedPack(c, name)
 	if err != nil {
 		return err
 	}

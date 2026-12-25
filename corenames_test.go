@@ -725,7 +725,7 @@ var coreNamesAllowed = []nameAllowance{
 	{"internal/store/api.go", "workspace", 1},
 	{"internal/store/define.go", "delegatedpack", 1},
 	{"internal/store/delegation.go", "delegatedpack", 7},
-	{"internal/store/delegation_repo.go", "delegatedpack", 3},
+	{"internal/store/delegation_repo.go", "delegatedpack", 1},
 	{"internal/store/delegation_view.go", "delegatedpack", 1},
 	{"internal/store/footplate.go", "footplate", 1},
 	{"internal/store/harness.go", "workspace", 19},

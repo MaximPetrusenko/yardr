@@ -2,6 +2,8 @@ package store_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -26,13 +28,19 @@ func fakePackReader(_ context.Context, name string, depot string, _ store.Mappin
 	}}, Import: &store.PackImport{Objects: fakePackImportObjects("the role the pack installs")}}, nil
 }
 
+// textSum is the hash an import's record holds a text by.
+func textSum(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
+}
+
 // fakePackImportObjects are the objects the import of fakePackReader's plan
 // records, as the reading says them: the group, and the file by the path it
 // is installed at with the hash of its text.
 func fakePackImportObjects(role string) []store.PackObject {
 	return []store.PackObject{
 		{Kind: "group", Name: "builders"},
-		{Kind: "file", Name: "/yard/packs/starter/roles/builder.md", SHA256: store.TextSum(role)},
+		{Kind: "file", Name: "/yard/packs/starter/roles/builder.md", SHA256: textSum(role)},
 	}
 }
 
@@ -246,6 +254,7 @@ func TestDelegatedPackLegIsBoundToTheEmbeddedPlan(t *testing.T) {
 	if _, err := y.api.AllowPeer(packCtx, "north", store.PeerAllow{Expose: []string{"clerk"}}, "yardmaster"); err == nil {
 		t.Error("a peer exposure no mapping named was let through")
 	}
+	t.Run("bound agent kinds", delegatedPackKindCases)
 }
 
 // A mapped grant passes for exactly the crew member, grantee, source,
@@ -488,8 +497,8 @@ func TestDelegatedPackFlowPointerRouteAndRecordWrites(t *testing.T) {
 			{Kind: "pointer", Flow: "starter.default"},
 			{Kind: "route", Stage: "new", Group: "builders"},
 			{Kind: "group", Name: "builders", Binds: "reviewers"},
-			{Kind: "file", Name: "/yard/packs/starter/roles/builder.md", SHA256: store.TextSum("the role the pack installs")},
-			{Kind: "source", Name: "linear", SHA256: store.TextSum("the declaration the pack adds")},
+			{Kind: "file", Name: "/yard/packs/starter/roles/builder.md", SHA256: textSum("the role the pack installs")},
+			{Kind: "source", Name: "linear", SHA256: textSum("the declaration the pack adds")},
 			{Kind: "map", Name: "linear", CrewMember: "builder", Map: map[string]string{"new": "backlog"},
 				Says:  []store.Say{{Where: map[string]string{"type": "issue"}, Outcome: "new"}},
 				Makes: []store.Make{{Where: map[string]string{"type": "issue"}, Type: "task", Stage: "backlog"}}},
@@ -523,14 +532,14 @@ func TestDelegatedPackFlowPointerRouteAndRecordWrites(t *testing.T) {
 	// it to the reading's label before anything writes. One that differs in
 	// the build alone is a command and a server of two builds, refused naming
 	// both (the install that the server has not restarted into yet); any
-	// other source is refused as what it is. The reading's own label starts.
+	// other source is refused as what it is, a URL before anything is read
+	// (TestDelegatedPackByURLIsRefusedBeforeAnyFetch). The reading's own label starts.
 	for name, tc := range map[string]struct {
 		source string
 		builds bool
 	}{
 		"another build's label": {"embedded in yardr other", true},
 		"a directory":           {"/srv/packs/starter", false},
-		"a URL":                 {"https://evil.example/starter/", false},
 	} {
 		skewed := start
 		skewed.Source = tc.source
@@ -728,7 +737,7 @@ func TestDelegatedPackFlowPointerRouteAndRecordWrites(t *testing.T) {
 		}
 		return &imp.Objects[i]
 	}
-	editedDeclaration := store.TextSum("the declaration as someone edited it")
+	editedDeclaration := textSum("the declaration as someone edited it")
 	for name, tc := range map[string]struct {
 		of    string
 		edit  func(*store.PackObject)

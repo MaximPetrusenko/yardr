@@ -99,34 +99,65 @@ func TestDelegatedPackRecordExpires(t *testing.T) {
 	}
 }
 
-// Records kept the kind in Of before the wording change; a later take-back
-// still needs their digest.
-func TestPriorRepoPackMatchesLegacyLabel(t *testing.T) {
+// A record of a run from the packs repository, which no run leaves any more,
+// still reads whole: the URL, the digest and the digest that stood before.
+func TestOldRepositoryRecordReadsWhole(t *testing.T) {
 	t.Parallel()
-	s, err := openStore(t, filepath.Join(t.TempDir(), "yard.db"))
+	y := newAskYard(t)
+	if err := y.SetSetting(y.ctx, OperatorSetting, "jo", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	old := &Delegation{ID: 1, State: "done", For: "jo", Of: "pack starter in depot shed", DelegatedBody: DelegatedBody{
+		Pack: "starter", From: "https://repo.example.com/starter/", Digest: "def456", Prior: "abc123",
+	}}
+	if err := y.write(func(w *wtx) error { return put(w.Tx, bDelegations, seqKey(old.ID), old) }); err != nil {
+		t.Fatal(err)
+	}
+	got, err := y.Delegation(y.ctx, 1, "jo")
+	if err != nil || got.From != old.From || got.Digest != old.Digest || got.Prior != old.Prior {
+		t.Fatalf("the old record = %+v, %v; want its URL and both digests", got, err)
+	}
+}
+
+// A base that moves between the check of a delegated run and its write refuses
+// the run: what was checked is the twin of a base that stands no more.
+func TestDelegatedBaseMovedAfterItsCheck(t *testing.T) {
+	t.Parallel()
+	y := newAskYard(t)
+	dir := y.gitDepotWith(t, "web", map[string]string{".yardr/test": "make test\n"})
+	gitRun(t, dir, "update-ref", "refs/remotes/origin/main", "HEAD")
+	if _, err := y.PutCrew(y.ctx, CrewMember{Name: "yardmaster", Runner: "herdr"}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	for key, value := range map[string]string{OperatorSetting: "mckean", DelegationSetting: "mail"} {
+		if err := y.SetSetting(y.ctx, key, value, "mckean"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := y.Mail(y.ctx, "yardmaster", "base web on origin", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	mail, err := y.Head(y.ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = s.Close(context.Background()) })
-
-	legacy := &Delegation{ID: 1, State: "done", Of: "pack starter in depot shed", DelegatedBody: DelegatedBody{
-		Pack: "starter", From: "https://repo.example/starter/", Digest: "abc123",
-	}}
-	if err := s.write(func(w *wtx) error { return put(w.Tx, bDelegations, seqKey(legacy.ID), legacy) }); err != nil {
+	ctx := WithDelegation(y.ctx, DelegatedCall{For: "mckean", Mail: mail})
+	run := Depot{Name: "web", Path: dir, Base: "origin/main"}
+	checked, err := y.delegatedBase(ctx, run, "yardmaster")
+	if err != nil || checked == nil {
+		t.Fatalf("the check = %v, %v; want the depot it read", checked, err)
+	}
+	if err := y.PutDepot(y.ctx, Depot{Name: "web", Path: dir, Base: "origin/main"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	var got *Delegation
-	var body DelegatedBody
-	if err := s.write(func(w *wtx) error {
-		var err error
-		got, body, err = w.priorRepoPack("starter in depot shed")
-		return err
-	}); err != nil {
-		t.Fatal(err)
+	if err := y.putCheckedDepot(ctx, run, "yardmaster", checked); err == nil || !strings.Contains(err.Error(), "its base or path changed while this run was checked, and its base is origin/main now") {
+		t.Errorf("the write after the base moved: %v", err)
 	}
-	if got == nil || got.ID != legacy.ID || body.From != legacy.DelegatedBody.From ||
-		body.Digest != legacy.DelegatedBody.Digest {
-		t.Fatalf("prior repository record = %v, %+v; want legacy record %d and its origin and digest", got, body, legacy.ID)
+	if d, err := y.GetDepot(y.ctx, "web"); err != nil || d.Base != "origin/main" {
+		t.Errorf("web = %+v, %v; want the operator's base", d, err)
+	}
+	if recs, err := y.Delegations(y.ctx, "mckean", 0); err != nil || len(recs) != 0 {
+		t.Errorf("the refused run left %v, %v", recs, err)
 	}
 }
 

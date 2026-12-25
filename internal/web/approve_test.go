@@ -57,11 +57,19 @@ func newApproveYard(t *testing.T, hosted bool) *approveYard {
 	_, err := st.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr", Dir: "/yard",
 		Config: map[string]any{"kind": "claude"}}, "jo")
 	must(t, err)
+	y := &approveYard{t: t, st: st, own: own, keys: keys, jwks: jwks}
+	y.serve(st)
+	return y
+}
+
+// serve stands the yard's web view on st, in place of the one it had.
+func (y *approveYard) serve(st store.API) {
+	y.t.Helper()
 	users := map[string]string{"jo@example.net": "jo", "sam@example.net": "sam"}
-	srv, _ := jwtServer(t, st, jwks, "", users, func(c *web.JWTConfig) { c.PrivilegedSessionMaxAge = 15 * time.Minute })
-	ts := httptest.NewServer(srv)
-	t.Cleanup(func() { shut(ts) })
-	return &approveYard{t: t, st: st, own: own, ts: ts, srv: srv, keys: keys, jwks: jwks}
+	y.srv, _ = jwtServer(y.t, st, y.jwks, "", users, func(c *web.JWTConfig) { c.PrivilegedSessionMaxAge = 15 * time.Minute })
+	ts := httptest.NewServer(y.srv)
+	y.t.Cleanup(func() { shut(ts) })
+	y.ts = ts
 }
 
 // token signs a gateway token for email, carrying what each of set writes

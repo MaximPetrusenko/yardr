@@ -23,28 +23,14 @@ import (
 // yardr embeds, before it applies it.
 func delegatedPackYard(t *testing.T) (store.API, pack.Options, context.Context, func(*pack.Plan)) {
 	t.Helper()
-	return delegatedPackYardAt(t, "")
-}
-
-// delegatedPackYardAt is delegatedPackYard for a pack of a stand-in packs
-// repository at origin: the store has the fetching of that repository
-// registered as the server registers its own (the real LoadRepository
-// holds the pack to its URL and its digest) and no reading of an embedded
-// pack, so a write that read the pack again inside the store's write
-// would find none. An empty origin is a yard whose pack is an embedded
-// one's reading.
-func delegatedPackYardAt(t *testing.T, origin string) (store.API, pack.Options, context.Context, func(*pack.Plan)) {
-	t.Helper()
 	st, own := storetest.NewOwned(t)
 	var current *pack.Plan
 	reading := func(_ context.Context, name string, depot string, _ store.Mappings, _ store.API) (*store.PackReading, error) {
 		if current == nil || current.Pack != name {
 			return nil, errors.New("pack " + name + ": yardr embeds no pack of that name")
 		}
-		r := &store.PackReading{Name: name, Kind: current.Kind, Depot: depot, Digest: current.Digest, Plan: &store.AskPlan{}, Targets: map[string]string{}}
-		if origin == "" {
-			r.Label, r.Build = "embedded in yardr test", "test"
-		}
+		r := &store.PackReading{Name: name, Kind: current.Kind, Depot: depot, Digest: current.Digest, Plan: &store.AskPlan{}, Targets: map[string]string{},
+			Label: "embedded in yardr test", Build: "test"}
 		// The record the plan leaves of its import, as the server's reading
 		// derives it from the same plan: the apply's own is held to it.
 		imp := current.ImportRecord(pack.ApplyOptions{})
@@ -68,33 +54,17 @@ func delegatedPackYardAt(t *testing.T, origin string) (store.API, pack.Options, 
 		}
 		return r, nil
 	}
-	if origin == "" {
-		own.SetPackReader(reading)
-	} else {
-		own.SetPackFetcher(func(_ context.Context, from, digest string) (store.PackReader, error) {
-			if _, err := pack.LoadRepository(origin, from, digest); err != nil {
-				return nil, err
-			}
-			return func(ctx context.Context, name string, depot string, m store.Mappings, yard store.API) (*store.PackReading, error) {
-				r, err := reading(ctx, name, depot, m, yard)
-				if err != nil {
-					return nil, err
-				}
-				for _, src := range r.Sources {
-					r.Targets["source\x00"+src.Name] = store.TextSum(src.Text)
-				}
-				return r, nil
-			}, nil
-		})
-	}
+	own.SetPackReader(reading)
 	if err := st.SetSetting(ctx, store.OperatorSetting, "jo", "jo"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.AddUser(ctx, "ada", "jo"); err != nil {
 		t.Fatal(err)
 	}
-	for _, r := range []string{"yardmaster", "clerk"} {
-		if _, err := st.PutCrew(ctx, store.CrewMember{Name: r, Runner: "herdr"}, "jo"); err != nil {
+	// The clerk runs codex, which the answers give the starter line's reviewers:
+	// a delegated apply starts no kind the yard does not run already.
+	for r, kind := range map[string]string{"yardmaster": "claude", "clerk": "codex"} {
+		if _, err := st.PutCrew(ctx, store.CrewMember{Name: r, Runner: "herdr", Config: map[string]any{"kind": kind}}, "jo"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -123,50 +93,12 @@ func oString(v any) string {
 	return fmt.Sprintf("%v", v)
 }
 
-// packModes are the ways a delegated apply takes its pack: an embedded pack
-// the yard's binary holds, or a stand-in packs repository serving a pack
-// pinned as the command loads it.
-var packModes = []string{"embedded", "repository"}
-
-// delegatedYardFrom is a delegated yard and the pack in dir taken the way
-// mode says: the loader answers the pack for the options the plan is built
-// with, pinned to the digest the directory has where the pack is the
-// repository's.
-func delegatedYardFrom(t *testing.T, mode, name, dir string) (store.API, pack.Options, context.Context, func(*pack.Plan), func(pack.Options) *pack.Pack) {
+// embeddedPack is the pack in dir as the command loads one yardr embeds.
+func embeddedPack(t *testing.T, dir string) *pack.Pack {
 	t.Helper()
-	origin := ""
-	if mode == "repository" {
-		origin, _ = serveRepository(t, name, dir)
-	}
-	st, o, dctx, setPlan := delegatedPackYardAt(t, origin)
-	return st, o, dctx, setPlan, func(o pack.Options) *pack.Pack {
-		t.Helper()
-		if origin == "" {
-			p := load(t, dir)
-			p.Dir = "embedded in yardr test"
-			return p
-		}
-		p, err := pack.LoadRepository(origin, origin+name+"/", build(t, st, load(t, dir), o).Digest)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return p
-	}
-}
-
-// repositoryRun is a delegated apply of a pack of the stand-in repository,
-// pinned to digest: the pack as the command loads it, planned against the
-// yard and applied under the delegated run.
-func repositoryRun(t *testing.T, st store.API, o pack.Options, dctx context.Context, setPlan func(*pack.Plan), origin, name, digest string) (*pack.Plan, error) {
-	t.Helper()
-	p, err := pack.LoadRepository(origin, origin+name+"/", digest)
-	if err != nil {
-		return nil, err
-	}
-	plan := build(t, st, p, o)
-	setPlan(plan)
-	_, err = pack.Apply(dctx, st, plan, pack.ApplyOptions{Answers: answered(t, plan, answers), Actor: "yardmaster"})
-	return plan, err
+	p := load(t, dir)
+	p.Dir = "embedded in yardr test"
+	return p
 }
 
 // withLinearAs declares the pack's linear source in the yard as jo:
@@ -337,256 +269,163 @@ func TestDelegatedApplyPastInlineBeforeStateRestores(t *testing.T) {
 
 // A write that fails on the second route object leaves a failed record naming
 // what was written, the before-state and an outcome mail, with the
-// partial import standing: applying again finishes it. A pack of the
-// packs repository is the same run, its record naming where it came from.
+// partial import standing: applying again finishes it.
 func TestDelegatedApplySecondObjectFailureLeavesFailedRecord(t *testing.T) {
-	for _, mode := range packModes {
-		t.Run(mode, func(t *testing.T) {
-			st, o, dctx, setPlan, pk := delegatedYardFrom(t, mode, "starter", copyStarter(t))
-			withLinearAs(t, st)
-			plan := build(t, st, pk(o), o)
-			setPlan(plan)
-			var routes []string
-			for _, obj := range plan.Objects {
-				if obj.Kind == "route" && (obj.Action == pack.Create || obj.Action == pack.Change) {
-					routes = append(routes, obj.Name)
-				}
-			}
-			if len(routes) < 2 {
-				t.Fatalf("plan has %d route writes, want at least 2", len(routes))
-			}
-			_, err := pack.Apply(dctx, &failing{API: st, left: 2}, plan, pack.ApplyOptions{Answers: answered(t, plan, answers), Actor: "yardmaster"})
-			if err == nil || !strings.Contains(err.Error(), "the disk is full") {
-				t.Fatalf("err = %v", err)
-			}
-			if !strings.Contains(err.Error(), "route "+routes[1]) {
-				t.Errorf("failed object = %v, want second route %s", err, routes[1])
-			}
-			if strings.Contains(err.Error(), "nothing is recorded") {
-				t.Errorf("delegated apply failure says it left no record: %v", err)
-			}
-			rec := latestDelegated(t, st)
-			body := delegatedBody(t, st, rec)
-			if rec.State != "failed" || !strings.Contains(body.Error, "the disk is full") || len(body.Written) == 0 {
-				t.Fatalf("record = state %q body %+v, want failed naming what was written", rec.State, body)
-			}
-			if (body.From != "") != (mode == "repository") {
-				t.Errorf("record names %q as where the pack came from in mode %s", body.From, mode)
-			}
-			if len(body.Objects) == 0 {
-				t.Error("the failed record holds no before-state")
-			}
-			if !strings.Contains(strings.Join(body.Written, "\n"), "route "+routes[0]) || strings.Contains(strings.Join(body.Written, "\n"), "route "+routes[1]) {
-				t.Errorf("written objects = %v, want first route %s but not failed route %s", body.Written, routes[0], routes[1])
-			}
-			if text := packTelling(t, st); !strings.Contains(text, "state: failed") {
-				t.Errorf("the telling = %q, want the failed outcome", text)
-			}
-			if recs, err := st.Packs(ctx); err != nil || len(recs) != 0 {
-				t.Errorf("import records = %v, %v; want the partial import unrecorded", recs, err)
-			}
+	st, o, dctx, setPlan := delegatedPackYard(t)
+	dir := copyStarter(t)
+	withLinearAs(t, st)
+	plan := build(t, st, embeddedPack(t, dir), o)
+	setPlan(plan)
+	var routes []string
+	for _, obj := range plan.Objects {
+		if obj.Kind == "route" && (obj.Action == pack.Create || obj.Action == pack.Change) {
+			routes = append(routes, obj.Name)
+		}
+	}
+	if len(routes) < 2 {
+		t.Fatalf("plan has %d route writes, want at least 2", len(routes))
+	}
+	_, err := pack.Apply(dctx, &failing{API: st, left: 2}, plan, pack.ApplyOptions{Answers: answered(t, plan, answers), Actor: "yardmaster"})
+	if err == nil || !strings.Contains(err.Error(), "the disk is full") {
+		t.Fatalf("err = %v", err)
+	}
+	if !strings.Contains(err.Error(), "route "+routes[1]) {
+		t.Errorf("failed object = %v, want second route %s", err, routes[1])
+	}
+	if strings.Contains(err.Error(), "nothing is recorded") {
+		t.Errorf("delegated apply failure says it left no record: %v", err)
+	}
+	rec := latestDelegated(t, st)
+	body := delegatedBody(t, st, rec)
+	if rec.State != "failed" || !strings.Contains(body.Error, "the disk is full") || len(body.Written) == 0 {
+		t.Fatalf("record = state %q body %+v, want failed naming what was written", rec.State, body)
+	}
+	if len(body.Objects) == 0 {
+		t.Error("the failed record holds no before-state")
+	}
+	if !strings.Contains(strings.Join(body.Written, "\n"), "route "+routes[0]) || strings.Contains(strings.Join(body.Written, "\n"), "route "+routes[1]) {
+		t.Errorf("written objects = %v, want first route %s but not failed route %s", body.Written, routes[0], routes[1])
+	}
+	if text := packTelling(t, st); !strings.Contains(text, "state: failed") {
+		t.Errorf("the telling = %q, want the failed outcome", text)
+	}
+	if recs, err := st.Packs(ctx); err != nil || len(recs) != 0 {
+		t.Errorf("import records = %v, %v; want the partial import unrecorded", recs, err)
+	}
 
-			plan2 := build(t, st, pk(o), o)
-			setPlan(plan2)
-			res, err := pack.Apply(dctx, st, plan2, pack.ApplyOptions{Answers: answered(t, plan2, answers), Actor: "yardmaster"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !res.Recorded {
-				t.Fatalf("applying again = %+v", res)
-			}
-			if rec := latestDelegated(t, st); rec.State != "done" {
-				t.Errorf("after applying again the newest record is %q, want done", rec.State)
-			}
-			if groups, err := st.Groups(ctx); err != nil || len(groups) != 6 {
-				t.Errorf("groups = %v, %v; want the finished import's 6", groups, err)
-			}
-		})
+	plan2 := build(t, st, embeddedPack(t, dir), o)
+	setPlan(plan2)
+	res, err := pack.Apply(dctx, st, plan2, pack.ApplyOptions{Answers: answered(t, plan2, answers), Actor: "yardmaster"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Recorded {
+		t.Fatalf("applying again = %+v", res)
+	}
+	if rec := latestDelegated(t, st); rec.State != "done" {
+		t.Errorf("after applying again the newest record is %q, want done", rec.State)
+	}
+	if groups, err := st.Groups(ctx); err != nil || len(groups) != 6 {
+		t.Errorf("groups = %v, %v; want the finished import's 6", groups, err)
 	}
 }
 
-// A connector of kind source is applied by a delegated run, for a pack of the
-// packs repository as for an embedded pack. The repository's source is written
-// from its text's hash on the record: the store has no reading of the pack to
-// read the text from inside the write.
+// A connector of kind source is applied by a delegated run.
 func TestDelegatedApplyAddsASource(t *testing.T) {
-	for _, mode := range packModes {
-		t.Run(mode, func(t *testing.T) {
-			dir := writePack(t, sourcePackFiles())
-			st, _, dctx, setPlan, pk := delegatedYardFrom(t, mode, "acme-pack", dir)
-			o := pack.Options{Home: t.TempDir()}
-			plan := build(t, st, pk(o), o)
-			setPlan(plan)
-			if _, err := pack.Apply(dctx, st, plan, pack.ApplyOptions{Actor: "yardmaster"}); err != nil {
-				t.Fatal(err)
-			}
-			if rec := latestDelegated(t, st); rec.State != "done" {
-				t.Errorf("record state = %q, want done", rec.State)
-			}
-			if _, err := st.GetSource(ctx, "acme"); err != nil {
-				t.Errorf("the source was not added: %v", err)
-			}
-			if recs, err := st.Packs(ctx); err != nil || len(recs) != 1 {
-				t.Errorf("import records = %v, %v; want the import recorded", recs, err)
-			}
-		})
+	dir := writePack(t, sourcePackFiles())
+	st, _, dctx, setPlan := delegatedPackYard(t)
+	o := pack.Options{Home: t.TempDir()}
+	plan := build(t, st, embeddedPack(t, dir), o)
+	setPlan(plan)
+	if _, err := pack.Apply(dctx, st, plan, pack.ApplyOptions{Actor: "yardmaster"}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := latestDelegated(t, st); rec.State != "done" {
+		t.Errorf("record state = %q, want done", rec.State)
+	}
+	if _, err := st.GetSource(ctx, "acme"); err != nil {
+		t.Errorf("the source was not added: %v", err)
+	}
+	if recs, err := st.Packs(ctx); err != nil || len(recs) != 1 {
+		t.Errorf("import records = %v, %v; want the import recorded", recs, err)
 	}
 }
 
 // A plan that asks refuses a delegated apply whole: no record, and
 // nothing written. A record that would pass the blob cap refuses the
-// same way, as a pack of the packs repository does.
+// same way.
 func TestDelegatedApplyAskingPlanAndOverCapRefuse(t *testing.T) {
-	for _, mode := range packModes {
-		t.Run(mode, func(t *testing.T) {
-			st, o, dctx, setPlan, pk := delegatedYardFrom(t, mode, "starter", copyStarter(t))
-			withLinearAs(t, st)
-			plan := build(t, st, pk(o), o)
-			setPlan(plan)
-			if _, err := pack.Apply(dctx, st, plan, pack.ApplyOptions{Actor: "yardmaster"}); err == nil || !strings.Contains(err.Error(), "has no answer") {
-				t.Fatalf("an asking plan's err = %v", err)
-			}
-			if _, err := st.Delegation(ctx, 1, "jo"); !errors.Is(err, store.ErrNotFound) {
-				t.Errorf("an asking plan left a record: %v", err)
-			}
-			if groups, err := st.Groups(ctx); err != nil || len(groups) != 0 {
-				t.Errorf("groups = %v, %v; want nothing written", groups, err)
-			}
+	st, o, dctx, setPlan := delegatedPackYard(t)
+	dir := copyStarter(t)
+	withLinearAs(t, st)
+	plan := build(t, st, embeddedPack(t, dir), o)
+	setPlan(plan)
+	if _, err := pack.Apply(dctx, st, plan, pack.ApplyOptions{Actor: "yardmaster"}); err == nil || !strings.Contains(err.Error(), "has no answer") {
+		t.Fatalf("an asking plan's err = %v", err)
+	}
+	if _, err := st.Delegation(ctx, 1, "jo"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("an asking plan left a record: %v", err)
+	}
+	if groups, err := st.Groups(ctx); err != nil || len(groups) != 0 {
+		t.Errorf("groups = %v, %v; want nothing written", groups, err)
+	}
 
-			// A command and a server of two builds, as in the seconds between
-			// an install and the server's restart: the pack the command loaded
-			// names its own build and the server's reading another. The start
-			// refuses naming both, where the import used to run whole and fail
-			// at its own record. A pack of the repository has no build to
-			// differ in: its source is the URL both read it at.
-			if mode == "embedded" {
-				command := pk(o)
-				command.Dir = "embedded in yardr other"
-				skewed := build(t, st, command, o)
-				setPlan(skewed)
-				if _, err := pack.Apply(dctx, st, skewed, pack.ApplyOptions{Answers: answered(t, skewed, answers), Actor: "yardmaster"}); err == nil ||
-					!strings.Contains(err.Error(), "two builds") || !strings.Contains(err.Error(), `"embedded in yardr other"`) || !strings.Contains(err.Error(), `"embedded in yardr test"`) {
-					t.Fatalf("an apply of a command of another build than the server's: err = %v", err)
-				}
-				if _, err := st.Delegation(ctx, 1, "jo"); !errors.Is(err, store.ErrNotFound) {
-					t.Errorf("an apply of another build left a record: %v", err)
-				}
-				if groups, err := st.Groups(ctx); err != nil || len(groups) != 0 {
-					t.Errorf("groups = %v, %v; want nothing written", groups, err)
-				}
-				setPlan(plan)
-			}
+	// A command and a server of two builds, as in the seconds between
+	// an install and the server's restart: the pack the command loaded
+	// names its own build and the server's reading another. The start
+	// refuses naming both, where the import used to run whole and fail
+	// at its own record.
+	command := embeddedPack(t, dir)
+	command.Dir = "embedded in yardr other"
+	skewed := build(t, st, command, o)
+	setPlan(skewed)
+	if _, err := pack.Apply(dctx, st, skewed, pack.ApplyOptions{Answers: answered(t, skewed, answers), Actor: "yardmaster"}); err == nil ||
+		!strings.Contains(err.Error(), "two builds") || !strings.Contains(err.Error(), `"embedded in yardr other"`) || !strings.Contains(err.Error(), `"embedded in yardr test"`) {
+		t.Fatalf("an apply of a command of another build than the server's: err = %v", err)
+	}
+	if _, err := st.Delegation(ctx, 1, "jo"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("an apply of another build left a record: %v", err)
+	}
+	if groups, err := st.Groups(ctx); err != nil || len(groups) != 0 {
+		t.Errorf("groups = %v, %v; want nothing written", groups, err)
+	}
+	setPlan(plan)
 
-			if err := st.SetSetting(ctx, store.BlobMaxSetting, "128", "jo"); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := pack.Apply(dctx, st, plan, pack.ApplyOptions{Answers: answered(t, plan, answers), Actor: "yardmaster"}); err == nil || !strings.Contains(err.Error(), "blob cap") {
-				t.Fatalf("an over-cap apply's err = %v", err)
-			}
-			if _, err := st.Delegation(ctx, 1, "jo"); !errors.Is(err, store.ErrNotFound) {
-				t.Errorf("an over-cap apply left a record: %v", err)
-			}
-			if groups, err := st.Groups(ctx); err != nil || len(groups) != 0 {
-				t.Errorf("groups = %v, %v; want nothing written", groups, err)
-			}
-		})
+	if err := st.SetSetting(ctx, store.BlobMaxSetting, "128", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pack.Apply(dctx, st, plan, pack.ApplyOptions{Answers: answered(t, plan, answers), Actor: "yardmaster"}); err == nil || !strings.Contains(err.Error(), "blob cap") {
+		t.Fatalf("an over-cap apply's err = %v", err)
+	}
+	if _, err := st.Delegation(ctx, 1, "jo"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("an over-cap apply left a record: %v", err)
+	}
+	if groups, err := st.Groups(ctx); err != nil || len(groups) != 0 {
+		t.Errorf("groups = %v, %v; want nothing written", groups, err)
 	}
 }
 
-// A pack of the packs repository applied pinned records the URL it came
-// from and the digest that stood before it, its before-state past 4 KiB in
-// the record's blob as an embedded pack's is; the next apply, pinned to
-// that prior digest, restores what stood, where the origin still serves
-// A delegated apply of a pack of the packs repository records the URL and
-// the digest that stood before: applying again pinned to that digest restores
-// what stood, while a pin on bytes the origin no longer serves refuses before
-// anything is written.
-func TestDelegatedRepositoryApplyRestoresThePriorDigest(t *testing.T) {
-	dir := t.TempDir()
-	write := func(path string, data []byte) {
-		t.Helper()
-		if err := os.WriteFile(path, data, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write(filepath.Join(dir, "pack.yaml"), []byte("name: acme\nkind: source\nsources:\n  acme:\n    declaration: acme.yaml\n"))
-	declPath := filepath.Join(dir, "acme.yaml")
-	declBase := "name: acme\nbase: https://acme.example.com/api\ncalls:\n  ping: { kind: read, request: { method: GET, path: /ping } }\n"
-	decl1 := []byte(declBase + "# " + strings.Repeat("first declaration. ", 250) + "\n")
-	decl2 := []byte(declBase + "# second declaration\n")
-	write(declPath, decl1)
-
-	origin, _ := serveRepository(t, "acme", dir)
-	from := origin + "acme/"
-	st, o, dctx, setPlan := delegatedPackYardAt(t, origin)
+// A delegated apply of a pack read from a URL is refused whole at its start:
+// no record, and nothing written.
+func TestDelegatedApplyOfAURLRefuses(t *testing.T) {
+	dir := writePack(t, sourcePackFiles())
+	origin, _ := serveRepository(t, "acme-pack", dir)
+	st, o, dctx, setPlan := delegatedPackYard(t)
 	o.Depot = ""
-	pin := func() string { return build(t, st, load(t, dir), o).Digest }
-
-	// The first install: nothing stood before it, and the record says so.
-	digest1 := pin()
-	if _, err := repositoryRun(t, st, o, dctx, setPlan, origin, "acme", digest1); err != nil {
+	p, err := pack.LoadRepository(origin, origin+"acme-pack/", build(t, st, load(t, dir), o).Digest)
+	if err != nil {
 		t.Fatal(err)
 	}
-	rec1 := latestDelegated(t, st)
-	body1 := delegatedBody(t, st, rec1)
-	if rec1.State != "done" || body1.From != from || body1.Digest != digest1 || body1.Prior != "" || !strings.Contains(body1.Back, "no earlier delegated run") {
-		t.Fatalf("first record = state %q, %+v; want done from %s with no prior digest", rec1.State, body1, from)
+	plan := build(t, st, p, o)
+	setPlan(plan)
+	if _, err := pack.Apply(dctx, st, plan, pack.ApplyOptions{Actor: "yardmaster"}); err == nil || !strings.Contains(err.Error(), "one by its URL goes on a card") {
+		t.Errorf("a delegated apply of a URL: %v", err)
 	}
-
-	// The pack's next word updates the declaration: the record holds the
-	// digest that stood, the complete before-state past 4 KiB in its blob,
-	// and the words that take the run back.
-	write(declPath, decl2)
-	digest2 := pin()
-	if _, err := repositoryRun(t, st, o, dctx, setPlan, origin, "acme", digest2); err != nil {
-		t.Fatal(err)
+	if _, err := st.GetSource(ctx, "acme"); err == nil {
+		t.Error("the refused apply added the source")
 	}
-	rec2 := latestDelegated(t, st)
-	body2 := delegatedBody(t, st, rec2)
-	if rec2.State != "done" || rec2.Blob == nil || body2.From != from || body2.Prior != digest1 {
-		t.Fatalf("second record = state %q blob %v, %+v; want done, in a blob, over %s", rec2.State, rec2.Blob, body2, digest1)
-	}
-	for _, want := range []string{"yardr connector apply " + from, "--sha256 sha256:" + digest1} {
-		if !strings.Contains(body2.Back, want) {
-			t.Errorf("the taking-back words lack %q: %s", want, body2.Back)
-		}
-	}
-	var srcObj *store.DelegatedPackObject
-	for i := range body2.Objects {
-		if body2.Objects[i].Kind == "source" && body2.Objects[i].Name == "acme" {
-			srcObj = &body2.Objects[i]
-		}
-	}
-	if srcObj == nil || !srcObj.Had || !strings.Contains(srcObj.Before, "first declaration.") {
-		t.Fatalf("the source in the record = %+v, want v1 before-state", srcObj)
-	}
-	if text := packTelling(t, st); !strings.Contains(text, "from "+from) || !strings.Contains(text, "sha256:"+digest1) {
-		t.Errorf("the telling = %q, want where it came from and the digest that stood", text)
-	}
-	if s, err := st.GetSource(ctx, "acme"); err != nil || s.Text != string(decl2) {
-		t.Fatalf("source after second apply = %+v, %v; want v2", s, err)
-	}
-
-	// The origin serves the second pack, so a pin on the first refuses
-	// before anything is written.
-	if _, err := repositoryRun(t, st, o, dctx, setPlan, origin, "acme", body2.Prior); err == nil || !strings.Contains(err.Error(), "is not the one pinned") {
-		t.Fatalf("a pin on bytes the origin does not serve: err = %v", err)
-	}
-	if latestDelegated(t, st).ID != rec2.ID {
-		t.Error("a refused pin wrote a record")
-	}
-
-	// The origin serves the first pack again: applying pinned to the
-	// recorded prior digest restores v1.
-	write(declPath, decl1)
-	if _, err := repositoryRun(t, st, o, dctx, setPlan, origin, "acme", body2.Prior); err != nil {
-		t.Fatal(err)
-	}
-	if s, err := st.GetSource(ctx, "acme"); err != nil || s.Text != string(decl1) {
-		t.Errorf("restored source = %+v, %v; want v1", s, err)
-	}
-	if body3 := delegatedBody(t, st, latestDelegated(t, st)); body3.Digest != digest1 || body3.Prior != digest2 {
-		t.Errorf("third record = %+v, want the first digest over the second", body3)
+	if _, err := st.Delegation(ctx, 1, "jo"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("the refused apply left a record: %v", err)
 	}
 }
 

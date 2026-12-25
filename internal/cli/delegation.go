@@ -25,7 +25,7 @@ import (
 
 // delegable are the commands the yardmaster may run for an operator,
 // by their path under yardr (design yardr-m90n 3.2).
-var delegable = [][]string{{"group", "add"}, {"group", "set"}, {"crew", "set"}, {"depot", "test"}, {"depot", "base"}, {"user", "set"}, {"hook", "add"}, {"pack", "apply"}, {"line", "apply"}, {"connector", "apply"}, {"peer", "pair"}}
+var delegable = [][]string{{"group", "add"}, {"group", "set"}, {"crew", "set"}, {"depot", "base"}, {"user", "set"}, {"hook", "add"}, {"pack", "apply"}, {"line", "apply"}, {"connector", "apply"}, {"peer", "pair"}}
 
 // presetUse is how the help of a command that reads preset=<label> tells
 // of it. The commands say the same words, with the command's own way to
@@ -278,7 +278,7 @@ func effortDefaultWords(c *cobra.Command, path, args []string) []string {
 
 // depotFieldCmds are depot test and depot base: a depot's test command or
 // base changed alone, as the cards of the same words change them, for the
-// operator at a terminal and for the yardmaster's delegated run.
+// operator at a terminal, and the base for the yardmaster's delegated run too.
 func (a *app) depotFieldCmds() []*cobra.Command {
 	set := func(c *cobra.Command, name string, change func(*store.Depot) error) error {
 		st, err := a.store(c.Context())
@@ -304,24 +304,32 @@ func (a *app) depotFieldCmds() []*cobra.Command {
 		Short: "Change a depot's test command",
 		Long: `Sets the depot's test command, the one a bead's prime prints and a script
 group gets as YARDR_TEST. yardr never runs it itself. Clearing it is yardr
-depot add with the depot whole.`,
+depot add with the depot whole. It is the operator's to change: anyone else
+proposes it on a card, R: depot test <depot> and T: <command> on the stdin of
+yardr bead ask <bead> -.`,
 		Example: `  yardr depot test web 'sh .yardr/test'`,
 		Args:    cobra.ExactArgs(2),
 		RunE: func(c *cobra.Command, args []string) error {
 			if strings.TrimSpace(args[1]) == "" {
 				return fmt.Errorf("depot test %s: name a command; clearing it is yardr depot add with the depot whole", args[0])
 			}
-			return set(c, args[0], func(d *store.Depot) error {
+			err := set(c, args[0], func(d *store.Depot) error {
 				d.Test = args[1]
 				return nil
 			})
+			if _, ok := store.IsOperatorOnly(err); ok {
+				return fmt.Errorf("%w: propose it on a card (%s)", err, store.DepotTestAsk(args[0]))
+			}
+			return err
 		},
 	}
 	base := &cobra.Command{
 		Use:   "base <depot> <base>",
 		Short: "Change a depot's base",
 		Long: `Sets the ref the depot's bead branches start from, as yardr depot add --base
-does. A base that does not resolve in the depot's checkout is refused.`,
+does. A base that does not resolve in the depot's checkout is refused. With
+--for the base moves only between a branch and the same branch of origin
+(main and origin/main), and only where the two hold the same .yardr/ files.`,
 		Example: `  yardr depot base web origin/trunk`,
 		Args:    cobra.ExactArgs(2),
 		RunE: func(c *cobra.Command, args []string) error {

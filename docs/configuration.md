@@ -514,10 +514,10 @@ and naming a test command on a depot the yard has not is the operator's
 alone too; anyone may add one without a test command, or re-add it with
 those values unchanged. The one other hand is the yardmaster's, for an
 operator who asked by mail: where `yardmaster_delegation` is on, `yardr depot
-test <depot> <command>` and `yardr depot base <depot> <base>` with `--for
-<sender> --mail <seq>` set a held depot's test command and base, told to the
-operator after ([users.md](users.md#the-yardmaster-for-the-operator)). The
-depot's path and kind, and clearing the test command, stay the operator's.
+base <depot> <base>` with `--for <sender> --mail <seq>` moves a held depot's
+base between a branch and the same branch of origin, told to the operator after
+([users.md](users.md#what-it-runs)). Any other base and the test command go on
+their cards, and the depot's path and kind stay the operator's.
 
 **What the starter line does with it.** Its builder and reviewer roles say
 to run it in the worktree before handing on. Its merge script, `merge-local`,

@@ -49,7 +49,7 @@ commands and scripts it may call beside them.
   (design 3.2.2). A declaration a connector carries is that contract's.
 - **The records.** Applying an imported directory writes records through `store.API`, and
   `store.PackImport` (`internal/store/packs.go:PackImport`) keeps what the
-  import made. The delegated import from the packs repository
+  import made. The import from the packs repository, on its card
   (`pack.Repository`, `internal/pack/repository.go:Repository`) is
   how-and-what: it reads an imported directory through this contract and is no part of it.
 

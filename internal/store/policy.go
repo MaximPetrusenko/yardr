@@ -275,7 +275,7 @@ var coreRules = map[Action]rule{}
 func init() {
 	for _, act := range []Action{
 		ActChangeOriginator, ActGrantCrew, ActEndDevicePairing,
-		ActAddDepot, ActChangeDepotPath, ActChangeDepotKind, ActRemoveDepot,
+		ActAddDepot, ActChangeDepotPath, ActChangeDepotKind, ActChangeDepotTest, ActRemoveDepot,
 		ActReplaceHook, ActChangeHookSource, ActChangeHookUnknown, ActRemoveHook,
 		ActPair, ActMapPeerIdentity, ActUnmapPeerIdentity, ActAddPeer, ActRemovePeer, ActExposeToPeer,
 		ActTrustPeerName, ActSendAsksToPeer, ActAllowPeerMessages, ActRaisePeerMail, ActChangePeerAddress,
@@ -292,7 +292,7 @@ func init() {
 	}
 	// The operator's, with the delegated leg beside it for the deeds a
 	// site marks Delegate (delegation.go).
-	for _, act := range []Action{ActChangeCrew, ActChangeGroup, ActChangeDepotTest, ActChangeDepotBase, ActAddHook, ActApplyPack} {
+	for _, act := range []Action{ActChangeCrew, ActChangeGroup, ActChangeDepotBase, ActAddHook, ActApplyPack} {
 		coreRules[act] = delegable(ruleOperator)
 	}
 	for _, act := range []Action{ActAddSource, ActSetSourceKey, ActRemoveSource, ActIgnoreSender, ActUnignoreSender, ActGrantSource, ActAnswerSourceLogin} {

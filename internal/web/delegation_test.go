@@ -168,6 +168,21 @@ func TestWebDelegationSwitch(t *testing.T) {
 	}
 }
 
+// oldRepositoryRuns is a yard where the records of from were left by runs from
+// the packs repository: each names its URL and the digest that stood before.
+type oldRepositoryRuns struct {
+	store.API
+	from map[uint64][2]string
+}
+
+func (y oldRepositoryRuns) DelegationBlob(ctx context.Context, id uint64, actor string) (*store.DelegatedBody, error) {
+	body, err := y.API.DelegationBlob(ctx, id, actor)
+	if old, ok := y.from[id]; ok && err == nil {
+		body.From, body.Prior = old[0], old[1]
+	}
+	return body, err
+}
+
 // A delegated record's page is an operator's alone; a member, and a
 // record that is not there, are answered not found.
 func TestWebDelegationRecord(t *testing.T) {
@@ -175,6 +190,7 @@ func TestWebDelegationRecord(t *testing.T) {
 	y := newApproveYard(t, true)
 	ctx := context.Background()
 	must(t, y.st.PutGroup(ctx, store.Group{Name: "builders", Runner: "herdr", Config: map[string]any{"kind": "claude"}}, "jo"))
+	must(t, y.st.PutGroup(ctx, store.Group{Name: "reviewers", Runner: "herdr", Config: map[string]any{"kind": "codex"}}, "jo"))
 	must(t, y.st.Mail(ctx, "yardmaster", "put the builders on codex", "jo"))
 	mail, err := y.st.Head(ctx)
 	must(t, err)
@@ -255,13 +271,6 @@ func TestWebDelegationRecord(t *testing.T) {
 		{Kind: "file", Name: "roles/builder.md", Action: "change"},
 		{Kind: "file", Name: "roles/reviewer.md", Action: "create"},
 	}}
-	reading := func(digest string) store.PackReader {
-		return func(_ context.Context, name, depot string, _ store.Mappings, _ store.API) (*store.PackReading, error) {
-			return &store.PackReading{Name: name, Kind: "git", Depot: depot, Digest: digest, Plan: plan}, nil
-		}
-	}
-	y.own.SetPackReader(reading("abc123"))
-	y.own.SetPackFetcher(func(_ context.Context, _, digest string) (store.PackReader, error) { return reading(digest), nil })
 	objects := []store.DelegatedPackObject{
 		{Kind: "group", Name: "builders", Action: "change", Diff: "model: sonnet -> opus", Before: `{"kind":"claude","model":"sonnet"}`, Had: true},
 		{Kind: "file", Name: "roles/builder.md", Action: "change", Diff: "--- roles/builder.md\n+++ roles/builder.md\n@@ -1 +1 @@\n-" + stood + "\n+what stands now", Before: stood, Had: true},
@@ -275,9 +284,12 @@ func TestWebDelegationRecord(t *testing.T) {
 	}
 	written := []string{"group builders", "file roles/builder.md", "file roles/reviewer.md"}
 	packCtx := store.WithDelegation(ctx, store.DelegatedCall{For: "jo", Mail: mail, Command: "yardr pack apply starter --depot home"})
-	begin := func(from, digest string, objs []store.DelegatedPackObject) uint64 {
+	begin := func(digest string, objs []store.DelegatedPackObject) uint64 {
 		t.Helper()
-		id, err := y.st.StartDelegatedPack(packCtx, store.DelegatedPackStart{Pack: "starter", Depot: "home", Digest: digest, From: from, Objects: objs}, "yardmaster")
+		y.own.SetPackReader(func(_ context.Context, name, depot string, _ store.Mappings, _ store.API) (*store.PackReading, error) {
+			return &store.PackReading{Name: name, Kind: "git", Depot: depot, Digest: digest, Plan: plan}, nil
+		})
+		id, err := y.st.StartDelegatedPack(packCtx, store.DelegatedPackStart{Pack: "starter", Depot: "home", Digest: digest, Objects: objs}, "yardmaster")
 		must(t, err)
 		return id
 	}
@@ -285,17 +297,19 @@ func TestWebDelegationRecord(t *testing.T) {
 		t.Helper()
 		must(t, y.st.FinishDelegatedPack(packCtx, id, done, wrote, why, "yardmaster"))
 	}
-	embedded := begin("", "abc123", objects)
+	embedded := begin("abc123", objects)
 	finish(embedded, true, written, "")
-	// Two runs from the packs repository: the second names the digest the
-	// first left, and fails.
-	first := begin(origin, "aaa111", objects)
+	// Two records an older yardr left of runs from the packs repository, which
+	// no run makes any more: the second names the digest the first left, and
+	// failed.
+	first := begin("aaa111", objects)
 	finish(first, true, written, "")
-	failed := begin(origin, "bbb222", objects)
+	failed := begin("bbb222", objects)
 	finish(failed, false, written[:1], "route web-builders: the disk is full")
-	little := begin("", "abc123", small)
+	little := begin("abc123", small)
 	finish(little, true, written, "")
-	started := begin("", "abc123", bare)
+	started := begin("abc123", bare)
+	y.serve(oldRepositoryRuns{y.st, map[uint64][2]string{first: {origin, ""}, failed: {origin, "aaa111"}}})
 	for _, c := range []struct {
 		name string
 		id   uint64

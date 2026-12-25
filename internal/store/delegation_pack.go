@@ -51,14 +51,11 @@ func DelegatedPackOf(ctx context.Context) (uint64, bool) {
 // its answers gave them. None of it is taken on the caller's word: the
 // start holds the objects and the digest to the store's own reading of
 // the pack the binary embeds (packReaderOf, as a pack card is read),
-// and each grant to a crew member or group that reading's plan names. A
-// pack of the packs repository names its URL in From and is held to what
-// the origin serves at its digest instead (delegation_repo.go).
+// and each grant to a crew member or group that reading's plan names.
 type DelegatedPackStart struct {
 	Pack     string                `json:"pack"`
 	Depot    string                `json:"depot,omitempty"`
 	Digest   string                `json:"digest"`
-	From     string                `json:"from,omitempty"`   // the packs repository's URL for the pack; none for a pack yardr embeds
 	Source   string                `json:"source,omitempty"` // where the command read the pack from (pack.Plan.Dir); none from a client that names none
 	Mappings Mappings              `json:"mappings,omitzero"`
 	Grants   []string              `json:"grants,omitempty"`
@@ -84,16 +81,14 @@ var delegatedPackTTL = time.Hour
 // one bound that replaces them is the blob cap: a record whose
 // before-state and diffs together would pass it refuses before anything
 // writes. It answers the record's id, which the import writes under
-// (WithDelegatedPack) and FinishDelegatedPack completes. A pack of the
-// packs repository (start.From) is fetched first, outside the write
-// (packRepoReader), and the write holds the run to that reading.
+// (WithDelegatedPack) and FinishDelegatedPack completes. A pack read from a
+// URL is refused, whoever calls: it is its card's.
 func (s *Store) StartDelegatedPack(ctx context.Context, start DelegatedPackStart, actor string) (uint64, error) {
-	repo, err := s.packRepoReader(ctx, start, actor)
-	if err != nil {
-		return 0, err
+	if IsPackURL(start.Source) {
+		return 0, fmt.Errorf("%s: a delegated run takes a line or connector yardr embeds, by its name alone: one by its URL goes on a card (R: line apply <url> --sha256 <digest>, or connector apply): nothing was written", start.Pack)
 	}
 	var id uint64
-	err = s.write(func(w *wtx) error {
+	err := s.write(func(w *wtx) error {
 		d, err := w.delegated(ctx, actor)
 		if err != nil {
 			return err
@@ -104,7 +99,7 @@ func (s *Store) StartDelegatedPack(ctx context.Context, start DelegatedPackStart
 		if err := w.may(ctx, actor, ActApplyPack, Object{Kind: KindPack, Name: start.Pack, Delegate: true}); err != nil {
 			return err
 		}
-		objects, grants, err := w.delegatedPackPlan(ctx, &start, repo)
+		objects, grants, err := w.delegatedPackPlan(ctx, &start)
 		if err != nil {
 			return err
 		}
@@ -117,11 +112,7 @@ func (s *Store) StartDelegatedPack(ctx context.Context, start DelegatedPackStart
 		if start.Depot != "" {
 			of += " in depot " + start.Depot
 		}
-		prior, back, err := w.packBack(start, of)
-		if err != nil {
-			return err
-		}
-		body := DelegatedBody{Command: d.Command, Pack: start.Pack, Digest: start.Digest, From: start.From, Prior: prior, Objects: start.Objects, Back: back}
+		body := DelegatedBody{Command: d.Command, Pack: start.Pack, Digest: start.Digest, Objects: start.Objects, Back: packBackByHand}
 		raw, err := json.Marshal(body)
 		if err != nil {
 			return err
@@ -242,9 +233,7 @@ func (w *wtx) delegationPointer(ym string, d *DelegatedCall, id uint64) error {
 
 // delegatedPackPlan holds a delegated pack start to the store's own
 // reading of the pack it names: the reading registered on this store
-// (packReaderOf), taken inside this write as a pack card's reading is, or,
-// for a pack of the packs repository, the reading its fetch answered
-// before the write (repo).
+// (packReaderOf), taken inside this write as a pack card's reading is.
 // A plan that still asks or refuses — a question unanswered, a grant
 // nobody mapped, a hand-edited or non-text file — refuses the start
 // whole, as a card refuses it: the CLI's refusal is not the only one.
@@ -260,12 +249,11 @@ func (w *wtx) delegationPointer(ym string, d *DelegatedCall, id uint64) error {
 // to the reading's own accepted grants where it carries them, never
 // taken on the caller's word. Anything else refuses the start whole,
 // before any record writes: a caller — the yardmaster over the socket
-// among them — no longer chooses which names the leg opens.
-func (w *wtx) delegatedPackPlan(ctx context.Context, start *DelegatedPackStart, repo PackReader) ([]DelegatedPackObject, []string, error) {
-	read := repo
-	if start.From == "" {
-		read = w.packReaderOf()
-	}
+// among them — no longer chooses which names the leg opens. A group or crew
+// member the reading would start on a kind the yard does not run yet, as
+// --bind can name one, refuses it too (packHeldKind).
+func (w *wtx) delegatedPackPlan(ctx context.Context, start *DelegatedPackStart) ([]DelegatedPackObject, []string, error) {
+	read := w.packReaderOf()
 	if read == nil {
 		return nil, nil, fmt.Errorf("%s: no server has registered its reading of what yardr embeds on this store, so no delegated apply record can be written from the binary that runs the yard", start.Pack)
 	}
@@ -341,6 +329,9 @@ func (w *wtx) delegatedPackPlan(ctx context.Context, start *DelegatedPackStart, 
 	byKey := map[string]object{}
 	planNames := map[string]bool{}
 	for _, o := range derived {
+		if err := w.packHeldKind(o.kind, o.name, o.target); err != nil {
+			return nil, nil, fmt.Errorf("%s: %w: nothing was written", start.Pack, err)
+		}
 		byKey[o.kind+"\x00"+o.name+"\x00"+o.action] = o
 		planNames[o.kind+" "+o.name] = true
 	}
@@ -504,17 +495,8 @@ func (w *wtx) packSourceWrite(ctx context.Context, name, text string, actor stri
 	if rec == nil {
 		return fmt.Errorf("source %s: no started delegated record carries this write", name)
 	}
-	obj := packObject(rec, "source", name)
-	if obj == nil {
+	if packObject(rec, "source", name) == nil {
 		return fmt.Errorf("source %s: the delegated record %d names no such source to write", name, rec.ID)
-	}
-	// A pack of the packs repository is not fetched again inside a write:
-	// its reading held the text's hash on the record.
-	if obj.Target != "" {
-		if TextSum(text) != obj.Target {
-			return fmt.Errorf("source %s: its text is not the text %s carries for it: a delegated apply adds only its own declarations", name, body.Pack)
-		}
-		return nil
 	}
 	read := w.packReaderOf()
 	if read == nil {
@@ -804,13 +786,11 @@ func (w *wtx) packRemoveRoute(ctx context.Context, id, actor string) error {
 // by field, to the record the store's reading of the pack said the run
 // leaves (packImportHeld, and packObjectHeld for each object, none of
 // which the record may leave out: packObjectsLeftOut). That is its
-// origin, which a later apply by name reads the pack again from: the URL
-// the run fetched it from (a pack of the packs repository) or, for a pack
-// yardr embeds, the build the reading names, and no credential, for a
-// delegated run takes none. It is also the flow, frame, mappings and answers
-// a later apply and every page start from, and the hash, binding and map
-// each object carries, which a caller reaching RecordPack over the socket
-// must not choose.
+// origin, which a later apply by name reads the pack again from: the build
+// the reading names, and no credential, for a delegated run takes none. It
+// is also the flow, frame, mappings and answers a later apply and every page
+// start from, and the hash, binding and map each object carries, which a
+// caller reaching RecordPack over the socket must not choose.
 func (w *wtx) packRecordWrite(ctx context.Context, imp PackImport, actor string) error {
 	if _, pack := DelegatedPackOf(ctx); !pack {
 		return nil

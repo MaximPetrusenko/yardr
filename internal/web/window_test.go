@@ -261,6 +261,7 @@ func delegatedPages(t *testing.T) (y *approveYard, bead, packFile string) {
 	ctx := context.Background()
 	y = newApproveYard(t, true)
 	must(t, y.st.PutGroup(ctx, store.Group{Name: "builders", Runner: "herdr", Config: map[string]any{"kind": "claude"}}, "jo"))
+	must(t, y.st.PutGroup(ctx, store.Group{Name: "reviewers", Runner: "herdr", Config: map[string]any{"kind": "codex"}}, "jo"))
 	must(t, y.st.Mail(ctx, "yardmaster", "put the builders on codex", "jo"))
 	mail, err := y.st.Head(ctx)
 	must(t, err)

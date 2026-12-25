@@ -24,19 +24,17 @@ import (
 
 // heldImport is the record a delegated pack start holds the run's own
 // record of its import to: the reading's (PackReading.Import, empty where
-// the reader carries none), with the origin the run reads the pack from. A
-// pack of the packs repository is read from the URL the start fetched it
-// at, and a pack yardr embeds from the build the reading names, as a later
-// apply by name reads it again; a delegated run takes no credential. The
-// reading's own Source and Auth are not taken, for the origin is the
-// start's alone.
+// the reader carries none), with the origin the run reads the pack from: the
+// build the reading names, as a later apply by name reads it again; a
+// delegated run takes no credential. The reading's own Source and Auth are
+// not taken.
 func heldImport(start *DelegatedPackStart, reading *PackReading) *PackImport {
 	var held PackImport
 	if reading.Import != nil {
 		held = *reading.Import
 	}
 	held.Pack, held.Depot = start.Pack, start.Depot
-	held.Source, held.Auth = heldSource(start, reading), ""
+	held.Source, held.Auth = reading.Label, ""
 	// What the write sets itself, in nobody's reading: the time and actor
 	// are the write's own, and the run ask an import is approved on is a
 	// carrying out's, which no delegated run is. The objects stay the
@@ -46,17 +44,8 @@ func heldImport(start *DelegatedPackStart, reading *PackReading) *PackImport {
 	return &held
 }
 
-// heldSource is the origin a delegated pack start holds the run's record of
-// its import to: the URL a pack of the packs repository was fetched at,
-// else the reading's label, which names the build that embeds the pack. The
-// record (heldImport) and the start's own check (startSourceHeld) both take
-// it from here, so what the start checks is what the write will hold.
-func heldSource(start *DelegatedPackStart, reading *PackReading) string {
-	return or(start.From, reading.Label)
-}
-
 // startSourceHeld refuses a delegated pack start whose command read the pack
-// from a source other than heldSource, before anything writes. The command
+// from a source other than the reading's label, before anything writes. The command
 // records that source as the import's (pack.Plan.ImportRecord), and the
 // write of the record refuses any other (packImportHeld), but only after
 // every object was written: the run would read failed over a partial
@@ -69,11 +58,11 @@ func heldSource(start *DelegatedPackStart, reading *PackReading) string {
 // that names no source, from a client older than the field, is held as
 // before, by the write alone.
 func startSourceHeld(start *DelegatedPackStart, reading *PackReading) error {
-	held := heldSource(start, reading)
+	held := reading.Label
 	if start.Source == "" || start.Source == held {
 		return nil
 	}
-	if head := LabelWithoutBuild(reading.Label, reading.Build); start.From == "" && strings.HasPrefix(start.Source, head+" ") {
+	if head := LabelWithoutBuild(reading.Label, reading.Build); strings.HasPrefix(start.Source, head+" ") {
 		return fmt.Errorf("%s: the command and the server are two builds: the command read it from %q and the server reads it from %q, and a run across two builds writes the import and then cannot record it: apply again once both are one build: nothing was written", start.Pack, start.Source, held)
 	}
 	return fmt.Errorf("%s: the command read it from %q, and the run is held to %q: nothing was written", start.Pack, start.Source, held)

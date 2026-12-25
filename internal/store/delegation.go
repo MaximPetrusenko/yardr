@@ -71,7 +71,9 @@ func DelegationStepOf(v string) DelegationStep {
 // beside the others.
 var yardmasterDelegation = Setting{Key: DelegationSetting, Help: "how far the yardmaster may run an operator's commands for them without asking, one of off (none), " +
 	"mail (an operator's defining commands, on that operator's own mail to it, each recorded (yardr delegation show) and mailed to the operator in the write that runs it: group add and group set of kind, model, effort, dir, worktrees and preset args, " +
-	"crew set of kind, model, dir and preset args for a member other than the yardmaster, depot test and depot base, user set notify=, hook add in its safe shape, and peer pair --card (on the mail of any user of the yard, a fresh one each time)) " +
+	"crew set of kind, model, dir and preset args for a member other than the yardmaster, a kind being one the yard runs already on the machine's own login, " +
+	"depot base between a branch and the same branch of origin, user set notify=, hook add in its safe shape, line apply and connector apply of what yardr embeds, and peer pair --card (on the mail of any user of the yard, a fresh one each time)). " +
+	"A depot's test command, any other base, a line by its URL and the first use of a kind each go on a card; " +
 	"or timed (what mail opens, and nothing yet beyond it); true and false still read as mail and off. Unset, it reads as hosted does: mail for a hosted yard, off for one you run yourself. " +
 	"Raising it weighs trust. An operator sets it with a run ask (yardr bead ask <bead> - with R: settings set yardmaster_delegation <step> on stdin), or on the hosted web's Config page, where raising it takes a fresh sign-in and lowering it none; the yardmaster never changes it",
 	Check: func(v string) error {
@@ -454,10 +456,8 @@ type Delegation struct {
 	// pack said the run would leave, with the origin the run reads the
 	// pack from: the write of the import's own record is held to it field
 	// by field, each of its objects to the one of the reading's that stands
-	// under the same identity, and none left out (packRecordWrite). Inline
-	// as the objects are, since a pack of the packs repository is not
-	// fetched again inside a write. Nil on a record that holds none, and
-	// then every field is held to empty.
+	// under the same identity, and none left out (packRecordWrite). Nil on
+	// a record that holds none, and then every field is held to empty.
 	Import *PackImport `json:"import,omitempty"`
 	DelegatedBody
 	Blob *BlobRef `json:"blob,omitempty"`
@@ -480,9 +480,9 @@ type DelegatedBody struct {
 	Pack   string `json:"pack,omitempty"`
 	Digest string `json:"digest,omitempty"`
 	// From is the packs repository's URL a pack was applied from, and
-	// Prior the digest of the pack that stood before it where the yard's
-	// records name one: the digest a re-apply takes the run back to
-	// (delegation_repo.go). Empty for a pack yardr embeds.
+	// Prior the digest of the pack that stood before it. A delegated run
+	// takes a pack by its URL no more, so no new record has either: they
+	// stay so that an old one still reads whole.
 	From    string                `json:"from,omitempty"`
 	Prior   string                `json:"prior,omitempty"`
 	Objects []DelegatedPackObject `json:"objects,omitempty"`
@@ -527,8 +527,6 @@ type DelegatedPackObject struct {
 	// answers would write it, as JSON, filled in with Fields where the
 	// reading carries one: a write under the record is held to it
 	// value by value, so naming the object opens none of its values.
-	// A declared source's is the hash of its text (TextSum) where the
-	// pack came from the packs repository, which no write re-reads.
 	Target string `json:"target,omitempty"`
 }
 
@@ -772,13 +770,16 @@ func (w *wtx) delegatedPutGroup(ctx context.Context, g *Group, actor string) err
 }
 
 // delegatedGroup holds a delegated group add or set to the values the leg
-// carries (delegatedDefine) and records it: what changed of old, which
+// carries (delegatedDefine, heldKind) and records it: what changed of old, which
 // stood where had, and how it is taken back: a new group is removed as
 // the yardmaster removes groups already, a replaced one on another runner
 // is added back whole, and any other is set back.
 func (w *wtx) delegatedGroup(d *DelegatedCall, old, g Group, had bool) error {
 	subject := "group " + g.Name
 	if err := w.delegatedDefine(subject, old.Config, g.Config, slices.Sorted(maps.Keys(groupDelegates))); err != nil {
+		return err
+	}
+	if err := w.heldKind(subject, agentDef{old.Runner, old.Config}, agentDef{g.Runner, g.Config}); err != nil {
 		return err
 	}
 	fields := []DelegatedChange{
@@ -810,7 +811,7 @@ var crewFields = map[string]string{"--dir": "--dir", "--on": "--on", "--max-age"
 // delegatedCrew is putCrew for PutCrew, with a delegated run held to what
 // the leg carries and recorded: a member that stands only, since a new one
 // arrives with its role text on the crew add card (3.2), and its values
-// as delegatedDefine reads them.
+// as delegatedDefine and heldKind read them.
 func (w *wtx) delegatedCrew(ctx context.Context, def CrewMember, actor string) (*CrewMember, error) {
 	if _, pack := DelegatedPackOf(ctx); pack {
 		if err := w.packCrewWrite(ctx, &def, actor); err != nil {
@@ -839,6 +840,9 @@ func (w *wtx) delegatedCrew(ctx context.Context, def CrewMember, actor string) (
 	if err := w.delegatedDefine(subject, before.Config, out.Config, slices.Sorted(maps.Keys(crewDelegates))); err != nil {
 		return nil, err
 	}
+	if err := w.heldKind(subject, agentDef{before.Runner, before.Config}, agentDef{out.Runner, out.Config}); err != nil {
+		return nil, err
+	}
 	if out.Dir != before.Dir && out.Dir != "" {
 		if _, err := w.knownDir(subject, "dir", out.Dir, "--dir <dir>"); err != nil {
 			return nil, err
@@ -856,35 +860,16 @@ func (w *wtx) delegatedCrew(ctx context.Context, def CrewMember, actor string) (
 	return out, w.recordDelegated(d, subject, DelegatedBody{Changes: changes, Back: back})
 }
 
-// delegatedDepot holds a delegated depot write to the bounds the depot
-// test card carries (a command of one line, MaxRunDepotTest at most) and
-// records it. Its path and kind, and clearing its test command, were
+// delegatedDepot records a delegated depot write, which changes the base alone
+// and to its twin (delegatedBase): the path, the kind and the test command were
 // refused by their gates, which the leg does not carry.
-func (w *wtx) delegatedDepot(d *DelegatedCall, was Depot, had bool, r Depot) error {
-	if r.Test != was.Test {
-		if len(r.Test) > MaxRunDepotTest || claimPlain(r.Test) != r.Test {
-			return fmt.Errorf("depot %s: a delegated test command is one line of at most %d bytes, as the depot test card shows one whole: %s", r.Name, MaxRunDepotTest, depotTestScript)
-		}
-	}
-	var changes []DelegatedChange
-	var backs []string
-	if !had {
-		return w.recordDelegated(d, "depot "+r.Name, DelegatedBody{Changes: []DelegatedChange{{Key: "path", Is: r.Path, Has: true}},
-			Back: "removing a depot is the operator's: yardr depot rm " + shellQuote(r.Name)})
-	}
-	if r.Test != was.Test {
-		changes = append(changes, DelegatedChange{Key: "test", Was: was.Test, Had: was.Test != "", Is: r.Test, Has: true})
-		if was.Test == "" {
-			backs = append(backs, "clearing a depot's test command is the operator's: yardr depot add "+shellQuote(r.Name)+" with the depot whole and no --test")
-		} else {
-			backs = append(backs, "yardr depot test "+shellQuote(r.Name)+" "+shellQuote(was.Test))
-		}
-	}
+func (w *wtx) delegatedDepot(d *DelegatedCall, was, r Depot) error {
+	var body DelegatedBody
 	if r.Base != was.Base {
-		changes = append(changes, DelegatedChange{Key: "base", Was: was.Base, Had: was.Base != "", Is: r.Base, Has: r.Base != ""})
-		backs = append(backs, "yardr depot base "+shellQuote(r.Name)+" "+shellQuote(was.Base))
+		body.Changes = []DelegatedChange{{Key: "base", Was: was.Base, Had: true, Is: r.Base, Has: true}}
+		body.Back = "yardr depot base " + shellQuote(r.Name) + " " + shellQuote(was.Base)
 	}
-	return w.recordDelegated(d, "depot "+r.Name, DelegatedBody{Changes: changes, Back: strings.Join(backs, "; ")})
+	return w.recordDelegated(d, "depot "+r.Name, body)
 }
 
 // delegatedUser is setUser for SetUser, with a delegated run recorded: the

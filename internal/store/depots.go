@@ -8,6 +8,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -54,6 +55,7 @@ func (r *Depot) IsDir() bool { return r.Kind == DepotDir }
 // yard fetches and runs. Changing an existing depot's path or kind is the
 // operator's alone; its test command and base are the operator's, and a run
 // ask may propose either. Re-adding one with all four unchanged is anyone's.
+// A delegated run changes the base alone, to its twin (delegatedBase).
 // From a session's or a crew member's pane the write is recorded as that
 // session's actor or that crew member, whatever actor says; from anywhere
 // else, as given (paneAuthor).
@@ -80,6 +82,17 @@ func (s *Store) PutDepot(ctx context.Context, r Depot, actor string) error {
 	if r.Kind == DepotGit && r.Base != "" && !validBase(r.Base) {
 		return fmt.Errorf("depot %s: base %q is not a branch name", r.Name, r.Base)
 	}
+	checked, err := s.delegatedBase(ctx, r, actor)
+	if err != nil {
+		return err
+	}
+	return s.putCheckedDepot(ctx, r, actor, checked)
+}
+
+// putCheckedDepot is PutDepot's write. checked is the depot as delegatedBase
+// read it: git does not run inside a write, so a delegated run is held here to
+// the base that check was made of.
+func (s *Store) putCheckedDepot(ctx context.Context, r Depot, actor string, checked *Depot) error {
 	return s.write(func(w *wtx) error {
 		resolved, err := paneAuthor(w.Tx, callerOf(ctx), actor)
 		if err != nil {
@@ -94,11 +107,94 @@ func (s *Store) PutDepot(ctx context.Context, r Depot, actor string) error {
 		if err != nil {
 			return err
 		}
+		staleCheck := checked != nil && (checked.Base != was.Base || checked.Path != was.Path)
+		staleBase := checked == nil && r.Base != was.Base
+		if d != nil && had && (staleCheck || staleBase) {
+			return fmt.Errorf("depot %s: its base or path changed while this run was checked, and its base is %s now: nothing was written", r.Name, or(was.Base, "none"))
+		}
 		if err := w.putDepot(ctx, r, resolved, nil); err != nil || d == nil {
 			return err
 		}
-		return w.delegatedDepot(d, was, had, r)
+		return w.delegatedDepot(d, was, r)
 	})
+}
+
+// delegatedBase is the depot as it stands, where the call is a delegated run
+// that changes its base, once that base is found to be the standing one's twin
+// (checkTwin). It is nil for every other call, which its gates judge alone. A
+// call the write would refuse for its citation is refused here in the same
+// words, so that it starts no git.
+func (s *Store) delegatedBase(ctx context.Context, r Depot, actor string) (*Depot, error) {
+	if _, ok := DelegationOf(ctx); !ok {
+		return nil, nil
+	}
+	var was Depot
+	moves := false
+	err := s.read(func(tx *bolt.Tx) error {
+		if d, err := delegatedIn(ctx, tx, actor); err != nil || d == nil {
+			return err
+		}
+		had, err := get(tx, bDepots, r.Name, &was)
+		moves = had && r.Base != was.Base
+		return err
+	})
+	if err != nil || !moves {
+		return nil, err
+	}
+	return &was, checkTwin(ctx, was, r.Base)
+}
+
+// checkTwin refuses base as the delegated base of the depot d unless it is the
+// twin of the one that stands, <b> for origin/<b> or the other way, and the
+// two hold the same .yardr/: the yard reads its rules and the test script from
+// the base, and any session can move a local branch, since a repository's
+// worktrees share them. Both are read by their full names, and the short name
+// the yard would read is held to the same commit, since a tag or a local
+// branch named origin/<b> stands before the remote one.
+func checkTwin(ctx context.Context, d Depot, base string) error {
+	refused := func(why string) error {
+		return fmt.Errorf("depot %s: a delegated run moves a base only between a branch and the same branch of origin, with one .yardr/ on both, and %s: any other base is a card's (R: depot base %s <branch>)", d.Name, why, d.Name)
+	}
+	branch, remote := strings.CutPrefix(d.Base, "origin/")
+	twin := branch
+	if !remote {
+		twin = "origin/" + branch
+	}
+	switch {
+	case d.Base == "":
+		return refused("it has no base")
+	case base != twin:
+		return refused(or(base, "no base") + " is not " + twin)
+	}
+	commit := func(ref string) (string, error) {
+		sha, err := git(ctx, d.Path, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+		return strings.TrimSpace(string(sha)), err
+	}
+	if _, err := git(ctx, d.Path, "rev-parse", "--verify", "--quiet", "refs/heads/origin/"+branch); err == nil {
+		return refused("a local branch named origin/" + branch + " stands before the remote one")
+	} else if !errors.Is(err, errGitNotFound) {
+		return refused(err.Error())
+	}
+	full := map[string]string{branch: "refs/heads/" + branch, "origin/" + branch: "refs/remotes/origin/" + branch}
+	var to, rules string
+	for i, name := range []string{d.Base, base} {
+		sha, err := commit(full[name])
+		if err != nil {
+			return refused(full[name] + " names no commit")
+		}
+		tree, err := git(ctx, d.Path, "ls-tree", sha, "--", RepoLineDir)
+		if err != nil {
+			return refused(err.Error())
+		}
+		if i == 1 && string(tree) != rules {
+			return refused("the .yardr/ of " + base + " differs from that of " + d.Base)
+		}
+		to, rules = sha, string(tree)
+	}
+	if sha, err := commit(base); err != nil || sha != to {
+		return refused("another ref named " + base + " stands before the branch")
+	}
+	return nil
 }
 
 // putDepot is PutDepot inside the transaction, so that an approved run
@@ -122,7 +218,11 @@ func (w *wtx) putDepot(ctx context.Context, r Depot, actor string, by *approvedO
 			}
 		}
 		if r.Test != was.Test {
-			if err := w.may(ctx, actor, ActChangeDepotTest, Object{Kind: KindDepot, Name: r.Name, Ask: Askable, Delegate: r.Test != ""}); err != nil {
+			o := Object{Kind: KindDepot, Name: r.Name, Ask: Askable}
+			if _, ok := DelegationOf(ctx); ok {
+				o.Does = "change a depot's test command, on a mail too: it goes on a card (" + DepotTestAsk(r.Name) + ")"
+			}
+			if err := w.may(ctx, actor, ActChangeDepotTest, o); err != nil {
 				return err
 			}
 		}

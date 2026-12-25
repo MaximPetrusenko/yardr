@@ -203,8 +203,8 @@ type Store struct {
 	// runask_packdir.go); nil where no server owns the store. No other
 	// row reads it: a setup card never reads a directory.
 	directoryReader PackReader
-	// packFetcher fetches a pack of the packs repository for a delegated
-	// pack apply (SetPackFetcher, delegation_repo.go); nil where no
+	// packFetcher fetches a pack of the packs repository for the card of
+	// one by its URL (SetPackFetcher, delegation_repo.go); nil where no
 	// server owns the store.
 	packFetcher PackFetcher
 	// hostedMint mints a hosted-Google token in-process for a source

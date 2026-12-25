@@ -592,9 +592,9 @@ general card, or a shell line as a shell card while `shell_cards` is on (above).
 yardmaster runs some of the rest for you on your mail and tells you after: a
 group's `kind`, `model`, `effort`, `dir` or `worktrees`, or another member's
 `kind`, `model` or `dir`, and a named permission preset that keeps the prompts for
-either, a depot's test command and base, a user's `notify`, a hook in the
-card's safe shape, and a line or connector that yardr embeds or the
-yardr-packs repository serves at a digest
+either, a depot's base between a branch and the same branch of origin, a user's
+`notify`, a hook in the card's safe shape, and a line or connector that yardr
+embeds. A `kind` is one the yard runs already
 ([users.md](users.md#the-yardmaster-for-the-operator)). A crew member's own `source add` for a name the
 yard has is refused: a replacement is proposed as a card, or typed by you.
 A source's destination has a card of its own (`source set <source>

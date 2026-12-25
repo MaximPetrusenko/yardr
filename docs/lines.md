@@ -447,8 +447,9 @@ people choice. It makes no change without confirmation; in a script use
 
 An ordinary apply asks the store whether its caller may record the import
 before its first write. If the store refuses, apply names the run card the
-operator can approve. A delegated run applies for the operator under its
-delegated record ([users.md](users.md#lines-run-for-the-operator)).
+operator can approve. A delegated run applies a line yardr embeds for the
+operator under its delegated record; one by its URL is a card's
+([users.md](users.md#lines-run-for-the-operator)).
 
 | question | flag |
 |---|---|

@@ -492,13 +492,27 @@ page has the rest.
 
 | the command | what the yard holds it to |
 |---|---|
-| `group add`, and `group set` of `kind`, `model`, `effort`, `dir` and `worktrees` | `effort` is a level of the group's kind, or taken away. `dir` and `worktrees` name a directory under the yard's home or a depot. Args only as `preset=<label>`, a named permission preset of the kind that keeps the agent's permission prompts (`yardr harness show <kind>` lists them), never `bypass` or its like and never free `args`. No `prompt`, `cmd` or `env_file`, and no change of runner to or from `exec` |
-| `crew set` of `kind`, `model`, `dir` and `preset=<label>` | Any crew member, including the yardmaster's own entry. A member other than the yardmaster has the strong presets of the kind; the yardmaster's own entry may use any preset of the kind. A kind swap with stored args refuses unless the card names a preset of the new kind. No `env_file`, `env_command`, prompt or conversation login. A new member is `crew add`'s card, which shows its role text whole |
-| `depot test <depot> <command>` and `depot base <depot> <base>` | A test command of one line, at most 4096 bytes, as the depot test card shows one whole. Clearing a test command, and a depot's path and kind, are not here |
+| `group add`, and `group set` of `kind`, `model`, `effort`, `dir` and `worktrees` | `kind` is one the yard runs already ([below](#a-kind-the-yard-runs-already)). `effort` is a level of the group's kind, or taken away. `dir` and `worktrees` name a directory under the yard's home or a depot. Args only as `preset=<label>`, a named permission preset of the kind that keeps the agent's permission prompts (`yardr harness show <kind>` lists them), never `bypass` or its like and never free `args`. No `prompt`, `cmd` or `env_file`, and no change of runner to or from `exec` |
+| `crew set` of `kind`, `model`, `dir` and `preset=<label>` | A crew member that stands, other than the yardmaster. `kind` and the preset as for a group. A new kind over stored args refuses unless the command names a preset of the new kind. No `env_file`, `env_command`, prompt or conversation login. A new member is `crew add`'s card, which shows its role text whole |
+| `depot base <depot> <base>` | A move between a branch and the same branch of origin (`main` and `origin/main`), either way, where both are commits with the same `.yardr/` files, or none, and no other branch or tag takes the name. Any other base, and the first base of a depot that has none, goes on the `depot base` card. A depot's test command, path and kind are not here |
 | `user set <user> notify=<source>` | That key alone: `env_file` or `role` in the same command refuses the whole run |
 | `hook add <name> --source <source> [--unknown <word>]` | A new hook in the card's safe shape: the secret file the yard owns for it, with its signing secret still given on the hook's own secret card. `--says`, `--makes`, `--map`, `--as` or a custom secret file refuse the run, and so does the name of a hook that stands; a standing hook's secret is rotated on its own secret card, not here |
 | `peer pair --card --name <name>` | A pairing the operator confirms on a card, opened from the yardmaster's line session on the mail of any user of the yard, not the operator's alone: at most an hour old, and no mail that opened a pairing before. The code it prints goes to the other operator and is kept nowhere; the operator confirms by typing digits ([peers.md](peers.md#pairing-from-footplate-a-card)). A pairing in a terminal, `--end` and `--expose` are not here |
-| `line apply` | A line yardr embeds, by name, or a line of the lines repository, by its URL and `--sha256` ([below](#lines-run-for-the-operator)), with `--depot` and its mappings and no other flag, past the line card's bounds. A plan that still asks after the mappings is refused whole, and no answer path is built for it |
+| `line apply` and `connector apply` | A line or connector yardr embeds, by its name ([below](#lines-run-for-the-operator)), with `--depot` and its mappings and no other flag, past the line card's bounds. A plan that still asks after the mappings is refused whole, and no answer path is built for it |
+
+#### A kind the yard runs already
+
+A delegated run gives a group or a crew member a `kind` only where another
+group or crew member of the yard, the yardmaster included, has that kind
+already and runs it on the machine's own login: with no `env_file`, no
+`env_command` and no `login_for`. A paused group counts. The one that changes
+has none of the three itself, since its login was given for the kind it had. A
+new group is held to the same, and so is each group and member a line would
+start, by `--bind` or by its own word. Where no kind is named, the yard's
+`default_kind` is the one meant. The first use of a kind is the operator's, on
+a card or in a terminal.
+
+#### What is on a card instead
 
 A prompt, a group's `cmd`, a preset that skips permission prompts and every
 setting of the yardmaster's own entry are not runs. They rewrite what every
@@ -507,9 +521,21 @@ set`, `crew set`; [groups.md](groups.md), [crew.md](crew.md)) and they run
 when the operator approves. One of these beside a setting of the table, in the
 same command, refuses the whole run.
 
+Four more are never run on a mail, since each puts in force what the mail does
+not show, and each has its card:
+
+- a depot's test command: `R: depot test <depot>` with the command on a `T:`
+  line;
+- a base other than the twin of the one that stands: `R: depot base <depot>
+  <branch>`;
+- a line or connector by its URL: `R: line apply <url> --sha256 <digest>`, or
+  `connector apply`. It is refused before any request goes out;
+- a kind the yard does not run yet: the `group add` or `crew set` card, or a
+  general card for `group set <name> kind=<kind>`.
+
 On a delegated run the approval is the operator's own cited mail, so the run
-skips the card the same command carries today: the code card of `group add`,
-the trust card of a safe-shape `hook add` and the code card of `depot test`.
+skips the card the same command carries today: the code card of `group add`
+and the trust card of a safe-shape `hook add`.
 Those cards stay, weighed as before, for the same
 command proposed by anyone else, and for an operator who would rather
 approve first.
@@ -581,9 +607,9 @@ mails the operator:
 
 ```
 yardmaster for ada ran, on your mail 1042 (record 12, which yardr delegation show 12 reads):
-  yardr depot test web 'sh .yardr/test'
-changed: depot web (test)
-taken back by: yardr depot test web 'make test'
+  yardr depot base web origin/main
+changed: depot web (base)
+taken back by: yardr depot base web main
 ```
 
 The mail carries no before-values; the record does. `yardr delegation show
@@ -609,21 +635,17 @@ run was taken back, so neither does the list.
 What taking a run back costs depends on what it was:
 
 - A defining change (a group's or a member's kind, model, directory or
-  preset, a group's effort or worktrees, a depot's test command or base, where
-  a user is told) goes back with one more mail to the yardmaster, itself a delegated
+  preset, a group's effort or worktrees, a depot's base, where a user is told) goes back with one more mail to the yardmaster, itself a delegated
   run and itself told, that runs the command the telling mail names.
 - A new group goes back with `group rm`, which the yardmaster already runs
   beside the operator.
 - A new hook goes back only on its removal card (`hook rm`), one tap and not
   one word. An operator who wants hook adds undone by word alone should not
   delegate them.
-- A line has no one command back. A line of the lines repository goes back by
-  applying it again pinned to the digest that stood before it, which the
-  record and the mail name, as far as the repository still serves those
-  bytes; any other, by hand from the record's diffs, each updated object set
-  back to the text its diff shows and each created one removed by name. The
-  operator, who alone can read the record, names the objects and the digest
-  in the mail that asks for it.
+- A line has no one command back. It goes back by hand from the record's
+  diffs, each updated object set back to the text its diff shows and each
+  created one removed by name. The operator, who alone can read the record,
+  names the objects in the mail that asks for it.
 
 ### lines run for the operator
 
@@ -652,32 +674,13 @@ and the server's restart, is refused at the start with nothing written,
 both builds named: apply again once they are one. A record left `started`
 carries no write after an hour.
 
-A line of the lines repository is applied the same way, named by its URL and
-pinned: `yardr line apply https://raw.githubusercontent.com/yardr-dev/yardr-packs/main/<name>/
---sha256 <digest> --depot <depot> --for ada --mail 1042`. The URL is that
-repository's and nowhere else's (not another host, ref or path, and no
-directory), and `--sha256` is the digest `yardr line check` prints, which the
-operator's mail names or the yardmaster reads from the repository; no other
-flag comes with them. The yard fetches the line itself, before the store's
-write and never in it, and holds it to the digest before it reads anything
-of it, so what the store takes the run's objects and values from, and what
-is installed, is those bytes and not a second answer of the server. Its
-record also names the URL and the digest that stood before it, the latest
-delegated run of that line into the depot that finished from the repository,
-and mails both. The import it leaves names that URL as the source a later apply
-by name reads the line from again, and the store refuses any other source and
-any credential there. Re-applying the line pinned to that digest takes the run
-back, as far as the repository still serves those bytes: its `main` moves,
-so after its next commit that digest is refused with nothing changed, and the
-record's before-state is the way back by hand. A commit's URL is refused on
-purpose: GitHub serves a fork's commit under its parent's path, so only the
-branch the owner writes stands for the owner.
-
-A line of the lines repository has a card of its own beside this road:
-`line apply <url> --sha256 <digest>` is asked as a run ask and approved
-as an embedded line's is, with the URL and the digest whole on the card.
-An operator who wants to read every line of one before it runs asks the
-card. [lines.md](lines.md) says where the card stands beside this road.
+A line or connector by its URL is never applied on a mail, pinned or not: what
+a URL serves is a stranger's to write, and the yard checks who wrote the mail
+and not what it asks for. It has a card, `line apply <url> --sha256 <digest>`,
+asked as a run ask and approved as an embedded line's is, with the URL and the
+digest whole on the card. The record of a run an older yardr made from the
+lines repository still shows its URL, its digest and the digest that stood
+before it.
 
 ## Mail
 
@@ -1491,8 +1494,8 @@ covered below under Strong cards. Row by row:
 | `depot add <name> --clone <url> [--kind git] [--base <branch>]`, or `depot add <name> --kind dir`: a depot added | The repository stands cloned in the yard's depots directory as the depot, from its base, or an empty directory stands there as a dir depot with no git and no base, with the test command the card carried or none. A card names no other path: a folder that stands elsewhere on the machine is added in a terminal. A dir depot is set up next on a `pack apply dir --depot <name>` card. Only the operator takes it back, in a terminal with `yardr depot rm <name>` |
 | `flow set <name>`: a store flow's stages changed | Every bead that follows the flow travels the holder's stages from then on, a reorder alone included. A flow copied from a line is no exception, and applying the line does not undo it: `line apply` writes only what the yard lacks and leaves the holder's stages as they are. The card is strong (`code`), and the change stands after the device is removed. Only the operator takes it back, with the flow that stood |
 | `flow set-stage <flow> <stage> [--digest <sha256\|none>]`: a store flow's stage file set | Whoever works a bead in that stage, in every depot that follows the flow, is shown the holder's text from then on, as what to do there. A flow copied from a line is no exception, and applying the line does not undo it: `line apply` writes only what the yard lacks and leaves the holder's copy as it is. The card is strong (`code`), and the file stands after the device is removed. The approval keeps the text that stood in `<home>/stage-history/<sha256>`, and only the operator takes it back, by saving that file with `flow set-stage <flow> <stage> -f <file>` (the card names it) or, where none stood, by removing the file in a terminal. A paired device of the operator makes the same save with no card (`PutStageFile`, [api.md](api.md#putstagefile)) and keeps the replaced text the same way; what that costs if the device is stolen is below |
-| `group add` without a prompt, or `group set` of `kind`, `model`, `effort`, `dir`, `worktrees` or a named preset that keeps the agent's permission prompts; `crew set` of `kind`, `model`, `dir` or such a preset; `depot test`; `depot base`; `user set <user> notify=<source>`; a new `hook add` in the card's safe shape: run by the yardmaster on the holder's mail, within [the delegated bounds](#what-it-runs) and with no card | The change stands as the yardmaster's delegated run, recorded for the operator and mailed to them in the write that makes it. The holder needed no card and no approval, and the weight of the `group add`, `hook add` and `depot test` cards goes with the card. What it made (a group's or a member's new definition, a depot's new gate, where a user is told, a hook's endpoint) stands after the device is removed, until the operator has it taken back: with one more mail for the defining changes, and for the hook only by approving its removal card |
-| `line apply` of an embedded line, or of a lines-repository line pinned to its digest: run by the yardmaster on the holder's mail, with no card | The line's objects stand in the depot as an approval would have put them, whatever the card's bounds: a first install's groups, roles and scripts are among them, unread on any card. The digest, the plan and each updated object's diff are in the record. They stand after the device is removed, and no one command takes them back: a pinned re-apply to the digest that stood before it, or the record's diffs by hand. Existing files, flows, pointers, groups, routes, crew settings, subscriptions and hook fields that differ stay as the yard has them; missing hook fields and table lines are added. The run refuses `--replace`, which only the operator makes, in a terminal or on the `line apply --replace` card above |
+| `group add` without a prompt, or `group set` of `kind`, `model`, `effort`, `dir`, `worktrees` or a named preset that keeps the agent's permission prompts; `crew set` of `kind`, `model`, `dir` or such a preset; `depot base` between a branch and the same branch of origin; `user set <user> notify=<source>`; a new `hook add` in the card's safe shape: run by the yardmaster on the holder's mail, within [the delegated bounds](#what-it-runs) and with no card | The change stands as the yardmaster's delegated run, recorded for the operator and mailed to them in the write that makes it. The holder needed no card and no approval, and the weight of the `group add` and `hook add` cards goes with the card. It starts no kind of agent the yard did not run already, and puts no test command and no other `.yardr/` rules in force. What it made (a group's or a member's new definition, a depot's base, where a user is told, a hook's endpoint) stands after the device is removed, until the operator has it taken back: with one more mail for the defining changes, and for the hook only by approving its removal card |
+| `line apply` or `connector apply` of an embedded line or connector: run by the yardmaster on the holder's mail, with no card | The line's objects stand in the depot as an approval would have put them, whatever the card's bounds: a first install's groups, roles and scripts are among them, unread on any card. The digest, the plan and each updated object's diff are in the record. They stand after the device is removed, and no one command takes them back: the record's diffs do, by hand. Existing files, flows, pointers, groups, routes, crew settings, subscriptions and hook fields that differ stay as the yard has them; missing hook fields and table lines are added. The run refuses `--replace`, which only the operator makes, in a terminal or on the `line apply --replace` card above |
 | `settings set yardmaster_delegation <step>`, raising the step to `mail` or `timed`: what the yardmaster runs without asking widened | The card is strong (`trust`), and a paired device approves it with `weighed=true`, so the holder can raise the step to `timed`; lowering it narrows and weighs nothing. At `timed`, a routine command on the list runs on nobody's answer once its time passes: the holder, who writes mail as the operator, can have the yardmaster ask for one and let its time go by. `timed` opens nothing beyond `mail` yet, so today the step adds nothing to the rows above. The step stands after the device is removed, until the operator lowers it |
 | `settings set ask_defaults on`, or `settings set ask_default_min <span>`: the yard may answer an agent's ask itself | The card is strong (`trust`), and a paired device approves it with `weighed=true`, so the holder can turn defaults on and set the soonest one may be due; turning them off narrows and weighs nothing. With them on, an agent's ask that names a default (`yardr bead ask --default <n> --by <time>`) is answered by the yard with that option when its time passes with nobody having answered, and is told to nobody: the holder, who writes mail as the operator, can have an agent ask a question with a default and let its time go by, so the option stands as the answer, though never for a card that runs a command or gives a secret. The setting stands after the device is removed, until the operator turns it off, and unsetting either is typed in a terminal alone |
 | a card with follow-ons (`yardr bead ask --follows`): one approval that runs the card's command and then each follow-on | Nothing more than the commands' own rows: each follow-on is a run ask of its own, checked as one and approved as if alone, so a follow-on adds no power, because a stolen device that approves one card of three commands could approve three cards |

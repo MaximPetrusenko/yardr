@@ -2,8 +2,8 @@
 // changed on a card for an operator with no terminal to approve. It is
 // the operator's to change (PutDepot), and the row runs through it, so
 // the check stays one. At a terminal the same words take the command
-// itself (yardr depot test <depot> <command>), for the operator and
-// for the yardmaster's delegated run. A depot's path and kind stay the
+// itself (yardr depot test <depot> <command>), for the operator alone: no
+// delegated run carries a command line. A depot's path and kind stay the
 // general card's (G:): they name this machine, not the hosted yard.
 package store
 
@@ -51,6 +51,10 @@ func depotTestCarried(run AskRun) (string, error) {
 	}
 	return proposed, nil
 }
+
+// DepotTestAsk is the words of the card that changes the test command of the
+// depot name, for a refusal that sends an asker to it.
+func DepotTestAsk(name string) string { return "R: depot test " + name + " and T: <command>" }
 
 // depotTestCard is the card of depot test <depot>: the depot, its test
 // command now and the proposed one, each whole and verbatim. Asking

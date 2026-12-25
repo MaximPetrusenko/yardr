@@ -8,12 +8,12 @@ import (
 
 // Repository is where the packs repository (yardr-dev/yardr-packs) serves
 // its packs from, at its default branch: one directory per pack under it,
-// with pack.yaml at the pack's root. A delegated pack apply takes a pack
-// from here and from nowhere else (docs/users.md): the owner of the
-// repository vouches for what its branch serves, which a digest the
-// operator's mail names cannot do for any other URL. A commit's URL is not
-// held to it on purpose: GitHub serves a fork's commit under its parent's
-// path, so such a URL could carry bytes the owner never wrote.
+// with pack.yaml at the pack's root. A card of a line or connector by its
+// URL takes a pack from here and from nowhere else (docs/users.md): the
+// owner of the repository vouches for what its branch serves, which a digest
+// cannot do for any other URL. A commit's URL is not held to it on purpose:
+// GitHub serves a fork's commit under its parent's path, so such a URL could
+// carry bytes the owner never wrote.
 const Repository = "https://raw.githubusercontent.com/yardr-dev/yardr-packs/main/"
 
 // RepositoryPack is the name of the pack of the packs repository that the
@@ -27,7 +27,7 @@ const Repository = "https://raw.githubusercontent.com/yardr-dev/yardr-packs/main
 func RepositoryPack(origin, from string) (name, url string, err error) {
 	rest, ok := strings.CutPrefix(from, origin)
 	if !ok {
-		return "", "", fmt.Errorf("%s is not in the yardr-packs repository (%s): a delegated run applies one from that repository alone, written as %s<name>/", from, origin, origin)
+		return "", "", fmt.Errorf("%s is not in the yardr-packs repository (%s): a card applies one from that repository alone, written as %s<name>/", from, origin, origin)
 	}
 	name = strings.TrimSuffix(rest, "/")
 	if !validName.MatchString(name) {

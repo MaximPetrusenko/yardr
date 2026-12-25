@@ -146,7 +146,8 @@ operator on their mail instead. Where `yardmaster_delegation` is on
 a group's `kind`, `model`, `effort`, `dir` and `worktrees` and its args as
 `preset=<label>`, one of the kind's named permission presets that keeps the
 agent's prompts, and adds a group with them, citing that mail's sender with
-`--for <sender> --mail <seq>`:
+`--for <sender> --mail <seq>`. The `kind` is one the yard runs already
+([users.md](users.md#a-kind-the-yard-runs-already)):
 
 ```sh
 yardr group set reviewers model=opus effort=high preset=accept-edits --for ada --mail 1042

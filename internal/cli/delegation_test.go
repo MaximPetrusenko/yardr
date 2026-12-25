@@ -87,16 +87,21 @@ func TestDelegatedRunFromTheCLI(t *testing.T) {
 		}
 	}
 
-	// depot test and depot base change one field each, for the operator at
-	// a terminal and for the yardmaster's delegated run alike.
+	// depot test and depot base change one field each, for the operator at a
+	// terminal. A delegated run changes the base alone, to its twin: a test
+	// command is a card's, which the refusal names.
 	mustAs(t, st, "jo", "depot", "add", "docs", t.TempDir(), "--kind", "dir")
 	mustAs(t, st, "jo", "depot", "test", "docs", "make test")
-	mustAs(t, st, "yardmaster", "depot", "test", "docs", "sh .yardr/test", "--for", "jo", "--mail", mail)
-	if d, err := st.GetDepot(ctx, "docs"); err != nil || d.Test != "sh .yardr/test" {
-		t.Errorf("docs = %+v, %v", d, err)
+	refusedAs(t, st, "yardmaster", "unknown flag: --for", "depot", "test", "docs", "sh .yardr/test", "--for", "jo", "--mail", mail)
+	refusedAs(t, st, "yardmaster", "propose it on a card (R: depot test docs and T: <command>)", "depot", "test", "docs", "sh .yardr/test")
+	if d, err := st.GetDepot(ctx, "docs"); err != nil || d.Test != "make test" {
+		t.Errorf("docs = %+v, %v; want the operator's test command", d, err)
 	}
-	if show := mustAs(t, st, "jo", "delegation", "show", "2"); !strings.Contains(show, "taken back by: yardr depot test docs 'make test'") {
-		t.Errorf("the depot test's record:\n%s", show)
+	origin := originRepo(t)
+	mustAs(t, st, "jo", "depot", "add", "site", origin, "--base", "origin/main")
+	mustAs(t, st, "yardmaster", "depot", "base", "site", "main", "--for", "jo", "--mail", mail)
+	if show := mustAs(t, st, "jo", "delegation", "show", "2"); !strings.Contains(show, "taken back by: yardr depot base site origin/main") {
+		t.Errorf("the depot base's record:\n%s", show)
 	}
 	if err := st.PutGroup(ctx, store.Group{Name: "inherited", Runner: "herdr"}, "jo"); err != nil {
 		t.Fatal(err)
@@ -224,10 +229,8 @@ func TestDelegatedRunFromTheCLI(t *testing.T) {
 	if d, err := st.GetDepot(ctx, "web"); err != nil || d.Base != "origin/main" {
 		t.Errorf("a refused depot base left %+v, %v", d, err)
 	}
-	mustAs(t, st, "yardmaster", "depot", "base", "web", "origin/trunk", "--for", "jo", "--mail", mail)
-	if show := mustAs(t, st, "jo", "delegation", "show", "6"); !strings.Contains(show, "taken back by: yardr depot base web origin/main") {
-		t.Errorf("the delegated depot base's record:\n%s", show)
-	}
+	refusedAs(t, st, "yardmaster", "(R: depot base web <branch>)", "depot", "base", "web", "origin/trunk", "--for", "jo", "--mail", mail)
+	mustAs(t, st, "jo", "depot", "base", "web", "origin/trunk")
 	mustAs(t, st, "jo", "depot", "base", "web", "")
 	if d, err := st.GetDepot(ctx, "web"); err != nil || d.Base != "" {
 		t.Errorf("an empty base left %+v, %v", d, err)
@@ -260,13 +263,13 @@ func TestDelegatedCommandWords(t *testing.T) {
 		{"a value that needs quoting, an empty one among them", []string{"group", "add"},
 			[]string{"reviewers", "--runner", "", "--set", "prompt=it's a prompt", "--set", "worktrees=~/my work"},
 			`yardr group add reviewers --runner '' --set 'prompt=it'\''s a prompt' --set 'worktrees=~/my work'`},
-		{"a word that needs quoting", []string{"depot", "test"}, []string{"shed", "make test"},
-			"yardr depot test shed 'make test'"},
+		{"a word that needs quoting", []string{"depot", "base"}, []string{"shed", "my base"},
+			"yardr depot base shed 'my base'"},
 		{"a flag not given stays out", []string{"group", "add"}, []string{"reviewers"},
 			"yardr group add reviewers"},
-		{"--for, --mail and the root's flags stay out", []string{"depot", "test"},
-			[]string{"shed", "make test", "--for", "jo", "--mail", "7", "--actor", "yardmaster", "--json", "--home", "/yard"},
-			"yardr depot test shed 'make test'"},
+		{"--for, --mail and the root's flags stay out", []string{"depot", "base"},
+			[]string{"shed", "my base", "--for", "jo", "--mail", "7", "--actor", "yardmaster", "--json", "--home", "/yard"},
+			"yardr depot base shed 'my base'"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -338,8 +341,8 @@ var delegatedFlagRows = []delegatedFlagRow{
 // the record stands done; a directory, another flag, an unknown name and
 // a plan that asks each refuse, and a record left started reads as
 // unfinished. Every flag the command registers is taken or refused as
-// delegatedFlagRows say, on both roads, and one it gains is refused until
-// the road names it.
+// delegatedFlagRows say, and one it gains is refused until the road names it.
+// A URL is refused before a request for it goes out.
 func TestDelegatedPackApplyFromTheCLI(t *testing.T) {
 	t.Parallel()
 	// Every flag pack apply has, as the road meets it in c.Flags() with the
@@ -394,8 +397,8 @@ func TestDelegatedPackApplyFromTheCLI(t *testing.T) {
 	reader := func(ctx context.Context, name string, depot string, _ store.Mappings, yard store.API) (*store.PackReading, error) {
 		build := serverBuild.Load().(string)
 		switch name {
-		case "telegram", "pushover":
-			// Each is applied once here, so no file of it stands in a home.
+		case "telegram":
+			// It is applied once here, so no file of it stands in a home.
 			return embeddedSourceReading(ctx, name, build, "", yard)
 		case "starter":
 			return &store.PackReading{Name: "starter", Kind: "git", Depot: depot, Digest: "abc", Plan: &store.AskPlan{Objects: []store.AskPlanObject{
@@ -406,15 +409,13 @@ func TestDelegatedPackApplyFromTheCLI(t *testing.T) {
 		return nil, store.ErrNotFound
 	}
 	own.SetPackReader(reader)
-	// The packs repository is a stand-in serving pushover and starter: the
-	// store's fetching holds a pack to its URL and its pin as the server's
-	// does (pack.LoadRepository), and reads it as the double above reads
-	// them.
-	origin := serveRepositoryPacks(t, "pushover", "starter")
-	own.SetPackFetcher(func(_ context.Context, from, digest string) (store.PackReader, error) {
-		if _, err := pack.LoadRepository(origin, from, digest); err != nil {
-			return nil, err
-		}
+	// The packs repository is a stand-in that counts what is asked of it, and
+	// the store's fetching, which the card of a URL reads through, another.
+	var fetched atomic.Int32
+	repository := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { fetched.Add(1) }))
+	t.Cleanup(repository.Close)
+	own.SetPackFetcher(func(context.Context, string, string) (store.PackReader, error) {
+		fetched.Add(1)
 		return reader, nil
 	})
 	st := userYardOn(t, rpcAPI)
@@ -590,93 +591,28 @@ func TestDelegatedPackApplyFromTheCLI(t *testing.T) {
 		t.Error("a refused start left a record")
 	}
 
-	// A pack of the packs repository is named by its URL and pinned. An
-	// apply with no pin, with a URL of another origin, with another digest
-	// or with another flag refuses, and leaves no record; the pinned apply
-	// of the repository's own pack runs and the record names where it came
-	// from.
-	sub, err := fs.Sub(packs.FS, "pushover")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pushover, err := pack.Load(sub, packs.Embedded)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan, err := pack.Build(ctx, st, pushover, pack.Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	from := origin + "pushover/"
-	pin := "sha256:" + plan.Digest
-	starterSub, err := fs.Sub(packs.FS, "starter")
-	if err != nil {
-		t.Fatal(err)
-	}
-	starterPack, err := pack.Load(starterSub, packs.Embedded)
-	if err != nil {
-		t.Fatal(err)
-	}
-	starterPlan, err := pack.Build(ctx, st, starterPack, pack.Options{Depot: "web", Home: t.TempDir()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	mustAs(t, st, "jo", "mail", "yardmaster", "and pushover, from the packs repository")
-	if head, err = st.Head(ctx); err != nil {
-		t.Fatal(err)
-	}
-	mail = strconv.FormatUint(head, 10)
-	asRepository := func(args ...string) (string, error) {
-		a := appOn(st)
-		a.packsOrigin = origin
-		return run(t, a.rootCmd(), append(args, "--for", "jo", "--mail", mail, "--actor", "yardmaster")...)
-	}
-	repository := map[string]string{
-		// With no pin it says how to read the digest, in the command as typed.
-		"pack apply " + from:      "applied pinned: add --sha256 <digest>, as yardr line|connector check " + from + " prints it",
-		"line apply " + from:      "applied pinned: add --sha256 <digest>, as yardr line check " + from + " prints it",
-		"connector apply " + from: "applied pinned: add --sha256 <digest>, as yardr connector check " + from + " prints it",
-		"pack apply " + strings.Replace(from, "yardr-packs", "other", 1) + " --sha256 " + pin: "is not in the yardr-packs repository",
-		"pack apply " + from + " --sha256 " + strings.Repeat("a", 64):                         "is not the one pinned",
-		"pack apply " + origin + "pushover/roles/ --sha256 " + pin:                            "want one name and a slash",
-		// A plan that still asks refuses whole, as an embedded one does.
-		"pack apply " + origin + "starter/ --sha256 sha256:" + starterPlan.Digest + " --depot web": "its plan asks",
-	}
-	// Each flag of the command beside the pin, which this road takes and the
-	// rows above give: the pin is the one flag it takes more than an embedded
-	// pack's.
-	for _, f := range delegatedFlagRows {
-		if f.name != "sha256" {
-			repository["pack apply "+from+" --sha256 "+pin+" "+strings.Join(f.words, " ")] = f.says()
+	// A line or connector by its URL is a card's, which the refusal names as
+	// the command was typed: pinned or not, from the packs repository or from
+	// elsewhere, no request goes out for it and no record is left.
+	for _, c := range []struct{ family, typed string }{{"line", "line"}, {"connector", "connector"}, {"pack", "line|connector"}} {
+		for _, url := range []string{pack.Repository + "pushover/", repository.URL + "/yardr-packs/main/pushover/"} {
+			for _, pin := range [][]string{nil, {"--sha256", strings.Repeat("a", 64)}} {
+				args := append([]string{c.family, "apply", url, "--for", "jo", "--mail", mail}, pin...)
+				refusedAs(t, st, "yardmaster", "goes on a card (R: "+c.typed+" apply "+url+" --sha256 <digest>)", args...)
+			}
 		}
 	}
-	for words, want := range repository {
-		if out, err := asRepository(strings.Fields(words)...); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %q, %v; want %q", words, out, err, want)
-		}
-	}
-	if _, err := st.GetSource(ctx, "pushover"); err == nil {
-		t.Fatal("a refused repository apply added the source")
+	if n := fetched.Load(); n != 0 {
+		t.Errorf("the refused URLs cost %d requests", n)
 	}
 	if _, err := st.Delegation(ctx, id+1, "jo"); err == nil {
-		t.Fatal("a refused repository apply left a record")
+		t.Error("a refused URL left a record")
 	}
-	if out, err := asRepository("pack", "apply", strings.TrimSuffix(from, "/"), "--sha256", plan.Digest); err != nil || !strings.Contains(out, "pushover") {
-		t.Fatalf("pushover from the repository: %q, %v", out, err)
-	}
-	if _, err := st.GetSource(ctx, "pushover"); err != nil {
-		t.Fatalf("pushover was not applied: %v", err)
-	}
-	rec, err = st.Delegation(ctx, id+1, "jo")
-	if err != nil || rec.State != "done" {
-		t.Fatalf("record %d = %+v, %v; want it done", id+1, rec, err)
-	}
-	if body, err := st.DelegationBlob(ctx, id+1, "jo"); err != nil || body.From != from || body.Digest != plan.Digest || body.Prior != "" {
-		t.Fatalf("record %d's body = %+v, %v; want pushover from %s", id+1, body, err, from)
-	}
-	for _, want := range []string{"from: " + from, "prior digest: none known", "pushover, digest " + pin, "state: done"} {
-		if show := mustAs(t, st, "jo", "delegation", "show", strconv.FormatUint(id+1, 10)); !strings.Contains(show, want) {
-			t.Errorf("delegation show lacks %q:\n%s", want, show)
+	// A record an older yardr left of a run from the repository still shows
+	// its URL and both digests.
+	for _, want := range []string{"from: https://repo.example.com/telegram/\n", "prior digest: sha256:abc123\n", "telegram, digest sha256:"} {
+		if show := mustAs(t, oldRepositoryRun{st}, "jo", "delegation", "show", "1"); !strings.Contains(show, want) {
+			t.Errorf("the show of an old repository record lacks %q:\n%s", want, show)
 		}
 	}
 
@@ -870,24 +806,14 @@ func objectsShown(t *testing.T, st store.API, id uint64) {
 	}
 }
 
-// serveRepositoryPacks serves the packs yardr embeds under names as packs of
-// a stand-in packs repository, at <origin><name>/, and answers the origin.
-func serveRepositoryPacks(t *testing.T, names ...string) string {
-	t.Helper()
-	mux := http.NewServeMux()
-	for _, name := range names {
-		dir := t.TempDir()
-		sub, err := fs.Sub(packs.FS, name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.CopyFS(dir, sub); err != nil {
-			t.Fatal(err)
-		}
-		prefix := "/yardr-packs/main/" + name + "/"
-		mux.Handle(prefix, http.StripPrefix(prefix, http.FileServer(http.Dir(dir))))
+// oldRepositoryRun is a yard whose pack records were left by runs from the packs
+// repository, which a delegated run no longer makes.
+type oldRepositoryRun struct{ store.API }
+
+func (y oldRepositoryRun) DelegationBlob(ctx context.Context, id uint64, actor string) (*store.DelegatedBody, error) {
+	body, err := y.API.DelegationBlob(ctx, id, actor)
+	if err == nil {
+		body.From, body.Prior = "https://repo.example.com/telegram/", "abc123"
 	}
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-	return srv.URL + "/yardr-packs/main/"
+	return body, err
 }

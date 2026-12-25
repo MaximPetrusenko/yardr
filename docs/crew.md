@@ -73,7 +73,8 @@ operator on their mail instead. Where `yardmaster_delegation` is on
 the `kind`, `model` and `--dir` of another member, and its args as
 `preset=<label>`, one of the kind's named permission presets that keeps the
 agent's prompts, citing that mail's sender with `--for <sender> --mail
-<seq>`:
+<seq>`. The `kind` is one the yard runs already
+([users.md](users.md#a-kind-the-yard-runs-already)):
 
 ```sh
 yardr crew set assembly model=sonnet preset=accept-edits --for ada --mail 1042

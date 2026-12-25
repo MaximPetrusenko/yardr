@@ -10,9 +10,7 @@ package pack
 // objects written before it. A record that would pass the blob cap
 // refuses before anything writes (store.StartDelegatedPack), and so does a
 // replace (ApplyOptions.Replace), which a delegated run never makes. The
-// partial import stays either way, and applying again finishes it. A
-// pack of the packs repository (Plan.Dir a URL) is the same run, with the
-// URL beside its digest and, in the record, the digest that stood before.
+// partial import stays either way, and applying again finishes it.
 
 import (
 	"context"
@@ -65,19 +63,13 @@ func (p *Plan) beginDelegated(ctx context.Context, st store.API, o ApplyOptions,
 	if mappings.IsZero() {
 		mappings = store.Mappings{Flow: p.Flow, Crew: p.Crew, Groups: p.Groups}
 	}
-	// A pack read from a URL is the packs repository's, and the store
-	// fetches it again itself to hold the run to what the origin serves:
-	// the URL is told, not trusted (store.PackFetcher).
-	from := ""
-	if IsURL(p.Dir) {
-		from = p.Dir
-	}
 	// The source this command read the pack from is also what its record of
 	// the import will name (ImportRecord). A pack yardr embeds is read under
 	// a label that names this build, and the store holds the record to its
 	// own reading's: told here, the start refuses a command that is not the
-	// server's build before anything writes, not at the record's write.
-	id, err := st.StartDelegatedPack(ctx, store.DelegatedPackStart{Pack: p.Pack, Depot: p.Depot, Digest: p.Digest, From: from, Source: p.Dir,
+	// server's build before anything writes, not at the record's write. One
+	// read from a URL is refused there too: no delegated run takes it.
+	id, err := st.StartDelegatedPack(ctx, store.DelegatedPackStart{Pack: p.Pack, Depot: p.Depot, Digest: p.Digest, Source: p.Dir,
 		Mappings: mappings, Grants: delegatedGrants(o), Objects: objects}, o.Actor)
 	if err != nil {
 		return nil, err
