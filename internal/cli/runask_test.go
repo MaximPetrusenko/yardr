@@ -2429,7 +2429,8 @@ func TestBeadAskRunDepotTest(t *testing.T) {
 		}
 	}
 
-	// A crew member's depot add --test is still refused, as today.
+	// A crew member's depot add --test is refused as depot test is, with
+	// the card that proposes it.
 	dir := t.TempDir()
 	if err := y.st.PutDepot(ctx, store.Depot{Name: "docs", Path: dir, Kind: store.DepotDir, Test: "make test"}, "jo"); err != nil {
 		t.Fatal(err)
@@ -2437,7 +2438,7 @@ func TestBeadAskRunDepotTest(t *testing.T) {
 	y.a.actor = "yardmaster"
 	defer func() { y.a.actor = "jo" }()
 	if _, err := run(t, y.a.depotCmd(), "add", "docs", dir, "--kind", "dir", "--test", "other"); err == nil ||
-		!strings.Contains(err.Error(), "only the operator (jo) may change a depot's test command; this is yardmaster") {
+		!strings.Contains(err.Error(), "only the operator (jo) may change a depot's test command: propose it on a card (R: depot test docs and T: <command>); this is yardmaster") {
 		t.Fatalf("depot add --test as yardmaster = %v", err)
 	}
 	// And a new depot in a terminal is the operator's too, by card or

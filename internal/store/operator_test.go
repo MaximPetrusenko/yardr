@@ -142,7 +142,7 @@ func TestOnlyTheOperatorMay(t *testing.T) {
 		"change a depot's path": func(a string) error {
 			return api.PutDepot(ctx, store.Depot{Name: "yard", Path: "/srv/other", Base: "origin/main"}, a)
 		},
-		"change a depot's test command": func(a string) error {
+		"change a depot's test command: propose it on a card (R: depot test yard and T: <command>)": func(a string) error {
 			return api.PutDepot(ctx, store.Depot{Name: "yard", Path: "/srv/yard", Base: "origin/main", Test: "make test"}, a)
 		},
 		"change a depot's base": func(a string) error {
@@ -975,17 +975,18 @@ func TestPutDepotPathTestBaseChangesAreTheOperators(t *testing.T) {
 		}
 		return api, own, ctx
 	}
+	const testChange = "change a depot's test command: propose it on a card (R: depot test yard and T: <command>)"
 	changes := map[string]store.Depot{
-		"change a depot's path":         {Name: "yard", Path: "/srv/other", Base: "origin/main"},
-		"change a depot's test command": {Name: "yard", Path: "/srv/yard", Base: "origin/main", Test: "make test"},
-		"change a depot's base":         {Name: "yard", Path: "/srv/yard", Base: "origin/other"},
+		"change a depot's path": {Name: "yard", Path: "/srv/other", Base: "origin/main"},
+		testChange:              {Name: "yard", Path: "/srv/yard", Base: "origin/main", Test: "make test"},
+		"change a depot's base": {Name: "yard", Path: "/srv/yard", Base: "origin/other"},
 	}
 	// The test command and the base may be proposed on a run ask; the path
 	// stays the operator's alone.
 	marks := map[string]store.AskClass{
-		"change a depot's path":         store.Alone,
-		"change a depot's test command": store.Askable,
-		"change a depot's base":         store.Askable,
+		"change a depot's path": store.Alone,
+		testChange:              store.Askable,
+		"change a depot's base": store.Askable,
 	}
 	markWord := map[store.AskClass]string{store.Alone: "alone", store.Askable: "askable"}
 	api, own, ctx := depotYard(t)

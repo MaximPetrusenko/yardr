@@ -30,7 +30,15 @@ const depotTestScript = "put it in a script of the depot's repository and propos
 // checkDepotTest is changing a depot's test command as the asker: the
 // check PutDepot refuses with, which a run ask may propose.
 func checkDepotTest(ctx context.Context, w *wtx, run AskRun, actor string) error {
-	return w.may(ctx, actor, ActChangeDepotTest, Object{Kind: KindDepot, Name: run.Argv[2], Ask: Askable})
+	return w.may(ctx, actor, ActChangeDepotTest, depotTestObject(run.Argv[2]))
+}
+
+// depotTestObject is the depot name as what a change of its test command is
+// asked of. Its refusal names the card here and not in the CLI: a client over
+// the socket gets the words of a refusal alone, never the error's type.
+func depotTestObject(name string) Object {
+	return Object{Kind: KindDepot, Name: name, Ask: Askable,
+		Does: "change a depot's test command: propose it on a card (" + depotTestCardWords(name) + ")"}
 }
 
 // depotTestCarried is the command a depot test ask carries, whole. It
@@ -52,9 +60,9 @@ func depotTestCarried(run AskRun) (string, error) {
 	return proposed, nil
 }
 
-// DepotTestAsk is the words of the card that changes the test command of the
-// depot name, for a refusal that sends an asker to it.
-func DepotTestAsk(name string) string { return "R: depot test " + name + " and T: <command>" }
+// depotTestCardWords is the words of the card that changes the test command of
+// the depot name, for a refusal that sends an asker to it.
+func depotTestCardWords(name string) string { return "R: depot test " + name + " and T: <command>" }
 
 // depotTestCard is the card of depot test <depot>: the depot, its test
 // command now and the proposed one, each whole and verbatim. Asking

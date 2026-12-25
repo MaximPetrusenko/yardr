@@ -313,14 +313,10 @@ yardr bead ask <bead> -.`,
 			if strings.TrimSpace(args[1]) == "" {
 				return fmt.Errorf("depot test %s: name a command; clearing it is yardr depot add with the depot whole", args[0])
 			}
-			err := set(c, args[0], func(d *store.Depot) error {
+			return set(c, args[0], func(d *store.Depot) error {
 				d.Test = args[1]
 				return nil
 			})
-			if _, ok := store.IsOperatorOnly(err); ok {
-				return fmt.Errorf("%w: propose it on a card (%s)", err, store.DepotTestAsk(args[0]))
-			}
-			return err
 		},
 	}
 	base := &cobra.Command{

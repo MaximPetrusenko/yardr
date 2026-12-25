@@ -218,9 +218,9 @@ func (w *wtx) putDepot(ctx context.Context, r Depot, actor string, by *approvedO
 			}
 		}
 		if r.Test != was.Test {
-			o := Object{Kind: KindDepot, Name: r.Name, Ask: Askable}
+			o := depotTestObject(r.Name)
 			if _, ok := DelegationOf(ctx); ok {
-				o.Does = "change a depot's test command, on a mail too: it goes on a card (" + DepotTestAsk(r.Name) + ")"
+				o.Does = "change a depot's test command, on a mail too: it goes on a card (" + depotTestCardWords(r.Name) + ")"
 			}
 			if err := w.may(ctx, actor, ActChangeDepotTest, o); err != nil {
 				return err
