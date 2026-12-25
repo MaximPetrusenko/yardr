@@ -196,6 +196,8 @@ func (r *runner) serve(ctx context.Context) (string, bool, error) {
 	// on, or no (pairjoin.go).
 	st.SetPairCallSender(pairJoinSendFor(c))
 	st.SetPresetReader(presetReaderFor())
+	// What a crew member's sessions run on, from the login files alone.
+	st.SetCrewReader(limits.CrewReader(c.Home))
 	// How a hosted-Google source call mints: in-process through the edge,
 	// never by running the mint command its setting names.
 	st.SetHostedMint(hostedMintFor(st, c))

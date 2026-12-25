@@ -1216,8 +1216,8 @@ without it, so that no flag is passed twice. Muse's `--effort` is its
 same. The key is the operator's, as the `args` it was a flag of are, and a run
 ask proposes it, or the yardmaster sets it for them on their mail
 ([Changing a group](#changing-a-group)); `yardr group show` prints it with the
-words it becomes (`harness.effort` in its `--json`), and a crew member takes
-none yet.
+words it becomes (`harness.effort` in its `--json`). A crew member takes an
+`effort` as a group does.
 
 **The model the agent reports.** Once a bead session's agent has answered
 its first prompt, the daemon reads the model the agent itself reports and

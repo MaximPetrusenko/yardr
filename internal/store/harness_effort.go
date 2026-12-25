@@ -133,7 +133,7 @@ func (e *Effort) check() error {
 // harness). A write that leaves effort, kind and args as old holds them is not
 // judged, so a group stored before a harness file changed can still be
 // changed, one key at a time, as configProblems has it.
-func effortProblems(cat Catalogue, subject string, cfg, old map[string]any) []error {
+func effortProblems(cat Catalogue, of ConfigOf, subject string, cfg, old map[string]any) []error {
 	level, ok := cfg["effort"].(string)
 	if !ok {
 		return nil
@@ -155,8 +155,8 @@ func effortProblems(cat Catalogue, subject string, cfg, old map[string]any) []er
 		// (group add, a pack, the socket), which has no effort to return.
 		return []error{fmt.Errorf("%s: effort %s is no level: it is the word group set takes to return a group to its harness's own, and is never stored. Leave effort out, or unset it", subject, EffortDefault)}
 	case !takes:
-		return []error{fmt.Errorf("%s: effort is for the kinds that take one (%s), and %s is not: its harness file names no flag for it. Unset effort, or set the group's kind to one that takes it",
-			subject, strings.Join(cat.effortKinds(), ", "), kind)}
+		return []error{fmt.Errorf("%s: effort is for the kinds that take one (%s), and %s is not: its harness file names no flag for it. Unset effort, or set the %s's kind to one that takes it",
+			subject, strings.Join(cat.effortKinds(), ", "), kind, of)}
 	case !slices.Contains(e.Levels, level):
 		return []error{fmt.Errorf("%s: effort %q is no level %s takes (it takes: %s)", subject, level, kind, strings.Join(e.Levels, ", "))}
 	}

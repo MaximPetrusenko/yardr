@@ -9,6 +9,7 @@ import (
 
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/storetest"
 )
 
 // fallbackYard is a crew member at its own model's limit, ready for the
@@ -20,7 +21,13 @@ import (
 // must not wait on one.
 func fallbackYard(t *testing.T, cfg map[string]any) (s store.API, f *crewRunner, d *dispatch.Dispatcher, p *standIn, now *time.Time, fable time.Time) {
 	t.Helper()
-	s, f, d = crewSetup(t, store.CrewMember{Config: cfg})
+	return fallbackYardOn(t, storetest.New(t), cfg)
+}
+
+// fallbackYardOn is fallbackYard on the store on.
+func fallbackYardOn(t *testing.T, on store.API, cfg map[string]any) (s store.API, f *crewRunner, d *dispatch.Dispatcher, p *standIn, now *time.Time, fable time.Time) {
+	t.Helper()
+	s, f, d = crewSetupOn(t, on, store.CrewMember{Config: cfg})
 	ctx := context.Background()
 	p = newStandIn(t, s)
 	if _, err := s.AddUser(ctx, "jo", "me"); err != nil {

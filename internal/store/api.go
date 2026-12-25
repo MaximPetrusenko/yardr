@@ -178,6 +178,7 @@ type API interface {
 	RenameGroup(ctx context.Context, name, to, actor string) (*GroupRenamed, error)
 	PutPrompt(ctx context.Context, depot, group, crew, text, expectDigest, actor string, weighed bool) (*LinePrompt, error)
 	PutGroupSettings(ctx context.Context, group string, set map[string]any, unset []string, limit *int, expect map[string]any, actor string, weighed bool) (*GroupChange, error)
+	PutCrewSettings(ctx context.Context, crew string, set map[string]any, unset []string, preset string, expect *CrewChange, actor string, weighed bool) (*CrewChange, error)
 	PutRoute(ctx context.Context, op, id string, add Route, e RouteEdit, expect *Route, actor string, weighed bool) (*RouteChange, error)
 	AddRoute(ctx context.Context, r Route, actor string) (*Route, error)
 	SetRoute(ctx context.Context, id string, e RouteEdit, actor string) (*RouteChange, error)
@@ -248,7 +249,8 @@ type API interface {
 	SetCrewEnabled(ctx context.Context, name string, enabled bool, rev, actor string) error
 	CrewStartingFor(ctx context.Context, name, user string, handle map[string]any) error
 	CrewStartedFor(ctx context.Context, name, user string, handle map[string]any) error
-	CrewSettledFor(ctx context.Context, name, user string) error
+	CrewSettledFor(ctx context.Context, name, user string, over *time.Time) error
+	CrewSwitchBackFor(ctx context.Context, name string, at time.Time) (*CrewMember, error)
 	CrewStoppedFor(ctx context.Context, name, user, reason string) error
 	CrewGoneFor(ctx context.Context, name, user, reason string) error
 	CrewLeftFor(ctx context.Context, name, user string, left []map[string]any) error

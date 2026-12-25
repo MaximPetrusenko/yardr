@@ -61,7 +61,6 @@ var allowSerial = map[string]string{
 	"TestDaemonStopRefusesAPidItCannotVerify":               "stub:signalStop",
 	"TestDaemonStopsWhenItsTestOwnerIsGone":                 "t.Setenv",
 	"TestDaemonWithoutYard":                                 "t.Setenv",
-	"TestDefaultClaudeAccount":                              "t.Setenv",
 	"TestDefaultOperator":                                   "assign:loginName,noLogin,t.Setenv",
 	"TestDefaultOperatorBlockedLookup":                      "assign:osUserLookup,stub:config.UserLookupTimeout,t.Setenv",
 	"TestDefaultPackSetting":                                "t.Chdir",

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/store"
@@ -62,7 +63,11 @@ func TestDaemonWritesRefusedToAnotherCaller(t *testing.T) {
 			return s.CrewStartedFor(other, "nope", "", nil)
 		},
 		"CrewSettledFor": func() error {
-			return s.CrewSettledFor(other, "nope", "")
+			return s.CrewSettledFor(other, "nope", "", nil)
+		},
+		"CrewSwitchBackFor": func() error {
+			_, err := s.CrewSwitchBackFor(other, "nope", time.Now())
+			return err
 		},
 		"CrewStatusFor": func() error {
 			return s.CrewStatusFor(other, "nope", "", "bogus")
@@ -105,7 +110,7 @@ func TestDaemonWritesRefusedToAnotherCaller(t *testing.T) {
 		},
 	}
 	for _, method := range []string{"Claim", "MarkRunning", "SetHandle", "RecordUsage", "MarkCleaned", "CrewStartingFor",
-		"CrewStartedFor", "CrewSettledFor", "CrewStatusFor", "SetCrewHandleFor",
+		"CrewStartedFor", "CrewSettledFor", "CrewSwitchBackFor", "CrewStatusFor", "SetCrewHandleFor",
 		"CrewGoneFor", "CrewLeftFor", "CrewStartFailedFor",
 		"MarkRotationAskedFor", "MarkContextAskedFor", "SetContextFor", "MarkNotifiedFor", "RecordCrewUsage",
 		"EndSession", "MarkStopped", "MarkCountDue"} {

@@ -353,7 +353,7 @@ Mail was queued for one of a linked yard: the conversation with `<data.to>@<data
 
 ```json
 {
-  "seq": 219,
+  "seq": 220,
   "kind": "mail",
   "actor": "jo",
   "data": {
@@ -381,7 +381,7 @@ A user or a crew member acknowledged its mail: either everything through `data.t
 
 ```json
 {
-  "seq": 221,
+  "seq": 222,
   "kind": "mail_read",
   "data": {
     "reader": "jo",
@@ -404,13 +404,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 401,
+  "seq": 403,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 399
+    "through": 401
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -432,13 +432,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 400,
+  "seq": 402,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 399
+    "through": 401
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -582,7 +582,7 @@ A user acknowledged their notifications, in this client or another.
 
 ```json
 {
-  "seq": 223,
+  "seq": 224,
   "kind": "notifications_read",
   "data": {
     "reader": "jo",
@@ -732,7 +732,7 @@ A hook's thread made its bounded few beads in a day, so the event that would hav
 
 ```json
 {
-  "seq": 193,
+  "seq": 194,
   "kind": "flap_held",
   "actor": "yard",
   "data": {
@@ -916,7 +916,7 @@ nothing else. What is not the same:
   `AnswerAsk`, `DeferAsk`, `DeclineAsk`, their three guarded writes,
   `TakeBackAsk`, `TakeBead`, `AddNote`, `CommentPage`, `MoveBead`,
   `GiveSecret`, `ApproveAsk`, `TelemetrySet`, `PutStageFile`, `DepotFile`,
-  `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch`, `PutDepotFlow` and `IdentityHeldPayloads`, may be left out: the yard fills in the user. One that names anyone else is refused with the
+  `PutPrompt`, `PutGroupSettings`, `PutCrewSettings`, `PutRoute`, `SetSwitch`, `PutDepotFlow` and `IdentityHeldPayloads`, may be left out: the yard fills in the user. One that names anyone else is refused with the
   code `error` (`this device calls as jo: "actor" is jo or left out, not
   yardmaster`). One side of `Conversation` is the user: `a` left out is the
   user, and a conversation between two others is refused. So `GetUser`
@@ -1469,13 +1469,13 @@ a webhook delivery's body are what the yard holds
 to this itself, as far as it can see.
 [`GiveSecret`, `ApproveAsk`, `SourceGrants`, `Teammates`,
 `UninviteTeammate`, `InviteTeammate`, `ProviderStep`, `LoginCode`, `SessionScreen`, `SessionAction`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, `TelemetryShow`, `TelemetrySet`,
-`PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch`, `PutDepotFlow`, `IdentityHeldPayloads` and
+`PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutCrewSettings`, `PutRoute`, `SetSwitch`, `PutDepotFlow`, `IdentityHeldPayloads` and
 `HookPayload`](#for-the-operator-alone) are taken only from a request
 that reached the listener from the yard's own machine, where the proxy or
 tunnel that ends TLS stands (or a client on that machine) — the
 approval, `SessionScreen`, `SessionAction`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, the teammates
 calls, `LoginCode` (sealed or plain, as the code of a harness login is given), `IdentityHeldPayloads` and `HookPayload` also down the link from
-the edge, `PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute`, `SetSwitch` and `PutDepotFlow` there on a hosted yard and, on any
+the edge, `PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutCrewSettings`, `PutRoute`, `SetSwitch` and `PutDepotFlow` there on a hosted yard and, on any
 other, when the call came sealed, and `GiveSecret` there for every secret on a
 hosted yard and, on any
 other, for every secret when the call came sealed from the operator's device and
@@ -1631,7 +1631,7 @@ when the request says it came to the router over https
 peer. The header is read for a yes here, as it is read for a no from the
 yard's own machine: without it, or saying anything but https, the call is
 refused as from any other machine. From the router's peer `ApproveAsk`,
-`InviteTeammate`, `TelemetrySet`, `SetSwitch`, `PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutRoute` and `PutDepotFlow` are refused
+`InviteTeammate`, `TelemetrySet`, `SetSwitch`, `PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutCrewSettings`, `PutRoute` and `PutDepotFlow` are refused
 as from anywhere else: down the link from the edge the approvals and the
 invite filing are taken, and the saves and `SetSwitch` as above, from the router never, and
 the telemetry switch is changed from neither.
@@ -1654,7 +1654,7 @@ POST /call/Head
 {}
 
 {
-  "result": 216
+  "result": 217
 }
 ```
 
@@ -1790,6 +1790,11 @@ POST /call/Crew
       "enabled": true,
       "model": "sonnet",
       "kind": "claude",
+      "effort": "high",
+      "switch": {
+        "at": "2026-10-08T09:30:00Z",
+        "by": "jo"
+      },
       "state": "running",
       "status": "idle",
       "login_screen": true,
@@ -1818,6 +1823,10 @@ POST /call/Crew
 | `[].started_at` | time, may be absent | when the running session started |
 | `[].model` | string, may be absent | the model its config names; absent when it names none, and the harness's own is then used |
 | `[].kind` | string, may be absent | the harness kind its config names (`claude`, `codex`, ...); absent when it names none, and the yard's `default_kind` is then used |
+| `[].effort` | string, may be absent | the reasoning effort its config names; absent when it names none, and the harness's own is then used |
+| `[].switch` | object, may be absent | a change of its kind, model, effort or provider made by [`PutCrewSettings`](#putcrewsettings) that not every session of it has come up on yet; absent while none stands. Its sessions run on the old settings until each has written its handoff |
+| `[].switch.at` | time | when the change was made, or the last one where another was made before the first was through |
+| `[].switch.by` | string | who made it |
 | `[].login_screen` | bool, may be absent | `true` while the running session's harness is not logged in, whether its pane shows the harness's login screen or the harness answered a nudge that it is not logged in; it reads no mail until the harness is logged in; `status` may read `idle` or `blocked` there, and a client says "not logged in" instead, as `yardr chat` does. Absent while it does not, and while no session runs |
 | `[].login_led` | bool, may be absent | `true` while the yard leads a login for the session: it asked the operator how to log in, and the operator answers at their asks ([`UserAsks`](#userasks)) until the login is made and the session starts again. Absent otherwise. Only the session the yard asked for says it: another session of the same harness that is not logged in is logged in by the same login, and says only `login_screen` |
 
@@ -1860,6 +1869,11 @@ POST /call/GetCrew
     "enabled": true,
     "model": "sonnet",
     "kind": "claude",
+    "effort": "high",
+    "switch": {
+      "at": "2026-10-08T09:30:00Z",
+      "by": "jo"
+    },
     "state": "running",
     "status": "idle",
     "login_screen": true,
@@ -1878,6 +1892,10 @@ POST /call/GetCrew
 | `started_at` | time, may be absent | when the running session started |
 | `model` | string, may be absent | the model its config names; absent when it names none, and the harness's own is then used |
 | `kind` | string, may be absent | the harness kind its config names (`claude`, `codex`, ...); absent when it names none, and the yard's `default_kind` is then used |
+| `effort` | string, may be absent | the reasoning effort its config names; absent when it names none, and the harness's own is then used |
+| `switch` | object, may be absent | a change of its kind, model, effort or provider made by [`PutCrewSettings`](#putcrewsettings) that not every session of it has come up on yet; absent while none stands. Its sessions run on the old settings until each has written its handoff |
+| `switch.at` | time | when the change was made, or the last one where another was made before the first was through |
+| `switch.by` | string | who made it |
 | `login_screen` | bool, may be absent | `true` while the running session's harness is not logged in, whether its pane shows the harness's login screen or the harness answered a nudge that it is not logged in; it reads no mail until the harness is logged in; `status` may read `idle` or `blocked` there, and a client says "not logged in" instead, as `yardr chat` does. Absent while it does not, and while no session runs |
 | `login_led` | bool, may be absent | `true` while the yard leads a login for the session: it asked the operator how to log in, and the operator answers at their asks ([`UserAsks`](#userasks)) until the login is made and the session starts again. Absent otherwise. Only the session the yard asked for says it: another session of the same harness that is not logged in is logged in by the same login, and says only `login_screen` |
 
@@ -2250,7 +2268,7 @@ POST /call/Conversation
       "as": "jo"
     },
     {
-      "seq": 217,
+      "seq": 218,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2259,7 +2277,7 @@ POST /call/Conversation
       "on": "Line · footplate · default · review"
     },
     {
-      "seq": 218,
+      "seq": 219,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2285,7 +2303,7 @@ POST /call/Conversation
 {
   "result": [
     {
-      "seq": 217,
+      "seq": 218,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2294,7 +2312,7 @@ POST /call/Conversation
       "on": "Line · footplate · default · review"
     },
     {
-      "seq": 218,
+      "seq": 219,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "yardmaster",
@@ -2321,7 +2339,7 @@ POST /call/Conversation
 {
   "result": [
     {
-      "seq": 219,
+      "seq": 220,
       "at": "2026-10-08T09:30:00Z",
       "from": "jo",
       "to": "clerk@north",
@@ -3084,7 +3102,7 @@ POST /call/UserAsks
         "state": "answered",
         "option": 6,
         "option_label": "Let in, once",
-        "delivered": [198, 199],
+        "delivered": [199, 200],
         "weight": [
           {
             "class": "as-user",
@@ -5873,7 +5891,7 @@ POST /call/Bead
         "state": "answered",
         "option": 6,
         "turn": 1,
-        "delivered": [198, 199],
+        "delivered": [199, 200],
         "weight": [
           {
             "class": "as-user",
@@ -8021,7 +8039,7 @@ POST /call/MailExchange
         ]
       },
       {
-        "seq": 292,
+        "seq": 293,
         "at": "2026-10-08T09:30:00Z",
         "from": "jo",
         "to": "yardmaster",
@@ -8481,7 +8499,10 @@ file is weighty (code):` and the same tail), and a read by it takes no `weighed`
 is, by what it changes: a call that changes a model or a login, or more than
 one thing, is weighty code and is refused without `weighed` with `changing
 group <name> is weighty (code):` and the same tail, and one that changes an
-effort alone or a limit alone is routine and is taken without it. `PutRoute` is
+effort alone or a limit alone is routine and is taken without it.
+`PutCrewSettings` is weighed alike: a call that saves anything but an effort
+alone is refused without `weighed` with `changing crew member <name> is weighty
+(code):` and the same tail, and one that only plans needs none. `PutRoute` is
 weighty code whatever it does, an add, a set or a removal alike, and is refused
 without `weighed` with `changing a route is weighty (code):` and the same tail.
 
@@ -8993,7 +9014,31 @@ POST /call/Providers
         ],
         "models": ["opus", "sonnet"],
         "models_unknown": "",
-        "models_earlier": "claude list timed out"
+        "models_earlier": "claude list timed out",
+        "efforts": ["low", "medium", "high", "xhigh", "max"],
+        "presets": [
+          {
+            "label": "auto",
+            "description": "Claude judges each action; asks only about risky ones",
+            "strong": false
+          },
+          {
+            "label": "accept edits",
+            "description": "file edits allowed; shell commands still ask",
+            "strong": false
+          },
+          {
+            "label": "bypass",
+            "description": "never asks; runs as you with full access",
+            "strong": true
+          },
+          {
+            "label": "read only",
+            "description": "reads in a read-only sandbox, no network but the yard's socket; asks for anything else",
+            "strong": false
+          }
+        ],
+        "offers": ["opus", "fable", "sonnet"]
       },
       {
         "kind": "codex",
@@ -9008,7 +9053,26 @@ POST /call/Providers
         "crew": [],
         "models": [],
         "models_unknown": "not in use",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"],
+        "presets": [
+          {
+            "label": "approve for me",
+            "description": "automatic review inside a workspace-write sandbox",
+            "strong": false
+          },
+          {
+            "label": "bypass",
+            "description": "never asks, no sandbox",
+            "strong": true
+          },
+          {
+            "label": "read only",
+            "description": "reads in a read-only sandbox, writes only to a private temporary directory, no network but the yard's socket; asks for anything else; needs Codex's network_proxy feature",
+            "strong": false
+          }
+        ],
+        "offers": ["gpt-6-luna", "gpt-6-astra", "gpt-6.3-astra"]
       },
       {
         "kind": "agy",
@@ -9023,7 +9087,16 @@ POST /call/Providers
         "crew": [],
         "models": [],
         "models_unknown": "not in use",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": ["low", "medium", "high", "xhigh", "max"],
+        "presets": [
+          {
+            "label": "always approve",
+            "description": "auto-approves all tool permission requests without prompting",
+            "strong": true
+          }
+        ],
+        "offers": ["gemini-helium-high", "gemini-4-hydrogen-high", "gemini-4-neon-high"]
       },
       {
         "kind": "copilot",
@@ -9038,7 +9111,10 @@ POST /call/Providers
         "crew": [],
         "models": [],
         "models_unknown": "not in use",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": [],
+        "presets": [],
+        "offers": ["auto", "fusion"]
       },
       {
         "kind": "grok",
@@ -9053,7 +9129,16 @@ POST /call/Providers
         "crew": [],
         "models": [],
         "models_unknown": "not in use",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": [],
+        "presets": [
+          {
+            "label": "always approve",
+            "description": "auto-approves all tool executions",
+            "strong": true
+          }
+        ],
+        "offers": []
       },
       {
         "kind": "kimi",
@@ -9068,7 +9153,21 @@ POST /call/Providers
         "crew": [],
         "models": [],
         "models_unknown": "not in use",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": [],
+        "presets": [
+          {
+            "label": "yolo",
+            "description": "auto-approves tool calls; may still ask questions",
+            "strong": true
+          },
+          {
+            "label": "auto",
+            "description": "fully autonomous; asks nothing",
+            "strong": true
+          }
+        ],
+        "offers": ["kimi-code/k3", "kimi-code/k3-256k", "kimi-code/kimi-for-coding"]
       },
       {
         "kind": "opencode",
@@ -9083,7 +9182,16 @@ POST /call/Providers
         "crew": [],
         "models": [],
         "models_unknown": "not in use",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": [],
+        "presets": [
+          {
+            "label": "auto",
+            "description": "auto-approves anything not explicitly denied",
+            "strong": true
+          }
+        ],
+        "offers": []
       },
       {
         "kind": "pi",
@@ -9098,7 +9206,10 @@ POST /call/Providers
         "crew": [],
         "models": [],
         "models_unknown": "not in use",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": [],
+        "presets": [],
+        "offers": []
       },
       {
         "kind": "kiro",
@@ -9113,7 +9224,21 @@ POST /call/Providers
         "crew": [],
         "models": [],
         "models_unknown": "not in use",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": [],
+        "presets": [
+          {
+            "label": "allow all tools",
+            "description": "every built-in tool without asking; a Hook confirmation is denied",
+            "strong": true
+          },
+          {
+            "label": "trust all tools",
+            "description": "everything without asking, after one warning acknowledged at every start",
+            "strong": true
+          }
+        ],
+        "offers": ["claude-opus-5.5", "auto", "claude-sonnet-4.5"]
       },
       {
         "kind": "muse",
@@ -9128,7 +9253,21 @@ POST /call/Providers
         "crew": [],
         "models": [],
         "models_unknown": "not in use",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"],
+        "presets": [
+          {
+            "label": "yolo",
+            "description": "never asks, no sandbox, trusts the workspace for the run",
+            "strong": true
+          },
+          {
+            "label": "no approval",
+            "description": "no approval prompts; the sandbox still applies",
+            "strong": true
+          }
+        ],
+        "offers": ["muse-spark-1.3-contributor", "muse-wonder-1.0"]
       }
     ],
     "providers": [
@@ -9197,7 +9336,31 @@ POST /call/Providers
         ],
         "models": [],
         "models_unknown": "not asked",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": ["low", "medium", "high", "xhigh", "max"],
+        "presets": [
+          {
+            "label": "auto",
+            "description": "Claude judges each action; asks only about risky ones",
+            "strong": false
+          },
+          {
+            "label": "accept edits",
+            "description": "file edits allowed; shell commands still ask",
+            "strong": false
+          },
+          {
+            "label": "bypass",
+            "description": "never asks; runs as you with full access",
+            "strong": true
+          },
+          {
+            "label": "read only",
+            "description": "reads in a read-only sandbox, no network but the yard's socket; asks for anything else",
+            "strong": false
+          }
+        ],
+        "offers": ["opus", "fable", "sonnet"]
       },
       {
         "kind": "codex",
@@ -9212,7 +9375,26 @@ POST /call/Providers
         "crew": [],
         "models": [],
         "models_unknown": "not asked",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"],
+        "presets": [
+          {
+            "label": "approve for me",
+            "description": "automatic review inside a workspace-write sandbox",
+            "strong": false
+          },
+          {
+            "label": "bypass",
+            "description": "never asks, no sandbox",
+            "strong": true
+          },
+          {
+            "label": "read only",
+            "description": "reads in a read-only sandbox, writes only to a private temporary directory, no network but the yard's socket; asks for anything else; needs Codex's network_proxy feature",
+            "strong": false
+          }
+        ],
+        "offers": ["gpt-6-luna", "gpt-6-astra", "gpt-6.3-astra"]
       },
       {
         "kind": "agy",
@@ -9227,7 +9409,16 @@ POST /call/Providers
         "crew": [],
         "models": [],
         "models_unknown": "not asked",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": ["low", "medium", "high", "xhigh", "max"],
+        "presets": [
+          {
+            "label": "always approve",
+            "description": "auto-approves all tool permission requests without prompting",
+            "strong": true
+          }
+        ],
+        "offers": ["gemini-helium-high", "gemini-4-hydrogen-high", "gemini-4-neon-high"]
       },
       {
         "kind": "copilot",
@@ -9242,7 +9433,10 @@ POST /call/Providers
         "crew": [],
         "models": [],
         "models_unknown": "not asked",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": [],
+        "presets": [],
+        "offers": ["auto", "fusion"]
       },
       {
         "kind": "grok",
@@ -9257,7 +9451,16 @@ POST /call/Providers
         "crew": [],
         "models": [],
         "models_unknown": "not asked",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": [],
+        "presets": [
+          {
+            "label": "always approve",
+            "description": "auto-approves all tool executions",
+            "strong": true
+          }
+        ],
+        "offers": []
       },
       {
         "kind": "kimi",
@@ -9272,7 +9475,21 @@ POST /call/Providers
         "crew": [],
         "models": [],
         "models_unknown": "not asked",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": [],
+        "presets": [
+          {
+            "label": "yolo",
+            "description": "auto-approves tool calls; may still ask questions",
+            "strong": true
+          },
+          {
+            "label": "auto",
+            "description": "fully autonomous; asks nothing",
+            "strong": true
+          }
+        ],
+        "offers": ["kimi-code/k3", "kimi-code/k3-256k", "kimi-code/kimi-for-coding"]
       },
       {
         "kind": "opencode",
@@ -9287,7 +9504,16 @@ POST /call/Providers
         "crew": [],
         "models": [],
         "models_unknown": "not asked",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": [],
+        "presets": [
+          {
+            "label": "auto",
+            "description": "auto-approves anything not explicitly denied",
+            "strong": true
+          }
+        ],
+        "offers": []
       },
       {
         "kind": "pi",
@@ -9302,7 +9528,10 @@ POST /call/Providers
         "crew": [],
         "models": [],
         "models_unknown": "not asked",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": [],
+        "presets": [],
+        "offers": []
       },
       {
         "kind": "kiro",
@@ -9317,7 +9546,21 @@ POST /call/Providers
         "crew": [],
         "models": [],
         "models_unknown": "not asked",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": [],
+        "presets": [
+          {
+            "label": "allow all tools",
+            "description": "every built-in tool without asking; a Hook confirmation is denied",
+            "strong": true
+          },
+          {
+            "label": "trust all tools",
+            "description": "everything without asking, after one warning acknowledged at every start",
+            "strong": true
+          }
+        ],
+        "offers": ["claude-opus-5.5", "auto", "claude-sonnet-4.5"]
       },
       {
         "kind": "muse",
@@ -9332,7 +9575,21 @@ POST /call/Providers
         "crew": [],
         "models": [],
         "models_unknown": "not asked",
-        "models_earlier": ""
+        "models_earlier": "",
+        "efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"],
+        "presets": [
+          {
+            "label": "yolo",
+            "description": "never asks, no sandbox, trusts the workspace for the run",
+            "strong": true
+          },
+          {
+            "label": "no approval",
+            "description": "no approval prompts; the sandbox still applies",
+            "strong": true
+          }
+        ],
+        "offers": ["muse-spark-1.3-contributor", "muse-wonder-1.0"]
       }
     ],
     "providers": [
@@ -9373,6 +9630,12 @@ POST /call/Providers
 | `kinds[].models` | array | models the installed agent offers, empty while not in use or unavailable |
 | `kinds[].models_unknown` | string | `not in use`, `no model lister`, `not asked`, or the lister's error; empty when models were listed |
 | `kinds[].models_earlier` | string | the later lister error when models keep a successfully listed list from earlier; empty for a fresh or never-listed list |
+| `kinds[].efforts` | array of string | the reasoning effort levels the kind takes, lowest first; empty for a kind that takes none |
+| `kinds[].presets` | array | the permission presets of the kind, in the order a menu shows them; empty for a kind with none |
+| `kinds[].presets[].label` | string | the preset's name, as `preset` of [`PutCrewSettings`](#putcrewsettings) takes it |
+| `kinds[].presets[].description` | string | what a session started with it may do |
+| `kinds[].presets[].strong` | bool | `true`: such a session never stops to ask |
+| `kinds[].offers` | array of string | the models the kind's harness file offers, whether the kind is in use or not: what a menu shows where `models` is empty |
 | `providers` | array | each provider word a source's limits table maps a kind to, by name; empty where none does |
 | `providers[].name` | string | the word |
 | `providers[].label` | string | the maker of the first kind that maps to the word and has one, such as `Anthropic` |
@@ -11539,6 +11802,143 @@ POST /call/PutGroupSettings
 
 A group that is paused keeps the limit `provider off` took it from as `paused_limit` in both objects, and a group that has members or subscriptions shows them as they are kept; none of the three is the call's to change.
 
+### `PutCrewSettings`
+
+Changes the `kind`, `model`, `effort` or `provider` of a crew member at once and with no card, and has its sessions move to them: each running session writes its handoff once it is idle, and the next one starts on the new settings and primes from it. `set` writes keys and `unset` removes them; any other key is refused before anything is read, naming the command that sets it. A call without `expect` is the plan: it makes every check a save makes, answers what the sessions run on (`was`) and what they would (`is`), and saves nothing. The client shows both to its person, and saves by the same call with `expect`, that answer given back: the yard works both out again in the write itself and refuses where any field reads otherwise now, naming the field and both values, one that was not known and is known now too. A save made again after it took is answered and writes nothing. A change of kind removes the `model`, the `effort`, the `provider` and the `fallback_model`, each of which is of a kind, except those `set` names, and `args` become the flags of `preset`; the prompt, the directory and the environment stay. A kind whose program is not on the yard's machine is refused (`Codex is not installed on the yard's machine`); one that is only not signed in is taken, and the yard leads its sign-in as for any session. Where a session does not start on the new settings, or is gone within a minute of its start, the yard puts the old ones back, starts it on them and mails the operator why. It is weighted code but for an effort alone, for a member's flags decide what its session may do unasked. Every use is the operator's, a plan too: an agent's pane and a crew member's are refused, whatever `actor` they name.
+
+| argument | type | |
+|---|---|---|
+| `crew` | string | the crew member to change |
+| `set` | object, may be absent | the keys to write, of `kind`, `model`, `effort` and `provider`, with their values |
+| `unset` | array of string, may be absent | the keys to remove, of the same four |
+| `preset` | string, may be absent | for a change of kind, the label of the permission preset of the new kind its sessions start with (`presets` of [`Providers`](#providers)); required where the kind has any, and refused where the kind does not change |
+| `expect` | object, may be absent | the `was` and `is` of the plan as it answered them, which make the call a save; left out, the call is the plan |
+| `actor` | string | who changes it: the operator's name; a device calls as its user, and the field may be left out |
+| `weighed` | bool | `true` once the person has seen that the change is weighty and has passed the client's gate; left out, `false`, and a save of more than an effort alone is refused before anything is read; a plan needs none |
+
+```
+POST /call/PutCrewSettings
+{"crew":"signalman","set":{"model":"opus"},"actor":"jo"}
+
+{
+  "result": {
+    "was": {
+      "kind": "claude",
+      "model": "sonnet",
+      "effort": "high",
+      "fallback_model": "",
+      "args": ["--permission-mode", "auto"],
+      "preset": "auto",
+      "provider": "claude",
+      "logins": [
+        {
+          "user": "",
+          "way": "program",
+          "account": "jo@example.com"
+        }
+      ]
+    },
+    "is": {
+      "kind": "claude",
+      "model": "opus",
+      "effort": "high",
+      "fallback_model": "",
+      "args": ["--permission-mode", "auto"],
+      "preset": "auto",
+      "provider": "claude",
+      "logins": [
+        {
+          "user": "",
+          "way": "program",
+          "account": "jo@example.com"
+        }
+      ]
+    },
+    "switch": null
+  }
+}
+```
+
+```
+POST /call/PutCrewSettings
+{"crew":"signalman","set":{"model":"opus"},"expect":{"was":{"kind":"claude","model":"sonnet","effort":"high","fallback_model":"","args":["--permission-mode","auto"],"preset":"auto","provider":"claude","logins":[{"user":"","way":"program","account":"jo@example.com"}]},"is":{"kind":"claude","model":"opus","effort":"high","fallback_model":"","args":["--permission-mode","auto"],"preset":"auto","provider":"claude","logins":[{"user":"","way":"program","account":"jo@example.com"}]}},"actor":"jo","weighed":true}
+
+{
+  "result": {
+    "was": {
+      "kind": "claude",
+      "model": "sonnet",
+      "effort": "high",
+      "fallback_model": "",
+      "args": ["--permission-mode", "auto"],
+      "preset": "auto",
+      "provider": "claude",
+      "logins": [
+        {
+          "user": "",
+          "way": "program",
+          "account": "jo@example.com"
+        }
+      ]
+    },
+    "is": {
+      "kind": "claude",
+      "model": "opus",
+      "effort": "high",
+      "fallback_model": "",
+      "args": ["--permission-mode", "auto"],
+      "preset": "auto",
+      "provider": "claude",
+      "logins": [
+        {
+          "user": "",
+          "way": "program",
+          "account": "jo@example.com"
+        }
+      ]
+    },
+    "switch": {
+      "at": "2026-10-08T09:30:00Z",
+      "by": "jo"
+    }
+  }
+}
+```
+
+| field of the result | type | |
+|---|---|---|
+| `was` | object | everything a session of the crew member runs on as the call found it |
+| `was.kind` | string | the harness kind; where its config names none, the one a start takes then |
+| `was.model` | string | the model; `""` for the harness's own default |
+| `was.effort` | string | the reasoning effort; `""` for the harness's own default |
+| `was.fallback_model` | string | the model a session goes on with when the usage of its own runs out; `""` where none is set |
+| `was.args` | array of string | the flags the harness starts with, word for word |
+| `was.preset` | string | the label of the kind's permission preset whose flags are exactly `args`; `""` where none is |
+| `was.provider` | string | the subscription the sessions burn, by the word a source's limits table has for it; `""` where nothing says |
+| `was.logins` | array | the login of each of its sessions: the line session's first, then one for each user who has a conversation session of their own |
+| `was.logins[].user` | string | the user the conversation session is for; `""` for the line session |
+| `was.logins[].way` | string | how the login reaches the session: `env_file` (the session's own env file), `env_command` (the member's command, run at each start and not to answer this), `key` (the yard's key file of the kind) or `program` (the harness's own login on the machine); `""` where a file that would say cannot be read |
+| `was.logins[].account` | string | the address the login names; `""` where it is not known |
+| `is` | object | the same as it is after a save, or would be after one |
+| `is.kind` | string | the harness kind; where its config names none, the one a start takes then |
+| `is.model` | string | the model; `""` for the harness's own default |
+| `is.effort` | string | the reasoning effort; `""` for the harness's own default |
+| `is.fallback_model` | string | the model a session goes on with when the usage of its own runs out; `""` where none is set |
+| `is.args` | array of string | the flags the harness starts with, word for word |
+| `is.preset` | string | the label of the kind's permission preset whose flags are exactly `args`; `""` where none is |
+| `is.provider` | string | the subscription the sessions burn, by the word a source's limits table has for it; `""` where nothing says |
+| `is.logins` | array | the login of each of its sessions: the line session's first, then one for each user who has a conversation session of their own |
+| `is.logins[].user` | string | the user the conversation session is for; `""` for the line session |
+| `is.logins[].way` | string | how the login reaches the session: `env_file` (the session's own env file), `env_command` (the member's command, run at each start and not to answer this), `key` (the yard's key file of the kind) or `program` (the harness's own login on the machine); `""` where a file that would say cannot be read |
+| `is.logins[].account` | string | the address the login names; `""` where it is not known |
+| `switch` | object or null | the switch that stands for the change until every session has come up on it, as `Crew` shows it; `null` for a plan, and where no session runs: the settings are saved then, and the next start reads them |
+| `switch.at` | time, may be absent | when the last change of it was made |
+| `switch.by` | string, may be absent | who made it |
+
+A text that is `""` in `was` or `is` is not set or not known, and a client says so rather than leave it out: the yard reads files to answer, runs no `env_command` and asks no provider, and it reads an account's address from Claude Code's logins alone. The `strong` of a preset stands in for none of these: it says only that a session never stops to ask. No key and no token is in an answer.
+
+The yard does not know which program holds a paired device's token. None of the yard's MCP tools changes a crew member, but a program that holds a token of the operator's (ChatGPT, Claude or Codex paired to them, or the edge for their MCP connection) can make this call by the plain API: from the yard's own machine, and over the edge's link where the yard is hosted. Over the link to any other yard a call that is not sealed is refused. The same holds of an agent that reads such a token from a file, since a call over TCP has no pane to know it by. All of it is so of `PutGroupSettings` too.
+
 ### `PutRoute`
 
 Sets, adds or removes a yard-default route, one with no `depot`, at once and with no card, as `yardr route set`, `yardr route add` and `yardr route rm` do on the yard's machine. `op` says which. A `set` changes the route named by `id`: its first group (`edit.group`, with its condition), the groups after it (`edit.else`, which replaces them; an empty list drops them) and its `note`. A part of `edit` that is left out stays as it is, and a `set` that changes nothing writes nothing. A `set` does not change which beads a route takes (its stage, type, labels, bead priority and originator): `rm` the route and `add` it anew. An `add` makes the route `route`, as `yardr route add` does, and answers it with the id the yard gave it. A depot's own routes are set in the depot's Line window, so an `add` of a route that names a `depot` is refused, and so is a `set` or an `rm` of one. Every op moves where work goes and what it costs, so each is weighty code: without `weighed` it is refused before anything is read ([weighty cards](#weighty-cards)). A `set` and an `rm` are held to the route as the client read it. `expect` is that route, and a route whose group, condition, further groups or note differ from it is refused, naming both, with nothing written. A call with no `expect` is refused too. An `add` needs none, since a route that takes the same beads as a route that stands is refused, naming the standing one. The answer is the route as it was (`was`) and as it is (`is`), so one more call undoes the change: a `set` with the `was` route's chain and note as `edit` and the `is` route as `expect`, an `rm` of the `is.id` an `add` answered, or an `add` of the `was` an `rm` answered, which takes a new id. The yard keeps no undo of its own. The call is the operator's. On the socket it is the crew's as well, as `SetRoute` is, and the store holds a removal to the operator and the yardmaster, and a change that takes a stage from its people, or first gives one to a script, another yard or agents that run without asking, to the operator ([groups.md](groups.md#changing-a-route)); on the listener it is there for a device of the operator and for no other caller, and taken as `PutStageFile` is ([TLS is yours](#tls-is-yours-and-the-clients-rule)). It is recorded as `route_added`, `route_set` or `route_removed`, with `via` when a device made it.
@@ -11715,7 +12115,7 @@ Reads the stored body of a hook event, as `yardr hook show <seq>` does: the deli
 
 ```
 POST /call/HookPayload
-{"seq":198}
+{"seq":199}
 
 {
   "result": "eyJjaGFubmVsIjoiQzEiLCJzZW5kZXIiOiJVMTExIiwidGV4dCI6IkNhbiB0aGUgc2hlZCBsYW5kIG9uIE1vbmRheT8ifQ=="
@@ -12230,7 +12630,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 397
+    "head": 399
   }
 }
 ```
@@ -12278,7 +12678,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 397
+    "head": 399
   }
 }
 ```
@@ -12321,7 +12721,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 397
+    "head": 399
   }
 }
 ```

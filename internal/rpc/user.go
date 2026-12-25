@@ -558,7 +558,7 @@ func withoutUserFile(user store.User) store.User {
 // and args. The keys told are the ones listed, as deviceSettings lists the
 // settings, since a config is open: an old or a later key is told to no device
 // until someone lists it here.
-var deviceCrewConfig = []string{"kind", "model", "provider", "trust", "greet",
+var deviceCrewConfig = []string{"kind", "model", "effort", "provider", "trust", "greet",
 	store.CrewForKey, store.OpenThreads, store.SetState, store.MailPeers}
 
 // WithoutCrewConfig is the crew member as a device that is no operator's

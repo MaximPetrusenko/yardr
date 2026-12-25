@@ -136,11 +136,9 @@ func TestStoreRefusesAConfigKeyNothingReads(t *testing.T) {
 		return err
 	}
 	for want, err := range map[string]error{
-		`crew member clerk: unknown config key "max_age": nothing reads it. A crew member of the herdr runner takes: args, env_command, env_file, fallback_model, for, greet, kind, model, open_threads, peers, prompt, provider, set_state, trust`: crew(map[string]any{"max_age": "6h"}),
-		`crew member clerk: herdr runner needs config.env_command as a string or a list, got the JSON boolean true; write --set 'env_command="true"'`:                                                                                               crew(map[string]any{"env_command": true}),
-		`crew member clerk: herdr runner needs config.set_state as names separated by commas, or a list, got the JSON boolean true`:                                                                                                                 crew(map[string]any{"set_state": true}),
-		// A crew member's effort is not read yet: the key is a group's.
-		`crew member clerk: unknown config key "effort": nothing reads it. A crew member of the herdr runner takes:`: crew(map[string]any{"effort": "max"}),
+		`crew member clerk: unknown config key "max_age": nothing reads it. A crew member of the herdr runner takes: args, effort, env_command, env_file, fallback_model, for, greet, kind, model, open_threads, peers, prompt, provider, set_state, trust`: crew(map[string]any{"max_age": "6h"}),
+		`crew member clerk: herdr runner needs config.env_command as a string or a list, got the JSON boolean true; write --set 'env_command="true"'`:                                                                                                       crew(map[string]any{"env_command": true}),
+		`crew member clerk: herdr runner needs config.set_state as names separated by commas, or a list, got the JSON boolean true`:                                                                                                                         crew(map[string]any{"set_state": true}),
 		// A fallback_model is a crew member's alone, and of its own kind:
 		// a model another kind offers would fail only at the failover.
 		`crew member clerk: fallback_model "gpt-6-luna" is a codex model, not a claude one`: crew(map[string]any{"kind": "claude", "fallback_model": "gpt-6-luna"}),
@@ -236,6 +234,26 @@ func TestStoreTakesProviderAndEffortOnHerdr(t *testing.T) {
 	// A crew member's too: the key is shared, as kind and model are.
 	if _, err := s.PutCrew(ctx, store.CrewMember{Name: "clerk", Runner: "herdr", Config: map[string]any{"kind": "pi", "provider": "zai"}}, "me"); err != nil {
 		t.Fatalf("PutCrew with provider = %v", err)
+	}
+	// So is the effort, held to the member's kind and args in the same words.
+	crew := func(cfg map[string]any) error {
+		_, err := s.PutCrew(ctx, store.CrewMember{Name: "clerk", Runner: "herdr", Config: cfg}, "me")
+		return err
+	}
+	if err := crew(map[string]any{"kind": "claude", "effort": "high"}); err != nil {
+		t.Fatalf("PutCrew with effort = %v", err)
+	}
+	if m, err := s.GetCrew(ctx, "clerk"); err != nil || m.Effort != "high" {
+		t.Fatalf("GetCrew = %+v, %v, want the effort read out of the config", m, err)
+	}
+	for want, cfg := range map[string]map[string]any{
+		"crew member clerk: effort is for the kinds that take one (agy, claude, codex, muse), and pi is not: its harness file names no flag for it. Unset effort, or set the crew member's kind to one that takes it": {"kind": "pi", "effort": "high"},
+		`crew member clerk: effort "ultra" is no level claude takes`:             {"kind": "claude", "effort": "ultra"},
+		`crew member clerk: its args already pass "--effort", which effort sets`: {"kind": "claude", "effort": "high", "args": []string{"--effort", "low"}},
+	} {
+		if err := crew(cfg); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("PutCrew %v = %v, want %q", cfg, err, want)
+		}
 	}
 	put := func(runner string, cfg map[string]any) error {
 		return s.PutGroup(ctx, store.Group{Name: "o", Runner: runner, Config: cfg}, "me")

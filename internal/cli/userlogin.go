@@ -387,7 +387,7 @@ func (a *app) signIn(c *cobra.Command, st store.API, user, group, bead string) (
 		return fail(err)
 	}
 	in.SignedIn = true
-	in.Account = loginFolderAccount(env)
+	in.Account = agents.LoginFolderAccount(env)
 	said := user + " is signed in"
 	if in.Account != "" {
 		said += " as " + in.Account

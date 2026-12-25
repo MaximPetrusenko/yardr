@@ -2,6 +2,8 @@ package dispatch
 
 import (
 	"context"
+	"maps"
+	"reflect"
 
 	"yardr.dev/yardr/internal/store"
 )
@@ -208,16 +210,69 @@ type crewJob struct {
 	// model.
 	fallbackModel    string
 	fallbackReturnAt string
+	// switchMark is the switch of the member's settings this start is made
+	// with (store.CrewSwitch.Mark), stamped onto the new session's handle: ""
+	// where none stood when the pass read the member.
+	switchMark string
+	// read is the member's config as the pass read it, which the job was
+	// decided from: session's member may be a clone on its fallback model.
+	read map[string]any
 }
 
-// startCrew is one crew session's start, off the pass. The runner writes
-// CrewStartingFor itself and this adds CrewStartedFor, so the store holds
-// the session's state before the pass hears of it; what a failed start left
-// open is stopped by the follow-up (crewStartFailed), in the pass.
+// reserveCrew puts the start of cj on record, and then reads the settings it
+// was decided from once more. Until the record is there a change of them finds
+// no session to move (store.PutCrewSettings) and keeps no switch, so a start
+// that went on from the pass's reading would run on the old settings with
+// nothing left to say so. Read after it, they are either still the pass's, and
+// a later change finds this start under way, or they are not: then false is
+// answered, the record is taken back and the next pass decides the start anew.
+// Nothing is open by then, so that is no failed start.
+//
+// The record names no herdr session: until the pane is recorded, a change of
+// that setting could have the workspace opened in another session than the panes
+// already running. What a failed start left on record stays beside it: a pane
+// the daemon could not close is the crew member's while its shell runs
+// (store.paneCrew), also when this start opens none.
+func (d *Dispatcher) reserveCrew(ctx context.Context, cj *crewJob) (bool, error) {
+	name, user, left := cj.session.member.Name, cj.session.user, cj.session.st.Starting
+	starting := maps.Clone(left)
+	if starting == nil {
+		starting = map[string]any{}
+	}
+	starting[store.HandleHerdrSession] = ""
+	starting[store.HandleSwitch] = cj.switchMark
+	if err := d.Store.CrewStartingFor(ctx, name, user, starting); err != nil {
+		return false, err
+	}
+	r, err := d.Store.GetCrew(ctx, name)
+	if err != nil {
+		return false, err
+	}
+	if !reflect.DeepEqual(r.Config, cj.read) {
+		return false, d.Store.CrewStartingFor(ctx, name, user, left)
+	}
+	cj.switchMark = r.Switch.Mark()
+	return true, nil
+}
+
+// startCrew is one crew session's start, off the pass. It is on record before
+// the runner is asked (reserveCrew), the runner records its pane and this adds
+// CrewStartedFor, so the store holds the session's state before the pass hears
+// of it; what a failed start left open is stopped by the follow-up
+// (crewStartFailed), in the pass.
 func (d *Dispatcher) startCrew(ctx context.Context, cj crewJob) (apply func(context.Context)) {
 	s := cj.session
 	def := s.member
-	handle, err := cj.starter.StartCrew(ctx, def, s.user)
+	var handle map[string]any
+	reserved, err := d.reserveCrew(ctx, &cj)
+	if err == nil && !reserved {
+		return func(context.Context) {
+			d.Log.Info("crew session's settings changed before its start", "crew", def.Name, "session", s.label())
+		}
+	}
+	if err == nil {
+		handle, err = cj.starter.StartCrew(ctx, def, s.user)
+	}
 	d.noteHomeStarted(startedCrewHome(def.Name, s.user, def.Runner, handle), err)
 	failed := func(err error) {
 		if err != nil {
@@ -225,13 +280,24 @@ func (d *Dispatcher) startCrew(ctx context.Context, cj crewJob) (apply func(cont
 		}
 	}
 	if err != nil {
-		return func(ctx context.Context) { failed(d.crewStartFailed(ctx, cj.runner, &s, handle, "", err)) }
+		return func(ctx context.Context) {
+			if ferr := d.crewStartFailed(ctx, cj.runner, &s, handle, "", err); ferr != nil {
+				failed(ferr)
+				return
+			}
+			failed(d.crewSwitchBack(ctx, &s, cj.switchMark, err))
+		}
 	}
 	if cj.fallbackModel != "" {
 		// Stamp the fallback keys onto the handle before CrewStartedFor so a
 		// daemon restart before the follow-up never strands the session
 		// on its fallback without a return record.
 		handle = withCrewFallback(handle, cj.fallbackModel, cj.fallbackReturnAt)
+	}
+	if cj.switchMark != "" {
+		// Stamped with the start as the fallback is, so that a switch saved
+		// while this start was made finds the session still to move.
+		handle = withHandle(handle, store.HandleSwitch, cj.switchMark)
 	}
 	storeErr := d.Store.CrewStartedFor(ctx, def.Name, s.user, handle)
 	return func(ctx context.Context) {

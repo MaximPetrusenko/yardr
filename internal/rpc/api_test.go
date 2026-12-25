@@ -297,8 +297,30 @@ func crewMember(prefix string) []field {
 		{prefix + "started_at", "time?", "when the running session started"},
 		{prefix + "model", "string?", "the model its config names; absent when it names none, and the harness's own is then used"},
 		{prefix + "kind", "string?", "the harness kind its config names (`claude`, `codex`, ...); absent when it names none, and the yard's `default_kind` is then used"},
+		{prefix + "effort", "string?", "the reasoning effort its config names; absent when it names none, and the harness's own is then used"},
+		{prefix + "switch", "object?", "a change of its kind, model, effort or provider made by [`PutCrewSettings`](#putcrewsettings) that not every session of it has come up on yet; absent while none stands. Its sessions run on the old settings until each has written its handoff"},
+		{prefix + "switch.at", "time", "when the change was made, or the last one where another was made before the first was through"},
+		{prefix + "switch.by", "string", "who made it"},
 		{prefix + "login_screen", "bool?", "`true` while the running session's harness is not logged in, whether its pane shows the harness's login screen or the harness answered a nudge that it is not logged in; it reads no mail until the harness is logged in; `status` may read `idle` or `blocked` there, and a client says \"not logged in\" instead, as `yardr chat` does. Absent while it does not, and while no session runs"},
 		{prefix + "login_led", "bool?", "`true` while the yard leads a login for the session: it asked the operator how to log in, and the operator answers at their asks ([`UserAsks`](#userasks)) until the login is made and the session starts again. Absent otherwise. Only the session the yard asked for says it: another session of the same harness that is not logged in is logged in by the same login, and says only `login_screen`"},
+	}
+}
+
+// crewRuns are the fields of what a crew member's sessions run on, under
+// prefix.
+func crewRuns(prefix string) []field {
+	return []field{
+		{prefix + "kind", "string", "the harness kind; where its config names none, the one a start takes then"},
+		{prefix + "model", "string", "the model; `\"\"` for the harness's own default"},
+		{prefix + "effort", "string", "the reasoning effort; `\"\"` for the harness's own default"},
+		{prefix + "fallback_model", "string", "the model a session goes on with when the usage of its own runs out; `\"\"` where none is set"},
+		{prefix + "args", "array of string", "the flags the harness starts with, word for word"},
+		{prefix + "preset", "string", "the label of the kind's permission preset whose flags are exactly `args`; `\"\"` where none is"},
+		{prefix + "provider", "string", "the subscription the sessions burn, by the word a source's limits table has for it; `\"\"` where nothing says"},
+		{prefix + "logins", "array", "the login of each of its sessions: the line session's first, then one for each user who has a conversation session of their own"},
+		{prefix + "logins[].user", "string", "the user the conversation session is for; `\"\"` for the line session"},
+		{prefix + "logins[].way", "string", "how the login reaches the session: `env_file` (the session's own env file), `env_command` (the member's command, run at each start and not to answer this), `key` (the yard's key file of the kind) or `program` (the harness's own login on the machine); `\"\"` where a file that would say cannot be read"},
+		{prefix + "logins[].account", "string", "the address the login names; `\"\"` where it is not known"},
 	}
 }
 
@@ -1520,6 +1542,12 @@ var apiOperatorCalls = []apiCall{
 			{"kinds[].models", "array", "models the installed agent offers, empty while not in use or unavailable"},
 			{"kinds[].models_unknown", "string", "`not in use`, `no model lister`, `not asked`, or the lister's error; empty when models were listed"},
 			{"kinds[].models_earlier", "string", "the later lister error when models keep a successfully listed list from earlier; empty for a fresh or never-listed list"},
+			{"kinds[].efforts", "array of string", "the reasoning effort levels the kind takes, lowest first; empty for a kind that takes none"},
+			{"kinds[].presets", "array", "the permission presets of the kind, in the order a menu shows them; empty for a kind with none"},
+			{"kinds[].presets[].label", "string", "the preset's name, as `preset` of [`PutCrewSettings`](#putcrewsettings) takes it"},
+			{"kinds[].presets[].description", "string", "what a session started with it may do"},
+			{"kinds[].presets[].strong", "bool", "`true`: such a session never stops to ask"},
+			{"kinds[].offers", "array of string", "the models the kind's harness file offers, whether the kind is in use or not: what a menu shows where `models` is empty"},
 			{"providers", "array", "each provider word a source's limits table maps a kind to, by name; empty where none does"},
 			{"providers[].name", "string", "the word"},
 			{"providers[].label", "string", "the maker of the first kind that maps to the word and has one, such as `Anthropic`"},
@@ -2080,6 +2108,34 @@ var apiOperatorCalls = []apiCall{
 			{"is.limit", "number", "how many sessions run at once; `0` where it is paused"},
 		},
 		after: "A group that is paused keeps the limit `provider off` took it from as `paused_limit` in both objects, and a group that has members or subscriptions shows them as they are kept; none of the three is the call's to change.",
+	},
+	{
+		method: "PutCrewSettings",
+		says:   "Changes the `kind`, `model`, `effort` or `provider` of a crew member at once and with no card, and has its sessions move to them: each running session writes its handoff once it is idle, and the next one starts on the new settings and primes from it. `set` writes keys and `unset` removes them; any other key is refused before anything is read, naming the command that sets it. A call without `expect` is the plan: it makes every check a save makes, answers what the sessions run on (`was`) and what they would (`is`), and saves nothing. The client shows both to its person, and saves by the same call with `expect`, that answer given back: the yard works both out again in the write itself and refuses where any field reads otherwise now, naming the field and both values, one that was not known and is known now too. A save made again after it took is answered and writes nothing. A change of kind removes the `model`, the `effort`, the `provider` and the `fallback_model`, each of which is of a kind, except those `set` names, and `args` become the flags of `preset`; the prompt, the directory and the environment stay. A kind whose program is not on the yard's machine is refused (`Codex is not installed on the yard's machine`); one that is only not signed in is taken, and the yard leads its sign-in as for any session. Where a session does not start on the new settings, or is gone within a minute of its start, the yard puts the old ones back, starts it on them and mails the operator why. It is weighted code but for an effort alone, for a member's flags decide what its session may do unasked. Every use is the operator's, a plan too: an agent's pane and a crew member's are refused, whatever `actor` they name.",
+		args: []field{
+			{"crew", "string", "the crew member to change"},
+			{"set", "object?", "the keys to write, of `kind`, `model`, `effort` and `provider`, with their values"},
+			{"unset", "array of string?", "the keys to remove, of the same four"},
+			{"preset", "string?", "for a change of kind, the label of the permission preset of the new kind its sessions start with (`presets` of [`Providers`](#providers)); required where the kind has any, and refused where the kind does not change"},
+			{"expect", "object?", "the `was` and `is` of the plan as it answered them, which make the call a save; left out, the call is the plan"},
+			{"actor", "string", "who changes it: the operator's name; a device calls as its user, and the field may be left out"},
+			{"weighed", "bool", "`true` once the person has seen that the change is weighty and has passed the client's gate; left out, `false`, and a save of more than an effort alone is refused before anything is read; a plan needs none"},
+		},
+		requests: []string{
+			`{"crew":"signalman","set":{"model":"opus"},"actor":"jo"}`,
+			`{"crew":"signalman","set":{"model":"opus"},"expect":{` +
+				`"was":{"kind":"claude","model":"sonnet","effort":"high","fallback_model":"","args":["--permission-mode","auto"],"preset":"auto","provider":"claude","logins":[{"user":"","way":"program","account":"jo@example.com"}]},` +
+				`"is":{"kind":"claude","model":"opus","effort":"high","fallback_model":"","args":["--permission-mode","auto"],"preset":"auto","provider":"claude","logins":[{"user":"","way":"program","account":"jo@example.com"}]}},"actor":"jo","weighed":true}`,
+		},
+		fields: append(append([]field{
+			{"was", "object", "everything a session of the crew member runs on as the call found it"},
+		}, append(crewRuns("was."), field{"is", "object", "the same as it is after a save, or would be after one"})...),
+			append(crewRuns("is."),
+				field{"switch", "object or null", "the switch that stands for the change until every session has come up on it, as `Crew` shows it; `null` for a plan, and where no session runs: the settings are saved then, and the next start reads them"},
+				field{"switch.at", "time?", "when the last change of it was made"},
+				field{"switch.by", "string?", "who made it"})...),
+		after: "A text that is `\"\"` in `was` or `is` is not set or not known, and a client says so rather than leave it out: the yard reads files to answer, runs no `env_command` and asks no provider, and it reads an account's address from Claude Code's logins alone. The `strong` of a preset stands in for none of these: it says only that a session never stops to ask. No key and no token is in an answer.\n\n" +
+			"The yard does not know which program holds a paired device's token. None of the yard's MCP tools changes a crew member, but a program that holds a token of the operator's (ChatGPT, Claude or Codex paired to them, or the edge for their MCP connection) can make this call by the plain API: from the yard's own machine, and over the edge's link where the yard is hosted. Over the link to any other yard a call that is not sealed is refused. The same holds of an agent that reads such a token from a file, since a call over TCP has no pane to know it by. All of it is so of `PutGroupSettings` too.",
 	},
 	{
 		method: "PutRoute",
@@ -3073,7 +3129,7 @@ func apiStore(t *testing.T) (*store.Store, string) {
 	// yard leading the login: Crew, GetCrew and the stream each have the
 	// two facts to show, and the stream the two changes that made them.
 	// Last again, for the seqs above.
-	_, err = st.PutCrew(ctx, store.CrewMember{Name: "signalman", Runner: "herdr", Config: map[string]any{"kind": "claude", "model": "sonnet"}}, "jo")
+	_, err = st.PutCrew(ctx, store.CrewMember{Name: "signalman", Runner: "herdr", Config: map[string]any{"kind": "claude", "model": "sonnet", "args": []string{"--permission-mode", "auto"}}}, "jo")
 	must(err)
 	handle := map[string]any{"pane": "p2"}
 	must(st.CrewStartedFor(ctx, "signalman", "", handle))
@@ -3286,6 +3342,17 @@ calls:
 	must(os.WriteFile(filepath.Join(notes, ".yardr", "roles", "worker.md"), []byte("Work the inbox.\n"), 0o644))
 	must(st.PutDepot(ctx, store.Depot{Name: "notes", Path: notes, Kind: store.DepotDir}, "jo"))
 	must(st.PutGroup(ctx, store.Group{Name: "workers", Runner: "herdr", Config: map[string]any{"kind": "claude", "prompt": "roles/worker.md"}, Limit: 2}, "jo"))
+	// The signalman's settings changed from jo's client under its running
+	// session, so that Crew and GetCrew have an effort and a switch to show.
+	// Last, for the seqs above.
+	st.SetCrewReader(func(store.CrewMember, []store.Source, string) (string, []store.CrewLogin) {
+		return "claude", []store.CrewLogin{{Way: store.LoginByProgram, Account: "jo@example.com"}}
+	})
+	effort := map[string]any{"effort": "high"}
+	plan, err := st.PutCrewSettings(ctx, "signalman", effort, nil, "", nil, "jo", false)
+	must(err)
+	_, err = st.PutCrewSettings(ctx, "signalman", effort, nil, "", plan, "jo", false)
+	must(err)
 	_, err = st.AddRoute(ctx, store.Route{Stage: "inbox", Group: "workers"}, "jo")
 	must(err)
 	// A yard-written prompt beside it, for the digest the Line read

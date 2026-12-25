@@ -390,6 +390,9 @@ func (c *Client) PutPrompt(ctx context.Context, depot, group, crew, text, expect
 func (c *Client) PutGroupSettings(ctx context.Context, group string, set map[string]any, unset []string, limit *int, expect map[string]any, actor string, weighed bool) (*store.GroupChange, error) {
 	return callV[*store.GroupChange](c, ctx, "PutGroupSettings", group, set, unset, limit, expect, actor, weighed)
 }
+func (c *Client) PutCrewSettings(ctx context.Context, crew string, set map[string]any, unset []string, preset string, expect *store.CrewChange, actor string, weighed bool) (*store.CrewChange, error) {
+	return callV[*store.CrewChange](c, ctx, "PutCrewSettings", crew, set, unset, preset, expect, actor, weighed)
+}
 func (c *Client) PutRoute(ctx context.Context, op, id string, add store.Route, e store.RouteEdit, expect *store.Route, actor string, weighed bool) (*store.RouteChange, error) {
 	return callV[*store.RouteChange](c, ctx, "PutRoute", op, id, add, e, expect, actor, weighed)
 }
@@ -588,8 +591,11 @@ func (c *Client) CrewStartingFor(ctx context.Context, name, user string, handle 
 func (c *Client) CrewStartedFor(ctx context.Context, name, user string, handle map[string]any) error {
 	return c.call(ctx, "CrewStartedFor", nil, name, user, handle)
 }
-func (c *Client) CrewSettledFor(ctx context.Context, name, user string) error {
-	return c.call(ctx, "CrewSettledFor", nil, name, user)
+func (c *Client) CrewSettledFor(ctx context.Context, name, user string, over *time.Time) error {
+	return c.call(ctx, "CrewSettledFor", nil, name, user, over)
+}
+func (c *Client) CrewSwitchBackFor(ctx context.Context, name string, at time.Time) (*store.CrewMember, error) {
+	return callV[*store.CrewMember](c, ctx, "CrewSwitchBackFor", name, at)
 }
 func (c *Client) CrewStoppedFor(ctx context.Context, name, user, reason string) error {
 	return c.call(ctx, "CrewStoppedFor", nil, name, user, reason)

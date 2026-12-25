@@ -86,6 +86,9 @@ func (d *Dispatcher) crewFallbackWake(ctx context.Context, s *memberSession, w *
 	if w == nil || w.Model == "" {
 		return nil, "", false // no window, or a shared one: the reset's business
 	}
+	if s.toMove() {
+		return nil, "", false // the error's mark has it restarted on what it was switched to
+	}
 	if on, _ := s.st.Handle[harnessFallbackModel].(string); on != "" {
 		return nil, "", false // already on its fallback: no failing over twice
 	}
@@ -261,15 +264,16 @@ func windowModelMatches(word, id string) bool {
 // is carried: the new session runs on the config's model, the spell is
 // over, and the operator is told once.
 //
-// Where the session it replaces carries no fallback keys at all, the
+// Where the session it replaces carries no fallback keys at all, or
+// carries those of settings the operator has switched since, the
 // start itself is judged (see the head of this file): the cached
 // limits of the member's kind, read as a stop reads them, and the
 // member starts on its fallback where that names its own model's used
 // up window.
 func (d *Dispatcher) crewFallbackJob(ctx context.Context, s *memberSession, runner Runner, starter CrewRunner) crewJob {
-	job := crewJob{session: *s, runner: runner, starter: starter}
+	job := crewJob{session: *s, runner: runner, starter: starter, switchMark: s.member.Switch.Mark(), read: s.member.Config}
 	fallback, _ := s.st.Handle[harnessFallbackModel].(string)
-	if fallback == "" {
+	if fallback == "" || s.toMove() {
 		return d.crewFallbackStartJob(ctx, s, job)
 	}
 	due, hasDue := handleTime(s.st.Handle, harnessFallbackReturnAt)

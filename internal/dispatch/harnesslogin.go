@@ -172,14 +172,14 @@ func (s loginSeat) who() string {
 type loginRest struct{ head uint64 }
 
 // seatsAtLogin are the live crew sessions of rs marked not logged in to
-// their harness, in a stable order, each with its kind.
+// their harness, in a stable order, each with its kind; one a switch moves is not.
 func seatsAtLogin(rs []store.CrewMember, def string) []loginSeat {
 	var out []loginSeat
 	for _, r := range rs {
 		users := append([]string{""}, slices.Sorted(maps.Keys(r.Conversations))...)
 		for _, u := range users {
 			st := r.Session(u)
-			if !st.Live() || st.Handle[HarnessLoginKey] == nil {
+			if !st.Live() || st.Handle[HarnessLoginKey] == nil || r.ToMove(st) {
 				continue
 			}
 			out = append(out, loginSeat{member: r.Name, user: u, journal: r.Journal, kind: seatKind(r, st.Handle, def)})

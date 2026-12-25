@@ -17,7 +17,7 @@ import (
 // CrewRunner starts always-on sessions that are not tied to a bead.
 type CrewRunner interface {
 	// StartCrew starts r's session for user ("" is the line's) on its env.
-	// It calls CrewStartingFor first: that takes the restart it answers.
+	// The start is on record already (reserveCrew); what it opens, it records.
 	StartCrew(ctx context.Context, r store.CrewMember, user string) (handle map[string]any, err error)
 }
 
@@ -265,8 +265,8 @@ func (d *Dispatcher) keepSession(ctx context.Context, runner Runner, starter Cre
 			lived = d.now().Sub(*s.st.StartedAt)
 			early = lived < store.MinSessionLife
 		}
-		if s.st.Failures > 0 && !early {
-			if err := d.Store.CrewSettledFor(ctx, def.Name, s.user); err != nil {
+		if over := d.crewSwitchOver(s); over != nil || s.st.Failures > 0 && !early {
+			if err := d.Store.CrewSettledFor(ctx, def.Name, s.user, over); err != nil {
 				return err
 			}
 			s.st.Failures = 0
@@ -317,9 +317,12 @@ func (d *Dispatcher) keepSession(ctx context.Context, runner Runner, starter Cre
 				// expired login): started again on this pass it would do the
 				// same every few seconds, forever. An ending that was asked
 				// for (a handoff, a rotation, a restart) is not one of these.
-				return d.crewStartFailed(ctx, runner, s, nil, tail, fmt.Errorf(
-					"the session ended %s after its start (gone within %s counts as a failed start)",
-					lived.Round(time.Second), store.MinSessionLife))
+				ended := fmt.Errorf("the session ended %s after its start (gone within %s counts as a failed start)",
+					lived.Round(time.Second), store.MinSessionLife)
+				if err := d.crewStartFailed(ctx, runner, s, nil, tail, ended); err != nil {
+					return err
+				}
+				return d.crewSwitchBack(ctx, s, crewHandleString(s.st.Handle, store.HandleSwitch), ended)
 			}
 		case s.st.RestartRequested != "" &&
 			(idle || (s.st.RestartRequestedAt != nil && time.Since(*s.st.RestartRequestedAt) > grace)):
@@ -663,6 +666,9 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 	idle := status == "idle" || status == "done"
 	// First, so that what the passes below write of the handle holds the id.
 	d.crewAgentSession(ctx, runner, s, false)
+	if asked, err := d.crewMoveUnasked(ctx, s); asked {
+		return err
+	}
 	if _, pending := s.st.Handle[store.PendingPrompt]; !pending {
 		// A login screen is crew state even without an inbox nudge.
 		if at, why := d.loginAt(ctx, runner, key, s.st.Handle); at {
@@ -734,7 +740,7 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 			d.crewHarnessDialogOver(ctx, s)
 		} else if s.st.Handle[HarnessDialogKey] == nil {
 			if tail, ok := tailPane(ctx, runner, s.st.Handle); ok {
-				d.harnessDialog(ctx, runner, s, harnessKind(def.Config), tail, map[string]any{})
+				d.harnessDialog(ctx, runner, s, s.kind(), tail, map[string]any{})
 			}
 		}
 		if idle {
@@ -759,18 +765,16 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 		return nil
 	}
 	d.crewPromptTaken(ctx, runner, s, status)
-	if d.crewFallbackReturn(ctx, runner, s, status, grace) {
+	if !s.toMove() && d.crewFallbackReturn(ctx, runner, s, status, grace) {
 		return nil
 	}
-	if maxAge := durationOr(def.MaxAge, 0); maxAge > 0 && s.st.StartedAt != nil && d.now().Sub(*s.st.StartedAt) > maxAge {
+	if why, ask := d.crewHandoffAsk(s); why != "" {
 		if d.stallHeld(key, s.st.Handle) {
 			return d.Store.RequestRestartFor(ctx, def.Name, s.user, "rotation (stall held past max age)", "", "yard")
 		}
 		switch {
 		case s.st.RotationAskedAt == nil && idle && !d.stallHeld(key, s.st.Handle):
-			typed, stopPass, err := d.crewGatedNudge(ctx, runner, s, crewNudgeRotation, nil, fmt.Sprintf(
-				"Your session is due for rotation. Write your handoff now: yardr crew handoff %s - with the words on stdin: what you are doing, what is next, what to watch. "+
-					"yardr then starts your next session from it.", def.Name))
+			typed, stopPass, err := d.crewGatedNudge(ctx, runner, s, crewNudgeRotation, nil, ask)
 			if err != nil {
 				return err
 			}
@@ -782,7 +786,7 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 			// Record the reading, then restart. No context handoff: the
 			// rotation already asked, and the restart stays ahead of one.
 			d.recordContextOnRestart(ctx, runner, s, status)
-			return d.Store.RequestRestartFor(ctx, def.Name, s.user, "rotation (no handoff within grace)", "", "yard")
+			return d.Store.RequestRestartFor(ctx, def.Name, s.user, why+" (no handoff within grace)", "", "yard")
 		}
 	}
 	if !idle {

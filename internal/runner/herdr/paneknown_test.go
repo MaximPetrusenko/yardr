@@ -22,11 +22,9 @@ type paneStore struct {
 	calls  string // the fake herdr's log
 	refuse error
 
-	id          string
-	handle      map[string]any
-	before      string // herdr's calls when the pane record was made
-	firstStart  map[string]any
-	startBefore string // herdr's calls when the start was first recorded
+	id     string
+	handle map[string]any
+	before string // herdr's calls when the pane record was made
 }
 
 func (p *paneStore) record(id string, handle map[string]any) error {
@@ -39,11 +37,6 @@ func (p *paneStore) SetHandle(_ context.Context, id string, handle map[string]an
 }
 
 func (p *paneStore) CrewStartingFor(ctx context.Context, name, user string, handle map[string]any) error {
-	if _, pane := handle["pane"]; !pane && p.firstStart == nil {
-		p.firstStart = handle
-		p.startBefore = readCalls(p.t, p.calls)
-		return p.API.CrewStartingFor(ctx, name, user, handle)
-	}
 	if err := p.record(name, handle); err != nil {
 		return err
 	}
@@ -89,9 +82,6 @@ func TestStartCrewRecordsItsPaneBeforeTheAgentStarts(t *testing.T) {
 	}
 	if _, err := h.StartCrew(ctx, store.CrewMember{Name: "yardmaster", Dir: t.TempDir()}, ""); err != nil {
 		t.Fatal(err)
-	}
-	if st.firstStart == nil || st.firstStart[store.HandleHerdrSession] != "" || st.startBefore != "" {
-		t.Fatalf("the incomplete crew start was not recorded before herdr opened a workspace: handle %v, prior calls %q", st.firstStart, st.startBefore)
 	}
 	if st.id != "yardmaster" || st.handle["shell_pid"] != os.Getpid() || st.handle["shell_start"] == nil {
 		t.Fatalf("recorded for %q: %v, want the yardmaster's shell %d and its start", st.id, st.handle, os.Getpid())
@@ -205,53 +195,5 @@ func TestHerdrStartRecordsItsPaneBeforeTheAgentStarts(t *testing.T) {
 		if handle["tab"] == nil {
 			t.Fatalf("%s depot: the handle of the failed start = %v, want its tab", name, handle)
 		}
-	}
-}
-
-// A start that failed can leave a pane the daemon could not close, with its
-// agent in it: the store keeps that pane on the crew member so its commands
-// stay the crew member's (store.paneCrew). The next start says a start is
-// underway before it has a pane of its own, and must not take the old one
-// off the record: when it opens none, the old pane's agent would be nobody
-// the store knows, and pass for whoever it names.
-func TestStartCrewKeepsThePaneAFailedStartLeft(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	h, st := shellHerdr(t, "")
-	if _, err := st.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "me"); err != nil {
-		t.Fatal(err)
-	}
-	// The shell of the pane that was left has seven digits, whatever the
-	// machine's pids are: nothing here signals it, and the store gives it
-	// back as a float64 that fmt writes as 2.003381e+06 (startingShell).
-	const leftShell = 2003381
-	left := map[string]any{"pane": "p0", "shell_pid": leftShell, "shell_start": 7, store.HandleHerdrSession: "gc"}
-	if err := st.API.CrewStartingFor(ctx, "yardmaster", "", left); err != nil {
-		t.Fatal(err)
-	}
-	h.Bin = fakeHerdrBin(t, `printf '%s\n' "$*" >> `+st.calls+`
-case "$1 $2" in
-  "pane process-info") echo '{"result":{"process_info":{"pane_id":"p1"}}}' ;;
-  *) echo '{"result":{"type":"ok"}}' ;;
-esac`)
-	r, err := st.GetCrew(ctx, "yardmaster")
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.Dir = t.TempDir()
-	if _, err := h.StartCrew(ctx, *r, ""); err == nil {
-		t.Fatal("a start whose pane told no shell succeeded")
-	}
-	if err := st.CrewStartFailedFor(ctx, "yardmaster", "", "no shell", 0); err != nil {
-		t.Fatal(err)
-	}
-	r, err = st.GetCrew(ctx, "yardmaster")
-	if err != nil || startingShell(r) != leftShell || r.Starting["shell_start"] == nil {
-		t.Fatalf("after a second failed start the yardmaster's starting pane = %v, %v: want the pane the first one left", r.Starting, err)
-	}
-	// The start that was underway may have gone to another herdr session:
-	// what is on record no longer says which.
-	if r.Starting[store.HandleHerdrSession] != "" {
-		t.Fatalf("the kept pane still names herdr session %v", r.Starting[store.HandleHerdrSession])
 	}
 }

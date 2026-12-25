@@ -93,9 +93,9 @@ func sessionData(user string, data map[string]any) map[string]any {
 }
 
 // CrewStartingFor records what is known of a session being started, before
-// its agent is: a runner can first record that a start is underway, then its
-// pane, before the agent takes its first prompt seconds before the start is
-// recorded (CrewStartedFor). A command it runs in them is the crew member's
+// its agent is: the daemon first records that a start is underway, its runner
+// then the pane, before the agent takes its first prompt seconds before the start
+// is recorded (CrewStartedFor). A command it runs in them is the crew member's
 // by this handle, whatever actor it names (paneCrew). The recorded start takes
 // it off again; after a failed one it stays while its shell runs
 // (CrewStartFailedFor). The daemon's alone to record: pane checks trust it
@@ -103,7 +103,7 @@ func sessionData(user string, data map[string]any) map[string]any {
 // start in progress.
 //
 // A start's first record (no start underway, a failed one's pane with its
-// retry wait, or herdr's empty-session marker after an interrupted start or a
+// retry wait, or the daemon's empty-session marker after an interrupted start or a
 // cleared retry) also takes away the restart asked before it, which this start
 // answers. One asked after it, as by a handoff of the new session's, stays:
 // taken by a later record or at the start's end instead, it would be lost with
@@ -148,14 +148,19 @@ func (s *Store) CrewStartedFor(ctx context.Context, name, user string, handle ma
 }
 
 // CrewSettledFor ends the failure streak: the session has lived
-// MinSessionLife, so its start worked. The daemon's alone (daemonOnly): only
-// it watches crew sessions live.
-func (s *Store) CrewSettledFor(ctx context.Context, name, user string) error {
+// MinSessionLife, so its start worked. over is the At of the member's switch
+// where every session has come up on it (SwitchLived), nil otherwise: that
+// switch ends in the same write, unless a newer one stands by then. The
+// daemon's alone (daemonOnly): only it watches crew sessions live.
+func (s *Store) CrewSettledFor(ctx context.Context, name, user string, over *time.Time) error {
 	if err := s.daemonOnly(ctx, "CrewSettledFor"); err != nil {
 		return err
 	}
-	return s.changeCrewSession(name, user, func(_ *wtx, _ *CrewMember, st *CrewSession) error {
+	return s.changeCrewSession(name, user, func(_ *wtx, r *CrewMember, st *CrewSession) error {
 		st.Failures = 0
+		if over != nil && r.Switch != nil && r.Switch.At.Equal(*over) {
+			r.Switch = nil
+		}
 		return nil
 	})
 }

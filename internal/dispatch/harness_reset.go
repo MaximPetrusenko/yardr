@@ -365,7 +365,7 @@ func (d *Dispatcher) crewReset(ctx context.Context, runner Runner, s *memberSess
 	if err != nil {
 		return false, nil // a pane that cannot be read says nothing: looked at again next pass
 	}
-	kind := harnessKind(s.member.Config)
+	kind := s.kind()
 	provider, _ := s.member.Config["provider"].(string)
 	reason, line, _ := HarnessError(kind, tail)
 	tries := handleInt(s.st.Handle[harnessRetries])
@@ -445,7 +445,7 @@ func (d *Dispatcher) crewPromptTaken(ctx context.Context, runner Runner, s *memb
 		d.setHandle(ctx, s, h)
 		return
 	}
-	kind := harnessKind(s.member.Config)
+	kind := s.kind()
 	tail, _ := tailPane(ctx, runner, s.st.Handle)
 	if shown, known := promptShown(ctx, runner, s.st.Handle, prompt); known && !shown {
 		if !looks {

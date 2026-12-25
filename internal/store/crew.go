@@ -122,12 +122,17 @@ type CrewMember struct {
 	// read, and the write is refused with ErrConflict if it moved since.
 	Revision string `json:"revision,omitempty"`
 
-	// Model and Kind are the model and the harness kind the config names,
-	// read out of it for a client that has no use for its other keys
-	// (Crew and GetCrew). They are derived on reading, never stored, and
-	// absent where the config names none.
-	Model string `json:"model,omitempty"`
-	Kind  string `json:"kind,omitempty"`
+	// Model, Kind and Effort are the model, the harness kind and the
+	// reasoning effort the config names, read out of it for a client that
+	// has no use for its other keys (Crew and GetCrew). They are derived on
+	// reading, never stored, and absent where the config names none.
+	Model  string `json:"model,omitempty"`
+	Kind   string `json:"kind,omitempty"`
+	Effort string `json:"effort,omitempty"`
+
+	// Switch is a change of the settings its sessions are still moving to
+	// (PutCrewSettings), nil once they all came up on it or it was put back.
+	Switch *CrewSwitch `json:"switch,omitempty"`
 
 	// Who it is in each source (by source name), and which hook events it
 	// hears about. Kept when the definition is replaced.
@@ -393,17 +398,6 @@ func journalID(name string) string {
 	return strings.NewReplacer("/", "-", " ", "-").Replace(name) + "-journal"
 }
 
-// grants are the crew member settings that let it act outside the yard,
-// each with what it lets it do, as a refusal says it.
-var grants = []struct {
-	does string
-	may  func(CrewMember) []string
-}{
-	{"open threads in", CrewMember.MayOpen},
-	{"set the status of threads in", CrewMember.MaySetState},
-	{"mail crew members of", CrewMember.MayMail},
-}
-
 // PutCrew creates a crew member (with its journal bead) or replaces its
 // definition, keeping its runtime state, journal and inbox position. A
 // definition that lets its crew member do outside the yard what it could
@@ -412,22 +406,6 @@ var grants = []struct {
 // setting mean nothing. One that keeps or narrows what was allowed is
 // anyone's, as the rest of it is; env_file, env_command, kind, args, prompt
 // and the directory are the operator's alone besides (checkCrewDefine).
-// crewGrantsAdded answers what want lets its crew member do outside the
-// yard that have does not, a phrase for each grant that grew, in the
-// order PutCrew refuses them: "let <name> open threads in ...".
-func crewGrantsAdded(have, want CrewMember) []string {
-	var out []string
-	for _, g := range grants {
-		before := g.may(have)
-		added := slices.DeleteFunc(g.may(want), func(s string) bool { return slices.Contains(before, s) })
-		if len(added) == 0 {
-			continue
-		}
-		out = append(out, fmt.Sprintf("let %s %s %s", want.Name, g.does, strings.Join(added, ", ")))
-	}
-	return out
-}
-
 func (s *Store) PutCrew(ctx context.Context, def CrewMember, actor string) (*CrewMember, error) {
 	var out *CrewMember
 	err := s.write(func(w *wtx) error {
@@ -441,7 +419,9 @@ func (s *Store) PutCrew(ctx context.Context, def CrewMember, actor string) (*Cre
 // putCrew is PutCrew inside the transaction, so that an approved run ask
 // saves the definition in the write that records its approval: by is then
 // the ask it was approved on, which the event carries.
-func (w *wtx) putCrew(ctx context.Context, def CrewMember, actor string, by *approvedOn) (*CrewMember, error) {
+// also is what the caller changes of the member beside its definition, in the
+// one save and tell.
+func (w *wtx) putCrew(ctx context.Context, def CrewMember, actor string, by *approvedOn, also ...func(*CrewMember)) (*CrewMember, error) {
 	var r CrewMember
 	ok, err := get(w.Tx, bCrew, def.Name, &r)
 	if err != nil {
@@ -518,6 +498,9 @@ func (w *wtx) putCrew(ctx context.Context, def CrewMember, actor string, by *app
 	if err := checkCrewTiming(r); err != nil {
 		return nil, err
 	}
+	for _, change := range also {
+		change(&r)
+	}
 	r.Revision = newRevision()
 	if err := put(w.Tx, bCrew, r.Name, r); err != nil {
 		return nil, err
@@ -563,6 +546,8 @@ func checkCrewUsers(tx *bolt.Tx, def *CrewMember) error {
 func (r *CrewMember) derived() {
 	r.Model, _ = r.Config["model"].(string)
 	r.Kind, _ = r.Config["kind"].(string)
+	r.Effort, _ = r.Config["effort"].(string)
+	r.Switch = r.Switch.Told()
 	r.LoginScreen, r.LoginLed = r.CrewSession.login()
 	for user, cs := range r.Conversations {
 		cs.LoginScreen, cs.LoginLed = cs.login()
@@ -701,17 +686,7 @@ func (s *Store) SetCrewEnabled(ctx context.Context, name string, enabled bool, r
 		}
 		r.Enabled = enabled
 		if enabled {
-			r.Failures, r.RetryAfter = 0, nil
-			if r.State == "failed" {
-				r.State = "stopped"
-			}
-			for user, cs := range r.Conversations {
-				cs.Failures, cs.RetryAfter = 0, nil
-				if cs.State == "failed" {
-					cs.State = "stopped"
-				}
-				r.Conversations[user] = cs
-			}
+			r.eachSession((*CrewSession).startAgain)
 		}
 		kind := map[bool]string{true: "crew_enabled", false: "crew_disabled"}[enabled]
 		return w.event(r.Journal, kind, actor, map[string]any{"crew": name})
@@ -953,9 +928,8 @@ const KindAttention = "attention"
 
 // AttentionKinds are the kinds of the class KindAttention, the events that
 // need someone: work that needs a decision, anything that went wrong,
-// beads held (the roles tell a stuck agent to hold its bead for the
-// yardmaster, so the hold must reach it), and beads that waited longer
-// for a manual group than the group allows. nudge_held is of them because an
+// and beads held (the roles tell a stuck agent to hold its bead for the
+// yardmaster, so the hold must reach it). nudge_held is of them because an
 // agent whose input is held is told nothing until someone clears it or
 // answers its harness's dialog there, backup_failed because a yard that
 // asked for copies of its store and gets none finds out when it needs one,

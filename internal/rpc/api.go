@@ -240,7 +240,10 @@ var listenerOnly = map[string]bool{
 // set or crew set prompt card does, under the same rules (ActChangeGroup,
 // ActChangeCrew in the store). PutGroupSettings changes a group's model,
 // effort, login_for or limit as `yardr group set` does, held to the group as
-// the device read it, and is held in the clear as they are. PutRoute sets,
+// the device read it, and is held in the clear as they are. PutCrewSettings
+// plans a change of a crew member's kind, model, effort or provider, or saves
+// the one it planned (ActChangeCrew in the store), and is held in the clear as
+// they are; the daemon moves its sessions. PutRoute sets,
 // adds or removes a yard-default route as `yardr route set`, `add` and `rm`
 // do, held to the route as the device read it, and a depot's own routes are
 // not its to change. SetSwitch turns a switch of store.Switches on or off as
@@ -303,6 +306,7 @@ var OperatorCalls = map[string][]string{
 	"DepotFile":            {"depot", "path", "text", "read_at", "actor", "weighed"},
 	"PutPrompt":            {"depot", "group", "crew", "text", "expect_digest", "actor", "weighed"},
 	"PutGroupSettings":     {"group", "set", "unset", "limit", "expect", "actor", "weighed"},
+	"PutCrewSettings":      {"crew", "set", "unset", "preset", "expect", "actor", "weighed"},
 	"PutRoute":             {"op", "id", "route", "edit", "expect", "actor", "weighed"},
 	"IdentityHeldPayloads": {"bead", "ask", "actor"},
 	"HookPayload":          {"seq"},

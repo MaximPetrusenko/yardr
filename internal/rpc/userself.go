@@ -63,6 +63,7 @@ var selfArg = map[string][]string{
 	"DepotFile":            {"actor"},
 	"PutPrompt":            {"actor"},
 	"PutGroupSettings":     {"actor"},
+	"PutCrewSettings":      {"actor"},
 	"PutRoute":             {"actor"},
 	"IdentityHeldPayloads": {"actor"},
 	"DevicePairCloseSelf":  {"user"},

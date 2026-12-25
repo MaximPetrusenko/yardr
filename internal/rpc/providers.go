@@ -131,6 +131,20 @@ type ProviderKind struct {
 	Models        []string      `json:"models"`
 	ModelsUnknown string        `json:"models_unknown"`
 	ModelsEarlier string        `json:"models_earlier"`
+	// Efforts, Presets and Offers are what the kind's harness file says it can
+	// be set to, in the file's order: for a menu, which shows Offers where no
+	// lister ran for Models.
+	Efforts []string         `json:"efforts"`
+	Presets []ProviderPreset `json:"presets"`
+	Offers  []string         `json:"offers"`
+}
+
+// ProviderPreset is a permission preset of a harness kind. Strong says that a
+// session started with it never stops to ask.
+type ProviderPreset struct {
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	Strong      bool   `json:"strong"`
 }
 
 // ProviderUse names a group or crew member, the model it requests and the

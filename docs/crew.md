@@ -46,7 +46,11 @@ yardr crew set yardmaster 'preset=accept edits'   # the same, with the label's s
 
 The crew member keeps the flags and not the label.
 
-The `env_file`, `env_command`, `kind`, `args` and `prompt` settings, and
+`effort=<level>` is how hard the member's agent reasons, as a level of its
+kind, and is what a group's `effort` is ([groups.md](groups.md#models)): a kind
+that takes none refuses it, and so do `args` that already pass it.
+
+The `env_file`, `env_command`, `kind`, `effort`, `args` and `prompt` settings, and
 the `--dir` of a crew member the yard has, are the operator's
 alone besides, but for what the yardmaster runs for them on their mail
 (below): the store refuses each from anyone else, a crew member's
@@ -541,6 +545,33 @@ The failsafe is `--max-age` (24h from `yardr init`): past it, an idle
 session is asked to write its handoff now, and after `--handoff-grace`
 yardr restarts it whether it wrote one or not. A session already asked for
 its age is not asked for its use too.
+
+### Switched from the operator's client
+
+The operator can change a crew member's harness, model, effort or provider
+from their own client ([`PutCrewSettings`](api.md#putcrewsettings)), with no
+card. The client first shows what the member's sessions run on and what they
+will: the flags, the subscription and each session's login. What the operator
+confirms there is what is saved.
+
+Each running session then moves through a handoff, a conversation session as
+the line session does. Once it is idle it is asked, in words that say what is
+coming (`yardr: jo is moving you to Codex, gpt-6-luna, effort low. Write your
+handoff now: …`), and it is restarted on the new settings once the handoff is
+written, or after `--handoff-grace` without one. A session that cannot write
+one is restarted unasked: its harness stopped on an error, such as a usage
+limit, or is not logged in, a nudge to it stalled, or it has not taken its
+first prompt.
+
+A harness the member was not on before starts with the permission preset the
+operator picked with it. The `model`, `effort`, `provider` and
+`fallback_model` of the old one do not come along unless they were named.
+
+The first start that fails on the new settings, or whose session is gone
+within a minute, puts the old ones back: the member starts on them at once,
+from its handoff, and the operator is mailed why. A setting changed with
+`yardr crew set` in the meantime keeps its newer value. `yardr crew set`
+itself asks for no handoff: what it changes is read at the next start.
 
 ## What a crew session used
 

@@ -270,6 +270,9 @@ var Access = map[string]Class{
 	// As PutPrompt, for a group's model, effort, login_for and limit: the store
 	// holds model and effort to the operator (checkGroupDefine).
 	"PutGroupSettings": Admin,
+	// As PutPrompt, for a crew member's kind, model, effort and provider: the
+	// store holds every use of it to the operator, a plan too.
+	"PutCrewSettings": Admin,
 	// As SetRoute, AddRoute and DeleteRoute, for the yard-default routes: the
 	// store holds a removal to the operator or the yardmaster (ActRemoveRoute).
 	"PutRoute": Admin,
@@ -334,6 +337,7 @@ var Access = map[string]Class{
 	"CrewStartingFor":      DaemonOrOperator, // a handle the daemon's alone (store), a clear the operator's (yardr down)
 	"CrewStartedFor":       Daemon,
 	"CrewSettledFor":       Daemon,
+	"CrewSwitchBackFor":    Daemon,
 	"CrewStoppedFor":       Admin,
 	"CrewGoneFor":          Daemon,
 	"CrewLeftFor":          Daemon,

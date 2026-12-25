@@ -127,7 +127,7 @@ func TestEffortProblems(t *testing.T) {
 		{"the effort changed", map[string]any{"kind": "pi", "effort": "high"}, map[string]any{"kind": "pi", "effort": "low"}, "and pi is not"},
 		{"the args changed", map[string]any{"kind": "claude", "effort": "low", "args": []any{"--effort", "max"}}, map[string]any{"kind": "claude", "effort": "low"}, `its args already pass "--effort"`},
 	} {
-		got := effortProblems(cat, "group g", c.cfg, c.old)
+		got := effortProblems(cat, GroupConfig, "group g", c.cfg, c.old)
 		switch {
 		case c.want == "" && len(got) != 0:
 			t.Errorf("%s: %v, want none", c.name, got)

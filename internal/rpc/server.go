@@ -244,6 +244,7 @@ func newAPI(st *store.Store, writeTimeout time.Duration) *api {
 			defer providerStepMu.Unlock()
 			return providerStep(ctx, st, kind, step, actor, weighed)
 		})}
+	methods["PutCrewSettings"] = method{"PutCrewSettings", reflect.ValueOf(putCrewSettings(st))}
 	methods["DepotFile"] = method{"DepotFile", reflect.ValueOf(depotfile.Call(st))}
 	// Who the store takes the caller to be, the answer allowed judges every
 	// call but a read by: yardr down asks it, to refuse an agent's pane before it
@@ -320,6 +321,16 @@ func providersBoard(ctx context.Context, st *store.Store, skipModels bool) (*Pro
 			Installed: providerInstalled(h.Kind), Fetch: providerFetch(h),
 			Ways:   append([]string{}, agents.LoginWays(h)...),
 			Groups: []ProviderUse{}, Crew: []ProviderUse{}, Models: []string{},
+			Efforts: []string{}, Presets: []ProviderPreset{}, Offers: []string{},
+		}
+		if h.Flags.Effort != nil {
+			row.Efforts = append(row.Efforts, h.Flags.Effort.Levels...)
+		}
+		for _, p := range h.Flags.Permissions {
+			row.Presets = append(row.Presets, ProviderPreset{Label: p.Label, Description: p.Note, Strong: p.Strong})
+		}
+		for _, o := range h.Offers {
+			row.Offers = append(row.Offers, o.Model)
 		}
 		board.Kinds = append(board.Kinds, row)
 	}

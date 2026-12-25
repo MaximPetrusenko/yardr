@@ -293,3 +293,28 @@ func TestStandaloneReconcileCrewStartUsesPassContext(t *testing.T) {
 		t.Fatalf("yardmaster starts = %d, want the one the cancelled pass made", n)
 	}
 }
+
+// A start that failed can leave a pane the daemon could not close, with its
+// agent in it: the store keeps that pane on the crew member so its commands
+// stay the crew member's (store.paneCrew). The next start is put on record
+// before it has a pane of its own, and must not take the old one off: when it
+// records none, the old pane's agent would be nobody the store knows, and pass
+// for whoever it names.
+func TestCrewStartKeepsThePaneAFailedStartLeft(t *testing.T) {
+	t.Parallel()
+	s, f, d := crewSetup(t, store.CrewMember{})
+	d.Runners = map[string]dispatch.Runner{"fake": partialCrewStart{crewRunner: f}}
+	ctx := context.Background()
+	must(t, s.CrewStartingFor(ctx, "yardmaster", "", map[string]any{
+		"pane": "p0", "shell_pid": 2003381, "shell_start": 7, store.HandleHerdrSession: "gc"}))
+	must(t, d.Reconcile(ctx))
+	m := crewMember(t, s)
+	if m.Failures != 1 || m.Starting["pane"] != "p0" || m.Starting["shell_pid"] == nil || m.Starting["shell_start"] == nil {
+		t.Fatalf("after a second failed start the yardmaster stands %+v, want the pane the first one left on record", m)
+	}
+	// The start that was underway may have gone to another herdr session:
+	// what is on record no longer says which.
+	if m.Starting[store.HandleHerdrSession] != "" {
+		t.Fatalf("the kept pane still names herdr session %v", m.Starting[store.HandleHerdrSession])
+	}
+}

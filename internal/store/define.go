@@ -1,6 +1,6 @@
 // The settings of a group or a crew member that are held to the operator
-// when a definition is saved: what sessions run, how hard they think (a
-// group's effort, which was a flag of its args and the operator's with them),
+// when a definition is saved: what sessions run, how hard they think (the
+// effort, which was a flag of the args and the operator's with them),
 // where their environment comes from, which user's login they burn, and what
 // the yard does with an exec script's exit (a group's exit). A setting the
 // stored definition already holds, with the same value, is kept unasked, as a
@@ -57,8 +57,8 @@ func checkGroupDefine(ctx context.Context, w *wtx, old, want Group, actor string
 	return nil
 }
 
-// checkCrewDefine holds a crew member's env_file, env_command, kind, args
-// and prompt settings to the operator, and the directory of a member the
+// checkCrewDefine holds a crew member's env_file, env_command, kind, effort,
+// args and prompt settings to the operator, and the directory of a member the
 // yard has, which is where its env_command runs and what a relative one
 // is read against. A new member's directory stays anyone's: it can hold
 // no env_command yet that the operator did not set.
@@ -69,7 +69,7 @@ func (w *wtx) checkCrewDefine(ctx context.Context, before, want CrewMember, exis
 		}
 	}
 	b, a := asStored(before.Config), asStored(want.Config)
-	for _, key := range []string{"env_file", "env_command", "kind", "model", "fallback_model", "args", "prompt"} {
+	for _, key := range []string{"env_file", "env_command", "kind", "model", "fallback_model", "effort", "args", "prompt"} {
 		was, had := b[key]
 		is, has := a[key]
 		if had == has && reflect.DeepEqual(was, is) {

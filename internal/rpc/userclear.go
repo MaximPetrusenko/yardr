@@ -96,6 +96,7 @@ var transports = map[string]transport{
 	"PutDepotFlow":     {"saving a depot's flow", "save it on the yard's machine (`yardr flow set`).", false, linkSealed},
 	"PutPrompt":        {"saving a prompt", "set it on the yard's machine (`yardr group set <group> prompt=<file>`).", false, linkSealed},
 	"PutGroupSettings": {"changing a group", "change it on the yard's machine (`yardr group set <group> model=<model>`).", false, linkSealed},
+	"PutCrewSettings":  {"changing a crew member", "change it on the yard's machine (`yardr crew set <name> model=<model>`).", false, linkSealed},
 	"PutRoute":         {"changing a route", "change it on the yard's machine (`yardr route set <id> --group <group>`).", false, linkSealed},
 	"SetSwitch":        {"changing a switch", "change it on the yard's machine (`yardr settings set <switch> <value>`).", false, linkSealed},
 }

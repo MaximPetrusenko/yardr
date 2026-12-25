@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -824,6 +825,41 @@ func TestWeighedAnswerWrongNumberApprovesNothing(t *testing.T) {
 	})
 	if errText != "" || !strings.Contains(string(result), "question: say its number") || len(fake.approvals()) != 0 {
 		t.Fatalf("a fractional question number was accepted: %s, err %s, approvals %v", result, errText, fake.approvals())
+	}
+}
+
+// A crew member's harness, model and effort are changed by the operator's own
+// client, and by no assistant of theirs: the change decides what an agent may do
+// unasked, so there is no tool for it, a call that guesses at one is refused as
+// any unknown tool is, and the calls this server may make of the yard do not
+// hold it.
+func TestNoToolSwitchesACrewMember(t *testing.T) {
+	t.Parallel()
+	for _, tool := range mcp.Tools() {
+		if name := strings.ToLower(tool.Name); strings.Contains(name, "crew") || strings.Contains(name, "setting") {
+			t.Errorf("there is a tool %s", tool.Name)
+		}
+	}
+	if _, has := reflect.TypeFor[mcp.Yard]().MethodByName("PutCrewSettings"); has {
+		t.Error("the MCP server may call PutCrewSettings")
+	}
+	r := serveRaw(t, &mcp.Service{Yard: &fakeYard{}, User: "ada"})
+	legacyHandshake(t, r, "2025-11-25")
+	refusal := func(id int, name string) string {
+		t.Helper()
+		result, errText := r.call(id, "tools/call", map[string]any{
+			"name": name, "arguments": map[string]any{"crew": "yardmaster", "set": map[string]any{"model": "opus"}},
+		}, nil)
+		if errText == "" {
+			t.Errorf("a call of %s was served: %s", name, result)
+		}
+		return strings.ReplaceAll(errText, name, "NAME")
+	}
+	unknown := refusal(2, "no_such_tool")
+	for i, name := range []string{"PutCrewSettings", "put_crew_settings"} {
+		if got := refusal(3+i, name); got != unknown {
+			t.Errorf("a call of %s is refused %q, want it refused as any unknown tool is: %q", name, got, unknown)
+		}
 	}
 }
 

@@ -963,7 +963,7 @@ func configNotes(ctx context.Context, st store.API, crew []store.CrewMember, gro
 		return nil, err
 	}
 	operator := all[store.OperatorSetting]
-	mine := defaultClaudeAccount()
+	mine := agents.DefaultClaudeAccount()
 	for _, g := range groups {
 		for _, err := range store.ConfigProblems(agents.Catalogue(), store.GroupConfig, g.Name, g.Runner, g.Config) {
 			notes = append(notes, fmt.Sprintf("%v. Change it: %s group set %s <key>=<value>, or --unset <key>", err, yardr, g.Name))

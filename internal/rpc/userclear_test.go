@@ -68,6 +68,7 @@ func TestStageWriteInTheClear(t *testing.T) {
 			{"PutDepotFlow", "yardr flow set"},
 			{"PutPrompt", "yardr group set <group> prompt=<file>"},
 			{"PutGroupSettings", "yardr group set <group> model=<model>"},
+			{"PutCrewSettings", "yardr crew set <name> model=<model>"},
 			{"PutRoute", "yardr route set <id> --group <group>"},
 			{"SetSwitch", "yardr settings set <switch> <value>"},
 		} {
@@ -270,7 +271,7 @@ func TestTransportsNameEveryServedCallAndItsDoors(t *testing.T) {
 	for doors, names := range map[string]string{
 		"":              "TelemetrySet",
 		"router":        "GiveSecret SourceGrants TelemetryShow",
-		"sealed":        "PutStageFile DepotFile PutDepotFlow PutPrompt PutGroupSettings PutRoute SetSwitch",
+		"sealed":        "PutStageFile DepotFile PutDepotFlow PutPrompt PutGroupSettings PutCrewSettings PutRoute SetSwitch",
 		"sealed, plain": "ApproveAsk InviteTeammate",
 		"router, sealed, plain": "LoginCode SessionScreen SessionAction Line ReadyStages Teammates UninviteTeammate ProviderStep " +
 			"IdentityHeldPayloads HookPayload Providers ProviderStatus SourceStatus Limits Groups Routes",
@@ -334,7 +335,7 @@ func TestOperatorInTheClearChangesNoOtherCall(t *testing.T) {
 			t.Fatal(err)
 		}
 		for name := range OperatorCalls {
-			if name == "PutStageFile" || name == "DepotFile" || name == "PutDepotFlow" || name == "PutPrompt" || name == "PutGroupSettings" || name == "PutRoute" || name == "SetSwitch" {
+			if name == "PutStageFile" || name == "DepotFile" || name == "PutDepotFlow" || name == "PutPrompt" || name == "PutGroupSettings" || name == "PutCrewSettings" || name == "PutRoute" || name == "SetSwitch" {
 				continue
 			}
 			for i, request := range requests {
@@ -347,7 +348,7 @@ func TestOperatorInTheClearChangesNoOtherCall(t *testing.T) {
 		// The router is no door for the calls that write what agents are
 		// told: its peer is refused as from any other machine, though the
 		// grant list is taken from it.
-		for _, name := range []string{"PutStageFile", "DepotFile", "PutDepotFlow", "PutPrompt", "PutGroupSettings", "PutRoute", "SetSwitch"} {
+		for _, name := range []string{"PutStageFile", "DepotFile", "PutDepotFlow", "PutPrompt", "PutGroupSettings", "PutCrewSettings", "PutRoute", "SetSwitch"} {
 			if got := u.operatorInTheClear(clearRequest("192.0.2.15:40000", "https"), name); !strings.Contains(got, "in plain HTTP from another machine") {
 				t.Errorf("%s from the router's peer, router %q: %q, want it refused as from another machine", name, setting.router, got)
 			}
@@ -722,6 +723,7 @@ const (
 	depotFlow   = `{"depot":"web","flow":{"name":"","stages":["open","done"],"transitions":{"open":["done"]},"terminal":["done"]},"read":"READ","weighed":true}`
 	putPrompt   = `{"group":"builders","text":"Build well.\n","weighed":true}`
 	putGroup    = `{"group":"builders","set":{"model":"opus"},"expect":{"model":"sonnet"},"weighed":true}`
+	putCrew     = `{"crew":"porter","set":{"kind":"codex"},"preset":"approve for me","expect":{"was":{},"is":{}},"weighed":true}`
 	putRoute    = `{"op":"rm","id":"no-route","expect":{"group":"builders"},"weighed":true}`
 	setSwitch   = `{"key":"shell_cards","on":true,"weighed":true}`
 	weightyPut  = "saving a stage file is weighty (code): a client sends \"weighed\": true once its person has passed its gate"
@@ -752,6 +754,7 @@ func TestUserSavesAStageFileAndAFlow(t *testing.T) {
 			{"PutDepotFlow", `{"depot":"no-depot"}`, weightyFlow},
 			{"PutPrompt", `{"group":"no-group","text":"Build.\n"}`, "saving a prompt is weighty (code): a client sends \"weighed\": true once its person has passed its gate"},
 			{"PutGroupSettings", `{"group":"no-group","set":{"model":"opus"}}`, "changing group no-group is weighty (code): a client sends \"weighed\": true once its person has passed its gate"},
+			{"PutCrewSettings", `{"crew":"no-member","set":{"model":"opus"},"expect":{}}`, "changing crew member no-member is weighty (code): a client sends \"weighed\": true once its person has passed its gate"},
 			{"PutRoute", `{"op":"rm","id":"no-route"}`, "changing a route is weighty (code): a client sends \"weighed\": true once its person has passed its gate"},
 			{"SetSwitch", `{"key":"shell_cards","on":true}`, "turning shell_cards on is weighty (code): a client sends \"weighed\": true once its person has passed its gate"},
 			{"SetSwitch", `{"key":"general_cards","on":true}`, "turning general_cards on is weighty (code): a client sends \"weighed\": true once its person has passed its gate"},
@@ -766,7 +769,7 @@ func TestUserSavesAStageFileAndAFlow(t *testing.T) {
 		}
 		// A device of a member is told there is no such method, before its
 		// body is read, wherever it calls from.
-		for _, name := range []string{"PutStageFile", "DepotFile", "PutDepotFlow", "PutPrompt", "PutGroupSettings", "PutRoute", "SetSwitch"} {
+		for _, name := range []string{"PutStageFile", "DepotFile", "PutDepotFlow", "PutPrompt", "PutGroupSettings", "PutCrewSettings", "PutRoute", "SetSwitch"} {
 			none, _ := json.Marshal(noSuchMethod(name))
 			for _, remote := range []string{phone, "203.0.113.9:40000", linkRemoteAddr} {
 				if got := strings.TrimSpace(y.post(remote, y.sam, name, unread{t}, "").Body.String()); got != string(none) {
@@ -776,8 +779,8 @@ func TestUserSavesAStageFileAndAFlow(t *testing.T) {
 		}
 		// Whom the call is made as is the device's user: another name is
 		// refused without being said back, and none is the user.
-		for _, name := range []string{"PutStageFile", "DepotFile", "PutDepotFlow", "PutPrompt", "PutGroupSettings", "PutRoute", "SetSwitch"} {
-			body := strings.Replace(map[string]string{"PutStageFile": putStage, "DepotFile": depotFile, "PutDepotFlow": depotFlow, "PutPrompt": putPrompt, "PutGroupSettings": putGroup, "PutRoute": putRoute, "SetSwitch": setSwitch}[name], `"weighed"`, `"actor":"sam","weighed"`, 1)
+		for _, name := range []string{"PutStageFile", "DepotFile", "PutDepotFlow", "PutPrompt", "PutGroupSettings", "PutCrewSettings", "PutRoute", "SetSwitch"} {
+			body := strings.Replace(map[string]string{"PutStageFile": putStage, "DepotFile": depotFile, "PutDepotFlow": depotFlow, "PutPrompt": putPrompt, "PutGroupSettings": putGroup, "PutCrewSettings": putCrew, "PutRoute": putRoute, "SetSwitch": setSwitch}[name], `"weighed"`, `"actor":"sam","weighed"`, 1)
 			if _, refused := answer(t, y.post(phone, y.jo, name, strings.NewReader(body), "")); refused != `this device calls as jo: "actor" is jo or left out` {
 				t.Errorf("%s as another actor is refused %q", name, refused)
 			}
@@ -853,6 +856,57 @@ func TestUserSavesAStageFileAndAFlow(t *testing.T) {
 		// Members are no argument of the call, whose name is not said back as it carries a device's words.
 		if _, refused = answer(t, y.post(phone, y.jo, "PutGroupSettings", strings.NewReader(`{"group":"builders","members":["jo"],"weighed":true}`), "")); !strings.Contains(refused, "PutGroupSettings has none of that name (it takes group, set, unset, limit, expect, actor, weighed)") {
 			t.Errorf("PutGroupSettings with members is refused %q", refused)
+		}
+		// A crew member is planned and saved the same way, and what the save is
+		// held to is the plan's answer as the device read it. A kind that is not
+		// on the machine is refused before the store is asked, which has no such
+		// member to refuse it for.
+		here := providerInstalled
+		t.Cleanup(func() { providerInstalled = here })
+		providerInstalled = func(kind string) bool { return kind == "claude" }
+		notHere := strings.Replace(putCrew, "porter", "no-member", 1)
+		if _, refused = answer(t, y.post(phone, y.jo, "PutCrewSettings", strings.NewReader(notHere), "")); refused != "Codex is not installed on the yard's machine" {
+			t.Errorf("a kind that is not installed is refused %q", refused)
+		}
+		y.st.SetCrewReader(func(store.CrewMember, []store.Source, string) (string, []store.CrewLogin) {
+			return "", []store.CrewLogin{{Way: store.LoginByProgram}}
+		})
+		if _, err := y.st.PutCrew(context.Background(), store.CrewMember{Name: "porter", Runner: "herdr", Config: map[string]any{
+			"kind": "claude", "model": "sonnet", "effort": "high", "args": []string{"--permission-mode", "auto"}}}, "jo"); err != nil {
+			t.Fatal(err)
+		}
+		if err := y.st.CrewStartedFor(context.Background(), "porter", "", map[string]any{"pane": "p1"}); err != nil {
+			t.Fatal(err)
+		}
+		plan, refused := answer(t, y.post(phone, y.jo, "PutCrewSettings", strings.NewReader(`{"crew":"porter","set":{"model":"opus"}}`), ""))
+		if m, err := y.st.GetCrew(context.Background(), "porter"); refused != "" || err != nil || m.Model != "sonnet" {
+			t.Fatalf("the plan is answered %s (%q) and porter runs %+v, %v, want nothing saved", plan, refused, m, err)
+		}
+		save := `{"crew":"porter","set":{"model":"opus"},"expect":` + string(plan) + `,"weighed":true}`
+		raw, refused = answer(t, y.post(phone, y.jo, "PutCrewSettings", strings.NewReader(save), ""))
+		var crewChange store.CrewChange
+		if err := json.Unmarshal(raw, &crewChange); refused != "" || err != nil || crewChange.Was.Model != "sonnet" || crewChange.Is.Model != "opus" {
+			t.Fatalf("PutCrewSettings from the yard's own machine is answered %s (%q, %v), want the model saved", raw, refused, err)
+		}
+		// While the session has still to move, a device of anyone is told the
+		// switch and the effort, and what the switch replaced to none.
+		for who, token := range map[string]string{"jo": y.jo, "sam": y.sam} {
+			raw, refused := answer(t, y.post(phone, token, "GetCrew", strings.NewReader(`{"name":"porter"}`), ""))
+			var told struct {
+				Effort string
+				Config map[string]any
+				Switch map[string]any
+			}
+			if err := json.Unmarshal(raw, &told); refused != "" || err != nil || told.Effort != "high" || told.Config["effort"] != "high" ||
+				len(told.Switch) != 2 || told.Switch["by"] != "jo" || told.Switch["at"] == nil {
+				t.Errorf("%s's device is told %s (%q, %v), want the effort, and of the switch when and by whom alone", who, raw, refused, err)
+			}
+			if _, args := told.Config["args"]; args != (who == "jo") {
+				t.Errorf("%s's device is told the config %v", who, told.Config)
+			}
+		}
+		if evs := y.events(t, "crew_defined"); len(evs) == 0 || store.Via(evs[len(evs)-1]) != "phone" || evs[len(evs)-1].Actor != "jo" {
+			t.Errorf("the crew member's save is recorded as %+v, want a crew_defined by jo via phone", evs)
 		}
 		// A yard-default route is set, removed and added as the device read it,
 		// each answering the route as it was and as it is, each written as the
@@ -933,7 +987,7 @@ func TestUserSavesAStageFileAndAFlow(t *testing.T) {
 		if err := y.st.SetSetting(context.Background(), store.RouterAddrSetting, "192.0.2.15", "jo"); err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{"PutStageFile", "DepotFile", "PutDepotFlow", "PutPrompt", "PutGroupSettings", "PutRoute", "SetSwitch"} {
+		for _, name := range []string{"PutStageFile", "DepotFile", "PutDepotFlow", "PutPrompt", "PutGroupSettings", "PutCrewSettings", "PutRoute", "SetSwitch"} {
 			for _, c := range []struct{ name, remote, proto, want string }{
 				{"another machine", "203.0.113.9:40000", "", from},
 				{"another machine that says https", "203.0.113.9:40000", "https", from},
@@ -954,7 +1008,7 @@ func TestUserSavesAStageFileAndAFlow(t *testing.T) {
 
 	t.Run("down the link on a yard that is not hosted", func(t *testing.T) {
 		y := newWriteYard(t)
-		for _, name := range []string{"PutStageFile", "DepotFile", "PutDepotFlow", "PutPrompt", "PutGroupSettings", "PutRoute", "SetSwitch"} {
+		for _, name := range []string{"PutStageFile", "DepotFile", "PutDepotFlow", "PutPrompt", "PutGroupSettings", "PutCrewSettings", "PutRoute", "SetSwitch"} {
 			// Plain: the edge read the token with the call, so the call is
 			// refused before its body is read, naming the two fixes.
 			_, refused := answer(t, y.post(linkRemoteAddr, y.jo, name, unread{t}, ""))

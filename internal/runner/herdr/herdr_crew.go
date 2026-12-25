@@ -258,23 +258,6 @@ func (h *Herdr) StartCrew(ctx context.Context, r store.CrewMember, user string) 
 	if h.YardHome != "" {
 		env = append(env, config.Env("HOME", h.YardHome)...)
 	}
-	// From here until its pane is recorded, a setting change could make the
-	// workspace we are about to create use a different herdr session from
-	// the panes already running. Keep this start visible with no session
-	// recorded yet; shellOn fills in the pane and its session below. What
-	// a failed start left on record stays beside it: a pane the daemon
-	// could not close is the crew member's while its shell runs
-	// (store.paneCrew), also when this start opens none.
-	if h.Store != nil {
-		starting := maps.Clone(r.Session(user).Starting)
-		if starting == nil {
-			starting = map[string]any{}
-		}
-		starting[store.HandleHerdrSession] = ""
-		if err := h.Store.CrewStartingFor(ctx, r.Name, user, starting); err != nil {
-			return nil, err
-		}
-	}
 	// The session's temporary directory, when its args name one, goes on the
 	// handle at once: a start that fails from here on returns it, for Stop.
 	handle := map[string]any{}

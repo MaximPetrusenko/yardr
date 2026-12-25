@@ -1,0 +1,1 @@
+`internal/store` +530: mckean, ask 48399 on yardr-hxcr (25 Dec 2026, over the week's allowance; 305 of it from the 1,000 lines of ask 48313 on yd-2gqq): the switch of a crew member's harness, model and effort by a handoff, its plan and save, the put-back at a failed start and the end of a switch

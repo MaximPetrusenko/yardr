@@ -612,7 +612,7 @@ func (d *Dispatcher) crewHarnessError(ctx context.Context, runner Runner, s *mem
 	if !ok {
 		return // no pane, or a pane that cannot be read says nothing either way
 	}
-	kind := harnessKind(s.member.Config)
+	kind := s.kind()
 	provider, _ := s.member.Config["provider"].(string)
 	reason, line, _ := scanHarnessError(kind, tail, stalled)
 	if reason == ReasonNotLoggedIn { // an expired login, with no screen
