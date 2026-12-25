@@ -612,6 +612,35 @@ func TestUpgradeReleaseGateFailureRollsBack(t *testing.T) {
 	}
 }
 
+// A release whose yardr cannot be read as a program, a rightly signed
+// script say, is not left installed: the previous binary goes back over
+// it, and the failure is told at the install.
+func TestUpgradeReleaseUnreadableIsPutBack(t *testing.T) {
+	key := newReleaseTestKey(t)
+	site := newReleaseSite(t, &releaseSite{key: key, archive: releaseArchiveBytes(t, []byte("#!/bin/sh\nexit 0\n"))})
+	sc := newReleaseScene(t, site)
+
+	out, err := sc.upgrade(t)
+
+	if err == nil || !strings.Contains(err.Error(), "cannot be read") {
+		t.Fatalf("upgrade = %v, want the unreadable binary named\n%s", err, out)
+	}
+	if got, err := os.ReadFile(sc.target); err != nil || string(got) != string(sc.old) {
+		t.Fatalf("the binary holds %q, %v; want the old build back", got, err)
+	}
+	if _, err := os.Stat(config.At(sc.home).UpgradeGate()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the gate file stands: %v", err)
+	}
+	evs, err := sc.st.EventsSince(context.Background(), 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(evs, func(e store.Event) bool { return e.Kind == store.InstallFailed })
+	if i < 0 || evs[i].Data["stage"] != "install" {
+		t.Fatalf("no install_failed at stage install in %+v", evs)
+	}
+}
+
 // The verifier against a signature the real minisign made: a key pair
 // and a signature from `minisign -G -W` and `minisign -S` on this
 // machine, held here as constants, so the in-process check is held to

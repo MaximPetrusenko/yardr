@@ -722,6 +722,46 @@ func TestApproveAskHoldsWhenSomethingElseChanged(t *testing.T) {
 	}
 }
 
+// A card outlives the yardr that wrote it. One that names a command this
+// yardr has no row for is refused in words for the person who approves it,
+// nothing runs, and the ask stays open to be declined.
+func TestApproveAskRefusesACommandThisYardrNoLongerHas(t *testing.T) {
+	t.Parallel()
+	for _, command := range []string{"flow copy-repo web", "source move linear crm"} {
+		t.Run(command, func(t *testing.T) {
+			y, _ := runYard(t)
+			seq := y.ask(t, runAsk("peer allow airy --mail-limit 300"), "yardmaster")
+			// No yardr files a command it has no row for, so the stored card
+			// is given one, as an earlier yardr left it.
+			if err := y.write(func(w *wtx) error {
+				row, err := w.loadBead(y.bead)
+				if err != nil {
+					return err
+				}
+				key := join(row.UUID, seqKey(seq))
+				var n Note
+				if _, err := get(w.Tx, bNotes, key, &n); err != nil {
+					return err
+				}
+				ask, err := ParseAsk(n)
+				if err != nil {
+					return err
+				}
+				ask.Run.Argv = strings.Fields(command)
+				text, err := json.Marshal(ask)
+				if err != nil {
+					return err
+				}
+				n.Text = string(text)
+				return put(w.Tx, bNotes, key, n)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			y.refusedOpen(t, y.ctx, seq, "ask 1: this yardr has no command `yardr "+command+"` for a card any more, nothing ran; decline the card and ask for the change again")
+		})
+	}
+}
+
 // No copy of a run ask is sent to a name with reach: it is approved in this
 // yard alone. An ask of any other kind for the same user is copied, and a
 // run ask that another yard sends is no ask this yard takes.

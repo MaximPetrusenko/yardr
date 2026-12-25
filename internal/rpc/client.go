@@ -264,7 +264,7 @@ func (c *Client) callOnce(ctx context.Context, method string, out any, body []by
 			if pid == "" {
 				pid = "unknown"
 			}
-			return fmt.Errorf("the yardr server (pid %s, built %s) differs from this yardr (%s); run `yardr server stop` (%s)",
+			return fmt.Errorf("the yardr server (pid %s, built %s) differs from this yardr (%s); run `yardr down`, then `yardr up` (%s)",
 				pid, version.Show(theirs), version.Show(c.Revision), r.Error.Message)
 		}
 		return fmt.Errorf("%s", r.Error.Message)

@@ -385,7 +385,7 @@ func isNoSuchMethod(err error, method string) bool {
 	// when the two builds differ. An unrelated error may contain the same
 	// words, so only these two wire-derived shapes get the upgrade hint.
 	return strings.HasPrefix(message, "the yardr server (pid ") &&
-		strings.HasSuffix(message, "); run `yardr server stop` ("+missing+")")
+		strings.HasSuffix(message, "); run `yardr down`, then `yardr up` ("+missing+")")
 }
 
 // postWithFiles posts the reply with refs as the files it carries. Each is at

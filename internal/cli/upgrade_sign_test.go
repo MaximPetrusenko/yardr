@@ -156,6 +156,10 @@ func testUpgradeRunSignFailureRestoresPreviousBinary(t *testing.T) {
 	if told == nil || told.Data["stage"] != "sign" {
 		t.Fatalf("no install_failed at stage sign in %+v", evs)
 	}
+	// The run was given --actor jo, and is told as jo, not as the login.
+	if told.Actor != "jo" {
+		t.Fatalf("the failure is told as %q, want the --actor given", told.Actor)
+	}
 	if reason, _ := told.Data["reason"].(string); !strings.Contains(reason, "errSecInternalComponent: no identity found") {
 		t.Fatalf("the told reason carries %q", reason)
 	}

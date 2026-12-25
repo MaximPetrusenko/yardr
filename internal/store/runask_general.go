@@ -46,12 +46,18 @@ var generalRow = runCommand{
 }
 
 // rowFor is the row of the stored run was with the command as it runs:
-// the general row for a general card, and parseRun's row for any other.
+// the general row for a general card, and parseRow's row for any other.
+// A card outlives the yardr that wrote it, so one that names no row is
+// told to whoever approves it, not in unknownRun's words for a writer.
 func rowFor(was AskRun) (*runCommand, []string, error) {
 	if was.General != nil {
 		return &generalRow, was.General, nil
 	}
-	return parseRun(was.Argv)
+	c, argv, err := parseRow(was.Argv)
+	if err == errNotRow {
+		err = fmt.Errorf("this yardr has no command `%s` for a card any more, nothing ran; decline the card and ask for the change again", was.Command())
+	}
+	return c, argv, err
 }
 
 // generalWeight weighs every general card code: approving runs a

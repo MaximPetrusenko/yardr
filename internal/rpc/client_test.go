@@ -56,7 +56,7 @@ func TestSkewMessage(t *testing.T) {
 	c.Revision = "ba9876543210"
 	_, err := c.AdvanceNote(context.Background(), "b", "review", "n", store.Expect{}, "me")
 	want := "the yardr server (pid 4242, built 0123456789ab) differs from this yardr (ba9876543210); " +
-		"run `yardr server stop` (no such method AdvanceNote)"
+		"run `yardr down`, then `yardr up` (no such method AdvanceNote)"
 	if err == nil || err.Error() != want {
 		t.Fatalf("err = %v\nwant  %s", err, want)
 	}
@@ -70,7 +70,7 @@ func TestSkewMessage(t *testing.T) {
 	c.Revision = "ba9876543210"
 	_, err = c.AdvanceNote(context.Background(), "b", "review", "n", store.Expect{}, "me")
 	want = "the yardr server (pid unknown, built unknown) differs from this yardr (ba9876543210); " +
-		"run `yardr server stop` (no such method AdvanceNote)"
+		"run `yardr down`, then `yardr up` (no such method AdvanceNote)"
 	if err == nil || err.Error() != want {
 		t.Fatalf("err = %v\nwant  %s", err, want)
 	}

@@ -1911,7 +1911,9 @@ it. A build is newer when:
 Any other build installed over the binary (older, the same commit, a
 reinstall) is skipped once per install, logged and recorded as a
 `replace_skipped` event with the `running` and `candidate` revisions and the
-`reason`; stop the server (`yardr server stop`) to run it anyway. Builders
+`reason`; stop the server (`yardr server stop`) to run it anyway. Going
+back to an older build is `yardr down` first, then `yardr up`: `server stop`
+alone leaves the daemon on the newer build beside an older server. Builders
 never `go install` from their worktrees; the yardmaster installs after merge.
 
 A binary from a [release archive](install.md) upgrades the same way, and
@@ -2066,6 +2068,8 @@ An older client never makes a server exec anything, and neither does an
 older build installed over the binary. If the server cannot
 replace itself (the binary is gone, the exec fails, or it is newer than the
 client), a call it does not understand fails with
-``the yardr server (pid N, built <rev>) differs from this yardr (<rev>); run `yardr server stop` ``;
-once it is stopped, the next command starts a server of its own build. A server from before
+``the yardr server (pid N, built <rev>) differs from this yardr (<rev>); run `yardr down`, then `yardr up` ``.
+The two stop the server and the daemon and start both from the installed
+build. Going back to an older build is `yardr down` first for that reason:
+`yardr server stop` leaves the newer daemon running. A server from before
 this mechanism has to be stopped by hand once.

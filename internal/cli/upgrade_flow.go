@@ -129,10 +129,7 @@ func (a *app) upgradeRun(w, warn io.Writer, ctx context.Context, cfg *config.Con
 	}
 	yards := upgradeCoveredYards(cfg, target)
 	restoreOn := upgradeRestoreOn(settings, noRestore)
-	actor, err := config.ActorWith(a.getenv)
-	if err != nil {
-		return err
-	}
+	actor := a.who()
 
 	// The install serializes beside the binary, not in any yard's home:
 	// what it guards, the installed file and the one-generation yardr.prev,
@@ -280,10 +277,7 @@ func (a *app) upgradeRun(w, warn io.Writer, ctx context.Context, cfg *config.Con
 			// Unlike a failed build the unsigned new bytes already stand at
 			// the target, so they go back first: the yard keeps the binary
 			// it had.
-			restored := ""
-			if rerr := copyFile(prev, target); rerr != nil {
-				restored = fmt.Sprintf("; the previous binary could not be restored: %v", rerr)
-			}
+			restored := upgradePutBack(prev, target)
 			removeGates()
 			reason := fmt.Sprintf("codesign --sign %s %s failed: %v", identity, target, err)
 			if trimmed := strings.TrimSpace(out); trimmed != "" {
@@ -302,8 +296,11 @@ func (a *app) upgradeRun(w, warn io.Writer, ctx context.Context, cfg *config.Con
 	}
 	newBuild, err := version.OfFile(target)
 	if err != nil {
+		// What cannot be read may not run at all, and every command would
+		// run it: the kept binary goes back, as after a failed signing.
+		restored := upgradePutBack(prev, target)
 		removeGates()
-		reason := fmt.Sprintf("the installed binary at %s cannot be read: %v", target, err)
+		reason := fmt.Sprintf("the installed binary at %s cannot be read: %v%s", target, err, restored)
 		upgradeTellLive(warn, ctx, st, settings, actor, store.InstallFailed,
 			map[string]any{"revision": prevRev, "stage": "install", "reason": reason},
 			"yardr upgrade failed at install: "+reason)
@@ -599,6 +596,15 @@ func (a *app) upgradeRun(w, warn io.Writer, ctx context.Context, cfg *config.Con
 	// terminal, where the person is: not silent either way.
 	fmt.Fprintf(warn, "%s\n", text)
 	return errors.New(text)
+}
+
+// upgradePutBack copies the kept binary back over an installed one that is
+// not to stay, and answers what to add to the reason where that fails.
+func upgradePutBack(prev, target string) string {
+	if err := copyFile(prev, target); err != nil {
+		return fmt.Sprintf("; the previous binary could not be restored: %v", err)
+	}
+	return ""
 }
 
 // upgradeTellLive logs a yard failure event with no bead and mails the

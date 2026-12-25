@@ -110,7 +110,7 @@ func testReplyFormats(t *testing.T) {
 	// words above are a build with no revision, as a test binary is); the hint
 	// goes with both.
 	client.Revision = "ba9876543210"
-	refuse("markdown", "run `yardr server stop` (no such method ReplyingWithFormat)")
+	refuse("markdown", "run `yardr down`, then `yardr up` (no such method ReplyingWithFormat)")
 	refuse("markdown", "server must support ReplyingWithFormat")
 	client.Revision = ""
 	if now, err := st.Head(ctx); err != nil || now != head || stdinRuns(t, dir, "reply") != 2 {

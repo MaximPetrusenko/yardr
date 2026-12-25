@@ -403,6 +403,7 @@ var allowSerial = map[string]string{
 	"TestUpgradeReleaseOlderIsNotInstalled":                   "newReleaseScene",
 	"TestUpgradeReleaseOperatorOnly":                          "newReleaseScene",
 	"TestUpgradeReleaseTamperedArchive":                       "newReleaseScene",
+	"TestUpgradeReleaseUnreadableIsPutBack":                   "newReleaseScene",
 	"TestUpgradeReleaseUnsigned":                              "newReleaseScene",
 	"TestUpgradeRestoreOn":                                    "t.Setenv",
 	"TestUpgradeRunInstall":                                   "newUpgradeScene,t.Setenv",
