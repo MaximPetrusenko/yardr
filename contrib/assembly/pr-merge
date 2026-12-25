@@ -301,16 +301,17 @@ squash_message() {
   # body (b), a BREAKING CHANGE footer (x) and a Yardr-Agent value (a). A
   # commit's trailers are its last paragraph when that holds nothing but
   # footers (Token: value, or BREAKING CHANGE: value, with indented lines
-  # folded into the one before). A BREAKING CHANGE is taken from wherever it
-  # stands after the subject: the yard's commit hook puts its own trailers in a
-  # paragraph of their own, so a footer written above them is no part of the
-  # last paragraph. It runs to the next blank line or footer whose token starts
-  # with a capital, so that a wrapped line of it may start `word:`, and leaves
-  # the body for the footer. A commit that is itself such a squash (an earlier
-  # landing of this bead that came back red) gives up its subject line, which
-  # the new one replaces. Where git says why a read failed is stderr, which the
-  # capture of its output leaves out: this read and the one for the scope below
-  # change nothing, so a failed one is run again for its stderr.
+  # folded into the one before) and the wrapped lines of a BREAKING CHANGE. A
+  # BREAKING CHANGE is taken from wherever it stands after the subject: the
+  # yard's commit hook puts its own trailers in a paragraph of their own, so a
+  # footer written above them is no part of the last paragraph. It runs to the
+  # next blank line or footer whose token starts with a capital, so that a
+  # wrapped line of it may start `word:`, and leaves the body for the footer. A
+  # commit that is itself such a squash (an earlier landing of this bead that
+  # came back red) gives up its subject line, which the new one replaces. Where
+  # git says why a read failed is stderr, which the capture of its output leaves
+  # out: this read and the one for the scope below change nothing, so a failed
+  # one is run again for its stderr.
   sq_msgs=$(git -C "$REPO" log --reverse --no-show-signature --format='%B%x1e' "$sq_base..$sq_head") ||
     { ERR="reading the commits of $sq_head since $sq_base failed: $(git -C "$REPO" log --reverse --no-show-signature --format='%B%x1e' "$sq_base..$sq_head" 2>&1 >/dev/null | head -c 500)"; return 1; }
   sq_parts=$(printf '%s\n' "$sq_msgs" | awk -v bead="$sq_bead" '
@@ -331,7 +332,11 @@ squash_message() {
       first = n + 1
       if (t > 1 && n >= t && footer(line[t])) {
         ok = 1
-        for (i = t; i <= n; i++) if (!footer(line[i]) && line[i] !~ /^[ \t]/) ok = 0
+        for (i = t; i <= n; i++) {
+          if (bc(line[i])) inbc = 1
+          else if (ends(line[i])) inbc = 0
+          if (!inbc && !footer(line[i]) && line[i] !~ /^[ \t]/) ok = 0
+        }
         if (ok) first = t
       }
       inbc = 0

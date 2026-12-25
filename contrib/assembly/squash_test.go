@@ -349,6 +349,14 @@ func TestSquashMessage(t *testing.T) {
 			body: "Decline once\n\nRename a key\n\nBREAKING CHANGE: a declined card is not offered again, even once\napproved: ask again with\n`yardr bead ask`.\n" +
 				"BREAKING CHANGE: the old key is\ngone: set the other\nYardr-Bead: r-21\n" + builderTrailer + "\n" + reviewerTrailer,
 		}, {
+			// A wrapped line with no colon, with the trailers straight under
+			// it, is the note's too: the paragraph is the commit's trailers
+			// still, and none of them is left in the body.
+			id: "r-22", title: "Move the key", typ: "task", labels: []string{"kind:feat"},
+			commits: []commit{{msg: "Move the key\n\nBREAKING CHANGE: the old key is\ngone, set the other\nYardr-Bead: r-22\n" + builderTrailer + "\n", files: map[string]string{"internal/store/f.go": "f\n"}}},
+			subject: "feat(store)!: Move the key (r-22)",
+			body:    "Move the key\n\nBREAKING CHANGE: the old key is\ngone, set the other\nYardr-Bead: r-22\n" + builderTrailer,
+		}, {
 			// A bead that came back red is squashed again: the first squash
 			// gives up its subject line and its footer, the merge of main
 			// contributes its message, and the agents stay in first-seen order.
