@@ -1768,7 +1768,12 @@ daemon install` and `yardr web install` again. For herdr, `yardr down
 --login` and `yardr up --login` write its service again, and so does
 `contrib/server-yard/server-yard`, run again, for the one it saves. The
 server that runs keeps its old values until `herdr server stop`, which ends
-its panes, and the next start.
+its panes, and the next start. A program installed in a directory new to
+`PATH` is found in the panes once the shell's startup file has the directory
+(`~/.zshrc`; for bash `~/.bashrc` on Linux, its profile on macOS), with no
+restart of the server. A pane shell that reads no startup file, as a
+non-login `sh` does, is not helped by this and needs the directory on the
+`PATH` herdr was started with.
 
 A source's commands, a mint command among them, get the nine variables as the
 process that runs them has them (one it has not set is not set for the

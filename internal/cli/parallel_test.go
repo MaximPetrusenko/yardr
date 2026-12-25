@@ -421,7 +421,7 @@ var allowSerial = map[string]string{
 	"TestUserLoginSetsUpExistingUser":                         "fakeTools,stub:tryHarnessCall",
 	"TestUserListAndMailToThoseALinkedYardExposes":            "assign:interactive,assign:runChat",
 	"TestVersionFlagPrintsWhatVersionDoes":                    "noHome",
-	"TestWaitEndsOnAFailedStart":                              "assign:spawnDaemon,stub:herdrServer,stub:spawnHerdr,stubLookPath",
+	"TestWaitEndsOnAFailedStart":                              "assign:spawnDaemon,stub:herdrServer,stub:spawnDaemon,stub:spawnHerdr,stub:tryHarnessCall,stubLookPath",
 	"TestWaitEndsOnFirstOutput":                               "assign:paneTail,stubLookPath,stubStart",
 	"TestWaitForTheYardmastersOutput":                         "assign:agentStatus,stubLookPath,stubPane,stubStart",
 	"TestWaitSaysTheHarnessWaitsInItsPane":                    "assign:pollEvery,assign:screenSettle,stubLookPath,stubPane,stubStart",

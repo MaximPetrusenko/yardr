@@ -651,6 +651,82 @@ func TestWaitEndsOnAFailedStart(t *testing.T) {
 		t.Errorf("a daemon just started: %+v", res)
 	}
 
+	// The shell in the agent's pane does not find the program this run finds:
+	// the PATH is the pane's, so the way on is that shell's, and the program
+	// works here, so no call is made to it. Another program's miss, or a
+	// program not here either, leaves the words as they are.
+	t.Run("not found in the pane", func(t *testing.T) {
+		stubLookPath(t, "claude", "git", "herdr")
+		tried := 0
+		stub(t, &tryHarnessCall, func(context.Context, string, string, []string) tryCheck {
+			tried++
+			return tryCheck{State: tryNotTried}
+		})
+		failed := func(pane string) string {
+			return "timeout: timed out waiting for agent startup (harness claude; pane: " + pane + ")"
+		}
+		const typed = "sh-3.2$ claude --permission-mode auto; "
+		const way = "the shell in the agent's pane does not find claude, which is here at /bin/claude: " +
+			"add /bin to PATH in that shell's startup file " +
+			"(~/.zshrc; for bash ~/.bashrc on Linux, its profile on macOS), and the next start finds it"
+		unlock, err := lockDaemon(cfg.DaemonLock(), 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct {
+			reason string
+			way    bool
+		}{
+			{failed(typed + "sh: claude: command not found; sh-3.2$"), true}, // bash, and sh where it is bash
+			{failed(typed + "zsh: command not found: claude"), true},         // zsh
+			{failed(typed + "sh: 1: claude: not found; $"), true},            // dash
+			{failed("claude: command not found"), true},                      // bash through Ubuntu's command-not-found
+			{failed(typed + "sh: claude-x: command not found"), false},
+			{failed(typed + "zsh: command not found: claude-x"), false},
+			{failed(typed + "sh: my-claude: command not found"), false},
+			{"exec: claude: command not found (harness claude; pane: Welcome)", false}, // not the pane's words
+		} {
+			if err := st.CrewStartFailedFor(ctx, "yardmaster", "", c.reason, time.Minute); err != nil {
+				t.Fatal(err)
+			}
+			tried = 0
+			res = a.startYard(ctx, cfg, st, "yardmaster", 30*time.Millisecond, io.Discard)
+			next := strings.Join(res.Next, "\n")
+			if strings.Contains(next, way) != c.way || strings.Contains(next, "keeps trying") == c.way || (tried == 0) != c.way {
+				t.Errorf("%q: %d calls, %q", c.reason, tried, next)
+			}
+		}
+
+		bash := failed(typed + "sh: claude: command not found")
+		stubLookPath(t, "git", "herdr")
+		if err := st.CrewStartFailedFor(ctx, "yardmaster", "", bash, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+		res = a.startYard(ctx, cfg, st, "yardmaster", 30*time.Millisecond, io.Discard)
+		if next := strings.Join(res.Next, "\n"); strings.Contains(next, way) || !strings.Contains(next, "install claude where PATH finds it") {
+			t.Errorf("a program not here either: %q", next)
+		}
+		unlock()
+
+		// A daemon this run starts has a PATH of its own, not the pane's, and
+		// a yardmaster it gave up on is told the same way on.
+		stubLookPath(t, "claude", "git", "herdr")
+		stub(t, &spawnDaemon, func([]string, *config.Config) (<-chan error, error) {
+			for range store.MaxStartFails {
+				if err := st.CrewStartFailedFor(ctx, "yardmaster", "", bash, time.Minute); err != nil {
+					return nil, err
+				}
+			}
+			return nil, nil
+		})
+		tried = 0
+		res = a.startYard(ctx, cfg, st, "yardmaster", time.Minute, io.Discard)
+		if next := strings.Join(res.Next, "\n"); !res.DaemonStarted || !strings.Contains(res.Problem, "the daemon gave up after") ||
+			!strings.Contains(next, way) || strings.Contains(next, "crew start") || tried != 0 {
+			t.Errorf("given up on: %d calls, %+v", tried, res)
+		}
+	})
+
 	// Everything on PATH, and the daemon gave up.
 	stubLookPath(t, "claude", "git", "herdr")
 	spawnDaemon = func([]string, *config.Config) (<-chan error, error) {

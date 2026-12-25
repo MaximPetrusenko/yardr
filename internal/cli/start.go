@@ -687,8 +687,9 @@ func placeOf(r store.CrewMember, yard string) *yardmasterPlace {
 func diagnose(ctx context.Context, cfg *config.Config, st store.API, r *store.CrewMember, yardmaster string, res *startResult) (known, next []string) {
 	yardr := yardrAt(cfg.Home)
 	gaveUp, started := false, res.DaemonStarted
-	// unseen is a program the last start did not find and this PATH has.
-	unseen := ""
+	// unseen is a program the last start did not find and this PATH has, and
+	// inPane where this PATH has the agent's, which its pane's shell did not.
+	unseen, inPane := "", ""
 	// ask is the harness to ask for one real answer: of a session that sits
 	// silent, or of a start that failed with every program there. The pane
 	// and the reason say what happened; the call says whether the harness
@@ -732,10 +733,11 @@ func diagnose(ctx context.Context, cfg *config.Config, st store.API, r *store.Cr
 		if reason := lastStartFailure(ctx, st, *r); reason != "" {
 			known = append(known, "the last start failed with: "+reason)
 			unseen = foundHere(reason)
-			// Not when herdr had no server for it, or the daemon did not find
-			// a program it runs: the harness was never started, and doctor's
-			// own line says what is wrong.
-			if unseen == "" && len(absent(*r)) == 0 && !strings.Contains(reason, "server_not_running") && !strings.Contains(reason, "server_unavailable") {
+			inPane = unseenInPane(reason, agents.Executable(agents.Kind(r.Config)))
+			// Not when herdr had no server for it, or the daemon or the pane's
+			// shell did not find a program: the harness was never started, and
+			// what is said of that is the way on.
+			if unseen == "" && inPane == "" && len(absent(*r)) == 0 && !strings.Contains(reason, "server_not_running") && !strings.Contains(reason, "server_unavailable") {
 				ask = kind
 			}
 		} else if r.Enabled {
@@ -760,6 +762,9 @@ func diagnose(ctx context.Context, cfg *config.Config, st store.API, r *store.Cr
 	// Not of a daemon this run started, which has this PATH.
 	case unseen != "" && running && !started:
 		next = append(next, olderPATH(cfg, yardr, unseen))
+	// The pane's PATH is not the daemon's: this run may have started it.
+	case inPane != "":
+		next = append(next, shellPATH(inPane))
 	case gaveUp:
 		next = append(next, fmt.Sprintf("once that is fixed, have the daemon try again: %s crew start %s", yardr, yardmaster))
 	case r != nil && len(absent(*r)) > 0:
