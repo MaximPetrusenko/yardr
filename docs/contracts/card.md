@@ -130,7 +130,8 @@ Version).
   that drives its card and its approval. It keeps the rule of the write above.
 - A change to the sentences of a row's card, or to what its `Seen` holds,
   makes every open card of that command stale after the upgrade, because an
-  approval compares them. Each such ask must be asked again.
+  approval compares them. The yard asks each again when someone approves it
+  (rule 10).
 
 ## Stored data
 
@@ -156,9 +157,9 @@ Version).
 | 5 | The card is the stored ask's own. The notes of the bead, as prime and review print them, are the card, and the queue's row and the bead's ask show the command and the weight the yard wrote, the queue's row with the yard's sentences and the command that takes the change back. | `TestRunAskCard` |
 | 6 | The weight of a card is the yard's. What a writer sends for it is thrown away. | `TestWeightIsTheYards` |
 | 7 | Nothing but `ApproveAsk` approves a run ask. A pick, words and an answer that says what ran are refused. | `TestRunAskTakesNoOtherAnswer` |
-| 8 | Approving a command is the operator's. Another user, the asker and nobody are refused, and so is an ask that proposes no command or was declined or taken back. A refused approval records nothing and changes nothing. | `TestApproveAskRefusals` |
+| 8 | Approving a command is the operator's. Another user, the asker and nobody are refused, and so is an ask that proposes no command or was declined or taken back. Each such refusal records nothing and changes nothing. | `TestApproveAskRefusals` |
 | 9 | A command runs once for one ask, and an approved ask takes no other answer. The approval records one answer that holds the command and what it printed, the change's own event names the bead and the ask, and the asker's inbox is told. The same person approving it again, with no turn and no values, runs nothing and is answered from that record; a device pairing's is refused, since its code is kept nowhere. | `TestApproveAsk`, `TestApprovalSentAgainMustBeTheSame` |
-| 10 | An approval is held to the yard the card was written from. Where the card the yard draws again differs from the stored one, in what it says or in what the command names, nothing runs and the ask stays open. A change that neither covers leaves the approval good. | `TestApproveAskRefusesWhenTheLimitChanged`, `TestApproveAskRefusesAnotherLinkOfTheSameName`, `TestApproveAskHoldsWhenSomethingElseChanged` |
+| 10 | An approval is held to the yard the card was written from. Where the card the yard draws again differs from the stored one, in what it says or in what the command names, nothing runs, and the yard takes the ask back and asks again with the card as it reads now, carrying no approval over; where it cannot, the ask stays open. A general card ends by its own clock and is not asked again. A change that neither covers leaves the approval good. | `TestApproveAskRefusesWhenTheLimitChanged`, `TestApproveAskRefusesAnotherLinkOfTheSameName`, `TestApproveAskHoldsWhenSomethingElseChanged`, `TestAskedAgainTheYardsOwnCard`, `TestAskedAgainLeavesAnExpiredGeneralCard` |
 | 11 | A card is weighed again at approval. One whose weight is not the one it showed is refused, and a weighty card is approved only by a call that says its person saw the weight. | `TestWeightIsHeldAtApproval` |
 | 12 | An approval runs the command as the yard stored it. A stored form the yard did not write runs nothing. | `TestGeneralApprovalCarriesOnce` |
 | 13 | A stored card whose arguments the build cannot read is refused on approval, with the reason, and is never carried. | unchecked |

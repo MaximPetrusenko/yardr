@@ -218,7 +218,12 @@ func (w *wtx) askedHostedCall(ctx context.Context, argv []string, to, actor stri
 	if err != nil || !mintsHosted(d.MintArgv(w.store.home, src.MintCommand)) {
 		return nil, false, nil
 	}
-	c, err := w.store.sourceCallerIn(ctx, w.Tx, sessionOf(ctx), actor)
+	var c *sourceCaller
+	if agent, again := ctx.Value(cardAgentKey{}).(string); again {
+		c, err = w.recordedCaller(agent)
+	} else {
+		c, err = w.store.sourceCallerIn(ctx, w.Tx, sessionOf(ctx), actor)
+	}
 	if err != nil || c.sess == nil && c.crew == nil {
 		return nil, err != nil, err
 	}
@@ -277,31 +282,51 @@ func (w *wtx) discloseHostedCall(card AskRun, a *hostedAgent, src *Source) (AskR
 	return card, nil
 }
 
-// hostedCallCard rebuilds the disclosure and checks that the asking agent still runs.
-func (w *wtx) hostedCallCard(card AskRun, was map[string]string) (AskRun, *hostedAgent, error) {
-	sid, isSession := strings.CutPrefix(was[seenAgent], "session:")
-	name, user, _ := strings.Cut(strings.TrimPrefix(was[seenAgent], "crew:"), "/")
+// cardAgentKey is the context key of the agent a call card asked again is
+// of, as the old card records it (hostedAgent.id).
+type cardAgentKey struct{}
+
+// ofCardAgent is ctx for asking a hosted call card again of the agent it is
+// of, which the approver's call names nowhere (askedAgain). Only this
+// process can set it, so no caller asks as another agent.
+func ofCardAgent(ctx context.Context, agent string) context.Context {
+	return context.WithValue(ctx, cardAgentKey{}, agent)
+}
+
+// recordedCaller is the caller a card's agent names, read from no pane: the
+// card outlives the one it was asked from, so a crew member's conversation is
+// the card's own word for it.
+func (w *wtx) recordedCaller(agent string) (*sourceCaller, error) {
+	sid, isSession := strings.CutPrefix(agent, "session:")
+	name, user, _ := strings.Cut(strings.TrimPrefix(agent, "crew:"), "/")
 	user, _, _ = strings.Cut(user, "/")
-	if was[seenAgent] == "" || w.store == nil {
-		return card, nil, nil
-	} else if isSession {
+	if isSession {
 		name = ""
 	} else {
 		sid = ""
+	}
+	c, err := w.store.sourceCallerIn(context.Background(), w.Tx, sid, name)
+	if err == nil {
+		c.user = user
+	}
+	return c, err
+}
+
+// hostedCallCard rebuilds the disclosure and checks that the asking agent still runs.
+func (w *wtx) hostedCallCard(card AskRun, was map[string]string) (AskRun, *hostedAgent, error) {
+	if was[seenAgent] == "" || w.store == nil {
+		return card, nil, nil
 	}
 	src, _, err := sourceIn(w.Tx, card.Argv[1])
 	if err != nil {
 		return AskRun{}, nil, err
 	}
-	c, err := w.store.sourceCallerIn(context.Background(), w.Tx, sid, name)
+	c, err := w.recordedCaller(was[seenAgent])
 	if err == nil && c.refused != "" {
 		err = fmt.Errorf("the agent that asked calls nothing now: %s", c.refused)
 	}
 	var a *hostedAgent
 	if err == nil {
-		// The approval comes from no pane of the crew member: the card
-		// says whose conversation asked.
-		c.user = user
 		a, err = w.hostedAgentOf(c)
 	}
 	if err == nil {

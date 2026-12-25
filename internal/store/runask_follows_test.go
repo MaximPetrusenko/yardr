@@ -108,7 +108,8 @@ func TestFollowOnsRunAfterTheirLead(t *testing.T) {
 	}
 
 	// The third follow-on is stale at its turn, since the second changed
-	// what it says is there now: the run stops there.
+	// what it says is there now: the run stops there, and the yard takes its
+	// card back and asks again, as a card of its own.
 	done, err := y.ApproveAsk(y.ctx, y.bead, lead, "mckean", true, nil, 3)
 	if err != nil {
 		t.Fatal(err)
@@ -117,23 +118,22 @@ func TestFollowOnsRunAfterTheirLead(t *testing.T) {
 	if f == nil || len(f.Ran) != 2 || f.Ran[0].Ask != grant || f.Ran[1].Ask != updates || !slices.Equal(f.Wait, []uint64{last}) || f.Refused == "" {
 		t.Fatalf("the follow-ons did %+v", f)
 	}
-	if got := y.answeredAs(t, lead, grant, updates, last); !slices.Equal(got, []AskState{AskAnswered, AskAnswered, AskAnswered, AskOpen}) {
+	anew := askedAgainSeq(t, errors.New(f.Refused))
+	if got := y.answeredAs(t, lead, grant, updates, last, anew); !slices.Equal(got, []AskState{AskAnswered, AskAnswered, AskAnswered, AskTakenBack, AskOpen}) {
 		t.Fatalf("the asks are %v after the approval", got)
 	}
 	if got := y.grants(t); len(got) != 1 {
 		t.Fatalf("the grants after the approval = %v", got)
 	}
-	// Approved again, the card says what the first approval ran and what still
-	// waits, and runs nothing.
-	const notKept = "the first approval did not run it, and the reason it gave then is not kept"
+	// Approved again, the card says what the first approval ran, and nothing
+	// of it waits: the card asked again is none of its follow-ons.
 	again := y.approvedAgain(t, lead, "mckean")
 	if a := again.Follows; again.Result != done.Result || a == nil || !reflect.DeepEqual(a.Ran, f.Ran) ||
-		!slices.Equal(a.Wait, f.Wait) || a.Refused != notKept {
+		len(a.Wait) != 0 || a.Refused != "" {
 		t.Fatalf("approving again answers %+v with follow-ons %+v", again, again.Follows)
 	}
-	// The ones that wait are cards of their own now.
 	q, err = y.UserAsks(y.ctx, "mckean", "mckean")
-	if err != nil || len(q.Open) != 1 || q.Open[0].Ask != last || len(q.Open[0].Follows) != 0 {
+	if err != nil || len(q.Open) != 1 || q.Open[0].Ask != anew || len(q.Open[0].Follows) != 0 {
 		t.Fatalf("the queue after the approval = %+v, %v", q.Open, err)
 	}
 

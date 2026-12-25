@@ -142,14 +142,7 @@ func TestPackInstallStale(t *testing.T) {
 		y, _ := needfulYard(t, &text)
 		seq := needfulAsk(t, y)
 		text = "#!/bin/sh\nexit 0\n"
-		_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
-		if err == nil || !strings.Contains(err.Error(), "its bytes changed since") {
-			t.Fatalf("ApproveAsk = %v, want a bytes-changed refusal", err)
-		}
-		wantStale(t, err)
-		if r := y.asked(t, seq); r.State != AskOpen {
-			t.Fatalf("the ask is %s after a refused approval", r.State)
-		}
+		y.refusedStale(t, seq, "its bytes changed since")
 	})
 	t.Run("installed since", func(t *testing.T) {
 		text := installFake
@@ -158,13 +151,7 @@ func TestPackInstallStale(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(bin, "fake-tool"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
-		if err == nil || !strings.Contains(err.Error(), "it is installed since") {
-			t.Fatalf("ApproveAsk = %v, want an installed-since refusal", err)
-		}
-		if r := y.asked(t, seq); r.State != AskOpen {
-			t.Fatalf("the ask is %s after a refused approval", r.State)
-		}
+		y.refusedKept(t, seq, "it is installed since")
 	})
 }
 

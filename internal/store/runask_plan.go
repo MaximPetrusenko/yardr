@@ -190,40 +190,46 @@ func planBack(command, name string, p RunPlan, order []string) string {
 	return strings.Join(append(append(back, flags...), unset...), " ")
 }
 
-// replanError refuses an approval whose plan reads otherwise now: why says
-// what moved, and the refusal ends in how the yard asked again (askedAgain).
-type replanError struct {
-	seq uint64
-	why string
-}
-
-func (e *replanError) Error() string { return e.why + ". " + nothingRan }
-
 // askedAgain is what ApproveAsk answers for the refusal err of the approval
-// of the ask seq on the bead id by actor: err itself, unless it refused a
-// plan that reads otherwise now. Then the refusing write took nothing back,
-// and one write more asks again: the same command, with what its writer
-// carried beside it, from the same asker to the same person, with the card
-// the row draws now, and the old ask taken back naming the new one. The
-// replacement is filed as AddAsk would file it for the asker, so every check
-// a new ask meets it meets: a command the asker may now run themselves, or
-// may no longer propose, is not asked again, and the refusal says why.
+// of the ask seq on the bead id by actor: err itself, unless it refused the
+// card as stale, which the yard no longer writes as it stands (RefusedStale).
+// Then the refusing write took nothing back, and one write more asks again:
+// the same command, with what its writer carried beside it, from the same
+// asker to the same person, with the card the row draws now, and the old ask
+// taken back naming the new one. The replacement is filed as AddAsk would
+// file it for the asker, so every check a new ask meets it meets: a command
+// the asker may now run themselves, or may no longer propose, is not asked
+// again, and the refusal says why. A general card is not asked again.
+//
+// It takes the ask's lock, so the approval that refused must have released
+// every lock of it.
 func (s *Store) askedAgain(ctx context.Context, id string, seq uint64, actor string, err error) error {
-	var stale *replanError
-	if !errors.As(err, &stale) {
+	var stale refusal
+	if !errors.As(err, &stale) || stale.reason != RefusedStale {
 		return err
 	}
-	again, asker, err := s.openRunAsk(ctx, id, seq)
-	if err != nil {
-		return fmt.Errorf("%s, and the yard could not ask again: %w. %s", stale.why, err, nothingRan)
+	why := strings.TrimSuffix(stale.Error(), ". "+nothingRan)
+	again, asker, agent, openErr := s.openRunAsk(ctx, id, seq)
+	if openErr != nil {
+		return refuse(RefusedStale, fmt.Errorf("%s, and the yard could not ask again: %w. %s", why, openErr, nothingRan))
+	}
+	// A general card ends by its own clock (ExpireGeneralCards).
+	if again.Run != nil && again.Run.General != nil {
+		return err
 	}
 	// The replacement is the asker's ask and not the approver's call: it
 	// names no caller and no session of the approver's, so the asker's
 	// gates are the asker's.
 	quiet := WithSession(WithCaller(ctx, 0), "")
+	if asker == stageAskAuthor {
+		quiet = WithYardRunAsk(quiet)
+	}
+	if agent != "" {
+		quiet = ofCardAgent(quiet, agent)
+	}
 	add, err := s.newAsk(quiet, again, asker)
 	if err != nil {
-		return fmt.Errorf("%s, and the yard could not ask again: %w. %s", stale.why, err, nothingRan)
+		return refuse(RefusedStale, fmt.Errorf("%s, and the yard could not ask again: %w. %s", why, err, nothingRan))
 	}
 	defer s.lockAsk(id, seq)()
 	var fresh uint64
@@ -270,19 +276,22 @@ func (s *Store) askedAgain(ctx context.Context, id string, seq uint64, actor str
 		return w.settleCopies(row, ans, nil, "")
 	})
 	if err != nil {
-		return fmt.Errorf("%s, and the yard could not ask again: %w. %s", stale.why, err, nothingRan)
+		return refuse(RefusedStale, fmt.Errorf("%s, and the yard could not ask again: %w. %s", why, err, nothingRan))
 	}
-	return refuse(RefusedStale, fmt.Errorf("%s. Nothing ran: the yard took ask %d back and asked again as ask %d, with the card as the yard reads it now", stale.why, seq, fresh))
+	return refuse(RefusedStale, fmt.Errorf("%s. Nothing ran: the yard took ask %d back and asked again as ask %d, with the card as the yard reads it now", why, seq, fresh))
 }
 
 // openRunAsk is the run ask seq on the bead id as its writer would send it
 // again, with its asker: the question, the person and the context as asked,
 // and of the command only what a writer sends (argv and what it carries
-// beside it), since the rest is the yard's to write.
-func (s *Store) openRunAsk(ctx context.Context, id string, seq uint64) (Ask, string, error) {
+// beside it), since the rest is the yard's to write. A claim card carries its
+// address, which only the yard's own write may (askedRun), and a depot-push
+// ask its depot and direction. agent is the one a hosted call card is of
+// (discloseHostedCall), "" for every other: no writer sends it.
+func (s *Store) openRunAsk(ctx context.Context, id string, seq uint64) (again Ask, asker, agent string, err error) {
 	notes, err := s.Notes(ctx, id)
 	if err != nil {
-		return Ask{}, "", err
+		return Ask{}, "", "", err
 	}
 	for _, n := range notes {
 		if n.Seq != seq || n.Kind != NoteAsk {
@@ -290,16 +299,20 @@ func (s *Store) openRunAsk(ctx context.Context, id string, seq uint64) (Ask, str
 		}
 		ask, err := ParseAsk(n)
 		if err != nil {
-			return Ask{}, "", err
+			return Ask{}, "", "", err
+		}
+		if d := ask.DepotPush; d != nil {
+			return Ask{Question: ask.Question, To: ask.To, Context: ask.Context, DepotPush: &AskDepotPush{Depot: d.Depot, Off: d.Off}}, n.Author, "", nil
 		}
 		if ask.Run == nil {
 			break
 		}
 		was := *ask.Run
-		again := Ask{Question: ask.Question, To: ask.To, Context: ask.Context, Run: &AskRun{
-			Argv: was.Argv, Carried: was.Carried, Test: was.Test, Cmd: was.Cmd, Role: was.Role, HookTable: was.HookTable, Flow: was.Flow,
+		again = Ask{Question: ask.Question, To: ask.To, Context: ask.Context, Run: &AskRun{
+			Argv: was.Argv, General: was.General, Carried: was.Carried, Test: was.Test, Cmd: was.Cmd, Role: was.Role, HookTable: was.HookTable, Flow: was.Flow,
+			Value: was.Value,
 		}}
-		return again, n.Author, nil
+		return again, n.Author, was.Seen[seenAgent], nil
 	}
-	return Ask{}, "", fmt.Errorf("bead %s has no run ask %d", id, seq)
+	return Ask{}, "", "", fmt.Errorf("bead %s has no run ask %d", id, seq)
 }

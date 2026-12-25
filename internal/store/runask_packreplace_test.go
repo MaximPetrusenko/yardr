@@ -130,10 +130,7 @@ func packApplyReplaceStale(t *testing.T) {
 	ask.Run.Argv = []string{"pack apply starter --depot web --replace scripts/merge-local"}
 	seq := y.ask(t, ask, "yardmaster")
 	f.plan.Objects[0].FileOldSHA = replaceSum("#!/bin/sh\necho moved\n")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "scripts/merge-local") || !strings.Contains(err.Error(), nothingRan) {
-		t.Fatalf("moved replaced file: ApproveAsk = %v", err)
-	}
+	y.refusedStale(t, seq, "scripts/merge-local")
 }
 
 // --replace refusals: missing payload, non-replaceable file, over payload cap,

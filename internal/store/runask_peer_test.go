@@ -302,7 +302,7 @@ func TestRunAskPeerAllowTrust(t *testing.T) {
 	if _, err := y.AllowPeer(y.ctx, "airy", PeerAllow{Expose: []string{"yardmaster"}}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, seq, "the card is from before that changed")
+	y.refusedKept(t, seq, "the card is from before that changed")
 	if p := y.peerOf(t, "airy"); !slices.Equal(p.Expose, []string{"ada", "yardmaster"}) {
 		t.Fatalf("the refused approval left the link exposing %v", p.Expose)
 	}

@@ -76,24 +76,22 @@ func TestSourceChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 	if page, err := y.Store.InboxFor(y.ctx, "yardmaster", "", 0); err != nil || page.Total != 1 {
 		t.Fatalf("the asker's inbox after a second change = %+v, %v, want the one tell", page, err)
 	}
-	// The ask is indeed stale: its approval is refused and records nothing.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
-		t.Fatalf("approving the stale ask = %v, want a refusal that ran nothing", err)
-	}
-	// Taken back and asked again, the new ask is covered.
-	if err := y.TakeBackAsk(y.ctx, y.bead, seq, "asking again", "yardmaster"); err != nil {
-		t.Fatal(err)
-	}
-	again := y.ask(t, listAsk("mckean", "source", "set", "crm", "calls_per_hour=200"), "yardmaster")
+	// The ask is indeed stale: its approval is refused, and the yard asks
+	// again. The new ask is covered.
+	again := y.refusedStale(t, seq, "was written from another declaration of the source crm: it was replaced since")
 	if _, err := y.PutSource(y.ctx, "crm.yaml", runCRM+"# a fourth\n", "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	page, err = y.Store.InboxFor(y.ctx, "yardmaster", "", 0)
-	if err != nil || page.Total != 2 {
-		t.Fatalf("the asker's inbox = %+v, %v, want two tells", page, err)
+	if err != nil || page.Total != 3 {
+		t.Fatalf("the asker's inbox = %+v, %v, want the taking back between two tells", page, err)
 	}
-	line, _ = page.Events[1].Data["answer"].(string)
-	if !strings.Contains(line, fmt.Sprint(again)) {
+	// The asker hears that the yard took the card back, too.
+	if line, _ = page.Events[1].Data["answer"].(string); !strings.Contains(line, "took back") || !strings.Contains(line, "asked again as ask "+fmt.Sprint(again)) {
+		t.Fatalf("the asker heard of the taking back:\n%s", line)
+	}
+	line, _ = page.Events[2].Data["answer"].(string)
+	if page.Events[2].Kind != "ask_stale" || !strings.Contains(line, fmt.Sprint(again)) {
 		t.Fatalf("the second tell names no ask %d:\n%s", again, line)
 	}
 }
@@ -238,15 +236,9 @@ func TestGroupChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantTells(2)
-	// The open ask is indeed stale: its approval is refused, running nothing.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, open, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
-		t.Fatalf("approving the stale ask = %v, want a refusal that ran nothing", err)
-	}
-	// Taken back and asked again, the new ask is covered.
-	if err := y.TakeBackAsk(y.ctx, y.bead, open, "asking again", "yardmaster"); err != nil {
-		t.Fatal(err)
-	}
-	again := y.ask(t, listAsk("mckean", "group", "set", "builders", "cmd=./deploy.sh"), "yardmaster")
+	// The open ask is indeed stale: its approval is refused, and the yard
+	// asks again. The new ask is covered.
+	again := y.refusedStale(t, open, "was written when the group builders was another: it was set since")
 	if _, err := y.SetGroup(y.ctx, "builders", GroupEdit{Set: map[string]any{"cmd": "make again"}}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
@@ -656,15 +648,9 @@ func TestPeerChangeTellsCrewAskerOfStaleRunAsk(t *testing.T) {
 	if got := peerTells(t, y); len(got) != 2 {
 		t.Fatalf("the bead holds %d tells after a second change, want the two", len(got))
 	}
-	// The open ask is indeed stale: its approval is refused, running nothing.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, open, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
-		t.Fatalf("approving the stale ask = %v, want a refusal that ran nothing", err)
-	}
-	// Taken back and asked again, the new ask is covered.
-	if err := y.TakeBackAsk(y.ctx, y.bead, open, "asking again", "yardmaster"); err != nil {
-		t.Fatal(err)
-	}
-	again := y.ask(t, listAsk("mckean", "peer", "allow", "airy", "--receive", "bead"), "yardmaster")
+	// The open ask is indeed stale: its approval is refused, and the yard
+	// asks again. The new ask is covered.
+	again := y.refusedStale(t, open, "takes nothing from it now.\" now: the card is from before that changed")
 	if _, err := y.AllowPeer(y.ctx, "airy", PeerAllow{Receive: []string{PeerMail}}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
@@ -1828,7 +1814,7 @@ func TestUserRoleAndOperatorsTellAsker(t *testing.T) {
 		t.Fatalf("the role write told demote %v and promote %v, want both", demoteTold, promoteTold)
 	}
 	y.refusedStale(t, demote, "the yard had other operators")
-	y.refusedStale(t, promote, "the role of bob was another")
+	y.refusedKept(t, promote, "the role of bob was another")
 	// Naming a standing member as the operator setting's user gives them
 	// the role in that write, and tells a fresh operators hold.
 	if _, err := y.AddUser(y.ctx, "carol", "ada"); err != nil {

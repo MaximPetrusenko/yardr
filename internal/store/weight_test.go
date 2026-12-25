@@ -337,15 +337,18 @@ func TestWeightIsHeldAtApproval(t *testing.T) {
 
 	// Written without weight, weighty now.
 	seq := y.askUnweighed(t, listAsk("mckean", "source grant crm note --crew yardmaster"), "yardmaster")
-	wantStale(t, y.refusedStale(t, seq, "ask "+itoa(seq)+" was written without its weight, and the yard weighs it weighty (outside) now"))
+	y.refusedStale(t, seq, "ask "+itoa(seq)+" was written without its weight, and the yard weighs it weighty (outside) now")
 	if got := y.grants(t); len(got) != 0 {
 		t.Fatalf("a stale approval granted %v", got)
 	}
 	// The client's word that its person saw the weight is no stand-in for
 	// a card that never showed it: the refusal is the stale one still.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "was written without its weight") {
+	seq = y.askUnweighed(t, listAsk("mckean", "source grant crm note --crew yardmaster"), "yardmaster")
+	_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
+	if err == nil || !strings.Contains(err.Error(), "was written without its weight") {
 		t.Fatalf("approving a card written without weight, with the word = %v", err)
 	}
+	y.askedAnew(t, seq, err)
 
 	// Written without weight, routine now: approved as before.
 	seq = y.askUnweighed(t, listAsk("mckean", "source set crm calls_per_hour=30"), "yardmaster")
@@ -366,7 +369,7 @@ func TestWeightIsHeldAtApproval(t *testing.T) {
 	if _, err := y.SetSource(y.ctx, "crm", SourceUpdatesPerHour, "1", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	wantStale(t, y.refusedStale(t, seq, "ask "+itoa(seq)+" was weighed weighty (outside) when it was written, and the yard weighs it routine now"))
+	y.refusedStale(t, seq, "ask "+itoa(seq)+" was weighed weighty (outside) when it was written, and the yard weighs it routine now")
 	if got := y.source(t).CallLimit(); got != 2 {
 		t.Fatalf("a stale approval set calls_per_hour to %d", got)
 	}
@@ -380,6 +383,7 @@ func TestWeightIsHeldAtApproval(t *testing.T) {
 		t.Fatalf("the grant weighs %v", got)
 	}
 	want := "ask " + itoa(seq) + ` is weighty (outside): approve it where its weight is shown; a client sends "weighed": true once its person has passed its gate`
+	answered := len(answerNotes(t, y))
 	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || err.Error() != want {
 		t.Fatalf("approving a weighty card without the word = %v, want %q", err, want)
 	}
@@ -389,8 +393,8 @@ func TestWeightIsHeldAtApproval(t *testing.T) {
 	if r := y.asked(t, seq); r.State != AskOpen {
 		t.Fatalf("the ask is %s after the refusal, want it open", r.State)
 	}
-	if answers := answerNotes(t, y); len(answers) != 1 {
-		t.Fatalf("a refused approval left answers %+v, want the one routine approval above", answers)
+	if answers := answerNotes(t, y); len(answers) != answered {
+		t.Fatalf("a refused approval left answers %+v, want none beyond the %d before", answers, answered)
 	}
 	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatalf("approving the same card with the word = %v", err)

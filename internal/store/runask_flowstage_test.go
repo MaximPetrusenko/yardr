@@ -319,7 +319,7 @@ func TestRunAskFlowSetStageIsStaleWhereTheFileMoved(t *testing.T) {
 	// Appeared since, with other text.
 	seq := y.ask(t, stageAsk("Mine.\n", "code", "work", "--digest", "none"), "yardmaster")
 	y.putStage(t, "work", "Theirs.\n", 0o644)
-	y.refusedStale(t, seq, "was written when no stage file stood for stage work of the flow code: one appeared since. ")
+	y.refusedKept(t, seq, "was written when no stage file stood for stage work of the flow code: one appeared since")
 	y.stageIs(t, "work", "Theirs.\n", 0o644)
 
 	// Changed since, by the store's own write: that write is named.
@@ -333,18 +333,18 @@ func TestRunAskFlowSetStageIsStaleWhereTheFileMoved(t *testing.T) {
 	// Emptied and removed since.
 	seq = y.ask(t, stageAsk("Mine.\n", "code", "work", "--digest", sha256Hex("Theirs again.\n")), "yardmaster")
 	y.putStage(t, "work", "\n", 0o644)
-	y.refusedStale(t, seq, "had a stage file: it was removed or emptied since")
+	y.refusedKept(t, seq, "had a stage file: it was removed or emptied since")
 	if err := os.Remove(y.stagePath("work")); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, seq, "had a stage file: it was removed or emptied since")
+	y.refusedKept(t, seq, "had a stage file: it was removed or emptied since")
 	y.stageIs(t, "work", "", 0o644)
 
 	// Even identical text written by someone else since the ask is stale:
 	// the file appeared under --digest none, leaving the disk as it was.
 	seq = y.ask(t, stageAsk("Mine.\n", "code", "work", "--digest", "none"), "yardmaster")
 	y.putStage(t, "work", "Mine.\n", 0o640)
-	y.refusedStale(t, seq, "was written when no stage file stood for stage work of the flow code: one appeared since")
+	y.refusedKept(t, seq, "was written when no stage file stood for stage work of the flow code: one appeared since")
 	y.stageIs(t, "work", "Mine.\n", 0o640)
 
 	// A flow that became a pack's since is another card, not the same
@@ -726,7 +726,7 @@ func TestPutStageFileRunTwiceEndsTheSame(t *testing.T) {
 		t.Fatal(err)
 	}
 	y.historyHolds(t, once, "Smoke it.\n", twice)
-	y.refusedStale(t, seq, "was written when the stage file of stage work of the flow code was another: it was changed since")
+	y.refusedKept(t, seq, "was written when the stage file of stage work of the flow code was another: it was changed since")
 	y.historyHolds(t, once, "Smoke it.\n", twice)
 
 	if want := []string{
@@ -760,11 +760,12 @@ func TestFlowSetStaleNamesTheFlowsWriteNotAStageFiles(t *testing.T) {
 	if _, err := y.PutStageFile(y.ctx, "code", "in", "Wait here.\n", "", "mckean", true); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, seq, "was written when the flow code was another: it was set since (flow_set, ")
 	_, err = y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
-	if err == nil || !strings.Contains(err.Error(), "by ada)") || strings.Contains(err.Error(), "by mckean)") {
-		t.Errorf("the refusal is %v, want it to name ada's write of the flow", err)
+	if err == nil || !strings.Contains(err.Error(), "was written when the flow code was another: it was set since (flow_set, ") ||
+		!strings.Contains(err.Error(), "by ada)") || strings.Contains(err.Error(), "by mckean)") {
+		t.Fatalf("the refusal is %v, want it to name ada's write of the flow", err)
 	}
+	y.askedAnew(t, seq, err)
 }
 
 // ApproveAsk on the ordinary branch serializes external file writes (such as
@@ -833,7 +834,8 @@ func TestApproveAskOrdinarySerializesRollbackRetryWithConcurrentDefer(t *testing
 		t.Parallel()
 		y := listYard(t)
 		seq := y.ask(t, listAsk("mckean", "crew", "set", "yardmaster", "preset=bypass"), "yardmaster")
-		// Mutate the crew member so ApproveAsk hits replanError -> askedAgain.
+		// Mutate the crew member so the approval is refused as stale and the
+		// yard asks again.
 		y.crew(t, map[string]any{"kind": "claude", "args": []string{"--safe"}})
 		_, err := y.ApproveAsk(ExpectAskTurn(y.ctx, 0), y.bead, seq, "mckean", true, nil, 0)
 		if err == nil || !strings.Contains(err.Error(), "asked again as ask") {

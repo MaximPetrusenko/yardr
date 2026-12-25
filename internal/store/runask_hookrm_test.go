@@ -310,19 +310,14 @@ func TestRunAskHookRmStale(t *testing.T) {
 	if _, err := y.PutHook(y.ctx, Hook{Name: "linear", Source: "crm", SecretFile: HookSecretFile(y.home, "linear")}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "was written when the hook linear was another") {
-		t.Fatalf("approving stale = %v", err)
-	}
+	again := y.refusedStale(t, seq, "was written when the hook linear was another")
 	if h, err := y.GetHook(y.ctx, "linear"); err != nil || h.Source != "crm" {
 		t.Fatalf("the refused approval left %+v, %v", h, err)
 	}
 	if err := y.DeleteHook(y.ctx, "linear", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "hook linear: not found") {
-		t.Fatalf("approving a hook removed since = %v", err)
-	}
+	y.refusedUndrawn(t, again, "hook linear: not found")
 	if _, err := y.GetHook(y.ctx, "crm"); err != nil {
 		t.Fatalf("the other hook was removed: %v", err)
 	}

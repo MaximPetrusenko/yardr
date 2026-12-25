@@ -531,3 +531,106 @@ func TestHostedCallAllowanceExpires(t *testing.T) {
 		t.Fatalf("a call after the allowance expired = %v", err)
 	}
 }
+
+// card is the command the ask seq on the yard's bead proposes.
+func (y *hostedYard) card(t *testing.T, seq uint64) *store.AskRun {
+	t.Helper()
+	notes, err := y.s.Notes(y.ctx, y.bead.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range store.ResolveAsks(notes, time.Now()) {
+		if r.Note.Seq == seq {
+			return r.Ask.Run
+		}
+	}
+	t.Fatalf("no ask %d", seq)
+	return nil
+}
+
+// A hosted call card the yard would write otherwise now is taken back and
+// asked again of the agent that asked, which the approver's call names
+// nowhere: a session's card for that session, and a crew member's for the
+// conversation it was asked from and not for the line.
+func TestHostedCallCardAskedAgain(t *testing.T) {
+	t.Parallel()
+	y := newHostedYard(t)
+	y.terms(t, "Anthropic", true)
+	write := map[string]string{"docId": "d1", "paragraphs": "Lunch-places-for-Friday"}
+	line := "call google-docs write docId=d1 paragraphs=Lunch-places-for-Friday"
+	// again changes the source's declaration under the card seq, which the
+	// approval of it then refuses, and answers the card the yard asked
+	// instead, which is of the same agent.
+	again := func(seq uint64) uint64 {
+		t.Helper()
+		was := y.card(t, seq)
+		y.declare(t, "NORMAL", fmt.Sprintf("# changed since ask %d\n", seq))
+		_, err := y.s.ApproveAsk(y.ctx, y.bead.ID, seq, "jo", true, nil, 0)
+		var fresh uint64
+		if err == nil {
+			t.Fatalf("the stale card %d was approved", seq)
+		}
+		_, after, ok := strings.Cut(err.Error(), "asked again as ask ")
+		if !ok {
+			t.Fatalf("the refusal names no ask asked again: %v", err)
+		}
+		if _, err := fmt.Sscanf(after, "%d", &fresh); err != nil {
+			t.Fatal(err)
+		}
+		if now := y.card(t, fresh); now.Seen["agent"] != was.Seen["agent"] {
+			t.Fatalf("the card asked again is of %q, the first of %q", now.Seen["agent"], was.Seen["agent"])
+		}
+		return fresh
+	}
+	approve := func(seq uint64) {
+		t.Helper()
+		if _, err := y.s.ApproveAsk(y.ctx, y.bead.ID, seq, "jo", true, nil, 0); err != nil {
+			t.Fatalf("approving the card asked again: %v", err)
+		}
+	}
+
+	seq, err := y.ask(line)
+	if err != nil {
+		t.Fatal(err)
+	}
+	approve(again(seq))
+	if _, err := y.call("write", write); err != nil {
+		t.Fatalf("the call the card asked again allowed = %v", err)
+	}
+
+	conversing := map[string]any{store.EnvForPrefix + "jo": filepath.Join(t.TempDir(), "jo.env")}
+	if _, err := y.s.PutCrew(y.ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr", Config: conversing}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y.s.GrantSource(y.ctx, "google-docs", "write", store.Grantee{Crew: "yardmaster"}, "", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	me := os.Getpid()
+	handle := map[string]any{"shell_pid": me}
+	if ps, err := peer.Describe(me); err == nil {
+		handle["shell_start"] = ps.Start
+	}
+	// This process is the member's pane from here on, which a socket would
+	// say of the operator's calls too: they are made in the owning one.
+	y.s = y.owned
+	// The member's line runs too, which the card is not of.
+	if err := y.s.CrewStartedFor(y.ctx, "yardmaster", "", map[string]any{"pane": "p1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.s.CrewStartedFor(y.ctx, "yardmaster", "jo", handle); err != nil {
+		t.Fatal(err)
+	}
+	from := store.WithCaller(y.ctx, me)
+	seq, err = y.owned.AddAsk(from, y.bead.ID, store.Ask{Question: "Make this call of google-docs?", To: "jo",
+		Context: []string{"The conversation needs its answer."}, Run: &store.AskRun{Argv: []string{line}}}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if agent := y.card(t, seq).Seen["agent"]; !strings.HasPrefix(agent, "crew:yardmaster/jo/") {
+		t.Fatalf("the conversation's card is of %q", agent)
+	}
+	approve(again(seq))
+	if _, err := y.owned.CallSource(from, store.SourceCall{Source: "google-docs", Call: "write", Params: write, Actor: "yardmaster"}); err != nil {
+		t.Fatalf("the conversation's call the card asked again allowed = %v", err)
+	}
+}

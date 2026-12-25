@@ -613,18 +613,23 @@ func TestExpectAskTurnGuardsRunApproval(t *testing.T) {
 
 // An approval is refused when the yard changed since the ask: the link
 // takes another number of mails than the card says, in the words of the
-// change. Nothing runs, and the ask stays open to be declined.
+// change. Nothing runs, and the yard asks again with the card as it reads
+// now, or, where the link takes the number already, leaves the ask open to be
+// declined.
 func TestApproveAskRefusesWhenTheLimitChanged(t *testing.T) {
 	t.Parallel()
-	const nothing = " Nothing ran. Decline it; it is asked again if it is still wanted."
+	const asked = " Nothing ran: the yard took ask 1 back and asked again as ask 2, with the card as the yard reads it now"
 	for _, c := range []struct {
 		name string
 		to   int
 		want string
+		// kept is a limit the command would not change now, which the
+		// yard cannot ask again.
+		kept bool
 	}{
-		{"raised", 100, "ask 1 says the link with airy takes 30 mails an hour now, and it takes 100: the card is from before that changed." + nothing},
-		{"lowered", 10, "ask 1 says the link with airy takes 30 mails an hour now, and it takes 10: the card is from before that changed." + nothing},
-		{"made already", 300, "ask 1 says the link with airy takes 30 mails an hour now, and it takes 300 already: nothing is left to change." + nothing},
+		{"raised", 100, "ask 1 says the link with airy takes 30 mails an hour now, and it takes 100: the card is from before that changed." + asked, false},
+		{"lowered", 10, "ask 1 says the link with airy takes 30 mails an hour now, and it takes 10: the card is from before that changed." + asked, false},
+		{"made already", 300, "ask 1 says the link with airy takes 30 mails an hour now, and it takes 300 already: nothing is left to change, and the yard could not ask again: yardr peer allow airy --mail-limit 300 needs no approval: run it yourself. Nothing ran. Decline it; it is asked again if it is still wanted.", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			y, _ := runYard(t)
@@ -632,7 +637,8 @@ func TestApproveAskRefusesWhenTheLimitChanged(t *testing.T) {
 			if _, err := y.AllowPeer(y.ctx, "airy", PeerAllow{MailLimit: c.to}, "mckean"); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || err.Error() != c.want {
+			_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
+			if err == nil || err.Error() != c.want {
 				t.Fatalf("ApproveAsk = %v, want %q", err, c.want)
 			}
 			if got := y.limit(t); got != c.to {
@@ -641,10 +647,20 @@ func TestApproveAskRefusesWhenTheLimitChanged(t *testing.T) {
 			if evs, _ := y.EventsOfKind(y.ctx, "peer_allowed", 10); len(evs) != 1 {
 				t.Fatalf("peer_allowed events = %d, want the change in between alone", len(evs))
 			}
-			if r := y.asked(t, seq); r.State != AskOpen || len(answerNotes(t, y)) != 0 {
-				t.Fatalf("the ask is %s after a refused approval", r.State)
+			if c.kept {
+				if r := y.asked(t, seq); r.State != AskOpen || len(answerNotes(t, y)) != 0 {
+					t.Fatalf("the ask is %s after a refused approval", r.State)
+				}
+				y.answer(t, Answer{Ask: seq, Decline: true, Words: "asked again"}, "mckean")
+				return
 			}
-			y.answer(t, Answer{Ask: seq, Decline: true, Words: "asked again"}, "mckean")
+			again := y.askedAnew(t, seq, err)
+			if _, err := y.ApproveAsk(y.ctx, y.bead, again, "mckean", true, nil, 0); err != nil {
+				t.Fatalf("approving the card asked again = %v", err)
+			}
+			if got := y.limit(t); got != 300 {
+				t.Fatalf("the card asked again left the limit at %d, want 300", got)
+			}
 		})
 	}
 }
@@ -687,22 +703,18 @@ func TestApproveAskRefusesAnotherLinkOfTheSameName(t *testing.T) {
 	}
 	_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
 	const want = "ask 1 was written when the link with airy was another: it was removed and made again since (the link there now was added "
-	if err == nil || !strings.HasPrefix(err.Error(), want) || !strings.HasSuffix(err.Error(), "). Nothing ran. Decline it; it is asked again if it is still wanted.") {
+	if err == nil || !strings.HasPrefix(err.Error(), want) || !strings.HasSuffix(err.Error(), "). Nothing ran: the yard took ask 1 back and asked again as ask 2, with the card as the yard reads it now") {
 		t.Fatalf("ApproveAsk = %v, want %q…", err, want)
 	}
+	again := y.askedAnew(t, seq, err)
 	if got := y.limit(t); got != 30 {
 		t.Fatalf("the refused approval left the limit at %d", got)
-	}
-	if answers := answerNotes(t, y); len(answers) != 0 {
-		t.Fatalf("the refused approval left %d answers", len(answers))
 	}
 	// A link that is gone is no link to change either.
 	if err := y.DeletePeer(y.ctx, "airy", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "peer airy: not found") || !strings.Contains(err.Error(), "Nothing ran") {
-		t.Fatalf("ApproveAsk of a link that is gone = %v", err)
-	}
+	y.refusedUndrawn(t, again, "peer airy: not found")
 }
 
 // A change to what neither the sentences nor the key cover leaves the
@@ -1214,10 +1226,7 @@ func TestDepotTestApproveStale(t *testing.T) {
 	if err := y.PutDepot(y.ctx, Depot{Name: "web", Path: "/srv/web", Base: "origin/main", Test: "just test"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "was written when the test command of the depot web was another: it was changed since") {
-		t.Fatalf("approving stale = %v", err)
-	}
+	again := y.refusedStale(t, seq, "was written when the test command of the depot web was another: it was changed since")
 	if d, err := y.GetDepot(y.ctx, "web"); err != nil || d.Test != "just test" {
 		t.Fatalf("the refused approval set %+v, %v", d, err)
 	}
@@ -1226,30 +1235,21 @@ func TestDepotTestApproveStale(t *testing.T) {
 	if err := y.PutDepot(y.ctx, Depot{Name: "web", Path: "/srv/web", Base: "origin/main", Test: "go test ./..."}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "proposes go test ./... as the test command of the depot web, and it is set already: nothing is left to change") {
-		t.Fatalf("approving applied = %v", err)
-	}
+	y.refusedKept(t, again, "proposes go test ./... as the test command of the depot web, and it is set already: nothing is left to change")
 
 	y2, web := depotBaseYard(t, "origin/main")
 	baseSeq := y2.ask(t, listAsk("mckean", "depot base web origin/trunk"), "yardmaster")
 	if err := y2.PutDepot(y2.ctx, Depot{Name: "web", Path: web, Base: "origin/next", Test: "make test"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y2.ApproveAsk(y2.ctx, y2.bead, baseSeq, "mckean", false, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "was written when the base of the depot web was another: it was changed since") {
-		t.Fatalf("approving stale base = %v", err)
-	}
+	baseAgain := y2.refusedStale(t, baseSeq, "was written when the base of the depot web was another: it was changed since")
 	if d, err := y2.GetDepot(y2.ctx, "web"); err != nil || d.Base != "origin/next" {
 		t.Fatalf("the refused base approval set %+v, %v", d, err)
 	}
 	if err := y2.PutDepot(y2.ctx, Depot{Name: "web", Path: web, Base: "origin/trunk", Test: "make test"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y2.ApproveAsk(y2.ctx, y2.bead, baseSeq, "mckean", false, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "proposes origin/trunk as the base of the depot web, and it is set already: nothing is left to change") {
-		t.Fatalf("approving applied base = %v", err)
-	}
+	y2.refusedKept(t, baseAgain, "proposes origin/trunk as the base of the depot web, and it is set already: nothing is left to change")
 
 	y3, web3 := depotBaseYard(t, "origin/main")
 	gone := y3.ask(t, listAsk("mckean", "depot base web origin/trunk"), "yardmaster")
@@ -1398,7 +1398,7 @@ func TestRunAskPeerRm(t *testing.T) {
 	if err := y.DeletePeer(y.ctx, "airy", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, seq, "peer airy: not found")
+	y.refusedUndrawn(t, seq, "peer airy: not found")
 
 	// Traffic between filing and approval moves the queued count but
 	// refuses nothing: the link reaches mckean, so a later ask for them
@@ -1627,7 +1627,7 @@ func TestRunAskPeerAdd(t *testing.T) {
 	if _, err := y.AddPeer(y.ctx, Peer{Name: "west", Key: westKey}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, seq, "was written when no peer was added under west: one was added since")
+	y.refusedKept(t, seq, "was written when no peer was added under west: one was added since")
 	if _, err := y.GetPeer(y.ctx, "airy"); err != nil {
 		t.Fatalf("the refused approval unlinked airy: %v", err)
 	}
@@ -1747,7 +1747,7 @@ func TestRunAskPeerSet(t *testing.T) {
 	if _, err := y.SetPeerURL(y.ctx, "airy", "http://airy.example.com:8790", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, moved, "was written when the link with airy was called at another address: it was set since (peer_url_set,")
+	y.refusedKept(t, moved, "was written when the link with airy was called at another address: it was set since (peer_url_set,")
 	if evs, _ := y.EventsOfKind(y.ctx, "peer_url_set", 10); len(evs) != 2 {
 		t.Fatalf("the refused approval left %d peer_url_set events, want the 2 before it", len(evs))
 	}
@@ -1785,11 +1785,11 @@ func TestRunAskPeerSet(t *testing.T) {
 	if _, err := y.AddPeer(y.ctx, Peer{Name: "airy", Key: Public(k), URL: "https://airy.example.com", Calls: "yardr"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, seq, "was written when the link with airy was another: it was removed and made again since")
+	remade := y.refusedStale(t, seq, "was written when the link with airy was another: it was removed and made again since")
 	if err := y.DeletePeer(y.ctx, "airy", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, seq, "peer airy: not found")
+	y.refusedUndrawn(t, remade, "peer airy: not found")
 
 	// Asking refuses what the command would refuse, with nothing stored.
 	y, _ = runYard(t)

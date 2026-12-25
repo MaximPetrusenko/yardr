@@ -703,16 +703,17 @@ func TestSourceAddApproveStale(t *testing.T) {
 	if _, err := y.PutSource(y.ctx, "phone.yaml", phoneDecl, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "was not in the yard: it was added since") {
-		t.Fatalf("ApproveAsk = %v", err)
-	}
-	if r := y.asked(t, seq); r.State != AskOpen {
-		t.Fatalf("the ask is %s after a refused approval", r.State)
+	// The approval given replaces nothing: the yard asks again with the
+	// replacement card the command draws now.
+	again := y.refusedStale(t, seq, "was not in the yard: it was added since")
+	if does := y.asked(t, again).Ask.Run.Does; !slices.Contains(does, "it would replace the source phone the yard has under that name.") {
+		t.Fatalf("the card asked again says %q", does)
 	}
 
-	// An ask written for a free name is never turned into a replacement
-	// because the name was taken: even where the source that took it has a
-	// copy no card can show, the refusal is the stale one for a name taken.
+	// The approval of an ask written for a free name never replaces because
+	// the name was taken: even where the source that took it has a copy no
+	// card can show, so the yard cannot ask again, the refusal is the stale
+	// one for a name taken.
 	y, _ = runYard(t)
 	free := sourceAddAsk(carriedOf(t, wiredDecl, wiredFiles))
 	free.Run.Argv = []string{"source add wired.yaml"}
@@ -724,7 +725,7 @@ func TestSourceAddApproveStale(t *testing.T) {
 	if err := os.Symlink("elsewhere", limits); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, seq, "was written when the source wired was not in the yard: it was added since")
+	y.refusedKept(t, seq, "was written when the source wired was not in the yard: it was added since")
 	// And the write that adds refuses a name taken, as the one that
 	// replaces refuses a source gone, when its card says otherwise.
 	var stored AskRun
@@ -749,7 +750,8 @@ func TestSourceAddApproveStale(t *testing.T) {
 
 	// A replacement is held to the source it was written about: its
 	// declaration, the settings its card was held to, the copies that stand
-	// and who a grant reaches. Any change makes it stale; nothing runs.
+	// and who a grant reaches. Any change makes it stale; nothing runs, and
+	// the yard asks again.
 	next, files := nextWired()
 	for _, c := range []struct {
 		name   string
@@ -799,15 +801,10 @@ func TestSourceAddApproveStale(t *testing.T) {
 		ask.Run.Argv = []string{"source add wired.yaml"}
 		seq := y.ask(t, ask, "yardmaster")
 		c.change(t, y, dir)
-		_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
-		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.HasSuffix(err.Error(), nothingRan) {
-			t.Errorf("%s: ApproveAsk = %v, want %q and then %q", c.name, err, c.want, nothingRan)
-		}
+		t.Log(c.name)
+		y.refusedStale(t, seq, c.want)
 		if src, err := y.GetSource(y.ctx, "wired"); err == nil && src.Text == next {
 			t.Errorf("%s: the stale approval replaced the source", c.name)
-		}
-		if r := y.asked(t, seq); r.State != AskOpen {
-			t.Errorf("%s: the ask is %s after a refused approval", c.name, r.State)
 		}
 	}
 
@@ -828,15 +825,9 @@ func TestSourceAddApproveStale(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(orphanDir, "added.txt"), []byte("by hand after the ask\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
-	if want := "the source wired's copies stood as carded: the command copy added.txt was added since"; err == nil || !strings.Contains(err.Error(), want) || !strings.HasSuffix(err.Error(), nothingRan) {
-		t.Fatalf("an orphan copy added after the ask: ApproveAsk = %v, want %q and then %q", err, want, nothingRan)
-	}
+	y.refusedStale(t, seq, "the source wired's copies stood as carded: the command copy added.txt was added since")
 	if _, err := y.GetSource(y.ctx, "wired"); err == nil {
 		t.Fatalf("the stale approval added the source")
-	}
-	if r := y.asked(t, seq); r.State != AskOpen {
-		t.Fatalf("the ask is %s after a refused approval", r.State)
 	}
 }
 

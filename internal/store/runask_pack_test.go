@@ -471,9 +471,8 @@ func TestPackApplyFirstInstallCardAndStale(t *testing.T) {
 		if err := c.move(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), nothingRan) {
-			t.Errorf("%s moved: ApproveAsk = %v", c.name, err)
-		}
+		t.Log(c.name, "moved")
+		y.refusedStale(t, seq, c.want)
 	}
 	// The depot holds the pack now: naming it is a re-apply, no first install.
 	seq = y.ask(t, ask, "yardmaster")
@@ -618,10 +617,7 @@ func TestPackApplyStaleBuild(t *testing.T) {
 	}
 	changed["wired/thread"] = "#!/bin/sh\n# thread, changed in the new build\n"
 	f.files = changed
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", false, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "whose bytes differ") {
-		t.Fatalf("changed bytes: ApproveAsk = %v", err)
-	}
+	y.refusedStale(t, seq2, "whose bytes differ")
 
 	// A reading that comes back with no label has moved the label without
 	// the build, whatever bytes it still holds. The server's reader fails
@@ -630,32 +626,20 @@ func TestPackApplyStaleBuild(t *testing.T) {
 	f.files = nil
 	seq3 := y.ask(t, packAsk(), "yardmaster")
 	f.label, f.build = "", ""
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq3, "mckean", false, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "whose bytes differ") {
-		t.Fatalf("a reading with no label: ApproveAsk = %v", err)
-	}
-	for _, open := range []uint64{seq2, seq3} {
-		if r := y.asked(t, open); r.State != AskOpen {
-			t.Fatalf("ask %d is %s after a refused approval", open, r.State)
-		}
-	}
-	if got := len(answerNotes(t, y)); got != answers {
-		t.Fatalf("refused approvals recorded %d answers", got-answers)
+	y.refusedStale(t, seq3, "whose bytes differ")
+	if got := len(answerNotes(t, y)) - answers; got != 2 {
+		t.Fatalf("the refused approvals recorded %d answers, want each card's taking back", got)
 	}
 
 	// A card written before it kept the build has no build key to leave out
 	// of its label, so a moved label refuses it, naming an older yardr, and
-	// still tells the operator to ask again.
+	// the yard asks again.
 	oldYard, _ := runYard(t)
 	oldPack := &fakePack{label: "embedded in yardr one"}
 	oldYard.setPack(oldPack)
 	oldSeq := oldYard.ask(t, packAsk(), "yardmaster")
 	oldPack.label, oldPack.build = "embedded in yardr two", "two"
-	if _, err := oldYard.ApproveAsk(oldYard.ctx, oldYard.bead, oldSeq, "mckean", false, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "was carded under an older yardr and this yard now runs yardr two, whose bytes differ") ||
-		!strings.Contains(err.Error(), "Nothing ran. Decline it; it is asked again if it is still wanted.") {
-		t.Fatalf("an older card: ApproveAsk = %v", err)
-	}
+	oldYard.refusedStale(t, oldSeq, "was carded under an older yardr and this yard now runs yardr two, whose bytes differ")
 }
 
 // The last comparison of a pack apply's and a connector setup's approval holds the
@@ -1009,10 +993,7 @@ func TestPackApplyStaleCopy(t *testing.T) {
 	if err := os.Chmod(filepath.Join(dir, "wired", "thread"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "wired/thread") || !strings.Contains(err.Error(), "chmod") {
-		t.Fatalf("a chmod after the ask: ApproveAsk = %v", err)
-	}
+	y.refusedStale(t, seq, "wired/thread changed mode 0700 -> 0600 (a chmod) since")
 	if err := os.Chmod(filepath.Join(dir, "wired", "thread"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -1021,22 +1002,13 @@ func TestPackApplyStaleCopy(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "wired", "normalize"), []byte("#!/bin/sh\n# changed by hand\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "wired/normalize") {
-		t.Fatalf("a changed copy after the ask: ApproveAsk = %v", err)
-	}
+	y.refusedStale(t, seq, "wired/normalize")
 
 	seq = y.ask(t, packAsk(), "yardmaster")
 	if err := os.WriteFile(filepath.Join(dir, "extra.txt"), []byte("changed by hand\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "extra.txt") {
-		t.Fatalf("a changed removed entry after the ask: ApproveAsk = %v", err)
-	}
-	if r := y.asked(t, seq); r.State != AskOpen {
-		t.Fatalf("the ask is %s after refused approvals", r.State)
-	}
+	y.refusedStale(t, seq, "extra.txt")
 }
 
 func TestPackApplyReplacementCardsSymlinksWithoutFollowingThem(t *testing.T) {
@@ -1213,22 +1185,16 @@ func TestPackApplyDepotCardAndStale(t *testing.T) {
 	// even when its depot objects have not changed.
 	seq2 := y.ask(t, ask, "yardmaster")
 	f.mappings.Calls = []string{"builders=crm:none"}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq2, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "card is from before that changed") {
-		t.Fatalf("a moved mapping: ApproveAsk = %v", err)
-	}
+	y.refusedStale(t, seq2, "card is from before that changed")
 	f.mappings = mappings
 	seqPlan := y.ask(t, ask, "yardmaster")
 	plan.Objects[1].Changes[0].New = "herdr"
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seqPlan, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "the plan") {
-		t.Fatalf("a moved plan: ApproveAsk = %v", err)
-	}
+	y.refusedStale(t, seqPlan, "the plan")
 	// So does an env that moves: the card showed the other.
 	plan.Objects[1].Changes[0].New = "exec"
 	seq3 := y.ask(t, ask, "yardmaster")
 	plan.Objects[1].Env = []string{"YARDR_LAND=rebase"}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq3, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "the object group builders") {
-		t.Fatalf("a moved env: ApproveAsk = %v", err)
-	}
+	y.refusedStale(t, seq3, "the object group builders")
 	// A warning that moves, as with a base changed since the ask, is named as
 	// the warnings: the objects stand as the card showed them.
 	plan.Warnings = []string{"the base of yardr, origin/main, is not a local branch"}
@@ -1237,9 +1203,7 @@ func TestPackApplyDepotCardAndStale(t *testing.T) {
 		t.Errorf("a re-apply's card lacks the warning after its first line:\n%s", strings.Join(does, "\n"))
 	}
 	plan.Warnings = nil
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq4, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "differs at its warnings") {
-		t.Fatalf("a moved warning: ApproveAsk = %v", err)
-	}
+	y.refusedStale(t, seq4, "differs at its warnings")
 	packApplyReplaceShowsWhole(t)
 	packApplyReplaceStale(t)
 }
@@ -1334,13 +1298,7 @@ func TestPackApplyStaleSourceAdded(t *testing.T) {
 	if _, err := y.PutSource(y.ctx, "wired.yaml", wiredDecl, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "was not in the yard: it was added since") {
-		t.Fatalf("ApproveAsk = %v", err)
-	}
-	if r := y.asked(t, seq); r.State != AskOpen {
-		t.Fatalf("the ask is %s after a refused approval", r.State)
-	}
+	y.refusedStale(t, seq, "was not in the yard: it was added since")
 }
 
 // largePlan is a depot plan of n created files of size bytes each, whose
@@ -1469,9 +1427,8 @@ func TestPackApplySummaryCard(t *testing.T) {
 	} {
 		seq := y.ask(t, summaryAsk(), "yardmaster")
 		c.move()
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), nothingRan) {
-			t.Errorf("%s moved: ApproveAsk = %v", c.name, err)
-		}
+		t.Log(c.name, "moved")
+		y.refusedStale(t, seq, c.want)
 		c.back()
 	}
 	seq = y.ask(t, summaryAsk(), "yardmaster")
@@ -1483,9 +1440,7 @@ func TestPackApplySummaryCard(t *testing.T) {
 	if err := y.PutDepot(y.ctx, *d, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "the depot web") {
-		t.Errorf("the depot moved: ApproveAsk = %v", err)
-	}
+	y.refusedStale(t, seq, "the depot web")
 }
 
 // An ask stored before cards held a digest is not stale for lacking one.
@@ -1769,32 +1724,26 @@ func TestPackApplyDirectoryStale(t *testing.T) {
 		{"a removed file", "the object file roles/a.md",
 			func() { f.plan.Objects = f.plan.Objects[1:] }, func() { f.plan = firstInstallPlan() }},
 	} {
+		seq = y.ask(t, ask, "yardmaster")
 		c.move()
-		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
-			!strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), nothingRan) {
-			t.Errorf("%s: ApproveAsk = %v, want %q with nothing run", c.name, err, c.want)
-		}
+		t.Log(c.name)
+		y.refusedStale(t, seq, c.want)
 		c.back()
 	}
-	// The directory holds no pack now: the read fails, and the approval
-	// is refused as the stale it is.
+	// The directory holds no pack now: the read fails, and there is no card
+	// to ask again with.
+	seq = y.ask(t, ask, "yardmaster")
 	y.Store.SetDirectoryPackReader(func(ctx context.Context, dir string, depot string, mappings Mappings, yard API) (*PackReading, error) {
 		return nil, errors.New("pack.yaml: not found: a pack is a directory with a pack.yaml")
 	})
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "holds nothing to apply now") || !strings.Contains(err.Error(), "from before that changed") || !strings.Contains(err.Error(), nothingRan) {
-		t.Fatalf("an emptied directory: ApproveAsk = %v", err)
-	}
+	y.refusedUndrawn(t, seq, "holds nothing to apply now: pack.yaml: not found: a pack is a directory with a pack.yaml: the card is from before that changed")
 	y.setDirPack(f)
 	// The directory stands in no checkout now: the depot moved away.
 	other := t.TempDir()
 	if err := y.write(func(w *wtx) error { return put(w.Tx, bDepots, "web", Depot{Name: "web", Path: other}) }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "not inside a registered depot's main checkout") || !strings.Contains(err.Error(), nothingRan) {
-		t.Fatalf("a moved checkout: ApproveAsk = %v", err)
-	}
+	y.refusedUndrawn(t, seq, "not inside a registered depot's main checkout")
 }
 
 // A directory past any bound is refused at the ask in the embedded row's

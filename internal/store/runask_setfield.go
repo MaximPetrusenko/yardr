@@ -144,7 +144,7 @@ func (r setRow[T]) stale(w *wtx, seq uint64, was, now AskRun) error {
 	}
 	name := was.Argv[2]
 	e := lastEvent(w.Tx, r.kind, naming(r.key, name))
-	return &replanError{seq: seq, why: fmt.Sprintf("ask %d was written when the %s was another: its definition was set since%s, and %s", seq, now.Plan.Of, since(e), planMoved(was.Plan, now.Plan))}
+	return fmt.Errorf("ask %d was written when the %s was another: its definition was set since%s, and %s. %s", seq, now.Plan.Of, since(e), planMoved(was.Plan, now.Plan), nothingRan)
 }
 
 // runRun plans once more in the write that approves, which held the plan to

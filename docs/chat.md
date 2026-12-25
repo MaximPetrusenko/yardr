@@ -682,18 +682,24 @@ change's own event (`yardr events`) names the ask it was approved on, and
 the asker's inbox line reads `mckean approved ask 2710 on yardr-k3vd, and
 the yard ran: yardr peer allow airy --mail-limit 300`.
 
-When the yard changed between the asking and your approval, nothing runs
-and the yard says what changed: `ask 2710 says the link with airy takes 30
-mails an hour now, and it takes 100: the card is from before that changed.
-Nothing ran. Decline it; it is asked again if it is still wanted.` The
-same holds when the link was removed and made again under its name: the
+When the yard changed between the asking and your approval, nothing runs,
+the yard says what changed, and it takes the ask back and asks again with
+the card as it reads now: `ask 2710 says the link with airy takes 30 mails
+an hour now, and it takes 100: the card is from before that changed.
+Nothing ran: the yard took ask 2710 back and asked again as ask 2711, with
+the card as the yard reads it now`. The new card waits for your decision;
+nothing of the first approval carries over. Where the yard cannot ask
+again, as where the command needs no approval now or what it names is gone,
+the refusal says why and the ask stays open, to be declined. A general card
+ends by its own clock and is not asked again. The yard does the same when
+the link was removed and made again under its name: the
 card would read the same, and the approval is held to the link's key
 whole. It is held as firmly to a source, by its declaration's text and
 where its credential comes from (`env_file`, `mint_command`), and for a
 grant to each group by its runner and config and to each crew member by
 its runner, config and directory: `ask 2714 was written from another
 declaration of the source crm: it was replaced since (source_added, 12 Oct
-23:10, by mckean). Nothing ran.` A preset grant is held to the preset's
+23:10, by mckean)`. A preset grant is held to the preset's
 calls, so a preset whose calls differ is asked again. A line's apply card,
 or a connector's apply or setup card, is held to that import's bytes and
 not to the build that embeds it. A build installed since the asking leaves

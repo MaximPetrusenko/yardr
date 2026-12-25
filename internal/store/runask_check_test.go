@@ -390,11 +390,12 @@ func TestSourceCheckStale(t *testing.T) {
 	if err := os.WriteFile(file, []byte("PHONE_USER=ada-moved\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wantStale(t, y.refusedStale(t, ask, "was written while ada's PHONE_USER for phone was another: it was set since"))
+	ask = y.refusedStale(t, ask, "was written while ada's PHONE_USER for phone was another: it was set since")
 	if err := os.WriteFile(file, []byte("OTHER=nothing\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, ask, "was written while ada's PHONE_USER for phone was set: none is set now")
+	// With no address set there is no card to ask again with.
+	y.refusedKept(t, ask, "was written while ada's PHONE_USER for phone was set: none is set now")
 	if err := os.WriteFile(file, []byte("PHONE_USER=ada-at-phone\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -406,7 +407,7 @@ func TestSourceCheckStale(t *testing.T) {
 	if _, err := y.SetUser(y.ctx, "ada", map[string]string{UserEnvFile: other}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, ask, "was written when the user ada was another: they were set since")
+	ask = y.refusedStale(t, ask, "was written when the user ada was another: they were set since")
 	if _, err := y.SetUser(y.ctx, "ada", map[string]string{UserEnvFile: file}, "mckean"); err != nil {
 		t.Fatal(err)
 	}

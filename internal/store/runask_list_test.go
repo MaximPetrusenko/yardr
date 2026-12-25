@@ -119,14 +119,61 @@ func (y *askYard) approved(t *testing.T, e Event, seq uint64) {
 	}
 }
 
-// refusedStale approves the ask seq and holds the refusal to want, with the
-// words every stale approval ends in, and the ask to be open still. It answers
-// the refusal.
-func (y *askYard) refusedStale(t *testing.T, seq uint64, want string) error {
+// refusedStale approves the ask seq, which the yard writes otherwise now,
+// and holds the refusal to want and to the yard having asked again. It
+// answers the ask asked again.
+func (y *askYard) refusedStale(t *testing.T, seq uint64, want string) uint64 {
 	t.Helper()
 	_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
-	if err == nil || !strings.Contains(err.Error(), want) || !strings.HasSuffix(err.Error(), nothingRan) {
-		t.Fatalf("ApproveAsk = %v, want %q and then %q", err, want, nothingRan)
+	if err == nil || !strings.Contains(err.Error(), want) || !strings.HasSuffix(err.Error(), "with the card as the yard reads it now") {
+		t.Fatalf("ApproveAsk = %v, want %q and the card asked again", err, want)
+	}
+	return y.askedAnew(t, seq, err)
+}
+
+// askedAnew holds the refusal err of the approval of the ask seq to the yard
+// having asked again: stale, the ask taken back, and the one the refusal names
+// open with no answer. It answers that ask.
+func (y *askYard) askedAnew(t *testing.T, seq uint64, err error) uint64 {
+	t.Helper()
+	wantStale(t, err)
+	again := askedAgainSeq(t, err)
+	old, fresh := y.asked(t, seq), y.asked(t, again)
+	if old.State != AskTakenBack || fresh.State != AskOpen || len(fresh.Answers) != 0 {
+		t.Fatalf("the old ask is %s, and the one asked again %s with %d answers", old.State, fresh.State, len(fresh.Answers))
+	}
+	return again
+}
+
+// refusedKept approves the ask seq, which the yard writes otherwise now and
+// cannot ask again, and holds the refusal to want, to saying so, and to the
+// reason stale, with the ask open still.
+func (y *askYard) refusedKept(t *testing.T, seq uint64, want string) {
+	t.Helper()
+	wantStale(t, y.refused(t, seq, want, "could not ask again"))
+}
+
+// refusedUndrawn approves the ask seq, whose card the yard cannot draw now,
+// and holds the refusal to want, with the ask open still. It is none
+// askedAgain acts on: no refusal of the reason stale stands in it, though
+// RefusedWhy calls a conflict stale.
+func (y *askYard) refusedUndrawn(t *testing.T, seq uint64, want string) {
+	t.Helper()
+	err := y.refused(t, seq, want, "")
+	var r refusal
+	if errors.As(err, &r) && r.reason == RefusedStale || strings.Contains(err.Error(), "ask again:") {
+		t.Errorf("a card that cannot be drawn is refused as stale, or asked again: %v", err)
+	}
+}
+
+// refused approves the ask seq and holds the refusal to want and to kept,
+// with the words every approval that ran nothing ends in, and the ask to be
+// open still.
+func (y *askYard) refused(t *testing.T, seq uint64, want, kept string) error {
+	t.Helper()
+	_, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0)
+	if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), kept) || !strings.HasSuffix(err.Error(), nothingRan) {
+		t.Fatalf("ApproveAsk = %v, want %q, %q and then %q", err, want, kept, nothingRan)
 	}
 	if r := y.asked(t, seq); r.State != AskOpen {
 		t.Fatalf("the ask is %s after a refused approval", r.State)
@@ -589,7 +636,7 @@ func TestRunAskSourceDestStale(t *testing.T) {
 	if _, err := y.PutSource(y.ctx, "crm.yaml", noBases, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, seq, "names no bases")
+	y.refusedUndrawn(t, seq, "names no bases")
 	if src := y.source(t); src.Base != "" {
 		t.Fatalf("the refused approval changed the source: %+v", src)
 	}
@@ -618,16 +665,25 @@ func TestRunAskSourceDestStale(t *testing.T) {
 // the card says it is.
 func TestRunAskSourceLimitChanged(t *testing.T) {
 	t.Parallel()
-	for _, c := range []struct{ to, want string }{
-		{"100", "ask 1 says calls_per_hour of the source crm is 60 now, and it is 100: the card is from before that changed. "},
-		{"200", "ask 1 says calls_per_hour of the source crm is 60 now, and it is 200 already: nothing is left to change. "},
+	for _, c := range []struct {
+		to, want string
+		// kept is a limit the command would not change now, which the
+		// yard cannot ask again.
+		kept bool
+	}{
+		{"100", "ask 1 says calls_per_hour of the source crm is 60 now, and it is 100: the card is from before that changed. ", false},
+		{"200", "ask 1 says calls_per_hour of the source crm is 60 now, and it is 200 already: nothing is left to change", true},
 	} {
 		y := listYard(t)
 		seq := y.ask(t, listAsk("mckean", "source set crm calls_per_hour=200"), "yardmaster")
 		if _, err := y.SetSource(y.ctx, "crm", SourceCallsPerHour, c.to, "mckean"); err != nil {
 			t.Fatal(err)
 		}
-		y.refusedStale(t, seq, c.want)
+		if c.kept {
+			y.refusedKept(t, seq, c.want)
+		} else {
+			y.refusedStale(t, seq, c.want)
+		}
 		if got := y.source(t).CallsPerHour; strings.TrimLeft(c.to, "0") != jsonNumber(got) {
 			t.Fatalf("the refused approval left the limit at %d", got)
 		}
@@ -955,8 +1011,8 @@ func TestRunAskGrantIsHeldToTheGrantee(t *testing.T) {
 			if got := y.grants(t); len(got) != 0 {
 				t.Fatalf("the refused approval granted %v", got)
 			}
-			if evs, _ := y.EventsOfKind(y.ctx, "source_granted", 10); len(evs) != 0 || len(answerNotes(t, y)) != 0 {
-				t.Fatalf("the refused approval logged %+v", evs)
+			if evs, _ := y.EventsOfKind(y.ctx, "source_granted", 10); len(evs) != 0 || len(answerNotes(t, y)) != 1 {
+				t.Fatalf("the refused approval logged %+v and %d answers, want the taking back alone", evs, len(answerNotes(t, y)))
 			}
 		})
 	}
@@ -1029,7 +1085,7 @@ func TestRunAskGrantAfterAnotherGrantLands(t *testing.T) {
 	if _, err := y.GrantSource(y.ctx, "crm", "note", Grantee{Crew: "yardmaster"}, "", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, seq, "is granted it already")
+	y.refusedKept(t, seq, "is granted it already")
 	if got := y.grants(t); !slices.Equal(got, []string{"crew member yardmaster: note"}) {
 		t.Fatalf("the refused approval granted %v", got)
 	}
@@ -1040,7 +1096,7 @@ func TestRunAskGrantAfterAnotherGrantLands(t *testing.T) {
 	if _, err := y.GrantSource(y.ctx, "crm", "read", Grantee{Crew: "yardmaster"}, "", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, seq, "may make it already through its grant of read")
+	y.refusedKept(t, seq, "may make it already through its grant of read")
 }
 
 // What the new rows refuse when they are asked, each with nothing stored: a
@@ -1381,7 +1437,7 @@ func TestRunAskSubscribeIsHeldToWhereTheUserIsTold(t *testing.T) {
 	if err := y.AddSubscription(y.ctx, "mckean", Subscription{Source: SourceYardr, Scope: ScopeAll, Where: map[string]string{"state": StateDone}}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, quiet, "They have that subscription already.\" now: the card is from before that changed. ")
+	y.refusedKept(t, quiet, "They have that subscription already.\" now: the card is from before that changed")
 	if got := y.subs(t, "mckean"); len(got) != 1 {
 		t.Fatalf("mckean subscribes to %v", got)
 	}
@@ -1598,7 +1654,7 @@ func TestRunAskUserTellIsHeldToWhereTheUserIsTold(t *testing.T) {
 	if _, err := y.SetUser(y.ctx, "mckean", map[string]string{UserTell: "asks,notifications"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, again, stale)
+	y.refusedKept(t, again, stale)
 	if got := y.tell(t, "mckean"); got != "notifications,asks" {
 		t.Fatalf("mckean's tell = %q", got)
 	}
@@ -2189,6 +2245,9 @@ func TestRunAskUserAddLeavesNoMark(t *testing.T) {
 // card says, the approval is refused and nothing runs.
 func TestRunAskNewRowsAreHeldToTheirCards(t *testing.T) {
 	t.Parallel()
+	// The cards of these the yard cannot draw at all now, so it asks
+	// nothing again.
+	undrawn := map[string]bool{"a user added since": true, "a peer renamed since": true}
 	for _, c := range []struct {
 		name  string
 		setup func(t *testing.T, y *askYard)
@@ -2289,7 +2348,11 @@ func TestRunAskNewRowsAreHeldToTheirCards(t *testing.T) {
 			}
 			seq := y.ask(t, listAsk("mckean", c.ask(y)), "yardmaster")
 			c.since(t, y)
-			y.refusedStale(t, seq, c.want)
+			if undrawn[c.name] {
+				y.refusedUndrawn(t, seq, c.want)
+			} else {
+				y.refusedStale(t, seq, c.want)
+			}
 		})
 	}
 }

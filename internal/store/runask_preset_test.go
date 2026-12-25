@@ -147,7 +147,7 @@ func TestRunAskPresetGrantAfterGrantsLand(t *testing.T) {
 	if _, err := y.GrantSource(y.ctx, "crm", "note", Grantee{Crew: "yardmaster"}, "", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, seq, "would grant the preset standard of connector crm-pack of the source crm to crew member yardmaster, and crew member yardmaster holds it already: it was granted since")
+	y.refusedKept(t, seq, "would grant the preset standard of connector crm-pack of the source crm to crew member yardmaster, and crew member yardmaster holds it already: it was granted since")
 	if got := y.grants(t); !slices.Equal(got, []string{"crew member yardmaster: note,read"}) {
 		t.Fatalf("the refused approval granted %v", got)
 	}
@@ -160,7 +160,7 @@ func TestRunAskPresetGrantAfterGrantsLand(t *testing.T) {
 	if _, err := y.GrantSource(y.ctx, "crm", "read", Grantee{Crew: "yardmaster"}, "", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	y.refusedStale(t, seq, "would grant the preset one of connector crm-pack of the source crm to crew member yardmaster, and crew member yardmaster holds it already")
+	y.refusedKept(t, seq, "would grant the preset one of connector crm-pack of the source crm to crew member yardmaster, and crew member yardmaster holds it already")
 
 	// A preset may name one read call. If a broad read grant lands after
 	// the ask alongside another missing call, the approval runs past that

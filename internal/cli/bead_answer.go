@@ -100,7 +100,9 @@ of, is approved by the one it was asked of, that user or the operator, and runs 
 declined or taken back takes no approval. It is refused too, and nothing
 runs, when the yard is no longer what the card was written from: what the
 command changes was changed in between, or what it names was replaced
-under its name. The ask is then declined and asked again. What the command
+under its name. The yard then takes the ask back and asks again with a fresh
+card, which waits for a decision of its own; where it cannot, the refusal
+says why and the ask stays open. What the command
 itself would refuse at a terminal is refused in the same words. A run ask
 takes no pick and no words, which are refused; --later puts it aside and
 --decline <words> ends it, as for any ask. The card names the command

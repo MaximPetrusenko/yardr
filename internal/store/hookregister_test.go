@@ -131,21 +131,27 @@ func TestHookRegisterMakesSecretAndCalls(t *testing.T) {
 	}
 
 	// An address the card was written from changed since: the approval is
-	// stale before its first phase too, and is taken once it is as it was.
+	// stale before its first phase too, and the yard asks again with the
+	// address as it is now.
 	if err := y.SetSetting(y.ctx, HookPublicURLSetting, "https://moved.example/hooks", "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	_, err := y.ApproveAsk(y.ctx, y.bead, ask, "mckean", true, nil, 0)
-	if err == nil || !strings.HasSuffix(err.Error(), nothingRan) {
-		t.Fatalf("approving the hook after its address changed = %v", err)
-	}
-	wantStale(t, err)
+	moved := y.askedAnew(t, ask, err)
 	if len(hits) != 0 {
 		t.Fatalf("the stale approval made the register call %d times", len(hits))
 	}
+	// The address as it was before makes that card stale in turn, and the
+	// one asked then is approved.
 	if err := y.SetSetting(y.ctx, HookPublicURLSetting, "https://yard.example/hooks", "mckean"); err != nil {
 		t.Fatal(err)
 	}
+	// The card is weighty, so its approval says its person saw the weight.
+	_, err = y.ApproveAsk(y.ctx, y.bead, moved, "mckean", true, nil, 0)
+	if want := "to register https://yard.example/hooks/bot.\" now: the card is from before that changed"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("approving the card of the moved address = %v, want %q", err, want)
+	}
+	ask = y.askedAnew(t, moved, err)
 
 	// The hook add is a trust card, and a paired device approves it as it
 	// approves any weighty card. The approval writes in two phases with the

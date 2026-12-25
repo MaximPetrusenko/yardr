@@ -433,9 +433,10 @@ func runAskDevicePairRefusals(t *testing.T) {
 	if _, err := y.AddDevice(y.ctx, "ada", "watch", "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "had other devices") {
-		t.Fatalf("approving with another device added since = %v", err)
+	// The card asked again lists the devices as they are.
+	again := y.refusedStale(t, seq, "had other devices")
+	if does := strings.Join(y.asked(t, again).Ask.Run.Does, "\n"); !strings.Contains(does, "watch") {
+		t.Fatalf("the card asked again says %q", does)
 	}
 	if y.DevicePairOpened(y.ctx) {
 		t.Fatal("a stale approval opened a pairing")

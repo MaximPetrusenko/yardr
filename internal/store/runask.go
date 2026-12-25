@@ -583,17 +583,19 @@ func (w *wtx) askedRun(ctx context.Context, run AskRun, to, actor string) (*AskR
 		return nil, err
 	}
 	yardAsk, _ := ctx.Value(yardRunAskKey{}).(bool)
-	if !(actor == "yard" && yardAsk) && w.Bucket(bCrew).Get([]byte(actor)) == nil && w.Bucket(bUsers).Get([]byte(actor)) == nil {
+	ownAsk := actor == stageAskAuthor && yardAsk
+	if !ownAsk && w.Bucket(bCrew).Get([]byte(actor)) == nil && w.Bucket(bUsers).Get([]byte(actor)) == nil {
 		return nil, fmt.Errorf("%s; this is %s: say what is needed in a note on the bead (yardr bead note)", whose, or(actor, "nobody"))
 	}
 	if notRow {
 		return nil, w.door(ctx, run.Argv, actor, w.checkAlone(ctx, run.Argv, actor))
 	}
 	// The address on a user key claim comes only from the hook's dropped
-	// delivery path (ClaimAddress), which writes its own ask. AddAsk is a
-	// local API too, so do not let a caller supply an arbitrary address and
-	// present it as though the hook had brought it.
-	if slices.Equal(c.words, []string{"user", "key"}) && run.Value != "" {
+	// delivery path (ClaimAddress), which writes its own ask, and from the
+	// yard asking that claim again (askedAgain). AddAsk is a local API too, so
+	// do not let a caller supply an arbitrary address and present it as though
+	// the hook had brought it.
+	if !ownAsk && slices.Equal(c.words, []string{"user", "key"}) && run.Value != "" {
 		return nil, fmt.Errorf("user key run asks may carry an address only from a dropped delivery")
 	}
 	ops, err := operatorsIn(w.Tx)
@@ -604,6 +606,9 @@ func (w *wtx) askedRun(ctx context.Context, run AskRun, to, actor string) (*AskR
 	// beside it: the carried bytes are the row's to keep or throw away,
 	// as Does and Seen are.
 	sent := AskRun{Argv: argv, Carried: run.Carried, Test: run.Test, Cmd: run.Cmd, Role: run.Role, HookTable: run.HookTable, Flow: run.Flow}
+	if ownAsk {
+		sent.Value = run.Value // a claim asked again keeps the address (above)
+	}
 	check := c.check
 	if c.checkRun != nil {
 		check = func(ctx context.Context, w *wtx, _ []string, actor string) error {
@@ -703,7 +708,9 @@ func (w *wtx) askedRun(ctx context.Context, run AskRun, to, actor string) (*AskR
 // same card now: what the command names was replaced under its name (Seen),
 // or what it changes is not what the card says it is (Does). And what the
 // command's own function refuses is refused here, in its words. A refused
-// approval records nothing and changes nothing, and leaves the ask open.
+// approval runs nothing and records no answer of its own; one refused as
+// stale is taken back and asked again, where the yard can (askedAgain), and
+// every other leaves the ask open.
 //
 // It is served on the yard's socket, and on the listener to a device of the
 // operator and to no other caller (rpc.OperatorCalls): the answer and the
@@ -722,6 +729,16 @@ func (w *wtx) askedRun(ctx context.Context, run AskRun, to, actor string) (*AskR
 // values are what the approval gives in the clear for the names the card
 // asks for (AskRun.Ask); a card that asks for none takes none.
 func (s *Store) approveAlone(ctx context.Context, id string, ask uint64, actor string, weighed bool, values map[string]string) (*AskApproved, error) {
+	out, err := s.approveOnce(ctx, id, ask, actor, weighed, values)
+	if err != nil {
+		return nil, s.askedAgain(ctx, id, ask, actor, err)
+	}
+	return out, nil
+}
+
+// approveOnce is approveAlone without the asking again, which takes the
+// ask's lock itself: every lock taken here is released on return.
+func (s *Store) approveOnce(ctx context.Context, id string, ask uint64, actor string, weighed bool, values map[string]string) (*AskApproved, error) {
 	// A bead's handle never holds an "@" (validID).
 	if strings.Contains(id, "@") {
 		return nil, fmt.Errorf("ask %d on %s is a command of another yard's operator: it is approved in the yard that asked, never over a link", ask, id)
@@ -752,22 +769,19 @@ func (s *Store) approveAlone(ctx context.Context, id string, ask uint64, actor s
 		return nil, fmt.Errorf("ask %d: %w. %s", ask, err, nothingRan)
 	}
 	var out *AskApproved
-	err = func() error {
-		// Serialize external writes (e.g. stage files) and all bbolt batch
-		// retry attempts against same-ask decisions. Keep the ask -> hook
-		// lock order and release before askedAgain, which takes lockAsk itself.
-		defer s.lockAsk(id, ask)()
-		if hookRm {
-			defer s.askLocks.lock(hookLockKey(hookRmName))()
-		}
-		return s.writeVia(ctx, func(w *wtx) (err error) {
-			w.repos, w.urlPack = repos, urlPackOf(ctx)
-			out, err = w.approveAsk(ctx, id, ask, actor, weighed, values)
-			return err
-		})
-	}()
+	// Serialize external writes (e.g. stage files) and all bbolt batch
+	// retry attempts against same-ask decisions, in ask -> hook order.
+	defer s.lockAsk(id, ask)()
+	if hookRm {
+		defer s.askLocks.lock(hookLockKey(hookRmName))()
+	}
+	err = s.writeVia(ctx, func(w *wtx) (err error) {
+		w.repos, w.urlPack = repos, urlPackOf(ctx)
+		out, err = w.approveAsk(ctx, id, ask, actor, weighed, values)
+		return err
+	})
 	if err != nil {
-		return nil, s.askedAgain(ctx, id, ask, actor, err)
+		return nil, err
 	}
 	return out, nil
 }

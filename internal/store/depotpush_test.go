@@ -370,9 +370,10 @@ func TestDepotPushFilingRefusals(t *testing.T) {
 	}
 }
 
-// An approval is refused when the yard changed since the card: the
-// edge going, or the group's other words moving, each leaves the ask
-// open with nothing written.
+// An approval is refused when the yard changed since the card, with
+// nothing written. Where the yard can draw the card again, as after the
+// group's other words or the push source moved, it asks again; a card it
+// cannot draw, as with no edge, stays open.
 func TestDepotPushApprovalRefusesWhenTheYardChanged(t *testing.T) {
 	t.Parallel()
 	y := depotPushYard(t)
@@ -384,24 +385,44 @@ func TestDepotPushApprovalRefusesWhenTheYardChanged(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Nothing ran") {
 		t.Fatalf("approving after the group changed = %v, want a stale refusal", err)
 	}
-	wantStale(t, err)
+	again := y.askedAnew(t, seq, err)
+	if d := y.asked(t, again).Ask.DepotPush; d == nil || d.Depot != "web" || d.Off {
+		t.Fatalf("the card asked again = %+v", d)
+	}
+	if _, err := y.ApproveAsk(y.ctx, y.bead, again, "mckean", true, nil, 0); err != nil {
+		t.Fatalf("approving the card asked again = %v", err)
+	}
+	// An off card is asked again as one.
+	off := depotPushYard(t)
+	if _, err := off.SetGroup(off.ctx, "web-assembly", GroupEdit{Set: map[string]any{"cmd": "YARDR_PUSH=origin " + depotPushCmd}}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	offSeq := off.ask(t, depotPushAsk("web", true), "yardmaster")
+	if _, err := off.SetGroup(off.ctx, "web-assembly", GroupEdit{Set: map[string]any{"log": "/tmp/other.log"}}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = off.ApproveAsk(off.ctx, off.bead, offSeq, "mckean", true, nil, 0)
+	offAgain := off.askedAnew(t, offSeq, err)
+	if d := off.asked(t, offAgain).Ask.DepotPush; d == nil || !d.Off {
+		t.Fatalf("the off card asked again = %+v", d)
+	}
 	y2 := depotPushYard(t)
 	seq2 := y2.ask(t, depotPushAsk("web", false), "yardmaster")
 	if err := y2.write(func(w *wtx) error { return w.Bucket(bSettings).Delete([]byte(EdgeSetting)) }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y2.ApproveAsk(y2.ctx, y2.bead, seq2, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "connected to no edge") {
-		t.Fatalf("approving with no edge = %v", err)
-	}
+	y2.refusedUndrawn(t, seq2, "connected to no edge")
 	y3 := depotPushYard(t)
 	seq3 := y3.ask(t, depotPushAsk("web", false), "yardmaster")
 	changed := strings.Replace(depotPushDecl, "github/git-credential", "github/other-helper", 1)
 	if _, err := y3.PutSource(y3.ctx, "github.yaml", changed, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y3.ApproveAsk(y3.ctx, y3.bead, seq3, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "push source") || !strings.Contains(err.Error(), "Nothing ran") {
+	_, err = y3.ApproveAsk(y3.ctx, y3.bead, seq3, "mckean", true, nil, 0)
+	if err == nil || !strings.Contains(err.Error(), "push source") {
 		t.Fatalf("approving after the source changed = %v, want a stale refusal", err)
 	}
+	y3.askedAnew(t, seq3, err)
 }
 
 // The cmd surgery itself: where the push half goes, what it never

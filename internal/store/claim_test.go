@@ -359,7 +359,8 @@ func TestClaimWithoutHearerWritesAddressAlone(t *testing.T) {
 
 // A hearer set since the claim card was written makes the approval
 // stale: another crew member would hear the operator's chat than the
-// one the card names. Nothing is written and the ask stays open.
+// one the card names. Nothing is written, and the yard asks again with
+// the address the claim carries, on a card that names the hearer now.
 func TestClaimApprovalStaleWhenHearerSetSince(t *testing.T) {
 	t.Parallel()
 	y := claimYard(t)
@@ -378,11 +379,13 @@ func TestClaimApprovalStaleWhenHearerSetSince(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := y.ApproveAsk(y.ctx, open.Bead, open.Ask, "mckean", false, nil, 0)
-	if err == nil || !strings.Contains(err.Error(), "subscribes clerk to chime all chat=111 type=message") || !strings.HasSuffix(err.Error(), nothingRan) {
+	if err == nil || !strings.Contains(err.Error(), "subscribes clerk to chime all chat=111 type=message") {
 		t.Fatalf("ApproveAsk = %v", err)
 	}
-	if q := claimQueue(t, y); len(q.Open) != 1 {
-		t.Fatalf("open asks after a refused approval = %d, want 1", len(q.Open))
+	again := askedAgainSeq(t, err)
+	q := claimQueue(t, y)
+	if len(q.Open) != 1 || q.Open[0].Ask != again || q.Open[0].Question != open.Question || !strings.Contains(strings.Join(q.Open[0].Run.Does, " "), "CHIME_CHAT=111") {
+		t.Fatalf("the claim asked again = %+v", q.Open)
 	}
 	u, err := y.GetUser(y.ctx, "mckean")
 	if err != nil {
@@ -399,6 +402,13 @@ func TestClaimApprovalStaleWhenHearerSetSince(t *testing.T) {
 	}
 	if len(c.Subscriptions) != 0 {
 		t.Fatalf("clerk subscribes to %v", c.Subscriptions)
+	}
+	done, err := y.ApproveAsk(y.ctx, open.Bead, again, "mckean", true, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(done.Result, "user mckean: CHIME_CHAT is set; clerk subscribed: ") {
+		t.Fatalf("the approval of the claim asked again printed %q", done.Result)
 	}
 }
 
