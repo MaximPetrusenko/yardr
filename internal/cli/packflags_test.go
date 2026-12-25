@@ -110,6 +110,12 @@ flows:
 	if m, p := numbers("web"); m != nil || p != nil {
 		t.Fatalf("after taking them away: max %v, pace %v", m, p)
 	}
+	// A --max alone on an applied line writes no file, and the import's last
+	// line says the number it stored.
+	want = "line starter is already applied to depot web: no file changed; depot web's own numbers: new max 4 (were none)\n"
+	if out := applyTo("web", "--max", "new=4"); !strings.Contains(out, want) {
+		t.Errorf("--max alone:\n%s\nwant\n%s", out, want)
+	}
 	if m, _ := numbers("shed"); m["approved"] != 2 {
 		t.Fatalf("shed's max went with web's: %v", m)
 	}
@@ -128,10 +134,23 @@ flows:
 		t.Errorf("--pace new=slow: %v\n%s", err, out)
 	}
 
-	out, err = run(t, a.flowCmd(), "show", "starter.default")
-	if err != nil || !strings.Contains(out, "roles, as the line gives them (beads are routed by the routes yet):\n  backlog: role backlog\n  new: role builders\n") {
-		t.Fatalf("flow show: %v\n%s", err, out)
+	// The roles' heading says how beads are routed, in a flow shown by its
+	// name and in a depot's: by the routes until the yard has a seat row, and
+	// by the seats from the first.
+	rolesSay := func(by string) {
+		t.Helper()
+		want := "roles, as the line gives them (beads are routed by " + by + "):\n  backlog: role backlog\n  new: role builders\n"
+		for _, name := range []string{"starter.default", "web"} {
+			if out, err := run(t, a.flowCmd(), "show", name); err != nil || !strings.Contains(out, want) {
+				t.Errorf("flow show %s: %v\n%s\nwant\n%s", name, err, out, want)
+			}
+		}
 	}
+	rolesSay("the routes yet")
+	if _, err := a.st.AddRoute(ctx, store.Route{Role: "builders", Group: "web-builders"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	rolesSay("the seats: yardr seat list")
 	line, err := a.st.Line(ctx, "shed")
 	if err != nil {
 		t.Fatal(err)

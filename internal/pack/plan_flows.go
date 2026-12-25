@@ -558,7 +558,8 @@ func (b *planner) numbers(flows []Flow) error {
 		was = PackNumbers{b.rec.Max, b.rec.Pace}
 	}
 	if now := (PackNumbers{b.plan.Max, b.plan.Pace}); now.String() != was.String() {
-		b.plan.Notes = append(b.plan.Notes, fmt.Sprintf("depot %s's own numbers: %s (were %s)", b.o.Depot, or(now.String(), "none"), or(was.String(), "none")))
+		b.plan.NumbersChange = fmt.Sprintf("depot %s's own numbers: %s (were %s)", b.o.Depot, or(now.String(), "none"), or(was.String(), "none"))
+		b.plan.Notes = append(b.plan.Notes, b.plan.NumbersChange)
 	}
 	return nil
 }

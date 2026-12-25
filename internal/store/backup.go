@@ -49,6 +49,14 @@ func (s *Store) Backup(ctx context.Context, path string) (*BackupResult, error) 
 	} else if same {
 		return nil, fmt.Errorf("backup path %s is the store itself", path)
 	}
+	// The home's own directory of backups is made where the yard has yet to
+	// make a copy into it. One that backup_dir names elsewhere is not: that
+	// it is missing may mean a disk is not mounted.
+	if dir := filepath.Dir(path); dir == filepath.Join(s.home, "backups") {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
+		}
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return nil, err

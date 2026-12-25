@@ -21,8 +21,8 @@
 # docs/install.md ("From a release archive") does the same by hand.
 #
 # --from-source builds the checkout the script sits in with go build, so it
-# needs Go, and installs that: nothing is downloaded. It is a contributor's
-# road.
+# needs Go, and installs that: no yardr is downloaded, though go fetches the
+# modules it lacks. It is a contributor's road.
 #
 # Both write the program to a temporary file in ~/.local/bin, run it with
 # --version, and rename it into place. A yardr that is running is replaced

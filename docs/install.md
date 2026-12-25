@@ -182,9 +182,10 @@ toolchain `go.mod` names ([how to install it](https://go.dev/doc/install)):
 
 It runs `go build` in the checkout the script sits in, and installs the result
 as a release's `yardr` is installed: a temporary file in `~/.local/bin`, run
-with `--version`, renamed into place. Nothing is downloaded. `yardr --version`,
-or `yardr version`, prints its revision (`abcdef123456`, with `-modified` for a
-build from a tree with uncommitted changes).
+with `--version`, renamed into place. No yardr is downloaded; `go` fetches the
+modules it lacks. `yardr --version`, or `yardr version`, prints its revision
+(`abcdef123456`, with `-modified` for a build from a tree with uncommitted
+changes).
 
 Where the binary sits is no condition of upgrading it from source later:
 [`yardr upgrade`](#upgrading) writes to the binary it runs from, wherever that

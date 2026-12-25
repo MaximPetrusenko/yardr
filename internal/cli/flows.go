@@ -255,6 +255,10 @@ func (a *app) showNamedFlow(w, warn io.Writer, ctx context.Context, st store.API
 	if err != nil {
 		return err
 	}
+	routes, err := st.Routes(ctx)
+	if err != nil {
+		return err
+	}
 	v := map[string]any{"flow": f, "pointed_at_by": users}
 	if len(have) > 0 {
 		v["stage_files"] = have
@@ -281,7 +285,7 @@ func (a *app) showNamedFlow(w, warn io.Writer, ctx context.Context, st store.API
 		}
 		fmt.Fprintf(w, "flow %s: %d stages, pointed at by %s\n", f.Name, len(f.Stages), or(strings.Join(users, ", "), "nothing"))
 		fmt.Fprintf(w, "stage files: %s (%s)\n\n%s", or(strings.Join(with, ", "), "none"), filepath.Join(store.HomeStageDir(a.home(), f.Name), "<stage>.md"), f)
-		writeFlowRoles(w, f)
+		writeFlowRoles(w, f, hasSeats(routes))
 		for _, s := range stray {
 			fmt.Fprintf(w, "warning: stage file %s\n", s)
 		}
@@ -368,6 +372,7 @@ type flowView struct {
 	Source   store.FlowSource `json:"source"`
 	Stages   []stageView      `json:"stages"`
 	Warnings []string         `json:"warnings,omitempty"`
+	seated   bool             // the yard has a seat row (hasSeats)
 }
 
 type stageView struct {
@@ -444,7 +449,7 @@ func writeFlowView(w io.Writer, v flowView) {
 		rows = append(rows, []string{s.Stage, or(strings.Join(append([]string{s.Group}, s.Else...), " else "), "-"), members, strconv.Itoa(s.Open), file, next})
 	}
 	table(w, "STAGE\tGROUP\tMEMBERS\tOPEN\tFILE\tNEXT", rows)
-	writeFlowRoles(w, &v.Flow)
+	writeFlowRoles(w, &v.Flow, v.seated)
 	for _, s := range v.Stages {
 		if s.Siding != nil {
 			for _, line := range sidingLines(s.Stage, s.Siding, time.Now()) {
@@ -458,12 +463,16 @@ func writeFlowView(w io.Writer, v flowView) {
 }
 
 // writeFlowRoles writes the roles a line gave the flow's stages, a stage to
-// a line, under the flow; nothing for a flow without any. The GROUP column
-// is the route a bead takes now: until beads are routed by role the two may
-// differ, so the roles are said apart from it.
-func writeFlowRoles(w io.Writer, f *store.Flow) {
+// a line, under the flow; nothing for a flow without any. They are what the
+// line asks for, not who takes a bead: the heading says what settles that,
+// the seats from the yard's first seat row on (seated), the routes before it.
+func writeFlowRoles(w io.Writer, f *store.Flow, seated bool) {
 	if text := f.RolesText(); text != "" {
-		fmt.Fprintln(w, "roles, as the line gives them (beads are routed by the routes yet):")
+		by := "the routes yet"
+		if seated {
+			by = "the seats: yardr seat list"
+		}
+		fmt.Fprintf(w, "roles, as the line gives them (beads are routed by %s):\n", by)
 		for _, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
 			fmt.Fprintf(w, "  %s\n", line)
 		}
@@ -771,7 +780,7 @@ type viewReads struct {
 // or a repository flow shown by name that governs nothing yet.
 func flowViewOf(ctx context.Context, st store.API, depot string, rf store.DepotFlow, rd viewReads) (flowView, error) {
 	f := rf.Flow
-	v := flowView{Flow: *f, Type: rf.Type, Source: rf.Source}
+	v := flowView{Flow: *f, Type: rf.Type, Source: rf.Source, seated: hasSeats(rd.rt.routes)}
 	var err error
 	groups := rd.rt.groups
 	files := rf.StageFiles

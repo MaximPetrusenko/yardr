@@ -191,7 +191,7 @@ the command warns of it.`,
 			if err := st.DeleteRoute(c.Context(), r.ID, a.who()); err != nil {
 				return err
 			}
-			if left, err := st.Routes(c.Context()); err == nil && !slices.ContainsFunc(left, func(r store.Route) bool { return r.Role != "" }) {
+			if left, err := st.Routes(c.Context()); err == nil && !hasSeats(left) {
 				fmt.Fprintln(c.ErrOrStderr(), "warning: that was the yard's last seat row: every line goes by the routes again (yardr route list)")
 			}
 			return a.out(c.OutOrStdout(), r, func(w io.Writer) {
@@ -265,6 +265,12 @@ func unseatedRoles(ctx context.Context, st store.API) []string {
 	}
 	maps.DeleteFunc(missing, func(role string, _ bool) bool { return runner[role] == "manual" })
 	return slices.Sorted(maps.Keys(missing))
+}
+
+// hasSeats reports whether the yard has a seat row, from the first of which on
+// beads are routed by role.
+func hasSeats(routes []store.Route) bool {
+	return slices.ContainsFunc(routes, func(r store.Route) bool { return r.Role != "" })
 }
 
 // withoutSeats is routes as route list lists them, in match order: a seat's row

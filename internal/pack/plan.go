@@ -147,6 +147,9 @@ type Plan struct {
 	// none.
 	Max  map[string]int    `json:"max,omitempty"`
 	Pace map[string]string `json:"pace,omitempty"`
+	// NumbersChange is the line of Notes that says how applying the pack
+	// would change those numbers; empty where it would not.
+	NumbersChange string `json:"numbers_change,omitempty"`
 	// Fill is what the import puts where a role or stage file of the pack
 	// has a placeholder: operator -> the yard's operator, and each of the
 	// pack's crew -> the yard's crew member that takes it.

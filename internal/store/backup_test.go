@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,10 +66,12 @@ func TestBackupWhileServing(t *testing.T) {
 // A backup is written in a directory of backups and nowhere else: its
 // rename replaces what is at the path, which elsewhere may be a file of
 // the operator's (a shell's rc file). A directory below backup_dir is not
-// one, since a link there may lead anywhere.
+// one, since a link there may lead anywhere. The home's own is made where
+// it is missing, and a backup_dir that is missing is not.
 func TestBackupRefusesAPathOutsideTheBackups(t *testing.T) {
 	t.Parallel()
-	s := storetest.New(t)
+	home := t.TempDir()
+	s := storetest.NewIn(t, home)
 	ctx := context.Background()
 	backups, elsewhere := t.TempDir(), t.TempDir()
 	if err := s.SetSetting(ctx, store.BackupDirSetting, backups, "me"); err != nil {
@@ -91,6 +94,24 @@ func TestBackupRefusesAPathOutsideTheBackups(t *testing.T) {
 	}
 	if _, err := s.Backup(ctx, filepath.Join(backups, "yard.db")); err != nil {
 		t.Errorf("backup into backup_dir: %v", err)
+	}
+
+	own := filepath.Join(home, "backups")
+	if _, err := s.Backup(ctx, filepath.Join(own, "yard.db")); err != nil {
+		t.Errorf("backup into the home's missing backups: %v", err)
+	}
+	if st, err := os.Stat(own); err != nil || !st.IsDir() || st.Mode().Perm() != 0o700 {
+		t.Errorf("the home's backups = %v, %v: want a directory of mode 0700", st, err)
+	}
+	gone := filepath.Join(t.TempDir(), "gone")
+	if err := s.SetSetting(ctx, store.BackupDirSetting, gone, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Backup(ctx, filepath.Join(gone, "yard.db")); err == nil || !strings.Contains(err.Error(), "no such file or directory") {
+		t.Errorf("backup into a missing backup_dir = %v, want it refused", err)
+	}
+	if _, err := os.Stat(gone); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the missing backup_dir = %v, want it left unmade", err)
 	}
 }
 

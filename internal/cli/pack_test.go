@@ -1318,12 +1318,12 @@ func importedStarter(t *testing.T) (a *app, args []string) {
 }
 
 // What an import that wrote nothing says of itself: nothing changed, or the
-// frame choice moved, or the yard's own version of what it kept stands, and
-// appliedLine reports when nothing was written, including differing objects
-// and frame movement.
+// frame choice moved, or the depot's own numbers were stored, or the yard's
+// own version of what it kept stands.
 func TestAppliedLineSaysWhatDiffered(t *testing.T) {
 	t.Parallel()
-	plan := &pack.Plan{FrameUse: "pages in depot web would use the frame of line p"}
+	plan := &pack.Plan{FrameUse: "pages in depot web would use the frame of line p",
+		NumbersChange: "depot web's own numbers: new max 4 (were none)"}
 	for _, tc := range []struct {
 		res  pack.Result
 		want string
@@ -1333,6 +1333,8 @@ func TestAppliedLineSaysWhatDiffered(t *testing.T) {
 		{pack.Result{Differs: 1}, "line p is applied to depot web: nothing written; the yard's own version of 1 object stands"},
 		{pack.Result{Differs: 2}, "line p is applied to depot web: nothing written; the yard's own version of 2 objects stands"},
 		{pack.Result{FrameMoved: true, Differs: 1}, "line p is applied to depot web: nothing written; the yard's own version of 1 object stands; pages in depot web would use the frame of line p"},
+		{pack.Result{Recorded: true}, "line p is already applied to depot web: no file changed; depot web's own numbers: new max 4 (were none)"},
+		{pack.Result{Recorded: true, FrameMoved: true, Differs: 1}, "line p is applied to depot web: nothing written; the yard's own version of 1 object stands; pages in depot web would use the frame of line p; depot web's own numbers: new max 4 (were none)"},
 	} {
 		tc.res.Pack, tc.res.Depot = "p", "web"
 		if got := appliedLine(plan, &tc.res); got != tc.want {
