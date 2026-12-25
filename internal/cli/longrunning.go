@@ -43,6 +43,12 @@ const (
 	svcOTel   = "otel"
 )
 
+// goneBDP is the kind of a login service only earlier versions installed: of
+// the Bead Protocol server, which this one cannot run. The service manager
+// goes on starting it, and it fails each time, so what removes a yard's login
+// services removes it too.
+const goneBDP = "bdp"
+
 // longRunning is one of them.
 type longRunning struct {
 	// Name is the command it is under, and What it is in words.

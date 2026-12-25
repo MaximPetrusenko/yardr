@@ -348,6 +348,7 @@ var allowSerial = map[string]string{
 	"TestUninstallLeavesAnotherYardsServices":                 "stubLogin,t.Setenv,upYard",
 	"TestUninstallListsAServiceItCouldNotRemove":              "stubLogin,upYard",
 	"TestUninstallOnNoYard":                                   "stub:connect,stubLookPath,stubServices",
+	"TestUninstallRemovesALeftBDPService":                     "downYard,stubServices",
 	"TestUninstallRemovesNothingBeforeItStops":                "downYard,stubServices",
 	"TestUninstallStopsTheYardAndRemovesItsServices":          "stub:serverRunning,stubLogin,stubLookPath,upYard",
 	"TestUninstallWhereThereIsNoLoginService":                 "downYard,stubServices",

@@ -144,7 +144,8 @@ func (a *app) uninstallCmd() *cobra.Command {
                   view, the telemetry export, the server
   login services  every one yardr wrote for this yard: the daemon's, the web
                   view's and the telemetry export's, as
-                  yardr <kind> uninstall removes each. yardr's service for
+                  yardr <kind> uninstall removes each, and the Bead Protocol
+                  server's that an earlier version left. yardr's service for
                   herdr's server goes only when no other yard of yours starts
                   at login (it is left, and that yard named); one that is
                   not yardr's is never touched. herdr's server runs on.
@@ -355,15 +356,19 @@ func (a *app) uninstallYard(w, warn io.Writer, ctx context.Context, cfg *config.
 func loginStillInstalled(ctx context.Context, cfg *config.Config) []loginUnit {
 	var out []loginUnit
 	yardr := yardrAt(cfg.Home)
+	kinds := []string{goneBDP}
 	for _, k := range longRunnings {
-		manager, name, file, err := unitFile(cfg, k.Name)
+		kinds = append(kinds, k.Name)
+	}
+	for _, kind := range kinds {
+		manager, name, file, err := unitFile(cfg, kind)
 		if err != nil {
 			continue
 		}
 		if _, err := os.Stat(file); err != nil {
 			continue
 		}
-		out = append(out, loginUnit{Part: k.Name, Manager: manager, Name: name, File: file,
+		out = append(out, loginUnit{Part: kind, Manager: manager, Name: name, File: file,
 			Result: loginLeft, Detail: "not removed: the yard was not stopped", Do: yardr + " uninstall --yes"})
 	}
 

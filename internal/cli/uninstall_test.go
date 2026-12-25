@@ -1053,6 +1053,40 @@ func TestUninstallOnNoYard(t *testing.T) {
 	}
 }
 
+// The login service of the Bead Protocol server, which only an earlier version
+// installed, goes with the others, of a yard that is there and of one that is
+// not, and is named where the yard was not stopped.
+func TestUninstallRemovesALeftBDPService(t *testing.T) {
+	for _, system := range []string{"linux", "darwin"} {
+		t.Run(system, func(t *testing.T) {
+			home, _, _, _, a, _ := downYard(t, map[string]string{"yardmaster": "idle"})
+			stubServices(t, system)
+			_, name, path, err := unitFile(&config.Config{Home: home}, goneBDP)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte("left"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			left := loginStillInstalled(context.Background(), &config.Config{Home: home})
+			if !slices.ContainsFunc(left, func(l loginUnit) bool { return l.Part == goneBDP && l.Name == name && l.Result == loginLeft }) {
+				t.Errorf("still installed: %+v, want the BDP server's service among them", left)
+			}
+			out, err := run(t, a(false).rootCmd(), "uninstall", "--yes")
+			if err != nil {
+				t.Fatalf("uninstall: %v\n%s", err, out)
+			}
+			wantText(t, out, "BDP server      removed: "+path+"\n")
+			if _, err := os.Stat(path); err == nil {
+				t.Error("the service's file is still there")
+			}
+		})
+	}
+}
+
 // Where yardr writes no login service there is none to remove: uninstall
 // stops the yard and lists what is left.
 func TestUninstallWhereThereIsNoLoginService(t *testing.T) {

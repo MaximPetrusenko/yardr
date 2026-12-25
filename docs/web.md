@@ -764,7 +764,9 @@ a `note` for a view that is open to the network.
   yardr that was asked, a line under the views says so (`this yardr is
   build <build>: ...`). Restart it then: a page of an older view answers an
   error (`no such method ...`) where it makes a call the new server no
-  longer has.
+  longer has. The error may tell you to run `yardr server stop`; that does
+  not help here, since the view is the older of the two. Restart the view:
+  `yardr web stop`, then `yardr web start`.
 - The views are read from the home, not from the server, so status lists
   them while the server is stopped too, and starts none.
 - While it serves, a view keeps a record in `<home>/webviews/` (its

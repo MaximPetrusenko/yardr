@@ -632,7 +632,8 @@ It is no second way to stop a yard or to remove a service:
    ([configuration.md](configuration.md#starting-and-stopping-a-yard)).
 2. It removes every login service yardr wrote for this yard, as
    `yardr daemon uninstall` and its siblings do: the daemon's, the web
-   view's and the telemetry export's. yardr's service for
+   view's and the telemetry export's, and the Bead Protocol server's that
+   an earlier version may have installed. yardr's service for
    herdr's server is the user's, not the yard's: it goes with the last yard
    that starts at login, and while another yard of yours does, it is left
    and that yard named. A service for herdr's server that you saved

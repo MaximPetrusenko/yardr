@@ -57,7 +57,7 @@ type yardPart struct {
 }
 
 // partNames are the parts in words, as the lines of up and down begin.
-var partNames = map[string]string{partHerdr: "herdr's server", partServer: "server"}
+var partNames = map[string]string{partHerdr: "herdr's server", partServer: "server", goneBDP: "BDP server"}
 
 func (p yardPart) name() string {
 	if n, ok := partNames[p.Part]; ok {
@@ -653,14 +653,14 @@ thing to do about it; the exit status is then 1.
 --login ends what yardr up --login began: once the yard is stopped, its
 login services are removed, so that it stays stopped after the next login.
 Those are the daemon's, the web view's with web_addr set (one installed by
-yardr web install on a yard without the setting is left, and said), and
-yardr's service for herdr's server. That last one is the user's, not the
-yard's: while another yard of yours starts its daemon at login it is left,
-and down says which yard; a service for herdr's server that yardr did not
-write is never touched. herdr's server itself runs on. Each has a line under
-"At login", and is in "login" with --json: part, result (removed, absent,
-left), file and error. Nothing is removed while nothing was stopped (a
-question not agreed to, a daemon that could not be stopped).`,
+yardr web install on a yard without the setting is left, and said), the Bead
+Protocol server's that an earlier version left, and yardr's service for herdr's
+server. That last one is the user's, not the yard's: while another yard of yours
+starts its daemon at login it is left, and down says which yard; a service for
+herdr's server that yardr did not write is never touched. herdr's server itself
+runs on. Each has a line under "At login", and is in "login" with --json: part,
+result (removed, absent, left), file and error. Nothing is removed while nothing
+was stopped (a question not agreed to, a daemon that could not be stopped).`,
 		Example: `  yardr down
   yardr down --yes                       # a script: no question
   yardr down --json | jq '.agents'       # what it would stop; stops nothing

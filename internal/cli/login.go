@@ -495,6 +495,18 @@ func downLogin(ctx context.Context, cfg *config.Config, settings map[string]stri
 		}
 		out = append(out, l)
 	}
+	if serviceInstalled(cfg, goneBDP) {
+		l := loginUnit{Part: goneBDP, Result: loginRemoved}
+		if u, _, err := removeUnit(ctx, cfg, goneBDP, false); err != nil {
+			l.Result, l.Error, l.Do = "", err.Error(), yardr+" uninstall --yes"
+			if !all {
+				l.Do = yardr + " down --login"
+			}
+		} else {
+			l.of(u)
+		}
+		out = append(out, l)
+	}
 	return append(out, downHerdrLogin(ctx, cfg))
 }
 
