@@ -57,11 +57,11 @@ func answeredBy(asks []ResolvedAsk, seq uint64, who string) *ResolvedAsk {
 }
 
 // answerRepeats reports whether ans, by actor, is the answer that stands on its
-// ask sent once more. Only what a person sends is compared, in the form an answer
-// is stored in (answerShape), not what the yard added to the stored one. Putting
-// aside is no repeat: a second one starts the 24 hours again.
+// ask sent once more. ans is as answerShape left it, the form an answer is stored
+// in, and only what a person sends is compared, not what the yard added to the
+// stored one. Putting aside is no repeat: a second one starts the 24 hours again.
 func (s *Store) answerRepeats(ctx context.Context, id string, ans Answer, actor string) bool {
-	if answerShape(id, &ans) != nil || ans.Later {
+	if ans.Later {
 		return false
 	}
 	who, asks, err := s.asksFor(ctx, id, actor)

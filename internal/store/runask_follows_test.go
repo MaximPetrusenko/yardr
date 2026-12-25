@@ -336,7 +336,8 @@ func TestFollowOnRefusals(t *testing.T) {
 
 // Declining the lead declines its follow-ons in the same write; a pick runs
 // the follow-ons of the option picked and takes back the others', and is held
-// to how many the client showed as an approval is.
+// to how many the client showed as an approval is. A picks list of one number
+// is that pick.
 func TestFollowOnsEndWithTheirLead(t *testing.T) {
 	t.Parallel()
 	y := listYard(t)
@@ -351,26 +352,44 @@ func TestFollowOnsEndWithTheirLead(t *testing.T) {
 		t.Fatalf("after the lead's decline the asks are %v", got)
 	}
 
-	pick := y.ask(t, Ask{Question: "Which limit?", To: "mckean", Context: []string{"one of two"},
-		Options: []AskOption{{Label: "low", Consequence: "set 20"}, {Label: "high", Consequence: "set 40"}}}, "yardmaster")
-	low := y.ask(t, followAsk(pick, 1, "source set crm calls_per_hour=20"), "yardmaster")
-	high := y.ask(t, followAsk(pick, 2, "source set crm calls_per_hour=40"), "yardmaster")
-	if err := y.AnswerAsk(y.ctx, y.bead, pick, 1, "", "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "this card carries 2 more commands that were not shown here") {
-		t.Fatalf("a pick that showed none = %v", err)
+	option := func(y *askYard, pick uint64, shown int) error {
+		return y.AnswerAsk(y.ctx, y.bead, pick, 1, "", "mckean", false, nil, shown)
 	}
-	if got := y.answeredAs(t, pick, low, high); !slices.Equal(got, []AskState{AskOpen, AskOpen, AskOpen}) {
-		t.Fatalf("a refused pick left the asks %v", got)
+	picks := func(y *askYard, pick uint64, shown int) error {
+		return y.AnswerAsk(y.ctx, y.bead, pick, 0, "", "mckean", false, []int{1}, shown)
 	}
-	if err := y.AnswerAsk(y.ctx, y.bead, pick, 1, "", "mckean", false, nil, 2); err != nil {
-		t.Fatal(err)
+	atTurn := func(y *askYard, pick uint64, shown int) error {
+		return y.AnswerAskExpected(y.ctx, y.bead, pick, y.asked(t, pick).Turn(), 0, "", "mckean", false, 0, []int{1}, shown)
 	}
-	if got := y.answeredAs(t, pick, low, high); !slices.Equal(got, []AskState{AskAnswered, AskAnswered, AskTakenBack}) {
-		t.Fatalf("after the pick the asks are %v", got)
+	for _, c := range []struct {
+		name string
+		send func(*askYard, uint64, int) error
+	}{{"option", option}, {"picks", picks}, {"picks at a turn", atTurn}} {
+		// A yard each, so that the limit at the end is this pick's doing.
+		y := listYard(t)
+		pick := y.ask(t, Ask{Question: "Which limit?", To: "mckean", Context: []string{"one of two"},
+			Options: []AskOption{{Label: "low", Consequence: "set 20"}, {Label: "high", Consequence: "set 40"}}}, "yardmaster")
+		low := y.ask(t, followAsk(pick, 1, "source set crm calls_per_hour=20"), "yardmaster")
+		high := y.ask(t, followAsk(pick, 2, "source set crm calls_per_hour=40"), "yardmaster")
+		if err := c.send(y, pick, 0); err == nil || !strings.Contains(err.Error(), "this card carries 2 more commands that were not shown here") {
+			t.Fatalf("%s: a pick that showed none = %v", c.name, err)
+		}
+		if got := y.answeredAs(t, pick, low, high); !slices.Equal(got, []AskState{AskOpen, AskOpen, AskOpen}) {
+			t.Fatalf("%s: a refused pick left the asks %v", c.name, got)
+		}
+		if err := c.send(y, pick, 2); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got := y.answeredAs(t, pick, low, high); !slices.Equal(got, []AskState{AskAnswered, AskAnswered, AskTakenBack}) {
+			t.Fatalf("%s: after the pick the asks are %v", c.name, got)
+		}
+		if got := y.source(t).CallLimit(); got != 20 {
+			t.Fatalf("%s: calls_per_hour is %d after the pick, want the picked option's 20", c.name, got)
+		}
+		// Sent again, in either form, the pick writes nothing.
+		y.writesNothing(t, y.bead, func() error { return option(y, pick, 0) })
+		y.writesNothing(t, y.bead, func() error { return picks(y, pick, 0) })
 	}
-	if got := y.source(t).CallLimit(); got != 20 {
-		t.Fatalf("calls_per_hour is %d after the pick, want the picked option's 20", got)
-	}
-	y.writesNothing(t, y.bead, func() error { return y.AnswerAsk(y.ctx, y.bead, pick, 1, "", "mckean", false, nil, 0) })
 }
 
 // shown counts the follow-ons a client showed, so an asker who takes one back

@@ -249,6 +249,11 @@ func (s *Store) runFollows(ctx context.Context, id string, follows []ResolvedAsk
 }
 
 func (s *Store) answerShown(ctx context.Context, id string, ans Answer, actor string, expect answerExpect, weighed bool, shown int) error {
+	// The picks are read in the form they are stored in, so that a picks list of
+	// one number is held to shown and runs its follow-ons as option does.
+	if err := answerShape(id, &ans); err != nil {
+		return err
+	}
 	picks := pickNumbers(ans)
 	unlock := func() {}
 	var follows []ResolvedAsk
