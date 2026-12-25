@@ -627,7 +627,7 @@ func homeWorktrees(cfg *config.Config) []string {
 // worktree counts as one with changes: nobody can say it has none.
 func uncommitted(ctx context.Context, path string) string {
 	top, err := git(ctx, path, "rev-parse", "--show-toplevel")
-	if err != nil || resolve(top) != resolve(path) {
+	if err != nil || !sameFile(resolve(top), resolve(path)) {
 		return "git does not read it as a worktree"
 	}
 	switch out, err := git(ctx, path, "status", "--porcelain", "--untracked-files=normal"); {
