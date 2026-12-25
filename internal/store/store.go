@@ -500,8 +500,8 @@ type wtx struct {
 	pairPending    *devicePairing
 	pairShown      *AskPairing
 	// approving is the ask this write is approving as it runs its command,
-	// nil on every other write: a tell in the same write leaves it alone,
-	// since the write answers it rather than stales it (runask_stale.go).
+	// nil on every other write: the write answers it, so no tell in it stales
+	// the ask and no close takes it back (runask_stale.go, leftToApproval).
 	approving *approvingAsk
 	// stageWrote outlives one transaction attempt of Store.write: bbolt.Batch
 	// may re-run fn after rolling back another tx in the batch, leaving the

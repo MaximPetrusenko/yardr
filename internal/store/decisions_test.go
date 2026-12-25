@@ -62,7 +62,8 @@ func TestUserAsksQueue(t *testing.T) {
 	y := decisionYard(t)
 	pinClock(t, &y.now)
 	links := y.makeBead(t, NewBead{Title: "Move the links", Labels: []string{"topic:linear-out"}})
-	closed := y.makeBead(t, NewBead{Title: "Closed bead"})
+	// A question asked by hand on a task outlives the close.
+	closed := y.makeBead(t, NewBead{Title: "Closed bead", Type: "task"})
 	closedAsk := y.askOn(t, closed, wordsAsk("mckean"), "yardmaster")
 	if _, err := y.Store.CloseBead(y.ctx, closed, "done", Expect{}, "yardmaster"); err != nil {
 		t.Fatal(err)

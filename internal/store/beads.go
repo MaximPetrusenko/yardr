@@ -2128,11 +2128,11 @@ func (w *wtx) move(id, actor string, repo *RepoFlows, home *stageHome, may func(
 // CloseBead closes the bead, ending its session. A stale exp refuses it
 // (see Expect). A bead that came from another yard is returned to it as
 // refused, with the reason: it left its flow without an outcome of it.
-// Closing takes back the bead's open stage asks, with closed as the reason.
-// From a session's or a crew member's pane the close is recorded as that
-// session's actor or that crew member, whatever actor says; from anywhere
-// else, as given (paneAuthor). A bead's agent closes its own bead and no
-// other (checkCloseOwn).
+// Closing takes back its open stage asks, and every open ask of a question
+// bead, with closed as the reason. From a session's or a crew member's pane
+// the close is recorded as that session's actor or that crew member, whatever
+// actor says; from anywhere else, as given (paneAuthor). A bead's agent
+// closes its own bead and no other (checkCloseOwn).
 func (s *Store) CloseBead(ctx context.Context, id, reason string, exp Expect, actor string) (*Bead, error) {
 	// The repository flows the close's gate evaluation resolves blockers'
 	// flows through, read before the write: git must not run inside one.
@@ -2185,7 +2185,7 @@ func (w *wtx) checkFlowChange(ctx context.Context, b *beadRow, p BeadPatch) erro
 }
 
 // closeBead is CloseBead's write inside the caller's transaction, for the
-// bead cur as loadBead read it: the close itself, the stage asks it takes
+// bead cur as loadBead read it: the close itself, the asks it takes
 // back, the gates it flips and the return of a bead from another yard. It
 // checks nothing about who closes: a caller that holds an Expect checks it
 // first. look is how the gates are read (see CloseBead); a caller with no
@@ -2206,7 +2206,7 @@ func (w *wtx) closeBead(cur *beadRow, reason, actor string, look *untilLooks) (*
 	}
 	if row, err := w.loadBead(b.UUID); err != nil {
 		return b, err
-	} else if err := w.takeBackAllStageAsks(row, "closed"); err != nil {
+	} else if err := w.takeBackClosedAsks(row, "closed"); err != nil {
 		return b, err
 	}
 	if row, err := w.loadBead(b.UUID); err != nil {

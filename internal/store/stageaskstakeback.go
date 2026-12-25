@@ -1,4 +1,4 @@
-// Taking stage asks back: on leaving a stage, on closing, and when a hand
+// Taking asks back: on leaving a stage, on closing, and when a hand
 // ask takes over a card of moves. Moved out of stageasks.go, which had no
 // room left, unchanged.
 package store
@@ -37,10 +37,12 @@ func (w *wtx) withdrawMoves(row *beadRow, reason string) error {
 	return w.takeBackStage(row, reason, func(ask Ask) bool { return ask.Moves })
 }
 
-// takeBackAllStageAsks takes back every open and put-aside stage ask on the
-// bead row, whatever stage it was put for: the bead closed.
-func (w *wtx) takeBackAllStageAsks(row *beadRow, reason string) error {
-	return w.takeBackStage(row, reason, func(ask Ask) bool { return ask.Stage != "" })
+// takeBackClosedAsks takes back the open and put-aside asks that end as the
+// bead row closes: every stage ask, whatever stage it was put for, and on a
+// question bead, which is only where a question stands (TypeQuestion), every
+// ask. A question asked by hand on any other bead outlives it (userAsks).
+func (w *wtx) takeBackClosedAsks(row *beadRow, reason string) error {
+	return w.takeBackStage(row, reason, func(ask Ask) bool { return ask.Stage != "" || row.Type == TypeQuestion })
 }
 
 func (w *wtx) takeBackStage(row *beadRow, reason string, match func(Ask) bool) error {
@@ -52,11 +54,27 @@ func (w *wtx) takeBackStage(row *beadRow, reason string, match func(Ask) bool) e
 		if r.AskErr != nil || !match(r.Ask) || (r.State != AskOpen && r.State != AskAside) {
 			continue
 		}
+		if w.leftToApproval(row, r) {
+			continue
+		}
 		if err := w.yardTakesBack(row, r.Note.Seq, reason); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// leftToApproval reports whether ask r of row is on the card this write is
+// approving: the ask approved, or a follow-on of it, which runs after this
+// write. An approval may close its card's bead before it records its answer
+// (runUserKey), and a take-back then would cancel what the person approved.
+func (w *wtx) leftToApproval(row *beadRow, r ResolvedAsk) bool {
+	a := w.approving
+	if a == nil || a.bead != row.UUID {
+		return false
+	}
+	f := following(r)
+	return r.Note.Seq == a.seq || f != nil && f.Lead == a.seq
 }
 
 // yardTakesBack ends the ask seq on the bead row as asked no more, in the

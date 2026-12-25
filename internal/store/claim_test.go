@@ -468,8 +468,9 @@ func TestClaimApprovalSubscribesHearerToAddressAlone(t *testing.T) {
 
 // Approving a claim closes its card's bead once the address is written:
 // the bead does not sit open in stage new after its ask is done. The ask
-// is answered, not taken back, and the operator's queue holds no card for
-// an address that is given.
+// is answered, not taken back, and so is a follow-on of it, which runs
+// after the bead has closed; the operator's queue holds no card for an
+// address that is given.
 func TestClaimApprovalClosesTheCardsBead(t *testing.T) {
 	t.Parallel()
 	y := claimYard(t)
@@ -477,8 +478,13 @@ func TestClaimApprovalClosesTheCardsBead(t *testing.T) {
 		t.Fatalf("ClaimAddress = %v, %v", created, err)
 	}
 	open := claimQueue(t, y).Open[0]
-	if _, err := y.ApproveAsk(y.ctx, open.Bead, open.Ask, "mckean", true, nil, 0); err != nil {
+	follow := y.askOn(t, open.Bead, followAsk(open.Ask, 0, "user add hal"), "yardmaster")
+	done, err := y.ApproveAsk(y.ctx, open.Bead, open.Ask, "mckean", true, nil, 1)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if f := done.Follows; f == nil || len(f.Ran) != 1 || f.Ran[0].Ask != follow {
+		t.Fatalf("the follow-on did %+v, want it run", f)
 	}
 	b, err := y.GetBead(y.ctx, open.Bead)
 	if err != nil {
@@ -491,8 +497,19 @@ func TestClaimApprovalClosesTheCardsBead(t *testing.T) {
 	if len(q.Open) != 0 {
 		t.Fatalf("open asks after the approval = %d, want 0", len(q.Open))
 	}
-	if len(q.Decided) != 1 || q.Decided[0].State != "answered" {
-		t.Fatalf("decided asks = %+v, want the approved ask answered", q.Decided)
+	if len(q.Decided) != 2 || q.Decided[0].State != "answered" || q.Decided[1].State != "answered" {
+		t.Fatalf("decided asks = %+v, want both answered", q.Decided)
+	}
+	// An ask reads answered even where a take-back came before the answer,
+	// so the notes are read: each ask's hold the approval alone.
+	notes, err := y.Notes(y.ctx, open.Bead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range ResolveAsks(notes, now()) {
+		if len(r.Answers) != 1 || r.Answers[0].Answer.Ran == nil {
+			t.Errorf("ask %d has answers %+v, want the approval alone", r.Note.Seq, r.Answers)
+		}
 	}
 }
 

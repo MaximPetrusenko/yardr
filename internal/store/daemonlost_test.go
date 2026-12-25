@@ -80,6 +80,30 @@ func TestNoteDaemonLost(t *testing.T) {
 	if !wrote || second == "" || second == bead {
 		t.Fatalf("the loss after a start = %q, %v, want a second card", second, wrote)
 	}
+
+	// Closing a card's bead ends its question: an open ask and a put-aside
+	// one both leave the queue, taken back by the yard.
+	q, err := y.UserAsks(y.ctx, "mckean", "mckean")
+	if err != nil || len(q.Open) != 2 || q.Open[1].Bead != second {
+		t.Fatalf("the open asks = %+v, %v, want one for each card", q, err)
+	}
+	if err := y.AddAnswer(y.ctx, second, Answer{Ask: q.Open[1].Ask, Later: true}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{bead, second} {
+		if _, err := y.CloseBead(y.ctx, id, "it runs again", Expect{}, "mckean"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	q, err = y.UserAsks(y.ctx, "mckean", "mckean")
+	if err != nil || len(q.Open) != 0 || len(q.Decided) != 2 {
+		t.Fatalf("after the close the queue = %+v, %v, want both asks decided", q, err)
+	}
+	for _, d := range q.Decided {
+		if d.State != "taken back" || d.By != "yard" || d.Words != "closed" {
+			t.Errorf("the closed card %s reads %s by %q with %q, want taken back by yard: closed", d.Bead, d.State, d.By, d.Words)
+		}
+	}
 }
 
 // Where the yard has no operator the loss is still written, and no card

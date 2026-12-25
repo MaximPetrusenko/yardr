@@ -247,10 +247,10 @@ func yardStamp(ctx context.Context, ans Answer) Answer {
 // closed bead, the rule that a pick over the yard's default is refused: the
 // default stands, as a stage ask's pick on a closed bead is refused. The answer
 // that stands decides, and not the default the ask names, which a close drops
-// (dropAskDefaults): any other ask of a closed bead takes a pick as a plain ask
-// does. The yard's own default meets no policy gate, as a stage card's
-// yard-written moves do not, but the write checks the bead stayed open since
-// openDefault read it.
+// (dropAskDefaults): any other ask that stands on a closed bead takes a pick as
+// a plain ask does. The yard's own default meets no policy gate, as a stage
+// card's yard-written moves do not, but the write checks the bead stayed open
+// since openDefault read it.
 func (w *wtx) answerGate(ctx context.Context, row *beadRow, notes []Note, ans Answer, actor string) func(to string) error {
 	return func(to string) error {
 		if yardTaking(ctx) {

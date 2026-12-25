@@ -1255,7 +1255,8 @@ may change the pick after, as any pick is changed, while the bead is open; once 
 default the yard took stands and a pick is refused. The yard takes a default only while its bead is
 open, so closing the bead drops the defaults of its asks, and tells the clients with a `noted` event by
 `yard` beside the `closed` one: an ask the yard had not taken is a plain
-ask from then on, and takes a pick as any ask of a closed bead does. An answer drawn from a card
+ask from then on, and takes a pick as any ask of a closed bead does, unless the bead is a question,
+whose close takes the ask back. An answer drawn from a card
 that was read before the yard took the default (the web's revision, or a card's turn) is refused as
 stale, and the person reads the card again and sees it taken: exactly one of the two writes is
 recorded, whichever came first, and neither is recorded over or under the other's name. An ask put
@@ -1379,11 +1380,15 @@ Any move out takes the stage's open and put-aside asks back in the same
 write, authored `yard` with the reason `moved to <to> by <actor>`;
 answered and declined asks stay as history. A same-stage transition is a
 fresh stay: the old stage ask is taken back and a fresh ask is put.
-Closing takes back open stage asks with `closed` as the reason, and
-reopening into a templated stage asks fresh. A broken template puts no
-ask: the bead enters as today, and the yard logs one `bad_template`
-event naming the stage and the error. Prime and review show the error
-where the ask would stand; the bead still moves by hand.
+Closing takes back open stage asks with `closed` as the reason, and on a
+bead of type `question`, which is only where a question stands, every open
+and put-aside ask, those asked by hand too. Where an approval itself closes
+the bead, the card being approved is left to it, its follow-ons with it. On
+any other bead a question asked by hand stays. Reopening into a templated
+stage asks fresh. A broken template puts no ask: the bead enters as today,
+and the yard logs one `bad_template` event naming the stage and the error.
+Prime and review show the error where the ask would stand; the bead still
+moves by hand.
 
 An answer on a stage ask is its members' to give: a pick, words, Put aside or
 Decline from anyone else is refused whole, with the membership reason. A
