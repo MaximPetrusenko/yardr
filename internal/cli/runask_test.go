@@ -911,6 +911,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 		"yardr call <source> <call> [param=value ...] [--as <user>]":   {"call crm note text=a test note"},
 		"yardr hook rm <name>": {"hook rm linear"},
 		"yardr user device pair <user> <device> [--url <address>]": {"user device pair ada tablet --url https://mac.example.net"},
+		"yardr page link <id> [--version <n>] [--for <days>]":      {"page link <page> --version 1 --for 30"},
 		"yardr user set <user> role=operator|member":               {"user set ada role=operator"},
 		"yardr harness install <kind>":                             {"harness install codex"},
 		"yardr harness logout <kind>":                              {"harness logout codex"},
@@ -1223,6 +1224,42 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				}
 				if want := "Give a user a login of their own, or open their sign-in again"; description != want {
 					t.Errorf("%s card description %q, want the command help's %q", use, description, want)
+				}
+				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil, 0)
+				if err != nil || done.Result != "approved, to be carried out" {
+					t.Fatalf("%s approval = %+v, %v", use, done, err)
+				}
+				continue
+			}
+			if use == "yardr page link <id> [--version <n>] [--for <days>]" {
+				ctx := context.Background()
+				// A page link's approval is carried out by the server after
+				// it, which waits for the edge's address: the row is held to
+				// its card and its recorded approval.
+				if err := approved.st.SetSetting(ctx, store.EdgeSetting, store.Edge{URL: "https://my.yardr.dev", Key: key, Handle: "jo", Name: "edgeyard"}.String(), "jo"); err != nil {
+					t.Fatal(err)
+				}
+				ref, err := approved.st.PutBlob(ctx, []byte("<!DOCTYPE html><p>kept</p>"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				page, err := approved.st.PublishPage(ctx, store.NewPage{Title: "kept", Files: []store.BlobFile{{Hash: ref.Hash, Name: "p.html"}}}, "jo")
+				if err != nil {
+					t.Fatal(err)
+				}
+				seq, err := approved.st.AddAsk(ctx, ab.ID, store.Ask{Question: "Run it?", To: "jo", Context: []string{"why"},
+					Run: &store.AskRun{Argv: []string{strings.Replace(command, "<page>", page.Bead.ID, 1)}}}, "yardmaster")
+				if err != nil {
+					t.Fatalf("%s: %v", use, err)
+				}
+				notes, err := approved.st.Notes(ctx, ab.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, asked := range store.ResolveAsks(notes, time.Now()) {
+					if want := typed.a.pageLinkCmd().Short; asked.Note.Seq == seq && asked.Ask.Run.Description != want {
+						t.Errorf("%s card description %q, want the command help's %q", use, asked.Ask.Run.Description, want)
+					}
 				}
 				done, err := approved.st.ApproveAsk(ctx, ab.ID, seq, "jo", true, nil, 0)
 				if err != nil || done.Result != "approved, to be carried out" {

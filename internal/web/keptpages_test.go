@@ -507,6 +507,39 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 			}
 		}
 	}
+	// Whoever holds a link's address reads the page the same way, over a real
+	// link: the current version, or the one the link names, with no script. After
+	// the token is a path of nobody's, and a link taken back is one too.
+	followed, err := st.LinkPage(ctx, priv1.Bead.ID, 0, 7, "ada")
+	must(t, err)
+	pinned, err := st.LinkPage(ctx, priv1.Bead.ID, 1, 7, "ada")
+	must(t, err)
+	opened := func(token string) (*http.Response, string) {
+		t.Helper()
+		res, err := pf.client.Get(endpoint.URL + "/shared/" + store.WatchApp(priv1.Bead.ID) + "/" + token)
+		must(t, err)
+		defer res.Body.Close()
+		body, err := io.ReadAll(res.Body)
+		must(t, err)
+		return res, string(body)
+	}
+	for token, want := range map[string][]byte{followed.Token: privV2HTML, pinned.Token: privHTML} {
+		res, body := opened(token)
+		if res.StatusCode != http.StatusOK || body != string(want) {
+			t.Errorf("a link's address = %d %q, want its version's page", res.StatusCode, body)
+		}
+		assertPagePolicy(t, res.Header.Get("Content-Security-Policy"))
+		if policy := res.Header.Get("Content-Security-Policy"); !strings.Contains(policy, "sandbox") || strings.Contains(policy, "allow-scripts") || res.Header.Get("Referrer-Policy") != "no-referrer" {
+			t.Errorf("a link's page is answered with %v", res.Header)
+		}
+	}
+	_, err = st.UnlinkPage(ctx, priv1.Bead.ID, pinned.ID, "bob")
+	must(t, err)
+	for _, token := range []string{pinned.Token, followed.Token + "/", followed.Token + "/v/1/", "nope"} {
+		if res, body := opened(token); res.StatusCode != http.StatusNotFound || body != "404 page not found\n" {
+			t.Errorf("a token that opens nothing = %d %q, want 404", res.StatusCode, body)
+		}
+	}
 	for _, rest := range []string{"v/3/", "v/0/", "v/01/", "v/+1/", "v/1", "v//", "/", "report.html", "v/2/chart.png", "blobs/" + imgRef.Hash} {
 		res, body := at(http.MethodGet, rest)
 		if res.StatusCode != http.StatusNotFound || strings.Contains(body, "Private Report") {

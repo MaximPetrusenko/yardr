@@ -202,6 +202,15 @@ func (c *Client) SharePage(ctx context.Context, id string, shared bool, actor st
 func (c *Client) ErasePage(ctx context.Context, id, actor string) error {
 	return c.call(ctx, "ErasePage", nil, id, actor)
 }
+func (c *Client) LinkPage(ctx context.Context, id string, version, days int, actor string) (*store.NewPageLink, error) {
+	return callV[*store.NewPageLink](c, ctx, "LinkPage", id, version, days, actor)
+}
+func (c *Client) PageLinks(ctx context.Context, id string) ([]store.PageLink, error) {
+	return callV[[]store.PageLink](c, ctx, "PageLinks", id)
+}
+func (c *Client) UnlinkPage(ctx context.Context, id, link, actor string) ([]store.PageLink, error) {
+	return callV[[]store.PageLink](c, ctx, "UnlinkPage", id, link, actor)
+}
 func (c *Client) MailBlob(ctx context.Context, viewer, hash string) (*store.BlobRef, error) {
 	return callV[*store.BlobRef](c, ctx, "MailBlob", viewer, hash)
 }

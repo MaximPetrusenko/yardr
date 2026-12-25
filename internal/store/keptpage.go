@@ -429,7 +429,13 @@ func (s *Store) SharePage(ctx context.Context, id string, shared bool, actor str
 	})
 }
 
-func mayErasePage(ctx context.Context, tx *bolt.Tx, actor string, _ Action, obj Object) error {
+// mayErasePage is who may erase a page or link it to outsiders: its originator
+// or an operator, and never from an agent's or a crew member's pane.
+func mayErasePage(ctx context.Context, tx *bolt.Tx, actor string, act Action, obj Object) error {
+	does := "erasing"
+	if act == ActLinkPage {
+		does = "linking"
+	}
 	resolved, err := paneAuthor(tx, callerOf(ctx), actor)
 	if err != nil {
 		return err
@@ -448,9 +454,9 @@ func mayErasePage(ctx context.Context, tx *bolt.Tx, actor string, _ Action, obj 
 	}
 	return mayStandFor(ctx, tx, name, resolved, func(ops operators) string {
 		if orig != "" && !ops.is(orig) {
-			return "erasing page " + obj.Name + " is " + orig + "'s or " + ops.whose()
+			return does + " page " + obj.Name + " is " + orig + "'s or " + ops.whose()
 		}
-		return "erasing page " + obj.Name + " is " + ops.whose()
+		return does + " page " + obj.Name + " is " + ops.whose()
 	})
 }
 
@@ -500,6 +506,9 @@ func (s *Store) ErasePage(ctx context.Context, id, actor string) error {
 			return fmt.Errorf("page %s is named by session %s", row.ID, sk[0][len(row.UUID)+1+stampLen:])
 		}
 		if _, err := w.deleteBeadRecords(row); err != nil {
+			return err
+		}
+		if err := w.dropPageLinks(func(l *PageLink) bool { return l.Page == row.ID }); err != nil {
 			return err
 		}
 		at := now()

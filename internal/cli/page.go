@@ -29,7 +29,8 @@ func (a *app) pageCmd() *cobra.Command {
   yardr page show --kind deck   prints the frame a deck (or a board) is dressed in
   yardr page show <id>          shows a published page, its versions, files and comments`,
 	}
-	cmd.AddCommand(a.pageShowCmd(), a.pagePublishCmd(), a.pageListCmd(), a.pageShareCmd(true), a.pageShareCmd(false), a.pageDeleteCmd())
+	cmd.AddCommand(a.pageShowCmd(), a.pagePublishCmd(), a.pageListCmd(), a.pageShareCmd(true), a.pageShareCmd(false),
+		a.pageLinkCmd(), a.pageLinksCmd(), a.pageUnlinkCmd(), a.pageDeleteCmd())
 	return cmd
 }
 

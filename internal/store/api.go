@@ -83,6 +83,9 @@ type API interface {
 	PublishPage(ctx context.Context, req NewPage, actor string) (*PublishedPage, error)
 	SharePage(ctx context.Context, id string, shared bool, actor string) (*Bead, error)
 	ErasePage(ctx context.Context, id, actor string) error
+	LinkPage(ctx context.Context, id string, version, days int, actor string) (*NewPageLink, error)
+	PageLinks(ctx context.Context, id string) ([]PageLink, error)
+	UnlinkPage(ctx context.Context, id, link, actor string) ([]PageLink, error)
 	MailBlob(ctx context.Context, viewer, hash string) (*BlobRef, error)
 	// Delegation and DelegationBlob read a delegated run's record and the
 	// body it holds in a blob: an operator's alone, anyone else told it is

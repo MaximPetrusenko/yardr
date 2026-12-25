@@ -457,6 +457,14 @@ func (l *EdgeLink) PreviewFrame(method, app, rest, presenter string, header http
 	return l.Frame(method, path, header, nil, false)
 }
 
+// SharedFrame is the next request frame for the host of a page's links, as the
+// router sends one: on /shared/<app>/<token>, with no presenter.
+func (l *EdgeLink) SharedFrame(method, app, token string, header http.Header) EdgeFrame {
+	header = header.Clone()
+	header.Del("X-Edge-Presenter")
+	return l.Frame(method, "/shared/"+app+"/"+token, header, nil, false)
+}
+
 // Sign is f's signature by key over this link's session; a nil key is the
 // edge's own.
 func (l *EdgeLink) Sign(key ed25519.PrivateKey, f EdgeFrame) string {

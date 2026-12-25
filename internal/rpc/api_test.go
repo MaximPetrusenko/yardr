@@ -196,7 +196,7 @@ func weighed(prefix string) []field {
 
 // showsCode marks a code card, on an open row of the queue and an ask of a bead.
 func showsCode(prefix string) field {
-	return field{prefix + "shows_code", "bool?", "`true` on a code card, an open ask the yard asked that shows a sign-in code it holds in memory: read the code with [`LoginCode`](#for-the-operator-alone) and show it, large and selectable, under the question, or the refusal in its place. The code is in no field of the ask. Absent on any other ask, and on a row that is no longer open"}
+	return field{prefix + "shows_code", "bool?", "`true` on a code card, an open ask the yard asked that shows a sign-in code or the address of a page's link, which it holds in memory: read it with [`LoginCode`](#for-the-operator-alone) and show it, large and selectable, under the question, or the refusal in its place. The code is in no field of the ask. Absent on any other ask, and on a row that is no longer open"}
 }
 
 // openDefault is the default the yard takes of an ask that waits, on an open row
@@ -1351,7 +1351,7 @@ var apiDeviceChannelKey = func() string {
 var apiOperatorCalls = []apiCall{
 	{
 		method: "LoginCode",
-		says:   "Reads the code a code card shows: the code a harness's device-code sign-in printed for the person to type on its page, which the yard holds in the server's memory while the login waits for it ([crew.md](crew.md#the-yard-leads-a-harnesss-login)). A code card is an ask the yard asked with `shows_code`; its question and context name the page and never the code, which is in no note, event, mail, log or file, and no other call reads it. The daemon's lead holds the code with `ShowLoginCode`, a call of the yard's own (as `LoginWait` is): the code is forgotten when the login goes on, ends, or the server stops, and a login whose code was forgotten starts again with a new one. It is the operator's: on the socket for the user the card is to, and on the listener for a device of the operator and no other caller, from the yard's own machine, over https, or down the link from the edge in a call sealed or plain, as the code a sign-in page shows is given: it is used once, within minutes. The answer goes into no log.",
+		says:   "Reads the code a code card shows: the code a harness's device-code sign-in printed for the person to type on its page, which the yard holds in the server's memory while the login waits for it ([crew.md](crew.md#the-yard-leads-a-harnesss-login)). The code card of an approved `page link` shows the link's whole address in the same way, held until the card is answered, for a day at most ([users.md](users.md#a-link-for-someone-outside)). A code card is an ask the yard asked with `shows_code`; its question and context name the page and never the code, which is in no note, event, mail, log or file, and no other call reads it. The daemon's lead holds the code with `ShowLoginCode`, a call of the yard's own (as `LoginWait` is): the code is forgotten when the login goes on, ends, or the server stops, and a login whose code was forgotten starts again with a new one. It is the operator's: on the socket for the user the card is to, and on the listener for a device of the operator and no other caller, from the yard's own machine, over https, or down the link from the edge in a call sealed or plain, as the code a sign-in page shows is given: it is used once, within minutes. The answer goes into no log.",
 		args: []field{
 			{"bead", "string", "the bead's handle or UUID"},
 			{"ask", "number", "the code card's ask seq"},
@@ -1359,9 +1359,9 @@ var apiOperatorCalls = []apiCall{
 		},
 		requests: []string{`{"bead":"yd-crm","ask":%d,"actor":"jo"}`},
 		fields: []field{
-			{"code", "string", "the code to type on the sign-in page"},
+			{"code", "string", "the code to type on the sign-in page, or the address of a page's link: show it whole, as text"},
 		},
-		after: "Refused with `This code is gone: the login it was for has ended.` for a card answered, declined or taken back (at once, though its login may run on), for a code the yard no longer holds, for an ask that is no code card, and for a user the card is not to; a client shows the refusal in the code's place.",
+		after: "Refused with `The yard no longer holds what this card showed.` for a card answered, declined or taken back (at once, though its login may run on), for a code the yard no longer holds, for an ask that is no code card, and for a user the card is not to; a client shows the refusal in the code's place.",
 	},
 	{
 		method: "GiveSecret",

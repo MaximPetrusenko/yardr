@@ -18,8 +18,8 @@ import (
 
 // PageServer answers a request on a kept page's row: page is the page's bead,
 // and rest the path past the app. inert is set for a member's read on the
-// member path, which is answered with the page's scripts off, as a device
-// shows it; the owner's on /preview/ runs. The server builds it from
+// member path and for a link's, which are answered with the page's scripts
+// off, as a device shows it; the owner's on /preview/ runs. The server builds it from
 // internal/web (KeptPageHandler), where the policies a page runs under are.
 type PageServer func(w http.ResponseWriter, r *http.Request, page, rest string, inert bool)
 
@@ -121,7 +121,7 @@ func (s *Supervisor) memberReads(ctx context.Context, named []string, page strin
 
 // servePreviewPage is servePreview for a kept page: the request is counted in
 // flight and is the row's latest, as a watch's is, and the answer is the
-// server's page handler's, inert where the member path asked it.
+// server's page handler's, inert where the member path or a link asked it.
 func (s *Supervisor) servePreviewPage(w http.ResponseWriter, r *http.Request, p *store.Preview, rest string, inert bool) {
 	leave, ok := s.admit(w, r, p.App)
 	if !ok {

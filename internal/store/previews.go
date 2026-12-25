@@ -156,6 +156,9 @@ type Preview struct {
 	// edge's to give: empty while the yard is connected to none, or the edge
 	// has no address for the preview (internal/preview, report.go).
 	Host string `json:"host,omitempty"`
+	// LinkHost is the host the edge gave a kept page's links (PageLink),
+	// kept as Host is: empty while the page has none.
+	LinkHost string `json:"link_host,omitempty"`
 
 	State       string           `json:"state"`
 	StateDetail string           `json:"state_detail,omitempty"`
@@ -452,6 +455,7 @@ type PreviewUpdate struct {
 	Exits         []time.Time // nil: leave
 	Commit        string      // "": leave; the commit a (re)start runs
 	Host          *string     // nil: leave; "" clears the edge's host
+	LinkHost      *string     // as Host
 }
 
 // UpdatePreview records upd on the preview app. It is the supervisor's
@@ -500,6 +504,9 @@ func (s *Store) UpdatePreview(ctx context.Context, app string, upd PreviewUpdate
 		}
 		if upd.Host != nil {
 			p.Host = *upd.Host
+		}
+		if upd.LinkHost != nil {
+			p.LinkHost = *upd.LinkHost
 		}
 		out = p
 		return put(w.Tx, bPreviews, app, p)

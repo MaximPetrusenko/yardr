@@ -47,11 +47,12 @@ const (
 )
 
 // answered is what the edge was last told of a preview, and what it answered:
-// the host it gave, or the words it refused with.
+// the hosts it gave, or the words it refused with.
 type answered struct {
-	report  edgelink.PreviewReport
-	host    string
-	refusal string
+	report   edgelink.PreviewReport
+	host     string
+	linkHost string
+	refusal  string
 }
 
 // reporting is what the supervisor holds of its reports to the edge.
@@ -128,12 +129,13 @@ func (s *Supervisor) keepReported(ctx context.Context) {
 // reportOf is p as the edge is told of it, and whether the edge is told of its
 // state at all. A watch and a page bind no port, so their rows have none to
 // report. shared is whether p is a kept page that carries page:shared, which
-// the edge is told so that it lets the yard's members through to its host.
-func reportOf(p store.Preview, shared bool) (edgelink.PreviewReport, bool) {
+// the edge is told so that it lets the yard's members through to its host, and
+// linked whether it has a link that stands, whose links then get a host.
+func reportOf(p store.Preview, shared, linked bool) (edgelink.PreviewReport, bool) {
 	switch p.State {
 	case store.PreviewApproved, store.PreviewRunning, store.PreviewStopped:
 		return edgelink.PreviewReport{App: p.App, Port: p.Port, Kind: p.Kind, State: p.State,
-			Shared: shared && p.Kind == store.PreviewKindPage}, true
+			Shared: shared && p.Kind == store.PreviewKindPage, Linked: linked && p.Kind == store.PreviewKindPage}, true
 	}
 	return edgelink.PreviewReport{}, false
 }
@@ -155,6 +157,18 @@ func (s *Supervisor) sharedPages(ctx context.Context, rows []store.Preview) (map
 		shared[b.ID] = true
 	}
 	return shared, nil
+}
+
+// linkedPages are the kept pages with a link that stands, by id, read once for
+// a report pass as the shared ones are: a link that ran out is written nowhere,
+// so the pass after its end is what finds it gone.
+func (s *Supervisor) linkedPages(ctx context.Context) (map[string]bool, error) {
+	links, err := s.Store.PageLinks(ctx, "")
+	linked := make(map[string]bool, len(links))
+	for _, l := range links {
+		linked[l.Page] = true
+	}
+	return linked, err
 }
 
 // reportPass brings the edge in line with the registry: each preview whose
@@ -192,12 +206,16 @@ func (s *Supervisor) reportPass(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	linked, err := s.linkedPages(ctx)
+	if err != nil {
+		return
+	}
 
 	var work []edgelink.PreviewReport
 	seen := make(map[string]bool, len(rows))
 	for _, p := range rows {
 		seen[p.App] = true
-		want, ok := reportOf(p, shared[p.Bead])
+		want, ok := reportOf(p, shared[p.Bead], linked[p.Bead])
 		switch a, was := told[p.App]; {
 		case !ok:
 		case was && a.report == want:
@@ -232,7 +250,7 @@ func (s *Supervisor) reportPass(ctx context.Context) {
 		case ctx.Err() != nil:
 			return
 		case err == nil:
-			s.answered(ctx, sweeps, answered{report: w, host: answer.Host})
+			s.answered(ctx, sweeps, answered{report: w, host: answer.Host, linkHost: answer.LinkHost})
 		case errors.As(err, &refused) && refused.Status != http.StatusTooManyRequests && refused.Status < http.StatusInternalServerError:
 			// The edge's word that it takes no such report: waiting does not
 			// cure it, so the report is told, and asked again only when the
@@ -293,7 +311,8 @@ func refusalOf(r *edgelink.Refused) string {
 func isRefusal(detail string) bool { return strings.HasPrefix(detail, refusedDetail) }
 
 // keepAnswer puts the edge's answer to a report on the row p: the host it gave,
-// or, where it refused, the words in the state detail and no host, since the
+// and the one its links have, none where it gave none, or, where it refused,
+// the words in the state detail and no host, since the
 // edge stands behind no address of the preview. A row that is no longer what
 // was reported is left, for the answer is to another report and the next pass
 // makes the one it needs. The detail is written only where it is empty or an
@@ -301,9 +320,9 @@ func isRefusal(detail string) bool { return strings.HasPrefix(detail, refusedDet
 // restart finishRestart waits for, and an earlier refusal goes when the edge
 // takes the report.
 func (s *Supervisor) keepAnswer(ctx context.Context, p store.Preview, a answered) {
-	// Whether a page is shared does not change the host the edge gives it, and
-	// the row does not hold it, so the answer is taken as the report's.
-	if want, ok := reportOf(p, a.report.Shared); !ok || want != a.report {
+	// The row does not hold whether its page is shared or linked, so the answer
+	// is taken as the report's.
+	if want, ok := reportOf(p, a.report.Shared, a.report.Linked); !ok || want != a.report {
 		return
 	}
 	host, detail := p.Host, p.StateDetail
@@ -320,7 +339,7 @@ func (s *Supervisor) keepAnswer(ctx context.Context, p store.Preview, a answered
 			detail = ""
 		}
 	}
-	s.setAddress(ctx, p, host, detail)
+	s.setAddress(ctx, p, host, a.linkHost, detail)
 }
 
 // dropAddresses takes the hosts, and the refusals of a report, from rows of a
@@ -332,26 +351,29 @@ func (s *Supervisor) dropAddresses(ctx context.Context, rows []store.Preview) {
 		if isRefusal(detail) {
 			detail = ""
 		}
-		s.setAddress(ctx, p, "", detail)
+		s.setAddress(ctx, p, "", "", detail)
 	}
 }
 
-// setAddress writes the host and state detail the row p ought to hold, if they
+// setAddress writes the hosts and state detail the row p ought to hold, if they
 // differ from what it does, only while it has the state it was read in, and
 // logs an event so that the Previews page redraws with it. A field that is not
 // changed is not written, so a change made to it since p was read stands. A
 // page's row is on no Previews page and is named by its page's id, which a
 // reader of the events who may not see the page must not learn, so it logs
 // none.
-func (s *Supervisor) setAddress(ctx context.Context, p store.Preview, host, detail string) {
+func (s *Supervisor) setAddress(ctx context.Context, p store.Preview, host, linkHost, detail string) {
 	upd := store.PreviewUpdate{ExpectedState: p.State}
 	if host != p.Host {
 		upd.Host = &host
 	}
+	if linkHost != p.LinkHost {
+		upd.LinkHost = &linkHost
+	}
 	if detail != p.StateDetail {
 		upd.StateDetail = &detail
 	}
-	if upd.Host == nil && upd.StateDetail == nil {
+	if upd.Host == nil && upd.LinkHost == nil && upd.StateDetail == nil {
 		return
 	}
 	if _, err := s.Store.UpdatePreview(ctx, p.App, upd); err != nil {

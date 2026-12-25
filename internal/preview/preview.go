@@ -42,6 +42,8 @@ type Store interface {
 	ListBeads(ctx context.Context, f store.BeadFilter) ([]store.Bead, error)
 	GetUser(ctx context.Context, name string) (*store.User, error)
 	KeptPageCanSee(ctx context.Context, viewer, handle string) (bool, error)
+	PageLinks(ctx context.Context, id string) ([]store.PageLink, error)
+	OpenPageLink(ctx context.Context, page, token string) (*store.PageLink, error)
 }
 
 // Defaults: a Supervisor field left at its zero value takes the default

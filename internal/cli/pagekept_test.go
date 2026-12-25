@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"yardr.dev/yardr/internal/pack"
 	"yardr.dev/yardr/internal/source"
@@ -441,6 +442,65 @@ func TestKeptPageCLILifecycleAndJSON(t *testing.T) {
 	if pubErr != nil || json.Unmarshal([]byte(pubJSON), &addrPub) != nil || addrPub.Host != host ||
 		showErr != nil || json.Unmarshal([]byte(showJSON), &addrShow) != nil || addrShow.Host != host {
 		t.Errorf("host in the JSON of publish = %q (%v) and of show = %q (%v)\n%s\n%s", addrPub.Host, pubErr, addrShow.Host, showErr, pubJSON, showJSON)
+	}
+	// A link is printed whole, with what it opens and how to take it back. The
+	// one made first keeps the page linked, so the host given here is the
+	// address of the ones after it.
+	first, err := a.st.LinkPage(ctx, addrID, 0, 2, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	linkHost := "s-3.preview.example.net"
+	if _, err := s.UpdatePreview(ctx, store.WatchApp(addrID), store.PreviewUpdate{LinkHost: &linkHost}); err != nil {
+		t.Fatal(err)
+	}
+	linkOut := pageCLI("link", addrID)
+	links, err := a.st.PageLinks(ctx, addrID)
+	if err != nil || len(links) != 2 {
+		t.Fatalf("links = %+v, %v", links, err)
+	}
+	made, day := links[1], time.Now().AddDate(0, 0, 7).Format("2 Jan 2006")
+	address, rest, _ := strings.Cut(linkOut, "\n")
+	if !regexp.MustCompile(`^https://s-3\.preview\.example\.net/[A-Za-z0-9_-]{43}$`).MatchString(address) ||
+		rest != "Anyone who has this address can read page "+addrID+" until "+day+", and can keep a copy.\n"+
+			"It is shown this once. Take it back with: yardr page unlink "+addrID+" "+made.ID+"\n" {
+		t.Errorf("page link printed:\n%s", linkOut)
+	}
+	if out := pageCLI("link", addrID, "--version", "2", "--for", "30"); !strings.Contains(out, "can read version 2 of page "+addrID+" until ") {
+		t.Errorf("page link --version printed:\n%s", out)
+	}
+	if out := pageCLI("show", addrID); !strings.Contains(out, "\n  links: 3 (yardr page links "+addrID+")\n") {
+		t.Errorf("page show does not say its links:\n%s", out)
+	}
+	token := address[strings.LastIndex(address, "/")+1:]
+	for _, args := range [][]string{{"links"}, {"links", addrID}} {
+		if out := pageCLI(args...); strings.Count(out, "\n") != 3 || !strings.Contains(out, first.ID+"  "+addrID+"  current version  by me  until ") ||
+			!strings.Contains(out, "  version 2 ") || strings.Contains(out, token) {
+			t.Errorf("page %v printed:\n%s", args, out)
+		}
+	}
+	for _, c := range []struct {
+		want string
+		args []string
+	}{
+		{"a link to a page stands for 1 to 30 days, not 31", []string{"link", addrID, "--for", "31"}},
+		{"has no version 9", []string{"link", addrID, "--version", "9"}},
+		{"--version is a version of the page, from 1, not 0", []string{"link", addrID, "--version", "0"}},
+		{"the link's id is empty", []string{"unlink", addrID, ""}},
+		{"has no link nope that stands", []string{"unlink", addrID, "nope"}},
+	} {
+		if out, err := run(t, a.pageCmd(), c.args...); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("page %v = %v, want %q\n%s", c.args, err, c.want, out)
+		}
+	}
+	if out := pageCLI("unlink", addrID, made.ID); out != "link "+made.ID+" to page "+addrID+" is taken back\n" {
+		t.Errorf("page unlink printed:\n%s", out)
+	}
+	if out := pageCLI("unlink", addrID); strings.Count(out, "is taken back") != 2 {
+		t.Errorf("page unlink of every link printed:\n%s", out)
+	}
+	if out := pageCLI("links"); out != "no links\n" || strings.Contains(pageCLI("show", addrID), "links:") {
+		t.Errorf("page links after the last went printed:\n%s", out)
 	}
 	// A name an app preview holds is no address of the page that folds to it,
 	// whatever host that preview has.

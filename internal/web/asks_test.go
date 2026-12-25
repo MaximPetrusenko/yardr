@@ -1221,7 +1221,7 @@ func TestCodeCardShowsTheHeldCode(t *testing.T) {
 		return b, seq, func() { stop(); <-shown }
 	}
 	b, _, forget := signIn("the sign-in", code)
-	const gone = "This code is gone: the login it was for has ended."
+	const gone = "The yard no longer holds what this card showed."
 	pages := func() map[string]resp {
 		return map[string]resp{"the overview": f.get("/"), "the bead's page": f.get("/beads/" + b.ID)}
 	}

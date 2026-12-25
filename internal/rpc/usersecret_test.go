@@ -386,7 +386,7 @@ func TestUserReadsALoginCode(t *testing.T) {
 	}
 	forget()
 	<-shown
-	if got := localCall(t, y.h, y.jo, "LoginCode", body); strings.Contains(got, code) || !strings.Contains(got, "This code is gone") {
+	if got := localCall(t, y.h, y.jo, "LoginCode", body); strings.Contains(got, code) || !strings.Contains(got, "The yard no longer holds what this card showed.") {
 		t.Errorf("LoginCode once the holder ended = %s, want the code gone", got)
 	}
 	if strings.Contains(y.log.String(), code) {

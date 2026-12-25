@@ -826,8 +826,8 @@ it, so an operator at a terminal reads it on the web view. Answering
 **Done** moves nothing: the login goes on by itself once the code is
 typed, and the card, if it still stands, is taken back then as `the login
 went on`. Once the login goes on or ends, or the server restarts, the code
-is gone, and a card that still stands shows `This code is gone: the login
-it was for has ended.` in its place. A login whose code the server forgot
+is gone, and a card that still stands shows `The yard no longer holds what
+this card showed.` in its place. A login whose code the server forgot
 ends, and the yard asks how to log in again at once, which gives a new
 code; a daemon that starts again takes back a code card whose login went
 with the daemon before it, and asks again.

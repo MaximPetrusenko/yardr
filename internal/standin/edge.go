@@ -1,6 +1,7 @@
 package standin
 
 import (
+	"cmp"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
@@ -59,6 +60,10 @@ type Edge struct {
 	// then again.
 	previews    map[string]int
 	lastPreview int
+	// pageLinks are the hosts the links of a page have, by yard and app, each
+	// a number issued once as a preview's id is.
+	pageLinks    map[string]int
+	lastPageLink int
 	// rows are the yards a person has approved, by key, with what each
 	// presented when it last enrolled: what the lookup answers from, as the
 	// edge's map is.
@@ -134,6 +139,11 @@ type EdgeBehaviour struct {
 	PreviewRefuse int
 	PreviewReason string
 	PreviewBase   string
+	// NoLinkHost answers a linked page with no link_host, as an edge from
+	// before links does and one whose operator ended the page's links.
+	// LinkBase, when set, is what a link_host is under in place of PreviewBase.
+	NoLinkHost bool
+	LinkBase   string
 	// ChallengeSigner, when not nil, signs the link's challenge in place of
 	// the edge's key, and ChallengeOverNonce, when not nil, is the yard nonce
 	// it is signed over in place of the one the upgrade named: a challenge
@@ -180,10 +190,10 @@ type EdgeMemberState struct {
 // EdgePreviewReport is one preview report as the edge took it.
 type EdgePreviewReport struct {
 	// Key is the yard's, from the signature's header; App, Port, Kind,
-	// State and Shared are the body's, and Time and Sig the signature's own.
+	// State, Shared and Linked are the body's, and Time and Sig the signature's own.
 	Key, App, Kind, State, Time, Sig string
 	Port                             int
-	Shared                           bool
+	Shared, Linked                   bool
 }
 
 // EdgeState is what the edge has been asked.
@@ -211,7 +221,7 @@ func NewEdge() (*Edge, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Edge{key: key, asked: map[string]int{}, members: map[string]bool{}, previews: map[string]int{}, rows: map[string]edgeRow{},
+	return &Edge{key: key, asked: map[string]int{}, members: map[string]bool{}, previews: map[string]int{}, pageLinks: map[string]int{}, rows: map[string]edgeRow{},
 		b: EdgeBehaviour{Served: key, Signer: key, ApproveAfter: 1, Handle: "mckean", Name: "mckean", Email: "chris@mckean.co"}}, nil
 }
 
@@ -508,7 +518,8 @@ const PreviewBaseDefault = "preview.example.net"
 // and a kept page has none, and a preview kept addressable (approved, running, stopped) is answered its
 // id and host. The id is issued the first time the yard reports the app and
 // never again. A forgotten preview is dropped and answers no host; another
-// state is answered its id alone.
+// state is answered its id alone. A page reported linked is answered a
+// link_host too, s-<n>.<base>, which it keeps while it is.
 func (e *Edge) previewReport(w http.ResponseWriter, r *http.Request) {
 	body, ok := e.signed(w, r)
 	if !ok {
@@ -520,6 +531,7 @@ func (e *Edge) previewReport(w http.ResponseWriter, r *http.Request) {
 		Kind   string `json:"kind"`
 		State  string `json:"state"`
 		Shared bool   `json:"shared"`
+		Linked bool   `json:"linked"`
 	}
 	bad := json.Unmarshal(body, &in) != nil || store.CheckPreviewApp(in.App) != nil || in.State == ""
 	switch in.Kind {
@@ -532,14 +544,14 @@ func (e *Edge) previewReport(w http.ResponseWriter, r *http.Request) {
 	default:
 		bad = true
 	}
-	if bad {
+	if bad || in.Linked && in.Kind != store.PreviewKindPage {
 		e.answer(w, r, http.StatusBadRequest, map[string]string{"refused": `a preview report names the app, its port and its state, and a watch's or page's kind: {"app":"demo","port":8080,"state":"running"}`})
 		return
 	}
 	yard := r.Header.Get(yardkey.HeaderKey)
 	e.mu.Lock()
 	e.state.PreviewReports = append(e.state.PreviewReports, EdgePreviewReport{
-		Key: yard, App: in.App, Port: in.Port, Kind: in.Kind, State: in.State, Shared: in.Shared,
+		Key: yard, App: in.App, Port: in.Port, Kind: in.Kind, State: in.State, Shared: in.Shared, Linked: in.Linked,
 		Time: r.Header.Get(yardkey.HeaderTime), Sig: r.Header.Get(yardkey.HeaderSig)})
 	b := e.b
 	if e.previews == nil {
@@ -557,6 +569,20 @@ func (e *Edge) previewReport(w http.ResponseWriter, r *http.Request) {
 			e.previews[key] = id
 		}
 	}
+	// A page's links get a host with the first report that says it has one, and
+	// lose it for good with the first that does not (yardr-hosted-xncd).
+	link := e.pageLinks[key]
+	if b.PreviewRefuse == 0 {
+		switch {
+		case !in.Linked || b.NoLinkHost || in.State == "forgotten":
+			delete(e.pageLinks, key)
+			link = 0
+		case link == 0:
+			e.lastPageLink++
+			link = e.lastPageLink
+			e.pageLinks[key] = link
+		}
+	}
 	e.mu.Unlock()
 	if b.PreviewRefuse != 0 {
 		e.answer(w, r, b.PreviewRefuse, map[string]string{"refused": b.PreviewReason})
@@ -571,6 +597,9 @@ func (e *Edge) previewReport(w http.ResponseWriter, r *http.Request) {
 			base = PreviewBaseDefault
 		}
 		answer["preview_id"], answer["host"] = id, fmt.Sprintf("p-%d.%s", id, base)
+		if link != 0 {
+			answer["link_host"] = fmt.Sprintf("s-%d.%s", link, cmp.Or(b.LinkBase, base))
+		}
 	default:
 		answer["preview_id"] = id
 	}

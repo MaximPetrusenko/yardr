@@ -312,6 +312,8 @@ func generalNever(words []string) error {
 		return apart{fmt.Errorf("a general card never carries %s, since a carried stop kills the server that carries it and would run again at the next start", line)}
 	case words[0] == "reply" || words[0] == "react" || words[0] == "inbox":
 		return fmt.Errorf("a general card never carries %s: it acts on a seq or thread the card does not show, and as the operator it reads as their own word", line)
+	case len(words) >= 2 && words[0] == "page" && words[1] == "link":
+		return fmt.Errorf("a general card never carries %s: it prints an address that opens the page, and a card's answer is kept: file it with --run, as %s", line, pageLinkUse)
 	case len(words) >= 2 && words[0] == "user" && words[1] == "key":
 		return fmt.Errorf("a general card never carries %s: a user's address is typed unseen, and no card shows it", line)
 	}

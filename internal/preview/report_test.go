@@ -46,7 +46,7 @@ func (y *yard) connect(t *testing.T) *standin.Edge {
 }
 
 // told lists what the edge has been told, in order: the app, its kind where it
-// has one, the state and the port, and shared where the report says so.
+// has one, the state and the port, and shared and linked where the report says so.
 func told(edge *standin.Edge) []string {
 	var out []string
 	for _, r := range edge.State().PreviewReports {
@@ -57,6 +57,9 @@ func told(edge *standin.Edge) []string {
 		line = fmt.Sprintf("%s %s %d", line, r.State, r.Port)
 		if r.Shared {
 			line += " shared"
+		}
+		if r.Linked {
+			line += " linked"
 		}
 		out = append(out, line)
 	}

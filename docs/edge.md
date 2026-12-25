@@ -490,9 +490,23 @@ on it too, so no member is served by a yard that does not check them. The yard
 takes `X-Edge-Presenter` out of every request it forwards to an app, so no app
 learns who reads it. Apps and watches stay the owner's alone.
 
+A [link](users.md#a-link-for-someone-outside) shows a kept page to whoever holds
+its address, with no account. A page that has one is reported `linked`, and the
+edge's answer then carries `link_host` beside `host`: a second host, for the
+page's links alone, such as `s-4w8nc2ht6vq9xk3m.preview.example.net`. The yard
+keeps it on the preview's row (`link_host` with `--json`), and drops it when an
+answer has none. An address is that host and the link's token, 43 characters of
+base64url; the edge passes on a token of no other form. It sends the request
+down the link as `/shared/<app>/<token>`, with nobody's address, and the yard
+alone says whether the token is good. The edge writes the token to no log.
+Cloudflare, in front of the edge, sees the whole address, and its analytics show
+the path to whoever may read the zone. An edge from before links, or one whose
+operator ended a page's links, answers no `link_host`, and the yard then makes
+no link.
+
 What is reported is the app, the port it binds (a watch and a kept page bind
 none), its kind and its state, for a preview that is approved, running or
-stopped, and for a kept page whether it is shared. A proposal
+stopped, and for a kept page whether it is shared and whether it has a link. A proposal
 that waits for approval, and a refused, crashed or failed preview, have no
 address, and the edge keeps what it was last told of one. A preview the yard
 forgets is reported forgotten, and the edge drops its address. The yard's own

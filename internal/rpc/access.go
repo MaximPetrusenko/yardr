@@ -174,6 +174,9 @@ var Access = map[string]Class{
 	"PublishPage":          Agent,
 	"SharePage":            Agent,
 	"ErasePage":            Operator, // checked in the store to originator or operator (store.ErasePage)
+	"LinkPage":             Agent,    // but from no agent's pane, whose refusal names the person's command (store.LinkPage)
+	"PageLinks":            Read,
+	"UnlinkPage":           Agent, // anyone in the yard may: it only narrows
 	"MailBlob":             Read,
 	"Delegation":           Read,
 	"DelegationBlob":       Read,

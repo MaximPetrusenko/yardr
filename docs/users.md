@@ -1474,6 +1474,7 @@ covered below under Strong cards. Row by row:
 | `user add <name>`: a user added | A user the holder names reads mail from now on, and may be subscribed to the yard's events. The holder reads the yard's mail already; the user is told nothing outside the yard until `notify` is set, which no run ask holds |
 | `user invite <name> --email <address> [--role operator]`: a teammate invited | A user the holder names is added, as an operator where the card says `--role operator`, their address is mapped to them in `web_jwt_users`, and the invite is reported to the edge, so the holder can have a second person admitted to this yard as that user, as an operator where the card names it. Until the report lands nobody is admitted. The card is strong (trust), and the person admitted stands after the device is removed |
 | `user device pair <user> <device>`: a pairing opened for one device of the user | A second device of that user is paired once its code is used, and calls as that user from then on. Removing the holder's device leaves the new one standing, and removing the new one leaves the holder's: the holder keeps a way in until both are removed, which the card names by listing the devices the user then has. Only the operator or that user pairs another, and either removes one |
+| `page link <id>`: a link that shows a published page to anyone who has its address | The page the card names can be read outside the yard for up to 30 days, at an address the holder reads on the code card that follows and can pass on. The card is weighty (`outside`). `yardr page links` lists the link, and `yardr page unlink` ends it; a copy made before that stays |
 | `user uninvite <name>`: a teammate removed | That teammate is no more at the edge or here: the removal is reported first, then the user, their devices and the mapping go. The member's own account and any yard of their own stand |
 | `user login <name>`: a user given a login of their own, or their sign-in opened again | Where no group carried their login, the login folder and its env file, a copy of every herdr group an operator route serves, a twin route for each of their beads and the yardmaster's conversation on their login stand, and their sign-in is opened; where one did, only the sign-in is opened again. The sign-in runs detached, so what it makes (a login in the person's folder, on their own seat) stands as their sign-in leaves it. The card is strong (`code`) and `as-user` for a first login, `as-user` for a sign-in again. Only the operator takes it back, by removing the user, which leaves the folder and the env file |
 | `crew set <name> open_threads=<sources>`, `set_state=<sources>` or `peers=<peers>`: a crew member's grants widened | A crew member the holder directs by mail may do more outside the yard: open threads in a source, set the state of threads, or mail a linked yard's crew. Its runner, directory and the rest of its definition stay as they are |
@@ -2368,6 +2369,9 @@ yardr page show [--depot <name>] [--kind <kind>]       # with no id: prints the 
 yardr bead note <id> - --at <file hash>#signup-b    # a comment on one slide or frame, its words on stdin
 yardr page share <id>
 yardr page unshare <id>
+yardr page link <id> [--version <n>] [--for <days>]    # an address anyone can read the page at
+yardr page links [<id>]
+yardr page unlink <id> [<link id>]
 yardr page delete <id>                                 # originator or operator only
 ```
 
@@ -2421,6 +2425,57 @@ it where it refused. A page just published has none for a moment, until the yard
 has told the edge of it; `yardr page show` then has it. A private page's address
 says `(you alone)`; after `yardr page unshare`, the address is the owner's alone
 again. With `--json` the host is `host`, left out while there is none.
+
+### A link for someone outside
+
+`yardr page share` shows a page to the yard's own users. A link shows it to
+someone with no account, on a yard connected to an
+[edge](edge.md#previews-through-the-edge):
+
+```text
+$ yardr page link yd-ab12
+https://s-4w8nc2ht6vq9xk3m.preview.example.net/Zk3vQ9x_7hTn...
+Anyone who has this address can read page yd-ab12 until 1 Jan 2027, and can keep a copy.
+It is shown this once. Take it back with: yardr page unlink yd-ab12 3f9a1c02
+```
+
+- **Whoever has the address can read the page**, and can pass it on. The page
+  opens with its scripts off, and nothing else of the yard is behind the
+  address. A link taken back, or past its end, opens nothing from the next
+  request; what someone copied before that stays theirs.
+- **It shows the current version**, so whatever is published on the page later
+  is shown to them too. For a page that will change, name the version they may
+  see: `--version <n>`.
+- **It stands for 7 days**, or `--for` 1 to 30.
+- **The address is shown once.** The yard keeps a hash of it and cannot say it
+  again: where it is lost, take the link back and make another. The edge writes
+  it to no log. Cloudflare, in front of the edge, sees the whole address, and its
+  analytics show the path to whoever may read the zone.
+
+The page's originator or an operator makes a link, and never an agent. `yardr
+page links` lists the links that stand, with who made each and when it ends, and
+`yardr page show <id>` counts them. Anyone in the yard, an agent too, may take
+one back: `yardr page unlink <id> <link id>`, or every link of the page without
+the link's id. Erasing the page ends them all. Where the edge gives no address
+within 20 seconds, the command says why and no link is made.
+
+A crew member proposes a link on a card for the operator, which is also the way
+to make one without a terminal:
+
+```sh
+yardr bead ask <bead> - --to <operator> <<'ASK'
+Q: Send the report out?
+C: A reader outside the yard asked for it.
+R: page link yd-ab12 --for 3
+ASK
+```
+
+The approval makes the link as the operator, and its address then stands on a
+second card, **Copy the link to page yd-ab12**, for them alone. Read it in
+footplate on a computer or in the web view: a phone does not show it yet. The
+yard holds the address in memory until **Done**, for a day at most. If the
+server starts again before it was copied, the card reads `The yard no longer
+holds what this card showed.`: take the link back and ask for a new one.
 
 ### A form on a page
 

@@ -55,8 +55,11 @@ type loginWait struct {
 	owner string
 }
 
+// ErrLoginCodeGone speaks of any value a code card shows: a sign-in code, or a
+// page link's address.
+//
 //lint:ignore ST1005 a card shows the refusal as a sentence in the code's place.
-var ErrLoginCodeGone = errors.New("This code is gone: the login it was for has ended.")
+var ErrLoginCodeGone = errors.New("The yard no longer holds what this card showed.")
 
 // LoginCodeShown is what LoginCode answers: the code a card shows.
 type LoginCodeShown struct {

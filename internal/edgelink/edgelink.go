@@ -735,27 +735,33 @@ const PreviewForgotten = "forgotten"
 // none), its kind (empty for an app, which has none) and its state as the yard's
 // registry holds it, or PreviewForgotten for one the registry no longer holds.
 // Shared is set for a kept page its yard's members read (page:shared), whose
-// host the edge then opens to them as well as to the owner.
+// host the edge then opens to them as well as to the owner. Linked is set for
+// one with a link that stands (store.PageLink), whose links the edge then gives
+// a host of their own.
 type PreviewReport struct {
 	App    string `json:"app"`
 	Port   int    `json:"port"`
 	Kind   string `json:"kind,omitempty"`
 	State  string `json:"state"`
 	Shared bool   `json:"shared,omitempty"`
+	Linked bool   `json:"linked,omitempty"`
 }
 
 // PreviewAnswer is the edge's answer to a preview report it took: the id it
 // issued the preview, which it never issues again, and the host the preview
-// is opened at. Host is empty for a state the edge keeps no address for.
+// is opened at. Host is empty for a state the edge keeps no address for, and
+// LinkHost, the host of a page's links, where the page has none or the edge
+// gives links no address.
 type PreviewAnswer struct {
-	ID   int64
-	Host string
+	ID             int64
+	Host, LinkHost string
 }
 
 // previewAnswer is what the edge says to a report it took.
 type previewAnswer struct {
 	PreviewID int64  `json:"preview_id"`
 	Host      string `json:"host"`
+	LinkHost  string `json:"link_host"`
 }
 
 // hostName is a host the edge may name a preview by: dot-separated labels of
@@ -789,10 +795,12 @@ func (c *Client) PreviewReport(ctx context.Context, edgeKey string, yard ed25519
 	if err := json.Unmarshal(answer, &a); err != nil {
 		return PreviewAnswer{}, fmt.Errorf("the edge's answer to the preview report is no JSON object (%d)", status)
 	}
-	if a.Host != "" && (len(a.Host) > maxHost || !hostName.MatchString(a.Host)) {
-		return PreviewAnswer{}, fmt.Errorf("the edge's answer to the preview report names no host a person could open: %q", text(a.Host))
+	for _, host := range []string{a.Host, a.LinkHost} {
+		if host != "" && (len(host) > maxHost || !hostName.MatchString(host)) {
+			return PreviewAnswer{}, fmt.Errorf("the edge's answer to the preview report names no host a person could open: %q", text(host))
+		}
 	}
-	return PreviewAnswer{ID: a.PreviewID, Host: a.Host}, nil
+	return PreviewAnswer{ID: a.PreviewID, Host: a.Host, LinkHost: a.LinkHost}, nil
 }
 
 // Drop asks the edge to forget the yard whose key is yard: the row that

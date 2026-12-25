@@ -150,6 +150,11 @@ func (s *Store) Prune(ctx context.Context, keep Retention, actor string) (*Prune
 			}
 		}
 	}
+	if err = s.write(func(w *wtx) error {
+		return w.dropPageLinks(func(l *PageLink) bool { return !now().Before(l.Expires) })
+	}); err != nil {
+		return res, err
+	}
 	// After the events: a blob goes once the last letter that named it has.
 	if res.Blobs, err = s.pruneBlobs(); err != nil {
 		return res, err

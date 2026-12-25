@@ -141,7 +141,7 @@ type Ask struct {
 	// ClaimIdentity alone writes it, from a held delivery, never AddAsk, and
 	// it stays in the yard as a run ask does.
 	Identity *AskIdentity `json:"identity,omitempty"`
-	// ShowsCode makes the ask a code card: it shows a sign-in code the yard
+	// ShowsCode makes the ask a code card: it shows a value (a code) the yard
 	// holds in memory (ShowLoginCode), never in the ask's own text.
 	ShowsCode bool `json:"shows_code,omitempty"`
 	// Weight is the card's weight (weight.go): the classes by which

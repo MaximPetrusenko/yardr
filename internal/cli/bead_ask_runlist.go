@@ -200,6 +200,13 @@ const askRunList = `  peer add <name> <invite>
       opens the sign-in's bead and launches the sign-in detached, so
       approving never waits for the person's code (strong, code, and
       as-user for a first login; as-user for a sign-in again)
+  page link <id> [--version <n>] [--for <days>]
+      a link shows the published page to anyone who has its address, for
+      7 days or --for 1 to 30: the version named, or whichever is current
+      when it is opened; the approval is carried out by the server after
+      it, which makes the link as the approver and shows them the address
+      on a second card, and no answer, note or event holds it (weighty,
+      outside)
   user device pair <user> <device> [--url <address>]
       a pairing is opened for the device when approved: its code, good
       for ten minutes and for one device, is answered once to the

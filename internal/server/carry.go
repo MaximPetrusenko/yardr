@@ -19,6 +19,7 @@ import (
 
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/pack"
+	"yardr.dev/yardr/internal/preview"
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/version"
@@ -219,6 +220,11 @@ func (c *carrier) carryNext(ctx context.Context) (bool, error) {
 	}
 	if isUserLoginCarry(run.Argv) {
 		return c.carryUserLoginClaimed(ctx, rec, run)
+	}
+	if store.IsPageLinkCarry(run.Argv) {
+		return c.carryClaimed(ctx, rec, "an approved page link", run.Command(), func() (string, string) {
+			return preview.CarryPageLink(ctx, c.st, rec, c.log)
+		})
 	}
 	return c.carryClaimed(ctx, rec, "an approved apply", run.Command(), func() (string, string) {
 		if len(run.Argv) >= 2 && run.Argv[0] == "pack" {

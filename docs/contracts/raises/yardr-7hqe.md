@@ -1,0 +1,1 @@
+`internal/store` +410: mckean, ask 48313 on yd-2gqq (25 Dec 2026, 1,000 lines over the week's allowance for the day's work; yardmaster's note on yardr-7hqe grants up to +415 of it): a link that shows one published page to whoever holds it, its list and its taking back, and the card that makes one and shows its address once

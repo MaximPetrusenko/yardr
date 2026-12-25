@@ -637,3 +637,12 @@ func (s *Store) PutBeadMetaRaw(ref, key string, value any) error {
 		return put(w.Tx, bBeads, row.UUID, row)
 	})
 }
+
+// PageLinkRecords is how many page links are on record, the ended ones too.
+func (s *Store) PageLinkRecords(t testing.TB) (n int) {
+	t.Helper()
+	if err := s.read(func(tx *bolt.Tx) error { n = len(keys(tx, bPageLinks, "")); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}

@@ -121,8 +121,9 @@ func carryKey(bead string, ask uint64) string { return join(bead, seqKey(ask)) }
 // processes after the write, a depot add, whose clone is no store write,
 // a source add whose declaration names command files the approval's
 // write cannot write or that replaces a source whose command copies
-// stand (they are made anew), and a teammate invite or removal, whose
-// edge report cannot be one store write.
+// stand (they are made anew), a teammate invite or removal, whose
+// edge report cannot be one store write, and a page link, whose address the
+// edge gives.
 func needsCarry(was AskRun) bool {
 	if was.General != nil {
 		return true
@@ -139,7 +140,7 @@ func needsCarry(was AskRun) bool {
 	if len(was.Argv) >= 2 && was.Argv[0] == "user" && (was.Argv[1] == "invite" || was.Argv[1] == "uninvite") {
 		return true
 	}
-	if IsUserLoginCarry(was.Argv) {
+	if IsUserLoginCarry(was.Argv) || IsPageLinkCarry(was.Argv) {
 		return true
 	}
 	return len(was.Argv) >= 2 && was.Argv[0] == "source" && was.Argv[1] == "add" &&
@@ -223,7 +224,7 @@ func carryHandledHere(rec *Carry) bool {
 	if len(rec.Argv) >= 3 && rec.Argv[0] == "user" && (rec.Argv[1] == "invite" || rec.Argv[1] == "uninvite") {
 		return true
 	}
-	if IsUserLoginCarry(rec.Argv) {
+	if IsUserLoginCarry(rec.Argv) || IsPageLinkCarry(rec.Argv) {
 		return true
 	}
 	if len(rec.Argv) < 3 {

@@ -342,6 +342,7 @@ type keptPageShow struct {
 	PageFrom    string            `json:"page_from,omitempty"`
 	URL         string            `json:"url"`
 	Host        string            `json:"host,omitempty"`
+	Links       int               `json:"links,omitempty"`
 	ViewRunning bool              `json:"view_running"`
 	Version     int               `json:"version"`
 	Versions    []keptPageVersion `json:"versions"`
@@ -378,6 +379,11 @@ func (a *app) showKeptPage(c *cobra.Command, id string) error {
 		out.Depot = *b.Depot
 	}
 	out.PageFrom, _ = b.Metadata[store.MetaPageFrom].(string)
+	links, err := st.PageLinks(ctx, b.ID)
+	if err != nil {
+		return err
+	}
+	out.Links = len(links)
 	if cfg, err := a.config(); err == nil {
 		out.ViewRunning = len(webViews(cfg)) > 0
 	}
@@ -407,6 +413,9 @@ func (a *app) showKeptPage(c *cobra.Command, id string) error {
 		}
 		fmt.Fprintf(w, "  url: %s\n", out.URL)
 		fmt.Fprintf(w, "  address: %s\n", address)
+		if out.Links > 0 {
+			fmt.Fprintf(w, "  links: %d (yardr page links %s)\n", out.Links, out.ID)
+		}
 		if !out.ViewRunning {
 			fmt.Fprintln(w, "  view: not running (yardr web start)")
 		}

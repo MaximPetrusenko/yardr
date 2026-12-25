@@ -943,7 +943,22 @@ func TestPreviewReportAsksSignedAndReadsTheAnswer(t *testing.T) {
 		t.Errorf("an app reported again after it was forgotten was answered %+v, want a new id, 3", a)
 	}
 
-	got := edge.State().PreviewReports
+	// A page with a link has a host for its links beside its own, the same
+	// while it is reported linked, none where it is not, and never that one
+	// again after.
+	page := PreviewReport{App: "yardr-3c4d", Kind: "page", State: "running"}
+	for _, linked := range []string{"", "s-1.", "s-1.", "", "s-2."} {
+		page.Linked = linked != ""
+		want := PreviewAnswer{ID: 4, Host: host(4)}
+		if page.Linked {
+			want.LinkHost = linked + standin.PreviewBaseDefault
+		}
+		if a := report(page); a != want {
+			t.Errorf("a page reported linked %v was answered %+v, want %+v", page.Linked, a, want)
+		}
+	}
+
+	got := edge.State().PreviewReports[:5]
 	want := []standin.EdgePreviewReport{
 		{App: "demo", Port: 8080, State: "approved"}, {App: "demo", Port: 8080, State: "running"},
 		{App: "yardr-1a2b", Port: 0, Kind: "watch", State: "running"},
@@ -972,6 +987,7 @@ func TestPreviewReportAsksSignedAndReadsTheAnswer(t *testing.T) {
 		{App: "yardr-1a2b", Kind: "watch", State: "running"}:              `{"app":"yardr-1a2b","port":0,"kind":"watch","state":"running"}`,
 		{App: "yardr-3c4d", Kind: "page", State: "running"}:               `{"app":"yardr-3c4d","port":0,"kind":"page","state":"running"}`,
 		{App: "yardr-3c4d", Kind: "page", State: "running", Shared: true}: `{"app":"yardr-3c4d","port":0,"kind":"page","state":"running","shared":true}`,
+		{App: "yardr-3c4d", Kind: "page", State: "running", Linked: true}: `{"app":"yardr-3c4d","port":0,"kind":"page","state":"running","linked":true}`,
 	} {
 		if b, err := json.Marshal(r); err != nil || string(b) != wire {
 			t.Errorf("%+v is sent as %s (%v), want %s", r, b, err, wire)
@@ -1013,6 +1029,11 @@ func TestPreviewReportRefusalsAndHosts(t *testing.T) {
 		if a, err := c.PreviewReport(context.Background(), edge.PublicKey(), yard, demo); err == nil || a != (PreviewAnswer{}) {
 			t.Errorf("PreviewReport, answered a host under %q = %+v, %v, want an error and no address", base, a, err)
 		}
+	}
+	edge.Behave(func(b *standin.EdgeBehaviour) { b.PreviewBase, b.LinkBase = "", "evil.example/phish" })
+	page := PreviewReport{App: "yardr-3c4d", Kind: "page", State: "running", Linked: true}
+	if a, err := c.PreviewReport(context.Background(), edge.PublicKey(), yard, page); err == nil || a != (PreviewAnswer{}) {
+		t.Errorf("PreviewReport, answered a link host that is no host = %+v, %v, want an error and no address", a, err)
 	}
 	// A port after the host is a host the edge may have, as a stand-in's is.
 	edge.Behave(func(b *standin.EdgeBehaviour) { b.PreviewBase = "localhost:8443" })
