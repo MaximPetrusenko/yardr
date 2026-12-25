@@ -704,9 +704,9 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 		d.promptEvents(ctx, runner, key, def.Journal, s.who(map[string]any{}), s.st.Handle, p, pass)
 		if pass.arrived {
 			if !idle {
-				// Arrival can end the first-prompt branch before the usual
-				// non-idle path below. Do not keep an unknown-dialog mark
-				// from an idle spell once the agent is seen working.
+				// Arrival can end the first-prompt branch before the mark is
+				// taken off below. Do not keep an unknown-dialog mark once the
+				// agent is seen working.
 				d.crewHarnessDialogOver(ctx, s)
 			}
 			// An agent working on its first prompt does not wait for a human.
@@ -725,18 +725,21 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 			}
 			return nil
 		}
-		if idle {
-			// Idle at its start at a dialog yardr does not know is told
-			// of, the way a bead's session is: a crew session has no idle
-			// limit, so without this nothing is ever told (yardr-5v7m).
-			if s.st.Handle[HarnessDialogKey] == nil {
-				if tail, ok := tailPane(ctx, runner, s.st.Handle); ok {
-					d.harnessDialog(ctx, runner, s, harnessKind(def.Config), tail, map[string]any{})
-				}
+		// Idle or blocked at its start at a dialog yardr does not know is
+		// told of, the way a bead's session is: a crew session has no idle
+		// limit, and crew_blocked does not say the harness renamed its
+		// answers (yardr-5v7m). The mark stays through idle and blocked, so
+		// it is told once until the agent is seen doing something else.
+		if !idle && status != "blocked" {
+			d.crewHarnessDialogOver(ctx, s)
+		} else if s.st.Handle[HarnessDialogKey] == nil {
+			if tail, ok := tailPane(ctx, runner, s.st.Handle); ok {
+				d.harnessDialog(ctx, runner, s, harnessKind(def.Config), tail, map[string]any{})
 			}
+		}
+		if idle {
 			return nil
 		}
-		d.crewHarnessDialogOver(ctx, s)
 		// At its login screen it waits on no human answer but a login:
 		// that is said instead, from the login's own memory.
 		if at, why := d.loginAt(ctx, runner, key, s.st.Handle); at {

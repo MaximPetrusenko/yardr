@@ -303,6 +303,52 @@ func TestCrewHarnessDialogIsReported(t *testing.T) {
 	if n != 2 {
 		t.Fatalf("session_harness_dialog events = %d, want a second one in the next spell", n)
 	}
+
+	t.Run("blocked", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			tail string
+			told int // session_harness_dialog events of one spell
+		}{
+			"renamed answers":          {tail: kimiDialogUnknown, told: 1},
+			"an answer the file names": {tail: kimiDialogKnown},
+		} {
+			t.Run(name, func(t *testing.T) {
+				s, f, d := crewSetup(t, store.CrewMember{Config: map[string]any{"kind": "kimi"}})
+				ctx := context.Background()
+				f.sent = true
+				must(t, d.Reconcile(ctx)) // start with the first prompt pending
+				agent := agentOf(t, s)
+				f.noScreen = true // at the dialog: blocked, no screen
+				f.show(tc.tail)
+				f.set(agent, "blocked")
+				must(t, d.Reconcile(ctx))
+				must(t, d.Reconcile(ctx))
+				r, err := s.GetCrew(ctx, "yardmaster")
+				must(t, err)
+				told := func(kind string, want int) {
+					t.Helper()
+					if n, _ := kindCount(t, s, r.Journal, kind); n != want {
+						t.Fatalf("%s events = %d, want %d", kind, n, want)
+					}
+				}
+				told("session_harness_dialog", tc.told)
+				told("crew_blocked", 1)
+
+				d2 := &dispatch.Dispatcher{Store: s, Runners: d.Runners, PromptSettle: -1, PromptWait: -1}
+				for _, status := range []string{"blocked", "idle", "blocked"} {
+					f.set(agent, status)
+					must(t, d2.Reconcile(ctx))
+				}
+				told("session_harness_dialog", tc.told)
+
+				for _, status := range []string{"working", "blocked"} {
+					f.set(agent, status)
+					must(t, d2.Reconcile(ctx))
+				}
+				told("session_harness_dialog", 2*tc.told)
+			})
+		}
+	})
 }
 
 // Arrival may clear the pending first prompt on the same pass the agent is
