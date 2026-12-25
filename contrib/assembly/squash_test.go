@@ -337,6 +337,18 @@ func TestSquashMessage(t *testing.T) {
 			body: "Add the flag\n\nTidy\n\nBREAKING CHANGE: --old is gone;\nuse --new.\nBREAKING-CHANGE: the old key means something else now\n" +
 				"Yardr-Bead: r-7\n" + builderTrailer + "\n" + reviewerTrailer,
 		}, {
+			// A wrapped line of a note that starts with a word and a colon is
+			// the note's, above the yard's trailers and in a paragraph with
+			// them: a trailer's token starts with a capital.
+			id: "r-21", title: "Change the cards", typ: "task", labels: []string{"kind:feat"},
+			commits: []commit{
+				{msg: "Decline once\n\nBREAKING CHANGE: a declined card is not offered again, even once\napproved: ask again with\n`yardr bead ask`.\n\nYardr-Bead: r-21\n" + builderTrailer + "\n", files: map[string]string{"internal/store/f.go": "f\n"}},
+				{msg: "Rename a key\n\nBREAKING CHANGE: the old key is\ngone: set the other\nYardr-Bead: r-21\n" + reviewerTrailer + "\n", files: map[string]string{"internal/store/g.go": "g\n"}},
+			},
+			subject: "feat(store)!: Change the cards (r-21)",
+			body: "Decline once\n\nRename a key\n\nBREAKING CHANGE: a declined card is not offered again, even once\napproved: ask again with\n`yardr bead ask`.\n" +
+				"BREAKING CHANGE: the old key is\ngone: set the other\nYardr-Bead: r-21\n" + builderTrailer + "\n" + reviewerTrailer,
+		}, {
 			// A bead that came back red is squashed again: the first squash
 			// gives up its subject line and its footer, the merge of main
 			// contributes its message, and the agents stay in first-seen order.

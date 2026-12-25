@@ -891,8 +891,9 @@ squash_message() {
   # folded into the one before). A BREAKING CHANGE is taken from wherever it
   # stands after the subject: the yard's commit hook puts its own trailers in a
   # paragraph of their own, so a footer written above them is no part of the
-  # last paragraph. It runs to the next blank line or footer, and leaves the
-  # body for the footer. A commit that is itself such a squash (an earlier
+  # last paragraph. It runs to the next blank line or footer whose token starts
+  # with a capital, so that a wrapped line of it may start `word:`, and leaves
+  # the body for the footer. A commit that is itself such a squash (an earlier
   # landing of this bead that came back red) gives up its subject line, which
   # the new one replaces. Where git says why a read failed is stderr, which the
   # capture of its output leaves out: this read and the one for the scope below
@@ -903,6 +904,7 @@ squash_message() {
     function bc(l) { return l ~ /^BREAKING[ -]CHANGE:([ \t]|$)/ }
     function footer(l) { return bc(l) || l ~ /^[A-Za-z0-9-]+:([ \t]|$)/ }
     function blank(l) { return l ~ /^[ \t]*$/ }
+    function ends(l) { return blank(l) || bc(l) || l ~ /^[A-Z][A-Za-z0-9-]*:([ \t]|$)/ }
     function ours(l,   tail, n) {
       tail = " (" bead ")"
       n = length(l) - length(tail)
@@ -924,7 +926,7 @@ squash_message() {
         l = line[i]
         if (i >= first) {
           if (bc(l)) { inbc = 1; print "x" l }
-          else if (inbc && l ~ /^[ \t]/) print "x" l
+          else if (inbc && !ends(l)) print "x" l
           else {
             inbc = 0
             if (l ~ /^Yardr-Agent:/) {
@@ -937,7 +939,7 @@ squash_message() {
         if (i == 1 && ours(l)) continue
         if (i > 1 && bc(l)) { inbc = 1; print "x" l; continue }
         if (inbc) {
-          if (!blank(l) && !footer(l)) { print "x" l; continue }
+          if (!ends(l)) { print "x" l; continue }
           inbc = 0
         }
         if (blank(l)) pending = seen

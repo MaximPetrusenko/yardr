@@ -738,9 +738,11 @@ Yardr-Agent: <agent>
 - **`!`** follows the type and scope when any commit on the branch carried a
   `BREAKING CHANGE:` (or `BREAKING-CHANGE:`) line. Each is moved from where
   it was written to the footer, with the lines that go on from it up to a
-  blank line or the next footer, as the commit carried it. A builder or a
-  reviewer writes one for a change that breaks a user's setup or a
-  command's behaviour.
+  blank line or the next footer whose token starts with a capital
+  (`Refs:`, `Yardr-Bead:`, another `BREAKING CHANGE:`), as the commit
+  carried it, so a wrapped line that starts `word:` stays with it. A
+  builder or a reviewer writes one for a change that breaks a user's setup
+  or a command's behaviour.
 - **`Fixes #<n>` / `Refs #<n>` / `Refs:`**: one line for each issue outside
   the yard the bead is linked to (`yardr link list`), the tracked ones
   first, then each one it relates to. An issue of the depot's own GitHub
