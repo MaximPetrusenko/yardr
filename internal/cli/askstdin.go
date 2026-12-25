@@ -183,9 +183,9 @@ func askLabel(line string) (label byte, value string, ok bool) {
 // the ask is on a second time. The flags that name no prose (--to, --secret,
 // --about and the rest) go beside it as ever, and the secret ones take
 // a name, never stdin, so that nothing of a secret is in the shell's history.
-// --take-back, --use and --says read their own words (ownAskArgs).
+// --take-back, --use, --says and --add-to read their own words (ownAskArgs).
 func askFromStdin(c *cobra.Command, args []string) error {
-	if len(args) == 0 || args[len(args)-1] != "-" || c.Flags().Changed("take-back") || c.Flags().Changed("use") || c.Flags().Changed("says") {
+	if len(args) == 0 || args[len(args)-1] != "-" || c.Flags().Changed("take-back") || c.Flags().Changed("use") || c.Flags().Changed("says") || c.Flags().Changed("add-to") {
 		return nil
 	}
 	for _, name := range []string{"context", "option", "why", "run", "run-word", "run-shell", "run-dir", "run-test", "run-cmd", "run-says", "run-makes", "run-flow-line"} {

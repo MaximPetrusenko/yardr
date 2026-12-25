@@ -1187,6 +1187,22 @@ there are two or more, so that whatever reads a pick still reads one. A pick nam
 a number past the options, `You decide` beside another pick and a list for an ask that
 takes one are refused. A stage's own `## Ask` card stays one pick.
 
+While such a card is open it takes more options, so that a choice that turns up later joins
+it instead of making a card of its own: `yardr bead ask --add-to <bead> <ask> -` with an `O:`
+line for each on stdin. The card is replaced and not edited, since an ask's number fixes what
+its options say and `You decide` stands last. In one write the yard takes the ask back and
+files another with the old options in their order, then the new ones, then `You decide`, so an
+answer to the old number is refused and names the new one. The question, the person, the
+context with the lines signed onto it, the files, the recommendation and the default with its
+time are kept. The yard does not tell the person of it again outside the yard: what was not
+sent yet tells of the new card. Its [day](groups.md#a-card-that-waits-long) counts from when
+it was first asked. A linked yard that holds a copy (by reach) gets the new one and tells of it
+by its own rules. It is the asker's and the operator's to do. It is refused for an
+ask that takes one pick, one that is answered (the rest is a card of its own), put aside (add
+to it when it returns), declined or taken back, one put to a person of another yard, one that
+commands follow (`--follows`) and a label the card has already, and where the default is nearer
+than `ask_default_min`, so that the person has time to see the new option.
+
 An ask may carry files, for a question that is answered by looking: pictures or longer
 texts to pick between, or a before and an after. `yardr bead ask --option-file <n>=<path>`
 gives option `n` a file and `--file <path>` gives the whole question one as context; each

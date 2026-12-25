@@ -303,6 +303,10 @@ func (c *Client) AnnotateAsk(ctx context.Context, id string, ask uint64, lines [
 	return c.call(ctx, "AnnotateAsk", nil, id, ask, lines, actor)
 }
 
+func (c *Client) AddAskOptions(ctx context.Context, id string, ask uint64, options []store.AskOption, actor string) (uint64, error) {
+	return callV[uint64](c, ctx, "AddAskOptions", id, ask, options, actor)
+}
+
 func (c *Client) AnswerAskExpected(ctx context.Context, id string, ask uint64, turn, option int, words, actor string, weighed bool, held int, picks []int, shown int) error {
 	return c.call(ctx, "AnswerAskExpected", nil, id, ask, turn, option, words, actor, weighed, held, picks, shown)
 }

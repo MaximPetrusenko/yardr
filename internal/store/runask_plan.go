@@ -231,49 +231,19 @@ func (s *Store) askedAgain(ctx context.Context, id string, seq uint64, actor str
 	if err != nil {
 		return refuse(RefusedStale, fmt.Errorf("%s, and the yard could not ask again: %w. %s", why, err, nothingRan))
 	}
-	defer s.lockAsk(id, seq)()
 	var fresh uint64
-	err = s.writeVia(ctx, func(w *wtx) error {
-		who, err := paneAuthor(w.Tx, callerOf(ctx), actor)
-		if err != nil {
-			return err
-		}
-		row, err := w.loadBead(id)
-		if err != nil {
-			return err
-		}
-		notes, err := beadNotes(w.Tx, row.UUID)
-		if err != nil {
-			return err
-		}
+	err = s.onAsk(ctx, id, seq, actor, "", func(w *wtx, row *beadRow, r *ResolvedAsk, who string) (err error) {
 		// Another call may have ended the ask between the two writes.
-		resolved := ResolveAsks(notes, now())
-		i := slices.IndexFunc(resolved, func(r ResolvedAsk) bool { return r.Note.Seq == seq })
-		if i < 0 || resolved[i].State != AskOpen && resolved[i].State != AskAside {
+		if r.State != AskOpen && r.State != AskAside {
 			return fmt.Errorf("ask %d is open no more", seq)
 		}
-		r := resolved[i]
-		if err := w.may(ctx, who, ActTakeBackAsk, Object{Kind: KindAsk, Name: row.ID, Seq: seq, Whose: r.Note.Author}); err != nil {
+		if err := expectedAskTurn(ctx).check(row, r); err != nil {
 			return err
 		}
-		if err := expectedAskTurn(ctx).check(row, &r); err != nil {
-			return err
-		}
-		if fresh, err = add(w, id); err != nil {
-			return err
-		}
-		if row, err = w.loadBead(row.UUID); err != nil {
-			return err
-		}
-		ans := Answer{Ask: seq, Words: fmt.Sprintf("asked again as ask %d: the yard no longer holds what this card was written from", fresh), TakeBack: true}
-		text, err := json.Marshal(ans)
-		if err != nil {
-			return err
-		}
-		if _, err := w.addNoted(row, NoteAnswer, string(text), who); err != nil {
-			return err
-		}
-		return w.settleCopies(row, ans, nil, "")
+		fresh, err = w.refileAsk(row, r, who, add, func(fresh uint64) string {
+			return fmt.Sprintf("asked again as ask %d: the yard no longer holds what this card was written from", fresh)
+		})
+		return err
 	})
 	if err != nil {
 		return refuse(RefusedStale, fmt.Errorf("%s, and the yard could not ask again: %w. %s", why, err, nothingRan))

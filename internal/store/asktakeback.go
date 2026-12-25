@@ -107,6 +107,30 @@ func (s *Store) UseAsk(ctx context.Context, id string, seq uint64, what, actor s
 	})
 }
 
+// refileAsk takes the ask r of the bead row back and files another in its
+// place, in this write, as actor: add files the new one (newAsk), and the old
+// one ends in words, which name the new one by the seq add answers, so that an
+// answer to the old number is refused naming it. It answers the new ask's seq.
+func (w *wtx) refileAsk(row *beadRow, r *ResolvedAsk, actor string, add func(*wtx, string) (uint64, error), words func(fresh uint64) string) (uint64, error) {
+	fresh, err := add(w, row.UUID)
+	if err != nil {
+		return 0, err
+	}
+	// Filing it wrote the bead's row, which is read again for the note below.
+	if row, err = w.loadBead(row.UUID); err != nil {
+		return 0, err
+	}
+	ans := Answer{Ask: r.Note.Seq, Words: words(fresh), TakeBack: true}
+	text, err := json.Marshal(ans)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := w.addNoted(row, NoteAnswer, string(text), actor); err != nil {
+		return 0, err
+	}
+	return fresh, w.settleCopies(row, ans, nil, "")
+}
+
 // onAsk runs write, one of the asker's own on the ask seq of the bead id, once
 // actor (paneAuthor) may take it back; does names the deed in the refusal.
 func (s *Store) onAsk(ctx context.Context, id string, seq uint64, actor, does string, write func(*wtx, *beadRow, *ResolvedAsk, string) error) error {

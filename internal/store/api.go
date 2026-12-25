@@ -133,6 +133,9 @@ type API interface {
 	DeferAsk(ctx context.Context, id string, ask uint64, actor string) error
 	DeclineAsk(ctx context.Context, id string, ask uint64, words, actor string) error
 	AnnotateAsk(ctx context.Context, id string, ask uint64, lines []string, actor string) error
+	// AddAskOptions files an open ask that takes several picks again with
+	// options added, and answers the new ask's seq (askadd.go).
+	AddAskOptions(ctx context.Context, id string, ask uint64, options []AskOption, actor string) (uint64, error)
 	// AnswerAskExpected, DeferAskExpected and DeclineAskExpected are the
 	// three guarded by the ask's turn as the caller read it, checked in the
 	// same write as the answer (askturn.go). The pick and the decline

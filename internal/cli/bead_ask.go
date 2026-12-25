@@ -25,9 +25,9 @@ func (a *app) newBeadAskCmd() *cobra.Command {
 	var askRunSays, askRunMakes, askRunWords, askRunFlowLines []string
 	var askDepotPush, askDepotPushOff string
 	var askEnv []string
-	var askTakeBack, askUse, askSaysOn bool
+	var askTakeBack, askUse, askSaysOn, askAddTo bool
 	ask := &cobra.Command{
-		Use:   "ask <id> <question|-> | ask --new <question|-> | ask --take-back <id> <ask> <reason|-> | ask --use <id> <ask> <what|-> | ask --says <id> <ask> <lines|->",
+		Use:   "ask <id> <question|-> | ask --new <question|-> | ask --take-back <id> <ask> <reason|-> | ask --use <id> <ask> <what|-> | ask --says <id> <ask> <lines|-> | ask --add-to <id> <ask> <options|->",
 		Short: "Ask someone a question as data: options to pick, answered, put aside or declined, or taken back",
 		Long: `Asks a person a question as data, on any bead in any stage: the question in
 one line, who must answer, two to five lines of context, the options each
@@ -469,7 +469,7 @@ what the person asked does, and this is the asker's own.
 
 --says signs 1 to 3 lines (a line of stdin each) onto an open ask, shown after
 its context as "<you> says: <line>", 3 times an ask, by the crew or the
-operator; it changes no option, recommendation, default or pick.`,
+operator; it changes no option, recommendation, default or pick.` + askAddToHelp,
 		Example: `  yardr bead ask yardr-n8ta - --to mckean --recommend 1 <<'ASK'
   Q: Move this yard's links to the declared source now?
   C: The links file declares the new source; 64 links still point at the old one.
@@ -565,7 +565,10 @@ operator; it changes no option, recommendation, default or pick.`,
   ASK
   yardr bead ask --take-back yardr-n8ta 2913 - <<'REASON'
   the design went back to draft; a new question follows
-  REASON`,
+  REASON
+  yardr bead ask --add-to yardr-n8ta 2913 - <<'OPTIONS'
+  O: The wrong date on the page: fixed here
+  OPTIONS`,
 		Args: func(c *cobra.Command, args []string) error {
 			// Neither asks anything.
 			if askTakeBack {
@@ -576,6 +579,9 @@ operator; it changes no option, recommendation, default or pick.`,
 			}
 			if askSaysOn {
 				return ownAskFlags(c, args, "says", "the lines", "one a line")
+			}
+			if askAddTo {
+				return ownAskFlags(c, args, "add-to", "the options", "an O: line for each")
 			}
 			if askNew {
 				if len(args) != 1 {
@@ -705,6 +711,9 @@ operator; it changes no option, recommendation, default or pick.`,
 			if askSaysOn {
 				return a.saysAsk(c, st, args)
 			}
+			if askAddTo {
+				return a.addOptionsAsk(c, st, args)
+			}
 			question := args[len(args)-1]
 			var b *store.Bead
 			if !askNew {
@@ -726,15 +735,9 @@ operator; it changes no option, recommendation, default or pick.`,
 				// goes to, whichever users hold the operator role.
 				who = yardOperator(c.Context(), st)
 			}
-			var options []store.AskOption
-			for _, o := range askOptions {
-				label, consequence, ok := strings.Cut(o, ": ")
-				label = strings.TrimSpace(label)
-				consequence = strings.TrimSpace(consequence)
-				if !ok || label == "" {
-					return fmt.Errorf("option %q: want <label>: <consequence>, a colon and a space after the label", o)
-				}
-				options = append(options, store.AskOption{Label: label, Consequence: consequence})
+			options, err := askOptionsOf(askOptions)
+			if err != nil {
+				return err
 			}
 			recommend, recommended, err := recommendArg(askRecommend, options)
 			if err != nil {
@@ -952,6 +955,7 @@ operator; it changes no option, recommendation, default or pick.`,
 	ask.Flags().BoolVar(&askTakeBack, "take-back", false, "take an open ask back instead of asking: <id> <ask> <reason|-> (the asker's, the operator's, or a crew member passing a stage ask up)")
 	ask.Flags().BoolVar(&askUse, "use", false, "record a use of a limited pick instead of asking: <id> <ask> <what|-> (the asker's or the operator's)")
 	ask.Flags().BoolVar(&askSaysOn, "says", false, "sign lines onto an open ask instead of asking: <id> <ask> <lines|-> (a crew member's or the operator's)")
+	ask.Flags().BoolVar(&askAddTo, "add-to", false, "add options to an open --several ask instead of asking: <id> <ask> <options|->, an O: line each (the asker's or the operator's)")
 	ask.Flags().BoolVar(&askNew, "new", false, "the question is about no bead: make one titled with it, and the ask on it, in one write")
 	// The bead of --new, by bead create's flags and defaults.
 	ask.Flags().StringVarP(&askBead.Body, "body", "b", "", "with --new: the bead's description (- reads stdin)")

@@ -1,0 +1,1 @@
+`internal/store` +277: mckean, ask 48313 on yd-2gqq (25 Dec 2026, 1,000 lines over the week's allowance for the day's work; yardmaster's note on yardr-8vvy grants up to +280 of it): the asker of a card that takes several picks adds options to it while it is open, by a card that replaces it

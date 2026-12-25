@@ -92,3 +92,69 @@ func (a *app) saysAsk(c *cobra.Command, st store.API, args []string) error {
 	return a.out(c.OutOrStdout(), map[string]any{"bead": id, "ask": seq, "state": askState(c.Context(), st, id, seq)},
 		func(w io.Writer) { printAsk(w, c.ErrOrStderr(), c.Context(), st, id, seq) })
 }
+
+// askAddToHelp is --add-to's paragraph of bead ask's help, held here since
+// bead_ask.go is near its line ceiling.
+const askAddToHelp = `
+
+--add-to <id> <ask> adds options to an open --several ask: an
+"O: <label>: <consequence>" line for each on stdin. The yard takes the ask back
+and files another in its place in one write, with the old options in their
+order, then the new ones, then "You decide", so that an answer to the old number
+is refused and names the new one. The question, the person, the context with the
+lines signed onto it, the files, the recommendation and the default with its time
+are kept, and the yard does not tell the person of it again outside the yard. It
+is the asker's to do, and the operator's. It is refused for an ask that takes one
+pick, one that is answered (ask the rest as a card of its own), put aside,
+declined or taken back, one put to a person of another yard, one that commands
+follow (--follows) and a label the card has already. A default whose time is
+nearer than ask_default_min is refused too, so that the person has time to see
+the new option.`
+
+// addOptionsAsk is bead ask --add-to <id> <ask> <options>: options added to an
+// open ask that takes several, an O: line each, on stdin where they are -.
+func (a *app) addOptionsAsk(c *cobra.Command, st store.API, args []string) error {
+	id, seq, words, err := ownAskArgs(c, st, args)
+	if err != nil {
+		return err
+	}
+	var lines []string
+	for i, line := range strings.Split(words, "\n") {
+		if line = strings.TrimSpace(line); line == "" {
+			continue
+		}
+		label, value, ok := askLabel(line)
+		if !ok || label != 'O' || value == "" {
+			return fmt.Errorf("line %d is no option: each line is O: <label>: <consequence>", i+1)
+		}
+		lines = append(lines, value)
+	}
+	options, err := askOptionsOf(lines)
+	if err != nil {
+		return err
+	}
+	fresh, err := st.AddAskOptions(c.Context(), id, seq, options, a.who())
+	if err != nil {
+		return err
+	}
+	return a.out(c.OutOrStdout(), map[string]any{"bead": id, "ask": fresh, "replaced": seq, "state": askState(c.Context(), st, id, fresh)},
+		func(w io.Writer) {
+			printAsk(w, c.ErrOrStderr(), c.Context(), st, id, fresh)
+			fmt.Fprintf(w, "ask %d on %s is taken back, and asked again as ask %d\n", seq, id, fresh)
+		})
+}
+
+// askOptionsOf reads each "<label>: <consequence>" of lines as an option.
+func askOptionsOf(lines []string) ([]store.AskOption, error) {
+	var options []store.AskOption
+	for _, o := range lines {
+		label, consequence, ok := strings.Cut(o, ": ")
+		label = strings.TrimSpace(label)
+		consequence = strings.TrimSpace(consequence)
+		if !ok || label == "" {
+			return nil, fmt.Errorf("option %q: want <label>: <consequence>, a colon and a space after the label", o)
+		}
+		options = append(options, store.AskOption{Label: label, Consequence: consequence})
+	}
+	return options, nil
+}

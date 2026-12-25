@@ -1216,6 +1216,68 @@ func TestBeadAskSays(t *testing.T) {
 	}
 }
 
+// bead ask --add-to reads an O: line for each option, files the card again
+// with them and prints it, naming the ask it replaced.
+func TestBeadAskAddTo(t *testing.T) {
+	t.Parallel()
+	st, _, id := askYard(t)
+	asker := &app{st: st, actor: "yardmaster"}
+	if _, err := run(t, asker.beadCmd(), append(askArgs(id), "--several")...); err != nil {
+		t.Fatal(err)
+	}
+	c := asker.beadCmd()
+	c.SetIn(strings.NewReader("O: Next week: after the release\n\n  O: Never: drop the move\n"))
+	out, err := run(t, c, "ask", "--add-to", id, "1", "-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"Move the links now?", "3. Next week - after the release", "4. Never - drop the move",
+		"5. You decide - leave it to yardmaster", "ask 1 on " + id + " is taken back, and asked again as ask 2",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("--add-to printed no %q:\n%s", want, out)
+		}
+	}
+	shown, err := run(t, asker.beadCmd(), "show", id)
+	if err != nil || !strings.Contains(shown, "asked again as ask 2, with 2 more options") {
+		t.Errorf("bead show after --add-to = %v:\n%s", err, shown)
+	}
+	// The new card takes more, one line as well as many, and --json says which
+	// card took which's place.
+	j := &app{st: st, actor: "yardmaster"}
+	jc := j.beadCmd()
+	jc.PersistentFlags().BoolVar(&j.json, "json", false, "print JSON") // as the root command gives it
+	out, err = run(t, jc, "ask", "--add-to", id, "2", "O: Ask ada: ada moved them last", "--json")
+	var added struct {
+		Bead, State   string
+		Ask, Replaced uint64
+	}
+	if err != nil || json.Unmarshal([]byte(out), &added) != nil {
+		t.Fatalf("--add-to --json = %v: %s", err, out)
+	}
+	if added.Bead != id || added.Replaced != 2 || added.Ask <= 2 || added.State != "open" {
+		t.Errorf("--add-to --json = %+v", added)
+	}
+	ask := strconv.FormatUint(added.Ask, 10)
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"ask", "--add-to", id, ask}, "--add-to takes the bead, the ask and the options: "},
+		{[]string{"ask", "--add-to", id, ask, "O: a: b", "--option", "c: d"}, "nothing of a question: not --option"},
+		{[]string{"ask", "--add-to", id, ask, "Q: and the rest?"}, "line 1 is no option"},
+		{[]string{"ask", "--add-to", id, ask, "O: a: b\nno colon"}, "line 2 is no option"},
+		{[]string{"ask", "--add-to", id, ask, "O: a consequence is missing"}, "want <label>: <consequence>"},
+		{[]string{"ask", "--add-to", id, ask, "O: Never: again"}, `has an option "Never" already`},
+		{[]string{"ask", "--add-to", id, "1", "O: a: b"}, "asked no more"},
+	} {
+		if _, err := run(t, asker.beadCmd(), c.args...); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%q = %v, want %q", c.args, err, c.want)
+		}
+	}
+}
+
 // bead ask --use records a use of a limited pick and prints the ask with what
 // is left on it. A spent pick fails the command, so a script can hold itself to
 // it, and the flags every command has go with it.

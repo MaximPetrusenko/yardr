@@ -215,6 +215,7 @@ var Access = map[string]Class{
 	"DeferAsk":             Admin,
 	"DeclineAsk":           Admin,
 	"AnnotateAsk":          Admin, // a crew member's or the operator's; the store refuses a bead's agent too (store.AnnotateAsk)
+	"AddAskOptions":        Agent, // the asker's or the operator's, as TakeBackAsk (store.AddAskOptions)
 	"AnswerAskExpected":    Admin,
 	"DeferAskExpected":     Admin,
 	"DeclineAskExpected":   Admin,

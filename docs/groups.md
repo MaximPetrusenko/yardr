@@ -2149,7 +2149,9 @@ put-aside card comes back, the yard raises one `ask_waited` event on its bead.
 Whoever hears of it can ask again, decide it or take it back. The event has
 `ask`, the ask's number; `to`, who must answer; `asker`; `state`, `open` or
 `put aside`; and `since`, when it was asked. The daemon's pass raises it, by the
-daemon's clock, once for each ask.
+daemon's clock, once for each ask. A card given more options (`yardr bead ask
+--add-to`) is told of when the card it replaced would have been, and not again
+where that one was told of already.
 
 `ask_waited` is not of the class `attention`, or every crew member that hears
 the class would hear of every card. Whoever follows cards subscribes:
