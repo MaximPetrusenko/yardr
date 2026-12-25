@@ -12,6 +12,7 @@ import (
 	"time"
 
 	runnerpkg "yardr.dev/yardr/internal/runner"
+	"yardr.dev/yardr/internal/store"
 )
 
 // What SessionScreen reads of an exec session's log at most: the end of what
@@ -29,7 +30,13 @@ type screenReader struct {
 	panes interface {
 		PaneScreen(ctx context.Context, pane string) (string, error)
 		Action(ctx context.Context, handle map[string]any) (string, time.Time, error)
+		WatchPane(ctx context.Context, pane string) (<-chan store.ScreenFrame, error)
 	}
+}
+
+func (r screenReader) Watch(ctx context.Context, handle map[string]any) (<-chan store.ScreenFrame, error) {
+	pane, _ := handle["pane"].(string)
+	return r.panes.WatchPane(ctx, pane)
 }
 
 func (r screenReader) Screen(ctx context.Context, handle map[string]any) (string, error) {

@@ -866,6 +866,7 @@ the calls of this page on the yard's listener, the address of the setting
 ```
 POST <url>/user/call/<Method>
 GET  <url>/user/events?after=<seq>
+GET  <url>/user/screen?session=<name>
 GET  <url>/user/blobs/<hash>
 GET  <url>/user/me
 ```
@@ -1384,8 +1385,9 @@ do not end the socket's:
   before the event that says so is sent, and the token is 401 from then on.
   The yard also resolves a stream's token again every minute and closes the
   stream when it no longer resolves.
-- **The device holds 16 streams already.** One more is answered 503 with
-  `Retry-After`. Close one, or ask again after that many seconds.
+- **The device holds 16 streams already**, the
+  [screens](#a-sessions-pane-live) it watches among them. One more is answered
+  503 with `Retry-After`. Close one, or ask again after that many seconds.
 
 A stream that ends for any other reason is opened again after the last seq
 read, as on the socket.
@@ -1396,6 +1398,58 @@ stream is idle: the edge writes one whenever 30 seconds pass with nothing
 from the yard, since what stands in front of it cuts a response that sends
 no bytes for longer. The yard's stream stays silent; the line is the edge's
 alone, and no event. A client skips a line that is blank.
+
+### A session's pane, live
+
+`GET <url>/user/screen?session=<name>` streams what a session's pane shows as
+it changes, read only: nothing a client sends reaches the pane. On the yard's
+own socket it is `GET /screen?session=<name>`. `session` is what
+[`SessionScreen`](#sessionscreen) takes, and the stream is open to whom that
+call is: on the socket the operator alone, from no agent's pane, and on the
+listener a device of an operator, over https or from the yard's own machine,
+and down the link from the edge plain or sealed.
+
+```
+GET /user/screen?session=yardmaster
+
+{"at":0,"cols":400,"rows":120,"full":true,"frame":"<base64>"}
+{"at":412,"frame":"<base64>"}
+{"at":5000}
+{"ended":"the pane closed"}
+```
+
+| field | type | |
+|---|---|---|
+| `at` | number | milliseconds since the first line. A line with `at` alone is the beat, one every 5 seconds: the stream is alive |
+| `frame` | string | bytes for a terminal, base64: text, colours and cursor moves, as herdr writes them |
+| `full` | bool | on a frame that draws the whole screen, as the first does. A frame without it changes what stands |
+| `cols`, `rows` | number | beside `full`: the size of the terminal the frames are for. It is larger than the pane, which stands at the top left with blank beyond, and does not follow the pane's own size |
+| `ended` | string | why the stream ended, in words for a person, on the last line and alone: the pane closed, the session ended, or a crew member's name leads to a new pane |
+
+The yard answers 200 once it has the first frame. Before that every answer is a
+refusal, a line of text:
+
+| status | |
+|---|---|
+| 401 | the token is not let in |
+| 403 | on the socket, a caller who may not make `SessionScreen`; on the listener, a request that came in the clear |
+| 404 | no session of that name; and to a device whose user is no operator, as for a path that is not there |
+| 409 | the session has no pane (an exec session has a log: read it with `SessionScreen`), is not running, or herdr does not show its pane |
+| 503 | with `Retry-After`: the yard watches 8 panes at a time, for all its callers together, or the device holds 16 streams |
+
+A client that is refused, by an older yard too, reads `SessionScreen` instead.
+
+Before each line to a device the yard asks again whether the device is let in
+and its user an operator. When either is no, the stream closes with no last
+line, within 5 seconds on a pane that stands still and before the next frame on
+one that moves. It closes so too when the yard's server stops or herdr goes
+away. Open it again: the first frame is the whole screen as it then is, and
+nothing says what was missed. A reader that is slow is sent the screen as it is
+when it reads on, not all it showed meanwhile; one that takes nothing for 10
+seconds is cut off.
+
+A screen can show a secret. No frame is kept in the yard's log, an event or its
+store.
 
 ### TLS is yours, and the client's rule
 

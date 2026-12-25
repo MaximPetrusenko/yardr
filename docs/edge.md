@@ -215,13 +215,19 @@ presents it, in `X-Edge-Presenter`, and the yard redeems the code for the
 user the pairing was opened for alone.
 
 Two gates, as for a hosted yard: the edge's (your account's session) and the
-yard's (the device's token). Every call but the stream waits up to 30
+yard's (the device's token). Every call but a stream waits up to 30
 seconds for the yard's answer; past that, or with no link up, the edge
 answers 504 or 503 and keeps nothing: a device asks again, and only
 webhooks are queued. `GET /user/events` stays open as it does on the
 listener; while nothing arrives for 30 seconds the edge writes an empty
 line, which is no event and which a client skips
-([api.md](api.md#the-stream-of-a-device)).
+([api.md](api.md#the-stream-of-a-device)). `GET /user/screen`, a session's
+pane as it changes, stays open too, by the line the yard writes every 5
+seconds ([api.md](api.md#a-sessions-pane-live)). From a plain device the edge
+reads every frame of it, all that the pane shows, and cuts it at the 16 MiB
+below, after which the device opens it again. From a sealed device it sees
+that a call stays open and how much crosses when, and not that it is a screen,
+of which session, or what it shows; that one has no bound of 16 MiB.
 An answer larger than one frame of the link, such as a blob download,
 crosses as a stream — the head, then the body in pieces — up to the
 edge's 16 MiB bound; past it the edge cuts the response.

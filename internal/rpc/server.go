@@ -6,6 +6,7 @@
 //	                      them by name
 //	                      reply: {"result": ...} or {"error": {code, message}}
 //	GET  /events?after=N  NDJSON stream of events with seq > N, then live
+//	GET  /screen?session=S  NDJSON stream of what a session's pane shows
 //	GET  /blobs/<hash>    the bytes of a blob (store.PutBlob), with their type
 //	GET  /wake            a newline after every committed write
 //	GET  /ping            liveness
@@ -139,6 +140,7 @@ func handler(st *store.Store, log *slog.Logger, writeTimeout time.Duration, lim 
 		a.call(w, r, r.PathValue("method"), body)
 	})
 	mux.HandleFunc("GET /events", func(w http.ResponseWriter, r *http.Request) { a.events(w, r, nil, 0, nil) })
+	mux.HandleFunc("GET /screen", a.socketScreen)
 	mux.HandleFunc("GET /blobs/{hash}", a.blob)
 	mux.HandleFunc("GET /wake", func(w http.ResponseWriter, r *http.Request) {
 		ch, _ := st.Wake(r.Context())
@@ -157,6 +159,7 @@ type api struct {
 	st           *store.Store
 	methods      map[string]method
 	writeTimeout time.Duration
+	beat         time.Duration // of a screen stream (ScreenBeat)
 	// shapeErr rewrites a user's request error before it is answered, nil
 	// to answer it as it is. The listener sets it, to hold the words of
 	// the yard's own file failing from a device that is no operator's;
@@ -170,7 +173,7 @@ type api struct {
 func newAPI(st *store.Store, writeTimeout time.Duration) *api {
 	t := reflect.TypeOf((*store.API)(nil)).Elem()
 	methods := map[string]method{}
-	a := &api{st: st, methods: methods, writeTimeout: writeTimeout}
+	a := &api{st: st, methods: methods, writeTimeout: writeTimeout, beat: ScreenBeat}
 	v := reflect.ValueOf(st)
 	for i := 0; i < t.NumMethod(); i++ {
 		name := t.Method(i).Name

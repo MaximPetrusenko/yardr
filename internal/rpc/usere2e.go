@@ -270,6 +270,7 @@ func (u *UserServer) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /user/call/{method}", u.call)
 	mux.HandleFunc("GET /user/events", u.events)
+	mux.HandleFunc("GET /user/screen", u.screen)
 	mux.HandleFunc("GET /user/blobs/{hash}", u.userBlob)
 	mux.HandleFunc("GET /user/blobs/note/{seq}/{n}", u.userNoteBlob)
 	mux.HandleFunc("GET /user/me", func(w http.ResponseWriter, r *http.Request) {
@@ -454,7 +455,7 @@ func (u *UserServer) e2eCall(w http.ResponseWriter, r *http.Request, run []byte)
 		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 		return
 	}
-	writer := newE2EAnswerWriter(w, session, call, binding, isEventsCall(reqHead))
+	writer := newE2EAnswerWriter(w, session, call, binding, isStreamCall(reqHead))
 	// A streamed answer's every record is a new admission: before it
 	// seals, its session entry must still stand and its device still
 	// be there, so a removal since the call was admitted seals no
@@ -463,14 +464,14 @@ func (u *UserServer) e2eCall(w http.ResponseWriter, r *http.Request, run []byte)
 	writer.live = func() bool {
 		return u.touchE2ESessionIfLive(session) && u.e2eDevice(r, session)
 	}
-	if binding.Present && !writer.events {
+	if binding.Present && !writer.stream {
 		// A marked call is checked only now, after the envelope has
-		// opened: a mark buys a long-lived slot for the events stream
+		// opened: a mark buys a long-lived slot for a stream (isStreamCall)
 		// alone, and any other inner call is refused sealed, unserved,
 		// and holding no stream slot.
 		writer.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		writer.WriteHeader(http.StatusForbidden)
-		_, _ = writer.Write([]byte("a call marked long-lived may open only the events stream\n"))
+		_, _ = writer.Write([]byte("a call marked long-lived may open only the events or a screen stream\n"))
 	} else {
 		u.serveInner(writer, r, session, reqHead, innerBody)
 	}
@@ -503,15 +504,15 @@ func (u *UserServer) stampE2EDevice(r *http.Request, s *e2eSession) {
 	}
 }
 
-// isEventsCall says whether an opened inner call is the events
-// stream: the one inner call a marked outer call may carry, and the
-// one stream the per-credential cap and the long-lived rules name.
-func isEventsCall(head e2eRequestHead) bool {
+// isStreamCall says whether an opened inner call is the events or a
+// session's screen: the inner calls a marked outer call may carry, and
+// the streams the per-credential cap and the long-lived rules name.
+func isStreamCall(head e2eRequestHead) bool {
 	path := head.Path
 	if i := strings.IndexByte(path, '?'); i >= 0 {
 		path = path[:i]
 	}
-	return head.Method == http.MethodGet && path == "/user/events"
+	return head.Method == http.MethodGet && (path == "/user/events" || path == "/user/screen")
 }
 
 // e2eBinding is the first record's binding as this yard checks it: the
@@ -609,7 +610,7 @@ func (u *UserServer) serveInner(w http.ResponseWriter, outer *http.Request, sess
 	// What came sealed says so: the calls only a sealed caller may make
 	// (pushVoucher) ask for the session, which no plain call has.
 	inner = inner.WithContext(context.WithValue(inner.Context(), e2eSessionKey{}, session))
-	if isEventsCall(head) {
+	if isStreamCall(head) {
 		// The stream was opened by its channel, not by a token: its
 		// liveness check also confirms the channel session is still
 		// held. A fresh handshake replaces it, and the next check ends
@@ -621,7 +622,7 @@ func (u *UserServer) serveInner(w http.ResponseWriter, outer *http.Request, sess
 }
 
 // e2eStillKey carries an enveloped stream's liveness check in its
-// request context, where events asks for it (streamStill, below).
+// request context, where the stream asks for it (streamStill, below).
 type e2eStillKey struct{}
 
 // e2eSessionKey carries the channel session an inner call came on in its
@@ -629,7 +630,7 @@ type e2eStillKey struct{}
 // so a call that has it came sealed.
 type e2eSessionKey struct{}
 
-// streamStill is an events stream's liveness check: an enveloped
+// streamStill is a device's stream's liveness check: an enveloped
 // stream's own check where its context carries one, else the plain
 // stream's — the credential it opened with, resolved again, must
 // still name the same caller.
@@ -659,8 +660,8 @@ func e2eTooLargeAnswer() []byte {
 // with the first sealed bytes or with the whole run, and shows only
 // the envelope's own status and headers. A whole answer stops
 // retaining bytes at the ciphertext budget and answers with a sealed
-// refusal; a streamed answer that is no events stream and crosses
-// that budget is left unclosed, so its receiver reports a truncation
+// refusal; a streamed answer that is neither the events nor a screen
+// (isStreamCall) and crosses that budget is left unclosed, so its receiver reports a truncation
 // and a part blob is never taken for a whole one.
 type e2eAnswerWriter struct {
 	outer   http.ResponseWriter
@@ -668,7 +669,7 @@ type e2eAnswerWriter struct {
 	call    []byte
 	binding *yardkey.FirstBinding
 	sealer  *yardkey.CallSealer
-	events  bool // the events stream: no answer bound, no deadline
+	stream  bool // the events or a screen (isStreamCall): no answer bound, no deadline
 
 	header   http.Header
 	status   int
@@ -700,9 +701,9 @@ func (w *e2eAnswerWriter) streamLive() bool {
 	return true
 }
 
-func newE2EAnswerWriter(outer http.ResponseWriter, session *e2eSession, call []byte, binding *yardkey.FirstBinding, events bool) *e2eAnswerWriter {
+func newE2EAnswerWriter(outer http.ResponseWriter, session *e2eSession, call []byte, binding *yardkey.FirstBinding, stream bool) *e2eAnswerWriter {
 	return &e2eAnswerWriter{outer: outer, session: session, call: call, binding: binding,
-		sealer: session.keys.NewCallSealer(call, binding), events: events, header: http.Header{}}
+		sealer: session.keys.NewCallSealer(call, binding), stream: stream, header: http.Header{}}
 }
 
 func (w *e2eAnswerWriter) Header() http.Header { return w.header }
@@ -802,14 +803,14 @@ func (w *e2eAnswerWriter) sealPending() {
 }
 
 // sendRun writes one framed run of a streamed answer, holding the
-// edge's ciphertext bound over a stream that is no events stream: a
+// edge's ciphertext bound over an answer isStreamCall does not name: a
 // run that would cross it is never sent and the answer is left
 // unclosed, which its receiver reports as truncated.
 func (w *e2eAnswerWriter) sendRun(run []byte) {
 	if len(run) == 0 {
 		return
 	}
-	if !w.events {
+	if !w.stream {
 		if w.sealed+len(run) > maxE2EAnswer {
 			w.capped = true
 			return
@@ -889,7 +890,7 @@ func (w *e2eAnswerWriter) finish() error {
 	if err != nil {
 		return err
 	}
-	if !w.events {
+	if !w.stream {
 		if w.sealed+len(final) > maxE2EAnswer {
 			w.capped = true
 			return nil // the final is part of the ciphertext bound too

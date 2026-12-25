@@ -2543,6 +2543,10 @@ func (r apiScreenReader) Screen(context.Context, map[string]any) (string, error)
 	return string(r), nil
 }
 
+func (r apiScreenReader) Watch(context.Context, map[string]any) (<-chan store.ScreenFrame, error) {
+	return nil, store.ErrNotFound
+}
+
 func (r apiScreenReader) Action(context.Context, map[string]any) (string, time.Time, error) {
 	return "Editing quota.go", time.Date(2026, 12, 22, 20, 1, 18, 0, time.UTC), nil
 }

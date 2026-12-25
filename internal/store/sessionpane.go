@@ -26,12 +26,31 @@ type SessionAction struct {
 	At   time.Time `json:"at,omitzero"`
 }
 
+// ScreenFrame is one update of what a watched pane shows (WatchSession).
+type ScreenFrame struct {
+	// Bytes are the runner's own, base64: what a terminal of Cols by Rows is
+	// sent. Full says that they draw the whole screen, not what changed.
+	Bytes      string
+	Cols, Rows int
+	Full       bool
+	// Ended, when set, is why there is no frame and none will follow: the pane
+	// closed, in the runner's words.
+	Ended string
+}
+
+// ErrWatchesFull refuses a watch while as many panes are watched as the
+// runner allows at a time.
+var ErrWatchesFull = errors.New("as many panes are being watched as the yard allows at a time")
+
 // ScreenReader reads what a session shows, from its runner's handle: the reads
-// SessionScreen and SessionAction answer with. The process that owns the store
+// SessionScreen, SessionAction and WatchSession answer with. Watch hands over
+// the frames of a pane from the first, which it waits for, until ctx ends or
+// the channel closes. The process that owns the store
 // registers it (SetScreenReader); a store no server owns has none.
 type ScreenReader interface {
 	Screen(ctx context.Context, handle map[string]any) (string, error)
 	Action(ctx context.Context, handle map[string]any) (string, time.Time, error)
+	Watch(ctx context.Context, handle map[string]any) (<-chan ScreenFrame, error)
 }
 
 // SetScreenReader tells the store how its owning process reads a session's
@@ -86,6 +105,37 @@ func (s *Store) SessionAction(ctx context.Context, session string) (*SessionActi
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}
 	return a, nil
+}
+
+// WatchSession hands over what the pane of a live session shows as it changes,
+// until ctx ends or the channel closes, and stands, which says whether session
+// still leads to that pane of a live session: a crew member's name leads to
+// another once the member restarts. It names a session as SessionScreen does
+// and is held to the same callers by who serves it (rpc's screen streams). It
+// is no call of API: its answer is a stream. Nothing of it is stored or logged.
+func (s *Store) WatchSession(ctx context.Context, session string) (frames <-chan ScreenFrame, stands func(context.Context) bool, err error) {
+	h, what, live, err := s.sessionHandle(ctx, session)
+	if err != nil {
+		return nil, nil, err
+	}
+	pane, _ := h["pane"].(string)
+	if pane == "" {
+		return nil, nil, fmt.Errorf("%s has no pane", what)
+	}
+	if !live {
+		return nil, nil, fmt.Errorf("%s is not running", what)
+	}
+	if s.screenReader == nil {
+		return nil, nil, fmt.Errorf("%s: no server has registered a screen reader on this store", what)
+	}
+	if frames, err = s.screenReader.Watch(ctx, h); err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", what, err)
+	}
+	return frames, func(ctx context.Context) bool {
+		h, _, live, err := s.sessionHandle(ctx, session)
+		now, _ := h["pane"].(string)
+		return err == nil && live && now == pane
+	}, nil
 }
 
 // SessionInterrupt is what InterruptSession answers: the interrupt key was

@@ -35,6 +35,8 @@ import (
 //	                             receipts and reactions it is no party to,
 //	                             and no event of a bead it may not see
 //	                             (deviceEvent)
+//	GET  /user/screen?session=S  what a session's pane shows as it changes,
+//	                             for a device of an operator (screen)
 //	GET  /user/blobs/<hash>      a blob the caller may read, as the web
 //	                             view serves it (userBlob)
 //	GET  /user/me                {"user": ..., "said_by": ..., "yard": ..., "yardmaster": ...}
@@ -127,8 +129,9 @@ const (
 	// for a device removed while the stream is read (endsAccess), and
 	// within this long whatever took the way in away.
 	StreamRecheck = time.Minute
-	// StreamsPerCredential is how many streams one device holds at a time:
-	// each is a subscription of the yard. More than a window opens, and one
+	// StreamsPerCredential is how many streams one device holds at a time,
+	// the events' and the screens' together: each is a subscription of the
+	// yard, or a herdr process. More than a window opens, and one
 	// past it is answered 503 with Retry-After, as the web view answers a
 	// stream it has no place for.
 	StreamsPerCredential = 16
@@ -939,26 +942,11 @@ func (u *UserServer) call(w http.ResponseWriter, r *http.Request) {
 // resolves to the same caller.
 func (u *UserServer) events(w http.ResponseWriter, r *http.Request) {
 	c := callerOf(r)
-	key := c.User + "\x00" + c.SaidBy
-	u.mu.Lock()
-	full := u.streams[key] >= StreamsPerCredential
-	if !full {
-		u.streams[key]++
-	}
-	u.mu.Unlock()
-	if full {
-		w.Header().Set("Retry-After", "5")
-		http.Error(w, "too many event streams are open for this device: close one, or try again shortly", http.StatusServiceUnavailable)
+	release, ok := u.holdStream(w, c)
+	if !ok {
 		return
 	}
-	defer func() {
-		u.mu.Lock()
-		// A device with no stream left is forgotten.
-		if u.streams[key]--; u.streams[key] <= 0 {
-			delete(u.streams, key)
-		}
-		u.mu.Unlock()
-	}()
+	defer release()
 	credential, _ := bearer(r.Header.Values("Authorization"))
 	still := func() bool { return u.streamStill(r, c, credential) }
 	evCtx := r.Context()

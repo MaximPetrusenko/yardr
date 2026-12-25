@@ -414,6 +414,9 @@ wait:
 		}
 	}
 	stopHooks()
+	// Before a replace execs: the new build is this process, and knows of no
+	// herdr this one left watching a pane.
+	runner.EndWatches()
 	sctx, cancel := context.WithTimeout(context.Background(), r.grace)
 	defer cancel()
 	if srv.Shutdown(sctx) != nil {

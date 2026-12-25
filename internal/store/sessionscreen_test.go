@@ -27,6 +27,11 @@ func (f *fakeScreens) Screen(_ context.Context, h map[string]any) (string, error
 	return f.screen, f.err
 }
 
+func (f *fakeScreens) Watch(_ context.Context, h map[string]any) (<-chan store.ScreenFrame, error) {
+	f.handle = h
+	return make(chan store.ScreenFrame), f.err
+}
+
 func (f *fakeScreens) Action(_ context.Context, h map[string]any) (string, time.Time, error) {
 	f.handle = h
 	return f.action, f.at, f.err
@@ -184,7 +189,40 @@ func TestSessionScreen(t *testing.T) {
 	if _, err := api.SessionScreen(ctx, paneLess.ID); err == nil || !strings.Contains(err.Error(), "has no pane") {
 		t.Errorf("SessionScreen(%s) = %v, want it refused for having no pane", paneLess.ID, err)
 	}
+
+	// A watch is of a live session's pane alone, and stands while the name
+	// leads to that pane: not past the session's end, nor once a crew member
+	// has another.
+	for _, c := range []struct{ session, says string }{
+		{running, "has no pane"}, {paneLess.ID, "has no pane"}, {goneSess.ID, "is not running"}, {"nobody", "not found"},
+	} {
+		if _, _, err := st.WatchSession(ctx, c.session); err == nil || !strings.Contains(err.Error(), c.session) || !strings.Contains(err.Error(), c.says) {
+			t.Errorf("WatchSession(%q) = %v, want it refused, saying %q", c.session, err, c.says)
+		}
+	}
+	watch := func(session, pane string) func(context.Context) bool {
+		t.Helper()
+		frames, stands, err := st.WatchSession(ctx, session)
+		must(err)
+		if frames == nil || fake.handle["pane"] != pane || !stands(ctx) {
+			t.Errorf("WatchSession(%q) watches %v, want pane %s, and standing", session, fake.handle, pane)
+		}
+		return stands
+	}
+	byID, byCrew := watch(herdSess.ID, "w1:p3"), watch("yardmaster", "w1:p2")
+	must(api.EndSession(ctx, herdSess.ID, "died", "the runner went away"))
+	must(api.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"pane": "w1:p9"}))
+	if byID(ctx) || byCrew(ctx) {
+		t.Error("a watch stands past its session's end, or on a crew member's pane of before")
+	}
+	fake.err = store.ErrWatchesFull
+	if _, _, err := st.WatchSession(ctx, "yardmaster"); !errors.Is(err, store.ErrWatchesFull) {
+		t.Errorf("WatchSession past the reader's bound = %v, want ErrWatchesFull kept", err)
+	}
 	st.SetScreenReader(nil)
+	if _, _, err := st.WatchSession(ctx, "yardmaster"); err == nil || !strings.Contains(err.Error(), "no server has registered a screen reader") {
+		t.Errorf("WatchSession without a reader = %v, want it refused naming the server", err)
+	}
 	if _, err := api.SessionScreen(ctx, sess.ID); err == nil || !strings.Contains(err.Error(), "no server has registered a screen reader") {
 		t.Errorf("SessionScreen without a reader = %v, want it refused naming the server", err)
 	}

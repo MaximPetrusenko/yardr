@@ -129,6 +129,10 @@ func (r userScreenReader) Screen(context.Context, map[string]any) (string, error
 	return string(r), nil
 }
 
+func (r userScreenReader) Watch(context.Context, map[string]any) (<-chan store.ScreenFrame, error) {
+	return nil, store.ErrNotFound
+}
+
 func (r userScreenReader) Action(context.Context, map[string]any) (string, time.Time, error) {
 	return "Editing quota.go", time.Time{}, nil
 }

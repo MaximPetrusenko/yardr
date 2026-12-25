@@ -954,20 +954,25 @@ func TestE2EStreamsSealedEndToEnd(t *testing.T) {
 	s.close(cancel, finished)
 }
 
-// A marked call whose opened inner call is any other than the events
-// stream is refused sealed and unserved, and holds no stream slot: a
+// A marked call whose opened inner call is any other than the events or a
+// session's screen (TestScreenStreamEndsWithItsCaller opens that) is refused sealed and unserved, and holds no stream slot: a
 // device still opens its sixteen marked streams after one, and the
 // seventeenth marked stream is refused as the seventeenth plain one
 // is (TestUserStreamsAreBounded holds the plain side).
-func TestE2EMarkedCallOpensOnlyTheEventsStream(t *testing.T) {
+func TestE2EMarkedCallOpensOnlyAStream(t *testing.T) {
 	y := newPairYard(t)
 	d := newE2EDevice(t, y, "sam", "phone")
 	marked := bindFor(E2EStreamLongLived, true)
 	ctx := context.Background()
 
-	outer, _, status, _, body := d.call(t, http.MethodGet, "/user/me", nil, nil, marked, marked)
-	if outer != http.StatusOK || status != http.StatusForbidden || !strings.Contains(string(body), "marked long-lived") {
-		t.Fatalf("a marked call to /user/me = outer %d, inner %d (%s)", outer, status, body)
+	for _, c := range []struct{ method, path string }{
+		{http.MethodGet, "/user/me"}, {http.MethodPost, "/user/screen?session=yardmaster"},
+		{http.MethodGet, "/user/screens"}, {http.MethodGet, "/user/screen/x"}, {http.MethodPost, "/user/call/SessionScreen"},
+	} {
+		outer, _, status, _, body := d.call(t, c.method, c.path, nil, nil, marked, marked)
+		if outer != http.StatusOK || status != http.StatusForbidden || !strings.Contains(string(body), "marked long-lived") {
+			t.Fatalf("a marked %s %s = outer %d, inner %d (%s)", c.method, c.path, outer, status, body)
+		}
 	}
 
 	head, err := y.st.Head(ctx)
@@ -988,8 +993,8 @@ func TestE2EMarkedCallOpensOnlyTheEventsStream(t *testing.T) {
 		}
 		streams = append(streams, held{s, cancel, finished})
 	}
-	outer, _, status, _, body = d.call(t, http.MethodGet, path, nil, nil, marked, marked)
-	if outer != http.StatusOK || status != http.StatusServiceUnavailable || !strings.Contains(string(body), "too many event streams") {
+	outer, _, status, _, body := d.call(t, http.MethodGet, path, nil, nil, marked, marked)
+	if outer != http.StatusOK || status != http.StatusServiceUnavailable || !strings.Contains(string(body), "too many streams") {
 		t.Fatalf("the seventeenth marked stream = outer %d, inner %d (%s)", outer, status, body)
 	}
 	for _, h := range streams {

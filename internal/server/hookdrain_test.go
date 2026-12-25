@@ -259,15 +259,16 @@ func TestStopGivesUpOnADeliveryAtTheBound(t *testing.T) {
 	}
 }
 
-// A device's event stream never ends by itself, so the stop cuts it and does
-// not wait out the bound for it.
-func TestStopDoesNotWaitForADeviceStream(t *testing.T) {
-	c := home(t)
+// operatorsDevice makes jo the operator of c's yard, before its server starts,
+// and answers the token of a device of theirs.
+func operatorsDevice(t *testing.T, c *config.Config) string {
+	t.Helper()
 	ctx := context.Background()
 	st, err := store.Open(c.DBPath(), agents.Catalogue())
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer st.Close(ctx)
 	if _, err := st.AddUser(ctx, "jo", "jo"); err != nil {
 		t.Fatal(err)
 	}
@@ -278,10 +279,17 @@ func TestStopDoesNotWaitForADeviceStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st.Close(ctx)
+	return d.Token
+}
+
+// A device's event stream never ends by itself, so the stop cuts it and does
+// not wait out the bound for it.
+func TestStopDoesNotWaitForADeviceStream(t *testing.T) {
+	c := home(t)
+	token := operatorsDevice(t, c)
 	addr, done, stop := startStoppableOnFreeAddr(t, &runner{c: c, hookGrace: time.Hour}, func(addr string) { c.HookAddr = addr })
 	conn, answers := dialHooks(t, addr)
-	fmt.Fprintf(conn, "GET /user/events HTTP/1.1\r\nHost: %s\r\nAuthorization: Bearer %s\r\n\r\n", addr, d.Token)
+	fmt.Fprintf(conn, "GET /user/events HTTP/1.1\r\nHost: %s\r\nAuthorization: Bearer %s\r\n\r\n", addr, token)
 	resp, err := http.ReadResponse(answers, nil)
 	if err != nil {
 		t.Fatal(err)
