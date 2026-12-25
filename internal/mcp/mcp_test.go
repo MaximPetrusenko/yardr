@@ -330,14 +330,11 @@ func TestAskForSomethingDepotResolution(t *testing.T) {
 	if filed.Priority != store.DefaultPriority {
 		t.Fatalf("the filed work is P%d, want P%d", filed.Priority, store.DefaultPriority)
 	}
-	// Cutting the stored title does not move the original first line into
-	// the body.
+	// A first line too long for a title is cut there, and the body is then
+	// the whole request, so that no word of it is lost.
 	long := strings.Repeat("word ", 40) + "end"
-	for _, tc := range []struct{ request, body string }{
-		{request: long},
-		{request: long + "\nand what done looks like", body: "and what done looks like"},
-	} {
-		res, err := s.AskForSomething(y.ctx, tc.request, "")
+	for _, request := range []string{long, long + "\nand what done looks like"} {
+		res, err := s.AskForSomething(y.ctx, request, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -346,8 +343,8 @@ func TestAskForSomethingDepotResolution(t *testing.T) {
 			t.Fatal(err)
 		}
 		cut, wasCut := strings.CutSuffix(filed.Title, "…")
-		if !wasCut || !strings.HasPrefix(tc.request, cut) || filed.Body != tc.body {
-			t.Fatalf("filed %q as %q with the body %q, want its first line cut short for the title and body %q", tc.request, filed.Title, filed.Body, tc.body)
+		if !wasCut || !strings.HasPrefix(request, cut) || filed.Body != request {
+			t.Fatalf("filed %q as %q with the body %q, want its first line cut short for the title and the whole request as the body", request, filed.Title, filed.Body)
 		}
 	}
 	// A name that is not the one project refuses the same way.

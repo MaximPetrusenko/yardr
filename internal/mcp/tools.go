@@ -376,12 +376,15 @@ func (s *Service) AskForSomething(ctx context.Context, request, project string) 
 	}
 	ctx = s.ctx(ctx)
 	// The first line is the title and the words after it are the body, so
-	// the title is not said twice.
+	// the title is not said twice. Where the title has to be cut, the body is
+	// the whole request, so that none of the person's words are lost.
 	title, body := request, ""
 	if i := strings.Index(request, "\n"); i >= 0 {
 		title, body = strings.TrimSpace(request[:i]), strings.TrimSpace(request[i+1:])
 	}
-	title = store.CutTitle(title)
+	if cut := store.CutTitle(title); cut != title {
+		title, body = cut, request
+	}
 	bead, err := s.Yard.FileBead(ctx, title, body, project, s.User)
 	if err != nil {
 		return nil, err
