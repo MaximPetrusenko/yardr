@@ -66,8 +66,9 @@ func TestBackupWhileServing(t *testing.T) {
 // A backup is written in a directory of backups and nowhere else: its
 // rename replaces what is at the path, which elsewhere may be a file of
 // the operator's (a shell's rc file). A directory below backup_dir is not
-// one, since a link there may lead anywhere. The home's own is made where
-// it is missing, and a backup_dir that is missing is not.
+// one, since a link there may lead anywhere, and a .. after a link in the
+// path is not followed through it. The home's own is made where it is
+// missing, and a backup_dir that is missing is not.
 func TestBackupRefusesAPathOutsideTheBackups(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -94,6 +95,26 @@ func TestBackupRefusesAPathOutsideTheBackups(t *testing.T) {
 	}
 	if _, err := s.Backup(ctx, filepath.Join(backups, "yard.db")); err != nil {
 		t.Errorf("backup into backup_dir: %v", err)
+	}
+
+	sub := filepath.Join(elsewhere, "sub")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(sub, filepath.Join(backups, "link")); err != nil {
+		t.Fatal(err)
+	}
+	// Joined by hand: filepath.Join would take the link and its .. out of the
+	// path before Backup saw them.
+	kept := filepath.Join(backups, "escaped.db")
+	if res, err := s.Backup(ctx, backups+"/link/../escaped.db"); err != nil || res.Path != kept {
+		t.Errorf("backup to a path with .. after a link = %+v, %v: want it at %s", res, err, kept)
+	}
+	if _, err := os.Stat(kept); err != nil {
+		t.Errorf("the backup in backup_dir: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(elsewhere, "escaped.db")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("beside the link's target = %v, want nothing written there", err)
 	}
 
 	own := filepath.Join(home, "backups")

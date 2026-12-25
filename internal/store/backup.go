@@ -36,11 +36,14 @@ func (s *Store) Backup(ctx context.Context, path string) (*BackupResult, error) 
 	if !filepath.IsAbs(path) {
 		return nil, fmt.Errorf("backup path %q is not absolute", path)
 	}
+	// The system follows a link before the .. after it, where Clean drops the
+	// two together: cleaned once, the file checked is the file written.
+	path = filepath.Clean(path)
 	dirs, err := s.backupDirs()
 	if err != nil {
 		return nil, err
 	}
-	if !inDirs(filepath.Dir(filepath.Clean(path)), dirs) {
+	if !inDirs(filepath.Dir(path), dirs) {
 		return nil, fmt.Errorf("backup path %s is not in a directory of backups (%s); set %s to keep them elsewhere",
 			path, strings.Join(dirs, " or "), BackupDirSetting)
 	}
