@@ -562,7 +562,7 @@ has the figures of a bead's `session_usage` (`input`, `fresh_input`, `output`,
 short), or `missing` with the reason in their place; the daemon waits as long
 for Claude Code's own total as it does for a bead's session. A kind herdr names
 no id for (Muse and Grok today) reads `missing: no session id`. `yardr events --kind
-crew_usage` lists them; no report adds them up yet.
+crew_usage` lists them, and `yardr report` adds them up by member.
 
 ## A nudge said again
 

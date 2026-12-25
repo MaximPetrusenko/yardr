@@ -116,11 +116,11 @@ func (r FlowClosed) Words() string { return r.Verb + " " + r.Age }
 // carries the rest to the filtered bead list.
 const flowRowsShown = 6
 
-// landingTerminal is the flow's landing terminal: the first of merged,
+// LandingTerminal is the flow's landing terminal: the first of merged,
 // done or live among its terminals in flow order, "" when it ends in
 // none of them. Not every flow ends in merged: the dir pack's ends in
 // done and the website pack's in live.
-func landingTerminal(terminal []string) string {
+func LandingTerminal(terminal []string) string {
 	for _, t := range terminal {
 		if t == "merged" || t == "done" || t == "live" {
 			return t
@@ -233,7 +233,7 @@ func flowPage(d *HomeDepot, j int, open []store.Bead, all []store.Bead, now time
 		}
 		return strings.Compare(a.ID, b.ID)
 	})
-	if landing := landingTerminal(f.Terminal); landing != "" {
+	if landing := LandingTerminal(f.Terminal); landing != "" {
 		t := FlowTerminal{Stage: landing, Count: len(landed), Rows: []FlowClosed{}}
 		for _, b := range landed[:min(len(landed), flowRowsShown)] {
 			t.Rows = append(t.Rows, FlowClosed{ID: b.ID, Title: b.Title,

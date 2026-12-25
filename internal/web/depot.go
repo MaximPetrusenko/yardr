@@ -206,7 +206,7 @@ func landedSince(all []store.Bead, d *HomeDepot, now time.Time) []store.Bead {
 		}
 		want := "merged"
 		if j := d.flowIndex(b.Type); j >= 0 {
-			want = landingTerminal(d.Flows[j].Terminal)
+			want = LandingTerminal(d.Flows[j].Terminal)
 		}
 		if b.Stage != want || b.ClosedAt.Before(since) {
 			continue
