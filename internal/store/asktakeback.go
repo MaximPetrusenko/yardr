@@ -110,10 +110,15 @@ func (s *Store) UseAsk(ctx context.Context, id string, seq uint64, what, actor s
 // refileAsk takes the ask r of the bead row back and files another in its
 // place, in this write, as actor: add files the new one (newAsk), and the old
 // one ends in words, which name the new one by the seq add answers, so that an
-// answer to the old number is refused naming it. It answers the new ask's seq.
+// answer to the old number is refused naming it. The new one keeps the old
+// one's crew session, whoever files it again (keepSession). It answers the new
+// ask's seq.
 func (w *wtx) refileAsk(row *beadRow, r *ResolvedAsk, actor string, add func(*wtx, string) (uint64, error), words func(fresh uint64) string) (uint64, error) {
 	fresh, err := add(w, row.UUID)
 	if err != nil {
+		return 0, err
+	}
+	if err := w.keepSession(row.UUID, fresh, r.Note.Session); err != nil {
 		return 0, err
 	}
 	// Filing it wrote the bead's row, which is read again for the note below.
@@ -129,6 +134,21 @@ func (w *wtx) refileAsk(row *beadRow, r *ResolvedAsk, actor string, add func(*wt
 		return 0, err
 	}
 	return fresh, w.settleCopies(row, ans, nil, "")
+}
+
+// keepSession puts the note seq on the bead uuid in the crew session session,
+// where the card it replaces was asked from: its answer is routed there.
+func (w *wtx) keepSession(uuid string, seq uint64, session string) error {
+	if session == "" {
+		return nil
+	}
+	key := join(uuid, seqKey(seq))
+	var n Note
+	if _, err := get(w.Tx, bNotes, key, &n); err != nil {
+		return err
+	}
+	n.Session = session
+	return put(w.Tx, bNotes, key, n)
 }
 
 // onAsk runs write, one of the asker's own on the ask seq of the bead id, once

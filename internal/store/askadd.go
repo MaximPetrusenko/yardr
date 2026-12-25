@@ -93,9 +93,6 @@ func (s *Store) AddAskOptions(ctx context.Context, id string, seq uint64, option
 		if err != nil {
 			return err
 		}
-		if err := w.keepSession(row.UUID, fresh, r.Note.Session); err != nil {
-			return err
-		}
 		if err := w.carryAskWait(row.UUID, seq, fresh); err != nil {
 			return err
 		}
@@ -105,21 +102,6 @@ func (s *Store) AddAskOptions(ctx context.Context, id string, seq uint64, option
 		return 0, err
 	}
 	return fresh, nil
-}
-
-// keepSession puts the note seq on the bead uuid in the crew session session,
-// where the card it replaces was asked from: its answer is routed there.
-func (w *wtx) keepSession(uuid string, seq uint64, session string) error {
-	if session == "" {
-		return nil
-	}
-	key := join(uuid, seqKey(seq))
-	var n Note
-	if _, err := get(w.Tx, bNotes, key, &n); err != nil {
-		return err
-	}
-	n.Session = session
-	return put(w.Tx, bNotes, key, n)
 }
 
 // carryAskWait keeps the day of a card filed again: the ask fresh, which
