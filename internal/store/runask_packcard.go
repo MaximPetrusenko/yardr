@@ -119,11 +119,14 @@ func packObjectNotes(o AskPlanObject) []string {
 	return out
 }
 
-// packGovernsLines say which flow the depot's beads would move to.
+// packGovernsLines say which flow the depot's beads would move to. Now is
+// the flow they follow with its source in brackets (FlowSource.String), so
+// the store's flow of the same name is no move. A repository's flow of that
+// name gets a line: the store's would take over from it.
 func packGovernsLines(reading *PackReading) []string {
 	var out []string
 	for _, g := range reading.Plan.Governs {
-		if g.Now != "" && g.Now != g.Flow {
+		if g.Now != "" && !strings.HasPrefix(g.Now, g.Flow+" (store") {
 			if g.Type != "" {
 				out = append(out, fmt.Sprintf("depot %s's beads of type %s would follow flow %s; they follow %s now.", reading.Depot, g.Type, g.Flow, g.Now))
 			} else {

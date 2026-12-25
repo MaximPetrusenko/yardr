@@ -1141,7 +1141,14 @@ func TestPackApplyDepotCardAndStale(t *testing.T) {
 			{Kind: "group", Name: "builders", Action: "create", Changes: []AskChange{{Field: "runner", Old: "", New: "exec"}}, Env: []string{"YARDR_LAND=squash"}},
 			{Kind: "file", Name: "roles/old.md", Action: "dropped"},
 		},
-		Governs: []AskGovern{{Flow: "default", Now: "other"}},
+		// Now is in the real form, the followed flow and its source: a store
+		// flow of the plan's own name stays, a repository's is taken over.
+		Governs: []AskGovern{
+			{Flow: "default", Now: "other (store)"},
+			{Type: "train", Flow: "starter.train", Now: "starter.train (store, type train)"},
+			{Type: "decision", Flow: "alt", Now: "alt (store, type decision, from repo@abc1234)"},
+			{Type: "bug", Flow: "bug", Now: "bug (repo@abc1234, type bug)"},
+		},
 	}
 	mappings := Mappings{
 		Flow:        "default",
@@ -1170,11 +1177,17 @@ func TestPackApplyDepotCardAndStale(t *testing.T) {
 		// card: the approval has the yard write it.
 		"group builders: cmd sets YARDR_LAND=squash before the script.",
 		"file roles/old.md: dropped by the line, left where it stands.",
-		"depot yardr would follow flow default; it follows other now.",
+		"depot yardr would follow flow default; it follows other (store) now.",
+		"depot yardr's beads of type bug would follow flow bug; they follow bug (repo@abc1234, type bug) now.",
 		"the plan uses 7 mappings: --flow default; --crew yardmaster=mayor; --group builders=takers; --bind reviewers=claude:opus; --members decisions=mckean; --open-threads yardmaster=linear; --calls builders=crm:read.",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("the card lacks %q:\n%s", want, joined)
+		}
+	}
+	for _, stays := range []string{"starter.train", "alt"} {
+		if strings.Contains(joined, "would follow flow "+stays+";") {
+			t.Errorf("the card names flow %s, which the depot follows already:\n%s", stays, joined)
 		}
 	}
 	if got.Ask.Run.Description != "Import a line into depot yardr: set the yard to what it says" {
