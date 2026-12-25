@@ -673,9 +673,9 @@ func (c *cardAnswer) admit(ctx context.Context, w *wtx, ans Answer, actor string
 		return ans, nil
 	case c.p == nil && c.jc == nil:
 		if c.join {
-			return ans, c.gone()
+			return ans, refuse(RefusedStale, c.gone())
 		}
-		return ans, fmt.Errorf("%w: a pairing lives in the yard's server memory, and lasts %s from when it opened, whichever is first. Open another with yardr peer pair --card --name <the other yard>", errCardGone, minutes(CardTTL))
+		return ans, refuse(RefusedStale, fmt.Errorf("%w: a pairing lives in the yard's server memory, and lasts %s from when it opened, whichever is first. Open another with yardr peer pair --card --name <the other yard>", errCardGone, minutes(CardTTL)))
 	}
 	typed, ok := cardDigits(ans.Words)
 	if !ok {

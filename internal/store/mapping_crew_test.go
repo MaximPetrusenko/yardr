@@ -250,8 +250,8 @@ func TestMappingCrewPickIsStaleWhenWhatWasOfferedIsNot(t *testing.T) {
 		"names scribe@east, who is no crew member east exposes to this yard now: the card is from before that changed",
 		"was written when U4 in talk was unmapped, and it names ada already: the card is from before that changed",
 	} {
-		if err := y.AnswerAsk(y.ctx, cards[i].Bead, cards[i].Ask, picks[i], "", "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("the crew pick on the card for U%d = %v, want %q", i+1, err, want)
+		if err := y.AnswerAsk(y.ctx, cards[i].Bead, cards[i].Ask, picks[i], "", "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), want) || RefusedWhy(err) != RefusedStale {
+			t.Errorf("the crew pick on the card for U%d = %v (%s), want %q (stale)", i+1, err, RefusedWhy(err), want)
 		}
 		wantCardOpen(t, y, cards[i].Bead)
 		if got := cardHeldCount(t, y, cards[i].Bead); got != 1 {

@@ -824,7 +824,7 @@ func (w *wtx) answerMapping(ctx context.Context, row *beadRow, note *Note, ask A
 		return err
 	}
 	if _, err := getUser(w.Tx, user); err != nil {
-		return fmt.Errorf("ask %d names %s, who is no user of the yard now: the card is from before that changed. %s", ans.Ask, user, nothingRan)
+		return refuse(RefusedStale, fmt.Errorf("ask %d names %s, who is no user of the yard now: the card is from before that changed. %s", ans.Ask, user, nothingRan))
 	}
 	_, delivered, err := w.setUserIdentity(ctx, user, id.Source, Identity{ID: id.Sender}, actor, nil)
 	if err != nil {
@@ -894,7 +894,7 @@ func (w *wtx) mappingStale(id *AskIdentity, seq uint64) error {
 		return err
 	}
 	if len(holders) > 0 {
-		return fmt.Errorf("ask %d was written when %s in %s was unmapped, and it names %s already: the card is from before that changed. %s", seq, id.Sender, id.Source, holders[0], nothingRan)
+		return refuse(RefusedStale, fmt.Errorf("ask %d was written when %s in %s was unmapped, and it names %s already: the card is from before that changed. %s", seq, id.Sender, id.Source, holders[0], nothingRan))
 	}
 	return nil
 }

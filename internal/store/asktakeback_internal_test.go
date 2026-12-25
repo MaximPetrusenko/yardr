@@ -374,8 +374,8 @@ func TestTakeBackAskSettlesTheCopy(t *testing.T) {
 	if err != nil || v.Asks[0].State != "taken back" || v.Asks[0].Words != where {
 		t.Fatalf("the copy's card: %+v, %v", v, err)
 	}
-	if err := b.AnswerAsk(ctx, bead+"@a", seq, 2, "", "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "takes no further answer: "+where) {
-		t.Fatalf("a pick at b after the settle = %v", err)
+	if err := b.AnswerAsk(ctx, bead+"@a", seq, 2, "", "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "takes no further answer: "+where) || RefusedWhy(err) != RefusedNotOpen {
+		t.Fatalf("a pick at b after the settle = %v (%s)", err, RefusedWhy(err))
 	}
 	if got := carry(t, b, a); len(got) != 0 {
 		t.Fatalf("the refused pick crossed: %q", got)

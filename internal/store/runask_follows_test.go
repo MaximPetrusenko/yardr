@@ -404,8 +404,8 @@ func TestFollowOnSwappedAfterItWasShown(t *testing.T) {
 		t.Fatal(err)
 	}
 	swapped := y.ask(t, followAsk(lead, 0, "source set crm calls_per_hour=20"), "yardmaster")
-	if _, err := y.ApproveAsk(y.ctx, y.bead, lead, "mckean", true, nil, 1); err == nil || !strings.Contains(err.Error(), "had a command taken off its card") {
-		t.Fatalf("the approval of a card whose follow-on was swapped = %v", err)
+	if _, err := y.ApproveAsk(y.ctx, y.bead, lead, "mckean", true, nil, 1); err == nil || !strings.Contains(err.Error(), "had a command taken off its card") || RefusedWhy(err) != RefusedStale {
+		t.Fatalf("the approval of a card whose follow-on was swapped = %v (%s)", err, RefusedWhy(err))
 	}
 	if got := y.answeredAs(t, lead, swapped); !slices.Equal(got, []AskState{AskOpen, AskOpen}) {
 		t.Fatalf("a refused approval left the asks %v", got)

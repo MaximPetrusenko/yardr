@@ -843,8 +843,8 @@ func TestPairCallLapses(t *testing.T) {
 	delete(y.join.pair.calls, reg.ID)
 	y.join.pair.mu.Unlock()
 	err = y.join.AnswerAsk(y.ctx, bead, seq, 0, first(tr), "jo", false, nil, 0)
-	if err == nil || !strings.Contains(err.Error(), "a call lives in the yard's server memory") || !strings.Contains(err.Error(), "Ask the other yard's operator for a new code") {
-		t.Fatalf("an answer after a restart = %v", err)
+	if err == nil || !strings.Contains(err.Error(), "a call lives in the yard's server memory") || !strings.Contains(err.Error(), "Ask the other yard's operator for a new code") || RefusedWhy(err) != RefusedStale {
+		t.Fatalf("an answer after a restart = %v (%s)", err, RefusedWhy(err))
 	}
 	if b, _ := y.join.GetBead(y.ctx, bead); b.Status != "closed" {
 		t.Errorf("the carrier of a call that is gone is %s", b.Status)
@@ -1409,8 +1409,8 @@ func TestPairingCardLapses(t *testing.T) {
 	bead, seq, _ = h.card(t)
 	h.pair.cur = nil
 	err = h.AnswerAsk(h.ctx, bead, seq, 0, typed(tr), "jo", false, nil, 0)
-	if err == nil || !strings.Contains(err.Error(), "that pairing is gone") || !strings.Contains(err.Error(), "yardr peer pair --card") {
-		t.Fatalf("an answer after a restart = %v", err)
+	if err == nil || !strings.Contains(err.Error(), "that pairing is gone") || !strings.Contains(err.Error(), "yardr peer pair --card") || RefusedWhy(err) != RefusedStale {
+		t.Fatalf("an answer after a restart = %v (%s)", err, RefusedWhy(err))
 	}
 	if b, _ := h.GetBead(h.ctx, bead); b.Status != "closed" {
 		t.Errorf("the carrier of a pairing that is gone is %s", b.Status)

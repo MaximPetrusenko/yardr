@@ -690,8 +690,8 @@ func TestForeignAskDeclined(t *testing.T) {
 	if q := y.queue(t); len(q.Open) != 0 || len(q.Decided) != 1 || q.Decided[0].State != "declined" || q.Decided[0].Words != "not mine" {
 		t.Fatalf("after Decline: %+v", q)
 	}
-	if err := y.AnswerAsk(y.ctx, "yd-links@north", 3, 1, "", "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "was declined") {
-		t.Fatalf("a pick on a declined foreign ask = %v", err)
+	if err := y.AnswerAsk(y.ctx, "yd-links@north", 3, 1, "", "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "was declined") || RefusedWhy(err) != RefusedNotOpen {
+		t.Fatalf("a pick on a declined foreign ask = %v (%s)", err, RefusedWhy(err))
 	}
 	if out, _ := y.outbox(t); len(out) != 1 {
 		t.Fatal("a refused pick was queued")
@@ -812,8 +812,8 @@ func TestForeignAnswerGivenUp(t *testing.T) {
 		t.Fatalf("mail = %q", mail)
 	}
 	if err := y.AnswerAsk(y.ctx, "yd-links@north", 3, 1, "", "mckean", false, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "takes no further answer: it was declined in north's yard") {
-		t.Fatalf("a pick on a marked foreign ask = %v", err)
+		!strings.Contains(err.Error(), "takes no further answer: it was declined in north's yard") || RefusedWhy(err) != RefusedNotOpen {
+		t.Fatalf("a pick on a marked foreign ask = %v (%s)", err, RefusedWhy(err))
 	}
 	evs, _ := y.Events(y.ctx, "", 500)
 	noted := 0

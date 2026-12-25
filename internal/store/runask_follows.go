@@ -190,7 +190,7 @@ func (s *Store) shownFollows(ctx context.Context, id string, seq uint64, actor s
 	// shown is a count, so a follow-on ended and another filed would keep it:
 	// a card that lost one while its lead stood is approved no more.
 	if stands(asks[i]) && slices.ContainsFunc(asks, func(r ResolvedAsk) bool { f := following(r); return f != nil && f.Lead == seq && !stands(r) }) {
-		return nil, fmt.Errorf("ask %d had a command taken off its card after it was filed, so what was shown may not be what would run. %s", seq, nothingRan)
+		return nil, refuse(RefusedStale, fmt.Errorf("ask %d had a command taken off its card after it was filed, so what was shown may not be what would run. %s", seq, nothingRan))
 	}
 	follows := followsOf(asks, asks[i])
 	switch n := len(follows); {

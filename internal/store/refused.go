@@ -41,6 +41,17 @@ func refuse(reason string, err error) error {
 	return refusal{reason, err}
 }
 
+// refusedAnswer gives err the reason it is logged by where why, the word a
+// linked yard is told for the same refusal, says that the ask takes no answer
+// any more. Any other refusal stays as it is.
+func refusedAnswer(why, reason string, err error) error {
+	switch why {
+	case RefusedAskDeclined, RefusedAskTakenBack, RefusedAskAnswered, RefusedAskSeatLeft:
+		return refuse(reason, err)
+	}
+	return err
+}
+
 // RefusedWhy is the reason of the refusal err, one of the words above.
 func RefusedWhy(err error) string {
 	var r refusal

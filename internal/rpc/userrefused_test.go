@@ -3,8 +3,11 @@ package rpc
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
+
+	"yardr.dev/yardr/internal/store"
 )
 
 // A refused call on a card leaves one line in the yard's log: the method, the
@@ -72,4 +75,21 @@ func TestARefusedCallOnACardIsLoggedByItsReason(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused("ApproveAsk", onTheMachine, strongArgs(kim), fmt.Sprintf("method=ApproveAsk ask=%d reason=not_open", kim))
+
+	// A pick on a question that is asked no more, and a giving to a card from
+	// before its source was replaced.
+	color, err := y.st.AddAsk(ctx, "yd-crm", store.Ask{Question: "Which color?", To: "jo", Context: []string{"The button has none."},
+		Options: []store.AskOption{{Label: "Red", Consequence: "the button is red"}, {Label: "Blue", Consequence: "the button is blue"}}}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := y.st.TakeBackAsk(ctx, "yd-crm", color, "settled", "yardmaster"); err != nil {
+		t.Fatal(err)
+	}
+	refused("AnswerAsk", onTheMachine, fmt.Sprintf(`{"bead":"yd-crm","ask":%d,"option":1}`, color), fmt.Sprintf("method=AnswerAsk ask=%d reason=not_open", color))
+	d := regexp.MustCompile(`https://[a-z.]+`).ReplaceAllString(secretDecl, "https://other.example.com")
+	if _, err := y.st.PutSource(ctx, "crm.yaml", d, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	refused("GiveSecret", onTheMachine, given, fmt.Sprintf("method=GiveSecret ask=%d reason=stale", y.ask))
 }

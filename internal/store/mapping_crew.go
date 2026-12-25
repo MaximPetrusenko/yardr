@@ -71,7 +71,7 @@ func (w *wtx) answerCrew(ctx context.Context, row *beadRow, note *Note, id *AskI
 	if parties, err := w.crewParties(); err != nil {
 		return err
 	} else if !slices.ContainsFunc(parties, func(p PeerParty) bool { return p.Address() == addr }) {
-		return fmt.Errorf("ask %d names %s, who is no crew member %s exposes to this yard now: the card is from before that changed. %s", ans.Ask, addr, peer, nothingRan)
+		return refuse(RefusedStale, fmt.Errorf("ask %d names %s, who is no crew member %s exposes to this yard now: the card is from before that changed. %s", ans.Ask, addr, peer, nothingRan))
 	}
 	_, delivered, err := w.setPeerIdentity(ctx, peer, PeerIdentity{Source: id.Source, ID: id.Sender, Crew: crew}, actor, nil)
 	if err != nil {

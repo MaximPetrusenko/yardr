@@ -553,10 +553,12 @@ func TestStageAnswerReentry(t *testing.T) {
 		t.Fatalf("asks = %d", len(got))
 	}
 	fresh := got[2].Note.Seq
-	err = s.AddAnswer(ctx, b.ID, store.Answer{Ask: first[0].Note.Seq, Option: 1}, "ada")
+	// Picked on the owning store: the socket carries a refusal's words and
+	// not its reason, which only the server reads.
+	err = own.AddAnswer(ctx, b.ID, store.Answer{Ask: first[0].Note.Seq, Option: 1}, "ada")
 	if err == nil || !strings.Contains(err.Error(), "was put for an earlier stay in review") ||
-		!strings.Contains(err.Error(), fmt.Sprintf("ask %d was put for this one", fresh)) {
-		t.Fatalf("re-pick after re-entry: %v", err)
+		!strings.Contains(err.Error(), fmt.Sprintf("ask %d was put for this one", fresh)) || store.RefusedWhy(err) != store.RefusedStale {
+		t.Fatalf("re-pick after re-entry: %v (%s)", err, store.RefusedWhy(err))
 	}
 }
 

@@ -891,7 +891,7 @@ func TestJournalAnswerRefusedAfterItsSeatLeft(t *testing.T) {
 	}
 	card := y.askOn(t, r.Journal, linksAsk(), "yard")
 	if err := y.Store.AnswerAsk(y.ctx, r.Journal, card, 1, "", "mckean", false, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "left its login screen") {
+		!strings.Contains(err.Error(), "left its login screen") || RefusedWhy(err) != RefusedStale {
 		t.Fatalf("answering the yard's card with no seat at the screen = %v, want the seat-left refusal", err)
 	}
 	// A decline ends the dead card, and a deferral puts it aside for the

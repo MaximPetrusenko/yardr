@@ -812,7 +812,7 @@ func (s *Store) answerForeign(ctx context.Context, bead, peer string, ans Answer
 		}
 		switch {
 		case rec.Outcome != "":
-			return fmt.Errorf("ask %d on %s takes no further answer: %s", ans.Ask, id, outcomeWords(rec.Outcome, p.Name))
+			return refuse(RefusedNotOpen, fmt.Errorf("ask %d on %s takes no further answer: %s", ans.Ask, id, outcomeWords(rec.Outcome, p.Name)))
 		case ans.Option == 0 && !ans.Later && !ans.Decline && len(rec.Ask.Options) > 0:
 			return fmt.Errorf("ask %d has options: words for the asker go as mail, yardr mail %s - with the words on stdin, and leave the ask open; pick one with yardr bead answer %s %d <n>",
 				ans.Ask, asker, id, ans.Ask)
@@ -820,8 +820,8 @@ func (s *Store) answerForeign(ctx context.Context, bead, peer string, ans Answer
 		// The answerer was checked above, against rec.To: the ask as
 		// the notes carry it is addressed across, so it answers as
 		// that addressee.
-		if _, err := answerable(id, rec.notes(id, asker), ans, now(), rec.Ask.To, nil); err != nil {
-			return err
+		if why, err := answerable(id, rec.notes(id, asker), ans, now(), rec.Ask.To, nil); err != nil {
+			return refusedAnswer(why, RefusedNotOpen, err)
 		}
 		if !p.carries(PeerAsk, false) {
 			return fmt.Errorf("peer %s: the link does not carry ask out, and an answer goes home as one: the operator allows it with yardr peer allow %s --send ask", peer, peer)

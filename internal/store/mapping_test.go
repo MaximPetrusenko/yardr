@@ -321,8 +321,8 @@ func TestClaimIdentityStaleDeclineAndRefusals(t *testing.T) {
 	}
 	mapBehindTheCards(t, y, "bo", "talk", Identity{ID: "U777"})
 	pick := pickFor(t, y, open.Bead, "ada")
-	if err := y.AnswerAsk(y.ctx, open.Bead, open.Ask, pick, "", "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "names bo already") {
-		t.Fatalf("a stale pick = %v, want a stale refusal", err)
+	if err := y.AnswerAsk(y.ctx, open.Bead, open.Ask, pick, "", "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "names bo already") || RefusedWhy(err) != RefusedStale {
+		t.Fatalf("a stale pick = %v (%s), want a stale refusal", err, RefusedWhy(err))
 	}
 	if u, err := y.GetUser(y.ctx, "ada"); err != nil || u.IsIn("talk", "U777") {
 		t.Fatalf("ada after a stale pick = %+v, %v", u, err)
@@ -331,6 +331,18 @@ func TestClaimIdentityStaleDeclineAndRefusals(t *testing.T) {
 		t.Fatalf("open asks after a stale pick = %d, want the card left open", len(q.Open))
 	}
 	wantCardOpen(t, y, open.Bead)
+	// So is a pick of a user the card offered who is removed since.
+	if _, err := y.AddUser(y.ctx, "cy", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	gone := claimCard(t, y, "U888")
+	pickCy := pickFor(t, y, gone.Bead, "cy")
+	if err := y.DeleteUser(y.ctx, "cy", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.AnswerAsk(y.ctx, gone.Bead, gone.Ask, pickCy, "", "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "who is no user of the yard now") || RefusedWhy(err) != RefusedStale {
+		t.Fatalf("a pick of a removed user = %v (%s), want a stale refusal", err, RefusedWhy(err))
+	}
 	// Declining a card for a sender still unmapped deletes its held
 	// delivery, closes the bead, and offers a fresh card on the next
 	// delivery.

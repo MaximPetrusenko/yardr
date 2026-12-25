@@ -741,8 +741,8 @@ func (s *Store) recordAnswer(ctx context.Context, id string, ans Answer, actor s
 	if err != nil {
 		return err
 	}
-	if _, err := s.seatLeftRefusal(ctx, id, ans); err != nil {
-		return err
+	if why, err := s.seatLeftRefusal(ctx, id, ans); err != nil {
+		return refusedAnswer(why, RefusedStale, err)
 	}
 	repo, repoErr := s.repoFor(ctx, pre.Depot, pre.Type, PinnedFlow(pre))
 	home, homeErr := s.stageHomeBefore(pre, repo)
@@ -765,8 +765,8 @@ func (s *Store) recordAnswer(ctx context.Context, id string, ans Answer, actor s
 		if err := w.guard(ctx, expect, row, notes, ans, actor, repo, mayAnswer); err != nil {
 			return err
 		}
-		if _, err := answerable(row.ID, notes, ans, now(), actor, mayAnswer); err != nil {
-			return err
+		if why, err := answerable(row.ID, notes, ans, now(), actor, mayAnswer); err != nil {
+			return refusedAnswer(why, RefusedNotOpen, err)
 		}
 		stored := ans
 		if card != nil {
@@ -774,9 +774,9 @@ func (s *Store) recordAnswer(ctx context.Context, id string, ans Answer, actor s
 				return err
 			}
 		}
-		move, _, err := w.stageAnswer(ctx, row, notes, ans, actor, repo, home)
+		move, why, err := w.stageAnswer(ctx, row, notes, ans, actor, repo, home)
 		if err != nil {
-			return err
+			return refusedAnswer(why, RefusedStale, err)
 		}
 		text, err := json.Marshal(yardStamp(ctx, stored))
 		if err != nil {

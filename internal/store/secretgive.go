@@ -199,8 +199,8 @@ func (w *wtx) giveSecret(ctx context.Context, s *Store, home, id string, ask uin
 	}
 	d = src.Resolved(d)
 	if host := sourceHost(d); host != sec.Host {
-		return fmt.Errorf("ask %d says the secret is for the source %s at %s, and the source's calls go to %s now: the ask is from before the source was replaced, and is to be asked again",
-			ask, sec.Source, sec.Host, host)
+		return refuse(RefusedStale, fmt.Errorf("ask %d says the secret is for the source %s at %s, and the source's calls go to %s now: the ask is from before the source was replaced, and is to be asked again",
+			ask, sec.Source, sec.Host, host))
 	}
 	// Before the note is put: a URL-credential value that is no address
 	// is refused here, as the writers below refuse it, so a refused value
