@@ -34,8 +34,9 @@ import (
 // words read as they are.
 type userBeadView struct {
 	*store.BeadView
-	// OlderNotes is how many notes before the first of Notes were left out
-	// (maxBeadNotes).
+	// OlderNotes is how many of the notes the device may read Notes leaves out
+	// (maxBeadNotes). A page's older versions stay in Notes, so some of those
+	// left out may have been written after the first one told.
 	OlderNotes int       `json:"older_notes,omitempty"`
 	ETA        *eta.ETA  `json:"eta,omitempty"`
 	Late       *eta.Late `json:"late,omitempty"`
@@ -44,6 +45,7 @@ type userBeadView struct {
 // maxBeadNotes is how many of a bead's notes a device is told, the newest: a
 // crew member's journal is a bead with thousands, and its whole answer is
 // megabytes that a phone would fetch again each time something happens on it.
+// A page's bead is told its older versions besides.
 const maxBeadNotes = 100
 
 func (u *UserServer) bead(ctx context.Context, id, viewer string) (*userBeadView, error) {
@@ -57,11 +59,25 @@ func (u *UserServer) bead(ctx context.Context, id, viewer string) (*userBeadView
 	if v.Notes, err = u.filterBeadNotes(ctx, v.Notes); err != nil {
 		return nil, err
 	}
-	// Counted after the page filter, so that older_notes counts no note this
-	// device may not read.
-	older := max(0, len(v.Notes)-maxBeadNotes)
-	v.Notes = v.Notes[older:]
-	view := &userBeadView{BeadView: v, OlderNotes: older}
+	// Cut after the page filter, so that older_notes counts no note this device
+	// may not read.
+	cut := max(0, len(v.Notes)-maxBeadNotes)
+	told := v.Notes[cut:]
+	// A page keeps its versions as the notes with files on its bead, and a
+	// client numbers them by their place among those, so one left out would
+	// renumber the rest. All are told, which store.MaxPageVersions bounds.
+	if cut > 0 {
+		b, err := u.st.GetBead(ctx, v.ID)
+		if err != nil {
+			return nil, err
+		}
+		if b.Type == store.TypePage {
+			versions := slices.DeleteFunc(slices.Clone(v.Notes[:cut]), func(n store.BeadNote) bool { return len(n.Files) == 0 })
+			told = append(versions, told...)
+		}
+	}
+	view := &userBeadView{BeadView: v, OlderNotes: len(v.Notes) - len(told)}
+	v.Notes = told
 	// Bead's device response kept these fields before estimates moved out
 	// of the store. A failed estimate never hid the bead then, so it still
 	// leaves this view intact.

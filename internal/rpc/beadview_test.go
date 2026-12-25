@@ -279,9 +279,9 @@ func TestMemberFollowOnsHeldFromNonOperator(t *testing.T) {
 	}
 }
 
-// A device is told a bead's newest notes and how many came before them,
-// counting only those it may read, and every ask; the store's own read
-// keeps every note.
+// A device is told a bead's newest notes and how many it was not told,
+// counting only those it may read, and every ask; on a page's bead it is
+// told every version too. The store's own read keeps every note.
 func TestBeadTellsADeviceTheNewestNotes(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -300,6 +300,10 @@ func TestBeadTellsADeviceTheNewestNotes(t *testing.T) {
 	if _, err := y.st.PublishPage(ctx, page, "jo"); err != nil {
 		t.Fatal(err)
 	}
+	// On a bead that is no page an old note is left out, file and all.
+	if err := y.st.AddNote(ctx, "yd-crm", "the drawing", "yardmaster", page.Files...); err != nil {
+		t.Fatal(err)
+	}
 	for i := range maxBeadNotes + 3 {
 		if err := y.st.AddNote(ctx, "yd-crm", fmt.Sprintf("note %d", i), "yardmaster"); err != nil {
 			t.Fatal(err)
@@ -310,8 +314,8 @@ func TestBeadTellsADeviceTheNewestNotes(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The page's pointer note and every note added after it.
-	if n := len(whole.Notes); n != maxBeadNotes+4 {
-		t.Fatalf("the store's read has %d notes, want all %d", n, maxBeadNotes+4)
+	if n := len(whole.Notes); n != maxBeadNotes+5 {
+		t.Fatalf("the store's read has %d notes, want all %d", n, maxBeadNotes+5)
 	}
 	for _, c := range []struct {
 		token   string
@@ -331,5 +335,47 @@ func TestBeadTellsADeviceTheNewestNotes(t *testing.T) {
 		if !slices.ContainsFunc(got.Asks, func(a store.BeadAsk) bool { return a.Ask == seq }) {
 			t.Errorf("the ask %d is not told", seq)
 		}
+	}
+
+	// Two versions of a page, a comment after each, then as many comments as a
+	// device is told: both versions stand ahead of those, and the two comments
+	// between are left out.
+	var pageID string
+	var hashes []string
+	for _, version := range []string{"first", "second"} {
+		blob, err := y.st.PutBlob(ctx, []byte("<!doctype html><title>"+version+"</title>"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		hashes = append(hashes, blob.Hash)
+		pub, err := y.st.PublishPage(ctx, store.NewPage{ID: pageID, Note: version, Files: []store.BlobFile{{Hash: blob.Hash, Name: "sign.html"}}}, "jo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		pageID = pub.Bead.ID
+		if err := y.st.AddNote(ctx, pageID, "after the "+version, "jo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range maxBeadNotes {
+		if err := y.st.AddNote(ctx, pageID, fmt.Sprintf("comment %d", i), "jo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var reply struct{ Result userBeadView }
+	if err := json.Unmarshal([]byte(call(t, y.h, y.jo, "Bead", `{"bead":"`+pageID+`"}`)), &reply); err != nil {
+		t.Fatal(err)
+	}
+	got := reply.Result
+	if n := len(got.Notes); n != maxBeadNotes+2 || got.OlderNotes != 2 {
+		t.Fatalf("a page told %d notes and %d older, want both versions, the newest %d and 2 older", n, got.OlderNotes, maxBeadNotes)
+	}
+	for i, hash := range hashes {
+		if f := got.Notes[i].Files; len(f) != 1 || f[0].Hash != hash {
+			t.Errorf("note %d told has the files %+v, want version %d's", i, f, i+1)
+		}
+	}
+	if first, last := got.Notes[2].Text, got.Notes[maxBeadNotes+1].Text; first != "comment 0" || last != fmt.Sprintf("comment %d", maxBeadNotes-1) {
+		t.Errorf("after the versions come %q to %q, want the newest notes", first, last)
 	}
 }

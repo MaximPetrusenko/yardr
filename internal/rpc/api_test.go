@@ -737,7 +737,7 @@ var apiCalls = []apiCall{
 	},
 	{
 		method:   "Bead",
-		says:     "One bead whole: body, stage, status, labels, notes, its asks with their options, recommendation and state, its stage moves, who works it now, and for each about-bead its id, title and stage. A device is told only the newest 100 notes, with how many came before them in `older_notes`; it is told every ask, and the socket every note. On a `bead@peer` ref, a question another yard asked, the view is synthesized from what that yard carried: its title, stage, topic and labels, its body under one first line saying the bead lives in the other yard and at which stage, no notes, the asks whole with their state as this yard knows it, and the about-beads as carried.",
+		says:     "One bead whole: body, stage, status, labels, notes, its asks with their options, recommendation and state, its stage moves, who works it now, and for each about-bead its id, title and stage. A device is told only the newest 100 notes, with how many were left out in `older_notes`; on a published page's bead it is also told the older notes with files, which are the page's versions, in their order ahead of the newest. It is told every ask, and the socket every note. On a `bead@peer` ref, a question another yard asked, the view is synthesized from what that yard carried: its title, stage, topic and labels, its body under one first line saying the bead lives in the other yard and at which stage, no notes, the asks whole with their state as this yard knows it, and the about-beads as carried.",
 		args:     []field{{"bead", "string", "the bead: a handle, or `bead@peer` for a question another yard asked"}, {"viewer", "string", "who reads it: what they may not see reads as missing; left out, the yard itself, which sees every bead"}},
 		requests: []string{`{"bead":"yd-links","viewer":"jo"}`, `{"bead":"yd-ledger@north"}`, `{"bead":"yd-crm"}`, `{"bead":"%s","viewer":"jo"}`, `{"bead":"%s","viewer":"jo"}`, `{"bead":"yd-winter","viewer":"jo"}`},
 		fields: []field{
@@ -767,7 +767,7 @@ var apiCalls = []apiCall{
 			{"now.activity.kind", "string", "the kind of the bead's newest event"},
 			{"now.activity.at", "time", "when the bead's newest event was written"},
 			{"page_from", "string?", "on a published page bead, the bead that published it; absent otherwise"},
-			{"older_notes", "number?", "how many notes before the first of `notes` were left out, a device being told the newest 100 alone; absent when none were, and on the socket, which tells every note"},
+			{"older_notes", "number?", "how many notes were left out of `notes`, a device being told the newest 100 and, on a published page's bead, its older versions; absent when none were, and on the socket, which tells every note"},
 			{"notes[].seq", "number", "the note's seq"},
 			{"notes[].kind", "string", "the note's kind: `note`, `journal` or `handoff`"},
 			{"notes[].author", "string", "who wrote it"},
