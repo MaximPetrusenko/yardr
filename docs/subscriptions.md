@@ -285,7 +285,10 @@ A group's subscriptions reach no person: a member who is a user
 ([users.md](users.md)) is told of what they subscribed to themselves
 ([below](#users-as-subscribers)), not of what their group did. Human members
 are told in herdr when a bead reaches their manual group's stage (group
-config `notify=true`).
+config `notify=true`), by a pop-up without a sound. To be told on a phone
+instead, a person subscribes to the stage as a [user](#users-as-subscribers)
+and names a source that tells them
+([users.md](users.md#told-outside-the-yard)).
 
 A crew member and a manual group may share a name. Subscribing such a name
 subscribes the crew member; `--group` subscribes the group instead, and

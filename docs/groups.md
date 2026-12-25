@@ -3177,10 +3177,10 @@ What each piece is for:
   that other route and goes to the depot's reviewers as before.
 - **The subscription** is what tells the crew member. A manual group does
   not nudge its members when a bead arrives: `--set notify=true` on the
-  group shows a herdr notification, which is for a person at the terminal
-  and reaches no crew member. With the subscription the move into `review`
-  lands in the crew member's inbox and the daemon nudges it (`yardr: 1 new
-  in your inbox (advanced)`).
+  group shows a herdr notification, which makes no sound, is for a person at
+  the terminal and reaches no crew member. With the subscription the move
+  into `review` lands in the crew member's inbox and the daemon nudges it
+  (`yardr: 1 new in your inbox (advanced)`).
 - **The label** picks the beads, one `bead update` each.
 - **The crew member's role** needs a section that says what a review is and
   how it ends, since a manual group gives no brief: read the bead and its

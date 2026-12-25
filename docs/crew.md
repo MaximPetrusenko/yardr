@@ -715,11 +715,21 @@ reading it:
 - yard-mail to the operator naming the crew member and its session, how
   long it has been blocked and the command that restarts it (`yardr crew
   restart <name>`, with `--for <user>` for a conversation session);
-- a notification at the machine where the runtime shows them;
+- a notification at the machine where the runtime shows them, without a
+  sound;
 - a `human_notified` event on the crew member's journal with the pane's
   last lines;
 - on a yard with an operator, a card among their decisions, in footplate
   and the web view, and the mail says that it waits.
+
+herdr shows the notification where its pop-ups are on (`delivery` under
+`[ui.toast]` in herdr's own config), and yardr asks it for no sound. So a
+person who works without footplate sees the pop-up but does not hear it. To
+be told away from the screen, they have the mail sent to their phone: `yardr
+user set <user> notify=<source>`
+([users.md](users.md#told-outside-the-yard)). The sounds herdr makes of its
+own when an agent's state changes are herdr's settings (`[ui.sound]`), which
+yardr neither reads nor writes.
 
 The card asks `<name> is at a question in its pane: what should the yard
 answer?` and shows what the person needs to answer it: the line above the

@@ -12,7 +12,7 @@ import (
 )
 
 // herdr exits 0 with shown=false when it showed nothing; that must not
-// count as notified.
+// count as notified. Every notification asks herdr for silence.
 func TestHerdrNotifierChecksShown(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -39,7 +39,7 @@ esac`)
 		t.Fatal("herdr down not reported")
 	}
 	calls, _ := os.ReadFile(log)
-	if !strings.Contains(string(calls), "notification\nshow\nshown\n--body\nline 1\nline 2\n--sound\nrequest") {
+	if !strings.Contains(string(calls), "notification\nshow\nshown\n--body\nline 1\nline 2\n--sound\nnone\n") {
 		t.Fatalf("argv:\n%s", calls)
 	}
 }
