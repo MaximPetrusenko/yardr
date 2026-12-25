@@ -1634,7 +1634,7 @@ func TestSourceCommandFiles(t *testing.T) {
 // beside it there (packs/shared.json).
 func TestSourceAddFromAPackInACheckout(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
+	home := shortDir(t, "yc")
 	a := testApp(t, storetest.New(t), home)
 	a.actor = "jo"
 	want, err := fs.ReadFile(packs.FS, "google-docs/google-mint")
