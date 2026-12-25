@@ -120,8 +120,10 @@ func TestCommandTimeout(t *testing.T) {
 		// "; :" keeps the shell from exec'ing sleep, so the group holds both.
 		c := Command{What: "test command", Argv: []string{"sh", "-c", "sleep 30; :"}, Dir: t.TempDir(), Timeout: 300 * time.Millisecond, Max: 1024}
 		_, err := c.Output(context.Background())
-		if err == nil || !strings.Contains(err.Error(), "its group at the timeout:") || !strings.Contains(err.Error(), "sleep S") {
-			t.Fatalf("err = %v, want its group's states at the timeout, sleep S among them", err)
+		// Only the bracket is held: the kernel's name for the wait in it
+		// differs between kernels.
+		if err == nil || !strings.Contains(err.Error(), "its group at the timeout:") || !strings.Contains(err.Error(), "sleep S (") {
+			t.Fatalf("err = %v, want its group's states at the timeout, sleep S and what it waits in among them", err)
 		}
 	})
 

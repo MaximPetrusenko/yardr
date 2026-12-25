@@ -101,12 +101,15 @@ func pick(env []byte, names []string) map[string]string {
 }
 
 // Member is one process of a process group: its pid, its program's name
-// (comm, never its arguments, which can hold what an operator set) and
-// its state.
+// (comm, never its arguments, which can hold what an operator set), its
+// state, and the kernel function it waits in (wchan), a name of the kernel's
+// that holds nothing of the process. Wchan is empty where the process waits
+// in none or the kernel does not tell.
 type Member struct {
 	PID   int
 	Comm  string
 	State byte
+	Wchan string
 }
 
 // Group lists the processes whose process group is pgid, in pid order; a

@@ -38,9 +38,10 @@ func TestProcessExitingMidReadIsGone(t *testing.T) {
 	}
 }
 
-// Group lists a process group's members with their program and state, and
-// a group with no process is an empty list, not an error.
+// Group lists a process group's members with their program, state and what
+// they wait in, and a group with no process is an empty list, not an error.
 func TestGroup(t *testing.T) {
+	// Serial: it swaps the package's read.
 	cmd := exec.Command("sleep", "30")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
@@ -60,16 +61,41 @@ func TestGroup(t *testing.T) {
 		if ms, err = Group(pid); err != nil {
 			t.Fatal(err)
 		}
-		if len(ms) == 1 && ms[0].Comm == "sleep" && ms[0].State == 'S' {
+		if len(ms) == 1 && ms[0].Comm == "sleep" && ms[0].State == 'S' && ms[0].Wchan != "" {
 			break
 		}
 		if time.Now().After(fuse) {
-			t.Fatalf("Group(%d) = %+v, want one sleep in state S", pid, ms)
+			t.Fatalf("Group(%d) = %+v, want one sleep in state S, waiting", pid, ms)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
 	if ms[0].PID != pid {
 		t.Fatalf("Group(%d) = %+v, want pid %d", pid, ms, pid)
+	}
+
+	// What a member waits in only says more about a stall: where the kernel
+	// has nothing to say or the file cannot be read, it is listed without.
+	old := readFile
+	t.Cleanup(func() { readFile = old })
+	for _, tc := range []struct {
+		name string
+		read []byte
+		err  error
+	}{
+		{name: "unreadable", err: fs.ErrPermission},
+		{name: "empty"},
+		{name: "0", read: []byte("0")},
+	} {
+		readFile = func(path string) ([]byte, error) {
+			if strings.HasSuffix(path, "/wchan") {
+				return tc.read, tc.err
+			}
+			return old(path)
+		}
+		ms, err := Group(pid)
+		if err != nil || len(ms) != 1 || ms[0].Wchan != "" {
+			t.Errorf("wchan %s: Group(%d) = %+v, %v, want the sleep with none", tc.name, pid, ms, err)
+		}
 	}
 
 	// No process has a pgid above pid_max, which is at most 2^22.

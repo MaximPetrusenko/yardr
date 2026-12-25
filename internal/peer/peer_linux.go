@@ -77,12 +77,24 @@ func group(pgid int) ([]Member, error) {
 			return nil, err
 		}
 		if p.pgrp == pgid {
-			ms = append(ms, Member{PID: pid, Comm: p.comm, State: p.State})
+			ms = append(ms, Member{PID: pid, Comm: p.comm, State: p.State, Wchan: wchan(pid)})
 		}
 	}
 	// ReadDir sorts by name, and "10" comes before "9".
 	slices.SortFunc(ms, func(a, b Member) int { return a.PID - b.PID })
 	return ms, nil
+}
+
+// wchan reads /proc/<pid>/wchan, the name of the kernel function pid waits
+// in, with no newline. The kernel answers "0" for a process that waits in
+// none, and for one the caller may not inspect. The wait only says more about
+// a stall, so a read that fails answers "" rather than failing the listing.
+func wchan(pid int) string {
+	b, err := readFile("/proc/" + strconv.Itoa(pid) + "/wchan")
+	if err != nil || string(b) == "0" {
+		return ""
+	}
+	return string(b)
 }
 
 // environ reads /proc/<pid>/environ, which is the environment alone.

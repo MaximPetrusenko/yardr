@@ -258,9 +258,11 @@ func (c Command) run(ctx context.Context, stdout, stderr io.Writer) (string, err
 }
 
 // groupState says what each process of group pgid is doing, for the
-// own-timeout error: each member's program and state in pid order
-// ("sh S, sleep S"), or "no process" for an empty group. Where the OS
-// cannot tell (anywhere but Linux) or the read fails, it says nothing.
+// own-timeout error: each member's program and state in pid order, and in
+// brackets the kernel function it waits in where there is one
+// ("sh S (do_wait), sleep S (hrtimer_nanosleep)"), or "no process" for an
+// empty group. Where the OS cannot tell (anywhere but Linux) or the read
+// fails, it says nothing.
 func groupState(pgid int) string {
 	ms, err := peer.Group(pgid)
 	if err != nil {
@@ -269,6 +271,9 @@ func groupState(pgid int) string {
 	each := make([]string, len(ms))
 	for i, m := range ms {
 		each[i] = m.Comm + " " + string(m.State)
+		if m.Wchan != "" {
+			each[i] += " (" + m.Wchan + ")"
+		}
 	}
 	if len(each) == 0 {
 		each = []string{"no process"}
