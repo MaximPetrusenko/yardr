@@ -541,7 +541,9 @@ operator has no terminal, each row names the door they have instead.
 A command that is the operator's to give goes as a run ask when `yardr bead
 ask --help` names it under `--run`: `yardr bead ask <id> -` with `Q:`, `C:`
 and `R: <command>` lines on stdin, one command in an ask, with why it is
-wanted in the context.
+wanted in the context. Related commands go on one card: ask the first, then
+each of up to five more on the same bead with `--follows <ask>`, and one
+approval runs them in order ([flows.md](flows.md#the-ask-template--ask)).
 The operator approves it among their decisions, and the yard runs exactly what
 the card shows ([chat.md](chat.md#questions-for-you) shows the cards). The
 yard checks whether the asker can run it and whether it is the operator's
