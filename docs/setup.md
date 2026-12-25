@@ -225,9 +225,14 @@ flag is left out. A route to agents takes the operator's beads alone unless
 it names an originator ([groups.md](groups.md#which-beads-a-route-takes)).
 
 The line's assembly lands on local branches only. When the depot's base is
-not one (a remote's branch such as `origin/main`), the page says so before
-the import runs: every approved bead would be held
-([line.md](line.md#4-approved-the-assembly-lands-it-on-main)).
+not one (a remote's branch such as `origin/main`, which a clone's depot has
+unless it is given another), `yardr depot init` says so before the import
+runs, with or without `--yes`: every approved bead would be held
+([line.md](line.md#4-approved-the-assembly-lands-it-on-main)). Where the
+checkout has a local branch of the same name, it names the command that makes
+that the base, `yardr depot base <depot> <branch>`. It refuses nothing: a
+yard where people land approved beads by pull request wants the remote's
+branch.
 
 ### The test command
 

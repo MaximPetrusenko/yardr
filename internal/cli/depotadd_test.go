@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,7 +18,6 @@ import (
 // depot add takes a checkout for a git depot and any other directory for a
 // dir depot, unless --kind says which; show and list name the kind.
 func TestDepotAddDetectsKind(t *testing.T) {
-	t.Parallel()
 	st := storetest.New(t)
 	ctx := context.Background()
 	a := &app{st: st, actor: "me"}
@@ -59,6 +59,46 @@ func TestDepotAddDetectsKind(t *testing.T) {
 	}
 	if _, err = run(t, a.depotCmd(), "add", "x", filepath.Join(docs, "missing")); err == nil {
 		t.Fatal("a path that does not exist registered")
+	}
+
+	// With no git on PATH depot add cannot ask whether a directory is a
+	// checkout: one with a .git there or above it is refused rather than
+	// taken for a plain directory, and one with none is still a dir depot.
+	sub := filepath.Join(repo, "nested")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(t.TempDir(), "repo-part")
+	if err := os.Symlink(sub, alias); err != nil {
+		t.Fatal(err)
+	}
+	// The .git of a linked worktree or a submodule is a file.
+	linked := t.TempDir()
+	writeFile(t, filepath.Join(linked, ".git"), "gitdir: elsewhere\n")
+	repoPath, err := filepath.EvalSymlinks(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	linkedPath, err := filepath.EvalSymlinks(linked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", t.TempDir())
+	for dir, top := range map[string]string{repo: repoPath, sub: repoPath, alias: repoPath, linked: linkedPath} {
+		out, err := run(t, a.depotCmd(), "add", "again", dir)
+		if err == nil || !strings.Contains(err.Error(), "git is not on PATH, so the repository at "+top+" cannot be read") || !strings.Contains(err.Error(), "--kind dir") {
+			t.Errorf("add %s with no git: %q, %v", dir, out, err)
+		}
+	}
+	if _, err := st.GetDepot(ctx, "again"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("a refused depot was registered: %v", err)
+	}
+	if out, err = run(t, a.depotCmd(), "add", "plain", t.TempDir()); err != nil || !strings.Contains(out, "(dir: no git, no base)") {
+		t.Fatalf("add a plain directory with no git: %q, %v", out, err)
+	}
+	// --kind dir still says which, and asks no git.
+	if out, err = run(t, a.depotCmd(), "add", "flat", repo, "--kind", "dir"); err != nil || !strings.Contains(out, "(dir") {
+		t.Fatalf("--kind dir with no git: %q, %v", out, err)
 	}
 
 	out, err = run(t, a.depotCmd(), "show", "docs")

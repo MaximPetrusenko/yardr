@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -81,9 +82,16 @@ func TestDepotInitPack(t *testing.T) {
 	}
 	before := snapshot(t, repo)
 	args := append([]string{"init", "web", "--line", "starter", "--yes"}, starterFlags...)
-	out, err := run(t, a.depotCmd(), args...)
+	var warned bytes.Buffer
+	initWeb := a.depotCmd()
+	initWeb.SetErr(&warned)
+	out, err := run(t, initWeb, args...)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
+	}
+	// Its base, main, is a local branch: there is nothing to warn of.
+	if strings.Contains(warned.String(), "not a local branch") {
+		t.Errorf("a local base is warned of:\n%s", warned.String())
 	}
 	const guess = "go vet ./... && go test ./..."
 	for _, want := range []string{"line starter (", "  create           web-builders\n", "\napplied line starter to depot web: 39 created, 0 changed, 0 unchanged\n",
@@ -165,6 +173,42 @@ func TestDepotInitPack(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Result.Unchanged != 39 ||
 		got.Test != (testResult{Depot: "web", Kind: store.DepotGit, Path: repo, Base: "main", Test: "make test"}) {
 		t.Fatalf("json: %v, %+v\n%s", err, got, out)
+	}
+
+	// A clone's depot is on origin/main, which the line's merge-local cannot
+	// land on: that is said once, on stderr, with the local branch that can be
+	// the base, and the import is made all the same.
+	a.json = false
+	clone := filepath.Join(t.TempDir(), "web2")
+	gitIn(t, repo, "clone", "-q", repo, clone)
+	if out, err = run(t, a.depotCmd(), "add", "web2", clone); err != nil || !strings.Contains(out, "(git, base origin/main)") {
+		t.Fatalf("add a clone: %v\n%s", err, out)
+	}
+	initWith := func(args ...string) (stdout, stderr string) {
+		t.Helper()
+		var errs bytes.Buffer
+		c := a.depotCmd()
+		c.SetErr(&errs)
+		out, err := run(t, c, append([]string{"init", "web2", "--yes"}, args...)...)
+		if err != nil {
+			t.Fatalf("init web2 %v: %v\n%s%s", args, err, out, errs.String())
+		}
+		return out, errs.String()
+	}
+	out, errs := initWith(append([]string{"--pack", "starter"}, starterFlags...)...)
+	const says = "\nThe base of web2, origin/main, is not a local branch: the line's assembly lands on local branches only,\n" +
+		"and would hold every approved bead (docs/line.md, section 4).\n" +
+		"To land on the local branch main instead: yardr depot base web2 main\n"
+	if errs != says || strings.Contains(out, "not a local branch") || !strings.Contains(out, "\napplied line starter to depot web2: ") {
+		t.Errorf("a clone's depot: stderr %q, want %q; stdout:\n%s", errs, says, out)
+	}
+	// A line with no merge-local of its own has nothing to say of the base.
+	line := t.TempDir()
+	writeFile(t, filepath.Join(line, "line.yaml"), "name: byhand\nkind: git\n"+
+		"flows:\n  default:\n    stages:\n      backlog: { group: backlog, manual: [done] }\n      done: { end: true }\n"+
+		"groups:\n  backlog: { people: true }\n")
+	if out, errs = initWith("--line", line, "--members", "backlog="); strings.Contains(errs, "not a local branch") || !strings.Contains(out, "applied line byhand to depot web2") {
+		t.Errorf("a line with no merge-local: stderr %q\n%s", errs, out)
 	}
 }
 

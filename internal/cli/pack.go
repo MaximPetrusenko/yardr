@@ -370,8 +370,8 @@ type plannedImport struct {
 // "" for nothing: the confirmation then covers it, and is asked for it
 // alone when the import itself changes nothing. A nil import with no error
 // means the operator left a form or said no, and nothing is to be written.
-// fits, when cmd has one, refuses a pack before anything of its plan is
-// shown: depot init's, for a pack written for the other kind of depot.
+// fits, when cmd has one, sees the pack before anything of its plan is shown:
+// depot init's refuses one for the other kind of depot, and warns of its base.
 func (a *app) planImport(w, warn io.Writer, ctx context.Context, cmd, arg string, f *importFlags, also string, fits func(*pack.Pack) error) (*plannedImport, error) {
 	// Without fits (pack apply, not depot init), --depot is held to the
 	// pack: depot init's depot is its argument, and fits refuses the pack.

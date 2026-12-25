@@ -65,6 +65,7 @@ var allowSerial = map[string]string{
 	"TestDefaultOperator":                                   "assign:loginName,noLogin,t.Setenv",
 	"TestDefaultOperatorBlockedLookup":                      "assign:osUserLookup,stub:config.UserLookupTimeout,t.Setenv",
 	"TestDefaultPackSetting":                                "t.Chdir",
+	"TestDepotAddDetectsKind":                               "t.Setenv",
 	"TestDepotInitPackWritesNothingUnasked":                 "setInteractive,stubAsk",
 	"TestDocsListNamesEveryPage":                            "noHome",
 	"TestDocsShowPrintsOnePage":                             "noHome",

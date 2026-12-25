@@ -43,9 +43,9 @@ var requirements = []struct {
 	{"herdr", "it starts every agent in a pane of its own, the yardmaster first: without it nothing runs",
 		herdrInstall + " (more: https://herdr.dev)", herdrInstall, herdrFetch},
 	// git has no fetch: on a Mac it is always `xcode-select --install`,
-	// which is Apple's own dialog.
+	// which is Apple's own dialog, and on Linux the distribution's package.
 	{"git", "a depot is a git repository: beads are worked on branches, in worktrees",
-		"https://git-scm.com/downloads (on macOS: xcode-select --install)", "", nil},
+		"https://git-scm.com/downloads (on macOS: xcode-select --install; on Linux: sudo apt install git, or your distribution's package manager)", "", nil},
 }
 
 // herdrInstall is the one line that runs herdr's own installer

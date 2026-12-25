@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -166,7 +167,13 @@ func (a *app) depotInitPack(w, warn io.Writer, ctx context.Context, depot store.
 		}
 	}
 	f.opts.Depot = depot.Name
-	imp, err := a.planImport(w, warn, ctx, "depot init", arg, f, also, func(p *pack.Pack) error { return packFits(p, depot) })
+	imp, err := a.planImport(w, warn, ctx, "depot init", arg, f, also, func(p *pack.Pack) error {
+		if err := packFits(p, depot); err != nil {
+			return err
+		}
+		warnBaseNotLocal(warn, ctx, depot, p)
+		return nil
+	})
 	if imp == nil || err != nil {
 		return err
 	}
@@ -233,6 +240,31 @@ func packFits(p *pack.Pack, depot store.Depot) error {
 	}
 	return fmt.Errorf("depot %s is %s, and %s %s declares kind: %s in its %s: %s. A line with no kind fits either",
 		depot.Name, depotIs, p.Noun(), p.Name, p.Kind, p.Manifest, such)
+}
+
+// warnBaseNotLocal warns that the assembly p brings can land nothing in depot:
+// a line's script named merge-local lands on local branches only, and holds
+// every approved bead of a depot whose base is not one, such as the
+// origin/main of a clone. It is said as the line is read, so before the plan
+// and before any yes, and refuses nothing: a yard that lands by pull request
+// wants that base.
+func warnBaseNotLocal(warn io.Writer, ctx context.Context, depot store.Depot, p *pack.Pack) {
+	lands := slices.ContainsFunc(p.Groups, func(g pack.Group) bool { return path.Base(g.Run) == "merge-local" })
+	// merge-local's own test of its base.
+	local := func(branch string) bool {
+		_, err := store.ResolveRef(ctx, depot.Path, "refs/heads/"+branch)
+		return err == nil
+	}
+	if depot.IsDir() || !lands || local(depot.Base) {
+		return
+	}
+	fmt.Fprintf(warn, "\nThe base of %s, %s, is not a local branch: the line's assembly lands on local branches only,\n"+
+		"and would hold every approved bead (docs/line.md, section 4).\n", depot.Name, depot.Base)
+	// What follows the remote in <remote>/<branch> names the local branch to
+	// offer, where the checkout has it: a clone has its remote's default.
+	if _, name, ok := strings.Cut(strings.TrimPrefix(depot.Base, "refs/remotes/"), "/"); ok && local(name) {
+		fmt.Fprintf(warn, "To land on the local branch %s instead: yardr depot base %s %s\n", name, depot.Name, name)
+	}
 }
 
 // testCommand is the command line that sets, or changes, the test command

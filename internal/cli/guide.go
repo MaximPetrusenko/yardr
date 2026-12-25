@@ -478,7 +478,11 @@ func (g *guide) depotPage(ctx context.Context, _ setupStep) (bool, error) {
 		}
 		return nil
 	})}
-	isGit := detectDepotKind(path) == store.DepotGit
+	kind, err := detectDepotKind(path)
+	if err != nil {
+		return false, err
+	}
+	isGit := kind == store.DepotGit
 	base := ""
 	if isGit {
 		// The branch checked out is a local one, which an assembly can land
@@ -529,14 +533,6 @@ func (g *guide) packPage(ctx context.Context, step setupStep) (bool, error) {
 		"stage to its group, and the flow with its stage files, in one import. The plan below names each.\n"+
 		"It asks for the agent, model and permissions of each group of agents and for who is in each group\n"+
 		"of people, and writes nothing before a yes at its last question.\n", depot.Name, pack, whose)
-	if !depot.IsDir() {
-		// The pack's assembly lands on local branches only, and holds every
-		// bead of a depot whose base is a remote's.
-		if _, err := store.ResolveRef(ctx, depot.Path, "refs/heads/"+depot.Base); err != nil {
-			fmt.Fprintf(g.w, "\nThe base of %s, %s, is not a local branch: the line's assembly lands on local branches only,\n"+
-				"and would hold every approved bead (docs/line.md, section 4). Read that before the yes.\n", depot.Name, depot.Base)
-		}
-	}
 	return true, g.do(ctx, "depot", "init", depot.Name)
 }
 

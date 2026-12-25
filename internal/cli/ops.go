@@ -246,10 +246,11 @@ func (a *app) depotCmd() *cobra.Command {
 branches in worktrees and land on its --base. A dir depot is a plain directory
 (documents, images, invoices): beads are worked in it as it is, and it has no
 base. Without --kind, a path git sees as a checkout is a git depot and any
-other directory a dir depot; depot add says which it took. Without --base, a
-git depot's base is origin's default branch as the checkout has it
-(origin/HEAD, which git clone sets), else origin/main. Only the operator
-adds a depot or changes an existing depot's path, base or test command.`,
+other directory a dir depot; depot add says which it took, and with no git on
+PATH refuses a path with a .git there or above it. Without --base, a git
+depot's base is origin's default branch as the checkout has it (origin/HEAD,
+which git clone sets), else origin/main. Only the operator adds a depot or
+changes an existing depot's path, base or test command.`,
 		Example: `  yardr depot add webapp ~/projects/webapp                 # existing clone
   yardr depot add invoices ~/Documents/invoices --kind dir # a folder, no git
   yardr depot add webapp --clone git@git.example:me/webapp.git   # clones to ~/.yardr/depots/webapp
@@ -297,7 +298,9 @@ adds a depot or changes an existing depot's path, base or test command.`,
 				return fmt.Errorf("%s is not a directory", path)
 			}
 			if kind == "" {
-				kind = detectDepotKind(path)
+				if kind, err = detectDepotKind(path); err != nil {
+					return err
+				}
 			}
 			if kind == store.DepotDir {
 				if c.Flags().Changed("base") {
@@ -1579,13 +1582,4 @@ func or(v, def string) string {
 		return def
 	}
 	return v
-}
-
-// detectDepotKind is the kind of depot a path makes when depot add is given no
-// --kind: git when git sees a repository there, else a plain directory.
-func detectDepotKind(path string) string {
-	if exec.Command("git", "-C", path, "rev-parse", "--git-dir").Run() == nil {
-		return store.DepotGit
-	}
-	return store.DepotDir
 }

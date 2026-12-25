@@ -3,9 +3,51 @@ package cli
 import (
 	"context"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 
 	"yardr.dev/yardr/internal/store"
 )
+
+// detectDepotKind is the kind of depot a path makes when depot add is given no
+// --kind: git when git sees a repository there, else a plain directory. With no
+// git on PATH it cannot be asked, and a path with a .git there or above it is
+// refused rather than taken for a directory, which would leave a repository
+// with no base to branch from or land on. A yard of plain directories needs no
+// git, so a path with none is a directory still.
+func detectDepotKind(path string) (string, error) {
+	if _, err := lookPath("git"); err != nil {
+		if top := dotGitDir(path); top != "" {
+			return "", fmt.Errorf("git is not on PATH, so the repository at %s cannot be read: install git, or give --kind dir for a plain directory", top)
+		}
+		return store.DepotDir, nil
+	}
+	if exec.Command("git", "-C", path, "rev-parse", "--git-dir").Run() == nil {
+		return store.DepotGit, nil
+	}
+	return store.DepotDir, nil
+}
+
+// dotGitDir is the directory at or above path that holds a .git, "" for none:
+// a repository's own directory, or the file a linked worktree and a submodule
+// have in its place.
+func dotGitDir(path string) string {
+	// A symlink into a repository hides .git from the path's textual parents.
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
+	for {
+		if _, err := os.Lstat(filepath.Join(path, ".git")); err == nil {
+			return path
+		}
+		up := filepath.Dir(path)
+		if up == path {
+			return ""
+		}
+		path = up
+	}
+}
 
 // addBase is the base depot add registers the git checkout at path with:
 // the one given, else the checkout's default. Branches for beads start from

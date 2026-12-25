@@ -299,9 +299,11 @@ A depot is one of two kinds, shown by `yardr depot show` and `depot list`:
 
 `yardr depot add <name> <path>` detects the kind: if `git -C <path> rev-parse
 --git-dir` succeeds the path is a git depot, otherwise a dir depot, and it
-prints which it took. `--kind git|dir` says so instead; `--kind dir`
-registers even a checkout as a plain directory. A dir depot refuses `--base`
-and `--clone`.
+prints which it took. With no git on PATH it cannot ask: a path with a `.git`
+there or above it is refused rather than taken for a plain directory, and one
+with none is a dir depot, which needs no git. `--kind git|dir` says so
+instead; `--kind dir` registers even a checkout as a plain directory. A dir
+depot refuses `--base` and `--clone`.
 
 | `.yardr/` | git depot | dir depot |
 |---|---|---|

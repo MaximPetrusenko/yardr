@@ -85,7 +85,7 @@ func TestDoctorFetchOnMac(t *testing.T) {
 		f.Verified != (store.Verified{From: "https://herdr.dev/docs/install/", On: "2026-11-05"}) {
 		t.Errorf("herdr: %+v, fetch %+v", herdr, f)
 	}
-	if git := m["git"]; git.Fetch != nil || git.Command != "" || !strings.Contains(git.Get, "xcode-select --install") {
+	if git := m["git"]; git.Fetch != nil || git.Command != "" || !strings.Contains(git.Get, "xcode-select --install") || !strings.Contains(git.Get, "sudo apt install git") {
 		t.Errorf("git: %+v", git)
 	}
 	none := m["a harness"]
