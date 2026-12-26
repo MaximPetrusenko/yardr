@@ -145,7 +145,7 @@ ul, ol { list-style: none; }
 
 /* --- the window --------------------------------------------------------- */
 
-/* Three columns: the rail of the four modes, the list of what stands in the
+/* Three columns: the rail of the five modes, the list of what stands in the
    open mode, and the stage that holds the page (docs/web.md, The window). The
    document does not scroll: the list and the stage each scroll inside
    themselves. The kit's measures: the rail 64, the list 340, the stage's
@@ -252,7 +252,7 @@ ul, ol { list-style: none; }
 /* Under 900 px (a phone, or a window as narrow) the stage is the page and
    the list is a drawer over it from the left: #drawer in the address opens it
    (:target, no script), choosing a row, the scrim or Close shuts it. The rail
-   is a bar of four tiles at the foot, and the yard's chip moves into the top
+   is a bar of five tiles at the foot, and the yard's chip moves into the top
    bar. */
 @media (max-width: 899px) {
   :root { --wv-gutter: 16px; --wv-answer: 600 26px/32px var(--sans); --wv-title: 600 22px/28px var(--sans); }

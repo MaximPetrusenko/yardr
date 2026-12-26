@@ -17,14 +17,15 @@ import (
 // fetched by script. It is built from what the shell has read for the page
 // already, the overview, the line and the acting user's inbox, so a page
 // costs no read for it, but Crew's, which reads the crew and the users where
-// the page is not the crew's own, and Settings', which reads what its rows
-// count (docs/web.md, The window).
+// the page is not the crew's own, Pages', which reads the pages where the
+// page is not /pages, and Settings', which reads what its rows count
+// (docs/web.md, The window).
 
 // place is where a page stands in the window: its mode, and which row of the
 // mode's list it opens.
 type place struct {
-	// mode is decide, lines, crew or settings; "" on an error page, which
-	// opens none.
+	// mode is decide, lines, crew, pages or settings; "" on an error page,
+	// which opens none.
 	mode string
 	// path is the request's path.
 	path string
@@ -403,12 +404,9 @@ func linesList(pl place, ov *Home, l *Line) listView {
 			listRow{Href: "/previews", Name: "Previews", Lines: []listLine{{{Text: "proposed, approved and running"}}}},
 		)
 	}
-	places.Rows = append(places.Rows,
-		listRow{Href: "/pages", Name: "Pages", Lines: []listLine{{{Text: "published pages and files"}}}},
-		listRow{Href: "/deps", Name: "Deps", Lines: []listLine{{{Text: "the edges with an open end"}}}},
-	)
+	places.Rows = append(places.Rows, listRow{Href: "/deps", Name: "Deps", Lines: []listLine{{{Text: "the edges with an open end"}}}})
 	for i := range places.Rows {
-		places.Rows[i].Current = places.Rows[i].Href == pl.path || (places.Rows[i].Href == "/pages" && strings.HasPrefix(pl.path, "/pages/"))
+		places.Rows[i].Current = places.Rows[i].Href == pl.path
 	}
 	out.Sections = append(out.Sections, places)
 	_, askedFlows := askedWhere(ov, l)
@@ -431,6 +429,28 @@ func linesList(pl place, ov *Home, l *Line) listView {
 			}
 			sec.Rows = append(sec.Rows, row)
 		}
+		out.Sections = append(out.Sections, sec)
+	}
+	return out
+}
+
+// pagesList is Pages' list: every published page the reader may read, newest
+// first as Pages answers them, each with its version and whether it is shared,
+// its age at the end. The row of the page that is open is marked, on the
+// screens under its address too. With no page the list is its head alone.
+func pagesList(pl place, rows []store.PageRow) listView {
+	out := listView{Title: "Pages", Count: countWords(len(rows), "page", "pages")}
+	sec := listSection{Bare: true}
+	for _, p := range rows {
+		meta := listLine{{Text: "v" + strconv.Itoa(p.Version)}}
+		if p.Shared {
+			meta = append(meta, listPart{Text: "shared"})
+		}
+		at := "/pages/" + p.ID
+		sec.Rows = append(sec.Rows, listRow{Href: "/pages/" + url.PathEscape(p.ID), Name: p.Title, Lines: []listLine{meta},
+			End: age(time.Since(p.PublishedAt)), Current: pl.path == at || strings.HasPrefix(pl.path, at+"/")})
+	}
+	if len(sec.Rows) > 0 {
 		out.Sections = append(out.Sections, sec)
 	}
 	return out

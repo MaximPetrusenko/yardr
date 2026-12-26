@@ -348,7 +348,8 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := PagesList{As: as, Pages: rows, Head: head}
-	s.respond(w, r, Page{Template: "pages", Kind: "list", Title: "Pages", Data: d, head: head, stream: "seq", live: liveStage})
+	s.respond(w, r, Page{Template: "pages", Kind: "list", Title: "Pages", Data: d, head: head, stream: "seq", live: liveStage,
+		pages: rows})
 }
 
 // readablePage is the published page id where the acting user may read it: one

@@ -20,7 +20,7 @@ import (
 	"yardr.dev/yardr/internal/web"
 )
 
-// The window is the rail of four modes, the open mode's list and the stage
+// The window is the rail of five modes, the open mode's list and the stage
 // (docs/web.md, The window). What these tests read of a page is the three
 // regions the shell has by id, so each helper below cuts one out of the HTML
 // the server sent.
@@ -166,6 +166,7 @@ type windowRoute struct{ path, tile, list, open, kind string }
 func TestEveryPageIsTheWholeShell(t *testing.T) {
 	t.Parallel()
 	f, asked := windowYard(t)
+	page := publishPage(t, f.st, "mckean", "", "The shed plan")
 	routes := []windowRoute{
 		{"/", "/", "Decide", "", "overview"},
 		{"/line", "/", "Decide", "", "overview"},
@@ -182,6 +183,8 @@ func TestEveryPageIsTheWholeShell(t *testing.T) {
 		{"/crew", "/crew", "Crew", "/talk?with=yardmaster", "talk"},
 		{"/talk", "/crew", "Crew", "/talk?with=yardmaster", "talk"},
 		{"/talk?with=jo", "/crew", "Crew", "/talk?with=jo", "talk"},
+		{"/pages", "/pages", "Pages", "", "list"},
+		{"/pages/" + page, "/pages", "Pages", "/pages/" + page, "bead"},
 		{"/config", "/config", "Settings", "/config", "table"},
 		{"/groups", "/config", "Settings", "/groups", "table"},
 		{"/routes", "/config", "Settings", "/routes", "table"},
@@ -201,8 +204,8 @@ func TestEveryPageIsTheWholeShell(t *testing.T) {
 		if got := marked(rail, "aria-current", "true"); !slices.Equal(got, []string{rt.tile}) {
 			t.Errorf("%s: the rail opens %v, want the tile %s: %s", rt.path, got, rt.tile, rail)
 		}
-		if n := strings.Count(rail, `class="wv-tile"`); n != 4 {
-			t.Errorf("%s: the rail has %d tiles, want Decide, Lines, Crew and Settings: %s", rt.path, n, rail)
+		if n := strings.Count(rail, `class="wv-tile"`); n != 5 {
+			t.Errorf("%s: the rail has %d tiles, want Decide, Lines, Crew, Pages and Settings: %s", rt.path, n, rail)
 		}
 		if got := listTitle(t, r.body); got != rt.list {
 			t.Errorf("%s: the list is %s's, want %s's", rt.path, got, rt.list)

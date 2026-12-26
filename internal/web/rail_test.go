@@ -37,10 +37,23 @@ func (s countingInbox) UserInbox(ctx context.Context, name string, limit int, ac
 	return s.API.UserInbox(ctx, name, limit, actor)
 }
 
+// countingPages wraps a store and counts the reads of the published pages.
+type countingPages struct {
+	store.API
+	n *int
+}
+
+func (s countingPages) Pages(ctx context.Context, viewer string) ([]store.PageRow, error) {
+	*s.n++
+	return s.API.Pages(ctx, viewer)
+}
+
 // The shell reads the acting user's inbox once per request: the talk page
 // passes its own read through for the Crew badge and its list's marks
-// instead of a second scan, and a page that reads none costs one.
-func TestRailReadsInboxOnce(t *testing.T) {
+// instead of a second scan, and a page that reads none costs one. It reads
+// Pages only for its mode: /pages passes its own read through, and other
+// modes do not pay for one.
+func TestRailReadsInboxAndPagesOnce(t *testing.T) {
 	t.Parallel()
 	for _, path := range []string{"/talk", "/crew", "/"} {
 		st := storetest.New(t)
@@ -97,9 +110,40 @@ func TestRailReadsInboxOnce(t *testing.T) {
 	if n != 0 {
 		t.Errorf("a view that acts as no one reads the inbox %d times, want none", n)
 	}
+
+	// Pages' handler passes its read through to the list; page detail has no
+	// such read of its own, and a Lines page reads none for the list.
+	st = storetest.New(t)
+	var pages int
+	home = filepath.Join(t.TempDir(), ".depot")
+	srv, err = web.NewServer(countingPages{API: st, n: &pages}, home, nil)
+	must(t, err)
+	token := srv.ActAs("jo")
+	ts = httptest.NewServer(srv)
+	t.Cleanup(func() { shut(ts) })
+	f = &fixture{t: t, client: testClient(t), st: st, ts: ts, home: home}
+	f.signIn(srv, token)
+	ctx := context.Background()
+	must(t, func() error { _, err := st.AddUser(ctx, "jo", "jo"); return err }())
+	reads := func(path string, want int) {
+		t.Helper()
+		pages = 0
+		if r := f.get(path); r.status != 200 {
+			t.Fatalf("%s: status %d: %s", path, r.status, r.body)
+		}
+		if pages != want {
+			t.Errorf("%s reads the pages %d times, want %d", path, pages, want)
+		}
+	}
+	// An empty list still needs one read to learn that there are no pages.
+	reads("/pages", 1)
+	id := publishPage(t, st, "jo", "", "Jo's notes")
+	reads("/pages", 1)
+	reads("/pages/"+id, 1)
+	reads("/beads", 0)
 }
 
-// The rail is the four modes in its order, Settings at the foot, the yard's
+// The rail is the five modes in its order, Settings at the foot, the yard's
 // chip at its head, which opens Decide: each tile opens its mode's root page
 // and says its name, and the open one stands marked.
 func TestRailTiles(t *testing.T) {
@@ -116,14 +160,15 @@ func TestRailTiles(t *testing.T) {
 		`/ Decide Decide aria-current="true"`,
 		`/flows Lines Lines`,
 		`/crew Crew Crew`,
+		`/pages Pages Pages`,
 		`/config Settings Settings`,
 	}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("the rail's tiles are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	// Settings stands after the foot's spacer, apart from the three modes.
+	// Settings stands after the foot's spacer, apart from the four modes.
 	foot, settings := strings.Index(rail, `<span class="wv-rail__foot"></span>`), strings.Index(rail, `href="/config"`)
-	if foot < 0 || settings < foot || strings.Index(rail, `href="/crew"`) > foot {
+	if foot < 0 || settings < foot || strings.Index(rail, `href="/pages"`) > foot {
 		t.Errorf("Settings does not stand at the rail's foot: %s", rail)
 	}
 	// The chip is the yard's first two letters, named in full, and opens
@@ -144,7 +189,7 @@ func TestRailTiles(t *testing.T) {
 		t.Errorf("the page has no scrim that shuts the drawer")
 	}
 	// The tiles open each mode's root: a page of the mode marks its own.
-	for path, tile := range map[string]string{"/flows": "/flows", "/crew": "/crew", "/talk": "/crew", "/config": "/config", "/beads": "/flows"} {
+	for path, tile := range map[string]string{"/flows": "/flows", "/crew": "/crew", "/talk": "/crew", "/pages": "/pages", "/config": "/config", "/beads": "/flows"} {
 		if got := marked(railOf(t, f.get(path).body), "aria-current", "true"); len(got) != 1 || got[0] != tile {
 			t.Errorf("%s opens the tile %v, want %s", path, got, tile)
 		}
@@ -153,7 +198,7 @@ func TestRailTiles(t *testing.T) {
 
 // Decide's badge counts what waits for the person, the number the list's
 // head says, and its title and aria-label say it in words; Crew's counts the
-// unread letters, 9+ past nine; Lines and Settings carry none. No badge
+// unread letters, 9+ past nine; Lines, Pages and Settings carry none. No badge
 // stands at zero, and none on an error page.
 func TestRailBadges(t *testing.T) {
 	t.Parallel()
@@ -175,7 +220,7 @@ func TestRailBadges(t *testing.T) {
 			t.Errorf("Crew's tile lacks %s: %s", want, crew)
 		}
 	}
-	for _, href := range []string{"/flows", "/config"} {
+	for _, href := range []string{"/flows", "/pages", "/config"} {
 		if tile := tileOf(t, body, href); strings.Contains(tile, "wv-badge") {
 			t.Errorf("the tile for %s carries a badge: %s", href, tile)
 		}
@@ -217,8 +262,8 @@ func TestErrorPageIsBare(t *testing.T) {
 	if strings.Contains(r.body, "sse-connect") {
 		t.Errorf("an error page opens a stream")
 	}
-	if n := len(startTags(railOf(t, r.body), "a")); n != 5 {
-		t.Errorf("the bare rail has %d links, want the chip and four tiles", n)
+	if n := len(startTags(railOf(t, r.body), "a")); n != 6 {
+		t.Errorf("the bare rail has %d links, want the chip and five tiles", n)
 	}
 	// A bead that is gone is the same page, from its own address.
 	if r := f.get("/beads/none-0000"); r.status != 404 || strings.Contains(r.body, "wv-row") {

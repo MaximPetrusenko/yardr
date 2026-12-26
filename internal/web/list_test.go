@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -298,7 +299,7 @@ func TestLinesList(t *testing.T) {
 	for _, r := range places.rows {
 		got = append(got, r.href+" "+r.name+" "+r.end)
 	}
-	if want := "/flows Flows 2|/depots Depots 2|/beads Beads 5|/sessions Sessions 1|/previews Previews |/pages Pages |/deps Deps "; strings.Join(got, "|") != want {
+	if want := "/flows Flows 2|/depots Depots 2|/beads Beads 5|/sessions Sessions 1|/previews Previews |/deps Deps "; strings.Join(got, "|") != want {
 		t.Errorf("the places are %q, want %q", strings.Join(got, "|"), want)
 	}
 	if places.rows[0].current != true || places.rows[3].dot != "run" {
@@ -353,6 +354,103 @@ func TestLinesListOpenRow(t *testing.T) {
 	empty := listSections(t, f.get("/depots/empty").body)
 	if s := section2(t, empty, "empty"); !s.current || s.count != "none open" || len(s.rows) != 0 {
 		t.Errorf("the quiet depot's section: %+v", s)
+	}
+}
+
+// publishPage publishes a version of a one-file HTML page as owner, a new page
+// of theirs where id is "" and else that page's next version, and returns the
+// page's id.
+func publishPage(t *testing.T, st store.API, owner, id, title string) string {
+	t.Helper()
+	ctx := context.Background()
+	ref, err := st.PutBlob(ctx, []byte("<!doctype html><title>"+title+"</title>"))
+	must(t, err)
+	req := store.NewPage{ID: id, Title: title, Files: []store.BlobFile{{Hash: ref.Hash, Name: "page.html"}}}
+	if id == "" {
+		req.For = owner
+	}
+	p, err := st.PublishPage(ctx, req, owner)
+	must(t, err)
+	return p.Bead.ID
+}
+
+// Pages' list is the pages the reader may read, newest first as Pages answers
+// them, each by its title with its version and whether it is shared, its age at
+// the end. The open page's row is marked, on the confirm screen of its form
+// too. A member lists their own and the shared pages, not another's private
+// one, and a view that acts as no one lists none, so its list is its head
+// alone.
+func TestPagesList(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t)
+	_, err := f.st.AddUser(ctx, "op", "op")
+	must(t, err)
+	must(t, f.st.SetSetting(ctx, store.OperatorSetting, "op", "op"))
+	for _, u := range []string{"ada", "bob"} {
+		_, err = f.st.AddUser(ctx, u, "op")
+		must(t, err)
+	}
+	draft := publishPage(t, f.st, "ada", "", "Ada's draft")
+	brief := publishPage(t, f.st, "ada", "", "Shared brief")
+	_, err = f.st.SharePage(ctx, brief, true, "ada")
+	must(t, err)
+	notes := publishPage(t, f.st, "bob", "", "Bob's notes")
+	// A second version makes the older of ada's pages the newest publish.
+	publishPage(t, f.st, "ada", brief, "Shared brief")
+
+	// rows are each row's address, name and line under it.
+	rows := func(body string) []string {
+		t.Helper()
+		var out []string
+		for _, sec := range listSections(t, body) {
+			for _, r := range sec.rows {
+				if !regexp.MustCompile(`^[0-9]+s$`).MatchString(r.end) || r.dot != "" {
+					t.Errorf("the row of %s ends %q with the dot %q, want its age and none", r.name, r.end, r.dot)
+				}
+				out = append(out, r.href+" "+r.name+" "+strings.Join(r.lines, "|"))
+			}
+		}
+		return out
+	}
+	briefRow := "/pages/" + brief + " Shared brief v2 · shared"
+	draftRow := "/pages/" + draft + " Ada's draft v1"
+	notesRow := "/pages/" + notes + " Bob's notes v1"
+	for user, want := range map[string][]string{
+		"ada": {briefRow, draftRow},
+		"bob": {briefRow, notesRow},
+		"op":  {briefRow, notesRow, draftRow},
+	} {
+		body := f.as(t, user).get("/pages").body
+		if got := rows(body); !slices.Equal(got, want) {
+			t.Errorf("%s's pages are %q, want %q", user, got, want)
+		}
+		head := regionOf(t, body, `<header class="wv-list__head" id="list-head">`, `</header>`)
+		if want := fmt.Sprintf(`<span class="wv-list__count">%d pages</span>`, len(want)); listTitle(t, body) != "Pages" || !strings.Contains(head, want) {
+			t.Errorf("%s's head is not Pages with %s: %s", user, want, head)
+		}
+	}
+
+	bob := f.as(t, "bob")
+	for path, want := range map[string][]string{
+		"/pages":                                nil,
+		"/pages/" + brief:                       {"/pages/" + brief},
+		"/pages/" + notes + "/v/1/send?title=a": {"/pages/" + notes},
+	} {
+		r := bob.get(path)
+		if got := marked(listOf(t, r.body), "aria-current", "page"); r.status != 200 || !slices.Equal(got, want) {
+			t.Errorf("%s: status %d, the list marks %q open, want %q: %s", path, r.status, got, want, listOf(t, r.body))
+		}
+	}
+
+	// The fixture's own view acts as no one.
+	body := f.get("/pages").body
+	if got := rows(body); got != nil {
+		t.Errorf("a view that acts as no one lists %q", got)
+	}
+	head := regionOf(t, body, `<header class="wv-list__head" id="list-head">`, `</header>`)
+	if !strings.Contains(head, `<span class="wv-list__count">0 pages</span>`) {
+		t.Errorf("a view that acts as no one has the head %s", head)
 	}
 }
 

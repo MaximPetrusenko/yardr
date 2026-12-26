@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// The shell is a window: a rail of four modes, the open mode's list, and a
+// The shell is a window: a rail of five modes, the open mode's list, and a
 // stage that holds the page. The rail is the first of them (docs/web.md,
 // The window). Each tile opens its mode's root page, the open one stands
 // marked, and the tiles of the modes that wait on the person carry a count.
@@ -16,13 +16,13 @@ import (
 // railTile is one tile of the rail: a mode with its glyph, and the badge it
 // carries where the mode waits on the person reading.
 type railTile struct {
-	Name string // decide, lines, crew, settings
+	Name string // decide, lines, crew, pages, settings
 	// Label is the mode's name under its glyph.
 	Label string
 	// Path is the mode's root page, which the tile opens.
 	Path string
-	// Glyph is the tile's mark: semaphore, track, lamp, gear. The shell draws
-	// each as inline SVG on footplate's 24-grid.
+	// Glyph is the tile's mark: semaphore, track, lamp, sheet, gear. The shell
+	// draws each as inline SVG on footplate's 24-grid.
 	Glyph string
 	// Open is whether the page stands in this mode.
 	Open bool
@@ -45,6 +45,7 @@ var railModes = []railTile{
 	{Name: "decide", Label: "Decide", Path: "/", Glyph: "semaphore"},
 	{Name: "lines", Label: "Lines", Path: "/flows", Glyph: "track"},
 	{Name: "crew", Label: "Crew", Path: "/crew", Glyph: "lamp"},
+	{Name: "pages", Label: "Pages", Path: "/pages", Glyph: "sheet"},
 	{Name: "settings", Label: "Settings", Path: "/config", Glyph: "gear"},
 }
 
@@ -56,20 +57,24 @@ func modeFor(path string) string {
 	switch path {
 	case "/", "/line":
 		return "decide"
-	case "/flows", "/depots", "/beads", "/sessions", "/previews", "/pages", "/deps":
+	case "/flows", "/depots", "/beads", "/sessions", "/previews", "/deps":
 		return "lines"
 	case "/crew", "/talk", "/delegations":
 		return "crew"
+	case "/pages":
+		return "pages"
 	case "/config", "/groups", "/routes", "/people", "/peers", "/limits", "/telemetry", "/pairing":
 		return "settings"
 	}
 	switch {
 	case strings.HasPrefix(path, "/beads/"):
 		return "decide"
-	case strings.HasPrefix(path, "/depots/"), strings.HasPrefix(path, "/pages/"):
+	case strings.HasPrefix(path, "/depots/"):
 		return "lines"
 	case strings.HasPrefix(path, "/delegations/"):
 		return "crew"
+	case strings.HasPrefix(path, "/pages/"):
+		return "pages"
 	case strings.HasPrefix(path, "/config/"):
 		return "settings"
 	}

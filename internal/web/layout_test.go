@@ -235,7 +235,7 @@ func TestSettingsTables(t *testing.T) {
 }
 
 // Under 900 px the stage is the page and the list is a drawer: the rail is a
-// bar of four tiles at the foot, 48 high, the yard's chip standing in the
+// bar of five tiles at the foot, 48 high, the yard's chip standing in the
 // stage's top bar; the drawer comes from the left over a scrim by :target and
 // :has(), with no script, and the targets are 48 high. There is no More. What
 // the pixels do is the bead's screenshots.

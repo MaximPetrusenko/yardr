@@ -3043,7 +3043,7 @@ Reload the page.
 
 ## Published pages
 
-`/pages` lists published pages (`yardr page publish`) newest first, and `/pages/<id>` shows one page's current files (images inline, HTML pages opened with their scripts off on the view and runnable on the local sandbox origin, other files as downloads), its version list with every version openable, its `page_from` link to the bead that published it, its comments and a comment box (`POST /pages/<id>`). Both answer JSON under `Accept: application/json`. Run links are offered only from `/pages/<id>` on the yard's machine.
+`/pages` lists published pages (`yardr page publish`) newest first, the rail's tile Pages opens it, and `/pages/<id>` shows one page's current files (images inline, HTML pages opened with their scripts off on the view and runnable on the local sandbox origin, other files as downloads), its version list with every version openable, its `page_from` link to the bead that published it, its comments and a comment box (`POST /pages/<id>`). Both answer JSON under `Accept: application/json`. Run links are offered only from `/pages/<id>` on the yard's machine.
 
 Reading the page again leaves words typed in the comment box, and sending the reader's comment gives the box an empty one.
 
@@ -3185,16 +3185,17 @@ it. `head` is the yard's newest seq from before the preview was read.
 
 ## The window
 
-The view is one window at every width: a **rail** of four modes, the **list** of what stands in the open mode, and the **stage**, which holds the page. A page's address says which mode it stands in, not the link it was reached by: a bead opened from a flow's list shows Decide's list, with the bead's row open if it stands in one. Every address answers all three, the rail with its badges, the mode's list with the open row marked `aria-current="page"`, and the stage, so a pasted link, a reload and a first visit look as a click does. The list is in every page's HTML and is never fetched by script.
+The view is one window at every width: a **rail** of five modes, the **list** of what stands in the open mode, and the **stage**, which holds the page. A page's address says which mode it stands in, not the link it was reached by: a bead opened from a flow's list shows Decide's list, with the bead's row open if it stands in one. Every address answers all three, the rail with its badges, the mode's list with the open row marked `aria-current="page"`, and the stage, so a pasted link, a reload and a first visit look as a click does. The list is in every page's HTML and is never fetched by script.
 
 | tile | opens | what the mode is |
 |---|---|---|
 | Decide | `/` | what waits for the person, what runs, what happened |
 | Lines | `/flows` | the yard's depots and flows, and every list of beads, sessions and previews |
 | Crew | `/crew` | the crew and the people to talk with, the conversation, and the records of the runs the yardmaster made for the operator |
+| Pages | `/pages` | the published pages and files the reader may read |
 | Settings | `/config` | the yard's configuration, one page for each table |
 
-The yard's chip, its name's first two letters, heads the rail and opens `/`; Settings stands at the rail's foot. Decide's tile carries the count of what waits for the person, the same number the list's head says (`1 waits for you`, `N wait for you`), and Crew's the person's unread letters, the inbox's aggregate, `9+` past nine, with `N unread letters` in its title. Lines and Settings carry none, and no badge stands at zero. An error page keeps the shell bare: the rail with no open tile and no badge, the list's head alone, and the sentence on the stage. Its stream is none.
+The yard's chip, its name's first two letters, heads the rail and opens `/`; Settings stands at the rail's foot. Decide's tile carries the count of what waits for the person, the same number the list's head says (`1 waits for you`, `N wait for you`), and Crew's the person's unread letters, the inbox's aggregate, `9+` past nine, with `N unread letters` in its title. Lines, Pages and Settings carry none, and no badge stands at zero. An error page keeps the shell bare: the rail with no open tile and no badge, the list's head alone, and the sentence on the stage. Its stream is none.
 
 ### What opens which row
 
@@ -3202,23 +3203,26 @@ The yard's chip, its name's first two letters, heads the rail and opens `/`; Set
 |---|---|---|
 | `/`, `/line` | Decide | none (the overview, [The overview](#the-overview)) |
 | `/beads/<id>`, its file pages | Decide | the bead's first row of the list, where it stands in one |
-| `/flows`, `/depots`, `/beads`, `/sessions`, `/previews`, `/pages`, `/pages/<id>` and its form's confirm screen, `/deps` | Lines | the place's own row (`Pages` for `/pages/<id>` and the confirm screen) |
+| `/flows`, `/depots`, `/beads`, `/sessions`, `/previews`, `/deps` | Lines | the place's own row |
 | `/depots/<name>` | Lines | the depot's section, whose title is a link |
 | `/depots/<name>/<flow>` | Lines | the flow's row |
 | `/crew`, `/talk` | Crew | the conversation `/talk` opens: `?with=`, else the yardmaster's, else the first member's; none on a view that acts as no one |
 | `/delegations` | Crew | none: the records are no one member's |
 | `/delegations/<id>` | Crew | the row of the member the record names; none once the member has left the crew |
+| `/pages` | Pages | none |
+| `/pages/<id>` and its form's confirm screen | Pages | the page's row |
 | `/config`, `/groups`, `/routes`, `/people`, `/peers`, `/limits`, `/telemetry` | Settings | the page's own row |
 | `/pairing` and its requests | none: the bare shell | none |
 
 ### What each list holds
 
 - **Decide**: `Waits for you` (everything something stops, held, given up, blocked or stranded, every open ask that names no default, and the parked beads past their flow's first stage that the reader has not answered, as [the line](#the-line) counts them; its count is the head's and the badge's), `Will take their default` (the open asks that name a default and a time, in the order the yard takes them: each row has the question, the bead and its title, `takes 2 · After Friday`, and its time at its end, as the card says it, and no dot), `Taken by default` (the asks the yard took in the last three days, newest first: the same, `took 2 · After Friday`, and how long ago at its end; a group with no row is left out, and neither is in the head's count), `Put aside` (folded: the asks the reader put aside that have not come back, the one that comes back first first, each row with the question, the bead and its title, `asked by <who>`, and when it comes back at its end, opening the card's own page, where it is answered early; no dot, and not in the head's count), `Parked` (folded: the beads parked where they start, and those the reader answered), `Running` (the sessions an agent or a command runs, the oldest first, with `waits on your answer` where the bead's ask waits, and the late line on `/` and `/line`) and `Depots` (each with its flows and their counts, and a rust dot where an ask waits). `/line` adds `Late` after Running, which home leaves out and the subline's `N late` is the way in to. A wait row has three lines: an ask by its question, the bead and its title, and who asked; a fault by the bead's title, the fault in red and the note that came with it, a fault that is also asked standing once with the question where the note would; a parked bead by its title, its id and stage, and the reason. The age ends the row, in rust for an ask.
-- **Lines**: its head says how many depots and open beads, and under it the open count per stage; then the seven places no depot or flow opens (`Flows`, `Depots`, `Beads`, `Sessions`, `Previews`, `Pages`, `Deps`), then every depot as a section that opens its page, its flows as rows with their open beads per stage or `none open`, and a rust dot where an ask waits in the flow. A member's list omits Sessions and Previews.
+- **Lines**: its head says how many depots and open beads, and under it the open count per stage; then the six places no depot or flow opens (`Flows`, `Depots`, `Beads`, `Sessions`, `Previews`, `Deps`), then every depot as a section that opens its page, its flows as rows with their open beads per stage or `none open`, and a rust dot where an ask waits in the flow. A member's list omits Sessions and Previews.
 - **Crew**: `Crew`, each member with its agent, its state (`working`, `idle` or `blocked` with how long it has been up, `stopped` or `failed`, then `disabled`, `restart asked` with its reason and its own unread count) and `unread mail` in rust where the viewer has mail from it; and `People`, the other users, where the view acts. Only a page that stands in Crew reads the crew and the users for it.
+- **Pages**: its head says how many pages; then a row for each page the reader may read ([Published pages](#published-pages)), the newest publish first, with its title, `v<n>` and `shared` where it is, and its age at the end. With no page the list is its head alone. Every page is listed, as on `/pages`.
 - **Settings**: the pages by name, each with its blurb and its count at its end: the groups, the routes, the people (every user), the peers, the entries Limits draws, and Telemetry's switch (`on` or `off`). Every reader sees Config, and behind an auth gateway also Pair device. Neither carries a count. A member sees only these rows. A local view acting as no one adds Groups, Routes and Limits. An operator also sees People, Peers and Telemetry. A count of none is left out. Depots and Deps are Lines' rows.
 
-The list is built from what the shell has read for the page already, the overview, the line and the acting user's inbox, once each, so a page costs no read for it, but Crew's, which reads the crew and the users, and Settings', which reads the groups, the routes, the users, the peers, the sources, what the yard burns and the settings for its counts. None of those reads runs a command: Limits' count is the entries the page draws, worked out without asking a provider or a source. It is `internal/web/list.go`; the rail and the mode of an address are `rail.go`, and both are drawn by `templates/shell.html`.
+The list is built from what the shell has read for the page already, the overview, the line and the acting user's inbox, once each, so a page costs no read for it, but Crew's, which reads the crew and the users, Pages', which reads the pages (`/pages` has read them for its stage already), and Settings', which reads the groups, the routes, the users, the peers, the sources, what the yard burns and the settings for its counts. None of those reads runs a command: Limits' count is the entries the page draws, worked out without asking a provider or a source. It is `internal/web/list.go`; the rail and the mode of an address are `rail.go`, and both are drawn by `templates/shell.html`.
 
 ### The stage
 
@@ -3266,7 +3270,7 @@ Nothing needs script to be read or used: every tile, row and link is a plain lin
 
 ### The phone
 
-Under 900 px the stage is the page and the list is a drawer. The drawer comes from the left over a scrim, 340 px wide or 88% of the window. The stage's top bar holds the yard's chip, the mode's name and its count and a `List` link that opens it (`#drawer`, no script: a marker element beside the list becomes the `:target`, and `:has()` opens the list); choosing a row, the scrim or `Close` shuts it. A navigation swaps in a new marker, which is not the target, so the drawer shuts, and a live read leaves the marker alone. The rail is a bar of four tiles at the foot, the same links, and there is no More. Targets are 48 px: tiles, rows, fields, buttons, chips, the back link. Type steps up to the phone's (the page's title 22/28, a row's head 16/22).
+Under 900 px the stage is the page and the list is a drawer. The drawer comes from the left over a scrim, 340 px wide or 88% of the window. The stage's top bar holds the yard's chip, the mode's name and its count and a `List` link that opens it (`#drawer`, no script: a marker element beside the list becomes the `:target`, and `:has()` opens the list); choosing a row, the scrim or `Close` shuts it. A navigation swaps in a new marker, which is not the target, so the drawer shuts, and a live read leaves the marker alone. The rail is a bar of five tiles at the foot, the same links, and there is no More. Targets are 48 px: tiles, rows, fields, buttons, chips, the back link. Type steps up to the phone's (the page's title 22/28, a row's head 16/22).
 
 ## Look
 

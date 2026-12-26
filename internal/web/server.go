@@ -511,6 +511,9 @@ type Page struct {
 	// crew are the crew's rows, for a handler that has read them; respond
 	// reads them otherwise where the page stands in Crew, for its list.
 	crew []CrewRow
+	// pages are the pages the reader may read, for a handler that has read
+	// them; respond reads them otherwise where the page stands in Pages.
+	pages []store.PageRow
 	// talk is the conversation the page draws as its stage, for the talk
 	// pages: /talk's own data, and /crew's, whose JSON is the crew.
 	talk *Talk
@@ -641,8 +644,8 @@ func (s *Server) bare(r *http.Request, p Page) view {
 // overview and the line for Decide's waits and Lines' depots and for the
 // rail's badge, the acting user's inbox for Crew's badge and for which of
 // the crew and the people have unread mail, and, on a page that stands in
-// Crew, the crew and the users, and on one that stands in Settings, what its
-// rows count.
+// Crew, the crew and the users, on one that stands in Pages, the pages, and on
+// one that stands in Settings, what its rows count.
 func (s *Server) window(ctx context.Context, r *http.Request, v *view) error {
 	p := &v.Page
 	var err error
@@ -712,6 +715,14 @@ func (s *Server) window(ctx context.Context, r *http.Request, v *view) error {
 		if v.List, err = s.crewListFor(ctx, pl, p.crew, inbox); err != nil {
 			return err
 		}
+	case "pages":
+		rows := p.pages
+		if rows == nil {
+			if rows, err = s.st.Pages(ctx, s.acting(ctx)); err != nil {
+				return err
+			}
+		}
+		v.List = pagesList(pl, rows)
 	}
 	return nil
 }

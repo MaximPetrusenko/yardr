@@ -782,8 +782,8 @@ func TestLine(t *testing.T) {
 }
 
 // Every row of every mode's list opens a page that answers, and that page
-// marks the row it was opened from: the tiles open Decide, Lines, Crew and
-// Settings at their roots, and the operator's Settings name six pages.
+// marks the row it was opened from: the tiles open Decide, Lines, Crew, Pages
+// and Settings at their roots, and the operator's Settings name six pages.
 func TestRailPages(t *testing.T) {
 	t.Parallel()
 	// Peers are the operator's to read, so the rail is walked as the
@@ -804,12 +804,13 @@ func TestRailPages(t *testing.T) {
 	must(t, err)
 	_, err = f.st.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "ada")
 	must(t, err)
+	page := publishPage(t, f.st, "ada", "", "Ada's notes")
 	rails := regexp.MustCompile(`<a class="wv-tile" href="([^"]+)"`)
 	var tiles []string
 	for _, m := range rails.FindAllStringSubmatch(f.get("/").body, -1) {
 		tiles = append(tiles, m[1])
 	}
-	if want := []string{"/", "/flows", "/crew", "/config"}; !slices.Equal(tiles, want) {
+	if want := []string{"/", "/flows", "/crew", "/pages", "/config"}; !slices.Equal(tiles, want) {
 		t.Fatalf("the rail's tiles open %v, want %v", tiles, want)
 	}
 	seen := map[string]bool{}
@@ -837,7 +838,7 @@ func TestRailPages(t *testing.T) {
 			t.Errorf("%s does not mark its own row in the list: %v", href, got)
 		}
 	}
-	for _, want := range []string{"/config", "/groups", "/routes", "/people", "/peers", "/limits", "/telemetry", "/flows", "/depots", "/beads", "/sessions", "/previews", "/deps"} {
+	for _, want := range []string{"/config", "/groups", "/routes", "/people", "/peers", "/limits", "/telemetry", "/flows", "/depots", "/beads", "/sessions", "/previews", "/deps", "/pages/" + page} {
 		if !seen[want] {
 			t.Errorf("no mode's list has a row for %s: %v", want, hrefs)
 		}
