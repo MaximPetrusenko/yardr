@@ -168,14 +168,14 @@ func runShotCmd(ctx context.Context, args []string, env ...string) (int, string,
 	return runStarted(ctx, stop, exec.CommandContext(ctx, "./shot", args...), env)
 }
 
-// runShotTermIgnored is runShotCmd for a script started by something that
-// ignores TERM, as a supervisor can: the ignore is inherited through the exec,
-// so the script's shell and everything it forks start with it, and a TERM to
-// any of them does nothing.
-func runShotTermIgnored(ctx context.Context, args []string, env ...string) (int, string, error) {
+// runShotSignalsIgnored is runShotCmd for a script started by something that
+// ignores TERM and USR1, as a supervisor can: the ignore is inherited through
+// the exec, so the script's shell and everything it forks start with it, and
+// neither signal to any of them does anything, a trap for it included.
+func runShotSignalsIgnored(ctx context.Context, args []string, env ...string) (int, string, error) {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	cmd := exec.CommandContext(ctx, "sh", append([]string{"-c", `trap '' TERM; exec ./shot "$@"`, "sh"}, args...)...)
+	cmd := exec.CommandContext(ctx, "sh", append([]string{"-c", `trap '' TERM USR1; exec ./shot "$@"`, "sh"}, args...)...)
 	return runStarted(ctx, stop, cmd, env)
 }
 
@@ -1173,14 +1173,11 @@ func TestShotRefusesAnUnwritableFile(t *testing.T) {
 
 // A nonzero Chrome exit is a failed shot even if it left a non-empty file, and
 // the script says so once Chrome has ended: it stops its watchdog and does not
-// wait it out. The watchdog is a copy of the script's shell, and a TERM to it
-// that comes before it has reset the traps it copied is dropped. Only a Chrome
-// that ends before the copy has run meets that, an instant stand-in, and the
-// busier the machine the likelier it is: the script then waited SHOT_TIMEOUT
-// and its grace (65 s) after a Chrome that had exited 7, and called it one that
-// did not finish (yardr-h9pb). The second row is that loss without the timing:
-// whatever starts the script ignores TERM, so TERM stops neither the watchdog
-// nor its timer, and the script has to stop both with other signals.
+// wait it out. A signal can reach the watchdog's shell when it drops it or acts
+// on it only once its timer has ended, and the script then waits SHOT_TIMEOUT
+// after a Chrome that had exited 7. The second row is that loss without the
+// timing: whatever starts the script ignores the signals, so the script has to
+// stop the watchdog without them.
 func TestShotReportsChromeFailure(t *testing.T) {
 	if _, err := exec.LookPath("curl"); err != nil {
 		t.Skip("no curl: it checks the page before the shot")
@@ -1191,7 +1188,7 @@ func TestShotReportsChromeFailure(t *testing.T) {
 		run  func(ctx context.Context, args []string, env ...string) (int, string, error)
 	}{
 		{"started as it is", runShotCmd},
-		{"started with TERM ignored", runShotTermIgnored},
+		{"started with its signals ignored", runShotSignalsIgnored},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env, _ := standin(t, "partial shot", 7)
@@ -1850,7 +1847,7 @@ func TestShotStopsItsWatchdogAfterChromeExits(t *testing.T) {
 	dir := t.TempDir()
 	chrome := filepath.Join(dir, "chrome")
 	// Wait for the watchdog's sleep to record its PID before Chrome exits:
-	// a fixed sleep can lose the race under load and let USR1 stop the
+	// a fixed sleep can lose the race under load and let the script stop the
 	// watchdog before sleep ever writes sleep-pids.
 	script := "#!/bin/sh\n" +
 		"i=0\n" +

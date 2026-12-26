@@ -77,8 +77,9 @@ final class Printer: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        // A port WebKit blocks loads as about:blank, with no error: that blank
-        // page is not the one asked for.
+        // A port WebKit blocks has been seen to load as about:blank, with no
+        // error, on a macOS version that was not recorded: that blank page is not
+        // the one asked for. On macOS 27 the navigation fails instead.
         guard webView.url?.scheme?.hasPrefix("http") == true else {
             die("\(url.absoluteString): WebKit did not load it (a port it blocks?)")
         }
@@ -93,11 +94,11 @@ final class Printer: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        die("\(url.absoluteString): \(error.localizedDescription)")
+        die("\(url.absoluteString): WebKit did not load it: \(error.localizedDescription)")
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        die("\(url.absoluteString): \(error.localizedDescription)")
+        die("\(url.absoluteString): WebKit did not load it: \(error.localizedDescription)")
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

@@ -143,12 +143,15 @@ sweep() {
 trap 'sweep; rm -rf "${work:?}"' EXIT
 # A stop of this script stops the browser too, where one is running. The exit
 # path above only removes the work directory; these are contrib/shot/shot's,
-# which says why each signal is the one it is.
+# which says why the watchdog is stopped through a pipe and not with a signal.
 pid='' watcher=''
+mkfifo "$work/stop" || { echo "print: cannot make a pipe in $work" >&2; exit 1; }
+stop_watcher() {
+  { echo stop >&3; wait "${watcher:-}"; } 3<>"$work/stop" 2>/dev/null
+}
 stop_print() {
   if [ -n "$pid" ]; then
-    kill -USR1 "${watcher:-}" 2>/dev/null
-    wait "${watcher:-}" 2>/dev/null
+    stop_watcher
     kill -TERM "$pid" 2>/dev/null
     sleep 5
     kill -KILL "$pid" 2>/dev/null
@@ -213,35 +216,30 @@ else
 fi
 pid=$!
 # The watchdog, contrib/shot/shot's: past PRINT_TIMEOUT seconds it stops the
-# browser with TERM and then KILL. Its timer is reaped with it when the browser
-# ends first.
-( reaped=$pid
-  # Invoked by the subshell's TERM/INT/HUP/USR1 trap below, not by name.
-  # shellcheck disable=SC2329
-  stop_timer() {
-    trap - TERM INT HUP USR1
-    timer=${!:-}
-    if [ -n "$timer" ] && [ "$timer" != "$reaped" ]; then
-      kill -KILL "$timer" 2>/dev/null
-      wait "$timer" 2>/dev/null
+# browser with TERM and then KILL. When the browser ends first, stop_watcher ends
+# it and its timer.
+( # nap waits $1 seconds, or ends the watchdog when it is told to stop.
+  nap() {
+    exec 3<>"$work/stop"
+    exec 4<"$work/stop"
+    sleep "$1" &
+    timer=$!
+    exec 3>&-
+    if read -r _ <&4; then
+      kill -KILL "$timer"
+      wait "$timer"
+      exit 0
     fi
-    exit 0
   }
-  trap 'stop_timer' TERM INT HUP USR1
-  sleep "$PRINT_TIMEOUT" &
-  wait "$!"
-  reaped=$!
+  nap "$PRINT_TIMEOUT"
   touch "$work/timedout"
   kill -TERM "$pid" 2>/dev/null
-  sleep 5 &
-  wait "$!"
-  reaped=$!
+  nap 5
   kill -KILL "$pid" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
 watcher=$!
 wait "$pid"
 rc=$?
-kill -USR1 "$watcher" 2>/dev/null
-wait "$watcher" 2>/dev/null
+stop_watcher
 # The browser is reaped: a stop from here on has none to signal, and its PID may
 # be another process's by now.
 pid=''

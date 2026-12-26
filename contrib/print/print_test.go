@@ -88,9 +88,24 @@ type result struct {
 // not end inside the fuse.
 func run(t *testing.T, args []string, env ...string) result {
 	t.Helper()
+	return runUnder(t, nil, args, env...)
+}
+
+// signalsIgnored starts a command with TERM and USR1 ignored, which it and
+// everything it forks inherit: a shell cannot trap a signal it started with
+// ignored.
+var signalsIgnored = []string{"/bin/sh", "-c", `trap '' TERM USR1; exec "$@"`, "sh"}
+
+// runUnder is run with the script started by the command under, where there is
+// one.
+func runUnder(t *testing.T, under, args []string, env ...string) result {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), fuse())
 	defer cancel()
 	cmd := command(ctx, args, env...)
+	if len(under) > 0 {
+		cmd.Path, cmd.Args = under[0], slices.Concat(under, cmd.Args)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
@@ -118,7 +133,7 @@ func newStandins(t *testing.T) standins {
 	t.Helper()
 	s := standins{t: t, dir: t.TempDir()}
 	s.log = filepath.Join(s.dir, "log")
-	for _, tool := range []string{"awk", "cat", "curl", "ln", "mktemp", "mv", "ps", "rm", "sleep", "touch", "uname"} {
+	for _, tool := range []string{"awk", "cat", "curl", "ln", "mkfifo", "mktemp", "mv", "ps", "rm", "sleep", "touch", "uname"} {
 		found, err := exec.LookPath(tool)
 		if err != nil {
 			t.Skipf("no %s: the script needs it", tool)
@@ -564,17 +579,22 @@ func TestPrintCountsThePages(t *testing.T) {
 }
 
 // A browser that fails or writes nothing is a failed print, and a PDF from an
-// earlier run at the file does not make it look otherwise.
+// earlier run at the file does not make it look otherwise. The watchdog's shell
+// can miss a stop signal, or act on it only once its timer has ended; a script
+// started with the signals ignored misses them on every run, and still has to say
+// what the browser did and not that it ran out of time.
 func TestPrintReportsAFailedBrowser(t *testing.T) {
 	s := page(t)
 	for _, c := range []struct {
 		name    string
 		browser func(standins) string // the PRINT_CHROME setting
+		under   []string              // what starts the script, if not the test itself
 		rc      int
 		want    string
 	}{
-		{"an exit status", func(k standins) string { return k.chrome("exit 7\n") }, 7, "chrome failed with exit 7"},
-		{"nothing printed", func(k standins) string { return "PRINT_CHROME=" + k.add("chrome", "") }, 1, "printed nothing"},
+		{"an exit status", func(k standins) string { return k.chrome("exit 7\n") }, nil, 7, "chrome failed with exit 7"},
+		{"an exit status, its signals ignored", func(k standins) string { return k.chrome("exit 7\n") }, signalsIgnored, 7, "chrome failed with exit 7"},
+		{"nothing printed", func(k standins) string { return "PRINT_CHROME=" + k.add("chrome", "") }, nil, 1, "printed nothing"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			k := newStandins(t)
@@ -584,7 +604,7 @@ func TestPrintReportsAFailedBrowser(t *testing.T) {
 			if err := os.WriteFile(out, []byte("%PDF stale"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			r := run(t, []string{"chrome", s.URL + "/page", out}, k.path(), c.browser(k))
+			r := runUnder(t, c.under, []string{"chrome", s.URL + "/page", out}, k.path(), c.browser(k))
 			if r.rc != c.rc || r.stdout != "" || !strings.Contains(r.stderr, c.want) {
 				t.Errorf("print: exit %d, stdout %q, stderr %q, want exit %d with %q", r.rc, r.stdout, r.stderr, c.rc, c.want)
 			}
@@ -796,9 +816,10 @@ func TestPrintWithTheRealEngines(t *testing.T) {
 			}
 		})
 	}
-	// What the program does past the script's checks: a port WebKit blocks loads
-	// as a blank page with no error, a margin can leave no page, and a page that
-	// moves on is printed once, as it first loaded.
+	// What the program does past the script's checks: a port WebKit blocks fails
+	// to load (seen on macOS 27) or loads as a blank page with no error (seen on a
+	// version not recorded), a margin can leave no page, and a page that moves on
+	// is printed once, as it first loaded.
 	t.Run("webkit's own program", func(t *testing.T) {
 		t.Parallel()
 		if _, err := exec.LookPath("swiftc"); err != nil {

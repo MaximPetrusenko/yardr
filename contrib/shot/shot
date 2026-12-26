@@ -297,12 +297,20 @@ fi
 # script. Each trap names its signal and exit code, and the handler stops
 # the watcher, gives Chrome TERM with the watchdog's grace and then KILL
 # whatever it did, removes the profile, and exits 128+n; it ends with
-# exit, never falling through to the normal path. The watcher is stopped
-# with USR1, which this shell does not trap, and not with TERM, which it does
-# (see where the watcher is forked).
+# exit, never falling through to the normal path.
+#
+# The watcher is stopped with a line in a pipe and not with a signal. A shell
+# acts on a trapped signal between its commands, so one that arrives just
+# before `wait` blocks is acted on only when the timer it waits for ends, and
+# one that arrives before a forked copy has reset the traps it copied is
+# dropped. A line stays in the pipe until it is read, for as long as somebody
+# holds the pipe open, which stop_watcher does until the watcher has ended.
+mkfifo "$prof/stop" || { echo "shot: cannot make a pipe in $prof" >&2; exit 1; }
+stop_watcher() {
+  { echo stop >&3; wait "${watcher:-}"; } 3<>"$prof/stop" 2>/dev/null
+}
 stop_shot() {
-  kill -USR1 "${watcher:-}" 2>/dev/null
-  wait "${watcher:-}" 2>/dev/null
+  stop_watcher
   kill -TERM "${pid:-}" 2>/dev/null
   sleep 5
   kill -KILL "${pid:-}" 2>/dev/null
@@ -333,52 +341,36 @@ trap 'stop_sig=HUP; stop_code=129; stop_shot' HUP
 "$chrome" --headless --disable-gpu --user-data-dir="$prof" $wait_flags \
   --screenshot="$out" --window-size="$SHOT_WIDTH,800" "$shoot" </dev/null &
 pid=$!
-# The watcher and its timer are stopped with a signal that the shell which
-# forked them does not trap. A fork is a copy of its shell until it resets the
-# traps it copied, which a loaded machine can leave waiting a good while, and a
-# signal that is trapped there reaches the copy as the trap of the shell it
-# copies and is dropped when the copy resets them. A TERM to the watcher, which
-# this shell traps, was dropped that way after a Chrome that had ended at once:
-# the wait below then waited out the whole watchdog, SHOT_TIMEOUT and its grace,
-# and reported that Chrome had not finished. The watcher is stopped with USR1,
-# which this shell traps nowhere, so a copy that has not run yet dies of it by
-# default and one that has takes it as its own trap; its timer, forked holding
-# the watcher's traps, with KILL. Chrome is stopped with TERM and then, after
-# the grace, KILL, which a TERM dropped in the same way does not outlast.
-( # Track the last reaped background PID (starting with Chrome's $pid, which
-  # the subshell inherits in $!) rather than saving $! into a variable after
-  # sleep &: a USR1 arriving between `sleep ... &` and `timer=$!` runs the
-  # trap before the assignment and would otherwise leave sleep alive.
-  reaped=$pid
-  # Invoked by the subshell's TERM/INT/HUP/USR1 trap below, not by name.
-  # shellcheck disable=SC2329
-  stop_timer() {
-    trap - TERM INT HUP USR1
-    timer=${!:-}
-    if [ -n "$timer" ] && [ "$timer" != "$reaped" ]; then
-      # KILL ends the timer whether it has exec'd sleep yet or is still a
-      # copy of this subshell with its traps, and a sleep has nothing to
-      # clean up.
-      kill -KILL "$timer" 2>/dev/null
-      wait "$timer" 2>/dev/null
+# The watcher reads the pipe that stop_watcher writes to. Its timer holds the
+# pipe open for writing and the watcher itself does not, so the read ends with
+# a line when the watcher is told to stop and with end of file when the time is
+# up. It opens both ends before it forks the timer: an open of one end alone
+# waits for the other. The timer is stopped with KILL, which ends it whether it
+# has exec'd sleep yet or is still a copy of this shell with its traps. Chrome is
+# stopped with TERM and then, after the grace, KILL, which a TERM dropped by a
+# copy that has not exec'd Chrome yet does not outlast.
+( # nap waits $1 seconds, or ends the watchdog when it is told to stop.
+  nap() {
+    exec 3<>"$prof/stop"
+    exec 4<"$prof/stop"
+    sleep "$1" &
+    timer=$!
+    exec 3>&-
+    if read -r _ <&4; then
+      kill -KILL "$timer"
+      wait "$timer"
+      exit 0
     fi
-    exit 0
   }
-  trap 'stop_timer' TERM INT HUP USR1
-  sleep "$SHOT_TIMEOUT" &
-  wait "$!"
-  reaped=$!
+  nap "$SHOT_TIMEOUT"
   touch "$prof/timedout"
   kill -TERM "$pid" 2>/dev/null
-  sleep 5 &
-  wait "$!"
-  reaped=$!
+  nap 5
   kill -KILL "$pid" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
 watcher=$!
 wait "$pid"
 rc=$?
-kill -USR1 "$watcher" 2>/dev/null
-wait "$watcher" 2>/dev/null
+stop_watcher
 if [ -f "$prof/timedout" ]; then
   echo "shot: chrome did not finish within ${SHOT_TIMEOUT}s" >&2
   exit 1
