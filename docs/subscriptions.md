@@ -589,9 +589,7 @@ kinds from its `--on`.
 ### The class `attention`
 
 `attention` is the name of the kinds that need someone: work that needs a
-decision, anything that went wrong, beads held, and beads that waited longer
-for a manual group than its `wait` allows
-([groups.md](groups.md#a-bead-that-waits-long)). In this release they
+decision, anything that went wrong, and beads held. In this release they
 are `gave_up`, `session_blocked`, `unrouted`, `stranded`, `no_runner`,
 `workspace_kept`, `crew_gave_up`, `runtime_down`, `session_idle`,
 `session_aged`, `session_stalled`, `session_harness_error`,
@@ -627,7 +625,9 @@ one) and
 `peer_link_asked` (another yard linked this one by its address and waits for
 your half: [peers.md](peers.md#by-address)).
 The list is yardr's, one for the yard and
-every release's own: no command changes it.
+every release's own: no command changes it. `waited` is not of the class,
+and is subscribed to by name (`yardr subscribe yardmaster yardr --where
+kind=waited`; [groups.md](groups.md#a-bead-that-waits-long)).
 
 The name goes where a kind goes, and what is stored is the name:
 

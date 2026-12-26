@@ -960,10 +960,11 @@ var egressEnviron = []string{"HTTPS_PROXY=http://proxy.corp:3128", "https_proxy=
 	"NO_PROXY=localhost,.corp", "no_proxy=localhost,.corp",
 	"SSL_CERT_FILE=/etc/corp/ca.pem", "SSL_CERT_DIR=/etc/corp/certs", "NODE_EXTRA_CA_CERTS=/etc/corp/ca.pem"}
 
-// ServerEnv keeps PATH, HOME, the proxy and CA variables and the yardr
-// knobs, passes the test process that started it through, replaces the home
-// with the one served, and drops everything else: a credential from a crew
-// member's pane, the starter's identity, the shell's own.
+// ServerEnv keeps PATH, HOME, XDG_CONFIG_HOME, the proxy and CA variables
+// and the yardr knobs, passes the test process that started it through,
+// replaces the home with the one served, and drops everything else: a
+// credential from a crew member's pane, the starter's identity, the shell's
+// own, and the socket of one pane's herdr.
 func TestServerEnv(t *testing.T) {
 	environ := slices.Concat([]string{"PATH=/bin", "HOME=/Users/jo", "GITHUB_TOKEN=ghp_x", "LINEAR_API_KEY=lin_x"},
 		egressEnviron,
@@ -974,13 +975,14 @@ func TestServerEnv(t *testing.T) {
 			"YARDR_HOOK_ADDR=127.0.0.1:1", "YARDR_WEB_ADDR=127.0.0.1:2", "YARDR_WEB_AS=jo",
 			"YARDR_EVENT_RETENTION=1d", "YARDR_TEST_RPC=1", "YARDR_BASE=main",
 			"YARDR_HOOK_PAYLOAD_RETENTION=2d", "YARDR_PPROF=/y1/pprof.sock", "YARDR_TEST_OWNER=4242 987654",
-			"YARDR_TEST_HOME_CHECK=1s", "SHELL=/bin/zsh", "TERM=xterm"})
+			"YARDR_TEST_HOME_CHECK=1s", "HERDR_SOCKET_PATH=/tmp/h.sock", "XDG_CONFIG_HOME=/c", "HERDR_ENV=1",
+			"SHELL=/bin/zsh", "TERM=xterm"})
 	got := ServerEnv(environ, "/y1")
 	want := slices.Concat([]string{"PATH=/bin", "HOME=/Users/jo"}, egressEnviron,
 		[]string{"YARDR_HOOK_ADDR=127.0.0.1:1", "YARDR_WEB_ADDR=127.0.0.1:2",
 			"YARDR_WEB_AS=jo", "YARDR_EVENT_RETENTION=1d",
 			"YARDR_HOOK_PAYLOAD_RETENTION=2d", "YARDR_PPROF=/y1/pprof.sock", "YARDR_TEST_OWNER=4242 987654",
-			"YARDR_TEST_HOME_CHECK=1s", "YARDR_HOME=/y1"})
+			"YARDR_TEST_HOME_CHECK=1s", "XDG_CONFIG_HOME=/c", "YARDR_HOME=/y1"})
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("ServerEnv =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
@@ -1023,6 +1025,11 @@ func TestStartGivesTheServerItsOwnEnvAndDir(t *testing.T) {
 	// The wait for the server is the starter's, not the server's: it is in
 	// the environment here, and the check below fails if the server gets it.
 	t.Setenv("YARDR_TEST_START_WAIT", "90s")
+	// The server reads panes through herdr, which keeps its sockets under
+	// XDG_CONFIG_HOME, so it has that from the starter. The socket of one
+	// pane's herdr it does not, and the check below fails if it gets it.
+	t.Setenv("XDG_CONFIG_HOME", "/xdg/config")
+	t.Setenv("HERDR_SOCKET_PATH", "/xdg/pane.sock")
 	// A box behind a company's proxy has it in the operator's shell, and
 	// the server it starts reaches its sources and remotes through it.
 	for _, kv := range egressEnviron {
@@ -1056,7 +1063,7 @@ func TestStartGivesTheServerItsOwnEnvAndDir(t *testing.T) {
 		// environment has each of them, blank, when a session runs it
 		// (config.BlankServerSettings), whichever this test sets.
 		switch {
-		case k == "PATH", k == "HOME", config.IsVar(k, "HOME"), source.IsEgressVar(k), config.IsVar(k, config.TestOwnerEnv, config.TestHomeCheckEnv), config.IsVar(k, config.ServerSettings...):
+		case k == "PATH", k == "HOME", k == "XDG_CONFIG_HOME", config.IsVar(k, "HOME"), source.IsEgressVar(k), config.IsVar(k, config.TestOwnerEnv, config.TestHomeCheckEnv), config.IsVar(k, config.ServerSettings...):
 		case k == "PWD", k == "OLDPWD", k == "SHLVL", k == "_": // the shell's own
 		default:
 			t.Errorf("server got %s", kv)
@@ -1064,7 +1071,7 @@ func TestStartGivesTheServerItsOwnEnvAndDir(t *testing.T) {
 	}
 	for _, kv := range slices.Concat([]string{"YARDR_HOME=" + c.Home, "YARDR_HOOK_ADDR=127.0.0.1:1",
 		"YARDR_EVENT_RETENTION=1d", "YARDR_HOOK_PAYLOAD_RETENTION=2d", "YARDR_PPROF=/y1/pprof.sock",
-		"YARDR_TEST_OWNER=4242 987654", "YARDR_TEST_HOME_CHECK=1s"}, egressEnviron) {
+		"YARDR_TEST_OWNER=4242 987654", "YARDR_TEST_HOME_CHECK=1s", "XDG_CONFIG_HOME=/xdg/config"}, egressEnviron) {
 		if !slices.Contains(env, kv) {
 			t.Errorf("server lacks %s:\n%s", kv, strings.Join(env, "\n"))
 		}

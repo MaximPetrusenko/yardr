@@ -3240,7 +3240,7 @@ The limits:
 - **A manual group raises nothing while a bead waits in it unless it sets
   `wait`.** No session stalls or goes idle there. With `yardr group set
   brakeman-reviews wait=30m` a review that has waited that long raises
-  `waited`, once, which the yardmaster hears ([A bead that waits
+  `waited`, once, for whoever subscribes to it by name ([A bead that waits
   long](#a-bead-that-waits-long)); `yardr review list -g brakeman-reviews`
   shows how long each bead has waited either way.
 - **When the crew member goes, the group, route and subscription go too.**

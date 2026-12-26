@@ -828,7 +828,9 @@ func Start(ctx context.Context, c *config.Config) error {
 
 // ServerEnv is the environment a detached server starts with, from the
 // starter's environ: PATH and HOME (git, which reads the depots' .yardr/ from
-// their base, needs both), the proxy and CA variables (source.IsEgressVar),
+// their base, needs both), XDG_CONFIG_HOME (herdr keeps its sockets under it,
+// and the server reads panes and interrupts agents itself), the proxy and CA
+// variables (source.IsEgressVar),
 // without which a box behind a company's proxy reaches nothing its calls, its
 // git and its sources' commands go to, the settings the server reads
 // (config.ServerSettings), the test process that started it
@@ -843,7 +845,7 @@ func Start(ctx context.Context, c *config.Config) error {
 func ServerEnv(environ []string, home string) []string {
 	var env []string
 	for _, kv := range environ {
-		if k, _, _ := strings.Cut(kv, "="); k == "PATH" || k == "HOME" || source.IsEgressVar(k) || config.IsVar(k, config.TestOwnerEnv, config.TestHomeCheckEnv) || config.IsVar(k, config.ServerSettings...) {
+		if k, _, _ := strings.Cut(kv, "="); k == "PATH" || k == "HOME" || k == "XDG_CONFIG_HOME" || source.IsEgressVar(k) || config.IsVar(k, config.TestOwnerEnv, config.TestHomeCheckEnv) || config.IsVar(k, config.ServerSettings...) {
 			env = append(env, kv)
 		}
 	}

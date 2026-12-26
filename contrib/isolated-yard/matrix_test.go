@@ -1,7 +1,11 @@
 package isolatedyard
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -114,6 +118,7 @@ type step struct {
 var steps = []step{
 	{"init", stepInit},
 	{"doctor", stepDoctor},
+	{"screen", stepScreen},
 	{"depot add", stepDepotAdd},
 	{"depot init", stepDepotInit},
 	{"bead create", stepBeadCreate},
@@ -426,6 +431,38 @@ func (y *yard) setUpServer(t *testing.T) {
 		if _, err := os.Stat(f); err != nil {
 			t.Errorf("server-yard left no %s: %v", f, err)
 		}
+	}
+}
+
+// stepScreen reads the yardmaster's pane as a client of the socket does. The
+// server watches the pane itself, with the environment it was started with,
+// and herdr keeps its socket under the yard's XDG_CONFIG_HOME, which is not
+// the .config of the yard's HOME: a server without it finds no herdr.
+func stepScreen(t *testing.T, y *yard) {
+	hc := socketClient(y.d)
+	defer hc.CloseIdleConnections()
+	ctx, cancel := context.WithTimeout(context.Background(), testload.Scale(30*time.Second))
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://yard/screen?session=yardmaster", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		t.Fatalf("screen: %s: %s", resp.Status, body)
+	}
+	// The stream's first line is the whole pane as it stands.
+	var first struct {
+		Full  bool   `json:"full"`
+		Frame string `json:"frame"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&first); err != nil || !first.Full || first.Frame == "" {
+		t.Fatalf("screen: first line %+v, %v; want the whole pane", first, err)
 	}
 }
 

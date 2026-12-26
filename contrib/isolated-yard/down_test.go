@@ -173,9 +173,7 @@ func in(t *testing.T, d string, args ...string) string {
 // a gate of its own would make it. The tests that use it are about what the
 // yard does once a card is approved, not about how it is approved.
 func approve(d, bead string, seq int) (string, error) {
-	hc := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", filepath.Join(d, "y", "yard.sock"))
-	}}}
+	hc := socketClient(d)
 	defer hc.CloseIdleConnections()
 	body := fmt.Sprintf(`{"bead":%q,"ask":%d,"actor":"mckean","weighed":true}`, bead, seq)
 	resp, err := hc.Post("http://yard/call/ApproveAsk", "application/json", strings.NewReader(body))
@@ -202,6 +200,13 @@ func approve(d, bead string, seq int) (string, error) {
 		return reply.Error.Message, fmt.Errorf("approving ask %d of %s: %s", seq, bead, reply.Error.Message)
 	}
 	return reply.Result.Result, nil
+}
+
+// socketClient is an HTTP client of the socket of the yard in d.
+func socketClient(d string) *http.Client {
+	return &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", filepath.Join(d, "y", "yard.sock"))
+	}}}
 }
 
 // pidIn reads the pid a server or daemon left in file, waiting for it.

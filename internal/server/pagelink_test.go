@@ -309,7 +309,7 @@ func TestPageLinkOnACard(t *testing.T) {
 		t.Errorf("the run card reads:\n%s", lines)
 	}
 	if a := card.Ask; a.To != "jo" || card.Note.Author != "yard" || a.Question != "Copy the link to page "+y.page || a.Options[0].Label != "Done" ||
-		!strings.Contains(strings.Join(a.Context, "\n"), "a phone does not show it yet, so do not press Done there") {
+		!strings.Contains(strings.Join(a.Context, "\n"), "If your phone shows no address here, do not press Done there") {
 		t.Errorf("the code card is %+v by %s", a, card.Note.Author)
 	}
 	y.shows(t, first, `of 1 versions: ""`)

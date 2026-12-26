@@ -679,7 +679,8 @@ The server is started by the first command that connects to a yard with no
 server, and serves every command after it. It gets none of that command's
 environment or working directory: the first command is as often an
 agent's, in a pane holding the credentials its `env_file` set and in a
-worktree, as the operator's. It starts with `PATH`, `HOME`, the proxy and CA
+worktree, as the operator's. It starts with `PATH`, `HOME`,
+`XDG_CONFIG_HOME` (herdr keeps its sockets under it), the proxy and CA
 variables ([below](#behind-an-egress-proxy)), the settings
 the server reads (`YARDR_HOOK_ADDR`, `YARDR_EVENT_RETENTION`,
 `YARDR_HOOK_PAYLOAD_RETENTION`) and
@@ -691,10 +692,11 @@ those three settings: a session (an exec group's command, an agent's pane)
 is started without them, so a
 server started from one, by a test or a trial, does not listen on the
 yard's webhook address. The daemon
-is not started this way: it runs in a pane of its own with that pane's
-environment, or in the background, started by the onboarding or
-`yardr init --start` ([below](#starting-the-yard)), with the environment of
-the command that started it.
+is not started this way ([below](#starting-the-yard)): in a pane of its own
+it has that pane's environment, in the background that of the command that
+started it, apart from the `YARDR_*` that name the starter, and as a login
+service only what the service's file holds
+([login services](#login-services)).
 
 Neither outlives its home. A server and a daemon are detached from whatever
 started them, so a home removed under them (a temp directory of a test, a

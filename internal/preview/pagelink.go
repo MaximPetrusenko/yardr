@@ -129,7 +129,7 @@ func CarryPageLink(ctx context.Context, st *store.Store, rec *store.Carry, log *
 		To:       rec.Actor,
 		Context: []string{
 			"Anyone who has it can read the page until " + ends + ".",
-			"Read it in footplate on a computer or in the web view: a phone does not show it yet, so do not press Done there.",
+			"If your phone shows no address here, do not press Done there: read it in footplate on a computer or in the web view.",
 			"If it is gone, take the link back (" + undo + ") and ask for a new one.",
 		},
 		Options:   []store.AskOption{{Label: "Done", Consequence: "the yard forgets the address; the link stands until it ends"}},

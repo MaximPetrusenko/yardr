@@ -178,13 +178,13 @@ func serviceInstalled(cfg *config.Config, kind string) bool {
 }
 
 // serviceEnv is the environment written into a service, from the
-// installer's environ for a kind: what a detached server gets (PATH, on which herdr,
-// git and the harnesses are found, HOME, the settings the server reads, the
-// home), the daemon's own retention setting, and where herdr's socket is
-// when the installer's herdr is not at its default place (a yard that names
-// its herdr session needs none of it: the daemon reads the herdr_session
-// setting itself, see herdr.Herdr), and the variables the kind reads
-// itself. Nothing else of the shell it was installed from: no
+// installer's environ for a kind: what a detached server gets (PATH, on which
+// herdr, git and the harnesses are found, HOME, XDG_CONFIG_HOME, the settings
+// the server reads, the home), the daemon's own retention setting, and where
+// herdr's socket is when the installer's herdr is not at its default place (a
+// yard that names its herdr session needs none of it: the daemon reads the
+// herdr_session setting itself, see herdr.Herdr), and the variables the kind
+// reads itself. Nothing else of the shell it was installed from: no
 // credential but the kind's own, no identity.
 func serviceEnv(environ []string, home string, k *longRunning) []string {
 	env := append(server.ServerEnv(environ, home), k.vars(environ)...)
@@ -195,7 +195,7 @@ func serviceEnv(environ []string, home string, k *longRunning) []string {
 		return config.IsVar(key, config.TestOwnerEnv, config.TestHomeCheckEnv)
 	})
 	for _, kv := range environ {
-		if k, _, _ := strings.Cut(kv, "="); k == "HERDR_SOCKET_PATH" || k == "XDG_CONFIG_HOME" || config.IsVar(k, "INBOX_RETENTION") {
+		if k, _, _ := strings.Cut(kv, "="); k == "HERDR_SOCKET_PATH" || config.IsVar(k, "INBOX_RETENTION") {
 			env = append(env, kv)
 		}
 	}

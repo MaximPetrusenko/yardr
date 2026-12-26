@@ -2471,11 +2471,12 @@ ASK
 ```
 
 The approval makes the link as the operator, and its address then stands on a
-second card, **Copy the link to page yd-ab12**, for them alone. Read it in
-footplate on a computer or in the web view: a phone does not show it yet. The
-yard holds the address in memory until **Done**, for a day at most. If the
-server starts again before it was copied, the card reads `The yard no longer
-holds what this card showed.`: take the link back and ask for a new one.
+second card, **Copy the link to page yd-ab12**, for them alone. Where a
+phone's app shows no address on the card, read it in footplate on a computer
+or in the web view. The yard holds the address in memory until **Done**, for a
+day at most. If the server starts again before it was copied, the card reads
+`The yard no longer holds what this card showed.`: take the link back and ask
+for a new one.
 
 ### A form on a page
 
