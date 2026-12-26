@@ -1993,15 +1993,14 @@ $dir
 # of this script on the branch's tree: a table here would be read from the
 # base, where the row a branch adds is not yet.
 # tellsitebudget fails the run when a production write of a peer, group, crew
-# member or user record stands in none of the states .yardr/tellsites knows,
-# or stands undecided (every family is decided); a listed write that is gone only
-# warns. The writes are found as that file names them (see its head): the
-# enclosing function of each put or bucket delete, its bucket, and which
-# write of that bucket in that function it is. Test files and the schema
-# migrations (migrate_*.go, which run on open before any hold can stand) are
-# no sites. The check reads the tree alone and judges every run, as the file
-# size budget does, since a write added in a leaf package still owes its
-# family a decision.
+# member or user record stands in none of the states .yardr/tellsites knows; a
+# listed write that is gone only warns. The writes are found as that file names
+# them (see its head): the enclosing function of each put or bucket delete, its
+# bucket, and which write of that bucket in that function it is. Test files and
+# the schema migrations (migrate_*.go, which run on open before any hold can
+# stand) are no sites. The check reads the tree alone and judges every run, as
+# the file size budget does, since a write added in a leaf package still owes
+# its family a decision.
 tellsitebudget() {
   gatephase "store write sites"
   t0=$(date +%s)
@@ -2042,14 +2041,8 @@ tellsitebudget() {
       key = $1 SUBSEP $2 SUBSEP $3 SUBSEP $4
       state[key] = $5
       where[key] = $1 " " $2 " " $3 " " $4
-      if ($5 != "hook" && $5 != "top" && $5 != "skip" && $5 != "undecided") {
+      if ($5 != "hook" && $5 != "top" && $5 != "skip") {
         printf "test: tell site %s stands %s, in no state the tells know\n", where[key], $5
-        bad++
-      } else if (($3 == "bGroups" || $3 == "bPeers" || $3 == "bCrew" || $3 == "bUsers") && $5 == "undecided") {
-        printf "test: tell site %s is a group, peer, crew or user write and may not stand undecided: yardr-w4q0, yd-87dr, yd-gvbd and yd-gjsd decided them\n", where[key]
-        bad++
-      } else if ($5 == "undecided") {
-        printf "test: tell site %s may not stand undecided\n", where[key]
         bad++
       } else if ($5 == "skip" && NF < 6) {
         printf "test: tell site %s stands skip with no proof named\n", where[key]
@@ -2061,7 +2054,7 @@ tellsitebudget() {
       key = $1 SUBSEP $2 SUBSEP $3 SUBSEP $4
       found[key] = 1
       if (!(key in state)) {
-        printf "test: tell site %s %s %s %s is in none of the three states: list it in .yardr/tellsites as hook, top, skip with its proof or undecided with its bead\n", $1, $2, $3, $4
+        printf "test: tell site %s %s %s %s is in none of the three states: list it in .yardr/tellsites as hook, top or skip with its proof\n", $1, $2, $3, $4
         bad++
       }
     }

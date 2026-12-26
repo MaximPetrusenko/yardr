@@ -13,17 +13,16 @@
 # skipped.
 #
 # The state is hook (the write tells in its own function), top (its caller
-# tells for it), skip with the proof that no fingerprint of its family reads
-# what it writes, or undecided with the bead that will decide it. The group,
-# peer, crew and user writes are decided here, and no write of theirs may
-# stand undecided. The gate fails a run on a write in none of the states and
-# on an undecided one, and warns on a listed write that is gone, as the file
-# size budget warns on a row whose file is gone. The peer writes are decided
-# here too (yd-87dr): each tells beside its own put; user removals tell at
-# their enclosing writes, each named in its row. The crew writes are decided
-# here too (yd-gvbd): each tells beside its own put; a peer's rename and
-# removal tell at their enclosing writes, each named in its row. The user
-# writes are decided here too (yd-gjsd): each tells beside its own put.
+# tells for it) or skip with the proof that no fingerprint of its family reads
+# what it writes. The group, peer, crew and user writes are decided here. The
+# gate fails a run on a write in none of the states, and warns on a listed
+# write that is gone, as the file size budget warns on a row whose file is
+# gone. The peer writes are decided here too (yd-87dr): each tells beside its
+# own put; user removals tell at their enclosing writes, each named in its row.
+# The crew writes are decided here too (yd-gvbd): each tells beside its own
+# put; a peer's rename and removal tell at their enclosing writes, each named
+# in its row. The user writes are decided here too (yd-gjsd): each tells beside
+# its own put.
 internal/store/groupedit.go putGroup bGroups 1 hook putGroup tells beside its group_set
 internal/store/groupedit.go deleteGroup bGroups 1 hook deleteGroup tells with nothing after it
 internal/store/grouprename.go apply bGroups 1 hook the rename deletes the old name and tells it with nothing after it

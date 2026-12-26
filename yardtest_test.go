@@ -6533,7 +6533,7 @@ func TestYardTestBudgets(t *testing.T) {
 		hasNot []string
 	}{
 		{"a store write with no rows file fails the tell sites", "", 1, []string{
-			"test: tell site " + tellSite + " is in none of the three states: list it in .yardr/tellsites as hook,",
+			"test: tell site " + tellSite + " is in none of the three states: list it in .yardr/tellsites as hook, top or skip with its proof\n",
 		}, nil},
 		{"a store write with its row passes the tell sites", tellRow, 0, nil, []string{"tell site "}},
 		// Read as rows, the comment lines would stand in no state the tells know.
@@ -6543,6 +6543,9 @@ func TestYardTestBudgets(t *testing.T) {
 		}, nil},
 		{"a skip with no proof fails the tell sites", tellSite + " skip\n", 1, []string{
 			"test: tell site " + tellSite + " stands skip with no proof named",
+		}, nil},
+		{"an undecided row fails the tell sites as any unknown state does", tellSite + " undecided yd-1\n", 1, []string{
+			"test: tell site " + tellSite + " stands undecided, in no state the tells know",
 		}, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
