@@ -29,7 +29,8 @@ const ClientHeader = "X-Yardr-Client"
 // what a client that shows a kept hook delivery's files needs (DeliveryFiles,
 // with the hook_files event to read it again on; the bytes are the blob
 // route's); and what a device paired before the channel needs to seal its
-// calls (RegisterChannelKey, served on the listener alone: listenerOnly).
+// calls (RegisterChannelKey), and a phone's calls on a page's outside links
+// (LinksOfPage, MakePageLink, EndPageLink), both listener-only (listenerOnly).
 // Every other method is yardr's own, changes with its builds,
 // and takes its arguments as yardr sends them, in an array.
 //
@@ -87,6 +88,9 @@ var Calls = map[string][]string{
 	"MoveBead":             {"bead", "outcome", "to", "note", "revision", "actor"},
 	"Bead":                 {"bead", "viewer"},
 	"Pages":                {"viewer"},
+	"LinksOfPage":          {"page", "actor"},
+	"MakePageLink":         {"page", "version", "days", "actor"},
+	"EndPageLink":          {"page", "link", "actor"},
 	"Search":               {"words", "full", "all", "viewer"},
 	"Cards":                {"user", "state", "kinds", "limit", "actor", "viewer"},
 	"GetCard":              {"id", "actor", "viewer"},
@@ -113,13 +117,16 @@ var Calls = map[string][]string{
 	"DevicePairCloseSelf": {"user"},
 }
 
-// listenerOnly are the calls of Calls the socket does not serve: a
-// device's own, made with the token the listener resolved, which no
-// caller on the socket has. RegisterChannelKey pins the calling
-// device's channel key in place (userchannel.go); on the socket it is
-// no method at all.
+// listenerOnly are the calls of Calls the socket does not serve, which there
+// are no method at all. RegisterChannelKey pins the calling device's channel
+// key in place (userchannel.go), with the token the listener resolved. The
+// page link calls are a paired device's: the socket keeps LinkPage, PageLinks
+// and UnlinkPage.
 var listenerOnly = map[string]bool{
 	"RegisterChannelKey": true,
+	"LinksOfPage":        true,
+	"MakePageLink":       true,
+	"EndPageLink":        true,
 }
 
 // OperatorCalls are documented as Calls are, and are an operator's alone

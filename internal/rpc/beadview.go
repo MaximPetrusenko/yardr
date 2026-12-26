@@ -49,7 +49,7 @@ type userBeadView struct {
 const maxBeadNotes = store.MaxToldNotes
 
 func (u *UserServer) bead(ctx context.Context, id, viewer string) (*userBeadView, error) {
-	if err := u.checkBeadPage(ctx, id); err != nil {
+	if err := u.CheckBeadPage(ctx, id); err != nil {
 		return nil, err
 	}
 	v, err := u.st.Bead(ctx, id, viewer)

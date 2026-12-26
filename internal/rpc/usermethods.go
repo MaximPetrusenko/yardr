@@ -23,4 +23,5 @@ func (u *UserServer) serveMethods() {
 	u.api.methods["DeliveryFiles"] = method{"DeliveryFiles", reflect.ValueOf(u.deliveryFiles)}
 	u.api.methods["GiveSecret"] = method{"GiveSecret", reflect.ValueOf(u.giveSecret)}
 	u.api.methods["RegisterChannelKey"] = method{"RegisterChannelKey", reflect.ValueOf(u.registerChannelKey)}
+	u.SetPageLinks(noPageLinks) // until the server hands in preview's
 }

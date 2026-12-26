@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/agents"
+	"yardr.dev/yardr/internal/preview"
 	"yardr.dev/yardr/internal/scripttest"
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
@@ -1352,6 +1353,55 @@ var apiCalls = []apiCall{
 		},
 		after: "Published pages are stored as beads of type `kept-page` in stage `page` (a `created` event logged before schema 38 keeps the old `page` type word as written). Over the network, `Pages` is served for the device's own user (naming another user is refused as for `UserAsks`). Over the edge link or through the hosted router, a device is served as on the yard's own machine: `Pages`, `Bead`, the blob routes and `/user/events` answer by the same reading leg. Page scripts never run on a device. Open one row through [`Bead`](#bead) and read its files through `/user/blobs/<hash>` or `/user/blobs/note/<seq>/<n>`.",
 	},
+	{
+		// After Pages, whose fixture publishes the page these link.
+		method: "MakePageLink",
+		says: "Makes a link that shows one published page to whoever holds its address, with no account, as `yardr page link` does ([users.md](users.md#a-link-for-someone-outside)), and answers the address. It is told this once: the yard keeps only a hash of its token, and puts neither in an event, a note or the log. A link is made by the page's originator or an operator; a page the device's user cannot read is answered `not-found`. The yard needs an edge to give the address ([edge.md](edge.md#previews-through-the-edge)), which the call waits for, so it can take 20 seconds: with no edge, an edge that gives none or one that refuses the page, no link stands and the error says why. " +
+			"An answer that is lost on the way may leave a link standing whose address nobody holds: read [`LinksOfPage`](#linksofpage) and end it with [`EndPageLink`](#endpagelink). Served on the listener alone: the socket answers it as a method the yard does not have.",
+		args: []field{
+			{"page", "string", "the page's bead"},
+			{"version", "number", "the version the link shows; left out or `0`, it follows the page's current version"},
+			{"days", "number", "how many days it stands, 1 to 30; left out or `0`, 7"},
+			{"actor", "string", "who makes it: the user's name"},
+		},
+		requests: []string{`{"page":%q,"actor":"jo"}`, `{"page":%q,"version":1,"days":30,"actor":"jo"}`},
+		fields: append(linkFields(""),
+			field{"address", "string", "the whole `https://` address, told this once: whoever holds it reads the page, so show it and keep no copy"}),
+	},
+	{
+		method: "LinksOfPage",
+		says:   "The links that stand on a page, first made first, as `yardr page links` lists them, and `[]` for none. No address is told again. It is the page's originator's or an operator's to read, and a page the device's user cannot read is answered `not-found`. Served on the listener alone.",
+		args: []field{
+			{"page", "string", "the page's bead"},
+			{"actor", "string", "who reads: the user's name"},
+		},
+		requests: []string{`{"page":%q,"actor":"jo"}`},
+		fields:   linkFields("[]."),
+	},
+	{
+		method: "EndPageLink",
+		says:   "Ends one link to a page, as `yardr page unlink <page> <link>` does, and answers the link that ended: its address opens nothing from the next request. From a device it is the page's originator's or an operator's, as making one is. An empty `link` is refused, so each is ended by its `id`. Served on the listener alone.",
+		args: []field{
+			{"page", "string", "the page's bead"},
+			{"link", "string", "the link's `id`"},
+			{"actor", "string", "who ends it: the user's name"},
+		},
+		requests: []string{`{"page":%q,"link":%q,"actor":"jo"}`},
+		fields:   linkFields(""),
+	},
+}
+
+// linkFields are the fields of a link to a page as a call answers it, each
+// under prefix.
+func linkFields(prefix string) []field {
+	return []field{
+		{prefix + "id", "string", "the link's name, for `EndPageLink`"},
+		{prefix + "page", "string", "the page's bead"},
+		{prefix + "version", "number?", "the version it shows; absent for a link that follows the current version"},
+		{prefix + "expires", "time", "when it stops opening"},
+		{prefix + "by", "string", "who made it"},
+		{prefix + "at", "time", "when it was made"},
+	}
 }
 
 // apiDeviceChannelKey is the channel public key the doc's device
@@ -3790,6 +3840,46 @@ func apiPagesFixture(t *testing.T, st *store.Store) string {
 	return pub.Bead.ID
 }
 
+// apiPageLinkFixture gives the doc's page a link that stands and the host the
+// edge gave its links, so that a link is made at once: no supervisor runs here
+// to ask the edge for one.
+func apiPageLinkFixture(t *testing.T, st *store.Store, page string) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := st.LinkPage(ctx, page, 1, store.PageLinkDays, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	host := "s-41.preview.example.net"
+	if _, err := st.UpdatePreview(ctx, store.WatchApp(page), store.PreviewUpdate{LinkHost: &host}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// exampleLinks stand in the doc for the ids of the three links the page link
+// examples make and list, in the order they were made, and for the tokens of
+// the two addresses: each is random on every run.
+var exampleLinks = struct{ ids, tokens []string }{
+	[]string{"5d3a9f12", "3f9a1c02", "8be40d67"},
+	[]string{"Zk3vQ9x_7hTnP2mWc4aLr8dEs5jYg1oUqB6fNi0XkCe", "qT7yH2dVb9Ms4wKz1LcRn6gJp3xEo8aFu0iD5PmSrWv"},
+}
+
+// scrubPageLinks stands those, and the doc's page, for what the run of the page
+// link examples minted.
+func scrubPageLinks(run *apiRun) *strings.Replacer {
+	page, _ := at(run.replies["MakePageLink"][0], "page")
+	pairs := []string{page[0].(string), "yd-report"}
+	ids, _ := at(run.replies["LinksOfPage"][0], "[].id")
+	for i, id := range ids[:min(len(ids), len(exampleLinks.ids))] {
+		pairs = append(pairs, id.(string), exampleLinks.ids[i])
+	}
+	for i, r := range run.replies["MakePageLink"][:len(exampleLinks.tokens)] {
+		address, _ := at(r, "address")
+		_, token, _ := strings.Cut(strings.TrimPrefix(address[0].(string), "https://"), "/")
+		pairs = append(pairs, token, exampleLinks.tokens[i])
+	}
+	return strings.NewReplacer(pairs...)
+}
+
 // apiOwnWorkFixtures files jo's requests for the RewordBead and WithdrawBead
 // examples after the earlier examples have read the yard, so the listing
 // counts stand before the last example withdraws all three requests.
@@ -4112,6 +4202,7 @@ func overNetwork(t *testing.T, st *store.Store, token string) *http.Client {
 	}
 	u.SetIdentityKeyFile(filepath.Join(dir, "peer.key"))
 	u.SetChannelKeyFile(filepath.Join(dir, "channel.key"))
+	u.SetPageLinks(preview.DeviceLinks{Store: st, Seen: u.CheckBeadPage}.Methods())
 	mux.Handle(UserPath, u.Handler())
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -4325,6 +4416,9 @@ func runAPI(t *testing.T, network bool) *apiRun {
 			if c.method == "Bead" && i == 4 {
 				run.pageID = apiPagesFixture(t, st)
 			}
+			if c.method == "MakePageLink" && i == 0 && network {
+				apiPageLinkFixture(t, st, run.pageID)
+			}
 			if c.method == "GiveSecret" {
 				body = fmt.Sprintf(body, apiSecretAsks[i])
 			} else if c.method == "LoginCode" {
@@ -4349,8 +4443,17 @@ func runAPI(t *testing.T, network bool) *apiRun {
 				body = fmt.Sprintf(body, apiDelivery)
 			} else if c.method == "Bead" && i == 3 {
 				body = fmt.Sprintf(body, run.letIn)
-			} else if c.method == "Bead" && i == 4 || c.method == "CommentPage" {
+			} else if c.method == "Bead" && i == 4 || c.method == "CommentPage" || c.method == "MakePageLink" || c.method == "LinksOfPage" {
 				body = fmt.Sprintf(body, run.pageID)
+			} else if c.method == "EndPageLink" {
+				// The second link made above, the one pinned to a version.
+				// The socket refuses the call unread.
+				link := ""
+				if network {
+					ids, _ := at(run.replies["MakePageLink"][1], "id")
+					link = ids[0].(string)
+				}
+				body = fmt.Sprintf(body, run.pageID, link)
 			} else if c.method == "IdentityHeldPayloads" {
 				body = fmt.Sprintf(body, run.held, run.heldAsk)
 			} else if c.method == "HookPayload" {
@@ -5235,6 +5338,10 @@ func callsDoc(run *apiRun, calls []apiCall) []string {
 			}
 			if c.method == "Prime" {
 				shown = primeRulePath.ReplaceAllString(shown, `"path": "/home/jo/notes/$1"`)
+			}
+			if c.method == "MakePageLink" || c.method == "LinksOfPage" || c.method == "EndPageLink" {
+				minted := scrubPageLinks(run)
+				body, shown = minted.Replace(body), minted.Replace(shown)
 			}
 			out = append(out, fenced("", "POST /call/"+c.method, body, "", shown)...)
 		}

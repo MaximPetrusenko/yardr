@@ -910,11 +910,18 @@ nothing else. What is not the same:
   change what every bead of a flow is shown, a stage file, a file of a
   depot's repository and a save of a depot's flow, and the listener holds them
   to an approval's rule.
+- **Some calls are there and not on the socket.** A device alone makes
+  [`RegisterChannelKey`](#registerchannelkey) and a page's link calls,
+  [`MakePageLink`](#makepagelink), [`LinksOfPage`](#linksofpage) and
+  [`EndPageLink`](#endpagelink), which a program on the yard's machine makes
+  with `yardr page link`, `links` and `unlink`. `MakePageLink` waits for the
+  edge and can take 20 seconds.
 - **Arguments by name only.** The array yardr's own builds send is refused.
 - **Every call is made as the device's user.** The `name` of `GetUser`, the
   inbox calls, `UserAsks`, `UserOpenAsks`, `Waiting` and `BeadMoves`, and the `actor` of `Mail`, `MailPeer`,
   `AnswerAsk`, `DeferAsk`, `DeclineAsk`, their three guarded writes,
   `TakeBackAsk`, `TakeBead`, `AddNote`, `CommentPage`, `MoveBead`,
+  `MakePageLink`, `LinksOfPage`, `EndPageLink`,
   `GiveSecret`, `ApproveAsk`, `TelemetrySet`, `PutStageFile`, `DepotFile`,
   `PutPrompt`, `PutGroupSettings`, `PutCrewSettings`, `PutRoute`, `SetSwitch`, `PutDepotFlow` and `IdentityHeldPayloads`, may be left out: the yard fills in the user. One that names anyone else is refused with the
   code `error` (`this device calls as jo: "actor" is jo or left out, not
@@ -8293,6 +8300,146 @@ POST /call/Pages
 | `[].host` | string, may be absent | the host the edge gave the page, where it opens (`https://<host>/`), behind the edge's login: told to an operator and to every reader of a shared page, but absent for a non-operator reader of a private page and while the yard has none from the edge |
 
 Published pages are stored as beads of type `kept-page` in stage `page` (a `created` event logged before schema 38 keeps the old `page` type word as written). Over the network, `Pages` is served for the device's own user (naming another user is refused as for `UserAsks`). Over the edge link or through the hosted router, a device is served as on the yard's own machine: `Pages`, `Bead`, the blob routes and `/user/events` answer by the same reading leg. Page scripts never run on a device. Open one row through [`Bead`](#bead) and read its files through `/user/blobs/<hash>` or `/user/blobs/note/<seq>/<n>`.
+
+### `MakePageLink`
+
+Makes a link that shows one published page to whoever holds its address, with no account, as `yardr page link` does ([users.md](users.md#a-link-for-someone-outside)), and answers the address. It is told this once: the yard keeps only a hash of its token, and puts neither in an event, a note or the log. A link is made by the page's originator or an operator; a page the device's user cannot read is answered `not-found`. The yard needs an edge to give the address ([edge.md](edge.md#previews-through-the-edge)), which the call waits for, so it can take 20 seconds: with no edge, an edge that gives none or one that refuses the page, no link stands and the error says why. An answer that is lost on the way may leave a link standing whose address nobody holds: read [`LinksOfPage`](#linksofpage) and end it with [`EndPageLink`](#endpagelink). Served on the listener alone: the socket answers it as a method the yard does not have.
+
+| argument | type | |
+|---|---|---|
+| `page` | string | the page's bead |
+| `version` | number | the version the link shows; left out or `0`, it follows the page's current version |
+| `days` | number | how many days it stands, 1 to 30; left out or `0`, 7 |
+| `actor` | string | who makes it: the user's name |
+
+```
+POST /call/MakePageLink
+{"page":"yd-report","actor":"jo"}
+
+{
+  "result": {
+    "id": "3f9a1c02",
+    "page": "yd-report",
+    "expires": "2026-10-08T09:30:00Z",
+    "by": "jo",
+    "at": "2026-10-08T09:30:00Z",
+    "address": "https://s-41.preview.example.net/Zk3vQ9x_7hTnP2mWc4aLr8dEs5jYg1oUqB6fNi0XkCe"
+  }
+}
+```
+
+```
+POST /call/MakePageLink
+{"page":"yd-report","version":1,"days":30,"actor":"jo"}
+
+{
+  "result": {
+    "id": "8be40d67",
+    "page": "yd-report",
+    "version": 1,
+    "expires": "2026-10-08T09:30:00Z",
+    "by": "jo",
+    "at": "2026-10-08T09:30:00Z",
+    "address": "https://s-41.preview.example.net/qT7yH2dVb9Ms4wKz1LcRn6gJp3xEo8aFu0iD5PmSrWv"
+  }
+}
+```
+
+| field of the result | type | |
+|---|---|---|
+| `id` | string | the link's name, for `EndPageLink` |
+| `page` | string | the page's bead |
+| `version` | number, may be absent | the version it shows; absent for a link that follows the current version |
+| `expires` | time | when it stops opening |
+| `by` | string | who made it |
+| `at` | time | when it was made |
+| `address` | string | the whole `https://` address, told this once: whoever holds it reads the page, so show it and keep no copy |
+
+### `LinksOfPage`
+
+The links that stand on a page, first made first, as `yardr page links` lists them, and `[]` for none. No address is told again. It is the page's originator's or an operator's to read, and a page the device's user cannot read is answered `not-found`. Served on the listener alone.
+
+| argument | type | |
+|---|---|---|
+| `page` | string | the page's bead |
+| `actor` | string | who reads: the user's name |
+
+```
+POST /call/LinksOfPage
+{"page":"yd-report","actor":"jo"}
+
+{
+  "result": [
+    {
+      "id": "5d3a9f12",
+      "page": "yd-report",
+      "version": 1,
+      "expires": "2026-10-08T09:30:00Z",
+      "by": "jo",
+      "at": "2026-10-08T09:30:00Z"
+    },
+    {
+      "id": "3f9a1c02",
+      "page": "yd-report",
+      "expires": "2026-10-08T09:30:00Z",
+      "by": "jo",
+      "at": "2026-10-08T09:30:00Z"
+    },
+    {
+      "id": "8be40d67",
+      "page": "yd-report",
+      "version": 1,
+      "expires": "2026-10-08T09:30:00Z",
+      "by": "jo",
+      "at": "2026-10-08T09:30:00Z"
+    }
+  ]
+}
+```
+
+| field of the result | type | |
+|---|---|---|
+| `[].id` | string | the link's name, for `EndPageLink` |
+| `[].page` | string | the page's bead |
+| `[].version` | number, may be absent | the version it shows; absent for a link that follows the current version |
+| `[].expires` | time | when it stops opening |
+| `[].by` | string | who made it |
+| `[].at` | time | when it was made |
+
+### `EndPageLink`
+
+Ends one link to a page, as `yardr page unlink <page> <link>` does, and answers the link that ended: its address opens nothing from the next request. From a device it is the page's originator's or an operator's, as making one is. An empty `link` is refused, so each is ended by its `id`. Served on the listener alone.
+
+| argument | type | |
+|---|---|---|
+| `page` | string | the page's bead |
+| `link` | string | the link's `id` |
+| `actor` | string | who ends it: the user's name |
+
+```
+POST /call/EndPageLink
+{"page":"yd-report","link":"8be40d67","actor":"jo"}
+
+{
+  "result": {
+    "id": "8be40d67",
+    "page": "yd-report",
+    "version": 1,
+    "expires": "2026-10-08T09:30:00Z",
+    "by": "jo",
+    "at": "2026-10-08T09:30:00Z"
+  }
+}
+```
+
+| field of the result | type | |
+|---|---|---|
+| `id` | string | the link's name, for `EndPageLink` |
+| `page` | string | the page's bead |
+| `version` | number, may be absent | the version it shows; absent for a link that follows the current version |
+| `expires` | time | when it stops opening |
+| `by` | string | who made it |
+| `at` | time | when it was made |
 
 <!-- /calls -->
 

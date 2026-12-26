@@ -575,6 +575,8 @@ func serveHooks(ctx context.Context, c *config.Config, st *store.Store, log *slo
 	users.SetIdentityKeyFile(c.PeerKey())
 	// Its Limits call shares the socket's reader.
 	users.SetLimits(lim)
+	// Its page link calls are preview's, which rpc cannot import.
+	users.SetPageLinks(preview.DeviceLinks{Store: st, Seen: users.CheckBeadPage}.Methods())
 	running, stopRunning := context.WithCancel(context.Background())
 	flushed := make(chan struct{})
 	go func() {

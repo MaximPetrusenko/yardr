@@ -160,6 +160,15 @@ func TestPageLinkRunsOut(t *testing.T) {
 	}
 }
 
+// supervise runs the yard's supervisor until the test ends, and waits it out.
+func (y *yard) supervise(t *testing.T) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); y.sup.Run(ctx) }()
+	t.Cleanup(func() { cancel(); <-done })
+}
+
 // supervised is a page of ada's on a yard connected to a stand-in edge, with
 // its supervisor running.
 func supervised(t *testing.T) (*yard, *standin.Edge, string) {
@@ -167,10 +176,7 @@ func supervised(t *testing.T) (*yard, *standin.Edge, string) {
 	y := newYard(t)
 	edge := y.connect(t)
 	page := (&members{yard: y}).publish(t, "ada")
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { defer close(done); y.sup.Run(ctx) }()
-	t.Cleanup(func() { cancel(); <-done })
+	y.supervise(t)
 	return y, edge, page
 }
 

@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -322,8 +323,9 @@ func TestHookListenerTakesPeers(t *testing.T) {
 
 // The listener serves a user's device under /user/ beside the hooks and the
 // peers: with the device's token /user/me says who it is and a call of the
-// doc is answered, without it the path is 401, and a method that is not of
-// the doc is not there even with it. A yard with no device has no /user/.
+// doc is answered, one the server hands in from preview among them, without it
+// the path is 401, and a method that is not of the doc is not there even with
+// it. A yard with no device has no /user/.
 func TestUserDeviceOnTheListener(t *testing.T) {
 	c := home(t)
 	st, err := store.Open(c.DBPath(), agents.Catalogue())
@@ -344,12 +346,20 @@ func TestUserDeviceOnTheListener(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ref, err := st.PutBlob(ctx, []byte("<!DOCTYPE html><p>September</p>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := st.PublishPage(ctx, store.NewPage{Title: "September", Files: []store.BlobFile{{Hash: ref.Hash, Name: "p.html"}}}, "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
 	st.Close(ctx)
 	addr := startOnFreeAddr(t, c, func(addr string) { setHookAddr(t, c, addr) })
 
-	ask := func(addr, method, path, token string) (int, string) {
+	ask := func(addr, method, path, token string, sent ...string) (int, string) {
 		t.Helper()
-		req, _ := http.NewRequest(method, "http://"+addr+path, strings.NewReader("{}"))
+		req, _ := http.NewRequest(method, "http://"+addr+path, strings.NewReader(cmp.Or(strings.Join(sent, ""), "{}")))
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
@@ -366,6 +376,9 @@ func TestUserDeviceOnTheListener(t *testing.T) {
 	}
 	if code, body := ask(addr, http.MethodPost, "/user/call/GetUser", d.Token); code != http.StatusOK || !strings.Contains(body, `"name":"jo"`) {
 		t.Errorf("POST /user/call/GetUser with the token = %d %s", code, body)
+	}
+	if code, body := ask(addr, http.MethodPost, "/user/call/LinksOfPage", d.Token, `{"page":"`+page.Bead.ID+`"}`); code != http.StatusOK || body != `{"result":[]}` {
+		t.Errorf("POST /user/call/LinksOfPage with the token = %d %s", code, body)
 	}
 	if code, body := ask(addr, http.MethodPost, "/user/call/AddUser", d.Token); code != http.StatusOK || !strings.Contains(body, "no such method AddUser") {
 		t.Errorf("POST /user/call/AddUser with the token = %d %s", code, body)

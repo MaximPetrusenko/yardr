@@ -15,8 +15,9 @@ import (
 // A link to a kept page (store.PageLink) opens on a host the edge keeps for
 // the page's links alone, apart from the page's own. The edge gives that host
 // in its answer to a report that says the page has a link (reportOf), so
-// whoever makes a link waits here for the pass that reports it. The command
-// and an approved card's carrying out make one by the same function.
+// whoever makes a link waits here for the pass that reports it. The command,
+// an approved card's carrying out and a paired device make one by the same
+// function.
 
 var (
 	// LinkHostWait is how long a new link waits for its host: a pass runs each
@@ -109,6 +110,97 @@ func noLinkHost(ctx context.Context, st store.API, id string) (string, error) {
 		return store.OneLine(p.StateDetail), nil
 	}
 	return fmt.Sprintf("the edge gave no address for the page's links in %s", LinkHostWait), nil
+}
+
+// DeviceLinks are the calls a paired device makes on a page's outside links.
+// The listener serves them by the names Methods gives (internal/rpc cannot
+// import this package, so the server hands them in), and each holds one rule
+// before it reads, makes or ends a link (mayLink).
+type DeviceLinks struct {
+	Store store.API
+	// Seen answers a page the calling user cannot read as not found.
+	Seen func(ctx context.Context, page string) error
+}
+
+// Methods are the calls by name, each taking the arguments rpc.Calls names.
+func (d DeviceLinks) Methods() map[string]any {
+	return map[string]any{"LinksOfPage": d.linksOf, "MakePageLink": d.makeLink, "EndPageLink": d.endLink}
+}
+
+// mayLink is the id of the page a call names, once the caller can read it, it
+// is a page and actor may link it (store.ActLinkPage). LinkPage holds its own
+// write to that rule; a read of the links and their end are held to it here
+// alone. The read check comes first, so that another's page answers as missing
+// and not in words that tell of it, and the bead is read before the rule, so
+// that an empty id is refused as naming no bead: PageLinks reads it as every
+// page.
+func (d DeviceLinks) mayLink(ctx context.Context, id, actor string) (string, error) {
+	if err := d.Seen(ctx, id); err != nil {
+		return "", err
+	}
+	b, err := d.Store.GetBead(ctx, id)
+	if err != nil {
+		return "", err
+	} else if b.Type != store.TypePage {
+		return "", fmt.Errorf("bead %s is a %s, not a page", b.ID, b.Type)
+	}
+	return b.ID, d.Store.May(ctx, actor, store.ActLinkPage, store.Object{Kind: store.KindBead, Name: b.ID, Whose: b.Originator})
+}
+
+// linksOf is the links that stand on the page, first made first.
+func (d DeviceLinks) linksOf(ctx context.Context, page, actor string) ([]store.PageLink, error) {
+	id, err := d.mayLink(ctx, page, actor)
+	if err != nil {
+		return nil, err
+	}
+	return d.Store.PageLinks(ctx, id)
+}
+
+// DeviceLink is a link as the device that made it is answered, with its
+// address, which is told this once. Printed, it names the link alone: whoever
+// holds the address reads the page, so no log may take it.
+type DeviceLink struct {
+	store.PageLink
+	Address string `json:"address"`
+}
+
+func (l DeviceLink) String() string   { return "page link " + l.ID }
+func (l DeviceLink) GoString() string { return l.String() }
+
+// makeLink is MakePageLink for a device, for store.PageLinkDays unless the call
+// says. The rule is held first, so that a refusal is in its own words and not
+// with the command LinkPage's refusal offers a pane.
+func (d DeviceLinks) makeLink(ctx context.Context, page string, version, days int, actor string) (*DeviceLink, error) {
+	id, err := d.mayLink(ctx, page, actor)
+	if err != nil {
+		return nil, err
+	}
+	if days == 0 {
+		days = store.PageLinkDays
+	}
+	link, address, err := MakePageLink(ctx, d.Store, id, version, days, actor)
+	if err != nil {
+		return nil, err
+	}
+	return &DeviceLink{*link, address}, nil
+}
+
+// endLink ends the link of the page and answers it. An empty link is refused
+// before the store is asked to, since UnlinkPage reads it as every link of the
+// page.
+func (d DeviceLinks) endLink(ctx context.Context, page, link, actor string) (*store.PageLink, error) {
+	id, err := d.mayLink(ctx, page, actor)
+	if err != nil {
+		return nil, err
+	}
+	if link == "" {
+		return nil, errors.New("no link is named")
+	}
+	ended, err := d.Store.UnlinkPage(ctx, id, link, actor)
+	if err != nil {
+		return nil, err
+	}
+	return &ended[0], nil
 }
 
 // CarryPageLink makes the link the approved card rec asks for, as its

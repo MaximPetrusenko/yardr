@@ -222,6 +222,13 @@ func TestUserServesTheCallsAndNoOther(t *testing.T) {
 	if !slices.Equal(operators, wantOperators) || len(OperatorCalls) != wantOperatorCalls {
 		t.Errorf("a device of the operator is served %v, want %v, and OperatorCalls has %d, want %d", operators, wantOperators, len(OperatorCalls), wantOperatorCalls)
 	}
+	// The page link calls are preview's, handed in by the server
+	// (SetPageLinks): this one was handed none, and says so.
+	for _, name := range []string{"LinksOfPage", "MakePageLink", "EndPageLink"} {
+		if got := call(t, h, token, name, `{}`); !strings.Contains(got, "this yard makes no page links") {
+			t.Errorf("%s from a server given no page link calls is answered %s", name, got)
+		}
+	}
 	// The whole grant graph is the operator's to read: to sam's device the
 	// call is not there, as a method the yard does not have, whatever it
 	// names.
