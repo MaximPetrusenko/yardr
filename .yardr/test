@@ -1984,98 +1984,17 @@ $dir
       printf '%s %s\n' "$dir" "$((after - before))"
     done | awk 'NF == 2 { added[$1] += $2 } END { for (dir in added) print dir, added[dir] }'
 }
-# Every production write of a peer, group, crew member or user record (a put
-# or a bucket delete on bPeers, bGroups, bCrew or bUsers in a non-test,
-# non-migration file of internal/store), and what the staleness tells have
-# decided of it: hook (the write tells in its own function), top (its caller
-# tells for it), skip with the proof that no fingerprint of its family reads
-# what it writes, or undecided with the bead that will decide it. A site is
-# named by its file, its function, its bucket and which write of that bucket
-# in that function it is, so that a line moving inside the function, or a
-# write of another bucket beside it, leaves the name standing. The group,
-# peer, crew and user writes are decided here, and no write of theirs may
-# stand undecided. tellsitebudget below fails the run on a write in
-# none of the states and on an undecided write naming the wrong bead, and
-# warns on a listed write that is gone, as the file size budget warns on a
-# row whose file is gone: the yardtest fixtures run this script on a tree
-# that holds no store writes at all, where a gone row can only warn. The
-# peer writes are decided here too (yd-87dr): each tells beside its own
-# put; user removals tell at their enclosing writes, each named in its
-# row. The crew writes are decided here too (yd-gvbd): each tells beside
-# its own put; a peer's rename and removal tell at their enclosing writes,
-# each named in its row. The user writes are decided here too (yd-gjsd):
-# each tells beside its own put.
-tellsites='
-internal/store/groupedit.go putGroup bGroups 1 hook putGroup tells beside its group_set
-internal/store/groupedit.go deleteGroup bGroups 1 hook deleteGroup tells with nothing after it
-internal/store/grouprename.go apply bGroups 1 hook the rename deletes the old name and tells it with nothing after it
-internal/store/grouprename.go apply bGroups 2 hook the rename puts the new name and tells it from nothing
-internal/store/grouprename.go apply bGroups 3 hook the rename puts each other group and tells it
-internal/store/peersend.go renamePeerGroups bGroups 1 top told at renamePeer in peerrename.go where the peer is renamed
-internal/store/peersource.go renamePeerFilters bGroups 1 skip writes subscriptions alone and no group fingerprint reads subscriptions
-internal/store/subscriptions_write.go writeGroupSubs bGroups 1 skip writes subscriptions alone and no group fingerprint reads subscriptions
-internal/store/unfold.go addWatch bGroups 1 skip writes subscriptions alone and no group fingerprint reads subscriptions
-internal/store/unfold.go dropWatch bGroups 1 skip writes subscriptions alone and no group fingerprint reads subscriptions
-internal/store/yardrsource.go editWatches bGroups 1 skip writes subscriptions alone and no group fingerprint reads subscriptions
-internal/store/peerroster.go unexpose bPeers 1 hook unexpose tells beside its write for a crew removal and at unexposeAndUntrust after a user removal
-internal/store/pairing.go pairPeer bPeers 1 hook pairPeer tells from nothing beside its peer_paired
-internal/store/peeradd.go addPeer bPeers 1 hook addPeer tells from nothing beside its peer_added
-internal/store/peerbeads.go setPeerIntake bPeers 1 hook setPeerIntake tells beside its peer_intake
-internal/store/peerbeads.go RemovePeerIntake bPeers 1 hook RemovePeerIntake tells beside its peer_intake
-internal/store/peeridentity.go setPeerIdentity bPeers 1 hook setPeerIdentity tells beside its peer_identity_set
-internal/store/peeridentity.go RemovePeerIdentity bPeers 1 hook RemovePeerIdentity tells beside its peer_identity_removed
-internal/store/peerremove.go deletePeer bPeers 1 hook deletePeer tells with nothing after its peer_removed
-internal/store/peerrename.go renamePeer bPeers 1 hook the rename deletes the old name and tells it gone beside its peer_renamed
-internal/store/peerrename.go renamePeer bPeers 2 hook the rename puts the new name and tells it from nothing beside its peer_renamed
-internal/store/peerrename.go migratePeerSince bPeers 1 skip writes Since alone and no peer fingerprint reads Since
-internal/store/peers.go allowPeer bPeers 1 hook allowPeer tells beside its peer_allowed
-internal/store/peers.go PeerReceive bPeers 1 skip writes HeardAt and the hour counters alone and no peer fingerprint reads them
-internal/store/peers.go PeerHeard bPeers 1 top told at distrusted in peertrust.go where the trust its word dropped is told in the write that saves it
-internal/store/peers.go PeerPostAnswered bPeers 1 top told at distrusted in peertrust.go where the trust its word dropped is told in the write that saves it
-internal/store/peers.go PeerPulled bPeers 1 top told at distrusted in peertrust.go where the trust its word dropped is told in the write that saves it
-internal/store/peerurl.go setPeerURL bPeers 1 hook setPeerURL tells beside its peer_url_set
-internal/store/peertrust.go untrust bPeers 1 top told at unexposeAndUntrust after user exposure and trust removals
-internal/store/crew.go putCrew bCrew 1 hook putCrew tells beside its crew_defined
-internal/store/crew.go DeleteCrew bCrew 1 top told at changeCrewAt in crew.go where the removal is saved
-internal/store/crew.go changeCrewAt bCrew 1 hook changeCrewAt tells beside its save
-internal/store/crewsession.go changeCrewSessionAt bCrew 1 skip writes a session runtime alone and no crew fingerprint reads it
-internal/store/grouprename.go apply bCrew 1 hook the rename tells beside its crew put
-internal/store/peerbeads.go changePeerSettings bCrew 1 top told at renamePeer in peerrename.go and deletePeer in peerremove.go where the peer is renamed or removed
-internal/store/peersource.go renamePeerFilters bCrew 1 skip writes subscriptions alone and no crew fingerprint reads subscriptions
-internal/store/subscriptions.go setCrewIdentity bCrew 1 hook setCrewIdentity tells beside its identity_set
-internal/store/subscriptions_write.go writeCrewSubs bCrew 1 skip writes subscriptions alone and no crew fingerprint reads subscriptions
-internal/store/threads.go AllowOpening bCrew 1 hook AllowOpening tells beside its open_threads_granted
-internal/store/unfold.go addWatch bCrew 1 skip writes subscriptions alone and no crew fingerprint reads subscriptions
-internal/store/unfold.go dropWatch bCrew 1 skip writes subscriptions alone and no crew fingerprint reads subscriptions
-internal/store/userlogin.go dropLogin bCrew 1 hook dropLogin tells beside its save
-internal/store/yardrsource.go editWatches bCrew 1 skip writes subscriptions alone and no crew fingerprint reads subscriptions
-internal/store/grouprename.go apply bUsers 1 hook the rename tells beside its user put
-internal/store/notifications.go AckUserNotifications bUsers 1 skip writes the notification cursor alone and no user fingerprint reads cursors
-internal/store/notifications.go migrateUserCursors bUsers 1 skip writes cursors alone and no user fingerprint reads cursors
-internal/store/peersource.go renamePeerFilters bUsers 1 skip writes subscriptions alone and no user fingerprint reads subscriptions
-internal/store/pushes.go changePushes bUsers 1 skip writes the LastPush and Pushed receipts alone and no user fingerprint reads them
-internal/store/runask_teammate.go inviteTeammate bUsers 1 skip writes OwnLoginOnly alone and no user fingerprint reads it; the birth tells at addUser in users.go
-internal/store/subscriptions.go setUserIdentity bUsers 1 hook setUserIdentity tells beside its identity_set
-internal/store/subscriptions.go applyUser bUsers 1 skip writes subscriptions alone and no user fingerprint reads subscriptions
-internal/store/unfold.go addWatch bUsers 1 skip writes subscriptions alone and no user fingerprint reads subscriptions
-internal/store/unfold.go dropWatch bUsers 1 skip writes subscriptions alone and no user fingerprint reads subscriptions
-internal/store/userexchange.go AckUserMail bUsers 1 skip writes MailRead alone and no user fingerprint reads mail-read marks
-internal/store/usernotify.go setUser bUsers 1 hook setUser tells beside its user_set
-internal/store/usernotify.go WebhookTried bUsers 1 skip writes LastWebhook alone and no user fingerprint reads it
-internal/store/usernotify.go keyUser bUsers 1 hook keyUser tells beside its user_set where it sets the env file
-internal/store/users.go addUser bUsers 1 hook addUser tells from nothing beside its user_added
-internal/store/users.go ensureOperator bUsers 1 hook ensureOperator tells beside the put that gives the role
-internal/store/users.go ensureOperator bUsers 2 hook ensureOperator tells beside the put that gives the born user the role
-internal/store/users.go subscribeUpgradeFailures bUsers 1 skip writes subscriptions alone and no user fingerprint reads subscriptions
-internal/store/users.go deleteUser bUsers 1 hook deleteUser tells beside its Delete
-internal/store/users.go AckUserInbox bUsers 1 skip writes Cursor and MailRead alone and no user fingerprint reads cursors or mail-read marks
-internal/store/yardrsource.go editWatches bUsers 1 skip writes subscriptions alone and no user fingerprint reads subscriptions
-'
+# The writes of a peer, group, crew member or user record in internal/store,
+# and what the staleness tells have decided of each, are listed in
+# .yardr/tellsites, whose head says what a line holds. They are a file of the
+# tree under test and not a table here because a landing runs the base's copy
+# of this script on the branch's tree: a table here would be read from the
+# base, where the row a branch adds is not yet.
 # tellsitebudget fails the run when a production write of a peer, group, crew
-# member or user record stands in none of the states the list above knows,
+# member or user record stands in none of the states .yardr/tellsites knows,
 # or stands undecided (every family is decided); a listed write that is gone only
-# warns, for the fixtures above. The writes are found as the list names them (see its comment):
-# the enclosing function of each put or bucket delete, its bucket, and which
+# warns. The writes are found as that file names them (see its head): the
+# enclosing function of each put or bucket delete, its bucket, and which
 # write of that bucket in that function it is. Test files and the schema
 # migrations (migrate_*.go, which run on open before any hold can stand) are
 # no sites. The check reads the tree alone and judges every run, as the file
@@ -2085,9 +2004,11 @@ tellsitebudget() {
   gatephase "store write sites"
   t0=$(date +%s)
   st=0
-  allow=$(mktemp)
+  # A tree with no such file lists no site, so a store write in it fails and a
+  # tree with none, as the yardtest fixtures are, passes.
+  tellrows=.yardr/tellsites
+  [ -f "$tellrows" ] || tellrows=/dev/null
   found=$(mktemp)
-  printf '%s\n' "$tellsites" >"$allow"
   for f in internal/store/*.go; do
     case $f in
       *_test.go|*/migrate_*.go) continue ;;
@@ -2115,7 +2036,7 @@ tellsitebudget() {
   done
   out=$(awk '
     FILENAME == ARGV[1] {
-      if (NF == 0) next
+      if (NF == 0 || $1 ~ /^#/) next
       key = $1 SUBSEP $2 SUBSEP $3 SUBSEP $4
       state[key] = $5
       where[key] = $1 " " $2 " " $3 " " $4
@@ -2138,7 +2059,7 @@ tellsitebudget() {
       key = $1 SUBSEP $2 SUBSEP $3 SUBSEP $4
       found[key] = 1
       if (!(key in state)) {
-        printf "test: tell site %s %s %s %s is in none of the three states: list it in tellsites as hook, top, skip with its proof or undecided with its bead\n", $1, $2, $3, $4
+        printf "test: tell site %s %s %s %s is in none of the three states: list it in .yardr/tellsites as hook, top, skip with its proof or undecided with its bead\n", $1, $2, $3, $4
         bad++
       }
     }
@@ -2149,8 +2070,8 @@ tellsitebudget() {
         }
       }
       if (bad > 0) exit 1
-    }' "$allow" "$found") || st=$?
-  rm -f "$allow" "$found"
+    }' "$tellrows" "$found") || st=$?
+  rm -f "$found"
   took "$t0" "tell sites"
   if [ -n "$out" ]; then printf '%s\n' "$out"; fi
   [ "$st" = 0 ] || exit 1
@@ -3235,6 +3156,7 @@ packs/website/                 internal/pack
 packs/testdata/                packs
 .yardr/flows/                 internal/cli internal/dispatch internal/store contrib/assembly packs
 .yardr/security_paths          internal/store
+.yardr/tellsites               -
 .yardr/test                    . contrib/assembly internal/dispatch
 internal/                       internal/rpc
 internal/previewtest/          .

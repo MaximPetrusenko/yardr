@@ -53,7 +53,8 @@ worked); user docs live in `docs/` and are not repeated here.
   run the server-yard script against.
 - `.yardr/`: the yard's own rules for this depot: `depot.md`, the `test`
   gate, `flows/`, `roles/`, `security_paths` (the paths a reviewer may not
-  call `done-safe` for).
+  call `done-safe` for), `tellsites` (what the staleness tells have decided
+  of each write of a peer, group, crew member or user record).
 - `.github/workflows/`: CI (`ci.yml`) and release.
 
 ## Packages (`internal/`)

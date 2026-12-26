@@ -6024,10 +6024,10 @@ func gateIgnorerKilled(t *testing.T, fake string, pg int, stderr fmt.Stringer) {
 // budget sizelines, generatedfiles and filesizeview, which it shares with the
 // sizes run),
 // sizewaits, which reads the same load for the race leg's wait factor, and
-// gatepar and legflag, which turn it into the race leg's -p. The three other
-// whole-tree checks come with them, the redaction marker scan, the host name
-// scan and the shellcheck step. The probe runs them as the script has them, so a case
-// over it fails when the gate would.
+// gatepar and legflag, which turn it into the race leg's -p. The other
+// whole-tree checks come with them, the tell sites, the redaction marker scan,
+// the host name scan and the shellcheck step. The probe runs them as the script
+// has them, so a case over it fails when the gate would.
 // It also returns the allow-listed directories, how many distinct sleep
 // sites the table holds, and the filesizes rows. A script the cuts no longer
 // follow fails the test, telling its editor to move the probe with it.
@@ -6072,7 +6072,8 @@ func yardTestProbe(t *testing.T) (probe string, overDirs []string, sleepSites in
 	markfn := cut("\nnomarkers() {\n", "\n}\n")
 	hostfn := cut("\nnohostnames() {\n", "\n}\n")
 	shellfn := cut("\nshellchecked() {\n", "\n}\n")
-	if !strings.Contains(pkgfn, "60 s budget") || !strings.Contains(sleepfn, "500 ms budget") || !strings.Contains(filesizefn, "1000 lines allow-listed") || !strings.Contains(sizelinefn, "wc -l") || !strings.Contains(genfn, "Code generated") || !strings.Contains(viewfn, "no row, fails over") || !strings.Contains(warnfn, "filesizeview warn") || !strings.Contains(markfn, "redaction marker scan") || !strings.Contains(hostfn, hostScanStep) || !strings.Contains(shellfn, "| xargs shellcheck") || !strings.Contains(followfn, "tail -c") || !strings.Contains(machinefn, "load $avg on $cores cores") || !strings.Contains(loadfn, "machineload") || !strings.Contains(sizefn, "YARDR_TEST_LOAD=") || !strings.Contains(eitherfn, `echo "$1"`) || !strings.Contains(gatefn, "awk") || !strings.Contains(legfn, "gatepar") {
+	tellfn := cut("\ntellsitebudget() {\n", "\n}\n")
+	if !strings.Contains(tellfn, "in none of the three states") || !strings.Contains(pkgfn, "60 s budget") || !strings.Contains(sleepfn, "500 ms budget") || !strings.Contains(filesizefn, "1000 lines allow-listed") || !strings.Contains(sizelinefn, "wc -l") || !strings.Contains(genfn, "Code generated") || !strings.Contains(viewfn, "no row, fails over") || !strings.Contains(warnfn, "filesizeview warn") || !strings.Contains(markfn, "redaction marker scan") || !strings.Contains(hostfn, hostScanStep) || !strings.Contains(shellfn, "| xargs shellcheck") || !strings.Contains(followfn, "tail -c") || !strings.Contains(machinefn, "load $avg on $cores cores") || !strings.Contains(loadfn, "machineload") || !strings.Contains(sizefn, "YARDR_TEST_LOAD=") || !strings.Contains(eitherfn, `echo "$1"`) || !strings.Contains(gatefn, "awk") || !strings.Contains(legfn, "gatepar") {
 		t.Fatal("the probe missed the budget functions: move it with .yardr/test")
 	}
 	for _, line := range strings.Split(over, "\n") {
@@ -6120,7 +6121,7 @@ func yardTestProbe(t *testing.T) (probe string, overDirs []string, sleepSites in
 	for _, n := range keys {
 		sites += n
 	}
-	return took + followfn + runlogfn + over + machinefn + loadfn + sizefn + eitherfn + gatefn + legfn + pkgfn + long + sleepfn + sizes + sizelinefn + genfn + viewfn + warnfn + filesizefn + markfn + hostfn + shellfn + "\n\"$@\"\n", overDirs, sites, sizeRows
+	return took + followfn + runlogfn + over + machinefn + loadfn + sizefn + eitherfn + gatefn + legfn + pkgfn + long + sleepfn + sizes + sizelinefn + genfn + viewfn + warnfn + filesizefn + markfn + hostfn + shellfn + tellfn + "\n\"$@\"\n", overDirs, sites, sizeRows
 }
 
 // A test that leaves an orphan holding stdout open must still let go
@@ -6499,6 +6500,44 @@ func TestYardTestBudgets(t *testing.T) {
 		out, code := run(t, ".", "sleepbudget")
 		wantRun(t, out, code, 0, "test: "+strconv.Itoa(sleepSites)+" sleeps over 500 ms allow-listed")
 	})
+
+	// The tell sites, over a tree with one store write. The rows are the
+	// tree's own .yardr/tellsites, so that a landing, which runs the base's
+	// script, reads the row a branch adds.
+	const tellSite = "internal/store/x.go f bCrew 1"
+	const tellRow = tellSite + " hook f tells beside its put\n"
+	for _, c := range []struct {
+		name   string
+		rows   string // .yardr/tellsites, which the tree lacks where empty
+		code   int
+		has    []string
+		hasNot []string
+	}{
+		{"a store write with no rows file fails the tell sites", "", 1, []string{
+			"test: tell site " + tellSite + " is in none of the three states: list it in .yardr/tellsites as hook,",
+		}, nil},
+		{"a store write with its row passes the tell sites", tellRow, 0, nil, []string{"tell site "}},
+		// Read as rows, the comment lines would stand in no state the tells know.
+		{"the tell sites skip a comment line", "# one site a line: its file, its function, its bucket\n  # " + tellRow + "\n" + tellRow, 0, nil, []string{"tell site "}},
+		{"a row whose write is gone only warns in the tell sites", tellRow + "internal/store/x.go g bCrew 1 hook g tells beside its put\n", 0, []string{
+			"test: warning: listed tell site internal/store/x.go g bCrew 1 is gone: take its row out or restore the write",
+		}, nil},
+		{"a skip with no proof fails the tell sites", tellSite + " skip\n", 1, []string{
+			"test: tell site " + tellSite + " stands skip with no proof named",
+		}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			writeFile(t, dir, "internal/store/x.go", "package store\n\nfunc f(w *Tx) error {\n\treturn put(w.Tx, bCrew, \"ada\", nil)\n}\n")
+			if c.rows != "" {
+				writeFile(t, dir, ".yardr/tellsites", c.rows)
+			}
+			out, code := run(t, dir, "tellsitebudget")
+			wantRun(t, out, code, c.code, c.has...)
+			wantNot(t, out, c.hasNot...)
+		})
+	}
 
 	// warnLine is what the file size budget says of any file with fewer than
 	// 50 lines of room under its ceiling, whether the ceiling is a table row or
