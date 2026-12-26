@@ -819,16 +819,29 @@ func TestYardTestSaysItsBase(t *testing.T) {
 		})
 	}
 	// CI's checkout: one commit, no origin/main. After git's own complaint.
-	t.Run("a landing with a base that is not there", func(t *testing.T) {
-		t.Parallel()
-		dir := copyFixture(t, template)
-		out, code := run(t, dir, "YARDR_LANDING=1")
-		want := "test: YARDR_LANDING is set, and origin/main (the default, YARDR_BASE not being set) is no commit here, or has none in common with HEAD: the whole suite\n" +
-			"test: no comparable base: running the socket suites beside the first run\n"
-		if code != 0 || !strings.HasSuffix(out, want) {
-			t.Errorf("exit %d, output %q, want exit 0 and at its end %q", code, out, want)
-		}
-	})
+	// A runner, which GITHUB_ACTIONS names, leaves the socket suites to its
+	// workflow's test-rpc job; the yard's own run with no base keeps them.
+	for _, c := range []struct {
+		name string
+		env  []string
+		leg  string
+	}{
+		{"a landing with a base that is not there", nil,
+			"no comparable base: running the socket suites beside the first run"},
+		{"a CI runner's landing with a base that is not there", []string{"GITHUB_ACTIONS=true"},
+			"no comparable base, on a CI runner: skipping the socket suites, which the test-rpc job runs"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			dir := copyFixture(t, template)
+			out, code := run(t, dir, append([]string{"YARDR_LANDING=1"}, c.env...)...)
+			want := "test: YARDR_LANDING is set, and origin/main (the default, YARDR_BASE not being set) is no commit here, or has none in common with HEAD: the whole suite\n" +
+				"test: " + c.leg + "\n"
+			if code != 0 || !strings.HasSuffix(out, want) {
+				t.Errorf("exit %d, output %q, want exit 0 and at its end %q", code, out, want)
+			}
+		})
+	}
 	t.Run("a base ahead of HEAD", func(t *testing.T) {
 		t.Parallel()
 		dir := copyFixture(t, template)
@@ -2333,6 +2346,12 @@ func TestYardTestRunsAgainWhenTheBuildCacheLostAFile(t *testing.T) {
 			[]string{landing[0], landing[1], landing[2], landing[3], landing[4], landing[5], landing[5]}, 1, true, noBase, ""},
 		{"landing: the socket step twice", "rpc", "2", cacheLost, false,
 			[]string{landing[0], landing[1], landing[2], landing[3], landing[4], landing[5], landing[5]}, 3, true, noBase, "test: FAILED: env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/ ./internal/cli/"},
+		// A CI runner with no base: the workflow's test-rpc job runs every
+		// package over the socket, so no go command here has YARDR_TEST_RPC,
+		// and the race leg has go's own -p (legflag).
+		{"landing: a CI runner with no base starts no socket step", "none", "0", "never printed", true,
+			[]string{landing[0], landing[1], landing[2], landing[3], "test -race ./..."}, 0, false,
+			append(slices.Clone(noBase), "GITHUB_ACTIONS=true"), ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -7055,6 +7074,20 @@ func TestYardTestBudgets(t *testing.T) {
 		}
 		if len(deadlines) == 2 && deadlines[0] != deadlines[1] {
 			t.Errorf("ci.yml's deadline is %d s and release.yml's %d s: the two jobs are kept in step", deadlines[0], deadlines[1])
+		}
+	})
+
+	// The gate leaves the socket suites to the test-rpc job on a runner with no
+	// base to compare with (whole). A workflow that lost that job, or ran less
+	// there, would lose those tests with nothing red to say so.
+	t.Run("ci.yml and release.yml run every package over the socket in their test-rpc job", func(t *testing.T) {
+		t.Parallel()
+		const socket = "YARDR_TEST_RPC=1 go test ./..."
+		for _, file := range []string{"ci.yml", "release.yml"} {
+			steps := workflowYML(t, file).Jobs["test-rpc"].Steps
+			if !slices.ContainsFunc(steps, func(s ciStep) bool { return strings.TrimSpace(s.Run) == socket }) {
+				t.Errorf("%s has no test-rpc job that runs %q: %s leaves the socket suites to it on a runner", file, socket, yardTest)
+			}
 		}
 	})
 

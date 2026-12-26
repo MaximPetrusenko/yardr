@@ -52,17 +52,19 @@ jobs:
             exit 1
           fi
       # The depot's test command as the assembly runs it on what lands: go
-      # vet, go test -race over every package, and the store/dispatch/web/cli
-      # suites again through the unix-socket client. It is the whole suite
-      # here because the checkout has no base to compare with. Running the
-      # script itself keeps CI and the landing from drifting apart. It ends
-      # itself at 25 of the job's 30 minutes, with its log (ci.yml says why).
+      # vet and go test -race over every package. It is the whole suite here
+      # because the checkout has no base to compare with, and for the same
+      # reason the script leaves the suites a landing runs again through the
+      # unix-socket client to test-rpc, which runs every package that way.
+      # Running the script itself keeps CI and the landing from drifting
+      # apart. It ends itself at 25 of the job's 30 minutes, with its log
+      # (ci.yml says why).
       - name: depot tests (.yardr/test, as for a landing)
         run: YARDR_TEST_DEADLINE=1500 YARDR_LANDING=1 sh .yardr/test
 
-  # What that run leaves out: the plain (non-race) build, and every package,
-  # not just four, through the unix-socket client. The same steps as ci.yml's
-  # test-plain job; keep the two in step.
+  # What that run leaves out: the plain (non-race) build, and every package
+  # through the unix-socket client. The same steps as ci.yml's test-plain job;
+  # keep the two in step.
   test-plain:
     runs-on: ubuntu-latest
     timeout-minutes: 20

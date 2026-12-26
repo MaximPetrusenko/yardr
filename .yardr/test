@@ -28,7 +28,9 @@
 # runs when there is no comparable base, when nothing changed, and when
 # what changed cannot be selected: go.mod or go.sum, a deletion, or a
 # file no row knows, each of which the selection itself would test as
-# everything. When the branch changed nothing that is compiled, every
+# everything. A CI runner with no comparable base runs no suite over the
+# socket: its workflow's test-rpc job runs every package that way.
+# When the branch changed nothing that is compiled, every
 # program and every test binary is built from the source the base
 # passed with, only a test that opens a changed file by path can
 # differ, and the run is the plain selection alone, without -race: it
@@ -2539,11 +2541,14 @@ socketsuites='store dispatch web cli'
 # except through a package none of them imports, which is the same
 # reach the plain run already accepts everywhere else.
 # Without a comparable base there is no selection, and a file no row knows
-# selects everything, so either way they all run. One line says whether the
-# leg runs and why. The leg is judged on the plain selection, before the
-# black-box suites are added: none of them is a socket suite, so adding
-# them first would not change it, and judging it first keeps the line
-# honest.
+# selects everything, so either way they all run. A CI runner with no base is
+# the exception (GITHUB_ACTIONS, legflag's mark): the workflow's test-rpc job
+# runs every package over the socket, so a leg here would run these again, on
+# the cores the race leg needs. TestYardTestBudgets holds the workflows to
+# that job. One line says whether the leg runs and why. The leg is judged on
+# the plain selection, before the black-box suites are added: none of them is
+# a socket suite, so adding them first would not change it, and judging it
+# first keeps the line honest.
 whole() {
   gatephase "preparing the landing test run"
   if [ "$2" = selection ]; then
@@ -2572,6 +2577,9 @@ whole() {
     else
       echo "test: the plain selection holds neither store, dispatch, web nor cli: skipping the socket suites"
     fi
+  elif [ -n "$GITHUB_ACTIONS" ]; then
+    leg=
+    echo "test: no comparable base, on a CI runner: skipping the socket suites, which the test-rpc job runs"
   else
     echo "test: no comparable base: running the socket suites beside the first run"
   fi

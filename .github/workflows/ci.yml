@@ -35,16 +35,19 @@ jobs:
   # three. release.yml has the same three; keep the two in step.
   #
   # The depot's test command as the assembly runs it on what lands: go
-  # vet, go test -race over every package, and the store/dispatch/web
-  # suites again through the unix-socket client. It is the whole suite
-  # here because the checkout has no base to compare with. Running the
-  # script itself keeps CI and the landing from drifting apart. It takes 10
-  # to 17 minutes on a runner's four cores when it finishes. Its 30 minutes
-  # are well over the longest of those, because a run that outgrows its limit
-  # is cancelled, and a cancelled job keeps no log: it says nothing about the
-  # tests. The step ends itself at 25 minutes instead (YARDR_TEST_DEADLINE,
-  # which the header of .yardr/test explains), saying what was running, and
-  # fails with its log.
+  # vet and go test -race over every package. It is the whole suite here
+  # because the checkout has no base to compare with, or, on a push to
+  # main, has changed nothing from it. The suites a landing runs again
+  # through the unix-socket client are not run here, since test-rpc runs
+  # every package that way: a push selects none of them, and without a base
+  # the script leaves them to it. Running the script itself keeps CI and the
+  # landing from drifting apart. It takes 10 to 17 minutes on a runner's four
+  # cores when it finishes. Its 30 minutes are well over the longest of
+  # those, because a run that outgrows its limit is cancelled, and a
+  # cancelled job keeps no log: it says nothing about the tests. The step
+  # ends itself at 25 minutes instead (YARDR_TEST_DEADLINE, which the header
+  # of .yardr/test explains), saying what was running, and fails with its
+  # log.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -67,11 +70,11 @@ jobs:
       - name: depot tests (.yardr/test, as for a landing)
         run: YARDR_TEST_DEADLINE=1500 YARDR_LANDING=1 sh .yardr/test
 
-  # What that run leaves out: the plain (non-race) build, and every package,
-  # not just four, through the unix-socket client. Each is a job of its own,
-  # so the rpc run no longer leans on results the plain run cached, and tests
-  # every package. Each takes a fraction of the depot's run, and its limit is
-  # lower for that.
+  # What that run leaves out: the plain (non-race) build, and every package
+  # through the unix-socket client. Each is a job of its own, so the rpc run
+  # no longer leans on results the plain run cached, and tests every package.
+  # Each takes a fraction of the depot's run, and its limit is lower for
+  # that.
   test-plain:
     runs-on: ubuntu-latest
     timeout-minutes: 20

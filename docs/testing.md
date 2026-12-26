@@ -352,10 +352,15 @@ landing that finds what the run missed. A landing with no comparable base
 runs the whole suite and says `(no comparable base)` there.
 
 CI's `test` job runs `YARDR_LANDING=1 sh .yardr/test` on a one-commit
-checkout, so its `origin/main` is `HEAD` and it runs the whole suite under
-`-race` on every push, 10 to 17 minutes on a runner's four cores. A job that
-runs past its `timeout-minutes` is cancelled and keeps no log, so the step
-sets `YARDR_TEST_DEADLINE=1500`, 25 of the job's 30 minutes (ci.yml and
+checkout, so it runs the whole suite under `-race`, 10 to 17 minutes on a
+runner's four cores: on a push to main `origin/main` is `HEAD` and nothing has
+changed, and on a pull request or a release there is no base to compare with.
+It runs no suite over the socket either way. A push selects none of them, and
+with no base a CI runner (`GITHUB_ACTIONS`) leaves them to the workflow's
+`test-rpc` job, which runs every package that way (a case of
+`TestYardTestBudgets` holds both workflows to that job). A job that runs past
+its `timeout-minutes` is cancelled and keeps no log, so the step sets
+`YARDR_TEST_DEADLINE=1500`, 25 of the job's 30 minutes (ci.yml and
 release.yml, held to it by a case of `TestYardTestBudgets`). A run still going
 then says which gate step it was in, the load, the memory and disk, every
 process it started with its age and size, and the five largest of the machine.
@@ -376,8 +381,9 @@ alone misses. `contrib/demo-line` is one because it builds yardr through
 because its `TestPackAPI1Script` builds yardr, runs its commands from a
 script and compares them with a golden. Beside the race leg the landing runs
 the socket leg: those of the `store`, `dispatch`, `web` and `cli` suites
-that the pick holds (all four where there is no base to pick from), again
-with `YARDR_TEST_RPC=1`, so that the store they open is reached over a unix
+that the pick holds (all four where there is no base to pick from, except on a
+CI runner, which leaves them to the workflow's `test-rpc` job), again with
+`YARDR_TEST_RPC=1`, so that the store they open is reached over a unix
 socket. Every `yardr` command reaches the yard that way, and a refusal
 arrives there as plain text, so a command that works in the process can fail
 through the server. A landing that changed nothing compiled runs the plain
