@@ -19,12 +19,14 @@ import (
 // /blobs/<hash> serves it and `yardr bead files` lists it. The kinds and the
 // limits are a note's: the type the bytes say, the size the yard's
 // blob_max_bytes allows at PutBlob, and MaxNoteFiles files at most. A file
-// that is neither an image nor plain text is carried and shown as a link.
+// that is neither an image nor plain text is carried and shown as a link. A
+// stage card that takes over a question which names moves (askmoves.go) holds
+// its files too, and the card's note names them as well.
 //
 // The files, and so the ask's JSON, stay in the yard that asks: peerAsk
 // carries no blobs, so an ask to another yard takes none, a copy sent by reach
-// goes without them (withoutFiles), and an ask another yard sends that names
-// one is refused (validAsk).
+// and a stage card put to another yard go without them (withoutFiles), and an
+// ask another yard sends that names one is refused (validAsk).
 
 // hasFiles reports whether the ask carries a file, as context or on an option.
 func (a Ask) hasFiles() bool {
@@ -90,8 +92,6 @@ func (s *Store) askFilesShape(ask *Ask) error {
 		return fmt.Errorf("a run ask takes no --file and no --option-file: its answer is the operator's approval of the command, or a decline")
 	case ask.DepotPush != nil:
 		return fmt.Errorf("a depot-push ask takes no --file and no --option-file: its answer is the operator's approval, or a decline")
-	case len(ask.Move) > 0:
-		return fmt.Errorf("--file and --option-file take no --move: the card of moves at decide quotes the question in words and would lose the files")
 	case strings.Contains(ask.To, "@"):
 		return fmt.Errorf("--file and --option-file stay in the yard that asks: %s is of another yard, and no file crosses a link with an ask", ask.To)
 	}

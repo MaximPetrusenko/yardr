@@ -57,8 +57,6 @@ func askFiles(ctx context.Context, st store.API, q *store.Ask, files, optionFile
 		return fmt.Errorf("a run ask takes no --file and no --option-file: its answer is the operator's approval of the command, or a decline")
 	case q.DepotPush != nil:
 		return fmt.Errorf("a depot-push ask takes no --file and no --option-file: its answer is the operator's approval, or a decline")
-	case len(q.Move) > 0:
-		return fmt.Errorf("--file and --option-file take no --move: the card of moves at decide quotes the question in words and would lose the files")
 	case strings.Contains(q.To, "@"):
 		return fmt.Errorf("--file and --option-file stay in the yard that asks: %s is of another yard, and no file crosses a link with an ask", q.To)
 	}

@@ -1,13 +1,19 @@
 package store_test
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/yardkey"
 )
 
 // askMovesFlow is the shape of the depot's own flow: work stages send a bead
@@ -388,5 +394,164 @@ func askMovesRefusals(t *testing.T) {
 	}
 	if got := stageAsks(t, y.api, work.ID); len(got) != 1 || got[0].Note.Seq != seq || !slices.Equal(got[0].Ask.Move, []string{"backlog", "new"}) {
 		t.Fatalf("the ask with moves as filed: %+v", got)
+	}
+}
+
+// askPickFlow is the flow of a pick between pictures: directions puts the
+// question, and picked finishes the bead. directions is a way on from decide
+// only for a bead whose question brought it there.
+const askPickFlow = "backlog -> directions\n" +
+	"directions -> decide on question | backlog\n" +
+	"decide -> picked | backlog\n" +
+	"picked terminal\n"
+
+// A question of pictures that names each pick's move becomes the card of moves,
+// files and all: each option keeps its picture and the card keeps the context
+// ones, its note naming them so that the yard keeps and serves them. Where a
+// named move is no longer offered, the stage's card has them all as context, and
+// a card for a person of another yard is sent without them.
+func askMovesCarryFiles(t *testing.T) {
+	t.Helper()
+	y := stageMovesYardOf(t, askPickFlow, map[string]string{"decide": stageMovesFile},
+		map[string][]string{"decide": {"ada"}})
+	picture := func(name string) store.BlobRef {
+		t.Helper()
+		ref, err := y.api.PutBlob(y.ctx, []byte("\x89PNG\r\n\x1a\n a picture: "+name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ref.Name = name
+		return *ref
+	}
+	before, a, b, c := picture("before.png"), picture("a.png"), picture("b.png"), picture("c.png")
+	all := []store.BlobRef{before, a, b, c}
+	asked := func(title string) (string, uint64) {
+		t.Helper()
+		bead, err := y.api.CreateBead(y.ctx, store.NewBead{Title: title, Depot: "web", Stage: "directions"}, "me")
+		if err != nil {
+			t.Fatal(err)
+		}
+		seq, err := y.api.AddAsk(y.ctx, bead.ID, store.Ask{
+			Question: "Which direction?", To: "ada", Context: []string{"One picture each."},
+			Files: []store.BlobRef{before},
+			Options: []store.AskOption{
+				{Label: "Rail", Consequence: "the rail stays", File: &a},
+				{Label: "Tiles", Consequence: "the tiles win", File: &b},
+				{Label: "Again", Consequence: "three more are drawn", File: &c},
+			},
+			Move: []string{"picked", "picked", "directions"},
+		}, "the-agent")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return bead.ID, seq
+	}
+	toDecide := func(id string) {
+		t.Helper()
+		if _, err := y.api.Done(y.ctx, id, "question", "", store.Expect{}, "me"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := func(a store.Ask) (out []*store.BlobRef) {
+		for _, o := range a.Options {
+			out = append(out, o.File)
+		}
+		return out
+	}
+
+	// One card stands with the question, its options and their files, and the
+	// hand ask is taken back.
+	id, seq := asked("the rail")
+	toDecide(id)
+	got := stageAsks(t, y.api, id)
+	if len(got) != 2 || got[0].Note.Seq != seq || got[0].State != store.AskTakenBack || got[1].State != store.AskOpen {
+		t.Fatalf("asks on arrival: %+v, want the question taken back and one card", got)
+	}
+	card := got[1].Ask
+	if !strings.HasPrefix(card.Question, "Which direction? — "+id) || !slices.Equal(card.Move, []string{"->picked", "->picked", "->directions"}) {
+		t.Fatalf("the card asks %q, moves %q", card.Question, card.Move)
+	}
+	if !reflect.DeepEqual(card.Files, all[:1]) || !reflect.DeepEqual(files(card), []*store.BlobRef{&a, &b, &c}) {
+		t.Fatalf("the card holds %+v and on its options %+v, want the question's files where they were", card.Files, files(card))
+	}
+	// Its note names them, context first. The question's note names them too and
+	// stays on the bead, so a prune alone cannot show that the card's does.
+	if !reflect.DeepEqual(got[1].Note.Files, all) {
+		t.Fatalf("the card's note carries %+v, want %+v", got[1].Note.Files, all)
+	}
+	old := time.Now().Add(-2 * store.BlobGrace)
+	for _, ref := range all {
+		if err := os.Chtimes(y.own.BlobPath(ref.Hash), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if res, err := y.api.Prune(y.ctx, store.Retention{}, "jo"); err != nil || res.Blobs != 0 {
+		t.Fatalf("a prune of the card's files = %+v, %v", res, err)
+	}
+	if err := y.api.AddAnswer(y.ctx, id, store.Answer{Ask: got[1].Note.Seq, Option: 2}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := y.api.GetBead(y.ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answered := stageAsks(t, y.api, id)[1]
+	if lines := strings.Join(answered.Lines(agents.Catalogue()), "\n"); moved.Stage != "picked" || moved.Status != "closed" ||
+		answered.State != store.AskAnswered || !strings.Contains(lines, "ada picked 2 (Tiles)") {
+		t.Fatalf("after the pick of option 2: stage %s, %s, card %s:\n%s", moved.Stage, moved.Status, answered.State, lines)
+	}
+
+	// Moved to decide by hand, the bead has no way back to directions, so the
+	// card is the stage's own and quotes the question. Every file stands as
+	// context, and each quoted option names its own.
+	id, _ = asked("by hand")
+	if _, err := y.api.Advance(y.ctx, id, "decide", store.Expect{}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	got = stageAsks(t, y.api, id)
+	if len(got) != 2 || got[0].State != store.AskTakenBack || !got[1].Ask.Moves {
+		t.Fatalf("asks after a move no longer offered: %+v, want the question taken back and the card of moves", got)
+	}
+	card = got[1].Ask
+	if !reflect.DeepEqual(card.Files, all) || !reflect.DeepEqual(files(card), []*store.BlobRef{nil, nil}) || !reflect.DeepEqual(got[1].Note.Files, all) {
+		t.Fatalf("the card of moves holds %+v, its options %+v and its note %+v, want every file as context", card.Files, files(card), got[1].Note.Files)
+	}
+	for _, want := range []string{"1. Rail - the rail stays (file: a.png)", "3. Again - three more are drawn (file: c.png)", "no longer offered here (directions)"} {
+		if quote := strings.Join(card.Context, "\n"); !strings.Contains(quote, want) {
+			t.Errorf("the card of moves says %q, want %q", quote, want)
+		}
+	}
+
+	// A person of another yard is sent the card without the files, since a link
+	// carries no blobs. The card this yard keeps for them has them.
+	k, _, err := yardkey.Ensure(filepath.Join(t.TempDir(), "north.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y.api.AddPeer(y.ctx, store.Peer{Name: "north", Key: store.Public(k)}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y.api.AllowPeer(y.ctx, "north", store.PeerAllow{Send: []string{"ask"}}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.api.PutGroup(y.ctx, store.Group{Name: "decide-people", Runner: "manual", Members: []string{"ada@north"}}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	id, _ = asked("far away")
+	toDecide(id)
+	got = stageAsks(t, y.api, id)
+	if len(got) != 2 || got[1].Ask.To != "ada@north" || !reflect.DeepEqual(got[1].Note.Files, all) {
+		t.Fatalf("the card for a person of another yard: %+v, want it here with its files", got)
+	}
+	out, err := y.api.PeerOutbox(y.ctx, "north", 0)
+	if err != nil || len(out) != 1 {
+		t.Fatalf("outbox = %+v, %v", out, err)
+	}
+	var sent askBody
+	if err := json.Unmarshal(out[0].Body, &sent); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent.Ask.Options) != 3 || len(sent.Ask.Files) != 0 || !reflect.DeepEqual(files(sent.Ask), []*store.BlobRef{nil, nil, nil}) {
+		t.Fatalf("what crossed the link: %+v, want the options and no file", sent.Ask)
 	}
 }

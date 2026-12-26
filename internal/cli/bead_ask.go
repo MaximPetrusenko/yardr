@@ -120,8 +120,8 @@ The web card shows pictures as a gallery, plain texts side by side and other
 files as links; prime, review and bead show give each one's path. The label
 must still say what the option is, since a client that does not know the field
 shows the label and the line alone. Files are refused on a secret, run or
-depot-push ask, with --move and --to <person>@<peer>: they stay in the
-asking yard; a reach copy to a trusted name in another yard goes without them.
+depot-push ask and with --to <person>@<peer>: they stay in the asking yard, and
+a reach copy or a stage's card sent to another yard goes without them.
 
 --default <n>[,<n>...] with --by <time> names what the yard takes if nobody has
 answered by then: the option, or with --several the options. When the time comes
@@ -160,10 +160,12 @@ that option sends the bead, a name decide's card of moves offers from the
 stage the bead is in (a mistyped one is refused here, with what is
 offered). At decide the question becomes the card: its options, each moving
 the bead as named, the recommended one marked, and the pick reaches whoever
-works the bead next as the option picked. With no --move the card of moves
-quotes the question and its options instead. Either way the question is
-taken back when the card is put. --move names no prose, so it goes beside -
-with the labeled lines.
+works the bead next as the option picked. Its files go with it, each option's
+on that option, so a pick between pictures moves the bead. With no --move the
+card of moves quotes the question and its options instead, and a question with
+files stands alone, with no card. A question the card takes over is taken back
+as the card is put. --move names no prose, so it goes beside - with the labeled
+lines.
 
 --to <person>@<peer> asks a person of a linked yard: the ask is stored on
 the bead as any ask, and queued for the peer's yard in the same write,

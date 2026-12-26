@@ -465,7 +465,6 @@ func testBeadAskFiles(t *testing.T) {
 		{"two files for an option", append(slices.Clone(two), "--option-file", "1="+dark, "--option-file", "1="+light), "option 1 has a file already"},
 		{"a file that is not there", append(slices.Clone(two), "--file", ghost), "ghost.png"},
 		{"two pictures of the name a page asks for", append(slices.Clone(two), "--file", twice, "--file", one, "--option-file", "1="+other), "2 of the files given are called twice.png"},
-		{"files with a move", append(slices.Clone(two), "--move", "new", "--move", "backlog", "--file", before), "take no --move"},
 		{"files to another yard", append(slices.Clone(two), "--to", "ada@north", "--option-file", "1="+dark), "stay in the yard that asks"},
 		{"files on a secret ask", []string{"ask", id, "The key?", "--context", "why.", "--secret", "crm", "--file", before}, "a secret ask takes no --file"},
 		{"files with take-back", []string{"ask", "--take-back", id, "1", "-", "--file", before}, "nothing of a question: not --file"},
@@ -638,6 +637,23 @@ func testBeadAskMove(t *testing.T) {
 	}
 	if got := moves(); len(got) != 2 {
 		t.Fatalf("a refused ask left asks: %q", got)
+	}
+
+	// Files go with the moves: the card that takes the question over shows them.
+	shot := filepath.Join(t.TempDir(), "shot.png")
+	if err := os.WriteFile(shot, []byte("\x89PNG\r\n\x1a\n a shot"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, a.beadCmd(), append(slices.Clone(two), "--move", "new", "--move", "backlog", "--file", shot, "--option-file", "2="+shot)...); err != nil {
+		t.Fatalf("files with moves: %v", err)
+	}
+	notes, err := st.Notes(ctx, b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask, err := store.ParseAsk(notes[len(notes)-1])
+	if err != nil || len(ask.Files) != 1 || ask.Options[1].File == nil || !slices.Equal(ask.Move, []string{"new", "backlog"}) {
+		t.Fatalf("the ask with files and moves = %+v, %v", ask, err)
 	}
 }
 

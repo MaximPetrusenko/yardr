@@ -87,11 +87,13 @@ type AskTemplate struct {
 	// by framed from the bead the card is for: a copy's own value, never the
 	// stage file's.
 	head string
-	// about and quote are the yard's own, set on a copy by absorb for a card
-	// that takes over a question (askmoves.go), never by the stage file: the
-	// beads the question is about, which the card carries, and the question
-	// and its options as lines, which framed puts in the context.
+	// about, files and quote are the yard's own, set on a copy by absorb for a
+	// card that takes over a question (askmoves.go), never by the stage file:
+	// the beads the question is about and its context files, which the card
+	// carries, and the question and its options as lines, which framed puts in
+	// the context.
 	about []string
+	files []BlobRef
 	quote []string
 	// summaries are the flow's stages' `summary:` lines, put in by stageTemplate.
 	summaries map[string]string
@@ -119,6 +121,8 @@ type AskTemplateOption struct {
 	// noteRequired says the pick needs words, set on the card's options by
 	// needWords and stored on the ask (AskOption.NoteRequired).
 	noteRequired bool
+	// file is the file of the option of a question the card took over (absorb).
+	file *BlobRef
 }
 
 // fires is the move picking the option fires: its outcome, else its own.

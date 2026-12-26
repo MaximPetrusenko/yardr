@@ -1228,13 +1228,15 @@ choice, each with its `name` (where it has one), `type` and `bytes`, and never t
 label must still say what the option is, since a client that does not know the field
 (footplate, the phones, the hosted MCP) shows the label and the line alone.
 
-Files are refused on a secret, run or depot-push ask, with `--move` (the card of moves at
-decide quotes the question in words and would lose them, so an ask with files is never taken
-over by it, and stands beside the bead as an ask that takes several does), and with
-`--to <person>@<peer>`: the files stay in the yard that asks, since a link carries no blobs
-with an ask. A copy sent by [reach](peers.md#reach-a-users-asks-are-also-sent-to-the-name) to
-a trusted name of another yard goes without them and shows each option's label and line alone.
-A stage's own `## Ask` card has none.
+Files go with `--move`: the card of moves that takes the question over (below) shows the context
+files as its own and each option's file on its option, so that a pick between pictures moves the
+bead. An ask with files and no `--move` is never taken over, and stands beside the bead as an ask
+that takes several does. Files are refused on a secret, run or depot-push ask and with
+`--to <person>@<peer>`: they stay in the yard that asks, since a link carries no blobs with an ask.
+A copy sent by [reach](peers.md#reach-a-users-asks-are-also-sent-to-the-name) to a trusted name of
+another yard, and a stage's card for a person of another yard, go without them and show each
+option's label and line alone. A stage's own `## Ask` card has none but those of a question it
+takes over.
 
 A yes may be good for one act, or only for a day. `yardr bead ask --uses <n>=<count>` limits how
 many acts a pick of option `n` is good for and `--until <n>=<time>` until when, or both, each once
@@ -1246,7 +1248,7 @@ time has passed is refused, saying why. The ask is refused, and nothing is store
 1, a time that has passed or is more than 30 days ahead, an option the ask has not, either flag with
 `--several` or `--move`, and a `--default` naming a limited option, since the yard never gives a
 limited yes by itself. A stage's card of moves leaves an ask with a limit standing, as it does one
-with files.
+with files and no `--move`.
 
 The asker records each act before doing it: `yardr bead ask --use <bead> <ask> <what it is for, or -
 for stdin>`, the asker's or the operator's alone, by the rule `--take-back` has. It writes nothing
@@ -1344,24 +1346,25 @@ with what the stage offers. When the bead arrives in a stage with a `moves`
 card and that question is the only ask standing on it, open or put aside, the
 question becomes the card. Where every option named a move the stage still
 offers, the card is the question's own: its question, context, options with the
-recommendation marked and about-beads, each option firing its move, with no
-`You decide` and no move of the stage appended, one card for each person of the
-stage as every card is. Each option's consequence is the asker's words followed
-by the yard's own for the move, in parentheses, so that a label cannot hide
-where its pick sends the bead. The pick is recorded as the option picked, with
-the person's words beside it, and is what whoever works the bead next reads. Where
-it named none, or a move is no longer offered (the bead was moved there by hand,
-so the stage that asked is no way back; the card says which), the card is the
-stage's card of moves, put for a question as above, with the question, its
-context and its numbered options, the recommendation marked, quoted in its
-lines. Either way the question is taken back in the same write, authored `yard`,
-naming the card, so that nothing stays answerable on the bead; it is answered
-once, on the card. An ask that wants words, a secret, a command, a setup or a
-depot-push, an ask that takes several picks (`yardr bead ask --several`, which takes no
-`--move`: several picks name no one place), and a bead with two asks standing, are not
-taken over and keep the rule above. The moves on an ask move nothing by themselves: the question
-answered anywhere else records the pick, as an ask always did, and `--new` takes
-none.
+recommendation marked, files and about-beads, each option firing its move and
+showing its own file, with no `You decide` and no move of the stage appended, one
+card for each person of the stage as every card is. Each option's consequence is
+the asker's words followed by the yard's own for the move, in parentheses, so that
+a label cannot hide where its pick sends the bead. The pick is recorded as the
+option picked, with the person's words beside it, and is what whoever works the
+bead next reads. Where it named none, or a move is no longer offered (the bead was
+moved there by hand, so the stage that asked is no way back; the card says which),
+the card is the stage's card of moves, put for a question as above, with the
+question, its context and its numbered options, the recommendation marked, quoted
+in its lines, and the question's files as context, each quoted option ending with
+its file's name. Either way the question is taken back in the same write, authored
+`yard`, naming the card, so that nothing stays answerable on the bead; it is
+answered once, on the card. An ask that wants words, a secret, a command, a setup
+or a depot-push, an ask that takes several picks (`yardr bead ask --several`,
+which takes no `--move`: several picks name no one place), an ask with files that
+names no move, and a bead with two asks standing, are not taken over and keep the
+rule above. The moves on an ask move nothing by themselves: the question answered
+anywhere else records the pick, as an ask always did, and `--new` takes none.
 
 Every entry into a manual stage with a template puts one ask per
 user-member of the stage's group, authored `yard`, in the move's write: a

@@ -315,7 +315,6 @@ func TestAddAsk(t *testing.T) {
 		{"files on a secret ask", Ask{Question: "q?", To: "mckean", Context: []string{"why"}, Secret: &AskSecret{Source: "crm"}, Files: files}, "a secret ask takes no --file"},
 		{"files on a run ask", Ask{Question: "q?", To: "mckean", Context: []string{"why"}, Run: &AskRun{Argv: []string{"peer", "allow", "north"}}, Files: files}, "a run ask takes no --file"},
 		{"files on a depot-push ask", Ask{Question: "q?", To: "mckean", Context: []string{"why"}, DepotPush: &AskDepotPush{Depot: "yard"}, Files: files}, "a depot-push ask takes no --file"},
-		{"files with a move", func() Ask { a := linksAsk(); a.Move = []string{"done", "done"}; a.Files = files; return a }(), "take no --move"},
 		{"files to another yard", func() Ask { a := linksAsk(); a.To = "ada@north"; a.Options[0].File = &files[0]; return a }(), "stay in the yard that asks"},
 		{"too many files", func() Ask { a := linksAsk(); a.Files = slices.Repeat(files, MaxNoteFiles+1); return a }(), "an ask carries at most 64 files, not 65"},
 		{"a name no letter carries", func() Ask { a := linksAsk(); a.Files = []BlobRef{{Hash: png.Hash, Name: "../a.png"}}; return a }(), "a file's name holds no / or \\"},

@@ -2232,8 +2232,8 @@ func TestStageAskMovesYieldToAHandAsk(t *testing.T) {
 		t.Fatalf("a question that takes several on arrival: %q, want only %q", got, want)
 	}
 
-	// A question with files is not taken over either: the card quotes the
-	// question in words and would lose the pictures it is picked by.
+	// A question with files that names no move is not taken over either: a card
+	// that quoted it in words would leave each picture off the option it is for.
 	id = newBead("asked with files")
 	pic, err := y.api.PutBlob(y.ctx, []byte("\x89PNG\r\n\x1a\n the design"))
 	if err != nil {
@@ -2352,6 +2352,10 @@ func TestStageAskMovesYieldToAHandAsk(t *testing.T) {
 	t.Run("named moves", func(t *testing.T) {
 		t.Parallel()
 		askMovesTakeOverTheQuestion(t)
+	})
+	t.Run("named moves with files", func(t *testing.T) {
+		t.Parallel()
+		askMovesCarryFiles(t)
 	})
 	t.Run("file-time validation", func(t *testing.T) {
 		t.Parallel()

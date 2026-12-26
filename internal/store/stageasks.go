@@ -242,11 +242,11 @@ func (t *AskTemplate) stageAsk(to, stage string, entry uint64) Ask {
 		options := make([]AskOption, 0, len(t.Options))
 		move := make([]string, 0, len(t.Options))
 		for _, o := range t.Options {
-			options = append(options, AskOption{Label: o.Outcome, Consequence: o.Consequence, NoteRequired: o.noteRequired})
+			options = append(options, AskOption{Label: o.Outcome, Consequence: o.Consequence, File: o.file, NoteRequired: o.noteRequired})
 			move = append(move, o.fires())
 		}
 		return Ask{Question: t.Question, To: to, Context: context, Options: options,
-			Recommend: t.Recommend, Why: t.Why, About: t.about, Stage: stage, Move: move, Entry: entry,
+			Recommend: t.Recommend, Why: t.Why, About: t.about, Files: t.files, Stage: stage, Move: move, Entry: entry,
 			Moves: t.Kind == AskMoves, Head: t.askHead()}
 	case AskCheck:
 		done := fmt.Sprintf("the bead leaves %s (outcome %s)", stage, t.Move)
@@ -681,7 +681,7 @@ func (w *wtx) putRemoteAsk(row *beadRow, ask Ask, stage string, member string) (
 // queueStageAskPeer sends the yard's stage ask to name on p. A direct remote
 // member and a local member reached through p use the same peer ask path.
 func (w *wtx) queueStageAskPeer(row *beadRow, ask Ask, n *Note, p *Peer, name string) (*PeerOut, error) {
-	sent := ask
+	sent := ask.withoutFiles() // a peer holds none of the blobs
 	sent.To = name + "@" + p.Name
 	// A peer needs about-bead titles and stages to render the related beads.
 	about := make([]peerAskBead, 0, len(ask.About))
@@ -709,13 +709,14 @@ func (w *wtx) queueStageAskPeer(row *beadRow, ask Ask, n *Note, p *Peer, name st
 }
 
 // storeStageAsk stores ask on the bead row as a note of kind ask, written
-// by the yard, and answers the note.
+// by the yard, and answers the note. The note names the ask's files, which is
+// what keeps and serves them.
 func (w *wtx) storeStageAsk(row *beadRow, ask Ask) (*Note, error) {
 	text, err := json.Marshal(ask)
 	if err != nil {
 		return nil, err
 	}
-	return w.addNoted(row, NoteAsk, string(text), stageAskAuthor)
+	return w.addNotedNotify(row, NoteAsk, string(text), stageAskAuthor, "", ask.fileRefs())
 }
 
 // latestStayEntry is the seq of the event that entered the bead into its

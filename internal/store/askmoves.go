@@ -11,17 +11,18 @@
 // When the bead arrives in a stage that offers its moves as a card (a moves
 // template), the yard does not put that card beside the question: the question
 // becomes the card (absorb). Where every option named a move the stage still
-// offers, the card is the agent's own, its question, context, options and
-// recommendation, each option firing its move, so that one card carries one
+// offers, the card is the agent's own, its question, context, options, files
+// and recommendation, each option firing its move, so that one card carries one
 // pick and the pick reaches whoever works the bead next as the option picked.
 // Each option says what it does in the asker's words and then in the yard's,
 // so that a label that disagrees with its move is seen by the one who picks.
 // Where none did, or a move is no longer offered, it is the stage's card of
-// moves with the question and its options quoted on it. Either way the hand
-// ask is taken back in the same write, naming the card (consumeQuestion), so
-// that nothing stays answerable on the bead for whoever works it next. The
-// moves on an ask move nothing by themselves: the ask answered anywhere else
-// records the pick, as a hand ask always did.
+// moves with the question and its options quoted on it, and the question's
+// files as context. Either way the hand ask is taken back in the same write,
+// naming the card (consumeQuestion), so that nothing stays answerable on the
+// bead for whoever works it next. The moves on an ask move nothing by
+// themselves: the ask answered anywhere else records the pick, as a hand ask
+// always did.
 package store
 
 import (
@@ -111,9 +112,10 @@ func (s *Store) checkAskMoves(ctx context.Context, id string, ask Ask) error {
 // handQuestion is the question a stage's card of moves takes over: the plain
 // ask with options that stands, open or put aside, as the one hand ask on the
 // bead, whose notes are given. Nil where none stands, where the ask wants
-// words or is a secret, a command, a setup, a depot push or a mapping, and
-// where a second hand ask stands, since the card cannot say which of two
-// questions it is: those keep what the card of moves always did (putStageAsks).
+// words or is a secret, a command, a setup, a depot push or a mapping, or has
+// files and names no move, and where a second hand ask stands, since the card
+// cannot say which of two questions it is: those keep what the card of moves
+// always did (putStageAsks).
 func handQuestion(notes []Note) *ResolvedAsk {
 	var found *ResolvedAsk
 	resolved := ResolveAsks(notes, now())
@@ -132,8 +134,10 @@ func handQuestion(notes []Note) *ResolvedAsk {
 	}
 	a := found.Ask
 	// A several ask moves nothing, and its picks are not a card's one move; a
-	// card that quotes an ask in words would lose its files, or its limit.
-	if a.Secret != nil || a.Run != nil || a.DepotPush != nil || a.Identity != nil || a.Several || a.hasFiles() || slices.ContainsFunc(a.Options, AskOption.limited) {
+	// card that quotes an ask in words would lose its limit. With no move, an ask
+	// of files stands as the question, so that each file stays on its option.
+	if a.Secret != nil || a.Run != nil || a.DepotPush != nil || a.Identity != nil || a.Several ||
+		a.hasFiles() && len(a.Move) == 0 || slices.ContainsFunc(a.Options, AskOption.limited) {
 		return nil
 	}
 	return found
@@ -143,12 +147,13 @@ func handQuestion(notes []Note) *ResolvedAsk {
 // tmpl, the stage's card of moves with its options set (movesOf). It reports
 // whether the card is the question's own: every option of q named a move that
 // tmpl still offers, so the card is q's question, context, options,
-// recommendation and about-beads, each option firing the move it named, and
-// not the stage's, with no You decide and no move appended. Otherwise it is a
-// copy of tmpl that quotes q in its lines: its question, context and numbered
+// recommendation, files and about-beads, each option firing the move it named,
+// and not the stage's, with no You decide and no move appended. Otherwise it is
+// a copy of tmpl that quotes q in its lines: its question, context and numbered
 // options with the recommendation marked, and what no longer applies where a
 // named move is no longer offered, so that nothing the asker wrote is lost
-// with the ask.
+// with the ask. A quoted line holds no file, so every file of q is then context
+// of the card.
 func absorb(tmpl *AskTemplate, q Ask) (*AskTemplate, bool) {
 	// The writer's options: yardr's own You decide, last, is not one of them.
 	options := q.Options
@@ -168,7 +173,7 @@ func absorb(tmpl *AskTemplate, q Ask) (*AskTemplate, bool) {
 			// The asker's words and the yard's, side by side: the person is told
 			// what the pick does by the yard, not only by the one who asked.
 			chosen = append(chosen, AskTemplateOption{
-				Outcome: options[i].Label, move: tmpl.Options[j].fires(),
+				Outcome: options[i].Label, move: tmpl.Options[j].fires(), file: options[i].File,
 				Consequence: options[i].Consequence + " (" + asClause(tmpl.Options[j].Consequence) + ")",
 			})
 		}
@@ -176,11 +181,11 @@ func absorb(tmpl *AskTemplate, q Ask) (*AskTemplate, bool) {
 			card.Kind, card.Accepts = AskChoice, ""
 			card.Question, card.Context = q.Question, slices.Clone(q.Context)
 			card.Options, card.Recommend, card.Why = chosen, q.Recommend, q.Why
-			card.about = slices.Clone(q.About)
+			card.about, card.files = slices.Clone(q.About), slices.Clone(q.Files)
 			return &card, true
 		}
 	}
-	card.quote = quoteQuestion(q, options, gone)
+	card.quote, card.files = quoteQuestion(q, options, gone), q.fileRefs()
 	return &card, false
 }
 
@@ -220,16 +225,16 @@ func asClause(sentence string) string {
 
 // quoteQuestion is the question as lines for a card's context: each one line,
 // as a context line is, the numbered options after the asker's own context
-// with the recommendation marked as an ask shows it (ResolvedAsk.Lines), and
-// a last line naming the moves that are no longer offered, where there are
-// any.
+// with each option's file named and the recommendation marked as an ask shows
+// them (ResolvedAsk.Lines), and a last line naming the moves that are no longer
+// offered, where there are any.
 func quoteQuestion(q Ask, options []AskOption, gone []string) []string {
 	lines := []string{"The question: " + OneLine(q.Question)}
 	for _, line := range q.Context {
 		lines = append(lines, OneLine(line))
 	}
 	for i, o := range options {
-		line := fmt.Sprintf("%d. %s - %s", i+1, OneLine(o.Label), OneLine(o.Consequence))
+		line := fmt.Sprintf("%d. %s - %s%s", i+1, OneLine(o.Label), OneLine(o.Consequence), o.fileMark())
 		if i+1 == q.Recommend {
 			line += fmt.Sprintf(" (recommended: %s)", OneLine(q.Why))
 		}
