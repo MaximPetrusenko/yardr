@@ -51,9 +51,10 @@ func TestAccessClassesEveryServedMethod(t *testing.T) {
 	if got := Access["CallerKind"]; got != Read {
 		t.Errorf("CallerKind has class %v, want read", got)
 	}
-	// These calls show member-only information or make a member's claim:
-	// neither is for a bead's agent or an unknown peer.
-	for _, name := range []string{"PlanRun", "TakeBead"} {
+	// These calls show member-only information, make a member's claim or give
+	// up a queued message to a linked yard (PeerSendDisallowed, whose name reads
+	// as a question): none is for a bead's agent or an unknown peer.
+	for _, name := range []string{"PlanRun", "TakeBead", "PeerSendDisallowed"} {
 		if got := Access[name]; got != Admin {
 			t.Errorf("%s has class %v, want admin", name, got)
 		}
@@ -247,7 +248,7 @@ func TestSocketPeerWithoutCredentialsCanOnlyRead(t *testing.T) {
 			t.Errorf("read call %s from an unidentified peer: %v", method, err)
 		}
 	}
-	for _, method := range []string{"AddNote", "PutGroup", "Claim", "Backup", "SessionScreen", "SessionAction", "InterruptSession", "ClearNudgeHold", "Line", "Prime", "TelemetryShow", "TelemetrySet", "SetSwitch", "PlanRun"} {
+	for _, method := range []string{"AddNote", "PutGroup", "Claim", "Backup", "SessionScreen", "SessionAction", "InterruptSession", "ClearNudgeHold", "Line", "Prime", "TelemetryShow", "TelemetrySet", "SetSwitch", "PlanRun", "PeerSendDisallowed"} {
 		if err := allowed(ctx, st, method); err == nil {
 			t.Errorf("%s from an unidentified peer was allowed", method)
 		}

@@ -497,7 +497,7 @@ var Access = map[string]Class{
 	"PeerSendFailed":     Admin,
 	"PeerRefused":        Admin,
 	"PeerRefusedRate":    Admin,
-	"PeerSendDisallowed": Read,
+	"PeerSendDisallowed": Admin,
 	"PeerBeadSend":       Admin,
 	"PeerRead":           Agent,
 	"PeerReadKept":       Agent,
