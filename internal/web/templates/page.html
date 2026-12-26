@@ -80,6 +80,50 @@
     </div>
   </section>
   {{- end}}
+  {{- /* The links that show the page outside, for its originator and the
+         operators. Their forms are plain, not htmx's: a link made or taken back
+         lands an event that reads the stage again, for a new link while the
+         request still waits for the host, and an htmx form would then be out of
+         the document when its answer came, its hx-select lost with it. */}}
+  {{- if .MayLink}}
+  <section class="wv-block" id="links">
+    <h2 class="wv-sh"><span>Links</span>{{with .Links}}<span class="wv-sh__count">{{len .}}</span>{{end}}</h2>
+    <div class="wv-page-files">
+      {{- range .Links}}
+      <div class="wv-page-file">
+        <div class="wv-page-file__info">
+          <span class="wv-id">{{.ID}}</span>
+          <span class="wv-page-file__meta">{{$p.LinkShows .}} · made by {{.By}} · ends {{$p.LinkEnds .}}</span>
+        </div>
+        <form class="wv-page-file__actions" method="post" action="{{at $p.Self}}" hx-boost="false">
+          {{template "csrf"}}<input type="hidden" name="link" value="{{.ID}}">
+          <button class="wv-btn" type="submit" name="action" value="unlink">Take back</button>
+        </form>
+      </div>
+      {{- else}}
+      <p class="wv-none">No link stands.</p>
+      {{- end}}
+    </div>
+    {{- if .MakesLinks}}
+    <form method="post" action="{{at .Self}}" hx-boost="false">
+      {{template "csrf"}}
+      <p class="wv-link-warning">Anyone who has the address can read the page until it ends, with no account, and can keep a copy.</p>
+      <div class="wv-ask__row">
+        <select class="wv-field" id="{{.LinkVersionID}}" hx-preserve="true" name="version" aria-label="What the link shows">
+          <option value="0" selected>the current version, and later ones</option>
+          {{- range .VersionsDesc}}
+          <option value="{{.Version}}">version {{.Version}} alone</option>
+          {{- end}}
+        </select>
+        <label class="wv-days"><input class="wv-field" type="number" id="{{.LinkDaysID}}" hx-preserve="true" name="days" value="{{.LinkDays}}" min="1" max="{{.MaxLinkDays}}" required>days</label>
+        <button class="wv-btn wv-btn--primary" type="submit" name="action" value="link">Make a link</button>
+      </div>
+    </form>
+    {{- else}}
+    <p class="wv-link-warning">Make a link with <code>yardr page link</code>, or on a card.</p>
+    {{- end}}
+  </section>
+  {{- end}}
   <section class="wv-block" id="versions">
     <h2 class="wv-sh"><span>Versions</span><span class="wv-sh__count">{{len .Versions}}</span></h2>
     <ol class="wv-notes">

@@ -1,0 +1,19 @@
+{{- /* The answer to Make a link on /pages/<id> (pagelink.go): the address,
+       shown this once and kept nowhere. Only the post draws it, so it is at no
+       address of its own. It has no live leaf, whose next read would wipe the
+       address, and hx-history="false" keeps htmx from storing a copy. */}}
+{{define "content"}}
+{{- with .Data}}
+<article class="wv-page" data-kind="{{$.Kind}}" hx-history="false">
+  <header class="wv-head">
+    <a class="wv-back" href="{{at .Self}}">{{template "chev"}}{{.Title}}</a>
+    <h1 class="wv-title">Link made</h1>
+    <p class="wv-meta"><span class="wv-id">{{.Link.ID}}</span><span class="wv-sep">·</span>ends {{.Ends}}</p>
+  </header>
+  <section class="wv-block">
+    <p class="wv-address"><a class="wv-page-link" href="{{.Address}}" rel="noreferrer" hx-boost="false">{{.Address}}</a></p>
+    <p class="wv-link-warning">Anyone who has the address can read the page until {{.Ends}}. It is shown this once.</p>
+  </section>
+</article>
+{{- end}}
+{{end}}

@@ -98,6 +98,12 @@ type PageViewer struct {
 	// reader of a shared page sees Host too.
 	Host   string `json:"host,omitempty"`
 	NoHost string `json:"-"`
+	// MayLink says the reader is the page's originator or an operator, who
+	// alone are shown its links, and MakesLinks that this view makes one
+	// (pagelink.go).
+	MayLink    bool             `json:"may_link,omitempty"`
+	Links      []store.PageLink `json:"links,omitempty"`
+	MakesLinks bool             `json:"-"`
 }
 
 // AtAddress reports whether f is the file the page's address serves: the first
@@ -453,6 +459,12 @@ func (s *Server) pageViewer(ctx context.Context, id, hostport string) (*PageView
 			d.NoHost = ""
 		}
 	}
+	if d.MayLink = s.mayLink(ctx, b); d.MayLink {
+		d.MakesLinks = s.jwt != nil
+		if d.Links, err = s.st.PageLinks(ctx, b.ID); err != nil {
+			return nil, err
+		}
+	}
 	return d, nil
 }
 
@@ -483,44 +495,60 @@ func (s *Server) respondPage(w http.ResponseWriter, r *http.Request, d *PageView
 		stream: "seq", live: liveStage, self: d.Self()})
 }
 
+// handlePagePost takes the forms of /pages/<id>, whose button names the write:
+// none is a comment, link and unlink are the page's links (pagelink.go).
 func (s *Server) handlePagePost(w http.ResponseWriter, r *http.Request) {
 	if origin := r.Header.Get("Origin"); !ownOrigin(origin, r.Host) {
-		http.Error(w, "yardr web takes comments only from its own pages: the request's origin is "+quoted(origin)+", not this view's",
+		http.Error(w, "yardr web takes writes to a page only from its own pages: the request's origin is "+quoted(origin)+", not this view's",
 			http.StatusForbidden)
 		return
 	}
 	ctx := r.Context()
-	as := s.acting(ctx)
 	b, err := s.readablePage(ctx, r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	switch action := r.PostFormValue("action"); action {
+	case "":
+		s.commentOnPage(w, r, b)
+	case "link", "unlink":
+		s.handlePageLinkPost(w, r, b, action)
+	default:
+		s.pageAgain(w, r, b.ID, fmt.Sprintf("no page write is named %q", action))
+	}
+}
+
+// commentOnPage files the comment of the page's form on the page b.
+func (s *Server) commentOnPage(w http.ResponseWriter, r *http.Request, b *store.Bead) {
+	ctx := r.Context()
+	as := s.acting(ctx)
 	comment := strings.TrimSpace(r.PostFormValue("comment"))
 	if comment == "" {
-		d, err := s.pageViewer(ctx, b.ID, r.Host)
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		d.Error = "write a comment before sending"
-		s.respondPage(w, r, d)
+		s.pageAgain(w, r, b.ID, "write a comment before sending")
 		return
 	}
+	var err error
 	if at := r.PostFormValue("at"); at != "" {
 		_, err = s.st.CommentPage(ctx, b.ID, comment, at, as)
 	} else {
 		err = s.st.AddNote(ctx, b.ID, comment, as)
 	}
 	if err != nil {
-		d, verr := s.pageViewer(ctx, b.ID, r.Host)
-		if verr != nil {
-			s.fail(w, r, verr)
-			return
-		}
-		d.Error = err.Error()
-		s.respondPage(w, r, d)
+		s.pageAgain(w, r, b.ID, err.Error())
 		return
 	}
 	redirect(w, r, "/pages/"+url.PathEscape(b.ID))
+}
+
+// pageAgain re-reads the page id after a POST that wrote nothing, with the
+// reason on the redrawn page.
+func (s *Server) pageAgain(w http.ResponseWriter, r *http.Request, id, why string) {
+	d, err := s.pageViewer(r.Context(), id, r.Host)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	d.Error = why
+	s.respondPage(w, r, d)
 }

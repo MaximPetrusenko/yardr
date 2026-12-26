@@ -527,6 +527,12 @@ a.wv-btn { display: inline-block; }
 .wv-page-img img { display: block; max-width: 100%; height: auto; border-radius: var(--radius-sm); }
 .wv-page-img figcaption { margin-top: 8px; }
 .wv-none { padding: 12px 4px; color: var(--faint); }
+/* A page's links: the words over the form that makes one, its short field of
+   days, and the address shown once, which wraps where it must. */
+.wv-link-warning { margin-top: 12px; max-width: 80ch; font: 400 13px/18px var(--sans); color: var(--dim); }
+.wv-days { display: flex; align-items: center; gap: 8px; font: 400 13px/18px var(--sans); color: var(--dim); }
+.wv-days .wv-field { flex: none; width: 5em; min-width: 0; }
+.wv-address { font: 400 14px/22px var(--mono); overflow-wrap: anywhere; }
 /* The body's first paragraph, with its lines kept. */
 .wv-prose { max-width: 68ch; font: 400 15px/24px var(--sans); }
 .wv-prose p { white-space: pre-wrap; overflow-wrap: anywhere; }

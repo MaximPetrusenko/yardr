@@ -2459,6 +2459,11 @@ one back: `yardr page unlink <id> <link id>`, or every link of the page without
 the link's id. Erasing the page ends them all. Where the edge gives no address
 within 20 seconds, the command says why and no link is made.
 
+A person also does this on the page itself, at `/pages/<id>` in the
+[web view](web.md#the-links-of-a-page). Its originator and the operators see the
+links that stand there and take one back, and on a view behind a gateway make
+one, whose address the page shows once. A view with `--as` makes none.
+
 A crew member proposes a link on a card for the operator, which is also the way
 to make one without a terminal:
 

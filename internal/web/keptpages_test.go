@@ -651,6 +651,51 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 		t.Errorf("a page of two files has the address link at %d of %d times, a.html at %d, b.html at %d", at, strings.Count(body, link), strings.Index(body, "a.html"), strings.Index(body, "b.html"))
 	}
 
+	// A view with --as lists a page's links to its originator and takes one
+	// back, and makes none: an agent on the machine could read its token file
+	// and act as them (pagelink.go). Its plain form carries the CSRF value.
+	made, err := st.LinkPage(ctx, shared.Bead.ID, 0, 7, "ada")
+	must(t, err)
+	sharedPath := "/pages/" + shared.Bead.ID
+	linked := ada.get(sharedPath).body
+	for _, want := range []string{
+		"the current version · made by ada · ends ",
+		"<code>yardr page link</code>, or on a card.",
+	} {
+		if !strings.Contains(linked, want) {
+			t.Errorf("a --as view's links lack %q:\n%s", want, linked)
+		}
+	}
+	takeBack := regexp.MustCompile(`action="` + sharedPath + `" hx-boost="false">\s*<input type="hidden" name="csrf" value="[^"]+"><input type="hidden" name="link" value="` + made.ID + `">`)
+	if !takeBack.MatchString(linked) || strings.Contains(linked, "Make a link</button>") || strings.Contains(linked, `name="days"`) {
+		t.Errorf("a --as view draws no Take back with the CSRF value, or a form to make a link:\n%s", linked)
+	}
+	if r := ada.postForm(sharedPath, url.Values{"action": {"link"}, "version": {"0"}, "days": {"7"}}, "Origin", ada.ts.URL); r.status != 200 || !strings.Contains(r.body, "this view makes no link") {
+		t.Errorf("a posted link on a --as view = %d: %.400s", r.status, r.body)
+	}
+	// The view checks both link writes as it does any other: one without its
+	// cookie, or with a CSRF value that is not its own, is not taken.
+	for _, form := range []url.Values{
+		{"action": {"link"}, "version": {"0"}, "days": {"7"}},
+		{"action": {"unlink"}, "link": {made.ID}},
+	} {
+		if r := ada.bare().postForm(sharedPath, form, "Origin", ada.ts.URL); r.status != http.StatusForbidden {
+			t.Errorf("%s with no cookie = %d: %.400s", form.Get("action"), r.status, r.body)
+		}
+		if r := ada.postForm(sharedPath, form, "Origin", ada.ts.URL, "X-CSRF-Token", "wrong"); r.status != http.StatusForbidden {
+			t.Errorf("%s with a wrong CSRF value = %d: %.400s", form.Get("action"), r.status, r.body)
+		}
+	}
+	if links, err := st.PageLinks(ctx, shared.Bead.ID); err != nil || len(links) != 1 {
+		t.Errorf("links after the refused writes on a --as view = %+v, %v", links, err)
+	}
+	if r := ada.postForm(sharedPath, url.Values{"action": {"unlink"}, "link": {made.ID}}, "Origin", ada.ts.URL); r.status != http.StatusSeeOther || r.header.Get("Location") != sharedPath {
+		t.Errorf("Take back on a --as view = %d (%q): %.400s", r.status, r.header.Get("Location"), r.body)
+	}
+	if body := ada.get(sharedPath).body; !strings.Contains(body, "No link stands.") || strings.Contains(body, made.ID) {
+		t.Errorf("the links after Take back:\n%s", body)
+	}
+
 	// 10. Erased page: retained events reach no user on /events or home feed while tombstone stands.
 	must(t, st.ErasePage(ctx, priv1.Bead.ID, "ada"))
 	if res, _ := at(http.MethodGet, ""); res.StatusCode != http.StatusNotFound {
