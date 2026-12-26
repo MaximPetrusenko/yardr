@@ -107,8 +107,9 @@ func TestCrewShowSession(t *testing.T) {
 }
 
 // doctor reads a crew member as running where any session runs, and names
-// a failing conversation: an exclusive yardmaster with its conversation
-// up is no fault, and one whose conversation gave up is told of by user.
+// a conversation that does not start: an exclusive yardmaster with its
+// conversation up is no fault, and one whose conversation is blocked or gave
+// up is told of by user.
 func TestDoctorSeesConversationSessions(t *testing.T) {
 	t.Parallel()
 	st := userYard(t)
@@ -128,6 +129,22 @@ func TestDoctorSeesConversationSessions(t *testing.T) {
 	out := doctor()
 	if !strings.Contains(out, "ok     yardmaster") || !strings.Contains(out, "yardmaster is running (herdr agent y-hal)") {
 		t.Errorf("doctor with the conversation up:\n%s", out)
+	}
+	if err := st.CrewStoppedFor(ctx, "yardmaster", "hal", "the session is gone"); err != nil {
+		t.Fatal(err)
+	}
+	ym, err := st.GetCrew(ctx, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.LogDispatch(ctx, ym.Journal, "crew_blocked", "yard", map[string]any{
+		"crew": "yardmaster", "user": "hal", "reason": "another agent is it"}); err != nil {
+		t.Fatal(err)
+	}
+	out = doctor()
+	if !strings.Contains(out, "FAULT  crew        yardmaster for hal is not running: the daemon does not start it: another agent is it\n") ||
+		strings.Contains(out, "none failing") {
+		t.Errorf("doctor with the conversation blocked:\n%s", out)
 	}
 	for range 5 {
 		if err := st.CrewStartFailedFor(ctx, "yardmaster", "hal", "no login", 0); err != nil {

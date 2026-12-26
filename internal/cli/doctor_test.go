@@ -1037,7 +1037,9 @@ func TestDoctorFirstOnPath(t *testing.T) {
 	}
 }
 
-// A crew member whose starts fail is a fault, with the reason of the last.
+// A crew member the daemon does not start is a fault, with what blocks the
+// start; once its starts fail, with the reason of the last instead, whatever
+// blocks the next one.
 func TestDoctorFailingCrew(t *testing.T) {
 	home := newHomeDir(t)
 	answeredTools(t, "git", "herdr", "claude")
@@ -1062,12 +1064,34 @@ func TestDoctorFailingCrew(t *testing.T) {
 	if err := st.SetCrewEnabled(ctx, "scribe", true, "", stored[store.OperatorSetting]); err != nil {
 		t.Fatal(err)
 	}
+	const reason = `agent "yardr-scribe" in pane w10:p1 already is this crew member's line session; end it and the session starts`
+	block := func(name string) {
+		t.Helper()
+		r, err := st.GetCrew(ctx, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.LogDispatch(ctx, r.Journal, "crew_blocked", "yard", map[string]any{"crew": name, "reason": reason}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	block("scribe")
+	block("yardmaster")
+	out, err := run(t, a().rootCmd(), "doctor")
+	if !errors.Is(err, errCheckFailed) {
+		t.Fatalf("err = %v\n%s", err, out)
+	}
+	wantText(t, out, "FAULT  crew        scribe is not running: the daemon does not start it: "+reason+"\n")
+	// The yardmaster has its own line, and is not among the crew's.
+	if strings.Contains(out, "none failing") || strings.Contains(out, "failed starts") || strings.Count(out, "yardmaster is not running") != 1 {
+		t.Errorf("output:\n%s", out)
+	}
 	for _, name := range []string{"scribe", "yardmaster"} {
 		if err := st.CrewStartFailedFor(ctx, name, "", "no workspace", time.Minute); err != nil {
 			t.Fatal(err)
 		}
 	}
-	out, err := run(t, a().rootCmd(), "doctor")
+	out, err = run(t, a().rootCmd(), "doctor")
 	if !errors.Is(err, errCheckFailed) {
 		t.Fatalf("err = %v\n%s", err, out)
 	}
@@ -1076,6 +1100,12 @@ func TestDoctorFailingCrew(t *testing.T) {
 		hereAt(home, "yardr crew start scribe"))
 	if strings.Contains(out, "none failing") {
 		t.Errorf("output:\n%s", out)
+	}
+	block("scribe")
+	out, _ = run(t, a().rootCmd(), "doctor")
+	wantText(t, out, "scribe is not running: 1 failed starts so far, the last with: no workspace. Once")
+	if strings.Contains(out, "does not start it") {
+		t.Errorf("a block hides the failed start:\n%s", out)
 	}
 }
 

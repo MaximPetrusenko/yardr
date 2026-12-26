@@ -367,6 +367,21 @@ func TestInitStartWithRunningDaemon(t *testing.T) {
 	if strings.Contains(out, "sets up the rest with you") {
 		t.Errorf("a yardmaster that is not there sets up nothing:\n%s", out)
 	}
+
+	// What blocks the start is said as that, with no failed start to tell of.
+	ctx := t.Context()
+	r, err := st.GetCrew(ctx, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.LogDispatch(ctx, r.Journal, "crew_blocked", "yard", map[string]any{"crew": "yardmaster", "reason": "another agent is it"}); err != nil {
+		t.Fatal(err)
+	}
+	out, _ = run(t, a.rootCmd(), "init", "--start", "--wait", "30ms")
+	if !strings.Contains(out, "the daemon does not start it: another agent is it") ||
+		strings.Contains(out, "no start has failed") || strings.Contains(out, "the last start failed") {
+		t.Errorf("init --start with the start blocked:\n%s", out)
+	}
 }
 
 // The wait is for the yardmaster's own output, not for a session that exists: a

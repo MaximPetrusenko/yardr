@@ -79,7 +79,8 @@ type yardState struct {
 	// unknown since then.
 	DaemonLostAt *time.Time       `json:"daemon_lost_at,omitempty"`
 	Yardmaster   *yardmasterState `json:"yardmaster,omitempty"`
-	// Crew is how many the yard has; Failing those that do not start.
+	// Crew is how many the yard has; Failing those that do not start, a
+	// blocked start's among them.
 	Crew    int           `json:"crew"`
 	Failing []failingCrew `json:"failing"`
 	// Login are the crew whose session runs and whose harness is not logged
@@ -134,7 +135,8 @@ type yardmasterState struct {
 	Reason     string `json:"reason,omitempty"` // of its last failed start, else of what blocks its start
 }
 
-// failingCrew is a crew member whose starts fail.
+// failingCrew is a crew member's session that does not start: its starts
+// fail, or, with no failure counted, the daemon makes none.
 type failingCrew struct {
 	Name     string `json:"name"`
 	For      string `json:"for,omitempty"` // the conversation's user, "" for the line session's
@@ -199,7 +201,7 @@ func (a *app) doctorCmd() *cobra.Command {
                           with its version flag: on PATH is not "works", and
                           a version is not an answer (--try).
   The yard                the server, the daemon, the yardmaster and its session,
-                          crew members whose starts fail, held beads.
+                          crew members that do not start, held beads.
   Setup                   the steps from a yard to a first merged bead, each
                           done or todo, and the command for the first one
                           not done. Then what a yard runs without, as
@@ -426,26 +428,21 @@ func readState(ctx context.Context, cfg *config.Config, st store.API, crew []sto
 					agent = show(cs.Handle["agent"])
 				}
 			}
-			// Each failing conversation is named, the yardmaster's own
+			// Each conversation that does not start is named, the yardmaster's own
 			// with the rest: its own line covers only the line session.
-			if cs.State == "failed" || (r.Enabled && !cs.Live() && cs.Failures > 0) {
-				state.Failing = append(state.Failing, failingCrew{Name: r.Name, For: u, State: cs.State,
-					Failures: cs.Failures, Reason: lastSessionFailure(ctx, st, r, u)})
+			if f, ok := notStarting(ctx, st, r, u); ok {
+				state.Failing = append(state.Failing, f)
 			}
 		}
-		reason := startBlocked(ctx, st, r, "")
-		failing := r.State == "failed" || (r.Enabled && !r.Live() && r.Failures > 0)
-		if failing {
-			reason = lastStartFailure(ctx, st, r)
-		}
+		line, failing := notStarting(ctx, st, r, "")
 		if r.Name == yardmaster {
 			state.Yardmaster = &yardmasterState{Name: yardmaster, CrewMember: true, Enabled: r.Enabled, Running: running, State: r.State,
-				Agent: agent, Failures: r.Failures, Reason: reason}
+				Agent: agent, Failures: r.Failures, Reason: line.Reason}
 			if !running {
 				state.Yardmaster.Agent = ""
 			}
 		} else if failing {
-			state.Failing = append(state.Failing, failingCrew{Name: r.Name, State: r.State, Failures: r.Failures, Reason: reason})
+			state.Failing = append(state.Failing, line)
 		}
 		// Not run here: it may ask a vault to unlock. Only whether its
 		// program is there, as this command finds it; the daemon's PATH is
@@ -878,10 +875,7 @@ func (s *yardState) lines(home string) []docLine {
 		if f.For != "" {
 			name += " for " + f.For
 		}
-		// crew start clears every session's streak, a conversation's with
-		// the line's.
-		out = append(out, docLine{tagFault, "crew", fmt.Sprintf("%s is not running: %s. Once that is fixed: %s crew start %s",
-			name, failed(f.State, f.Failures, f.Reason), yardr, f.Name)})
+		out = append(out, docLine{tagFault, "crew", name + " is not running" + f.waits(yardr)})
 	}
 	if len(s.Failing) == 0 {
 		out = append(out, docLine{tagOK, "crew", fmt.Sprintf("%d, none failing to start", s.Crew)})

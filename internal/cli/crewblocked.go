@@ -83,6 +83,30 @@ func yardmasterWaits(blocked, yardr string) string {
 	return fmt.Sprintf(", and no start has failed: the daemon may still be at it (%s crew list)", yardr)
 }
 
+// notStarting is r's session for user ("" for the line session) as doctor
+// names it when it does not start, and whether it is one: its starts fail,
+// else something blocks them.
+func notStarting(ctx context.Context, st store.API, r store.CrewMember, user string) (failingCrew, bool) {
+	cs := r.Session(user)
+	f := failingCrew{Name: r.Name, For: user, State: or(cs.State, "stopped"), Failures: cs.Failures}
+	if cs.State == "failed" || (r.Enabled && !cs.Live() && cs.Failures > 0) {
+		f.Reason = lastSessionFailure(ctx, st, r, user)
+		return f, true
+	}
+	f.Reason = startBlocked(ctx, st, r, user)
+	return f, f.Reason != ""
+}
+
+// waits ends doctor's line for f. Only a failed start names crew start,
+// which clears every session's streak, a conversation's with the line's: a
+// block ends with what blocks it, and the next pass starts the session.
+func (f failingCrew) waits(yardr string) string {
+	if f.State != "failed" && f.Failures == 0 {
+		return yardmasterWaits(f.Reason, yardr)
+	}
+	return fmt.Sprintf(": %s. Once that is fixed: %s crew start %s", failed(f.State, f.Failures, f.Reason), yardr, f.Name)
+}
+
 // sayBlocked has crew start say, after its write, what still blocks the
 // line session's start; --json keeps the one object the command writes.
 func (a *app) sayBlocked(cmd *cobra.Command) *cobra.Command {

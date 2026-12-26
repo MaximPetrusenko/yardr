@@ -730,6 +730,10 @@ func diagnose(ctx context.Context, cfg *config.Config, st store.API, r *store.Cr
 				known = append(known, fmt.Sprintf("%s is not on PATH: it is the harness %s runs on (%s)", exe, yardmaster, kind))
 			}
 		}
+		blocked := startBlocked(ctx, st, *r, "")
+		if blocked != "" {
+			known = append(known, "the daemon does not start it: "+blocked)
+		}
 		if reason := lastStartFailure(ctx, st, *r); reason != "" {
 			known = append(known, "the last start failed with: "+reason)
 			unseen = foundHere(reason)
@@ -740,7 +744,7 @@ func diagnose(ctx context.Context, cfg *config.Config, st store.API, r *store.Cr
 			if unseen == "" && inPane == "" && len(absent(*r)) == 0 && !strings.Contains(reason, "server_not_running") && !strings.Contains(reason, "server_unavailable") {
 				ask = kind
 			}
-		} else if r.Enabled {
+		} else if r.Enabled && blocked == "" {
 			known = append(known, "no start has failed so far: the daemon may still be at it")
 		}
 	}
@@ -835,7 +839,8 @@ func lastStartFailure(ctx context.Context, st store.API, r store.CrewMember) str
 }
 
 // lastSessionFailure is lastStartFailure for one session: the line
-// session's ("") or the conversation's for user.
+// session's ("") or the conversation's for user. A block is not one: what
+// blocks the next start did not fail the last (startBlocked).
 func lastSessionFailure(ctx context.Context, st store.API, r store.CrewMember, user string) string {
 	evs, err := st.Events(ctx, r.Journal, 50)
 	if err != nil {
@@ -845,7 +850,7 @@ func lastSessionFailure(ctx context.Context, st store.API, r store.CrewMember, u
 	reason := ""
 	for _, e := range evs {
 		switch store.EventKind(e.Kind) {
-		case "crew_start_failed", "crew_gave_up", "crew_blocked":
+		case "crew_start_failed", "crew_gave_up":
 			who, _ := e.Data["user"].(string)
 			if who != user {
 				continue
