@@ -68,7 +68,7 @@ jobs:
         run: YARDR_TEST_DEADLINE=1500 YARDR_LANDING=1 sh .yardr/test
 
   # What that run leaves out: the plain (non-race) build, and every package,
-  # not just three, through the unix-socket client. Each is a job of its own,
+  # not just four, through the unix-socket client. Each is a job of its own,
   # so the rpc run no longer leans on results the plain run cached, and tests
   # every package. Each takes a fraction of the depot's run, and its limit is
   # lower for that.

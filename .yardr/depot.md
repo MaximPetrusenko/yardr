@@ -26,9 +26,9 @@ who holds tickets and who waits. A plan and `sizes` take none. Where
 `yardr compute` is unavailable, the gate says so and runs without a ticket.
 The landing run (`YARDR_LANDING=1 sh .yardr/test` on a code change: the
 selection plus the black-box suites, all under -race, vet for linux too,
-and the store, dispatch and web suites again through the unix-socket client
-when the selection holds one of them) is the assembly's: it runs once, on
-exactly what lands, and a red one comes back to you. The whole suite (every
+and those of the store, dispatch, web and cli suites that the selection
+holds again through the unix-socket client) is the assembly's: it runs once,
+on exactly what lands, and a red one comes back to you. The whole suite (every
 package) runs on a quiet machine, not at each landing. A landing that changes
 nothing compiled (no .go file, no embedded file) is the plain run
 there too; its first line says which it is, as it does for a landing
@@ -39,7 +39,7 @@ race in concurrent code (the landing runs the detector under a weight-2
 ticket), a test that reads a file by path
 which the table in `.yardr/test` has no row for (add the row too), code a
 test reaches by building the binary instead of importing it, or store,
-dispatch or web behaviour over the socket. The assembly runs `.yardr/test`
+dispatch, web or cli behaviour over the socket. The assembly runs `.yardr/test`
 as it is on main, so an edit to it on the branch is tested by your run
 alone. The run ends with its test line, printed by the script itself: `test: sh
 .yardr/test @ <commit>: pass, <n> packages ok, 0 failed, 112 s, waited 40 s

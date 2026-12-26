@@ -368,20 +368,25 @@ without the variable has no deadline, as a builder's and a landing's have none.
 R5. The landing runs the incremental selection -- today's package pick --
 plus always the black-box suites (contrib/assembly, contrib/peer,
 contrib/deploy, contrib/server-yard, contrib/isolated-yard, contrib/release,
-contrib/demo-line, internal/pack), plus the socket leg as today. Each of
-them builds the tree's binary and drives it or reads what it prints, and
-none imports `internal/cli`, so a change to the commands reaches them only
-through the binary, which the pick alone misses. `contrib/demo-line` is one
-because it builds yardr through `isolated-yard bare` and reads what its
-commands print, and `internal/pack` because its `TestPackAPI1Script` builds
-yardr, runs its commands from a script and compares them with a golden. A
-landing that changed nothing compiled runs the plain selection alone, as
-before, without `-race`: no `.go` file, embedded file or deletion is in it,
-so the binaries are the base's and only a test that opens a changed file by
-path can differ, which the selection holds. A landing whose change cannot be
-selected (go.mod or go.sum, a deletion, a file no row knows) and one with
-nothing to compare with still run the whole suite. The whole suite otherwise
-runs only when the yard is quiet (R6 below).
+contrib/demo-line, internal/pack). Each of them builds the tree's binary and
+drives it or reads what it prints, and none imports `internal/cli`, so a
+change to the commands reaches them only through the binary, which the pick
+alone misses. `contrib/demo-line` is one because it builds yardr through
+`isolated-yard bare` and reads what its commands print, and `internal/pack`
+because its `TestPackAPI1Script` builds yardr, runs its commands from a
+script and compares them with a golden. Beside the race leg the landing runs
+the socket leg: those of the `store`, `dispatch`, `web` and `cli` suites
+that the pick holds (all four where there is no base to pick from), again
+with `YARDR_TEST_RPC=1`, so that the store they open is reached over a unix
+socket. Every `yardr` command reaches the yard that way, and a refusal
+arrives there as plain text, so a command that works in the process can fail
+through the server. A landing that changed nothing compiled runs the plain
+selection alone, as before, without `-race`: no `.go` file, embedded file or
+deletion is in it, so the binaries are the base's and only a test that opens
+a changed file by path can differ, which the selection holds. A landing
+whose change cannot be selected (go.mod or go.sum, a deletion, a file no row
+knows) and one with nothing to compare with still run the whole suite. The
+whole suite otherwise runs only when the yard is quiet (R6 below).
 
 Every landing asks in class `landing`, even when nothing compiled changed.
 Other runs use the session group's class, defaulting to `build`. Priority 0

@@ -21,9 +21,9 @@
 #
 # With YARDR_LANDING=1, as the assembly sets it for what lands on main, a
 # landing that changes code runs the plain selection plus always the
-# black-box suites (docs/testing.md R5), vet for linux too, and, when the
-# plain selection holds store, dispatch or web, those suites again
-# over the socket, beside the first run of the tests. That first run is the
+# black-box suites (docs/testing.md R5), vet for linux too, and, beside the
+# first run of the tests, those of the store, dispatch, web and cli suites
+# that the plain selection holds again over the socket. That first run is the
 # one under -race. The whole suite still
 # runs when there is no comparable base, when nothing changed, and when
 # what changed cannot be selected: go.mod or go.sum, a deletion, or a
@@ -2605,19 +2605,24 @@ addblackbox() {
     grep -qx "$p" "$tmp/run" || echo "$p" >>"$tmp/run"
   done
 }
+# The suites a landing runs again through the unix-socket client: every yardr
+# command reaches the yard that way, and a refusal comes back as plain text
+# there, so a command that works in the process can fail through the server.
+socketsuites='store dispatch web cli'
 # whole is a landing's run, after a line that says why it is that ($1),
 # and the end of the run. Without $2 it is the whole suite; with $2
 # "selection" it is the plain selection plus the black-box suites.
-# The store, dispatch and web suites run again over the socket
-# beside the first run only when the plain selection holds one of them
-# (yardr-022s): over-the-socket behaviour cannot differ from what the
-# base passed except through a package none of the three imports, which
-# is the same reach the plain run already accepts everywhere else.
-# Without a comparable base there is no selection, so they run whole,
-# as they always have; otherwise one line says whether the leg runs
-# and why. The gate is judged on the plain selection, before the suites
-# are added: none of them is one of the three, so adding them first
-# would not change it, and judging it first keeps the line honest.
+# Of the socket suites, those the plain selection holds run again over
+# the socket beside the first run (yardr-022s), and no others:
+# over-the-socket behaviour cannot differ from what the base passed
+# except through a package none of them imports, which is the same
+# reach the plain run already accepts everywhere else.
+# Without a comparable base there is no selection, and a file no row knows
+# selects everything, so either way they all run. One line says whether the
+# leg runs and why. The leg is judged on the plain selection, before the
+# black-box suites are added: none of them is a socket suite, so adding
+# them first would not change it, and judging it first keeps the line
+# honest.
 whole() {
   gatephase "preparing the landing test run"
   if [ "$2" = selection ]; then
@@ -2625,28 +2630,26 @@ whole() {
   else
     echo "test: YARDR_LANDING is set, and $1: the whole suite"
   fi
-  leg=beside
+  # The suites the socket leg runs; none means there is no leg.
+  leg=$socketsuites
   if [ -n "$from" ]; then
-    # The gate: the plain selection, which a landing over an embedded or
+    # The gate: the plain selection, which a landing over a Go file or an
     # embedded file already picked on its way here. An unrecognized file
     # makes the plain run test every package, as do go.mod and go.sum, so the
     # socket suites are in that selection too.
     [ -n "$tmp" ] || pick
-    holds=""
-    if [ -s "$tmp/stray" ]; then
-      holds="store dispatch web"
-    else
-      for s in store dispatch web; do
+    if [ ! -s "$tmp/stray" ]; then
+      leg=
+      for s in $socketsuites; do
         if grep -q "/internal/$s\$" "$tmp/run"; then
-          holds="$holds${holds:+ }$s"
+          leg="$leg${leg:+ }$s"
         fi
       done
     fi
-    if [ -n "$holds" ]; then
-      echo "test: the plain selection holds $holds: running the socket suites beside the first run"
+    if [ -n "$leg" ]; then
+      echo "test: the plain selection holds $leg: running the socket suites beside the first run"
     else
-      echo "test: the plain selection holds neither store, dispatch nor web: skipping the socket suites"
-      leg=skip
+      echo "test: the plain selection holds neither store, dispatch, web nor cli: skipping the socket suites"
     fi
   else
     echo "test: no comparable base: running the socket suites beside the first run"
@@ -2698,12 +2701,17 @@ racedrun() {
   # run is red when either is.
   # env, not an assignment before again: whether that reaches what a function
   # runs differs between shells.
-  if [ "$leg" = beside ]; then
+  if [ -n "$leg" ]; then
+    socketpkgs=
+    for s in $leg; do
+      socketpkgs="$socketpkgs ./internal/$s/"
+    done
     beside=$(mktemp)
     beside_counts=$(mktemp)
     {
       second=0
-      again env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/ || second=$?
+      # shellcheck disable=SC2086
+      again env YARDR_TEST_RPC=1 go test $socketpkgs || second=$?
       printf '%s %s\n' "$pkgs_ok" "$pkgs_failed" >"$beside_counts"
       exit "$second"
     } >"$beside" 2>&1 &
@@ -2721,7 +2729,7 @@ racedrun() {
     # shellcheck disable=SC2086
     again go test -race $legpar ./... || first=$?
   fi
-  if [ "$leg" != beside ]; then
+  if [ -z "$leg" ]; then
     exit "$first"
   fi
   second=0

@@ -1092,7 +1092,7 @@ esac
 	plain := []string{"vet ./...", "build ./...", hostScanCall, staticCall, "test ./..."}
 	plainHeld := []string{"vet ./...", "build ./...", ceilingsCall, hostScanCall, staticCall, "test ./..."}
 	// A landing of go.mod is the whole suite, and the socket suites beside it.
-	const socket = "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/"
+	const socket = "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/ ./internal/cli/"
 	landing := []string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race ./...", socket}
 	landingHeld := []string{"vet ./...", "linux vet ./...", ceilingsCall, hostScanCall, staticCall, "test -race ./...", socket}
 	line := func(short string) string {
@@ -1308,7 +1308,7 @@ func TestYardTestSelects(t *testing.T) {
 				write(pkg+"/p_test.go", "package p\n")
 			}
 		}
-		// One socket suite imports internal/rpc, as the three do in the
+		// One socket suite imports internal/rpc, as the suites do in the
 		// repository: touching rpc selects store as an importer, while nothing
 		// imports internal/cli.
 		write("internal/store/p.go", "package p\n\nimport _ \"m.test/m/internal/rpc\"\n")
@@ -1579,18 +1579,20 @@ func TestYardTestSelects(t *testing.T) {
 	// A landing (YARDR_LANDING=1): the first line says what runs, and why.
 	// When nothing compiled changed, the rest is a plain run's. A code
 	// landing runs the selection plus the black-box suites and says
-	// so, with the socket gate's line (the leg runs only when the plain
-	// selection holds store, dispatch or web), the rows that fired, and
-	// the testing line naming every package. What cannot be selected
-	// (go.mod, go.sum, a deletion, a file no row knows, nothing at all)
-	// is the whole suite, and its rest is the gate's line alone.
+	// so, with the socket gate's line (which names the socket suites the
+	// plain selection holds, the ones the leg tests, or that it holds none),
+	// the rows that fired, and the testing line naming every package. What
+	// cannot be selected (go.mod, go.sum, a deletion, a file no row knows,
+	// nothing at all) is the whole suite, and its rest is the gate's line
+	// alone.
 	const landing = pre + "YARDR_LANDING is set, and "
 	const wholeSuffix = ": the whole suite"
 	const selectionSuffix = ": the selection plus the black-box suites (contrib/assembly, contrib/peer, contrib/deploy, contrib/server-yard, contrib/isolated-yard, contrib/release, contrib/demo-line, internal/pack)"
-	const skipSocket = pre + "the plain selection holds neither store, dispatch nor web: skipping the socket suites"
+	const skipSocket = pre + "the plain selection holds neither store, dispatch, web nor cli: skipping the socket suites"
 	const runSocketStore = pre + "the plain selection holds store: running the socket suites beside the first run"
 	const runSocketWeb = pre + "the plain selection holds web: running the socket suites beside the first run"
-	const runSocketAll = pre + "the plain selection holds store dispatch web: running the socket suites beside the first run"
+	const runSocketCLI = pre + "the plain selection holds cli: running the socket suites beside the first run"
+	const runSocketAll = pre + "the plain selection holds store dispatch web cli: running the socket suites beside the first run"
 	for _, c := range []struct {
 		name    string
 		changed []string
@@ -1603,7 +1605,7 @@ func TestYardTestSelects(t *testing.T) {
 				testedNoRace + " m.test/m"}},
 		{"a landing of the starter pack and what no test reads", []string{"packs/starter/roles/builder.md", ".github/a.yml"},
 			landing + "packs/starter/roles/builder.md, which a package embeds, changed" + sincePH + selectionSuffix, []string{
-				skipSocket,
+				runSocketCLI,
 				pre + "packs/starter/roles/builder.md changed: read by the tests of internal/pack internal/cli",
 				pre + ".github/a.yml changed: no test reads it",
 				tested + " m.test/m/contrib/assembly m.test/m/contrib/demo-line m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/cli m.test/m/internal/pack m.test/m/packs m.test/m/packtop"}},
@@ -1642,21 +1644,21 @@ func TestYardTestSelects(t *testing.T) {
 			landing + "globemb/pages/b.md was deleted" + sincePH + wholeSuffix, []string{skipSocket}},
 		// The whole suite either way. What tells a page that is known from a file
 		// nobody reads is the socket line, which goes by the plain selection: the
-		// package and its importer hold none of the three suites, where a file the
-		// plain run cannot place selects everything.
+		// package and its importer hold none of the socket suites, where a file
+		// the plain run cannot place selects everything.
 		{"a landing that deletes a page of a glob beside the package's Go file", []string{"-mdemb/a.md"},
 			landing + "mdemb/a.md was deleted" + sincePH + wholeSuffix, []string{skipSocket}},
 		{"a landing that moves a page out of a glob beside the package's Go file", []string{"mdemb/b.md -> docs/design/b.md"},
 			landing + "mdemb/b.md was deleted" + sincePH + wholeSuffix, []string{skipSocket}},
 		{"a landing of nothing", nil,
 			landing + "nothing changed" + sincePH + wholeSuffix, []string{skipSocket}},
-		// A Go change runs the selection plus the black-box suites while its
-		// plain selection excludes the socket suites: the gate skips the leg.
-		// A change to internal/rpc selects store as an importer: the
-		// gate runs the leg, still on the plain selection alone.
-		{"a landing touching internal/cli skips the socket suites", []string{"internal/cli/p.go"},
+		// A Go change runs the selection plus the black-box suites, and the
+		// leg goes by the plain selection alone: the black-box suites are none
+		// of the socket suites. A change to internal/rpc selects store as an
+		// importer, so the leg tests store.
+		{"a landing touching internal/cli runs its socket suite", []string{"internal/cli/p.go"},
 			landing + "internal/cli/p.go changed" + sincePH + selectionSuffix, []string{
-				skipSocket,
+				runSocketCLI,
 				pre + "internal/cli/p.go changed: read by the tests of internal/rpc",
 				tested + " m.test/m/contrib/assembly m.test/m/contrib/demo-line m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/cli m.test/m/internal/pack m.test/m/internal/rpc"}},
 		{"a landing touching internal/rpc runs the socket suites", []string{"internal/rpc/p.go"},
@@ -1765,16 +1767,16 @@ func TestYardTestSelects(t *testing.T) {
 	}
 	// Run, not planned, a landing over a code change runs the selection
 	// plus all the black-box suites (the first line and the go test call
-	// both name them), beside the socket leg when the plain selection
-	// holds one of its packages: a change the socket suites cannot
-	// reach starts no leg, and one over internal/rpc or internal/web
-	// starts it. A landing over an unknown file is still the whole
-	// suite. The go it runs is the real one for the list of packages
-	// and writes down every other call. Each landing's test line ends with the
-	// base it selected from and the one file the row changed.
+	// both name them), beside the socket leg, which tests the socket suites
+	// the plain selection holds: over internal/cli, or internal/rpc, those
+	// it holds and no others, and over a package none of them reaches, no
+	// leg at all. A landing over an unknown file is still the whole suite,
+	// and its leg has all four. The go it runs is the real one for the list
+	// of packages and writes down every other call. Each landing's test line
+	// ends with the base it selected from and the one file the row changed.
 	const selCLI = "m.test/m/contrib/assembly m.test/m/contrib/demo-line m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/cli m.test/m/internal/pack m.test/m/internal/rpc"
 	const selRPC = "m.test/m/contrib/assembly m.test/m/contrib/demo-line m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/pack m.test/m/internal/rpc m.test/m/internal/store"
-	const selWEB = "m.test/m/contrib/assembly m.test/m/contrib/demo-line m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/pack m.test/m/internal/rpc m.test/m/internal/web"
+	const selAlone = "m.test/m/alone m.test/m/contrib/assembly m.test/m/contrib/demo-line m.test/m/contrib/deploy m.test/m/contrib/isolated-yard m.test/m/contrib/peer m.test/m/contrib/release m.test/m/contrib/server-yard m.test/m/internal/pack"
 	for _, c := range []struct {
 		name    string
 		changed string
@@ -1785,26 +1787,26 @@ func TestYardTestSelects(t *testing.T) {
 		steps   []string
 		load    []string // the machine's load, where a row means one: else the quiet one scriptEnv pins
 	}{
-		{"a landing over internal/cli starts no socket leg", "internal/cli/p.go", "internal/cli/p.go changed", selectionSuffix, skipSocket,
-			[]string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race " + selCLI},
-			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "env GOOS=linux go vet ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test -race " + selCLI}, nil},
-		{"a landing over internal/rpc starts the socket leg", "internal/rpc/p.go", "internal/rpc/p.go changed", selectionSuffix, runSocketStore,
-			[]string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race " + selRPC, "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/"},
-			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "env GOOS=linux go vet ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test -race " + selRPC,
-				"env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/"}, nil},
-		// A loaded machine, on the row that starts the socket leg: the selection's
+		{"a landing over internal/cli starts the socket leg over internal/cli alone", "internal/cli/p.go", "internal/cli/p.go changed", selectionSuffix, runSocketCLI,
+			[]string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race " + selCLI, "rpc test ./internal/cli/"},
+			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "env GOOS=linux go vet ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test -race " + selCLI,
+				"env YARDR_TEST_RPC=1 go test ./internal/cli/"}, nil},
+		// A loaded machine, on a row that starts the socket leg: the selection's
 		// race leg takes the cores the load leaves it (gatepar), and the suites
 		// beside it stay go's default. The root package has no seconds to spare
-		// (yardr-fvkm), so this row replaces one instead of adding one.
-		{"a landing over internal/web starts the socket leg, and on a loaded machine runs its race leg with -p=2", "internal/web/p.go", "internal/web/p.go changed", selectionSuffix, runSocketWeb,
-			[]string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race -p=2 " + selWEB, "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/"},
-			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "env GOOS=linux go vet ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test -race -p=2 " + selWEB,
-				"env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/"},
+		// (yardr-fvkm), so rows replace one another instead of adding to them.
+		{"a landing over internal/rpc starts the socket leg over what it holds, and on a loaded machine runs its race leg with -p=2", "internal/rpc/p.go", "internal/rpc/p.go changed", selectionSuffix, runSocketStore,
+			[]string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race -p=2 " + selRPC, "rpc test ./internal/store/"},
+			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "env GOOS=linux go vet ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test -race -p=2 " + selRPC,
+				"env YARDR_TEST_RPC=1 go test ./internal/store/"},
 			[]string{"YARDR_TEST_LOADAVG=40", "YARDR_TEST_CORES=10"}},
+		{"a landing over a package none of the socket suites reaches starts no socket leg", "alone/p.go", "alone/p.go changed", selectionSuffix, skipSocket,
+			[]string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race " + selAlone},
+			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "env GOOS=linux go vet ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test -race " + selAlone}, nil},
 		{"a landing over an unknown file starts the socket leg", "contrib/x.txt", "contrib/x.txt, which is read by no known package, changed", wholeSuffix, runSocketAll,
-			[]string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race ./...", "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/"},
+			[]string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race ./...", "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/ ./internal/cli/"},
 			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "env GOOS=linux go vet ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test -race ./...",
-				"env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/"}, nil},
+				"env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/ ./internal/cli/"}, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -2247,7 +2249,7 @@ func TestYardTestRunsAgainWhenTheBuildCacheLostAFile(t *testing.T) {
 	// staticcheck runs after the budgets and before the tests, in both.
 	// The host name scan runs after the budgets and before staticcheck, in
 	// both, and is no test step: FAKE_STEP=test never counts it.
-	landing := []string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race -p=3 ./...", "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/"}
+	landing := []string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race -p=3 ./...", "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/ ./internal/cli/"}
 	plain := []string{"vet ./...", "build ./...", hostScanCall, staticCall, "test ./..."}
 	noBase := []string{"YARDR_LANDING=1", "YARDR_BASE=nowhere", "YARDR_TEST_LOADAVG=25.3", "YARDR_TEST_CORES=10"}
 	m := newModGate(t)
@@ -2326,11 +2328,11 @@ func TestYardTestRunsAgainWhenTheBuildCacheLostAFile(t *testing.T) {
 		{"landing: a race with a lost cache file", "test", "1", raceLost, false,
 			landing, 1, false, noBase, "test: FAILED: go test -race -p=3 ./...\nWARNING: DATA RACE"},
 		{"landing: a failing socket test", "rpc", "1", failing, false,
-			landing, 3, false, noBase, "test: FAILED: env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/\n" + failing},
+			landing, 3, false, noBase, "test: FAILED: env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/ ./internal/cli/\n" + failing},
 		{"landing: the socket step once", "rpc", "1", cacheLost, true,
 			[]string{landing[0], landing[1], landing[2], landing[3], landing[4], landing[5], landing[5]}, 1, true, noBase, ""},
 		{"landing: the socket step twice", "rpc", "2", cacheLost, false,
-			[]string{landing[0], landing[1], landing[2], landing[3], landing[4], landing[5], landing[5]}, 3, true, noBase, "test: FAILED: env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/"},
+			[]string{landing[0], landing[1], landing[2], landing[3], landing[4], landing[5], landing[5]}, 3, true, noBase, "test: FAILED: env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/ ./internal/cli/"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -2577,12 +2579,12 @@ func TestYardTestRerunsFailedPackagesOnce(t *testing.T) {
 	staticStep, staticCall := ciStaticcheck(t)
 	plainSteps := []string{"gofmt -l .", "shellcheck", "go vet ./...", "go build ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test ./..."}
 	landingSteps := []string{"gofmt -l .", "shellcheck", "go vet ./...", "env GOOS=linux go vet ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test -race -p=3 ./...",
-		"env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/"}
-	landing := []string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race -p=3 ./...", "test -race -p=3 " + pkg, "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/"}
+		"env YARDR_TEST_RPC=1 go test ./internal/store/ ./internal/dispatch/ ./internal/web/ ./internal/cli/"}
+	landing := []string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race -p=3 ./...", "test -race -p=3 " + pkg, "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/ ./internal/cli/"}
 	plain := []string{"vet ./...", "build ./...", hostScanCall, staticCall, "test ./...", "test " + pkg}
-	landingNoRetry := []string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race -p=3 ./...", "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/"}
+	landingNoRetry := []string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race -p=3 ./...", "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/ ./internal/cli/"}
 	landingFlakeReal := []string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race -p=3 ./...", "test -race -p=3 " + pkg,
-		"rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/", "rpc test " + pkg}
+		"rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/ ./internal/cli/", "rpc test " + pkg}
 	// The load is pinned, so what the race leg is given is known: 25.3 on 10
 	// cores is a factor of 2.5 and a -p of 3, which the rerun of its failed
 	// packages keeps; the socket suites beside the leg stay go's default.
@@ -5033,7 +5035,7 @@ echo "${YARDR_TEST_RPC:+rpc }$*" >>"$FAKE/calls"
 	wantRun(t, out, code, 0, ": pass,")
 	wantTicket(t, b.fake, "--class landing --weight 2")
 	_, staticCall := ciStaticcheck(t)
-	wantGoCalls(t, b.fake, []string{"vet ./...", "vet ./...", hostScanCall, staticCall, "test -race ./...", "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/"})
+	wantGoCalls(t, b.fake, []string{"vet ./...", "vet ./...", hostScanCall, staticCall, "test -race ./...", "rpc test ./internal/store/ ./internal/dispatch/ ./internal/web/ ./internal/cli/"})
 	wantEmpty(t, b.tmp)
 }
 

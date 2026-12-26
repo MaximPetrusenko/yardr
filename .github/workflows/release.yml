@@ -52,7 +52,7 @@ jobs:
             exit 1
           fi
       # The depot's test command as the assembly runs it on what lands: go
-      # vet, go test -race over every package, and the store/dispatch/web
+      # vet, go test -race over every package, and the store/dispatch/web/cli
       # suites again through the unix-socket client. It is the whole suite
       # here because the checkout has no base to compare with. Running the
       # script itself keeps CI and the landing from drifting apart. It ends
@@ -61,7 +61,7 @@ jobs:
         run: YARDR_TEST_DEADLINE=1500 YARDR_LANDING=1 sh .yardr/test
 
   # What that run leaves out: the plain (non-race) build, and every package,
-  # not just three, through the unix-socket client. The same steps as ci.yml's
+  # not just four, through the unix-socket client. The same steps as ci.yml's
   # test-plain job; keep the two in step.
   test-plain:
     runs-on: ubuntu-latest

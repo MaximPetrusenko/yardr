@@ -230,10 +230,10 @@ to `review`.
 
 The landing run (`go test -race` on the selection plus the
 black-box suites, vet for linux too, and, beside it since yardr-9xd9,
-the store, dispatch and web suites again over the socket when the
-plain selection holds one of them; the socket step's output is printed
-when the first has ended, and the run is red when either is) runs once
-per bead, in the assembly, on exactly the commit that lands (section 4):
+those of the store, dispatch, web and cli suites that the plain
+selection holds again over the socket; the socket step's output is
+printed when the first has ended, and the run is red when either is)
+runs once per bead, in the assembly, on exactly the commit that lands (section 4):
 the assembly runs the same `.yardr/test` with `YARDR_LANDING=1`. What
 `go test` prints reaches the landing's log as it is written, so that the log
 shows how far the run is; the socket step's output alone waits for the first
@@ -303,7 +303,7 @@ makes no claim about it when it has nothing to test.
 
 ```text
 test: YARDR_LANDING is set, and internal/store/beads.go changed since main (YARDR_BASE), from 51c8a9e: the selection plus the black-box suites (contrib/assembly, contrib/peer, contrib/deploy, contrib/server-yard, contrib/isolated-yard, contrib/release, contrib/demo-line, internal/pack)
-test: the plain selection holds store: running the socket suites beside the first run
+test: the plain selection holds store dispatch web cli: running the socket suites beside the first run
 ```
 
 Such a landing is still tested as it lands: every program and every
@@ -338,9 +338,9 @@ neither the selection nor the black-box suites can see:
   packages that read the repository's own flows), and a changed file
   that is neither Go, embedded nor in the table still runs every
   package. What is left is a row that names too few packages;
-- store, dispatch or web behaviour over the unix socket that the
-  gate skips: the socket leg runs at a landing only when the plain
-  selection already holds one of the three, the same reach the plain
+- store, dispatch, web or cli behaviour over the unix socket that the
+  gate skips: at a landing the socket leg tests only those of the four
+  suites that the plain selection already holds, the same reach the plain
   run accepts everywhere else;
 - a test in a package the branch neither changed nor is imported by,
   and none of those suites, which fails for a reason no import shows
