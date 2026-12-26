@@ -447,6 +447,7 @@ func TestHarnessDialog(t *testing.T) {
 		{"kimi", kimiDialogKnown, "", false},
 		{"kimi", "Trust this folder?\n", "Trust this folder?", true},
 		{"claude", claudeUnknown, "Quick safety check: Is this a project you created or one you trust?\n ❯ Absolutely\n   No, exit", true},
+		{"claude", "Trust this folder?\n ❯ Absolutely\n   No, exit\n", "Trust this folder?\n ❯ Absolutely\n   No, exit", true},
 		{"grok", kimiDialogUnknown, "", false},
 		{"cursor", kimiDialogUnknown, "", false},
 		{"kimi", "", "", false},

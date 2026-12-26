@@ -61,14 +61,26 @@ fetch:
 # (internal/runner/herdr/trust.go). In its home the accept never sticks, so a crew
 # member's start seeds that trust first (same file). The dialog is the start
 # of its question, the answers the ones that accept it, the cursor the mark of
-# its selected answer, as 2.1.288 prints them in a plain folder and 2.1.346
-# prints them in a git worktree ("Yes, I trust this folder and its repository",
-# which trusts the whole repository). The question's parenthetical tail wraps
-# wherever the pane wraps, so the whole question never sits on one row;
-# only its start marks the dialog at every width (yardr-q7rd).
+# its selected answer.
+#
+# Claude Code has an older and a newer wording of the question, and 2.1.357 and
+# 2.1.358 hold both, so both are named. The older begins "Quick safety check:",
+# as 2.1.288 prints it in a plain folder and 2.1.346 in a git worktree ("Yes,
+# I trust this folder and its repository", which trusts the whole repository).
+# Its parenthetical tail wraps wherever the pane wraps, so the whole question
+# never sits on one row; only its start marks the dialog at every width
+# (yardr-q7rd). The newer is a line of its own: "Trust this folder?" with "Yes,
+# I trust this folder" in a plain folder, at a repository's root and in the
+# home itself, and "Trust this repository?" with "Yes, I trust this repository"
+# in a git worktree and in a folder inside a repository. Read on 26 Dec 2026
+# under a pty in an empty home: all of those with 2.1.358, and the plain folder
+# and the worktree with 2.1.356 and 2.1.357 too. Its cursor starts on "No,
+# exit". Where the repository is the home folder it asks "Trust this repository
+# and your home folder?": that says more than making a folder a depot does, so
+# it is not named here and is left for a person.
 trust:
-  dialog: "Quick safety check:"
-  answers: ["Yes, I trust this folder", "Yes, I trust this folder and its repository"]
+  dialog: ["Quick safety check:", "Trust this folder?", "Trust this repository?"]
+  answers: ["Yes, I trust this folder", "Yes, I trust this folder and its repository", "Yes, I trust this repository"]
   cursor: "❯"
 
 # Claude Code begins a message it took with the mark of its input. Before a
@@ -386,7 +398,11 @@ api_key:
 #
 #   Press Enter to continue…
 # The security notes draw with no choice to move to: the entry names no
-# cursor, and yardr answers it with Enter alone when both lines show.
+# cursor, and yardr answers it with Enter alone when both lines show. The
+# last line above is as 2.1.288 printed it; 2.1.356, 2.1.357 and 2.1.358
+# print it without the ellipsis (read under a pty in empty homes with a
+# stand-in key, 26 Dec 2026), and the version where it went was not found.
+# Both lines are named below.
 #
 # The third entry is no onboarding screen, but it stops a start the same way
 # and is answered the same way: Claude Code's offer of its fullscreen
@@ -422,7 +438,7 @@ onboarding:
     answers: ["✔ Dark mode", "✔ Auto (match terminal)"]
     cursor: "❯"
   - dialog: "Security notes:"
-    answers: ["Press Enter to continue…"]
+    answers: ["Press Enter to continue…", "Press Enter to continue"]
     cursor: ""
   - dialog: "Try the new fullscreen renderer?"
     answers: ["2. Not now"]

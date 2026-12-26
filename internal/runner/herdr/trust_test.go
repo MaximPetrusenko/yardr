@@ -87,6 +87,59 @@ func worktreeTrustDialog(on string) string {
 `
 }
 
+// shortTrustDialog is Claude Code 2.1.358's folder-trust dialog as a pty read
+// it at 80 columns (26 Dec 2026): the question on a line of its own, about,
+// the lines between it and the warning, and two answers, the cursor on the
+// answer `on`. It opens with its cursor on "No, exit".
+func shortTrustDialog(question, about, yes, on string) string {
+	mark := func(answer string) string {
+		if answer == on {
+			return " ❯ " + answer
+		}
+		return "   " + answer
+	}
+	return `────────────────────────────────────────────────────────────────────────────────
+ ` + question + `
+
+` + about + `
+ Files here can run code without asking.
+ Learn more: https://code.claude.com/docs/en/permissions
+
+` + mark("No, exit") + "\n" + mark(yes) + `
+
+ enter to confirm · esc to cancel
+`
+}
+
+// folderTrustDialog is shortTrustDialog in a plain folder.
+func folderTrustDialog(on string) string {
+	return shortTrustDialog("Trust this folder?", " /private/tmp/y1z/plain\n", "Yes, I trust this folder", on)
+}
+
+// homeTrustDialog is it in the home folder itself, where it says that a Yes
+// is not kept.
+func homeTrustDialog(on string) string {
+	return shortTrustDialog("Trust this folder?",
+		" /private/tmp/y1z\n\n This is your home folder, so Yes lasts for this session only.",
+		"Yes, I trust this folder", on)
+}
+
+// repositoryTrustDialog is it in a git worktree, naming the repository a Yes
+// trusts.
+func repositoryTrustDialog(on string) string {
+	return shortTrustDialog("Trust this repository?",
+		" /private/tmp/y1z/r1\n Opened from /private/tmp/y1z/wt/r1/b1\n",
+		"Yes, I trust this repository", on)
+}
+
+// homeRepositoryTrustDialog is the question it asks where that repository is
+// the home folder, which yardr leaves for a person.
+func homeRepositoryTrustDialog(on string) string {
+	return shortTrustDialog("Trust this repository and your home folder?",
+		" /private/tmp/y1z\n Opened from /private/tmp/y1z/wt/r1/b1\n",
+		"Yes, I trust this repository and my home folder", on)
+}
+
 // narrowTrustDialog is Claude Code's dialog at a pane narrow enough that
 // the question fits one row: the mark matches there too.
 func narrowTrustDialog(on string) string {
@@ -348,6 +401,13 @@ func securityDialog() string {
 `
 }
 
+// shortSecurityDialog is the same screen with the last line 2.1.356 to
+// 2.1.358 print, which has no ellipsis. Read live under a pty, 26 Dec 2026,
+// with a stand-in key.
+func shortSecurityDialog() string {
+	return strings.Replace(securityDialog(), "continue…", "continue", 1)
+}
+
 // fullscreenOffer is Claude Code 2.1.310's offer of its fullscreen renderer
 // as herdr's `pane read --source visible` prints it, the cursor on the answer
 // `on` ("1. Yes, try it" or "2. Not now"). Read live under herdr, 26 Oct 2026,
@@ -479,8 +539,10 @@ esac`)}
 // seen stopped at the folder-trust dialog until someone answered it in its
 // pane; (yardr-bgnn) every Kimi builder stopped at its own in its new
 // worktree; and (yardr-mdz4) the first Codex review stopped at its own.
-// yardr answers the dialog the kind's file names, moving the cursor onto
-// the accepting answer first, and the agent gets its first prompt at once.
+// (yardr-z2gg) Claude Code also words its question shorter, "Trust this
+// folder?", and a session waited at it for a person. yardr answers the dialog
+// the kind's file names, moving the cursor onto the accepting answer first,
+// and the agent gets its first prompt at once.
 func TestStartAgentAcceptsFolderTrust(t *testing.T) {
 	t.Parallel()
 	claude, _ := agents.Lookup("claude")
@@ -500,6 +562,9 @@ func TestStartAgentAcceptsFolderTrust(t *testing.T) {
 		{"claude", *claude.Trust, trustDialog, "No, exit", claude.Trust.Answers[0], "No, exit", true},
 		{"claude worktree, cursor off the answer", *claude.Trust, worktreeTrustDialog, "No, exit", claude.Trust.Answers[1], "No, exit", true},
 		{"claude worktree, cursor on the answer", *claude.Trust, worktreeTrustDialog, "No, exit", claude.Trust.Answers[1], claude.Trust.Answers[1], false},
+		{"claude, the shorter question in a plain folder", *claude.Trust, folderTrustDialog, "No, exit", "Yes, I trust this folder", "No, exit", true},
+		{"claude, the shorter question in the home folder", *claude.Trust, homeTrustDialog, "No, exit", "Yes, I trust this folder", "No, exit", true},
+		{"claude, the shorter question in a worktree", *claude.Trust, repositoryTrustDialog, "No, exit", "Yes, I trust this repository", "No, exit", true},
 		{"kimi, cursor on the answer", *kimi.Trust, kimiTrustDialog, "Don't trust", kimi.Trust.Answers[0], kimi.Trust.Answers[0], false},
 		{"kimi, cursor off the answer", *kimi.Trust, kimiTrustDialog, "Don't trust", kimi.Trust.Answers[0], "Don't trust", true},
 		{"kimi 2.2.0, cursor on the answer", *kimi.Trust, kimiTrustDialog22, "Exit", kimi.Trust.Answers[1], kimi.Trust.Answers[1], false},
@@ -600,6 +665,7 @@ func TestStartAgentAcceptsOnboarding(t *testing.T) {
 		{"theme, cursor off Dark mode", claude, 0, themeDialog("Auto (match terminal)"), themeDialog(dark), themeDialog("Auto (match terminal)"), 1, nil},
 		{"theme, opened on Auto", claude, 0, autoThemeDialog(dark), autoThemeDialog("Auto (match terminal)"), autoThemeDialog("Auto (match terminal)"), 0, nil},
 		{"security notes", claude, 1, securityDialog(), securityDialog(), securityDialog(), 0, nil},
+		{"security notes, no ellipsis", claude, 1, shortSecurityDialog(), shortSecurityDialog(), shortSecurityDialog(), 0, nil},
 		{"fullscreen offer, cursor on Yes", claude, 2, fullscreenOffer(yes), fullscreenOffer(notNow), fullscreenOffer(yes), 1, nil},
 		{"fullscreen offer, cursor on Not now", claude, 2, fullscreenOffer(yes), fullscreenOffer(notNow), fullscreenOffer(notNow), 0, nil},
 		{"agy's color scheme", agy, 0, agyColors, agyColors, agyColors, 0, nil},
@@ -623,8 +689,9 @@ func TestStartAgentAcceptsOnboarding(t *testing.T) {
 			moves, enter, prompt := strings.Count(got, moveLine), strings.Index(got, "pane send-keys w1:p1 enter"),
 				strings.Index(got, "agent prompt b1 read the brief")
 			lastMove := strings.LastIndex(got, moveLine)
-			if enter < 0 || prompt < enter || moves != c.moves || (c.moves > 0 && enter < lastMove) {
-				t.Fatalf("want enter after %d %s key presses, then the prompt:\n%s", c.moves, key, got)
+			if enter < 0 || strings.Count(got, "pane send-keys w1:p1 enter") != 1 || prompt < enter || moves != c.moves ||
+				(c.moves > 0 && enter < lastMove) {
+				t.Fatalf("want one enter after %d %s key presses, then the prompt:\n%s", c.moves, key, got)
 			}
 		})
 	}
@@ -768,6 +835,12 @@ func TestStartAgentLeavesOtherQuestions(t *testing.T) {
 		{"the answer at the end of a decorated line", "Quick safety check: " + claude.Trust.Dialog + "\n❯ Please choose " + claude.Trust.Answers[0] + "\n", claude.Trust, ""},
 		{"the answer without the question", "❯ Yes, I trust this folder\n", claude.Trust, ""},
 		{"the worktree answer without the question", "❯ Yes, I trust this folder and its repository\n", claude.Trust, ""},
+		{"trust=false, the shorter question", folderTrustDialog("No, exit"), nil, ""},
+		{"trust=false, the shorter question in a worktree", repositoryTrustDialog("No, exit"), nil, ""},
+		{"the shorter question without its answer", "Trust this folder?\n❯ No, exit\n", claude.Trust, ""},
+		{"the repository question without its answer", "Trust this repository?\n❯ No, exit\n", claude.Trust, ""},
+		{"the repository answer without the question", "❯ Yes, I trust this repository\n", claude.Trust, ""},
+		{"the question that also trusts the home folder", homeRepositoryTrustDialog("No, exit"), claude.Trust, ""},
 		{"kimi's answer without its title", "I typed: Trust this folder\n", kimi.Trust, ""},
 		{"kimi 2.2.0's answer without its title", "I typed: Trust and continue\n", kimi.Trust, ""},
 		{"kimi's title without its answer", "Trust this folder?\n", kimi.Trust, ""},
@@ -979,10 +1052,15 @@ func TestStartupShown(t *testing.T) {
 		want, whole        bool // whole: nothing is typed there
 	}{
 		{"trust, drawn", "claude", trustDialog("No, exit"), true, true},
+		// With trust=false this is what keeps a first prompt out of the
+		// shorter question, whose cursor is on "No, exit".
+		{"trust, the shorter question", "claude", folderTrustDialog("No, exit"), true, true},
+		{"trust, the repository question", "claude", repositoryTrustDialog("No, exit"), true, true},
 		{"trust, drawing", "claude", " Quick safety check: Is this a project you\n ❯ \n", true, false},
 		{"api key", "claude", apiKeyDialog("No (recommended)"), true, true},
 		{"theme picker", "claude", themeDialog(dark), true, true},
 		{"security notes", "claude", securityDialog(), true, true},
+		{"security notes, no ellipsis", "claude", shortSecurityDialog(), true, true},
 		// Its selected answer carries the mark of the input, so only this
 		// keeps a first prompt from being typed into it, where Enter would
 		// take Yes.
@@ -1252,7 +1330,7 @@ func TestAcceptOnboardingAnswersLateDialog(t *testing.T) {
 	t.Parallel()
 	claude, _ := agents.Lookup("claude")
 	dark := claude.Onboarding[0].Answers[0]
-	themeYes, security := themeDialog(dark), securityDialog()
+	themeYes, security, short := themeDialog(dark), securityDialog(), shortSecurityDialog()
 	offerOff, offerOn := fullscreenOffer("1. Yes, try it"), fullscreenOffer(claude.Onboarding[2].Answers[0])
 	tip := "✻ Working… (esc to interrupt)\n  ⎿ Tip: Try the new fullscreen renderer — flicker-free output, mouse support, auto-copy on select · /tui fullscreen\n❯ \n"
 	question := "Choose the text style that looks best with your terminal"
@@ -1271,6 +1349,7 @@ func TestAcceptOnboardingAnswersLateDialog(t *testing.T) {
 		{"theme, question wrapped", wrappedTheme, map[string]any{"pane": "w1:p1"}, map[string]any{"kind": "claude"}, 0, true, true},
 		{"theme, kind unset", themeYes, map[string]any{"pane": "w1:p1"}, nil, 0, true, true},
 		{"security notes, drawn late", security, map[string]any{"pane": "w1:p1"}, map[string]any{"kind": "claude"}, 1, true, true},
+		{"security notes without the ellipsis, drawn late", short, map[string]any{"pane": "w1:p1"}, map[string]any{"kind": "claude"}, 1, true, true},
 		{"security notes, kind unset", security, map[string]any{"pane": "w1:p1"}, nil, 1, true, true},
 		{"theme, trust=false", themeYes, map[string]any{"pane": "w1:p1"}, map[string]any{"kind": "claude", "trust": false}, 0, true, true},
 		{"security notes, trust=false", security, map[string]any{"pane": "w1:p1"}, map[string]any{"kind": "claude", "trust": false}, 1, true, true},
@@ -1295,8 +1374,8 @@ func TestAcceptOnboardingAnswersLateDialog(t *testing.T) {
 	}
 	for _, c := range cases {
 		no, yes := themeDialog("Auto (match terminal)"), themeYes
-		if c.screen == security {
-			no, yes = security, security
+		if c.screen == security || c.screen == short {
+			no, yes = c.screen, c.screen
 		}
 		if c.screen == wrappedTheme {
 			no, yes = wrappedOff, wrappedTheme

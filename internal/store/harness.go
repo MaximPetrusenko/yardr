@@ -760,7 +760,7 @@ func (h *Harness) Check() error {
 		}
 	}
 	if t := h.Trust; t != nil {
-		if t.Dialog == "" || len(t.Answers) == 0 || slices.Contains(t.Answers, "") || t.Cursor == "" {
+		if t.Dialog == "" || slices.Contains(t.Dialogs, "") || len(t.Answers) == 0 || slices.Contains(t.Answers, "") || t.Cursor == "" {
 			return fmt.Errorf("trust: a dialog yardr answers names its text, its accepting answers and its cursor")
 		}
 		t.EnvNames = nil
@@ -894,7 +894,7 @@ func (h *Harness) Check() error {
 		seen[e] = true
 	}
 	if k := h.ApiKey; k != nil {
-		if k.Dialog == "" || len(k.Answers) == 0 || slices.Contains(k.Answers, "") || k.Cursor == "" {
+		if k.Dialog == "" || slices.Contains(k.Dialogs, "") || len(k.Answers) == 0 || slices.Contains(k.Answers, "") || k.Cursor == "" {
 			return fmt.Errorf("api_key: a dialog yardr answers names its text, its accepting answers and its cursor")
 		}
 		if len(k.Env) > 0 {
@@ -903,7 +903,7 @@ func (h *Harness) Check() error {
 	}
 	for i := range h.Onboarding {
 		o := &h.Onboarding[i]
-		if o.Dialog == "" || len(o.Answers) == 0 || slices.Contains(o.Answers, "") {
+		if o.Dialog == "" || slices.Contains(o.Dialogs, "") || len(o.Answers) == 0 || slices.Contains(o.Answers, "") {
 			return fmt.Errorf("onboarding: entry %d: a screen yardr answers names its text and its accepting answers", i+1)
 		}
 		if len(o.Env) > 0 {

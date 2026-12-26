@@ -2,6 +2,7 @@ package agents
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -228,7 +229,8 @@ func TestTrust(t *testing.T) {
 		}
 	}
 	claude, _ := Lookup("claude")
-	if claude.Trust == nil || claude.Trust.Dialog != "Quick safety check:" || !slices.Equal(claude.Trust.Answers, []string{"Yes, I trust this folder", "Yes, I trust this folder and its repository"}) || claude.Trust.Cursor != "❯" {
+	if claude.Trust == nil || claude.Trust.Dialog != "Quick safety check:" || !slices.Equal(claude.Trust.Dialogs, []string{"Trust this folder?", "Trust this repository?"}) ||
+		!slices.Equal(claude.Trust.Answers, []string{"Yes, I trust this folder", "Yes, I trust this folder and its repository", "Yes, I trust this repository"}) || claude.Trust.Cursor != "❯" {
 		t.Errorf("claude: trust %+v", claude.Trust)
 	}
 	kimi, _ := Lookup("kimi")
@@ -866,7 +868,7 @@ func TestOnboarding(t *testing.T) {
 	claude, _ := Lookup("claude")
 	want := []store.Trust{
 		{Dialog: "Choose the text style", Answers: []string{"✔ Dark mode", "✔ Auto (match terminal)"}, Cursor: "❯"},
-		{Dialog: "Security notes:", Answers: []string{"Press Enter to continue…"}},
+		{Dialog: "Security notes:", Answers: []string{"Press Enter to continue…", "Press Enter to continue"}},
 		{Dialog: "Try the new fullscreen renderer?", Answers: []string{"2. Not now"}, Cursor: "❯"},
 	}
 	if len(claude.Onboarding) != len(want) {
@@ -1031,6 +1033,9 @@ func TestLoadRefuses(t *testing.T) {
 		"too many offers":                     {"claude.yaml", "version: 1\nlabel: x\noffers: [{model: a, label: A, recommended: yardmaster}, {model: b, label: B}, {model: c, label: C}, {model: d, label: D}, {model: e, label: E}]\n", "offers: 5 entries, want 2 to 4"},
 		"login_env, no variable":              {"claude.yaml", "version: 1\nlabel: x\nlogin_env: ['1BAD']\n", `login_env: "1BAD" is no name of a variable`},
 		"login_env, named twice":              {"claude.yaml", "version: 1\nlabel: x\nlogin_env: [A_KEY, A_KEY]\n", `login_env: "A_KEY" is named twice`},
+		"trust, an empty question":            {"claude.yaml", "version: 1\nlabel: x\ntrust: {dialog: ['Sure?', ''], answers: ['Yes'], cursor: '>'}\n", "trust: a dialog yardr answers names its text, its accepting answers and its cursor"},
+		"api_key, an empty question":          {"claude.yaml", "version: 1\nlabel: x\napi_key: {dialog: ['Use it?', ''], answers: ['Yes'], cursor: '>'}\n", "names its text, its accepting answers and its cursor"},
+		"onboarding, an empty question":       {"claude.yaml", "version: 1\nlabel: x\nonboarding: [{dialog: ['Pick one', ''], answers: ['Yes']}]\n", "onboarding: entry 1: a screen yardr answers names its text and its accepting answers"},
 		"api_key, no answers":                 {"claude.yaml", "version: 1\nlabel: x\napi_key: {dialog: 'Use it?'}\n", "names its text, its accepting answers and its cursor"},
 		"api_key, no dialog":                  {"claude.yaml", "version: 1\nlabel: x\napi_key: {answers: ['Yes']}\n", "names its text, its accepting answers and its cursor"},
 		"api_key, no cursor":                  {"claude.yaml", "version: 1\nlabel: x\napi_key: {dialog: 'Use it?', answers: ['Yes']}\n", "names its text, its accepting answers and its cursor"},
@@ -1329,10 +1334,39 @@ func TestTrustAnswerForms(t *testing.T) {
 			t.Errorf("%s: answers %q, want %q", c.name, got, c.want)
 		}
 	}
+	// dialog is one string or a list: the first mark stays one string in the
+	// JSON, the rest go beside it, and there is no key for them when there
+	// are none.
+	for _, c := range []struct {
+		name, dialog, first string
+		rest                []string
+	}{
+		{"one question", "'Sure?'", "Sure?", nil},
+		{"a list of one question", "['Sure?']", "Sure?", nil},
+		{"a list of questions", "['Sure?', 'Really sure?']", "Sure?", []string{"Really sure?"}},
+	} {
+		hs, err := loadFiles(t, file("  dialog: "+c.dialog+"\n  answers: ['Yes']\n  cursor: '>'\n"))
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		got := hs[0].Trust
+		if got.Dialog != c.first || !slices.Equal(got.Dialogs, c.rest) {
+			t.Errorf("%s: dialog %q and %q, want %q and %q", c.name, got.Dialog, got.Dialogs, c.first, c.rest)
+		}
+		out, err := json.Marshal(got)
+		if err != nil || !strings.Contains(string(out), `"dialog":"Sure?"`) || strings.Contains(string(out), `"dialogs"`) != (c.rest != nil) {
+			t.Errorf("%s: %s, %v", c.name, out, err)
+		}
+	}
 	for name, trust := range map[string]string{
 		"both keys":                    "  dialog: 'Sure?'\n  answer: 'Yes'\n  answers: ['Yes']\n  cursor: '>'\n",
 		"answers a number":             "  dialog: 'Sure?'\n  answers: 3\n  cursor: '>'\n",
 		"a number among answers":       "  dialog: 'Sure?'\n  answers: ['Yes', 3]\n  cursor: '>'\n",
+		"dialog a number":              "  dialog: 3\n  answers: ['Yes']\n  cursor: '>'\n",
+		"a number among the questions": "  dialog: ['Sure?', 3]\n  answers: ['Yes']\n  cursor: '>'\n",
+		"no question in the list":      "  dialog: []\n  answers: ['Yes']\n  cursor: '>'\n",
+		"an empty first question":      "  dialog: ['', 'Sure?']\n  answers: ['Yes']\n  cursor: '>'\n",
 		"a key the dialog has none of": "  dialog: 'Sure?'\n  answers: ['Yes']\n  cursor: '>'\n  colour: red\n",
 	} {
 		if _, err := loadFiles(t, file(trust)); err == nil {
@@ -1359,8 +1393,14 @@ func TestTrustShowsLines(t *testing.T) {
 		"own code). Quick safety check:":                                      true,
 		"Quick safety checklist:":                                             false,
 		"the Quick safety check: is over":                                     false,
-		" ❯ " + yes:                                                           false,
-		" ❯ " + yesRepo:                                                       false,
+		" Trust this folder?":                                                 true,
+		" Trust this repository?":                                             true,
+		"│ Trust this repository? │":                                          true,
+		// The question that also trusts the home folder is another one.
+		"Trust this repository and your home folder?": false,
+		"Do you trust this folder?":                   false,
+		" ❯ " + yes:                                   false,
+		" ❯ " + yesRepo:                               false,
 	} {
 		if got := claude.Trust.ShowsDialog(line); got != want {
 			t.Errorf("ShowsDialog(%q) = %v, want %v", line, got, want)
@@ -1377,6 +1417,9 @@ func TestTrustShowsLines(t *testing.T) {
 		{" ❯ " + yesRepo, yesRepo, true},
 		{"   " + yesRepo, yesRepo, false},
 		{yesRepo, yesRepo, false},
+		{" ❯ Yes, I trust this repository", "Yes, I trust this repository", true},
+		{"   Yes, I trust this repository", "Yes, I trust this repository", false},
+		{" ❯ Yes, I trust this repository and my home folder", "", false},
 		{"   No, exit", "", false},
 		{"❯ Please choose " + yes, "", false},
 		{"I typed: " + yes + ", honest", "", false},

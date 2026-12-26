@@ -132,7 +132,7 @@ func TestHarnessListAndShow(t *testing.T) {
 			"     time:   from timestamp, RFC 3339 when a string or Unix time in seconds\n",
 		"First-start screens, drawn before its input is up: yardr answers each once, in turn\n"+
 			`  "Choose the text style": the cursor ❯ is moved onto "✔ Dark mode" or "✔ Auto (match terminal)", then Enter`+"\n"+
-			`  "Security notes:": Enter, once "Press Enter to continue…" shows`+"\n"+
+			`  "Security notes:": Enter, once "Press Enter to continue…" or "Press Enter to continue" shows`+"\n"+
 			`  "Try the new fullscreen renderer?": the cursor ❯ is moved onto "2. Not now", then Enter`+"\n")
 	var shown store.Harness
 	if err := json.Unmarshal([]byte(ask(0, "harness", "show", "codex", "--json")), &shown); err != nil ||
