@@ -490,6 +490,32 @@ func TestOneLiveLeaf(t *testing.T) {
 	}
 }
 
+// htmx reads hx-select, hx-select-oob, hx-swap and hx-push-url from the asking
+// element when the answer is in, and a swap may have taken that element away
+// by then: the script settles all four as the request goes out, and drops a
+// live read whose leaf is gone. There is no browser here, so the script's
+// hooks are what is held.
+func TestALateAnswerLandsAsAsked(t *testing.T) {
+	t.Parallel()
+	js := string(readAsset(t, "yard.js"))
+	for _, want := range []string{
+		`document.addEventListener("htmx:beforeRequest"`,
+		`"select", "hx-select"`,
+		`"selectOOB", "hx-select-oob"`,
+		`"swapOverride", "hx-swap"`,
+		`"push", "hx-push-url"`,
+		`value !== "unset"`,
+		`document.addEventListener("htmx:beforeSwap"`,
+		`matches(".wv-live")`,
+		`.isConnected`,
+		`shouldSwap = false`,
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("yard.js does not keep a late answer in its place: no %s", want)
+		}
+	}
+}
+
 // readAsset is a file of the view's assets as the server embeds it.
 func readAsset(t *testing.T, name string) []byte {
 	t.Helper()

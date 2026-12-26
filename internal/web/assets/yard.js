@@ -38,6 +38,17 @@
 // An ask card's answer button names the option chosen among its radios, and
 // takes no click while none is chosen (syncAnswers, below).
 //
+// A swap may take away the element that asked for an answer before the answer
+// is in: the leaf that reads the page again, a form that a read of the page
+// replaced, a tile of a rail that was swapped. htmx finds the target as it
+// sends the request, but reads what to select, how to swap and whether to
+// push an address from the element when the answer arrives, and one out of the
+// document inherits none of these from the shell, so htmx would put the whole
+// answer in the stage. They are settled as each request goes out (the
+// beforeRequest listener), and a live read whose leaf is gone is dropped (the
+// beforeSwap listener): the stage that replaced it has a leaf of its own, or
+// is another page.
+//
 // A link htmx boosts that the server answers with an error page (a bead that
 // is gone, a page the view refuses) would do nothing, for htmx swaps no 4xx
 // or 5xx answer. The same address loaded plainly shows the error page as a
@@ -218,6 +229,33 @@ document.addEventListener("change", function (event) {
   syncAnswers();
 });
 document.addEventListener("htmx:afterSwap", syncAnswers);
+
+// What the answer will need of its element, taken from the nearest element
+// that carries each while it still stands in the page, and only where htmx
+// has none of its own.
+document.addEventListener("htmx:beforeRequest", function (event) {
+  var info = event.detail;
+  function settle(into, key, attribute) {
+    if (into[key]) return;
+    var carrier = info.elt.closest("[" + attribute + "]");
+    var value = carrier && carrier.getAttribute(attribute);
+    // "unset" is a word of the attribute alone: handed over here it would be
+    // taken for a selector or an address.
+    if (value && value !== "unset") into[key] = value;
+  }
+  settle(info, "select", "hx-select");
+  settle(info.etc, "selectOOB", "hx-select-oob");
+  settle(info.etc, "swapOverride", "hx-swap");
+  settle(info.etc, "push", "hx-push-url");
+});
+
+// A live read whose leaf a swap has taken away is not swapped in: it could
+// only put an older page over what stands there now.
+document.addEventListener("htmx:beforeSwap", function (event) {
+  var request = event.detail.requestConfig;
+  if (!request) return;
+  if (request.elt.matches(".wv-live") && !request.elt.isConnected) event.detail.shouldSwap = false;
+});
 
 // A boosted click the server refused is loaded as a link without script is:
 // the address shows its own error page, inside the same window.
